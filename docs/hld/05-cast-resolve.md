@@ -185,7 +185,9 @@ the `Cast` stage 6 mana window and by `PAY_COST`. An ability that adds mana but
 whose own cost or effect moves a library card has no bit: it is an ordinary
 activated ability, listed by `legal` only with priority, and it uses the stack.
 
-The stage 6 window lists the caster's mana abilities, then `DONE` (operand 0,
+An `Activate` frame also has stage 9, the same window (`control::pay`;
+the stage numbers are 0 propose, 2 targets, 5 total, 9 mana window, 7 pay, 6
+costs, 8 commit). The window lists the caster's mana abilities, then `DONE` (operand 0,
 pay now) once the pool pays the locked total. A caster can spend mana the
 total needed (a filter that turns `{R}` into `{G}`): when neither the pool nor
 the abilities it could still activate (the listing's potential) can pay, the
@@ -343,9 +345,12 @@ flowchart LR
   program is built, is false when no card has two or more cost-free mana
   abilities: the scan then stops at each source's first ability as before
   and the matching runs over the 12 cells only.
-- **Activations.** A non-mana ability still pays from the pool at its
-  stage 7 with no window, so its listing reads the pool, not the
-  potential.
+- **Activations.** A non-mana ability is listed when the pool pays its
+  mana cost or the seat's potential does (CR 602.2b applies 601.2b to
+  601.2i; `activate::afford`: one potential per listing, computed only for
+  an ability the pool does not pay). With `{T}` in its cost and its source
+  itself a mana source, the potential is taken less that source (601.2h,
+  602.5a). A mana ability with a mana cost still reads the pool alone.
 
 Cost per priority listing (Callgrind, test bench `mana_flex.rs
 flex_listing_cost`, 20 sources, one spell): 40,692 with the flag off,
@@ -468,6 +473,24 @@ parts read each other's results, otherwise canonical order), then the random
 and library-to-public parts. Each part is one `PAY_COST` op that also serves
 resolution-time costs (118.12).
 
+**One window for both frames.** An activation the pool does not pay goes
+from its total (stage 5) to the mana window (stage 9, `control::pay`, the
+cast's stage 6 code), then pays at stage 7; a pool that pays skips it.
+`DONE ABANDON` rolls the activation back to its mark (734.1).
+
+```mermaid
+flowchart LR
+  L["listing:<br/>pool, else potential"] --> P0["Activate frame<br/>propose, targets"]
+  P0 --> T["stage 5 total"]
+  T --> Q{"pool pays?"}
+  Q -->|yes| PAY["stage 7 pay"]
+  Q -->|no| M["stage 9 window"]
+  M -->|"mana ability pops"| M
+  M -->|DONE| PAY
+  M -->|"DONE ABANDON"| RB["rollback to mark"]
+  PAY --> C["stage 6 costs"] --> K["stage 8 commit"]
+```
+
 **Automatic payment (game option).**
 
 ```mermaid
@@ -514,8 +537,10 @@ answering the window with those abilities in slot order, less the
   admit; `{S}` from a source that is not snow; a greedy choice that strands
   a pip. Modes, X and divisions are still announced at stages 1 and 3.
   Hybrid and Phyrexian pips are not in the cost vector yet.
-- **Activations.** A non-mana ability pays its mana cost from the pool at
-  its stage 7 with no window today, so the option changes nothing there.
+- **Activations.** A non-mana ability whose total the pool does not pay
+  opens the same window at its stage 9 (`control::pay`, shared with the
+  cast), and the rule runs there too, never tapping the activation's own
+  source when its cost has `{T}`.
 - **Cost.** The rule reads the pool, `chars` (controller) and the battlefield
   segment's slot status, and writes nothing itself; each opening runs at most
   one `mana::plan` per chosen source, no allocation (D2).

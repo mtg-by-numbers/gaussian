@@ -82,6 +82,28 @@ pub fn potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     seat: u8,
     s: &mut Supply,
 ) {
+    potential_into_except(cx, seat, None, s);
+}
+
+/// [`potential_into`] less the source in slot `skip`: what `seat` could pay
+/// with when that permanent cannot tap for mana because its own `{T}` cost
+/// is still to be paid (CR 601.2h, 602.5a).
+pub fn potential_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    skip: u16,
+    s: &mut Supply,
+) {
+    potential_into_except(cx, seat, Some(skip), s);
+}
+
+/// [`potential_into`], leaving out the slot `skip` names.
+pub fn potential_into_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    skip: Option<u16>,
+    s: &mut Supply,
+) {
     s.cells = mana::pool(cx.g, seat);
     s.flex.len = 0;
     if !cx.env.derive.prog.has_flex_mana() {
@@ -89,6 +111,9 @@ pub fn potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         // battlefield, so only the mana sources are asked for their
         // abilities, in slot order.
         each(cx, seat, true, |cx, slot| {
+            if skip == Some(slot) {
+                return true;
+            }
             let prog = cx.env.derive.prog;
             for i in 0..MAX_ABILITIES {
                 let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
@@ -105,7 +130,9 @@ pub fn potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         return;
     }
     each(cx, seat, true, |cx, slot| {
-        source(cx, seat, slot, s);
+        if skip != Some(slot) {
+            source(cx, seat, slot, s);
+        }
         true
     });
 }

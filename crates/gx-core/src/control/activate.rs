@@ -26,6 +26,7 @@
 //! | 0 | propose: undo mark, `PushAbility` | 602.2a |
 //! | 2 | targets, one decision each | 602.2b, 601.2c |
 //! | 5 | total: the cost into the cost plan | 602.2b, 601.2f |
+//! | 9 | mana window, only when the pool does not pay the total ([`super::pay`]) | 602.2b, 601.2g, 605.3a |
 //! | 7 | pay: mana from the pool, then `{T}` (else rollback) | 602.2b, 601.2h |
 //! | 6 | costs, after pay: sacrifice, discard, life, a decision per chosen object | 602.2b, 601.2h |
 //! | 8 | activated: close the mark, priority to the activator | 602.2b, 601.2i, 117.3c |
@@ -36,8 +37,8 @@
 //! chooses them at stage 2 after `PushAbility` ([`targets`]); one whose
 //! effect has sorcery timing (equip, 702.6a) is listed only when its
 //! controller could cast a sorcery (602.5d). Not built yet: loyalty (606),
-//! other activation restrictions (602.5) and `mana_potential` (a listed
-//! ability is one the pool pays now).
+//! other activation restrictions (602.5). A listed ability is one the pool or
+//! the seat's potential pays ([`afford`]).
 
 use core::mem::offset_of;
 
@@ -59,14 +60,16 @@ use gx_view::act_sets;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, ViewId};
 
+mod afford;
 mod costs;
 mod identity;
 mod potential;
 mod targets;
 mod walk;
 
+use afford::Afford;
 pub(crate) use potential::{one_unit, yield_of};
-pub use potential::{potential, potential_into};
+pub use potential::{potential, potential_except, potential_into, potential_into_except};
 use walk::walk;
 pub(crate) use walk::{controlled, each};
 
@@ -117,6 +120,10 @@ pub mod stage {
     pub const TARGETS: u16 = 2;
     /// 602.2b, 601.2f.
     pub const TOTAL: u16 = 5;
+    /// 602.2b, 601.2g: the mana window, for a non-mana ability whose total
+    /// the pool does not pay ([`super::pay`], shared with the `Cast` frame).
+    /// A new number, so no earlier frame changes meaning.
+    pub const MANA: u16 = 9;
     /// 602.2b, 601.2h: cost parts past mana and `{T}`, a `Choose` decision
     /// per chosen object ([`super::costs`]); it runs after [`PAY`] (the
     /// number predates it).
@@ -248,6 +255,19 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     ab: &Ability<'_>,
     paying: bool,
 ) -> bool {
+    ready_in(cx, seat, slot, ab, paying, &mut Afford::new())
+}
+
+/// [`ready`] with the listing's [`Afford`], so one potential serves every
+/// ability the pool alone does not pay (CR 602.2b, 601.2g, 605.3a).
+fn ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    paying: bool,
+    af: &mut Afford,
+) -> bool {
     if paying && !ab.mana {
         return false;
     }
@@ -269,8 +289,7 @@ pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if !ab.costs.is_empty() && !costs::payable(cx, seat, slot, ab) {
         return false;
     }
-    let cells = mana::pool(cx.g, seat);
-    mana::plan(&cells, &ab.cost, 0).is_some()
+    afford::pays(cx, seat, slot, ab, af)
 }
 
 /// Appends `seat`'s activations of class `cls` (`class::MANA` for mana
@@ -283,8 +302,23 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cls: u8,
     sink: &mut Sink,
 ) {
+    list_except(cx, seat, cls, None, sink);
+}
+
+/// [`list`] leaving out the permanent in slot `skip`.
+fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cls: u8,
+    skip: Option<u16>,
+    sink: &mut Sink,
+) {
     let mana_class = cls == crate::legal::class::MANA;
+    let mut af = Afford::new();
     walk(cx, seat, mana_class, true, |cx, slot, mut want| {
+        if skip == Some(slot) {
+            return true;
+        }
         let prog = cx.env.derive.prog;
         while want != 0 {
             let i = want.trailing_zeros() as u8;
@@ -293,7 +327,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 break;
             };
             if ab.mana == mana_class
-                && ready(cx, seat, slot, &ab, false)
+                && ready_in(cx, seat, slot, &ab, false, &mut af)
                 && !sink.push(code(cls, operand(slot, i)))
             {
                 return false;
@@ -310,7 +344,19 @@ pub fn list_paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     sink: &mut Sink,
 ) {
-    list(cx, seat, crate::legal::class::MANA, sink);
+    list_paying_except(cx, seat, None, sink);
+}
+
+/// [`list_paying`] leaving out the slot `reserved`: an activation whose
+/// cost has `{T}` does not offer its own source to pay for it (CR 601.2h,
+/// 602.5a).
+pub fn list_paying_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    reserved: Option<u16>,
+    sink: &mut Sink,
+) {
+    list_except(cx, seat, crate::legal::class::MANA, reserved, sink);
 }
 
 /// Whether `seat` has a mana ability it may activate now.
@@ -318,14 +364,23 @@ pub fn any_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> bool {
+    any_mana_except(cx, seat, None)
+}
+
+/// [`any_mana`] leaving out the slot `reserved` (see [`list_paying_except`]).
+pub fn any_mana_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    reserved: Option<u16>,
+) -> bool {
     let mut s = Sink::nth(0);
-    list_paying(cx, seat, &mut s);
+    list_paying_except(cx, seat, reserved, &mut s);
     s.count() > 0
 }
 
 /// The ability an `Activate` frame began with, by the routine id
 /// [`prepare`] stored: one program read, whatever became of its source.
-fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     f: FrameRef,
 ) -> Option<Ability<'p>> {
@@ -341,6 +396,12 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     kind: super::DecisionKind,
     sink: &mut Sink,
 ) {
+    if f.pc == stage::MANA {
+        if kind == super::DecisionKind::Choose {
+            super::pay::window(cx, f, sink);
+        }
+        return;
+    }
     if f.pc != stage::COSTS {
         return targets::enumerate(cx, f, kind, sink);
     }
@@ -357,6 +418,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     action: u32,
 ) -> Result<(), StepError> {
+    if f.pc == stage::MANA {
+        return super::pay::answer(cx, f, action);
+    }
     if f.pc != stage::COSTS {
         return targets::resume(cx, f, action);
     }
@@ -520,10 +584,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: super::DecisionKind::Choose,
         })),
         stage::TARGETS => cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue),
-        stage::TOTAL => {
-            cx.set(at + PLAN, 8, u64::from_le_bytes(ab.cost))?;
-            cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
-        }
+        stage::TOTAL => total(cx, f, seat, &ab),
+        stage::MANA => super::pay::open(cx, f, seat),
         stage::COSTS => match costs::run(cx, f, src, &ab)? {
             costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),
             costs::Paid::On(flow) => Ok(flow),
@@ -539,6 +601,25 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::COMMIT => commit(cx, f, seat),
         _ => Err(StepError::BadFrame(f.at)),
     }
+}
+
+/// 602.2b, 601.2f: the cost into the plan, then the mana window (601.2g)
+/// for a non-mana ability whose total the pool does not pay, else straight
+/// to pay. The choice is made here, so an activation the pool pays writes
+/// the frame and events it always did.
+fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    ab: &Ability<'_>,
+) -> Result<Flow, StepError> {
+    cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(ab.cost))?;
+    let next = if !ab.mana && !super::pay::pool_pays(cx, f, seat) {
+        stage::MANA
+    } else {
+        stage::PAY
+    };
+    cx.set_pc(f.at, next).map(|()| Flow::Continue)
 }
 
 /// 602.2a: the ability becomes a stack object on the lowest free slot,

@@ -1,0 +1,173 @@
+//! `gx-core::control::pay`: the payment window both `Cast` and `Activate`
+//! frames pose (CR 601.2g, 601.2h, 602.2b, 605.3a, 734.1).
+//!
+//! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md), "Payment order (601.2h)".
+//!
+//! Both frames use the `Cast` frame's layout (05-cast-frame.toml), so the
+//! seat and the locked plan sit at the same offsets, and both pay at stage
+//! 7: this code is frame-neutral. The one difference is the activation's own
+//! source: a cost with `{T}` leaves it out of the mana the window may use
+//! ([`reserved`], CR 601.2h, 602.5a), since a source tapped for mana cannot
+//! then pay `{T}`.
+//!
+//! - [`open`] is the stage's step: automatic payment's rule when the game
+//!   option is set (05 "Automatic payment"), else the window when the seat
+//!   has a mana ability to activate, else straight to pay.
+//! - [`window`] lists the window: the seat's mana abilities, then `DONE`
+//!   once the pool pays the locked total, or [`ABANDON`] once nothing can.
+//! - [`answer`] answers it: a mana ability pushes its own `Activate` frame
+//!   above (605.3b, no mark of its own: the payer's mark covers it, 734.1);
+//!   `DONE` moves on to pay.
+
+use core::mem::offset_of;
+
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d05_cast_resolve::CastFrame;
+
+use super::cast::{autopay, stage};
+use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::mana;
+
+const OBJ: usize = offset_of!(CastFrame, obj);
+const SEAT: usize = offset_of!(CastFrame, seat);
+const PLAN: usize = offset_of!(CastFrame, plan);
+
+/// The `DONE` operand that abandons a payment the window can never make:
+/// the payment fails and the frame rolls back to its mark (601.2h, 734.1).
+pub const ABANDON: u32 = 1;
+
+/// The slot the window must not use: for an `Activate` frame whose ability
+/// has `{T}` in its cost, its own source (CR 601.2h, 602.5a); none for a
+/// `Cast` frame.
+pub fn reserved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<u16> {
+    if f.kind != FrameKind::Activate {
+        return None;
+    }
+    let ab = activate::frame_ability(cx, f)?;
+    ab.tap
+        .then(|| ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot)
+}
+
+/// The payment stage (601.2g): automatic payment's rule when the game
+/// option is set, else the window when `seat` has a mana ability to
+/// activate, else straight to pay.
+pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<Flow, StepError> {
+    let skip = reserved(cx, f);
+    // 05 "Automatic payment": the option's rule pays when it can.
+    if autopay::autopay_on(cx.g) {
+        let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+        match autopay::next_except(cx, seat, &t, skip) {
+            autopay::Auto::Pay => {
+                return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
+            }
+            autopay::Auto::Activate(slot, i) => {
+                return activate::begin(cx, seat, slot, i).map(|()| Flow::Continue);
+            }
+            autopay::Auto::Ask => {}
+        }
+    }
+    // 601.2g: with a mana ability to activate the payer decides (activate
+    // one, or pay); with none the pool pays as it is.
+    if activate::any_mana_except(cx, seat, skip) {
+        return Ok(Flow::Decide(Ask {
+            seat,
+            answerer: seat,
+            kind: DecisionKind::Choose,
+        }));
+    }
+    cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue)
+}
+
+/// The window's list (CR 601.2g, 605.3a): the payer's mana abilities, then
+/// `DONE` (pay now) when the pool pays the locked total, or [`ABANDON`] when
+/// neither the pool nor the abilities it could still activate can pay it: a
+/// window always has a way out (601.2h, 734.1; REVIEW-main-c078104 F24).
+pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) {
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let skip = reserved(cx, f);
+    activate::list_paying_except(cx, seat, skip, sink);
+    if pool_pays(cx, f, seat) {
+        sink.push(code(class::DONE, 0));
+    } else if stuck(cx, f, seat, skip) {
+        sink.push(code(class::DONE, ABANDON));
+    }
+}
+
+/// Whether neither `seat`'s pool nor the mana abilities it could still
+/// activate (less `skip`) pay the frame's locked total (the listing's
+/// potential, 601.2g). Run only when the pool alone cannot pay, so a window
+/// that pays costs nothing more.
+fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    skip: Option<u16>,
+) -> bool {
+    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+    activate::potential_into_except(cx, seat, skip, &mut s);
+    !mana::pays(&s, &t, 0)
+}
+
+/// Whether `seat`'s pool pays the frame's locked total now (601.2h).
+pub fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> bool {
+    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    let cells = mana::pool(cx.g, seat);
+    mana::plan(&cells, &t, 0).is_some()
+}
+
+/// Answers the window: a mana ability pushes its `Activate` frame above this
+/// one (CR 605.3b; the window is posed again when it pops); `DONE` moves on
+/// to payment (601.2h); [`ABANDON`] to one that fails.
+pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    action: u32,
+) -> Result<(), StepError> {
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    match class_of(action) {
+        class::MANA => {
+            let (slot, i) = activate::split(arg_of(action));
+            if reserved(cx, f) == Some(slot) || !activate::activatable(cx, seat, slot, i, true) {
+                return Err(StepError::OutOfRange);
+            }
+            activate::begin(cx, seat, slot, i)
+        }
+        // `DONE` only as `window` lists it: once the pool pays (F23), or
+        // as [`ABANDON`] once nothing can (payment fails, the frame rolls
+        // back; F24).
+        class::DONE => {
+            let ok = match arg_of(action) {
+                0 => pool_pays(cx, f, seat),
+                ABANDON => {
+                    let skip = reserved(cx, f);
+                    !pool_pays(cx, f, seat) && stuck(cx, f, seat, skip)
+                }
+                _ => false,
+            };
+            if !ok {
+                return Err(StepError::OutOfRange);
+            }
+            cx.set_pc(f.at, stage::PAY)
+        }
+        _ => Err(StepError::OutOfRange),
+    }
+}

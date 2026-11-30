@@ -245,6 +245,7 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     pips: &Pips,
     cells: [u32; unit::CELLS],
+    reserved: Option<u16>,
 ) -> (Option<Auto>, [u32; SLOT_WORDS]) {
     let prog = cx.env.derive.prog;
     let mine = act_::controlled(cx, seat, true);
@@ -254,7 +255,7 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         abil: [[u8::MAX; unit::TYPES]; mana::FLEX],
     };
     let mut flex = [0u32; SLOT_WORDS];
-    for slot in act_::bits(&mine) {
+    for slot in act_::bits(&mine).filter(|&slot| reserved != Some(slot)) {
         let m = mech(cx, seat, slot);
         let i = usize::from(s.flex.len);
         if m.units && m.mask.count_ones() >= 2 && s.flex.push(m.rest.unwrap_or(0), m.mask) {
@@ -288,6 +289,18 @@ pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     pips: &Pips,
 ) -> Auto {
+    next_except(cx, seat, pips, None)
+}
+
+/// [`next`] leaving out the slot `reserved`: an activation whose cost has
+/// `{T}` never taps its own source for mana (CR 601.2h, 602.5a). The slot
+/// starts in `taken` in the greedy step and is skipped in the flexible one.
+pub fn next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &Pips,
+    reserved: Option<u16>,
+) -> Auto {
     let mut cells = mana::pool(cx.g, seat);
     if mana::plan(&cells, pips, 0).is_some() {
         return Auto::Pay;
@@ -295,11 +308,16 @@ pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A program with no flexible source never builds the supply.
     let mut taken = [0u32; SLOT_WORDS];
     if cx.env.derive.prog.has_flex_mana() {
-        let (a, flex) = flex_step(cx, seat, pips, cells);
+        let (a, flex) = flex_step(cx, seat, pips, cells, reserved);
         if let Some(a) = a {
             return a;
         }
         taken = flex;
+    }
+    if let Some(r) = reserved
+        && let Some(w) = taken.get_mut(usize::from(r) / 32)
+    {
+        *w |= 1 << (r % 32);
     }
     let prog = cx.env.derive.prog;
     let mine = act_::controlled(cx, seat, true);
