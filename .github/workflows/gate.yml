@@ -24,7 +24,7 @@ jobs:
     # Never run a fork's code on the self-hosted runners.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, gaussian]
-    timeout-minutes: 60
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -21,7 +21,7 @@ concurrency:
 jobs:
   bench:
     runs-on: [self-hosted, gaussian]
-    timeout-minutes: 60
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
