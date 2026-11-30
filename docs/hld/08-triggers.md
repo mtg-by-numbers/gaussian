@@ -287,6 +287,39 @@ Phase 2 also copies the pre-batch `chars` of each departing member to
 `TriggerPend` per phase-2 match naming that LKI (603.3a). Nothing of phase 2
 waits across a decision: phases 2 to 4 pose none.
 
+**Damage rows** (CR 603.2, 510.2, 120.3; `gx-core::trigger::dmgtrig`): "whenever
+this deals combat damage to a player" is a program row `On::Damage` in the
+`DamageDealt` bucket. A `DamageDealt` row is one occurrence of damage from one
+source to one recipient, so a batch of combat damage already gives one row per
+source and recipient (CR 510.2) and a row triggers once for each. The row's
+`seat` byte carries what a damage event adds to the player relation: the
+recipient class (player, object or either), the combat bit and which end the row's
+`this` and `filter` test. The test costs one read of the row and, for a row with
+a filter, one `chars` read.
+
+```mermaid
+flowchart TB
+  A["DamageDealt row: source a, recipient b, amount c, combat bit"] --> B{"c is 0?"}
+  B -->|yes: prevented, 603.2g| X["no match"]
+  B -->|no| C{"combat only and the row is not combat?"}
+  C -->|yes| X
+  C -->|no| D{"recipient class: player, object, either"}
+  D -->|"player: seat relation to the controller"| E["this and filter on the source, or on the recipient"]
+  D -->|object| E
+  E -->|pass| M["match: one TriggerPend per row"]
+  E -->|fail| X
+```
+
+Three object tests are expressible: the source (any `this` and filter), the
+recipient (when the source is untested: "whenever this is dealt damage") and the
+recipient with the source fixed to the ability's own ("whenever this deals combat
+damage to a creature"). A test on both ends refuses `engine:damage object tests`,
+and damage grouped by recipient ("whenever a player is dealt damage", one trigger for
+several sources at once) refuses `shape:damage grouped by recipient`, because a
+batch is not merged per recipient. The amount reaches the effect as the pending
+row's `amount` (`trigger::record`); a body that names the damaged player or the
+damaged object needs an event subject and refuses `ObjectRef::EventSubject`.
+
 **Placement** (`control::trigger`, runs when the `Sba` frame is idle):
 
 ```mermaid

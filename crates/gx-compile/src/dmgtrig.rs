@@ -1,17 +1,70 @@
-//! `gx-compile::dmgtrig`: damage as a trigger event (CR 603.2, 120.1) as the face's trigger rows.
+//! `gx-compile::dmgtrig`: damage as a trigger event (CR 603.2, 120.1, 510.2) as the face's trigger rows.
 //!
-//! A stub: [`row`] refuses `engine:damage event` until the dmgtrig family fills this file (the lowering lowers none yet, so no card reaches it).
+//! One row `On::Damage`. The row's `seat` byte carries what a damage event adds to
+//! the player relation: the recipient class, the combat bit and which object the
+//! row's `this` and `filter` test ([`bits`]; `gx-core::trigger::dmgtrig` reads the
+//! same bits). Three object tests are expressible; any other pair of tests on the
+//! source and the recipient refuses `engine:damage object tests`.
 //!
-//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! | Source | Recipient | `this` and `filter` test | Bits |
+//! |---|---|---|---|
+//! | any test | players, anything, or any object | the source | none |
+//! | any | objects the filter accepts | the recipient | `ON_RECIPIENT` |
+//! | "this" | objects the filter accepts | the recipient | `ON_RECIPIENT`, `SRC_SELF` |
+//!
+//! Design: [08-triggers.md](../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::Refusal;
-use gx_ir::dmgtrig::DamageEvent;
-use gx_ir::filter::Filter;
-use gx_prog::spell::On;
+use gx_ir::dmgtrig::{DamageEvent, Per, Recipients};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_prog::spell::{On, seat};
 
-/// The program event, the player relation (`gx_prog::spell::seat`) and the
-/// filter on the event's object of a damage event `x`; refused for now.
+/// The extra bits of a damage row's `seat` byte (bits 0 and 1 are the
+/// [`seat`] relation of a player recipient). `gx-core::trigger::dmgtrig` has the same values.
+pub mod bits {
+    /// The recipient class is in bits 2 and 3: a player.
+    pub const PLAYER: u8 = 0;
+    /// The recipient class: an object.
+    pub const OBJECT: u8 = 1 << 2;
+    /// The recipient class: a player or an object.
+    pub const EITHER: u8 = 2 << 2;
+    /// Combat damage only (CR 510.2).
+    pub const COMBAT: u8 = 1 << 4;
+    /// The row's `this` and `filter` test the recipient, not the source.
+    pub const ON_RECIPIENT: u8 = 1 << 5;
+    /// The source must be the row's own source (with `ON_RECIPIENT`).
+    pub const SRC_SELF: u8 = 1 << 6;
+}
+
+/// The program event, the `seat` byte ([`bits`]) and the filter on the
+/// event's object of a damage event `x` (CR 603.2).
 pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
-    let _ = x;
-    Err("engine:damage event".into())
+    if x.per != Per::SourceRecipient {
+        return Err("engine:damage grouped by recipient".into());
+    }
+    let this = Filter::SameObject(ObjRef::Source);
+    let (class, rel, rec) = match &x.recipients {
+        Recipients::Players(p) => (bits::PLAYER, relation(p)?, None),
+        Recipients::Either => (bits::EITHER, seat::ANY, None),
+        Recipients::Objects(f) if *f == Filter::Any => (bits::OBJECT, seat::ANY, None),
+        Recipients::Objects(f) => (bits::OBJECT, seat::ANY, Some(f)),
+    };
+    let (extra, objects) = match rec {
+        None => (0, &x.sources),
+        Some(f) if x.sources == Filter::Any => (bits::ON_RECIPIENT, f),
+        Some(f) if x.sources == this => (bits::ON_RECIPIENT | bits::SRC_SELF, f),
+        Some(_) => return Err("engine:damage object tests".into()),
+    };
+    let combat = if x.combat_only { bits::COMBAT } else { 0 };
+    Ok((On::Damage, rel | class | combat | extra, objects))
+}
+
+/// The player relation of a recipient set.
+fn relation(p: &PlayerSet) -> Result<u8, Refusal> {
+    Ok(match p {
+        PlayerSet::One(PlayerRef::You) => seat::YOU,
+        PlayerSet::All => seat::ANY,
+        PlayerSet::Opponents(PlayerRef::You) => seat::OPPONENT,
+        _ => return Err("engine:trigger player".into()),
+    })
 }
