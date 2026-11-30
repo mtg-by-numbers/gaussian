@@ -148,14 +148,17 @@ impl Program for Book {
             GRUB => Entry {
                 flags: 0,
                 counters: [(plus, 2), (0, 0)],
+                ..Entry::NONE
             },
             SWELL => Entry {
                 flags: flags::X0,
                 counters: [(plus, 0), (0, 0)],
+                ..Entry::NONE
             },
             SULLEN => Entry {
                 flags: flags::TAPPED,
                 counters: [(plus, 1), (0, 0)],
+                ..Entry::NONE
             },
             _ => Entry::NONE,
         }

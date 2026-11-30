@@ -5,7 +5,11 @@
 //! An [`Entry`] is the face's own entry modifiers: it enters tapped
 //! ([`flags::TAPPED`]) and with up to two kinds of counters, each a fixed
 //! amount or the X its spell was cast with ([`flags::X0`], [`flags::X1`];
-//! CR 107.3m). A counter pair with amount 0 and no X flag is none.
+//! CR 107.3m). A counter pair with amount 0 and no X flag is none. With
+//! [`flags::TAPPED_IF`] it enters tapped when both [`Entry::conds`] hold
+//! ("enters tapped unless you control ...", CR 614.1c, 614.12).
+
+use crate::spell::Cond;
 
 /// The bits of [`Entry::flags`].
 pub mod flags {
@@ -15,16 +19,29 @@ pub mod flags {
     pub const X0: u8 = 2;
     /// Counter pair 1's amount is the entering spell's X.
     pub const X1: u8 = 4;
+    /// It enters tapped when both of the entry's conditions hold (CR
+    /// 614.1c, 614.12), read as the permanent would enter.
+    pub const TAPPED_IF: u8 = 8;
 }
 
 /// One face's entry: what its own replacement effects change as it enters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// [`flags`] bits; 0 for none.
     pub flags: u8,
     /// Up to two (counter id, amount) pairs it enters with (CR 122.6);
     /// the amount is ignored when the pair's X flag is set.
     pub counters: [(u8, u8); 2],
+    /// The two tests [`flags::TAPPED_IF`] reads, both of which must hold
+    /// ([`Cond::NONE`] holds): "unless you control A or B" is "no A and no
+    /// B". Both [`Cond::NONE`] when the flag is clear.
+    pub conds: [Cond; 2],
+}
+
+impl Default for Entry {
+    fn default() -> Self {
+        Self::NONE
+    }
 }
 
 impl Entry {
@@ -32,6 +49,7 @@ impl Entry {
     pub const NONE: Entry = Entry {
         flags: 0,
         counters: [(0, 0); 2],
+        conds: [Cond::NONE; 2],
     };
 
     /// Whether anything changes as it enters.

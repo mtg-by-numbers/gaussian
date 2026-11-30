@@ -5,18 +5,31 @@
 //! to two counter kinds, each a fixed amount or the X its spell was cast
 //! with (CR 107.3m). Two entries of one kind and amount form add up; a
 //! third counter kind refuses `engine:enter counters`.
+//!
+//! An entry that is tapped when a condition holds ("enters tapped unless you
+//! control ...", CR 614.1c) folds its condition into one
+//! [`gx_prog::spell::Cond`] exactly as a trigger's intervening "if" does
+//! (`routine::trigger_cond`): a count of battlefield objects passing a
+//! filter compared with a number, `Not` inverting the comparison. "Unless
+//! you control A or B" is two such tests (both must hold for it to enter
+//! tapped). A condition that does not fold refuses `engine:enter condition
+//! <kind>`.
 
 use crate::filter::{Refusal, Subtypes};
-use crate::routine::counter;
-use gx_ir::effect::Counter;
+use crate::routine::{counter, trigger_cond};
+use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::Entry;
+use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
+use gx_prog::spell::Cond;
 
 /// A face's entry rows: tapped, and (counter id, amount, amount is X) pairs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rows {
     /// It enters tapped (CR 614.1d).
     pub tapped: bool,
+    /// It enters tapped when both hold (CR 614.1c, 614.12).
+    pub tapped_if: Option<[Cond; 2]>,
     /// Up to two counter pairs (CR 122.6); id 0 is an empty pair.
     pub counters: [(u8, u8, bool); 2],
 }
@@ -27,6 +40,13 @@ impl Rows {
         use gx_prog::enter::flags;
         let [(i0, n0, x0), (i1, n1, x1)] = self.counters;
         let mut f = 0;
+        let conds = match self.tapped_if {
+            Some(c) if !self.tapped => {
+                f |= flags::TAPPED_IF;
+                c
+            }
+            _ => [Cond::NONE; 2],
+        };
         for (on, bit) in [
             (self.tapped, flags::TAPPED),
             (x0, flags::X0),
@@ -39,14 +59,21 @@ impl Rows {
         gx_prog::enter::Entry {
             flags: f,
             counters: [(i0, n0), (i1, n1)],
+            conds,
         }
     }
 }
 
 /// Compiles the entry `e` into `rows`.
 pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
-    let _ = st;
     rows.tapped |= e.tapped;
+    if let Some(c) = &e.tapped_if {
+        let k = tests(c, st)?;
+        if rows.tapped_if.is_some_and(|x| x != k) {
+            return Err("engine:enter condition twice".into());
+        }
+        rows.tapped_if = Some(k);
+    }
     for (k, n) in &e.counters {
         let id = match k {
             Counter::PlusOne => counter::PLUS_ONE,
@@ -82,4 +109,40 @@ fn add(rows: &mut Rows, id: u8, n: u8, x: bool) -> Result<(), Refusal> {
         .ok_or("engine:enter counters")?;
     *free = (id, n, x);
     Ok(())
+}
+
+/// The refusal for a condition `kind` an entry cannot test.
+fn refuse<T>(kind: &str) -> Result<T, Refusal> {
+    Err(format!("engine:enter condition {kind}"))
+}
+
+/// `c` as the tests an entry takes together (every one holds): the intervening
+/// "if" fold for each ([`trigger_cond`]). "Unless you control A or B" is
+/// `Not` of an `Any`, which holds exactly when no part does: one test per
+/// part, each `Not` of the part. A filter's clauses are tried in order and
+/// the first whose signature fits picks the atoms (`gx_prog::filter::test`),
+/// so one filter cannot or together two subtype atoms of one signature ("an Island or
+/// a Plains"): hence a test per part, two at most.
+fn tests(c: &C, st: &Subtypes) -> Result<[Cond; 2], Refusal> {
+    let one = |c: &C| {
+        let b = Body {
+            targets: Vec::new(),
+            effects: vec![Effect::Intervening(c.clone())],
+        };
+        trigger_cond(&b, st).map_err(|r| match r.strip_prefix("engine:intervening if ") {
+            Some(kind) => format!("engine:enter condition {kind}"),
+            None => r,
+        })
+    };
+    if let C::Not(x) = c
+        && let C::Any(v) = &**x
+        && v.len() > 1
+    {
+        let [a, b] = v.as_slice() else {
+            return refuse("Any");
+        };
+        let not = |x: &C| one(&C::Not(Box::new(x.clone())));
+        return Ok([not(a)?, not(b)?]);
+    }
+    Ok([one(c)?, Cond::NONE])
 }
