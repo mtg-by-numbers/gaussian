@@ -117,6 +117,33 @@ is hardened for the internet, and the server's request caps (17) are a safeguard
 trickling client, not against an attacker. The root file system is read-only; the only writes
 go to the card volume and a `tmpfs` at `/tmp`.
 
+### On Kubernetes
+
+`deploy/k8s/gaussian.yaml` runs the same image as one pod behind a ClusterIP Service. It holds no
+namespace, Ingress or host name: your gateway sends a name of your own to the Service. Add that
+name to the container's arguments as `--host NAME`, one for each, or the server refuses a
+state-changing request that arrives under it (`bad_host`); the pod's and the Service's own
+addresses are private-network addresses and need no entry.
+
+```mermaid
+flowchart LR
+  GW["your gateway<br/>(name of your own)"] --> SVC["Service gaussian<br/>ClusterIP :80"]
+  SVC --> POD["pod, uid 10001<br/>read-only root, :8080"]:::key
+  POD --- VC[("cards volume")]:::store
+  POD --- VD[("data volume")]:::store
+  POD -.- VA[("art volume,<br/>optional")]:::store
+```
+
+| To do | Command |
+|---|---|
+| Apply | `kubectl apply -f deploy/k8s/gaussian.yaml` |
+| Check | `kubectl rollout status deployment/gaussian` |
+| Remove | `kubectl delete -f deploy/k8s/gaussian.yaml` |
+
+The probes ask `/api/capabilities`, the same token-free route as the image's health check. Art is
+served only when a directory is mounted at `/art` and holds a file; the entrypoint then adds
+`--art /art`.
+
 ### Publishing
 
 `.github/workflows/image.yml` is its own workflow, never a required check, and the `gate` job
@@ -172,7 +199,8 @@ when: a flag the image passes is not in the server's argument parser; the binary
 compose; the compose binding is not loopback; the Rust version differs from
 `rust-toolchain.toml`; a `COPY` source is missing; a base image has no digest; the client
 commit differs from `tools/spike/pins.toml`, the overlay or its checksum check is missing,
-or a `web/` directory is back in the repository; the workflow does not run on a hosted runner or
+or a `web/` directory is back in the repository; the Kubernetes manifest's port is not the
+image's, its probes use a route the server lacks, or it runs as root or on a writable root; the workflow does not run on a hosted runner or
 an action is not pinned by sha.
 
 ## How the reference engines do it

@@ -36,8 +36,9 @@ which kind of refusal it is. Routes that read or act on a table take the seat's 
 (`?token=` or `Authorization: Bearer`); the lobby's routes take none, and are bounded
 instead (request size, list lines, tables). The three that change state without a token
 (`POST /api/tables`, `POST /api/decks`, `DELETE /api/decks/<id>`) refuse a request that is
-not the page's own, with 403: the `Host` must be a loopback name or address
-(`bad_host`), an `Origin` if sent must be that same host (`bad_origin`), and the body must
+not the page's own, with 403: the `Host` must be `localhost`, a loopback or
+private-network address (10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10) or a
+name the operator gave with `--host NAME` (`bad_host`), an `Origin` if sent must be that same host (`bad_origin`), and the body must
 be declared `application/json` (`bad_content_type`), which a page on another site cannot
 send without a preflight the server never answers.
 
