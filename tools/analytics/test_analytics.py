@@ -294,6 +294,20 @@ class RowCheck(unittest.TestCase):
         row["census"]["run"]["families"] = [["x", 3], ["y", 2]]
         self.assertEqual(a.row_problems(row), [])
 
+    def test_a_commit_must_be_forty_lowercase_hex_characters(self):
+        for bad in ("b4a9d3a", "A" * 40, "a" * 39, "a" * 41, "g" * 40, ""):
+            self.assertTrue(any("full commit sha" in p for p in a.row_problems({"commit": bad})), bad)
+        self.assertEqual(a.row_problems({"commit": "0123456789abcdef" * 2 + "01234567"}), [])
+
+    def test_one_compile_refusal_may_not_outnumber_the_lowered_cards_that_do_not_compile(self):
+        row = {"commit": "a" * 40, "census": {"lowered": 10, "compiled": 6, "run": {"compile": [["x", 4]]}}}
+        self.assertEqual(a.row_problems(row), [])
+        # one card can sit under several reasons, so the reasons may sum past the gap
+        row["census"]["run"]["compile"] = [["x", 4], ["y", 4]]
+        self.assertEqual(a.row_problems(row), [])
+        row["census"]["run"]["compile"] = [["x", 5]]
+        self.assertTrue(any("compile refusal" in p for p in a.row_problems(row)))
+
 
 if __name__ == "__main__":
     unittest.main()
