@@ -23,7 +23,7 @@ use gx_state::event::emit::{
     NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, pend as pbit,
     pending_to_bytes, pflag,
 };
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit};
+use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
@@ -638,7 +638,9 @@ pub fn delay<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 }
 
 /// A reflexive trigger (CR 603.12): the resolving routine pends routine
-/// `routine` of `source` for `ctl` directly, in the same resolution.
+/// `routine` of `source` for `ctl` directly, in the same resolution. Its
+/// `TriggerPend` is a batch of one with its own id (03 "Event batches";
+/// replay takes the id the row names, #486).
 pub fn reflexive<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -647,12 +649,13 @@ pub fn reflexive<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     routine: u16,
     ctl: u8,
 ) -> Result<(), TrigError> {
+    let batch = next_batch(g)?;
     let p = Pending {
         source,
         subject: 0,
         ability: ABILITY_RECORD | routine,
         amount: 0,
-        batch: 0,
+        batch,
         source_lki: NO_LKI,
         subject_lki: NO_LKI,
         controller: ctl,
@@ -661,7 +664,7 @@ pub fn reflexive<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     };
     let mut w = [0u16; TRIG_RECORD_WORDS];
     bytes_to_words(&pending_to_bytes(&p), &mut w);
-    emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, 0), &w)?;
+    emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
     Ok(())
 }
 
@@ -718,6 +721,12 @@ where
         }
     }
     let n = m.as_slice().len() as u16;
-    pend::<J, L, G>(g, d, log, &[], 0, &m)?;
+    if n == 0 {
+        return Ok(0);
+    }
+    // The pends are one batch with its own id (03 "Event batches"; replay
+    // takes the id the rows name, #486).
+    let batch = next_batch(g)?;
+    pend::<J, L, G>(g, d, log, &[], batch, &m)?;
     Ok(n)
 }

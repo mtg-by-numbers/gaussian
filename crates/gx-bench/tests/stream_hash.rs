@@ -24,7 +24,7 @@
 //!
 //!   The seeded walk is also replayed from its own log, in `tests/replay.rs`:
 //!   a `gx_log::replay::Record` fed by the game (each row's staged payload
-//!   reaches it through `FullLog::stage`) rebuilds a byte-equal store with
+//!   reaches it through `StagedLog::stage`) rebuilds a byte-equal store with
 //!   the same rows and chain hash, and a write undo reverses fails it (#371).
 
 gx_alloc::install!();

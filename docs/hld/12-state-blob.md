@@ -320,7 +320,11 @@ the game, as for an unsupported card.
   `EffectRec` entries as `ce` records that point at the source ability's
   routine, then run `derive` once. An L1 blob also pushes its frames and
   reopens its undo mark, with CIx targets mapped back to slots. Import starts a
-  new game epoch: every generation and `batch_next` start at zero (D11).
+  new game epoch: every generation starts at zero (D11). `batch_next` is not
+  reset: decode writes the header's counter as the blob holds it, and a
+  replay from the blob takes exactly the batch ids its rows name, whatever
+  the counter's value ([03 "Invariants and verify"](03-events-journal.md#invariants-and-verify)), so it never
+  depends on the counter starting at zero.
 
   Built (REVIEW-main-c078104 F33): while an undo mark is open the store
   encodes as L1 and a **mark section** follows the regions (tag one past

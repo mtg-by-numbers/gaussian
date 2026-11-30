@@ -497,7 +497,8 @@ pub fn add<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Pays `pips` from `seat`'s pool: one `SpendMana` per cell used, in one
-/// batch (CR 601.2h). `Ok(false)` and nothing written when it cannot pay.
+/// batch (CR 601.2h); a cost that spends nothing writes nothing and takes
+/// no batch id. `Ok(false)` and nothing written when it cannot pay.
 pub fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -508,6 +509,11 @@ pub fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(take) = plan(&cells, pips, admit) else {
         return Ok(false);
     };
+    // A cost with no pip spends nothing: no row, so no batch id (an id no
+    // row names would leave replay behind the live game, #486).
+    if take.iter().all(|&t| t == 0) {
+        return Ok(true);
+    }
     let b = cx.batch()?;
     for (c, &t) in cells.iter().zip(&take) {
         let mut t = t;

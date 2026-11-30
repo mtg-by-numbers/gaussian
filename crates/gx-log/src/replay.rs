@@ -26,16 +26,17 @@
 //! Out-of-band payloads travel beside the ring: the staged payload of a
 //! `FramePush` with a body, a `CeAdd`, a `TriggerPend` and a `DelayedAdd`
 //! ([`Record::push_body`], [`payload_words`]) and a `Shuffle` order (the
-//! tape). Batch ids follow 03 "Event batches": every event carries an id
-//! `next_batch` handed out (a single event is a batch of one), so a row whose
-//! id is the header's `batch_next` and differs from the previous row's opens
-//! a batch, and replay takes the id through `next_batch` as the live game
-//! did; a row whose id is ahead of `batch_next` first takes the ids between,
-//! which live play took for batches that emitted nothing (F8). Frame rows (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`,
-//! `ChoiceMade`) are the control stack's bookkeeping, which `gx-core` emits
-//! at batch 0 without `next_batch`: they open no batch and leave the previous
-//! row's id, so a batch-0 frame row before the first batch does not move
-//! `batch_next`. The chain hash is
+//! tape). Batch ids follow 03 "Event batches", and replay never guesses
+//! them (#486): every row that opens a batch carries the id `next_batch`
+//! handed out for it (a single event is a batch of one; a kept row
+//! re-emitted after a rollback takes a fresh one), so a row whose id is the
+//! header's `batch_next` opens a batch and replay takes that id through
+//! `next_batch` as the live game did. Any other id belongs to a batch
+//! already open and takes nothing. An id live play takes must be named by a
+//! row, or replay ends behind it and `verify` refuses the store. Frame rows
+//! (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`, `ChoiceMade`) are the
+//! control stack's bookkeeping, which `gx-core` emits at batch 0 without
+//! `next_batch`: they open no batch whatever `batch_next` is. The chain hash is
 //! refolded over the rows `emit` accepted and logged under `Full`, with the
 //! fields replay rewrites (a random row's source, a shuffle's and a body's
 //! payload offset) put back to their recorded values.
@@ -48,7 +49,7 @@ use gx_state::event::emit::{
 use gx_state::event::{
     EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit, next_batch,
 };
-use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark, StagedLog};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Recorder, Tape};
 use gx_state::zone::{self, MoveError};
 
@@ -80,12 +81,22 @@ impl ReplayStore for gx_state::store::n8::Store {
 /// `Full` journal of the events they produced (12 "Replication").
 ///
 /// It rolls back with its log (F32): every action, tape word and body word
-/// is stamped with the log's tail when it was pushed, and words are pushed
-/// before the row they feed (an action before the rows it causes), so a
-/// restore to a mark at tail `t` drops every entry stamped `t` or later
-/// together with the rows. Used as the `Full` journal itself
-/// ([`FullLog`] for `Record`), a rollback of the game rolls the recording
-/// back in the same call.
+/// is stamped with the log's tail when it was pushed. Tape and body words are
+/// pushed before the row they feed, so a restore to a mark at tail `t` drops
+/// every word stamped `t` or later together with the rows. An action is
+/// pushed at its commit, after `apply` returned `Ok` (#487): its stamp is
+/// the tail after its rows (an answer always logs its `ChoiceMade`, so the
+/// stamp is past every mark taken before it), and a restore to `t` drops
+/// the actions stamped after `t`. A mark the answer opened and undid inside
+/// `apply` (a batch guard, the inner-mark retry of a cast) never sees the
+/// action. Used as the `Full` journal itself ([`FullLog`] for `Record`), a
+/// rollback of the game rolls the recording back in the same call.
+///
+/// One path records a row (#488): [`Record::record`] and
+/// [`FullLog::append`] are the same call (a `Chance` row's result goes to the
+/// tape from the row), and [`Record::record_with`] and [`StagedLog::stage`]
+/// stage the same words (a shuffle order to the tape, any other payload to
+/// the body words), so no row is recorded twice or missed.
 pub struct Record<St> {
     /// The starting store.
     pub start: St,
@@ -97,8 +108,9 @@ pub struct Record<St> {
     /// The `Full` journal.
     pub log: FullRing,
     /// Payload or tape words the game handed this record as its `Full` log
-    /// ([`FullLog::stage`], a `Chance` row) that a full buffer refused: the
-    /// record no longer replays ([`ReplayError::RecordFull`]).
+    /// ([`StagedLog::stage`], a `Chance` row) that a full buffer refused: the
+    /// record no longer replays ([`ReplayError::RecordFull`]). Read it with
+    /// [`Record::is_lost`].
     lost: bool,
 }
 
@@ -108,8 +120,17 @@ pub const ACTION_WORDS: usize = log::RING_ROWS;
 /// Random-result words a [`Record`] holds: two per ring row (a `Chance` is
 /// three words, a 99-card `Shuffle` 101, and neither is most rows).
 pub const TAPE_WORDS: usize = 2 * log::RING_ROWS;
-/// `FramePush` body words a [`Record`] holds: one per ring row (a frame body
-/// is at most the frame region, and most pushes carry none).
+/// Staged payload words a [`Record`] holds (frame bodies, effect, trigger
+/// and delayed records, LKI images): one per ring row, 64 KiB.
+///
+/// Not sized for the worst case (#488): a `FramePush` body is up to the
+/// size field's 4,095 eight-byte units, 16,380 words less its header, so
+/// the worst staged payload over [`log::RING_ROWS`] rows is about 1 GiB,
+/// far over the 1 MiB a record may hold. The record refuses instead, early
+/// and explicitly: the push that does not fit marks it lost
+/// ([`Record::is_lost`], visible after the transition that overflowed),
+/// [`Record::record_with`] returns [`RecordFull`], and replay and verify
+/// refuse it ([`ReplayError::RecordFull`]) before folding a row.
 pub const BODY_WORDS: usize = log::RING_ROWS;
 
 /// A [`Record`] buffer is full: the recording stops with a checked error,
@@ -160,13 +181,14 @@ impl<St: ReplayStore> Record<St> {
             .map_or(0, |v| v.partition_point(|&s| s < tail))
     }
 
-    /// Restores the log to `mark` and drops every action, tape word and
-    /// body word pushed at or after its tail (F32). Refused, changing
-    /// nothing, when the log refuses the mark.
+    /// Restores the log to `mark` and drops every tape and body word pushed
+    /// at or after its tail, and every action committed after it (F32,
+    /// #487). Refused, changing nothing, when the log refuses the mark.
     pub fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         self.log.restore(mark)?;
         let t = mark.ring_tail;
-        let (a, w, b) = (self.kept(0, t), self.kept(1, t), self.kept(2, t));
+        let a = self.kept(0, t.saturating_add(1));
+        let (w, b) = (self.kept(1, t), self.kept(2, t));
         self.actions.truncate(a);
         self.tape.truncate(w);
         self.bodies.truncate(b);
@@ -176,8 +198,11 @@ impl<St: ReplayStore> Record<St> {
         Ok(())
     }
 
-    /// Appends one action word (opaque until D22's intent schema); a full
-    /// action buffer is refused, never grown.
+    /// Appends one action word (opaque until D22's intent schema) at its
+    /// commit: called after the action's `apply` returned `Ok`, so it is
+    /// stamped with the tail after its rows and no mark opened and undone
+    /// inside `apply` drops it (#487). A full action buffer is refused,
+    /// never grown.
     pub fn push_action(&mut self, a: u32) -> Result<(), RecordFull> {
         if self.actions.len() == self.actions.capacity() {
             return Err(RecordFull);
@@ -197,12 +222,7 @@ impl<St: ReplayStore> Record<St> {
     }
 
     /// Records a `Chance` result in the tape encoding of `gx_state::rng`.
-    pub fn push_chance(
-        &mut self,
-        purpose: Purpose,
-        bound: u32,
-        value: u32,
-    ) -> Result<(), ChanceError> {
+    fn push_chance(&mut self, purpose: Purpose, bound: u32, value: u32) -> Result<(), ChanceError> {
         let mut buf = [0u32; 3];
         let mut r = Recorder::new(&mut buf);
         r.chance(purpose, bound, value)?;
@@ -211,7 +231,7 @@ impl<St: ReplayStore> Record<St> {
     }
 
     /// Records a `Shuffle` order in the tape encoding of `gx_state::rng`.
-    pub fn push_shuffle(&mut self, order: &[u16]) -> Result<(), ChanceError> {
+    fn push_shuffle(&mut self, order: &[u16]) -> Result<(), ChanceError> {
         let mut buf = [0u32; MAX_SHUFFLE + 2];
         let mut r = Recorder::new(&mut buf);
         r.shuffle(order)?;
@@ -221,7 +241,7 @@ impl<St: ReplayStore> Record<St> {
 
     /// Records the body words of a `FramePush` (its payload at `a`), in log
     /// order; a full body buffer is refused, never grown.
-    pub fn push_body(&mut self, words: &[u16]) -> Result<(), RecordFull> {
+    fn push_body(&mut self, words: &[u16]) -> Result<(), RecordFull> {
         if self.bodies.capacity() - self.bodies.len() < words.len() {
             return Err(RecordFull);
         }
@@ -230,22 +250,59 @@ impl<St: ReplayStore> Record<St> {
         Ok(())
     }
 
-    /// Logs one event in the `Full` journal.
+    /// Whether a full buffer refused words the game handed this record
+    /// (#488): it no longer replays ([`ReplayError::RecordFull`]).
+    pub fn is_lost(&self) -> bool {
+        self.lost
+    }
+
+    /// Stages the out-of-band words of the row the next [`Record::record`]
+    /// logs: a `Shuffle`'s order onto the tape, any other payload into the
+    /// body words. A full buffer marks the record lost.
+    fn stage_words(&mut self, ev: &Event, words: &[u16]) {
+        let ok = if ev.event_kind() == Some(EventKind::Shuffle) {
+            self.push_shuffle(words).is_ok()
+        } else {
+            self.push_body(words).is_ok()
+        };
+        self.lost |= !ok;
+    }
+
+    /// Logs one event in the `Full` journal; a `Chance` row's result goes to
+    /// the tape from the row itself (an unknown purpose, or a full tape,
+    /// marks the record lost). The one path every row takes, the game's
+    /// [`FullLog::append`] included.
     pub fn record(&mut self, ev: &Event) {
+        if ev.event_kind() == Some(EventKind::Chance) {
+            let ok =
+                Purpose::from_u8(ev.cause).is_some_and(|p| self.push_chance(p, ev.a, ev.b).is_ok());
+            self.lost |= !ok;
+        }
         self.log.append(ev);
     }
 
-    /// Logs one event and, for a row with a staged payload
-    /// ([`payload_words`]), the words it read from `payload`: what a live
-    /// recorder calls with `emit`'s payload.
+    /// Logs one event with the staged words it read from `payload`, as the
+    /// game's [`StagedLog::stage`] and [`FullLog::append`] do: a row with a
+    /// staged payload ([`payload_words`]) takes its words at `a`; a
+    /// `Shuffle` takes its order, the payload from `c` to its end. A payload
+    /// too short for the row is refused with nothing recorded; a full
+    /// buffer records the row and returns [`RecordFull`] (the record is
+    /// lost).
     pub fn record_with(&mut self, ev: &Event, payload: &[u16]) -> Result<(), RecordFull> {
-        let o = ev.a as usize;
-        let tail = payload.get(o..).unwrap_or(&[]);
-        if let Some(n) = payload_words::<St>(ev, tail) {
-            let words = tail.get(..n).ok_or(RecordFull)?;
-            self.push_body(words)?;
+        if ev.event_kind() == Some(EventKind::Shuffle) {
+            let order = payload.get(ev.c() as usize..).ok_or(RecordFull)?;
+            self.stage_words(ev, order);
+        } else {
+            let tail = payload.get(ev.a as usize..).unwrap_or(&[]);
+            if let Some(n) = payload_words::<St>(ev, tail) {
+                let words = tail.get(..n).ok_or(RecordFull)?;
+                self.stage_words(ev, words);
+            }
         }
         self.record(ev);
+        if self.lost {
+            return Err(RecordFull);
+        }
         Ok(())
     }
 
@@ -266,28 +323,17 @@ impl<St: ReplayStore> Record<St> {
 }
 
 /// The game's own `Full` log (#371): it takes every row's staged payload
-/// from `emit` ([`FullLog::stage`]: a frame body, a `CeAdd` record and its
+/// from `emit` ([`StagedLog::stage`]: a frame body, a `CeAdd` record and its
 /// locked set, a trigger or delayed record and its LKI images into the body
 /// words; a shuffle order onto the tape) and every `Chance` result from its
 /// row, so a record fed by the game alone replays. Each is stamped with the
 /// tail before its row, so a rollback drops it with the row (F32). A full
 /// buffer is never grown: the record is marked lost and its replay refused.
 impl<St: ReplayStore> FullLog for Record<St> {
-    const STAGED: bool = true;
-    fn stage(&mut self, ev: &Event, words: &[u16]) {
-        let ok = if ev.event_kind() == Some(EventKind::Shuffle) {
-            self.push_shuffle(words).is_ok()
-        } else {
-            self.push_body(words).is_ok()
-        };
-        self.lost |= !ok;
+    fn staged(&mut self) -> Option<&mut dyn StagedLog> {
+        Some(self)
     }
     fn append(&mut self, ev: &Event) {
-        if ev.event_kind() == Some(EventKind::Chance) {
-            let ok =
-                Purpose::from_u8(ev.cause).is_some_and(|p| self.push_chance(p, ev.a, ev.b).is_ok());
-            self.lost |= !ok;
-        }
         self.record(ev);
     }
     fn mark(&self) -> FullMark {
@@ -298,6 +344,13 @@ impl<St: ReplayStore> FullLog for Record<St> {
     }
     fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         Record::restore(self, mark)
+    }
+}
+
+/// The staging side of the game's own log ([`FullLog::staged`] is `Some`).
+impl<St: ReplayStore> StagedLog for Record<St> {
+    fn stage(&mut self, ev: &Event, words: &[u16]) {
+        self.stage_words(ev, words);
     }
 }
 
@@ -364,21 +417,43 @@ pub fn replay<St: ReplayStore>(rec: &Record<St>) -> Result<Replayed<St>, ReplayE
 
 /// [`replay`], handing `row` each row `emit` logs in the replay (with
 /// replay's rewrites put back), in order: a caller compares them with the
-/// live log's rows. Allocates nothing.
+/// live log's rows. Allocates nothing. A thin wrapper of [`replay_into`]
+/// over buffers on the stack, returning the store by value.
 pub fn replay_with<St: ReplayStore>(
     rec: &Record<St>,
-    mut row: impl FnMut(&Event),
+    row: impl FnMut(&Event),
 ) -> Result<Replayed<St>, ReplayError> {
     let mut st = rec.start;
     let mut d = <St::Derived as EmitDerived>::ZERO;
-    let mut cx = Cursor {
-        tape: Tape::new(&rec.tape),
-        bodies: &rec.bodies,
-        order: [0u16; MAX_SHUFFLE],
-        prev: None,
-    };
-    let mut hash = log::SEED;
-    let mut index = 0u32;
+    let f = replay_into(rec, &mut st, &mut d, row)?;
+    Ok(Replayed {
+        store: st,
+        hash: f.hash,
+        events: f.events,
+    })
+}
+
+/// What a replay into caller-owned buffers produced; the store is the
+/// caller's ([`replay_into`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Folded {
+    /// The chain hash refolded over the applied rows.
+    pub hash: u64,
+    /// Events applied.
+    pub events: u32,
+}
+
+/// [`replay_with`] into caller-owned buffers (#488): `st` is overwritten
+/// with the start and `d` with a zero `derived`, and the log folds into
+/// them in place, so no store or `derived` is copied on the stack and none
+/// is returned by value (an eight-seat store and its `derived` are about
+/// 440 KB). Allocates nothing.
+pub fn replay_into<St: ReplayStore>(
+    rec: &Record<St>,
+    st: &mut St,
+    d: &mut St::Derived,
+    mut row: impl FnMut(&Event),
+) -> Result<Folded, ReplayError> {
     if rec.lost {
         return Err(ReplayError::RecordFull);
     }
@@ -387,8 +462,17 @@ pub fn replay_with<St: ReplayStore>(
             oldest: rec.log.oldest(),
         });
     }
+    *st = rec.start;
+    *d = <St::Derived as EmitDerived>::ZERO;
+    let mut cx = Cursor {
+        tape: Tape::new(&rec.tape),
+        bodies: &rec.bodies,
+        order: [0u16; MAX_SHUFFLE],
+    };
+    let mut hash = log::SEED;
+    let mut index = 0u32;
     for r in rec.log.rows() {
-        let logged = apply(&mut st, &mut d, &mut cx, index, &Event::from_bytes(r))?;
+        let logged = apply(st, d, &mut cx, index, &Event::from_bytes(r))?;
         row(&logged);
         hash = log::step(hash, &logged.to_bytes());
         index += 1;
@@ -403,44 +487,60 @@ pub fn replay_with<St: ReplayStore>(
             words: cx.bodies.len() as u32,
         });
     }
-    Ok(Replayed {
-        store: st,
+    Ok(Folded {
         hash,
         events: index,
     })
 }
 
 /// Replays `rec` and checks the refolded hash against its log's and the
-/// final store against `expected`, generator state aside (module doc).
+/// final store against `expected`, generator state aside (module doc). A
+/// thin wrapper of [`verify_into`] over buffers on the stack.
 pub fn verify<St: ReplayStore>(
     rec: &Record<St>,
     expected: &St,
 ) -> Result<Replayed<St>, ReplayError> {
-    let r = replay(rec)?;
-    if r.hash != rec.log.hash() {
+    let mut st = rec.start;
+    let mut d = <St::Derived as EmitDerived>::ZERO;
+    let f = verify_into(rec, expected, &mut st, &mut d)?;
+    Ok(Replayed {
+        store: st,
+        hash: f.hash,
+        events: f.events,
+    })
+}
+
+/// [`verify`] into caller-owned buffers ([`replay_into`]; #488): `st`
+/// holds the replayed store afterwards, its generator as replay left it.
+pub fn verify_into<St: ReplayStore>(
+    rec: &Record<St>,
+    expected: &St,
+    st: &mut St,
+    d: &mut St::Derived,
+) -> Result<Folded, ReplayError> {
+    let f = replay_into(rec, st, d, |_| {})?;
+    if f.hash != rec.log.hash() {
         return Err(ReplayError::Hash {
             recorded: rec.log.hash(),
-            replayed: r.hash,
+            replayed: f.hash,
         });
     }
-    let mut r = r;
-    let replayed = *r.store.regions().rng;
-    *r.store.regions().rng = expected.generator();
-    let same = r.store == *expected;
-    *r.store.regions().rng = replayed;
+    let replayed = *st.regions().rng;
+    *st.regions().rng = expected.generator();
+    let same = *st == *expected;
+    *st.regions().rng = replayed;
     if !same {
         return Err(ReplayError::Store);
     }
-    Ok(r)
+    Ok(f)
 }
 
-/// Replay's read positions: the tape, the unread body words, the shuffle
-/// buffer and the previous row's batch id.
+/// Replay's read positions: the tape, the unread body words and the
+/// shuffle buffer.
 struct Cursor<'a> {
     tape: Tape<'a>,
     bodies: &'a [u16],
     order: [u16; MAX_SHUFFLE],
-    prev: Option<u16>,
 }
 
 /// Body words of a `FramePush` row (`c`'s size field, in 8-byte units, less
@@ -505,9 +605,6 @@ impl FullLog for Capture {
     }
 }
 
-/// Ids at or past this far ahead of `batch_next` are behind it (u16 wrap).
-const GAP_MAX: u16 = 0x8000;
-
 /// Folds one logged row through `emit` and returns the row `emit` logged,
 /// with replay's rewrites put back (module doc).
 fn apply<St: ReplayStore>(
@@ -519,21 +616,18 @@ fn apply<St: ReplayStore>(
 ) -> Result<Event, ReplayError> {
     let bad = ReplayError::BadRow { index };
     let tape_err = |err| ReplayError::Chance { index, err };
-    if !frame_row(row) {
-        if cx.prev != Some(row.batch) {
-            // Ids live play took for batches that emitted nothing (every row
-            // dropped, or empty) leave a gap before this row's id: take
-            // them too, then this one, as the live game did (F8). An id
-            // behind `batch_next` (half the id space or more away) is a
-            // batch that opened earlier and opens nothing now.
-            let gap = row.batch.wrapping_sub(*st.regions().batch_next);
-            if gap < GAP_MAX {
-                for _ in 0..=gap {
-                    next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
-                }
-            }
-        }
-        cx.prev = Some(row.batch);
+    // The row names the id it opens; replay takes exactly that one (#486).
+    if !frame_row(row) && row.batch == *st.regions().batch_next {
+        next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
+    }
+    // A random row's source flag is rewritten below: check the logged one
+    // first, so a corrupt nibble is refused, never hashed (#488).
+    if matches!(
+        row.event_kind(),
+        Some(EventKind::Chance | EventKind::Shuffle)
+    ) && SourceFlag::from_u8(row.flags()).is_none()
+    {
+        return Err(bad);
     }
     let mut ev = *row;
     let mut payload: &[u16] = &[];

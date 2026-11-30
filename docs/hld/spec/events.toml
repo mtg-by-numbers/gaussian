@@ -38,7 +38,7 @@ reserved = false
 note = "ordinary growth"
 
 [[free]]
-start = 82
+start = 83
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -690,3 +690,11 @@ group = "control"
 writes = ["SEAT_STATUS"]
 payload = [{ operand = "a", width = 32, means = "seat mask" }]
 names = "704.5b: the state-based check read the seats' drew-from-empty flags; it clears them, whether or not the loss happens"
+
+[[kind]]
+ordinal = 82
+name = "EmptyBatch"
+group = "control"
+writes = ["CONTROL"]
+payload = []
+names = "a batch id taken with no row to carry it: a `Replace` batch that waited on a choice and whose every row was then dropped (614.6, 616.1); it names the id (the header's `batch_next`, a `CONTROL` field, which `next_batch` already advanced) and folds nothing else, so a replay takes the ids the live game took"

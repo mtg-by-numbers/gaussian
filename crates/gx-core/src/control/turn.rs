@@ -510,12 +510,14 @@ fn no_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// `DropTurn`: the newest queued extra turn, `seat`'s, leaves the queue
-/// with no `TurnBegin` (CR 500.11, 800.4j).
+/// with no `TurnBegin` (CR 500.11, 800.4j). A batch of one, with its own id
+/// (03 "Event batches"; replay takes the id the row names, #486).
 pub fn drop_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Result<(), StepError> {
-    cx.emit_with(&Event::new(K::DropTurn, 0).with_seat(seat), &[])?;
+    let b = cx.batch()?;
+    cx.emit_with(&Event::new(K::DropTurn, b).with_seat(seat), &[])?;
     Ok(())
 }
 

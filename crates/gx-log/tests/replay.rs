@@ -52,7 +52,17 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
             e
         };
         emit::<NoJournal, (), n4::Store>(live, &mut d, &mut (), &fold, &[]).unwrap();
-        rec.record(&tweak(k, e));
+        // One path records a row (#488): a `Chance` row's result reaches
+        // the tape from the row. For a tweaked row the honest row is
+        // recorded, then only the ring is rolled back (the tape keeps its
+        // result) and the tweaked row logged in its place.
+        let t = tweak(k, e);
+        let m = rec.log.mark();
+        rec.record(&e);
+        if t != e {
+            rec.log.restore(m).unwrap();
+            rec.log.append(&t);
+        }
         k += 1;
     };
     for _ in 0..6u16 {
@@ -64,7 +74,6 @@ fn record(live: &mut n4::Store, tweak: impl Fn(u32, Event) -> Event) -> Record<n
         let obj = live.obj(top).unwrap().to_u32();
         go(live, &mut rec, Event::draw(turn, seat, obj));
         let v = rng.chance(Purpose::Coin, 2).unwrap();
-        rec.push_chance(Purpose::Coin, 2, v).unwrap();
         go(
             live,
             &mut rec,
@@ -215,11 +224,17 @@ fn tape_must_be_used_exactly() {
     let _s = serial();
     let mut live = start();
     let mut rec = record(&mut live, honest);
-    rec.push_chance(Purpose::Die, 6, 3).unwrap();
+    // A die the ring no longer holds: its result stays on the tape.
+    let m = rec.log.mark();
+    rec.record(&Event::chance(0, Purpose::Die, 6, 3, SourceFlag::Tape));
+    rec.log.restore(m).unwrap();
     assert_eq!(replay(&rec).err(), Some(ReplayError::TapeLeft { draws: 6 }));
 
+    // A coin logged in the ring alone has no result on the tape.
     let mut short = Record::new(start());
-    short.record(&Event::chance(0, Purpose::Coin, 2, 0, SourceFlag::Tape));
+    short
+        .log
+        .append(&Event::chance(0, Purpose::Coin, 2, 0, SourceFlag::Tape));
     assert!(matches!(
         replay(&short).err(),
         Some(ReplayError::Chance {
@@ -309,9 +324,11 @@ fn replay_goes_through_emit_body() {
     let mut live = n4::Store::EMPTY;
     let mut d = Box::new(n4::Derived::ZERO);
     let mut rec = Record::new(live);
+    // One recording path for every row (#488): `record_with` stages a
+    // shuffle's order (the payload from `c`) and logs the row.
     let mut go = |live: &mut n4::Store, rec: &mut Record<n4::Store>, e: Event, p: &[u16]| {
         emit::<NoJournal, (), n4::Store>(live, &mut d, &mut (), &e, p).unwrap();
-        rec.record(&e);
+        rec.record_with(&e, p).unwrap();
     };
     let zero = next_batch(&mut live).unwrap();
     for i in 0..5u32 {
@@ -325,7 +342,6 @@ fn replay_goes_through_emit_body() {
         go(&mut live, &mut rec, c, &[]);
     }
     let order = [4u16, 2, 0, 1, 3];
-    rec.push_shuffle(&order).unwrap();
     let b = next_batch(&mut live).unwrap();
     go(
         &mut live,

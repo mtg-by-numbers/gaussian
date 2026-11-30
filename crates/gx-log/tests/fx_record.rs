@@ -24,16 +24,17 @@ fn start() -> St {
 }
 
 /// One action: a draw and a recorded coin, folded through `emit` under the
-/// `Full` journal whose log is the recording itself.
+/// `Full` journal whose log is the recording itself. The action is pushed at
+/// its commit, after its rows (#487).
 fn act(live: &mut St, d: &mut n4::Derived, rec: &mut Record<St>, coin: u32) {
     let turn = next_batch(live).unwrap();
-    rec.push_action(turn as u32).unwrap();
     let top = live.zone_slots(zone::library(0))[0];
     let obj = live.obj(top).unwrap().to_u32();
     emit::<Full, Record<St>, St>(live, d, rec, &Event::draw(turn, 0, obj), &[]).unwrap();
     // The record takes the coin from the `Chance` row itself (#371).
     let ch = Event::chance(turn, Purpose::Coin, 2, coin, SourceFlag::Tape);
     emit::<Full, Record<St>, St>(live, d, rec, &ch, &[]).unwrap();
+    rec.push_action(turn as u32).unwrap();
 }
 
 /// A rolled-back action leaves nothing in the recording: before F32 its

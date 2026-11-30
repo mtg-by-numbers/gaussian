@@ -656,7 +656,10 @@ fn split_marks<'x, B: ?Sized>(
 /// mark's records, or a top-level one): an error at any of them rolls that
 /// mark back, so either every keep event is folded or none is (F7; 03 "Keep
 /// records"). A kept random result is re-emitted as recorded, never redrawn
-/// from the restored generator (CR 734.1).
+/// from the restored generator (CR 734.1). Each kept row is a batch of one
+/// with a fresh id from `next_batch` (the rollback gave its old one back),
+/// so a replay takes the id the row names (#486); `keeps` holds the rows as
+/// re-emitted.
 fn reemit_keeps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -672,7 +675,8 @@ fn reemit_keeps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         if matches!(slot.event_kind(), Some(K::Shuffle | K::Chance)) {
             *slot = slot.with_flags(SourceFlag::Tape as u8);
         }
-        if let Err(e) = emit::<J, L, G>(g, d, log, slot, words) {
+        let fresh = next_batch(g).map(|b| slot.batch = b);
+        if let Err(e) = fresh.and_then(|()| emit::<J, L, G>(g, d, log, slot, words).map(|_| ())) {
             rollback::<J, L, G>(g, d, log, tmp, &mut [], &[])?;
             return Err(e);
         }

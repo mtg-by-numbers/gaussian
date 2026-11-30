@@ -144,26 +144,18 @@ pub enum FullLogError {
 
 /// The `Full` journal's event log, implemented in `gx-log` (gx-state cannot
 /// depend on it, D3). `()` is the no-op log `NoJournal` and `Undo` pass.
+/// Dyn-compatible (#488): `L: FullLog + ?Sized` bounds take a `dyn FullLog`.
 ///
-/// A log that replays a game ([`FullLog::STAGED`]) also takes each row's
-/// staged payload through [`FullLog::stage`] (03 "Invariants and verify").
-/// The words live in the caller's `Scratch` or on `emit`'s stack and are
-/// valid only for the call: a log that keeps them copies them into storage
-/// its own edge allocated, so the core never allocates for it (14).
+/// A log that replays a game is also a [`StagedLog`] and says so through
+/// [`FullLog::staged`] (03 "Invariants and verify").
 pub trait FullLog {
-    /// Whether this log takes staged payloads. `false` (the default): `emit`
-    /// computes none and calls no [`FullLog::stage`], a compile-time branch,
-    /// so a log that only counts or hashes rows pays nothing for the seam.
-    const STAGED: bool = false;
-    /// The staged payload of the row the next [`FullLog::append`] takes, called
-    /// just before it, only under [`FullLog::STAGED`] and only for a row
-    /// that has one: a `FramePush` body; a `CeAdd` record and, when its scope
-    /// names a locked set, the set's words; a `TriggerPend` record and its
-    /// LKI images; a `DelayedAdd` record; a `Shuffle`'s order, whatever its
-    /// source (an `Rng` order is the one the fold drew). Exactly the words
-    /// the fold read. A `Chance` result needs none: its row carries it.
-    fn stage(&mut self, ev: &Event, words: &[u16]) {
-        let _ = (ev, words);
+    /// This log's staged-payload side, if it takes staged payloads. `None`
+    /// (the default): `emit` computes none and stages nothing; the default
+    /// inlines to a constant, so a log that only counts or hashes rows pays
+    /// nothing for the seam.
+    #[inline]
+    fn staged(&mut self) -> Option<&mut dyn StagedLog> {
+        None
     }
     /// Append one event row to the ring and fold it into the chain hash.
     fn append(&mut self, ev: &Event);
@@ -175,6 +167,22 @@ pub trait FullLog {
     /// Truncate to a saved mark and restore its hash (rollback, D6); a mark
     /// the ring has wrapped past, or one ahead of its tail, is refused.
     fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError>;
+}
+
+/// A `Full` log that takes each row's staged payload (#371, #488): what a
+/// record fed by the game alone needs to replay. The words live in the
+/// caller's `Scratch` or on `emit`'s stack and are valid only for the call:
+/// a log that keeps them copies them into storage its own edge allocated, so
+/// the core never allocates for it (14).
+pub trait StagedLog: FullLog {
+    /// The staged payload of the row the next [`FullLog::append`] takes,
+    /// called just before it and only for a row that has one: a `FramePush`
+    /// body; a `CeAdd` record and, when its scope names a locked set, the
+    /// set's words; a `TriggerPend` record and its LKI images; a
+    /// `DelayedAdd` record; a `Shuffle`'s order, whatever its source (an
+    /// `Rng` order is the one the fold drew). Exactly the words the fold
+    /// read. A `Chance` result needs none: its row carries it.
+    fn stage(&mut self, ev: &Event, words: &[u16]);
 }
 
 impl FullLog for () {
