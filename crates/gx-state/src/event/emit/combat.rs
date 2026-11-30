@@ -73,7 +73,7 @@ pub mod row_flag {
     pub const BLOCKED: u8 = 4;
     /// Forced unblocked by an effect.
     pub const FORCED_UNBLOCKED: u8 = 8;
-    /// Had to attack (CR 506.6).
+    /// Had to attack (CR 508.1d).
     pub const HAD_TO: u8 = 16;
     /// Entered attacking or blocking, not declared (CR 508.4, 509.4).
     pub const ENTERED: u8 = 32;
