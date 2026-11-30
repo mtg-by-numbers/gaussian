@@ -1,0 +1,117 @@
+//! `gx-core::exec::error`: why an interpreter run stopped ([`ExecError`]),
+//! re-exported as `exec::ExecError`.
+//!
+//! Design: [02-ir-program-filters.md, "Op catalogue"](../../../../docs/hld/02-ir-program-filters.md#op-catalogue); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use gx_prog::op::{DecodeError, Opcode};
+use gx_state::event::EmitError;
+use gx_state::rng::ChanceError;
+
+/// Why a run stopped early. Batches emitted before the error stay emitted;
+/// a caller that needs all or nothing runs under an undo mark (D6).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExecError {
+    /// An op this interpreter does not run yet.
+    Unsupported(Opcode),
+    /// The op at `pc` does not decode.
+    Decode {
+        /// Op index.
+        pc: u16,
+        /// The reason.
+        err: DecodeError,
+    },
+    /// The pc left the routine.
+    Pc(u16),
+    /// More ops than the run's budget.
+    Budget,
+    /// An operand value out of range for its op (a seat past the game's
+    /// seats, a counter id past 255, a cause that op cannot use, a constant
+    /// past the pool).
+    Operand {
+        /// Op index.
+        pc: u16,
+        /// The op.
+        op: Opcode,
+    },
+    /// `DIV` or `DIV_UP` by zero.
+    DivideByZero(u16),
+    /// `PAY_LIFE` of more life than the seat has (CR 119.4).
+    CannotPay(u16),
+    /// The staged batch or payload is full: a capacity stall (D6).
+    Staging(u16),
+    /// `BATCH_OPEN` inside an open batch: batches do not nest (03).
+    BatchNested(u16),
+    /// `BATCH_CLOSE` with no open batch.
+    BatchNotOpen(u16),
+    /// The routine ended inside an open batch.
+    BatchOpenAtEnd,
+    /// An op that needs its events written before it can continue
+    /// (`DRAW`, a shuffle-in) inside an open batch.
+    NeedsFlush(u16),
+    /// `emit` refused a row of the batch ending at `pc`.
+    Emit {
+        /// Op index.
+        pc: u16,
+        /// Row index within the batch.
+        row: u16,
+        /// The reason.
+        err: EmitError,
+    },
+    /// The chance source could not supply a result (tape out, wrong kind).
+    Chance {
+        /// Op index.
+        pc: u16,
+        /// The reason.
+        err: ChanceError,
+    },
+    /// A random result from `Rng` while the store's generator is all zero.
+    Unseeded(u16),
+    /// The batch ending at `pc` met a replacement choice: it waits in the
+    /// `Replace` frame at `frame` (07). The op restarts at its pc once the
+    /// frame finishes; that restart is the `Resolve` frame's (04).
+    Suspended {
+        /// Op index.
+        pc: u16,
+        /// The frame's byte offset.
+        frame: u16,
+    },
+    /// `CAST` at `pc` casts `card` during the resolution (CR 608.2g): the
+    /// `Resolve` frame keeps its registers and pc and pushes a `Cast` frame
+    /// above itself with `flags` (`exec::cast_flag`). The op runs again when
+    /// that frame pops; the card has already left its candidate set.
+    Cast {
+        /// Op index.
+        pc: u16,
+        /// The card, an ObjRef.
+        card: u32,
+        /// The op's flags operand.
+        flags: u16,
+    },
+    /// `act` failed for the batch ending at `pc` (07: staging, depth, frame).
+    Act {
+        /// Op index.
+        pc: u16,
+        /// The reason.
+        err: crate::act::ActError,
+    },
+    /// A choice inside a resolution (CR 608.2d): the `Resolve` frame
+    /// suspends at `pc` and pushes a `Choose` frame; the answer goes into
+    /// register `reg` of the resolving routine. No op returns it yet. The
+    /// `Resolve` frame and a mana ability's activation hand it to its
+    /// kind's family handler in `exec::choice`, each today's refusal.
+    Choose {
+        /// The op to continue at once the choice is made.
+        pc: u16,
+        /// The choice's kind: one family's `control::choose::kind`
+        /// (`FLOW`, `LIBRARY`, `MODAL`).
+        kind: u8,
+        /// The seat that chooses.
+        seat: u8,
+        /// The fewest picks.
+        min: u8,
+        /// The most picks.
+        max: u8,
+        /// The register the answer goes into.
+        reg: u8,
+    },
+}

@@ -59,6 +59,7 @@ fn ab(mana: bool, tap: bool, red: u8) -> Ability<'static> {
             ..Spell::EMPTY
         },
         costs: &[],
+        identity: 0,
     }
 }
 

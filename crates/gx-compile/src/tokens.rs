@@ -66,7 +66,7 @@ fn colours(f: &TokenFace) -> u8 {
 }
 
 fn makes_tokens(b: &Body) -> bool {
-    b.effects
+    crate::walk::all(&b.effects)
         .iter()
         .any(|e| matches!(e, Effect::CreateTokens(_)))
 }
@@ -99,11 +99,12 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
     })
 }
 
-/// The faces one body's token-making effects create, in effect order (a
-/// count of 0 makes none and has no placeholder).
+/// The faces one body's token-making effects create, in effect order,
+/// nested ones included ([`crate::walk::all`]; a count of 0 makes none and
+/// has no placeholder).
 fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     let mut out = Vec::new();
-    for e in &b.effects {
+    for e in crate::walk::all(&b.effects) {
         if let Effect::CreateTokens(k) = e
             && k.count != Value::Fixed(0)
         {
@@ -122,7 +123,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             Ability::Spell(b) => r.spell = body(b, st)?,
             Ability::Activated { body: b, .. } => r.abilities.push(body(b, st)?),
             Ability::Triggered { body: b, .. } => r.triggers.push(body(b, st)?),
-            Ability::Keyword(_) | Ability::Static(_) => {}
+            Ability::Keyword(_) | Ability::Static(_) | Ability::Enter(_) | Ability::CostMod(_) => {}
         }
     }
     Ok(r)

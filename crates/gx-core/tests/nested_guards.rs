@@ -77,6 +77,7 @@ impl Book {
                 ..Spell::EMPTY
             },
             costs: &[],
+            identity: 0,
         }
     }
 }

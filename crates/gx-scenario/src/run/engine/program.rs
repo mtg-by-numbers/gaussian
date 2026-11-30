@@ -345,6 +345,7 @@ impl ScenarioProgram {
                 ..Spell::EMPTY
             },
             costs: &a.legs,
+            identity: 0,
         })
     }
 }

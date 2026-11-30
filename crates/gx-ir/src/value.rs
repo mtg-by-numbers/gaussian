@@ -16,6 +16,8 @@ pub enum Value {
     X,
     /// The number of objects in a set, counted when the instruction runs.
     Count(Box<ObjSet>),
+    /// A number computed from other numbers (CR 107.1; `crate::arith`).
+    Expr(Box<crate::arith::Expr>),
 }
 
 /// A comparison (CR 107.1).

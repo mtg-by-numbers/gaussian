@@ -6,9 +6,12 @@
 //! Design: [docs/hld/21-web-client.md](../../../docs/hld/21-web-client.md), "Tables".
 
 use gx_server::real::RealBook;
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::Program;
 
-/// A table's program.
+/// A table's program. It forwards every `Program` method to its `RealBook`
+/// through `gx_view::forward_program!`, defaulted ones included: a method
+/// left out answered its default on web tables (landwalk and flex mana
+/// were once never applied; `tests/web_book.rs`).
 pub enum Book {
     /// The process's Commander program, shared by the tables that use it.
     Shared(&'static RealBook),
@@ -26,46 +29,5 @@ impl Book {
 }
 
 impl Program for Book {
-    fn face(&self, card: u16, face: u8) -> Face {
-        self.p().face(card, face)
-    }
-    fn face_down(&self, profile: u8) -> Face {
-        self.p().face_down(profile)
-    }
-    fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
-        self.p().subtypes(card, face)
-    }
-    fn statics(&self, card: u16, face: u8) -> &[Static] {
-        self.p().statics(card, face)
-    }
-    fn layout(&self, card: u16) -> u8 {
-        self.p().layout(card)
-    }
-    fn has_faces(&self) -> bool {
-        self.p().has_faces()
-    }
-    fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        self.p().part(routine, part)
-    }
-    fn spell(&self, card: u16, face: u8) -> Option<gx_prog::spell::Spell<'_>> {
-        self.p().spell(card, face)
-    }
-    fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
-        self.p().spell_by_routine(routine)
-    }
-    fn ability(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
-        self.p().ability(card, face, i)
-    }
-    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
-        self.p().ability_by_routine(routine)
-    }
-    fn has_triggers(&self) -> bool {
-        self.p().has_triggers()
-    }
-    fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
-        self.p().trigger(card, face, i)
-    }
-    fn trigger_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
-        self.p().trigger_by_routine(routine)
-    }
+    gx_view::forward_program!(self => self.p());
 }

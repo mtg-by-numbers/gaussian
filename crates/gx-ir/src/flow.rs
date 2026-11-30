@@ -1,0 +1,31 @@
+//! `gx-ir::flow`: the typed IR: conditions an instruction or a trigger
+//! tests (CR 608.2c, 603.4).
+//!
+//! A [`Cond`] is read by `Effect::If` (which branch runs), by
+//! `Effect::Intervening` (an intervening "if", tested when the event
+//! occurs and again on resolution, CR 603.4), and by nothing else yet.
+//! The lowering and the routine shapes are the flow family's
+//! (`gx-front::lower::flow`, `gx-compile::routine::flow`).
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::filter::{Filter, ObjRef};
+use crate::value::{Cmp, Value};
+
+/// A condition tested when the instruction runs (CR 608.2c) or when a
+/// trigger's event occurs (CR 603.4).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Cond {
+    /// left cmp right (CR 107.1); "you control N or more X" lowers to
+    /// `Compare(Count(X you control), Ge, N)`.
+    Compare(Value, Cmp, Value),
+    /// The object passes the filter now ("if it's a creature"); a gone
+    /// object fails (CR 608.2b).
+    Is(ObjRef, Filter),
+    /// The condition does not hold.
+    Not(Box<Cond>),
+    /// Every condition holds.
+    All(Vec<Cond>),
+    /// At least one condition holds.
+    Any(Vec<Cond>),
+}

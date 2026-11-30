@@ -149,10 +149,11 @@ fn x_pump(x: &Continuous) -> Result<Option<(Amount, Amount)>, Refusal> {
     Ok(found)
 }
 
-/// One body's table, in the order [`line`] numbers its effects.
+/// One body's table, in the order [`line`] numbers its effects, nested
+/// ones included ([`crate::walk::all`]).
 fn table(b: &Body) -> Result<Table, Refusal> {
     let mut t = Table::new();
-    for e in &b.effects {
+    for e in crate::walk::all(&b.effects) {
         if let Effect::Continuous(x) = e {
             if t.len() == MAX_EFFECTS {
                 return Err("engine:effect count".into());

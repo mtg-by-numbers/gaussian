@@ -8,6 +8,8 @@
 #![forbid(unsafe_code)]
 
 pub mod card;
+pub mod costmod;
+pub mod enter;
 pub mod filter;
 pub mod format;
 pub mod op;

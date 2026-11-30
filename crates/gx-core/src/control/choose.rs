@@ -47,6 +47,35 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
 
+// The families' kinds, one file each (`kind::FLOW`, `LIBRARY`, `MODAL`).
+mod flow;
+mod library;
+mod modal;
+
+/// The kind table: runs `$e` with `$m` naming the module of family kind
+/// `$k`, or gives `$other` for a kind no family owns (`HAND`, `PERMANENT`,
+/// `YES_NO`, which this file handles). A new kind adds its constant to
+/// [`kind`] and `LAST`, one row here and its own file under `choose/`.
+macro_rules! family {
+    ($k:expr, $m:ident => $e:expr, $other:expr) => {
+        match $k {
+            kind::FLOW => {
+                use self::flow as $m;
+                $e
+            }
+            kind::LIBRARY => {
+                use self::library as $m;
+                $e
+            }
+            kind::MODAL => {
+                use self::modal as $m;
+                $e
+            }
+            _ => $other,
+        }
+    };
+}
+
 const H: usize = FrameHeader::SIZE;
 const CKIND: usize = offset_of!(FrameChoose, ckind);
 const SEAT: usize = offset_of!(FrameChoose, seat);
@@ -67,6 +96,20 @@ pub mod kind {
     pub const PERMANENT: u8 = 1;
     /// Yes or no (an optional action, "you may").
     pub const YES_NO: u8 = 2;
+    /// A choice the flow family poses inside a resolution ("you may",
+    /// `CHOOSE_MAY`, CR 608.2d): `exec::choice` routes the op's
+    /// `ExecError::Choose` on it, and the frame's handlers are in
+    /// `choose/flow.rs`.
+    pub const FLOW: u8 = 3;
+    /// A choice the library family poses (cards found by a search, a scry
+    /// or surveil split; CR 701.23, 701.22): routed by `exec::choice`,
+    /// handled in `choose/library.rs`.
+    pub const LIBRARY: u8 = 4;
+    /// A choice the modal family poses (a mode, CR 700.2a): routed by
+    /// `exec::choice`, handled in `choose/modal.rs`.
+    pub const MODAL: u8 = 5;
+    /// The last kind: [`push`](super::push) refuses any past it.
+    pub const LAST: u8 = MODAL;
 }
 
 /// `ckind` bit: every live seat chooses, in APNAP order.
@@ -119,7 +162,7 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Spec,
 ) -> Result<u16, StepError> {
-    if spec.seat as usize >= cx.seats() || spec.kind > kind::YES_NO {
+    if spec.seat as usize >= cx.seats() || spec.kind > kind::LAST {
         return Err(StepError::BadSetup);
     }
     let mut body = [0u8; FrameChoose::SIZE - H];
@@ -158,6 +201,9 @@ fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
 /// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b,
 /// REVIEW-main F7).
 fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -> bool {
+    if k > kind::YES_NO {
+        return family!(k, m => m::candidate(g, v, seat, i), false);
+    }
     let r = g.regions();
     let Some(s) = r.slots.get(i) else {
         return false;
@@ -189,9 +235,15 @@ fn slots<G: EmitStore>(g: &mut G) -> usize {
     g.regions().slots.len()
 }
 
+/// Whether kind `k`'s picks are answers (yes or no) rather than objects:
+/// `YES_NO`, or a family kind whose file says so.
+fn answers(k: u8) -> bool {
+    k == kind::YES_NO || family!(k, m => m::ANSWERS, false)
+}
+
 /// Whether the seat has anything left to choose.
 fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -> bool {
-    if k == kind::YES_NO {
+    if answers(k) {
         return true;
     }
     (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
@@ -279,7 +331,7 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let dest = cx.read(at + DEST, 2) as u16;
     let reg = byte(cx.g, at + REG);
     let n = cx.seats();
-    if k == kind::YES_NO {
+    if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
         let start = byte(cx.g, at + START);
         let live = cx.live_mask();
@@ -287,7 +339,8 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if !has(live, s) {
                 continue;
             }
-            deliver(cx, dest, s, reg, Pick::YesNo(has(yes, s)))?;
+            let pick = Pick::YesNo(has(yes, s));
+            family!(k, m => m::deliver(cx, dest, s, reg, pick), deliver(cx, dest, s, reg, pick))?;
         }
         return Ok(0);
     }
@@ -320,7 +373,8 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(seat) = seat.filter(|&s| has(live, s)) else {
             continue;
         };
-        step::stage(cx, rows, pick_row(kind, seat, o)?)?;
+        let row = family!(k, m => m::pick_row(kind, seat, o), pick_row(kind, seat, o))?;
+        step::stage(cx, rows, row)?;
         rows += 1;
     }
     Ok(rows)
@@ -373,7 +427,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 any_left(cx.g, &v, at, k, d.seat)
             };
             // A yes/no choice lists only `CHOOSE` 0 and 1 (REVIEW-main-1b83484 F23).
-            if k == kind::YES_NO || (picked < byte(cx.g, at + MIN) && left) {
+            if answers(k) || (picked < byte(cx.g, at + MIN) && left) {
                 return Err(StepError::OutOfRange);
             }
             return cx.set(at + PICKED, 1, max as u64);
@@ -382,7 +436,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => return Err(StepError::OutOfRange),
     }
     let x = arg_of(action) as usize;
-    if k == kind::YES_NO {
+    if answers(k) {
         if x > 1 {
             return Err(StepError::OutOfRange);
         }
@@ -420,7 +474,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let at = f.at as usize;
     let k = byte(g, at + CKIND) & 0x0f;
     let seat = byte(g, at + SEAT);
-    if k == kind::YES_NO {
+    if answers(k) {
         if sink.push(code(class::CHOOSE, 0)) {
             sink.push(code(class::CHOOSE, 1));
         }

@@ -280,8 +280,15 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         let mut colours: Vec<Mana> = alts.into_iter().map(|a| a.0).collect();
         colours.sort_unstable();
         colours.dedup();
-        return Ok(Effect::AddManaChoice { colours, amount });
+        return Ok(Effect::AddManaChoice {
+            colours,
+            amount,
+            identity: false,
+        });
     } else {
+        if let Some(r) = super::cmdr::mana(m) {
+            return r;
+        }
         return Err(format!(
             "ManaProduction::{}",
             m.obj()
@@ -295,6 +302,11 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
 /// One `Operation`.
 pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let a = args(op);
+    // The library family lowers the ops it takes (`super::library::takes`);
+    // `None` keeps today's arm and today's refusal.
+    if let Some(r) = kind(op).and_then(|k| super::library::effect(k, a)) {
+        return r;
+    }
     let n = |k: &str| number(field(a, k));
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
@@ -355,12 +367,44 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     }
     let mut effects = Vec::new();
     for i in ins {
-        if kind(i) != Some("Effect") {
-            return Err(format!("Instruction::{}", kind(i).unwrap_or("?")));
-        }
-        effects.push(effect(field(args(i), "operation"))?);
+        let e = if kind(i) == Some("Effect") {
+            effect(field(args(i), "operation"))?
+        } else {
+            // A conditional or a choice (CR 608.2c, 608.2d): the flow
+            // family, else today's refusal by the instruction's kind.
+            match super::flow::instruction(i) {
+                Some(r) => r?,
+                None => return Err(format!("Instruction::{}", kind(i).unwrap_or("?"))),
+            }
+        };
+        effects.push(e);
     }
     Ok(Body { targets, effects })
+}
+
+/// A triggered ability's arguments `x` with the event `ev` (its own
+/// `event`, or one event of several for `super::anyof`), checked in today's
+/// order: the intervening "if" (the flow family's leading effect, else
+/// refused; CR 603.4), the limits, the event, then the targets and body
+/// (CR 603.1).
+pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    let lead = match x.get("intervening_if").filter(|c| !c.is_null()) {
+        None => None,
+        Some(c) => match super::flow::intervening(c) {
+            Some(r) => Some(r?),
+            None => return Err(shape("intervening if")),
+        },
+    };
+    let l = field(x, "limits");
+    if !null(l.get("per_turn")) || !null(l.get("total")) {
+        return Err(shape("trigger limits"));
+    }
+    let event = trigger_event(ev)?;
+    let mut b = body(x.get("body"), announcement(x.get("announcement"))?)?;
+    if let Some(e) = lead {
+        b.effects.insert(0, e);
+    }
+    Ok(Ability::Triggered { event, body: b })
 }
 
 fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
@@ -465,6 +509,10 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
                 .map(Ability::Keyword)
                 .ok_or_else(|| format!("Keyword::{n}"))
         }
+        // A modal spell (CR 700.2a): the modal family, else today's refusal.
+        Some("Spell") if !null(field(x, "announcement").get("modes")) => {
+            super::modal::spell(x).unwrap_or_else(|| Err("ModeSelection".into()))
+        }
         Some("Spell") => Ok(Ability::Spell(body(
             x.get("body"),
             announcement(x.get("announcement"))?,
@@ -482,20 +530,15 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
                 body: body(x.get("body"), announcement(x.get("announcement"))?)?,
             })
         }
-        Some("Triggered") => {
-            if !null(x.get("intervening_if")) {
-                return Err(shape("intervening if"));
-            }
-            let l = field(x, "limits");
-            if !null(l.get("per_turn")) || !null(l.get("total")) {
-                return Err(shape("trigger limits"));
-            }
-            Ok(Ability::Triggered {
-                event: trigger_event(field(x, "event"))?,
-                body: body(x.get("body"), announcement(x.get("announcement"))?)?,
-            })
+        Some("Triggered") => triggered(x, field(x, "event")),
+        // A cost modifier (CR 601.2f) is the costred family's; any other
+        // static is `statics`'.
+        Some("Static") => super::costred::ability(x).unwrap_or_else(|| super::statics::ability(x)),
+        // How a permanent enters (CR 614.1c): the enter family, else
+        // today's refusal.
+        Some("Replacement") => {
+            super::enter::ability(x).unwrap_or_else(|| Err("Ability::Replacement".into()))
         }
-        Some("Static") => super::statics::ability(x),
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
 }

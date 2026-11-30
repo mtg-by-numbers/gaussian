@@ -134,7 +134,30 @@ pub enum Effect {
         colours: Vec<Mana>,
         /// How many of the chosen type.
         amount: u8,
+        /// Only the types in its controller's commander's colour identity
+        /// may be chosen (CR 903.4f); false for every other choice.
+        identity: bool,
     },
+    /// The `then` effects if the condition holds when it is tested, else
+    /// the `otherwise` effects (CR 608.2c).
+    If {
+        /// The condition.
+        cond: crate::flow::Cond,
+        /// Effects when it holds.
+        then: Vec<Effect>,
+        /// Effects when it does not.
+        otherwise: Vec<Effect>,
+    },
+    /// Effects its controller may choose to perform (CR 608.2d).
+    May(Vec<Effect>),
+    /// An intervening "if": only as the first effect of a triggered
+    /// ability's body; false on resolution, the ability does nothing (CR
+    /// 603.4).
+    Intervening(crate::flow::Cond),
+    /// A library instruction (CR 701.23, 701.22; `crate::library`).
+    Library(Box<crate::library::Library>),
+    /// A modal spell's modes (CR 700.2a; `crate::modal`).
+    Modal(Box<crate::modal::Modal>),
 }
 
 /// An ability's announced targets and its effects in order.

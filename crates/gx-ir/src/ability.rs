@@ -110,4 +110,10 @@ pub enum Ability {
     },
     /// A static ability (CR 604.1).
     Static(crate::statics::StaticAbility),
+    /// A permanent's own replacement effect on how it enters (CR 614.1c;
+    /// `crate::enter`).
+    Enter(Box<crate::enter::Entry>),
+    /// A static ability that changes what spells cost (CR 601.2f;
+    /// `crate::costred`).
+    CostMod(Box<crate::costred::CostMod>),
 }

@@ -1,0 +1,39 @@
+//! `gx-compile::walk`: every effect of a body, the nested ones included.
+//!
+//! An `If`'s branches and a `May`'s steps hold effects of their own (CR
+//! 608.2c, 608.2d), and a modal spell's modes will (CR 700.2a). A table
+//! built from a body's effects (its token faces, its continuous effects,
+//! its choice of mana types) reads them through [`all`], so a family that
+//! adds a variant with nested effects adds one arm here and no recursion
+//! at the scans.
+
+use gx_ir::effect::Effect;
+
+/// Every effect of `effects` and every effect nested in one, depth first
+/// in routine order: an effect, then its nested effects (an `If`'s `then`,
+/// then its `otherwise`), then the next. The order `routine::line` compiles
+/// them in, so tables numbered by this walk match the routine's
+/// placeholders.
+pub fn all(effects: &[Effect]) -> Vec<&Effect> {
+    let mut out = Vec::with_capacity(effects.len());
+    push(effects, &mut out);
+    out
+}
+
+fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
+    for e in effects {
+        out.push(e);
+        match e {
+            Effect::If {
+                then, otherwise, ..
+            } => {
+                push(then, out);
+                push(otherwise, out);
+            }
+            Effect::May(steps) => push(steps, out),
+            // A modal spell's modes: the modal family adds their effects
+            // here when `Modal` holds them.
+            _ => {}
+        }
+    }
+}

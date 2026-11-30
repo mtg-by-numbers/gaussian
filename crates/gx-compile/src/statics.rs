@@ -170,8 +170,9 @@ fn scope(s: &IrScope) -> Result<Scope, Refusal> {
     })
 }
 
-/// Compiles one static ability.
-pub fn row(s: &StaticAbility) -> Result<StaticRow, Refusal> {
+/// Compiles one static ability. The program's subtype ids are for a
+/// scope's program filter (06 "Static scopes"; unread until then).
+pub fn row(s: &StaticAbility, _st: &crate::filter::Subtypes) -> Result<StaticRow, Refusal> {
     let sc = scope(&s.scope)?;
     let parts = s
         .changes

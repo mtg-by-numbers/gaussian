@@ -46,7 +46,7 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
             c.x = true;
             None
         }
-        Value::Count(_) => return Err("engine:token count".into()),
+        Value::Count(_) | Value::Expr(_) => return Err("engine:token count".into()),
     };
     if count == Some(0) {
         return Ok(());

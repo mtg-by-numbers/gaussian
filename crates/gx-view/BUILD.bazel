@@ -14,6 +14,8 @@ rust_library(
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_view",
+    # tests/program_forward.rs reads the trait and `forward_program!`.
+    compile_data = ["src/lib.rs", "src/ce/part.rs"],
     deps = [
         "//crates/gx-state:gx_state",
         "//crates/gx-prog:gx_prog",
