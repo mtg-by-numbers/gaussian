@@ -281,5 +281,19 @@ class Page(unittest.TestCase):
             self.assertGreaterEqual(kept[-1] - kept[-2], -(-n // 8))
 
 
+class RowCheck(unittest.TestCase):
+    def test_a_stored_run_top_is_refused(self):
+        row = {"commit": "a" * 40, "census": {"compiled": 5, "run": {"top": [["K", 1]]}}}
+        self.assertTrue(any("census.run.top" in p for p in a.row_problems(row)))
+        del row["census"]["run"]["top"]
+        self.assertEqual(a.row_problems(row), [])
+
+    def test_families_may_not_outnumber_the_compiled_cards(self):
+        row = {"commit": "a" * 40, "census": {"compiled": 5, "run": {"families": [["x", 3], ["y", 3]]}}}
+        self.assertTrue(any("families" in p for p in a.row_problems(row)))
+        row["census"]["run"]["families"] = [["x", 3], ["y", 2]]
+        self.assertEqual(a.row_problems(row), [])
+
+
 if __name__ == "__main__":
     unittest.main()

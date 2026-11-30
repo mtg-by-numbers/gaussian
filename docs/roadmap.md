@@ -57,7 +57,7 @@ As of 2026-11-29 21:35 UTC.
 | Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 209 of 3,329 rule ids |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review and audit fixes |
 | Proof | Cross-engine state comparison | planned | Dec 03 | Dec 17 | blob codec in |
-| Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | first slice in work |
+| Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | first slice built |
 | Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 10,428 instr. per decision |
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
 | Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
@@ -76,11 +76,11 @@ Measures filled from the data: bench counts at `b8f12d7605`; ledger and census c
 |---|---|
 | Rule ids homed | [`tools/spike/check.py`](../tools/spike/check.py) over the rule-group docs |
 | Rule ids that follow | The scenario ledger, [scenarios](hld/16-scenarios.md): a scenario counts only when a wrong engine fails it |
-| Cards that lower | The front-end census test over the pinned parser release, [IR and program](hld/02-ir-program-filters.md) |
+| Cards that compile | The front-end census test over the pinned parser release, [IR and program](hld/02-ir-program-filters.md) |
 | Instructions per decision | [Benchmark results](bench/methods.md#bench-results), the four-seat transition |
 | Review findings | [Reports](reports/README.md) |
 
-The rule ids that follow and the cards that lower are read from the newest row of
+The rule ids that follow and the compiled count are read from the newest row of
 [analytics](analytics.md) (`docs/hld/spec/analytics.json`), never typed.
 
 ## Keeping it current

@@ -232,10 +232,15 @@ def grouped_bars(title, unit, groups, engines, log=None, note=None):
 
 def trend(title, unit, labels, series, log=None, note=None):
     """Lines over ordered points (baselines, depths). `series` is {name: [values]};
-    an engine name takes the engine's colour, anything else gaussian's (one engine over time)."""
+    a series takes the colour of the engine its first word names, anything else gaussian's."""
     values = [v for vs in series.values() for v in vs]
     log = use_log(values, log)
-    left, plot_w, right, plot_h = 64, 470, 150, 170
+    left, plot_w, plot_h = 64, 470, 170
+    # room for the longest end label: its name, a space and its value, in the 12 px label font
+    # (about 0.6 em a character), after the 10 px gap from the line end; 150 at the least
+    last_vals = [[v for v in vs if v is not None][-1:] for vs in series.values()]
+    longest = max((len(f"{name} {num(v[0])}") for (name, _), v in zip(series.items(), last_vals) if v), default=0)
+    right = max(150, 10 + math.ceil(0.6 * 12 * longest) + 6)
     top, height = 38, 38 + plot_h + 44 + (16 if note else 0)
     width = left + plot_w + right
     label = html.escape(title, quote=True)
@@ -253,24 +258,23 @@ def trend(title, unit, labels, series, log=None, note=None):
     xs = [left + i * plot_w / (n - 1) for i in range(len(labels))]
     shown, edge = [], None
     for x, lab in reversed(list(zip(xs, labels))):  # the newest label stays; older ones that would touch it drop
-        if lab and (edge is None or edge - x >= 62):
+        if lab is not None and str(lab) != "" and (edge is None or edge - x >= 62):
             shown.append((x, lab))
             edge = x
-    for x, lab in shown:
+    for x, lab in reversed(shown):  # written left to right
         out.append(f'<text class="gxa" x="{x:.1f}" y="{top + plot_h + 20}" text-anchor="middle">{html.escape(str(lab))}</text>')
     extra = []
     ends = []
-    plain = 0
+    dashes = {}
     for name, vs in series.items():
-        # an engine's line takes the engine's colour; any other series is one
-        # engine measured several ways, so it keeps gaussian's colour and is told
-        # apart by its dash pattern and its label at the line's end
-        if name in ENGINES:
-            col, dash = colour(name, extra), ""
-        else:
-            col = ENGINES["gaussian"]
-            dash = ("", ' stroke-dasharray="6 4"', ' stroke-dasharray="2 4"')[plain % 3]
-            plain += 1
+        # a series takes the colour of the engine its first word names ("dirac fork" is
+        # dirac's); a series that names no engine keeps gaussian's. Series of one colour
+        # are told apart by a dash pattern, counted per colour, and by the label at the end
+        head = name.split(" ", 1)[0]
+        col = colour(head, extra) if head in ENGINES else ENGINES["gaussian"]
+        k = dashes.get(col, 0)
+        dashes[col] = k + 1
+        dash = ("", ' stroke-dasharray="6 4"', ' stroke-dasharray="2 4"')[k % 3]
         pts = [(x, top + plot_h - to_y_len(v)) for x, v in zip(xs, vs) if v is not None]
         if not pts:
             continue
