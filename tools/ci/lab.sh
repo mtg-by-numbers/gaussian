@@ -169,6 +169,14 @@ cmd_ruleset() {
 		if [ "$APPLY" = 1 ]; then rm -f "$RULESET_ID_FILE"; else echo "ruleset: nothing changed (add --apply)"; fi
 		return 0
 	fi
+	# One lab ruleset per lab branch: a second create is refused by the API (422), so an existing one
+	# with the lab branch's name is reported and recorded instead.
+	id=$(ghq api "repos/$GX_REPO/rulesets" --jq ".[]|select(.name==\"$GX_LAB_BRANCH\")|.id" | head -n 1) || id=""
+	if [ -n "$id" ]; then
+		echo "ruleset: already exists, id $id (nothing to do; \`ruleset --delete --apply\` removes it)"
+		if [ "$APPLY" = 1 ]; then mkdir -p "$GX_LAB_DIR" && printf '%s\n' "$id" >"$RULESET_ID_FILE"; fi
+		return 0
+	fi
 	lab_ruleset_body || return 1
 	echo "+ gh api -X POST repos/$GX_REPO/rulesets --input - --jq .id"
 	if [ "$APPLY" = 1 ]; then
