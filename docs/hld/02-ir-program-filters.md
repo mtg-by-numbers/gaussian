@@ -1255,6 +1255,292 @@ The bars are the 126 ops with the planned rows; the line is today's 118.
   the candidate set by the collect rule's sweep; the op restarts until it is
   done, so several spells go in the caster's order (608.2g).
 
+### Event and object operands
+
+A routine names its trigger's event ("that creature", "that player", "the damage
+dealt"), objects an earlier instruction moved ("the card exiled this way") and their
+properties ("its power"). Three operand kinds serve all of them: the trigger's
+**event words**, **receipts** in registers and set registers, and `GET` with a
+last-known fallback. Nothing is added to the store, the frames or the event kinds.
+
+<div class="stats"><div class="stat"><span class="stat-q">Event references</span><span class="stat-v">1,028</span><span class="stat-u">cards in all 117 lists, the last blocker of 46</span></div><div class="stat"><span class="stat-q">Object properties</span><span class="stat-v">556</span><span class="stat-u">cards in all 117 lists, the last blocker of 31</span></div><div class="stat"><span class="stat-q">New bytes</span><span class="stat-v">0</span><span class="stat-u">store, frame or event; no allocation (D2)</span></div></div>
+
+```mermaid
+flowchart TB
+  subgraph T["trigger batch"]
+    EV[("event row")] --> PR[("pending row")]
+  end
+  subgraph S["waiting on the stack"]
+    AO[("ability object<br/>event words")]
+  end
+  subgraph R["resolution"]
+    CX["ctx.event_a, b, n"]:::key
+    OP["earlier moving op"] --> RG[("receipt register<br/>or set")]
+    CX & RG --> G{"GET: object live?"}
+    G -->|yes| CH[("chars")]
+    G -->|no| LK[("held LKI row")]
+  end
+  PR -->|"TriggerPut"| AO --> CX
+```
+
+The event words travel with the ability object from its pending row (CR 603.2,
+603.3a). Receipts are what the op catalogue already writes: a zone op's new ObjRef
+in its register, a set op's collect register ([Set registers](#set-registers)).
+`GET` reads `chars` while the object is live and its LKI row when it has gone
+(608.2h, 113.7a).
+
+<details>
+<summary>Full numbers: every kind and its operand, 12 rows</summary>
+
+| IR kind (cards in the 117 lists) | Means | Operand | Read as | CR |
+|---|---|---|---|---|
+| `ObjectRef::EventSubject` (257) | the event's object: it died, entered, attacked, became tapped, was cast | `ctx.event_a` | any `obj` operand; a gone object makes the op skip, `GET` reads its LKI | 603.2, 603.10a |
+| `PlayerRef::EventSubject` (145) | the event's player | `ctx.event_b` | any seat operand | 603.2 |
+| `Expr::EventAmount` (120) | the event's number: damage, life, counters | `ctx.event_n` | any `val` operand | 603.2, 120.3 |
+| `ObjectRef::EventDestination` (62) | the new object the subject became | `FOLLOW rD, ctx.event_a` | the subject's LKI `new_ref`; dead past a hidden zone or a second move | 400.7e, 603.6e |
+| `ObjectRef::EventStackObject` (18) | the spell a cast trigger heard | `ctx.event_a` (the cast spell is the subject) | other events refuse `shape:event stack object` | 603.2 |
+| `ObjectRef::Result` (162) | one object an earlier instruction made or moved | the register the op wrote | After: the op's write-back; Before: read-ahead (below) | 608.2c, 400.7j |
+| `ObjectSet::Transition` (298) | the objects an earlier instruction moved | the op's collect register | After: its members; Before: the same bits, for membership and counts | 608.2c, 400.7j |
+| `ObjectSet::Observed` (161) | the objects an earlier instruction looked at or revealed | the set the op wrote | `FOR_EACH_IN`, `COUNT_SET`, `SET_OP` | 608.2c |
+| `ObjectRef::Query` (124) | the one member of a set | `FOR_EACH_IN rD, sK, exit` with no `NEXT` | a cost's objects refuse `shape:cost object` | 608.2c |
+| `ObjectPhase::After` (316), `Before` (186) | which object a receipt names | as `Result` and `Transition` | [Before and after](#before-and-after) | 603.10, 608.2h |
+| `Expr::ObjectProperty` (233), `Information::CurrentOrLastKnown` (333) | a property, current or last known | `GET rD, obj, prop` | live `chars`, else a held LKI row | 608.2h, 113.7a |
+| `EffectEvaluation::LiveObjects` (233) | a resolution effect whose objects are found while it lasts | `ADD_EFFECT` unlocked | the record's filter, tested at each layer walk | 611.2c |
+
+</details>
+
+<details>
+<summary>Full numbers: decisions, 5 rows</summary>
+
+| Question | Chosen | Alternatives | Why |
+|---|---|---|---|
+| where a trigger's event values wait on the stack | the ability object's first two counter cells, written by `TriggerPut` | keep the pending row until the ability leaves the stack; a new store pool of event records | 0 new bytes, against 3,864 B (the pending area doubled: 40 waiting and 40 on the stack a seat) or 1,920 B (12 B for each of 160 stack objects); an ability object never has counters, and the cells reset with the slot (D20), as `cast_x` already holds the subject's LKI row (08) |
+| how a routine reads them | context slots 4 to 6, filled at each `Resolve` entry | `EVENT_LOAD` indices into a register | an operand reads a context slot with no op; `EVENT_LOAD` stays the `Replace` frame's (07), whose event can still change |
+| a Before read of one object | read-ahead: the compiler places the read before the moving op | an LKI row per moved object, held by the `Resolve` frame | exact (D4's phase 2 copies LKI from the same pre-batch `chars`) and free at run time; a hold costs a row, a reference and a lookup per read |
+| current or last known | `GET` reads the live object, then the LKI rows the resolving object holds | an LKI row for every object a routine names | 608.2h asks for current information first; two compares find a held row |
+| a source or subject that leaves while the ability waits | a holder capture at its `ZoneMove`, only for objects with the `WANTS_LKI` bit | capture at activation or trigger time, always | 113.7a reads the source when the ability resolves; abilities that never read it pay nothing |
+
+</details>
+
+**Event words.** Observe already writes the pending row's `subject` and `amount`;
+it adds the event's seat as seat + 1 in reserve byte 0 (0: none). `TriggerPut`'s
+fold, which already hands the row's LKI rows to the ability object (08), copies the
+subject into `counters[0]` and `amount | (seat + 1) << 16` into `counters[1]`;
+`counters[2]` stays 0, kept for a second event object. The `Resolve` handler fills
+the context slots from them at every entry, as it fills `ctx.x` from `cast_x`.
+
+```mermaid
+flowchart LR
+  subgraph P["pending row, 24 B"]
+    SU[("subject")]
+    AM[("amount")]
+    SE[("seat, reserve byte")]:::key
+    PL[("two LKI rows")]
+  end
+  subgraph O["ability object slot"]
+    C0[("counters[0]")]
+    C1[("counters[1]")]
+    CF[("cast_x, cast_flags")]
+  end
+  subgraph F["Resolve entry"]
+    EA["ctx.event_a"]
+    EB["ctx.event_b"]
+    EN["ctx.event_n"]
+    HL["held LKI rows"]
+  end
+  SU --> C0 --> EA
+  AM --> C1 --> EN
+  SE --> C1
+  C1 --> EB
+  PL --> CF --> HL
+```
+
+A spell or an activated ability gets `ctx.event_a` 0 (no object resolves), `ctx.event_b`
+0xFF (past every seat, so seat ops skip) and `ctx.event_n` 0. A look-back trigger's
+subject is the old object (603.10a): it never resolves, and `GET` and `FOLLOW` read the
+LKI row phase 2 copied. No rule or card puts a counter on an ability on the stack, so
+the `AddCounters` fold refuses one.
+
+<details>
+<summary>Full numbers: event words per kind, 9 rows</summary>
+
+| Event kind (03) | `subject` | seat | `amount` |
+|---|---|---|---|
+| `ZoneMove` | `a`, the object that moved (old for a look-back entry) | none | 0 |
+| `Tap`, `DeclareBlocker` | `a`, the tapped object or the blocker | none | 0 |
+| `DeclareAttacker` | `a`, the attacker | the attacked seat, or the attacked permanent's controller | 0 |
+| `CastCommitted` | `a`, the spell (also `EventStackObject`) | its caster | 0 |
+| `DamageDealt` | the source or the recipient object, as the row's `DamageSubject` says (w11-dmgtrig) | the recipient, when a player | `c`, the damage |
+| `GainLife`, `LoseLife` | none | the seat | `b`, the life |
+| `Draw` | `a`, the card drawn | the seat | 0 |
+| `AddCounters` | `a`, when an object | the seat, when a player | `c >> 8`, the count |
+| `StepBegin` | none | the active seat | 0 |
+
+</details>
+
+<a id="before-and-after"></a>**Before and after, and last-known information**
+(CR 603.10, 608.2h, 113.7a). After is the object a move made; Before is the object as
+it was. Last-known information covers the object that is gone when the routine reads it.
+
+```mermaid
+flowchart TB
+  subgraph B["trigger batch, phase 2"]
+    PB[("pre-batch chars")] --> LC["LKI copy"]
+  end
+  subgraph W["waiting on the stack"]
+    LV{"source or subject<br/>leaves?"} -->|yes| HC["holder capture"]
+  end
+  subgraph R["resolution, in op order"]
+    RA["read-ahead: Before"] --> MV["moving op"]
+    MV --> AF[("collect: After")]
+    Q{"object live?"} -->|yes| CH[("current chars")]
+    Q -->|no| LK[("held LKI row")]:::key
+  end
+  LC --> LK
+  HC --> LK
+```
+
+- **After** (316): a zone op writes the new ObjRef back into its register, `CREATE_TOKEN`
+  writes `dst`, a set op collects ([Set registers](#set-registers)); the rest of the
+  effect finds them (400.7j).
+- **Before** (186), one object: "its power", "its controller", "if it was a
+  creature". The compiler emits the `GET` or `TEST` just before the moving op, into a
+  register. This is exact: D4's phase 2 copies LKI from the same pre-batch `chars`, and no
+  event happens between the read and the op's batch, whose replacement phase writes
+  nothing.
+- **Before, a set**: membership and counts read the op's collect register, since a moved
+  object keeps its slot ("the number destroyed this way" is `COUNT_SET` after the op). A
+  property of each member refuses `shape:before set property` and is counted.
+- **Current or last known**: `GET` reads the live object first (it resolves, so it is the
+  object the routine named, 400.7). Then it compares the operand with the `old` of the two
+  LKI rows the resolving object holds and reads that row's `chars_copy`; otherwise the
+  register is dead (608.2b).
+
+**What `GET` serves.** Power, toughness and mana value cover 1,183 of the 1,242
+`Expr::ObjectProperty` uses in the pinned face release (34,855 names, this design's
+census), all of them current or last known.
+
+```mermaid
+xychart-beta
+  title "Expr::ObjectProperty uses by property"
+  x-axis ["power", "mana value", "toughness", "all others"]
+  y-axis "uses" 0 --> 800
+  bar [712, 335, 136, 59]
+```
+
+From a live object `GET` keeps today's `prop` codes: `POWER`, `TOUGHNESS`, `MANA_VALUE`,
+`CONTROLLER` (layer 2) and `OWNER`, and `LIFE` of a seat (w10-arith). From an LKI row it
+reads power, toughness and mana value from `chars_copy`, the controller from the record's
+pre-batch controller and the owner from its owner. Any other property refuses
+`shape:property <name>`; an LKI record holds no counters (122.2), so "the counters it had"
+refuses `shape:last-known counters`.
+
+**Holders.** A resolution reads only the LKI rows its stack object holds, so a lookup is
+two compares and never a scan of the table.
+
+| Holder | Field | Captured | Built |
+|---|---|---|---|
+| a triggered ability's subject | `cast_x`, row + 1 | in the trigger's batch (look-back), or when it leaves later | look-back built (08); later: new |
+| a triggered ability's source | `cast_flags` bits 0 to 12, row + 1 | in the trigger's batch, or when it leaves later | in the batch built; later: new |
+| an activated ability's source | `cast_flags` bits 0 to 12, row + 1 | when it leaves after 602.2a, a sacrifice cost included | new |
+| a spell | none | a spell's source is the spell | none |
+
+**Holder capture** (new). When a battlefield object leaves while an ability object names
+it as `stack_source` or as its event subject and holds no row for it, phase 2 copies its
+pre-batch `chars` and the `ZoneMove` fold gives that object a reference. Only ability
+objects with the `WANTS_LKI` bit (`cast_flags` bit 13, set by `PushAbility` when the
+routine reads its source or subject) are tested, so an empty stack costs one length test.
+Rows are shared by equal image (01), and 01's ledger already counts six stack objects a
+seat whose source has left ([bookkeeping worst cases](01-store-identity-zones.md#bookkeeping-worst-cases)).
+
+**Live objects** (611.2c). `ADD_EFFECT` with a filter scope makes an unlocked
+`CeRecord` (`flags` locked clear, `scope` none) whose part filter the layer walk tests at
+each refresh, as for a static ability. Only parts that change no characteristic read
+their objects live; a part that changes characteristics keeps a locked set, as 611.2c
+says, whatever the reading.
+
+**Cost.** Zero new bytes per pending trigger (one reserve byte), per stack object (8 of
+its 12 counter-cell bytes) and per resolution (context slots are rebuilt at each entry).
+A live `GET` runs exactly as today; only the dead path and the holder capture add work.
+
+<details>
+<summary>Full numbers: cost per path, 6 rows</summary>
+
+| Path | Bytes | Instructions | Who pays |
+|---|---|---|---|
+| observe: event seat | 0 (reserve byte 0) | one byte store in `trigger::record` | every pend |
+| `TriggerPut`: event words | 0 (counter cells) | one 8-byte slot save and write, a `COUNTERS` dirty bit on the ability object | every put |
+| `Resolve` entry | 0 | two 4-byte slot loads, three context stores, two LKI row ids | triggered abilities only |
+| `GET` of a gone object | 0 | two compares and one 48-byte read | the dead path only |
+| holder capture | 0 (01's LKI row) | a stack length test per battlefield departure; one compare per `WANTS_LKI` object | a stack holding such an object |
+| read-ahead | one register per Before value | the `GET` or `TEST` the routine needs anyway | compile time |
+
+</details>
+
+Recovering it (the review-perf clause), most instructions saved first:
+
+1. Read-ahead instead of held LKI for every Before read: no row, no reference count and
+   no lookup at run time (chosen).
+2. A routine flag `reads_event` (02-routine `flags`, a free bit) so the `Resolve` entry
+   skips the loads for a triggered ability that never reads its event; a layout bit.
+3. A store-header count of `WANTS_LKI` stack objects (a header reserve byte) so a
+   departure with none tests one byte instead of the stack segment; a layout byte.
+4. `COUNTERS` readers that test the zone first (layer 7c, `sba_cand`) so the ability
+   object's dirty bit refreshes nothing; no layout change.
+
+**Invariants and verify.**
+
+- An ability object's counter cells are zero unless it is a triggered ability object;
+  then cell 0 is 0 or an ObjRef, cell 1's bits 24 to 31 are zero and cell 2 is zero.
+- Every LKI row an ability object holds has `old` equal to its event subject or its
+  `stack_source`; D17's count check (holders equal references) covers activated holders.
+- `gx-compile` asserts that no op that emits sits between a read-ahead and its moving op.
+- `GET` reads an LKI row only for an operand that does not resolve (608.2h).
+- Fork, undo and the L1 blob carry the event words as slot bytes; canonical order ranks
+  `counters[0]` of a triggered ability object as an object reference, as it does
+  `attached` ([12](12-state-blob.md)).
+
+<details>
+<summary>Full numbers: failure modes, 10 rows</summary>
+
+| Case | CR | Handling |
+|---|---|---|
+| the subject left and came back | 400.7 | a new object: `ctx.event_a` does not resolve, ops skip, `GET` reads the held LKI row |
+| the destination is a hidden zone | 400.7e | `FOLLOW` leaves `dst` dead |
+| the new object moved again | 400.7 | its `new_ref` no longer resolves: dead |
+| the event's player left the game | 800.4a | the seat is out of the game, so seat ops skip |
+| a copy of the triggered ability | 707.10 | `COPY_STACK_OBJECT` copies the counter cells and takes a reference on each held LKI row |
+| an amount past 65,535 | 107.1 | saturates, as the pending row does (08) |
+| the LKI table is full at a holder capture | 608.2h | capacity stall, counted (D17) |
+| a Before property of each member of a set | 608.2h | refused at compile, `shape:before set property` |
+| a counter put on an ability object | 122.1 | the `AddCounters` fold refuses it |
+| the counters of a gone object | 122.2 | refused at compile, `shape:last-known counters` |
+
+</details>
+
+**Not designed here.** The objects a cost paid ("the sacrificed creature", about 210 names use
+`Query` over `CostObjects` in the pinned release) refuse `shape:cost object`: the
+`Activate` frame would record the paid object in the choice pool and the ability would
+hold its LKI. `EventOther` and `EventOtherPlayer` (31 names) wait for `counters[2]`.
+"Exiled with" sets are linked-ability records (607), another family.
+
+<details>
+<summary>Full numbers: protected changes this design needs, 9 rows</summary>
+
+| File | Change | Class |
+|---|---|---|
+| `crates/gx-ir/src/refs.rs` (new) | `Phase { Before, After }` | IR enum |
+| `crates/gx-ir/src/filter.rs` | `ObjRef::{Event, EventNew, Receipt(u8, Phase), Only(u8)}`; `PlayerRef::Event`; `ObjSet::Receipt(u8, Phase)` | IR enum |
+| `crates/gx-ir/src/value.rs` | `Value::{Event, Property(Prop, ObjRef)}` | IR enum |
+| `crates/gx-ir/src/continuous.rs` | `Continuous.live: bool` (611.2c) | IR field |
+| `docs/hld/layouts/08-pending.toml` | reserve byte 0 becomes `seat`, seat + 1 (0 none); reserve 4 to 3 B | additive reserve byte |
+| `docs/hld/layouts/slot.toml` | notes: on a triggered ability object `counters[0]` the event subject, `counters[1]` amount and seat + 1, `counters[2]` 0; `cast_flags` bits 0 to 12 hold an activated ability's source LKI row too, bit 13 `WANTS_LKI` | field meaning by object kind |
+| `docs/hld/layouts/02-routine.toml` | `flags` bits 3 `reads_event`, 4 `reads_source` | additive layout bits |
+| `docs/hld/spec/events.toml` | `TriggerPut` and `CopyStack` also write `COUNTERS` (the event words); `PushAbility` flag 4 `WANTS_LKI`; `ZoneMove`'s `MOVE` set already holds `LKI` and `STACK` for the holder capture | write-sets and a flag bit |
+| `docs/hld/layouts/12-blob-stack.toml` | on a triggered ability, `paid` holds the subject's CIx (low 16 bits), `x` the amount and `reserve` the seat + 1 | field meaning by kind |
+
+</details>
+
 ### Code impact
 
 Every change is additive (D23, D24): no record shrinks, no opcode or event kind

@@ -246,6 +246,17 @@ is also the routine's first test, so it is checked again on resolution
 Cost: one condition lookup and one kind compare per program entry whose
 subject passed; a count reads every slot once.
 
+**Event words**, designed in 02
+["Event and object operands"](02-ir-program-filters.md#event-and-object-operands):
+
+| Step | Subject | Seat | Amount |
+|---|---|---|---|
+| observe writes the pending row | `subject` | reserve byte 0, seat + 1 | `amount` |
+| `TriggerPut` copies them, beside the LKI rows | ability object `counters[0]` | `counters[1]` bits 16 to 23 | `counters[1]` bits 0 to 15 |
+| the `Resolve` entry reads them | `ctx.event_a` | `ctx.event_b` | `ctx.event_n` |
+
+No byte is added to the pending row or the store.
+
 ### Algorithms
 
 **Observe** (in `act`: phase 2 before the batch's first emit, phase 4 after its last):
