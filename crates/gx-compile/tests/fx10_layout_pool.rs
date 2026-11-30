@@ -134,6 +134,13 @@ fn every_row_carries_its_own_ability_tables() {
         off_after <= off_before,
         "identity got worse against the release"
     );
+    // Every face still off is a land with a basic land type whose reminder
+    // text names mana (CR 903.4c ignores it; the release counts it): 10 basic
+    // lands and 20 two-type lands, none a compile bug.
+    assert_eq!(
+        off_after, 30,
+        "faces off the release, all reminder-text lands"
+    );
     assert!(faces > 0, "no face compiled");
     assert_eq!(bad, 0, "faces whose row tables are not their ability's");
 }

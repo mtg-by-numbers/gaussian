@@ -105,3 +105,47 @@ fn identity_is_the_union_over_faces() {
     assert_eq!(f.identity, Identity::U.or(Identity::R));
     assert_eq!(f.produces, Identity::R);
 }
+
+/// A spell (instant or sorcery) whose effect adds `adds`.
+fn spell(ty: CardType, adds: Vec<Mana>, choice: Option<Vec<Mana>>) -> Card {
+    let mut effects = vec![Effect::AddMana(adds.into_iter().map(|m| (m, 1)).collect())];
+    if let Some(colours) = choice {
+        effects = vec![Effect::AddManaChoice {
+            colours,
+            amount: 1,
+            identity: false,
+        }];
+    }
+    Card {
+        types: vec![ty],
+        abilities: vec![Ability::Spell(Body {
+            targets: Vec::new(),
+            effects,
+        })],
+        ..Card::default()
+    }
+}
+
+/// CR 903.4: a mana symbol printed in a spell's own effect counts; an
+/// instant adding one of each colour has a five-colour identity.
+#[test]
+fn spell_text_mana_symbols_count() {
+    use Mana::*;
+    let prism = spell(CardType::Instant, vec![W, U, B, R, G], None);
+    assert_eq!(identity(&prism), 0b1_1111, "Stub Prism Burst");
+    let f = deck_facts(NameId(2), &[&prism]);
+    assert_eq!(f.produces, Identity::from_bits(0b1_1111));
+    let spark = spell(CardType::Sorcery, vec![R], None);
+    assert_eq!(identity(&spark), 0b0_1000, "red from a sorcery");
+}
+
+/// CR 903.4: colourless mana adds no colour, and a choice of every colour
+/// prints no symbol, from a spell as from an ability.
+#[test]
+fn spell_colourless_and_any_colour_add_none() {
+    use Mana::*;
+    let c = spell(CardType::Instant, vec![C], None);
+    assert_eq!(identity(&c), 0);
+    let any = spell(CardType::Sorcery, vec![], Some(vec![W, U, B, R, G]));
+    assert_eq!(identity(&any), 0, "a choice of every colour");
+}

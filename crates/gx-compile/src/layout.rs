@@ -661,7 +661,7 @@ fn intrinsic(a: &Ability, lands: u8) -> bool {
     }
 }
 
-/// The mana colours a face's abilities could add, WUBRG bits, past its
+/// The mana colours a face's abilities and spell effect could add, WUBRG bits, past its
 /// basic land types' intrinsic abilities (the deck check's `produces`, CR
 /// 903.5d). `choices` also counts a choice of every colour ("one mana of
 /// any color"), which prints no symbol (CR 903.4), so identity leaves it
@@ -672,7 +672,10 @@ fn produced(c: &Card, choices: bool) -> u8 {
     let lands = land_types(c);
     let mut out = 0u8;
     for a in c.abilities.iter().filter(|a| !intrinsic(a, lands)) {
-        if let Ability::Activated { body, .. } | Ability::Triggered { body, .. } = a {
+        if let Ability::Activated { body, .. }
+        | Ability::Triggered { body, .. }
+        | Ability::Spell(body) = a
+        {
             for e in crate::walk::all(&body.effects) {
                 let types: Vec<Mana> = match e {
                     Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
@@ -694,7 +697,7 @@ fn produced(c: &Card, choices: bool) -> u8 {
 /// One face's colour identity, WUBRG bits (CR 903.4): the colours of its
 /// mana cost and of every mana symbol its rules text prints, which in the
 /// IR are its abilities' mana costs (equip and fortify included) and the
-/// mana they add by name or as a choice among fewer than five colours (a
+/// mana they or a spell's own effect add by name or as a choice among fewer than five colours (a
 /// choice of any colour prints no symbol), never a basic
 /// land type's intrinsic ability (903.4c). A colour indicator would add
 /// its colours (903.4); the lowering refuses faces with one, so a lowered
