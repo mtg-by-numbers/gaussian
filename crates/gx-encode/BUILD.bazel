@@ -1,11 +1,26 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
+
+DEPS = [
+    "//crates/gx-state:gx_state",
+    "//crates/gx-view:gx_view",
+    "//crates/gx-core:gx_core",
+    "//crates/gx-alloc:gx_alloc",
+]
 
 rust_library(
     name = "gx_encode",
     srcs = glob(["src/**/*.rs"]),
-    deps = [
-        "//crates/gx-view:gx_view",
-        "//crates/gx-alloc:gx_alloc",
-    ],
+    deps = DEPS,
     visibility = ["//visibility:public"],
+)
+
+# One rust_test per tests/*.rs (tools/build/tests.bzl); the conformance tests
+# play the real Commander decks of gx-bench.
+gx_tests(
+    lib = ":gx_encode",
+    deps = DEPS + [
+        "//crates/gx-bench:gx_bench",
+        "//crates/gx-front:gx_front",
+    ],
 )

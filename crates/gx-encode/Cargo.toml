@@ -1,6 +1,6 @@
 [package]
 name = "gx-encode"
-description = "gaussian: seat views to fixed rows"
+description = "gaussian: named, hashed encoders from a seat view to fixed rows"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,16 @@ license.workspace = true
 publish = false
 
 [dependencies]
+gx-state = { path = "../gx-state" }
 gx-view = { path = "../gx-view" }
+# The decision kinds and the action-code decoder an option row reads.
+gx-core = { path = "../gx-core" }
 gx-alloc = { path = "../gx-alloc" }
+
+[dev-dependencies]
+# The four real Commander decks and their program the conformance tests play.
+gx-bench = { path = "../gx-bench" }
+gx-front = { path = "../gx-front" }
 
 [lints]
 workspace = true

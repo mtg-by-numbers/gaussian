@@ -1,0 +1,106 @@
+//! A net header resolves against a handed registry (22 "Net header"): the
+//! reference encoder at its hash, and a refusal for each way it can fail.
+
+gx_alloc::install!();
+
+use gx_encode::rows::ROWS_1;
+use gx_encode::schema::{Block, Elem, Rows, Schema};
+use gx_encode::view::{Board, Pending};
+use gx_encode::{EncodeError, HiddenEncoder, Out, Registry, ResolveError, Resolved};
+use gx_infer::net::{HeaderError, NET_FORMAT, NetHeader};
+
+/// A hidden encoder: may label training data, never feed a seat.
+struct Labels;
+
+const BLOCKS: [Block; 1] = [Block {
+    name: "x",
+    elem: Elem::Num,
+    width: 1,
+    rows: Rows::Fixed(1),
+}];
+
+const LABELS: Schema = Schema {
+    name: "test/labels",
+    version: 1,
+    blocks: &BLOCKS,
+    options: Block {
+        name: "o",
+        elem: Elem::Id,
+        width: 1,
+        rows: Rows::Max(8),
+    },
+    hidden: true,
+};
+
+impl HiddenEncoder for Labels {
+    fn schema(&self) -> &Schema {
+        &LABELS
+    }
+    fn encode(&self, _b: &Board<'_>, _seat: u8, out: &mut Out<'_>) -> Result<(), EncodeError> {
+        out.check(&LABELS)
+    }
+    fn encode_options(
+        &self,
+        _b: &Board<'_>,
+        p: &Pending<'_>,
+        _out: &mut [i32],
+    ) -> Result<usize, EncodeError> {
+        Ok(p.codes.len())
+    }
+}
+
+fn registry() -> Registry {
+    let mut r = Registry::builtin();
+    r.register_hidden(Box::new(Labels)).expect("registers");
+    r
+}
+
+#[test]
+fn the_reference_encoder_resolves_for_a_seat() {
+    let r = registry();
+    let h = NetHeader::new("rows/1", ROWS_1.hash());
+    assert_eq!(h.format, NET_FORMAT);
+    let e = h.resolve_seat(&r).expect("resolves");
+    assert_eq!(e.schema().name, "rows/1");
+}
+
+#[test]
+fn an_unknown_encoder_is_refused() {
+    let h = NetHeader::new("rows/9", ROWS_1.hash());
+    assert_eq!(
+        h.resolve_seat(&registry()).err(),
+        Some(HeaderError::Encoder(ResolveError::Unknown))
+    );
+}
+
+#[test]
+fn a_hash_mismatch_is_refused() {
+    let h = NetHeader::new("rows/1", ROWS_1.hash().wrapping_add(1));
+    assert!(matches!(
+        h.resolve_seat(&registry()),
+        Err(HeaderError::Encoder(ResolveError::HashMismatch { .. }))
+    ));
+}
+
+#[test]
+fn a_hidden_encoder_is_refused_for_a_seat_only() {
+    let r = registry();
+    let h = NetHeader::new("test/labels", LABELS.hash());
+    assert_eq!(
+        h.resolve_seat(&r).err(),
+        Some(HeaderError::Encoder(ResolveError::HiddenForSeat))
+    );
+    assert!(matches!(h.resolve(&r, false), Ok(Resolved::Hidden(_))));
+}
+
+#[test]
+fn another_header_format_is_refused() {
+    let h = NetHeader {
+        format: NET_FORMAT + 1,
+        ..NetHeader::new("rows/1", ROWS_1.hash())
+    };
+    assert_eq!(
+        h.resolve_seat(&registry()).err(),
+        Some(HeaderError::Format(NET_FORMAT + 1))
+    );
+}
