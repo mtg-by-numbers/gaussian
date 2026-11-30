@@ -1,0 +1,118 @@
+"""Split a gate group into K jobs that are disjoint and together cover the group.
+
+    python3 tools/ci/shard.py test I/K [--only PATTERNFILE]   Bazel patterns of test shard I of K
+    python3 tools/ci/shard.py bench J/B                       gated bench rows of shard J, comma-separated
+
+`test`: a crate with a `tests/` directory or a BUILD.bazel is weighed by its count of `tests/*.rs`
+files, sorted heaviest first (name breaks ties) and dealt round-robin over K shards. Shards 2..K
+print `//crates/<dir>/...` for their crates. Shard 1 prints `//...` and then `-//crates/<dir>/...`
+for every crate dealt elsewhere, so what lies outside `crates/` is always in shard 1 and the union
+is `//...` by construction. K=1 prints `//...` alone.
+
+`--only FILE` keeps only the crates named in the patterns scope.py printed (`//...` means all): a
+shard that is left with nothing prints nothing. A pattern that names no crate here goes to shard 1.
+
+`bench`: the gated rows in the order tools/bench/regress.py reads them, dealt round-robin.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+
+
+def parse_spec(spec):
+    """`I/K` -> (I, K), 1 <= I <= K; ValueError otherwise."""
+    m = re.fullmatch(r"(\d+)/(\d+)", spec or "")
+    if not m:
+        raise ValueError(f"{spec!r} is not I/K")
+    i, k = int(m.group(1)), int(m.group(2))
+    if not 1 <= i <= k:
+        raise ValueError(f"{spec!r}: need 1 <= I <= K")
+    return i, k
+
+
+def crate_weights(root=ROOT):
+    """[(directory, weight)]: each crates/* with a tests/ directory or a BUILD.bazel, weighed by tests/*.rs."""
+    out = []
+    base = os.path.join(root, "crates")
+    for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        d = os.path.join(base, name)
+        tests = os.path.join(d, "tests")
+        if not (os.path.isdir(tests) or os.path.isfile(os.path.join(d, "BUILD.bazel"))):
+            continue
+        n = 0
+        if os.path.isdir(tests):
+            n = sum(1 for f in os.listdir(tests) if f.endswith(".rs") and os.path.isfile(os.path.join(tests, f)))
+        out.append(("crates/" + name, n))
+    return out
+
+
+def deal(weights, k):
+    """[[dirs of shard 1], [dirs of shard 2], ...]: heaviest first, name breaks ties, round-robin."""
+    order = sorted(weights, key=lambda w: (-w[1], w[0]))
+    shards = [[] for _ in range(k)]
+    for idx, (d, _) in enumerate(order):
+        shards[idx % k].append(d)
+    return [sorted(s) for s in shards]
+
+
+def test_patterns(weights, i, k, only=None):
+    """Bazel patterns of test shard `i` of `k`; `only` is a set of patterns (or None for all)."""
+    shards = deal(weights, k)
+    pat = lambda d: "//%s/..." % d  # noqa: E731
+    known = {pat(d) for d, _ in weights}
+    mine = shards[i - 1]
+    if only is None or "//..." in only:
+        if i == 1:
+            return ["//..."] + ["-" + pat(d) for j, s in enumerate(shards) if j != 0 for d in s]
+        return [pat(d) for d in mine]
+    out = [pat(d) for d in mine if pat(d) in only]
+    if i == 1:
+        out += sorted(p for p in only if p not in known)
+    return out
+
+
+def bench_rows(j, b):
+    import regress  # noqa: E402  (tools/bench)
+    with open(regress.BASELINE) as fh:
+        rows = regress.gate_config(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))[2]
+    return deal_rows(rows, j, b)
+
+
+def deal_rows(rows, j, b):
+    return [r for n, r in enumerate(rows) if n % b == j - 1]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="group", required=True)
+    t = sub.add_parser("test")
+    t.add_argument("shard", help="I/K")
+    t.add_argument("--only", help="file of Bazel patterns, one per line (scope.py --bazel-tests)")
+    t.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
+    bn = sub.add_parser("bench")
+    bn.add_argument("shard", help="J/B")
+    a = ap.parse_args(argv)
+    try:
+        i, k = parse_spec(a.shard)
+    except ValueError as e:
+        ap.error(str(e))
+    if a.group == "test":
+        only = None
+        if a.only:
+            with open(a.only) as fh:
+                only = {ln.strip() for ln in fh if ln.strip()}
+        for ln in test_patterns(crate_weights(a.root), i, k, only):
+            print(ln)
+    else:
+        print(",".join(bench_rows(i, k)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

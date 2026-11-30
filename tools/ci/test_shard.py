@@ -1,0 +1,176 @@
+"""Tests for tools/ci/shard.py: gate groups split into disjoint jobs that cover the group.
+
+    python3 -m unittest tools/ci/test_shard.py
+"""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import shard  # noqa: E402
+
+FIXTURE = [("crates/a", 5), ("crates/b", 3), ("crates/c", 3), ("crates/d", 0), ("crates/e", 1), ("crates/f", 9), ("crates/g", 2)]
+
+
+def crates_of(patterns):
+    return [p[len("//"):-len("/...")] for p in patterns if p.startswith("//crates/")]
+
+
+def run_main(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            rc = shard.main(argv)
+        except SystemExit as e:
+            rc = e.code
+    return rc, out.getvalue()
+
+
+class Spec(unittest.TestCase):
+    def test_good(self):
+        self.assertEqual(shard.parse_spec("1/1"), (1, 1))
+        self.assertEqual(shard.parse_spec("3/4"), (3, 4))
+
+    def test_bad(self):
+        for s in ("0/2", "3/2", "x", "1/0", "1", "1/2/3", "-1/2", "a/b", ""):
+            with self.assertRaises(ValueError, msg=s):
+                shard.parse_spec(s)
+
+    def test_bad_exit_code_is_2(self):
+        for argv in (["test", "0/2"], ["test", "3/2"], ["test", "x"], ["bench", "0/2"], ["bench", "9/2"], ["bench", "x"]):
+            self.assertEqual(run_main(argv)[0], 2, argv)
+
+
+class Deal(unittest.TestCase):
+    def test_heaviest_first_name_breaks_ties(self):
+        s = shard.deal(FIXTURE, 3)
+        # order: f9 a5 b3 c3 g2 e1 d0 -> shard1 f,c,d  shard2 a,g  shard3 b,e
+        self.assertEqual(s, [["crates/c", "crates/d", "crates/f"], ["crates/a", "crates/g"], ["crates/b", "crates/e"]])
+
+    def test_one_shard_prints_everything(self):
+        self.assertEqual(shard.test_patterns(FIXTURE, 1, 1), ["//..."])
+
+    def test_shard_one_excludes_the_others(self):
+        out = shard.test_patterns(FIXTURE, 1, 2)
+        self.assertEqual(out[0], "//...")
+        self.assertTrue(all(p.startswith("-//crates/") for p in out[1:]))
+        other = {p[1:] for p in out[1:]}
+        self.assertEqual(other, {"//%s/..." % d for d in shard.deal(FIXTURE, 2)[1]})
+
+    def test_disjoint_and_covering_fixture(self):
+        for k in range(1, 7):
+            self.check_cover(FIXTURE, k)
+
+    def check_cover(self, weights, k):
+        every = {d for d, _ in weights}
+        seen = []
+        for i in range(1, k + 1):
+            out = shard.test_patterns(weights, i, k)
+            if i == 1:
+                self.assertEqual(out[0], "//...")
+                excluded = {p[1:] for p in out[1:]}
+                mine = every - {p[len("//"):-len("/...")] for p in excluded}
+                seen += sorted(mine)
+            else:
+                seen += crates_of(out)
+        self.assertEqual(sorted(seen), sorted(every), k)
+        self.assertEqual(len(seen), len(set(seen)), k)
+
+    def test_real_workspace(self):
+        w = shard.crate_weights(ROOT)
+        self.assertTrue(w)
+        self.assertTrue(all(d.startswith("crates/") for d, _ in w))
+        for k in range(1, 7):
+            self.check_cover(w, k)
+
+    def test_real_weights_count_test_files(self):
+        w = dict(shard.crate_weights(ROOT))
+        n = len([f for f in os.listdir(os.path.join(ROOT, "crates", "gx-front", "tests")) if f.endswith(".rs")])
+        self.assertEqual(w["crates/gx-front"], n)
+
+    def test_empty_shard_prints_nothing(self):
+        self.assertEqual(shard.test_patterns([("crates/a", 1)], 2, 3), [])
+
+
+class Only(unittest.TestCase):
+    def test_all_means_all(self):
+        self.assertEqual(shard.test_patterns(FIXTURE, 2, 3, {"//..."}), shard.test_patterns(FIXTURE, 2, 3))
+        self.assertEqual(shard.test_patterns(FIXTURE, 1, 3, {"//..."}), shard.test_patterns(FIXTURE, 1, 3))
+
+    def test_keeps_only_listed_crates(self):
+        only = {"//crates/a/...", "//crates/b/...", "//crates/c/..."}
+        got = []
+        for i in range(1, 4):
+            out = shard.test_patterns(FIXTURE, i, 3, only)
+            self.assertNotIn("//...", out)
+            got += out
+        self.assertEqual(sorted(got), sorted(only))
+
+    def test_shard_left_with_nothing(self):
+        only = {"//crates/a/..."}  # dealt to shard 2 of 3
+        self.assertEqual(shard.test_patterns(FIXTURE, 1, 3, only), [])
+        self.assertEqual(shard.test_patterns(FIXTURE, 2, 3, only), ["//crates/a/..."])
+        self.assertEqual(shard.test_patterns(FIXTURE, 3, 3, only), [])
+
+    def test_unknown_pattern_goes_to_shard_one(self):
+        only = {"//tools/x/..."}
+        self.assertEqual(shard.test_patterns(FIXTURE, 1, 2, only), ["//tools/x/..."])
+        self.assertEqual(shard.test_patterns(FIXTURE, 2, 2, only), [])
+
+    def test_cli_with_pattern_file(self):
+        os.makedirs(os.path.join(ROOT, ".spike"), exist_ok=True)
+        fd, p = tempfile.mkstemp(dir=os.path.join(ROOT, ".spike"), suffix=".txt")
+        os.close(fd)
+        self.addCleanup(os.remove, p)
+        with open(p, "w") as fh:
+            fh.write("//crates/gx-core/...\n\n")
+        outs = [run_main(["test", f"{i}/2", "--only", p]) for i in (1, 2)]
+        self.assertEqual([rc for rc, _ in outs], [0, 0])
+        lines = [ln for _, o in outs for ln in o.split()]
+        self.assertEqual(lines, ["//crates/gx-core/..."])
+
+
+class Bench(unittest.TestCase):
+    def rows(self):
+        import regress
+        with open(regress.BASELINE) as fh:
+            return regress.gate_config(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))[2]
+
+    def test_deal_rows(self):
+        rows = list("abcdefg")
+        self.assertEqual(shard.deal_rows(rows, 1, 3), ["a", "d", "g"])
+        self.assertEqual(shard.deal_rows(rows, 2, 3), ["b", "e"])
+        self.assertEqual(shard.deal_rows(rows, 3, 1), [])
+
+    def test_real_rows_disjoint_and_cover(self):
+        sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+        rows = self.rows()
+        self.assertTrue(rows)
+        for b in range(1, 7):
+            parts = [shard.bench_rows(j, b) for j in range(1, b + 1)]
+            flat = [r for p in parts for r in p]
+            self.assertEqual(sorted(flat), sorted(rows), b)
+            self.assertEqual(len(flat), len(set(flat)), b)
+
+    def test_cli_line_feeds_regress_rows(self):
+        rc, out = run_main(["bench", "1/1"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.strip().split(","), self.rows())
+
+    def test_cli_subprocess(self):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "shard.py"), "test", "2/2"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(all(ln.startswith("//crates/") for ln in p.stdout.split()))
+        p = subprocess.run([sys.executable, os.path.join(HERE, "shard.py"), "test", "3/2"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,19 @@
+{
+ "split_at_p95_seconds": 360,
+ "job_limit_seconds": 600,
+ "shared": [
+  "crates/*/tests/census*",
+  "crates/**/conformance.rs",
+  "crates/*/tests/*.pins",
+  "crates/*/tests/golden/*",
+  "tools/bench/gate-rows.json",
+  "docs/hld/spec/bench-baseline.json",
+  "alloc/signoffs.toml",
+  "tools/static/baseline/*",
+  "docs/roadmap.json",
+  "docs/README.md",
+  "docs/agents/README.md",
+  "tools/site/nav.py",
+  "deny.toml"
+ ]
+}
