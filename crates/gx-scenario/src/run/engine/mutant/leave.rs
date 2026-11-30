@@ -43,6 +43,10 @@ group! {
     /// The active seat's departure ends the turn: priority passes on to the
     /// next turn (CR 800.4j).
     ActiveLeaveEndsTurn,
+    /// A departure is one batch: what a leaver controls is read before its
+    /// control effects end, so with no own-zone card to hold the departure
+    /// open a permanent its Aura took is exiled (CR 800.4a's "then").
+    ThenIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -56,6 +60,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DrawHasWinner, &["104.4a"]),
     (M::DamageToLeaver, &["800.4e"]),
     (M::ActiveLeaveEndsTurn, &["800.4j"]),
+    (M::ThenIgnored, &["800.4a"]),
 ];
 
 /// The combat damage step's index in `dsl::STEPS`.
@@ -71,7 +76,7 @@ impl<G: Layout> Game<G> {
                 let ev = Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask));
                 self.emit(ev).map(|_| ())
             }
-            Mutation::NoGameOver => self.leave_rows_only(mask),
+            Mutation::NoGameOver | Mutation::ThenIgnored => self.leave_rows_only(mask),
             Mutation::StolenStays => {
                 let lent = self.lent(mask);
                 self.leave(mask)?;
@@ -98,6 +103,8 @@ impl<G: Layout> Game<G> {
     }
 
     /// CR 104.2a broken: `stage_leave`'s rows as one batch, no `GameOver`.
+    /// `ThenIgnored` takes it too: with no own-zone card that batch is the
+    /// whole departure, read before the leaver's effects end (CR 800.4a).
     fn leave_rows_only(&mut self, mask: u8) -> Result<(), Refusal> {
         self.control(|g, d, log, env| {
             let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);

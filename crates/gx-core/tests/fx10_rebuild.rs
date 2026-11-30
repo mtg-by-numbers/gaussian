@@ -1,5 +1,6 @@
 //! A seat leaves while a `Replace` frame is open (docs/hld/13-multiplayer.md
-//! "Leave"; CR 800.4a, 510.2, 608.3c, 303.4f, 704.5m, 120.3, 702.15b):
+//! "Leave"; CR 800.4a, 510.2, 608.3c, 303.4f, 704.5f, 704.5m, 120.3,
+//! 702.15b, 616.1):
 //! the frame's rows are rebuilt from the store. A row that named an object
 //! or pool row the departure took away is dropped, with the rows staged from
 //! it; a row whose operand had left before the departure (last-known
@@ -702,12 +703,14 @@ fn a_hosts_concession_drops_the_aura_attach_row() {
     assert_eq!(s.attached, 0);
 }
 
-/// #386, CR 704.5f, 800.4a (item 4): the decider of a state-based batch's
-/// only replacement choice concedes and every row drops, so the check the
-/// departure needs must still run before the next player acts. Queued
-/// behind the priority change for #386.
+/// #386, CR 704.5f, 800.4a, 616.1 (item 4): the decider of a state-based
+/// batch's only replacement choice concedes and every row drops, so the
+/// check the departure needs runs again before the next player acts. The
+/// conceding seat's static kept the 0-toughness creature alive; with it
+/// gone the creature dies, and its two "dies to exile" effects make that
+/// death a replacement choice for its controller. Each such choice is
+/// answered; the creature is gone before any `Priority` decision.
 #[test]
-#[ignore = "#386: verify once the priority change lands"]
 fn a_concession_that_drops_every_state_based_row_still_runs_the_check() {
     let (mut w, d) = W::new(44);
     let h = d.seat;
@@ -722,6 +725,21 @@ fn a_concession_that_drops_every_state_based_row_still_runs_the_check() {
     assert_eq!(d.answerer, v);
     assert!(w.on_battlefield(frail), "alive by the static");
     assert_eq!(w.concede(1 << v), Ok(true));
-    let _ = w.try_step();
+    let armed = gx_alloc::check::arm();
+    let mut o = w.next();
+    let mut asked = 0;
+    let next = loop {
+        let d = decision(o);
+        if d.kind == DecisionKind::Priority {
+            break d;
+        }
+        assert_eq!(w.posing(&d), Some(FrameKind::Replace), "616.1: {d:?}");
+        assert_eq!(d.answerer, h, "616.1: the dying creature's controller");
+        asked += 1;
+        o = w.try_apply(&d, 0).expect("the answer is taken");
+    };
+    assert_eq!(armed.disarm(), 0);
+    assert!(asked >= 1, "the death waited on a replacement choice");
+    assert_ne!(next.answerer, v, "800.4a: no left seat acts");
     assert!(!w.on_battlefield(frail), "dead before anyone acts");
 }

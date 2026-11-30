@@ -127,7 +127,21 @@ fn board() -> (Box<St>, Box<Dv>, [u32; 8]) {
 /// The same board with state for every fold to change: tapped, face-down,
 /// phased-out and damaged permanents, counters, an attachment, known cards.
 fn loaded() -> (Box<St>, Box<Dv>, [u32; 8]) {
-    let (mut g, d, objs) = board();
+    let (mut g, mut d, objs) = board();
+    // The ability on the stack holds an LKI row: its pending record's,
+    // handed over by `TriggerPut` (D17), so a copy of it (`CopyStack`, CR
+    // 707.10) and its leaving (`PopStack`) change LKI references (#535).
+    let mut w = [0u16; 64];
+    let n = payload(K::TriggerPend, &mut w);
+    em(
+        &mut g,
+        &mut d,
+        Event::new(K::TriggerPend, 1).with_cause(1),
+        &w[..n],
+    )
+    .unwrap();
+    let put = Event::new(K::TriggerPut, 1).with_a(objs[5]).with_c(0);
+    em(&mut g, &mut d, put, &[]).unwrap();
     for i in 20..28usize {
         let st = if i % 2 == 0 {
             status::TAPPED | status::FACE_DOWN
@@ -224,11 +238,20 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             .with_a(31)
             .with_b(objs[1])
             .with_c(3),
-        // CR 707.10: a copy of the spell on the stack, in a free slot.
-        K::CopyStack => Event::new(K::CopyStack, 1)
-            .with_seat(1)
-            .with_a(32)
-            .with_b(objs[4]),
+        // CR 707.10: a copy, in a free slot, of the spell on the stack, or
+        // on the loaded board of the ability holding an LKI row (D17).
+        K::CopyStack => {
+            let ab = ObjRef::from_u32(objs[5]).slot as usize;
+            let of = if g.slots[ab].cast_x != 0 {
+                objs[5]
+            } else {
+                objs[4]
+            };
+            Event::new(K::CopyStack, 1)
+                .with_seat(1)
+                .with_a(32)
+                .with_b(of)
+        }
         K::PopStack => Event::new(K::PopStack, 1)
             .with_a(objs[5])
             .with_cause(Cause::Resolve as u8),
@@ -381,7 +404,7 @@ const UNREACHED: &[(K, &[&str])] = &[
         ],
     ),
     (K::PushAbility, &["ACT_LOG"]),
-    (K::PopStack, &["LKI", "PENDING"]),
+    (K::PopStack, &["PENDING"]),
     (
         K::TurnBegin,
         &[
@@ -402,7 +425,7 @@ const UNREACHED: &[(K, &[&str])] = &[
     (K::DelayedEnd, &["LKI"]),
     (K::GameOver, &["SEAT_STATUS"]),
     (K::Restart, &["GAME"]),
-    (K::CopyStack, &["LKI", "STACK", "CONTROL"]),
+    (K::CopyStack, &["CONTROL"]),
     // The row names a batch id `next_batch` already took (its `batch_next`
     // is a `CONTROL` field); the fold itself changes nothing (#486).
     (K::EmptyBatch, &["CONTROL"]),

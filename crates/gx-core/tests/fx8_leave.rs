@@ -458,11 +458,13 @@ fn a_permanent_a_leaver_still_controls_is_exiled_after_its_effects_end() {
 /// holding a subject and a source LKI row, is on the stack when seat 1
 /// concedes. It leaves by `PopStack` (cause `Cease`): both rows are free
 /// again and no trigger record says it is on the stack. Before the fix it
-/// ceased by `ZoneMove`, which released neither row.
+/// ceased by `ZoneMove`, which released neither row. Its source is seat 2's
+/// and stays, so the departure moves nothing that sweeps the mark: only
+/// `PopStack` clears it (#535).
 #[test]
 fn a_leavers_trigger_on_the_stack_releases_its_lki_rows() {
     let (mut w, _) = W::new(54);
-    let src = w.bf(BEAR, 1);
+    let src = w.bf(BEAR, 2);
     let (lki0, marks0) = (taken(&w.g.lki_free), taken(&w.g.trig_free));
     let p = Pending {
         source: src.to_u32(),
@@ -509,6 +511,7 @@ fn a_leavers_trigger_on_the_stack_releases_its_lki_rows() {
         .iter()
         .any(|e| e.event_kind() == Some(K::PopStack) && e.cause == Cause::Cease as u8);
     assert!(pop, "it left by PopStack");
+    assert_eq!(w.zone(src), zone::battlefield(n4::N), "the source stays");
     assert_eq!(taken(&w.g.lki_free), lki0, "both LKI rows are free (D17)");
     assert_eq!(taken(&w.g.trig_free), marks0, "no on-stack mark (603.8)");
 }

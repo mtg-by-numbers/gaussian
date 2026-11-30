@@ -234,7 +234,7 @@ the object stands in for the "then" (a known approximation).
 | a cast's or activation's choice (`Cast`, `Activate`) | any seat's frame is rolled back to its mark first; the frame beneath (`Priority` or `Resolve`) runs again with no decision pending | 601.2, 602.2, 800.4a |
 | a choice of a `Choose` frame | withdrawn; the frame skips the left seat (its APNAP turn passes), delivering the picks of the seats still in | 101.4, 800.4a |
 | the legend or commander choice (`Sba`) | withdrawn; the pass re-finds its choices, without the left seat's objects, and its propose stage skips every candidate slot that ceased (or that the departure exiled from the battlefield) since the gather | 704.5j, 903.9a |
-| which replacement applies (`Replace`) | withdrawn; the top frame is rebuilt: a row drops when its affected object ceased or its affected seat left (a left active seat's `TurnBegin` or `StepBegin` stays, 800.4j); every other row is kept, its applied set moved to the new entry numbers by (source, shield, place) keys read before the departure (614.5), and phase 1 runs again from the cursor with the decider found again | 614.5, 616.1, 800.4a, 800.4h, 800.4j |
+| which replacement applies (`Replace`) | withdrawn; the top frame is rebuilt (`control::replace::rebuild`). A row drops when it cannot happen any more: its affected object ceased, its affected seat left (a left active seat's `TurnBegin` or `StepBegin` stays, 800.4j), or an operand that resolved before the departure no longer does. A dropped `DamageDealt` row the frame had passed takes the rows staged from it (marked damage, counters, the life lost, the lifelink gain). An `Attach` stays while its host is live and the move before it stays (608.3c). A row whose operand had left before the departure (last-known information) stays. Every kept row's applied set moves to the new entry numbers by (source, shield, place) keys read before the departure (614.5), and phase 1 runs again from the cursor with the decider found again | 120.3, 608.3c, 614.5, 616.1, 702.15b, 800.4a, 800.4h, 800.4j |
 | trigger order, a trigger's target (`TriggerOrder`) | withdrawn; the left seat's rows are dropped, and a target stage goes back to ordering (its ability ceased) | 603.3b, 800.4d |
 | declare attackers or blockers | withdrawn; nothing of the left seat's is left to declare, so the frame moves on | 508.1, 509.1, 800.4a |
 | keep or mulligan (`Game`) | withdrawn; the next live seat decides | 103.5, 800.4a |
@@ -243,8 +243,11 @@ the object stands in for the "then" (a known approximation).
 
 Cost: on a departure only, one decision read and at most one `ChoiceMade`;
 the cast rollback check reads the open-mark byte and walks the control stack
-only while a mark is open; when a `Replace` choice is open, one index read of
-its applied entries before the batch and one key match after. The `Replace`
+only while a mark is open; when a `Replace` choice is open, one operand read
+per row and one index read of its applied entries before the batch, then one
+operand read per row and one key match after: a row is dropped only for what
+the departure took (an operand live before it and gone after, or an affected
+object or seat it removed), never for what had already left. The `Replace`
 frame's pose pays one live-mask test. A departure in which a leaver controls
 another's object pays one more slot pass and, when a control effect ends,
 one more batch.

@@ -12,8 +12,8 @@
 //!   not a one-option choice (CR 704.5j).
 //! - F5: a kept legend a departure hands back is still chosen by its
 //!   owner, by the next pass (CR 704.3, 704.5j, 800.4a).
-//! - F4 (ignored, its fix is in `control/step.rs`): a concession at the
-//!   cleanup's commander offer keeps the 514.3a check after it.
+//! - F4 (#503): a concession at the cleanup's commander offer keeps the
+//!   514.3a check after it (CR 514.3a, 704.3, 800.4a).
 
 gx_alloc::install!();
 
@@ -502,11 +502,10 @@ fn a_kept_legend_returned_by_a_departure_is_chosen_by_the_next_pass() {
 /// 514.3a check offers its return. Its owner concedes at the offer: the
 /// departure leaves another seat's Aura on nothing, so the cleanup's check
 /// after it puts the Aura into its owner's graveyard and the active seat
-/// receives priority in the cleanup (514.3a). On this tree the emptied
-/// pass pops without telling the `Step` frame, which then skips the check
-/// and ends the cleanup with no priority.
+/// receives priority in the cleanup (514.3a). The departure marks the
+/// cleanup's `Step` frame (`sba` 2), so the check runs again after the
+/// emptied pass pops (#503).
 #[test]
-#[ignore = "REVIEW-422 F4: the fix is in control/step.rs (cleanup_check), held by a branch in the landing queue"]
 fn a_concession_at_a_cleanup_offer_keeps_the_next_check() {
     let mut w = W::new(46);
     let o = w.step();
@@ -539,8 +538,6 @@ fn a_concession_at_a_cleanup_offer_keeps_the_next_check() {
     let next = decision(w.step());
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.zone(host), zone::NONE, "800.4a");
-    // On this tree the next decision is the next turn's upkeep (cursor 1),
-    // where the 117.5 check finally takes the Aura.
     assert_eq!(
         w.g.turn_plan.cursor,
         step::id::CLEANUP,
