@@ -58,12 +58,14 @@ As of 2026-11-29 21:35 UTC.
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review and audit fixes |
 | Proof | Cross-engine state comparison | planned | Dec 03 | Dec 17 | blob codec in |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | first slice in work |
-| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 11,688 instr. per decision |
+| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 10,428 instr. per decision |
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
 | Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
 | Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 29 15:23 | 16 rows, armed |
 | Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | adapter, record, image, table |
 | Play | Four-seat Commander games, real decks | in work | Nov 29 18:22 | Dec 31 | bench game and browser in |
+
+Measures filled from the data: bench counts at `b8f12d7605`; ledger and census counts at `88d6387741` ([manifest](hld/spec/bench-manifest.json)).
 <!-- roadmap-table:end -->
 
 </details>

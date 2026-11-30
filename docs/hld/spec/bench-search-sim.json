@@ -1,9 +1,11 @@
 {
  "schema": 1,
- "gaussian_commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
- "gaussian_build": "release profile: fat LTO, one codegen unit",
+ "gaussian_commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+ "gaussian_build": "release profile (fat link-time optimisation, 1 codegen unit)",
+ "gaussian_binary_sha256": "cadd686596a0db2100593f405df2b31c592f180dc28ec8048e9e6b55193d8b10",
  "gorge_commit": "28d54c578e2addac839f9cc5b159087290a9160e",
  "go_build": "go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 (read from the binary with `go version -m`)",
+ "reference_kept": "dirac's rows, stage table, hashes, random games and searched moves kept from the previous assembly (search_sim.py --gaussian-only); not reproducible from this repository",
  "definition": {
   "every": 50,
   "per_root": 16,
@@ -72,12 +74,12 @@
   "searched_moves_dirac": 170,
   "per_decision": {
    "explicit": {
-    "callgrind": 17447.9,
-    "perf": 16840.5
+    "callgrind": 14936.8,
+    "perf": 14344.7
    },
    "automatic": {
-    "callgrind": 18921.6,
-    "perf": 18285.7
+    "callgrind": 16262.6,
+    "perf": 15644.4
    }
   }
  },
@@ -213,15 +215,15 @@
   {
    "engine": "gaussian",
    "label": "mark",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "mark",
    "depth": 0,
    "counter": "callgrind",
-   "instructions": 68929.7,
+   "instructions": 65549.0,
    "per_decision": null,
    "decisions_per_sim": 0.0,
    "posed_per_sim": 0.708,
@@ -233,55 +235,55 @@
   {
    "engine": "gaussian",
    "label": "mark",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "mark",
    "depth": 8,
    "counter": "callgrind",
-   "instructions": 215911.8,
-   "per_decision": 18372.8,
+   "instructions": 191469.4,
+   "per_decision": 15740.0,
    "decisions_per_sim": 8.0,
    "posed_per_sim": 8.89,
    "elided_per_sim": 0,
    "allocs": 0,
-   "bytes_note": "1,517 saved in the mark buffer",
+   "bytes_note": "1,520 saved in the mark buffer",
    "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d8_mark@4"
   },
   {
    "engine": "gaussian",
    "label": "mark",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "mark",
    "depth": 32,
    "counter": "callgrind",
-   "instructions": 856834.8,
-   "per_decision": 24778.7,
+   "instructions": 756816.3,
+   "per_decision": 21739.6,
    "decisions_per_sim": 31.798,
    "posed_per_sim": 34.232,
    "elided_per_sim": 0,
    "allocs": 0,
-   "bytes_note": "7,235 saved in the mark buffer",
+   "bytes_note": "7,263 saved in the mark buffer",
    "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d32_mark@4"
   },
   {
    "engine": "gaussian",
    "label": "fork",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "fork",
    "depth": 0,
    "counter": "callgrind",
-   "instructions": 120855.9,
+   "instructions": 118561.2,
    "per_decision": null,
    "decisions_per_sim": 0.0,
    "posed_per_sim": 0.708,
@@ -293,16 +295,16 @@
   {
    "engine": "gaussian",
    "label": "fork",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "fork",
    "depth": 8,
    "counter": "callgrind",
-   "instructions": 237017.9,
-   "per_decision": 14520.2,
+   "instructions": 212973.7,
+   "per_decision": 11801.6,
    "decisions_per_sim": 8.0,
    "posed_per_sim": 8.89,
    "elided_per_sim": 0,
@@ -313,16 +315,16 @@
   {
    "engine": "gaussian",
    "label": "fork",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "fork",
    "depth": 32,
    "counter": "callgrind",
-   "instructions": 707258.8,
-   "per_decision": 18441.7,
+   "instructions": 604545.9,
+   "per_decision": 15283.7,
    "decisions_per_sim": 31.798,
    "posed_per_sim": 34.232,
    "elided_per_sim": 0,
@@ -333,15 +335,15 @@
   {
    "engine": "gaussian",
    "label": "mark",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "mark",
    "depth": 0,
    "counter": "perf",
-   "instructions": 68544.5,
+   "instructions": 65200.4,
    "per_decision": null,
    "decisions_per_sim": 0.0,
    "posed_per_sim": 0.708,
@@ -353,55 +355,55 @@
   {
    "engine": "gaussian",
    "label": "mark",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "mark",
    "depth": 8,
    "counter": "perf",
-   "instructions": 212875.2,
-   "per_decision": 18041.3,
+   "instructions": 188747.2,
+   "per_decision": 15443.4,
    "decisions_per_sim": 8.0,
    "posed_per_sim": 8.89,
    "elided_per_sim": 0,
    "allocs": 0,
-   "bytes_note": "1,517 saved in the mark buffer",
+   "bytes_note": "1,520 saved in the mark buffer",
    "command": "python3 tools/bench/run.py --backend perf --only search_sim_d8_mark@4"
   },
   {
    "engine": "gaussian",
    "label": "mark",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "mark",
    "depth": 32,
    "counter": "perf",
-   "instructions": 833775.2,
-   "per_decision": 24065.7,
+   "instructions": 734849.1,
+   "per_decision": 21059.7,
    "decisions_per_sim": 31.798,
    "posed_per_sim": 34.232,
    "elided_per_sim": 0,
    "allocs": 0,
-   "bytes_note": "7,235 saved in the mark buffer",
+   "bytes_note": "7,263 saved in the mark buffer",
    "command": "python3 tools/bench/run.py --backend perf --only search_sim_d32_mark@4"
   },
   {
    "engine": "gaussian",
    "label": "fork",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "fork",
    "depth": 0,
    "counter": "perf",
-   "instructions": 53640.2,
+   "instructions": 51432.6,
    "per_decision": null,
    "decisions_per_sim": 0.0,
    "posed_per_sim": 0.708,
@@ -413,16 +415,16 @@
   {
    "engine": "gaussian",
    "label": "fork",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "fork",
    "depth": 8,
    "counter": "perf",
-   "instructions": 167304.6,
-   "per_decision": 14208.1,
+   "instructions": 143416.7,
+   "per_decision": 11498.0,
    "decisions_per_sim": 8.0,
    "posed_per_sim": 8.89,
    "elided_per_sim": 0,
@@ -433,16 +435,16 @@
   {
    "engine": "gaussian",
    "label": "fork",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "explicit",
    "child": "fork",
    "depth": 32,
    "counter": "perf",
-   "instructions": 622660.8,
-   "per_decision": 17895.1,
+   "instructions": 521086.8,
+   "per_decision": 14770.1,
    "decisions_per_sim": 31.798,
    "posed_per_sim": 34.232,
    "elided_per_sim": 0,
@@ -453,15 +455,15 @@
   {
    "engine": "gaussian",
    "label": "mark, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "mark",
    "depth": 0,
    "counter": "callgrind",
-   "instructions": 69344.6,
+   "instructions": 66555.6,
    "per_decision": null,
    "decisions_per_sim": 0.0,
    "posed_per_sim": 0.0,
@@ -473,55 +475,55 @@
   {
    "engine": "gaussian",
    "label": "mark, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "mark",
    "depth": 8,
    "counter": "callgrind",
-   "instructions": 216413.6,
-   "per_decision": 18383.6,
+   "instructions": 192766.4,
+   "per_decision": 15776.3,
    "decisions_per_sim": 8.0,
    "posed_per_sim": 8.0,
    "elided_per_sim": 0,
    "allocs": 0,
-   "bytes_note": "1,500 saved in the mark buffer",
+   "bytes_note": "1,503 saved in the mark buffer",
    "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d8_mark_autopay@4"
   },
   {
    "engine": "gaussian",
    "label": "mark, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "mark",
    "depth": 32,
    "counter": "callgrind",
-   "instructions": 859129.7,
-   "per_decision": 24837.9,
+   "instructions": 761458.0,
+   "per_decision": 21853.9,
    "decisions_per_sim": 31.798,
    "posed_per_sim": 31.798,
    "elided_per_sim": 0,
    "allocs": 0,
-   "bytes_note": "7,189 saved in the mark buffer",
+   "bytes_note": "7,217 saved in the mark buffer",
    "command": "python3 tools/bench/run.py --backend callgrind --only search_sim_d32_mark_autopay@4"
   },
   {
    "engine": "gaussian",
    "label": "fork, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "fork",
    "depth": 0,
    "counter": "callgrind",
-   "instructions": 121524.7,
+   "instructions": 119876.6,
    "per_decision": null,
    "decisions_per_sim": 0.0,
    "posed_per_sim": 0.0,
@@ -533,16 +535,16 @@
   {
    "engine": "gaussian",
    "label": "fork, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "fork",
    "depth": 8,
    "counter": "callgrind",
-   "instructions": 237846.9,
-   "per_decision": 14540.3,
+   "instructions": 214646.2,
+   "per_decision": 11846.2,
    "decisions_per_sim": 8.0,
    "posed_per_sim": 8.0,
    "elided_per_sim": 0,
@@ -553,16 +555,16 @@
   {
    "engine": "gaussian",
    "label": "fork, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "fork",
    "depth": 32,
    "counter": "callgrind",
-   "instructions": 710656.8,
-   "per_decision": 18527.6,
+   "instructions": 610306.4,
+   "per_decision": 15423.5,
    "decisions_per_sim": 31.798,
    "posed_per_sim": 31.798,
    "elided_per_sim": 0,
@@ -573,15 +575,15 @@
   {
    "engine": "gaussian",
    "label": "mark, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "mark",
    "depth": 0,
    "counter": "perf",
-   "instructions": 69041.8,
+   "instructions": 66267.6,
    "per_decision": null,
    "decisions_per_sim": 0.0,
    "posed_per_sim": 0.0,
@@ -593,55 +595,55 @@
   {
    "engine": "gaussian",
    "label": "mark, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "mark",
    "depth": 8,
    "counter": "perf",
-   "instructions": 213479.7,
-   "per_decision": 18054.7,
+   "instructions": 190116.2,
+   "per_decision": 15481.1,
    "decisions_per_sim": 8.0,
    "posed_per_sim": 8.0,
    "elided_per_sim": 0,
    "allocs": 0,
-   "bytes_note": "1,500 saved in the mark buffer",
+   "bytes_note": "1,503 saved in the mark buffer",
    "command": "python3 tools/bench/run.py --backend perf --only search_sim_d8_mark_autopay@4"
   },
   {
    "engine": "gaussian",
    "label": "mark, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "mark",
    "depth": 32,
    "counter": "perf",
-   "instructions": 836145.3,
-   "per_decision": 24124.6,
+   "instructions": 739590.3,
+   "per_decision": 21175.3,
    "decisions_per_sim": 31.798,
    "posed_per_sim": 31.798,
    "elided_per_sim": 0,
    "allocs": 0,
-   "bytes_note": "7,189 saved in the mark buffer",
+   "bytes_note": "7,217 saved in the mark buffer",
    "command": "python3 tools/bench/run.py --backend perf --only search_sim_d32_mark_autopay@4"
   },
   {
    "engine": "gaussian",
    "label": "fork, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "fork",
    "depth": 0,
    "counter": "perf",
-   "instructions": 54405.2,
+   "instructions": 52739.0,
    "per_decision": null,
    "decisions_per_sim": 0.0,
    "posed_per_sim": 0.0,
@@ -653,16 +655,16 @@
   {
    "engine": "gaussian",
    "label": "fork, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "fork",
    "depth": 8,
    "counter": "perf",
-   "instructions": 168159.2,
-   "per_decision": 14219.3,
+   "instructions": 145141.9,
+   "per_decision": 11550.4,
    "decisions_per_sim": 8.0,
    "posed_per_sim": 8.0,
    "elided_per_sim": 0,
@@ -673,16 +675,16 @@
   {
    "engine": "gaussian",
    "label": "fork, automatic payment",
-   "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02",
-   "build": "release profile: fat LTO, one codegen unit",
+   "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013",
+   "build": "release profile (fat link-time optimisation, 1 codegen unit)",
    "format": "plain",
    "policy": "fixed",
    "payment": "automatic",
    "child": "fork",
    "depth": 32,
    "counter": "perf",
-   "instructions": 626214.6,
-   "per_decision": 17982.8,
+   "instructions": 526867.4,
+   "per_decision": 14910.8,
    "decisions_per_sim": 31.798,
    "posed_per_sim": 31.798,
    "elided_per_sim": 0,
@@ -1009,7 +1011,7 @@
  },
  "stages": {
   "gaussian mark": {
-   "total": 215912,
+   "total": 191469,
    "stages": [
     {
      "label": "make child",
@@ -1024,8 +1026,8 @@
     },
     {
      "label": "advance the game",
-     "instructions": 74276,
-     "share": 34.4,
+     "instructions": 67818,
+     "share": 35.4,
      "top": [
       [
        "gx_state::event::emit::control::emit_control::",
@@ -1033,106 +1035,106 @@
       ],
       [
        "__memcpy_avx_unaligned_erms",
-       4923
+       5053
       ],
       [
        "::push",
-       4886
+       4895
       ]
      ]
     },
     {
      "label": "SBA and triggers",
-     "instructions": 14154,
-     "share": 6.6,
+     "instructions": 5085,
+     "share": 2.7,
      "top": [
       [
-       "gx_core::control::sba::stage_rows::",
-       9698
-      ],
-      [
        "gx_core::act::commit::",
-       890
+       871
       ],
       [
        "gx_core::trigger::collect::",
-       626
+       566
+      ],
+      [
+       "gx_core::act::emit_rows::",
+       558
       ]
      ]
     },
     {
      "label": "view or cache refresh",
-     "instructions": 56973,
-     "share": 26.4,
+     "instructions": 56292,
+     "share": 29.4,
      "top": [
       [
        "gx_view::derive::refresh_closure",
-       47663
+       47102
       ],
       [
        "gx_view::derive::pull::",
-       3845
+       4027
       ],
       [
        "__memset_avx2_unaligned_erms",
-       3724
+       3402
       ]
      ]
     },
     {
      "label": "legal option generation",
-     "instructions": 36060,
-     "share": 16.7,
+     "instructions": 27394,
+     "share": 14.3,
      "top": [
       [
        "gx_core::legal::enumerate::",
-       8862
+       7314
       ],
       [
-       "gx_core::control::activate::each::",
-       6244
+       "gx_core::control::activate::potential::potential_into::",
+       3520
       ],
       [
-       "gx_core::mana::plan",
-       4112
+       "gx_core::control::cast::candidates::first_candidate::",
+       3140
       ]
      ]
     },
     {
      "label": "policy read",
-     "instructions": 3354,
+     "instructions": 3155,
      "share": 1.6,
      "top": [
       [
-       "::play_j::",
-       1047
+       "::choose",
+       822
       ],
       [
        "::list",
        800
       ],
       [
-       "::choose",
-       695
+       "::play_j::",
+       763
       ]
      ]
     },
     {
      "label": "undo and savepoints",
-     "instructions": 31048,
-     "share": 14.4,
+     "instructions": 31680,
+     "share": 16.5,
      "top": [
       [
        "::read_header",
-       9740
+       9758
       ],
       [
        "::rollback_kept::",
-       9478
+       9497
       ],
       [
        "::restore",
-       7314
+       7945
       ]
      ]
     },
@@ -1150,16 +1152,16 @@
    ]
   },
   "gaussian fork": {
-   "total": 237018,
+   "total": 212974,
    "stages": [
     {
      "label": "make child",
-     "instructions": 77103,
-     "share": 32.5,
+     "instructions": 77368,
+     "share": 36.3,
      "top": [
       [
        "__memcpy_avx_unaligned_erms",
-       76729
+       76994
       ],
       [
        "gx_state::fork::n4::fork",
@@ -1173,103 +1175,103 @@
     },
     {
      "label": "advance the game",
-     "instructions": 64420,
-     "share": 27.2,
+     "instructions": 58322,
+     "share": 27.4,
      "top": [
       [
        "gx_state::event::emit::control::emit_control::",
        15726
       ],
       [
-       "::ability_row",
-       4567
+       "gx_core::control::run_step::",
+       4109
       ],
       [
-       "gx_core::control::step::end_after::",
-       4454
+       "gx_core::control::dispatch::",
+       3601
       ]
      ]
     },
     {
      "label": "SBA and triggers",
-     "instructions": 14055,
-     "share": 5.9,
+     "instructions": 4619,
+     "share": 2.2,
      "top": [
       [
-       "gx_core::control::sba::stage_rows::",
-       9698
-      ],
-      [
        "gx_core::act::commit::",
-       874
+       862
       ],
       [
        "gx_core::trigger::collect::",
-       626
+       566
+      ],
+      [
+       "gx_core::act::act_observed::",
+       556
       ]
      ]
     },
     {
      "label": "view or cache refresh",
-     "instructions": 39939,
-     "share": 16.9,
+     "instructions": 40030,
+     "share": 18.8,
      "top": [
       [
        "gx_view::derive::refresh_closure",
-       32027
+       32074
       ],
       [
        "gx_view::derive::pull::",
-       3363
+       3639
       ],
       [
        "__memset_avx2_unaligned_erms",
-       3350
+       3038
       ]
      ]
     },
     {
      "label": "legal option generation",
-     "instructions": 35861,
-     "share": 15.1,
+     "instructions": 27194,
+     "share": 12.8,
      "top": [
       [
        "gx_core::legal::enumerate::",
-       8862
+       7314
       ],
       [
-       "gx_core::control::activate::each::",
-       6244
+       "gx_core::control::activate::potential::potential_into::",
+       3520
       ],
       [
-       "gx_core::mana::plan",
-       4112
+       "gx_core::control::cast::candidates::first_candidate::",
+       3140
       ]
      ]
     },
     {
      "label": "policy read",
-     "instructions": 3299,
-     "share": 1.4,
+     "instructions": 3099,
+     "share": 1.5,
      "top": [
       [
-       "::play_j::",
-       1047
+       "::choose",
+       822
       ],
       [
        "::list",
        800
       ],
       [
-       "::choose",
-       695
+       "::play_j::",
+       763
       ]
      ]
     },
     {
      "label": "undo and savepoints",
      "instructions": 2329,
-     "share": 1.0,
+     "share": 1.1,
      "top": [
       [
        "::save_frames",
@@ -1291,7 +1293,7 @@
    ]
   },
   "gaussian mark, automatic payment": {
-   "total": 216414,
+   "total": 192766,
    "stages": [
     {
      "label": "make child",
@@ -1306,115 +1308,115 @@
     },
     {
      "label": "advance the game",
-     "instructions": 78232,
-     "share": 36.1,
+     "instructions": 71856,
+     "share": 37.3,
      "top": [
       [
        "gx_state::event::emit::control::emit_control::",
        15527
       ],
       [
-       "gx_core::control::dispatch::",
-       5661
+       "__memcpy_avx_unaligned_erms",
+       5007
       ],
       [
-       "__memcpy_avx_unaligned_erms",
-       4898
+       "::push",
+       4830
       ]
      ]
     },
     {
      "label": "SBA and triggers",
-     "instructions": 14154,
-     "share": 6.5,
+     "instructions": 5085,
+     "share": 2.6,
      "top": [
       [
-       "gx_core::control::sba::stage_rows::",
-       9698
-      ],
-      [
        "gx_core::act::commit::",
-       890
+       871
       ],
       [
        "gx_core::trigger::collect::",
-       626
+       566
+      ],
+      [
+       "gx_core::act::emit_rows::",
+       558
       ]
      ]
     },
     {
      "label": "view or cache refresh",
-     "instructions": 56749,
-     "share": 26.2,
+     "instructions": 56068,
+     "share": 29.1,
      "top": [
       [
        "gx_view::derive::refresh_closure",
-       47663
+       47102
       ],
       [
        "gx_view::derive::pull::",
-       3743
+       3925
       ],
       [
        "__memset_avx2_unaligned_erms",
-       3603
+       3280
       ]
      ]
     },
     {
      "label": "legal option generation",
-     "instructions": 33483,
-     "share": 15.5,
+     "instructions": 25513,
+     "share": 13.2,
      "top": [
       [
        "gx_core::legal::enumerate::",
-       8777
+       7223
       ],
       [
-       "gx_core::control::activate::each::",
-       5581
+       "gx_core::control::cast::candidates::first_candidate::",
+       3140
       ],
       [
-       "gx_core::mana::plan",
-       3737
+       "gx_core::control::activate::potential::potential_into::",
+       2589
       ]
      ]
     },
     {
      "label": "policy read",
-     "instructions": 3077,
-     "share": 1.4,
+     "instructions": 2894,
+     "share": 1.5,
      "top": [
       [
-       "::play_j::",
-       944
+       "::choose",
+       742
       ],
       [
        "::list",
        720
       ],
       [
-       "::choose",
-       627
+       "::play_j::",
+       688
       ]
      ]
     },
     {
      "label": "undo and savepoints",
-     "instructions": 30672,
-     "share": 14.2,
+     "instructions": 31303,
+     "share": 16.2,
      "top": [
       [
        "::read_header",
-       9609
+       9628
       ],
       [
        "::rollback_kept::",
-       9354
+       9373
       ],
       [
        "::restore",
-       7266
+       7897
       ]
      ]
     },
@@ -1569,65 +1571,65 @@
   }
  },
  "meaning": [
-  "View or cache refresh: 56,973 instructions per simulation on gaussian (mark) against 5,802 on dirac (9.8x), the widest gap. Gaussian keeps `derived` views and refreshes the slots a change dirtied; dirac has no derived views, only small type and grant caches.",
-  "Advance the game: 74,276 instructions per simulation on gaussian (mark) against 18,109 on dirac (4.1x). Every control write is an emitted event with its journal record under a mark; rollback and re-pose add 31,048 more.",
-  "Legal option generation: 36,060 instructions per simulation on gaussian (mark) against 31,375 on dirac (1.1x). Gaussian rebuilds the list at every posed decision and its policy lists the options again, since a decision carries only their count. Open work: the designed `cast_cand` and `mana_potential` caches.",
-  "State-based actions and triggers: 14,154 on gaussian against 48,993 on dirac, whose check rescans for seats leaving the game and legend groups at every pass.",
-  "Making the child: a mark costs 36 instructions (the cost moves into undo records), gaussian's live-bytes fork 77,103 under Callgrind, which counts every copied word, and dirac's copy 3,994, because its state is about 30 KB, not 222 KB.",
-  "Automatic payment removes the mana window: the D = 8 mark simulation's legal option generation falls from 36,060 to 33,483 and its total from 215,912 to 216,414."
+  "View or cache refresh: 56,292 instructions per simulation on gaussian (mark) against 5,802 on dirac (9.7x), the widest gap. Gaussian keeps `derived` views and refreshes the slots a change dirtied; dirac has no derived views, only small type and grant caches.",
+  "Advance the game: 67,818 instructions per simulation on gaussian (mark) against 18,109 on dirac (3.7x). Every control write is an emitted event with its journal record under a mark; rollback and re-pose add 31,680 more.",
+  "Legal option generation: 27,394 instructions per simulation on gaussian (mark) against 31,375 on dirac (0.9x). Gaussian rebuilds the list at every posed decision and its policy lists the options again, since a decision carries only their count. Open work: the designed `cast_cand` and `mana_potential` caches.",
+  "State-based actions and triggers: 5,085 on gaussian against 48,993 on dirac, whose check rescans for seats leaving the game and legend groups at every pass.",
+  "Making the child: a mark costs 36 instructions (the cost moves into undo records), gaussian's live-bytes fork 77,368 under Callgrind, which counts every copied word, and dirac's copy 3,994, because its state is about 30 KB, not 222 KB.",
+  "Automatic payment removes the mana window: the D = 8 mark simulation's legal option generation falls from 27,394 to 25,513 and its total from 191,469 to 192,766."
  ],
  "payment": {
   "posed_share": 10.011248593925766,
-  "instr_saved": -0.2324097154486311,
+  "instr_saved": -0.6773928366621508,
   "autopay_posed": 988,
   "rows": {
    "D0 mark callgrind": [
-    68929.7,
-    69344.6
+    65549.0,
+    66555.6
    ],
    "D8 mark callgrind": [
-    215911.8,
-    216413.6
+    191469.4,
+    192766.4
    ],
    "D32 mark callgrind": [
-    856834.8,
-    859129.7
+    756816.3,
+    761458.0
    ],
    "D0 fork callgrind": [
-    120855.9,
-    121524.7
+    118561.2,
+    119876.6
    ],
    "D8 fork callgrind": [
-    237017.9,
-    237846.9
+    212973.7,
+    214646.2
    ],
    "D32 fork callgrind": [
-    707258.8,
-    710656.8
+    604545.9,
+    610306.4
    ],
    "D0 mark perf": [
-    68544.5,
-    69041.8
+    65200.4,
+    66267.6
    ],
    "D8 mark perf": [
-    212875.2,
-    213479.7
+    188747.2,
+    190116.2
    ],
    "D32 mark perf": [
-    833775.2,
-    836145.3
+    734849.1,
+    739590.3
    ],
    "D0 fork perf": [
-    53640.2,
-    54405.2
+    51432.6,
+    52739.0
    ],
    "D8 fork perf": [
-    167304.6,
-    168159.2
+    143416.7,
+    145141.9
    ],
    "D32 fork perf": [
-    622660.8,
-    626214.6
+    521086.8,
+    526867.4
    ]
   }
  },
@@ -1642,9 +1644,9 @@
     "posed": 1834,
     "turns": 41,
     "over": false,
-    "per_game": 29465956.0,
-    "per_decision": 16066.497273718647,
-    "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02"
+    "per_game": 23103346.0,
+    "per_decision": 12597.24427480916,
+    "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013"
    },
    {
     "engine": "gaussian",
@@ -1653,9 +1655,9 @@
     "posed": 1834,
     "turns": 41,
     "over": false,
-    "per_game": 30361604.0,
-    "per_decision": 16554.85496183206,
-    "commit": "cc0b55dbb82f0e697fefc8c10715d50681497f02"
+    "per_game": 23946971.0,
+    "per_decision": 13057.236095965103,
+    "commit": "b8f12d760550c51e97cd99dac6c467ecdfaa1013"
    },
    {
     "engine": "dirac",

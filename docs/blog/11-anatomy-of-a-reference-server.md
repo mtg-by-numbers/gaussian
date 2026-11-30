@@ -175,23 +175,13 @@ freely, on threads the allocation checker does not arm, and none of its work
 changes engine state. The same engine, stepped by a search with no server, pays
 none of this.
 
-```mermaid
-xychart-beta
-  title "One answer, instructions, four seats"
-  x-axis ["engine decision", "store copy"]
-  y-axis "instructions" 0 --> 80000
-  bar [17448, 73989]
-```
+<!-- gen:answer_chart -->
+![One answer, four seats: the engine's decision against the per-answer copy, Callgrind Ir](img/11-answer.svg)
+<!-- /gen:answer_chart -->
 
-An estimate from two measured rows: `real_game` (17,448 instructions per posed
-decision of a real game, the policy reading the legal list included) and `fork`
-(73,989 per copy of the store and `derived`, which the per-answer snapshot is),
-both Callgrind at four seats on the release build at gaussian commit `cc0b55dbb8` ([results](../bench/methods.md#bench-results)). Callgrind counts
-every copied word, so the copy is overstated against wall time; JSON writing is
-not measured. Even so, the all-or-none copy costs more than the decision it
-protects; an undo mark is the engine's own way to take back an attempt
-(`search_mark`: 34,501 per action tried, apply included) and is the obvious
-replacement.
+<!-- gen:answer -->
+An estimate from two measured rows: `real_game` (14,937 instructions per posed decision of a real game, the policy reading the legal list included) and `fork` (74,205 per copy of the store and `derived`, which the per-answer snapshot is), both Callgrind at four seats on the release profile (fat link-time optimisation, 1 codegen unit), measured at `b8f12d7605` ([results](../bench/methods.md#bench-results)). Callgrind counts every copied word, so the copy is overstated against wall time; JSON writing is not measured. Even so, the all-or-none copy costs more than the decision it protects; an undo mark is the engine's own way to take back an attempt (`search_mark`: 23,463 per action tried, apply included) and is the obvious replacement.
+<!-- /gen:answer -->
 
 ## The tests that pin its promises
 
@@ -243,3 +233,10 @@ stays small enough to read in an afternoon.
 - [14: speed and allocation](../hld/14-speed-alloc.md): `no_std`, the allocation checker, sign-offs.
 - [Bench results](../bench/methods.md#bench-results): `real_game`, `fork`, `search_mark`.
 - [18: from reference server to production service](../hld/18-production-service.md): the plan beyond these limits.
+
+<!-- gen:provenance -->
+
+---
+
+*Provenance.* Measured at `b8f12d7605` with uncommitted changes to `crates/gx-bench/src/suite.rs` on 2026-11-30 02:24 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `cadd686596a0db21`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/article_charts.py`.
+<!-- /gen:provenance -->

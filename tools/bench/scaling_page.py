@@ -54,7 +54,8 @@ def tag(doc, engine):
     c = doc["commits"][engine]
     if engine == "gaussian":
         return f"gaussian [`{short(c)}`]({GX_TREE}{c})"
-    return f"dirac at gorge [`{short(c)}`]({GORGE_TREE}{c})"
+    return (f"dirac at gorge [`{short(c)}`]({GORGE_TREE}{c}) (not reproducible from this repository: "
+            "its sweep driver is an untracked copy)")
 
 
 def fit_of(doc, engine, axis, op):

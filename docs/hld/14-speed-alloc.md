@@ -1,10 +1,11 @@
 # Speed and allocation
 
 Speed is counted, not timed: Callgrind instruction counts per transition,
-through `tools/bench/run.py` over the `gx-bench` binary, once per merge-queue
-batch. No budget is fixed for the first week. dirac, gorge's fast engine, is the
+through `tools/bench/run.py` over the `gx-bench` binary; the gate measures its
+gated rows on every pull request ([regression gate](#regression-gate)) and
+`tools/bench/refresh.py` re-measures the whole suite. dirac, gorge's fast engine, is the
 yardstick, re-measured rules-only on the [comparison page](../bench/methods.md#reference-engines)
-(open question M8): the 1,014,846 and 67,848 once quoted here were older runs of
+(open question M8): the figures once quoted here were older runs of
 dirac's four-seat random-policy gate bench (no bot search) and of a two-seat
 bench ([D18](00-decisions.md)). Allocation is a reviewed act: `gx-state`,
 `gx-view` and `gx-core` cannot allocate, and everywhere else an allocation
@@ -221,7 +222,7 @@ arena when empty, inside scope `search.fork`), then `memcpy` of the store and of
 
 <a id="live-fork"></a>**Live-bytes fork** (`gx_state::fork`). The copy skips three kinds of dead bytes: the mark buffer past its head (D6), control-stack bytes at or above both stores' `used` (zero in both, D7), and the regions of views not built yet (`mana_potential`, `cast_cand`, `seat_view`). A const assert holds that the copied and skipped regions sum to each record's size, and a mark record's pad bytes are zeroed when it is pushed, so no byte a fork leaves behind is ever live. The slot-sized regions are copied only up to the slot high-water marks ([01](01-store-identity-zones.md#slot-high-water-mark)): the store's slots up to the larger of both stores' marks, and `derived`'s `chars` entries, slot dirty masks and slot summaries up to the larger of both `derived` marks. Each buffer keeps every slot-indexed byte past its own mark as `ZERO` left it, so the bytes past both marks already agree and the fork equals a whole copy byte for byte, as the frames past both `used` do. A test forks midgame stores, with and without an open mark, into buffers that held another game, and checks that the same decisions, marks and rollbacks give equal live store bytes and equal `derived` to a whole copy.
 
-<a id="cost-follows-use"></a>**Capacity fixed, cost follows use.** Capacity stays one layout per seat count (S = 160N, [01](01-store-identity-zones.md)); a measured study found a four-seat store with fewer slots 6 to 8% faster on transitions and 11 to 27% faster on fork benches, and chose a slot high-water mark over a layout per slot count. Every walk that ran to S now runs to the store's or `derived`'s mark ([01](01-store-identity-zones.md#slot-high-water-mark)), so a game pays for the slots it has used, not for S.
+<a id="cost-follows-use"></a>**Capacity fixed, cost follows use.** Capacity stays one layout per seat count (S = 160N, [01](01-store-identity-zones.md)); a measured study (its commit was not recorded, so its figures are not kept here) found a four-seat store with fewer slots faster on transitions and fork benches, and chose a slot high-water mark over a layout per slot count. Every walk that ran to S now runs to the store's or `derived`'s mark ([01](01-store-identity-zones.md#slot-high-water-mark)), so a game pays for the slots it has used, not for S.
 
 | Fork, four seats | Bytes copied with no mark open |
 |---|---:|
@@ -288,9 +289,8 @@ refresh quietly ([03](03-events-journal.md#incremental-behaviour)): when no
 record, delayed trigger or shield moved and no slot in the dirty summary is or
 was one of their sources, they keep their bytes and re-seal, with no scan of S
 and no memset. They still rebuild over every slot when a source moves (P1 and
-P13 for that case: left). At four seats this took `search_mark` from 39,022 to
-23,930 Ir and `transition` from 15,869 to 13,402 (the bench page has the
-current numbers).
+P13 for that case: left). At four seats this cut `search_mark` and `transition`;
+the [bench page](../bench/methods.md#bench-results) has the current numbers.
 
 The bench budgets below follow this rule:
 
@@ -357,25 +357,10 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 
 ## Measured
 
-```mermaid
-flowchart LR
-  V{"valgrind<br/>on PATH?"} -->|yes| CG[("Callgrind Ir<br/>2 runs, equal")]
-  V -->|no| PF{"perf<br/>counts?"}
-  PF -->|yes| PS[("perf stat<br/>5 runs, spread")]
-  PF -->|no| SK["skipped<br/>exit 0"]
-  CG & PS --> J[("bench.json<br/>backend per row")]
-```
-
-The suite and its method are on the [benchmarks pages](../bench/methods.md#how-a-number-is-taken); the
-numbers are on [results](../bench/methods.md#bench-results), generated from the committed
-snapshot [`spec/bench-baseline.json`](spec/bench-baseline.json) (D8: one place),
-with the top symbols of `transition` and `search_mark` from
-`callgrind_annotate`. Callgrind `Ir` is the backend; `perf stat -e
-instructions:u` (user-space instructions) is the fallback on a host without
-valgrind, and results from two backends are never compared. Callgrind's two runs
-per count must agree exactly; the fallback's spread over five runs on the
-baseline host is on [results](../bench/methods.md#fallback-spread). The
-comparison with gorge and dirac is [its own page](../bench/methods.md#reference-engines).
+Every measured number, how it is taken and the one command that re-makes it are on the
+[Benchmarks pages](../bench/README.md) ([methods and data](../bench/methods.md#how-a-number-is-taken)),
+each ending with its commit, tools and a link to [`bench-manifest.json`](spec/bench-manifest.json), which
+lists every published number with its source.
 
 ## Regression gate
 

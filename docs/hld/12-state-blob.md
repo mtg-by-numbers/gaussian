@@ -257,11 +257,11 @@ cost a sort per round. Ranks cover objects, effects, keyword counters and
 stickers, start at 1, and `next_ts` follows the last. Slots below the
 high-water mark sort first (free ones after live ones, keyed by incarnation
 and the stale references that name them); never-used slots keep their
-places. Unordered zone segments are rewritten in CIx order. Measured: about
-580,000 instructions for 400 objects at four seats (Callgrind, optimised
-build, differenced over run counts), against the 200,000 above: 147,000 is
-the copy of the store into `out`, about 250,000 the keys and rounds (each
-`mix` folds a word byte by byte), the rest edges, sorts and the rewrite.
+places. Unordered zone segments are rewritten in CIx order. Measured once
+(Callgrind, optimised build, differenced over run counts; its commit was not
+recorded, so its figures are not kept here), it costs several times the
+estimate above: most of it the copy of the store into `out` and the keys and
+rounds (each `mix` folds a word byte by byte), the rest edges, sorts and the rewrite.
 Writing the blob straight from the source through the permutation would
 drop the copy; a one-multiply word hash would cut the keys by more than half. Not yet: an L1 store (frames or an
 open undo mark) is refused, since frame payloads and undo records carry

@@ -11,6 +11,15 @@ Backends, picked automatically (`--backend` overrides):
              missing); each count runs five times and the spread is reported.
 With neither, it prints "bench: skipped (no counter)" and exits 0.
 
+The binary is copied once into the scratch directory and every count runs that
+copy, so a build that lands mid-run cannot mix two binaries; its SHA-256 is
+recorded (`binary_sha256`) with the measuring environment (`env`: valgrind,
+compiler, C library, CPU model, kernel). Rows run in parallel, at most
+GX_BENCH_WORKERS at once (default: half the cores, at most 8); each counter run
+stops after GX_BENCH_TIMEOUT seconds (default 1800). Callgrind output and the
+link the program runs from live under GX_BENCH_SCRATCH (default target/bench-scratch
+in the workspace), never /tmp.
+
   python3 tools/bench/run.py [--out .spike/bench/bench.json] [--only NAME[@SEATS],...]
                              [--compare OLD.json] [--backend callgrind|perf] [--no-build]
                              [--fallback PERF.json] [--no-top]
@@ -20,13 +29,17 @@ Report-only: it never fails on a number (14 "Budgets").
 """
 
 import argparse
+import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BIN = os.path.join(ROOT, "target", "release", "gx-bench")
@@ -70,6 +83,97 @@ COUNTS = {
 TOP = [("transition", 4), ("search_mark", 4)]
 CALLGRIND_REPEATS = 2
 PERF_REPEATS = 5
+# Worker cap, per-run timeout and scratch directory (the module docstring).
+WORKERS_ENV, TIMEOUT_ENV, SCRATCH_ENV = "GX_BENCH_WORKERS", "GX_BENCH_TIMEOUT", "GX_BENCH_SCRATCH"
+DEFAULT_TIMEOUT = 1800.0
+
+
+def workers(jobs=None):
+    """Rows measured at once: GX_BENCH_WORKERS, else half the cores and at most 8; never more than `jobs`."""
+    env = os.environ.get(WORKERS_ENV, "").strip()
+    w = max(1, int(env)) if env else max(1, min(8, (os.cpu_count() or 2) // 2))
+    return max(1, min(w, jobs)) if jobs else w
+
+
+def timeout():
+    """Seconds one counter run may take: GX_BENCH_TIMEOUT, else 1800."""
+    env = os.environ.get(TIMEOUT_ENV, "").strip()
+    return float(env) if env else DEFAULT_TIMEOUT
+
+
+def scratch():
+    """The directory for Callgrind output and the measured link, under the workspace (never /tmp)."""
+    d = os.environ.get(SCRATCH_ENV) or os.path.join(ROOT, "target", "bench-scratch")
+    os.makedirs(d, exist_ok=True)
+    return os.path.abspath(d)
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+# The binary every count runs: BIN until pin_binary() copies it into the scratch directory.
+PINNED = {"path": None, "sha256": None}
+
+
+def pin_binary():
+    """Copies the built binary into the scratch directory and runs that copy from now on, so a build
+    landing mid-run cannot mix two binaries; returns its SHA-256."""
+    digest = sha256(BIN)
+    dst = os.path.join(scratch(), f"gx-bench-{digest[:16]}")
+    if not os.path.exists(dst) or sha256(dst) != digest:
+        shutil.copy2(BIN, dst + ".part")
+        os.replace(dst + ".part", dst)
+    PINNED.update(path=dst, sha256=digest)
+    return digest
+
+
+def binary():
+    return PINNED["path"] or BIN
+
+
+def first_line(cmd):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out = (p.stdout or p.stderr or "").strip().splitlines()
+    return out[0].strip() if p.returncode == 0 and out else None
+
+
+def cpu_model():
+    """The CPU by family, model and stepping numbers (the public pages name no vendor)."""
+    keys = {}
+    try:
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if not line.strip():
+                    break
+                k, _, v = line.partition(":")
+                keys[k.strip()] = v.strip()
+    except OSError:
+        return None
+    parts = [f"{k} {keys[k]}" for k in ("cpu family", "model", "stepping") if k in keys]
+    return f"{platform.machine()} " + ", ".join(parts) if parts else None
+
+
+def environment(backend):
+    """What a count depends on beyond the source: the counter's version, the compiler, the C library
+    (block copies run its `memcpy`), and for the hardware counter the CPU model and kernel."""
+    libc = " ".join(x for x in platform.libc_ver() if x) or None
+    try:
+        libc = os.confstr("CS_GNU_LIBC_VERSION") or libc
+    except (ValueError, OSError, AttributeError):
+        pass
+    env = {"counter": first_line(["valgrind", "--version"]) if backend == "callgrind" else
+           first_line(["perf", "--version"]),
+           "compiler": first_line(["rustc", "--version"]), "libc": libc,
+           "cpu": cpu_model(), "kernel": platform.release(), "machine": platform.machine()}
+    return env
 
 
 def commit():
@@ -147,7 +251,7 @@ def parse_work(stdout):
 
 
 def run_bin(args):
-    return subprocess.run([BIN] + args, capture_output=True, text=True)
+    return subprocess.run([binary()] + args, capture_output=True, text=True)
 
 
 # The measured program runs in this fixed environment: the size of the environment moves the
@@ -158,13 +262,18 @@ MEASURE_ENV = {"PATH": "/usr/bin:/bin"}
 
 
 def callgrind(name, seats, n, keep=None):
-    """{Ir, D1 misses, LL misses} of one run; the out file is kept at `keep`."""
-    with tempfile.TemporaryDirectory(prefix="gxb", dir="/tmp") as tmp:
-        out = keep or os.path.join(tmp, "cg.out")
-        exe = os.path.join(tmp, "gx-bench")
-        os.symlink(os.path.abspath(BIN), exe)
-        p = subprocess.run(["valgrind", "--tool=callgrind", "--cache-sim=yes", f"--callgrind-out-file={out}",
-                            exe, name, str(n), str(seats)], capture_output=True, text=True, env=MEASURE_ENV)
+    """{Ir, D1 misses, LL misses} of one run; the out file is kept at `keep`. The program runs as
+    `./gx-bench` from a directory under the scratch directory, so its path has the same length
+    wherever the workspace is."""
+    with tempfile.TemporaryDirectory(prefix="cg", dir=scratch()) as tmp:
+        out = os.path.abspath(keep) if keep else os.path.join(tmp, "cg.out")
+        os.symlink(os.path.abspath(binary()), os.path.join(tmp, "gx-bench"))
+        try:
+            p = subprocess.run(["valgrind", "--tool=callgrind", "--cache-sim=yes", "--vgdb=no",
+                                f"--callgrind-out-file={out}", "./gx-bench", name, str(n), str(seats)],
+                               capture_output=True, text=True, env=MEASURE_ENV, cwd=tmp, timeout=timeout())
+        except subprocess.TimeoutExpired:
+            return None, [f"timed out after {timeout():.0f} s ({TIMEOUT_ENV})"], ""
         if p.returncode != 0:
             return None, p.stderr.strip().splitlines()[-1:] or ["failed"], p.stdout
         events = summary = None
@@ -180,8 +289,11 @@ def callgrind(name, seats, n, keep=None):
 
 
 def perf(name, seats, n):
-    p = subprocess.run(["perf", "stat", "-x,", "-e", "instructions:u", BIN, name, str(n), str(seats)],
-                       capture_output=True, text=True)
+    try:
+        p = subprocess.run(["perf", "stat", "-x,", "-e", "instructions:u", binary(), name, str(n), str(seats)],
+                           capture_output=True, text=True, timeout=timeout())
+    except subprocess.TimeoutExpired:
+        return None, [f"timed out after {timeout():.0f} s ({TIMEOUT_ENV})"], ""
     if p.returncode != 0:
         return None, p.stderr.strip().splitlines()[-1:] or ["failed"], p.stdout
     for line in p.stderr.splitlines():
@@ -287,7 +399,7 @@ def short(sym):
 def top_symbols(name, seats):
     """Top 10 symbols by self Ir per unit, differenced like the totals."""
     lo, hi = COUNTS[name]
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix="top", dir=scratch()) as tmp:
         files = []
         for n in (lo, hi):
             f = os.path.join(tmp, f"{n}.out")
@@ -371,17 +483,21 @@ def main():
         if b.returncode != 0:
             print("bench: skipped (build failed)")
             return 0
+    digest = pin_binary()
+    load0 = os.getloadavg()[0] if hasattr(os, "getloadavg") else None
     benches = listing()
     if a.only:
         want = a.only.split(",")
         benches = [b for b in benches if b["bench"] in want or f"{b['bench']}@{b['seats']}" in want]
-    rows = []
-    for b in benches:
+
+    def one(b):
         if b.get("waiting"):
-            rows.append(dict(b, backend=backend, instructions=None))
-            continue
-        rows.append(measure(b, backend))
-        print(f"bench: {b['bench']}@{b['seats']} {rows[-1].get('instructions')}", file=sys.stderr)
+            return dict(b, backend=backend, instructions=None)
+        row = measure(b, backend)
+        print(f"bench: {b['bench']}@{b['seats']} {row.get('instructions')}", file=sys.stderr, flush=True)
+        return row
+    with ThreadPoolExecutor(max_workers=workers(len(benches))) as ex:
+        rows = list(ex.map(one, benches))
     top = {}
     if backend == "callgrind" and not a.no_top:
         for name, seats in TOP:
@@ -391,14 +507,26 @@ def main():
     for line in run_bin(["--sizes"]).stdout.splitlines():
         seats, store, derived, scratch = (int(x) for x in line.split("\t"))
         sizes[str(seats)] = {"store": store, "derived": derived, "scratch": scratch}
+    if sha256(binary()) != digest:
+        print("bench: the measured binary changed during the run; nothing written")
+        return 1
+    env = environment(backend)
+    if load0 is not None:
+        # the machine's 1-minute load average when the run started and ended, and its cores: a hardware
+        # count moves a little with load; a Callgrind count does not
+        env.update(load=[round(load0, 1), round(os.getloadavg()[0], 1)], cores=os.cpu_count())
     doc = {"schema": SCHEMA, "commit": commit(), "build": build_profile(), "backend": backend, "results": rows,
-           "top": top, "sizes": sizes}
+           "top": top, "sizes": sizes, "binary_sha256": digest, "env": env,
+           "date": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())}
     if a.fallback:
         with open(a.fallback) as f:
             fb = json.load(f)
         doc["fallback"] = {"backend": fb["backend"], "repeats": PERF_REPEATS,
                            "results": [{k: r.get(k) for k in ("bench", "seats", "instructions", "spread")}
                                        for r in fb["results"]]}
+        for k in ("binary_sha256", "env"):
+            if fb.get(k) is not None:
+                doc["fallback"][k] = fb[k]
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(doc, f, indent=1)

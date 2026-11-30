@@ -159,6 +159,8 @@ def engine_bars(title, unit, rows, log=None, note=None, best="low"):
     values = [v for _, v, _ in rows]
     log = use_log(values, log)
     left, plot_w, right, bar_h, gap = 96, 420, 190, 16, 12
+    # room for the longest row label (about 7 px a character at the label size), so none is cut off
+    left = max(left, int(7 * max((len(r[0]) for r in rows), default=0)) + 16)
     rows_h = len(rows) * (bar_h + gap)
     out, top, _, _ = _frame(title, unit, log, rows_h, left, plot_w, right, note)
     to_x, ticks, _ = scale(values, log, plot_w)

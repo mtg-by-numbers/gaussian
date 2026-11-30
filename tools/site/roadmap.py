@@ -6,7 +6,9 @@ parts, because the work so far took hours and the work ahead takes weeks: the fi
 drawn by the hour, the days after it by the day. Nothing reads the clock: "we are here" is
 `as_of` in the JSON, so the output changes only when the data does. A row with `from` in
 place of `measure` takes its measure from the newest row of docs/hld/spec/analytics.json
-(tools/analytics): `{follows:,} of {ids:,} rule ids` names the ledger and census counts.
+(tools/analytics): `{follows:,} of {ids:,} rule ids` names the ledger and census counts, and
+`{transition_4:,.0f} instr. per decision` a bench row (`<bench>_<seats>`, the baseline's count the
+row copies). Each filled measure is a row of docs/hld/spec/bench-manifest.json.
 
   python3 tools/site/roadmap.py            write the SVG and the table
   python3 tools/site/roadmap.py --check    exit 1 if either is stale
@@ -19,7 +21,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+sys.path.insert(0, os.path.join(ROOT, "tools", "analytics"))
 import charts  # noqa: E402  (one chart system: its fonts, text classes and theme tokens)
+import manifest  # noqa: E402  (one row per published number)
 
 DATA = os.path.join(ROOT, "docs", "roadmap.json")
 ANALYTICS = os.path.join(ROOT, "docs", "hld", "spec", "analytics.json")
@@ -147,37 +151,65 @@ def table(data):
         for r in s["rows"]:
             end = day(r["end"]) + (" and on" if r.get("open") else "")
             lines.append(f'| {s["name"]} | {r["name"]} | {STATE[r["state"]]} | {day(r["start"])} | {end} | {r["measure"]} |')
+    src = data.get("_from_commits") or {}
+    if src:
+        lines += ["", "Measures filled from the data: " + "; ".join(f"{k} at `{v[:10]}`" for k, v in sorted(src.items()))
+                  + " ([manifest](hld/spec/bench-manifest.json))."]
     return "\n".join(lines + [END])
 
 
+def provenance(ctx):
+    row, path = ctx["row"] or {}, ctx["path"]
+    if "bench" in path:
+        b = row.get("bench") or {}
+        return "callgrind (the bench baseline's count)", b.get("baseline"), "release profile", manifest.REFRESH
+    return ctx["field"], row.get("commit"), "-", "python3 -I tools/analytics/analytics.py snapshot"
+
+
 def measures(data):
-    """Fills each `from` row's measure from the newest analytics row (ledger and census counts)."""
-    rows = json.load(open(ANALYTICS))["rows"] if os.path.exists(ANALYTICS) else []
-    last = rows[-1] if rows else {}
+    """Fills each `from` row's measure from the newest analytics row: ledger and census counts, and bench
+    rows as `<bench>_<seats>` (the baseline's counts that row copies)."""
+    doc = manifest.load(ANALYTICS, provenance) if os.path.exists(ANALYTICS) else {"rows": []}
+    last = doc["rows"][-1] if doc["rows"] else {}
     values = {k: v for part in ("ledger", "census") for k, v in (last.get(part) or {}).items()
-              if isinstance(v, int)}
+              if isinstance(v, int) and not isinstance(v, bool)}
+    bench = last.get("bench") or {}
+    values.update({k.replace("/", "_"): v for k, v in (bench.get("rows") or {}).items()})
+    used = {}
     for s in data["sections"]:
         for r in s["rows"]:
             if "from" in r:
                 try:
                     r["measure"] = r["from"].format(**values)
+                    if "_" in r["from"] and bench.get("baseline"):
+                        used["bench counts"] = bench["baseline"]
+                    elif last.get("commit"):
+                        used["ledger and census counts"] = last["commit"]
                 except KeyError:
                     r["measure"] = "not measured yet"
+    data["_from_commits"] = used
     return data
 
 
 def main():
+    manifest.begin()
     data = measures(json.load(open(DATA)))
     picture, page = svg(data), open(PAGE).read()
     head, rest = page.split(BEGIN, 1)
     fresh = head + table(data) + rest.split(END, 1)[1]
+    m = {"commit": "", "command": "python3 tools/site/roadmap.py", "whole_page": False}
+    entries = {manifest.rel(PAGE): manifest.entry(PAGE, "tools/site/roadmap.py", table(data), m)}
     if "--check" in sys.argv:
         stale = [p for p, want in ((SVG, picture), (PAGE, fresh)) if not os.path.exists(p) or open(p).read() != want]
         for p in stale:
             print(f"roadmap: {os.path.relpath(p, ROOT)} is stale; run tools/site/roadmap.py")
-        return 1 if stale else 0
+        st = manifest.stale(entries)
+        for x in st:
+            print(f"roadmap: {x}")
+        return 1 if stale or st else 0
     open(SVG, "w").write(picture)
     open(PAGE, "w").write(fresh)
+    manifest.update(entries)
     return 0
 
 

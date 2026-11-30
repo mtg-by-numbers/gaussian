@@ -3,7 +3,8 @@
 
 One entry point for the search sim's data (the search sim section of docs/bench/methods.md):
 
-  python3 tools/bench/search_sim.py assemble --gx GX_DIR --dirac DIRAC_DIR --xref XREF_DIR \\
+  python3 tools/bench/search_sim.py gx --out GX_DIR [--no-build]   # gaussian's raw outputs, below
+  python3 tools/bench/search_sim.py assemble --gx GX_DIR (--dirac DIRAC_DIR --xref XREF_DIR | --gaussian-only) \\
       [--baseline docs/hld/spec/bench-baseline.json] [--runs A.json B.json] [--out docs/hld/spec/bench-search-sim.json]
   python3 tools/bench/search_sim.py stages A.out B.out UNITS gx|dirac   # one stage table, as JSON
   python3 tools/bench/search_sim.py incl A.out B.out UNITS [PATTERN]     # differenced cost per function
@@ -25,6 +26,15 @@ Inputs (every path from the arguments; nothing is read from a fixed place):
                (perf stat), `ss-d.txt` (its `-report`), `line-d.txt` (its main-line trace).
   --xref       the reference engine's re-taken random games: `pf-rand-{noelide,elide}-g{1,41}-{1,2,3}.{txt,err}`
                (`searchsim -random 1 -games {1,41} [-elide]` under perf stat).
+  --gaussian-only  re-assemble gaussian's half from --gx and keep every reference-engine value of the committed
+               --out file: dirac's rows, stage table, hashes, random games and searched moves. The sameness
+               counts are carried only while gaussian's hashes are unchanged; when they move it stops, since the
+               comparison needs dirac's leaves.
+
+`gx` writes every --gx input from the built binary (pinned by its SHA-256, tools/bench/run.py), at most
+GX_BENCH_WORKERS at once, Callgrind under the workspace scratch directory, plus `gx.json` (commit, build,
+binary hash) that `assemble` records. The reference engine's inputs come from its untracked driver: no
+command in this repository makes them, so its numbers are not reproducible from this repository.
 
 `callgrind_annotate` must be on PATH for the stage tables.
 """
@@ -35,6 +45,11 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run as R  # noqa: E402
 
 GORGE = "28d54c578e2addac839f9cc5b159087290a9160e"
 GO_BUILD = ("go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1 "
@@ -189,6 +204,83 @@ def searched_moves(path):
     return len(n), sum(1 for x in n if x >= 2)
 
 
+# ---------------------------------------------------------------- gaussian's raw outputs
+
+def _callgrind(args, out):
+    """Callgrind of the pinned binary with `args`, run as run.py runs a bench (fixed environment, a
+    fixed-length path under the scratch directory); the out file is written at `out`."""
+    with tempfile.TemporaryDirectory(prefix="ss", dir=R.scratch()) as tmp:
+        os.symlink(os.path.abspath(R.binary()), os.path.join(tmp, "gx-bench"))
+        p = subprocess.run(["valgrind", "--tool=callgrind", "--vgdb=no", f"--callgrind-out-file={os.path.abspath(out)}",
+                            "./gx-bench"] + args, capture_output=True, text=True, env=R.MEASURE_ENV, cwd=tmp,
+                           timeout=R.timeout())
+    if p.returncode != 0:
+        raise SystemExit(f"search_sim: callgrind {' '.join(args)} failed: {(p.stderr.strip().splitlines() or ['?'])[-1]}")
+    return p
+
+
+def _native(args, env=None):
+    p = subprocess.run([R.binary()] + args, capture_output=True, text=True, timeout=R.timeout(),
+                       env=dict(os.environ, **(env or {})))
+    if p.returncode != 0:
+        raise SystemExit(f"search_sim: gx-bench {' '.join(args)} failed: {(p.stderr.strip().splitlines() or ['?'])[-1]}")
+    if "SKIP" in p.stdout:
+        raise SystemExit(f"search_sim: gx-bench {' '.join(args)} skipped (no card data): {p.stdout.strip()[:120]}")
+    return p
+
+
+def _perf(args, err, txt):
+    p = subprocess.run(["perf", "stat", "-x,", "-e", "instructions:u", "-o", os.path.abspath(err), R.binary()] + args,
+                       capture_output=True, text=True, timeout=R.timeout())
+    if p.returncode != 0:
+        raise SystemExit(f"search_sim: perf stat {' '.join(args)} failed")
+    if txt:
+        with open(txt, "w") as f:
+            f.write(p.stdout)
+
+
+def gx(a):
+    """Writes every --gx input of `assemble` into a.out from the built binary."""
+    if not a.no_build:
+        if subprocess.run(["cargo", "build", "--release", "-q", "-p", "gx-bench"], cwd=R.ROOT).returncode:
+            raise SystemExit("search_sim: cargo build --release -p gx-bench failed")
+    digest = R.pin_binary()
+    os.makedirs(a.out, exist_ok=True)
+    G = a.out
+    jobs = []
+
+    def report(name, args, env=None, stderr_to=None):
+        def job():
+            p = _native(args, env)
+            with open(os.path.join(G, name), "w") as f:
+                f.write(p.stderr if stderr_to else p.stdout)
+        return job
+    jobs.append(report("ss-g.txt", ["--search-sim"]))
+    jobs.append(report("ss-ga.txt", ["--search-sim", "autopay"]))
+    jobs.append(report("line-g.txt", ["--search-sim"], {"GX_SIM_TRACE": "1"}, stderr_to=True))
+    for child in ("mark", "fork", "mark_autopay", "fork_autopay"):
+        for n in (SIMS, 2 * SIMS):
+            jobs.append(lambda c=child, n=n: _callgrind([f"search_sim_d8_{c}", str(n), "4"],
+                                                         os.path.join(G, f"cg-{c}-d8-n{n}.out")))
+    for games in (1, 3):
+        jobs.append(lambda g=games: _callgrind(["--random-game", "1", str(g)], os.path.join(G, f"cg-rand-{g}.out")))
+    # perf runs are machine dependent: run them one after another, after the Callgrind ones
+    with ThreadPoolExecutor(max_workers=R.workers(len(jobs))) as ex:
+        for f in [ex.submit(j) for j in jobs]:
+            f.result()
+    for games in (1, 3):
+        for r in (1, 2, 3):
+            _perf(["--random-game", "1", str(games)], os.path.join(G, f"rand-{games}-{r}.err"),
+                  os.path.join(G, f"rand-{games}-{r}.txt"))
+    if R.sha256(R.binary()) != digest:
+        raise SystemExit("search_sim: the measured binary changed during the run")
+    with open(os.path.join(G, "gx.json"), "w") as f:
+        json.dump({"commit": R.commit(), "build": R.build_profile(), "binary_sha256": digest}, f, indent=1)
+        f.write("\n")
+    print(f"search_sim: wrote gaussian's raw outputs to {G}")
+    return 0
+
+
 # ---------------------------------------------------------------- assemble
 
 KINDS = ["priority", "mana window", "declare attackers", "declare blockers", "target", "mulligan", "trigger order"]
@@ -197,6 +289,13 @@ KINDS = ["priority", "mana window", "declare attackers", "declare blockers", "ta
 def assemble(a):
     base = json.load(open(a.baseline))
     prev = json.load(open(a.out)) if os.path.exists(a.out) else {}
+    gonly = a.gaussian_only
+    if gonly and not prev:
+        raise SystemExit("search_sim: --gaussian-only keeps the reference engine's values of --out, which is missing")
+    if not gonly and not (a.dirac and a.xref):
+        raise SystemExit("search_sim: give --dirac and --xref, or --gaussian-only")
+    gxmeta = json.load(open(os.path.join(a.gx, "gx.json"))) if os.path.exists(os.path.join(a.gx, "gx.json")) else {}
+    build = base.get("build") or "release profile"
     bench = {}
     # Runs first, so a bench the baseline holds keeps the baseline's number; runs add the rest.
     for doc in [json.load(open(p)) for p in a.runs] + [
@@ -207,7 +306,11 @@ def assemble(a):
     G = a.gx
     roots, gh, gtext = report(os.path.join(G, "ss-g.txt"))
     _, gah, gatext = report(os.path.join(G, "ss-ga.txt"))
-    _, dh, dtext = report(os.path.join(a.dirac, "ss-d.txt"))
+    if gonly:
+        dh = {(r["depth"], "fork"): (r["dirac"],) for r in prev["sameness"]["per_depth"]}
+        dtext = None
+    else:
+        _, dh, dtext = report(os.path.join(a.dirac, "ss-d.txt"))
     sz = base["sizes"]["4"]
     whole = sz["store"] + sz["derived"]
     rows = []
@@ -225,7 +328,7 @@ def assemble(a):
                     per = (r["instructions"] - b0[0]) / (com - b0[1]) if d and b0 else None
                     rows.append({
                         "engine": "gaussian", "label": child + (", automatic payment" if sfx else ""),
-                        "commit": r["commit"], "build": "release profile: fat LTO, one codegen unit",
+                        "commit": r["commit"], "build": build,
                         "format": "plain", "policy": "fixed", "payment": pay, "child": child, "depth": d,
                         "counter": counter, "instructions": r["instructions"],
                         "per_decision": round(per, 1) if per else None, "decisions_per_sim": round(com, 3),
@@ -235,11 +338,15 @@ def assemble(a):
                         "command": f"python3 tools/bench/run.py --backend {counter} --only search_sim_d{d}_{child}{sfx}@4"})
     D = a.dirac
     work = {}
-    for el in ("noelide", "elide"):
+    if gonly:
+        rows += [r for r in prev["rows"] if r["engine"] != "gaussian"]
+        for d, v in zip((0, 8, 32), prev["sameness"]["elided_progress"]):
+            work[("elide", d)] = v
+    for el in ("noelide", "elide") if not gonly else ():
         for d in (0, 8, 32):
             w = [int(re.search(r"work (\d+)", open(f"{D}/cg-{el}-d{d}-n{n}.txt").read()).group(1)) for n in (336, 672)]
             work[(el, d)] = (w[1] - w[0]) / SIMS
-    for counter in ("callgrind", "perf"):
+    for counter in ("callgrind", "perf") if not gonly else ():
         for el in ("noelide", "elide"):
             b0 = None
             for d in (0, 8, 32):
@@ -268,12 +375,19 @@ def assemble(a):
                     "bytes_note": "30,688 copied (`CopyFrom`: core, live permanents, cold buffer)",
                     "command": "cd dirac && " + cmd + " (untracked driver copy)"})
     # sameness: gaussian's mark leaves (both payments) against dirac's, simulation by simulation
-    dl = leaves(dtext, None)
+    dl = leaves(dtext, None) if dtext is not None else None
     per_depth = []
     for d in (0, 8, 32):
         row = {"depth": d, "gaussian": gh[(d, "mark")][0], "gaussian_autopay": gah[(d, "mark")][0],
                "dirac": dh[(d, "fork")][0]}
-        for key, text in (("", gtext), ("_autopay", gatext)):
+        if dl is None:
+            old = next(x for x in prev["sameness"]["per_depth"] if x["depth"] == d)
+            if (old["gaussian"], old["gaussian_autopay"]) != (row["gaussian"], row["gaussian_autopay"]):
+                raise SystemExit(f"search_sim: gaussian's leaves moved at D = {d} (hash {row['gaussian']}, was "
+                                 f"{old['gaussian']}): comparing them with dirac's needs its raw outputs (--dirac)")
+            for k in ("differ", "roots", "differ_autopay", "roots_autopay"):
+                row[k] = old[k]
+        for key, text in (("", gtext), ("_autopay", gatext)) if dl is not None else ():
             gl = [x for x in leaves(text, "Mark") if x.startswith(f"sim D{d} ")]
             dd = [x for x in dl if x.startswith(f"sim D{d} ")]
             diff = [x for x, y in zip(gl, dd) if x != y]
@@ -284,12 +398,16 @@ def assemble(a):
     live_equal = all(m.group(1) == m.group(2) for t in (gtext, gatext)
                      for m in re.finditer(r"roots_live_equal (\d+)/(\d+)", t))
     common_g, moves_g = searched_moves(os.path.join(G, "line-g.txt"))
-    common_d, moves_d = searched_moves(os.path.join(D, "line-d.txt"))
+    if gonly:
+        common_d, moves_d = prev["game"]["common"], prev["game"]["searched_moves_dirac"]
+    else:
+        common_d, moves_d = searched_moves(os.path.join(D, "line-d.txt"))
     st = {"gaussian mark": stages(f"{G}/cg-mark-d8-n336.out", f"{G}/cg-mark-d8-n672.out", SIMS, GX),
           "gaussian fork": stages(f"{G}/cg-fork-d8-n336.out", f"{G}/cg-fork-d8-n672.out", SIMS, GX, fork=True),
           "gaussian mark, automatic payment": stages(f"{G}/cg-mark_autopay-d8-n336.out",
                                                       f"{G}/cg-mark_autopay-d8-n672.out", SIMS, GX),
-          "dirac": stages(f"{D}/cg-noelide-d8-n336.out", f"{D}/cg-noelide-d8-n672.out", SIMS, DI)}
+          "dirac": (prev["stages"]["dirac"] if gonly else
+                    stages(f"{D}/cg-noelide-d8-n336.out", f"{D}/cg-noelide-d8-n672.out", SIMS, DI))}
     # random games
     def med(xs):
         return statistics.median(xs)
@@ -301,7 +419,7 @@ def assemble(a):
     gx_over = "over: true" in gx_last
     X = a.xref
     drand = {}
-    for el in ("noelide", "elide"):
+    for el in ("noelide", "elide") if not gonly else ():
         # 40 games differenced: the driver's one-time setup varies by a few million instructions per run.
         v = med([(perf_count(f"{X}/pf-rand-{el}-g41-{r}.err") - perf_count(f"{X}/pf-rand-{el}-g1-{r}.err")) / 40
                  for r in (1, 2, 3)])
@@ -352,8 +470,12 @@ def assemble(a):
     if common_g != common_d:
         raise SystemExit(f"search_sim: common decisions differ ({common_g} against {common_d})")
     sim = {
-        "schema": 1, "gaussian_commit": base["commit"], "gaussian_build": "release profile: fat LTO, one codegen unit",
+        "schema": 1, "gaussian_commit": base["commit"], "gaussian_build": build,
+        "gaussian_binary_sha256": gxmeta.get("binary_sha256"),
         "gorge_commit": GORGE, "go_build": GO_BUILD,
+        "reference_kept": ("dirac's rows, stage table, hashes, random games and searched moves kept from the previous "
+                           "assembly (search_sim.py --gaussian-only); not reproducible from this repository")
+        if gonly else prev.get("reference_kept"),
         "definition": {"every": 50, "per_root": 16, "attack_from": 500, "depths": [0, 8, 32], "turn_cap": 40,
                        "n_small": SIMS, "n_large": 2 * SIMS},
         "game": game,
@@ -393,7 +515,8 @@ def assemble(a):
                              f"default elision ({v[1]:,} posed, {v[2]:,} elided)"),
                  "posed": v[1], "elided": v[2], "turns": v[3], "over": v[4], "per_game": v[0],
                  "per_decision": v[0] / (v[1] + v[2]), "commit": GORGE, "build": GO_BUILD}
-                for el, v in drand.items()],
+                for el, v in drand.items()] + ([r for r in prev["random"]["rows"] if r["engine"] != "gaussian"]
+                                               if gonly else []),
             "first_difference": prev["random"]["first_difference"], "gate": prev["random"]["gate"]},
         "commander": prev["commander"],
         "not_run": [
@@ -424,9 +547,13 @@ def main():
     s.add_argument("--baseline", default="docs/hld/spec/bench-baseline.json")
     s.add_argument("--runs", nargs="*", default=[])
     s.add_argument("--gx", required=True)
-    s.add_argument("--dirac", required=True)
-    s.add_argument("--xref", required=True)
+    s.add_argument("--dirac")
+    s.add_argument("--xref")
+    s.add_argument("--gaussian-only", action="store_true")
     s.add_argument("--out", default="docs/hld/spec/bench-search-sim.json")
+    x = sub.add_parser("gx")
+    x.add_argument("--out", required=True)
+    x.add_argument("--no-build", action="store_true")
     t = sub.add_parser("stages")
     t.add_argument("a")
     t.add_argument("b")
@@ -440,6 +567,8 @@ def main():
     a = ap.parse_args()
     if a.cmd == "assemble":
         return assemble(a)
+    if a.cmd == "gx":
+        return gx(a)
     if a.cmd == "stages":
         print(json.dumps(stages(a.a, a.b, a.units, GX if a.which == "gx" else DI), indent=1))
         return 0

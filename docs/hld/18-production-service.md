@@ -243,10 +243,10 @@ records grow about in step.
 
 ```mermaid
 xychart-beta
-  title "One game, million instructions"
+  title "One game, million instructions, measured at b8f12d7605"
   x-axis ["engine work", "per-answer copies", "replay, engine"]
-  y-axis "million instructions" 0 --> 150
-  bar [30.5, 106.1, 30.5]
+  y-axis "million instructions" 0 --> 100
+  bar [15.7, 78.1, 15.7]
 ```
 
 <details>
@@ -254,12 +254,12 @@ xychart-beta
 
 | Estimate | Value | Inputs |
 |---|---|---|
-| engine work per game | about 30.5 million instructions | `real_game` 28,918 per posed decision x 1,053 decisions ([results](../bench/methods.md#bench-results)) |
-| the server's all-or-none copies | about 106 million | `fork` 100,800 per copy x 1,053 (Callgrind counts every word; overstated) |
-| CPU per game, both | about 15 to 46 ms | 137 million at 1 to 3 instructions per cycle, 3 GHz ([how to read](../bench/methods.md#how-to-read-these-numbers)) |
-| resume by replay, engine only | about 3 to 10 ms | 30.5 million instructions; a replay path need not copy per answer |
-| memory per live game | about 222 KB plus `Scratch` and queues | store and `derived` at four seats ([search sim](../bench/methods.md#search-sim)) |
-| live games per GiB | under about 4,800 | 1 GiB / 222,232 B |
+| engine work per game | about 15.7 million instructions | `real_game` 14,937 per posed decision x 1,053 decisions, measured at `b8f12d7605` ([results](../bench/methods.md#bench-results)) |
+| the server's all-or-none copies | about 78 million | `fork` 74,205 per copy x 1,053, measured at `b8f12d7605` (Callgrind counts every word; overstated) |
+| CPU per game, both | about 10 to 31 ms | 94 million at 1 to 3 instructions per cycle, 3 GHz, measured at `b8f12d7605` ([how to read](../bench/methods.md#how-to-read-these-numbers)) |
+| resume by replay, engine only | about 2 to 5 ms | 15.7 million instructions, measured at `b8f12d7605`; a replay path need not copy per answer |
+| memory per live game | about 222 KB plus `Scratch` and queues | store and `derived` at four seats, measured at `b8f12d7605` ([search sim](../bench/methods.md#search-sim)) |
+| live games per GiB | under about 4,800 | 1 GiB / 222,232 B, measured at `b8f12d7605` |
 
 </details>
 

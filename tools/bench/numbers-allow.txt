@@ -1,0 +1,15 @@
+# Numbers `page.py --check` refuses that stay for now: lines on design pages outside the bench pipeline.
+# One entry per line: page<TAB>number as the check prints it<TAB>why, and what clears it.
+# The list only shrinks: an entry whose number no longer fails is itself a failure (manifest.check).
+docs/hld/05-cast-resolve.md	40,692	a one-off test-bench cost (`mana_flex.rs flex_listing_cost`) with no commit; clears with `measured at <commit>` on its paragraph
+docs/hld/05-cast-resolve.md	41,298	the same paragraph
+docs/hld/05-cast-resolve.md	52,972	the same paragraph
+docs/hld/05-cast-resolve.md	69,828	the same paragraph
+docs/hld/05-cast-resolve.md	+1.06%	a pull request's measured bench deltas with no commit; the same paragraph
+docs/hld/05-cast-resolve.md	+1.30%	the same paragraph
+docs/hld/05-cast-resolve.md	+0.11%	the same paragraph
+docs/hld/05-cast-resolve.md	-0.63%	the same paragraph
+docs/hld/14-speed-alloc.md	10k	run sizes in the scenario list and open question 1, not counts; clears when those lines name their commit or spell the sizes as counts of transitions
+docs/hld/14-speed-alloc.md	50k	the same two lines
+docs/hld/22-encoders.md	11,292	the one-off `rows/1` encode cost with no commit; clears with `measured at <commit>`, or when the `encode_rows` bench row lands and the line cites it
+docs/hld/22-encoders.md	11,619	the same cell
