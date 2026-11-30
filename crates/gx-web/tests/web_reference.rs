@@ -114,7 +114,7 @@ fn text_of(a: SocketAddr, pool: &Pool, id: &str) -> String {
     assert_eq!(st, 200);
     let ok = d.arr().unwrap_or_default().iter().any(|x| s(x, "id") == id);
     assert!(ok, "no deck {id}");
-    let st = gx_web::decks::Store::open(pool, None, &|_| false);
+    let st = gx_web::decks::Store::open(pool, None, &|_| gx_web::decks::Standing::Legal);
     let deck = st.get(id).unwrap_or_else(|| panic!("no deck {id}"));
     let name = |o: &str| pool.card(o).map(|c| c.name.clone()).unwrap_or_default();
     let mut t = String::from("Commander\n");

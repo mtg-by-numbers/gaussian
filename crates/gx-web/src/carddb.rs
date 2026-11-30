@@ -186,7 +186,8 @@ impl CardDb {
         names.get(&name.trim().to_lowercase()).map(String::as_str)
     }
 
-    /// Commander legality of `id`: `legal`, `banned`, or `not legal`.
+    /// Commander legality of `id`: `legal`, `banned`, `not legal`, or
+    /// `unknown` when the card data has no commander row for it.
     pub fn commander(&self, id: &str) -> &str {
         let legal = self.legal.get_or_init(|| {
             let mut m = BTreeMap::new();
@@ -201,7 +202,7 @@ impl CardDb {
             }
             m
         });
-        legal.get(id).map_or("not legal", String::as_str)
+        legal.get(id).map_or("unknown", String::as_str)
     }
 
     /// Printings of `id`, newest first.

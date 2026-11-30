@@ -126,7 +126,9 @@ four Commander decks the bench builds (`c1` to `c4`) and the four 20-life bench 
 which the server resolves through the card data set. A deck is offered for play only if
 every card is one the engine seats (it lowers and compiles) and it passes the Commander
 deck check (CR 903.5: one commander, 100 cards, no card the release lists as not legal or
-banned in Commander, copies, colour identity); otherwise the lobby shows why: how many cards the engine cannot
+banned in Commander, copies, colour identity; with card data, also no card it lists as
+banned or not legal, and a card it has no commander row for, shown as `unknown`, falls to
+the release's legality); otherwise the lobby shows why: how many cards the engine cannot
 play and which, or the deck check's reason in words. A list that fails either check is
 answered with those reasons and is not saved, so failed imports never fill the store (at
 most 64 saved decks); a saved deck is removed with `DELETE /api/decks/<id>` and its owner

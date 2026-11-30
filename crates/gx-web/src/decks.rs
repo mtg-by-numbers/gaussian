@@ -157,8 +157,30 @@ fn says(e: DeckError, name: &dyn Fn(CardId) -> String) -> String {
     }
 }
 
+/// A card's Commander status in the card data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    Legal,
+    Banned,
+    NotLegal,
+    /// The card data says nothing: the release's legality check decides.
+    Unknown,
+}
+
+impl Standing {
+    /// The status word `CardDb::commander` returns; any other word is `Unknown`.
+    pub fn of(word: &str) -> Self {
+        match word {
+            "legal" => Self::Legal,
+            "banned" => Self::Banned,
+            "not legal" => Self::NotLegal,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 /// Checks `list` against the pool and the Commander row.
-pub fn check(pool: &Pool, list: &List, banned: &dyn Fn(&str) -> bool) -> Check {
+pub fn check(pool: &Pool, list: &List, standing: &dyn Fn(&str) -> Standing) -> Check {
     let mut c = Check::default();
     for id in list
         .commanders
@@ -226,16 +248,23 @@ pub fn check(pool: &Pool, list: &List, banned: &dyn Fn(&str) -> bool) -> Check {
         && let Err(e) = gx_prog::format::check(row, &facts, &d)
     {
         c.illegal = Some(says(e, &name));
-    } else if let Some(b) = ids.iter().find(|id| banned(id)) {
+    } else if let Some((b, s)) = ids
+        .iter()
+        .map(|id| (id, standing(id)))
+        .find(|(_, s)| matches!(s, Standing::Banned | Standing::NotLegal))
+    {
         let n = pool.card(b).map_or("a card", |l| l.name.as_str());
-        c.illegal = Some(format!("{n} is banned in Commander"));
+        c.illegal = Some(match s {
+            Standing::Banned => format!("{n} is banned in Commander"),
+            _ => format!("{n} is not legal in Commander"),
+        });
     }
     c
 }
 
 impl Store {
     /// The built-in decks over `pool`, and the saved decks under `dir`.
-    pub fn open(pool: &Pool, dir: Option<PathBuf>, banned: &dyn Fn(&str) -> bool) -> Self {
+    pub fn open(pool: &Pool, dir: Option<PathBuf>, standing: &dyn Fn(&str) -> Standing) -> Self {
         let mut decks = Vec::new();
         if let Ok(Some(r)) = gx_server::real::commander() {
             for (k, (d, &c)) in r.decks.iter().zip(&r.commanders).enumerate() {
@@ -249,7 +278,7 @@ impl Store {
                     id: format!("c{}", k + 1),
                     name: cname,
                     source: Source::BuiltIn,
-                    check: check(pool, &list, banned),
+                    check: check(pool, &list, standing),
                     list,
                     owner: None,
                     last_used: 0,
@@ -263,7 +292,7 @@ impl Store {
                     id: format!("b{}", k + 1),
                     name: format!("Bench deck {}", k + 1),
                     source: Source::BuiltIn,
-                    check: check(pool, &list, banned),
+                    check: check(pool, &list, standing),
                     list,
                     owner: None,
                     last_used: 0,
@@ -271,11 +300,11 @@ impl Store {
             }
         }
         let mut s = Self { decks, dir };
-        s.load_saved(pool, banned);
+        s.load_saved(pool, standing);
         s
     }
 
-    fn load_saved(&mut self, pool: &Pool, banned: &dyn Fn(&str) -> bool) {
+    fn load_saved(&mut self, pool: &Pool, standing: &dyn Fn(&str) -> Standing) {
         let Some(dir) = &self.dir else {
             return;
         };
@@ -295,7 +324,7 @@ impl Store {
                 continue;
             };
             if let Some((name, list, owner)) = parse_file(&text) {
-                let check = check(pool, &list, banned);
+                let check = check(pool, &list, standing);
                 self.decks.push(Deck {
                     id,
                     name,
