@@ -58,7 +58,8 @@ impl Answer {
 /// The parsed pairs of one `cast` or `activate` action.
 #[derive(Default)]
 struct Pairs {
-    /// The face cast and its cast-as mode (11 "Choosing a face").
+    /// The face cast (bits 0 to 3) and its cast-as mode (4 to 7; 11
+    /// "Choosing a face").
     face: u32,
     mode: Option<u32>,
     x: Option<u32>,
@@ -106,14 +107,14 @@ impl<G: Layout> Game<G> {
             match w.as_str() {
                 "mode" => p.mode = Some(int_of(it.next(), "mode")?),
                 "x" => p.x = Some(int_of(it.next(), "x")?),
-                "face" => p.face |= (int_of(it.next(), "face")? & 0xf) << 16,
+                "face" => p.face |= int_of(it.next(), "face")? & 0xf,
                 "as" => {
                     let m = match it.next() {
                         Some(Arg::Word(w)) if w == "half" => 1,
                         Some(Arg::Word(w)) if w == "inset" => 3,
                         other => return Err(refused(format!("as {other:?}: half or inset"))),
                     };
-                    p.face |= m << 20;
+                    p.face |= m << 4;
                 }
                 "target" => {
                     let v = match it.next() {
@@ -156,7 +157,9 @@ impl<G: Layout> Game<G> {
         let slot = self.slot_of(h)?;
         let p = self.pairs(a)?;
         let choose = |k: Kind, v: u32| Answer::of(k, code(class::CHOOSE, v));
-        let mut out = vec![Answer::of(Kind::Verb, code(class::CAST, slot | p.face))];
+        let (face, mode) = ((p.face & 0xf) as u8, (p.face >> 4) as u8);
+        let cast = gx_core::control::cast::operand(slot as u16, face, mode);
+        let mut out = vec![Answer::of(Kind::Verb, code(class::CAST, cast))];
         out.extend(p.mode.map(|v| choose(Kind::Announce, v)));
         out.extend(p.x.map(|v| choose(Kind::Announce, v)));
         out.extend(p.targets.iter().map(|&v| choose(Kind::Target, v)));

@@ -91,10 +91,13 @@ pub mod operand {
         Keep,
         /// Take a mulligan.
         Mulligan,
-        /// Play the land in `slot` (a special action).
+        /// Play the land in `slot` with face `face` up (a special action;
+        /// CR 305.1, 712.9).
         PlayLand {
             /// The land.
             slot: u16,
+            /// The face it enters with: 0 the main face, 1 a modal card's back.
+            face: u8,
         },
         /// Activate mana ability `ability` of `slot`.
         Mana {
@@ -103,10 +106,15 @@ pub mod operand {
             /// The ability's index.
             ability: u8,
         },
-        /// Cast the card in `slot`.
+        /// Cast the card in `slot` as face `face` in cast-as mode `mode`
+        /// (CR 601.2a; 11 "Choosing a face").
         Cast {
             /// The card.
             slot: u16,
+            /// The face cast (0 for a card with one face).
+            face: u8,
+            /// The cast-as mode (`gx_state` `cast_as`; 0 normal).
+            mode: u8,
         },
         /// Activate ability `ability` of `slot`.
         Activate {
@@ -155,8 +163,14 @@ pub mod operand {
             class::PASS => Action::Pass,
             class::KEEP => Action::Keep,
             class::MULLIGAN => Action::Mulligan,
-            class::SPECIAL => Action::PlayLand { slot: arg as u16 },
-            class::CAST => Action::Cast { slot: arg as u16 },
+            class::SPECIAL => {
+                let (slot, face) = crate::control::land::split(arg);
+                Action::PlayLand { slot, face }
+            }
+            class::CAST => {
+                let (slot, face, mode) = crate::control::cast::split(arg);
+                Action::Cast { slot, face, mode }
+            }
             class::MANA | class::ACTIVATE => {
                 let (slot, ability) = crate::control::activate::split(arg);
                 if class_of(code) == class::MANA {

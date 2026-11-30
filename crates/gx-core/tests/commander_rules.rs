@@ -340,7 +340,10 @@ fn commander_cast_from_command_zone_pays_the_tax() {
         };
         let slot = w.stack_top_or_command(c.slot);
         let i = w
-            .index_of(&d, code(class::CAST, u32::from(slot)))
+            .index_of(
+                &d,
+                code(class::CAST, gx_core::control::cast::operand(slot, 0, 0)),
+            )
             .expect("listed from the command zone");
         let p = decision(w.apply(&d, i));
         assert_eq!(p.kind, DecisionKind::Priority, "601.2i");
@@ -544,7 +547,10 @@ impl W {
             o = self.apply(&d, 0);
         };
         let i = self
-            .index_of(&d, code(class::CAST, u32::from(slot)))
+            .index_of(
+                &d,
+                code(class::CAST, gx_core::control::cast::operand(slot, 0, 0)),
+            )
             .expect("listed from the command zone");
         self.apply(&d, i)
     }

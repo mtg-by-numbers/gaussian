@@ -79,7 +79,7 @@ impl core::ops::Deref for List {
 /// The source slot of a cast or activation code.
 fn source(code: u32) -> u16 {
     match legal::operand::decode(code) {
-        Action::Cast { slot } | Action::Activate { slot, .. } => slot,
+        Action::Cast { slot, .. } | Action::Activate { slot, .. } => slot,
         _ => u16::MAX,
     }
 }

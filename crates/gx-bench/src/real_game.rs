@@ -490,7 +490,7 @@ impl RealWorld {
         let seat = d.seat;
         let cmdr = codes.iter().position(|&x| {
             class_of(x) == class::CAST
-                && matches!(legal::operand::decode(x), legal::operand::Action::Cast { slot }
+                && matches!(legal::operand::decode(x), legal::operand::Action::Cast { slot, .. }
                     if gx_core::control::commander::from_command(&mut *self.g, seat, slot))
         });
         if let Some(i) = cmdr {

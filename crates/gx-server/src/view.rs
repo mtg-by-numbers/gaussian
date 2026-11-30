@@ -579,7 +579,7 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
     };
     o.str("act", name);
     match operand::decode(code) {
-        Action::PlayLand { slot } | Action::Cast { slot } => {
+        Action::PlayLand { slot, .. } | Action::Cast { slot, .. } => {
             src(o, f, slot);
             if class_of(code) == class::CAST {
                 cost(o, f.g, prog, slot);

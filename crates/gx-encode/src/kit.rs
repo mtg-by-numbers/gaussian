@@ -459,8 +459,8 @@ fn expect(r: Option<Ref>, list: &[u16], viewer: u8, k: usize) -> Named {
 /// `CHOOSE` by operand `op`.
 fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
     match operand::decode(c) {
-        Action::PlayLand { slot }
-        | Action::Cast { slot }
+        Action::PlayLand { slot, .. }
+        | Action::Cast { slot, .. }
         | Action::Mana { slot, .. }
         | Action::Activate { slot, .. }
         | Action::Block { slot, .. } => (Some(Ref::Object(slot)), None),

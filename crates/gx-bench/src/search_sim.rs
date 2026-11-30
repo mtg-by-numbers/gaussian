@@ -36,8 +36,8 @@ pub fn sim_key(code: u32) -> Option<u64> {
     let (k, src, tgt) = match class_of(code) {
         class::PASS => (0u64, 0u32, 0u32),
         class::KEEP => (1, 0, 0),
-        class::SPECIAL => (2, a & 0xffff, 0),
-        class::CAST => (3, a & 0xffff, 0),
+        class::SPECIAL => (2, u32::from(gx_core::control::land::split(a).0), 0),
+        class::CAST => (3, u32::from(gx_core::control::cast::split(a).0), 0),
         class::ATTACK => (4, a >> 12, a & 0xfff),
         class::BLOCK => (5, a >> 12, a & 0xfff),
         class::DONE => (6, 0, 0),
