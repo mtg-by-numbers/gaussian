@@ -1,0 +1,55 @@
+# Every gated bench row (Callgrind Ir, tools/bench/regress.py) on each push to main. The merge queue gates
+# five rows (tools/bench/gate-rows.json `queue`); this run covers the rest after the merge, in report
+# mode: it never blocks a merge. A row over its tolerance opens an issue naming the row, the commit
+# range since the last passing run and the numbers, and fails this run, so the next run's "last passing
+# run" is the last one with every row within tolerance. No auto-revert.
+name: bench-main
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: write
+
+# One run at a time; a newer push replaces an older queued run (the running one finishes).
+concurrency:
+  group: bench-main
+  cancel-in-progress: false
+
+jobs:
+  bench:
+    runs-on: [self-hosted, gaussian]
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: valgrind
+        run: |
+          command -v valgrind >/dev/null || { sudo -n apt-get update -q && sudo -n apt-get install -y -q valgrind; }
+          valgrind --version
+      - name: card data
+        run: |
+          tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed: rows on real cards will not run"
+      - name: bench
+        run: |
+          tools/toolchain.sh fetch && eval "$(tools/toolchain.sh env)" && tools/toolchain.sh check
+          export PATH="$HOME/.cargo/bin:$PATH"
+          python3 tools/bench/regress.py --report --json .spike/bench-main/verdicts.json
+      - name: issue on a row over tolerance
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow bench-main.yml --branch main --status success \
+            --limit 1 --json headSha --jq '.[0].headSha // empty')
+          rc=0
+          python3 tools/bench/issue.py .spike/bench-main/verdicts.json --head "$GITHUB_SHA" \
+            --since "$last" --repo "$GITHUB_REPOSITORY" --out .spike/bench-main || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$(cat .spike/bench-main/title.txt)" \
+              --body-file .spike/bench-main/body.md
+          fi
+          exit "$rc"

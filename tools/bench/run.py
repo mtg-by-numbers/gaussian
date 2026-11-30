@@ -7,6 +7,7 @@ Each bench runs in the `gx-bench` binary at two counts; the per-unit count is
 Backends, picked automatically (`--backend` overrides):
   callgrind  `valgrind --tool=callgrind --cache-sim=yes` Ir, D1 and LL misses
              (the primary backend, 14); each count runs twice and must agree.
+             `--no-cache-sim` drops the cache simulation: Ir only, much faster (the gate's mode).
   perf       `perf stat -x, -e instructions:u` (the fallback when valgrind is
              missing); each count runs five times and the spread is reported.
 With neither, it prints "bench: skipped (no counter)" and exits 0.
@@ -22,7 +23,7 @@ in the workspace), never /tmp.
 
   python3 tools/bench/run.py [--out .spike/bench/bench.json] [--only NAME[@SEATS],...]
                              [--compare OLD.json] [--backend callgrind|perf] [--no-build]
-                             [--fallback PERF.json] [--no-top]
+                             [--fallback PERF.json] [--no-top] [--no-cache-sim]
   python3 tools/bench/run.py --show FILE.json [--compare OLD.json]
 
 Report-only: it never fails on a number (14 "Budgets").
@@ -82,6 +83,9 @@ COUNTS = {
 # Benches whose top symbols the report lists (14 "Measured").
 TOP = [("transition", 4), ("search_mark", 4)]
 CALLGRIND_REPEATS = 2
+# Callgrind simulates the caches (D1 and LL misses) unless this is False; `Ir` is the same either way.
+# regress.py (the gate) sets it False; --no-cache-sim does so for a run.
+CACHE_SIM = True
 PERF_REPEATS = 5
 # Worker cap, per-run timeout and scratch directory (the module docstring).
 WORKERS_ENV, TIMEOUT_ENV, SCRATCH_ENV = "GX_BENCH_WORKERS", "GX_BENCH_TIMEOUT", "GX_BENCH_SCRATCH"
@@ -269,9 +273,9 @@ def callgrind(name, seats, n, keep=None):
         out = os.path.abspath(keep) if keep else os.path.join(tmp, "cg.out")
         os.symlink(os.path.abspath(binary()), os.path.join(tmp, "gx-bench"))
         try:
-            p = subprocess.run(["valgrind", "--tool=callgrind", "--cache-sim=yes", "--vgdb=no",
-                                f"--callgrind-out-file={out}", "./gx-bench", name, str(n), str(seats)],
-                               capture_output=True, text=True, env=MEASURE_ENV, cwd=tmp, timeout=timeout())
+            cmd = ["valgrind", "--tool=callgrind"] + (["--cache-sim=yes"] if CACHE_SIM else []) + [
+                "--vgdb=no", f"--callgrind-out-file={out}", "./gx-bench", name, str(n), str(seats)]
+            p = subprocess.run(cmd, capture_output=True, text=True, env=MEASURE_ENV, cwd=tmp, timeout=timeout())
         except subprocess.TimeoutExpired:
             return None, [f"timed out after {timeout():.0f} s ({TIMEOUT_ENV})"], ""
         if p.returncode != 0:
@@ -284,6 +288,8 @@ def callgrind(name, seats, n, keep=None):
                 elif line.startswith("summary:") or line.startswith("totals:"):
                     summary = [int(x) for x in line.split()[1:]]
         v = dict(zip(events, summary))
+        if not CACHE_SIM:
+            return {"ir": v["Ir"]}, None, p.stdout
         return {"ir": v["Ir"], "d1": v.get("D1mr", 0) + v.get("D1mw", 0),
                 "ll": v.get("DLmr", 0) + v.get("DLmw", 0) + v.get("ILmr", 0)}, None, p.stdout
 
@@ -460,9 +466,12 @@ def main():
     ap.add_argument("--backend", choices=["callgrind", "perf"])
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--no-top", action="store_true")
+    ap.add_argument("--no-cache-sim", action="store_true", help="callgrind without --cache-sim=yes: Ir only")
     ap.add_argument("--show")
     ap.add_argument("--fallback", help="a perf-backend run whose spreads to embed (the baseline's fallback rows)")
     a = ap.parse_args()
+    global CACHE_SIM
+    CACHE_SIM = not a.no_cache_sim
     base = None
     if a.compare:
         with open(a.compare) as f:

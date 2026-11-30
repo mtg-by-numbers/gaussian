@@ -10,9 +10,12 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from contextlib import redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import issue  # noqa: E402
+import paths  # noqa: E402
 import regress as r  # noqa: E402
 
 
@@ -265,6 +268,124 @@ class GateRows(unittest.TestCase):
             self.assertIn(need, paths)
         for p in paths:
             self.assertTrue(os.path.exists(os.path.join(r.ROOT, p.lstrip("/"))), f"CODEOWNERS names {p}, which is absent")
+
+
+QUEUE = ["legal@4", "real_game@4", "real_cmdr_game@4", "transition@4", "cast_resolve@4"]
+
+
+class QueueRows(unittest.TestCase):
+    def test_the_committed_queue_is_the_five_rows_and_all_gated(self):
+        queue = r.load_queue_rows(r.GATE_ROWS)
+        self.assertEqual(sorted(queue), sorted(QUEUE))
+        _, _, gated = r.gate_config(r.load(r.BASELINE), r.load_gate_rows(r.GATE_ROWS))
+        self.assertEqual(r.select_rows(gated, queue), [k for k in gated if k in QUEUE])
+        self.assertGreater(len(gated), len(queue))
+
+    def test_select_keeps_gated_order_and_refuses_an_ungated_row(self):
+        self.assertEqual(r.select_rows(["a@4", "b@4", "c@4"], ["c@4", "a@4"]), ["a@4", "c@4"])
+        with self.assertRaises(ValueError):
+            r.select_rows(["a@4"], ["z@4"])
+
+    def test_no_file_no_queue(self):
+        self.assertEqual(r.load_queue_rows("/nonexistent/gate-rows.json"), [])
+
+    def test_the_gate_measures_without_cache_simulation(self):
+        self.assertTrue(r.run.CACHE_SIM)
+        with unittest.mock.patch.object(r.run, "pin_binary"), unittest.mock.patch.object(r.run, "listing", return_value=[]):
+            r.measure_rows([])
+        self.assertFalse(r.run.CACHE_SIM)
+        r.run.CACHE_SIM = True
+
+    def test_report_mode_and_json_on_a_regression(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b, m, out = (os.path.join(tmp, n) for n in ("b.json", "m.json", "v.json"))
+            json.dump(base(), open(b, "w"))
+            json.dump({"results": [{"bench": "transition", "seats": 4, "instructions": 1300.0},
+                                   {"bench": "legal", "seats": 4, "instructions": 200.0}]}, open(m, "w"))
+            args = ["--baseline", b, "--from", m, "--gate-rows", "/nonexistent"]
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(r.main(args), 1)
+                self.assertEqual(r.main(args + ["--report", "--json", out]), 0)
+                self.assertEqual(r.main(args + ["--rows", "legal@4"]), 0)
+                self.assertEqual(r.main(args + ["--rows", "nope@4"]), 1)
+            self.assertEqual([v["row"] for v in json.load(open(out))["verdicts"] if v["fails"]], ["transition@4"])
+
+
+def fixture_meta():
+    """A cargo-metadata fixture: bench -> core -> util; `other` is outside the closure."""
+    def pkg(n, source=None):
+        return {"id": n, "name": n, "source": source, "manifest_path": f"/w/crates/{n}/Cargo.toml"}
+    return {"packages": [pkg("gx-bench"), pkg("core"), pkg("util"), pkg("other"), pkg("serde", "registry+x")],
+            "resolve": {"nodes": [{"id": "gx-bench", "deps": [{"pkg": "core"}, {"pkg": "serde"}]},
+                                  {"id": "core", "deps": [{"pkg": "util"}]},
+                                  {"id": "util", "deps": []}, {"id": "serde", "deps": []},
+                                  {"id": "other", "deps": [{"pkg": "core"}]}]}}
+
+
+class Skip(unittest.TestCase):
+    def test_the_closure_follows_the_graph_and_leaves_out_dependents(self):
+        self.assertEqual(paths.crate_dirs(fixture_meta(), "/w"),
+                         ["crates/core/", "crates/gx-bench/", "crates/util/"])
+
+    def test_a_docs_only_diff_skips(self):
+        prefs = paths.prefixes(fixture_meta(), "/w")
+        files = ["docs/hld/01-x.md", "web/app.js", "ops/run.sh", "README.md", ".github/workflows/report.yml",
+                 "crates/other/src/lib.rs"]
+        self.assertEqual(paths.skip_reason(files, prefs),
+                         "bench-regress: SKIP (no benchmarked path changed: 6 files)")
+
+    def test_a_dependency_or_bench_input_does_not_skip(self):
+        prefs = paths.prefixes(fixture_meta(), "/w")
+        for f in ("crates/core/src/lib.rs", "crates/util/src/a.rs", "crates/gx-bench/src/x.rs", "Cargo.lock",
+                  "tools/bench/run.py", "tools/gate.sh", ".github/workflows/gate.yml", "alloc/signoffs.toml",
+                  "docs/hld/spec/bench-baseline.json"):
+            self.assertIsNone(paths.skip_reason(["docs/a.md", f], prefs), f)
+
+    def test_an_unreadable_diff_measures(self):
+        self.assertIsNone(paths.skip_reason(None, paths.prefixes(fixture_meta(), "/w")))
+
+    def test_a_prefix_is_a_directory_not_a_name_start(self):
+        self.assertEqual(paths.touched(["crates/core-docs/a.md", "crates/core/a.rs"], ["crates/core/"]),
+                         ["crates/core/a.rs"])
+
+    def test_the_committed_graph_covers_every_outside_include(self):
+        meta = paths.load_meta()
+        dirs = paths.crate_dirs(meta)
+        for need in ("crates/gx-bench/", "crates/gx-core/", "crates/gx-state/"):
+            self.assertIn(need, dirs)
+        self.assertNotIn("crates/gx-server/", dirs)
+        hit = paths.benchmarked(paths.prefixes(meta))
+        for src, tgt in paths.escaping_includes(paths.ROOT, dirs):
+            self.assertTrue(hit(tgt), f"{src} includes {tgt}, which the skip does not watch")
+        self.assertTrue(paths.skip_reason(["docs/hld/01-store-identity-zones.md", "web/x"], paths.prefixes(meta)))
+        self.assertIsNone(paths.skip_reason(["crates/gx-core/src/lib.rs"], paths.prefixes(meta)))
+
+
+class Issue(unittest.TestCase):
+    def doc(self, t=1300.0):
+        return {"commit": "abc", "verdicts": r.compare(base(), now(t=t), rows=["transition@4", "legal@4"])}
+
+    def test_a_clean_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v = os.path.join(tmp, "v.json")
+            json.dump(self.doc(t=1000.0), open(v, "w"))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(issue.main([v, "--head", "f" * 40, "--out", os.path.join(tmp, "o")]), 0)
+            self.assertFalse(os.path.exists(os.path.join(tmp, "o")))
+
+    def test_the_issue_names_the_row_the_range_and_the_numbers(self):
+        title, body = issue.render(self.doc(), "b" * 40, "a" * 40, "o/r")
+        self.assertIn("transition@4", title)
+        self.assertNotIn("legal@4", title)
+        self.assertIn("aaaaaaaaaa..bbbbbbbbbb", body)
+        self.assertIn("o/r/compare/" + "a" * 40 + "..." + "b" * 40, body)
+        self.assertIn("1,000.0", body)
+        self.assertIn("1,300.0", body)
+        self.assertIn("+30.00%", body)
+
+    def test_no_earlier_passing_run(self):
+        _, body = issue.render(self.doc(), "b" * 40)
+        self.assertIn("no earlier passing run", body)
 
 
 class Refresh(unittest.TestCase):
