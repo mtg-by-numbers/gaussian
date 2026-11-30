@@ -875,6 +875,35 @@ The tail uses control-stack capacity: at k = 2 a resolution's frame is 216 B,
 and the staged batch that fits beside it at a replacement choice falls from 223
 events to 213 at four seats.
 
+**The bound player.** A "for each player" instruction (`ForEach`, CR 608.2c)
+needs no set register: its player is one **seat register** of the routine, the
+loop register of `FOR_EACH_SEAT`, so a body reads it like any seat operand. The
+engine walks the seats in turn order from the active player (101.4), skips a seat
+that has left the game (800.4a), and a body that suspends on a question resumes
+at the next seat after the answer (the register is frame state).
+
+```mermaid
+flowchart LR
+  F["FOR_EACH_SEAT s, set"] --> B["body: Bound(k) reads s"]
+  B --> N["NEXT: the next seat<br/>after s, from the active player"]
+  N -->|seat left| B
+  N -->|none| E["after the loop"]
+```
+
+| Player set of the card | Seat set of the loop |
+|---|---|
+| every player; a union with it | `seats::ALL` |
+| each opponent; each player other than the controller; an intersection with either | `seats::OPPONENTS` |
+| a player matching a test; one player; the others than another player | refused `shape:player set <kind>` |
+
+A loop that names its first player (`starting_with`) or runs in a chosen
+direction is refused (`shape:for each starting player`, `shape:for each
+direction`): the engine starts at the active player. The routine compiler reads
+the bound player where an effect names a player (draw, mill, gain and lose life,
+damage, and the numbers and conditions they read); a bound player in any other
+place keeps its `engine:players` refusal until `routine.rs` resolves it by
+register.
+
 ### Op catalogue
 
 Every op has one row here and one entry in `gx-prog::op`'s op table; a test

@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 101.2 | "Can't" beats "can" | `gx-core::legal` restriction checks run after permissions | `check` | follows |
 | 101.2a | Adding and removing abilities is not "can't" | `gx-view::ce` layer 6 | `view` | follows |
 | 101.3 | Impossible parts of an instruction are ignored | `gx-core::exec` ops do nothing on an unresolvable operand | `op` | partial: per-player effects |
-| 101.4-101.4e | Simultaneous choices in APNAP order; hidden choices; one player's several choices | `gx-core::control::choose` APNAP sequence of `Choose` frames | `decision` | partial: only sacrifice and discard |
+| 101.4-101.4e | Simultaneous choices in APNAP order; hidden choices; one player's several choices | `gx-core::control::choose` APNAP sequence of `Choose` frames; a for-each-player body (`FOR_EACH_SEAT`, `gx-compile::routine::players`) walks the seats from the active player | `decision` | partial: only sacrifice and discard; a for-each loop from the active seat only (`w11_players`) |
 | 102 | Group title | none | `definition` | none |
 | 102.1 | Players, active player, opponents | `gx-state::store` seats and header `active` | `table` | follows |
 | 102.2 | In a multiplayer game an opponent is every other player | `gx-compile::filter` `Opponents` operand, `gx-prog::filter::seats::OPPONENTS` | `compile` | partial: "target opponent" refuses (the target spec holds no player restriction); filters and "each opponent" read every other seat |

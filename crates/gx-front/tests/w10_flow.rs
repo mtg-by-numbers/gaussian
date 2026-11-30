@@ -202,7 +202,7 @@ fn a_source_test_on_a_to_graveyard_trigger_refuses() {
 fn other_instructions_keep_todays_refusal() {
     let a = json(
         r#"{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},
-            "body":{"instructions":[{"kind":"ForEachPlayer","args":{}}]}}}"#,
+            "body":{"instructions":[{"kind":"ForEachObject","args":{}}]}}}"#,
     );
-    assert_eq!(refusal(ability::ability(&a)), "Instruction::ForEachPlayer");
+    assert_eq!(refusal(ability::ability(&a)), "Instruction::ForEachObject");
 }
