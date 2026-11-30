@@ -126,7 +126,7 @@ these bytes, integers little-endian, strings as a `u32` length then UTF-8:
 
 Test vector (`tests/schema.rs`): name `t`, version 1, one block `a` (Num, width 2,
 fixed 1), options `o` (Id, width 1, max 4), not hidden: `0xca7eac48c37129d8`. `rows/1`
-is `0x2b323bbe03c33cc8`. There is no pinned-hash escape: a changed layout is a new
+at version 2 is `0xd91cc66556e81831`. There is no pinned-hash escape: a changed layout is a new
 version and a new hash.
 
 ### Registry and resolve
@@ -152,7 +152,10 @@ A downstream crate implements a trait and registers into the registry it is hand
 ### The reference encoder
 
 `rows/1` is an honest baseline, not a tuned feature set: what the view gives, one column
-per fact. No card names or text; a card is its program card id.
+per fact. No card names or text; a card is its program card id. Version 2 adds the
+`face` and `mode` columns to each option row (a land's or spell's face, a cast's
+cast-as mode; 0 when the action has none), so two actions that differ only in face or
+mode are two different rows.
 
 <details>
 <summary>Full numbers: rows/1 blocks, 4 rows</summary>
@@ -162,7 +165,7 @@ per fact. No card names or text; a card is its program card id.
 | `game` | fixed 1 | 7 | turn, step, active, priority, seats, stack size, objects |
 | `seats` | max 8 | 19 | relative seat, left, life, poison, rad, energy, designations, lands played, hand, library, graveyard, W, U, B, R, G, C, other mana, commander damage |
 | `objects` | max 512 | 21 | place, zone seat, card, known, owner, controller, public status, damage, types, power, toughness, mana value, commander, three (kind, count) counter cells, more counters, attached-to row |
-| `options` | max 1,024 | 9 | class, subject kind and value, target kind and value, ability, value, topic, decision kind |
+| `options` | max 1,024 | 11 | class, subject kind and value, target kind and value, ability, face, mode, value, topic, decision kind |
 
 </details>
 

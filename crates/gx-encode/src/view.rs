@@ -316,6 +316,12 @@ pub struct Act {
     pub target: Named,
     /// An ability index, for `MANA` and `ACTIVATE`.
     pub ability: u8,
+    /// The face a land is played as or a spell cast as (0 the main face, 1 a
+    /// modal card's back); 0 when the action has none.
+    pub face: u8,
+    /// The cast-as mode of a cast (`gx_state` `cast_as`, 0 normal); 0 when
+    /// the action has none.
+    pub mode: u8,
     /// A plain number: an announced value, a mode or option index, a
     /// trigger or attacker row; -1 when the action has none.
     pub value: i32,
@@ -647,12 +653,19 @@ impl<'a> SeatView<'a> {
             subject: Named::None,
             target: Named::None,
             ability: 0,
+            face: 0,
+            mode: 0,
             value: -1,
         };
         match operand::decode(code) {
-            // The face and mode of a land or cast code are not in the schema yet.
-            Action::PlayLand { slot, .. } | Action::Cast { slot, .. } => {
+            Action::PlayLand { slot, face } => {
                 a.subject = self.named_slot(slot);
+                a.face = face;
+            }
+            Action::Cast { slot, face, mode } => {
+                a.subject = self.named_slot(slot);
+                a.face = face;
+                a.mode = mode;
             }
             Action::Mana { slot, ability } | Action::Activate { slot, ability } => {
                 a.subject = self.named_slot(slot);
