@@ -184,6 +184,19 @@ fn a_source_test_on_a_look_back_trigger_refuses() {
     assert!(ability::ability(&triggered(src, UPKEEP)).is_ok());
 }
 
+/// CR 603.10a: a to-graveyard trigger from any zone is a look-back too.
+#[test]
+fn a_source_test_on_a_to_graveyard_trigger_refuses() {
+    let src = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},
+        "filter":{"kind":"CardType","args":"Creature"}}}"#;
+    let ev = r#"{"ZoneChange":{"from":null,"to":"Graveyard",
+        "objects":{"kind":"SameObject","args":{"kind":"Source"}}}}"#;
+    assert_eq!(
+        refusal(ability::ability(&triggered(src, ev))),
+        "shape:source test on a look-back trigger"
+    );
+}
+
 /// A body instruction of another kind keeps today's refusal.
 #[test]
 fn other_instructions_keep_todays_refusal() {

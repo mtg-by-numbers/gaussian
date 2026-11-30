@@ -115,7 +115,10 @@ pub fn filtered(ev: &Value) -> Option<Result<(&Value, Effect), Refusal>> {
 /// (608.2h). `effects` is the lowered body, the leading effect included.
 pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refusal> {
     let back = match event {
-        TriggerEvent::ZoneChange { from, .. } => *from == Some(Zone::Battlefield),
+        // To the graveyard compiles to `On::ToGraveyard`, a look-back too.
+        TriggerEvent::ZoneChange { from, to, .. } => {
+            *from == Some(Zone::Battlefield) || *to == Zone::Graveyard
+        }
         TriggerEvent::Leaves(_) => true,
         _ => false,
     };

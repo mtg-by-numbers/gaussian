@@ -219,3 +219,55 @@ fn named_mana_symbol_keeps_its_colour() {
     let c = artifact("", vec![a, five_colour()]);
     assert_eq!(identity(&c), 0b1_0000);
 }
+
+fn may_gain() -> Effect {
+    Effect::May(vec![Effect::GainLife(
+        gx_ir::filter::PlayerSet::One(PlayerRef::You),
+        Value::Fixed(1),
+    )])
+}
+
+fn mana_with(effects: Vec<Effect>, targeted: bool) -> Card {
+    let targets = if targeted {
+        vec![Target {
+            kind: TargetKind::Object(Zone::Battlefield),
+            filter: Filter::Any,
+        }]
+    } else {
+        Vec::new()
+    };
+    artifact(
+        "",
+        vec![activated(vec![CostPart::Tap], Body { targets, effects })],
+    )
+}
+
+/// CR 605.1a: a `May` anywhere in a mana ability refuses, before or after
+/// the mana, and in either branch of an `If`.
+#[test]
+fn may_in_a_mana_ability_refuses_in_any_order() {
+    let add = || Effect::AddMana(vec![(Mana::G, 1)]);
+    let cond = || gx_ir::flow::Cond::Is(gx_ir::filter::ObjRef::Source, Filter::Any);
+    let forms = [
+        vec![add(), may_gain()],
+        vec![may_gain(), add()],
+        vec![Effect::If {
+            cond: cond(),
+            then: vec![may_gain()],
+            otherwise: vec![add()],
+        }],
+    ];
+    for effects in forms {
+        let e = compile(&mana_with(effects, false), &Subtypes::default());
+        assert_eq!(e.expect_err("refused"), "engine:may in a mana ability");
+    }
+}
+
+/// CR 605.1a: a targeted ability that adds mana is not a mana ability, so
+/// a `May` in it compiles.
+#[test]
+fn may_with_mana_in_a_targeted_ability_compiles() {
+    let effects = vec![may_gain(), Effect::AddMana(vec![(Mana::G, 1)])];
+    let row = compile(&mana_with(effects, true), &Subtypes::default()).expect("compiles");
+    assert!(!row.abilities[0].mana);
+}

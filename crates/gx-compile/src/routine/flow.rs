@@ -54,12 +54,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         }
         // CR 608.2d: the controller chooses; no, and the steps are skipped.
         Effect::May(steps) => {
-            // A mana ability (CR 605.1a) resolves in its activation, where
-            // no choice is posed (`exec::choice::flow_activate`).
-            let mana = |e: &&Effect| matches!(e, Effect::AddMana(_) | Effect::AddManaChoice { .. });
-            if !c.adds.is_empty() || crate::walk::all(steps).iter().any(mana) {
-                return Err("engine:may in a mana ability".into());
-            }
+            // A mana ability refuses a `May` in `layout` (CR 605.1a).
             let d = t.reg()?;
             t.lines.push(format!("CHOOSE_MAY r{d}, ctx.controller"));
             let jump = hole(t);
