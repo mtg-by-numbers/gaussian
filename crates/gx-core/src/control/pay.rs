@@ -54,6 +54,19 @@ pub fn reserved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .then(|| ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot)
 }
 
+/// What the window must not offer: the frame's [`reserved`] source and, for
+/// an `Activate` frame with a chosen cost leg, a source it needs as a
+/// candidate (CR 602.2b, 601.2h); nothing for a `Cast` frame.
+pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> activate::Bar {
+    if f.kind != FrameKind::Activate {
+        return activate::Bar::NONE;
+    }
+    activate::frame_bar(cx, f)
+}
+
 /// The payment stage (601.2g): automatic payment's rule when the game
 /// option is set, else the window when `seat` has a mana ability to
 /// activate, else straight to pay.
@@ -62,7 +75,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     seat: u8,
 ) -> Result<Flow, StepError> {
-    let skip = reserved(cx, f);
+    let bar = bar(cx, f);
+    let skip = bar.reserved();
     // 05 "Automatic payment": the option's rule pays when it can.
     if autopay::autopay_on(cx.g) {
         let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
@@ -78,7 +92,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // 601.2g: with a mana ability to activate the payer decides (activate
     // one, or pay); with none the pool pays as it is.
-    if activate::any_mana_except(cx, seat, skip) {
+    if activate::any_mana_bar(cx, seat, bar) {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -98,11 +112,11 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
 ) {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    let skip = reserved(cx, f);
-    activate::list_paying_except(cx, seat, skip, sink);
+    let bar = bar(cx, f);
+    activate::list_paying_bar(cx, seat, bar, sink);
     if pool_pays(cx, f, seat) {
         sink.push(code(class::DONE, 0));
-    } else if stuck(cx, f, seat, skip) {
+    } else if stuck(cx, f, seat, bar.reserved()) {
         sink.push(code(class::DONE, ABANDON));
     }
 }
@@ -146,7 +160,11 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match class_of(action) {
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));
-            if reserved(cx, f) == Some(slot) || !activate::activatable(cx, seat, slot, i, true) {
+            let bar = bar(cx, f);
+            if bar.reserved() == Some(slot)
+                || activate::barred(cx, &bar, slot, i)
+                || !activate::activatable(cx, seat, slot, i, true)
+            {
                 return Err(StepError::OutOfRange);
             }
             activate::begin(cx, seat, slot, i)

@@ -61,6 +61,7 @@ use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, ViewId};
 
 mod afford;
+mod bar;
 mod costs;
 mod identity;
 mod potential;
@@ -68,6 +69,7 @@ mod targets;
 mod walk;
 
 use afford::Afford;
+pub use bar::{Bar, barred, frame_bar};
 pub(crate) use potential::{one_unit, yield_of};
 pub use potential::{potential, potential_except, potential_into, potential_into_except};
 use walk::walk;
@@ -302,21 +304,21 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cls: u8,
     sink: &mut Sink,
 ) {
-    list_except(cx, seat, cls, None, sink);
+    list_except(cx, seat, cls, Bar::NONE, sink);
 }
 
-/// [`list`] leaving out the permanent in slot `skip`.
+/// [`list`] leaving out what `bar` bars.
 fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cls: u8,
-    skip: Option<u16>,
+    bar: Bar,
     sink: &mut Sink,
 ) {
     let mana_class = cls == crate::legal::class::MANA;
     let mut af = Afford::new();
     walk(cx, seat, mana_class, true, |cx, slot, mut want| {
-        if skip == Some(slot) {
+        if bar.reserved == Some(slot) {
             return true;
         }
         let prog = cx.env.derive.prog;
@@ -327,6 +329,7 @@ fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 break;
             };
             if ab.mana == mana_class
+                && !bar.bars(slot, &ab)
                 && ready_in(cx, seat, slot, &ab, false, &mut af)
                 && !sink.push(code(cls, operand(slot, i)))
             {
@@ -344,19 +347,17 @@ pub fn list_paying<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     sink: &mut Sink,
 ) {
-    list_paying_except(cx, seat, None, sink);
+    list_paying_bar(cx, seat, Bar::NONE, sink);
 }
 
-/// [`list_paying`] leaving out the slot `reserved`: an activation whose
-/// cost has `{T}` does not offer its own source to pay for it (CR 601.2h,
-/// 602.5a).
-pub fn list_paying_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// [`list_paying`] leaving out what `bar` bars.
+pub fn list_paying_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    reserved: Option<u16>,
+    bar: Bar,
     sink: &mut Sink,
 ) {
-    list_except(cx, seat, crate::legal::class::MANA, reserved, sink);
+    list_except(cx, seat, crate::legal::class::MANA, bar, sink);
 }
 
 /// Whether `seat` has a mana ability it may activate now.
@@ -364,17 +365,17 @@ pub fn any_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> bool {
-    any_mana_except(cx, seat, None)
+    any_mana_bar(cx, seat, Bar::NONE)
 }
 
-/// [`any_mana`] leaving out the slot `reserved` (see [`list_paying_except`]).
-pub fn any_mana_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// [`any_mana`] leaving out what `bar` bars.
+pub fn any_mana_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    reserved: Option<u16>,
+    bar: Bar,
 ) -> bool {
     let mut s = Sink::nth(0);
-    list_paying_except(cx, seat, reserved, &mut s);
+    list_paying_bar(cx, seat, bar, &mut s);
     s.count() > 0
 }
 

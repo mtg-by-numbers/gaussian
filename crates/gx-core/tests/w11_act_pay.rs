@@ -37,6 +37,8 @@ const QUARRY: u16 = 4;
 const PAIR: u16 = 5;
 const BOG: u16 = 6;
 const PRESS: u16 = 7;
+const GEM: u16 = 8;
+const RITE: u16 = 9;
 const ROUTINES: u16 = 100;
 
 const fn word(ty: u8) -> u32 {
@@ -56,6 +58,18 @@ fn generic(n: u8) -> Pips {
 const SACRIFICE: [Leg; 1] = [Leg {
     kind: leg::SACRIFICE,
     n: 1,
+    filter: Filter::ANY,
+}];
+
+const SACRIFICE_SELF: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
+
+const TWO_OTHERS: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_OTHER,
+    n: 2,
     filter: Filter::ANY,
 }];
 
@@ -119,6 +133,15 @@ impl Book {
             (PAIR, 0) => Some(self.mana(card, 0, &WHITE)),
             (PAIR, 1) => Some(self.mana(card, 1, &BLUE)),
             (BOG, 0) => Some(self.mana(card, 0, &GREEN)),
+            // "Sacrifice this: add {W}" (no `{T}`).
+            (GEM, 0) => {
+                let mut a = self.mana(card, 0, &WHITE);
+                a.tap = false;
+                a.costs = &SACRIFICE_SELF;
+                Some(a)
+            }
+            // "{1}, sacrifice two other permanents: draw".
+            (RITE, 0) => Some(self.draw(card, generic(1), false, &TWO_OTHERS)),
             (PRESS, 0) => {
                 let mut p = [0u8; 8];
                 p[0] = 1;
@@ -267,7 +290,10 @@ impl World {
 
 fn decision(o: Outcome) -> Decision {
     match o {
-        Outcome::Decision(d) => d,
+        Outcome::Decision(d) => {
+            assert!(d.count > 0, "a decision with no option: {d:?}");
+            d
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -493,4 +519,67 @@ fn a_seat_that_leaves_with_the_window_open_withdraws_the_activation() {
     }
     assert_eq!(w.stack_len(), 0, "the activation is withdrawn");
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 602.2b, 601.2h: `{1}` and two other permanents sacrificed, a field and
+/// a gem ("sacrifice this: add `{W}`") as the only other permanents. The
+/// gem is both a mana source and one of the two candidates, so the window
+/// never offers it (once sacrificed the leg is short); the field is
+/// offered, and the sacrifice is then chosen from both. No decision on the
+/// way has no option.
+#[test]
+fn a_source_a_chosen_leg_needs_is_not_in_the_window() {
+    let mut w = World::new(&[RITE, FIELD, GEM], false, false);
+    let armed = gx_alloc::check::arm();
+    let d = w.priority();
+    let seat = d.seat;
+    let (rite, field, gem) = (at(seat, 0), at(seat, 1), at(seat, 2));
+    let pick = w.index(&d, act(rite, 0)).expect("listed through the field");
+    let win = decision(w.apply(&d, pick));
+    assert_eq!(win.topic, Topic::Mana);
+    assert_eq!(win.count, 1, "the field only, never the gem");
+    assert_eq!(mana_slot(w.code(&win, 0)), field);
+    assert_eq!(
+        w.index(&win, code(class::MANA, operand(gem as u16, 0))),
+        None
+    );
+    let first = decision(w.apply(&win, 0));
+    assert_eq!(first.topic, Topic::Permanent, "pool pays: the sacrifice");
+    assert_eq!(first.count, 2, "the field and the gem");
+    let second = decision(w.apply(&first, 0));
+    assert_eq!(second.topic, Topic::Permanent);
+    assert_eq!(second.count, 1);
+    let p = decision(w.apply(&second, 0));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat));
+    assert_eq!(w.stack_len(), 1);
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 602.2b, 601.2h, 734.1: a leg with fewer candidates than it still needs
+/// at stage 6 fails the payment: the activation rolls back (the field
+/// untapped, nothing on the stack, priority again) and no decision has no
+/// option. The gem leaves between the window and stage 6.
+#[test]
+fn a_chosen_leg_with_too_few_candidates_rolls_the_activation_back() {
+    let mut w = World::new(&[RITE, FIELD, GEM], false, false);
+    let d = w.priority();
+    let seat = d.seat;
+    let (rite, field, gem) = (at(seat, 0), at(seat, 1), at(seat, 2));
+    let pick = w.index(&d, act(rite, 0)).unwrap();
+    let win = decision(w.apply(&d, pick));
+    assert_eq!(win.topic, Topic::Mana);
+    let obj = gx_state::store::ObjRef {
+        slot: gem as u16,
+        incarnation: w.g.slots[gem as usize].incarnation,
+    };
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
+        let ev = Event::zone_move(b, obj.to_u32(), to, Cause::Sacrifice);
+        cx.emit_with(&ev, &[]).unwrap();
+    });
+    let p = decision(w.apply(&win, 0));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, seat));
+    assert_eq!(w.stack_len(), 0);
+    assert!(!w.tapped(field), "the whole activation is rolled back");
 }
