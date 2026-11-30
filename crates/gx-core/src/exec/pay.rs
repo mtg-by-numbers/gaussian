@@ -1,26 +1,65 @@
-//! `gx-core::exec` payments an instruction makes (CR 118.1, 608.2c): `PAY_COST`, and where a choice the payment asks for goes.
+//! `gx-core::exec` payments an instruction makes (CR 118.12, 608.2c): `PAY_COST`, and where the choice it asks for goes.
 //!
-//! A stub: `PAY_COST` is [`ExecError::Unsupported`] and a `Choose` of kind
-//! `PAY` ([`crate::control::choose::kind::PAY`]) gives today's refusal
-//! until the w11-pay brief builds them here.
+//! "You may pay [cost]. If you do, ..." is two ops over one result
+//! register `rK` (`gx-compile` `routine::pay`): the **ask** op (`index`
+//! below 16) and the **pay** op (`index` 16 and up); the low bit of
+//! `index` numbers the payment in its routine (`j`, 0 or 1).
 //!
-//! Cost: none; these run only when a routine names them, and no compiled
-//! card does yet.
+//! 1. Ask: [`Exec::pay_step`] zeroes `rK` and stops the run with
+//!    [`ExecError::Choose`] of kind `PAY` (`max` 0). The `Resolve` frame
+//!    ([`pay_resolve`]) suspends at the next op and looks up the payment's
+//!    cost entry, [`entry_key`]` = routine | j << 15`, through
+//!    `Program::cost_ability`. A cost the payer cannot pay now is not
+//!    offered (CR 118.12): `rK` stays 0 and the routine runs on. Otherwise
+//!    a `PAY` `Choose` frame asks yes or no (`control::choose::pay`), whose
+//!    answer lands in `rK`; a seat that left first leaves 0 (CR 800.4a).
+//! 2. Pay: with `rK` 0 the op does nothing. With 1 it zeroes `rK` and stops
+//!    the run again (`max` 1); [`pay_resolve`] suspends past the op, opens
+//!    an undo mark (D6) and writes 1 into `rK` **inside** it, then pushes
+//!    an `Activate` frame with `flag::COST_ONLY` at stage `TOTAL` whose
+//!    `ABILITY` field holds the entry's key. It runs the activation's own
+//!    stages (total, the mana window, pay, cost parts: CR 601.2g, 601.2h),
+//!    and, a mana-ability-shaped frame (`NO_STACK | MARKED`), closes its
+//!    mark and pops with nothing more to do. Any failure on the way (the
+//!    window's `DONE ABANDON`, a part that cannot be paid) rolls the mark
+//!    back, which pops the frame and restores `rK` to 0: the `If` takes
+//!    its "otherwise" branch. No stack object, no priority, no pass reset.
+//!
+//! Cost: none for a routine without the op. One affordability test per ask,
+//! one `Choose` frame; a yes adds one `Activate` frame and one mark.
+
+use core::mem::offset_of;
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::{FrameHeader, FrameResolve};
+use gx_state::store::d05_cast_resolve::CastFrame;
 
 use super::Regs;
-use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
+use crate::control::activate::{self, flag, stage};
+use crate::control::choose::{self, kind};
+use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError, exec_error};
 
-use gx_prog::op::Instr;
-use gx_state::event::EmitStore;
+use gx_prog::op::{Arg, Ctx as Slot, Instr};
+use gx_state::event::{EmitStore, open_mark, rollback};
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine};
 
+/// The `index` operand's phase bit: set on the paying op.
+const PAY_PHASE: u16 = 16;
+/// The key bit of the payment's number.
+const J: u16 = 1 << 15;
+
+/// The key of payment `j` of the routine `routine`: what
+/// `Program::cost_ability` is asked for.
+pub const fn entry_key(routine: u16, j: u16) -> u16 {
+    routine | if j & 1 == 0 { 0 } else { J }
+}
+
 impl Exec<'_> {
-    /// Runs `PAY_COST`.
+    /// Runs `PAY_COST rK, #index, #entry` (the module docs).
     pub(super) fn pay_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -32,12 +71,61 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let _ = (g, d, routine, pc);
-        Err(ExecError::Unsupported(ins.op))
+        let _ = (d, routine);
+        let op = ins.op;
+        let [a, b, _] = ins.args;
+        let Arg::Reg(reg) = a else {
+            return Err(ExecError::Operand { pc, op });
+        };
+        let ix = Self::imm(b);
+        // A suspension inside an open batch would split it (D4).
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
+        let paying = ix >= PAY_PHASE;
+        if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
+            return Ok(());
+        }
+        let ctl = self
+            .ctx
+            .slots
+            .get(Slot::Controller as usize)
+            .copied()
+            .unwrap_or(0);
+        let seat = Self::seat(g, ctl, pc, op)?;
+        // No answer yet is "not paid": a seat that leaves first declines.
+        self.set(a, 0);
+        Err(ExecError::Choose {
+            pc: pc.wrapping_add(1),
+            kind: kind::PAY,
+            seat,
+            min: (ix % PAY_PHASE) as u8,
+            max: u8::from(paying),
+            reg,
+        })
     }
 }
 
-/// The pay family's choice in a resolution: today's refusal.
+/// The resolving ability's key base and the object whose cost entry it is:
+/// the routine id the stack object resolves with, and its source (a spell's
+/// own object for a spell).
+fn stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Option<(u16, ObjRef)> {
+    let o = ObjRef::from_u32(cx.read(f.at as usize + offset_of!(FrameResolve, obj), 4) as u32);
+    let r = cx.g.regions();
+    let si = gx_state::store::resolve(r.slots, o)?;
+    let s = r.slots.get(si as usize)?;
+    let src = if s.stack_source != 0 {
+        ObjRef::from_u32(s.stack_source)
+    } else {
+        o
+    };
+    Some((s.stack_ability, src))
+}
+
+/// The pay family's choice in a resolution: the module docs' two phases.
 pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -46,8 +134,78 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     kept: [u64; 2],
     last: u16,
 ) -> Result<Flow, StepError> {
-    let _ = (cx, f, regs, kept);
-    Err(exec_error(e, last))
+    let ExecError::Choose {
+        pc,
+        seat,
+        min,
+        max,
+        reg,
+        ..
+    } = e
+    else {
+        return Err(exec_error(e, last));
+    };
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    let prog = cx.env.derive.prog;
+    let can = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
+        let ab = prog.cost_ability(entry_key(r, u16::from(min)))?;
+        let live = (cx.live_mask() >> seat.min(7)) & 1 != 0;
+        (live && activate::ready(cx, seat, src.slot, &ab, false)).then_some((src, r))
+    });
+    let Some((src, r)) = can else {
+        return Ok(Flow::Continue);
+    };
+    if max == 0 {
+        let spec = choose::Spec {
+            kind: kind::PAY,
+            seat,
+            min: 0,
+            max: 1,
+            apnap: false,
+            dest: f.at,
+            reg,
+        };
+        choose::push(cx, &spec)?;
+        return Ok(Flow::Continue);
+    }
+    begin(cx, f, seat, src, entry_key(r, u16::from(min)), reg)?;
+    Ok(Flow::Continue)
+}
+
+/// Opens the payment's undo mark, writes 1 into `rK` inside it and pushes
+/// the cost-only `Activate` frame at stage `TOTAL` (the module docs).
+fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    src: ObjRef,
+    key: u16,
+    reg: u8,
+) -> Result<(), StepError> {
+    const H: usize = FrameHeader::SIZE;
+    let mut body = [0u8; CastFrame::SIZE - H];
+    let mut put = |at: usize, v: &[u8]| {
+        if let Some(b) = body.get_mut(at - H..at - H + v.len()) {
+            b.copy_from_slice(v);
+        }
+    };
+    put(offset_of!(CastFrame, obj), &src.to_u32().to_le_bytes());
+    put(offset_of!(CastFrame, ability), &key.to_le_bytes());
+    put(offset_of!(CastFrame, seat), &[seat]);
+    put(
+        offset_of!(CastFrame, flags),
+        &[flag::NO_STACK | flag::MARKED | flag::COST_ONLY],
+    );
+    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    put(offset_of!(CastFrame, mark), &h.0.to_le_bytes());
+    let at = f.at as usize + offset_of!(FrameResolve, regs) + 4 * usize::from(reg);
+    // Inside the mark: a rollback puts 0 back (the "otherwise" branch).
+    cx.set(at, 4, 1)?;
+    if let Err(e) = cx.push(FrameKind::Activate, stage::TOTAL, &body) {
+        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        return Err(e);
+    }
+    Ok(())
 }
 
 /// The pay family's choice in a mana ability's activation: today's refusal.

@@ -1,0 +1,123 @@
+//! The pay family's routines (`gx_compile::routine::pay`): a payment is an ask
+//! op and a pay op over one register, its cost entry sits in the routine's
+//! constants, and `Cond::Paid` reads a copy of the register (CR 118.12,
+//! 608.2c). The pay family edits this file alone.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::compile;
+use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::flow::Cond;
+use gx_ir::pay::Pay;
+use gx_ir::value::Value;
+use gx_prog::op::{Arg, Instr, Opcode};
+
+fn pay(cost: Vec<CostPart>) -> Effect {
+    Effect::Pay(Box::new(Pay {
+        cost: Cost { parts: cost },
+    }))
+}
+
+fn two() -> CostPart {
+    CostPart::Mana(ManaCost {
+        generic: 2,
+        ..ManaCost::default()
+    })
+}
+
+fn draw(n: i32) -> Effect {
+    Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(n))
+}
+
+fn if_paid(n: u8, then: Vec<Effect>) -> Effect {
+    Effect::If {
+        cond: Cond::Paid(n),
+        then,
+        otherwise: Vec::new(),
+    }
+}
+
+fn body(effects: Vec<Effect>) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects,
+    }
+}
+
+fn ops(c: &gx_compile::routine::Compiled) -> Vec<Instr> {
+    c.ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("a valid op"))
+        .collect()
+}
+
+/// "You may pay {2}. If you do, draw two cards": the ask op, the pay op, a
+/// copy of the register, the jump, the draw.
+#[test]
+fn a_payment_is_an_ask_and_a_pay_over_one_register() {
+    let b = body(vec![pay(vec![two()]), if_paid(0, vec![draw(2)])]);
+    let c = compile(&b, &Subtypes::default()).expect("compiles");
+    let o = ops(&c);
+    let pays: Vec<&Instr> = o.iter().filter(|i| i.op == Opcode::PayCost).collect();
+    assert_eq!(pays.len(), 2);
+    let [ask, go] = [pays[0], pays[1]];
+    assert_eq!(ask.args[0], go.args[0], "one result register");
+    assert_eq!(ask.args[1], Arg::Imm(0), "payment 0, asking");
+    assert_eq!(go.args[1], Arg::Imm(16), "payment 0, paying");
+    assert_eq!(ask.args[2], go.args[2], "one cost entry");
+    // The entry: no legs, the generic pip, in the constants after the mana words.
+    let Arg::Imm(at) = ask.args[2] else {
+        panic!("{ask:?}")
+    };
+    let words = &c.words[usize::from(at) - c.adds.len()..];
+    assert_eq!(words[0], 0, "no legs");
+    assert_eq!(words[1] & 0xff, 0);
+    let g = gx_prog::spell::GENERIC;
+    assert_eq!(words[1 + g / 4] >> (8 * (g % 4)) & 0xff, 2, "two generic");
+    assert!(
+        o.iter().any(|i| i.op == Opcode::Max),
+        "the condition reads a copy of the register"
+    );
+}
+
+/// A routine makes two payments at most (the entry key has one bit for it).
+#[test]
+fn a_third_payment_in_a_routine_refuses() {
+    let p = || pay(vec![two()]);
+    let ok = body(vec![p(), p()]);
+    assert!(compile(&ok, &Subtypes::default()).is_ok());
+    let three = body(vec![p(), p(), p()]);
+    assert_eq!(
+        compile(&three, &Subtypes::default()).err().as_deref(),
+        Some("compile:pay count")
+    );
+}
+
+/// `{X}`, `{T}` and counters are not payments the engine makes.
+#[test]
+fn x_tap_and_counters_refuse() {
+    let x = CostPart::Mana(ManaCost {
+        x: 1,
+        ..ManaCost::default()
+    });
+    for (part, why) in [(x, "engine:pay X"), (CostPart::Tap, "engine:pay tap")] {
+        let b = body(vec![pay(vec![part])]);
+        assert_eq!(
+            compile(&b, &Subtypes::default()).err().as_deref(),
+            Some(why)
+        );
+    }
+}
+
+/// A condition naming a payment the routine does not make refuses.
+#[test]
+fn a_missing_payment_refuses() {
+    let b = body(vec![pay(vec![two()]), if_paid(1, vec![draw(1)])]);
+    assert_eq!(
+        compile(&b, &Subtypes::default()).err().as_deref(),
+        Some("compile:payment number")
+    );
+}

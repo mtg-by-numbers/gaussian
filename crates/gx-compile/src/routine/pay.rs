@@ -1,22 +1,185 @@
-//! `gx-compile::routine::pay`: payments made as an instruction resolves (CR 118.1, 608.2c) as routine ops.
+//! `gx-compile::routine::pay`: payments made as an instruction resolves (CR 118.12, 608.2c) as routine ops.
 //!
-//! A stub: every pay effect refuses `engine:pay` until the pay
-//! family brief fills this file (the lowering lowers none yet, so no card
-//! reaches it).
+//! A payment is two ops over one result register `rK` (1 paid, 0 not):
+//!
+//! ```text
+//! PAY_COST rK, #j,      #F    ask: the payer chooses, when the cost can be paid now (118.12)
+//! PAY_COST rK, #(16+j), #F    pay: when rK says yes, the cost is paid, else rK is 0
+//! ```
+//!
+//! `j` (0 or 1) numbers the payment among the routine's, in order, and `#F`
+//! is the offset of the payment's **cost entry** in the routine's constant
+//! pool: its words are written by [`entry`] and read back by the program
+//! build (`gx-bench` `real::pay`), which gives each entry to the engine as
+//! a synthetic cost ability keyed by the routine and `j` (`gx-core`
+//! `exec::pay`). The payment numbers a condition names (`Cond::Paid`) are
+//! the numbers of the payments in routine order, which is the order of the
+//! parser's results. [`cond`] copies a payment's register so a test
+//! (`Not` rewrites its register) never changes it.
+//!
+//! The entry words: the number of legs, the mana pips as two words (eight
+//! bytes, as `Pips`), then per leg its kind with its count in the high half
+//! and its filter's words (`gx_prog::filter::Filter::encode`).
+//!
+//! Refused: a routine with more than two payments (`compile:pay count`), `{X}`
+//! (`engine:pay X`), `{T}` or `{Q}` (`engine:pay tap`), counters
+//! (`engine:pay counters`); a leg the activation cost refuses refuses as it.
 
 use super::{Compiled, Text};
-use crate::filter::Refusal;
+use crate::filter::{self, Refusal, Site, Subtypes};
+use gx_ir::cost::{CostPart, ManaCost};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::pay::Pay;
+use gx_prog::spell::{self, GENERIC, Pips};
 
-/// Compiles a payment `x` into `t`; refused `engine:pay` for now.
+/// Payments a routine may make: the entry key's one spare bit (`j`).
+pub const MAX_PER_ROUTINE: usize = 2;
+/// The pay op's phase bit in its `index` operand: set for the paying op.
+pub const PAY_PHASE: u16 = 16;
+
+/// The pips of a mana cost as the engine's eight bytes.
+fn pips(m: &ManaCost) -> Pips {
+    let mut p: Pips = [0; 8];
+    for (d, s) in p.iter_mut().zip(m.pips) {
+        *d = s;
+    }
+    if let Some(g) = p.get_mut(GENERIC) {
+        *g = m.generic;
+    }
+    p
+}
+
+/// One cost part past mana as an engine leg (CR 118.3).
+fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
+    use spell::leg;
+    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
+    Ok(match part {
+        CostPart::Sacrifice {
+            set: ObjSet::One(ObjRef::Source),
+            ..
+        } => spell::Leg {
+            kind: leg::SACRIFICE_SELF,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        CostPart::Sacrifice {
+            set:
+                ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None | Some(PlayerSet::One(PlayerRef::You)),
+                    filter: f,
+                },
+            count,
+        } => {
+            let (kind, rest) = match f {
+                x if *x == other => (leg::SACRIFICE_OTHER, Filter::Any),
+                Filter::AllOf(v) if v.contains(&other) => (
+                    leg::SACRIFICE_OTHER,
+                    Filter::AllOf(v.iter().filter(|x| **x != other).cloned().collect()),
+                ),
+                x => (leg::SACRIFICE, x.clone()),
+            };
+            spell::Leg {
+                kind,
+                n: u16::from(*count),
+                filter: filter::compile(&rest, Site::Other, st)?,
+            }
+        }
+        CostPart::Sacrifice { .. } => return Err("engine:cost sacrifice".into()),
+        CostPart::Discard {
+            count,
+            filter: f,
+            random: false,
+        } => spell::Leg {
+            kind: leg::DISCARD,
+            n: u16::from(*count),
+            filter: filter::compile(f, Site::Other, st)?,
+        },
+        CostPart::Discard { .. } => return Err("engine:cost discard at random".into()),
+        CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
+            kind: leg::LIFE,
+            n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        CostPart::PayLife(_) => return Err("engine:cost life".into()),
+        _ => return Err("engine:cost part".into()),
+    })
+}
+
+/// The words of `x`'s cost entry (see the module docs).
+fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
+    let mut p: Pips = [0; 8];
+    let mut legs = Vec::new();
+    for part in &x.cost.parts {
+        match part {
+            CostPart::Mana(m) if m.x > 0 => return Err("engine:pay X".into()),
+            CostPart::Mana(m) => {
+                for (d, s) in p.iter_mut().zip(pips(m)) {
+                    *d = d.saturating_add(s);
+                }
+            }
+            CostPart::Tap | CostPart::Untap => return Err("engine:pay tap".into()),
+            CostPart::RemoveCounters { .. } => return Err("engine:pay counters".into()),
+            other => legs.push(leg(other, st)?),
+        }
+    }
+    let word = |i: usize| {
+        let b = |k: usize| u32::from(p.get(i + k).copied().unwrap_or(0));
+        b(0) | b(1) << 8 | b(2) << 16 | b(3) << 24
+    };
+    let mut w = vec![legs.len() as u32, word(0), word(4)];
+    for l in &legs {
+        w.push(u32::from(l.kind) | u32::from(l.n) << 16);
+        let at = w.len();
+        w.resize(at + l.filter.words(), 0);
+        if let Some(out) = w.get_mut(at..) {
+            l.filter.encode(out);
+        }
+    }
+    Ok(w)
+}
+
+/// The (register, phase, `j`) of each pay-family op already in `t`, in order.
+fn ops(t: &Text<'_>) -> Vec<(u8, bool, u16)> {
+    t.lines
+        .iter()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("PAY_COST r")?;
+            let mut it = rest.split(", ");
+            let r: u8 = it.next()?.parse().ok()?;
+            let ix: u16 = it.next()?.strip_prefix('#')?.parse().ok()?;
+            Some((r, ix >= PAY_PHASE, ix % PAY_PHASE))
+        })
+        .collect()
+}
+
+/// Compiles a payment `x` into `t`: the ask op, then the pay op (CR 118.12).
 pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let _ = (x, c, t);
-    Err("engine:pay".into())
+    let j = ops(t).iter().filter(|o| !o.1).count();
+    if j >= MAX_PER_ROUTINE {
+        return Err("compile:pay count".into());
+    }
+    let words = entry(x, t.st)?;
+    let off = c.words.len();
+    c.words.extend(words);
+    let k = t.reg()?;
+    t.lines.push(format!("PAY_COST r{k}, #{j}, #@F{off}"));
+    t.lines.push(format!(
+        "PAY_COST r{k}, #{}, #@F{off}",
+        usize::from(PAY_PHASE) + j
+    ));
+    Ok(())
 }
 
 /// The register that holds 1 when payment `n` was made, 0 otherwise (CR
-/// 118.1, 608.2c), for `Cond::Paid`; refused `engine:pay` for now.
+/// 118.12, 608.2c), for `Cond::Paid`: a copy of the payment's own.
 pub(super) fn cond(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
-    let _ = (n, c, t);
-    Err("engine:pay".into())
+    let _ = c;
+    let asks: Vec<u8> = ops(t).iter().filter(|o| !o.1).map(|o| o.0).collect();
+    let Some(&k) = asks.get(usize::from(n)) else {
+        return Err("compile:payment number".into());
+    };
+    let d = t.reg()?;
+    t.lines.push(format!("MAX r{d}, r{k}, r{k}"));
+    Ok(format!("r{d}"))
 }
