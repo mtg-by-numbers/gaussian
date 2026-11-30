@@ -53,7 +53,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 115.2 | Only permanents are legal targets unless stated | `gx-compile::filter` default zone atom = battlefield | `filter` | follows |
 | 115.3 | No repeated target for one instance of the word; several words may share | `gx-core::target` uniqueness group per slot | `check` | follows: no duplicate per "target" word |
 | 115.4 | "Any target" and similar | `gx-ir::filter` any-target union (creature, player, planeswalker, battle) | `front` | follows |
-| 115.5 | A spell or ability is not its own target | `gx-core::target` self check | `check` | follows |
+| 115.5 | A spell or ability is not its own target | `gx-core::target` self check | `check` | partial: no mutant reaches the engine's self check |
 | 115.6 | Zero targets allowed still means the spell targets | `gx-compile::routine` slot min 0; the targets-required flag stays | `compile` | follows |
 | 115.7 | Changing targets or choosing new targets | `gx-core::control::choose` retarget decision | `decision` | partial: "a single target" counts the whole chain; a redirect changes the root |
 | 115.7a | "Change the targets": each only to another legal target | `gx-core::control::choose` with `gx-core::target` | `decision` | partial: as 115.7 |
@@ -78,12 +78,12 @@ xychart-beta
   title "CR 115: gorge coverage statuses (27 ids)"
   x-axis ["follows", "partial", "unknown", "no row"]
   y-axis "rule ids" 0 --> 27
-  bar [13, 8, 5, 1]
+  bar [12, 9, 5, 1]
 ```
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`target_legal.go#Engine.stackKindAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/target_legal.go), [`choose_control.go#effChangeTargets`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/choose_control.go) | follows 13, partial 8, unknown 5 | 115.1 partial: targets of sub-abilities two or more deep are asked at resolution, not at casting. 115.7 to 115.7f partial: "a single target" counts the whole chain. 115.8 and 115.9 not reached. |
+| gorge | [`target_legal.go#Engine.stackKindAdmits`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/target_legal.go), [`choose_control.go#effChangeTargets`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/effects/choose_control.go) | follows 12, partial 9, unknown 5 | 115.1 partial: targets of sub-abilities two or more deep are asked at resolution, not at casting. 115.5 partial: no mutant reaches the engine's self check. 115.7 to 115.7f partial: "a single target" counts the whole chain. 115.8 and 115.9 not reached. |
 | Forge | [`SpellAbility.isTargeting`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbility.java#L2125), [`SpellAbility` unique targets](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/spellability/SpellAbility.java#L1413) | 115.9b partial; 115.3 partial; others not established | "Targets X" walks the whole sub-ability chain, so all targets of a spell count, as 115.9b needs. Uniqueness across words is a script flag (`TargetUnique`), so 115.3 holds only where a script sets it. |
 | XMage | [`TargetImpl.addTarget`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/TargetImpl.java#L353), [`TargetImpl.isLegal`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/target/TargetImpl.java#L541) | 115.3 correct; resolution recheck correct | Each `Target` keeps a map keyed by id, so one word cannot pick the same object twice; separate `Target` objects may. At resolution a target that phased out or whose zone-change counter moved is illegal, the same idea as our incarnation check. |
 | phase.rs | [`retarget_completion.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/retarget_completion.rs#L1), [`targeting.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/targeting.rs#L21) | 115.7d and 115.7e correct by design; others not established | "Choose new targets" searches for a legal final target vector and checks distinctness within a run, which is 115.7e's "only the final set". The search itself was not stress-read. |

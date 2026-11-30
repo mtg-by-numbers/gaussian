@@ -15,10 +15,11 @@
 //!   attacker given flying is no longer blocked by a ground creature
 //!   (702.9b).
 //!
-//! Auras and Equipment do not lower yet (their enchant and equip abilities
-//! are another family): their static abilities are lowered from the real
-//! card's text and attached by an `Attach` event, as an effect would
-//! attach them (CR 701.3a).
+//! An Aura's enchant ability and an Equipment's equip ability lower
+//! (`gx-compile::mech`) and the lowering also accepts a layer-2 control
+//! change on the attached object (CR 613.1b), but this test lowers only the
+//! static abilities of the real card's text and attaches the card by an
+//! `Attach` event, as an effect would attach it (CR 701.3a).
 
 gx_alloc::install!();
 

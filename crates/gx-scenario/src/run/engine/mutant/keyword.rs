@@ -11,7 +11,7 @@ use super::Mutation;
 use gx_state::zone::status;
 use gx_view::chars::kw;
 
-family! {
+group! {
     Keyword;
     /// No permanent is ever summoning sick: the `sick` setup flag writes
     /// nothing and every action clears the bit (CR 302.6).
@@ -56,7 +56,7 @@ family! {
     LandwalkIgnored,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::SicknessIgnored, &["302.6"]),

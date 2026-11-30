@@ -16,7 +16,7 @@ use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::zone;
 use gx_view::repl_index::stub;
 
-family! {
+group! {
     Replace;
     /// No card is a replacement or prevention source (CR 614.1, 614.1a,
     /// 614.6, 614.17c, 615.1, 615.6).
@@ -45,7 +45,7 @@ family! {
     PreventionIgnored,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::NoReplacements, &["614.6", "615.6"]),
@@ -135,7 +135,7 @@ impl<G: Layout> Game<G> {
     /// The stub id a card name keeps, as the mutation allows (07's stubs).
     pub(in crate::run::engine) fn stub_id(&mut self, name: &str) -> Option<u16> {
         let id = self.trig_stub(stub::by_name(name)?)?;
-        let family: &[&str] = match self.mutation {
+        let names: &[&str] = match self.mutation {
             Mutation::ModifyIgnored => &["Stub Gain Plus One", "Stub Double Counters"],
             Mutation::InsteadIgnored => &[
                 "Stub Draw Two",
@@ -154,7 +154,7 @@ impl<G: Layout> Game<G> {
             ],
             _ => &[],
         };
-        if family.contains(&name) {
+        if names.contains(&name) {
             return None;
         }
         let first = match self.mutation {

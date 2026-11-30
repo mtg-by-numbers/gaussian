@@ -326,17 +326,26 @@ def mutants(tree):
         return len(re.findall(r"\bMutation::\w+,", body)) or None
     if not text:
         return None  # before the mutation catalogue existed
-    # Since scen-split: each family file under mutant/ has its own `pub const ALL` rows.
-    n = 0
+    # Since scen-split: each group file under mutant/ has its own `pub const ALL` rows.
     files = [f for f in tree.list(MUTANTS[:-len(".rs")]) if f.endswith(".rs")]
-    for f in files:
-        t = tree.read(f) or ""
-        at = t.find("pub const ALL:")
-        if at >= 0:
-            n += len(re.findall(r"\(M::\w+,", t[at:t.find("\n];", at)]))
+    if not files:
+        return None  # an earlier tree: no group files yet
+    n = sum(mutant_rows(f, tree.read(f) or "") for f in files)
     if not n:
-        raise SystemExit(f"analytics: no mutant ALL rows in {len(files)} family files under {MUTANTS[:-3]}/")
+        raise SystemExit(f"analytics: no mutant ALL rows in {len(files)} group files under {MUTANTS[:-3]}/")
     return n
+
+
+def mutant_rows(name, text):
+    """The `(M::Variant, ...)` rows of the `pub const ALL` table in one group file: the table
+    ends at the first `];`, whether it is one line, many, or has rustfmt-wrapped tuples."""
+    at = text.find("pub const ALL:")
+    if at < 0:
+        return 0
+    end = text.find("];", at)
+    if end < 0:
+        raise SystemExit(f"analytics: {name}: `pub const ALL` has no closing `];`")
+    return len(re.findall(r"\(\s*M::\w+,", text[at:end]))
 
 
 def scenarios(tree):

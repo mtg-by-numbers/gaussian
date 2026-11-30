@@ -195,6 +195,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | ("subtype" | "not-subtype") @h NAME
 VERDICT   := legal | size | copies | identity | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
+           | "target" @h
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
@@ -244,9 +245,11 @@ with no blocker left (509.1h).
 `castable @h` and `not-castable @h` step to the pending decision and check
 whether its legal list holds casting the card (307.1). `offered OFFER` and
 `not-offered OFFER` do the same for an attack (`attack @h SEAT|@w`), a block
-(`block @b @a`) or an activation (`activate @h [N]`, as a mana ability or onto
-the stack), so a scenario proves what a keyword or summoning sickness allows
-(302.6, 702).
+(`block @b @a`), an activation (`activate @h [N]`, as a mana ability or onto
+the stack) or a candidate of the pending target decision (`target @h`, the
+card where it is now, a spell on the stack included), so a scenario proves what
+a keyword or summoning sickness allows (302.6, 702) and which objects a spell
+may target (115.1, 115.5: `not-offered target @h` of the spell itself).
 
 `deck SEAT VERDICT` judges the seat's deck, its `commander` lines and every
 `card` line it owns, with `gx-prog::format::check` against the scenario's
@@ -324,7 +327,8 @@ each).
 its mana cost, `{T}`, its effect, and one constant `kI` per `adds MANA` (a mana
 word of one type, for `ADD_MANA`). Its mana-ability bit (605.1a) is computed: an
 `ADD_MANA`, no target, and no `DRAW`, `MILL`, `SHUFFLE` or `SEARCH`. A def with
-no `activated` line has no abilities, and `activate` on it is `not-impl`. `mode
+no `activated` line has no abilities, and `activate` on it is `not-impl`, on the face the
+engine reads (a back face, a copy's card); an index past it is a `fail`. `mode
 @h N` and `share @h I N` read the stack object the handle's card became (the
 mode mask holds bit N; target I's share), and `library SEAT @h...` holds when
 the library's top cards are those cards, top first.
@@ -552,39 +556,59 @@ when its home module equals it or sits below it; a scenario is affected when it
 cites a hit id. A changed `docs/rules/<doc>.md` hits every id it homes, and a
 changed `.scn` file selects itself. `gx-ledger --affected <paths>` prints them.
 
-### Adding a word or a mutant
+### Word groups
 
 ```mermaid
 flowchart LR
-  W["dsl/words/FAMILY.rs: a WORDS row and its Def field"]:::key --> F[("words::FAMILIES: one line per family")]
-  W -.-> P["run/engine/program/FAMILY.rs: the program half"]
-  M["run/engine/mutant/FAMILY.rs: a variant and an ALL row"]:::key --> R[("families!: one file::Variant pair per family")]
-  M -.-> H["the family's hook, in the same file"]
+  W["dsl/words/GROUP.rs"]:::key --> F[("WORD_GROUPS line")]
+  W --> D["Def field, e.g. def.token"]
+  W -.-> P["program/GROUP.rs"]
+  M["mutant/GROUP.rs"]:::key --> R[("groups! pair")]
+  M -.-> H["hook in file"]
 ```
 
-Each family of card-table words and of mutants lives in one file, and the
-crate registers families, never single words or mutants. A new word or a new
-mutant touches its family's file; a new family adds a file and one line.
+A **word group** is the set of card-table words one file owns, and a **mutant
+group** the set of wrong engines one file owns. Each group lives in one file,
+and the crate registers groups, never single words or mutants. A new word or a
+new mutant touches its group's file; a new group adds a file and one line. The
+shared files are small and mechanical: `dsl/words.rs` (one `WORD_GROUPS` line),
+`mutant.rs` (the two macros, the `Before` snapshot, one call per hook in
+`after`) and `program.rs` (one call per group per def).
 
-- **A card-table word** (`dsl/words/<family>.rs`) is a row of that file's
+- **A card-table word** (`dsl/words/<group>.rs`) is a row of that file's
   `WORDS`: name, parser (`fn(&mut Cur, &mut Def)`) and a help line. The
-  parser fills its family's struct on `Def` (`def.attach`, `def.face`,
-  `def.faces`, `def.statics`, `def.effects`, `def.mana`); the spell's and the
-  abilities' words fill `Def`'s own fields. A family's checks after the
-  whole line are its `check`. `dsl::words::FAMILIES` holds one line per
-  family; a word name is unique across families (`tests/families.rs`).
-- **Its program half** (`run/engine/program/<family>.rs`) turns that
-  struct into program rows; `program.rs` calls each family once per def, in
+  parser fills its group's struct on `Def` (`def.attach`, `def.face`,
+  `def.faces`, `def.statics`, `def.effects`, `def.mana`, and `def.token` for
+  the `tokens` group); the spell's and the abilities' words fill `Def`'s own
+  fields. A group's checks after the whole line are its `check`, and every
+  check lives in its group's file: the `spell` group's (targets, shares and
+  which cards are spells) and the `attach` group's (an Aura is an
+  enchantment, Equipment an artifact) included. `dsl::words::WORD_GROUPS`
+  holds one line per group; a word name is unique across groups, and no word
+  is a card type or supertype, which `def` reads first
+  (`tests/groups.rs`).
+- **Its program half** (`run/engine/program/<group>.rs`) turns that
+  struct into program rows; `program.rs` calls each group once per def, in
   the order abilities, routines and statics are numbered.
-- **A mutant** (`run/engine/mutant/<family>.rs`) is a variant inside the
-  file's `family!` block (with its doc comment), a row of its `ALL` (the CR
+- **A mutant** (`run/engine/mutant/<group>.rs`) is a variant inside the
+  file's `group!` block (with its doc comment), a row of its `ALL` (the CR
   ids its scenarios must fail on), and the hook that matches on it, in the
-  same file. `family!` also makes the variant an associated const of
+  same file. `group!` also makes the variant an associated const of
   `Mutation` under its bare name (`Mutation::NoHaste`), so engine code and
-  patterns read it as before. `families!` in `mutant.rs` builds `Mutation`
-  (`None` or one family's variant), its name (the bare variant name, unique
-  across families), `Mutation::by_name` and `Mutation::all()`, which chains
-  the families' `ALL` rows in the `families!` order.
+  patterns read it as before, and emits `VARIANTS`, every variant declared.
+  `groups!` in `mutant.rs` builds `Mutation` (`None` or one group's
+  variant), its name (the bare variant name, unique across groups),
+  `Mutation::by_name`, `Mutation::all()`, which chains the groups' `ALL`
+  rows in the `groups!` order, `Mutation::variants()` and
+  `Mutation::group_names()`. `tests/groups.rs` fails on a variant left out of
+  `ALL`, a group with no rows and a word a type name shadows.
+- **A mutant's home.** A mutant that lists an id of CR 301 or 303 declares
+  beside its `ALL` the module its mutation breaks, as `HOMES` (the group's
+  `groups!` line carries `+ HOMES`; `Mutation::homes()`): the module of the
+  `Home` cell of the id's rule-map row, or its `Mechanism` where the cell
+  names none. `corpus/cite_homes.rs` runs every scenario citing such an id,
+  wherever it lives, and compares each cited id's row with the home of the
+  mutations that kill it.
 
 ### Cost and allocation
 
@@ -644,7 +668,7 @@ implements the trait; today `DryEngine` allocates nothing.
 ## Scenarios
 
 <details>
-<summary>Every scenario and what it proves: 39 rows</summary>
+<summary>Every scenario and what it proves: 40 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -680,7 +704,7 @@ implements the trait; today `DryEngine` allocates nothing.
 | `scenarios/903/deck-size-is-checked.scn`, `deck-singleton-is-checked.scn`, `deck-identity-is-checked.scn`, `commander-x-leaves-room-for-the-tax.scn`; `800/an-attacked-seat-leaves-before-damage.scn` gains a mutant | 903.5a, 903.5b, 903.5c, 903.8, 107.3a, 802.3 |
 | `scenarios/602/a-sacrifice-cost-is-paid-on-activation.scn`, `a-sacrifice-cost-takes-another-creature-you-control.scn`, `an-ability-activated-only-as-a-sorcery.scn`; `119/paying-life-needs-that-much-life.scn`; `701/a-discard-cost-discards-the-chosen-card.scn`: activation cost parts and timing | 602.2b, 701.21, 701.21a, 119.4, 701.9, 701.9a, 701.9b, 602.5d |
 | `scenarios/115/an-activated-ability-targets.scn`, `an-ability-whose-target-left-does-nothing.scn`, `a-trigger-chooses-its-target.scn`; `603/a-trigger-with-no-legal-target-is-removed.scn`: targets of abilities, the source as a target, a target gone at resolution | 115.1c, 115.1d, 603.3d |
-| `scenarios/115/a-spell-is-not-its-own-target.scn`: a spell that targets a spell is not castable alone, is with another spell on the stack, and an ability may target its own source | 115.5 |
+| `scenarios/115/a-spell-is-not-its-own-target.scn`: a spell that targets a spell is not castable alone; with another spell on the stack its target decision offers that spell and not itself (`not-offered target`); an ability may target its own source | 115.5 |
 | `scenarios/205/a-face-has-its-subtypes.scn`, `613/layer-four-changes-subtypes.scn`: face subtypes, a subtype filter, layer 4 add, remove and set | 205.3a, 613.1d |
 | `scenarios/115/any-target-and-player-or-planeswalker.scn`, `a-creature-target-is-a-permanent.scn`; `108/a-you-own-target.scn`: what a target word means | 115.4, 115.2, 109.2, 108.3, 110.2 |
 | `scenarios/102/each-opponent-is-the-other-seat.scn`, `109/each-creature-an-opponent-controls.scn`: an effect on each opponent and on each object of a filtered set | 102.2, 109.5 |

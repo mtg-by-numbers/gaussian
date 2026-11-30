@@ -70,6 +70,12 @@ impl<G: Layout> Game<G> {
                 let o = gx_core::control::activate::operand(slot, u8::try_from(*i).ok()?);
                 Some([code(class::ACTIVATE, o), code(class::MANA, o)])
             }
+            // A target decision's candidate: the handle's card where it is
+            // now, on the stack for a spell (`cast`'s own code, 601.2c).
+            (Verb::Choose, [Arg::Handle(h)]) => {
+                let c = code(class::CHOOSE, self.slot_of(h).ok()? + 16);
+                Some([c, c])
+            }
             _ => None,
         }
     }

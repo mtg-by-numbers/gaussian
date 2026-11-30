@@ -10,7 +10,7 @@ use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
 
-family! {
+group! {
     Combat;
     /// An attack declaration takes another creature of the seat than the
     /// one chosen (CR 508.1a).
@@ -39,7 +39,7 @@ family! {
     CombatNeverEnds,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::AttackerIgnored, &["508.1a"]),

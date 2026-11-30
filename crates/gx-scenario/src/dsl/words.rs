@@ -1,11 +1,11 @@
 //! `gx-scenario::dsl::words`: the card-table words of a `def` line
-//! (docs/hld/16-scenarios.md, "Card table"), one family per file.
+//! (docs/hld/16-scenarios.md, "Card table"), one group per file.
 //!
-//! Each `words/<family>.rs` owns its words (`WORDS`: name, parser, help),
-//! the `Def` fields they fill (a family struct held by `Def`, such as
-//! `def.attach`) and its checks after the whole line. [`FAMILIES`] lists
-//! them, one line per family: a new word is a row in its family's table;
-//! a new family is a file and one line here. Parsing is tooling: it
+//! Each `words/<group>.rs` owns its words (`WORDS`: name, parser, help),
+//! the `Def` fields they fill (a group struct held by `Def`, such as
+//! `def.attach`) and its checks after the whole line. [`WORD_GROUPS`] lists
+//! them, one line per group: a new word is a row in its group's table;
+//! a new group is a file and one line here. Parsing is tooling: it
 //! allocates.
 
 pub mod ability;
@@ -21,83 +21,83 @@ pub mod tokens;
 use super::{Cur, Def, Problem};
 
 /// One card-table word: its name, its parser (after the name, filling its
-/// family's part of the `Def`) and a one-line help.
+/// group's part of the `Def`) and a one-line help.
 pub struct Word {
     pub name: &'static str,
     pub(crate) parse: fn(&mut Cur<'_>, &mut Def) -> Result<(), Problem>,
     pub help: &'static str,
 }
 
-/// One family of words and its checks after the whole `def` line.
-pub struct Family {
+/// One group of words and its checks after the whole `def` line.
+pub struct WordGroup {
     pub name: &'static str,
     pub words: &'static [Word],
     pub(crate) check: fn(u32, &Def) -> Result<(), Problem>,
 }
 
-/// A family with no check of its own.
+/// A group with no check of its own.
 fn no_check(_: u32, _: &Def) -> Result<(), Problem> {
     Ok(())
 }
 
-/// Every family of card-table words, in lookup and check order.
-pub const FAMILIES: &[Family] = &[
-    Family {
+/// Every group of card-table words, in lookup and check order.
+pub const WORD_GROUPS: &[WordGroup] = &[
+    WordGroup {
         name: "spell",
         words: spell::WORDS,
-        check: no_check,
+        check: spell::check,
     },
-    Family {
+    WordGroup {
         name: "ability",
         words: ability::WORDS,
         check: ability::check,
     },
-    Family {
+    WordGroup {
         name: "attach",
         words: attach::WORDS,
-        check: no_check,
+        check: attach::check,
     },
-    Family {
+    WordGroup {
         name: "face",
         words: face::WORDS,
         check: no_check,
     },
-    Family {
+    WordGroup {
         name: "faces",
         words: faces::WORDS,
         check: no_check,
     },
-    Family {
+    WordGroup {
         name: "statics",
         words: statics::WORDS,
         check: statics::check,
     },
-    Family {
+    WordGroup {
         name: "effects",
         words: effects::WORDS,
         check: no_check,
     },
-    Family {
+    WordGroup {
         name: "tokens",
         words: tokens::WORDS,
         check: no_check,
     },
-    Family {
+    WordGroup {
         name: "mana",
         words: mana::WORDS,
         check: no_check,
     },
 ];
 
-/// The word of that name, from any family.
+/// The word of that name, from any group.
 pub(super) fn find(name: &str) -> Option<&'static Word> {
-    FAMILIES
+    WORD_GROUPS
         .iter()
         .flat_map(|f| f.words)
         .find(|w| w.name == name)
 }
 
-/// Every family's checks after the whole line.
+/// Every group's checks after the whole line.
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
-    FAMILIES.iter().try_for_each(|f| (f.check)(line, d))
+    WORD_GROUPS.iter().try_for_each(|f| (f.check)(line, d))
 }

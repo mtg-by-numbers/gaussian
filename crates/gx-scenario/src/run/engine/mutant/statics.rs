@@ -1,11 +1,11 @@
 //! `gx-scenario::run::engine::mutant::statics`: mutations for the
 //! card-table words `static pump` and `static grant` (w7-static; CR 604,
-//! 301.5f, 303.4m, 613.1f). Each reads the card table wrongly (`program::words`): a
+//! 301.5f, 303.4m, 613.1f). Each reads the card table wrongly (`program::statics`): a
 //! static's layer-7c and layer-6 parts dropped, its controller relation
 //! dropped, or an attachment's bonus put on its source. A fixture, never a
 //! game.
 
-family! {
+group! {
     Statics;
     /// A static's power and toughness change and keyword grant apply
     /// nothing (CR 604.1, 604.2, 613.1f).
@@ -19,11 +19,17 @@ family! {
     AttachedBonusOnSource,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::StaticPumpIgnored, &["604.1", "604.2", "613.1f"]),
     (M::StaticHitsEveryone, &["604.2"]),
     (M::AttachedBonusOnSource, &["301.5f", "303.4m"]),
+];
+
+/// The module each wrong engine breaks (`Mutation::homes`).
+pub const HOMES: &[(M, &str)] = &[
+    // `Scope::Attached` compiles as the source itself (`program::statics`).
+    (M::AttachedBonusOnSource, "gx-compile::filter"),
 ];
 

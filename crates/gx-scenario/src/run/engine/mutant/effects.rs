@@ -10,7 +10,7 @@ use gx_state::event::emit::ce_scope;
 use gx_state::event::facet;
 use gx_state::zone;
 
-family! {
+group! {
     Effects;
     /// The effect is made with no duration: it never ends (CR 611.2a).
     EffectNeverEnds,
@@ -21,7 +21,7 @@ family! {
     PumpIgnored,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::EffectNeverEnds, &["611.2a"]),

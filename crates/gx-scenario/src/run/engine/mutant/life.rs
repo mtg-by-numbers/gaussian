@@ -5,7 +5,7 @@ use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use gx_prog::op::Opcode;
 
-family! {
+group! {
     Life;
     /// A life gain or loss changes no life total; its event still happens (CR 119.3).
     LifeUnchanged,
@@ -13,7 +13,7 @@ family! {
     SetLifeSilent,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::LifeUnchanged, &["119.3"]),

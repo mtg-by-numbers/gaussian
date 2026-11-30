@@ -203,14 +203,18 @@ impl<G: Layout> Game<G> {
             }
         }
         let i8 = ability_index(i)?;
-        let card = self.g.regions().slots.get(slot as usize).map(|s| s.card);
-        let has = card
-            .is_some_and(|c| gx_view::ce::part::Program::ability(&self.prog, c, 0, i8).is_some());
-        if !has {
-            // A card no `def ... activated` names has a blank face (16).
-            return Err(not_impl(format!(
-                "@{h} has no ability {i} in the card table (def ... activated)"
-            )));
+        // The face the engine reads: a copy's copied card, a transformed
+        // permanent's back (CR 707.2, 712.6d). A face-down card has none, and
+        // the engine refuses it. An index past the card's abilities is the
+        // engine's refusal too (16 "Failure modes").
+        if let Some((card, face)) = self.ability_face(slot as usize) {
+            let has = gx_view::ce::part::Program::ability(&self.prog, card, face, 0).is_some();
+            if !has {
+                // A face no `def ... activated` names has a blank face (16).
+                return Err(not_impl(format!(
+                    "@{h} has no ability {i} in the card table (def ... activated)"
+                )));
+            }
         }
         let o = gx_core::control::activate::operand(slot as u16, i8);
         let mut out = vec![Answer {
@@ -254,6 +258,18 @@ impl<G: Layout> Game<G> {
             Ok((0..u32::from(dec.count))
                 .any(|i| legal::nth(&mut cx, f, dec.kind, i) == Some(code(class::DONE, 0))))
         })
+    }
+
+    /// The `(card, face)` whose abilities the permanent in `slot` has, read
+    /// as `gx_core` reads it (`chars::ability_face`): none face down, a
+    /// copy's copied values, a transformed permanent's back face.
+    fn ability_face(&mut self, slot: usize) -> Option<(u16, u8)> {
+        use gx_view::derive::Buffer;
+        let s = *self.g.regions().slots.get(slot)?;
+        gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;
+        let v = self.d.view();
+        let copies = gx_view::chars::copies(v.ce_orders);
+        gx_view::chars::ability_face(copies, &s, v.chars, slot)
     }
 
     /// Objects on the stack.

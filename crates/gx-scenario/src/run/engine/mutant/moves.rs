@@ -8,7 +8,7 @@ use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_state::zone::{self, Pos, ZoneKind, status};
 
-family! {
+group! {
     Moves;
     /// A draw takes the bottom card of the library (CR 121.1).
     DrawFromBottom,
@@ -30,7 +30,7 @@ family! {
     SpellExiled,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::DrawFromBottom, &["121.1"]),

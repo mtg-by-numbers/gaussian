@@ -154,7 +154,7 @@ fn routine(text: Option<&str>) -> Result<Vec<Op>, String> {
 
 impl ScenarioProgram {
     /// The table of a scenario's `def` lines, as `mutation` reads it: each
-    /// family of words compiled by its own file (`program::<family>`).
+    /// group of words compiled by its own file (`program::<group>`).
     pub fn new(defs: &[&Def], mutation: Mutation) -> Result<Self, (usize, String)> {
         let mut p = Self::default();
         let mut ids = Ids::default();
@@ -168,7 +168,7 @@ impl ScenarioProgram {
             let mut row = Self::row(d, i, &mut ids, mutation).map_err(|e| (i, e))?;
             row.subtypes = statics::face_subtypes(&d.statics, &mut ids, mutation);
             if let Some(c) = row.statics.first() {
-                p.parts.insert(c.routine, attach::CONTROL_PART);
+                p.parts.insert(c.routine, attach::control_part(mutation));
             }
             let (st, parts) =
                 statics::statics(&d.statics, i, row.statics.len(), &mut ids, mutation)

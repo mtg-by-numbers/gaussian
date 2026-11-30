@@ -265,10 +265,11 @@ pub fn is_event_name(w: &str) -> bool {
         .any(|k| k.name() == w)
 }
 
-/// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`.
+/// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`,
+/// `target @h`.
 fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     let line = c.line;
-    let verb = c.word("attack, block or activate")?;
+    let verb = c.word("attack, block, activate or target")?;
     let h = c.handle()?;
     let (verb, rest) = match verb {
         "attack" => match c.peek_word() {
@@ -278,7 +279,14 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
         "block" => (Verb::Block, Arg::Handle(c.handle()?)),
         "activate" if c.done() => (Verb::Activate, Arg::Int(0)),
         "activate" => (Verb::Activate, Arg::Int(c.int("an ability index")?)),
-        v => return err(line, format!("offered {v:?}: attack, block or activate")),
+        // The pending target decision's candidates (CR 115.1, 115.5).
+        "target" => return Ok(Expect::Offered(want, Verb::Choose, vec![Arg::Handle(h)])),
+        v => {
+            return err(
+                line,
+                format!("offered {v:?}: attack, block, activate or target"),
+            );
+        }
     };
     Ok(Expect::Offered(want, verb, vec![Arg::Handle(h), rest]))
 }

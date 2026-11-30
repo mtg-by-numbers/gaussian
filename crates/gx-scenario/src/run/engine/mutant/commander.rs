@@ -14,7 +14,7 @@ use gx_state::event::facet;
 use gx_state::store::d13_multiplayer::SeatCmdr;
 use gx_state::zone;
 
-family! {
+group! {
     Commander;
     /// A cast from the command zone is never counted: no tax (CR 903.8).
     CommanderTaxIgnored,
@@ -42,7 +42,7 @@ family! {
     DeckIdentityIgnored,
 }
 
-/// This family's wrong engines, each with the CR ids whose scenarios must
+/// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::CommanderTaxIgnored, &["903.8"]),
