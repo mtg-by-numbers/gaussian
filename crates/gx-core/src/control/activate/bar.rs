@@ -22,7 +22,7 @@ const SEAT: usize = offset_of!(CastFrame, seat);
 #[derive(Clone, Copy)]
 pub struct Bar {
     pub(super) reserved: Option<u16>,
-    lost: Option<[u32; SLOT_WORDS]>,
+    pub(super) lost: Option<[u32; SLOT_WORDS]>,
 }
 
 impl Bar {

@@ -16,7 +16,9 @@ use gx_prog::spell::Ability;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, GameStore, SLOT_WORDS, controlled, potential_except, potential_into};
+use super::{
+    Ctx, GameStore, SLOT_WORDS, controlled, costs, potential_into, potential_into_without,
+};
 use crate::mana::{self, Supply};
 
 /// One listing's cached potential: stack only, filled in place and never
@@ -55,9 +57,13 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if ab.mana {
         return false;
     }
-    if ab.tap && is_source(cx, seat, slot) {
+    // A source its own `{T}` needs, or one a chosen cost leg needs as a
+    // candidate (CR 601.2h, 602.2b), is left out of the potential.
+    let lost = costs::lost(cx, seat, slot, ab);
+    let reserved = (ab.tap && is_source(cx, seat, slot)).then_some(slot);
+    if reserved.is_some() || lost.is_some() {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-        potential_except(cx, seat, slot, &mut s);
+        potential_into_without(cx, seat, ([reserved, None], lost.as_ref()), &mut s);
         return mana::pays(&s, &ab.cost, admit);
     }
     if !af.has {
