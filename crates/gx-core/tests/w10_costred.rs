@@ -523,11 +523,12 @@ fn a_locked_total_does_not_change_when_the_patron_leaves() {
     assert_eq!(w.g.history[usize::from(d.seat)][3], 1, "cast committed");
 }
 
-/// CR 903.8, 601.2f: the commander tax is added after the reduction. A
-/// commander costing {2} under a patron costs {1}, then {1} + {2} = {3}: with
+/// CR 903.8, 601.2f: the commander tax is an additional cost, in the total
+/// before the reduction. A commander costing {2} with its {2} tax under a
+/// patron costs {2} + {2} - {1} = {3}: with
 /// three stones the second cast is not listed (two are left), with four it is.
 #[test]
-fn the_commander_tax_adds_after_the_reduction() {
+fn the_commander_tax_is_in_the_total_before_the_reduction() {
     for (stones, listed) in [(3usize, false), (4, true)] {
         let mut w = World::new(true);
         let mut perms = vec![STONE; stones];

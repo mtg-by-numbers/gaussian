@@ -289,17 +289,22 @@ pub(super) fn pays<
         memo.has_pot = true;
         Active::collect(cx, seat, memo.active.insert(Active::NONE))?;
     }
-    let mut total = match memo.active.as_ref().filter(|a| !a.is_empty()) {
+    // 903.8, 601.2f: the commander tax is an additional cost, in the total
+    // before reductions.
+    let tax = if command {
+        super::super::commander::tax(cx.g, slot)
+    } else {
+        0
+    };
+    let base = super::total::with_generic(spell.cost, tax);
+    let total = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {
             let c = active.face_candidate(prog, seat, (card, face));
             let (inc, red) = active.apply(prog, &c);
-            crate::cost::total(&spell.cost, &[spell.additional], &inc, &red)
+            crate::cost::total(&base, &[spell.additional], &inc, &red)
         }
-        None => super::locked_total(spell),
+        None => crate::cost::total(&base, &[spell.additional], &[0; 8], &[0; 8]),
     };
-    if command {
-        total = super::total::with_generic(total, super::super::commander::tax(cx.g, slot));
-    }
     let ok = mana::pays(&memo.pot, &total, 0);
     if !command {
         memo.paid = Some((card, face, ok));

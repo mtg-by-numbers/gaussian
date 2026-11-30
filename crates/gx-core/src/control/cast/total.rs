@@ -27,17 +27,18 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // 601.2f, 118.7: increases and reductions from the battlefield, for
     // the spell's characteristics on the stack, locked with the total.
     let (inc, red) = costmods::at_total(cx, o)?;
-    let base = if free { [0; 8] } else { spell.cost };
-    let mut t = cost::total(&base, &[spell.additional], &inc, &red);
-    // 903.8: the commander tax, an additional cost that stays
-    // when the spell is cast without paying its mana cost (118.9).
-    t = with_generic(t, announce::command_tax(cx, f, o));
-    // 601.2f: X counts in the total as generic (107.3). The plan
-    // holds a byte per colour: a generic total past it is a counted
-    // capacity stall, never a cut to the low byte (F30).
+    let mut base = if free { [0; 8] } else { spell.cost };
+    // 601.2f: the total is the mana cost plus additional costs and
+    // increases, minus reductions; X counts in it as generic (107.3) and the
+    // commander tax is an additional cost (903.8) that stays when the spell
+    // is cast without paying its mana cost (118.9). Both join the base
+    // before `cost::total`, so a reduction can reduce them. The plan holds
+    // a byte per colour: a generic total past it is a counted capacity
+    // stall, never a cut to the low byte (F30).
     let x = cx.read(at + X_AT, 2);
-    if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
-        let sum = u64::from(*g) + x;
+    let tax = u64::from(announce::command_tax(cx, f, o));
+    if let Some(g) = base.get_mut(gx_prog::spell::GENERIC) {
+        let sum = u64::from(*g) + x + tax;
         *g = u8::try_from(sum).map_err(|_| {
             stall(gx_state::journal::CapacityExceeded {
                 what: gx_state::journal::Capacity::Pool,
@@ -46,6 +47,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             })
         })?;
     }
+    let t = cost::total(&base, &[spell.additional], &inc, &red);
     cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
 }
