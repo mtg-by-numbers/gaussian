@@ -482,6 +482,18 @@ macro_rules! world {
                 pub fn staged(&self, n: usize) -> Vec<Event> {
                     self.x.staged[..n].to_vec()
                 }
+
+                /// Zeroes the staging rows, so a batch's length can be read
+                /// back: the row after its last stays zero (REVIEW-422 F6).
+                pub fn clear_staged(&mut self) {
+                    self.x.staged.fill(Event::ZERO);
+                }
+
+                /// The staged batch is exactly `want`: no row past it.
+                pub fn assert_staged(&self, want: &[Event]) {
+                    assert_eq!(self.staged(want.len()), want);
+                    assert_eq!(self.x.staged[want.len()], Event::ZERO, "a row past the batch");
+                }
             }
         }
     };
@@ -530,10 +542,11 @@ macro_rules! board_wipe {
             };
             let want = reference(&w.snap_gather());
             assert_rich(&want, $m::N);
+            w.clear_staged();
             let armed = gx_alloc::check::arm();
             w.apply(&d, 0);
             assert_eq!(armed.disarm(), 0);
-            assert_eq!(w.staged(want.len()), want);
+            w.assert_staged(&want);
         }
     };
 }
@@ -568,10 +581,11 @@ macro_rules! mixed_batch {
             snap.decided |= 1 << (2 * 3);
             let want = reference(&snap);
             assert_rich(&want, $m::N);
+            w.clear_staged();
             let armed = gx_alloc::check::arm();
             w.apply(&offer, 1);
             assert_eq!(armed.disarm(), 0);
-            assert_eq!(w.staged(want.len()), want);
+            w.assert_staged(&want);
             assert_eq!(w.zone(a), zone::graveyard(1), "not kept");
             assert_eq!(w.zone(b), zone::graveyard(1), "kept, then 704.5g");
             assert_eq!(w.zone(cmdr), zone::command($m::N), "903.9a");
@@ -608,8 +622,12 @@ fn a_legend_returned_by_a_departure_is_its_owners_choice() {
     assert_eq!(w.posing(&e), Some(FrameKind::Sba), "704.5j: still a choice");
     assert_eq!((e.seat, e.kind, e.count), (1, DecisionKind::Choose, 2));
     let armed = gx_alloc::check::arm();
-    w.apply(&e, 0);
+    let o = w.apply(&e, 0);
     assert_eq!(armed.disarm(), 0);
+    let Outcome::Decision(next) = o else {
+        panic!("{o:?}");
+    };
+    assert_eq!(next.kind, DecisionKind::Priority, "the choice is made once");
     let kept = [stolen, held]
         .iter()
         .filter(|&&o| w.zone(o) == zone::battlefield(4))

@@ -299,7 +299,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(flow) = before_priority(cx)? {
             return Ok(flow);
         }
-        cx.set(at + FLAGS, 1, (fl | flag::LOOP_DONE) as u64)?;
+        // Both hooks idle: the SBA hook has cleared the quiet mark if `fl`
+        // held it, so it is not written back (REVIEW-422 F1; CR 117.5,
+        // 704.3: the next action is checked).
+        let fl = (fl & !super::sba::QUIET) | flag::LOOP_DONE;
+        cx.set(at + FLAGS, 1, fl as u64)?;
     }
     Ok(Flow::Decide(Ask {
         seat: h,
