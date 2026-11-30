@@ -171,15 +171,61 @@ def census(text, run=None):
 
 def census_run(stdout):
     """The census test's printed lines: top refusing kinds, sole kinds (cards one gap unlocks), compile refusals, families."""
-    run = {"top": [], "sole": [], "compile": [], "families": []}
+    run = {"top": [], "sole": [], "compile": [], "families": [], "kinds": [], "alone": []}
+    keys = {"top": "top", "sole": "sole", "compile": "compile", "family": "families", "kind": "kinds", "alone": "alone"}
     for line in stdout.split("\n"):
-        m = re.match(r"census: (top|sole|compile|family) (.+)\t(\d+)$", line)
+        m = re.match(r"census: (top|sole|compile|family|kind|alone) (.+)\t(\d+)$", line)
         if m:
-            key = {"top": "top", "sole": "sole", "compile": "compile", "family": "families"}[m.group(1)]
-            run[key].append([m.group(2), int(m.group(3))])
+            run[keys[m.group(1)]].append([m.group(2), int(m.group(3))])
     for k in run:
-        run[k] = sorted(run[k], key=lambda kv: (-kv[1], kv[0]))[:TOP]
+        # every reason is kept for the page's full list; the other lists are top tens
+        run[k] = sorted(run[k], key=lambda kv: (-kv[1], kv[0]))[:None if k in ("kinds", "alone") else TOP]
     return run if any(run.values()) else None
+
+
+def step_of(kind):
+    """Which step refuses a card for this reason: the front end, the engine or the compiler."""
+    if kind.startswith("engine:"):
+        return "engine"
+    if kind.startswith(("compile:", "shape:")):
+        return "compiler"
+    return "front end"
+
+
+def every_reason(run):
+    """The page's full list of reasons a card does not compile, one closed fold per step."""
+    alone = dict(map(tuple, run.get("alone") or []))
+    steps = {"front end": [], "engine": [], "compiler": []}
+    for k, n in run.get("kinds") or []:
+        steps[step_of(k)].append([k, n, alone.get(k, 0)])
+    titles = {"front end": "Front end: kinds it does not lower yet",
+              "engine": "Engine: what lowered cards still need",
+              "compiler": "Compiler: shapes it refuses"}
+    out = []
+    for step, rows in steps.items():
+        if not rows:
+            continue
+        out += fold(f"Every reason, {titles[step]}", ["Kind", "In rules text", "Cards", "Only gap"],
+                    [[breakable(k), KIND_WORDS.get(k, plain(k)), num(n), num(s) if s else ""] for k, n, s in rows])
+    return out
+
+
+def breakable(kind):
+    """A kind as inline code that may wrap after `::` and before each capital, so a long name
+    (some run past 60 letters) never widens the table past the page."""
+    esc = kind.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return "<code>" + re.sub(r"(?<=::)|(?<=[a-z])(?=[A-Z])", "<wbr>", esc) + "</code>"
+
+
+def plain(kind):
+    """A kind's own words when it has no entry in KIND_WORDS: `engine:mechanic Kicker` is the
+    keyword Kicker; `Operand::Foo` names its node; the rest is left empty."""
+    m = re.match(r"engine:mechanic (\w+)$", kind)
+    if m:
+        return f"the keyword {re.sub(r'(?<!^)(?=[A-Z])', ' ', m.group(1)).lower()}"
+    if kind.startswith("engine:"):
+        return kind[len("engine:"):]
+    return ""
 
 
 def bench(text):
@@ -446,6 +492,57 @@ def fold(summary, head, rows):
     return ["<details>", f"<summary>{summary}: {len(rows)} rows</summary>", ""] + body + ["", "</details>", ""]
 
 
+# What a refusing kind stands for in a card's rules text. A kind with no entry shows an empty cell.
+KIND_WORDS = {
+    "Instruction::If": '"if ..., do this": a conditional instruction',
+    "Ability::Mechanic": "a keyword ability the front end has no expansion for yet",
+    "Condition::Compare": 'a test on a number: "3 or less", "two or more"',
+    "Count::UpTo": '"up to N" targets or choices',
+    "ObjectSet::Selected": '"the chosen cards": what an earlier instruction picked',
+    "Operation::ModifyEvent": 'changing an event as it happens: "enters with a counter"',
+    "Change::Rule": 'a rule a static ability changes: "can\'t block"',
+    "Instruction::Optional": '"you may"',
+    "Ability::Replacement": '"if ... would ..., instead": a replacement ability',
+    "MovementDestination::Battlefield": '"put ... onto the battlefield"',
+}
+
+
+def share(n, of):
+    return f"{100 * n / of:.1f}%" if of else "n/a"
+
+
+def reach(cen):
+    """The Card reach section's opening: where the cards come from, the two steps a card must
+    pass, the gap between the release and what compiles, and how to read the tables under it."""
+    cards, low, comp = cen.get("cards"), cen.get("lowered"), cen.get("compiled")
+    out = ["Every card comes from [oracle-grammar](hld/02-ir-program-filters.md), which parses Oracle text",
+           "into a tree of typed nodes; no card is written by hand. A node's type is its *kind*:",
+           "`Instruction::If` is an \"if\" in the rules text. A card plays only when every kind it uses",
+           "passes two steps.", ""]
+    if not (cards and low is not None and comp is not None):
+        return out
+    out += ["| Step | Cards | Of the release | A card stops here when |",
+            "|---|---:|---:|---|",
+            f"| In the card release | {num(cards)} | 100% | |",
+            f"| Lowered by the front end | {num(low)} | {share(low, cards)} |"
+            " it uses a kind the front end does not lower yet |",
+            f"| Compiled for the engine | {num(comp)} | {share(comp, cards)} |"
+            " it lowers, but needs something the engine lacks (the `engine:` rows below) |", "",
+            f"**The gap is {num(cards - comp)} cards ({share(cards - comp, cards)} of the release).**"
+            f" {num(cards - low)} of them stop at the first step: the front end refuses a whole card at the",
+            "first kind it cannot lower, because a card that plays in part plays wrong without saying so.",
+            "The gap is kinds not built yet. It is not a parsing fault: the grammar already reads these cards.", "",
+            "How to read the tables:", "",
+            "- **Top refusing kinds** counts a blocked card under every kind it lacks, so the rows overlap",
+            "  and add up to more than the release. Lowering the first row frees far fewer cards than its",
+            "  count, because most of those cards lack other kinds too.",
+            "- **Cards one gap unlocks** counts the cards where that kind is the only one missing: what one",
+            "  change frees by itself.",
+            "- One change usually delivers several kinds together (\"if\", its comparison and \"you may\"),",
+            "  so cards lacking two or three related kinds are freed in one step.", ""]
+    return out
+
+
 def text(data):
     rows = data["rows"]
     now = rows[-1] if rows else None
@@ -476,13 +573,11 @@ def text(data):
         out += fold("Full numbers: rule ids by CR section", ["Section"] + STATUSES,
                     [[f"{k}xx {SECTIONS.get(k, '')}"] + [num(led["sections"][k].get(st, 0)) for st in STATUSES]
                      for k in sorted(led["sections"])])
-    out += ["## Card reach", "",
-            "How much of the pool the front end lowers and the compiler takes. A sole kind is the only gap",
-            "on its cards, so the count beside it is the cards that one engine gap unlocks.", "",
-            "![Card census: pool cards that lower and compile](img/analytics-census.svg)", ""]
+    out += ["## Card reach", ""] + reach(cen)
+    out += ["![Card census: pool cards that lower and compile](img/analytics-census.svg)", ""]
     if cen.get("top"):
-        out += fold("Top refusing kinds, cards each refuses", ["Kind", "Cards"],
-                    [[f"`{k}`", num(n)] for k, n in cen["top"]])
+        out += fold("Top refusing kinds, cards each refuses", ["Kind", "In rules text", "Cards"],
+                    [[f"`{k}`", KIND_WORDS.get(k, ""), num(n)] for k, n in cen["top"]])
     run = cen.get("run") or {}
     if run.get("sole"):
         out += fold("Cards one gap unlocks (sole refusing kind)", ["Kind", "Cards"],
@@ -490,6 +585,13 @@ def text(data):
     if run.get("compile"):
         out += fold("Compile and engine refusals of lowered cards", ["Kind", "Cards"],
                     [[f"`{k}`", num(n)] for k, n in run["compile"]])
+    if run.get("kinds"):
+        out += ["### Every reason a card does not compile", "",
+                "Each reason with the step that refuses it and what it is in rules text where that is known.",
+                "*Cards* is the cards it refuses (a card lacking several kinds is counted under each); *Only",
+                "gap* is the cards on which it is the only one missing. The list holds kind names only; the",
+                "cards themselves are in the card release, not in this repository.", ""]
+        out += every_reason(run)
     if bch.get("rows"):
         b0 = (first.get("bench") or {}).get("rows", {})
         out += ["## Bench", "",

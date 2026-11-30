@@ -167,6 +167,23 @@ class Page(unittest.TestCase):
             run = run + 1 if line.startswith("|") and not in_fold else 0
             self.assertLessEqual(run, 7, "an open table longer than five rows (plus header and rule)")
 
+    def test_card_reach_states_the_gap_from_the_row(self):
+        text = "\n".join(a.reach({"cards": 200, "lowered": 50, "compiled": 40}))
+        self.assertIn("**The gap is 160 cards (80.0% of the release).**", text)
+        self.assertIn("| Lowered by the front end | 50 | 25.0% |", text)
+        self.assertIn("150 of them stop at the first step", text)
+        self.assertNotIn("The gap is", "\n".join(a.reach({})))
+
+    def test_every_reason_is_kept_and_split_by_step(self):
+        out = "".join(f"census: kind K{i}::X\t{i + 1}\n" for i in range(30))
+        out += "census: kind engine:mechanic CumulativeUpkeep\t4\ncensus: alone K29::X\t2\n"
+        run = a.census_run(out)
+        self.assertEqual(len(run["kinds"]), 31)
+        text = "\n".join(a.every_reason(run))
+        self.assertIn("Front end: kinds it does not lower yet: 30 rows", text)
+        self.assertIn("| <code>K29::<wbr>X</code> |  | 30 | 2 |", text)
+        self.assertIn("| <code>engine:mechanic Cumulative<wbr>Upkeep</code> | the keyword cumulative upkeep | 4 |  |", text)
+
     def test_thin_never_crowds_the_last_label(self):
         for n in range(9, 200):
             labs = [str(i) for i in range(n)]
