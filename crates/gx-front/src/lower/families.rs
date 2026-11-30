@@ -1,0 +1,87 @@
+//! `gx-front::lower::families`: the registry of lowering families.
+//!
+//! A lowering family is one file under `lower/` that owns a set of parser
+//! kinds: its `KINDS`, its `VERSION` and its hooks, each called from one
+//! fixed line of the shared lowering (`lower.rs`, `lower/ability.rs`,
+//! `lower/filter.rs`) placed before today's refusal. A family that returns
+//! `None` leaves that refusal unchanged, so families grow in parallel,
+//! each editing only its own file. [`lowered`] joins their kinds to
+//! `super::lowered`, and [`key`] joins their versions to the lowered-faces
+//! cache key, so a family bumps only its own `VERSION`.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+/// One lowering family: its name, the parser kinds it lowers and the
+/// version of its lowering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Family {
+    /// The family's name, its file's name under `lower/`.
+    pub name: &'static str,
+    /// The parser kinds it lowers (the file's `KINDS`).
+    pub kinds: &'static [&'static str],
+    /// The version of its lowering (the file's `VERSION`).
+    pub version: &'static str,
+}
+
+/// Every family, one row each, from its file's `KINDS` and `VERSION`.
+pub const ALL: [Family; 8] = [
+    Family {
+        name: "flow",
+        kinds: super::flow::KINDS,
+        version: super::flow::VERSION,
+    },
+    Family {
+        name: "enter",
+        kinds: super::enter::KINDS,
+        version: super::enter::VERSION,
+    },
+    Family {
+        name: "cmdr",
+        kinds: super::cmdr::KINDS,
+        version: super::cmdr::VERSION,
+    },
+    Family {
+        name: "anyof",
+        kinds: super::anyof::KINDS,
+        version: super::anyof::VERSION,
+    },
+    Family {
+        name: "costred",
+        kinds: super::costred::KINDS,
+        version: super::costred::VERSION,
+    },
+    Family {
+        name: "library",
+        kinds: super::library::KINDS,
+        version: super::library::VERSION,
+    },
+    Family {
+        name: "modal",
+        kinds: super::modal::KINDS,
+        version: super::modal::VERSION,
+    },
+    Family {
+        name: "arith",
+        kinds: super::arith::KINDS,
+        version: super::arith::VERSION,
+    },
+];
+
+/// Whether some family lowers `kind`.
+pub fn lowered(kind: &str) -> bool {
+    ALL.iter().any(|f| f.kinds.contains(&kind))
+}
+
+/// Every family's name, version and kinds, in order: the part of the
+/// lowered-faces cache key the families own (`super::cache_path`).
+pub fn key() -> String {
+    key_of(&ALL)
+}
+
+/// [`key`] of any list of families.
+pub fn key_of(families: &[Family]) -> String {
+    families
+        .iter()
+        .map(|f| format!("{}|{}|{:?};", f.name, f.version, f.kinds))
+        .collect()
+}

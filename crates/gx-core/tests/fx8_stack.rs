@@ -317,6 +317,7 @@ mod trig {
                     targets: &T,
                     ..gx_prog::spell::Spell::EMPTY
                 },
+                cond: gx_prog::spell::Cond::NONE,
             })
         }
     }

@@ -45,6 +45,7 @@ fn five_colour() -> Ability {
             effects: vec![Effect::AddManaChoice {
                 colours: FIVE.to_vec(),
                 amount: 1,
+                identity: false,
             }],
         },
     )
@@ -140,6 +141,7 @@ fn a_split_ability_repeats_its_own_table() {
         b.effects.push(Effect::AddManaChoice {
             colours: FIVE.to_vec(),
             amount: 1,
+            identity: false,
         });
     }
     let c = artifact("", vec![body]);

@@ -91,6 +91,20 @@ impl Statics {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// Whether some static's scope carries a program filter
+    /// (`Program::has_part_filters`): none yet (the w7-filters brief keeps
+    /// the table).
+    pub fn has_part_filters(&self) -> bool {
+        false
+    }
+
+    /// The program filter of part `part` of static routine `routine`
+    /// (`Program::part_filter`): none yet (the w7-filters brief).
+    pub fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
+        let _ = (routine, part);
+        None
+    }
+
     /// Part `part` of static routine `routine`.
     pub fn part(&self, rows: &[Row], routine: u16, part: u8) -> Option<Part> {
         let k = (routine < END)

@@ -14,10 +14,22 @@
 
 pub mod ability;
 pub mod effects;
+pub mod families;
 pub mod filter;
 pub mod mech;
 pub mod statics;
 pub mod tokens;
+
+// The lowering families (`families`): each owns its kinds, version and
+// hooks; with every hook `None` the lowering is today's.
+pub mod anyof;
+pub mod arith;
+pub mod cmdr;
+pub mod costred;
+pub mod enter;
+pub mod flow;
+pub mod library;
+pub mod modal;
 
 use crate::census::{Census, Schema};
 use crate::json::Value;
@@ -194,6 +206,7 @@ fn lowered(kind: &str) -> bool {
         || tokens::KINDS.contains(&kind)
         || effects::KINDS.contains(&kind)
         || mech::LOWERED.contains(&kind)
+        || families::lowered(kind)
         || LOWERED_PREFIX.iter().any(|p| kind.starts_with(p))
 }
 
@@ -295,6 +308,11 @@ pub fn lower(f: &FaceRec) -> Result<Card, Refusal> {
     let mut card = characteristics(&f.card, &f.printed_pt)?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
+        // A family that splits one printed ability into several (CR 603.2).
+        if let Some(abs) = anyof::abilities(a) {
+            card.abilities.extend(abs?);
+            continue;
+        }
         let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
         match &ab {
             Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),
@@ -423,13 +441,15 @@ pub fn verdicts(rel: &Release) -> Result<BTreeMap<String, Vec<Refusal>>, crate::
 }
 
 /// The lowerable-faces cache of this lowering in a release directory: its
-/// name carries the faces hash and a hash of [`LOWERED`] and [`VERSION`],
-/// so a changed lowering never reads a stale cache.
+/// name carries the faces hash and a hash of [`LOWERED`], [`VERSION`] and
+/// every family's name, version and kinds ([`families::key`]), so a changed
+/// lowering never reads a stale cache.
 fn cache_path(dir: &std::path::Path) -> std::path::PathBuf {
     let key = crate::sha256::hex(
         format!(
-            "{}|{VERSION}|{LOWERED:?}|{LOWERED_PREFIX:?}",
-            crate::ogram::FACES_SHA256
+            "{}|{VERSION}|{LOWERED:?}|{LOWERED_PREFIX:?}|{}",
+            crate::ogram::FACES_SHA256,
+            families::key()
         )
         .as_bytes(),
     );

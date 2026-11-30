@@ -4,7 +4,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cmdr;
+pub mod costred;
 pub mod effects;
+pub mod enter;
 pub mod family;
 pub mod filter;
 pub mod keyword;

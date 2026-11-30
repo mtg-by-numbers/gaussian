@@ -84,6 +84,9 @@ pub struct AbilityRow {
     pub sorcery: bool,
     /// Cost parts past mana and `{T}` (CR 602.2b, 118.3).
     pub legs: Vec<spell::Leg>,
+    /// The colour bit, WUBRG, its controller's commander identity must
+    /// have (CR 903.4f; [`routine::mana_choices`]); 0 for none.
+    pub identity: u8,
 }
 
 /// One triggered ability row (CR 603.1; `gx_prog::spell::Trigger`).
@@ -105,6 +108,9 @@ pub struct TriggerRow {
     pub targets: Vec<spell::Target>,
     /// Scalar registers its routine uses.
     pub regs: u8,
+    /// Its intervening "if", tested when the event occurs (CR 603.4);
+    /// [`spell::Cond::NONE`] for none.
+    pub cond: spell::Cond,
 }
 
 /// One card's program rows.
@@ -155,6 +161,10 @@ pub struct Row {
     pub effects: crate::effects::Rows,
     /// Face bytes of its parameterised keywords (`crate::mech`).
     pub mech: crate::mech::Mech,
+    /// How it enters the battlefield (CR 614.1c; [`crate::enter`]).
+    pub enter: crate::enter::Rows,
+    /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
+    pub cost_mods: crate::costred::Rows,
 }
 
 /// The signature keyword mask of a keyword.
@@ -284,6 +294,7 @@ fn ability_row(
     limits: gx_ir::ability::Limits,
     body: &Body,
     st: &Subtypes,
+    identity: u8,
 ) -> Result<AbilityRow, Refusal> {
     if limits.once_each_turn {
         return Err("engine:activate once each turn".into());
@@ -332,6 +343,7 @@ fn ability_row(
         targets,
         sorcery: limits.sorcery,
         legs,
+        identity,
     })
 }
 
@@ -450,6 +462,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
+        cond: spell::Cond::NONE,
     })
 }
 
@@ -503,11 +516,15 @@ fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a
                     tok.next().unwrap_or_default(),
                     eff.next().unwrap_or_default(),
                 );
-                for b in split.as_deref().unwrap_or(core::slice::from_ref(body)) {
+                let one = [(body, 0)];
+                let parts = split
+                    .as_ref()
+                    .map(|v| v.iter().map(|(b, id)| (b, *id)).collect::<Vec<_>>());
+                for &(b, id) in parts.as_deref().unwrap_or(&one) {
                     if row.abilities.len() == MAX_ABILITIES {
                         return Err("engine:ability count".into());
                     }
-                    let r = ability_row(cost, *limits, b, st)?;
+                    let r = ability_row(cost, *limits, b, st, id)?;
                     if split.is_some() && !r.mana {
                         return Err("engine:mana choice outside an ability".into());
                     }
@@ -526,8 +543,10 @@ fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a
                 if row.statics.len() == crate::statics::MAX_STATICS {
                     return Err("engine:static count".into());
                 }
-                row.statics.push(crate::statics::row(s)?);
+                row.statics.push(crate::statics::row(s, st)?);
             }
+            Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
+            Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
         }
     }
     row.tokens.abilities = ta;
@@ -590,6 +609,8 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         tokens: crate::tokens::rows(c, st)?,
         effects: crate::effects::rows(c)?,
         mech: crate::mech::Mech::default(),
+        enter: crate::enter::Rows::default(),
+        cost_mods: crate::costred::Rows::default(),
     };
     let spell_body = abilities(c, st, &mut row)?;
     if let Some(b) = spell_body {

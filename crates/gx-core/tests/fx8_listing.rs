@@ -110,6 +110,7 @@ impl Book {
                 ..Spell::EMPTY
             },
             costs: &SAC_SELF,
+            identity: 0,
         }
     }
 }

@@ -63,6 +63,7 @@ impl Program for Prog {
                 ..Spell::EMPTY
             },
             costs: &[],
+            identity: 0,
         })
     }
     fn has_triggers(&self) -> bool {
@@ -78,6 +79,7 @@ impl Program for Prog {
                 routine: 31,
                 ..Spell::EMPTY
             },
+            cond: gx_prog::spell::Cond::NONE,
         })
     }
 }

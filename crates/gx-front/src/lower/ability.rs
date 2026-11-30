@@ -280,8 +280,15 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         let mut colours: Vec<Mana> = alts.into_iter().map(|a| a.0).collect();
         colours.sort_unstable();
         colours.dedup();
-        return Ok(Effect::AddManaChoice { colours, amount });
+        return Ok(Effect::AddManaChoice {
+            colours,
+            amount,
+            identity: false,
+        });
     } else {
+        if let Some(r) = super::cmdr::mana(m) {
+            return r;
+        }
         return Err(format!(
             "ManaProduction::{}",
             m.obj()
@@ -292,9 +299,30 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::AddMana(list))
 }
 
+/// The library family's hook (`super::library`): a search, shuffle, scry
+/// or surveil, or a move onto the battlefield or of selected objects, goes
+/// there first; `None` keeps today's arm and today's refusal.
+fn library_first(op: &Value, a: &Value) -> Option<Result<Effect, Refusal>> {
+    let k = kind(op)?;
+    let first = match k {
+        "Search" | "Shuffle" | "Scry" | "Surveil" => true,
+        "Move" => {
+            let d = field(a, "destination");
+            d.get("Battlefield").is_some()
+                || d.str() == Some("Battlefield")
+                || kind(field(a, "objects")) == Some("Selected")
+        }
+        _ => false,
+    };
+    first.then(|| super::library::effect(k, a)).flatten()
+}
+
 /// One `Operation`.
 pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let a = args(op);
+    if let Some(r) = library_first(op, a) {
+        return r;
+    }
     let n = |k: &str| number(field(a, k));
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
@@ -465,6 +493,10 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
                 .map(Ability::Keyword)
                 .ok_or_else(|| format!("Keyword::{n}"))
         }
+        // A modal spell (CR 700.2a): the modal family, else today's refusal.
+        Some("Spell") if !null(field(x, "announcement").get("modes")) => {
+            super::modal::spell(x).unwrap_or_else(|| Err("ModeSelection".into()))
+        }
         Some("Spell") => Ok(Ability::Spell(body(
             x.get("body"),
             announcement(x.get("announcement"))?,
@@ -495,7 +527,14 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
                 body: body(x.get("body"), announcement(x.get("announcement"))?)?,
             })
         }
-        Some("Static") => super::statics::ability(x),
+        // A cost modifier (CR 601.2f) is the costred family's; any other
+        // static is `statics`'.
+        Some("Static") => super::costred::ability(x).unwrap_or_else(|| super::statics::ability(x)),
+        // How a permanent enters (CR 614.1c): the enter family, else
+        // today's refusal.
+        Some("Replacement") => {
+            super::enter::ability(x).unwrap_or_else(|| Err("Ability::Replacement".into()))
+        }
         other => Err(format!("Ability::{}", other.unwrap_or("?"))),
     }
 }

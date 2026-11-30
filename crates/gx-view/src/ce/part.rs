@@ -409,6 +409,62 @@ pub trait Program {
         let _ = routine;
         None
     }
+    /// Whether some face has an entry ([`entry`](Self::entry)): a fact of
+    /// the program, so entering reads no entry when false (the w10-enter
+    /// brief fills it; CR 614.1c). False by default.
+    fn has_entries(&self) -> bool {
+        false
+    }
+    /// How face `face` of card `card` enters the battlefield (CR 614.1c;
+    /// the w10-enter brief fills it). [`Entry::NONE`] by default.
+    ///
+    /// [`Entry::NONE`]: gx_prog::enter::Entry::NONE
+    fn entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
+        let _ = (card, face);
+        gx_prog::enter::Entry::NONE
+    }
+    /// Card `card`'s colour identity, WUBRG bits, as a commander (CR
+    /// 903.4; the w10-cmdr brief fills it). 0 by default.
+    fn identity(&self, card: u16) -> u8 {
+        let _ = card;
+        0
+    }
+    /// Whether some face changes what spells cost
+    /// ([`cost_mods`](Self::cost_mods)): a fact of the program, so casting
+    /// reads no modifier when false (the w10-costred brief fills it; CR
+    /// 601.2f). False by default.
+    fn has_cost_mods(&self) -> bool {
+        false
+    }
+    /// The cost modifiers of face `face` of card `card` (CR 601.2f; the
+    /// w10-costred brief fills it). None by default.
+    fn cost_mods(&self, card: u16, face: u8) -> &[gx_prog::costmod::CostMod] {
+        let _ = (card, face);
+        &[]
+    }
+    /// Whether any static's scope carries a program filter (computed when the
+    /// program is built). False keeps the layer walk on its five tests alone
+    /// (the w7-filters brief fills it).
+    fn has_part_filters(&self) -> bool {
+        false
+    }
+    /// The program filter of part `part` of static routine `routine`, beside
+    /// the five tests of `Part::filter` (06 "Static scopes"; CR 611.3a; the
+    /// w7-filters brief fills it).
+    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
+        let _ = (routine, part);
+        None
+    }
+    /// For the modal spell whose effect routine is `routine`, the first
+    /// target index of each mode and one past the last (CR 700.2a,
+    /// 601.2c); empty for a spell that is not modal. A program fact read
+    /// only by a modal spell's mode and target stages, so `Spell` carries
+    /// no field for it and a spell that is not modal pays nothing (the
+    /// w10-modal brief overrides it). Empty by default.
+    fn mode_targets(&self, routine: u16) -> &[u8] {
+        let _ = routine;
+        &[]
+    }
 }
 
 /// A borrowed program reads as the program, so callers may hold a
@@ -464,6 +520,30 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
         (**self).trigger_by_routine(routine)
+    }
+    fn has_entries(&self) -> bool {
+        (**self).has_entries()
+    }
+    fn entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
+        (**self).entry(card, face)
+    }
+    fn identity(&self, card: u16) -> u8 {
+        (**self).identity(card)
+    }
+    fn has_cost_mods(&self) -> bool {
+        (**self).has_cost_mods()
+    }
+    fn cost_mods(&self, card: u16, face: u8) -> &[gx_prog::costmod::CostMod] {
+        (**self).cost_mods(card, face)
+    }
+    fn has_part_filters(&self) -> bool {
+        (**self).has_part_filters()
+    }
+    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
+        (**self).part_filter(routine, part)
+    }
+    fn mode_targets(&self, routine: u16) -> &[u8] {
+        (**self).mode_targets(routine)
     }
 }
 

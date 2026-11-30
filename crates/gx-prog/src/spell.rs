@@ -191,6 +191,40 @@ pub mod this {
     pub const OTHER: u8 = 2;
 }
 
+/// An intervening "if" a trigger tests when its event occurs (CR 603.4).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Cond {
+    /// A [`cond`] kind.
+    pub kind: u8,
+    /// What a counted or tested object must be ([`Filter::ANY`] for none).
+    pub filter: Filter,
+    /// The comparison of a count with `value` (`crate::filter::cmp`).
+    pub cmp: u8,
+    /// The number a count is compared with.
+    pub value: i16,
+}
+
+impl Cond {
+    /// No condition: the trigger tests nothing more.
+    pub const NONE: Cond = Cond {
+        kind: cond::NONE,
+        filter: Filter::ANY,
+        cmp: 0,
+        value: 0,
+    };
+}
+
+/// [`Cond`] kinds.
+pub mod cond {
+    /// No condition.
+    pub const NONE: u8 = 0;
+    /// The number of battlefield objects passing the filter, compared with
+    /// the value.
+    pub const COUNT: u8 = 1;
+    /// The source passes the filter.
+    pub const SOURCE: u8 = 2;
+}
+
 /// One triggered ability of a card face as the trigger path reads it (CR
 /// 603; 02 `AbilityRec` `trig_kind`, `trig_qual`, `trig_filter`, `effect`):
 /// what it waits for, the test on the event's object and player, and the
@@ -211,6 +245,8 @@ pub struct Trigger<'a> {
     /// pending row's and the stack object's `ability`; below `0x8000`,
     /// whose bit names a delayed or reflexive record).
     pub effect: Spell<'a>,
+    /// Its intervening "if" (CR 603.4); [`Cond::NONE`] for none.
+    pub cond: Cond,
 }
 
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks
@@ -236,6 +272,9 @@ pub struct Ability<'a> {
     /// Its cost parts past mana and `{T}`, paid in the `Activate` frame's
     /// cost stage under its undo mark (CR 602.2b, 601.2h); empty for most.
     pub costs: &'a [Leg],
+    /// The colour bit, WUBRG, this mana ability needs in its controller's
+    /// commander identity (CR 903.4f); 0 for none.
+    pub identity: u8,
 }
 
 /// One cost part of an activated ability past mana and `{T}` (CR 118.3,

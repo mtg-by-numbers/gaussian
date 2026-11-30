@@ -118,6 +118,7 @@ impl Program for Book {
                 ..Spell::EMPTY
             },
             costs: &[],
+            identity: 0,
         })
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
@@ -156,6 +157,7 @@ impl Book {
                 routine,
                 ..Spell::EMPTY
             },
+            cond: gx_prog::spell::Cond::NONE,
         }
     }
 }

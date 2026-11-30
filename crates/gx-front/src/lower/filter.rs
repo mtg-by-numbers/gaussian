@@ -95,7 +95,8 @@ pub fn number(v: &Value) -> Result<Num, Refusal> {
             .ok_or_else(|| shape("constant")),
         Some("AnnouncedX") => Ok(Num::X),
         Some("CountObjects") => Ok(Num::Count(Box::new(set(args(v))?))),
-        _ => refuse("Expr", v),
+        // The arith family, else today's refusal by the `Expr::` kind.
+        _ => super::arith::number(v).unwrap_or_else(|| refuse("Expr", v)),
     }
 }
 
@@ -229,6 +230,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Attacking") => Filter::Attacking,
         Some("Blocking") => Filter::Blocking,
         Some("IsCard") => Filter::Card,
+        // The cmdr family, else today's refusal (`ObjectFilter::State`).
+        Some("State") => super::cmdr::state(v).unwrap_or_else(|| refuse("ObjectFilter", v))?,
         Some("InZone") => {
             let (z, who) = scope(a)?;
             match who {

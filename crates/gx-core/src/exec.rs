@@ -36,9 +36,11 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, PullCx, Source};
 
 mod attach;
+mod choice;
 mod each;
 mod effect;
 mod faces;
+mod library;
 mod sets;
 pub use sets::{cast_flag, set_op};
 
@@ -252,6 +254,25 @@ pub enum ExecError {
         pc: u16,
         /// The reason.
         err: crate::act::ActError,
+    },
+    /// A choice inside a resolution (CR 608.2d): the `Resolve` frame
+    /// suspends at `pc` and pushes a `Choose` frame; the answer goes into
+    /// register `reg` of the resolving routine. No op returns it yet (the
+    /// flow family builds `CHOOSE_MAY`, the library family adds kinds);
+    /// today the `Resolve` frame maps it as any other error.
+    Choose {
+        /// The op to continue at once the choice is made.
+        pc: u16,
+        /// The choice's kind (`control::choose` kinds).
+        kind: u8,
+        /// The seat that chooses.
+        seat: u8,
+        /// The fewest picks.
+        min: u8,
+        /// The most picks.
+        max: u8,
+        /// The register the answer goes into.
+        reg: u8,
     },
 }
 
@@ -1187,6 +1208,14 @@ impl<'w> Exec<'w> {
             | Opcode::SetFace => self.face_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 701.3: attach and unattach (`attach`).
             Opcode::AttachTo | Opcode::Unattach => self.attach_step(g, d, routine, ins, pc)?,
+            // CR 608.2c, 608.2d: a test or a choice inside a resolution
+            // (`choice`; the flow family's).
+            Opcode::Test | Opcode::ChooseMay => self.choice_step(g, d, routine, ins, pc)?,
+            // CR 701.23, 701.22: library instructions (`library`; the
+            // library family's).
+            Opcode::Search | Opcode::Scry | Opcode::Surveil | Opcode::PutOntoBattlefield => {
+                self.library_step(g, d, routine, ins, pc)?
+            }
             // CR 611.2: a continuous effect from a resolution (`effect`).
             Opcode::AddEffect => self.effect_step(g, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),

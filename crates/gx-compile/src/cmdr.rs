@@ -1,0 +1,22 @@
+//! `gx-compile::cmdr`: a commander's colour identity in program rows (CR
+//! 903.4, 903.4f).
+//!
+//! A mana ability limited to its controller's commander identity carries
+//! the bit of the colour it adds (`layout::AbilityRow::identity`); the
+//! lowering makes no such ability yet, so every row carries 0.
+
+use gx_ir::effect::Mana;
+
+/// The WUBRG bit of a mana type, W bit 0 to G bit 4 (as
+/// `layout::identity`), 0 for colourless: the bit the commander identity
+/// must have for a mana ability limited to it (CR 903.4f).
+pub fn bit(m: Mana) -> u8 {
+    match m {
+        Mana::W => 1,
+        Mana::U => 1 << 1,
+        Mana::B => 1 << 2,
+        Mana::R => 1 << 3,
+        Mana::G => 1 << 4,
+        Mana::C => 0,
+    }
+}

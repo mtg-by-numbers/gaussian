@@ -36,6 +36,12 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use crate::filter::{self, Refusal, Site, Subtypes};
 
 mod tokens;
+// The lowering families' routine shapes (`gx-front::lower::families`):
+// stubs that refuse by `engine:<family>` until each family fills its own.
+mod arith;
+mod flow;
+mod library;
+mod modal;
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
 /// checks read; gx-bench's family test holds them equal).
@@ -70,7 +76,7 @@ pub struct Compiled {
 
 /// Routine text under construction: lines (one op each, so a line's index
 /// is its pc) and the next free register.
-struct Text<'s> {
+pub(crate) struct Text<'s> {
     lines: Vec<String>,
     next: u8,
     /// The program's subtype ids (02 "Subtypes in faces and filters").
@@ -172,7 +178,7 @@ fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     })
 }
 
-fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match v {
         Value::Fixed(n) => u16::try_from(*n)
             .map(|n| format!("#{n}"))
@@ -191,6 +197,7 @@ fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refus
             t.lines.push(format!("COUNT r{r}, {f}"));
             Ok(format!("r{r}"))
         }
+        Value::Expr(x) => arith::amount(x, c, t),
     }
 }
 
@@ -352,6 +359,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::Continuous(x) => crate::effects::line(x, c, &mut t.lines, &mut t.next, t.st)?,
+        Effect::If { .. } | Effect::May(_) | Effect::Intervening(_) => flow::line(e, c, t)?,
+        Effect::Library(x) => library::line(x, c, t)?,
+        Effect::Modal(x) => modal::line(x, c, t)?,
     }
     Ok(())
 }
@@ -362,15 +372,25 @@ const ABILITIES: usize = 8;
 /// The bodies of the mana abilities a body with a choice of mana types
 /// compiles to (CR 106.1, 605.1a): one per type in W U B R G C order, each
 /// with the choice replaced by that type, so the player chooses the type
-/// by choosing the ability and no choice op exists. None for a body with
-/// no choice; refused for two choices in one body.
-pub fn mana_choices(b: &Body) -> Result<Option<Vec<Body>>, Refusal> {
+/// by choosing the ability and no choice op exists. Each comes with the
+/// colour's WUBRG bit its controller's commander identity must have when
+/// the choice is limited to that identity (CR 903.4f), else 0. None for a
+/// body with no choice; refused for two choices in one body.
+pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     let mut at = b
         .effects
         .iter()
         .enumerate()
         .filter(|(_, e)| matches!(e, Effect::AddManaChoice { .. }));
-    let Some((i, Effect::AddManaChoice { colours, amount })) = at.next() else {
+    let Some((
+        i,
+        Effect::AddManaChoice {
+            colours,
+            amount,
+            identity,
+        },
+    )) = at.next()
+    else {
         return Ok(None);
     };
     if at.next().is_some() {
@@ -385,7 +405,8 @@ pub fn mana_choices(b: &Body) -> Result<Option<Vec<Body>>, Refusal> {
         if let Some(e) = one.effects.get_mut(i) {
             *e = Effect::AddMana(vec![(m, *amount)]);
         }
-        out.push(one);
+        let bit = if *identity { crate::cmdr::bit(m) } else { 0 };
+        out.push((one, bit));
     }
     Ok(Some(out))
 }

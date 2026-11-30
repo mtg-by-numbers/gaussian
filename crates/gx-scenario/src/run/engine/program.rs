@@ -325,6 +325,7 @@ impl ScenarioProgram {
                 routine,
                 ..Spell::EMPTY
             },
+            cond: gx_prog::spell::Cond::NONE,
         })
     }
 
@@ -345,6 +346,7 @@ impl ScenarioProgram {
                 ..Spell::EMPTY
             },
             costs: &a.legs,
+            identity: 0,
         })
     }
 }
