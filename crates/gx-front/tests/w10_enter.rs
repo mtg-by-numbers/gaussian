@@ -11,6 +11,8 @@ gx_alloc::install!();
 use gx_front::ir::ability::Ability;
 use gx_front::ir::effect::Counter;
 use gx_front::ir::enter::Entry;
+use gx_front::ir::flow::Cond;
+use gx_front::ir::value::Cmp;
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, enter};
@@ -71,7 +73,7 @@ fn enter_registers_its_kinds() {
     ] {
         assert!(enter::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(enter::VERSION, "enter/1");
+    assert_eq!(enter::VERSION, "enter/2");
 }
 
 /// CR 614.1d: "enters tapped".
@@ -82,6 +84,7 @@ fn enters_tapped_lowers() {
         e,
         Entry {
             tapped: true,
+            tapped_if: None,
             counters: vec![]
         }
     );
@@ -137,4 +140,60 @@ fn other_replacements_keep_their_refusals() {
     assert_eq!(refusal(ability::ability(&r)), "shape:enter event");
     let a = json(r#"{"kind":"Replacement","args":{}}"#);
     assert_eq!(refusal(ability::ability(&a)), "Ability::Replacement");
+}
+
+/// An `If` whose `then` is `then` (a list of instructions) and whose
+/// `otherwise` is `other`, testing `condition`.
+fn when(condition: &str, then: &[String], other: &[String]) -> String {
+    format!(
+        r#"{{"kind":"If","args":{{"condition":{condition},"then":{{"instructions":[{}]}},"otherwise":{{"instructions":[{}]}}}}}}"#,
+        then.join(","),
+        other.join(",")
+    )
+}
+
+const CONTROLS_PLANESWALKER: &str = r#"{"kind":"Controls","args":{"filter":{"kind":"CardType","args":"Planeswalker"},"minimum":1,"player":{"kind":"AbilityController"}}}"#;
+
+fn not(c: &str) -> String {
+    format!(r#"{{"kind":"Not","args":{c}}}"#)
+}
+
+/// CR 614.1c, 608.2c: "enters tapped unless you control a Planeswalker" is
+/// one `If` over `Not` of a count; the condition is `flow::condition`'s.
+#[test]
+fn enters_tapped_unless_lowers_its_condition() {
+    let i = when(&not(CONTROLS_PLANESWALKER), &[modify(TAPPED)], &[]);
+    let e = entry(&[i]);
+    assert!(!e.tapped, "it is not unconditionally tapped");
+    assert!(e.counters.is_empty());
+    match e.tapped_if {
+        Some(Cond::Not(c)) => assert!(matches!(*c, Cond::Compare(_, Cmp::Ge, _))),
+        other => panic!("{other:?}"),
+    }
+    let any =
+        format!(r#"{{"kind":"AnyOf","args":[{CONTROLS_PLANESWALKER},{CONTROLS_PLANESWALKER}]}}"#);
+    let e = entry(&[when(&not(&any), &[modify(TAPPED)], &[])]);
+    assert!(matches!(e.tapped_if, Some(Cond::Not(c)) if matches!(*c, Cond::Any(_))));
+}
+
+/// Any other `If` stays refused: an `otherwise`, a `then` that is not only
+/// "tapped", another instruction beside it, a condition of another kind.
+#[test]
+fn other_if_bodies_keep_their_refusals() {
+    let c = not(CONTROLS_PLANESWALKER);
+    let tapped = modify(TAPPED);
+    let with_else = when(
+        &c,
+        std::slice::from_ref(&tapped),
+        std::slice::from_ref(&tapped),
+    );
+    assert_eq!(refusal(own(&[with_else])), "shape:enter condition");
+    let counted = modify(&counters(PLUS, r#"{"kind":"Constant","args":2}"#));
+    let with_counters = when(&c, &[counted], &[]);
+    assert_eq!(refusal(own(&[with_counters])), "shape:enter condition");
+    let beside = [when(&c, std::slice::from_ref(&tapped), &[]), tapped.clone()];
+    assert_eq!(refusal(own(&beside)), "shape:enter condition");
+    let paid = r#"{"kind":"PaymentChosen","args":{}}"#;
+    let odd = when(paid, &[tapped], &[]);
+    assert_eq!(refusal(own(&[odd])), "Condition::PaymentChosen");
 }

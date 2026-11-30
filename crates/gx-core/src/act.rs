@@ -284,7 +284,7 @@ where
         }
     }
     let mut rows = Rows::EMPTY;
-    entering::stage(g, pcx.prog, &mut rows, (p.events, batch), entries)?;
+    entering::stage(g, d, pcx, &mut rows, (p.events, batch), entries)?;
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         replace::own_first(g, &d.view(), &mut rows, p.own)?;

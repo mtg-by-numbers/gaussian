@@ -7,14 +7,19 @@
 //! modifiers, a self-replacement (CR 614.12). A counter amount is a
 //! constant or the X its spell was cast with (CR 107.3m).
 //!
-//! Refused by name: a condition (`shape:enter condition`), a payment
+//! A body that is one `If` whose `then` only sets it tapped and that has no
+//! `otherwise` ("enters tapped unless you control ...", CR 614.1c, 608.2c)
+//! lowers its condition with `flow::condition` into `Entry::tapped_if`; any
+//! other `If` refuses `shape:enter condition`.
+//!
+//! Refused by name: a condition of another shape (`shape:enter condition`), a payment
 //! (`shape:enter payment`), a choice (`shape:enter choice`) and any other
 //! counter amount (`shape:enter counter amount`). A replacement that is not
 //! `SourceEntering` keeps today's `Ability::Replacement` refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, flow, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Counter;
@@ -35,7 +40,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/1";
+pub const VERSION: &str = "enter/2";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -66,7 +71,42 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
     if ins.is_empty() {
         return Err(shape("empty body"));
     }
+    if let [i] = ins
+        && kind(i) == Some("If")
+    {
+        return conditional(args(i));
+    }
     let mut e = Entry::default();
+    body(ins, &mut e)?;
+    Ok(e)
+}
+
+/// "Enters tapped unless ...": the `If` arguments `a` with a condition, a
+/// `then` that only sets it tapped and no `otherwise` (CR 614.1c, 608.2c).
+fn conditional(a: &Value) -> Result<Entry, Refusal> {
+    let list = |k: &str| {
+        a.get(k)
+            .and_then(|b| b.get("instructions"))
+            .and_then(Value::arr)
+            .unwrap_or(&[])
+    };
+    if !list("otherwise").is_empty() {
+        return Err(shape("enter condition"));
+    }
+    let mut then = Entry::default();
+    body(list("then"), &mut then)?;
+    if !then.tapped || !then.counters.is_empty() || then.tapped_if.is_some() {
+        return Err(shape("enter condition"));
+    }
+    let c = a.get("condition").ok_or_else(|| shape("enter condition"))?;
+    Ok(Entry {
+        tapped_if: Some(flow::condition(c)?),
+        ..Entry::default()
+    })
+}
+
+/// The unconditional instructions `ins` into `e`.
+fn body(ins: &[Value], e: &mut Entry) -> Result<(), Refusal> {
     for i in ins {
         match kind(i) {
             Some("Effect") => {}
@@ -75,13 +115,13 @@ fn entry(x: &Value) -> Result<Entry, Refusal> {
         }
         let op = args(i).get("operation").unwrap_or(&Value::Null);
         match kind(op) {
-            Some("ModifyEvent") => change(args(op).get("change"), &mut e)?,
+            Some("ModifyEvent") => change(args(op).get("change"), e)?,
             Some("PayCost") => return Err(shape("enter payment")),
             Some("ChooseValue" | "ChooseObjects") => return Err(shape("enter choice")),
             other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
         }
     }
-    Ok(e)
+    Ok(())
 }
 
 /// One `EventChange` into `e`: tapped (CR 614.1d) or counters (614.1c, 122.6).

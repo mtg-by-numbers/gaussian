@@ -12,11 +12,19 @@
 //! object the move makes, placed after the move and any `Attach` of that
 //! object (the pattern of `control::resolve`'s `entering_attach`).
 //!
+//! "Enters tapped unless ..." ([`flags::TAPPED_IF`]) tests the entry's
+//! conditions with the trigger path's evaluator (`trigger::cond::holds`), for
+//! the controller the permanent will have, before the batch is written: the
+//! permanent is not yet on the battlefield (CR 614.12), so "other lands" and
+//! "lands" count the same set. It pulls `chars` once, only for a batch that
+//! holds such an entry.
+//!
 //! Rows that name the object a move makes ([`made`], [`resolves`]) are the
 //! one definition phase 1 (`replace::entering`) and the departure rebuild
 //! (`control::replace::rebuild`) read.
 //!
-//! Cost: [`any`] reads `has_entries()` once per batch and, only when it is
+//! Cost: a conditional entry adds one battlefield count (two for "A or B") to
+//! its permanent's entry. [`any`] reads `has_entries()` once per batch and, only when it is
 //! true, one `entry()` per move onto the battlefield; [`apply`] runs only
 //! on a batch [`any`] found one in (one more `entry()` per such move).
 
@@ -25,7 +33,7 @@ use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
-use gx_view::derive::Program;
+use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use crate::replace::{ReplError, Rows};
 
@@ -77,37 +85,72 @@ fn insert(rows: &mut Rows, at: usize, ev: Event) -> Result<(), ReplError> {
 
 /// Stages `events` into `rows`, each stamped with `batch`, then rewrites
 /// every move whose card has an entry ([`apply`]); `on` is [`any`]'s answer.
-pub(crate) fn stage<G: EmitStore + ?Sized>(
+pub(crate) fn stage<G: EmitStore + Source>(
     g: &mut G,
-    prog: &dyn Program,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
     rows: &mut Rows,
     (events, batch): (&[Event], u16),
     on: bool,
-) -> Result<(), ReplError> {
+) -> Result<(), ReplError>
+where
+    G::Derived: Buffer,
+{
     for ev in events {
         rows.push(Event { batch, ..*ev })?;
     }
     if on {
-        apply(g, prog, rows)?;
+        apply(g, d, pcx, rows)?;
     }
     Ok(())
 }
 
+/// Whether the entry `e` of the object in slot `si` (named `from` before
+/// it moves) enters tapped (CR 614.1d, 614.1c, 614.12): always, or when its
+/// condition holds for the controller it will have, `chars` pulled first.
+fn tapped<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (e, si, from): (&Entry, usize, u32),
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    if e.flags & flags::TAPPED != 0 {
+        return Ok(true);
+    }
+    if e.flags & flags::TAPPED_IF == 0 {
+        return Ok(false);
+    }
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let ctl = g.regions().slots.get(si).map_or(0, |s| s.controller());
+    let mut all = true;
+    for c in &e.conds {
+        all = all && crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from);
+    }
+    Ok(all)
+}
+
 /// Rewrites every staged move of `rows` whose card has an entry (CR
 /// 614.1c, 614.1d, 122.6), before `replace::own_first` and any probe.
-fn apply<G: EmitStore + ?Sized>(
+fn apply<G: EmitStore + Source>(
     g: &mut G,
-    prog: &dyn Program,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
     rows: &mut Rows,
-) -> Result<(), ReplError> {
+) -> Result<(), ReplError>
+where
+    G::Derived: Buffer,
+{
     let mut i = 0;
     while i < rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
-        let Some((si, e)) = entry_of(g, prog, &ev) else {
+        let Some((si, e)) = entry_of(g, pcx.prog, &ev) else {
             i += 1;
             continue;
         };
-        if e.flags & flags::TAPPED != 0
+        if tapped(g, d, pcx, (&e, si, ev.a))?
             && let Some(r) = rows.ev.get_mut(i)
         {
             r.b |= enter_face::TAPPED;

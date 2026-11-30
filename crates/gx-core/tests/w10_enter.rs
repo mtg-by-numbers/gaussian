@@ -1,11 +1,8 @@
-//! A permanent's own entry modifiers (w10-enter; docs/hld/07-replacement.md
-//! "Algorithms", the ETB projection; CR 614.1c, 614.1d, 614.12, 122.6, 107.3m,
-//! 701.26a, 800.4a): the entering object's `Program::entry` rewrites its
-//! `ZoneMove` before any probe. "Tapped" sets the move's `enter_face::TAPPED`
-//! bit, so the permanent is tapped as it enters, with no `Tap` event (it
-//! never "becomes tapped"); counters ride in the same batch as `AddCounters`
-//! rows naming the object the move makes. Four seats; every engine call
-//! runs armed, allocating nothing. Invented card names only.
+//! A permanent's own entry modifiers (w10-enter; docs/hld/07-replacement.md "Algorithms";
+//! CR 614.1c, 614.1d, 614.12, 122.6, 107.3m, 701.26a, 800.4a): `Program::entry` rewrites the
+//! entering `ZoneMove` before any probe. "Tapped" sets `enter_face::TAPPED`: it enters tapped, no
+//! `Tap` event (it never "becomes tapped"); counters ride in the same batch as `AddCounters` rows
+//! naming the new object. Four seats; every engine call runs armed and allocates nothing.
 
 gx_alloc::install!();
 
@@ -148,14 +145,17 @@ impl Program for Book {
             GRUB => Entry {
                 flags: 0,
                 counters: [(plus, 2), (0, 0)],
+                ..Entry::NONE
             },
             SWELL => Entry {
                 flags: flags::X0,
                 counters: [(plus, 0), (0, 0)],
+                ..Entry::NONE
             },
             SULLEN => Entry {
                 flags: flags::TAPPED,
                 counters: [(plus, 1), (0, 0)],
+                ..Entry::NONE
             },
             _ => Entry::NONE,
         }
