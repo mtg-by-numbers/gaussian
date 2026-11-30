@@ -118,4 +118,4 @@ Each *Expands to* entry is written in the columns of the keyword expansion contr
 
 ## Glossary additions
 
-None beyond [combat](../hld/10-combat.md#glossary-additions).
+None beyond the [glossary](../glossary.md).

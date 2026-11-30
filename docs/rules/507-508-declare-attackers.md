@@ -119,5 +119,5 @@ No allocation.
 
 ## Glossary additions
 
-- **extendable**, **requirement maximum**: see [combat](../hld/10-combat.md#glossary-additions).
+- **extendable**, **requirement maximum**: see the [glossary](../glossary.md).
 - **CONTROL_SINCE** (facet): the turn an object last came under its controller's control (haste rules, 302.6).

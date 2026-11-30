@@ -196,5 +196,5 @@ xychart-beta
 
 ## Glossary additions
 
-- **name table**: see [IR, program and filters](../hld/02-ir-program-filters.md#glossary-additions).
+- **name table**: see the [glossary](../glossary.md).
 - **alias class**: the group of interchangeable names (CR 201.3) that compare equal.

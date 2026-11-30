@@ -130,4 +130,4 @@ xychart-beta
 
 ## Glossary additions
 
-None beyond [multiplayer and Commander](../hld/13-multiplayer.md#glossary-additions).
+None beyond the [glossary](../glossary.md).

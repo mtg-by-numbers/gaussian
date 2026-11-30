@@ -439,7 +439,7 @@ fn incarnation_wrap_is_a_capacity_stall() {
     }
 }
 
-/// The mark buffer's measured capacity (03 open question 1): zone moves under
+/// The mark buffer's measured capacity (03, "Undo marks"): zone moves under
 /// one mark and a 99-card shuffle, printed for the docs.
 #[test]
 fn mark_buffer_capacity_measured() {

@@ -2,12 +2,12 @@
 
 This page plans the path from the reference server ([17](17-wire-protocol.md),
 [article 11](../blog/11-anatomy-of-a-reference-server.md)) to a service with
-users, tables, stored games and history, in four phases. **Phase 1 is built**
-(below); phases 2 to 4 are proposals with their alternatives named. Terms:
+users, tables, stored games and history. It says what the server does now
+and proposes the rest, with the alternatives named. Terms:
 [glossary](../glossary.md); decisions [D1 to D24](00-decisions.md) win over
 this page.
 
-### Phase 1 as built
+### What the server does now
 
 ```mermaid
 flowchart TB
@@ -32,23 +32,14 @@ flowchart TB
   RS -- yes --> S
 ```
 
-| Phase 1 items built | Tests over a real socket | Soak: bot games on one host | Soak wall time |
+| Item | What it does | Where | Test |
 |---|---|---|---|
-| 6 of 6 | 4, plus 4 in process | 24 games, 28,104 answers, cap of 8 held | 6 to 8 s (test build) |
+| create a table over the wire | `create` names a format row and four seat kinds; the server makes the id, the tokens and, at start, the seed | [`Host::create`](../../crates/gx-server/src/host.rs), [`table`](../../crates/gx-server/src/table.rs) | [`a_table_created_over_the_wire_checks_decks_and_plays`](../../crates/gx-server/tests/lobby.rs) |
+| decks checked | names to ids of the server's program, at most 100 cards, then `gx-prog::format::deck::check` (CR 100.2a, 903.3) | [`table::read_deck`](../../crates/gx-server/src/table.rs) | the same test: an unknown card, `Size(59)` and `CommanderCount(0)` refused |
+| concession | `concede`, a recorded leave, then `control::leave` (CR 104.3a, 800.4a) | [`Session::concede`](../../crates/gx-server/src/session.rs) | [`a_concession_over_the_wire_is_recorded_and_replays`](../../crates/gx-server/tests/lobby.rs); in process at 24 points of a game, and 36 concessions over 18 games replayed to the same hash at every entry ([`record.rs`](../../crates/gx-server/tests/record.rs)); the terminal client's `c` key ([`lobby_flow.rs`](../../crates/gx-client/tests/lobby_flow.rs)) |
+| line caps | 16 KiB lines (17 "Failure modes"); now also ids per answer, answers per game, games held and a table's wait | [`net::Limits`](../../crates/gx-server/src/net.rs), [`host::Caps`](../../crates/gx-server/src/host.rs) | [`the_hosts_bounds_hold`](../../crates/gx-server/tests/lobby.rs), [`limits.rs`](../../crates/gx-server/tests/limits.rs) |
+| a record per game, resumed by replay | pins, seat kinds, setup, then one line per answer or leave with the event hash after it, appended before any seat is told; a resume at start (`--records DIR`) or at a seat's next `hello` compares the hash at every entry and cuts off a torn last line | [`record`](../../crates/gx-server/src/record.rs), [`record::resume`](../../crates/gx-server/src/record.rs), [`Host::resume`](../../crates/gx-server/src/host.rs) | [`a_failed_append_undoes_the_answer`](../../crates/gx-server/tests/record.rs), [`a_game_resumes_by_replay_in_a_new_server`](../../crates/gx-server/tests/lobby.rs), [`a_torn_tail_is_cut_and_a_diverging_record_is_held`](../../crates/gx-server/tests/record.rs) |
 
-<details>
-<summary>Full numbers: phase 1 items, 6 rows</summary>
-
-| Item (roadmap order) | State | Where | Test |
-|---|---|---|---|
-| create a table over the wire | built: `create` names a format row and four seat kinds; the server makes the id, the tokens and, at start, the seed | [`Host::create`](../../crates/gx-server/src/host.rs), [`table`](../../crates/gx-server/src/table.rs) | [`a_table_created_over_the_wire_checks_decks_and_plays`](../../crates/gx-server/tests/lobby.rs) |
-| decks checked | built: names to ids of the server's program, at most 100 cards, then `gx-prog::format::deck::check` (CR 100.2a, 903.3) | [`table::read_deck`](../../crates/gx-server/src/table.rs) | the same test: an unknown card, `Size(59)` and `CommanderCount(0)` refused |
-| concession | built: `concede`, a recorded leave, then `control::leave` (CR 104.3a, 800.4a) | [`Session::concede`](../../crates/gx-server/src/session.rs) | [`a_concession_over_the_wire_is_recorded_and_replays`](../../crates/gx-server/tests/lobby.rs); in process at 24 points of a game, and 36 concessions over 18 games replayed to the same hash at every entry ([`record.rs`](../../crates/gx-server/tests/record.rs)); the terminal client's `c` key ([`lobby_flow.rs`](../../crates/gx-client/tests/lobby_flow.rs)) |
-| line caps | built: 16 KiB lines (17 "Failure modes"); now also ids per answer, answers per game, games held and a table's wait | [`net::Limits`](../../crates/gx-server/src/net.rs), [`host::Caps`](../../crates/gx-server/src/host.rs) | [`the_hosts_bounds_hold`](../../crates/gx-server/tests/lobby.rs), [`limits.rs`](../../crates/gx-server/tests/limits.rs) |
-| an append-only record per game | built: pins, seat kinds, setup, then one line per answer or leave with the event hash after it, appended before any seat is told | [`record`](../../crates/gx-server/src/record.rs) | [`a_failed_append_undoes_the_answer`](../../crates/gx-server/tests/record.rs) |
-| resume by replay | built: at start (`--records DIR`) or at a seat's next `hello`; the hash compared at every entry; a torn last line cut off | [`record::resume`](../../crates/gx-server/src/record.rs), [`Host::resume`](../../crates/gx-server/src/host.rs) | [`a_game_resumes_by_replay_in_a_new_server`](../../crates/gx-server/tests/lobby.rs), [`a_torn_tail_is_cut_and_a_diverging_record_is_held`](../../crates/gx-server/tests/record.rs) |
-
-</details>
 
 The default table is a Commander table. `gx-web` seats the four decks of
 `gx-bench::real_cmdr` (one commander each, 40 life, CR 903.6, 903.7) and
@@ -64,23 +55,18 @@ tables beside the default one: a deck by id (built in or imported), one
 person and three bots, each table with its own program linked from the card
 pool, at most `--tables N` of them.
 
-The soak ([`soak.rs`](../../crates/gx-server/tests/soak.rs)) runs eight clients
-creating three bot tables each against a cap of eight games. Every game ends,
-is recorded and freed; then the host holds no game, and its bot-thread and
-connection counters are back to zero.
-
 <details>
-<summary>Full numbers: decisions taken in phase 1, 11 rows</summary>
+<summary>Full numbers: decisions of the built server, 11 rows</summary>
 
 | Decision | Chosen | Alternatives | Why |
 |---|---|---|---|
-| The program of a table | one program of the whole lowerable release, loaded once per process; decks are card names of it | a program linked per game from its deck lists | phase 1 as built. The link now exists: `gx-bench::real_cmdr::link` (`Pool::load` once per process, `link` per table from its lists, `Linked::check` per deck); wiring it into tables is brief lobby-cmdr |
-| Deck facts | identity, produced colours and land types from each card's faces (`gx-compile::layout::deck_facts`), kinds from its row, the legality word from the release's statuses ([15](15-everything-in.md) "Legality word") | legal in every field (the first phase 1 build) | a constructed row's check refuses a card banned or not legal in its field (CR 100.2a); every pool card is Commander-legal |
+| The program of a table | one program of the whole lowerable release, loaded once per process; decks are card names of it | a program linked per game from its deck lists | `gx-bench::real_cmdr::link` can link one per table from its lists (`Pool::load` once per process, `link` per table, `Linked::check` per deck); tables do not use it yet |
+| Deck facts | identity, produced colours and land types from each card's faces (`gx-compile::layout::deck_facts`), kinds from its row, the legality word from the release's statuses ([15](15-everything-in.md) "Legality word") | legal in every field | a constructed row's check refuses a card banned or not legal in its field (CR 100.2a); every pool card is Commander-legal |
 | Deck size | at most 100 cards per seat on this server | the format row only | the four-seat store keeps 160 slots per seat; a format with no maximum must not fill them |
 | Bot seats' decks | the server's default decks (the bench's four), by seat | a deck in `create` | a bot makes no deck choice; a person's deck is the one checked |
-| Who may create | any connection, before `hello` (friends on a LAN) | accounts | accounts are phase 2; the games cap bounds what one connection can make the server hold |
-| A recorded leave (open question 1) | an entry in the one ordered list: `{"leave":seat}` among the answers, export version 2 | a separate list of (position, seat) | one append-only stream: a resume reads it in order, and a leave's place is its position |
-| A left seat's pending decision | the engine withdraws every decision kind ([13](13-multiplayer.md) "Leave"); the session answers nothing for a left seat and records only the leave; a decision still posed to one is refused as an engine fault and undone | the session closing it with a neutral option (the first phase 1 build); leave it posed (the game stalls) | a concession is allowed at any decision (CR 104.3a); the record holds nothing the engine did not ask |
+| Who may create | any connection, before `hello` (friends on a LAN) | accounts | accounts are a later step; the games cap bounds what one connection can make the server hold |
+| A recorded leave | an entry in the one ordered list: `{"leave":seat}` among the answers, export version 2 | a separate list of (position, seat) | one append-only stream: a resume reads it in order, and a leave's place is its position |
+| A left seat's pending decision | the engine withdraws every decision kind ([13](13-multiplayer.md) "Leave"); the session answers nothing for a left seat and records only the leave; a decision still posed to one is refused as an engine fault and undone | the session closing it with a neutral option; leave it posed (the game stalls) | a concession is allowed at any decision (CR 104.3a); the record holds nothing the engine did not ask |
 | Record format | JSON lines, one file per game, the event hash after every entry, the result as the last line | binary; one hash at the end | a resume compares at every entry, so a divergence names its entry; a torn tail is one line |
 | Durability | `sync_data` after each append by default; `--no-sync` writes to the operating system only | always sync | a process crash loses nothing either way; only a power loss needs the sync |
 | Seat tokens of a recorded game | a `<game>.seats` file beside the record, owner-only | in the record; new tokens at resume | the record holds no secret and is exported; a resumed seat joins with its old token |
@@ -228,7 +214,7 @@ without that answer, and the client sends it again.
 | Spectators | a seatless view (objects known to every live seat), streamed behind a delay of whole turns; the full export only after the game | live; an omniscient stream | a spectator talking to a player must learn nothing the table has not (CR 400.2) |
 | Clocks | a clock per seat in the worker, outside the engine; it never enters the store | timers in the engine | the engine reads no wall clock, so replays stay exact |
 | Timeout | after a grace period, the seat's clock runs; when it ends, the seat leaves the game, recorded in the log | auto-pass | a recorded leave replays exactly; an auto-pass would have to guess an answer |
-| Concession | a `concede` message, recorded, then the engine's leave procedure (CR 104.3a, 800.4a) | answer `pass` until dead | built in phase 1: [`Session::concede`](../../crates/gx-server/src/session.rs) calls `control::leave` ([`leave.rs`](../../crates/gx-core/src/control/leave.rs)) |
+| Concession | a `concede` message, recorded, then the engine's leave procedure (CR 104.3a, 800.4a) | answer `pass` until dead | built: [`Session::concede`](../../crates/gx-server/src/session.rs) calls `control::leave` ([`leave.rs`](../../crates/gx-core/src/control/leave.rs)) |
 | Ownership | one game lives on one worker; games are sharded by game id; doors route by game id (sticky) | any worker serves any line | a session is one in-memory store; moving it is a replay |
 | Crash recovery | another worker replays the game's record and takes it over | standby copies | replay is cheap and already tested |
 | Transport | a WebSocket bridge process in front of the TCP lines | a WebSocket crate in the server | `deny.toml` allows no WebSocket crate ([17](17-wire-protocol.md#decisions)) |
@@ -310,7 +296,7 @@ not what the pins say, and the game is held for a person to look at.
 | connection drops | the seat is marked not joined; the same token joins again and gets `view` and the waiting decision | the same, through any front door |
 | old connection still half-open | the new `hello` is refused: "seat already connected" | the new connection takes the seat over |
 | a rollback undid events already sent (CR 734) | `update` carries `rollback`; the client asks for `resync` | the same |
-| a worker restarts | replay from the record at start or at the seat's next `hello` (phase 1) | the same, on another worker |
+| a worker restarts | replay from the record at start or at the seat's next `hello` | the same, on another worker |
 | a gap in `seq` seen by a client | not checked by the terminal client | the client asks for `resync` |
 
 ### Clocks, disconnects and leaving
@@ -405,16 +391,6 @@ A game record holds no free text and no addresses: setup, answers, leaves and
 pins. Unlinking a person replaces their account id in the game's index; the
 record itself must stay whole to replay.
 
-### Roadmap
-
-| Phase | What ships | Needs from the engine | Risk |
-|---|---|---|---|
-| 0 Reference (today) | one process, one game, four seats, TCP, printed tokens | nothing more | none: a demonstration |
-| 1 Friends on a LAN (built) | create a table over the wire, decks checked, concession, line caps, an append-only record per game, resume by replay | a program holding the decks' cards (the whole release, decided above); a recorded leave reaching `control::leave` (built) | legality is not in the program; every release card counts as legal |
-| 2 Invited tables | accounts, seat tokens, the relational store, the WebSocket bridge, a browser client, clocks, reconnection takeover, version pins | nothing in the core; the browser client (`gx-client::wasm`, empty) | pin discipline: a game without pins cannot be replayed later |
-| 3 Public lobby | matchmaking, spectators behind a delay, history browsing, metrics, the divergence alarm, rate limits, fuzzing | the core seat view and redaction (`gx-view::seat_view`, `gx-blob::redact`), for seatless views | a leak of hidden information to spectators |
-| 4 Public service | sharding by game, several builds side by side, upgrades with games in flight, retention, formats beyond four seats | a session over other layouts (`store::n8` exists); shortcuts (`apply_run`, 04) | operations: many builds to keep replayable |
-
 ### Engine work and service work
 
 <details>
@@ -423,7 +399,7 @@ record itself must stay whole to replay.
 | Needs engine work | Why | Status |
 |---|---|---|
 | seat view and redaction in the core | spectators and history must use the one visibility rule, not the server's copy of it | `gx-view::seat_view` reports not built; `gx-blob::redact` is empty |
-| game creation over the wire | a game from deck lists needs a program holding their cards | built for phase 1 over the whole release's program ([`real.rs`](../../crates/gx-server/src/real.rs)); a program linked per game waits on `gx-compile::link` |
+| game creation over the wire | a game from deck lists needs a program holding their cards | built over the whole release's program ([`real.rs`](../../crates/gx-server/src/real.rs)); a program linked per game waits on `gx-compile::link` |
 | formats beyond four seats | the session is typed to `store::n4` | `n8` layout exists ([`store.rs`](../../crates/gx-state/src/store.rs)) |
 | a WebSocket or binary transport | `deny.toml` allows no crate for it | a bridge process avoids it |
 | leaving the game through a session | concession and timeouts | concession built; the engine withdraws every decision of a left seat, the session answers none for it |
@@ -469,31 +445,6 @@ record itself must stay whole to replay.
 | the parsers under a fuzzer | no panic, no allocation beyond the caps |
 
 </details>
-
-## Glossary additions
-
-- **table**: a game being set up: format, seats, decks, spectator policy; it becomes a session when every seat holds a checked deck.
-- **game record**: the pins, setup and every answer and recorded leave of one game, append-only; the system of record.
-- **version pins**: the protocol version, engine build, program hash and face release a game was played on.
-- **divergence alarm**: a replay whose event hash differs from the hash the live game recorded.
-- **seatless view**: what is known to every live seat; what a spectator is sent, behind a delay.
-
-## Module map additions
-
-`record` and `table` are built (phase 1); `clock` is a proposal.
-
-| Crate | Module | Owns | Mechanisms |
-|---|---|---|---|
-| `gx-server` | `record` | the game record: pins, setup, answers, leaves; append, replay and resume | `table` |
-| | `table` | tables, seats, deck checks before a session exists | `decision` |
-| | `clock` | per-seat clocks and grace periods, outside the store | `decision` |
-
-## Open questions
-
-1. Answered in phase 1: a recorded leave is an entry in the one ordered answer list (`{"leave":seat}`).
-2. How long must an old engine build stay runnable for history: until every game pinned to it is re-pinned, or for a fixed window?
-3. Should the spectator delay be in turns or in decisions, and may a table's players choose it?
-4. When snapshots arrive, should a resume start from the state blob (L1, [12](12-state-blob.md)) or from the store's own bytes?
 
 ## References
 

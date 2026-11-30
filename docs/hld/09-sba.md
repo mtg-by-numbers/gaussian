@@ -443,36 +443,3 @@ cards in all zones:
 | Mana empties as each step ends | 703.4q |
 
 </details>
-
-## Epics and stories
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| State-based and turn-based actions | epic | area/sba | every 703 and 704 id has a passing scenario |
-| `sba_cand` SBA checks and refresh | story | area/view | verify full recompute matches on corpus games |
-| `Sba` frame: gather, choose, emit | story | area/control | simultaneity and legend scenarios pass |
-| Turn-based action ops in step frames | story | area/control | 703.4 scenarios pass in order |
-| Repeat guard under verify | story | area/verify | a crafted loop is reported with its passes |
-
-## Open questions
-
-1. 704.5j and 704.5u choices inside one pass: when two controllers choose, is
-   APNAP the right order, or are these choices simultaneous with no observable
-   order? Our seats see each other's choice; it may need a hidden-choice mode.
-2. 704.6e and 704.6f (Archenemy, Planechase) keep their SBA checks now; their
-   zones are reserved in [01](01-store-identity-zones.md) and their landing
-   is `deferred` with a plan in [15](15-everything-in.md).
-
-## Glossary additions
-
-- **SBA check** (as used here): one CR 704.5 or 704.6 rule's condition, with
-  its read-set and candidate set in `sba_cand` ([D13](00-decisions.md)).
-- **summary word**: the 32-bit word of `sba_cand` with one bit per non-empty
-  SBA check.
-- **legend group**: a (controller, name) count kept for CR 704.5j.
-
-## Module map additions
-
-- Facets `DEATHTOUCHED`, `CMDR_DAMAGE`, `SEAT_COUNTERS`, `SEAT_STATUS`
-  (including the drew-from-empty flag of 704.5b), `ATTACH`, `TIMESTAMP` if
-  not already listed.

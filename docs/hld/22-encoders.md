@@ -275,31 +275,6 @@ hand-built stores), `tests/conformance.rs` (the kit on real games, the plug-in p
 a hidden object in a listed zone) and `gx-infer`
 `tests/net_header.rs` (each header refusal).
 
-## Glossary additions
-
-- **schema hash**: an encoder schema's FNV-1a 64 digest; a net header carries it.
-- **seat encoder**: an encoder over one seat's view; may be seated.
-- **hidden encoder**: an encoder over the whole store; never resolved for a seat.
-- **option row**: one legal action, encoded against a seat view.
-- **conformance kit**: the checks every encoder passes, hidden information first.
-
-## Module map additions
-
-| Crate | Module | Owns | Mechanisms |
-|---|---|---|---|
-| `gx-encode` | `schema`, `encoder`, `view`, `registry`, `kit` | the schema and its hash, the contract, the seat view it reads, the registry, the conformance kit | `view`, `check` |
-| `gx-infer` | `net` | the net header and its resolve | `check` |
-
-## Open questions
-
-1. The engine lists objects as a bare slot in some frames and slot + 16 in others; the view
-   decodes each by its posing frame. One convention in gx-core would retire that table.
-2. Should the bench suite take `encode_rows` (proposed as a diff for owner review)?
-3. Should the encode batch take its rows from the edge's bump arena (14), or stay a caller buffer?
-4. A block's element kind is per block; `objects` holds ids, bit sets and a row index
-   under one kind, and the hash covers no column names. Per-column kinds and names would
-   change every hash: before any net is trained on one.
-
 ## References
 
 - [12 state blob](12-state-blob.md): redaction and the seat view agreement.

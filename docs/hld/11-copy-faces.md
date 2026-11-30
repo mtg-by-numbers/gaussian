@@ -262,9 +262,7 @@ event emits nothing.
 
 </details>
 
-### Built decisions (first build)
-
-These settle points the sections above leave open; the code follows them.
+### Face and copy rules in the fold
 
 - **The face byte is face state.** D20 lists face state as transient, so the
   `ZoneMove` fold resets `face` to the main face (0) on every move except a
@@ -280,12 +278,12 @@ These settle points the sections above leave open; the code follows them.
 - **Sublayer 1a** runs over the leading `ce` entries only: they sort first
   by layer, so with no copy effect the walk reads one entry and stops. A
   copy record holds its `CopyVal` in `regs[0..2]`; its part's op is
-  `Copy`. A static copy effect (707.2c) has no record and is not built.
+  `Copy`. A static copy effect (707.2c) has no record.
   A copy takes the copied face's protection quality with its keyword
-  (707.2, 702.16a; AUDIT-w5 W5-12). Not built: the object's static,
-  triggered and replacement abilities are still read by its slot's card,
-  so an object that became a copy keeps its own and gains none (707.2);
-  `copy_val::patch` is not applied in 1a.
+  (707.2, 702.16a). The object's static, triggered and replacement
+  abilities are read by its slot's card, so an object that became a copy
+  keeps its own and gains none (707.2); `copy_val::patch` is not applied in
+  1a.
 - **Layer 0 needs no combine step.** A split card's main row (face 0) is
   the compiled combination of its halves (709.4), its halves faces 1 and 2;
   a card cast as a half or an inset has that face index on the stack
@@ -297,8 +295,6 @@ These settle points the sections above leave open; the code follows them.
   and convert toggle between faces 0 and 1. `TurnFaceUp` and
   `TurnFaceDown` on an object already that way leave it as it is.
 
-### Built decisions (second build)
-
 - **A spell or ability copy is its own event kind, `CopyStack` (76)**, not
   a `ZoneMove{Create}` nor a `PushSpell`: its fold takes a free slot onto
   the stack and copies card, face, `cast_as`, `cast_x`, `cast_flags`,
@@ -307,8 +303,8 @@ These settle points the sections above leave open; the code follows them.
   `base` is the original's copiable values and it has the `COPY` status.
   No `CastCommitted` follows, so cast counts and cast triggers never see
   it (707.10).
-- **`COPY_STACK_OBJECT dst, src, who` offers new targets itself** (707.10c)
-  while `CHANGE_TARGETS` is unbuilt: when the copy has a target, the op
+- **`COPY_STACK_OBJECT dst, src, who` offers new targets itself** (707.10c):
+  when the copy has a target, the op
   asks the `Resolve` frame for a `Cast` frame with the `NEW_TARGETS` flag,
   which starts at 601.2c over the copy's run, checks at 601.2e, and pops
   with no payment and no `CastCommitted`. Keeping a target is answering
@@ -337,8 +333,6 @@ These settle points the sections above leave open; the code follows them.
 - **Face state through resolution**: a face-down spell resolves face down
   with its profile (708.4), and a face-down object leaving the stack or
   battlefield any other way is known to every seat (708.9).
-
-### Built decisions (third build)
 
 - **A move onto the battlefield may name its face.** A `ZoneMove` that is
   not a `Create` carries in `b` the face the permanent enters with (low 4
@@ -472,47 +466,3 @@ Avoid: per-frame state objects (Forge, gorge) and field-by-field copying
 | Day becomes night when the previous active player cast no spells | 732.2a |
 
 </details>
-
-## Epics and stories
-
-<details>
-<summary>Full numbers: epics and stories, 8 rows</summary>
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| Faces and copies | epic | area/faces | all scenarios above pass under `verify`; ledger covers 707 to 732 |
-| Face table and layouts in `gx-compile::layout` | story | area/compile | every layout in the corpus lowers to rows |
-| `CopyVal`, patches, sublayers 1a and 1b | story | area/layers | 707.2 to 707.9 and 708.2 scenarios pass |
-| Face events and their checks | story | area/faces | 712 transform and face-down scenarios pass |
-| Spell and ability copies, casting copies | story | area/cast | 707.10 to 707.12 scenarios pass |
-| Piles: meld and mutate | story | area/faces | 713.8 and 731 scenarios pass |
-| Band keywords: chapters, levels, classes, stations, doors | story | area/compile | 711, 715, 717, 722, 709.5 scenarios pass |
-| Day and night | story | area/turn | 732 scenarios pass |
-
-</details>
-
-## Open questions
-
-1. Attractions (718) and stickers (612.9, 613.7k): in or out of the committed
-   scope list? The rule maps give them homes so the ledger counts them either way.
-2. Patch pool size: 32 is a guess; copy chains with exceptions in real decks
-   need measuring before G0.
-
-## Glossary additions
-
-- Renamed: `CardDef` is now **card definition**; the facets `FACE` and `PATCH` are now `CHARS_BASE`, and day or night is a designation in `DESIGNATION` ([glossary](../glossary.md)).
-- **face table**: a card definition's rows of characteristics, one per face or alternative frame.
-- **face state**: an object's face index, cast-as mode, face-down profile and flags in the store.
-- **face-down profile**: a program row giving the characteristics of a face-down object (708.2).
-- **copy value** (`CopyVal`): the 4-byte form of copiable values: card, face or profile, patch.
-- **patch**: a store record of copy exceptions (707.9) that chains to an earlier patch; freed by the fold that drops its `refs` to zero.
-- **face-change code**: the byte on `SetFace` naming the change: transform, convert, flip, meld, merge, unlock, day-night (D5).
-- **pile**: the store record listing the components of a merged or melded permanent.
-- Facets (store): `PILE`, `CHARS_BASE` (face state and patches, D12), `DESIGNATION` (day or night).
-
-## Module map additions
-
-None: faces and layouts are `gx-compile::layout`, face events are `gx-state`
-event kinds applied through `gx-core::act`, piles and patches are
-`gx-state::store` pools changed by event folds, layer 0 and layer 1 are
-`gx-view::chars`.

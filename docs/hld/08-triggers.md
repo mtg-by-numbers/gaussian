@@ -325,8 +325,7 @@ turn; a four-seat Commander game of 100-card singleton decks holds a handful,
 so the reachable path is a mass of token copies of one such creature, which is
 a counted capacity stall (the row count per game is measured at G0).
 
-**LKI held on the stack** (decision of 2026-11-29, REVIEW-main-c078104
-F14; D17, CR 113.7a, 608.2h). A pending row's two LKI rows pass to its
+**LKI held on the stack** (D17, CR 113.7a, 608.2h). A pending row's two LKI rows pass to its
 stack object: `control::trigger` emits `PushAbility`, then `TriggerPut`
 naming the new object in `a`; the fold writes the subject's row + 1 into
 the object's `cast_x` and the source's row + 1 into `cast_flags` bits 0 to
@@ -339,7 +338,7 @@ triggered abilities; a game with no triggers never runs either. Not built:
 an LKI spill chain is not deep-copied into the store's LKI spill pool, and
 a `CeRecord` holds no LKI row.
 
-**The stack object says its kind** (REVIEW-main-c078104 F2). A pending row
+**The stack object says its kind.** A pending row
 from a program entry carries `pflag::PROGRAM`; its `PushAbility` sets the
 object's `cast_flags` bit 14 (`push_ability::PROGRAM`). `Resolve` and the
 priority frame pick the routine by the object's kind
@@ -396,8 +395,7 @@ triggered abilities pays a walk over the dirty summary per zone move, not a
 memset and a scan of S. The subject filter runs at observe time, so a subject's change of
 controller or type never touches the index.
 
-<a id="ability-face"></a>**Ability face** (REVIEW-main-f7b03ba F4; decision of
-2026-11-29). The triggered abilities a source lists, and the activated ones
+<a id="ability-face"></a>**Ability face.** The triggered abilities a source lists, and the activated ones
 `act_sets` and `Activate` read, are those of one (card, face),
 `gx_view::chars::ability_face`: none for a face-down permanent (CR 708.2a);
 the copiable values `chars` computed when a copy effect exists (707.2,
@@ -515,40 +513,3 @@ Probe work per event, on a board with T triggered abilities among N objects:
 | Damage prevented to 0: "whenever dealt damage" does not trigger | 603.2g, 120.8 |
 
 </details>
-
-## Epics and stories
-
-<details>
-<summary>Full numbers: epics and stories, 6 rows</summary>
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| Triggered abilities | epic | area/trigger | every 603 id has a passing scenario |
-| `trig_index` buckets and refresh | story | area/view | verify rebuild matches on corpus games |
-| Observe in phases 2 and 4 of the batch contract, LKI copies in phase 2 | story | area/core | Blood Artist and look-back scenarios pass; full-scan verify agrees |
-| Pending area and `control::trigger` placement | story | area/control | APNAP scenarios pass at 2, 4 and 8 seats |
-| Delayed records and trigger records in the store, state and reflexive triggers | story | area/trigger | 603.7, 603.8, 603.12 scenarios pass; undo and `verify` keep delayed records |
-| Intervening "if" at both points | story | area/trigger | 603.4 scenarios pass |
-
-</details>
-
-## Glossary additions
-
-- **pending area**: the store's fixed rows of triggered abilities that have
-  triggered but are not yet on the stack (CR 603.3).
-- **observe**: phases 2 and 4 of `act`'s batch contract: match the event
-  batch against `trig_index` and emit `TriggerPend` for each match.
-- **look-back observe**: phase 2, for leaves-the-battlefield and other
-  look-back entries, run against the index and `chars` as they stood before
-  the batch (CR 603.10a).
-- **delayed record**: a store record for a CR 603.7 delayed trigger.
-- **trigger record**: a store record holding a trigger's `last_turn` (CR 603.2h)
-  and `on_stack` (CR 603.8) bookkeeping.
-- **state entry**: a `trig_index` entry for a CR 603.8 state trigger.
-
-## Module map additions
-
-- Facets `PENDING` (pending area and trigger records), `DELAYED` (delayed records),
-  `LKI`, `FACE_DOWN`, `PHASING` if not already listed. No new module:
-  `gx-core::trigger` (observe), `gx-core::control::trigger` (placement) and
-  `gx-view` (`trig_index`) hold everything here.

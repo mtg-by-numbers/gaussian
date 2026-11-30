@@ -238,7 +238,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | solver arcs | min-cost flow arcs | [10](10-combat.md) | 12 B x 8S | 61,440 | 122,880 | eight arcs per node (*stated*) |
 | ETB projection | entering objects' projected `chars` | [07](07-replacement.md) | 48 B x S/32 | 960 | 1,920 | 5 objects entering at once a seat (CR 614.12; *stated*) |
 | legal list | action codes and tag | [04](04-control-stack.md) | 4 B x 1,024 + 16 B | 4,112 | 4,112 | `legal::LIST` |
-| loop-check ranks | timestamp ranks for the masked fingerprint | [04](04-control-stack.md) | 4 B x (S + S/4) | 3,200 | 6,400 | objects and stack (CR 732.4) |
+| loop-check ranks | timestamp ranks for the masked fingerprint | [04](04-control-stack.md) | 4 B x (S + S/4) | 3,200 | 6,400 | objects and stack (CR 733.4) |
 | payload staging | shuffle orders, multi-object lists | [03](03-events-journal.md) | 2 B x S | 1,280 | 2,560 | a list of every object |
 | staged batch | batch phase 1: proposed and replaced rows before any write | [03](03-events-journal.md) | 16 B x S/2 | 5,120 | 10,240 | the reshuffle's 60 moves a seat fit |
 | LKI copies | batch phase 2: pre-batch `ChEntry` of each departing member | [03](03-events-journal.md), [08](08-triggers.md) | 48 B x S/8 | 3,840 | 7,680 | worst case: 20 a seat, the wipe's 10 departures twice over (CR 603.10a) |
@@ -250,7 +250,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 
 | Buffer | 4 seats | 8 seats | Against |
 |---|---:|---:|---|
-| store | 122,496 | 244,032 | 131,072 at four seats (operator, 2026-11-29; 93.5%, 8,576 B left); eight seats measured ([D17](00-decisions.md)) |
+| store | 122,496 | 244,032 | 131,072 at four seats (93.5%, 8,576 B left); eight seats measured ([D17](00-decisions.md)) |
 | `derived` | 99,736 | 199,096 | no target; copied by every fork |
 | fork (store + `derived`) | 222,232 | 443,128 | one store-slab block ([14](14-speed-alloc.md)) |
 | `Scratch` | 137,720 | 268,640 | one per thread, never forked |
@@ -294,7 +294,7 @@ A full slot pool stalls as `Capacity::Slots`, not `Record`.
 
 **Ledger history.** Version 1 was 63,616 B at four seats (S = 512, LKI and
 pending S/8, a 4 KB mark buffer, 64 bucket ids); it held 39 zone moves under one
-mark and 64 pending triggers, which a four-seat wipe overflows (review F16).
+mark and 64 pending triggers, which a four-seat wipe overflows.
 Version 2 sizes each bookkeeping region from the worst cases above.
 
 <details>
@@ -306,7 +306,7 @@ Version 2 sizes each bookkeeping region from the worst cases above.
 | 2. combatants and block pairs S/2 to S/4 | -2,560 at S = 512 | taken by [10](10-combat.md) | 160 attackers and 160 blocking pairs at four seats covers token swarms; the largest corpus combat is not measured yet. |
 | v1 additions: reservations, LKI spill pool, sticker record, zone headers, 16-byte marks, 6S control stack, padding, turn plan | +2,900 | added (giving 63,616) | Each in its owner doc; reserved capacity below. |
 | mark buffer 4 KB to 44,672 B; pending S/8 to 5S/16; LKI S/8 to 3S/16; bucket ids 64 to 128 | +44,928 | v2 at S = 512 (108,544) | The worst cases above. |
-| slots 512 to 640 (S = 160N) | +15,488 | v2 (operator, journal #47) | 400 cards, 160 stacked triggers, 80 tokens and copies. |
+| slots 512 to 640 (S = 160N) | +15,488 | v2 | 400 cards, 160 stacked triggers, 80 tokens and copies. |
 | pending 5S/16 to S/4, LKI 3S/16 to 3S/20 (160 and 96 rows at S = 640) | -2,504 | v2 | The same rows the wipe needs, now a fixed share of S. |
 | mark buffer to 45,504 B, 24-byte marks, `pad_order` and padding | +904 | v2 (giving 122,432) | The control stack below the mark grew with S; the u32 cursor serves eight seats. |
 | turn plan 40 to 48 B (#225) | +64 | v2 (giving 122,496) | 8 B more in the control row; at eight seats the end pad absorbs it (244,032 unchanged), at four the total crosses one more line. |
@@ -314,8 +314,7 @@ Version 2 sizes each bookkeeping region from the worst cases above.
 
 </details>
 
-The four-seat store is 122,496 B: 8,576 B under the 128 KB ceiling (operator,
-2026-11-29), the const assert in `store.rs` and the size test hold it. At eight
+The four-seat store is 122,496 B: 8,576 B under the 128 KB ceiling, the const assert in `store.rs` and the size test hold it. At eight
 seats it is 244,032 B, which [D17](00-decisions.md) accepts as measured.
 
 **Amendments carried here.** The mark buffer is a store region, so a fork
@@ -354,7 +353,7 @@ each reservation is for. The ledger above already counts them.
 ![Sticker record, 16 bytes](img/15-sticker.svg)
 
 With every reservation and padding row the four-seat store is 122,496 B:
-8,576 B under the 128 KB ceiling (operator, 2026-11-29).
+8,576 B under the 128 KB ceiling.
 
 ### Records
 
@@ -677,42 +676,3 @@ xychart-beta
 | Undo 50 transitions: store bytes equal the start; `verify` rebuilds `derived` and it equals the refreshed one | undo restores the store only (no CR id) |
 
 </details>
-
-## Epics and stories
-
-<details>
-<summary>Full numbers: epics and stories, 8 rows</summary>
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| Store layout and ObjRef | epic | area/store | the four-seat store is within 128 KB in a size test and a const assert and pointer-free in a layout test |
-| `Store<N, S>` regions and size test | story | area/store | `size_of` tests pin every ledger row and the totals (store 122,496 B, derived 99,736 B at N=4; 244,032 B and 199,096 B at N=8), the padding rows and the 64-byte lines of the hot regions |
-| ObjRef resolve and incarnation | story | area/store | stale-reference scenarios pass |
-| zone segments, ZoneMove, carry table | story | area/zone | the CR 400.7 scenarios pass under `verify` |
-| LKI table, LKI spill pool, `FOLLOW` op, reference counts over holders | story | area/zone | 400.7e to k scenarios pass; table occupancy reported per game |
-| Shuffle, LibraryOrder, Reveal, LookAt, `known` mask | story | area/zone | the reveal-shuffle-draw scenario shows no link in the seat view |
-| Undo journal over the store | story | area/journal | random 1,000-transition games undo back to identical bytes |
-| determinise over hidden slots | story | area/search | determinised stores pass `verify`; public bytes unchanged |
-
-</details>
-
-## Glossary additions
-
-- **padding row**: a byte-ledger row of named zero bytes that starts the next region aligned (a 64-byte line for a hot region) or rounds a buffer's total.
-- **byte ledger**: the one table of every store, `derived` and `Scratch` record with its owner doc and bytes at four and eight seats, in 01 ([D8](00-decisions.md)).
-- **physical field**, **transient field**: a slot field that belongs to the card and travels with it (`card`, `face`, `owner`, `cmdr`, `origin`), or one that belongs to the object and resets on a zone move ([D20](00-decisions.md)).
-- **store header**, **seat record**: the store's first 64-byte line, and the 96-byte per-seat record.
-- **counter spill pool cell**: a 12-byte counter cell with a stamp and a next link, for counter kinds past three and keyword counters.
-- **segment**: the run of the store's order array that holds one zone's slots, in order.
-- **carry table**: the per-move list of fields that pass to the new object under the CR 400.7 exceptions; every other field resets.
-- **known mask**: a slot's u8 set of seats that know its `card` and `face` while it is in a hidden zone or face down.
-- **capacity stall**: a game that hits a fixed store limit (slots, LKI records, frames); counted and reported, never silent.
-- **derived**: the second fixed, pointer-free `Copy` buffer of a game, owned by `gx-view`, holding every view plus dirty bits and generations; never exported, hashed or journalled.
-- `ZoneMove` causes `Create` and `Cease` (proposed to [03](03-events-journal.md)): a slot entering from, or leaving to, zone `NONE`.
-
-## Module map additions
-
-None. `FOLLOW` is an op in `gx-prog::op`. Event kinds are those of
-[03](03-events-journal.md); this topic proposes two changes there: `ZoneMove`'s
-write-set gains the facets its slot reset clears, and `Shuffle`'s gains `CHARS_BASE`
-(a shuffle permutes card identity among the library's slots).

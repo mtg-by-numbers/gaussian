@@ -100,4 +100,4 @@ allocation.
 
 ## Glossary additions
 
-None beyond [combat](../hld/10-combat.md#glossary-additions).
+None beyond the [glossary](../glossary.md).

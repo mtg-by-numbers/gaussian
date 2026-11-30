@@ -190,7 +190,7 @@ pay now) once the pool pays the locked total. A caster can spend mana the
 total needed (a filter that turns `{R}` into `{G}`): when neither the pool nor
 the abilities it could still activate (the listing's potential) can pay, the
 window lists `DONE` with operand 1, *abandon*, instead; payment fails and the
-cast rolls back to its mark (601.2h, 734.1; REVIEW-main-c078104 F24). The
+cast rolls back to its mark (601.2h, 734.1). The
 potential is computed only when the pool alone cannot pay, so a window that
 pays costs nothing more.
 
@@ -299,7 +299,7 @@ comparisons with one bin (no attributed unit at the seat, `attr_any` = 0),
 about 3,000 with four, no branch on the board size; the zeta tables are
 5 x 64 cells in `Scratch` ([D2](00-decisions.md)).
 
-#### Mana potential (built)
+#### Mana potential
 
 Decision of 2026-11-29 (w7-mana, owner-approved model). What is built
 today is a per-decision scan, `gx-core::control::activate::potential`,
@@ -834,58 +834,3 @@ How each engine decides that a spell is affordable:
 | Planned: change the target of a divided spell; the shares stay with their index | 115.7a, 115.7f |
 
 </details>
-
-## Epics and stories
-
-<details>
-<summary>Full numbers: epics and stories, 9 rows</summary>
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| Cast and Activate frames | epic | area/cast | every 601 and 602 id has a passing scenario |
-| `Cast` stages 0 to 8 with the undo mark | story | area/cast | 601.2a to 601.2i scenarios pass under `NoJournal` |
-| `mana_potential` view with Hall test and zeta tables | story | area/mana | `verify` clean on 10,000 random boards; 900-op bound measured |
-| Exact layer for coupled sources and object legs | story | area/mana | brute-force oracle agrees on 100,000 generated boards |
-| `cast_cand` view and `legal` listing | story | area/cast | offered implies completable holds in every corpus game |
-| Cost totals (118.7 reductions, alternatives, additional) | story | area/cost | 118 scenarios pass |
-| Mana pool with restriction classes and riders | story | area/mana | 106.6 scenarios pass |
-| `Resolve` frame, target recheck, LKI reads | story | area/resolve | 608 scenarios pass |
-| Linked-ability records | story | area/resolve | 607 scenarios pass, including 607.5a |
-
-</details>
-
-## Open questions
-
-1. Is a bound of 6 coupled sources per seat (life-costed and dual-use sources included) enough for Commander boards with
-   many filter lands and rituals, or does the exact layer need a smarter
-   search (dynamic programming over the 64-cell histogram)?
-2. Should the seat choose the order of non-random cost parts (601.2h allows any
-   order), or is a canonical order safe for every card in the corpus?
-3. CR 734.1 lets a seat keep a reversible mana ability; the canonical choice
-   reverses all of them. Is a seat ever worse off, for a mana ability limited
-   to once each turn, and should keeping one become a decision (D15)?
-
-## Glossary additions
-
-- **cost plan**: the `Cast` frame's record of the chosen alternative cost, additional costs, X, pip splits and object legs; after 601.2f its pips are the locked total.
-- **pip vector**: a cost's mana symbols as counts: one per type, generic, and two-colour hybrid pairs.
-- **mana unit**: one mana in a pool or one a source can make, with its type, attributes, restriction class and rider.
-- **restriction class**: a program-wide id (u8, 255 at most) for a CR 106.6 per-spell spending restriction; part of every mana unit.
-- **mana attribute**: a per-pip limit carried by a mana unit: `snow` (pays `{S}`, CR 107.4h) and `generic` (may pay generic pips); six bits reserved.
-- **plane**: one 64-cell histogram of a seat's `mana_potential`, holding the units of one key (restriction class and attributes).
-- **dual use**: an object that is both a mana source and a convoke or improvise candidate; counted once when its mana unit dominates, coupled otherwise.
-- **keep record**: a final event of an irreversible mana ability written to the mark buffer so that rollback re-emits it (CR 734.1).
-- **coupled source**: a mana source whose units are not independent (one colour for k units, a mana cost, a side cost, a conditional output); needs the exact layer.
-- **object leg**: one object cost part (sacrifice, discard, exile, tap untapped) with a filter and a count.
-- **automatic payment**: the game option under which the engine pays a cast's mana by one documented rule from mechanical sources instead of posing the mana window.
-- **mechanical source**: a permanent with a mana ability whose only cost is `{T}`, with no target and an effect of constant `ADD_MANA` ops only; the only sources automatic payment chooses.
-- **linked-ability record**: a stored value (choice, note or exile set) keyed by an object and a link instance id (CR 607), written by `LinkSet` and cleared by `LinkClear`.
-- **no dead end**: the rule that every option a `Cast` or `Activate` decision offers keeps a completion reachable.
-- Removed: **undo log** (the journal's undo mark replaces it, [D6](00-decisions.md)); **link record** (now linked-ability record, [D13](00-decisions.md)).
-- Event kinds used, by their names in [03](03-events-journal.md) and [D5](00-decisions.md): `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted`, `AddMana`, `SpendMana`, `EmptyPool`, `Tap`, `ZoneMove`, `LoseLife`, `AddCounters`, `RemoveCounters`, `ChoiceMade`, `Tally` (activation counts), `FrameSet`, `LinkSet`, `LinkClear`.
-- Facets: `POOL`, `TALLY` (activations this turn per ability), `CAST_TALLY` (spells cast this turn), `LINK`, `STACK`, `TURN`, `CONTROL`.
-
-## Module map additions
-
-None. Everything above sits in `control::cast`, `control::activate`,
-`control::resolve`, `cost`, `mana`, `target`, `legal` and the two views.

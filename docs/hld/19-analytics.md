@@ -202,16 +202,6 @@ record, carddb, is surveyed above.
 None. The tool is tested by `tools/analytics/test_analytics.py` (readers, the history
 file, backfill over the working tree through its tree seam).
 
-## Glossary additions
-
-- **analytics row**: the measures of one commit on main, counts and kind names only.
-- **sole kind**: a refusing kind that is the only gap on its cards; its count is the cards one engine gap unlocks.
-- **card reach**: the pool cards that lower and compile; a measure, not the target.
-
-## Module map additions
-
-None: the tool is under `tools/`, outside the crates.
-
 ## References
 
 - [16 scenarios and the CR ledger](16-scenarios.md): statuses and the mutation rule.

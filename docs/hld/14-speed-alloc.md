@@ -78,7 +78,7 @@ fails above the budget set from that week's numbers.
 |---|---|---|---|
 | Unit of speed | instructions per transition (Callgrind `Ir`); `perf stat instructions:u` only where valgrind is missing | wall time | Deterministic on any host and under load; dirac's gate already uses differenced instruction counts ([dirac-gate.sh](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/scripts/dirac-gate.sh#L16)). Callgrind does not need perf counters, so it runs in containers. |
 | Setup removal | difference two runs: `(Ir(N_large) - Ir(N_small)) / (N_large - N_small)` | subtract a separate empty run | Cancels process start, program load and corpus parse exactly. |
-| When | once per merge-queue batch, head against merge base | per PR | Per-batch keeps cost flat as concurrency grows (operator, 11-27); a red batch bisects. |
+| When | once per merge-queue batch, head against merge base | per PR | Per-batch keeps cost flat as concurrency grows; a red batch bisects. |
 | Budgets | the committed baseline is the ceiling: the gate's `bench-regress` step fails a row more than its tolerance over it ([Regression gate](#regression-gate)); armed (enforce) since 2026-11-29 | a number now; per-PR pinned ceilings | Operator, 11-28: measure first; 11-29: no regression without the owner's approval. One-sided, so no concurrent pull request edits a number. |
 | Cache behaviour | Callgrind cache simulation (D1, LL misses) reported, never gating | hardware counters | Advisory: the simulator's cache is not the host's. |
 | Hash maps | none in `gx-core`, `gx-view`, `gx-search`; elsewhere only off the transition path, with a sign-off | `FxHashMap` with a fixed seed | Iteration order must never reach an event; direct indexing by slot, seat or kind is both deterministic and faster. |
@@ -119,7 +119,7 @@ Each scope id has one fixed counter cell (allocs and bytes, u64 each), indexed b
 above. A `const fn` over `include_str!` parses it at compile time into a `const`
 list, so `alloc_scope!(id)` with an id not in the file is a compile error, with no
 build script, and the counters are a fixed array indexed by
-`ScopeId`. CODEOWNERS gives the file to the operator; a change to it is a reviewed change.
+`ScopeId`. CODEOWNERS names a required reviewer for the file; a change to it is a reviewed change.
 
 ### Hot-region layout
 
@@ -247,6 +247,14 @@ refuses overwritten rows, and a wrapped log replays only from a checkpoint
 **Log export ring**: exec copies `Full` journal rows from the pages into the ring; the exporter
 thread drains it. A full ring blocks the writer (never drops), and the stall is counted.
 
+**Activation sets.** A decision's legal list visits the permanents that have an
+activated or mana ability, not every permanent the seat controls.
+`gx_view::act_sets` keeps three slot sets per seat and three ability-mask bytes
+per slot in the reserved `mana_potential` region, maintained by `sba_cand`'s
+dirty-slot refresh and restored with the rest of `derived`; a listing drops by
+mask the abilities of the wrong class before `ready` runs. The layout and the
+tests are in [05](05-cast-resolve.md#activation-sets).
+
 ### Read-sets and write-sets
 
 | Element | Reads (facets) | Writes (facets) |
@@ -258,7 +266,7 @@ thread drains it. A full ring blocks the writer (never drops), and the stall is 
 ### Incremental behaviour
 
 **Repeated reads cost a test.** A decision reads several views several
-times (about 6.7 pulls per posed decision, AUDIT-perf). Each pull first tests
+times (about 6.7 pulls per posed decision). Each pull first tests
 `derived`'s fresh mask ([03](03-events-journal.md#incremental-behaviour)):
 the whole dependency closure fresh is one word load and a compare, and only a
 bumped view pays the stamp sums, the layout check and the refresh. A view
@@ -460,57 +468,3 @@ like for like ([D18](00-decisions.md)).
 | Search bench with 1,000 forks: allocations only in `search.fork` and `search.node` | pools cover search |
 | A test that pushes to a `Vec` outside any scope | the checking allocator fails it |
 | `alloc_scope!(nope)` with an id not in the sign-off file | compile error |
-
-## Epics and stories
-
-<details>
-<summary>Full numbers: epics and stories, 9 rows</summary>
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| Speed measurement | epic | area/bench | each merge-queue batch posts instructions per transition at two and four seats |
-| Callgrind transition benches with differencing (`tools/bench/run.py`) | story | area/bench | stable to 0.1% across three runs |
-| per-batch report against merge base and the dirac reference | story | area/bench | report attached to every batch |
-| layout tests for hot records | story | area/store | size and alignment pinned |
-| gx-alloc | epic | area/alloc | every test binary runs under the checking allocator |
-| checking allocator, `alloc_scope!`, generated sign-off list | story | area/alloc | unscoped allocation fails; unknown id fails to compile |
-| jemalloc arenas through `mallctl` | story | area/alloc | each pool reports its arena's bytes |
-| store slab, node slab, bump arena, ring | story | area/alloc | search and encode benches allocate only in their scopes |
-| disallowed-types lint for core crates | story | area/alloc | a `HashMap` in `gx-core` fails lint |
-
-</details>
-
-## Open questions
-
-1. Does the 1-minute test budget hold for Callgrind runs (about 50 times slower than native)? A 50k-transition four-seat run at dirac's count is 5e10 instructions, too slow under Callgrind; the corpus may need 2k and 10k transitions instead.
-2. Which corpus does the rules-only dirac re-measurement ([D18](00-decisions.md)) use: gaussian's four-seat corpus, limited to cards dirac supports?
-3. Does `gx-search` keep its own no-hash-map rule for transposition tables, or are those a signed-off exception keyed by a store hash?
-
-## Glossary additions
-
-- **sign-off file**: `alloc/signoffs.toml`, the protected list of allocation scope ids with owner, pool and per-transition limits.
-- **scope id**: an entry of the sign-off file; `alloc_scope!(id)` opens it for the current thread.
-- **fresh mask**: one u32 in `derived` with a bit per view, set by a pull that left the view fresh and cleared by every bump of a facet the view reads; a pull whose closure is all set does no work ([03](03-events-journal.md#incremental-behaviour)).
-- **pool**: one of store slab, node slab, bump arena, ring; memory owned by one user with one lifetime.
-- **Scratch**: the per-thread transient working memory of `step()` and `apply()`, owned by the caller, never forked, empty at every decision ([D2](00-decisions.md)).
-- **differenced count**: instructions per transition computed from two run lengths so setup cancels.
-
-## Module map additions
-
-- `gx-state::fork`: the live-bytes fork above. Its home is `gx-search`'s store slab fork; it lives in `gx-state` until `gx-search` takes it, because it names every store and `derived` region.
-
-## Activation sets (audit P4, scaling defect 2)
-
-A decision's legal list used to walk every permanent the seat controls
-(`activate::controlled`, a `chars` decode per permanent) to find activated
-and mana abilities; vanilla creatures have none. `gx_view::act_sets` keeps,
-per seat, three slot sets (the activators, the mana sources and the activators
-with a non-mana ability) with word masks, and three ability-mask bytes per slot
-(non-mana, mana, `{T}`), in the reserved `mana_potential` region (05
-"Activation sets"), maintained by
-`sba_cand`'s dirty-slot refresh and restored by rollback and fork with the
-rest of `derived`. A listing reads the members only, in slot order, and drops
-by mask the abilities of the wrong class and those that need `{T}` of a tapped
-permanent, before `ready` runs on the rest, so the
-option list is the one the full walk gave (`activate_mana.rs`'s reference
-walk, `act_sets_oracle.rs`).

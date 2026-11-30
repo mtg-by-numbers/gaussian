@@ -95,4 +95,4 @@ frame, since a `Choose` may suspend between them; the event batch is staged in
 
 ## Glossary additions
 
-- **first-strike snapshot**: see [combat](../hld/10-combat.md#glossary-additions).
+- **first-strike snapshot**: see the [glossary](../glossary.md).

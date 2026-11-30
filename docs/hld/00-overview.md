@@ -59,12 +59,12 @@ and rust-analyzer.
 
 ## Module map
 
-A rule's **home** is one row of this table plus a **mechanism**. A doc that
-needs a module not listed proposes it under *Module map additions*.
+A rule's **home** is one row of this table plus a **mechanism**. A module
+not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 64 rows</summary>
+<summary>Full numbers: module map, 72 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -84,6 +84,7 @@ needs a module not listed proposes it under *Module map additions*.
 | | `zone` | zone membership, segments and order (CR 400) | `event` |
 | | `event` | event kinds, write-sets, `emit`, event batches | `event` |
 | | `journal` | `NoJournal`, `Undo`, `Full`; the undo mark and mark buffer | `event` |
+| | `fork` | the live-bytes fork of every store and `derived` region | `table` |
 | | `rng` | `ChanceSource`: `Rng` live, `Tape` scripted, `Search`; `Chance` events | `event`, `op` |
 | | `scratch` | the per-thread `Scratch` layout (walk, solver, staging) | `table` |
 | | `nest` | the `Nest` layout for subgames: one store and one `derived` per depth, the depth (CR 730, [15](15-everything-in.md)) | `table` |
@@ -127,8 +128,15 @@ needs a module not listed proposes it under *Module map additions*.
 | `gx-infer` | `evaluator`, `net` | the `Evaluator` trait search calls; a net header's encoder resolve ([22](22-encoders.md)) | `decision`, `check` |
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
 | | `harness` | the process protocol the four harnesses share | `check` |
-| `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); the other modules are listed in [17](17-wire-protocol.md#module-map-additions) | `decision` |
-| `gx-client` | `wasm`, `adapter` | the browser client and the gorge client adapter (`term`: [17](17-wire-protocol.md#module-map-additions)) | `decision` |
+| `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet) | `decision` |
+| | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
+| | `view` | what one seat is sent: visibility, the seat view, events, options | `view` |
+| | `wire`, `json` | the message set, the JSON writer | `table` |
+| | `host`, `net` | games, seat tokens, TCP lines, bot seats | `decision` |
+| | `bot` | the fixed and random policies over wire messages | `decision` |
+| | `real` | the bench's real-card game as a setup | `table` |
+| | `record`, `table` | the game record (pins, setup, answers, leaves; append, replay, resume); tables, seats and deck checks before a session exists | `table`, `decision` |
+| `gx-client` | `wasm`, `adapter`, `term` | the browser client, the gorge client adapter and the terminal client | `decision` |
 | `gx-web` | `serve`, `http`, `table`, `ask`, `board`, `frames`, `out`, `demo` | the reference web client's server over `gx-server` sessions; `demo` serves invented cards through `gx-scenario` | `decision`, `table` |
 | `gx-bench` | `transition`, `suite` | instruction counts per transition (differenced counts) | `check` |
 | `gx-alloc` | `check`, `pool` | allocation sign-off, memory pools over jemalloc | `table` |
@@ -165,9 +173,9 @@ suspends the op, which restarts at its pc and reads the frame's result.
 never probes or derives.
 
 A transition never rebuilds state. Its cost is proportional to the facets the
-events wrote and the view entries then read while dirty. Budgets: none fixed
-yet (operator, 11-28): instruction counts per transition are measured from
-day one and numbers are set after the first week.
+events wrote and the view entries then read while dirty. No budget is fixed:
+instruction counts per transition are measured and published on the
+[Benchmarks](../bench/README.md) page.
 
 ## The incremental loop
 
@@ -206,7 +214,7 @@ flowchart LR
 A game is a shared program plus two flat, pointer-free `Copy` buffers. The
 store holds only rules state; `derived` holds everything computed from it.
 `Scratch` is working memory owned by the caller of `step()`, outside both
-([D2](00-decisions.md)). `N` is a const seat count up to 8 (operator, 11-28).
+([D2](00-decisions.md)). `N` is a const seat count up to 8.
 The four-seat store ceiling is 128 KB ([D17](00-decisions.md)); regions, the slot
 record and the byte ledger, with every total, are in [store, identity and zones](01-store-identity-zones.md#data).
 
@@ -254,36 +262,4 @@ slabs, search nodes, the encoder batch arena and log rings
 
 ## Core topics
 
-Hard mechanisms, each written from HLD down to LLD in its own doc.
-
-<details>
-<summary>The core topics, their CR groups and what each holds: 17 rows</summary>
-
-| # | Doc | CR | Holds |
-|---|---|---|---|
-| 00 | [lead decisions](00-decisions.md) | none | D1 to D24: the rulings that settle conflicts between topics |
-| 01 | [store, identity and zones](01-store-identity-zones.md) | 109 to 111, 400 to 408, 400.7 | store layout, ObjRef, zone moves, LKI, fork, undo, the byte ledger |
-| 02 | [IR, program and filters](02-ir-program-filters.md) | 112, 113, 115, 207, 208 | oracle-grammar to IR, compile, ops, signatures, read-sets |
-| 03 | [events, journal and determinism](03-events-journal.md) | 701 (actions as events), 104.4 | the event catalogue, `emit`, write-sets, journal, random results, replay |
-| 04 | [turn, priority and the control stack](04-control-stack.md) | 116, 117, 500 to 514 | the frame table, priority, steps, decisions |
-| 05 | [casting, activating and resolving](05-cast-resolve.md) | 601, 602, 605, 606, 608, 118, 106 | the cast frame, costs, mana payment, resolution |
-| 06 | [continuous effects and layers](06-layers.md) | 604, 611, 612, 613 | `ce`, `chars`, dependencies, derive |
-| 07 | [replacement and prevention](07-replacement.md) | 614, 615, 616, 120 | `repl_index`, `act`'s probe, the `Replace` frame |
-| 08 | [triggered abilities](08-triggers.md) | 603 | `trig_index`, observe, LKI, delayed and state triggers, ordering |
-| 09 | [state-based and turn-based actions](09-sba.md) | 703, 704 | `sba_cand`, the `Sba` frame |
-| 10 | [combat](10-combat.md) | 506 to 511 | declarations, requirements and restrictions, damage |
-| 11 | [copies, faces and merged permanents](11-copy-faces.md) | 707 to 712, 716, 719, 721, 731 | copiable values, faces, face-down, mutate |
-| 12 | [state blob and cross-engine replication](12-state-blob.md) | 400.2, all hidden zones | `gx-blob`, exporters, differ, seat view |
-| 13 | [multiplayer and Commander](13-multiplayer.md) | 800 to 811, 903 | range of influence, leaving players, commander rules |
-| 14 | [speed and allocation](14-speed-alloc.md) | none | budgets, measurement, `gx-alloc`, memory pools, `Scratch` |
-| 15 | [everything in](15-everything-in.md) | every deferred id | landing plans that only add, reserved capacity, card coverage by format |
-| 16 | [scenarios and the CR ledger](16-scenarios.md) | none | the scenario file format, the run loop over the `Engine` trait, ledger statuses, tickets, affected scenarios |
-| 17 | [sessions and the wire protocol](17-wire-protocol.md) | none | `gx-server` sessions, the JSON-lines protocol, seat views on the wire, bot seats, the terminal client |
-| 18 | [production service (planning)](18-production-service.md) | none | a plan, not built: accounts, tables, the game record, version pins, replay, spectators, clocks, scaling, the roadmap |
-| 19 | [analytics (planning)](19-analytics.md) | none | the measures kept per commit: the CR ledger, scenarios and mutants, card reach, bench rows, review findings, merges; their sources, history file and page |
-| 20 | [the demo container image](20-container-image.md) | none | `deploy/docker`, the image's build stages, first-start card fetch, loopback publishing, the publish workflow |
-
-</details>
-
-CR numbers in this table are a first cut; each core topic lists the exact ids it
-designs and the rule docs that point to it.
+The Design menu lists every core topic, with the rules each one designs.

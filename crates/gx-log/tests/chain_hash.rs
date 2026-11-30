@@ -1,5 +1,5 @@
 //! The chain hash, `gxchain64` v1: golden vectors every exporter must match
-//! (docs/hld/03-events-journal.md, open question 2; the definition is in
+//! (docs/hld/03-events-journal.md, "Chain hash"; the definition is in
 //! gx-log's crate doc). A change to any vector is a change to the log format.
 
 gx_alloc::install!();

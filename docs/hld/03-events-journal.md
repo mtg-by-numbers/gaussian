@@ -376,8 +376,12 @@ enters, exile and draw listeners never share one hot bucket:
 </details>
 
 Keys map to dense bucket ids through a const table, and only keys some entry can
-name get a bucket: at most 64, and today's catalogue uses 60 (fourteen zone-move
-classes plus 46 other kinds; open question 3). An entry sits in every bucket its
+name get a bucket. There are 128 bucket ids at most (`event::bucket::MAX`);
+`bucket::COUNT` of them are used, computed from the catalogue. The top five (123
+to 127) hold `repl_index`'s kept words ([07](07-replacement.md#incremental-behaviour)),
+and the deferred kinds take theirs from the rest ([15](15-everything-in.md)).
+`repl_index` and `trig_index` count 128 buckets in [01](01-store-identity-zones.md)'s
+ledger. An entry sits in every bucket its
 kind and qualifier can hit (an over-approximation is allowed, never fewer); a
 "leaves the battlefield" entry sits in `Die` and the four `Leave*` classes.
 
@@ -562,6 +566,9 @@ byte range, then restores the whole control header and decision record from
 the mark, which drops the marking frame and every frame above it and returns
 their bytes, so a rolled-back cast leaks no control-stack bytes. It then sets
 dirty bits for the restored facets and bumps their generations again.
+
+Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
+journal (D17); an open mark saves prior bytes for them only below its `used`.
 
 #### Undo record walk and dirty marking (P10)
 
@@ -889,57 +896,3 @@ flowchart LR
 | `verify` build: a fold that writes a facet outside its write-set fails | write-set invariant |
 
 </details>
-
-## Epics and stories
-
-<details>
-<summary>Full numbers: epics and stories, 10 rows</summary>
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| Events and journal | epic | area/core | all stories below closed |
-| Event row, kinds, `WRITES` table, ordinal and `ZONE`-`INCARNATION` tests | story | area/core | 67 kinds with write-sets; renumbering or a 97th kind fails a test |
-| `emit` with dirty bits and generations in `derived` | story | area/core | verify passes on the damage and zone scenarios |
-| Event batches: the four-phase contract, batch id in every row, staged batch into the `Replace` frame at a choice | story | area/core | the wrath and fork-at-choice scenarios pass |
-| Zone-move classes and dense bucket ids | story | area/core | a dies listener is not probed by a discard; verify's full scan agrees |
-| Mark buffer in the store, control header and decision record in the mark, `Full` ring tail and hash restored, rollback, capacity stall | story | area/core | rollback scenario byte-equal under `NoJournal`; mid-cast fork scenario passes; overflow counted |
-| `Full` journal and chain hash in `gx-log` | story | area/log | ring pooled under `log.ring`; hash stable across runs |
-| `rng` and `ChanceSource` (`Rng`, `Tape`, `Search`) | story | area/core | shuffle, coin and die scenarios replay with a tape and no seed |
-| Replay from blob plus actions plus random results | story | area/log | cross-engine import scenario passes |
-| Keyword action to event mapping table published for 701 docs | story | area/docs | every 701 id names a kind, a cause, an `Act` id or a routine |
-
-</details>
-
-## Open questions
-
-1. Closed: the mark buffer is sized from the measured mass reshuffle (`tests/store_worst_cases.rs`): a zone move journals 104 B, a draw 120 B, a 99-card shuffle 3,208 B, so each seat's share is 10,288 B. With the spell, the control stack below the mark and four `Full` marks it is 45,464 B at four seats and 90,576 B at eight; a 40-permanent wipe measures 36,448 B plus the 4,024 B control stack ([01](01-store-identity-zones.md#bookkeeping-worst-cases)). A replay that starts from a checkpoint needs no mark older than the ring: rollback refuses a `Full` mark the ring has passed (`MarkError::FullLog`) before it restores any store byte.
-2. Closed: the chain hash is `gxchain64` v1 ("Chain hash" above).
-3. Closed: bucket ids are 128 (`event::bucket::MAX`); 67 are used today (`bucket::COUNT`, computed from the catalogue), the top five (123 to 127) hold `repl_index`'s kept words ([07](07-replacement.md#incremental-behaviour)), and the deferred kinds take theirs from the remaining 56 ([15](15-everything-in.md)); `repl_index` and `trig_index` count 128 buckets in [01](01-store-identity-zones.md)'s ledger.
-
-Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
-journal (D17); an open mark saves prior bytes for them only below its `used` ("Undo marks").
-
-## Glossary additions
-
-- **cause**: the byte on a `ZoneMove` that names the keyword action or rule that moved the object (destroy, sacrifice, `Create`, `Cease`, `Meld` and so on). Triggers match on it.
-- **random result**: the value a `Chance` event carries (a flip's bit, a roll's value, a pick) or the order a `Shuffle` carries. A replay feeds random results back instead of a seed.
-- **ChanceSource**: the type parameter that supplies random results: `Rng` live, `Tape` in replay or import, `Search` when determinising.
-- **picker**: what `Search` asks for each random result: a pick below a bound or a shuffle order, supplied by `gx-search`.
-- **tape**: the recorded random results of a game, a stream of u32 words read in order.
-- **undo mark**: a 16-byte record of a mark-buffer offset, the control header and the decision record that a rollback returns the store to; a frame names its mark by a 4-byte handle. The only meaning of "mark".
-- **`Full` journal mark**: the ring tail and chain hash saved in the mark buffer with each open undo mark under `Full`, restored by rollback.
-- **savepoint**: a mark-buffer position an event batch under an open undo mark undoes back to, taking no mark level; it lives within one batch ("Savepoints").
-- **mark buffer**: the store region that holds the undo records since the oldest open undo mark.
-- **event batch**: events that happen simultaneously; they share one **batch id** and one look-back state, and run the four-phase **batch contract** (replace, look-back, emit, after-write).
-- **bucket key**: the (kind, qualifier) pair that selects a `trig_index` or `repl_index` bucket; the qualifier is empty except for `ZoneMove`. A **kind mask** is a u128 set of kinds.
-- **zone-move class**: a `ZoneMove` event's qualifier, from its cause, from-zone and to-zone (`Enter`, `Die`, `LeaveExile` and the rest).
-- **MOVE**: the write-set of `ZoneMove`, shared by `Draw` and `PushSpell`.
-- **game epoch**: the span from game start or a blob import; generations start at zero in each.
-- **payload staging**: the `Scratch` region that holds an event's variable-length data (a shuffle's order) within one transition step, never across a decision.
-- **keep record**: a 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 734.1).
-- **reserved-for-deferred kind**: an event kind (ordinals 96 to 103) whose name, payload and write-set are fixed now and emitted only once its group lands ([15](15-everything-in.md)); 104 to 127 stay free.
-
-## Module map additions
-
-None. `gx-state::event`, `journal` and `rng`, `gx-core::act`, and `gx-log::log`
-and `replay` cover this topic (D3).

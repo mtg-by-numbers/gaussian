@@ -5,8 +5,7 @@ Read them as a site: <https://mtg-by-numbers.github.io/gaussian/>
 [articles](blog/README.md)).
 
 Every rule of the game has exactly one home in gaussian. These docs say where,
-why, and how the reference engines handle the same rule. Epics come from `hld/`,
-stories from `rules/`.
+why, and how the reference engines handle the same rule.
 
 Pins: CR effective 2026-11-06; source shas in [`tools/spike/pins.toml`](../tools/spike/pins.toml).
 
@@ -22,7 +21,7 @@ flowchart LR
 
 The rule index (`.spike/index.json`) holds every CR id with the places gorge,
 Forge, XMage and phase.rs handle it; `refs.py` prints its links. `check.py` proves
-every rule id has exactly one home. Epics come from `hld/`, stories from `rules/`.
+every rule id has exactly one home.
 
 ## Reading order
 
@@ -48,7 +47,7 @@ written on one line, and on a `## ` heading missing from its built page.
 
 | # | Rule | Check |
 |---|---|---|
-| 1 | **Common terminology.** Use [glossary](glossary.md) terms only. A new term goes in your doc's *Glossary additions* section, never inline as a synonym. | review |
+| 1 | **Common terminology.** Use [glossary](glossary.md) terms only. A new term gets a row in the glossary, never an inline synonym. | review |
 | 2 | **Pictures before prose, and no prose inside pictures.** A mechanism is a diagram first, then at most three short sentences per paragraph. Labels are at most four words; a self-message is a flowchart step; sequence diagrams only when three or more participants exchange messages; data as cylinders, decisions as diamonds, cadence as subgraphs; byte layouts from `tools/spike/layout.py`. **No walls of text:** a page opens with what it is for in at most three sentences and one picture or small table; any table over five rows goes in a closed [fold](#folds) whose summary starts "Full numbers:", except the page's one main table; a prose paragraph over about 120 words is split or turned into a table or list. | `check.py` counts diagrams and long labels and fails on an open table over five rows (`tools/site/walls.py`); `prose_check.py` reports walls, per page |
 | 3 | **Comparisons are charts.** a vs b, or a now vs a before: a Mermaid `xychart-beta` chart, or a table when the values are of different kinds. Never a comparison in prose. | review |
 | 4 | **Always references.** Every rule cites its CR id. Every claim about gorge, Forge, XMage or phase.rs links pinned source (`tools/spike/refs.py` prints the links). | `check.py` link pins |

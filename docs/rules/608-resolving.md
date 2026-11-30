@@ -92,4 +92,4 @@ the routine's ops. LKI is a fixed pool in the store; no allocation.
 
 ## Glossary additions
 
-None beyond [the core topic](../hld/05-cast-resolve.md#glossary-additions).
+None beyond the [glossary](../glossary.md).
