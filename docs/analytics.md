@@ -8,7 +8,7 @@ data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the des
 Latest row: commit `88d6387`, 2026-11-30 01:47; 152 rows of history since `23ab2a7`.
 
 
-<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">209</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">172</span><span class="stat-u">and 176 mutants</span><span class="stat-c">unchanged since <code>b8f12d7</code>; mutants unchanged</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">5,170</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">4,791</span><span class="stat-u">of the cards that lower</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">11,630</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">+1,202 since <code>b8f12d7</code></span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since <code>b8f12d7</code>; blockers unchanged</span></a></div>
+<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">209</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">172</span><span class="stat-u">and 176 mutants</span><span class="stat-c">unchanged since <code>b8f12d7</code>; mutants unchanged</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">5,170</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">4,791</span><span class="stat-u">of the cards that lower</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">10,428</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">unchanged since <code>b8f12d7</code></span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since <code>b8f12d7</code>; blockers unchanged</span></a></div>
 
 <details>
 <summary>Full numbers: every measure: 9 rows</summary>
@@ -22,7 +22,7 @@ Latest row: commit `88d6387`, 2026-11-30 01:47; 152 rows of history since `23ab2
 | Scenarios, mutants | 172, 176 | 0, n/a | `scenarios/`, mutation catalogue |
 | Pool cards that lower | 5,170 of 31,593 | n/a | census run |
 | Pool cards that compile | 4,791 | n/a | census run |
-| Instructions per decision, four seats | 11,630 | n/a | bench baseline |
+| Instructions per decision, four seats | 10,428 | n/a | bench baseline |
 | Review reports, blockers filed | 23, 133 | 0, 0 | `docs/reports/` |
 
 </details>
@@ -2802,19 +2802,19 @@ cards themselves are in the card release, not in this repository.
 
 ## Bench
 
-Instructions per unit from the committed baseline (commit `cc0b55d`, callgrind); the [methods](bench/methods.md) page names each unit.
+Instructions per unit from the committed baseline (commit `b8f12d7`, callgrind); the [methods](bench/methods.md) page names each unit.
 
 <details>
 <summary>Full numbers: instructions per unit: 6 rows</summary>
 
 | Bench | Four seats | Eight seats | Four seats, first row |
 |---|---|---|---|
-| transition | 11,630 | 8,719 | n/a |
-| cast_resolve | 312,429 | 570,793 | n/a |
-| fork | 73,989 | 195,313 | n/a |
-| search_mark | 34,501 | 43,664 | n/a |
-| legal | 3,129 | 3,108 | n/a |
-| real_game | 17,448 | n/a | n/a |
+| transition | 10,428 | 8,468 | n/a |
+| cast_resolve | 311,942 | 567,363 | n/a |
+| fork | 74,205 | 195,805 | n/a |
+| search_mark | 23,463 | 27,317 | n/a |
+| legal | 2,684 | 2,663 | n/a |
+| real_game | 14,937 | n/a | n/a |
 
 </details>
 
@@ -2850,4 +2850,4 @@ python3 -I tools/analytics/analytics.py --check            # the gate: this page
 
 ---
 
-*Provenance.* Measured at `88d6387741` on 2026-11-30 01:47. Counters and tools: counts from gx-ledger, the card census test and the review reports at that commit; instruction counts copied from the bench baseline measured at `cc0b55dbb8`. Every number on this page with its source file, row and counter: [`bench-manifest.json`](hld/spec/bench-manifest.json). Re-make it: `python3 -I tools/analytics/analytics.py snapshot`.
+*Provenance.* Measured at `88d6387741` on 2026-11-30 01:47. Counters and tools: counts from gx-ledger, the card census test and the review reports at that commit; instruction counts copied from the bench baseline measured at `b8f12d7605`. Every number on this page with its source file, row and counter: [`bench-manifest.json`](hld/spec/bench-manifest.json). Re-make it: `python3 -I tools/analytics/analytics.py snapshot`.

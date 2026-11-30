@@ -65,7 +65,7 @@ As of 2026-11-29 21:35 UTC.
 | Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | adapter, record, image, table |
 | Play | Four-seat Commander games, real decks | in work | Nov 29 18:22 | Dec 31 | bench game and browser in |
 
-Measures filled from the data: bench counts at `b8f12d7605`; ledger and census counts at `b8f12d7605` ([manifest](hld/spec/bench-manifest.json)).
+Measures filled from the data: bench counts at `b8f12d7605`; ledger and census counts at `88d6387741` ([manifest](hld/spec/bench-manifest.json)).
 <!-- roadmap-table:end -->
 
 </details>
