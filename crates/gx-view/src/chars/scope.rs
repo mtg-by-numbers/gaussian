@@ -1,0 +1,126 @@
+//! A static's scope in the layer walk (CR 611.3a): whom an entry's part
+//! reaches, decided each refresh as the layers stand (CR 613.6).
+//!
+//! The five tests of `ce::part::Filter` (the source only, the attached
+//! object, card types, the controller relation, "other") come first. A part
+//! whose scope needs more (a subtype, a colour, a keyword, a supertype, a
+//! negation, a second type) also carries a program filter, tested against
+//! the same `chars` entry the walk holds (06 "Static scopes").
+//!
+//! Cost: with no filtered static `members` never asks the program for a
+//! filter and `scoped` gets `None`, so a slot costs what it did. With one: a
+//! program lookup per entry per walk, then one filter test per slot in R (at
+//! most four clause compares; a subtype atom adds one program lookup).
+
+use super::{ChEntry, Walk, effect_controller, field, r_slots, sig, sig_of};
+use crate::ce::part::{Part, Rel, zone_bit};
+use crate::derive;
+use gx_prog::filter::{self as pf, FilterCx};
+use gx_state::event::emit::ce_scope;
+use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::CeEntry;
+use gx_state::zone::status;
+
+impl Walk<'_, '_> {
+    /// Whether `o` passes `e`'s scope in the walk as it stands (611.2c
+    /// locked, 611.3a filter); `you` is the effect's controller, taken before
+    /// the entry applies (F3). A phased-out permanent is not on the
+    /// battlefield for a battlefield effect (702.26b). `pf` is the part's
+    /// program filter, tested after the five tests.
+    pub(super) fn scoped(
+        &self,
+        e: &CeEntry,
+        p: &Part,
+        pf: Option<&pf::Filter>,
+        you: u8,
+        o: usize,
+    ) -> bool {
+        if let Some(set) = ce_scope::set(e.scope) {
+            let w = self.words;
+            return derive::has(self.f.locked.get(set * w..(set + 1) * w).unwrap_or(&[]), o);
+        }
+        if e.scope != ce_scope::NONE {
+            return self.f.resolve(e.scope) == Some(o);
+        }
+        let src = e.src as u16 as usize;
+        let fl = &p.filter;
+        // "Enchanted" or "equipped": the object the source is attached to
+        // now (CR 301.5f, 303.4m); the link is read each walk, so a move of
+        // the attachment re-walks both hosts (emit dirties them).
+        if fl.attached {
+            return self.f.resolve(e.src).is_some()
+                && self
+                    .f
+                    .slots
+                    .get(src)
+                    .and_then(|x| self.f.resolve(x.attached))
+                    == Some(o);
+        }
+        if fl.self_only || p.cda {
+            return o == src && self.f.resolve(e.src).is_some();
+        }
+        let Some(w) = self.walk.get(o) else {
+            return false;
+        };
+        let s = sig_of(w);
+        let phased = self
+            .f
+            .slots
+            .get(o)
+            .is_some_and(|x| x.status & status::PHASED_OUT != 0);
+        if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD
+            || phased
+            || (fl.other && self.f.resolve(e.src) == Some(o))
+        {
+            return false;
+        }
+        if fl.types_any != 0 && field(s, sig::TYPES, 16) as u16 & fl.types_any == 0 {
+            return false;
+        }
+        let ctl = match fl.ctl {
+            Rel::Any => true,
+            Rel::You => w.controller() == you,
+            Rel::Opponent => w.controller() != you,
+        };
+        ctl && pf.is_none_or(|f| self.program_filter(f, e, w, you, o))
+    }
+
+    /// Whether slot `o`'s entry `w` passes `e`'s program filter `f`, as
+    /// the layers stand (CR 613.6): its signature and its subtypes through
+    /// the copy value or a layer-4 change.
+    fn program_filter(&self, f: &pf::Filter, e: &CeEntry, w: &ChEntry, you: u8, o: usize) -> bool {
+        let Some(slot) = self.f.slots.get(o) else {
+            return false;
+        };
+        let obj = ObjRef {
+            slot: o as u16,
+            incarnation: slot.incarnation,
+        }
+        .to_u32();
+        let c = super::candidate(self.prog, w, obj, f);
+        let cx = FilterCx {
+            controller: you,
+            source: e.src,
+        };
+        pf::test(f, &c, &cx)
+    }
+
+    /// `e`'s members in R, decided for every slot before any slot changes
+    /// (613.6, F3): its fixed set once started, else its scope now.
+    pub(super) fn members(&self, e: &CeEntry, p: &Part, fixed: Option<usize>, out: &mut [u32]) {
+        let w = self.words;
+        let you = effect_controller(self.f, self.walk, e);
+        let set = fixed.and_then(|k| self.sets.get(k * w..(k + 1) * w));
+        // One lookup per entry, and only when some static has a filter.
+        let pf = (self.pfs && e.record == crate::ce::NO_RECORD)
+            .then(|| self.prog.part_filter(e.routine, e.part))
+            .flatten();
+        for o in r_slots(self.rlist, self.sets.get(..w).unwrap_or(&[])) {
+            let member = match set {
+                Some(set) => derive::has(set, o),
+                None => self.scoped(e, p, pf, you, o),
+            };
+            derive::put(out, o, member);
+        }
+    }
+}

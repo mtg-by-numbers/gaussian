@@ -378,6 +378,59 @@ not affect now but would affect after B's trial application (a land that becomes
 a creature for a creature lord) are in the cluster, so the trial can see A's
 membership change (613.8a(b)). Clusters are empty on most boards.
 
+#### Static scopes
+
+```mermaid
+flowchart LR
+  O["slot o in R"] --> Z{"battlefield, not phased, not the source if other?"}
+  Z -- no --> OUT["not a member"]
+  Z -- yes --> T{"card type, controller relation"}
+  T -- no --> OUT
+  T -- yes --> Q{"part has a program filter?"}
+  Q -- no --> IN["member"]:::key
+  Q -- yes --> PF{"filter test over o's chars entry"}
+  PF -- no --> OUT
+  PF -- yes --> IN
+```
+
+A static's scope is the five tests of `Part::filter` (the source only, the
+attached object, one of some card types, the controller relation and "other").
+A scope that needs more (a subtype, a colour, a supertype, a keyword, a
+negation, a second card type, a token) also carries a **program filter**, the
+whole set filter compiled as for an effect (02 "Filter form"), and a member must
+pass it after the five tests (CR 611.3a). The filter is tested against the
+entry as the layers stand when the effect applies (CR 613.6): a candidate built
+from the walking `chars` entry, whose subtypes are the entry's own cells after a
+layer-4 change and the face's through the copy value otherwise. A creature that
+gains a subtype in layer 4, or becomes a copy of one that has it, is a member at
+the next refresh; one that loses it stops being one. A pump for flying creatures
+in layer 7c sees a keyword granted in layer 6 (CR 613.1f applies before 613.4c).
+An effect from a resolution does not use this: its members are fixed once at
+resolution (CR 611.2c).
+
+<details>
+<summary>Full numbers: the atoms a static scope may use, 7 rows</summary>
+
+| Atom | Read from | Re-walked when it changes | Decision |
+|---|---|---|---|
+| subtype | the entry's cells, or the face through the copy value | yes: a layer-4 change or a copy dirties the slot | built |
+| colour, keyword, supertype, two types, any of, not | the entry's signature | yes: they are `chars` fields | built |
+| token | a signature status bit fixed for the object's life | not needed | built |
+| owner, same object, card | fixed for the object's life | not needed | built |
+| tapped, attacking, blocking | signature status bits, patched without a walk (`chars/patch.rs`: no layer reads them) | no | refused (`engine:static filter tapped`, `attacking`) |
+| power, toughness compare | the entry's power and toughness while layer 7 applies | a dependency (CR 613.8), not built | refused (`engine:static filter compare`) |
+| more than four clauses | | | refused (`compile:filter clauses`) |
+
+</details>
+
+The program supplies the filters (`Program::has_part_filters`,
+`Program::part_filter`, by routine and part). `has_part_filters` is a fact of the
+program, read once per walk: with it false, `members` never asks for a filter and
+the per-slot path is the five tests alone. With it true, an entry costs one table
+lookup per walk and each slot in R one filter test (at most four clause compares;
+a subtype atom adds one program lookup). `ce/delta.rs` needs nothing: a static
+that is not self-scoped already reaches the whole battlefield.
+
 #### Timestamps (613.7)
 
 The store header holds a u32 stamp counter. `emit`

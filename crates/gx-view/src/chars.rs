@@ -26,13 +26,12 @@
 //! and `RemoveAll`, which also sets `LOST_ALL`), and keyword counters
 //! (CR 122.1b) add theirs at their timestamps within layer 6.
 
-use crate::ce::part::{Op, Part, Rel, copy_val, layer, zone_bit};
+use crate::ce::part::{Op, Part, copy_val, layer, zone_bit};
 use crate::ce::{self, flag};
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work, seat_bit,
 };
 use gx_state::event::chars_field as cf;
-use gx_state::event::emit::ce_scope;
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
 use gx_state::zone::{self, status};
@@ -86,6 +85,7 @@ mod copy;
 pub use copy::{ability_face, copies, face_of};
 mod keyword;
 mod patch;
+mod scope;
 mod seed;
 mod subtype;
 pub use keyword::{has, kw};
@@ -371,6 +371,9 @@ struct Walk<'w, 'f> {
     /// Effect ids holding a fixed member set, by set index - 1.
     fixed: [u16; 63],
     nfixed: usize,
+    /// Whether any static's scope carries a program filter, read once per
+    /// walk (06 "Static scopes").
+    pfs: bool,
 }
 
 impl Walk<'_, '_> {
@@ -380,60 +383,6 @@ impl Walk<'_, '_> {
             .iter()
             .position(|&x| x == effect)
             .map(|i| i + 1)
-    }
-
-    /// Whether `o` passes `e`'s scope in the walk as it stands (611.2c
-    /// locked, 611.3a filter); `you` is the effect's controller, taken before
-    /// the entry applies (F3). A phased-out permanent is not on the
-    /// battlefield for a battlefield effect (702.26b).
-    fn scoped(&self, e: &CeEntry, p: &Part, you: u8, o: usize) -> bool {
-        if let Some(set) = ce_scope::set(e.scope) {
-            let w = self.words;
-            return derive::has(self.f.locked.get(set * w..(set + 1) * w).unwrap_or(&[]), o);
-        }
-        if e.scope != ce_scope::NONE {
-            return self.f.resolve(e.scope) == Some(o);
-        }
-        let src = e.src as u16 as usize;
-        let fl = &p.filter;
-        // "Enchanted" or "equipped": the object the source is attached to
-        // now (CR 301.5f, 303.4m); the link is read each walk, so a move of
-        // the attachment re-walks both hosts (emit dirties them).
-        if fl.attached {
-            return self.f.resolve(e.src).is_some()
-                && self
-                    .f
-                    .slots
-                    .get(src)
-                    .and_then(|x| self.f.resolve(x.attached))
-                    == Some(o);
-        }
-        if fl.self_only || p.cda {
-            return o == src && self.f.resolve(e.src).is_some();
-        }
-        let Some(w) = self.walk.get(o) else {
-            return false;
-        };
-        let s = sig_of(w);
-        let phased = self
-            .f
-            .slots
-            .get(o)
-            .is_some_and(|x| x.status & status::PHASED_OUT != 0);
-        if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD
-            || phased
-            || (fl.other && self.f.resolve(e.src) == Some(o))
-        {
-            return false;
-        }
-        if fl.types_any != 0 && field(s, sig::TYPES, 16) as u16 & fl.types_any == 0 {
-            return false;
-        }
-        match fl.ctl {
-            Rel::Any => true,
-            Rel::You => w.controller() == you,
-            Rel::Opponent => w.controller() != you,
-        }
     }
 
     /// Whether `e` applies in this walk: a record always; a static while
@@ -446,21 +395,6 @@ impl Walk<'_, '_> {
         self.walk
             .get(src)
             .is_some_and(|w| w.flags & ch_flag::LOST_ALL == 0)
-    }
-
-    /// `e`'s members in R, decided for every slot before any slot changes
-    /// (613.6, F3): its fixed set once started, else its scope now.
-    fn members(&self, e: &CeEntry, p: &Part, fixed: Option<usize>, out: &mut [u32]) {
-        let w = self.words;
-        let you = effect_controller(self.f, self.walk, e);
-        let set = fixed.and_then(|k| self.sets.get(k * w..(k + 1) * w));
-        for o in r_slots(self.rlist, self.sets.get(..w).unwrap_or(&[])) {
-            let member = match set {
-                Some(set) => derive::has(set, o),
-                None => self.scoped(e, p, you, o),
-            };
-            derive::put(out, o, member);
-        }
     }
 
     /// Applies `e` to its members in R. More than 63 started multi-part
@@ -730,6 +664,7 @@ fn walk_layers(
         rlist,
         fixed: [0; 63],
         nfixed: 0,
+        pfs: r.prog.has_part_filters(),
     };
     // Entries are in walk order, layer first (`ce` sorts them), so each
     // layer's entries are one run and one sweep decodes each entry once.
