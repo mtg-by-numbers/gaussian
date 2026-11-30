@@ -149,6 +149,7 @@ impl Book {
                 },
                 costs: &SELF,
                 identity: 0,
+                zone: 0,
             }),
             FOREST if i == 0 => self.mana(ROUTINES + 8 * FOREST, 4, &[]),
             // "{T}: add {G}" and "{G}{G}, {T}: draw".
