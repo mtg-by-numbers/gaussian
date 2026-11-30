@@ -1,0 +1,81 @@
+# The batched merge queue (docs/hld/23-merge-queue.md, runbook ops/queue/README.md).
+#
+# A pull request enters by the label `queue` once its own check, the status `pr`, is green. Up to
+# eight queued pull requests are merged onto one mergify/merge-queue/<id> branch, where the gate
+# (.github/workflows/gate.yml) runs once, in parallel jobs, and posts the status `gate`. A green
+# batch is squashed onto the base one pull request at a time, in order; a red batch is split and
+# the culprit leaves the queue.
+#
+# BASE: this file queues pull requests to `queue-lab` only (the lab of the design's migration
+# step 2). The cutover (step 3, the owner's) changes the two `base=` lines to `main`; rollback
+# changes them back. Nothing here matches a pull request to main until then.
+queue_rules:
+  - name: default
+    queue_conditions:
+      - base=queue-lab
+      - -draft
+      - label=queue
+      - check-success=pr
+      # A pull request that touches a protected path (AGENTS.md, .github/CODEOWNERS) also needs
+      # the label `owner-ok`, which only the owner adds.
+      - or:
+          - label=owner-ok
+          - and:
+              - -files~=^\.github/
+              - -files=.mergify.yml
+              - -files=tools/gate.sh
+              - -files~=^docs/hld/layouts/
+              - -files=docs/glossary.md
+              - -files=crates/gx-state/src/event.rs
+              - -files=crates/gx-state/src/store.rs
+              - -files~=^crates/gx-ir/src/
+              - -files=alloc/signoffs.toml
+              - -files~=^crates/gx-bench/src/
+              - -files=docs/hld/spec/bench-baseline.json
+              - -files=tools/bench/regress.py
+              - -files=tools/bench/run.py
+              - -files=tools/bench/gate-rows.json
+    merge_conditions:
+      - check-success=gate
+    # Eight halves cleanly three times; ten gains under a tenth at the expected red rate and
+    # makes a split one round longer (L3).
+    batch_size: 8
+    batch_max_wait_time: 2 min
+    # One commit per pull request, in batch order (L12).
+    merge_method: squash
+    # The gate re-runs a timed-out job by itself and keeps `gate` pending meanwhile (L8), so the
+    # queue never retries a whole batch: a failure here is a failed check, and is split.
+    max_checks_retries: 0
+    # A batch gate is about five minutes, a re-run job at most ten more; past this the runners
+    # are unwell and the batch is treated as red.
+    checks_timeout: 30 min
+
+merge_queue:
+  # One batch suite at a time: two suites on one runner pool halve each other and neither
+  # finishes sooner. Two when eight or more batch runners exist, so the halves of a split run
+  # side by side (L9).
+  max_parallel_checks: 1
+
+priority_rules:
+  # Only the label interrupts a running batch, and only when main is red and that batch cannot
+  # pass. A hotfix/* branch without the label goes first in the next batch (L10).
+  - name: hotfix interrupts
+    conditions:
+      - label=hotfix
+    priority: high
+    allow_checks_interruption: true
+  - name: hotfix branch first
+    conditions:
+      - head~=^hotfix/
+      - -label=hotfix
+    priority: high
+    allow_checks_interruption: false
+
+pull_request_rules:
+  - name: queue a labelled pull request
+    conditions:
+      - base=queue-lab
+      - -draft
+      - label=queue
+    actions:
+      queue:
