@@ -558,7 +558,7 @@ impl W {
                 legal::nth(&mut cx, f, kind, i).is_some_and(|c| {
                     class_of(c) == cls
                         && if cls == class::CAST {
-                            arg_of(c) == u32::from(slot)
+                            gx_core::control::cast::split(arg_of(c)).0 == slot
                         } else {
                             gx_core::control::activate::split(arg_of(c)).0 == slot
                         }
