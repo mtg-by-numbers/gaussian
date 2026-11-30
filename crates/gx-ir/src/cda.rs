@@ -1,13 +1,129 @@
-//! `gx-ir::cda`: the typed IR: characteristic-defining abilities (CR 604.3, 613.3).
+//! `gx-ir::cda`: the typed IR: type, colour, size and ability changes that
+//! characteristic-defining abilities and resolved effects make (CR 604.3,
+//! 613.1d, 613.1e, 613.1f, 613.4a, 613.4b).
 //!
-//! A placeholder: the `cda` family replaces [`Cda`]'s one field with its
-//! design. Nothing lowers to it yet, so no card reaches it.
+//! A [`Cda`] is one [`CdaChange`] and whether it is a characteristic-defining
+//! ability (CR 604.3: it works in every zone and sets size in layer 7a, CR
+//! 613.4a, not 7b). Amounts are constants: a size that counts something is
+//! refused by the lowering (`shape:variable cda`), as it needs a value part.
 //!
-//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+//! [`Cda`] holds lists, so [`crate::statics::key`] orders it by [`Cda::code`].
+//!
+//! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-/// One characteristic-defining ability.
+use crate::filter::{CardType, Colour};
+
+/// Whether a change sets or adds (CR 613.1d, 613.1e).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Mode {
+    /// The characteristic becomes exactly these.
+    Set,
+    /// These are added to it.
+    Add,
+}
+
+/// Which creature types a change names (CR 205.3m).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Types {
+    /// Exactly these, by name (an empty list names none).
+    Listed(Vec<String>),
+    /// Every creature type (CR 702.73a).
+    All,
+}
+
+/// What one change does to an object.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CdaChange {
+    /// Layer 4: these card types are added (CR 613.1d).
+    AddTypes(Vec<CardType>),
+    /// Layer 4: the card types become these (CR 613.1d).
+    SetTypes(Vec<CardType>),
+    /// Layer 4: creature types set or added (CR 613.1d, 205.3m).
+    CreatureTypes {
+        /// Set or add.
+        mode: Mode,
+        /// Which.
+        set: Types,
+    },
+    /// Layer 5: colours set or added; an empty set makes it colourless (CR 613.1e).
+    Colors {
+        /// Set or add.
+        mode: Mode,
+        /// Which.
+        colours: Vec<Colour>,
+    },
+    /// Base power and toughness become these (layer 7b, or 7a for a CDA; CR 613.4a, 613.4b).
+    SetBasePt(i16, i16),
+    /// Base power becomes this.
+    SetPower(i16),
+    /// Base toughness becomes this.
+    SetToughness(i16),
+    /// Layer 6: loses all abilities (CR 613.1f).
+    LoseAllAbilities,
+}
+
+/// One change of a characteristic-defining ability or a resolved effect.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cda {
-    /// Reserved until the family's design replaces it.
-    pub reserved: u8,
+    /// What it does.
+    pub change: CdaChange,
+    /// A characteristic-defining ability (CR 604.3): works in every zone.
+    pub cda: bool,
+}
+
+impl Cda {
+    /// A total-order key as two numbers: an FNV-1a hash of the whole value.
+    /// `statics::key` has room for two numbers only, and this value holds
+    /// lists; two different values collide with chance 2^-64.
+    pub fn code(&self) -> (i32, i32) {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut eat = |b: u8| h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        let num = |n: i16, eat: &mut dyn FnMut(u8)| n.to_le_bytes().into_iter().for_each(eat);
+        let mode = |m: Mode| u8::from(m == Mode::Add);
+        eat(u8::from(self.cda));
+        match &self.change {
+            CdaChange::AddTypes(v) | CdaChange::SetTypes(v) => {
+                eat(if matches!(self.change, CdaChange::AddTypes(_)) {
+                    1
+                } else {
+                    2
+                });
+                v.iter().for_each(|t| eat(*t as u8));
+            }
+            CdaChange::CreatureTypes { mode: m, set } => {
+                eat(3);
+                eat(mode(*m));
+                match set {
+                    Types::All => eat(0),
+                    Types::Listed(v) => {
+                        eat(1);
+                        for s in v {
+                            s.bytes().for_each(&mut eat);
+                            eat(0);
+                        }
+                    }
+                }
+            }
+            CdaChange::Colors { mode: m, colours } => {
+                eat(4);
+                eat(mode(*m));
+                colours.iter().for_each(|c| eat(*c as u8));
+            }
+            CdaChange::SetBasePt(p, t) => {
+                eat(5);
+                num(*p, &mut eat);
+                num(*t, &mut eat);
+            }
+            CdaChange::SetPower(p) => {
+                eat(6);
+                num(*p, &mut eat);
+            }
+            CdaChange::SetToughness(t) => {
+                eat(7);
+                num(*t, &mut eat);
+            }
+            CdaChange::LoseAllAbilities => eat(8),
+        }
+        ((h >> 32) as i32, h as i32)
+    }
 }

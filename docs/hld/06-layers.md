@@ -464,6 +464,28 @@ set. While active, a static's members are re-evaluated on each walk (611.3a).
 `CeEnd` ends it for a duration or because its source left (611.2b, 611.3b); a
 static whose ability is absent before its first layer stays dormant (613.6).
 
+#### Type, colour, size and ability changes (`gx-ir::cda`)
+
+A change that sets or adds card types, creature types or colours, sets base
+size, or removes all abilities is one `gx_ir::cda::Cda` (`CdaChange` and a
+`cda` flag), lowered by `gx-front::lower::cda` from a static ability or a
+continuous effect. Each is one part of an existing walk `Op`:
+
+| Change | Layer | Walk `Op` |
+|---|---|---|
+| add or set card types (613.1d) | 4 | `AddTypes`, `SetTypes` |
+| creature types, set or add; all types (613.1d, 702.73a) | 4 | `SetSubtypes`, `AddSubtypes`; all types is `ch_flag::ALL_CREATURE_TYPES` |
+| colours, set or add (613.1e) | 5 | `SetColors`, `AddColors` |
+| lose all abilities (613.1f) | 6 | `RemoveAll` |
+| base size (613.4a, 613.4b) | 7a for a CDA, else 7b | `SetPt` |
+
+A characteristic-defining ability (604.3) is a part whose scope is its own
+source and whose `cda` flag sorts it first within its layer (613.3); a size
+that counts something refuses `shape:variable cda` until a value part exists.
+The compile side (`gx-compile::cda::part`) refuses by part (`engine:cda types`,
+`creature types`, `colours`, `size`, `abilities`) until `statics::Op` has a
+variant for each and `part` is given the subtype table.
+
 ### Read-sets and write-sets
 
 <details>
