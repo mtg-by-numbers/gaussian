@@ -8,7 +8,9 @@
 use gx_server::real::RealBook;
 use gx_view::ce::part::{Face, Part, Program, Static};
 
-/// A table's program.
+/// A table's program. It forwards every `Program` method to its
+/// `RealBook`, defaulted ones included: a method left out would silently
+/// answer the default on web tables (`tests/web_book.rs`).
 pub enum Book {
     /// The process's Commander program, shared by the tables that use it.
     Shared(&'static RealBook),
@@ -67,5 +69,41 @@ impl Program for Book {
     }
     fn trigger_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Trigger<'_>> {
         self.p().trigger_by_routine(routine)
+    }
+    fn has_flex_mana(&self) -> bool {
+        self.p().has_flex_mana()
+    }
+    fn has_landwalk(&self) -> bool {
+        self.p().has_landwalk()
+    }
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        self.p().basic_land_subtypes()
+    }
+    fn has_entries(&self) -> bool {
+        self.p().has_entries()
+    }
+    fn entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
+        self.p().entry(card, face)
+    }
+    fn identity(&self, card: u16) -> u8 {
+        self.p().identity(card)
+    }
+    fn has_cost_mods(&self) -> bool {
+        self.p().has_cost_mods()
+    }
+    fn cost_mods(&self, card: u16, face: u8) -> &[gx_prog::costmod::CostMod] {
+        self.p().cost_mods(card, face)
+    }
+    fn has_part_filters(&self) -> bool {
+        self.p().has_part_filters()
+    }
+    fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
+        self.p().part_filter(routine, part)
+    }
+    fn mode_targets(&self, routine: u16) -> &[u8] {
+        self.p().mode_targets(routine)
+    }
+    fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
+        self.p().trigger_cond(routine)
     }
 }

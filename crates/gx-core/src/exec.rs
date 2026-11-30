@@ -25,9 +25,9 @@
 //! value below [`SEAT_LIMIT`] is free to mean a seat (01, "Decisions").
 
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::op::{Arg, Ctx, DecodeError, Instr, Opcode, REGS};
+use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
 use gx_state::event::{
-    EmitError, EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, tally, verify,
+    EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, tally, verify,
 };
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Xoshiro256};
@@ -36,12 +36,14 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, PullCx, Source};
 
 mod attach;
-mod choice;
+pub(crate) mod choice;
 mod each;
 mod effect;
+mod error;
 mod faces;
 mod library;
 mod sets;
+pub use error::ExecError;
 pub use sets::{cast_flag, set_op};
 
 /// Values below this in an `obj` operand are seats, not ObjRefs.
@@ -166,114 +168,6 @@ pub struct Done {
     pub steps: u32,
     /// Event batches emitted.
     pub batches: u32,
-}
-
-/// Why a run stopped early. Batches emitted before the error stay emitted;
-/// a caller that needs all or nothing runs under an undo mark (D6).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ExecError {
-    /// An op this interpreter does not run yet.
-    Unsupported(Opcode),
-    /// The op at `pc` does not decode.
-    Decode {
-        /// Op index.
-        pc: u16,
-        /// The reason.
-        err: DecodeError,
-    },
-    /// The pc left the routine.
-    Pc(u16),
-    /// More ops than the run's budget.
-    Budget,
-    /// An operand value out of range for its op (a seat past the game's
-    /// seats, a counter id past 255, a cause that op cannot use, a constant
-    /// past the pool).
-    Operand {
-        /// Op index.
-        pc: u16,
-        /// The op.
-        op: Opcode,
-    },
-    /// `DIV` or `DIV_UP` by zero.
-    DivideByZero(u16),
-    /// `PAY_LIFE` of more life than the seat has (CR 119.4).
-    CannotPay(u16),
-    /// The staged batch or payload is full: a capacity stall (D6).
-    Staging(u16),
-    /// `BATCH_OPEN` inside an open batch: batches do not nest (03).
-    BatchNested(u16),
-    /// `BATCH_CLOSE` with no open batch.
-    BatchNotOpen(u16),
-    /// The routine ended inside an open batch.
-    BatchOpenAtEnd,
-    /// An op that needs its events written before it can continue
-    /// (`DRAW`, a shuffle-in) inside an open batch.
-    NeedsFlush(u16),
-    /// `emit` refused a row of the batch ending at `pc`.
-    Emit {
-        /// Op index.
-        pc: u16,
-        /// Row index within the batch.
-        row: u16,
-        /// The reason.
-        err: EmitError,
-    },
-    /// The chance source could not supply a result (tape out, wrong kind).
-    Chance {
-        /// Op index.
-        pc: u16,
-        /// The reason.
-        err: ChanceError,
-    },
-    /// A random result from `Rng` while the store's generator is all zero.
-    Unseeded(u16),
-    /// The batch ending at `pc` met a replacement choice: it waits in the
-    /// `Replace` frame at `frame` (07). The op restarts at its pc once the
-    /// frame finishes; that restart is the `Resolve` frame's (04).
-    Suspended {
-        /// Op index.
-        pc: u16,
-        /// The frame's byte offset.
-        frame: u16,
-    },
-    /// `CAST` at `pc` casts `card` during the resolution (CR 608.2g): the
-    /// `Resolve` frame keeps its registers and pc and pushes a `Cast` frame
-    /// above itself with `flags` (`exec::cast_flag`). The op runs again when
-    /// that frame pops; the card has already left its candidate set.
-    Cast {
-        /// Op index.
-        pc: u16,
-        /// The card, an ObjRef.
-        card: u32,
-        /// The op's flags operand.
-        flags: u16,
-    },
-    /// `act` failed for the batch ending at `pc` (07: staging, depth, frame).
-    Act {
-        /// Op index.
-        pc: u16,
-        /// The reason.
-        err: crate::act::ActError,
-    },
-    /// A choice inside a resolution (CR 608.2d): the `Resolve` frame
-    /// suspends at `pc` and pushes a `Choose` frame; the answer goes into
-    /// register `reg` of the resolving routine. No op returns it yet (the
-    /// flow family builds `CHOOSE_MAY`, the library family adds kinds);
-    /// today the `Resolve` frame maps it as any other error.
-    Choose {
-        /// The op to continue at once the choice is made.
-        pc: u16,
-        /// The choice's kind (`control::choose` kinds).
-        kind: u8,
-        /// The seat that chooses.
-        seat: u8,
-        /// The fewest picks.
-        min: u8,
-        /// The most picks.
-        max: u8,
-        /// The register the answer goes into.
-        reg: u8,
-    },
 }
 
 /// One interpreter run: registers, context, pc and the open batch.

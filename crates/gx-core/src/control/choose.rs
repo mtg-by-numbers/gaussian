@@ -67,6 +67,17 @@ pub mod kind {
     pub const PERMANENT: u8 = 1;
     /// Yes or no (an optional action, "you may").
     pub const YES_NO: u8 = 2;
+    /// A choice the flow family poses inside a resolution ("you may",
+    /// `CHOOSE_MAY`, CR 608.2d); routed by `exec::choice`.
+    pub const FLOW: u8 = 3;
+    /// A choice the library family poses (cards found by a search, a scry
+    /// or surveil split; CR 701.23, 701.22); routed by `exec::choice`.
+    pub const LIBRARY: u8 = 4;
+    /// A choice the modal family poses (a mode, CR 700.2a); routed by
+    /// `exec::choice`.
+    pub const MODAL: u8 = 5;
+    /// The last kind: [`push`](super::push) refuses any past it.
+    pub const LAST: u8 = MODAL;
 }
 
 /// `ckind` bit: every live seat chooses, in APNAP order.
@@ -119,7 +130,7 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Spec,
 ) -> Result<u16, StepError> {
-    if spec.seat as usize >= cx.seats() || spec.kind > kind::YES_NO {
+    if spec.seat as usize >= cx.seats() || spec.kind > kind::LAST {
         return Err(StepError::BadSetup);
     }
     let mut body = [0u8; FrameChoose::SIZE - H];

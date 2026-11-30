@@ -192,6 +192,9 @@ pub mod this {
 }
 
 /// An intervening "if" a trigger tests when its event occurs (CR 603.4).
+/// Not a field of [`Trigger`] (it holds a whole [`Filter`], and every
+/// trigger read copies its record): the program answers it by routine
+/// (`gx_view::ce::part::Program::trigger_cond`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Cond {
     /// A [`cond`] kind.
@@ -245,8 +248,6 @@ pub struct Trigger<'a> {
     /// pending row's and the stack object's `ability`; below `0x8000`,
     /// whose bit names a delayed or reflexive record).
     pub effect: Spell<'a>,
-    /// Its intervening "if" (CR 603.4); [`Cond::NONE`] for none.
-    pub cond: Cond,
 }
 
 /// The most triggered abilities a face lists (`gx-view::trig_index` asks

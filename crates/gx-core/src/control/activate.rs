@@ -758,7 +758,7 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + PART, 1, u64::from(iter))?;
             return Ok(Flow::Continue);
         }
-        Err(e) => return Err(super::exec_error(e, pc)),
+        Err(e) => return crate::exec::choice::activate(cx, f, e, pc),
     }
     // Every part is paid and the mana is added: the activation stands (CR
     // 605.3b), so a marked mana ability's mark closes.

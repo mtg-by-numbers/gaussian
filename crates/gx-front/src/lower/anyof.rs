@@ -18,8 +18,9 @@ pub const KINDS: &[&str] = &[];
 pub const VERSION: &str = "anyof/0";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
-/// several events, CR 603.2), or `None` for today's path
-/// (`super::lower`, before `mech::ability`).
+/// several events, CR 603.2; `super::ability::triggered` lowers the
+/// ability for one event), or `None` for today's path (`super::lower`,
+/// before `mech::ability`).
 pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     let _ = a;
     None

@@ -55,7 +55,9 @@ fn choice_land(l: &Lowered) -> Option<[Mana; 2]> {
         match body.effects.as_slice() {
             [
                 Effect::AddManaChoice {
-                    colours, amount: 1, ..
+                    colours,
+                    amount: 1,
+                    identity: false,
                 },
             ] => match colours.as_slice() {
                 &[a, b, ..] if !colours.contains(&Mana::C) => out = Some([a, b]),

@@ -18,6 +18,7 @@ pub mod costred;
 pub mod effects;
 pub mod enter;
 pub mod mech;
+pub mod modal;
 pub mod statics;
 pub mod tokens;
 
@@ -70,6 +71,8 @@ pub struct RealBook {
     cmdr: cmdr::Identities,
     /// Spell cost modifiers (`Program::has_cost_mods`, `Program::cost_mods`).
     cost_mods: costred::CostMods,
+    /// Modal spells' target offsets (`Program::mode_targets`).
+    modes: modal::Modes,
 }
 
 /// The decks and the program they are built from.
@@ -164,8 +167,16 @@ impl RealBook {
                 routine,
                 ..Spell::EMPTY
             },
-            cond: t.cond,
         })
+    }
+
+    /// The intervening "if" of the triggered ability whose routine is
+    /// `routine`: its row's `cond` (`Program::trigger_cond`).
+    fn trigger_cond_of(&self, routine: u16) -> gx_prog::spell::Cond {
+        routine
+            .checked_sub(TRIGGERS)
+            .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
+            .map_or(gx_prog::spell::Cond::NONE, |t| t.cond)
     }
 }
 
@@ -244,6 +255,12 @@ impl Program for RealBook {
     }
     fn part_filter(&self, routine: u16, part: u8) -> Option<&gx_prog::filter::Filter> {
         self.statics.part_filter(routine, part)
+    }
+    fn mode_targets(&self, routine: u16) -> &[u8] {
+        self.modes.of_routine(routine)
+    }
+    fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
+        self.trigger_cond_of(routine)
     }
 }
 
@@ -488,6 +505,7 @@ impl RealBook {
         let enter = enter::Entries::of(&rows);
         let cmdr = cmdr::Identities::of(&rows);
         let cost_mods = costred::CostMods::of(&rows);
+        let modes = modal::Modes::of(&rows);
         let faces = faces(&rows, &token_names);
         let mech = mech::Facts::of(&rows, &st)?;
         let flex = rows.iter().any(|r| {
@@ -510,6 +528,7 @@ impl RealBook {
             enter,
             cmdr,
             cost_mods,
+            modes,
         })
     }
 

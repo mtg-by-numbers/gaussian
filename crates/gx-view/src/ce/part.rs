@@ -465,6 +465,17 @@ pub trait Program {
         let _ = routine;
         &[]
     }
+    /// The intervening "if" of the triggered ability whose effect routine
+    /// is `routine` (the routine of [`trigger`](Self::trigger)'s
+    /// `effect`), tested when its event occurs (CR 603.4). A program fact,
+    /// so `Trigger` carries no copy of it and a trigger without one pays
+    /// nothing (the w7-flow brief overrides it). [`Cond::NONE`] by default.
+    ///
+    /// [`Cond::NONE`]: gx_prog::spell::Cond::NONE
+    fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
+        let _ = routine;
+        gx_prog::spell::Cond::NONE
+    }
 }
 
 /// A borrowed program reads as the program, so callers may hold a
@@ -544,6 +555,9 @@ impl<T: Program + ?Sized> Program for &T {
     }
     fn mode_targets(&self, routine: u16) -> &[u8] {
         (**self).mode_targets(routine)
+    }
+    fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
+        (**self).trigger_cond(routine)
     }
 }
 

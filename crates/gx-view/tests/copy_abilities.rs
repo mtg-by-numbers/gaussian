@@ -79,7 +79,6 @@ impl Program for Prog {
                 routine: 31,
                 ..Spell::EMPTY
             },
-            cond: gx_prog::spell::Cond::NONE,
         })
     }
 }

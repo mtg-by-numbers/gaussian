@@ -157,7 +157,6 @@ impl Book {
                 routine,
                 ..Spell::EMPTY
             },
-            cond: gx_prog::spell::Cond::NONE,
         }
     }
 }

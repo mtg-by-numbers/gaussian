@@ -375,27 +375,33 @@ const ABILITIES: usize = 8;
 /// by choosing the ability and no choice op exists. Each comes with the
 /// colour's WUBRG bit its controller's commander identity must have when
 /// the choice is limited to that identity (CR 903.4f), else 0. None for a
-/// body with no choice; refused for two choices in one body.
+/// body with no choice; refused for two choices in one body, nested ones
+/// included ([`crate::walk::all`]), and for a choice nested in another
+/// effect, which cannot be split into abilities (made at resolution, CR
+/// 608.2d: not built).
 pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
-    let mut at = b
-        .effects
+    let all = crate::walk::all(&b.effects);
+    let mut at = all
         .iter()
-        .enumerate()
-        .filter(|(_, e)| matches!(e, Effect::AddManaChoice { .. }));
-    let Some((
-        i,
-        Effect::AddManaChoice {
-            colours,
-            amount,
-            identity,
-        },
-    )) = at.next()
+        .filter(|e| matches!(e, Effect::AddManaChoice { .. }));
+    let Some(Effect::AddManaChoice {
+        colours,
+        amount,
+        identity,
+    }) = at.next().copied()
     else {
         return Ok(None);
     };
     if at.next().is_some() {
         return Err("engine:two mana choices".into());
     }
+    let Some(i) = b
+        .effects
+        .iter()
+        .position(|e| matches!(e, Effect::AddManaChoice { .. }))
+    else {
+        return Err("engine:mana choice outside an ability".into());
+    };
     if colours.len() > ABILITIES {
         return Err("engine:ability count".into());
     }

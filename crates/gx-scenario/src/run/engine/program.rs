@@ -325,7 +325,6 @@ impl ScenarioProgram {
                 routine,
                 ..Spell::EMPTY
             },
-            cond: gx_prog::spell::Cond::NONE,
         })
     }
 

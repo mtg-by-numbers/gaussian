@@ -383,12 +383,44 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     }
     let mut effects = Vec::new();
     for i in ins {
-        if kind(i) != Some("Effect") {
-            return Err(format!("Instruction::{}", kind(i).unwrap_or("?")));
-        }
-        effects.push(effect(field(args(i), "operation"))?);
+        let e = if kind(i) == Some("Effect") {
+            effect(field(args(i), "operation"))?
+        } else {
+            // A conditional or a choice (CR 608.2c, 608.2d): the flow
+            // family, else today's refusal by the instruction's kind.
+            match super::flow::instruction(i) {
+                Some(r) => r?,
+                None => return Err(format!("Instruction::{}", kind(i).unwrap_or("?"))),
+            }
+        };
+        effects.push(e);
     }
     Ok(Body { targets, effects })
+}
+
+/// A triggered ability's arguments `x` with the event `ev` (its own
+/// `event`, or one event of several for `super::anyof`), checked in today's
+/// order: the intervening "if" (the flow family's leading effect, else
+/// refused; CR 603.4), the limits, the event, then the targets and body
+/// (CR 603.1).
+pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
+    let lead = match x.get("intervening_if").filter(|c| !c.is_null()) {
+        None => None,
+        Some(c) => match super::flow::intervening(c) {
+            Some(r) => Some(r?),
+            None => return Err(shape("intervening if")),
+        },
+    };
+    let l = field(x, "limits");
+    if !null(l.get("per_turn")) || !null(l.get("total")) {
+        return Err(shape("trigger limits"));
+    }
+    let event = trigger_event(ev)?;
+    let mut b = body(x.get("body"), announcement(x.get("announcement"))?)?;
+    if let Some(e) = lead {
+        b.effects.insert(0, e);
+    }
+    Ok(Ability::Triggered { event, body: b })
 }
 
 fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
@@ -514,19 +546,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
                 body: body(x.get("body"), announcement(x.get("announcement"))?)?,
             })
         }
-        Some("Triggered") => {
-            if !null(x.get("intervening_if")) {
-                return Err(shape("intervening if"));
-            }
-            let l = field(x, "limits");
-            if !null(l.get("per_turn")) || !null(l.get("total")) {
-                return Err(shape("trigger limits"));
-            }
-            Ok(Ability::Triggered {
-                event: trigger_event(field(x, "event"))?,
-                body: body(x.get("body"), announcement(x.get("announcement"))?)?,
-            })
-        }
+        Some("Triggered") => triggered(x, field(x, "event")),
         // A cost modifier (CR 601.2f) is the costred family's; any other
         // static is `statics`'.
         Some("Static") => super::costred::ability(x).unwrap_or_else(|| super::statics::ability(x)),

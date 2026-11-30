@@ -516,11 +516,8 @@ fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a
                     tok.next().unwrap_or_default(),
                     eff.next().unwrap_or_default(),
                 );
-                let one = [(body, 0)];
-                let parts = split
-                    .as_ref()
-                    .map(|v| v.iter().map(|(b, id)| (b, *id)).collect::<Vec<_>>());
-                for &(b, id) in parts.as_deref().unwrap_or(&one) {
+                let parts = split.iter().flatten().map(|(b, id)| (b, *id));
+                for (b, id) in parts.chain(split.is_none().then_some((body, 0))) {
                     if row.abilities.len() == MAX_ABILITIES {
                         return Err("engine:ability count".into());
                     }
@@ -670,7 +667,7 @@ fn produced(c: &Card, choices: bool) -> u8 {
     let mut out = 0u8;
     for a in c.abilities.iter().filter(|a| !intrinsic(a, lands)) {
         if let Ability::Activated { body, .. } | Ability::Triggered { body, .. } = a {
-            for e in &body.effects {
+            for e in crate::walk::all(&body.effects) {
                 let types: Vec<Mana> = match e {
                     Effect::AddMana(v) => v.iter().map(|(m, _)| *m).collect(),
                     Effect::AddManaChoice { colours, .. } if choices => colours.clone(),

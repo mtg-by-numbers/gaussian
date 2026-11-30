@@ -397,7 +397,6 @@ impl Program for Collide {
                 regs: 3,
                 ..gx_prog::spell::Spell::EMPTY
             },
-            cond: gx_prog::spell::Cond::NONE,
         })
     }
 }

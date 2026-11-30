@@ -175,7 +175,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             Ok(Flow::Continue)
         }
-        Err(e) => Err(super::exec_error(e, last)),
+        Err(e) => {
+            crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
+        }
     }
 }
 
@@ -345,7 +347,7 @@ fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// `iter` batches it emitted, the suspended one included (D4, W4-7): a
 /// multi-batch op such as `DRAW n` or `DEAL_DAMAGE` loses nothing and
 /// repeats nothing.
-fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(crate) fn suspend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     regs: &Regs,
