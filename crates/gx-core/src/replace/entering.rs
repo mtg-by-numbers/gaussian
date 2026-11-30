@@ -1,9 +1,7 @@
 //! `gx-core::replace::entering`: an Aura spell's `Attach` in its entering
 //! batch (05 "Resolve"; CR 608.3c, 603.6a; REVIEW-main-f7b03ba F5).
 
-use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::store::ObjRef;
-use gx_state::zone;
+use gx_state::event::{EmitStore, Event};
 
 use super::{Rows, slot_of};
 
@@ -21,14 +19,8 @@ pub(super) fn attach_holds<G: EmitStore + ?Sized>(
     if slot_of(g, ev.a).is_some() {
         return true;
     }
-    let me = ObjRef::from_u32(ev.a);
-    let Some(mv) = at.checked_sub(1).and_then(|i| rows.ev.get(i)) else {
-        return false;
-    };
-    let from = ObjRef::from_u32(mv.a);
-    let bf = zone::battlefield(g.regions().n);
-    mv.event_kind() == Some(K::ZoneMove)
-        && from.slot == me.slot
-        && zone::next_incarnation(from.incarnation) == me.incarnation
-        && zone::unpack_dest(mv.c()).0 == bf
+    // The one definition of "the move before it makes the object" is
+    // `Regions::makes` (CR 608.3c).
+    let prev = at.checked_sub(1).and_then(|i| rows.ev.get(i));
+    g.regions().makes(prev, ev.a)
 }

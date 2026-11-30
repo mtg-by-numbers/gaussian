@@ -129,7 +129,8 @@ fn gone<G: EmitStore>(g: &mut G, ev: &Event, live: u8) -> bool {
     let left = |s: u8| live & 1u8.checked_shl(u32::from(s)).unwrap_or(0) == 0;
     match repl::affected(ev) {
         // An `Attach` may name the object the move before it makes, which
-        // does not exist yet: `operands_resolve` decides it.
+        // does not exist yet: `operands_resolve` decides it, through
+        // `Regions::makes` (the one definition, CR 608.3c).
         _ if ev.event_kind() == Some(K::Attach) => false,
         repl::Affected::Obj(v) => {
             gx_state::store::resolve(g.regions().slots, gx_state::store::ObjRef::from_u32(v))

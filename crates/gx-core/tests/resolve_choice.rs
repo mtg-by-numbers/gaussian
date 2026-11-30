@@ -292,11 +292,7 @@ fn an_aura_whose_entry_waits_on_a_choice_enters_attached() {
 /// no test"): `CREATE_TOKEN` whose entering token waits on a replacement
 /// choice. After the choice the token exists once, and the creation left it
 /// in the destination register: the next op (`TAP r0`) reaches it.
-///
-/// Defect: token creation suspended on a choice loses its register (brief
-/// fx9-token-suspend). One token is made, but `TAP r0` finds nothing.
 #[test]
-#[ignore = "defect: token creation suspended on a choice loses its register: brief fx9-token-suspend"]
 fn a_token_creation_that_waits_on_a_choice_makes_one_token() {
     use gx_state::zone::status;
     use gx_view::repl_index::stub;

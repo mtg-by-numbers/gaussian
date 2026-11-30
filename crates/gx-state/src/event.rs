@@ -182,9 +182,10 @@ pub mod bucket {
 
     /// No bucket.
     pub const NONE: u8 = 0xFF;
-    /// At most this many buckets (03 "Bucket keys"): 60 used by today's
-    /// catalogue, plus one per reserved-for-deferred kind (32) and room for
-    /// the zone-move classes and listened kinds those landings add; one u8 id.
+    /// At most this many buckets (03 "Bucket keys"): the catalogue's count
+    /// is `COUNT`, checked below `MAX` at compile time, with room for one per
+    /// reserved-for-deferred kind (32) and for the zone-move classes and
+    /// listened kinds those landings add; one u8 id.
     pub const MAX: usize = 128;
 
     /// Kinds with no bucket (besides the reserved-for-deferred ones).
