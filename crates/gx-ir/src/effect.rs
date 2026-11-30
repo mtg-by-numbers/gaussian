@@ -23,6 +23,16 @@ pub enum TargetKind {
     Any,
 }
 
+/// Which players a target that may name a player may name (CR 102.2, 115.1c).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Players {
+    /// Any player in the game.
+    #[default]
+    All,
+    /// Only an opponent of the controller ("target opponent").
+    Opponents,
+}
+
 /// One target specification: its kind and the filter an object target
 /// must pass (CR 115.1, 115.2).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -31,6 +41,8 @@ pub struct Target {
     pub kind: TargetKind,
     /// What an object target must also be.
     pub filter: Filter,
+    /// Which players it may name, when it may name one.
+    pub players: Players,
 }
 
 /// A counter kind (CR 122.1).

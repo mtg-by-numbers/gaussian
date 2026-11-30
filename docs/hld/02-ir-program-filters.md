@@ -275,6 +275,11 @@ compare. Three readings of the design above:
 - **Player or object** (`TargetKind::Any` with a filter, "target player or
   planeswalker"): players, or a battlefield creature, planeswalker or battle
   that passes the filter (CR 115.4, 115.1).
+- **Target opponent** (`Target.players == Players::Opponents`, "target opponent",
+  "target opponent or planeswalker"; CR 102.2, 115.1c): the spec's player part
+  names only an opponent of the controller; it is `Target::OPPONENTS`, bit 15 of the
+  spec's `types` (the signature's spare card-type bit, read by no spec), which
+  `target::legal` and the candidate listing test and the card-type test ignores.
 
 **Subtypes in faces and filters** (CR 205.3, 613.1d). Three places, one id space:
 

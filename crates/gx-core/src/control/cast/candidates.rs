@@ -27,6 +27,8 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     // the game (CR 800.4a) when the spec takes players.
     if spec.players {
         let (n, live) = (cx.seats().min(8), cx.live_mask());
+        // "Target opponent": all but the controller's seat (CR 102.2, 115.1c).
+        let live = spec.seats(live, by);
         for s in 0..n as u32 {
             if live & (1 << s) != 0 && !each(s) {
                 return Ok(());

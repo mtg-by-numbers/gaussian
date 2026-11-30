@@ -12,7 +12,7 @@ use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Effect, Mana, Recipient, Target, TargetKind};
+use gx_ir::effect::{Body, Effect, Mana, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, PlayerRef, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::tokens::{CreateTokens, TokenFace};
@@ -80,6 +80,7 @@ fn pumper() -> Ability {
             targets: vec![Target {
                 kind: TargetKind::Object(Zone::Battlefield),
                 filter: Filter::Any,
+                players: Players::All,
             }],
             effects: vec![Effect::Continuous(Continuous {
                 changes: vec![Change::Pump {
@@ -159,6 +160,7 @@ fn targeted_colour_choice_is_refused() {
         body.targets.push(Target {
             kind: TargetKind::Object(Zone::Battlefield),
             filter: Filter::Any,
+            players: Players::All,
         });
     }
     let c = artifact("", vec![a]);

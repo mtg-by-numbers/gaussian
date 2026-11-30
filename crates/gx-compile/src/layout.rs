@@ -25,7 +25,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::casting::{Casting, FlashCost};
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Target as IrTarget, TargetKind};
+use gx_ir::effect::{Body, Players, Target as IrTarget, TargetKind};
 use gx_ir::filter::Filter;
 use gx_ir::keyword::Keyword;
 use gx_prog::op::d02_ir_program_filters::{Op, signature_keywords as kw};
@@ -211,16 +211,21 @@ pub fn keyword_bit(k: Keyword) -> u64 {
 fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
     use types::{BATTLE, CREATURE, PLANESWALKER};
     let battlefield = 1u8 << zone_code(gx_ir::filter::Zone::Battlefield);
+    // "Target opponent" (CR 102.2, 115.1c): the flag bit in `types`.
+    let opp = match t.players {
+        Players::All => 0,
+        Players::Opponents => spell::Target::OPPONENTS,
+    };
     Ok(match t.kind {
-        TargetKind::Player if t.filter == Filter::Any => spell::Target::plain(0, 0, true),
+        TargetKind::Player if t.filter == Filter::Any => spell::Target::plain(0, opp, true),
         TargetKind::Any if t.filter == Filter::Any => {
-            spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE, true)
+            spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         }
         // "Target player or planeswalker" and the like: a player, or an
         // any-target object that also passes the filter (CR 115.4, 115.1).
         TargetKind::Any => spell::Target {
             filter: filter::compile(&t.filter, site, st)?,
-            ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE, true)
+            ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
         TargetKind::Player => return Err("compile:player target filter".into()),
         TargetKind::Object(z) => spell::Target {

@@ -15,7 +15,7 @@ use gx_bench::real::RealBook;
 use gx_front::ir::ability::{Ability, Limits};
 use gx_front::ir::card::Card;
 use gx_front::ir::cost::{Cost, CostPart, ManaCost};
-use gx_front::ir::effect::{Body, Effect, Mana, Recipient, Target, TargetKind};
+use gx_front::ir::effect::{Body, Effect, Mana, Players, Recipient, Target, TargetKind};
 use gx_front::ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
 use gx_front::ir::value::Value as Num;
 use gx_front::lower::Lowered;
@@ -114,6 +114,7 @@ fn book() -> RealBook {
                 targets: vec![Target {
                     kind: TargetKind::Any,
                     filter: Filter::Any,
+                    players: Players::All,
                 }],
                 effects: vec![Effect::Damage {
                     to: Recipient::Target(0),
