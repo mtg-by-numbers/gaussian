@@ -19,7 +19,7 @@ flowchart LR
 
 ```sh
 gh pr ready N                          # a draft runs no checks and cannot queue
-tools/ci/queue.sh add N M ...          # labels each one `queue`, or says why it refused
+tools/ci/queue.sh add N M ...          # posts the queue command and the label, or says why it refused
 tools/ci/queue.sh remove N             # takes it out, wherever it is
 tools/ci/queue.sh status               # the engine, the queued pull requests in order, the pools
 ```
@@ -106,5 +106,5 @@ tools/ci/queue.sh rollback --apply     # the reverse
 | | Cutover to batches | Rollback to the native queue |
 |---|---|---|
 | repository variable `QUEUE_ENGINE` | `batch` | `native` |
-| ruleset on main | `ops/queue/ruleset-batch.json` | `ops/queue/ruleset-native.json` |
+| ruleset on main | `ops/queue/ruleset-batch.json`: requires `pr`, only the queue app updates main | `ops/queue/ruleset-native.json`: the native queue, requires `gate` |
 | open pull requests | auto-merge off, label `queue` | label off, auto-merge on |

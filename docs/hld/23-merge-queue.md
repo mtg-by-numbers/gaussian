@@ -45,10 +45,10 @@ they sit beside the lead decisions D1 to D24, which they never override.
 | L1 | **Engine.** The Mergify app's queue replaces the native `merge_queue` rule. It builds one branch for a batch, runs checks once on it, and splits a red batch itself. | The native queue with a larger group size still dispatches one build per entry. A queue written here would repeat a year of incidents others have already paid for. |
 | L2 | **Two steps.** A pull request's own check, `pr`, admits it to the queue; the batch's check, `gate`, decides the merge. A push to main is not gated again: its tree is the batch's tree. | One step (the full gate on every pull request) is what costs three runs per merge today. |
 | L3 | **Batch size 8, wait 2 minutes, one batch tested at a time.** Batches are cumulative and in queue order (`serial` mode). | Size 10 gains under 10% at the expected red rate and makes a split one round longer. Speculative batches need a second suite's worth of runners (L9). |
-| L4 | **Entry is explicit.** The label `queue` on a non-draft pull request to main whose `pr` check is green. A pull request touching a protected path also needs the label `owner-ok`. Removing `queue` takes it out. | Queueing every green pull request would land work that waits on an owner decision. |
+| L4 | **Entry is explicit.** `tools/ci/queue.sh add` posts the queue command and the label `queue` on a non-draft pull request to main whose `pr` check is green. A pull request touching a protected path also needs the label `owner-ok`. Removing `queue` takes it out. | Queueing every green pull request would land work that waits on an owner decision. |
 | L5 | **Intersection has three grades** ([below](#intersecting-pull-requests)). Textual: never in one batch. Shared file: fixed in the file's shape, so it stops conflicting. Shared crate: allowed in a batch, measured per batch. | Keeping every crate-sharing pair apart would leave batches of one: most engine changes reach `gx-core`. |
 | L6 | **The gate is groups, one job each.** `static`, `lint`, `test` and `bench`; `test` and `bench` take a shard count, a repository variable. A group is split when its 95th-percentile time passes 6 minutes. Every job has `timeout-minutes: 10` and an inner deadline of 9 that prints a verdict. | One job cannot stay under ten minutes as the suite grows. Raising a timeout is never the fix. |
-| L7 | **One verdict.** A last job posts the status `gate`: `success` only when every group ran and passed, `failure` on any failed check. A group may be skipped only by a rule that prints its reason. | An aggregate that accepts a skipped job as green has let untested batches merge elsewhere. |
+| L7 | **One verdict.** A last job posts the status (`pr` on a pull request, `gate` and `pr` on a batch): `success` only when every group ran and passed, `failure` on any failed check. A group may be skipped only by a rule that prints its reason. | An aggregate that accepts a skipped job as green has let untested batches merge elsewhere. |
 | L8 | **A timeout is not a red test.** A job that timed out or lost its runner is re-run once, alone; the status stays pending meanwhile. A failed check is never re-run. The queue's own whole-batch retry is off. | Retrying whole batches doubles the cost of every real failure. Not retrying sends a lost runner into a split that ejects the batch's last member unheard. |
 | L9 | **Two runner pools, named by repository variables.** `GX_BATCH_RUNS_ON` and `GX_PR_RUNS_ON` hold the label lists the batch jobs and the `pr` jobs run on; changing a pool is a settings change, never a pull request. A low-priority runner on a shared machine serves `pr` only. Each runner states its core budget, `GX_JOBS`, and every build obeys it. | One pool let draft and stacked pull requests hold the queue's runners, and let a starved runner time out batches. |
 | L10 | **Hotfix.** A `hotfix/*` branch goes to the front of the next batch. Only the label `hotfix` interrupts a running batch, and only when main is red. | Letting every hotfix branch interrupt cancelled more batches than it merged in another project's queue. |
@@ -201,9 +201,10 @@ flowchart LR
    and the ten-minute caps land first. The native queue keeps working and already gets
    the shorter gate.
 2. **Lab.** The queue configuration lands scoped to a branch `queue-lab`, cut from main.
-   Synthetic pull requests ride real batches there: docs-only, single-crate, a pair that
-   passes apart and fails together, a textual conflict, a culprit in a batch of eight, a
-   forced timeout, a hotfix, a protected path, a draft. Main is not touched.
+   Synthetic pull requests ride real batches there: docs-only, single-crate, a batch of
+   one, a pair that passes apart and fails together, a textual conflict, a culprit in a
+   batch of eight, a forced timeout, a hotfix, a protected path, a draft, and a merge by
+   hand that the ruleset must refuse. Main is not touched.
 3. **Cutover**, after the go decision. First a pull request widens the configuration's
    base to main; it lands through the native queue and does nothing by itself, because no
    pull request to main can take the label while `QUEUE_ENGINE` is `native`. Then, with
@@ -215,8 +216,10 @@ flowchart LR
    gate workflow answers `merge_group` events throughout, so the native queue works the
    moment its rule is back.
 
-Under `batch`, the status `gate` exists only on batch commits. A pull request's own head
-never carries it, so nothing but the queue can merge to main.
+Under `batch` the ruleset requires `pr`, restricts updates of main to bypass actors, and
+names the queue app as the only one. The queue asks every batch for `gate` before it
+merges, and a pull request's own head never carries `gate`, so a green `pr` alone lands
+nothing.
 
 ## Measures and the go or no-go
 
