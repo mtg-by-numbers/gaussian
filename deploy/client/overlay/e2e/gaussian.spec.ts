@@ -60,6 +60,52 @@ async function turns(page: Page, t: Table): Promise<{ turns: number; over: boole
   return { turns: m?.turns ?? 0, over: m?.state === 'finished' };
 }
 
+// Eight cards in hand at phone width: the hand scrolls sideways inside its own
+// band and never the page, and each card's controls sit on the card, so the
+// last card's play control is reachable after scrolling the band to its end.
+async function eightCards(page: Page, vp: { name: string; width: number }, taken: Set<string>): Promise<void> {
+  const pageFits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(await pageFits()).toBe(true);
+  const track = page.locator('main.table .handtrack');
+  const dims = await track.evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth, snap: getComputedStyle(e).scrollSnapType, ox: getComputedStyle(e).overflowX }));
+  expect(dims.ox).toBe('auto');
+  expect(dims.snap).toContain('x');
+  expect(dims.scroll).toBeGreaterThan(dims.client);
+  // Every control lies on its own card's box, side by side with the neighbours.
+  const cards = page.locator('.handfan > .card');
+  const n = await cards.count();
+  expect(n).toBeGreaterThanOrEqual(8);
+  let prevRight = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const card = (await cards.nth(i).boundingBox())!;
+    expect(card.x).toBeGreaterThanOrEqual(prevRight - 1);
+    prevRight = card.x + card.width;
+    const buttons = cards.nth(i).locator('.payment-shortcut, .tile-actions button');
+    for (let j = 0; j < (await buttons.count()); j++) {
+      const b = (await buttons.nth(j).boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(card.x - 1);
+      expect(b.x + b.width).toBeLessThanOrEqual(card.x + card.width + 1);
+    }
+  }
+  // Scroll the band to its end: the last card, and its control, lie inside the viewport.
+  await track.evaluate((e) => ((e as HTMLElement).scrollLeft = e.scrollWidth));
+  await page.waitForTimeout(300);
+  const last = (await cards.nth(n - 1).boundingBox())!;
+  expect(last.x).toBeGreaterThanOrEqual(0);
+  expect(last.x + last.width).toBeLessThanOrEqual(vp.width + 1);
+  const control = cards.nth(n - 1).locator('.payment-shortcut, .tile-actions button').first();
+  if ((await control.count()) > 0) {
+    await expect(control).toBeVisible();
+    const b = (await control.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 1);
+  }
+  expect(await pageFits()).toBe(true);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, vp.name, 'hand-eight', taken, 100);
+  await track.evaluate((e) => ((e as HTMLElement).scrollLeft = 0));
+}
+
 for (const vp of VIEWPORTS) {
   test(`lobby, deck, game and concede at ${vp.name}`, async ({ page }) => {
     test.skip(BASE === '', 'GX_WEB_URL names no running gx-web');
@@ -137,7 +183,15 @@ for (const vp of VIEWPORTS) {
     const did = { land: false, spell: false, ask: false, attack: false };
     const deadline = Date.now() + 420_000;
     let state = await turns(page, t);
-    while (Date.now() < deadline && state.turns < 6 && !state.over) {
+    // On the narrow run no land or spell is played until the hand has held eight
+    // cards (keep, then draw without playing), so the hand's layout is checked there.
+    const narrow = vp.width < 720;
+    let eight = !narrow;
+    while (Date.now() < deadline && (state.turns < 6 || !eight) && !state.over) {
+      if (!eight && (await page.locator('.handfan > .card').count()) >= 8) {
+        await eightCards(page, vp, taken);
+        eight = true;
+      }
       if (await shown(page, KEEP)) {
         await shot(page, vp.name, 'choice', taken);
         await click(page, KEEP);
@@ -150,9 +204,9 @@ for (const vp of VIEWPORTS) {
         await click(page, FOOTER);
       } else if (await shown(page, FOOTER)) {
         await click(page, FOOTER);
-      } else if (await shown(page, LAND)) {
+      } else if (eight && (await shown(page, LAND))) {
         if (await click(page, LAND)) did.land = true;
-      } else if (!did.spell && (await shown(page, CAST))) {
+      } else if (eight && !did.spell && (await shown(page, CAST))) {
         if (await click(page, CAST)) did.spell = true;
       } else if (await shown(page, PASSES)) {
         await click(page, PASSES);
@@ -167,6 +221,7 @@ for (const vp of VIEWPORTS) {
       state = await turns(page, t);
     }
     console.log(`${vp.name}: turns ${state.turns}, ${JSON.stringify(did)}, shots ${[...taken].join(' ')}`);
+    expect(eight).toBe(true);
     expect(did.land).toBe(true);
     expect(did.spell).toBe(true);
     expect(state.turns).toBeGreaterThanOrEqual(5);

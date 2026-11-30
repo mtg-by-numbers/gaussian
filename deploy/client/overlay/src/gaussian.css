@@ -290,4 +290,44 @@ textarea:disabled {
     grid-column: 2;
     grid-row: 1;
   }
+  /* The hand at phone width scrolls sideways inside its own band, never the
+     page. The client lays the fan out for one row and overlaps the cards to
+     fit it, which at eight cards at 390 px stacks the neighbours' PLAY and CAST
+     buttons on one another. Here the cards sit side by side at their own width,
+     the band scrolls and snaps card to card, and each card's controls stay on
+     the card (the client anchors them to the neighbour's edge while a fan
+     overlaps; these rules put them back on the card's own corner). The band
+     keeps the fan's half-clipped rest: the lower half of the cards is cut by
+     the band, the upper half and its controls show. */
+  main.table .handtrack {
+    inset: 0 !important;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 0.5rem;
+    pointer-events: auto !important;
+  }
+  main.table .handfan {
+    --overlap: 0px !important;
+    display: flex;
+    gap: 0.5rem;
+    width: max-content !important;
+    min-width: 100%;
+    padding-inline: 0.5rem;
+    box-sizing: border-box;
+    margin-inline: 0 !important;
+  }
+  main.table .handfan > .card {
+    position: relative !important;
+    left: auto !important;
+    flex: 0 0 var(--card-w);
+    min-width: 5rem;
+    scroll-snap-align: start;
+  }
+  main.table .handfan .tile-actions,
+  main.table .handfan .payment-shortcut {
+    left: auto !important;
+    right: 1px !important;
+  }
 }
