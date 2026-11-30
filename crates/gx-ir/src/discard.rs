@@ -1,13 +1,32 @@
-//! `gx-ir::discard`: the typed IR: discarding cards (CR 701.9).
+//! `gx-ir::discard`: the typed IR: discarding cards (CR 701.9), as an instruction and as a trigger event.
 //!
-//! A placeholder: the `discard` family replaces [`Discard`]'s one field with its
-//! design. Nothing lowers to it yet, so no card reaches it.
+//! [`Discard::Cards`] is the instruction ("target player discards two
+//! cards", "discard your hand"): each player of a set discards a number of
+//! cards from their hand. The discarding player chooses the cards unless the
+//! effect says otherwise (CR 701.9b); a player with fewer cards than the
+//! number discards what they have (CR 701.9a, 101.3). `random` marks a
+//! discard at random (CR 701.9b); the lowering refuses it until the engine
+//! can draw from the chance source at that op.
+//!
+//! "Discard your hand" is [`Discard::Cards`] of the count of cards in that
+//! hand: the count reaches every card, so no choice is posed.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-/// A discard instruction or event.
+use crate::filter::PlayerSet;
+use crate::value::Value;
+
+/// A discard instruction (CR 701.9).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Discard {
-    /// Reserved until the family's design replaces it.
-    pub reserved: u8,
+pub enum Discard {
+    /// Each player of `players` discards `count` cards from their hand
+    /// (CR 701.9a); at random when `random` (CR 701.9b).
+    Cards {
+        /// Who discards.
+        players: PlayerSet,
+        /// How many cards.
+        count: Value,
+        /// The cards are chosen at random, not by the discarding player.
+        random: bool,
+    },
 }

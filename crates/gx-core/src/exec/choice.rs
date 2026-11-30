@@ -144,8 +144,11 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     last: u16,
 ) -> Result<Flow, StepError> {
     match e {
+        // A `HAND` choice (the discard instruction's, CR 701.9b) suspends
+        // the frame the same way; its picks are delivered as discard rows.
         ExecError::Choose {
-            kind: kind::FLOW, ..
+            kind: kind::FLOW | kind::HAND,
+            ..
         } => flow_resolve(cx, f, e, regs, kept, last),
         ExecError::Choose {
             kind: kind::LIBRARY,

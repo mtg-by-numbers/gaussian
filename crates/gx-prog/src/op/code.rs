@@ -403,7 +403,7 @@ ops! {
     PutOntoBattlefield = 0x41 "PUT_ONTO_BATTLEFIELD" Zone [Obj Obj Index] reads [ZONE ORDER] chars [] emits [ZoneMove];
     Destroy = 0x42 "DESTROY" Zone [Obj None None] reads [ZONE] chars [CHARS_ABILITIES] emits [ZoneMove];
     Sacrifice = 0x43 "SACRIFICE" Zone [Obj None None] reads [ZONE] chars [CHARS_CONTROLLER] emits [ZoneMove];
-    Discard = 0x44 "DISCARD" Zone [Obj None None] reads [ZONE] chars [] emits [ZoneMove];
+    Discard = 0x44 "DISCARD" Zone [Obj Val Index] reads [ZONE] chars [] emits [ZoneMove];
     Mill = 0x45 "MILL" Zone [Obj Val None] reads [ZONE ORDER] chars [] emits [ZoneMove];
     Exile = 0x46 "EXILE" Zone [Obj None None] reads [ZONE] chars [] emits [ZoneMove];
     Counter = 0x47 "COUNTER" Zone [Obj None None] reads [ZONE STACK] chars [] emits [ZoneMove PopStack];

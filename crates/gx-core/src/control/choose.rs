@@ -438,11 +438,12 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The row an object pick becomes at its destination: the `Step` frame's
-/// cleanup discard or the `Game` frame's mulligan bottoming; every other
-/// destination is `Unbuilt`.
+/// cleanup discard, a `Resolve` frame's discard instruction (CR 701.9b: the
+/// cards a player chose from their hand) or the `Game` frame's mulligan
+/// bottoming; every other destination is `Unbuilt`.
 fn pick_row(dest: FrameKind, seat: u8, o: ObjRef) -> Result<Event, StepError> {
     match dest {
-        FrameKind::Step => Ok(step::discard_row(seat, o)),
+        FrameKind::Step | FrameKind::Resolve => Ok(step::discard_row(seat, o)),
         FrameKind::Game => Ok(super::game::bottom_row(seat, o)),
         other => Err(StepError::Unbuilt(other)),
     }
