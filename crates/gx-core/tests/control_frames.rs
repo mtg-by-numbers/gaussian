@@ -25,10 +25,10 @@ fn serial() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn frame_sizes_match_the_table() {
     let want4 = [
-        80, 16, 16, 16, 64, 64, 56, 24, 8, 1864, 64, 32, 32, 24, 24, 8,
+        80, 16, 16, 16, 64, 64, 56, 24, 8, 1944, 64, 32, 32, 24, 24, 8,
     ];
     let want8 = [
-        80, 16, 16, 16, 64, 64, 56, 24, 8, 3704, 104, 32, 32, 24, 24, 8,
+        80, 16, 16, 16, 64, 64, 56, 24, 8, 3864, 104, 32, 32, 24, 24, 8,
     ];
     for (i, k) in FrameKind::ALL.iter().enumerate() {
         assert_eq!(frame_size(*k, 640, 0), want4[i], "{k:?} at four seats");
@@ -131,12 +131,10 @@ fn a_full_stack_is_a_counted_capacity_stall() {
     let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
     cx.push(FrameKind::Game, 0, &[]).unwrap();
     cx.push(FrameKind::Sba, 0, &[]).unwrap();
-    cx.push(FrameKind::Sba, 0, &[]).unwrap();
-    // 80 + 1,864 + 1,864 + 32 = 3,840 (6 x 640): exactly full at four seats.
-    cx.push(FrameKind::DeclareAttackers, 0, &[]).unwrap();
+    // 80 + 1,944 = 2,024 of 3,840 (6 x 640); a second `Sba` (1,944) is past it.
     let used = cx.g.control.used;
     let snap = cx.g.frames;
-    let e = cx.push(FrameKind::Priority, 0, &[]).unwrap_err();
+    let e = cx.push(FrameKind::Sba, 0, &[]).unwrap_err();
     assert!(
         matches!(e, StepError::Stall(c) if c.what == Capacity::Frames),
         "{e:?}"

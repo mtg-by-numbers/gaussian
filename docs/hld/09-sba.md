@@ -120,11 +120,11 @@ one byte, which holds eight seats.
 | `sba_cand` part (derived) | Element | Count at four seats | at eight |
 |---|---|---|---|
 | `summary` | u32, a bit per non-empty SBA check | 1 | 1 |
-| `obj_check` | slot set | 23 | 23 |
+| `obj_check` | slot set | 24 | 24 |
 | `seat_check` | seat mask, u8 | 6 | 6 |
 | `legend` | `LegendGroup`, 4 B | S/8 | S/8 |
 
-The `Sba` frame's size is 04's frame table row: the 16-byte head, then 23 object bitsets of S
+The `Sba` frame's size is 04's frame table row: the 16-byte head, then 24 object bitsets of S
 bits (one per object SBA check), then 6 seat masks of one byte, padded to a
 multiple of 8. A set bit is a pending action on that slot or seat. Arguments
 need no storage: counters to remove (704.5q, 704.5r) and the creature kept by
@@ -135,7 +135,8 @@ Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.5f, 704.5g, 704.5h, 704.5i, 704.5j (via legend groups), 704.5k, 704.5m,
 704.5n, 704.5p, 704.5q, 704.5r, 704.5s, 704.5t, 704.5u, 704.5v, 704.5w,
 704.5x, 704.5y, 704.5z, 704.6d (commander in graveyard or exile), 704.6e and
-704.6f (scheme and phenomenon). Seat SBA checks: 704.5a, 704.5b, 704.5c,
+704.6f (scheme and phenomenon), and the deathtouch seen mark of 704.5h at
+index 23 (704.5k keeps index 7 reserved). Seat SBA checks: 704.5a, 704.5b, 704.5c,
 704.6a, 704.6b, 704.6c.
 
 The `sba_cand` region has no layout TOML; the part table above is its layout,
@@ -216,8 +217,9 @@ before the moves of the same batch, so a destroy and the clear land together
 (704.3). The fold clears the bit and leaves the marked damage; damage dealt
 after the check sets it again. A creature that survives the check (indestructible,
 or its destroy replaced) is thus never destroyed later by a mark it already
-spent. The check takes index 7, the unused 704.5k slot, so the frame keeps its 23
-sets; the rows are bookkeeping, so a pass with only them performs nothing.
+spent. The check has its own index, 23 (the 24th set); index 7 stays reserved
+for 704.5k, the world rule, which lands there with no change to the frame. The
+rows are bookkeeping, so a pass with only them performs nothing.
 
 The propose stage never copies the frame: it walks each built check's set
 where it lies in the frame, one u64 word at a time, and stops at the slot
@@ -348,7 +350,7 @@ sets it at commit, `sba_cand` clears it) and the slots owed to it, a bit per
 slot whose dirty bit `chars` took while `sba_cand` was stale
 ([03](03-events-journal.md#incremental-behaviour), "The owed sets").
 
-A changed slot clears its bit in all 23 sets and sets the checks it meets now.
+A changed slot clears its bit in all 24 sets and sets the checks it meets now.
 The 704.6d set is rebuilt from the graveyard and exile segments (it costs a seat
 test when no return is pending). Legend groups are rebuilt only when a changed
 slot is legendary now or the group table is not empty, which covers "was

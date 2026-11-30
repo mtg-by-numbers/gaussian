@@ -775,3 +775,14 @@ fn the_set_walk_stops_at_the_high_water_mark() {
 
 /// Seats at four.
 const N4: u8 = 4;
+
+/// D23, CR 704.5h, 704.5k: the deathtouch seen set has its own index (the 24th
+/// set); index 7 stays unbuilt, reserved for the world rule.
+#[test]
+fn the_seen_set_has_its_own_index_and_704_5k_keeps_7() {
+    assert_eq!(OBJ_CHECKS, 24);
+    assert_eq!(obj::DEATHTOUCH_SEEN, 23);
+    assert_ne!(OBJ_BUILT & (1 << obj::DEATHTOUCH_SEEN), 0);
+    assert_eq!(OBJ_BUILT & (1 << 7), 0);
+    assert!(SeatCheck::TeamLife.summary_bit().trailing_zeros() as usize >= OBJ_CHECKS);
+}

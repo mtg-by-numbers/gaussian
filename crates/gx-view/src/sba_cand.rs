@@ -3,7 +3,7 @@
 //! Design: [09-sba.md](../../../docs/hld/09-sba.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
 //! The region is 09's part table in order (01 ledger row `sba_cand`):
-//! the u32 summary word, 23 object slot sets of S bits, 6 seat masks of one
+//! the u32 summary word, 24 object slot sets of S bits, 6 seat masks of one
 //! byte, then S/8 legend groups of 4 bytes. All little-endian bytes.
 //!
 //! Built: the seat SBA checks (CR 704.5a, 704.5b, 704.5c, 704.6c, whose threshold is the
@@ -25,7 +25,7 @@ use gx_state::zone::{self, DREW_EMPTY, status};
 pub mod attach;
 
 /// Object SBA checks (09 "Data"), in 09's order; summary bits 0 to 22.
-pub const OBJ_CHECKS: usize = 23;
+pub const OBJ_CHECKS: usize = 24;
 /// Seat SBA checks (09 "Data"); summary bits 23 to 28.
 pub const SEAT_CHECKS: usize = 6;
 
@@ -109,13 +109,13 @@ struct Layout {
 }
 
 impl Layout {
-    /// From the region length `4 + 23 x S/8 + 6 + 4 x S/8` (01 ledger).
+    /// From the region length `4 + 24 x S/8 + 6 + 4 x S/8` (01 ledger).
     const fn of(len: usize) -> Option<Self> {
-        if len < 10 || !(len - 10).is_multiple_of(27) {
+        if len < 10 || !(len - 10).is_multiple_of(28) {
             return None;
         }
         Some(Self {
-            set_bytes: (len - 10) / 27,
+            set_bytes: (len - 10) / 28,
         })
     }
     const fn obj(self, check: usize) -> usize {

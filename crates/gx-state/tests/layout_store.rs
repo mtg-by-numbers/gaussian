@@ -114,7 +114,7 @@ fn store_rows_match_the_ledger_in_order() {
     );
 }
 
-/// `derived`: 99,736 B at four seats, 199,096 B at eight, row by row (D1, D8).
+/// `derived`: 99,816 B at four seats, 199,256 B at eight, row by row (D1, D8).
 #[test]
 fn derived_rows_match_the_ledger() {
     const ROWS: &[(&str, usize, usize)] = &[
@@ -130,7 +130,7 @@ fn derived_rows_match_the_ledger() {
         ("pad_repl", 2, 6),
         ("trig_index", 12_220, 24_420),
         ("pad_trig", 4, 4),
-        ("sba_cand", 2_170, 4_330),
+        ("sba_cand", 2_250, 4_490),
         ("pad_sba", 6, 6),
         ("mana_potential", 8_832, 17_664),
         ("cast_cand", 10_240, 20_480),
@@ -147,21 +147,21 @@ fn derived_rows_match_the_ledger() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(size_of::<Derived<4, 640>>(), 99_736);
-    assert_eq!(size_of::<Derived<8, 1280>>(), 199_096);
+    assert_eq!(size_of::<Derived<4, 640>>(), 99_816);
+    assert_eq!(size_of::<Derived<8, 1280>>(), 199_256);
 }
 
-/// A fork copies the store and `derived`: 222,232 B at four seats, 443,128 B at eight
+/// A fork copies the store and `derived`: 222,312 B at four seats, 443,288 B at eight
 /// (four seats re-measured with the 48-byte turn plan, #225).
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
         size_of::<Store<4, 640>>() + size_of::<Derived<4, 640>>(),
-        222_232
+        222_312
     );
     assert_eq!(
         size_of::<Store<8, 1280>>() + size_of::<Derived<8, 1280>>(),
-        443_128
+        443_288
     );
 }
 

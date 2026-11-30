@@ -7,7 +7,7 @@ tick = 1024
 label = "Sba, 4 seats"
 regions = [
   { name = "head", bytes = 16, kind = "procedure" },
-  { name = "23 object checks x 640 bits", bytes = 1840, kind = "index" },
+  { name = "24 object checks x 640 bits", bytes = 1920, kind = "index" },
   { name = "6 seat masks", bytes = 6, kind = "seatsg" },
   { name = "pad", bytes = 2, kind = "reserve" },
 ]
@@ -16,7 +16,7 @@ regions = [
 label = "Sba, 8 seats"
 regions = [
   { name = "head", bytes = 16, kind = "procedure" },
-  { name = "23 object checks x 1,280 bits", bytes = 3680, kind = "index" },
+  { name = "24 object checks x 1,280 bits", bytes = 3840, kind = "index" },
   { name = "6 seat masks", bytes = 6, kind = "seatsg" },
   { name = "pad", bytes = 2, kind = "reserve" },
 ]
