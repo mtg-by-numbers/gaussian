@@ -22,6 +22,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+/// The most characters of a client's string an error text echoes.
+pub const ECHO: usize = 80;
+
+/// `s` cut to [`ECHO`] characters: the one cut for every error text that
+/// repeats something the client sent.
+pub fn cut(s: &str) -> String {
+    s.chars().take(ECHO).collect()
+}
+
 /// The caps a request is read under.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {

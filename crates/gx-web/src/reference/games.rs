@@ -173,7 +173,14 @@ fn person(l: &Lobby, v: &Value) -> Result<(List, String), (Refused, Option<Strin
         st.get(want)
     };
     let Some(d) = d else {
-        return Err(((400, "unknown_deck", format!("no deck {want:?}")), None));
+        return Err((
+            (
+                400,
+                "unknown_deck",
+                format!("no deck {:?}", crate::http::cut(want)),
+            ),
+            None,
+        ));
     };
     match super::refusal(l, d) {
         Some(why) => Err(((400, "unplayable", why), None)),

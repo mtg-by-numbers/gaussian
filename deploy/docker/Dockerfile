@@ -54,7 +54,7 @@ COPY deploy/client/replaced.sha256 /src/replaced.sha256
 RUN cd web && sha256sum -c /src/replaced.sha256
 COPY deploy/client/overlay/ web/
 RUN cd web \
- && npm ci --no-audit --no-fund \
+ && npm ci --ignore-scripts --no-audit --no-fund \
  && npm run build
 
 FROM ${BASE_IMAGE} AS final

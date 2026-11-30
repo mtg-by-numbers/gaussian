@@ -335,7 +335,7 @@ needs a second kind of entry in the record and a new export version.
 | JSON nesting limit | yes, 512 | [`gx-front::json`](../../crates/gx-front/src/json.rs) |
 | a cap on line length | yes, 16 KiB, then close | `net::Limits::line` |
 | a cap on ids per answer | yes: at most the options listed | `host::answer` |
-| a cap on answers per game, games held, a table's wait | yes: 20,000, 64, 30 minutes | `host::Caps` |
+| a cap on answers per game, games held, a table's wait | yes: 20,000, 64, 30 minutes | `host::Caps`; `gx-web` takes 20,000 human answers per table too ([`table::ANSWERS`](../../crates/gx-web/src/table.rs)) |
 | rate limits per connection, account and address | no | proposed, at the front door |
 | a bounded queue per seat | yes: past 1,024 waiting lines the seat is cut off and resyncs | `net::Limits::waiting` |
 | the seed and decks never come from a client in a running game | yes: the seed is drawn at start; a deck is card names, checked before the game | `Host::start`, `table::read_deck` |

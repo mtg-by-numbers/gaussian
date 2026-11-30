@@ -249,6 +249,12 @@ fn what_the_server_does_not_offer_is_refused_by_name() {
         let (got, v) = post(a, "/api/games", &b);
         assert_eq!((got, code(&v)), (st, c), "{b}: {v:?}");
     }
+    // A deck id the client made long is echoed cut to 80 characters.
+    let long = "q".repeat(5000);
+    let b = format!(r#"{{{base},"human_deck":"{long}"}}"#);
+    let (st, v) = post(a, "/api/games", &b);
+    assert_eq!((st, code(&v)), (400, "unknown_deck"));
+    assert!(s(&v, "message").len() < 120, "{}", s(&v, "message").len());
     let (_, decks) = get(a, "/api/decks");
     let bad = decks
         .arr()

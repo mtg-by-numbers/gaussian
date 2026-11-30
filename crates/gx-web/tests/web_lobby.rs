@@ -321,6 +321,20 @@ fn an_imported_deck_is_resolved_checked_kept_and_played() {
     let (st, v) = post(a, "/api/decks", &bad);
     assert_eq!((st, code(&v)), (400, "bad_deck"));
     assert!(s(&v, "message").contains("No Such Card Here"), "{v:?}");
+    // A name the client made long is echoed cut to 80 characters.
+    let long = "Z".repeat(150);
+    let wide = format!(
+        r#"{{"name":"mine","commander":{},"list":{}}}"#,
+        esc(&cmd),
+        esc(&format!("1 {long}"))
+    );
+    let (st, v) = post(a, "/api/decks", &wide);
+    assert_eq!((st, code(&v)), (400, "bad_deck"));
+    let m = s(&v, "message");
+    assert!(
+        m.contains(&"Z".repeat(80)) && !m.contains(&"Z".repeat(81)),
+        "{m}"
+    );
 
     let short = format!(
         r#"{{"name":"short","commander":{},"list":{}}}"#,
@@ -372,11 +386,22 @@ fn an_imported_deck_is_resolved_checked_kept_and_played() {
     );
 
     // A new server over the same data directory offers the saved deck again.
-    let Some((_, b)) = start(2, CardDb::open(&root), Some(data)) else {
+    let Some((_, again)) = start(2, CardDb::open(&root), Some(data)) else {
         return;
     };
-    let (st, _) = get(b, &format!("/api/decks/{id}"));
+    let (st, d) = get(again, &format!("/api/decks/{id}"));
     assert_eq!(st, 200);
+    assert_eq!(
+        b(d.get("deck").unwrap_or(&Value::Null), "playable"),
+        Some(true),
+        "the saved deck is playable again after the restart"
+    );
+    let (st, t) = post(
+        again,
+        "/api/tables",
+        &format!(r#"{{"deck":"{id}","bots":3}}"#),
+    );
+    assert_eq!(st, 200, "a table starts from the saved deck: {t:?}");
 }
 
 fn view(a: SocketAddr, t: &Value) -> u16 {

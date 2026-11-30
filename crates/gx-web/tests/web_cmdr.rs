@@ -193,12 +193,9 @@ fn play(addr: SocketAddr) -> Seen {
 
 fn last_frame(sh: &Sh) -> Value {
     let hub = sh.lock();
-    let f = hub
-        .table()
-        .frames_from(0)
-        .last()
-        .cloned()
-        .unwrap_or_default();
+    // No stream is open, so the table holds no frame: the last one is
+    // written again from the final board, as the table wrote it.
+    let f = gx_web::frames::match_end(hub.table());
     drop(hub);
     let data = f
         .lines()
