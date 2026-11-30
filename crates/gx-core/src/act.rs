@@ -518,7 +518,7 @@ where
     O: observe::Observe + ?Sized,
 {
     if rows.is_empty() {
-        return Ok(());
+        return empty_batch::<J, L, G>((g, d, log), batch);
     }
     let stamped = |ev: &Event| Event { batch, ..*ev };
     for i in 0..rows.len() {
@@ -564,6 +564,21 @@ where
         run.obs.after_write(&stamped(ev));
     }
     Ok(())
+}
+
+/// A batch with no row left. One that took its id (a `Replace` batch whose
+/// every row was dropped after its choice, CR 614.6, 616.1) names it in an
+/// `EmptyBatch` row, so replay takes the ids live play took (#486).
+fn empty_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    batch: u16,
+) -> Result<(), ActError> {
+    let ev = Event::new(K::EmptyBatch, batch);
+    let taken = *g.regions().batch_next != batch;
+    let r = taken.then(|| emit::<J, L, G>(g, d, log, &ev, &[]));
+    r.transpose()
+        .map(|_| ())
+        .map_err(|err| ActError::Emit { row: 0, err })
 }
 
 /// Phase 3 alone, for a batch [`listen::unheard`] cleared. With no mark open one

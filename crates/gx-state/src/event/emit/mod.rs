@@ -571,6 +571,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TurnFaceDown => self.fold_turn_face_down(ev),
             K::SetFace => self.fold_set_face(ev),
             K::CopyStack => self.fold_copy_stack(ev),
+            // An id taken with no row to carry it (03 `EmptyBatch`, #486):
+            // the row names it; `next_batch` already advanced the counter.
+            K::EmptyBatch => Ok((ObjRef::NONE, Touched::default())),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -579,6 +582,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
 /// The kinds `emit` folds today; every other defined kind is
 /// [`EmitError::Unsupported`].
 pub const FOLDED: u128 = K::ZoneMove.mask()
+    | K::EmptyBatch.mask()
     | K::TurnFaceUp.mask()
     | K::TurnFaceDown.mask()
     | K::SetFace.mask()
@@ -680,7 +684,8 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     // Under a log that takes staged payloads only (staged.rs; a constant).
-    let rng = (J::RECORDS_EVENTS && L::STAGED).then(|| staged::rng_before(&r, kind, ev));
+    let staging = J::RECORDS_EVENTS && log.staged().is_some();
+    let rng = staging.then(|| staged::rng_before(&r, kind, ev));
     let (obj, t) = match r.fold(kind, ev, payload) {
         Ok(x) => x,
         Err(e) => {
@@ -725,8 +730,8 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
     }
     if J::RECORDS_EVENTS {
-        if L::STAGED {
-            staged::stage(log, &r, kind, ev, payload, rng.flatten());
+        if let Some(s) = log.staged() {
+            staged::stage(s, &r, kind, ev, payload, rng.flatten());
         }
         log.append(ev);
     }

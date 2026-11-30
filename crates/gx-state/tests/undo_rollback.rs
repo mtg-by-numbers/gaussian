@@ -197,9 +197,16 @@ fn keep_records_are_re_emitted_after_rollback() {
     let armed = gx_alloc::check::arm();
     let n = rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut keeps, &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
-    let tape = sh.with_flags(SourceFlag::Tape as u8);
-    assert_eq!((n, keeps[0]), (1, tape));
+    // The kept shuffle is re-emitted as a batch of one with a fresh id: the
+    // rollback gave its old id back (#486), so the id is the mark's
+    // `batch_next`, taken through `next_batch` as any batch takes one.
     let (mut want, mut wd) = (Box::new(snap), Box::new(Dv::ZERO));
+    let fresh = gx_state::event::next_batch(&mut *want).unwrap();
+    let tape = Event {
+        batch: fresh,
+        ..sh.with_flags(SourceFlag::Tape as u8)
+    };
+    assert_eq!((n, keeps[0]), (1, tape));
     emit::<NoJournal, (), St>(&mut want, &mut wd, &mut (), &tape, &order).unwrap();
     assert!(
         *g == *want,

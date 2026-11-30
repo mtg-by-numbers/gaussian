@@ -210,13 +210,15 @@ fn staged_payloads_and_frame_rows_replay_body() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// A batch id live play took for a batch that emitted nothing (every row
-/// dropped by a replacement, or an empty batch) leaves a gap in the logged
-/// ids; replay takes the skipped ids too, so `batch_next` stays in step
-/// with the live game after the gap (03 "Event batches"; REVIEW-main-1b83484
-/// F8).
+/// Replay never guesses a batch id (#486): it takes an id only when a row
+/// names it as the header's `batch_next`. An id live play took for a batch
+/// no row names (an empty batch) leaves replay behind the live game, and
+/// `verify` refuses the store; the live paths that once did so now take no
+/// id, or log a row that names it. Before #486 replay took the skipped ids
+/// from the gap before the next row's id, a guess that drifted on batch-0
+/// rows once `batch_next` passed 0x8000.
 #[test]
-fn dropped_batch_keeps_batch_next_in_step() {
+fn an_id_no_row_names_is_refused_not_guessed() {
     big(dropped_batch_body);
 }
 
@@ -241,8 +243,12 @@ fn dropped_batch_body() {
         rec.record(&rows[0]);
     }
     assert_eq!(live.header.batch_next, 5);
-    let r = verify(&rec, &live).expect("replay");
-    assert_eq!(r.store.header.batch_next, 5);
+    assert_eq!(verify(&rec, &live).err(), Some(ReplayError::Store));
+    let r = replay(&rec).expect("replay");
+    // The first row named `batch_next` (0) and opened it; the later rows
+    // name ids past the ones live play skipped, which replay does not
+    // invent, so it stops at 1 where the live game is at 5.
+    assert_eq!(r.store.header.batch_next, 1, "no id taken without a row");
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }

@@ -403,6 +403,9 @@ const UNREACHED: &[(K, &[&str])] = &[
     (K::GameOver, &["SEAT_STATUS"]),
     (K::Restart, &["GAME"]),
     (K::CopyStack, &["LKI", "STACK", "CONTROL"]),
+    // The row names a batch id `next_batch` already took (its `batch_next`
+    // is a `CONTROL` field); the fold itself changes nothing (#486).
+    (K::EmptyBatch, &["CONTROL"]),
 ];
 
 #[test]

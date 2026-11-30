@@ -1,10 +1,12 @@
 //! The staged-payload seam of the `Full` log (03 "Invariants and verify";
-//! #371): the words each row's fold read, handed to a log whose
-//! [`FullLog::STAGED`] is true, so a record fed by the game alone replays.
+//! #371): the words each row's fold read, handed to a log that is a
+//! [`StagedLog`] ([`FullLog::staged`] is `Some`), so a record fed by the
+//! game alone replays.
 //!
-//! Every call here sits behind `J::RECORDS_EVENTS && L::STAGED`, two
-//! associated constants, so under `NoJournal`, `Undo`, or a `Full` log that
-//! only hashes rows, the seam compiles to nothing. Nothing here allocates: a
+//! Every call here sits behind `J::RECORDS_EVENTS` and `FullLog::staged`,
+//! a constant and a default that inlines to `None`, so under `NoJournal`,
+//! `Undo`, or a `Full` log that only hashes rows, the seam compiles to
+//! nothing. Nothing here allocates: a
 //! staged word slice is the caller's payload or, for an `Rng` shuffle, an
 //! order redrawn on the stack from the generator the fold started from.
 
@@ -12,7 +14,9 @@ use super::control::{NO_BODY, frame};
 use super::triggers::{LKI_WORDS as TRIG_LKI_WORDS, RECORD_WORDS as TRIG_RECORD_WORDS, pend};
 use super::{K, Regions};
 use crate::event::{Event, SourceFlag};
+#[cfg(doc)]
 use crate::journal::FullLog;
+use crate::journal::StagedLog;
 use crate::rng::{ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256};
 use crate::zone;
 
@@ -27,9 +31,9 @@ pub(super) fn rng_before<B: ?Sized>(r: &Regions<'_, B>, kind: K, ev: &Event) -> 
 }
 
 /// Hands `log` the staged payload of `ev`, a row its fold just accepted, when
-/// it has one ([`FullLog::stage`]). `rng` is [`rng_before`]'s generator.
+/// it has one ([`StagedLog::stage`]). `rng` is [`rng_before`]'s generator.
 #[inline(never)]
-pub(super) fn stage<L: FullLog + ?Sized, B: ?Sized>(
+pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
     log: &mut L,
     r: &Regions<'_, B>,
     kind: K,
@@ -72,7 +76,7 @@ pub(super) fn stage<L: FullLog + ?Sized, B: ?Sized>(
 /// A `Shuffle`'s order: the staged one at `c` for a `Tape` row (a kept
 /// shuffle re-emitted at rollback, or a recorded game), else the one the fold
 /// drew from `rng`.
-fn shuffle_order<L: FullLog + ?Sized, B: ?Sized>(
+fn shuffle_order<L: StagedLog + ?Sized, B: ?Sized>(
     log: &mut L,
     r: &Regions<'_, B>,
     ev: &Event,
