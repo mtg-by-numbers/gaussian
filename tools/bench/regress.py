@@ -19,7 +19,14 @@ too (a name already in the baseline's list counts once). It lets the row list gr
 a pull request touching the owner-review baseline; to move it there, copy its rows into
 `gate.rows` in the baseline and delete the file.
 
+The queue gates a subset, the `queue` list of gate-rows.json (`--queue`; `--rows a,b` names one by hand);
+the whole gated list runs after the merge (.github/workflows/bench-main.yml, `--report --json`). The gate
+compares `Ir` only, so Callgrind runs without cache simulation (run.py `CACHE_SIM`; the same counts, faster).
+`--changed-since REF` passes without measuring when the diff REF..HEAD touches no path the bench builds
+(tools/bench/paths.py: the cargo graph of gx-bench plus its few outside inputs).
+
   python3 tools/bench/regress.py [--baseline FILE] [--gate-rows FILE] [--from RUN.json] [--no-build]
+                                 [--queue | --rows a@4,b@4] [--changed-since REF] [--report] [--json OUT]
   python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json]   # owner-approved
 
 Without valgrind it prints a loud skip and exits 0, except under CI=true, where it fails.
@@ -39,6 +46,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paths  # noqa: E402
 import run  # noqa: E402
 
 ROOT = run.ROOT
@@ -64,6 +72,24 @@ def load_gate_rows(path):
     if not isinstance(rows, list) or not all(isinstance(k, str) and "@" in k for k in rows):
         raise ValueError(f"{path}: rows must be a list of 'bench@seats' names")
     return rows
+
+
+def load_queue_rows(path):
+    """The `queue` row keys of a gate-rows file: the rows the merge queue gates (a subset of the gated list)."""
+    if not path or not os.path.exists(path):
+        return []
+    rows = json.load(open(path)).get("queue", [])
+    if not isinstance(rows, list) or not all(isinstance(k, str) and "@" in k for k in rows):
+        raise ValueError(f"{path}: queue must be a list of 'bench@seats' names")
+    return rows
+
+
+def select_rows(gated, wanted):
+    """`gated` narrowed to `wanted` (in gated order); a wanted row that is not gated is an error."""
+    unknown = [k for k in wanted if k not in gated]
+    if unknown:
+        raise ValueError(f"not gated rows: {', '.join(unknown)}")
+    return [k for k in gated if k in wanted]
 
 
 def gate_config(doc, extra=()):
@@ -182,6 +208,7 @@ def measure_rows(keys):
     run.pin_binary()
     listed = {key(b): b for b in run.listing()}
     run.CALLGRIND_REPEATS = 1
+    run.CACHE_SIM = False  # the gate compares Ir, which cache simulation does not change
 
     def one(k):
         b = listed.get(k)
@@ -262,6 +289,12 @@ def main(argv=None):
     ap.add_argument("--gate-rows", default=GATE_ROWS, help="rows merged over the baseline's gate.rows "
                     "(default tools/bench/gate-rows.json; absent is fine)")
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--queue", action="store_true", help="gate only the `queue` rows of the gate-rows file")
+    ap.add_argument("--rows", help="gate only these rows (comma-separated bench@seats, all gated)")
+    ap.add_argument("--changed-since", metavar="REF", help="pass without measuring when REF..HEAD changes "
+                    "no benchmarked path (an unreadable diff measures)")
+    ap.add_argument("--report", action="store_true", help="print the table and exit 0 whatever the verdicts")
+    ap.add_argument("--json", metavar="OUT", help="write the verdicts to OUT")
     ap.add_argument("--refresh", action="store_true", help="owner-approved: rewrite the baseline from a fresh run")
     ap.add_argument("--fallback", help="with --refresh: a perf-backend run whose spreads to embed (run.py --fallback)")
     a = ap.parse_args(argv)
@@ -271,6 +304,19 @@ def main(argv=None):
     base = load(a.baseline)
     extra = load_gate_rows(a.gate_rows)
     mode, _, gated = gate_config(base, extra)
+    try:
+        if a.queue:
+            gated = select_rows(gated, load_queue_rows(a.gate_rows))
+        if a.rows:
+            gated = select_rows(gated, [k for k in a.rows.split(",") if k])
+    except ValueError as e:
+        print(f"bench-regress: FAIL: {e}")
+        return 1
+    if a.changed_since:
+        why = paths.skip_reason(paths.changed_files(a.changed_since), paths.prefixes(paths.load_meta()))
+        if why:
+            print(why)
+            return 0
     if a.from_file:
         now = {key(r): r for r in load(a.from_file)["results"]}
     else:
@@ -288,8 +334,13 @@ def main(argv=None):
     verdicts = compare(base, now, gated, ci=ci, extra=extra)
     print(table(verdicts, f"bench-regress: Callgrind Ir per unit vs baseline {str(base.get('commit'))[:10]} "
                           f"(mode {mode})"))
-    lines, rc = verdict_lines(verdicts, mode)
+    lines, rc = verdict_lines(verdicts, "report" if a.report else mode)
     print("\n".join(lines))
+    if a.json:
+        os.makedirs(os.path.dirname(os.path.abspath(a.json)), exist_ok=True)
+        with open(a.json, "w") as f:
+            json.dump({"commit": base.get("commit"), "verdicts": verdicts}, f, indent=1)
+            f.write("\n")
     if any(v["verdict"] == "not run" for v in verdicts):
         print("\n".join(card_data_needed(ci)))
     return rc

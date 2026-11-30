@@ -9,7 +9,7 @@
 # The first step fetches the pinned Python, Node and bazelisk (tools/toolchain.toml) into the
 # tools cache and puts them first on PATH; the static checks' tools are pinned too
 # (tools/static/tools.sh). GATE_EVENT=pull_request (gate.yml) skips bench-regress: the merge
-# queue runs it.
+# queue runs it (five rows, Ir only, skipped when nothing benchmarked changed).
 #
 # Each step prints its tier: `hard` must pass; `ratchet` fails only on a violation
 # not in its baseline (tools/static/baseline/); `report` never fails. Report-only checks
@@ -185,7 +185,18 @@ step static-fixtures tools/static/fixtures.sh
 if [ "${GATE_EVENT:-}" = pull_request ]; then
 	echo "== bench-regress: SKIP on pull_request (the merge queue runs it)"
 else
-	step bench-regress python3 tools/bench/regress.py
+	# The queue gates its five rows (gate-rows.json `queue`) on Ir alone, and passes with no
+	# measuring when nothing the bench builds changed since the merge group's base commit
+	# (GITHUB_EVENT_PATH's merge_group.base_sha, fetched shallow; an unreadable diff measures).
+	# Every gated row runs after the merge (.github/workflows/bench-main.yml).
+	bench_args=(--queue)
+	if [ "${GATE_EVENT:-}" = merge_group ] && [ -n "${GITHUB_EVENT_PATH:-}" ]; then
+		base_sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["merge_group"]["base_sha"])' "$GITHUB_EVENT_PATH" 2>/dev/null)
+		if [ -n "$base_sha" ] && git fetch -q --depth=1 origin "$base_sha" 2>/dev/null; then
+			bench_args+=(--changed-since "$base_sha")
+		fi
+	fi
+	step bench-regress python3 tools/bench/regress.py "${bench_args[@]}"
 fi
 echo "gate: total $((SECONDS - t_start))s"
 if [ ${#TIMEOUTS[@]} -gt 0 ]; then
