@@ -292,7 +292,7 @@ combatant's `PhaseOut` gets one directly; its `ZoneMove` or `ControlChange`
 needs none, since that event's fold clears its combatant row and status bits.
 Outside combat the check costs one compare.
 
-Built (REVIEW-main-c078104 F26): `act` commits a batch, then, while the
+`act` commits a batch, then, while the
 combatant table is not empty and some row of the batch may write `CE`,
 `CONTROLLER` or `CHARS_BASE`, pulls `chars` and emits a `RemoveFromCombat`
 per leaver in the same batch id (rows straight to `emit`: no replacement or
@@ -386,7 +386,7 @@ reward is the requirement units obeyed by blocking that member.
 
 </details>
 
-`COMBAT` is a new facet (see *Glossary additions*): the combat header, the
+`COMBAT` is a new facet (see the [glossary](../glossary.md)): the combat header, the
 combatant rows, the block pairs, and each slot's attacking and blocking status
 bits. `DeclareAttacker`, `DeclareBlocker` and `RemoveFromCombat` write it, and
 so do `ZoneMove` and `ControlChange`, whose folds clear the object's combat
@@ -563,45 +563,3 @@ partial).
 | Ten attackers, ten blockers, no requirements: zero solver runs | cost |
 
 </details>
-
-## Epics and stories
-
-<details>
-<summary>Full numbers: epics and stories, 8 rows</summary>
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| Combat frames | epic | area/combat | all 111 ids of 506 to 511 have a passing scenario |
-| `COMBAT` facet, combatant table, `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, combat check in `act` | story | area/combat | the removal scenarios pass under `verify` |
-| Check kinds in `gx-compile` with refusal of unknown kinds | story | area/compile | every evasion keyword of 702.1 to 702.97 compiles to a listed kind |
-| Requirement solver in `Scratch` (min-cost flow, min-blocker branch) | story | area/combat | matches exhaustive enumeration on 10,000 random boards of up to 8 a side |
-| Declare-attackers frame with extendable options | story | area/combat | no offered option leads to an illegal declaration (property test) |
-| Declare-blockers frame, APNAP over defending players | story | area/combat | multiplayer scenarios pass |
-| CombatDamage frame, `fs_snap` bits, assignment choices | story | area/combat | 510 and 702.19 scenarios pass |
-| Instruction counts for a 10 against 10 combat | story | area/speed | measured and recorded in `gx-bench` |
-
-</details>
-
-## Glossary additions
-
-- **COMBAT** (facet): the combat header, the combatant table and each slot's
-  attacking and blocking status bits.
-- **combatant**: an object with a row in the combat table: an attacking or
-  blocking creature, or an attacked planeswalker or battle.
-- **requirement maximum** (`M`): the most requirement units any legal
-  declaration obeys without paying a cost (CR 508.1d, 509.1c); `M_T` is the
-  same maximum once the seat has chosen to pay the taxed edges T.
-- **band spread**: the event batch that, after blockers are declared, copies
-  each block declared on a band member to every bandmate (CR 702.22h).
-- **extendable**: an option that still admits a legal declaration reaching the
-  requirement maximum.
-- **first-strike snapshot**: the `fs_snap` bits of the combatant rows, set as
-  the first combat damage step begins (CR 510.4).
-- **combat check**: the step at the end of `act` that issues
-  `RemoveFromCombat` for combatants whose types no longer allow combat
-  (CR 506.4).
-
-## Module map additions
-
-- `gx-core::control::combat::solver`: the requirement maximum and
-  extendability tests; mechanism `check`. Its graph is in `Scratch`.

@@ -89,4 +89,4 @@ xychart-beta
 
 ## Glossary additions
 
-None beyond [the core topic](../hld/05-cast-resolve.md#glossary-additions).
+None beyond the [glossary](../glossary.md).

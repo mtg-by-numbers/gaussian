@@ -10,10 +10,10 @@
 //!
 //! # Chain hash: `gxchain64` version 1
 //!
-//! 03's open question 2 is settled as a multiply-rotate fold, not a fixed-key
-//! SipHash. The hash detects divergence between engines and runs; it is not a
-//! security boundary (03, "Decisions": chain hash). The fold costs about a
-//! dozen integer operations per row, against roughly ten SipHash rounds for a
+//! The hash is a multiply-rotate fold, not a fixed-key SipHash. It detects
+//! divergence between engines and runs; it is not a security boundary (03,
+//! "Decisions": chain hash). The fold costs about a dozen integer operations per
+//! row, against roughly ten SipHash rounds for a
 //! 24-byte message, inside an `emit` budgeted at 30 to 60 instructions. Every
 //! step is a bijection of the running hash for a fixed row, and of each row
 //! word for a fixed running hash and other word, so two equal-length logs that

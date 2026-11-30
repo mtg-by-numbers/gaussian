@@ -132,4 +132,4 @@ add. gaussian keeps that and moves the count into the solver's pair graph.
 
 ## Glossary additions
 
-None beyond [combat](../hld/10-combat.md#glossary-additions).
+None beyond the [glossary](../glossary.md).

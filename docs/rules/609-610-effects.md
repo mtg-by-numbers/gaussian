@@ -90,4 +90,4 @@ effect; returns that happen together are one zone-move event batch (610.3d). No 
 
 ## Glossary additions
 
-None beyond [the core topic](../hld/05-cast-resolve.md#glossary-additions).
+None beyond the [glossary](../glossary.md).

@@ -70,8 +70,8 @@ Box-local Bazel settings (remote or disk cache, output root) go in `user.bazelrc
 
 ## Where a change goes
 
-One crate per row of the module map; a module not in the map is proposed in a
-doc's *Module map additions* first. Each module's doc comment names its design doc.
+One crate per row of the module map; a module not in the map is added to the
+module map in `docs/hld/00-overview.md` first. Each module's doc comment names its design doc.
 
 | Kind of change | Crate |
 |---|---|

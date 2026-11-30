@@ -1,8 +1,7 @@
 # Glossary
 
 One word per concept ([D13](hld/00-decisions.md)). Every doc uses these terms
-and no synonyms. A doc that needs a new term adds it under its own *Glossary
-additions*; it is merged here.
+and no synonyms. A doc that needs a new term adds a row here.
 
 CR terms keep their CR meaning; where gaussian needs a narrower word, the table
 says which. Each term is defined once, in the section of the doc that owns it.
@@ -28,7 +27,7 @@ flowchart LR
 ## Build time
 
 <details>
-<summary>Build-time terms: 28 rows</summary>
+<summary>Build-time terms: 41 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -61,6 +60,19 @@ flowchart LR
 | **target slot** | One target requirement of an ability: filter, count range, uniqueness group. | | [115](rules/115-targets.md) |
 | **text slot** | A word in a routine or filter that a text-changing effect may replace. | | [06](hld/06-layers.md) |
 
+| **opcode** | An op's first byte, naming its row in the op table. Frozen and append-only. | | [02](hld/02-ir-program-filters.md) |
+| **operand slot** | What one of an op's three operands may hold (`dst`, `val`, `obj`, `pc`, a table id); the op table fixes it per opcode. | | [02](hld/02-ir-program-filters.md) |
+| **operand mode** | The 2 bits per operand saying where its value comes from: register, immediate, constant or context slot. | | [02](hld/02-ir-program-filters.md) |
+| **context slot** | One of 8 values a routine reads from its context, not its registers (`ctx.self`, `ctx.controller`, `ctx.x`, ...). | | [02](hld/02-ir-program-filters.md) |
+| **op group** | A range of opcodes for one kind of op (control, register, query, choice, zone, status, amount, effect, turn). Not a family ([D13](hld/00-decisions.md)). | | [02](hld/02-ir-program-filters.md) |
+| **op table** | `gx-prog::op`'s const table of every op's name, operand slots, read facets and emitted kinds. | | [02](hld/02-ir-program-filters.md) |
+| **set register** | One of up to 6 routine registers of S/8 bytes in the `Resolve` frame's set tail, typed at compile time as an object set (one bit per slot) or a tally; written `s0` to `s5`. | | [02](hld/02-ir-program-filters.md) |
+| **set tail** | The part of a `Resolve` frame after its 8 registers: k, the collect register, the collect batch id, then k set registers. | | [02](hld/02-ir-program-filters.md) |
+| **set-valued receipt** | An IR receipt naming several objects built during one resolution ("the cards exiled this way"). | | [02](hld/02-ir-program-filters.md) |
+| **collect register** | The set register into which the running set-producing op gathers the objects its own event batch moved or created (CR 400.7j). | | [02](hld/02-ir-program-filters.md) |
+| **sweep** | The fold step that clears a slot's bit in every set register when its incarnation bumps, or sets it in the collect register. | | [02](hld/02-ir-program-filters.md) |
+| **tally row** | 4 bytes of a tally register: option code, vote count, voters seat mask (CR 701.38). | | [02](hld/02-ir-program-filters.md) |
+| **legality word** | A card's 16-bit per-format legality in `gx-prog::format`. | | [13](hld/13-multiplayer.md) |
 </details>
 
 ## Evaluation
@@ -91,7 +103,7 @@ flowchart LR
 ## Store and state
 
 <details>
-<summary>Store and state terms: 42 rows</summary>
+<summary>Store and state terms: 55 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -138,12 +150,25 @@ flowchart LR
 | **legend group** | A (controller, name) count kept for CR 704.5j. | | [09](hld/09-sba.md) |
 | **planar controller** | The seat that controls face-up planes and phenomena (CR 311.5), in the store header. | | [311](rules/311-315-nontraditional-card-types.md) |
 
+| **padding row** | A byte-ledger row of named zero bytes that starts the next region aligned (a 64-byte line for a hot region) or rounds a buffer's total. | | [01](hld/01-store-identity-zones.md) |
+| **byte ledger** | The one table of every store, `derived` and `Scratch` record with its owner doc and bytes at four and eight seats ([D8](hld/00-decisions.md)). | | [01](hld/01-store-identity-zones.md) |
+| **transient field** | A slot field that belongs to the object and resets on a zone move; the opposite of a physical field ([D20](hld/00-decisions.md)). | | [01](hld/01-store-identity-zones.md) |
+| **store header** | The store's first 64-byte line. | | [01](hld/01-store-identity-zones.md) |
+| **seat record** | The 96-byte per-seat record of the store. | | [01](hld/01-store-identity-zones.md) |
+| **counter spill pool cell** | A 12-byte counter cell with a stamp and a next link, for counter kinds past three and keyword counters. | | [01](hld/01-store-identity-zones.md) |
+| **Nest** | The caller-owned array of stores and `derived` buffers, one per subgame depth. | | [15](hld/15-everything-in.md) |
+| **landing plan** | One group's table in 15: ids, kinds, facets, zones, frames, fields, pools, IR, tables, scenarios. | | [15](hld/15-everything-in.md) |
+| **reservation** | Capacity named in 15 and held unused until its group lands. | | [15](hld/15-everything-in.md) |
+| **carve** | Giving reserve bytes a field name in place, moving nothing. | | [15](hld/15-everything-in.md) |
+| **identity default** | A hook's value that makes it a no-op, such as a seat's team being itself. | | [15](hld/15-everything-in.md) |
+| **sticker record** | The store record, with its sticker pool, for CR 123 stickers. | | [15](hld/15-everything-in.md) |
+| **command-zone segment** | A zone number that is part of the command zone (a supplementary deck or the junkyard). | | [15](hld/15-everything-in.md) |
 </details>
 
 ## Seats and players
 
 <details>
-<summary>Full numbers: seats and players, 7 rows</summary>
+<summary>Full numbers: seats and players, 9 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -155,12 +180,14 @@ flowchart LR
 | **commander marker** | The slot's 2-bit physical `cmdr` field (none, commander 0, commander 1), set at setup from the seat's `cmd_card`; it travels through `ZoneMove` and `Shuffle` with the card, and a token or copy never has it (CR 903.3, [D20](hld/00-decisions.md)). | a seat's `cmd_card` id alone | [13](hld/13-multiplayer.md) |
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
 
+| **team field** | The seat record's reserved `team` byte for Two-Headed Giant (CR 810), not yet used ([D23](hld/00-decisions.md), [D24](hld/00-decisions.md)). | | [13](hld/13-multiplayer.md) |
+| **pending-return bit** | One bit per commander in the seat's `cmdr_flags`, the CR 903.9a edge: set when the commander is put into a graveyard or exile, cleared by `Undesignate` (designation `CMDR_RETURN`) when the `Sba` pass offers the return. | | [13](hld/13-multiplayer.md) |
 </details>
 
 ## Events and journal
 
 <details>
-<summary>Events and journal terms: 24 rows</summary>
+<summary>Events and journal terms: 26 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -189,12 +216,14 @@ flowchart LR
 | **keep record** | A 16-byte final event of an irreversible mana ability, held in the mark buffer after an `UndoRec` of region `keep`; rollback re-emits it (CR 734.1: library moves, which since 605.1a at the 2026-11-06 pin reach a mana ability only through another object's replacement, shuffles and library reveals; a hand reveal is reversible). | moving the mark | [03](hld/03-events-journal.md), [05](hld/05-cast-resolve.md) |
 | **reserved-for-deferred kind** | An event kind (ordinals 96 to 103: `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop`) fixed now and emitted only once its group lands; 104 to 127 stay free. | | [03](hld/03-events-journal.md), [15](hld/15-everything-in.md) |
 
+| **picker** | What `Search` asks for each random result: a pick below a bound or a shuffle order, supplied by `gx-search`. | | [03](hld/03-events-journal.md) |
+| **tape** | The recorded random results of a game, a stream of u32 words read in order. | | [03](hld/03-events-journal.md) |
 </details>
 
 ## Control
 
 <details>
-<summary>Control terms: 40 rows</summary>
+<summary>Control terms: 45 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -239,12 +268,17 @@ flowchart LR
 | **seat check** | A check the `Sba` frame runs per seat that sets a designation or speed (ascend, start your engines!). | | [702-b](rules/702-b-state.md) |
 | **immediate pass** | A non-CR-704 check run at the `Sba` frame's points (daybound and nightbound). | | [702-b](rules/702-b-state.md) |
 
+| **mana attribute** | A per-pip limit carried by a mana unit: `snow` (pays `{S}`, CR 107.4h) and `generic` (may pay generic pips); six bits are reserved. | | [05](hld/05-cast-resolve.md) |
+| **dual use** | An object that is both a mana source and a convoke or improvise candidate; counted once when its mana unit dominates, coupled otherwise. | | [05](hld/05-cast-resolve.md) |
+| **automatic payment** | The game option under which the engine pays a cast's mana by one documented rule from mechanical sources instead of posing the mana window. | | [05](hld/05-cast-resolve.md) |
+| **mechanical source** | A permanent with a mana ability whose only cost is `{T}`, with no target and an effect of constant `ADD_MANA` ops only; the only sources automatic payment chooses. | | [05](hld/05-cast-resolve.md) |
+| **band spread** | The event batch that, after blockers are declared, copies each block declared on a band member to every bandmate (CR 702.22h). | | [10](hld/10-combat.md) |
 </details>
 
 ## Views and derive
 
 <details>
-<summary>Views and derive terms: 19 rows</summary>
+<summary>Views and derive terms: 25 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -268,12 +302,18 @@ flowchart LR
 | **encoder** | Turns a seat view into fixed-layout rows of numbers. | a serializer | [12](hld/12-state-blob.md) |
 | **verify** | A build feature that recomputes `derived` from scratch after each transition and fails on any difference. | a test | [14](hld/14-speed-alloc.md) |
 
+| **plane** | One 64-cell histogram of a seat's `mana_potential`, holding the units of one key (restriction class and attributes). | | [05](hld/05-cast-resolve.md) |
+| **can't-have mask** | A 16-byte `Scratch` set per object in the re-derive set of the abilities it can't have or gain (CR 113.11), built and tested in layer 6 of one walk and never committed. | | [06](hld/06-layers.md) |
+| **chars epoch** | The `chars` view's u32 counter in `derived`, bumped when a slot's 16-bit `gen` wraps; readers compare (epoch, `gen`). | | [06](hld/06-layers.md) |
+| **effect id** | The id shared by every `CeEntry` of one continuous effect (its `CeRecord`, or a static's source and ability); CR 613.6 "started" is kept per effect id. | | [06](hld/06-layers.md) |
+| **walk-made entry** | A `Scratch` entry for a static that a layer-1 copy or layer-3 text change created during the walk; it joins later layers of the same walk. | | [06](hld/06-layers.md) |
+| **fresh mask** | One u32 in `derived` with a bit per view, set by a pull that left the view fresh and cleared by every bump of a facet the view reads; a pull whose closure is all set does no work. | | [14](hld/14-speed-alloc.md) |
 </details>
 
 ## Blob and correctness
 
 <details>
-<summary>Blob and correctness terms: 21 rows</summary>
+<summary>Blob and correctness terms: 22 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -299,6 +339,7 @@ flowchart LR
 | **ledger** | The generated table of every CR id with a status computed from scenarios. | the byte ledger in [01](hld/01-store-identity-zones.md) | [README](README.md) |
 | **follows / partial / deviates / absent** | A rule's status in an engine, from evidence; *not established* when there is none. | | [README](README.md) |
 
+| **intent tape** | The intents of a replay between sync points, which each harness translates into its engine's own decisions. | | [12](hld/12-state-blob.md) |
 </details>
 
 ## Speed and allocation
@@ -323,6 +364,44 @@ flowchart LR
 | **runout** | A rollout played to the end of the game. | a rollout of D decisions | [search sim](bench/methods.md#search-sim) |
 | **dirac** | gorge's fast engine, the second public reference engine; its measured rows, each with its workload and commit, are on the [comparison](bench/methods.md#reference-engines) page ([D18](hld/00-decisions.md)). | a gaussian crate | [14](hld/14-speed-alloc.md) |
 | **G0** | The first gate: the end of build phase 1 (Foundations: store, control stack, events, the gate pipeline). Open capacities (frame depth, pools, mark buffer) and the first instruction counts are measured there. Its date is open (scope doc row 15). | | [14](hld/14-speed-alloc.md) |
+
+</details>
+
+## Scenarios, service and encoders
+
+Terms of the scenario, wire protocol, service, analytics and encoder docs.
+
+<details>
+<summary>Scenario, service, analytics and encoder terms: 26 rows</summary>
+
+| Term | Meaning | Not | Owner |
+|---|---|---|---|
+| **scenario file** | A `.scn` file under `scenarios/<group>/`, one scenario in the grammar of 16. | | [16](hld/16-scenarios.md) |
+| **handle** | `@name`, a scenario's name for the object a setup statement creates; it holds that ObjRef, so it goes stale when the object moves (CR 400.7). | | [16](hld/16-scenarios.md) |
+| **outcome** | A run's result: `pass`, `fail`, `dry` (well formed, not executed), `not-impl` (well formed, stopped at a statement the engine cannot run yet; counted as `dry`) or `invalid` (does not parse or fails a static check). | | [16](hld/16-scenarios.md) |
+| **ledger status** | `follows`, `partial`, `not-impl`, `n/a` or `deferred`, computed per CR id by the ledger derivation. | | [16](hld/16-scenarios.md) |
+| **dry engine** | The `Engine` that executes nothing and observes nothing; its runs are `dry`. | | [16](hld/16-scenarios.md) |
+| **scenario budget** | A scenario's transition cap, the clock-free time limit. | | [16](hld/16-scenarios.md) |
+| **multiplayer list** | `scenarios/multiplayer.txt`, the ids that need a four-seat pass to follow. | | [16](hld/16-scenarios.md) |
+| **affected scenarios** | The scenarios a change selects through homes and citations. | | [16](hld/16-scenarios.md) |
+| **session** | One seated game held by `gx-server`: store, `derived`, `Scratch`, program, setup, answers so far, and each seat's waiting lines. | | [17](hld/17-wire-protocol.md) |
+| **wire protocol** | The versioned message set between a client and the server, one JSON object per line. | | [17](hld/17-wire-protocol.md) |
+| **option** | One legal action of a posed decision as sent to a seat: a stable id (the action code) and a structured description. | | [17](hld/17-wire-protocol.md) |
+| **answer** | A seat's reply to a decision: the decision's tag and one option id, or several for a declaration. | | [17](hld/17-wire-protocol.md) |
+| **seat token** | The secret issued per seat when a game is created; a connection that shows it acts for that seat. | | [17](hld/17-wire-protocol.md) |
+| **table (service)** | A game being set up: format, seats, decks, spectator policy; it becomes a session when every seat holds a checked deck. | | [18](hld/18-production-service.md) |
+| **game record** | The pins, setup and every answer and recorded leave of one game, append-only; the system of record. | | [18](hld/18-production-service.md) |
+| **version pins** | The protocol version, engine build, program hash and face release a game was played on. | | [18](hld/18-production-service.md) |
+| **divergence alarm** | A replay whose event hash differs from the hash the live game recorded. | | [18](hld/18-production-service.md) |
+| **seatless view** | What is known to every live seat; what a spectator is sent, behind a delay. | | [18](hld/18-production-service.md) |
+| **analytics row** | The measures of one commit on main, counts and kind names only. | | [19](hld/19-analytics.md) |
+| **sole kind** | A refusing kind that is the only gap on its cards; its count is the cards one engine gap unlocks. | | [19](hld/19-analytics.md) |
+| **card reach** | The pool cards that lower and compile; a measure, not the target. | | [19](hld/19-analytics.md) |
+| **schema hash** | An encoder schema's FNV-1a 64 digest; a net header carries it. | | [22](hld/22-encoders.md) |
+| **seat encoder** | An encoder over one seat's view; may be seated. | | [22](hld/22-encoders.md) |
+| **hidden encoder** | An encoder over the whole store; never resolved for a seat. | | [22](hld/22-encoders.md) |
+| **option row** | One legal action, encoded against a seat view. | | [22](hld/22-encoders.md) |
+| **conformance kit** | The checks every encoder passes, hidden information first. | | [22](hld/22-encoders.md) |
 
 </details>
 
@@ -533,7 +612,3 @@ are pinned source; `tools/spike/refs.py` gives line-level links per rule.
 | fork | `state.Game` clone | `GameSnapshot` | `GameState.copy()` | `GameState` `Clone` |
 
 </details>
-
-## Glossary additions
-
-Docs append proposed terms in their own *Glossary additions* section; the spike lead merges them here.

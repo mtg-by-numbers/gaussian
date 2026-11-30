@@ -485,7 +485,7 @@ directory named on the command line and are never kept in this repository.
 
 Every route that reads the seat's view or holds the connection needs the
 seat's token: the event stream, `view`, `events`, `pending` and `intent`
-answer 401 at once without it and hold nothing (W6-3). An admitted stream
+answer 401 at once without it and hold nothing. An admitted stream
 gives its connection place back and counts under its token instead: at most
 4 per token, a fifth closes the oldest, so a page that reloads never locks
 its seat out. A stream is closed after 4 keep-alives (15 s apart) without a
@@ -501,7 +501,7 @@ decision is pending until they are done, so a second intent is refused, not
 interleaved. The slices end exactly where one whole run ends (tested).
 
 Without `--seed` the game's seed is drawn from the system's random source,
-and the bot seats' seed from a second draw (W6-4); the host is told the game
+and the bot seats' seed from a second draw; the host is told the game
 seed, the client only once the game is over (`match_start`'s `seed` is 0
 until then).
 
@@ -689,20 +689,8 @@ an X announced, and a trigger order answered as one permutation.
 
 ### Gaps
 
-1. No undo or rewind, and `View` ignores `seq` (no history scrubbing).
-2. `blocked_by` and a stack object's `source` and `kind` `trigger` are not
-   filled; mode labels are `Mode n` (no card text).
-3. The window offers no `autofill`, `undo_tap` or `cancel_cast`: the engine
-   has none. `{S}` pips are not shown in `cost` or `owed` (the client's
-   `PaymentCost` has no snow), and mana options are labelled by source, not
-   by what they add.
-4. Optional additional costs (kicker) are not asked: the engine has no
-   optional additional cost yet.
-5. A spectator view, the lobby's game creation, draft and art are not
-   offered.
-6. Commander: a commander out of the seat's sight (a library, another
-   hand) is listed in `commanders` from its definition alone, id 0; a lobby
-   bot deck has no commander yet (18).
+What the client and the adapter do not offer yet is on the
+[issue list](https://github.com/mtg-by-numbers/gaussian/issues).
 
 ## How the reference engines do it
 
@@ -734,48 +722,6 @@ transport it would inform.
 | the terminal client creates a table, sends a deck list, plays and concedes | the server takes each line; the left seat is asked nothing |
 
 </details>
-
-## Glossary additions
-
-- **session**: one seated game held by `gx-server`: store, `derived`,
-  `Scratch`, program, setup, answers so far, and each seat's waiting lines.
-- **wire protocol**: the versioned message set between a client and the
-  server, one JSON object per line.
-- **option**: one legal action of a posed decision as sent to a seat: a
-  stable id (the action code) and a structured description.
-- **answer**: a seat's reply to a decision: the decision's tag and one
-  option id, or several for a declaration.
-- **seat token**: the secret issued per seat when a game is created; a
-  connection that shows it acts for that seat.
-- **card definition**: a card's name, types, power, toughness and cost, sent
-  to a seat the first time that card is visible to it.
-
-## Module map additions
-
-<details>
-<summary>Full numbers: module map additions, 10 rows</summary>
-
-| Crate | Module | Owns | Mechanisms |
-|---|---|---|---|
-| `gx-server` | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
-| | `view` | what one seat is sent: visibility, the seat view, events, options | `view` |
-| | `wire`, `json` | the message set, the JSON writer | `table` |
-| | `host`, `net` | games, seat tokens, TCP lines, bot seats | `decision` |
-| | `bot` | the fixed and random policies over wire messages | `decision` |
-| | `real` | the bench's real-card game as a setup | `table` |
-| `gx-client` | `term` | the terminal client | `decision` |
-| `gx-web` | `serve`, `http` | the reference web client's routes, its event stream, request limits, its static files | `decision` |
-| | `table`, `ask`, `board`, `frames`, `out` | one session with bot seats; the human seat's lines as the client's frames, views and decisions; its answers as option ids | `table` |
-| | `demo` | an invented-card table (scenario `def` lines served by `gx-scenario`'s `ScenarioProgram`) for `--demo`; gx-web is the one non-test crate depending on `gx-scenario` | `table` |
-
-</details>
-
-## Open questions
-
-1. When `gx-view::seat_view` and `gx-blob::redact` land, should `resync`
-   send the seat's redacted blob as well as the JSON view?
-2. Should options carry the intent form of [12](12-state-blob.md) so a
-   cross-engine harness and a client share one description?
 
 ## References
 

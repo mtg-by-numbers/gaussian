@@ -1,7 +1,16 @@
-# <Topic> (HLD to LLD)
+# <Topic>
 
-<!-- Template for docs/hld/NN-<slug>.md. Delete these comments. Lead = the design
-decision in one or two sentences, with its key number. Terms from docs/glossary.md only. -->
+<!-- Template for docs/hld/NN-<slug>.md. Delete these comments.
+
+A design doc says how the part works now. It is not a history of how it got there,
+and it holds no to-do list: no "built in build 2", no audit, review or pull-request
+ids, no dated decisions, no "used to", no status the Roadmap page holds. An open
+question is a GitHub issue, not a section. A new term is a row in docs/glossary.md,
+a new module is a row of the module map in docs/hld/00-overview.md, and a story is
+an issue; none of them is a section here.
+
+Lead = the design decision in one or two sentences, with its key number. Terms from
+docs/glossary.md only. Add the doc's short nav title to TITLES in tools/site/nav.py. -->
 
 ## Rules designed here
 
@@ -55,7 +64,8 @@ classDiagram
 ### Cost and allocation
 
 <!-- Expected work per transition (ops, probes, entries refreshed). Allocations: none in
-gx-core and gx-view; elsewhere, each one names its alloc_scope id and pool. -->
+gx-core and gx-view; elsewhere, each one names its alloc_scope id and pool. Measured
+numbers are the Benchmarks pages'; link them, do not copy them. -->
 
 ### Invariants and verify
 
@@ -90,16 +100,3 @@ xychart-beta
 
 | Scenario | Proves |
 |---|---|
-
-## Epics and stories
-
-<!-- The GitHub work this design yields: one epic, its stories, each with an area/* label. -->
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-
-## Open questions
-
-## Glossary additions
-
-## Module map additions

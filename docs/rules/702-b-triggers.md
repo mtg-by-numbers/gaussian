@@ -187,5 +187,5 @@ evolve's comparison.
 
 ## Glossary additions
 
-None beyond [triggers](../hld/08-triggers.md#glossary-additions) and
+None beyond the [glossary](../glossary.md) and
 **keyword template** ([02](../hld/02-ir-program-filters.md)).

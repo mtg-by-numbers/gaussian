@@ -122,4 +122,4 @@ frame's decision re-reads `cast_cand` for one seat. No allocation.
 
 ## Glossary additions
 
-None beyond [the core topic](../hld/05-cast-resolve.md#glossary-additions).
+None beyond the [glossary](../glossary.md).

@@ -134,7 +134,7 @@ list in `Scratch` tagged with the store key and the decision tag. The
 **store key** is the store's address folded with a digest of the header's
 generator state and next timestamp, so a state of another game, or of a branch
 that drew or stamped differently, copied into the same buffer carries another
-key and misses (W5-3).
+key and misses.
 The **decision tag** is the `CONTROL` facet generation in `derived`, read right
 after `SetDecision`; every frame event and every rollback bumps it, so an old tag
 is refused. `apply(tag, i)` then reads entry `i` directly; a fork, an import or
@@ -693,44 +693,3 @@ gorge keeps the pending decision, pending triggers and resume hooks in
 | Planned: `Resolve` frames with k = 0 and k = 6 round-trip push and pop at four and eight seats | frame table |
 
 </details>
-
-## Epics and stories
-
-<details>
-<summary>Full numbers: epics and stories, 8 rows</summary>
-
-| Item | Kind | Label | Done when |
-|---|---|---|---|
-| Control stack | epic | area/core | all stories below closed |
-| Byte stack, frame header, push, pop, set through `emit` | story | area/core | every frame in the frame table round-trips; capacity stall counted |
-| `step()` and `apply()`; decision record; `Scratch` legal list | story | area/core | L1 blob at every decision of a recorded game resumes to the same chain hash |
-| `legal` enumeration, canonical order | story | area/core | verify recount matches; index out of range refused |
-| `Priority` frame with CR 117.5 loop and the pass counter | story | area/core | 117 scenarios pass at 2, 4 and 8 seats |
-| Turn plan and `Step` frames, turn-based actions | story | area/core | 500 to 505 and 512 to 514 scenarios pass |
-| `EndTurn` and `EndCombat` unwinding | story | area/core | 725 scenarios pass |
-| Masked loop fingerprint and `apply_run` shortcuts | story | area/core | 733.4 draw scenario; a proposed run with an illegal step stops there |
-
-</details>
-
-## Open questions
-
-1. Is `6 x S` bytes of frames enough? Measure the high-water mark in the cross-engine corpus at G0, with the largest staged batch at a replacement choice beside the `Sba` frame ([staged-batch capacity](#staged-batch-capacity)).
-2. A card that reads a this-turn tally can change behaviour inside a loop the fingerprint masks; find one in the corpus or prove none exists before G0.
-
-## Glossary additions
-
-- **frame header**: the 8 bytes at the start of every frame: kind, flags, size, pc and the offset of the frame below.
-- **frame table**: the list of every frame kind with its payload, size and owner doc (this page).
-- **turn plan**: the store record of the steps and phases still to come this turn and the extra turns queued (CR 500.7 to 500.11).
-- **pass counter**: the `Priority` frame byte counting consecutive passes since the last action (CR 117.4).
-- **answering seat**: the seat that answers a decision; differs from the decision's seat while one player controls another (CR 724).
-- **legal list**: the current decision's actions in canonical legal order, kept in `Scratch` with a 16-byte tag; `apply` reads it, `nth` rebuilds an entry on a miss.
-- **action code**: a u32 action, class in bits 24 to 31 and operand in bits 0 to 23.
-- **canonical legal order**: a decision's action codes in strictly ascending order.
-- **decision tag**: the `CONTROL` facet generation read right after `SetDecision`; `apply` refuses any other.
-- **loop fingerprint**: a 64-bit hash of the store with incarnations, timestamps and tallies masked, compared at armed `Priority` pushes (CR 733.4).
-- **run**: a sequence of action indexes a seat proposes as a shortcut (CR 733.2).
-
-## Module map additions
-
-None. `gx-core::control::*` and `legal` cover this topic; `apply_run` lives in `control::priority`.

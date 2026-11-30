@@ -134,4 +134,4 @@ layer 1 change would read wrongly.
 
 ## Glossary additions
 
-None beyond [copies and faces](../hld/11-copy-faces.md#glossary-additions).
+None beyond the [glossary](../glossary.md).

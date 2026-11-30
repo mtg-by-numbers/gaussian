@@ -95,4 +95,4 @@ allocation.
 
 ## Glossary additions
 
-- **combatant** and **COMBAT**: see [combat](../hld/10-combat.md#glossary-additions).
+- **combatant** and **COMBAT**: see the [glossary](../glossary.md).

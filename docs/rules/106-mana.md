@@ -79,5 +79,5 @@ Cost per transition: one histogram cell per unit added or spent; a pool has
 
 ## Glossary additions
 
-- **mana unit**, **restriction class**: see [the core topic](../hld/05-cast-resolve.md#glossary-additions).
+- **mana unit**, **restriction class**: see the [glossary](../glossary.md).
 - **rider**: an effect attached to a mana unit that applies when it is spent (CR 106.6), such as "that spell can't be countered".
