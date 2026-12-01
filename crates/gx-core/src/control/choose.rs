@@ -53,6 +53,7 @@ mod damage;
 mod flow;
 pub(crate) mod library;
 mod modal;
+pub(crate) mod object;
 mod pay;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
@@ -80,6 +81,10 @@ macro_rules! family {
             }
             kind::PAY => {
                 use self::pay as $m;
+                $e
+            }
+            kind::OBJECT => {
+                use self::object as $m;
                 $e
             }
             _ => $other,
@@ -126,9 +131,18 @@ pub mod kind {
     /// (CR 118.1, 608.2c): routed by `exec::choice`, handled in
     /// `choose/pay.rs`.
     pub const PAY: u8 = 7;
+    /// Objects `CHOOSE_OBJ` poses (CR 701.21, 101.4): each chooser picks
+    /// one permanent it controls among the candidates the filter marked;
+    /// with [`APNAP`](super::APNAP) every live seat chooses in turn.
+    /// Handled in `choose/object.rs`.
+    pub const OBJECT: u8 = 8;
     /// The last kind: [`push`](super::push) refuses any past it.
-    pub const LAST: u8 = PAY;
+    pub const LAST: u8 = OBJECT;
 }
+
+/// The seat operand of `CHOOSE_OBJ` that names every live seat, the active
+/// seat first (CR 101.4).
+pub const ALL_SEATS: u32 = 255;
 
 /// `ckind` bit: every live seat chooses, in APNAP order.
 pub const APNAP: u8 = 0x80;
@@ -209,12 +223,7 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = cx.g.regions().slots.len();
     // A `LIBRARY` choice keeps a second bitset after the pick set: its
     // candidates, marked by the family when it poses the choice.
-    let sz = size(s)
-        + if spec.kind == kind::LIBRARY {
-            set_bytes(s)
-        } else {
-            0
-        };
+    let sz = size(s) + if framed(spec.kind) { set_bytes(s) } else { 0 };
     cx.push_sized(FrameKind::Choose, sz, 0, 0, &body)
 }
 
@@ -256,17 +265,35 @@ fn open<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8, i: us
     candidate(g, v, k, seat, i) && !picked_slot(g, at, i)
 }
 
-/// A `LIBRARY` candidate not yet picked: the frame's own candidate set. The
-/// per-slot loops choose between this and [`open`] once, before the loop,
-/// so the hand and permanent choices pay nothing for it.
-fn open_library<G: EmitStore>(g: &mut G, at: usize, seat: u8, i: usize) -> bool {
-    library::member(g, at, seat, i) && !picked_slot(g, at, i)
+/// Whether kind `k` keeps a second bitset, its candidates, marked by the
+/// family when it poses the choice (`LIBRARY`, `OBJECT`).
+const fn framed(k: u8) -> bool {
+    k == kind::LIBRARY || k == kind::OBJECT
 }
 
-/// [`open`] or [`open_library`] by the kind, for a single slot.
+/// A marked candidate of kind `k` (`framed`) not yet picked: the frame's own
+/// candidate set. The per-slot loops choose between this and [`open`] once,
+/// before the loop, so the hand and permanent choices pay nothing for it.
+fn open_marked<G: EmitStore>(
+    g: &mut G,
+    v: &View<'_>,
+    at: usize,
+    k: u8,
+    seat: u8,
+    i: usize,
+) -> bool {
+    let member = if k == kind::LIBRARY {
+        library::member(g, at, seat, i)
+    } else {
+        object::member(g, v, at, seat, i)
+    };
+    member && !picked_slot(g, at, i)
+}
+
+/// [`open`] or [`open_marked`] by the kind, for a single slot.
 fn open_one<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8, i: usize) -> bool {
-    if k == kind::LIBRARY {
-        open_library(g, at, seat, i)
+    if framed(k) {
+        open_marked(g, v, at, k, seat, i)
     } else {
         open(g, v, at, k, seat, i)
     }
@@ -294,8 +321,8 @@ fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -
     if answers(k) {
         return true;
     }
-    if k == kind::LIBRARY {
-        return (0..slots(g)).any(|i| open_library(g, at, seat, i));
+    if framed(k) {
+        return (0..slots(g)).any(|i| open_marked(g, v, at, k, seat, i));
     }
     (0..slots(g)).any(|i| open(g, v, at, k, seat, i))
 }
@@ -447,6 +474,9 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if k == kind::LIBRARY {
         return library::deliver_picks(cx, f).map(|()| 0);
+    }
+    if k == kind::OBJECT {
+        return object::deliver_picks(cx, f).map(|()| 0);
     }
     if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
@@ -604,9 +634,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         return;
     }
-    if k == kind::LIBRARY {
+    if framed(k) {
         for i in 0..slots(g) {
-            if open_library(g, at, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
+            if open_marked(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
                 return;
             }
         }

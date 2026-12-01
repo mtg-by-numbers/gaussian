@@ -1,24 +1,42 @@
-# Offered an optional draw with an empty library, a seat may still take it;
-# having drawn from an empty library, it loses at the next state-based check.
+# Offered an optional draw with an empty library, a seat may still take it
+# or leave it; having drawn from an empty library, it loses at the next
+# state-based check.
 scenario draw-from-empty-library
-cites 121.3 704.5b
+cites 121.3
 source cr-rule 121.3
 seats 2
 format duel
 
+def "Idle Sketch" instant cost {R} may does "DRAW ctx.controller, #1; RET"
+
 [setup]
 card p2 library "Moss Plot" x 5
+card p1 hand "Idle Sketch" as @first
+card p1 hand "Idle Sketch" as @second
+mana p1 {R}{R}
 turn p1 main1
 priority p1
 
 [actions]
-p1 op DRAW p1 1 may
+p1 cast @first
+p1 pass
+p2 pass
 
 [expect]
 decision p1 choose
 count p1 library 0
 
 [actions]
+p1 choose no
+
+[expect]
+alive p1
+count p1 hand 1
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
 p1 choose yes
 
 [expect]

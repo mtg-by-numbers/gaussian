@@ -1,0 +1,43 @@
+# "You may have target opponent draw a card": the seat that chooses is not
+# the seat that would draw. The opponent's library is empty and the choice
+# can still be taken: declining leaves it alone, accepting makes it draw
+# from an empty library and lose.
+scenario another-seat-may-be-offered-an-empty-draw
+cites 121.3a
+source cr-rule 121.3a
+seats 2
+format duel
+
+def "Cruel Gift" instant cost {R} may does "LOAD r2, #1; DRAW r2, #1; RET"
+
+[setup]
+card p1 library "Moss Plot" x 5
+card p1 hand "Cruel Gift" as @first
+card p1 hand "Cruel Gift" as @second
+mana p1 {R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+alive p2
+
+[actions]
+p1 cast @second
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+lost p2
+alive p1

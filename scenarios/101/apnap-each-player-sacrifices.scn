@@ -1,16 +1,19 @@
 # Four-seat Commander: when each player must sacrifice a creature, the active
 # seat chooses first, then the others in turn order; all go at once.
 #
-# not-impl: no single op makes each player sacrifice. The effect is a routine
-# (FOR_EACH_SEAT, CHOOSE_OBJ in APNAP order, SACRIFICE in one batch), so the
-# scenario casts a card with that text; it runs once casting, priority and the
-# Choose frame are wired into CoreEngine (gx-core::control).
+# The effect is a routine: CHOOSE_OBJ names every seat (the active seat
+# first), then one MOVE_SET sacrifices what they chose, all at once.
 scenario apnap-each-player-sacrifices
-cites 101.4
+cites 101.4 101.4a
 source cr-example 101.4
 seats 4
 format commander
 tag multiplayer apnap
+
+def "Hollow Tithe" sorcery cost {R} does "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "creature you-control"
+def "Fen Patch" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Bramble Cub" creature 1/1
+def "Ridge Cub" creature 1/1
 
 [setup]
 life p1 40
