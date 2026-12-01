@@ -53,7 +53,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 506.3b | Entering attacking under a non-attacking player: not attacking | `gx-core::exec` `ENTER_ATTACKING` checks the attacking seat | `check` | follows |
 | 506.3c | Entering attacking a gone player or permanent: not attacking | `gx-state::zone` enter-attacking path, target resolve | `check` | follows |
 | 506.3d | Entering attacking after declare attackers: unblocked | `gx-state::event` `DeclareAttacker` with the entered flag sets `forced_unblocked` | `event` | follows |
-| 506.3e | Entering blocking an attacker not attacking that player: not blocking | `gx-state::zone` enter-blocking path | `check` | follows |
+| 506.3e | Entering blocking an attacker not attacking that player: not blocking | `gx-core::exec` `ENTER_BLOCKING` checks the attacked seat | `check` | follows |
 | 506.3f-506.3g | A battle never becomes an attacking or blocking creature | `gx-state::zone` enter paths and `gx-core::control::combat` combatant guard | `check` | not-impl: SILENT but unreachable: no printed creature battle; a battle becomes... |
 | 506.4 | Removal from combat: leaves, control or protector change, phase out, effect, type loss, regenerate | `gx-state::event` `RemoveFromCombat`, emitted in the event batch of a `ZoneMove`, `ControlChange`, `PhaseOut` or regeneration | `event` | partial: attacked planeswalker stays attacked after control change or type loss |
 | 506.4a | Restrictions read only at declaration; later effects do not remove | solver runs only in declaration frames | `check` | follows |

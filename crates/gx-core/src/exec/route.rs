@@ -18,6 +18,8 @@ use super::{Exec, ExecError, Routine};
 
 #[path = "delay.rs"]
 mod delay;
+#[path = "enter_blocking.rs"]
+mod enter_blocking;
 #[path = "exchange.rs"]
 mod exchange;
 #[path = "game_end.rs"]
@@ -77,6 +79,7 @@ impl Exec<'_> {
             | Opcode::EndCombat
             | Opcode::EnterAttacking
             | Opcode::RemoveFromCombat => self.turns_step::<J, L, G, C>(g, d, log, chance, at),
+            Opcode::EnterBlocking => self.enter_blocking_step(g, d, at),
             Opcode::PhaseOut | Opcode::PhaseAll | Opcode::Designate | Opcode::Undesignate => {
                 self.status_step::<J, L, G, C>(g, d, log, chance, at)
             }

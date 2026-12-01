@@ -1,0 +1,43 @@
+# A creature put onto the block is not affected by requirements or restrictions
+# that apply to declaring blockers (CR 509.4b): a tapped ground creature under
+# a "can't block" effect still becomes blocking against a flying menace
+# attacker.
+scenario a-restricted-creature-put-onto-the-block-still-blocks
+cites 509.4b
+source cr-rule 509.4b
+seats 4
+format commander
+tag combat block multiplayer
+def "Sky Hawk" creature 2/2 keywords flying menace
+def "Gate Guard" creature 2/3
+def "Stand-Down Banner" enchantment cant-block yours
+def "Shield Bell" artifact activated {T} "ENTER_BLOCKING r0, r1; RET" target creature target creature
+
+[setup]
+card p1 battlefield "Sky Hawk" as @hawk
+card p2 battlefield "Gate Guard" as @guard tapped
+card p2 battlefield "Stand-Down Banner" as @banner
+card p2 battlefield "Shield Bell" as @bell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hawk p2
+p1 pass
+p2 activate @bell target @guard target @hawk
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocking @guard
+blocked @hawk
