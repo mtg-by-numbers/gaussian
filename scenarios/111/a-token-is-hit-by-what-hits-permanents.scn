@@ -1,0 +1,43 @@
+# A token is subject to anything that affects permanents or its card type
+# or subtype (CR 111.6): a spell that destroys a target creature destroys
+# a token creature, which then ceases to exist (CR 111.7).
+scenario a-token-is-hit-by-what-hits-permanents
+cites 111.6
+source cr-rule 111.6
+seats 2
+format duel
+tag token
+def "Grave Muster" sorcery cost {B} token 1 "Shambler Piece"
+def "Shambler Piece" token-kind Walker
+def "Snuff Out" instant cost {R} target creature does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Grave Muster" as @muster
+card p2 hand "Snuff Out" as @snuff
+mana p1 {B}
+mana p2 {R}
+await @walker "Shambler Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+count p1 battlefield 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 cast @snuff target @walker
+p2 pass
+p1 pass
+
+[expect]
+zone @snuff graveyard
+count p1 battlefield 0
+tokens p1 0 creature

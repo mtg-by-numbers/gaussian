@@ -34,6 +34,9 @@ group! {
     /// Equip names no target, so it is offered whatever its host choices
     /// (CR 115.1e).
     EquipUntargeted,
+    /// `BASE_PT` reads the power after every modifying effect and counter
+    /// (CR 208.4b).
+    BasePtCurrent,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -42,6 +45,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NameSharesAsDiffers, &["201.2", "201.2a"]),
     (M::NameDiffersAsShares, &["201.2c"]),
     (M::NamesAlwaysDistinct, &["201.2b"]),
+    (M::BasePtCurrent, &["208.4b"]),
     (M::TargetCountLegalOnly, &["115.9a"]),
     (M::TargetsAnyAsOnly, &["115.9", "115.9b"]),
     (M::TargetsOnlyAsAny, &["115.9", "115.9c"]),

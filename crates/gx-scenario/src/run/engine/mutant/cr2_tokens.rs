@@ -6,8 +6,9 @@
 
 use super::super::{Game, Layout};
 use super::Before;
+use crate::dsl::{Action, Arg, Verb};
 use crate::run::Refusal;
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
 use std::any::Any;
 
 group! {
@@ -38,6 +39,12 @@ group! {
     /// A face-down permanent that leaves the battlefield is not revealed:
     /// only its controller knows what it was (CR 708.9).
     LeavingStaysHidden,
+    /// A token is no legal target of a spell that targets creatures: the
+    /// cast naming one is not made (CR 111.6).
+    TokenNotAffected,
+    /// A copy of a permanent spell enters the battlefield as a card, not a
+    /// token (CR 111.13).
+    CopyStaysCard,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -62,9 +69,24 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LegendaryTokenNameLost, &["111.9"]),
     (M::TurnedUpStaysDown, &["708.8"]),
     (M::LeavingStaysHidden, &["708.9"]),
+    (M::TokenNotAffected, &["111.6"]),
+    (M::CopyStaysCard, &["111.13"]),
 ];
 
 impl super::hooks::Hooks for M {
+    fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
+        if self != M::TokenNotAffected || a.verb != Verb::Cast {
+            return None;
+        }
+        let token = a.args.iter().skip(1).any(|x| match x {
+            Arg::Handle(h) => g
+                .follow(h)
+                .is_some_and(|si| g.g.regions().slots[si].status & status::TOKEN != 0),
+            _ => false,
+        });
+        token.then_some(0)
+    }
+
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
@@ -121,6 +143,26 @@ impl super::hooks::Hooks for M {
                 };
                 for (si, owner) in left {
                     g.write_slot(si, |s| s.known = 1 << owner);
+                }
+            }
+            M::CopyStaysCard => {
+                let n = g.n();
+                let entered: Vec<usize> = {
+                    let now = g.g.regions().slots;
+                    b.slots
+                        .iter()
+                        .zip(now.iter())
+                        .enumerate()
+                        .filter(|(_, (was, is))| {
+                            was.zone == zone::stack(n)
+                                && is.zone == zone::battlefield(n)
+                                && is.status & status::TOKEN != 0
+                        })
+                        .map(|(i, _)| i)
+                        .collect()
+                };
+                for si in entered {
+                    g.write_slot(si, |s| s.status &= !status::TOKEN);
                 }
             }
             M::FaceDownKnownToAll => {

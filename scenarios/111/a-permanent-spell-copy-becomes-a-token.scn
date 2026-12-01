@@ -1,0 +1,56 @@
+# A copy of a permanent spell becomes a token as it resolves, with the
+# characteristics of the spell (CR 111.13): of the two creatures that end on
+# the battlefield, one is a token, and its controller is the copy's.
+scenario a-permanent-spell-copy-becomes-a-token
+cites 111.13
+source cr-rule 111.13
+seats 4
+format duel
+tag token copy resolve
+def "Marsh Vole" creature 2/2 cost {1} keywords flash
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+card p3 hand "Marsh Vole" as @vole
+card p3 hand "Echo Rite" as @echo
+mana p3 {1}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @vole
+p3 cast @echo target @vole
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 stack 2
+decision p3 priority main1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 battlefield 1
+count p3 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 battlefield 2
+count p3 stack 0
+zone @vole battlefield
+tokens p3 1 creature

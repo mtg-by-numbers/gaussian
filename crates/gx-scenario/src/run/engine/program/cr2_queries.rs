@@ -27,6 +27,7 @@ fn rewrite(m: M, t: &str) -> String {
         M::NameSharesAsDiffers => swap(t, "NAME_SHARES", "NAME_DIFFERS"),
         M::NameDiffersAsShares => swap(t, "NAME_DIFFERS", "NAME_SHARES"),
         M::NamesAlwaysDistinct => swap(t, "NAMES_DISTINCT r3, #0", "LOAD r3, #1"),
+        M::BasePtCurrent => swap(t, "BASE_PT r1, r0, #0", "GET r1, r0, #1"),
         M::TargetCountLegalOnly => swap(t, "TARGET_COUNT r1, r0", "LOAD r1, #1"),
         M::TargetsAnyAsOnly => swap(t, "TARGETS_ANY", "TARGETS_ONLY"),
         M::TargetsOnlyAsAny => swap(t, "TARGETS_ONLY", "TARGETS_ANY"),
