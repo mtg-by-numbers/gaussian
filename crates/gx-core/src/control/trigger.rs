@@ -191,7 +191,18 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     // A stub row's `ability` is an index on its source, never a routine id
     // (REVIEW-main-c078104 F2): only a compiled row has a target stage.
-    let program = p.flags & gx_state::event::emit::pflag::PROGRAM != 0;
+    let mut p = p;
+    // A delayed or reflexive trigger (CR 603.7, 603.12) names its effect
+    // routine below `ABILITY_RECORD`: it goes on the stack as a compiled
+    // trigger, so it resolves through the program's row and takes targets.
+    let record = p.ability & gx_view::trig_index::ABILITY_RECORD != 0
+        && p.flags
+            & (gx_state::event::emit::pflag::DELAYED | gx_state::event::emit::pflag::REFLEXIVE)
+            != 0;
+    if record {
+        p.ability &= !gx_view::trig_index::ABILITY_RECORD;
+    }
+    let program = record || p.flags & gx_state::event::emit::pflag::PROGRAM != 0;
     // CR 603.3d: a trigger with a target that has no legal choice is
     // removed; one with targets chooses them once it is on the stack.
     if program && !targets::viable(cx, p.ability, (p.controller, p.source))? {

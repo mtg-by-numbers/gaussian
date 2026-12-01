@@ -63,8 +63,8 @@ fn lasting(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 }
 
 /// The `lasting` word.
-pub(super) const WORDS: &[Word] = &[Word {
+pub(super) const WORD: Word = Word {
     name: "lasting",
     parse: lasting,
     help: "lasting next-turn|while-here pump +P/+T|x: an effect on the first target that lasts past the turn (CR 611.2b)",
-}];
+};
