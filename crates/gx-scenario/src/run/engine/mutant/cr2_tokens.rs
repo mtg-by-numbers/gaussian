@@ -9,10 +9,10 @@ use super::Before;
 use crate::dsl::{Action, Arg, Verb};
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
-use gx_state::event::{Event, emit::CREATE_TOKEN};
+use gx_state::event::{Event, EventKind, emit::CREATE_TOKEN};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::Program;
+use gx_view::ce::part::{Program, face_down};
 use gx_view::sba_cand::ty::PERMANENT;
 use std::any::Any;
 
@@ -75,6 +75,23 @@ group! {
     /// A manifested instant or sorcery card turns face up instead of being
     /// revealed and left face down (CR 701.40g).
     SpellTurnsFaceUp,
+    /// A cloaked permanent has the plain 2/2 profile without ward {2}
+    /// (CR 701.58a).
+    CloakNoWard,
+    /// Cloaking two cards from a library cloaks only the first (CR 701.58e).
+    CloakOnlyOnce,
+    /// A prohibited cloak still puts the card onto the battlefield face down
+    /// (CR 701.58f).
+    ProhibitedCloakStillEnters,
+    /// Turning a cloaked instant or sorcery face up turns it face up instead
+    /// of revealing it and leaving it face down (CR 701.58g).
+    TurnUpAllowsSpell,
+    /// Manifest dread does not put the unchosen card into its owner's
+    /// graveyard (CR 701.62, 701.62a).
+    DreadNoGraveyard,
+    /// The "manifests dread" trigger listens for a permanent becoming tapped,
+    /// so manifesting dread never triggers it (CR 701.62b).
+    DreadTriggerSilent,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -110,6 +127,12 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StaleTokenCopyCreates, &["111.12"]),
     (M::ManifestIgnoresCantEnter, &["701.40f"]),
     (M::SpellTurnsFaceUp, &["701.40g"]),
+    (M::CloakNoWard, &["701.58a"]),
+    (M::CloakOnlyOnce, &["701.58e"]),
+    (M::ProhibitedCloakStillEnters, &["701.58f"]),
+    (M::TurnUpAllowsSpell, &["701.58g"]),
+    (M::DreadNoGraveyard, &["701.62", "701.62a"]),
+    (M::DreadTriggerSilent, &["701.62b"]),
 ];
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.
@@ -276,28 +299,153 @@ impl super::hooks::Hooks for M {
                     g.write_slot(si, |s| s.known = u8::MAX);
                 }
             }
-            M::TokenReturnsAfterLeaving => {
-                let n = g.n();
-                let bf = zone::battlefield(n);
-                let ceased: Vec<(u16, u8, u8)> = {
-                    let now = g.g.regions().slots;
-                    b.slots
-                        .iter()
-                        .zip(now.iter())
-                        .filter(|(was, is)| {
-                            was.status & status::TOKEN != 0
-                                && was.zone == bf
-                                && is.zone == zone::NONE
-                        })
-                        .map(|(was, _)| (was.card, was.face, was.owner()))
-                        .collect()
-                };
-                for (card, face, owner) in ceased {
-                    spawn_token(g, card, face, owner)?;
-                }
-            }
+            M::TokenReturnsAfterLeaving => respawn_ceased_tokens(g, b)?,
+            M::ProhibitedCloakStillEnters => cloak_despite_prohibition(g, b)?,
+            M::TurnUpAllowsSpell => turn_up_revealed_spells(g, b)?,
+            M::DreadNoGraveyard => return_dread_graveyard(g, b, &fresh)?,
             _ => {}
         }
         Ok(())
     }
+}
+
+/// The `TokenReturnsAfterLeaving` fixture (CR 111.8): a token that left the
+/// battlefield and ceased to exist is put back on the battlefield.
+fn respawn_ceased_tokens<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let n = g.n();
+    let bf = zone::battlefield(n);
+    let ceased: Vec<(u16, u8, u8)> = {
+        let now = g.g.regions().slots;
+        b.slots
+            .iter()
+            .zip(now.iter())
+            .filter(|(was, is)| {
+                was.status & status::TOKEN != 0 && was.zone == bf && is.zone == zone::NONE
+            })
+            .map(|(was, _)| (was.card, was.face, was.owner()))
+            .collect()
+    };
+    for (card, face, owner) in ceased {
+        spawn_token(g, card, face, owner)?;
+    }
+    Ok(())
+}
+
+/// The `ProhibitedCloakStillEnters` fixture (CR 701.58f): when a spell
+/// leaves the stack while `Stub Cant Enter` is on the battlefield, put the
+/// top card of its owner's library onto the battlefield face down with cloak.
+fn cloak_despite_prohibition<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let (seat, top, bf) = {
+        let r = g.g.regions();
+        let (stack, bf) = (zone::stack(r.n), zone::battlefield(r.n));
+        let barred = r
+            .slots
+            .iter()
+            .any(|s| s.zone == bf && s.card == gx_view::repl_index::stub::CANT_ENTER);
+        if !barred {
+            return Ok(());
+        }
+        let Some(owner) = b.slots.iter().enumerate().find_map(|(i, was)| {
+            (was.zone == stack && r.slots.get(i).is_some_and(|s| s.zone != stack))
+                .then_some(was.owner())
+        }) else {
+            return Ok(());
+        };
+        let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(owner)));
+        let Some(&slot) = lib.first() else {
+            return Ok(());
+        };
+        let inc = r.slots[usize::from(slot)].incarnation;
+        (owner, ObjRef { slot, incarnation: inc }, bf)
+    };
+    let _ = seat;
+    let after = ObjRef {
+        slot: top.slot,
+        incarnation: top.incarnation.wrapping_add(1),
+    };
+    g.emit(Event::zone_move(
+        0,
+        top.to_u32(),
+        pack_dest(bf, Pos::Top),
+        Cause::Effect,
+    ))?;
+    g.emit(
+        Event::new(EventKind::TurnFaceDown, 0)
+            .with_a(after.to_u32())
+            .with_cause(face_down::CLOAK),
+    )?;
+    Ok(())
+}
+
+/// The `TurnUpAllowsSpell` fixture (CR 701.58g): a face-down permanent that
+/// was revealed instead of turning face up is turned face up anyway.
+fn turn_up_revealed_spells<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let revealed: Vec<ObjRef> = {
+        let r = g.g.regions();
+        let bf = zone::battlefield(r.n);
+        b.slots
+            .iter()
+            .zip(r.slots.iter())
+            .enumerate()
+            .filter(|(_, (was, is))| {
+                was.zone == bf
+                    && is.zone == bf
+                    && was.status & status::FACE_DOWN != 0
+                    && is.status & status::FACE_DOWN != 0
+                    && is.known != was.known
+            })
+            .map(|(i, (_, is))| ObjRef {
+                slot: i as u16,
+                incarnation: is.incarnation,
+            })
+            .collect()
+    };
+    for o in revealed {
+        g.emit(Event::new(EventKind::TurnFaceUp, 0).with_a(o.to_u32()))?;
+    }
+    Ok(())
+}
+
+/// The `DreadNoGraveyard` fixture (CR 701.62, 701.62a): when a card moved
+/// from a library to a graveyard alongside a new face-down permanent, move
+/// it back onto the top of its owner's library.
+fn return_dread_graveyard<G: Layout>(
+    g: &mut Game<G>,
+    b: &Before,
+    fresh: &[usize],
+) -> Result<(), Refusal> {
+    if fresh.is_empty() {
+        return Ok(());
+    }
+    let milled: Vec<(ObjRef, u8)> = {
+        let r = g.g.regions();
+        b.slots
+            .iter()
+            .zip(r.slots.iter())
+            .enumerate()
+            .filter(|(_, (was, is))| {
+                let owner = usize::from(is.owner());
+                was.zone == zone::library(owner) && is.zone == zone::graveyard(owner)
+            })
+            .map(|(i, (_, is))| {
+                (
+                    ObjRef {
+                        slot: i as u16,
+                        incarnation: is.incarnation,
+                    },
+                    is.owner(),
+                )
+            })
+            .collect()
+    };
+    for (o, owner) in milled {
+        let lib = zone::library(usize::from(owner));
+        g.emit(Event::zone_move(
+            0,
+            o.to_u32(),
+            pack_dest(lib, Pos::Top),
+            Cause::Effect,
+        ))?;
+    }
+    Ok(())
 }

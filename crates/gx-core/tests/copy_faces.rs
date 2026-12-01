@@ -319,6 +319,43 @@ fn face_down_is_a_plain_two_two_until_turned_up() {
     assert_eq!(t.g.slots[a.slot as usize].status & status::FACE_DOWN, 0);
 }
 
+/// CR 701.58a, 701.58g: profile `CLOAK` grants ward while face down and clears
+/// on turning face up; an instant card stays face down and is revealed instead.
+#[test]
+fn cloaked_profile_grants_ward_and_instant_stays_face_down() {
+    let mut t = Game::new();
+    t.card_id = 8;
+    let a = t.bf(0);
+    let ev = Event::new(K::TurnFaceDown, 0)
+        .with_a(a.to_u32())
+        .with_cause(gx_view::ce::part::face_down::CLOAK);
+    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &ev, &[]).unwrap();
+    gx_view::chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
+    let e = gx_view::chars::get(&gx_view::derive::Buffer::view(&*t.d), a.slot as usize).unwrap();
+    assert!(gx_view::chars::has(&e, gx_view::chars::kw::WARD));
+    assert_eq!((e.power, e.toughness), (2, 2));
+    t.run("TURN_FACE_UP r0", &[a.to_u32()]).unwrap();
+    gx_view::chars::pull(&*t.g, &mut *t.d, &Faces, &mut *t.x).unwrap();
+    let e = gx_view::chars::get(&gx_view::derive::Buffer::view(&*t.d), a.slot as usize).unwrap();
+    assert!(!gx_view::chars::has(&e, gx_view::chars::kw::WARD));
+    assert_eq!((e.power, e.toughness), (4, 5));
+
+    // CR 701.58g: turning a cloaked instant face up reveals it and leaves it down.
+    t.card_id = 11;
+    let b = t.bf(0);
+    let down = Event::new(K::TurnFaceDown, 0)
+        .with_a(b.to_u32())
+        .with_cause(gx_view::ce::part::face_down::CLOAK);
+    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &down, &[]).unwrap();
+    assert_eq!(t.g.slots[b.slot as usize].known, 1 << 0);
+    t.log = Count::new();
+    t.run("TURN_FACE_UP r0", &[b.to_u32()]).unwrap();
+    assert_ne!(t.g.slots[b.slot as usize].status & status::FACE_DOWN, 0);
+    assert_eq!(t.g.slots[b.slot as usize].known, 0b1111);
+    assert_eq!(t.log.of(K::TurnFaceUp), 0);
+    assert_eq!(t.log.of(K::Reveal), 1);
+}
+
 /// CR 400.7, 712.6a: a transformed permanent that leaves shows its front.
 #[test]
 fn a_transformed_card_that_leaves_shows_its_front() {

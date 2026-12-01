@@ -88,8 +88,11 @@ impl<G: Layout> Game<G> {
     pub(super) fn slot_of(&mut self, h: &str) -> Result<u32, Refusal> {
         let n = self.g.regions().n;
         let moved = self.follow(h).filter(|&i| {
-            let z = self.g.regions().slots.get(i).map(|s| s.zone);
-            z == Some(zone::stack(n)) || z == Some(zone::exile(n))
+            self.g.regions().slots.get(i).is_some_and(|s| {
+                s.zone == zone::stack(n)
+                    || s.zone == zone::exile(n)
+                    || (s.zone == zone::battlefield(n) && s.status & zone::status::FACE_DOWN != 0)
+            })
         });
         self.live_slot(h)
             .or(moved)

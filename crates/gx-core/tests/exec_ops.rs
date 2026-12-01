@@ -635,9 +635,24 @@ fn manifest_turns_the_top_card_face_down() {
     assert_eq!(s.known, 1 << 1, "only its controller may look (708.5)");
     assert_eq!(t.g.zone_slots(zone::library(1)).len(), 2);
     assert_eq!(t.log.of(K::TurnFaceDown), 1);
-    // Cloak (kind 1) needs a face-down profile the engine does not carry.
+    assert_eq!(s.down, gx_view::ce::part::face_down::PLAIN);
+    // Cloak (kind 1, CR 701.58a) puts the next card face down with the cloak profile.
+    let next = t.g.zone_slots(zone::library(1))[0];
+    let (_, regs) = t.run("MANIFEST r0, r1, #1\nRET", &[0, 1]).unwrap();
+    let c = ObjRef::from_u32(regs[0]);
+    assert_eq!(c.slot, next);
+    let cs = t.g.slots[c.slot as usize];
+    assert_ne!(cs.status & status::FACE_DOWN, 0);
+    assert_eq!(cs.down, gx_view::ce::part::face_down::CLOAK);
+    assert_eq!(cs.known, 1 << 1);
+    // Manifest dread (kind 2, CR 701.62b) on an empty library emits Act(MANIFEST_DREAD).
+    let _ = t
+        .run("MANIFEST r0, ctx.controller, #2\nRET", &[0, 1])
+        .unwrap();
+    assert_eq!(t.log.of(K::Act), 1);
+    // Unknown kind returns Unsupported.
     assert_eq!(
-        t.run("MANIFEST r0, r1, #1\nRET", &[0, 1]),
+        t.run("MANIFEST r0, r1, #3\nRET", &[0, 1]),
         Err(ExecError::Unsupported(Opcode::Manifest))
     );
 }

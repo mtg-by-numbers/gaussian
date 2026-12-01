@@ -325,6 +325,8 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             };
             (None, mask, 0, 0)
         }
+        // CR 701.62a: manifest dread offers the top two cards of the library.
+        Some(Opcode::Manifest) => (None, 0b11, 0, 0),
         _ => {
             let Some((filter, source, ctl)) = posed_filter(cx, f, last, Opcode::Search) else {
                 return Err(exec_error(e, last));

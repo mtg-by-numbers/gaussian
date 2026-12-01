@@ -1,0 +1,34 @@
+# When an effect prohibits the face-down object from entering the battlefield,
+# the card is not cloaked: it stays in its previous zone, face up, with its
+# printed characteristics unmodified (CR 701.58f).
+scenario a-prohibited-cloak-leaves-the-card-in-its-zone
+cites 701.58f
+source cr-rule 701.58f
+seats 2
+format duel
+tag token faces replace
+def "Shadow Veil" sorcery cost {U} does "MANIFEST r0, ctx.controller, #1; RET"
+def "Hidden Colossus" creature 5/6
+
+[setup]
+card p1 battlefield "Stub Cant Enter"
+card p1 hand "Shadow Veil" as @veil
+mana p1 {U}
+card p1 library "Hidden Colossus" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil
+p1 pass
+p2 pass
+
+[expect]
+zone @veil graveyard
+zone @top library
+face-up @top
+stats @top 5 6
+not-keyword @top ward
+count p1 battlefield 1

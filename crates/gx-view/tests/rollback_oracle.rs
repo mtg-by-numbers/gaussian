@@ -45,7 +45,7 @@ const TOP: [ViewId; 3] = [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand]
 
 /// Kinds that journal nothing on this board, each with its reason (the
 /// vacuous guard in `every_kind` fails on any other).
-const NO_OP: [(K, &str); 4] = [
+const NO_OP: [(K, &str); 5] = [
     (
         K::FramePush,
         "bytes above the mark's frame line are restored by `used`, not journalled",
@@ -61,6 +61,10 @@ const NO_OP: [(K, &str); 4] = [
     (
         K::EmptyBatch,
         "names a batch id `next_batch` already took; writes no store bytes (#486)",
+    ),
+    (
+        K::Act,
+        "notification with no store state of its own (CR 701.62b)",
     ),
 ];
 

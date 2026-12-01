@@ -308,9 +308,12 @@ pub enum On {
     /// A permanent transforms or converts (CR 701.27f, 701.28a): a
     /// `SetFace` of change `TRANSFORM` or `CONVERT`. Appended.
     Transforms,
-    /// A permanent is turned face up (CR 701.40g, 708.8): a `TurnFaceUp`
-    /// event. Appended.
+    /// A permanent is turned face up (CR 701.40g, 701.58g, 708.8): a
+    /// `TurnFaceUp` event. Appended.
     TurnedFaceUp,
+    /// A player manifests dread (CR 701.62b): an `Act` event of action
+    /// `MANIFEST_DREAD`. Appended.
+    ManifestDread,
 }
 
 impl On {
