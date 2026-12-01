@@ -1,0 +1,46 @@
+# Four seats: the seat that protects a battle may block creatures attacking
+# it; another seat's creatures cannot.
+scenario the-protector-alone-blocks-attackers-of-its-battle
+cites 310.9c
+source cr-rule 310.9c
+seats 4
+format duel
+tag combat multiplayer
+def "Stone Brute" creature 3/3
+def "Wall Guard" creature 1/4
+def "Frontier Hold" battle
+
+[setup]
+card p1 battlefield "Stone Brute" as @brute
+card p2 battlefield "Frontier Hold" as @hold
+defense @hold 4
+card p2 battlefield "Wall Guard" as @mine
+card p3 battlefield "Wall Guard" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @brute @hold
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @mine @brute
+not-offered block @other @brute
+
+[actions]
+p2 block @mine @brute
+
+[expect]
+blocking @mine
+decision p1 priority blockers

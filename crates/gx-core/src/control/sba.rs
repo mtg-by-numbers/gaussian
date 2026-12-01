@@ -526,7 +526,9 @@ fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Cause)> {
         obj::COMMANDER_RETURN => Some((pack_dest(zone::command(n), Pos::Top), Cause::Sba)),
         obj::TOKEN_GONE | obj::COPY_GONE => Some((pack_dest(zone::NONE, Pos::Top), Cause::Cease)),
         // 704.5m: an illegal or unattached Aura goes to the graveyard.
-        obj::TOUGHNESS | obj::LOYALTY | obj::LEGEND | obj::AURA => Some((grave, Cause::Sba)),
+        obj::TOUGHNESS | obj::LOYALTY | obj::DEFENSE | obj::LEGEND | obj::AURA => {
+            Some((grave, Cause::Sba))
+        }
         obj::LETHAL | obj::DEATHTOUCH => Some((grave, Cause::Destroy)),
         _ => None,
     }

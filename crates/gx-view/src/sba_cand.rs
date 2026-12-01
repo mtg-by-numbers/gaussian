@@ -223,6 +223,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::DEATHTOUCH
     | 1 << obj::DEATHTOUCH_SEEN
     | 1 << obj::LOYALTY
+    | 1 << obj::DEFENSE
     | 1 << obj::LEGEND
     | 1 << obj::AURA
     | 1 << obj::EQUIPMENT
@@ -332,6 +333,9 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     }
     if types & ty::PLANESWALKER != 0 && counters_of(f, s, counter::LOYALTY) == 0 {
         b |= 1 << obj::LOYALTY;
+    }
+    if types & ty::BATTLE != 0 && counters_of(f, s, counter::DEFENSE) == 0 {
+        b |= 1 << obj::DEFENSE;
     }
     if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
         b |= 1 << obj::COUNTERS;

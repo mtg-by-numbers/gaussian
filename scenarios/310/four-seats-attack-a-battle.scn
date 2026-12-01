@@ -1,0 +1,43 @@
+# Four seats: a battle the second seat protects can be attacked by the
+# active seat, though a creature of the protector's cannot attack it.
+scenario four-seats-attack-a-battle
+cites 310.5
+source cr-rule 310.9b
+seats 4
+format duel
+tag combat multiplayer
+def "Stone Brute" creature 3/3
+def "Frontier Hold" battle
+
+[setup]
+card p1 battlefield "Stone Brute" as @brute
+card p2 battlefield "Frontier Hold" as @hold
+defense @hold 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @brute @hold
+
+[actions]
+p1 attack @brute @hold
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+defense @hold 1
+life p2 20

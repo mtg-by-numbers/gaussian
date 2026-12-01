@@ -1,0 +1,20 @@
+# A battle spell is not offered in the upkeep, though the stack is empty and
+# the mana is there; in a main phase it is.
+scenario a-battle-is-not-cast-in-the-upkeep
+cites 310.1
+source cr-rule 310.1
+seats 2
+format duel
+tag cast resolve
+def "Frontier Hold" battle cost {2}
+
+[setup]
+card p1 hand "Frontier Hold" as @hold
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+not-castable @hold
