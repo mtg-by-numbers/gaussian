@@ -1,0 +1,40 @@
+# Four seats, Commander: each player starts at 40 life (CR 119.1c).
+scenario commander-starts-at-forty
+cites 119.1c
+source cr-rule 119.1c
+seats 4
+format commander
+start game
+tag game start multiplayer
+
+def "Fen Oracle" legendary creature 1/1
+def "Reed Oracle" legendary creature 1/1
+def "Silt Oracle" legendary creature 1/1
+def "Dune Oracle" legendary creature 1/1
+
+[setup]
+commander p1 "Fen Oracle" as @a
+commander p2 "Reed Oracle" as @b
+commander p3 "Silt Oracle" as @c
+commander p4 "Dune Oracle" as @d
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+life p1 40
+life p2 40
+life p3 40
+life p4 40

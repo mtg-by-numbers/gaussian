@@ -49,7 +49,7 @@ group! {
     CommanderSideboardAllowed,
     /// A constructed sideboard has no size limit (CR 100.4a broken).
     ConstructedSideboardUnbounded,
-    /// A Brawl game starts at the Commander life, 40 (CR 103.4d broken).
+    /// A Brawl game starts at the Commander life, 40 (CR 103.4d, 119.1d broken).
     BrawlStartsAtForty,
 }
 
@@ -72,7 +72,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FirstTurnPassedOn, &["103.8"]),
     (M::CommanderSideboardAllowed, &["903.5f"]),
     (M::ConstructedSideboardUnbounded, &["100.4a"]),
-    (M::BrawlStartsAtForty, &["103.4d"]),
+    (M::BrawlStartsAtForty, &["103.4d", "119.1d"]),
 ];
 
 /// The turn-begin event's ordinal, to find the first turn.

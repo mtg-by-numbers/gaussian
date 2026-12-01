@@ -1,0 +1,23 @@
+# Two seats, duel: each player starts at 20 life (CR 119.1).
+scenario a-duel-starts-at-twenty
+cites 119.1
+source cr-rule 119.1
+seats 2
+format duel
+start game
+tag game start
+
+[setup]
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+tape shuffle p2 1 2 3 4 5 6 7 8 9
+
+[actions]
+p1 keep
+p2 keep
+
+[expect]
+life p1 20
+life p2 20
