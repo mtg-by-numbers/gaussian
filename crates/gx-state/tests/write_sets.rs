@@ -208,6 +208,13 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             .with_a(objs[4])
             .with_b(objs[0])
             .with_c(1 << 8),
+        K::LinkClear => {
+            let set = Event::new(K::LinkSet, 1)
+                .with_a(objs[0])
+                .with_b(5 | 9 << 16);
+            pre(g, d, set, &[]);
+            Event::new(K::LinkClear, 1).with_c(0)
+        }
         K::Chance => Event::chance(1, Purpose::Die, 1, 0, SourceFlag::Rng),
         K::Draw => Event::draw(1, 2, g.obj(8).unwrap().to_u32()),
         K::SpendMana => {

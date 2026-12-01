@@ -206,6 +206,9 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
     }
 
     fn word(&mut self, pool_id: u16, off: usize, p: &[u8]) -> bool {
+        if let pool::LINKS | pool::LINKS_FREE = pool_id {
+            return super::link::restore(self.r, self.d, &mut self.facets, pool_id, off, p);
+        }
         if p.len() != 4 || !off.is_multiple_of(4) {
             return false;
         }
@@ -515,7 +518,7 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         // other region: split it out in place, no copy of it (REVIEW-220 F3).
         let mut stub = MarkBuffer::<STUB_BYTES>::ZERO;
         let (state, nkeep, facets, frames_hi) = {
-            let (mb, mut rest) = split_marks(&mut r, &mut stub);
+            let (mb, mut rest) = regions::split_marks(&mut r, &mut stub);
             let mut t = Restore {
                 r: &mut rest,
                 d: &mut dr,
@@ -555,102 +558,7 @@ fn rollback_words<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 
 /// The stand-in mark buffer a restore target holds while the real one is
 /// borrowed by its own walk: the smallest valid buffer.
-const STUB_BYTES: usize = 16;
-
-/// Splits the mark buffer out of `r`: the buffer, and the same regions over
-/// a stand-in buffer (`stub`) that `Restore` never reads.
-fn split_marks<'x, B: ?Sized>(
-    r: &'x mut Regions<'_, B>,
-    stub: &'x mut MarkBuffer<STUB_BYTES>,
-) -> (&'x mut B, Regions<'x, MarkBuffer<STUB_BYTES>>) {
-    let Regions {
-        n,
-        slots,
-        free,
-        order,
-        zones,
-        index,
-        seat_fields,
-        rng,
-        next_ts,
-        batch_next,
-        slot_high,
-        seats,
-        counter_spill,
-        cmd_damage,
-        counter_free,
-        locked,
-        ce,
-        ce_free,
-        locked_free,
-        shields,
-        shields_free,
-        pending,
-        pending_free,
-        delayed,
-        delayed_free,
-        trig_records,
-        trig_free,
-        lki,
-        lki_free,
-        targets,
-        targets_free,
-        choices,
-        choices_free,
-        history,
-        control,
-        turn_plan,
-        frames,
-        combat,
-        combatants,
-        block_pairs,
-        mb,
-    } = r;
-    let rest = Regions {
-        n: *n,
-        slots,
-        free,
-        order,
-        zones,
-        index,
-        seat_fields,
-        rng,
-        next_ts,
-        batch_next,
-        slot_high,
-        seats,
-        counter_spill,
-        cmd_damage,
-        counter_free,
-        locked,
-        ce,
-        ce_free,
-        locked_free,
-        shields,
-        shields_free,
-        pending,
-        pending_free,
-        delayed,
-        delayed_free,
-        trig_records,
-        trig_free,
-        lki,
-        lki_free,
-        targets,
-        targets_free,
-        choices,
-        choices_free,
-        history,
-        control,
-        turn_plan,
-        frames,
-        combat,
-        combatants,
-        block_pairs,
-        mb: stub,
-    };
-    (mb, rest)
-}
+pub(super) const STUB_BYTES: usize = 16;
 
 /// Re-emits the keep records in order under a mark of their own (an outer
 /// mark's records, or a top-level one): an error at any of them rolls that
@@ -756,7 +664,7 @@ pub fn undo_guard<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let used_now = r.control.used as usize;
     let mut stub = MarkBuffer::<STUB_BYTES>::ZERO;
     let (facets, frames_hi) = {
-        let (mb, mut rest) = split_marks(&mut r, &mut stub);
+        let (mb, mut rest) = regions::split_marks(&mut r, &mut stub);
         let mut t = Restore {
             r: &mut rest,
             d: &mut dr,
