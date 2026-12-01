@@ -185,6 +185,9 @@ impl<G: Layout> Game<G> {
                 Some(Arg::Word(w)) if w == "yes" => code(class::CHOOSE, 1),
                 Some(Arg::Word(w)) if w == "no" => code(class::CHOOSE, 0),
                 Some(Arg::Word(w)) if w == "done" => code(class::DONE, 0),
+                Some(Arg::Word(w)) if w == "abandon" => {
+                    code(class::DONE, gx_core::control::cast::ABANDON)
+                }
                 other => return Err(refused(format!("choose {other:?}"))),
             },
             Verb::Attack | Verb::Block => self.combat_code(a)?,

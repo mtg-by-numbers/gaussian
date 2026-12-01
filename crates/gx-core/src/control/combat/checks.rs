@@ -1,0 +1,406 @@
+//! `gx-core::control::combat::checks`: active combat requirement and cost
+//! checks on the battlefield (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f).
+//!
+//! Design: [10-combat.md](../../../../../docs/hld/10-combat.md) ("Checks").
+//!
+//! [`Active::collect`] walks the battlefield once when
+//! `Program::has_combat_checks()` is true (one program flag when false),
+//! keeping phased-in permanents that have not lost all abilities (CR 613.1f,
+//! 702.26b), read through `chars::ability_face`. Every requirement and cost
+//! test reads this small stack table instead of scanning slots repeatedly.
+
+use gx_prog::combat::{Check, Kind, Scope};
+use gx_prog::spell::Pips;
+use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, status};
+use gx_view::chars::{self, ch_flag};
+use gx_view::derive::{Buffer, Program};
+
+use super::{Unit, kw};
+use crate::control::{Ctx, GameStore, activate};
+use crate::mana;
+
+/// Most active combat check records collected from one battlefield.
+const MAX_ACTIVE: usize = 32;
+
+/// One active combat check from a battlefield permanent.
+#[derive(Clone, Copy, Default)]
+struct Row {
+    slot: u16,
+    attached: u16,
+    ctl: u8,
+    check: Check,
+}
+
+/// Active combat checks collected from the battlefield for one declaration step.
+pub(super) struct Active {
+    rows: [Row; MAX_ACTIVE],
+    n: usize,
+    attack_costs: bool,
+    block_costs: bool,
+    block_reqs: bool,
+}
+
+impl Active {
+    /// No active combat checks.
+    pub(super) const EMPTY: Self = Self {
+        rows: [Row {
+            slot: 0,
+            attached: u16::MAX,
+            ctl: 0,
+            check: Check::NONE,
+        }; MAX_ACTIVE],
+        n: 0,
+        attack_costs: false,
+        block_costs: false,
+        block_reqs: false,
+    };
+
+    /// Collects active combat checks from the battlefield (`chars` already pulled).
+    /// Returns [`Self::EMPTY`] in O(1) when `Program::has_combat_checks()` is false.
+    pub(super) fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Self {
+        let prog = cx.env.derive.prog;
+        if !prog.has_combat_checks() {
+            return Self::EMPTY;
+        }
+        let mut out = Self::EMPTY;
+        let v = cx.d.view();
+        let copies = chars::copies(v.ce_orders);
+        let r = cx.g.regions();
+        let bf = zone::battlefield(r.n);
+        for &si in zone::segment(r.order, r.zones, r.index, bf) {
+            out.push_slot(prog, &v, copies, r.slots, si);
+        }
+        out
+    }
+
+    fn push_slot(
+        &mut self,
+        prog: &dyn Program,
+        v: &gx_view::derive::View<'_>,
+        copies: bool,
+        slots: &[gx_state::store::d01_store_identity_zones::Slot],
+        si: u16,
+    ) {
+        let Some(s) = slots.get(usize::from(si)) else {
+            return;
+        };
+        if s.status & status::PHASED_OUT != 0 {
+            return;
+        }
+        let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, usize::from(si))
+        else {
+            return;
+        };
+        let list = prog.combat_checks(card, face);
+        if list.is_empty() {
+            return;
+        }
+        let Some(e) = chars::get(v, usize::from(si)) else {
+            return;
+        };
+        if e.flags & ch_flag::LOST_ALL != 0 {
+            return;
+        }
+        let attached = store::resolve(slots, ObjRef::from_u32(s.attached)).unwrap_or(u16::MAX);
+        let ctl = e.controller();
+        for &check in list {
+            self.push_row(Row {
+                slot: si,
+                attached,
+                ctl,
+                check,
+            });
+        }
+    }
+
+    fn push_row(&mut self, row: Row) {
+        let Some(dst) = self.rows.get_mut(self.n) else {
+            return;
+        };
+        *dst = row;
+        self.n += 1;
+        match row.check.kind {
+            Kind::AttackCost if !is_zero(&row.check.pips) => self.attack_costs = true,
+            Kind::BlockCost if !is_zero(&row.check.pips) => self.block_costs = true,
+            Kind::BlockRequire | Kind::BeBlockedRequire | Kind::LureRequire => {
+                self.block_reqs = true;
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether any active check imposes an attack cost (CR 508.1g-508.1j).
+    #[inline]
+    pub(super) const fn has_attack_costs(&self) -> bool {
+        self.attack_costs
+    }
+
+    /// Whether any active check imposes a block cost (CR 509.1d-509.1f).
+    #[inline]
+    pub(super) const fn has_block_costs(&self) -> bool {
+        self.block_costs
+    }
+
+    /// Whether any active check imposes a block requirement (CR 509.1c).
+    #[inline]
+    pub(super) const fn has_block_reqs(&self) -> bool {
+        self.block_reqs
+    }
+
+    /// Total mana cost for creature `u` to attack `(target_seat, target_is_player)` (CR 508.1h).
+    pub(super) fn attack_cost(&self, u: &Unit, target_seat: u8, target_is_player: bool) -> Pips {
+        if !self.attack_costs {
+            return [0; 8];
+        }
+        let mut total = [0u8; 8];
+        for row in self.rows.iter().take(self.n) {
+            if row.check.kind != Kind::AttackCost {
+                continue;
+            }
+            let hit = match row.check.scope {
+                Scope::AttackingYou => target_is_player && target_seat == row.ctl,
+                other => matches_creature(other, row.slot, row.attached, row.ctl, u),
+            };
+            if hit {
+                add_pips(&mut total, &row.check.pips);
+            }
+        }
+        total
+    }
+
+    /// Total mana cost for blocker `b` to block attacker `a` (CR 509.1d).
+    pub(super) fn block_cost(&self, b: &Unit, a: &Unit) -> Pips {
+        if !self.block_costs {
+            return [0; 8];
+        }
+        let mut total = [0u8; 8];
+        for row in self.rows.iter().take(self.n) {
+            if row.check.kind != Kind::BlockCost {
+                continue;
+            }
+            let hit = match row.check.scope {
+                Scope::BlockingThis => a.obj.slot == row.slot,
+                Scope::BlockingYours => a.controller == row.ctl,
+                other => matches_creature(other, row.slot, row.attached, row.ctl, b),
+            };
+            if hit {
+                add_pips(&mut total, &row.check.pips);
+            }
+        }
+        total
+    }
+
+    /// Count of "blocks each combat if able" checks matching `b` (CR 509.1c).
+    pub(super) fn block_req(&self, b: &Unit) -> u16 {
+        self.count_creature(Kind::BlockRequire, b)
+    }
+
+    /// Count of "must be blocked if able" checks matching attacker `a` (CR 509.1c).
+    pub(super) fn be_blocked_req(&self, a: &Unit) -> u16 {
+        self.count_creature(Kind::BeBlockedRequire, a)
+    }
+
+    /// Count of "all creatures able to block it do so" checks matching `a` (CR 509.1c).
+    pub(super) fn lure_req(&self, a: &Unit) -> u16 {
+        self.count_creature(Kind::LureRequire, a)
+    }
+
+    fn count_creature(&self, kind: Kind, u: &Unit) -> u16 {
+        if !self.block_reqs {
+            return 0;
+        }
+        let mut c = 0u16;
+        for row in self.rows.iter().take(self.n) {
+            if row.check.kind == kind
+                && matches_creature(row.check.scope, row.slot, row.attached, row.ctl, u)
+            {
+                c = c.saturating_add(1);
+            }
+        }
+        c
+    }
+}
+
+/// Whether `u` matches creature scope `scope` of a check from `(slot, attached, ctl)`.
+fn matches_creature(scope: Scope, slot: u16, attached: u16, ctl: u8, u: &Unit) -> bool {
+    match scope {
+        Scope::SelfOnly => u.obj.slot == slot,
+        Scope::Attached => attached != u16::MAX && u.obj.slot == attached,
+        Scope::YourCreatures => u.controller == ctl,
+        Scope::OpponentsCreatures => u.controller != ctl,
+        Scope::AllCreatures => true,
+        Scope::AttackingYou | Scope::BlockingThis | Scope::BlockingYours => false,
+    }
+}
+
+/// Saturating addition of `b` into `a`.
+pub(super) fn add_pips(a: &mut Pips, b: &Pips) {
+    for (x, y) in a.iter_mut().zip(b) {
+        *x = x.saturating_add(*y);
+    }
+}
+
+/// Whether `p` requires zero mana.
+#[inline]
+pub(super) fn is_zero(p: &Pips) -> bool {
+    *p == [0; 8]
+}
+
+/// Sum of attack costs over every declared attacker in the combatant table (CR 508.1h).
+pub(super) fn declared_attack_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+) -> Pips {
+    if !active.has_attack_costs() {
+        return [0; 8];
+    }
+    let n = cx.seats();
+    let mut total = [0u8; 8];
+    for i in 0..super::n_rows(cx.g) {
+        let Some(c) = super::row(cx.g, i) else {
+            continue;
+        };
+        if c.flags & combat_flag::ENTERED != 0 || !super::is(cx.g, &c, combat_role::ATTACKER) {
+            continue;
+        }
+        let slot = ObjRef::from_u32(c.obj).slot as usize;
+        let Some(u) = super::unit(cx, slot) else {
+            continue;
+        };
+        let Some(tseat) = super::target_seat(cx, n, c.target) else {
+            continue;
+        };
+        let is_player = (c.target as usize) < n;
+        let cost = active.attack_cost(&u, tseat, is_player);
+        add_pips(&mut total, &cost);
+    }
+    total
+}
+
+/// Sum of block costs over every declared block pair of `seat` (CR 509.1d).
+pub(super) fn declared_block_cost<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    active: &Active,
+    seat: u8,
+) -> Pips {
+    if !active.has_block_costs() {
+        return [0; 8];
+    }
+    let mut total = [0u8; 8];
+    for p in 0..super::n_pairs(cx.g) {
+        let Some(pr) = super::pair(cx.g, p) else {
+            continue;
+        };
+        let Some(br) = super::row(cx.g, usize::from(pr.blocker)) else {
+            continue;
+        };
+        if br.flags & combat_flag::ENTERED != 0 || !super::is(cx.g, &br, combat_role::BLOCKER) {
+            continue;
+        }
+        let Some(ar) = super::row(cx.g, usize::from(pr.attacker)) else {
+            continue;
+        };
+        let b_slot = ObjRef::from_u32(br.obj).slot as usize;
+        let a_slot = ObjRef::from_u32(ar.obj).slot as usize;
+        let (Some(b), Some(a)) = (super::unit(cx, b_slot), super::unit(cx, a_slot)) else {
+            continue;
+        };
+        if b.controller != seat {
+            continue;
+        }
+        let cost = active.block_cost(&b, &a);
+        add_pips(&mut total, &cost);
+    }
+    total
+}
+
+/// Whether `seat` can afford `extra` on top of `base` for attacking with `u`
+/// (CR 508.1f, 508.1i: non-vigilance attackers tap before the mana window).
+pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    base: &Pips,
+    extra: &Pips,
+    u: &Unit,
+) -> bool {
+    if is_zero(extra) {
+        return true;
+    }
+    let mut need = *base;
+    add_pips(&mut need, extra);
+    let mut skip: [Option<u16>; 2] = [None, None];
+    let mut n_skip = 0usize;
+    if !u.any(kw::VIGILANCE)
+        && activate::mana_mask(cx, u.obj.slot) != 0
+        && let Some(dst) = skip.get_mut(n_skip)
+    {
+        *dst = Some(u.obj.slot);
+        n_skip += 1;
+    }
+    collect_tapped_mana_attackers(cx, &mut skip, &mut n_skip);
+    let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+    activate::potential_into_without(cx, seat, (skip, None), &mut supply);
+    mana::pays(&supply, &need, 0)
+}
+
+/// Adds already-declared non-vigilance attackers with mana abilities to `skip`.
+fn collect_tapped_mana_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    skip: &mut [Option<u16>; 2],
+    n_skip: &mut usize,
+) {
+    for i in 0..super::n_rows(cx.g) {
+        if *n_skip >= skip.len() {
+            break;
+        }
+        let Some(c) = super::row(cx.g, i) else {
+            continue;
+        };
+        if c.flags & combat_flag::ENTERED != 0 || !super::is(cx.g, &c, combat_role::ATTACKER) {
+            continue;
+        }
+        let slot = ObjRef::from_u32(c.obj).slot;
+        let taps = super::unit(cx, usize::from(slot)).is_some_and(|a| !a.any(kw::VIGILANCE));
+        if taps
+            && activate::mana_mask(cx, slot) != 0
+            && !skip.contains(&Some(slot))
+            && let Some(dst) = skip.get_mut(*n_skip)
+        {
+            *dst = Some(slot);
+            *n_skip += 1;
+        }
+    }
+}
+
+/// Whether `seat` can afford `extra` on top of `base` for a block (CR 509.1e).
+pub(super) fn can_afford_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    base: &Pips,
+    extra: &Pips,
+) -> bool {
+    if is_zero(extra) {
+        return true;
+    }
+    let mut need = *base;
+    add_pips(&mut need, extra);
+    let mut supply = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+    activate::potential_into(cx, seat, &mut supply);
+    mana::pays(&supply, &need, 0)
+}

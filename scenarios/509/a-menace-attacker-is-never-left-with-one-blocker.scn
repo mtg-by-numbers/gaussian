@@ -1,7 +1,7 @@
 # A seat with one possible blocker for a menace attacker is offered no block
 # of it, though it may still block the other attacker.
 scenario a-menace-attacker-is-never-left-with-one-blocker
-cites 509.1c 702.111b
+cites 509.1b 702.111b
 source cr-rule 702.111b
 seats 2
 format duel

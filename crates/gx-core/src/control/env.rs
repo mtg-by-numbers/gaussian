@@ -7,6 +7,7 @@ use gx_state::event::emit::{NO_BODY, frame, frame_bytes};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d10_combat::{FlowArc, FlowNode};
 use gx_view::derive::{Program, PullCx, WorkParts};
 
 use super::{FrameKind, MAX_FLAGS, StepError};
@@ -30,6 +31,10 @@ pub struct Env<'a, C> {
     pub staged: &'a mut [Event],
     /// Loop-check ranks (04).
     pub ranks: &'a mut [u32],
+    /// Combat solver flow nodes (10, `Scratch`).
+    pub nodes: &'a mut [FlowNode],
+    /// Combat solver flow arcs (10, `Scratch`).
+    pub arcs: &'a mut [FlowArc],
     /// The program and the derive walk regions: views are pulled through it.
     pub derive: PullCx<'a>,
     /// Capacity stalls this environment met (04 "Failure modes", W3-9).
@@ -101,6 +106,8 @@ macro_rules! core_scratch {
                     staging: &mut self.staging,
                     staged: &mut self.staged,
                     ranks: &mut self.ranks,
+                    nodes: &mut self.nodes,
+                    arcs: &mut self.arcs,
                     derive: PullCx {
                         prog,
                         work: WorkParts {

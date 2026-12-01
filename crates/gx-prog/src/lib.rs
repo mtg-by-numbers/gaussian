@@ -10,6 +10,7 @@
 pub mod card;
 pub mod casting;
 pub mod cda;
+pub mod combat;
 pub mod costmod;
 pub mod enter;
 pub mod filter;

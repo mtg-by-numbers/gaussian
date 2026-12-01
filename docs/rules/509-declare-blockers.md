@@ -52,10 +52,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 509.1 | Declaring blockers is a turn-based action in ordered steps; illegal declarations are reversed | `DeclareBlockers` frame, one pass per defending player in APNAP order | `frame` | follows |
 | 509.1a | Choose blockers: untapped, not battles; each blocks an attacker attacking its controller or that player's permanents | per-blocker `Choose`; candidates by signature mask; pairs by the solver graph | `decision` | follows |
 | 509.1b | Restrictions must be obeyed, including evasion | `BlockForbid`, `BlockerBound`, `CountBound`, `Alone` checks in the solver | `check` | partial: can't block and can't be blocked built as `chars` rule bits (w11-rule); LOUD: MinMaxBlocker Noted (AGENTS row) |
-| 509.1c | Obey the maximum number of requirements without paying costs | solver requirement maximum M (min-cost flow, min-blocker branch) | `check` | partial: "must be blocked by two or more creatures if able" is a second... |
-| 509.1d | Total cost to block is locked in | `gx-core::cost` total over chosen `BlockCost` checks | `op` | follows |
-| 509.1e | Mana abilities may be activated | `gx-core::mana` payment window | `frame` | follows |
-| 509.1f | Pay all costs; no partial payment | `gx-core::cost` payment, all or nothing | `op` | follows |
+| 509.1c | Obey the maximum number of requirements without paying costs | `gx-core::control::combat::solver`: min-cost flow over `Scratch` (`BlockRequire`, `BeBlockedRequire`, `LureRequire`) with menace branching; taxed edges do not force payment | `check` | partial: "must be blocked by two or more creatures if able" is a second... |
+| 509.1d | Total cost to block is locked in | `DeclareBlockers` `TOTAL` stage locks summed `BlockCost` pips into the frame plan | `op` | follows |
+| 509.1e | Mana abilities may be activated | `DeclareBlockers` `MANA` stage (`combat::pay`) mana window | `frame` | follows |
+| 509.1f | Pay all costs; no partial payment | `DeclareBlockers` `PAY` stage (`gx-core::mana` payment; failure rolls back that seat's declaration to its 509.1a undo mark) | `op` | follows |
 | 509.1g | Chosen creatures become blocking creatures | `DeclareBlocker` event writes `BlockPair` rows | `event` | follows |
 | 509.1h | Attackers with blockers become blocked, others unblocked, until removed or changed by an effect | `DeclareBlocker` sets `Combatant.blocked`; later removal of blockers leaves it set | `event` | follows |
 | 509.1i | Block triggers trigger | `DeclareBlocker` event matched by `gx-core::trigger` with `gx-view::trig_index` | `index` | follows |

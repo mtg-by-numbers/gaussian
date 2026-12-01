@@ -1,0 +1,54 @@
+# A creature that blocks each combat if able cannot be left unblocking while a
+# legal attacker is available: DONE is withheld until it blocks (CR 509.1c).
+# Four seats.
+scenario a-creature-that-blocks-if-able-must-block
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format duel
+tag combat multiplayer
+def "Duty Guard" creature 2/2 must-block self
+def "Filler Bear" creature 2/2
+def "Raider" creature 2/2
+
+[setup]
+card p1 battlefield "Raider" as @atk
+card p2 battlefield "Duty Guard" as @guard
+card p2 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @guard @atk
+offered block @bear @atk
+
+[actions]
+p2 block @guard @atk
+
+[expect]
+done-offered
+offered block @bear @atk
+
+[actions]
+p2 block done
+
+[expect]
+blocking @guard
+blocked @atk
+out-of-combat @bear

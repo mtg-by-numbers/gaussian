@@ -226,6 +226,13 @@ const SAMPLE_STATICS: [Static; 1] = [Static {
     zones: 0,
 }];
 
+const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
+    kind: gx_prog::combat::Kind::BlockRequire,
+    scope: gx_prog::combat::Scope::SelfOnly,
+    flags: 0,
+    pips: [0; 8],
+}];
+
 const SAMPLE_PART: Part = Part {
     layer: layer::L7C,
     op: Op::ModPt,
@@ -316,6 +323,12 @@ impl Program for NonDefault {
     fn has_rules(&self) -> bool {
         true
     }
+    fn has_combat_checks(&self) -> bool {
+        true
+    }
+    fn combat_checks(&self, _: u16, _: u8) -> &[gx_prog::combat::Check] {
+        &SAMPLE_CHECKS
+    }
     fn has_class_levels(&self) -> bool {
         true
     }
@@ -378,6 +391,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_casting());
     assert!(p.has_restricted_mana());
     assert!(p.has_rules());
+    assert!(p.has_combat_checks());
+    assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);
     assert!(p.has_class_levels());
     assert_eq!(p.static_min_level(1, 0, 0), 2);
     assert_eq!(p.trigger_min_level(1, 0, 0), 3);

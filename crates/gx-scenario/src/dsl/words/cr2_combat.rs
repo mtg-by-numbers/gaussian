@@ -3,7 +3,8 @@
 //! fill; the engine reads it in `run::engine::program::cr2_combat`.
 
 use super::{Def, Problem, Word};
-use crate::dsl::{Cur, Scope, err};
+use crate::dsl::{Cur, Scope, Tok, err, is_mana};
+use gx_prog::combat::{Kind as CheckKind, Scope as CheckScope};
 
 /// A rules effect on combat (CR 613.11): what its objects can't do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +24,15 @@ pub struct Cant {
     pub scope: Scope,
 }
 
+/// One combat requirement or cost word (`must-block`, `must-be-blocked`,
+/// `lure`, `attack-cost`, `block-cost`; CR 508.1g-508.1j, 509.1c-509.1f).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CombatCheckWord {
+    pub kind: CheckKind,
+    pub scope: CheckScope,
+    pub pips: Option<String>,
+}
+
 /// What the `combat` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Cr2CombatWords {
@@ -31,6 +41,8 @@ pub struct Cr2CombatWords {
     /// `goad`: its spell goads its target until its controller's next turn
     /// (CR 701.15a).
     pub goad: bool,
+    /// Block requirements and attack/block costs compiled into `Program::combat_checks`.
+    pub checks: Vec<CombatCheckWord>,
 }
 
 /// A rules effect's scope word.
@@ -82,12 +94,132 @@ fn goad(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+/// Parses a combat-check scope word.
+fn check_scope_word(w: &str) -> Option<CheckScope> {
+    Some(match w {
+        "self" | "this" => CheckScope::SelfOnly,
+        "attached" => CheckScope::Attached,
+        "your-creatures" | "yours" => CheckScope::YourCreatures,
+        "opponents" => CheckScope::OpponentsCreatures,
+        "creatures" | "all" => CheckScope::AllCreatures,
+        "attacking-you" => CheckScope::AttackingYou,
+        "blocking-this" => CheckScope::BlockingThis,
+        "blocking-yours" => CheckScope::BlockingYours,
+        _ => return None,
+    })
+}
+
+fn check_scope(c: &mut Cur<'_>) -> Result<CheckScope, Problem> {
+    let line = c.line;
+    let w = c.word("a combat scope (self, attached, yours, opponents, all)")?;
+    check_scope_word(w).ok_or_else(|| Problem {
+        line,
+        msg: format!("combat check scope {w:?}"),
+    })
+}
+
+fn optional_check_scope(c: &mut Cur<'_>) -> CheckScope {
+    if let Some(Tok::Word(w)) = c.toks.get(c.i)
+        && let Some(s) = check_scope_word(w)
+    {
+        c.i += 1;
+        return s;
+    }
+    CheckScope::SelfOnly
+}
+
+fn mana_str(c: &mut Cur<'_>, what: &str) -> Result<String, Problem> {
+    let line = c.line;
+    let m = c.string(what)?;
+    if !is_mana(&m) {
+        return err(line, format!("{what}: bad mana {m:?}"));
+    }
+    Ok(m)
+}
+
+fn must_block(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let scope = check_scope(c)?;
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind: CheckKind::BlockRequire,
+        scope,
+        pips: None,
+    });
+    Ok(())
+}
+
+fn must_be_blocked(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let scope = check_scope(c)?;
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind: CheckKind::BeBlockedRequire,
+        scope,
+        pips: None,
+    });
+    Ok(())
+}
+
+fn lure(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let scope = check_scope(c)?;
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind: CheckKind::LureRequire,
+        scope,
+        pips: None,
+    });
+    Ok(())
+}
+
+fn attack_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let pips = mana_str(c, "an attack mana cost")?;
+    let scope = optional_check_scope(c);
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind: CheckKind::AttackCost,
+        scope,
+        pips: Some(pips),
+    });
+    Ok(())
+}
+
+fn block_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let pips = mana_str(c, "a block mana cost")?;
+    let scope = optional_check_scope(c);
+    d.cr2_combat.checks.push(CombatCheckWord {
+        kind: CheckKind::BlockCost,
+        scope,
+        pips: Some(pips),
+    });
+    Ok(())
+}
+
 /// The `combat` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
         name: "must-attack",
         parse: must_attack,
         help: "must-attack SCOPE: creatures in scope attack each combat if able (CR 508.1d, 613.11)",
+    },
+    Word {
+        name: "must-block",
+        parse: must_block,
+        help: "must-block SCOPE: creatures in scope block each combat if able (CR 509.1c)",
+    },
+    Word {
+        name: "must-be-blocked",
+        parse: must_be_blocked,
+        help: "must-be-blocked SCOPE: attackers in scope must be blocked if able (CR 509.1c)",
+    },
+    Word {
+        name: "lure",
+        parse: lure,
+        help: "lure SCOPE: all creatures able to block attackers in scope do so (CR 509.1c)",
+    },
+    Word {
+        name: "attack-cost",
+        parse: attack_cost,
+        help: "attack-cost \"{1}\" [SCOPE]: mana cost per attacking creature (CR 508.1g-508.1j)",
+    },
+    Word {
+        name: "block-cost",
+        parse: block_cost,
+        help: "block-cost \"{1}\" [SCOPE]: mana cost per blocking creature (CR 509.1d-509.1f)",
     },
     Word {
         name: "goad",
@@ -120,6 +252,9 @@ pub const TRIGGERS: &[&str] = &[
 pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if d.cr2_combat.cant.len() > 4 {
         return err(line, "a def has at most 4 cant-attack and cant-block words");
+    }
+    if d.cr2_combat.checks.len() > gx_prog::combat::MAX_PER_FACE {
+        return err(line, "a def has at most 4 combat checks");
     }
     Ok(())
 }

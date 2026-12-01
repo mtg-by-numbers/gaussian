@@ -1,25 +1,579 @@
-//! `gx-core::control::combat::solver`: requirement maximum and extendability tests.
+//! `gx-core::control::combat::solver`: requirement maximum and extendability
+//! tests for declare blockers (CR 509.1b, 509.1c, 702.111b).
 //!
-//! Design: [10-combat.md](../../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
+//! Design: [10-combat.md](../../../../../docs/hld/10-combat.md) ("Requirement
+//! maximum"); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 //!
-//! **Hook only.** Programs carry no combat check records yet (10 "Checks":
-//! `AttackRequire`, `BlockForbid` and the rest come from `gx-compile`), so
-//! every requirement maximum is 0 and, with no count, alone or bound checks,
-//! every locally legal option is extendable (10 "Requirement maximum").
-//! The min-cost flow over `Scratch`'s `FlowNode` and `FlowArc` rows lands
-//! with the first check kind; the declare frames already ask these two
-//! functions for every option they offer.
+//! When active block requirements exist (`BlockRequire`, `BeBlockedRequire`,
+//! `LureRequire`), [`BlockProblem`] models the defending seat's remaining
+//! blockers and attackers as a bipartite flow network in `Scratch`'s
+//! `FlowNode` and `FlowArc` buffers (D2, zero allocation). Each legal
+//! tax-free pair carries cost `-k` for the `k` requirement units it obeys;
+//! attackers with a lower bound (owed menace = 1, active fresh menace = 2)
+//! carry penalty `-BIG` on their first `lb` units so successive shortest
+//! paths either saturates every lower bound or detects infeasibility. The
+//! exact requirement maximum `M` is the best reward across the `2^k` active/
+//! inactive choices for requirement-touched fresh menace attackers.
 
-/// Whether attacking `target` (a seat, or `16 + slot`) with the creature in
-/// `slot` still admits a declaration that reaches the requirement maximum
-/// (CR 508.1c, 508.1d). With no check records, always.
+use gx_state::store::d10_combat::{FlowArc, FlowNode};
+
+use super::checks::{self, Active};
+use super::{Unit, kw};
+
+/// Most blockers or attackers modeled in one seat's block flow.
+pub(super) const MAX_SIDE: usize = 48;
+/// Most requirement-touched fresh menace attackers branched on (`2^10 = 1024`).
+const MAX_BRANCH: usize = 10;
+/// Cap on per-creature requirement weight so total real reward stays below [`BIG`].
+const MAX_WEIGHT: u16 = 16;
+/// Lower-bound penalty: strictly larger than the sum of all real rewards.
+const BIG: i16 = 4096;
+/// Sentinel for no arc in a node's adjacency list or predecessor link.
+const NO_ARC: u16 = u16::MAX;
+/// Unreachable distance in shortest-path search.
+const INF: i32 = i32::MAX / 4;
+/// Source node index.
+const SRC: u16 = 0;
+/// Sink node index.
+const SNK: u16 = 1;
+/// Ring-buffer capacity for SPFA (`> 2 + 2 * MAX_SIDE = 98`).
+const QUEUE_CAP: usize = 128;
+
+/// Whether attacking `target` with `slot` is extendable (CR 508.1c, 508.1d).
+/// Attack requirements are independent per creature today and checked in
+/// [`super::require`] and [`super::attack`].
 pub const fn attack_extendable(_slot: u16, _target: u32) -> bool {
     true
 }
 
-/// Whether blocking the attacker in combatant row `row` with the creature in
-/// `slot` still admits a declaration that reaches the requirement maximum
-/// (CR 509.1b, 509.1c). With no check records, always.
+/// Whether blocking `row` with `slot` is extendable when no block
+/// requirement is active (CR 509.1b).
 pub const fn block_extendable(_slot: u16, _row: u32) -> bool {
     true
+}
+
+/// One defending seat's block-requirement instance (CR 509.1c).
+pub(super) struct BlockProblem {
+    nb: usize,
+    na: usize,
+    b_slot: [u16; MAX_SIDE],
+    blk_req: [u16; MAX_SIDE],
+    a_row: [u16; MAX_SIDE],
+    att_rew: [u16; MAX_SIDE],
+    lure_rew: [u16; MAX_SIDE],
+    a_owed_menace: [bool; MAX_SIDE],
+    a_fresh_menace: [bool; MAX_SIDE],
+    /// Bit `j` set iff blocker `i` can legally block attacker `j` (`pair_may_block`).
+    legal: [u64; MAX_SIDE],
+    /// Bit `j` set iff blocker `i` can block attacker `j` with zero block cost (CR 509.1c).
+    free: [u64; MAX_SIDE],
+}
+
+impl BlockProblem {
+    /// Empty problem.
+    pub(super) const fn empty() -> Self {
+        Self {
+            nb: 0,
+            na: 0,
+            b_slot: [0; MAX_SIDE],
+            blk_req: [0; MAX_SIDE],
+            a_row: [0; MAX_SIDE],
+            att_rew: [0; MAX_SIDE],
+            lure_rew: [0; MAX_SIDE],
+            a_owed_menace: [false; MAX_SIDE],
+            a_fresh_menace: [false; MAX_SIDE],
+            legal: [0; MAX_SIDE],
+            free: [0; MAX_SIDE],
+        }
+    }
+
+    /// Adds a remaining candidate blocker `u`; returns its index if it fits.
+    pub(super) fn push_blocker(&mut self, u: &Unit, active: &Active) -> Option<usize> {
+        let i = self.nb;
+        if i >= MAX_SIDE {
+            return None;
+        }
+        if let Some(s) = self.b_slot.get_mut(i) {
+            *s = u.obj.slot;
+        }
+        if let Some(r) = self.blk_req.get_mut(i) {
+            *r = active.block_req(u).min(MAX_WEIGHT);
+        }
+        self.nb += 1;
+        Some(i)
+    }
+
+    /// Adds a live attacker at combatant row `row` with `(total, declared)` existing blockers.
+    pub(super) fn push_attacker(
+        &mut self,
+        row: usize,
+        a: &Unit,
+        counts: (usize, usize),
+        active: &Active,
+    ) -> Option<usize> {
+        let j = self.na;
+        if j >= MAX_SIDE {
+            return None;
+        }
+        let menace = a.any(kw::MENACE);
+        if let Some(r) = self.a_row.get_mut(j) {
+            *r = row as u16;
+        }
+        if let Some(w) = self.att_rew.get_mut(j) {
+            // CR 509.1c: "must be blocked if able" is already satisfied once >= 1 blocker exists.
+            *w = if counts.0 == 0 {
+                active.be_blocked_req(a).min(MAX_WEIGHT)
+            } else {
+                0
+            };
+        }
+        if let Some(l) = self.lure_rew.get_mut(j) {
+            *l = active.lure_req(a).min(MAX_WEIGHT);
+        }
+        if let Some(o) = self.a_owed_menace.get_mut(j) {
+            *o = menace && counts == (1, 1);
+        }
+        if let Some(f) = self.a_fresh_menace.get_mut(j) {
+            *f = menace && counts.0 == 0;
+        }
+        self.na += 1;
+        Some(j)
+    }
+
+    /// Records legal pair `(b_idx, a_idx)` and whether its block cost is zero.
+    pub(super) fn set_edge(&mut self, b_idx: usize, a_idx: usize, is_free: bool) {
+        if a_idx >= MAX_SIDE {
+            return;
+        }
+        let bit = 1u64 << a_idx;
+        if let Some(m) = self.legal.get_mut(b_idx) {
+            *m |= bit;
+        }
+        if is_free && let Some(m) = self.free.get_mut(b_idx) {
+            *m |= bit;
+        }
+    }
+
+    /// Blocker index for `slot`.
+    pub(super) fn blocker_index(&self, slot: u16) -> Option<usize> {
+        self.b_slot.iter().take(self.nb).position(|&s| s == slot)
+    }
+
+    /// Attacker index for combatant `row`.
+    pub(super) fn attacker_index(&self, row: usize) -> Option<usize> {
+        let r16 = u16::try_from(row).ok()?;
+        self.a_row.iter().take(self.na).position(|&r| r == r16)
+    }
+
+    /// Whether blocker `b_idx` may legally block attacker `a_idx` (`pair_may_block`).
+    pub(super) fn is_legal(&self, b_idx: usize, a_idx: usize) -> bool {
+        a_idx < MAX_SIDE
+            && self
+                .legal
+                .get(b_idx)
+                .is_some_and(|&m| m & (1u64 << a_idx) != 0)
+    }
+
+    /// Direct requirement gain of declaring `(b_idx, a_idx)` (CR 509.1c).
+    fn gain(&self, b_idx: usize, a_idx: usize) -> i32 {
+        let br = self.blk_req.get(b_idx).copied().unwrap_or(0);
+        let lr = self.lure_rew.get(a_idx).copied().unwrap_or(0);
+        let ar = self.att_rew.get(a_idx).copied().unwrap_or(0);
+        i32::from(br) + i32::from(lr) + i32::from(ar)
+    }
+
+    /// Maximum additional requirements obeyable without paying further block
+    /// costs, across all `2^k` choices for requirement-touched fresh menace
+    /// attackers (CR 509.1c, 702.111b). Returns `None` if no legal completion
+    /// satisfies all owed menace attackers.
+    pub(super) fn max_reward(
+        &self,
+        nodes: &mut [FlowNode],
+        arcs: &mut [FlowArc],
+        skip_b: Option<usize>,
+        extra_a: Option<usize>,
+    ) -> Option<i32> {
+        let (branch, n_branch) = self.menace_branches(skip_b, extra_a);
+        let cases = 1u32 << n_branch;
+        let mut best: Option<i32> = None;
+        for mask in 0..cases {
+            let mut active_menace = 0u64;
+            for (k, &j) in branch.iter().take(n_branch).enumerate() {
+                if mask & (1u32 << k) != 0 {
+                    active_menace |= 1u64 << j;
+                }
+            }
+            if let Some(v) = solve_branch(self, nodes, arcs, skip_b, extra_a, active_menace) {
+                best = Some(best.map_or(v, |b| b.max(v)));
+            }
+        }
+        best
+    }
+
+    /// Whether declaring `(b_idx, a_idx)` is extendable to a legal block
+    /// declaration obeying at least `base_m` requirement units (CR 509.1c).
+    pub(super) fn extendable(
+        &self,
+        nodes: &mut [FlowNode],
+        arcs: &mut [FlowArc],
+        base_m: i32,
+        b_idx: usize,
+        a_idx: usize,
+    ) -> bool {
+        let g = self.gain(b_idx, a_idx);
+        self.max_reward(nodes, arcs, Some(b_idx), Some(a_idx))
+            .is_some_and(|rem| g + rem >= base_m)
+    }
+
+    /// Fresh menace attackers that a requirement touches and that have at least
+    /// two free remaining blockers.
+    fn menace_branches(
+        &self,
+        skip_b: Option<usize>,
+        extra_a: Option<usize>,
+    ) -> ([usize; MAX_BRANCH], usize) {
+        let mut out = [0usize; MAX_BRANCH];
+        let mut n = 0usize;
+        for j in 0..self.na {
+            if n >= MAX_BRANCH || extra_a == Some(j) {
+                continue;
+            }
+            if !self.a_fresh_menace.get(j).copied().unwrap_or(false) {
+                continue;
+            }
+            let bit = 1u64 << j;
+            let mut free_cnt = 0usize;
+            let mut touched = self.att_rew.get(j).copied().unwrap_or(0) > 0
+                || self.lure_rew.get(j).copied().unwrap_or(0) > 0;
+            for i in 0..self.nb {
+                if skip_b == Some(i) {
+                    continue;
+                }
+                if self.free.get(i).copied().unwrap_or(0) & bit != 0 {
+                    free_cnt += 1;
+                    if self.blk_req.get(i).copied().unwrap_or(0) > 0 {
+                        touched = true;
+                    }
+                }
+            }
+            if touched
+                && free_cnt >= 2
+                && let Some(dst) = out.get_mut(n)
+            {
+                *dst = j;
+                n += 1;
+            }
+        }
+        (out, n)
+    }
+}
+
+/// Flow graph state inside `Scratch`'s `nodes` and `arcs`.
+struct Graph<'a> {
+    nodes: &'a mut [FlowNode],
+    arcs: &'a mut [FlowArc],
+    n_nodes: usize,
+    n_arcs: usize,
+}
+
+impl<'a> Graph<'a> {
+    fn new(nodes: &'a mut [FlowNode], arcs: &'a mut [FlowArc], n_nodes: usize) -> Option<Self> {
+        if n_nodes > nodes.len() {
+            return None;
+        }
+        for node in nodes.iter_mut().take(n_nodes) {
+            *node = FlowNode {
+                dist: INF,
+                potential: 0,
+                first: NO_ARC,
+                prev: NO_ARC,
+            };
+        }
+        Some(Self {
+            nodes,
+            arcs,
+            n_nodes,
+            n_arcs: 0,
+        })
+    }
+
+    fn add_edge(&mut self, u: u16, v: u16, cap: u16, cost: i16) -> bool {
+        let e = self.n_arcs;
+        let rev = e + 1;
+        if rev >= self.arcs.len() || cap == 0 {
+            return cap == 0;
+        }
+        let u_first = self.nodes.get(usize::from(u)).map_or(NO_ARC, |n| n.first);
+        let v_first = self.nodes.get(usize::from(v)).map_or(NO_ARC, |n| n.first);
+        if let Some(a) = self.arcs.get_mut(e) {
+            *a = FlowArc {
+                to: v,
+                next: u_first,
+                rev: rev as u16,
+                cap,
+                flow: 0,
+                cost,
+            };
+        }
+        if let Some(a) = self.arcs.get_mut(rev) {
+            *a = FlowArc {
+                to: u,
+                next: v_first,
+                rev: e as u16,
+                cap: 0,
+                flow: 0,
+                cost: cost.saturating_neg(),
+            };
+        }
+        if let Some(n) = self.nodes.get_mut(usize::from(u)) {
+            n.first = e as u16;
+        }
+        if let Some(n) = self.nodes.get_mut(usize::from(v)) {
+            n.first = rev as u16;
+        }
+        self.n_arcs += 2;
+        true
+    }
+
+    /// Runs SPFA from `SRC` and returns `dist[SNK]` if negative, else `None`.
+    fn spfa(&mut self) -> Option<i32> {
+        for n in self.nodes.iter_mut().take(self.n_nodes) {
+            n.dist = INF;
+            n.prev = NO_ARC;
+        }
+        if let Some(s) = self.nodes.get_mut(usize::from(SRC)) {
+            s.dist = 0;
+        }
+        let mut q = [0u16; QUEUE_CAP];
+        let mut in_q = [false; QUEUE_CAP];
+        let (mut head, mut tail) = (0usize, 1usize);
+        if let Some(x) = q.first_mut() {
+            *x = SRC;
+        }
+        if let Some(b) = in_q.first_mut() {
+            *b = true;
+        }
+        while head != tail {
+            let u = q.get(head).copied().unwrap_or(0);
+            head = (head + 1) & (QUEUE_CAP - 1);
+            if let Some(b) = in_q.get_mut(usize::from(u)) {
+                *b = false;
+            }
+            self.relax_from(u, &mut q, &mut in_q, &mut tail);
+        }
+        let d = self.nodes.get(usize::from(SNK)).map_or(INF, |n| n.dist);
+        (d < 0).then_some(d)
+    }
+
+    fn relax_from(
+        &mut self,
+        u: u16,
+        q: &mut [u16; QUEUE_CAP],
+        in_q: &mut [bool; QUEUE_CAP],
+        tail: &mut usize,
+    ) {
+        let du = self.nodes.get(usize::from(u)).map_or(INF, |n| n.dist);
+        let mut e = self.nodes.get(usize::from(u)).map_or(NO_ARC, |n| n.first);
+        while e != NO_ARC {
+            let Some(arc) = self.arcs.get(usize::from(e)).copied() else {
+                break;
+            };
+            if arc.cap > 0 {
+                let v = usize::from(arc.to);
+                let nd = du.saturating_add(i32::from(arc.cost));
+                if let Some(nv) = self.nodes.get_mut(v)
+                    && nd < nv.dist
+                {
+                    nv.dist = nd;
+                    nv.prev = e;
+                    if let Some(flag) = in_q.get_mut(v)
+                        && !*flag
+                    {
+                        *flag = true;
+                        if let Some(slot) = q.get_mut(*tail) {
+                            *slot = arc.to;
+                        }
+                        *tail = (*tail + 1) & (QUEUE_CAP - 1);
+                    }
+                }
+            }
+            e = arc.next;
+        }
+    }
+
+    /// Augments 1 unit of flow along the shortest `SRC -> SNK` path.
+    fn augment(&mut self) -> bool {
+        let mut cur = SNK;
+        for _ in 0..self.n_nodes {
+            if cur == SRC {
+                return true;
+            }
+            let e = self.nodes.get(usize::from(cur)).map_or(NO_ARC, |n| n.prev);
+            if e == NO_ARC {
+                return false;
+            }
+            let rev = self.arcs.get(usize::from(e)).map_or(NO_ARC, |a| a.rev);
+            if let Some(a) = self.arcs.get_mut(usize::from(e)) {
+                a.cap = a.cap.saturating_sub(1);
+                if e & 1 == 0 {
+                    a.flow = a.flow.saturating_add(1);
+                }
+            }
+            if let Some(r) = self.arcs.get_mut(usize::from(rev)) {
+                r.cap = r.cap.saturating_add(1);
+                if e & 1 != 0 {
+                    r.flow = r.flow.saturating_sub(1);
+                }
+                cur = r.to;
+            } else {
+                return false;
+            }
+        }
+        false
+    }
+}
+
+/// Attacker `j`'s lower bound, active status, and remaining attacker reward in one branch.
+fn attacker_state(
+    prob: &BlockProblem,
+    j: usize,
+    extra_a: Option<usize>,
+    active_menace: u64,
+) -> (u16, bool, i16) {
+    let was_owed = prob.a_owed_menace.get(j).copied().unwrap_or(false);
+    let was_fresh = prob.a_fresh_menace.get(j).copied().unwrap_or(false);
+    if extra_a == Some(j) {
+        if was_fresh {
+            return (1, true, 0);
+        }
+        return (0, true, 0);
+    }
+    if was_owed {
+        return (1, true, 0);
+    }
+    if was_fresh {
+        if active_menace & (1u64 << j) != 0 {
+            let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
+            return (2, true, rew);
+        }
+        return (0, false, 0);
+    }
+    let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
+    (0, true, rew)
+}
+
+/// Solves one menace branch of `prob`; `None` if a lower bound cannot be satisfied.
+fn solve_branch(
+    prob: &BlockProblem,
+    nodes: &mut [FlowNode],
+    arcs: &mut [FlowArc],
+    skip_b: Option<usize>,
+    extra_a: Option<usize>,
+    active_menace: u64,
+) -> Option<i32> {
+    let n_nodes = 2 + prob.nb + prob.na;
+    let mut g = Graph::new(nodes, arcs, n_nodes)?;
+    let mut sum_lb = 0i32;
+    let cap_max = u16::try_from(prob.nb).unwrap_or(u16::MAX);
+
+    for i in 0..prob.nb {
+        if skip_b == Some(i) {
+            continue;
+        }
+        if !g.add_edge(SRC, (2 + i) as u16, 1, 0) {
+            return None;
+        }
+    }
+
+    for j in 0..prob.na {
+        let (lb, active, att_rew) = attacker_state(prob, j, extra_a, active_menace);
+        if !active {
+            continue;
+        }
+        sum_lb += i32::from(lb);
+        let a_node = (2 + prob.nb + j) as u16;
+        if !add_sink_arcs(&mut g, a_node, lb, att_rew, cap_max) {
+            return None;
+        }
+        if !add_pair_arcs(&mut g, prob, j, a_node, skip_b, lb == 1 && att_rew == 0) {
+            return None;
+        }
+    }
+
+    let mut total_cost = 0i32;
+    while let Some(d) = g.spfa() {
+        if !g.augment() {
+            break;
+        }
+        total_cost += d;
+    }
+
+    let sat_lb: i32 = g
+        .arcs
+        .iter()
+        .take(g.n_arcs)
+        .enumerate()
+        .filter(|&(idx, a)| idx & 1 == 0 && a.cost <= -BIG)
+        .map(|(_, a)| i32::from(a.flow))
+        .sum();
+    if sat_lb < sum_lb {
+        return None;
+    }
+    Some(-(total_cost + sum_lb * i32::from(BIG)))
+}
+
+fn add_sink_arcs(g: &mut Graph<'_>, a_node: u16, lb: u16, att_rew: i16, cap_max: u16) -> bool {
+    let mut rem = cap_max;
+    if lb >= 1 && rem >= 1 {
+        if !g.add_edge(a_node, SNK, 1, -BIG - att_rew) {
+            return false;
+        }
+        rem -= 1;
+        if lb >= 2 && rem >= 1 {
+            if !g.add_edge(a_node, SNK, 1, -BIG) {
+                return false;
+            }
+            rem -= 1;
+        }
+    } else if att_rew > 0 && rem >= 1 {
+        if !g.add_edge(a_node, SNK, 1, -att_rew) {
+            return false;
+        }
+        rem -= 1;
+    }
+    rem == 0 || g.add_edge(a_node, SNK, rem, 0)
+}
+
+fn add_pair_arcs(
+    g: &mut Graph<'_>,
+    prob: &BlockProblem,
+    j: usize,
+    a_node: u16,
+    skip_b: Option<usize>,
+    allow_taxed_for_owed: bool,
+) -> bool {
+    let bit = 1u64 << j;
+    let lr = prob.lure_rew.get(j).copied().unwrap_or(0) as i16;
+    for i in 0..prob.nb {
+        if skip_b == Some(i) {
+            continue;
+        }
+        let is_free = prob.free.get(i).copied().unwrap_or(0) & bit != 0;
+        let is_legal = prob.legal.get(i).copied().unwrap_or(0) & bit != 0;
+        let b_node = (2 + i) as u16;
+        if is_free {
+            let br = prob.blk_req.get(i).copied().unwrap_or(0) as i16;
+            if !g.add_edge(b_node, a_node, 1, -(br + lr)) {
+                return false;
+            }
+        } else if allow_taxed_for_owed && is_legal && !g.add_edge(b_node, a_node, 1, 0) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether blocker `u` and attacker `a` have zero block cost under `active`.
+pub(super) fn pair_is_free(active: &Active, u: &Unit, a: &Unit) -> bool {
+    checks::is_zero(&active.block_cost(u, a))
 }

@@ -77,7 +77,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::KeywordCountersUnread, &["122.1b", "702.4d", "702.4c", "702.7c"]),
     (M::NoProtection, &["702.16b", "702.16c", "702.16e", "702.16f", "702.16h", "702.16i"]),
     (M::NoHaste, &["702.10c"]),
-    (M::MenaceLoneBlock, &["509.1c", "702.111b"]),
+    (M::MenaceLoneBlock, &["702.111b"]),
     (M::LandwalkIgnored, &["702.14c"]),
 ];
 

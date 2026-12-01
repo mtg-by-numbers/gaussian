@@ -38,6 +38,7 @@ use super::mutant::{self, Mutation};
 use crate::dsl::{Def, Where};
 use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTINES, TriggerRow};
 use gx_prog::casting::Casting;
+use gx_prog::combat::Check as CombatCheck;
 use gx_prog::costmod::CostMod;
 use gx_prog::enter::Entry;
 use gx_prog::op::assemble;
@@ -99,6 +100,8 @@ struct Row {
     /// Whether its abilities change a rule of the game (CR 613.11;
     /// `Program::has_rules`). A lane's `row` sets it beside its rule parts.
     rules: bool,
+    /// Its combat requirement and cost checks (`Program::combat_checks`).
+    combat_checks: Vec<CombatCheck>,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -181,6 +184,7 @@ pub struct ScenarioProgram {
 #[derive(Clone, Copy, Default)]
 struct Has {
     rules: bool,
+    combat_checks: bool,
     cost_mods: bool,
     casting: bool,
     entries: bool,
@@ -291,6 +295,7 @@ impl ScenarioProgram {
             .any(|p| p.layer == layer::RULES);
         self.has = Has {
             rules: rule_part || any(|r| r.rules),
+            combat_checks: any(|r| !r.combat_checks.is_empty()),
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(|r| r.entry != Entry::NONE),
@@ -392,6 +397,7 @@ impl ScenarioProgram {
             casting: Vec::new(),
             entry: Entry::NONE,
             rules: false,
+            combat_checks: Vec::new(),
         })
     }
 
@@ -573,6 +579,13 @@ impl Program for ScenarioProgram {
     }
     fn has_rules(&self) -> bool {
         self.has.rules
+    }
+    fn has_combat_checks(&self) -> bool {
+        self.has.combat_checks
+    }
+    fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
+        self.face_at(card, face)
+            .map_or(&[], |r| r.combat_checks.as_slice())
     }
     fn has_cost_mods(&self) -> bool {
         self.has.cost_mods

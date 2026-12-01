@@ -47,6 +47,13 @@ group! {
     /// A second goad by the same player adds another combat requirement
     /// instead of having no effect (CR 701.15d).
     RepeatGoadAddsRequirement,
+    /// Block requirements ("blocks if able", "must be blocked", lure) are
+    /// dropped from the card table (CR 509.1c).
+    BlockReqDropped,
+    /// Attack costs are dropped from the card table (CR 508.1g-508.1j).
+    AttackCostDropped,
+    /// Block costs are dropped from the card table (CR 509.1d-509.1f).
+    BlockCostDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -67,6 +74,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::GoadNeverEnds, &["701.15", "701.15a"]),
     (M::GoadRequiresNothing, &["701.15b"]),
     (M::RepeatGoadAddsRequirement, &["701.15d"]),
+    (M::BlockReqDropped, &["509.1c"]),
+    (M::AttackCostDropped, &["508.1g", "508.1h", "508.1i", "508.1j"]),
+    (M::BlockCostDropped, &["509.1d", "509.1e", "509.1f"]),
 ];
 
 impl super::hooks::Hooks for M {

@@ -1,0 +1,205 @@
+//! `gx-core::control::combat::pay`: undo mark, mana window and payment for
+//! attack and block costs (CR 508.1a, 508.1h-508.1j, 509.1a, 509.1d-509.1f, 734.1).
+//!
+//! Both `DeclareAttackers` and `DeclareBlockers` hold `mark` (4 bytes) and an
+//! 8-byte locked `Pips` total in `reserve` (10-frame-attackers.toml,
+//! 10-frame-blockers.toml). When a declaration's cost cannot be paid, payment
+//! rolls back to the frame's undo mark, restoring every declared combatant,
+//! tap and mana activation.
+
+use gx_prog::spell::Pips;
+use gx_state::event::{close_mark, open_mark, rollback};
+use gx_state::journal::{FullLog, Journal, MarkHandle};
+use gx_state::rng::ChanceSource;
+
+use crate::control::cast::autopay;
+use crate::control::pay::ABANDON;
+use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, activate};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::mana;
+
+/// Frame byte offsets a combat payment step reads and writes.
+#[derive(Clone, Copy)]
+pub(super) struct Layout {
+    pub seat: usize,
+    pub flags: usize,
+    pub mark: usize,
+    pub plan: usize,
+    pub marked_bit: u8,
+    pub pay_pc: u16,
+}
+
+/// Opens the frame's undo mark if not already open (CR 508.1a, 509.1a).
+/// The mark is opened BEFORE `flags` and `mark` are written, so a rollback
+/// clears `marked_bit` and restores the frame to the start of the declaration.
+pub(super) fn ensure_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let fl = cx.read(at + lay.flags, 1) as u8;
+    if fl & lay.marked_bit != 0 {
+        return Ok(());
+    }
+    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    cx.set(at + lay.mark, 4, u64::from(h.0))?;
+    cx.set(at + lay.flags, 1, u64::from(fl | lay.marked_bit))?;
+    Ok(())
+}
+
+/// Closes the frame's undo mark when open and clears its marked flag.
+pub(super) fn close_if_marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let fl = cx.read(at + lay.flags, 1) as u8;
+    if fl & lay.marked_bit == 0 {
+        return Ok(());
+    }
+    let h = MarkHandle(cx.read(at + lay.mark, 4) as u32);
+    cx.set(at + lay.flags, 1, u64::from(fl & !lay.marked_bit))?;
+    close_mark::<G>(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))
+}
+
+/// Locks `total` into the frame's plan bytes (CR 508.1h, 509.1d).
+pub(super) fn store_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+    total: Pips,
+) -> Result<(), StepError> {
+    cx.set(f.at as usize + lay.plan, 8, u64::from_le_bytes(total))
+}
+
+/// Reads the locked plan bytes from the frame.
+fn load_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+) -> Pips {
+    cx.read(f.at as usize + lay.plan, 8).to_le_bytes()
+}
+
+/// Opens the mana window (CR 508.1i, 509.1e): automatic payment when enabled,
+/// else a `Choose` decision (`Topic::Mana`) while mana abilities exist, else
+/// straight to `pay_pc`.
+pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+) -> Result<Flow, StepError> {
+    let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
+    if autopay::autopay_on(cx.g) {
+        let t = load_plan(cx, f, lay);
+        match autopay::next_except(cx, seat, &t, activate::Bar::NONE) {
+            autopay::Auto::Pay => return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue),
+            autopay::Auto::Activate(slot, i) => {
+                return activate::begin(cx, seat, slot, i).map(|()| Flow::Continue);
+            }
+            autopay::Auto::Ask => {}
+        }
+    }
+    if activate::any_mana_bar(cx, seat, activate::Bar::NONE) {
+        return Ok(Flow::Decide(Ask {
+            seat,
+            answerer: seat,
+            kind: DecisionKind::Choose,
+        }));
+    }
+    cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue)
+}
+
+/// Lists the mana window's legal actions (CR 508.1i, 509.1e).
+pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+    sink: &mut Sink,
+) {
+    let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
+    let t = load_plan(cx, f, lay);
+    activate::list_paying_for(cx, seat, activate::Bar::NONE, &t, sink);
+    if pool_pays(cx, seat, &t) {
+        sink.push(code(class::DONE, 0));
+    } else if stuck(cx, seat, &t) {
+        sink.push(code(class::DONE, ABANDON));
+    }
+}
+
+/// Answers the mana window: activates a mana ability, pays, or abandons.
+pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+    action: u32,
+) -> Result<(), StepError> {
+    let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
+    let t = load_plan(cx, f, lay);
+    match class_of(action) {
+        class::MANA => {
+            let (slot, i) = activate::split(arg_of(action));
+            if !activate::activatable(cx, seat, slot, i, true) {
+                return Err(StepError::OutOfRange);
+            }
+            activate::begin(cx, seat, slot, i)
+        }
+        class::DONE => {
+            let ok = match arg_of(action) {
+                0 => pool_pays(cx, seat, &t),
+                ABANDON => !pool_pays(cx, seat, &t) && stuck(cx, seat, &t),
+                _ => false,
+            };
+            if !ok {
+                return Err(StepError::OutOfRange);
+            }
+            cx.set_pc(f.at, lay.pay_pc)
+        }
+        _ => Err(StepError::OutOfRange),
+    }
+}
+
+/// Pays the locked cost from `seat`'s pool (CR 508.1j, 509.1f) and closes the
+/// undo mark, returning `Ok(true)`. When the pool cannot pay, rolls back to
+/// the frame's undo mark (CR 734.1) and returns `Ok(false)`.
+pub(super) fn pay_or_rollback<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    lay: Layout,
+) -> Result<bool, StepError> {
+    let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
+    let t = load_plan(cx, f, lay);
+    if mana::pay(cx, seat, &t, 0)? {
+        close_if_marked(cx, f, lay)?;
+        return Ok(true);
+    }
+    let at = f.at as usize;
+    let fl = cx.read(at + lay.flags, 1) as u8;
+    if fl & lay.marked_bit == 0 {
+        return Err(StepError::OutOfRange);
+    }
+    let h = MarkHandle(cx.read(at + lay.mark, 4) as u32);
+    rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+    Ok(false)
+}
+
+fn pool_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    t: &Pips,
+) -> bool {
+    let cells = mana::pool(cx.g, seat);
+    mana::plan(&cells, t, 0).is_some()
+}
+
+fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    t: &Pips,
+) -> bool {
+    let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+    activate::potential_into(cx, seat, &mut s);
+    !mana::pays(&s, t, 0)
+}

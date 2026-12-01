@@ -149,6 +149,8 @@ pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
         FrameKind::Activate if pc == super::activate::stage::TARGETS => Topic::Target,
         FrameKind::Activate if pc == super::activate::stage::MANA => Topic::Mana,
         FrameKind::Activate if pc == super::activate::stage::COSTS => Topic::Permanent,
+        FrameKind::DeclareAttackers if pc == super::combat::attack::pc::MANA => Topic::Mana,
+        FrameKind::DeclareBlockers if pc == super::combat::block::pc::MANA => Topic::Mana,
         _ => Topic::Plain,
     }
 }
