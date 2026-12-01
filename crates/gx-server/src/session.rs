@@ -513,18 +513,18 @@ impl<P: Program> Session<P> {
         self.commit(snap, &rows)
     }
 
-    /// `control::leave` for `seat`, then one `step`; `None` when the seat
-    /// is not in the game. The engine withdraws every decision a left seat
-    /// was posed (`leave::withdraw`, 13 "Leave") and asks it nothing after,
-    /// so the session answers nothing for it and records only the leave. A
-    /// decision still posed to a left seat is the engine's fault: refused
-    /// as `Engine`, the session restored by the caller.
+    /// `control::leave` for `seat`, then one `step`; `None` if already gone.
+    /// Withdraws decisions posed to a left seat; a decision still posed to one
+    /// is refused as `Engine` and restored by the caller.
     fn leave_engine(&mut self, seat: u8) -> Result<Option<Outcome>, StepError> {
         let bit = 1u8.checked_shl(u32::from(seat)).unwrap_or(0);
         if self.live(|cx| Ok(cx.live_mask()))? & bit == 0 {
             return Ok(None);
         }
         self.live(|cx| game::leave(cx, bit))?;
+        if let Some(d) = self.dealt.as_mut() {
+            d.leave(seat);
+        }
         self.engine(None).map(Some)
     }
 

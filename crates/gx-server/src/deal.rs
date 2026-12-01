@@ -40,8 +40,23 @@ pub struct Dealt {
     toss: u32,
     perms: [[u16; LIB_MAX]; N],
     lens: [usize; N],
-    next: usize,
+    live: u8,
+    dealt_n: usize,
     rng: Rng,
+}
+
+/// The `k`-th set bit index of `mask` (0-based), or `None` if fewer than `k + 1` bits are set.
+fn nth_live(mask: u8, k: usize) -> Option<usize> {
+    let mut seen = 0usize;
+    for s in 0..N {
+        if mask & (1u8 << s) != 0 {
+            if seen == k {
+                return Some(s);
+            }
+            seen += 1;
+        }
+    }
+    None
 }
 
 fn label(names: &[String], id: u16) -> String {
@@ -128,9 +143,23 @@ impl Dealt {
             toss: u32::from(deal.toss),
             perms,
             lens,
-            next: 0,
+            live: ((1u16 << N) - 1) as u8,
+            dealt_n: 0,
             rng: Rng::new(Xoshiro256::from_seed(deal.seed)),
         })
+    }
+
+    /// Whether no opening deal shuffle has been served yet.
+    pub fn dealing(&self) -> bool {
+        self.dealt_n == 0
+    }
+
+    /// Marks `seat` as having left before the opening deal shuffles begin
+    /// (CR 103.1, 800.4a). Ignored once the deal has started.
+    pub fn leave(&mut self, seat: u8) {
+        if self.dealing() && usize::from(seat) < N {
+            self.live &= !(1u8 << seat);
+        }
     }
 }
 
@@ -138,7 +167,7 @@ impl ChanceSource for Dealt {
     const FLAG: SourceFlag = SourceFlag::Tape;
 
     fn chance(&mut self, purpose: Purpose, bound: u32) -> Result<u32, ChanceError> {
-        if purpose == Purpose::Seating && self.next == 0 && self.toss < bound {
+        if purpose == Purpose::Seating && self.dealt_n == 0 && self.toss < bound {
             // The toss is asked once, before any shuffle.
             return Ok(self.toss);
         }
@@ -146,15 +175,22 @@ impl ChanceSource for Dealt {
     }
 
     fn shuffle(&mut self, order: &mut [u16]) -> Result<(), ChanceError> {
-        // The k-th shuffle is the k-th seat's (one per live seat, in seat
-        // order); the table is four live seats at its start.
-        let k = self.next;
-        self.next += 1;
-        let (Some(row), Some(&len)) = (self.perms.get(k), self.lens.get(k)) else {
+        // One stored permutation per seat still live at the deal, in seat
+        // order; every later shuffle (mulligans, in-game) draws from `seed`.
+        let total = self.live.count_ones() as usize;
+        if self.dealt_n >= total {
             return self.rng.shuffle(order);
+        }
+        let draw = self.dealt_n;
+        self.dealt_n += 1;
+        let Some(seat) = nth_live(self.live, draw) else {
+            return Err(ChanceError::BadResult { draw: draw as u32 });
+        };
+        let (Some(row), Some(&len)) = (self.perms.get(seat), self.lens.get(seat)) else {
+            return Err(ChanceError::BadResult { draw: draw as u32 });
         };
         if len != order.len() {
-            return self.rng.shuffle(order);
+            return Err(ChanceError::BadResult { draw: draw as u32 });
         }
         for (o, &v) in order.iter_mut().zip(row) {
             *o = v;
