@@ -1,0 +1,37 @@
+# A card in a hand is known to its owner only; revealing it shows it to
+# all players (CR 701.20a), without changing what the other cards in that
+# hand show.
+scenario revealing-shows-the-card-to-every-player
+cites 701.20 701.20a
+source cr-rule 701.20a
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 hand "Field Hound" as @a
+card p2 hand "Filler Card" as @b
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[expect]
+known @a p2
+not-known @a p1
+not-known @a p3
+not-known @a p4
+
+[actions]
+p1 op REVEAL @a 15
+
+[expect]
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+not-known @b p1
+not-known @b p3

@@ -116,6 +116,10 @@ pub mod pool {
     /// Whole shield rows (16 bytes each, at `16 x row`; 07): a freed row is
     /// zeroed, so its prior bytes are saved whole (F22).
     pub const SHIELD_ROW: u16 = 11;
+    /// The linked-ability records (8 bytes each, at `8 x row`; 05, CR 607).
+    pub const LINKS: u16 = 12;
+    /// The linked-ability free mask (u32 words).
+    pub const LINKS_FREE: u16 = 13;
 }
 
 // ---------------------------------------------------------------- full log

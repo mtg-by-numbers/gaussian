@@ -1,0 +1,31 @@
+# Looking at a card follows the rules for revealing it, except that the
+# card is shown only to the specified player (CR 701.20e).
+scenario looking-at-a-card-shows-it-to-one-seat
+cites 701.20e
+source cr-rule 701.20e
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 library "Field Hound" as @a
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[expect]
+not-known @a p3
+
+[actions]
+p1 op LOOK_AT @a p3
+
+[expect]
+known @a p3
+not-known @a p1
+not-known @a p2
+not-known @a p4
+zone @a library

@@ -1,16 +1,30 @@
 //! `gx-scenario::run::engine::ext::cr2_queries`: the `queries` lane's expectations,
-//! setup words and verbs on the engine. Seams stub: every word is unknown,
-//! every setup refused and no verb answered.
+//! setup words and verbs on the engine: `known` and `not-known` read a slot's
+//! `known` seat mask (CR 701.20); every setup is refused and no verb answered.
 
 use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
 use gx_prog::op::Opcode;
-use crate::dsl::{Action, ExtFact};
+use crate::dsl::{Action, Arg, ExtFact};
 use crate::run::Refusal;
 
 /// `queries`'s expectation `f`, read from the game.
-pub(in crate::run::engine) fn observe<G: Layout>(_g: &mut Game<G>, _f: &ExtFact) -> Observed {
-    Observed::Unknown
+pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
+    match (f.word, f.args.as_slice()) {
+        ("known" | "not-known", [Arg::Handle(h), Arg::Seat(s)]) => match g.live_slot(h) {
+            None => Observed::Differs("no live object".into()),
+            Some(si) => {
+                let mask = g.g.regions().slots[si].known;
+                let knows = mask & (1 << s.0) != 0;
+                if knows == (f.word == "known") {
+                    Observed::Holds
+                } else {
+                    Observed::Differs(format!("known mask {mask:#06b}"))
+                }
+            }
+        },
+        _ => Observed::Unknown,
+    }
 }
 
 /// `queries`'s setup word `f`, applied to the game.
