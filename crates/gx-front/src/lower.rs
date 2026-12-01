@@ -208,8 +208,10 @@ const LOWERED_PREFIX: [&str; 12] = [
     "Color::",
 ];
 
-/// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "prowess/2";
+/// This file's own text: the shared lowering's code is hashed into the cache
+/// key, so editing it never needs a hand-bumped constant. A family's file is
+/// covered by its own `VERSION` ([`families::key`]).
+const SOURCE: &str = include_str!("lower.rs");
 
 fn lowered(kind: &str) -> bool {
     LOWERED.contains(&kind)
@@ -452,19 +454,25 @@ pub fn verdicts(rel: &Release) -> Result<BTreeMap<String, Vec<Refusal>>, crate::
 }
 
 /// The lowerable-faces cache of this lowering in a release directory: its
-/// name carries the faces hash and a hash of [`LOWERED`], [`VERSION`] and
-/// every family's name, version and kinds ([`families::key`]), so a changed
-/// lowering never reads a stale cache.
+/// name carries the faces hash and a hash of [`LOWERED`], this file's text
+/// ([`SOURCE`]) and every family's name, version and kinds
+/// ([`families::key`]), so a changed lowering never reads a stale cache.
 fn cache_path(dir: &std::path::Path) -> std::path::PathBuf {
-    let key = crate::sha256::hex(
+    let key = cache_key(SOURCE);
+    dir.join(format!("lowered-{}.jsonl", &key[..16]))
+}
+
+/// The cache key for a given text of this file.
+fn cache_key(source: &str) -> String {
+    crate::sha256::hex(
         format!(
-            "{}|{VERSION}|{LOWERED:?}|{LOWERED_PREFIX:?}|{}",
+            "{}|{}|{LOWERED:?}|{LOWERED_PREFIX:?}|{}",
             crate::ogram::FACES_SHA256,
+            crate::sha256::hex(source.as_bytes()),
             families::key()
         )
         .as_bytes(),
-    );
-    dir.join(format!("lowered-{}.jsonl", &key[..16]))
+    )
 }
 
 /// The lowerable pool cards, from the cache [`census`] writes, else by
@@ -521,4 +529,15 @@ fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), Vec<R
         return Err(missing);
     }
     lower(f).map(|c| (c, kinds)).map_err(|r| vec![r])
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+
+    #[test]
+    fn a_lowering_source_change_changes_the_cache_key() {
+        assert_eq!(cache_key(SOURCE), cache_key(SOURCE));
+        assert_ne!(cache_key(SOURCE), cache_key(&format!("{SOURCE}\n// edit")));
+    }
 }
