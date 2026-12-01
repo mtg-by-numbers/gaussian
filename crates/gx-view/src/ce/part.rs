@@ -10,47 +10,7 @@
 mod codes;
 pub use codes::{attach, case_gate, layout, zone_bit};
 
-/// Layer and sublayer codes (06 "Layers and sublayers", CR 613.1, 613.4),
-/// the `layer` byte of `CeRecord` and `CeEntry`, in walk order.
-pub mod layer {
-    /// 1a: copy effects (CR 613.2a; 11 "Sublayers 1a and 1b").
-    pub const L1A: u8 = 1;
-    /// 1b: face-down profiles (CR 613.2b). Not built.
-    pub const L1B: u8 = 2;
-    /// 2: control (CR 613.1b).
-    pub const L2: u8 = 3;
-    /// 3: text (CR 613.1c). Not built.
-    pub const L3: u8 = 4;
-    /// 4: types (CR 613.1d).
-    pub const L4: u8 = 5;
-    /// 5: colours (CR 613.1e).
-    pub const L5: u8 = 6;
-    /// 6: abilities (CR 613.1f).
-    pub const L6: u8 = 7;
-    /// 7a: characteristic-defining P/T (CR 613.4a).
-    pub const L7A: u8 = 8;
-    /// 7b: set P/T (CR 613.4b).
-    pub const L7B: u8 = 9;
-    /// 7c: modify P/T (CR 613.4c).
-    pub const L7C: u8 = 10;
-    /// 7d: switch P/T (CR 613.4d).
-    pub const L7D: u8 = 11;
-    /// Player effects (CR 613.10). Not built.
-    pub const PLAYER: u8 = 12;
-    /// Rules effects (CR 613.11): the walk's last sweep, run when the
-    /// program has a rule (`Program::has_rules`).
-    pub const RULES: u8 = 13;
-    /// Every layer the walk runs, in order.
-    /// Player effects join it when they are built (F18).
-    pub const WALK: [u8; 8] = [L2, L4, L5, L6, L7A, L7B, L7C, L7D];
-    /// Whether the walk applies parts of this layer (1b and 3 are not
-    /// built as entries: 1b is the store's face-down profile, 11).
-    /// 1a runs before [`WALK`], over the leading entries only (they sort
-    /// first), so a game with no copy effect pays one entry read.
-    pub const fn built(l: u8) -> bool {
-        matches!(l, L1A | L2 | L4 | L5 | L6 | L7A | L7B | L7C | L7D | RULES)
-    }
-}
+pub mod layer;
 
 /// What a layer part does to an object's working characteristics.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -383,6 +343,18 @@ pub trait Program {
         let _ = card;
         0
     }
+    /// Whether any card of the program has hybrid or Phyrexian pips in its
+    /// optional side-list (CR 107.4e, 107.4f). False by default, so ordinary
+    /// programs never read [`flex_pips`](Self::flex_pips).
+    fn has_flex_pips(&self) -> bool {
+        false
+    }
+    /// Optional side-list of hybrid and Phyrexian mana symbols for face `face`
+    /// of card `card` (CR 107.4e, 107.4f, 118.13). Empty for ordinary cards.
+    fn flex_pips(&self, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
+        let _ = (card, face);
+        &[]
+    }
     /// Whether some face changes what spells cost
     /// ([`cost_mods`](Self::cost_mods)): a fact of the program, so casting
     /// reads no modifier when false (the w10-costred brief fills it; CR
@@ -608,6 +580,12 @@ macro_rules! forward_program {
         }
         fn identity(&$s, card: u16) -> u8 {
             $inner.identity(card)
+        }
+        fn has_flex_pips(&$s) -> bool {
+            $inner.has_flex_pips()
+        }
+        fn flex_pips(&$s, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
+            $inner.flex_pips(card, face)
         }
         fn has_cost_mods(&$s) -> bool {
             $inner.has_cost_mods()

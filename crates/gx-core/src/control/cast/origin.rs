@@ -68,20 +68,28 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     // One copy of the listing for a program with cost modifiers, one for a
     // program with none, as the printed listing does.
-    if prog.has_cost_mods() {
-        flashbacks(cx, seat, sink, &mut Listing::<true>::new());
-    } else {
-        flashbacks(cx, seat, sink, &mut Listing::<false>::new());
+    match (prog.has_cost_mods(), cx.env.flex_pips) {
+        (false, false) => flashbacks(cx, seat, sink, &mut Listing::<false, false>::new()),
+        (true, false) => flashbacks(cx, seat, sink, &mut Listing::<true, false>::new()),
+        (false, true) => flashbacks(cx, seat, sink, &mut Listing::<false, true>::new()),
+        (true, true) => flashbacks(cx, seat, sink, &mut Listing::<true, true>::new()),
     }
 }
 
 /// [`list`] over `memo`: the graveyard's cards with a flashback record,
 /// each tested by the printed cast's own tests as if in hand.
-fn flashbacks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MODS: bool>(
+fn flashbacks<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    memo: &mut Listing<MODS>,
+    memo: &mut Listing<MODS, FLEX>,
 ) {
     let prog = cx.env.derive.prog;
     let mut walk = SlotWalk {
@@ -134,11 +142,12 @@ fn flashback_castable<
     G: GameStore,
     C: ChanceSource,
     const MODS: bool,
+    const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, card): (u16, u16),
-    memo: &mut Listing<MODS>,
+    memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let Some(mut spell) = prog.spell(card, 0) else {

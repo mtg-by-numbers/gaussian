@@ -43,6 +43,9 @@ pub struct Env<'a, C> {
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
+    /// `Program::has_flex_pips`, read once with it: a listing and the cast
+    /// frame test a bool, so an ordinary program pays no dyn call per card.
+    pub flex_pips: bool,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -109,6 +112,7 @@ macro_rules! core_scratch {
                     stalls: 0,
                     mana_approx: 0,
                     restricted_mana: prog.has_restricted_mana(),
+                    flex_pips: prog.has_flex_pips(),
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

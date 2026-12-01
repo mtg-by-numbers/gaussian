@@ -102,12 +102,13 @@ pub(super) fn list_card<
     G: GameStore,
     C: ChanceSource,
     const MODS: bool,
+    const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     sink: &mut Sink,
-    memo: &mut Listing<MODS>,
+    memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
     let (card, ok, away) = read_card(cx.g, seat, slot);
     let lay = cx.env.derive.prog.layout(card);
