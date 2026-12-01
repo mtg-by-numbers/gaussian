@@ -56,7 +56,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 121.3 | A player may choose to draw from an empty library | `gx-core::control::choose` optional draw offered regardless of library size | `decision` | unknown: not reached |
 | 121.3a | Same when another player makes the choice | `gx-core::control::choose` answering seat | `decision` | unknown: not reached |
 | 121.4 | Drawing from an empty library loses at the next state-based check | `gx-core::control::sba` (704.5b) reads `SEAT_STATUS` drew from empty | `check` | follows |
-| 121.5 | Library-to-hand without "draw" is not a draw | `gx-state::event` `ZoneMove` (not `Draw`) | `event` | follows |
+| 121.5 | Library-to-hand without "draw" is not a draw | `gx-prog::op` `MOVE` (emits `ZoneMove`) versus `DRAW` (emits `Draw`); triggers in `gx-core::trigger::program` | `event` | follows |
 | 121.6 | Some effects replace draws | `gx-core::replace` with `gx-view::repl_index` bucket key `Draw` | `index` | unknown: not reached |
 | 121.6a | A draw replacement applies even with an empty library | `gx-core::replace` probed before the empty test | `index` | unknown: not reached |
 | 121.6b | A replaced draw in a sequence completes before the next | `gx-core::exec` `DRAW` loop runs the replacement routine to the end | `op` | unknown: not reached |

@@ -1,0 +1,47 @@
+# Putting the top card of a library into a hand by an effect other than a draw
+# is not drawing it: a "whenever you draw" ability stays silent on MOVE and
+# fires on a real DRAW (CR 121.5, 121.1).
+scenario a-card-moved-to-hand-is-not-drawn
+cites 121.5 121.1
+source cr-rule 121.5
+seats 2
+format duel
+tag draw trigger
+def "Glass Bell" artifact triggered draw "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Glass Bell" as @bell
+card p1 library "Top Card" as @top
+card p1 library "Second Card" as @drawn
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @top hand
+
+[expect]
+zone @top hand
+count p1 hand 1
+events Draw 0
+events TriggerPend 0
+count p1 stack 0
+life p1 20
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+zone @drawn hand
+count p1 hand 2
+events Draw 1
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 0
