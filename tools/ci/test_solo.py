@@ -40,10 +40,25 @@ class Api:
         return [{"files": [{"filename": f} for f in files[:half]]}, {"files": [{"filename": f} for f in files[half:]]}]
 
 
-def decide(api, wait=0, attempt=1):
-    slept = []
-    out = solo.decide(solo.Group("o/r", "main", "head", api), wait, attempt, sleep=slept.append)
-    return out + (len(slept),)
+class Clock:
+    """A clock the fake sleep moves; each read of it costs `tick` seconds."""
+
+    def __init__(self, tick=0):
+        self.now, self.tick, self.naps = 1000.0, tick, 0
+
+    def __call__(self):
+        self.now += self.tick
+        return self.now
+
+    def sleep(self, s):
+        self.naps += 1
+        self.now += s
+
+
+def decide(api, wait=0, attempt=1, tick=0):
+    clock = Clock(tick)
+    out = solo.decide(solo.Group("o/r", "main", "head", api), wait, attempt, clock.sleep, clock)
+    return out + (clock.naps,)
 
 
 class Paths(unittest.TestCase):
@@ -91,6 +106,9 @@ class Decide(unittest.TestCase):
         self.assertEqual(decide(api, wait=60, attempt=1)[0::2], ("retry", 3))
         self.assertEqual(decide(api, wait=60, attempt=2)[0::2], ("fail", 3))
 
+    def test_slow_reads_count_against_the_wait(self):
+        self.assertEqual(decide(Api([(1, CODE), (903, FLOW)]), wait=60, attempt=2, tick=15)[0::2], ("fail", 2))
+
     def test_an_unreadable_group_is_never_passed(self):
         self.assertEqual(decide(Api(None), wait=0)[0], "fail")
         api = Api([(1, CODE), (2, CODE)])
@@ -104,7 +122,8 @@ class Main(unittest.TestCase):
     def run_main(self, api, **env):
         out = io.StringIO()
         with mock.patch.object(solo, "post") as post, contextlib.redirect_stdout(out):
-            rc = solo.main({**self.ENV, **env}, api, sleep=lambda s: None)
+            clock = Clock()
+            rc = solo.main({**self.ENV, **env}, api, clock.sleep, clock)
         return rc, out.getvalue(), post
 
     def test_a_failure_posts_the_gate_status_and_the_verdict_line(self):

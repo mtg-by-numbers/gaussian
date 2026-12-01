@@ -106,7 +106,7 @@ repository variable, never a pull request:
 | `GX_TEST_SHARDS` | number of `test` jobs (1 to 8) | 1 |
 | `GX_BENCH_SHARDS` | number of `bench` jobs (1 to 8) | 1 |
 | `QUEUE_ENGINE` | `native` or `batch` | `native` |
-| `GX_SOLO_WAIT` | seconds a mixed merge group waits per attempt (0 to 240) | 240 |
+| `GX_SOLO_WAIT` | seconds a mixed merge group waits per attempt (0 to 210) | 180 |
 
 A runner states its core budget in `GX_JOBS`; the Bazel and Cargo steps obey it.
 

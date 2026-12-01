@@ -60,7 +60,7 @@ jobs:
       # A change to .github/**, tools/ci/** or tools/gate.sh never shares a merge group
       # (tools/ci/solo.py): a mixed group waits for the pull requests ahead to merge, is re-run
       # once by retry.yml, and then fails, so the queue removes the entry and rebuilds the rest.
-      # GX_SOLO_WAIT is the wait in seconds per attempt (unset: 240; 0: fail at once).
+      # GX_SOLO_WAIT is the wait in seconds per attempt (unset: 180; 0: fail at once).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'merge_group'
         with:

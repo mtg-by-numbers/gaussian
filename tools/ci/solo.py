@@ -3,7 +3,7 @@
 (the `plan` job of .github/workflows/gate.yml, merge_group runs only).
 
     GITHUB_REPOSITORY=o/r GH_TOKEN=... BASE_REF=refs/heads/main HEAD_SHA=... RUN_URL=... \\
-    [SOLO_WAIT=240] GITHUB_RUN_ATTEMPT=1 python3 tools/ci/solo.py
+    [SOLO_WAIT=180] GITHUB_RUN_ATTEMPT=1 python3 tools/ci/solo.py
 
 A pipeline change is a commit that touches `.github/**`, `tools/ci/**` or `tools/gate.sh`. A merge
 group is every queued pull request up to its own, squashed one commit each, so the group is read
@@ -13,7 +13,8 @@ requests with a pipeline that has not landed, or land the pipeline on a result t
 
   not mixed    exit 0 at once: an ordinary group, or a pipeline pull request on its own.
   mixed        wait: the pull requests ahead merge, the base branch moves, and the group is read
-               again every 20 seconds for up to SOLO_WAIT seconds (default 240; 0 never waits).
+               again every 20 seconds for up to SOLO_WAIT seconds (default 180, at most 210;
+               0 never waits).
                A group behind a pipeline change waits for it the same way.
   still mixed  first attempt: `gate: TIMEOUT solo ...`, exit 1, and retry.yml re-runs the job once
                (the `gate` status stays pending). Later attempts: the `gate` status is posted as a
@@ -36,6 +37,7 @@ from verdict import post  # noqa: E402
 PIPELINE = (".github/", "tools/ci/", "tools/gate.sh")
 PR_OF = re.compile(r"\(#(\d+)\)\s*$")
 EVERY = 20
+WAIT, MAX_WAIT = 180, 210  # seconds; the plan job is capped at 5 minutes and must still post its status
 
 
 def is_pipeline(path):
@@ -44,7 +46,11 @@ def is_pipeline(path):
 
 def gh_api(path):
     """The JSON documents `gh api --paginate` prints for `path` (one per page), or None on an error."""
-    p = subprocess.run(["gh", "api", "--paginate", path], capture_output=True, text=True)
+    try:
+        p = subprocess.run(["gh", "api", "--paginate", path], capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        print("solo: gh api %s: no answer in 30s" % path, file=sys.stderr)
+        return None
     if p.returncode != 0:
         print("solo: gh api %s: %s" % (path, p.stderr.strip()[-200:]), file=sys.stderr)
         return None
@@ -95,31 +101,32 @@ class Group:
         return (pipe, [label for label, _ in commits if label not in pipe]) if pipe else None
 
 
-def decide(group, wait, attempt, sleep=time.sleep):
-    """("ok" | "retry" | "fail", message); polls while the group is mixed, for at most `wait` seconds."""
-    left = wait
+def decide(group, wait, attempt, sleep=time.sleep, clock=time.monotonic):
+    """("ok" | "retry" | "fail", message); polls while the group is mixed, until `wait` seconds have
+    passed on the clock (the reads count too: the job's own cap is never reached)."""
+    end = clock() + wait
     while True:
         mixed = group.mixed()
         if mixed is None:
             return "ok", "the group holds no pipeline change beside another pull request"
+        left = end - clock()
         if left <= 0:
             break
-        sleep(EVERY)
-        left -= EVERY
+        sleep(min(EVERY, left))
     pipe, others = mixed
     what = "solo: pipeline change %s shares a merge group with %s" % (", ".join(pipe), ", ".join(others) or "another pipeline change")
     return ("retry" if attempt <= 1 and wait > 0 else "fail"), what
 
 
-def main(env=None, api=gh_api, sleep=time.sleep):
+def main(env=None, api=gh_api, sleep=time.sleep, clock=time.monotonic):
     env = os.environ if env is None else env
     try:
-        wait = max(0, min(240, int(env.get("SOLO_WAIT") or 240)))  # "0" is a set value: no wait
+        wait = max(0, min(MAX_WAIT, int(env.get("SOLO_WAIT") or WAIT)))  # "0" is a set value: no wait
     except ValueError:
-        wait = 240
+        wait = WAIT
     base = (env.get("BASE_REF") or "main").removeprefix("refs/heads/")
     group = Group(env["GITHUB_REPOSITORY"], base, env["HEAD_SHA"], api)
-    state, msg = decide(group, wait, int(env.get("GITHUB_RUN_ATTEMPT") or 1), sleep)
+    state, msg = decide(group, wait, int(env.get("GITHUB_RUN_ATTEMPT") or 1), sleep, clock)
     if state == "ok":
         print("solo: ok, " + msg)
         return 0
