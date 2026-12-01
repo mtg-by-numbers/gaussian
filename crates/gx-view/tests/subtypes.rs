@@ -41,6 +41,7 @@ const S4: [Static; 1] = st(4);
 const S6: [Static; 1] = st(6);
 const S7: [Static; 1] = st(7);
 const S8: [Static; 1] = st(8);
+const S9: [Static; 1] = st(9);
 /// Test subtype ids by kind (what `Program::subtype_types` answers).
 const ELF_SUB: u16 = 20;
 const FIELD_SUB: u16 = 21;
@@ -94,6 +95,7 @@ impl Program for Prog {
             6 => [ELF_SUB, 0, 0, 0],
             7 => [FIELD_SUB, 0, 0, 0],
             8 => [ELF_SUB, WALKER_SUB, SHIP_SUB, 0],
+            9 => [ELF_SUB, FIELD_SUB, WALKER_SUB, SHIP_SUB],
             _ => [0; 4],
         }
     }
@@ -115,6 +117,7 @@ impl Program for Prog {
             6 => &S6,
             7 => &S7,
             8 => &S8,
+            9 => &S9,
             _ => &[],
         }
     }
@@ -132,6 +135,7 @@ impl Program for Prog {
             6 => part(Op::SetTypes, u64::from(LAND), Filter::SELF),
             7 => part(Op::SetTypes, u64::from(ARTIFACT | CREATURE), Filter::SELF),
             8 => part(Op::SetTypes, u64::from(ARTIFACT | CREATURE), Filter::SELF),
+            9 => part(Op::SetCreatureSubtypes, 5, Filter::SELF),
             _ => return None,
         })
     }
@@ -290,4 +294,15 @@ fn set_types_drops_subtypes_that_no_longer_fit() {
         [0, 0, ELF_SUB, SHIP_SUB],
         "the planeswalker type goes, the creature and artifact types stay"
     );
+}
+
+/// CR 205.3m, 613.1d: setting creature types replaces the creature types
+/// only; a land type, a planeswalker type (205.3j) and an artifact type that
+/// is also a planar type (205.3n) stay.
+#[test]
+fn set_creature_types_keeps_every_other_kind() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 9, 0);
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert_eq!(subtypes(&d, 0), [5, FIELD_SUB, WALKER_SUB, SHIP_SUB]);
 }

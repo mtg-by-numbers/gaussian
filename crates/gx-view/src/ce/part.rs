@@ -55,6 +55,9 @@ pub enum Op {
     /// `regs` (`regs[0]` the card, `regs[1]` face | patch << 8; CR 707.2,
     /// 613.2a). A face-down member keeps its profile (708.10).
     Copy,
+    /// Layer 4: the creature types become the ids packed in `arg`; the
+    /// other subtypes stay (CR 205.3m), told by [`Program::subtype_types`].
+    SetCreatureSubtypes,
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).

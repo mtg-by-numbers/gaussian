@@ -95,7 +95,11 @@ fn operand(a: Amount) -> String {
 }
 
 /// The parts of one effect; `regs` are the registers its X pump reads.
-fn parts(x: &Continuous, regs: Option<(u8, u8)>) -> Result<Vec<EffectPart>, Refusal> {
+fn parts(
+    x: &Continuous,
+    regs: Option<(u8, u8)>,
+    st: &Subtypes,
+) -> Result<Vec<EffectPart>, Refusal> {
     if x.changes.len() >= SLOT {
         return Err("engine:effect parts".into());
     }
@@ -133,7 +137,7 @@ fn parts(x: &Continuous, regs: Option<(u8, u8)>) -> Result<Vec<EffectPart>, Refu
                     from_regs: false,
                 },
                 Change::Cda(ref x) => EffectPart {
-                    op: crate::cda::effect_op(x).ok_or("engine:effect change")?,
+                    op: crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
                     from_regs: false,
                 },
             })
@@ -159,7 +163,7 @@ fn x_pump(x: &Continuous) -> Result<Option<(Amount, Amount)>, Refusal> {
 
 /// One body's table, in the order [`line`] numbers its effects, nested
 /// ones included ([`crate::walk::all`]).
-fn table(b: &Body) -> Result<Table, Refusal> {
+fn table(b: &Body, st: &Subtypes) -> Result<Table, Refusal> {
     let mut t = Table::new();
     for e in crate::walk::all(&b.effects) {
         if let Effect::Continuous(x) = e {
@@ -167,7 +171,7 @@ fn table(b: &Body) -> Result<Table, Refusal> {
                 return Err("engine:effect count".into());
             }
             let regs = x_pump(x)?.map(|_| X_REGS);
-            t.push(parts(x, regs)?);
+            t.push(parts(x, regs, st)?);
         }
     }
     Ok(t)
@@ -175,13 +179,13 @@ fn table(b: &Body) -> Result<Table, Refusal> {
 
 /// A card's effect tables (`layout::compile` order: the spell, each
 /// activated ability, each triggered ability).
-pub fn rows(c: &Card) -> Result<Rows, Refusal> {
+pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
     let mut r = Rows::default();
     for a in &c.abilities {
         match a {
-            Ability::Spell(b) => r.spell = table(b)?,
-            Ability::Activated { body, .. } => r.abilities.push(table(body)?),
-            Ability::Triggered { body, .. } => r.triggers.push(table(body)?),
+            Ability::Spell(b) => r.spell = table(b, st)?,
+            Ability::Activated { body, .. } => r.abilities.push(table(body, st)?),
+            Ability::Triggered { body, .. } => r.triggers.push(table(body, st)?),
             _ => {}
         }
     }

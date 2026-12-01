@@ -32,7 +32,7 @@ fn rows_of(a: &Ability) -> usize {
 /// keyword row, the source ability's for an activated or scoped one.
 fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
     let tok = tokens::rows(c, st).expect("compiled");
-    let eff = effects::rows(c).expect("compiled");
+    let eff = effects::rows(c, st).expect("compiled");
     let (mut t, mut e) = (tok.abilities.iter(), eff.abilities.iter());
     let mut out = Vec::new();
     for a in &c.abilities {
@@ -47,7 +47,7 @@ fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
                     ..Card::default()
                 };
                 let st_tok = tokens::rows(&face, st).expect("compiled");
-                let st_eff = effects::rows(&face).expect("compiled");
+                let st_eff = effects::rows(&face, st).expect("compiled");
                 (
                     format!("{:?}", st_tok.abilities.first().expect("a token table")),
                     format!("{:?}", st_eff.abilities.first().expect("an effect table")),

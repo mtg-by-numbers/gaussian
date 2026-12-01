@@ -16,10 +16,9 @@
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::Refusal;
-use crate::filter::type_bit;
+use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::statics::{Op, PartRow, Scope};
-use gx_ir::cda::{Cda, CdaChange, Mode};
+use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::filter::{CardType, Colour};
 
 fn type_mask(v: &[CardType]) -> u16 {
@@ -33,11 +32,21 @@ fn colour_mask(v: &[Colour]) -> u8 {
 /// The layer part of a change a resolved effect makes (CR 611.2), `None`
 /// for the kinds the lowering does not have yet. A characteristic-defining
 /// ability (CR 604.3) is never one: it works in every zone.
-pub fn effect_op(x: &Cda) -> Option<Op> {
+pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
     if x.cda {
-        return None;
+        return Ok(None);
     }
-    Some(match &x.change {
+    Ok(Some(match &x.change {
+        CdaChange::CreatureTypes {
+            mode,
+            set: Types::Listed(names),
+        } => {
+            let arg = pack(names, st)?;
+            match mode {
+                Mode::Add => Op::AddSubtypes(arg),
+                Mode::Set => Op::SetCreatureTypes(arg),
+            }
+        }
         CdaChange::AddTypes(v) => Op::AddTypes(type_mask(v)),
         CdaChange::SetTypes(v) => Op::SetTypes(type_mask(v)),
         CdaChange::Colors {
@@ -50,8 +59,20 @@ pub fn effect_op(x: &Cda) -> Option<Op> {
         } => Op::AddColors(colour_mask(colours)),
         CdaChange::SetBasePt(p, t) => Op::SetPt { p: *p, t: *t },
         CdaChange::LoseAllAbilities => Op::RemoveAll,
-        _ => return None,
-    })
+        _ => return Ok(None),
+    }))
+}
+
+/// Subtype ids packed 16 bits each, the layer-4 part's `arg` (the cells
+/// hold four).
+fn pack(names: &[String], st: &Subtypes) -> Result<u64, Refusal> {
+    if names.len() > gx_prog::filter::SUBTYPE_CELLS {
+        return Err("engine:effect creature types".into());
+    }
+    names
+        .iter()
+        .enumerate()
+        .try_fold(0u64, |a, (i, n)| Ok(a | u64::from(st.id(n)?) << (16 * i)))
 }
 
 /// Compiles a change `x` of a static or an effect whose scope is `sc` into

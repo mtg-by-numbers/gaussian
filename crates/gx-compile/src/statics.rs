@@ -105,6 +105,11 @@ pub enum Op {
     SetColors(u8),
     /// Layer 6: loses all abilities (CR 613.1f).
     RemoveAll,
+    /// Layer 4: adds these subtype ids, 16 bits each (CR 613.1d, 205.3m).
+    AddSubtypes(u64),
+    /// Layer 4: the creature types become these ids, 16 bits each; the
+    /// other subtypes stay (CR 205.3m, 613.1d).
+    SetCreatureTypes(u64),
 }
 
 /// One layer part of a static.

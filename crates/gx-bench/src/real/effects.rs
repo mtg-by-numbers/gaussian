@@ -29,6 +29,8 @@ fn part_of(e: EffectPart) -> Part {
         COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0),
         COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0),
         COp::RemoveAll => (layer::L6, Op::RemoveAll, 0, 0, 0),
+        COp::AddSubtypes(a) => (layer::L4, Op::AddSubtypes, a, 0, 0),
+        COp::SetCreatureTypes(a) => (layer::L4, Op::SetCreatureSubtypes, a, 0, 0),
     };
     Part {
         layer,

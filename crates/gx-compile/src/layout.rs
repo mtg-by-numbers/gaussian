@@ -653,7 +653,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         triggers: Vec::new(),
         statics: Vec::new(),
         tokens: crate::tokens::rows(c, st)?,
-        effects: crate::effects::rows(c)?,
+        effects: crate::effects::rows(c, st)?,
         mech: crate::mech::Mech::default(),
         enter: crate::enter::Rows::default(),
         cost_mods: crate::costred::Rows::default(),

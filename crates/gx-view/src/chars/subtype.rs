@@ -17,6 +17,7 @@ use super::{ChEntry, ID, ch_flag};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
 use gx_prog::filter::{self as pf, Candidate, SUBTYPE_CELLS, Subtypes};
+use gx_prog::subtype_kinds::ty;
 
 const NONE: Subtypes = [0; SUBTYPE_CELLS];
 
@@ -33,6 +34,20 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> Subtypes {
     prog.subtypes(copy_val::card(e.copy), face)
 }
 
+/// Whether subtype id `id` is a creature type (CR 205.3m): a list names
+/// it for creatures or kindred.
+pub fn creature_type(prog: &dyn Program, id: u16) -> bool {
+    prog.subtype_types(id) & (ty::CREATURE | ty::KINDRED) != 0
+}
+
+/// Whether `op` is a layer-4 subtype op, which reads the program.
+pub(super) fn is_op(op: Op) -> bool {
+    matches!(
+        op,
+        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes
+    )
+}
+
 /// The ids packed in a part's `arg`, 16 bits each.
 fn ids(arg: u64) -> [u16; 4] {
     [
@@ -46,10 +61,17 @@ fn ids(arg: u64) -> [u16; 4] {
 /// Applies a layer-4 subtype part to `x` (CR 613.1d). More ids than the
 /// cells hold is a capacity stall (the spill pool is not built; 02 "Limits").
 pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
-    let mut cur = if p.op == Op::SetSubtypes {
-        NONE
-    } else {
-        of(prog, x)
+    let mut cur = match p.op {
+        Op::SetSubtypes => NONE,
+        // CR 205.3m: only the creature types go.
+        Op::SetCreatureSubtypes => {
+            let mut c = of(prog, x);
+            for id in c.iter_mut().filter(|id| creature_type(prog, **id)) {
+                *id = 0;
+            }
+            c
+        }
+        _ => of(prog, x),
     };
     let ids = ids(p.arg);
     if p.op == Op::RemoveSubtypes {

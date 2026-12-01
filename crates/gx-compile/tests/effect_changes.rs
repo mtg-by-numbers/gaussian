@@ -9,7 +9,7 @@ use gx_compile::layout::compile;
 use gx_compile::statics::Op;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::cda::{Cda, CdaChange, Mode};
+use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
 use gx_ir::continuous::Continuous;
 use gx_ir::effect::{Body, Effect, Recipient};
@@ -36,6 +36,10 @@ fn spell(changes: Vec<CdaChange>) -> Card {
 fn parts(changes: Vec<CdaChange>) -> Vec<EffectPart> {
     let row = compile(&spell(changes), &Subtypes::default()).expect("compiles");
     row.effects.spell[0].clone()
+}
+
+fn names(v: &[&str]) -> Types {
+    Types::Listed(v.iter().map(|s| (*s).to_owned()).collect())
 }
 
 fn ops(changes: Vec<CdaChange>) -> Vec<Op> {
@@ -102,4 +106,56 @@ fn animate_shape() {
             Op::SetPt { p: 3, t: 3 }
         ]
     );
+}
+
+/// CR 205.3m, 613.1d: listed creature types are added by id.
+#[test]
+fn add_creature_types() {
+    let c = CdaChange::CreatureTypes {
+        mode: Mode::Add,
+        set: names(&["Elemental", "Beast"]),
+    };
+    assert_eq!(ops(vec![c]), [Op::AddSubtypes(1 | 2 << 16)]);
+}
+
+/// CR 205.3m: setting creature types replaces the creature types only;
+/// the part says so, and an empty list sets none.
+#[test]
+fn set_creature_types() {
+    let c = CdaChange::CreatureTypes {
+        mode: Mode::Set,
+        set: names(&["Elemental"]),
+    };
+    assert_eq!(ops(vec![c]), [Op::SetCreatureTypes(1)]);
+    let none = CdaChange::CreatureTypes {
+        mode: Mode::Set,
+        set: names(&[]),
+    };
+    assert_eq!(ops(vec![none]), [Op::SetCreatureTypes(0)]);
+}
+
+/// The animate shape with creature types shares one subtype table.
+#[test]
+fn animate_with_creature_types() {
+    let o = ops(vec![
+        CdaChange::AddTypes(vec![CardType::Creature]),
+        CdaChange::CreatureTypes {
+            mode: Mode::Set,
+            set: names(&["Elemental", "Beast"]),
+        },
+        CdaChange::SetBasePt(3, 3),
+    ]);
+    assert_eq!(o[1], Op::SetCreatureTypes(1 | 2 << 16));
+    assert_eq!(o.len(), 3);
+}
+
+/// More names than a part's four subtype cells refuse by name.
+#[test]
+fn five_creature_types_refuse() {
+    let c = CdaChange::CreatureTypes {
+        mode: Mode::Add,
+        set: names(&["A", "B", "C", "D", "E"]),
+    };
+    let e = compile(&spell(vec![c]), &Subtypes::default()).expect_err("refuses");
+    assert_eq!(e, "engine:effect creature types");
 }

@@ -368,7 +368,7 @@ impl Walk<'_, '_> {
                         apply(&p, x, ctl, regs);
                         subtype::retain_fitting(self.prog, x, p.arg as u16);
                     }
-                    (Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes, _) => {
+                    (op, _) if subtype::is_op(op) => {
                         subtype::apply(self.prog, x, &p)?;
                     }
                     _ => apply(&p, x, ctl, regs),
@@ -431,7 +431,7 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
         // Rules effects: the object's rule bits (CR 613.11).
         Op::Rule => x.flags |= ((p.arg as u8) << ch_flag::RULE_SHIFT) & ch_flag::RULE_BITS,
         // Sublayer 1a and the subtype parts read the program; never here.
-        Op::Copy | Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes => {}
+        _ => {}
     }
     x.signature = s.to_le_bytes();
 }
