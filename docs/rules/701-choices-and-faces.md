@@ -49,7 +49,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.51-701.51c | Open an Attraction | `gx-compile::keyword` routine: `ZoneMove` from the reserved attraction deck zone ([15](../hld/15-everything-in.md)) | `deferred` | partial: no Attraction deck |
 | 701.52-701.52a | Roll to visit your Attractions | `gx-core::control::step` precombat main op: `Chance` (die), then `Act` (roll to visit) ([15](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 701.55-701.55d | Face a villainous choice: an opponent picks one of two outcomes | `gx-core::control::choose` chooser = that opponent; APNAP when several | `frame` | follows 2, partial 1, not-impl 1 |
-| 701.58-701.58h | Cloak: manifest with ward 2 | `ZoneMove` face down with the cloak profile (`face_down::CLOAK`); `TurnFaceUp` (instant/sorcery stays face down and reveals) | `event` | follows 2, not-impl 3: no turn-face-up |
+| 701.58, 701.58b-701.58h | Cloak: turning cloaked permanents face up; sequential cloaking and entering prohibitions | `ZoneMove` face down with the cloak profile (`face_down::CLOAK`); `TurnFaceUp` (instant/sorcery stays face down and reveals) | `event` | follows 2, not-impl 3: no turn-face-up |
+| 701.58a | Cloak: put a card onto the battlefield face down as a 2/2 creature with ward {2} | `ZoneMove` face down with the cloak profile (`face_down::CLOAK`) | `event` | partial: ward {2} (CR 702.21a) is not enforced; only the `kw::WARD` bit is set |
 | 701.62-701.62b | Manifest dread: look at two, manifest one, other to graveyard | `gx-core::exec` `MANIFEST` kind 2 (`LookAt`, `LIBRARY` choice, manifest, graveyard, `Act` trigger) | `op` | deviates: empty library fires no trigger |
 
 ## How the reference engines do it

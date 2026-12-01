@@ -68,10 +68,39 @@ impl Scan {
     }
 }
 
+/// The object `ZoneMove` `ev` makes at its destination (CR 400.7).
+#[inline]
+fn made_ref(ev: &Event) -> u32 {
+    let from = ObjRef::from_u32(ev.a);
+    ObjRef {
+        slot: from.slot,
+        incarnation: zone::next_incarnation(from.incarnation),
+    }
+    .to_u32()
+}
+
+/// Whether `rows` holds a `TurnFaceDown` naming the object `ZoneMove` `ev`
+/// makes (CR 701.40a, 701.58a, 708.2, 614.12): a card put onto the
+/// battlefield face down skips its hidden front face's own entry modifiers.
+#[inline]
+fn turned_face_down(rows: &[Event], ev: &Event) -> bool {
+    if rows.len() <= 1 {
+        return false;
+    }
+    let me = made_ref(ev);
+    rows.iter()
+        .any(|r| r.event_kind() == Some(K::TurnFaceDown) && r.a == me)
+}
+
 /// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
 /// active at Class level 1 (CR 717.2a).
 #[inline]
 fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot) -> Option<Entry> {
+    // CR 708.2, 708.4, 614.12: an already face-down object enters without its
+    // hidden front face's own entry modifiers.
+    if s.status & zone::status::FACE_DOWN != 0 {
+        return None;
+    }
     // The face it enters with: the move's, else the slot's (moves.rs
     // `enter_face_put`; a `b` of `TAPPED` alone names no face).
     let face = if ev.b & !enter_face::TAPPED != 0 {
@@ -142,7 +171,13 @@ fn stranded_token<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
 /// (CR 111.8) or an own entry onto the battlefield (CR 614.12), resolving its
 /// slot once.
 #[inline(never)]
-fn scan_move<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event, seen: u8) -> u8 {
+fn scan_move<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    events: &[Event],
+    ev: &Event,
+    seen: u8,
+) -> u8 {
     let r = g.regions();
     let Some(s) =
         store::resolve(r.slots, ObjRef::from_u32(ev.a)).and_then(|si| r.slots.get(usize::from(si)))
@@ -157,6 +192,7 @@ fn scan_move<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event, s
         && zone::unpack_dest(ev.c()).0 == bf
         && prog.has_entries()
         && entry_for(prog, ev, s).is_some()
+        && !turned_face_down(events, ev)
     {
         return Scan::ENTRIES;
     }
@@ -175,7 +211,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
         {
             continue;
         }
-        flags |= scan_move(g, prog, ev, flags);
+        flags |= scan_move(g, prog, events, ev, flags);
         if flags == (Scan::ENTRIES | Scan::STRANDED) {
             break;
         }
@@ -269,17 +305,16 @@ where
             i += 1;
             continue;
         };
+        if turned_face_down(rows.rows(), &ev) {
+            i += 1;
+            continue;
+        }
         if tapped(g, d, pcx, (&e, si, ev.a))?
             && let Some(r) = rows.ev.get_mut(i)
         {
             r.b |= enter_face::TAPPED;
         }
-        let from = ObjRef::from_u32(ev.a);
-        let me = ObjRef {
-            slot: from.slot,
-            incarnation: zone::next_incarnation(from.incarnation),
-        }
-        .to_u32();
+        let me = made_ref(&ev);
         // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
         let x = g.regions().slots.get(si).map_or(0, |s| s.cast_x);
         let x = u8::try_from(x).unwrap_or(u8::MAX);

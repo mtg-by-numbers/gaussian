@@ -120,3 +120,13 @@ impl Exec<'_> {
         Ok(None)
     }
 }
+
+/// Ops that keep their own resume state in `iter`/`aux` (or end the turn): a suspension
+/// restarts them through `step`, never through `restart`.
+#[inline]
+pub(super) fn resumes_itself(op: Opcode) -> bool {
+    matches!(
+        op,
+        Opcode::Draw | Opcode::Manifest | Opcode::EndTurn | Opcode::EndCombat
+    )
+}

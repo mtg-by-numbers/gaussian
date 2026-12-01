@@ -287,18 +287,16 @@ impl<'w> Exec<'w> {
             let ins = Instr::decode(op).map_err(|err| ExecError::Decode { pc, err })?;
             self.pc = pc.wrapping_add(1);
             self.iter = core::mem::take(&mut resume);
-            // `DRAW` counts its own draws in `iter`, so it restarts as itself.
-            let r = if self.iter > 0 && ins.op == Opcode::MoveSet {
+            // `DRAW`, `MANIFEST` and the turn enders resume as themselves (`route`).
+            let r = if self.iter == 0 || route::resumes_itself(ins.op) {
+                self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
+            } else if ins.op == Opcode::MoveSet {
                 // The suspended batch is done; its collect ends (02).
                 let zop = Self::imm(ins.args[1]);
                 self.end_collect::<J, L, G>(g, d, log, zop, pc)
                     .map(|()| None)
-            } else if self.iter > 0
-                && !matches!(ins.op, Opcode::Draw | Opcode::EndTurn | Opcode::EndCombat)
-            {
-                self.restart(g, chance, routine, &ins, pc)
             } else {
-                self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
+                self.restart(g, chance, routine, &ins, pc)
             };
             let r = r.and_then(|done| {
                 if done.is_none() && !self.open {
