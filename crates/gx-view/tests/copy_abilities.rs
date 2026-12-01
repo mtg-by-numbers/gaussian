@@ -156,7 +156,7 @@ fn a_copy_has_its_copiable_values_abilities() {
     let v = w.d.view();
     assert!(chars::copies(v.ce_orders));
     assert_eq!(
-        chars::ability_face(true, &w.g.slots[0], v.chars, 0),
+        chars::ability_face(&Prog, true, &w.g.slots[0], v.chars, 0),
         Some((SAGE, 0))
     );
     w.em(Event::new(EventKind::CeEnd, 0).with_c(0), &[]);

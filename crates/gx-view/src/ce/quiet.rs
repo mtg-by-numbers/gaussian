@@ -82,17 +82,17 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     };
     let cases = prog.has_cases();
     let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
+    let face = crate::chars::printed_face(prog, slot.card, slot.face);
     here != 0
         && prog
-            .statics(slot.card, slot.face)
+            .statics(slot.card, face)
             .iter()
             .enumerate()
             .any(|(idx, st)| {
-                if level != 0 && level < prog.static_min_level(slot.card, slot.face, idx as u8) {
+                if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
                     return false;
                 }
-                if cases && !solved && prog.static_requires_solved(slot.card, slot.face, idx as u8)
-                {
+                if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
                     return false;
                 }
                 crate::emblem::static_zones(st.zones, slot, prog, f.n) & here != 0

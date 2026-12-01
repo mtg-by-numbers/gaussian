@@ -95,9 +95,16 @@ pub fn copies(ce_orders: &[u8]) -> bool {
 /// face-down copy keeps its profile, 708.10); else the slot's own card and
 /// up face, a transformed or flipped one's included (712.6d, 710.1a).
 /// `chars` is `derived`'s current `chars` region.
-pub fn ability_face(copies: bool, slot: &Slot, chars: &[u8], si: usize) -> Option<(u16, u8)> {
+pub fn ability_face(
+    prog: &dyn Program,
+    copies: bool,
+    slot: &Slot,
+    chars: &[u8],
+    si: usize,
+) -> Option<(u16, u8)> {
     if !copies {
-        return (slot.status & status::FACE_DOWN == 0).then_some((slot.card, slot.face));
+        return (slot.status & status::FACE_DOWN == 0)
+            .then(|| (slot.card, printed_face(prog, slot.card, slot.face)));
     }
     let at = ChEntry::SIZE * si + core::mem::offset_of!(ChEntry, copy);
     let v = chars
@@ -105,5 +112,21 @@ pub fn ability_face(copies: bool, slot: &Slot, chars: &[u8], si: usize) -> Optio
         .and_then(|b| <[u8; 4]>::try_from(b).ok())
         .map_or(0, u32::from_le_bytes);
     let face = copy_val::face(v);
-    (face & copy_val::PROFILE == 0).then_some((copy_val::card(v), face))
+    (face & copy_val::PROFILE == 0).then(|| {
+        let card = copy_val::card(v);
+        (card, printed_face(prog, card, face))
+    })
+}
+
+/// The face whose abilities an object showing face `face` of `card` has: a
+/// prototyped permanent shows the prototype (face 1), but only its power,
+/// toughness, mana cost and colour are the prototype's; its abilities are
+/// the printed face's (CR 719.5, 719.3b). Every other face is its own. Cost:
+/// a test of `face` for the printed face, a layout read otherwise.
+pub fn printed_face(prog: &dyn Program, card: u16, face: u8) -> u8 {
+    if face == 1 && prog.layout(card) == layout::PROTOTYPE {
+        0
+    } else {
+        face
+    }
 }

@@ -269,7 +269,7 @@ impl<G: Layout> Game<G> {
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;
         let v = self.d.view();
         let copies = gx_view::chars::copies(v.ce_orders);
-        gx_view::chars::ability_face(copies, &s, v.chars, slot)
+        gx_view::chars::ability_face(&self.prog, copies, &s, v.chars, slot)
     }
 
     /// Objects on the stack.

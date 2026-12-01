@@ -31,11 +31,9 @@ use crate::ce::{self, flag};
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work, seat_bit,
 };
-use crate::emblem;
 use gx_state::event::chars_field as cf;
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
-use gx_state::zone;
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Chars;
@@ -82,14 +80,18 @@ pub mod ch_flag;
 /// Signature field bit positions, in 02-signature.toml's field order.
 pub mod sig;
 
+mod base;
 mod cda;
 mod copy;
-pub use copy::{ability_face, copies, face_of};
+pub use copy::{ability_face, copies, face_of, printed_face};
 mod keyword;
+mod level;
+pub use level::{casting_active, cda_active, level_of, record_active};
 mod patch;
 mod scope;
 mod seed;
 mod subtype;
+use base::base;
 pub use keyword::{has, kw};
 use patch::{diff, patch_status};
 use seed::seed;
@@ -284,61 +286,6 @@ where
 }
 
 // ---------------------------------------------------------------- walk
-
-/// Layer 0 of slot `si`: the face's values and the store's controller,
-/// owner, zone and status (06 "Layers and sublayers"). The controller is
-/// the slot's base (`ctl_base`, CR 110.2) while the store controller follows
-/// a control effect away from it: one byte test per walked slot, 0 in a game
-/// with no control change.
-fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
-    let mut e = ChEntry::ZERO;
-    let Some(slot) = f.slots.get(si) else {
-        return e;
-    };
-    if slot.zone == zone::NONE {
-        return e;
-    }
-    let (face, copy) = copy::layer0(prog, slot);
-    let zb = ce::zone_bit_of(slot.zone, f.n);
-    let mut s = 0u128;
-    set_field(&mut s, sig::TYPES, 16, face.types as u64);
-    set_field(&mut s, sig::SUPER, 8, face.supertypes as u64);
-    set_field(&mut s, sig::COLOURS, 8, colour_byte(face.colours as u64));
-    let ctl = match slot.ctl_base & 0xF {
-        0 => slot.controller(),
-        b => b - 1,
-    };
-    set_field(&mut s, sig::CTL, 8, seat_bit(ctl as usize) as u64);
-    set_field(
-        &mut s,
-        sig::OWNER,
-        8,
-        seat_bit(slot.owner() as usize) as u64,
-    );
-    set_field(&mut s, sig::ZONE, 8, zb as u64);
-    set_field(
-        &mut s,
-        sig::STATUS,
-        16,
-        emblem::status_bits(slot, zb, face.types),
-    );
-    set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
-    e.signature = s.to_le_bytes();
-    if face.keywords & kw::PROTECTION != 0 {
-        e.protection = face.protection;
-    }
-    e.name = if emblem::has_none(zb, face.types, slot.cmdr) {
-        0
-    } else {
-        face.name
-    };
-    e.power = face.power;
-    e.toughness = face.toughness;
-    e.mana_value = face.mana_value;
-    e.copy = copy;
-    e.set_controller(ctl);
-    e
-}
 
 /// Who controls effect `e` (the record's controller, or the source's chars controller).
 fn effect_controller(f: &Facts<'_>, walk: &[ChEntry], e: &CeEntry) -> u8 {

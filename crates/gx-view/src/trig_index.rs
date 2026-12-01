@@ -580,7 +580,7 @@ fn lists(facts: &Facts<'_>, prog: &dyn Program, (chars, copies): (&[u8], bool), 
         crate::emblem::functions(slot, prog, facts.n)
             && slot.status & hidden == 0
             && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-            && crate::chars::ability_face(copies, slot, chars, si)
+            && crate::chars::ability_face(prog, copies, slot, chars, si)
                 .is_some_and(|f| has_defs(prog, f))
     })
 }

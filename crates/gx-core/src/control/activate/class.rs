@@ -4,13 +4,15 @@
 use gx_state::event::emit::{class_level, is_solved};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::zone;
 
 use super::super::{Ctx, GameStore};
 
 /// Whether the activated ability with routine `routine` on `slot` satisfies
 /// its Class level (CR 717.2a) and Case solved (CR 720.3c) requirements:
-/// - a class level bar (`up_to >= 2`) requires the permanent to be at level
-///   `up_to - 1` and `seat` to have sorcery timing (CR 307.5, 717.2a);
+/// - a class level bar (`up_to >= 2`) requires the permanent to be on the
+///   battlefield at level `up_to - 1` and `seat` to have sorcery timing (CR
+///   307.5, 717.2a);
 /// - a level-gated ability (`min >= 2`, `up_to == 0`) requires the
 ///   permanent's level to be at least `min`;
 /// - a `"Solved —"` ability requires the permanent to be solved (CR 720.3c).
@@ -38,16 +40,15 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if min <= 1 && up_to < 2 {
         return true;
     }
-    let Some(lvl) =
-        cx.g.regions()
-            .slots
-            .get(usize::from(slot))
-            .map(|s| class_level(s.ctl_base))
-    else {
+    let Some(s) = cx.g.regions().slots.get(usize::from(slot)).copied() else {
         return false;
     };
+    let lvl = class_level(s.ctl_base);
     if up_to >= 2 {
-        lvl + 1 == up_to && super::targets::sorcery_now(cx.g, seat)
+        // A level bar levels up a permanent (CR 717.2a), so only on the battlefield.
+        s.zone == zone::battlefield(cx.g.regions().n)
+            && lvl + 1 == up_to
+            && super::targets::sorcery_now(cx.g, seat)
     } else {
         lvl >= min
     }

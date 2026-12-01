@@ -130,7 +130,7 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
     // A card in a hand has no copy value: its own card and face (113.6b).
     let hand = hand::in_hand(s.zone, zone::battlefield(g.regions().n));
     let copies = chars::copies(v.ce_orders) && !hand;
-    let (card, face) = chars::ability_face(copies, &s, v.chars, slot.into())?;
+    let (card, face) = chars::ability_face(prog, copies, &s, v.chars, slot.into())?;
     prog.ability(card, face, i)
 }
 

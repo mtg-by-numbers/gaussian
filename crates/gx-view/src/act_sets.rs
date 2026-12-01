@@ -81,7 +81,7 @@ pub fn classify(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> O
     // The face's abilities first: a vanilla permanent decodes no entry. A
     // face-down one has none (CR 708.2a); a copy has its copiable values'
     // (707.2, 613.2a); a transformed one its back face's (712.6d).
-    let (card, face) = chars::ability_face(chars::copies(v.ce_orders), s, v.chars, si)?;
+    let (card, face) = chars::ability_face(prog, chars::copies(v.ce_orders), s, v.chars, si)?;
     let (mut nonmana, mut mana, mut tap) = (0u8, 0u8, 0u8);
     for i in 0..MAX_ABILITIES {
         let Some(ab) = prog.ability(card, face, i) else {

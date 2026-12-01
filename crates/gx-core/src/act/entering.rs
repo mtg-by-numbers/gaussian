@@ -33,6 +33,8 @@ use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
+use gx_view::ce::part::level_src;
+use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use crate::replace::{ReplError, Rows};
@@ -61,7 +63,15 @@ fn entry_of<G: EmitStore + ?Sized>(
         s.face
     };
     let e = prog.entry(s.card, face);
-    e.any().then_some((si, e))
+    // CR 717.2a: an entering object is at no Class level above 1.
+    let gated = !chars::record_active(
+        prog,
+        chars::level_of(prog, 0),
+        (s.card, face),
+        level_src::ENTRY,
+        0,
+    );
+    (e.any() && !gated).then_some((si, e))
 }
 
 /// Whether the batch `events` must be staged for its entries: the program

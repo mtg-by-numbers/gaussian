@@ -500,7 +500,8 @@ fn add_statics(
         if slot.zone == gx_state::zone::NONE || slot.status & hidden != 0 {
             continue;
         }
-        let statics = prog.statics(slot.card, slot.face);
+        let face = crate::chars::printed_face(prog, slot.card, slot.face);
+        let statics = prog.statics(slot.card, face);
         if statics.is_empty() {
             continue;
         }
@@ -520,10 +521,10 @@ fn add_statics(
         let cases = prog.has_cases();
         let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
         for (idx, st) in statics.iter().enumerate() {
-            if level != 0 && level < prog.static_min_level(slot.card, slot.face, idx as u8) {
+            if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
                 continue;
             }
-            if cases && !solved && prog.static_requires_solved(slot.card, slot.face, idx as u8) {
+            if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
                 continue;
             }
             let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);

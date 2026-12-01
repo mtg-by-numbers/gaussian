@@ -1,6 +1,8 @@
 //! Status-only refreshes (06 "Incremental behaviour").
 
-use super::{ChEntry, ce, cf, entry_at, field, put_entry, set_field, sig, sig_of};
+use super::base::stack_mana_value;
+use super::{ChEntry, ce, cf, face_of, field, set_field, sig, sig_of};
+use crate::ce::part::{copy_val, zone_bit};
 use crate::derive::{self, Refresh};
 use gx_state::event::facet::{self, FacetSet};
 
@@ -12,33 +14,85 @@ pub(super) const STATUS_ONLY: FacetSet =
     facet::TAPPED | facet::COMBAT | facet::CONTROL_SINCE | facet::STACK;
 
 /// Rewrites slot `si`'s signature status field from the store (the one field
-/// a [`STATUS_ONLY`] facet moves) and commits it as `commit` does: a
-/// status-only change moves no chars field, so only `gen` advances.
+/// a [`STATUS_ONLY`] facet moves; a spell on the stack also its mana value,
+/// CR 202.3e) and commits it as `commit` does: a status-only change moves no
+/// other chars field, so only `gen` advances. Cost: the entry's signature,
+/// `gen` and mana value are read and written at their generated offsets
+/// (06-ch-entry), never the 48 bytes decoded, compared and encoded.
 pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     let Some(slot) = r.facts.slots.get(si) else {
         return;
     };
     let zb = ce::zone_bit_of(slot.zone, r.facts.n);
-    let old = entry_at(r.parts.chars, si);
-    let mut new = old;
-    let mut s = sig_of(&new);
-    set_field(
-        &mut s,
-        sig::STATUS,
-        16,
-        crate::emblem::status_bits(slot, zb, r.prog.face(slot.card, slot.face).types),
-    );
-    new.signature = s.to_le_bytes();
-    if new != old {
-        let (g, wrapped) = old.r#gen.overflowing_add(1);
-        new.r#gen = if wrapped { 0 } else { g };
-        new.changed = 0;
-        if wrapped {
-            r.parts.dr.bump_view(derive::CHARS_EPOCH);
+    let own = r.prog.face(slot.card, slot.face);
+    let status = crate::emblem::status_bits(slot, zb, own.types);
+    let entry = r
+        .parts
+        .chars
+        .get_mut(ChEntry::SIZE * si..)
+        .and_then(|b| b.first_chunk_mut::<{ ChEntry::SIZE }>());
+    let (mut wrapped, mut moved) = (false, false);
+    if let Some(x) = entry {
+        let old_sig = u128::from_le_bytes(read(x, SIGNATURE));
+        let mut sig = old_sig;
+        set_field(&mut sig, sig::STATUS, 16, status);
+        let [old_mv] = read(x, MANA_VALUE);
+        // A spell's X is a `STACK` input too: its mana value is the face's
+        // plus X, read only for a spell on the stack, so every other
+        // status-only slot pays one zone test. The face is the slot's own
+        // (read above) unless the copiable values name another.
+        let mv = if zb == zone_bit::STACK {
+            let copy = u32::from_le_bytes(read(x, COPY));
+            let face = if copy_val::pack(slot.card, slot.face, copy_val::patch(copy)) == copy
+                && slot.face & copy_val::PROFILE == 0
+            {
+                own.mana_value
+            } else {
+                face_of(r.prog, copy).mana_value
+            };
+            stack_mana_value(face, slot, zb)
+        } else {
+            old_mv
+        };
+        moved = mv != old_mv;
+        if sig != old_sig || moved {
+            let (g, wrap) = u16::from_le_bytes(read(x, GEN)).overflowing_add(1);
+            wrapped = wrap;
+            let changed = if moved { cf::CHARS_NAME } else { 0 };
+            write(x, SIGNATURE, sig.to_le_bytes());
+            write(x, GEN, (if wrap { 0 } else { g }).to_le_bytes());
+            write(x, CHANGED, changed.to_le_bytes());
+            write(x, MANA_VALUE, [mv]);
         }
-        put_entry(r.parts.chars, si, &new);
+    }
+    if wrapped {
+        r.parts.dr.bump_view(derive::CHARS_EPOCH);
+    }
+    if moved {
+        r.parts.dr.set_chars_moved(si);
     }
     r.parts.dr.take_slot(si, r.take_slot);
+}
+
+/// Byte offsets of the entry fields a status-only refresh touches (06-ch-entry).
+const SIGNATURE: usize = core::mem::offset_of!(ChEntry, signature);
+const COPY: usize = core::mem::offset_of!(ChEntry, copy);
+const GEN: usize = core::mem::offset_of!(ChEntry, r#gen);
+const CHANGED: usize = core::mem::offset_of!(ChEntry, changed);
+const MANA_VALUE: usize = core::mem::offset_of!(ChEntry, mana_value);
+
+/// The `N` bytes at `at` of entry `x`; zeros past its end.
+fn read<const N: usize>(x: &[u8; ChEntry::SIZE], at: usize) -> [u8; N] {
+    x.get(at..at + N)
+        .and_then(|b| b.try_into().ok())
+        .unwrap_or([0; N])
+}
+
+/// Writes `v` at `at` of entry `x`; nothing past its end.
+fn write<const N: usize>(x: &mut [u8; ChEntry::SIZE], at: usize, v: [u8; N]) {
+    if let Some(d) = x.get_mut(at..at + N) {
+        d.copy_from_slice(&v);
+    }
 }
 
 /// The chars fields where `a` and `b` differ (06-ch-entry `changed`).

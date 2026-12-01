@@ -11,6 +11,7 @@ mod codes;
 pub use codes::{attach, case_gate, layout, zone_bit};
 
 pub mod layer;
+pub mod level_src;
 
 /// What a layer part does to an object's working characteristics.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -503,6 +504,14 @@ pub trait Program {
         let _ = routine;
         false
     }
+    /// Minimum Class level for record `i` of the `source` list of `(card,
+    /// face)` to function (CR 717.2a): one of [`level_src`], `0` or `1` for
+    /// always active, `N >= 2` for active only while the level is at least
+    /// `N`. `0` by default.
+    fn record_min_level(&self, card: u16, face: u8, source: u8, i: u8) -> u8 {
+        let _ = (card, face, source, i);
+        0
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a
@@ -658,6 +667,9 @@ macro_rules! forward_program {
         }
         fn trigger_solves_by_routine(&$s, routine: u16) -> bool {
             $inner.trigger_solves_by_routine(routine)
+        }
+        fn record_min_level(&$s, card: u16, face: u8, source: u8, i: u8) -> u8 {
+            $inner.record_min_level(card, face, source, i)
         }
     };
 }
