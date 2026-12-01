@@ -244,17 +244,22 @@ impl<B: MarkOps> Regions<'_, B> {
         }
     }
 
-    /// The seat a target names: a seat index, or the controller of a live
-    /// permanent (an attacked planeswalker or battle). A row's `c`, when not
-    /// 0, is that controller plus one as layer 2 has it (D12, CR 508.1b);
-    /// a row without it reads the store's controller.
+    /// The seat a target names: a seat index, or the defending seat of a live
+    /// permanent (an attacked planeswalker's controller or an attacked battle's
+    /// protector; CR 508.1b, 310.9d). A row's `c`, when not 0, is that seat
+    /// plus one as layer 2 / protector has it (D12); a row without it reads the
+    /// slot's protector when set, else the store's controller.
     fn target_seat(&self, t: u32, layer2: u32) -> Result<usize, EmitError> {
         if (t as usize) < self.n {
             return Ok(t as usize);
         }
         let si = self.live(t)?;
         Ok(match layer2 {
-            0 => self.controller_of(si),
+            0 => self
+                .slots
+                .get(si)
+                .and_then(|s| protector_of(s.cmdr))
+                .map_or_else(|| self.controller_of(si), usize::from),
             c => c as usize - 1,
         })
     }

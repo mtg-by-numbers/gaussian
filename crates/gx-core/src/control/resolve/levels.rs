@@ -1,0 +1,74 @@
+//! Class level bars and Case solve checks at resolution (CR 717.2, 719).
+
+use super::*;
+
+/// CR 717.2a, 717.2b: if the resolving activated ability is a Class level bar
+/// (`up_to >= 2`) and its source permanent is still phased in on the
+/// battlefield, raises the source's Class level designation to `up_to`.
+pub(super) fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: Option<usize>,
+    source: u32,
+) -> Result<(), StepError> {
+    let routine = si
+        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
+        .unwrap_or(0);
+    let (_, up_to) = cx.env.derive.prog.ability_level_req(routine);
+    if up_to < 2 {
+        return Ok(());
+    }
+    let src_ref = ObjRef::from_u32(source);
+    let bf = zone::battlefield(cx.layout_seats());
+    let on_bf = {
+        let r = cx.g.regions();
+        gx_state::store::resolve(r.slots, src_ref)
+            .and_then(|i| r.slots.get(i as usize))
+            .is_some_and(|s| s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
+    };
+    if on_bf {
+        let b = cx.batch()?;
+        let ev = Event::new(K::SetFace, b)
+            .with_a(source)
+            .with_c(u32::from(up_to))
+            .with_cause(gx_state::event::emit::face_change::CLASS_LEVEL);
+        cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
+}
+
+/// CR 720.3a, 720.3b: if the resolving triggered ability is a Case "To solve"
+/// trigger and its source permanent is still phased in on the battlefield and
+/// unsolved, marks the source solved via `SetFace{SOLVE, 1}`.
+pub(super) fn apply_case_solve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: Option<usize>,
+    source: u32,
+) -> Result<(), StepError> {
+    let routine = si
+        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
+        .unwrap_or(0);
+    if !cx.env.derive.prog.trigger_solves_by_routine(routine) {
+        return Ok(());
+    }
+    let src_ref = ObjRef::from_u32(source);
+    let bf = zone::battlefield(cx.layout_seats());
+    let can_solve = {
+        let r = cx.g.regions();
+        gx_state::store::resolve(r.slots, src_ref)
+            .and_then(|i| r.slots.get(i as usize))
+            .is_some_and(|s| {
+                s.zone == bf
+                    && s.status & gx_state::zone::status::PHASED_OUT == 0
+                    && !gx_state::event::emit::is_solved(s.ctl_base)
+            })
+    };
+    if can_solve {
+        let b = cx.batch()?;
+        let ev = Event::new(K::SetFace, b)
+            .with_a(source)
+            .with_c(1)
+            .with_cause(gx_state::event::emit::face_change::SOLVE);
+        cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
+}

@@ -12,6 +12,25 @@ pub(super) fn setup_seats(n_seats: u8, n: usize) -> u16 {
     ((1u32 << usize::from(n_seats).min(n).min(16)) - 1) as u16
 }
 
+/// The battle protector seat stored in bits 2 to 5 of `Slot.cmdr` (CR 310.9,
+/// 310.9f, 310.9g): `0` means none; `1..=8` means seat `0..=7`.
+#[inline]
+pub const fn protector_of(cmdr: u8) -> Option<u8> {
+    let v = (cmdr >> 2) & 0x0f;
+    if v >= 1 && v <= 8 { Some(v - 1) } else { None }
+}
+
+/// Returns `cmdr` with bits 2 to 5 set to `seat + 1` (or `0` when `None`),
+/// leaving the physical commander marker (bits 0-1) and reserve bits untouched.
+#[inline]
+pub const fn with_protector(cmdr: u8, seat: Option<u8>) -> u8 {
+    let bits = match seat {
+        Some(s) if s < 8 => (s + 1) << 2,
+        _ => 0,
+    };
+    (cmdr & !0x3c) | bits
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ designations, seats, tallies
 
@@ -22,12 +41,13 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> Result<(ObjRef, Touched), EmitError> {
         let k = if on { K::Designate } else { K::Undesignate };
         if ev.seat() == SEAT_NONE {
-            // The commander marker is the slot's physical `cmdr` field (13,
-            // D20); goad and suspect have no store bytes yet.
-            if (ev.c() & 0xff) as u8 == designation::COMMANDER {
-                return self.commander_mark(ev, on, k);
-            }
-            return Err(EmitError::Unsupported(k));
+            // The commander marker is bits 0-1 of `cmdr` (13, D20); a
+            // battle's protector is bits 2-5 of `cmdr` (CR 310.9, transient).
+            return match (ev.c() & 0xff) as u8 {
+                designation::COMMANDER => self.commander_mark(ev, on, k),
+                designation::PROTECTOR => self.protector_mark(ev, on, k),
+                _ => Err(EmitError::Unsupported(k)),
+            };
         }
         let s = self.seat(ev, k)?;
         let id = (ev.c() & 0xff) as u8;
@@ -55,6 +75,38 @@ impl<B: MarkOps> Regions<'_, B> {
             ObjRef::NONE,
             Touched {
                 seats: 1 << s,
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// `Designate` / `Undesignate` of [`designation::PROTECTOR`] on object `a`
+    /// (CR 310.9, 310.9f, 310.9g): writes `seat + 1` (1 to N) into bits 2 to 5
+    /// of `Slot.cmdr`, or clears them on `Undesignate`.
+    fn protector_mark(
+        &mut self,
+        ev: &Event,
+        on: bool,
+        k: K,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let si = self.live(ev.a)?;
+        let value = ((ev.c() >> 8) & 0xff) as u8;
+        let seat = if on {
+            if value == 0 || usize::from(value - 1) >= self.n {
+                return Err(EmitError::BadOperand(k));
+            }
+            Some(value - 1)
+        } else {
+            None
+        };
+        self.save_slot(si, slot_at::CMDR, 1, ev.batch)?;
+        if let Some(s) = self.slots.get_mut(si) {
+            s.cmdr = with_protector(s.cmdr, seat);
+        }
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                slot: Some(si as u16),
                 ..Touched::default()
             },
         ))

@@ -177,6 +177,8 @@ pub struct ScenarioProgram {
     has: Has,
     /// Under `CloakNoWard`, face-down profile 1 reads as the plain 2/2 without ward.
     no_cloak_ward: bool,
+    /// Under `SiegeNotSiege`, the Siege subtype id reads as 0 (CR 310.12a).
+    no_siege: bool,
 }
 
 /// The `Program::has_*` facts of the rows' lane-filled fields
@@ -245,6 +247,7 @@ impl ScenarioProgram {
     pub fn new(defs: &[&Def], mutation: Mutation) -> Result<Self, (usize, String)> {
         let mut p = Self {
             no_cloak_ward: mutation == Mutation::Cr2Tokens(mutant::cr2_tokens::M::CloakNoWard),
+            no_siege: mutation == Mutation::Cr2Pwbattle(mutant::cr2_pwbattle::M::SiegeNotSiege),
             ..Self::default()
         };
         let mut ids = Ids::default();
@@ -561,6 +564,13 @@ impl Program for ScenarioProgram {
     }
     fn basic_land_subtypes(&self) -> [u16; 5] {
         ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(|n| self.ids.get(n).unwrap_or(0))
+    }
+    fn siege_subtype(&self) -> u16 {
+        if self.no_siege {
+            0
+        } else {
+            self.ids.get("Siege").unwrap_or(0)
+        }
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))

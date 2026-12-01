@@ -1,0 +1,34 @@
+# Four seats: a Siege whose protector is its controller has an illegal
+# protector; state-based actions ask its controller to choose an opponent.
+scenario battle-with-illegal-protector-rechooses
+cites 704.5y 310.12a
+source cr-rule 704.5y
+seats 4
+format duel
+tag sba multiplayer
+def "Frontline Hold" battle subtype Siege defense 4
+
+[setup]
+card p1 battlefield "Frontline Hold" as @hold counter defense 4
+protector @hold p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 choose main1
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+zone @hold battlefield
+protector @hold p3
+decision p1 priority main1

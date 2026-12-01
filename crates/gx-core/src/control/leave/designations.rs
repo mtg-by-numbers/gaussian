@@ -5,15 +5,18 @@
 //! seat in turn order that stays does. When no seat stays, the designation
 //! ends with its holder.
 
+use gx_state::event::emit::protector_of;
 use gx_state::event::{Event, EventKind as K, designation};
+use gx_state::zone;
 
-use super::{GameStore, Leavers, Rows, StepError, seat_in, tail_state};
+use super::{GameStore, Leavers, Rows, StepError, obj_u32, seat_in, tail_state};
 use crate::control::priority::apnap;
 use crate::control::step::active;
 
 /// Stages, after `SeatLeaves`, the `Undesignate` of each of `lv`'s
 /// designations of the monarch and the initiative and the `Designate` that
-/// hands it over (the same batch, so the same time).
+/// hands it over (the same batch, so the same time), plus `Undesignate`
+/// clearing any battle's protector when its protector is leaving (CR 310.11).
 pub(super) fn handover<G: GameStore>(
     g: &mut G,
     lv: &Leavers<'_>,
@@ -47,6 +50,23 @@ pub(super) fn handover<G: GameStore>(
         rows.push(Event::new(K::Undesignate, 0).with_seat(holder).with_c(c))?;
         if let Some(h) = heir {
             rows.push(Event::new(K::Designate, 0).with_seat(h).with_c(c))?;
+        }
+    }
+    // CR 310.11: if a battle's protector leaves the game, that battle has no
+    // protector; SBA 704.5x then re-chooses one when it is not being attacked.
+    let f = g.facts();
+    let bf = zone::battlefield(f.n);
+    for (i, s) in f.slots.iter().enumerate().take(f.slot_high) {
+        if lv.here(s, i)
+            && s.zone == bf
+            && !seat_in(lv.mask, s.owner())
+            && protector_of(s.cmdr).is_some_and(|p| seat_in(lv.mask, p))
+        {
+            rows.push(
+                Event::new(K::Undesignate, 0)
+                    .with_a(obj_u32(i, s.incarnation))
+                    .with_c(u32::from(designation::PROTECTOR)),
+            )?;
         }
     }
     Ok(())

@@ -47,6 +47,69 @@ fn full(n: usize) -> gx_state::journal::CapacityExceeded {
     }
 }
 
+/// Bit `i` of a slot set.
+pub(super) fn has(set: &[u8], i: usize) -> bool {
+    set.get(i / 8).is_some_and(|b| b & (1 << (i % 8)) != 0)
+}
+
+/// Sets or clears bit `i` of slot set `set`.
+pub(super) fn put_bit(set: &mut [u8], i: usize, on: bool) {
+    if let Some(b) = set.get_mut(i / 8) {
+        let m = 1 << (i % 8);
+        *b = if on { *b | m } else { *b & !m };
+    }
+}
+
+/// The set bits of a slot set below `hi`, ascending, read in place one u64
+/// word at a time; zero words cost one compare (09 "Pass": O(candidates)).
+/// The last word is masked at `hi`, so no bit at or past it is yielded
+/// (#535).
+struct Bits<'a> {
+    words: core::slice::Chunks<'a, u8>,
+    next: usize,
+    base: usize,
+    cur: u64,
+    hi: usize,
+}
+
+impl Iterator for Bits<'_> {
+    type Item = usize;
+    fn next(&mut self) -> Option<usize> {
+        while self.cur == 0 {
+            let w = self.words.next()?;
+            let word = match <[u8; 8]>::try_from(w) {
+                Ok(a) => u64::from_le_bytes(a),
+                Err(_) => w.iter().rev().fold(0, |a, &b| a << 8 | u64::from(b)),
+            };
+            let left = self.hi.saturating_sub(self.next);
+            self.cur = if left < 64 {
+                word & ((1u64 << left) - 1)
+            } else {
+                word
+            };
+            self.base = self.next;
+            self.next += 64;
+        }
+        let i = self.cur.trailing_zeros() as usize;
+        self.cur &= self.cur - 1;
+        Some(self.base + i)
+    }
+}
+
+/// The set bits of slot set `set` below the slot high-water mark `hi` (no
+/// slot at or past it has ever held an object, so no check has a candidate
+/// there), ascending.
+pub fn bits(set: &[u8], hi: usize) -> impl Iterator<Item = usize> + '_ {
+    let end = (hi.div_ceil(64) * 8).min(set.len());
+    Bits {
+        words: set.get(..end).unwrap_or(&[]).chunks(8),
+        next: 0,
+        base: 0,
+        cur: 0,
+        hi,
+    }
+}
+
 /// The seats that lose in this pass (704.5a, 704.5b, 704.5c, 704.6c).
 pub(super) fn losers(seats: &[u8; SEAT_CHECKS]) -> u8 {
     LOSSES

@@ -1,0 +1,51 @@
+# Four seats: when a Siege's own controller attacks it, its protector is the
+# defending player and alone blocks for it.
+scenario siege-protector-blocks-as-defending-player
+cites 310.9b 310.9c 310.9d
+source cr-rule 310.9d
+seats 4
+format duel
+tag combat multiplayer
+def "Stone Brute" creature 3/3
+def "Wall Guard" creature 1/4
+def "Frontline Hold" battle subtype Siege defense 4
+
+[setup]
+card p1 battlefield "Stone Brute" as @own
+card p1 battlefield "Frontline Hold" as @hold counter defense 4
+protector @hold p3
+card p3 battlefield "Wall Guard" as @guard
+card p2 battlefield "Wall Guard" as @bystander
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @own @hold
+
+[actions]
+p1 attack @own @hold
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 blockers blockers
+offered block @guard @own
+not-offered block @bystander @own
+
+[actions]
+p3 block @guard @own
+
+[expect]
+blocking @guard
+decision p1 priority blockers

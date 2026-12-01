@@ -179,7 +179,8 @@ pub const OWED_READS: [FacetSet; OWED_VIEWS] = [
         | facet::COUNTERS
         | facet::CONTROLLER
         | facet::PHASING
-        | facet::ATTACH,
+        | facet::ATTACH
+        | facet::DESIGNATION,
 ];
 
 /// The fresh-mask bit of each owed view (`trig_index` 2, `repl_index` 3,

@@ -267,8 +267,9 @@ fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
-/// The planeswalkers and battles on `field` a live opponent of `seat` controls
-/// (CR 508.1b).
+/// The planeswalkers and battles on `field` that `seat` may attack: a live
+/// opponent's planeswalker, or a battle whose protector is a live opponent
+/// (CR 508.1b, 310.9b — a Siege's controller may attack it).
 #[inline(never)]
 fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -280,8 +281,8 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for p in super::members(field, 0) {
         let enemy = super::unit(cx, p).is_some_and(|w| {
             w.types & (ty::PLANESWALKER | ty::BATTLE) != 0
-                && w.controller != seat
-                && live & (1 << w.controller) != 0
+                && w.defending_seat()
+                    .is_some_and(|d| d != seat && live & (1 << d) != 0)
         });
         if enemy && let Some(w) = set.get_mut(p / 32) {
             *w |= 1 << (p % 32);
@@ -395,14 +396,14 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)
             && super::solver::attack_extendable(slot, t);
     }
-    let Some(w) = super::unit(cx, (t - TARGET_OBJ) as usize).filter(|w| {
-        w.types & (ty::PLANESWALKER | ty::BATTLE) != 0
-            && w.controller != seat
-            && live & (1 << w.controller) != 0
-    }) else {
+    let Some(d) = super::unit(cx, (t - TARGET_OBJ) as usize)
+        .filter(|w| w.types & (ty::PLANESWALKER | ty::BATTLE) != 0)
+        .and_then(|w| w.defending_seat())
+        .filter(|&d| d != seat && live & (1 << d) != 0)
+    else {
         return false;
     };
-    let cost = scan.active.attack_cost(&u, w.controller, false);
+    let cost = scan.active.attack_cost(&u, d, false);
     checks::can_afford_attack(cx, seat, &scan.base_cost, &cost, &u)
         && super::solver::attack_extendable(slot, t)
 }
@@ -460,8 +461,8 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         let p = (t - TARGET_OBJ) as u16;
         let def = super::unit(cx, usize::from(p))
-            .ok_or(StepError::OutOfRange)?
-            .controller;
+            .and_then(|w| w.defending_seat())
+            .ok_or(StepError::OutOfRange)?;
         let r = live_ref(cx, p).ok_or(StepError::OutOfRange)?;
         (r.to_u32(), def)
     };

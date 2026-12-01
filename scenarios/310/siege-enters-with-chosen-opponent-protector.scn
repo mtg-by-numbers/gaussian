@@ -1,0 +1,54 @@
+# Four seats: a Siege enters with a chosen opponent as its protector, and its
+# own controller may attack it.
+scenario siege-enters-with-chosen-opponent-protector
+cites 310.9 310.9a 310.9b 310.12a
+source cr-rule 310.12a
+seats 4
+format duel
+tag cast resolve combat multiplayer
+def "Frontline Hold" battle subtype Siege cost {0} defense 4
+def "Stone Brute" creature 3/3
+
+[setup]
+card p1 hand "Frontline Hold" as @hold
+card p1 battlefield "Stone Brute" as @own
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hold
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose main1
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+zone @hold battlefield
+controller @hold p1
+protector @hold p3
+now-counter @hold defense 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+offered attack @own @hold
+decision p1 attackers attackers

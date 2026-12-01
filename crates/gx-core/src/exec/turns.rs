@@ -52,11 +52,13 @@ fn plan_id(x: u32) -> bool {
         || (x <= 0xff && x & u32::from(PHASE) != 0 && x & u32::from(!PHASE) <= 4)
 }
 
-/// What a battlefield slot is to `ENTER_ATTACKING`: its zone, status, controller and types.
+/// What a battlefield slot is to `ENTER_ATTACKING`: its zone, status,
+/// controller, protector and types.
 struct Look {
     on_battlefield: bool,
     status: u16,
     controller: u8,
+    protector: Option<u8>,
     types: u16,
 }
 
@@ -327,29 +329,33 @@ impl Exec<'_> {
     {
         let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
         let n = g.regions().n;
-        let (zn, status) = g
-            .regions()
-            .slots
-            .get(si)
-            .map_or((u8::MAX, 0), |s| (s.zone, s.status));
+        let (zn, status, protector) = g.regions().slots.get(si).map_or((u8::MAX, 0, None), |s| {
+            (
+                s.zone,
+                s.status,
+                gx_state::event::emit::protector_of(s.cmdr),
+            )
+        });
         let e = gx_view::chars::get(&d.view(), si);
         Look {
             on_battlefield: zn == zone::battlefield(n),
             status,
             controller: e.as_ref().map_or(u8::MAX, |e| e.controller()),
+            protector,
             types: e.as_ref().map_or(0, gx_view::chars::types),
         }
     }
 
-    /// Whether target `t` of `ENTER_ATTACKING` can be attacked by seat `active` (CR 506.3c,
-    /// 508.4a): a seat in the game, or a planeswalker or battle a defending seat controls.
+    /// Defending seat of target `t` of `ENTER_ATTACKING` when `active` may
+    /// attack it (CR 506.3c, 508.4a, 310.9b, 310.9d): a live opponent, a
+    /// planeswalker an opponent controls, or a battle an opponent protects.
     fn attackable<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
         t: u32,
         active: u8,
-    ) -> bool
+    ) -> Option<u8>
     where
         G::Derived: Buffer,
     {
@@ -358,13 +364,18 @@ impl Exec<'_> {
         let defending =
             |seat: u32| seat != u32::from(active) && (seat as usize) < n && left & (1 << seat) == 0;
         if t < SEAT_LIMIT {
-            return defending(t);
+            return defending(t).then_some(t as u8);
         }
-        let Some(ti) = live(g, t) else { return false };
+        let ti = live(g, t)?;
         let l = self.look(g, d, ti);
-        l.on_battlefield
-            && l.types & (ty::PLANESWALKER | ty::BATTLE) != 0
-            && defending(u32::from(l.controller))
+        let def = if l.types & ty::BATTLE != 0 {
+            l.protector
+        } else {
+            Some(l.controller)
+        };
+        (l.on_battlefield && l.types & (ty::PLANESWALKER | ty::BATTLE) != 0)
+            .then_some(def?)
+            .filter(|&s| defending(u32::from(s)))
     }
 
     /// `ENTER_ATTACKING creature, target` (CR 506.3, 508.4).
@@ -395,12 +406,13 @@ impl Exec<'_> {
             && l.types & ty::CREATURE != 0
             && l.types & ty::BATTLE == 0
             && l.controller == active;
-        if fit && self.attackable(g, d, t, active) {
+        if fit && let Some(def) = self.attackable(g, d, t, active) {
             self.stage(
                 Event::new(K::DeclareAttacker, 0)
                     .with_a(o)
                     .with_b(t)
                     .with_seat(active)
+                    .with_c(u32::from(def) + 1)
                     .with_flags(ENTERED),
                 pc,
             )?;

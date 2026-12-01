@@ -171,18 +171,18 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.6 | Damage removes defense counters | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3h) | `op` | follows |
 | 310.7 | A Siege at 0 defense with no pending trigger: graveyard | `gx-core::control::sba` (704.5v) | `check` | follows |
 | 310.8 | A non-Siege battle at 0 defense: graveyard | `gx-core::control::sba` (704.5w) | `check` | follows |
-| 310.9 | Each battle has a protector | `gx-state::store` `DESIGNATION` protector per battle object | `table` | follows |
-| 310.9a | The protector is chosen as the battle enters | `gx-core::control::choose` as it enters | `decision` | deviates: non-Siege protector choice |
+| 310.9 | Each battle has a protector | `gx-state::store` `DESIGNATION` protector (`Slot.cmdr` bits 2-5) per battle object | `table` | follows |
+| 310.9a | The protector is chosen as the battle enters | `gx-core::control::resolve` as it enters (`Designate` `PROTECTOR`) | `decision` | deviates: non-Siege protector choice |
 | 310.9b | Who may attack a battle | `gx-core::control::combat` attack legality | `check` | follows |
 | 310.9c | Only the protector's creatures block its attackers | `gx-core::control::combat` block legality | `check` | follows |
 | 310.9d | "Defending player" for a battle means its protector | `gx-core::control::combat` defending-player resolution | `frame` | follows |
 | 310.9e | "The player who protects" means the protector | `gx-compile::filter` atom protector | `filter` | follows |
-| 310.9f | One protector at a time | `gx-state::store` single field | `table` | follows |
+| 310.9f | One protector at a time | `gx-state::store` single field (`Slot.cmdr` bits 2-5) | `table` | follows |
 | 310.9g | The protector survives losing the battle type or becoming a copy | `gx-state::store` field kept across layer changes | `table` | follows |
 | 310.10 | A battle cannot be attached | `gx-core::exec` attach check; `gx-core::control::sba` attachment checks | `check` | follows |
-| 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) with a choice | `check` | partial: re-choice |
+| 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) and `gx-core::control::leave` departure clear | `check` | partial: re-choice |
 | 310.12 | Siege subtype | `gx-prog::table` | `table` | definition |
-| 310.12a | A Siege's protector is an opponent | `gx-core::control::choose` filtered to opponents | `decision` | follows |
+| 310.12a | A Siege's protector is an opponent | `gx-core::control::resolve` and `gx-core::control::sba` filtered to opponents | `decision` | follows |
 | 310.12b | Siege intrinsic defeat trigger | `gx-compile::layout` intrinsic triggered ability on Siege faces | `compile` | follows |
 
 ## How the reference engines do it

@@ -1,0 +1,76 @@
+//! Battle protector SBA checks (CR 310.9, 310.11, 310.12a, 704.5x, 704.5y).
+
+use super::{Facts, Layout, Program, View, obj, obj_bits, on_battlefield, put_slot};
+use crate::chars;
+use crate::derive::seat_bit;
+use gx_state::event::emit::protector_of;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::ChEntry;
+
+/// Whether the object represented by `e` currently has the Siege battle
+/// subtype (CR 310.12, layer 4 aware). Costs one compare when the program
+/// defines no Siege subtype.
+#[inline]
+pub fn is_siege(prog: &dyn Program, e: &ChEntry) -> bool {
+    let siege = prog.siege_subtype();
+    siege != 0 && chars::subtypes(prog, e).contains(&siege)
+}
+
+/// Battle protector SBA bits (`PROTECTOR_NONE` or `PROTECTOR_ILLEGAL`) for a
+/// battlefield battle `s` with characteristics `e` (CR 310.11, 704.5x, 704.5y).
+/// Whether the battle is currently being attacked is checked by the `Sba`
+/// frame at gather so `sba_cand` stays free of `COMBAT` dirtying.
+#[inline]
+pub(super) fn protector_bits(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &ChEntry) -> u32 {
+    let n = f.n_seats.min(f.n).min(8);
+    let prot = protector_of(s.cmdr)
+        .filter(|&p| usize::from(p) < n && f.left & seat_bit(usize::from(p)) == 0);
+    match prot {
+        None => 1 << obj::PROTECTOR_NONE,
+        Some(p) => {
+            let ctl = e.controller();
+            let legal = if is_siege(prog, e) {
+                p != ctl
+            } else {
+                p == ctl
+            };
+            if legal {
+                0
+            } else {
+                1 << obj::PROTECTOR_ILLEGAL
+            }
+        }
+    }
+}
+
+/// When a seat's `SEAT_STATUS` changed and some seat has left, re-tests any
+/// battlefield slot whose stored protector is in `f.left` (CR 310.11, 704.5x).
+/// Keeps incremental refresh equal to a full recompute even on a bare
+/// `SeatLeaves` emit.
+pub(super) fn retest_departed(
+    f: &Facts<'_>,
+    sc: &mut [u8],
+    v: &View<'_>,
+    lay: Layout,
+    prog: &dyn Program,
+    live: &mut u32,
+) -> u32 {
+    if f.left == 0 {
+        return 0;
+    }
+    let mut tested = 0u32;
+    for si in 0..f.slot_high {
+        let Some(s) = f.slots.get(si) else {
+            continue;
+        };
+        if on_battlefield(f, s)
+            && protector_of(s.cmdr).is_some_and(|p| f.left & seat_bit(usize::from(p)) != 0)
+        {
+            let b = obj_bits(f, v, prog, si);
+            put_slot(sc, lay, si, b, *live);
+            *live |= b;
+            tested += 1;
+        }
+    }
+    tested
+}

@@ -188,6 +188,36 @@ impl Exec<'_> {
         }
         let ev =
             Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect).with_b(face);
-        self.stage(ev, pc)
+        self.stage(ev, pc)?;
+        // CR 310.9a, 310.12a: a battle put onto the battlefield enters with its
+        // protector designated (controller for non-Siege; sole live opponent for
+        // Siege; 2+ opponents are chosen by SBA 704.5x before priority).
+        let face_idx = u8::from(back);
+        if self.prog_face(sl.card, face_idx).types & gx_view::sba_cand::ty::BATTLE != 0 {
+            let siege_id = self.work.derive.prog.siege_subtype();
+            let siege = siege_id != 0
+                && self
+                    .work
+                    .derive
+                    .prog
+                    .subtypes(sl.card, face_idx)
+                    .contains(&siege_id);
+            let prot = if !siege {
+                Some(seat)
+            } else {
+                let n = super::seats(g).min(8);
+                let left = g.regions().seat_fields.get(4).copied().unwrap_or(0);
+                let live = (((1u16 << n) - 1) as u8) & !left;
+                let opps = live & !(1u8 << seat);
+                (opps.count_ones() == 1).then(|| opps.trailing_zeros() as u8)
+            };
+            if let Some(p) = prot {
+                self.stage(
+                    crate::control::resolve::battle::entering_protector(o, p),
+                    pc,
+                )?;
+            }
+        }
+        Ok(())
     }
 }

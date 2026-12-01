@@ -141,7 +141,7 @@ flowchart LR
 | **trigger record** | A store record of a trigger's `last_turn` (CR 603.2h) and `on_stack` (CR 603.8) bookkeeping. | trigger mark | [08](hld/08-triggers.md) |
 | **linked-ability record** | A stored value (choice, note or exile set) keyed by an object and a linked-ability id (CR 607); `LinkSet`, `LinkClear`. | link record; linked record | [05](hld/05-cast-resolve.md) |
 | **exile set** | A set of ObjRefs in exile tagged with a linked-ability record. | | [607](rules/607-linked-abilities.md) |
-| **designation** | A named marker on an object or seat with no other rules meaning (goaded, monstrous, foretold, plotted, monarch, speed, day or night, commander), in `DESIGNATION`. | mark | [03](hld/03-events-journal.md) |
+| **designation** | A named marker on an object or seat with no other rules meaning (goaded, monstrous, foretold, plotted, monarch, speed, day or night, commander, battle protector), in `DESIGNATION`. | mark | [03](hld/03-events-journal.md) |
 | **turn plan** | The store record of the steps and phases still to come this turn and the extra turns queued (CR 500.7 to 500.11). | | [04](hld/04-control-stack.md) |
 | **outside-the-game slot** | A per-seat store slot holding a revealed companion; in no zone (CR 400.11). | a zone | [702-b](rules/702-b-multiplayer.md) |
 | **combatant** | An object with a row in the combat table: an attacking or blocking creature, or an attacked planeswalker or battle. | | [10](hld/10-combat.md) |

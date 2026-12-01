@@ -654,7 +654,7 @@ where
     // elsewhere is dropped (CR 614.12, 122.6, 701.40f).
     let names_made = match ev.event_kind() {
         Some(K::Attach | K::TurnFaceDown) => true,
-        Some(K::AddCounters) => ev.seat() == SEAT_NONE,
+        Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
         _ => false,
     };
     if names_made && !entering::attach_holds(g, rows, cursor, &ev) {

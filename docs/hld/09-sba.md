@@ -129,7 +129,11 @@ bits (one per object SBA check), then 6 seat masks of one byte, padded to a
 multiple of 8. A set bit is a pending action on that slot or seat. Arguments
 need no storage: counters to remove (704.5q, 704.5r) and the creature kept by
 a choice are read from the store, which no action of the pass changes before
-phase 3, and a choice clears the bits of what it keeps.
+phase 3, and a choice clears the bits of what it keeps. When a pass gathers
+unattacked battles in 704.5x (`PROTECTOR_NONE`, index 18) or 704.5y
+(`PROTECTOR_ILLEGAL`, index 19), the frame appends a padded 4-byte-per-battle
+tail `[slot + 1: u16, chosen_seat + 1: u8, 0]` to hold protector choices across
+forks and blobs (D2); passes without protector candidates add zero bytes.
 
 Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.5f, 704.5g, 704.5h, 704.5i, 704.5j (via legend groups), 704.5k, 704.5m,

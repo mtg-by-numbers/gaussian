@@ -118,7 +118,7 @@ impl<B: MarkOps> Regions<'_, B> {
             sl.card = card;
             sl.face = face;
             sl.origin = origin;
-            sl.cmdr = cmdr;
+            sl.cmdr = (sl.cmdr & !3) | (cmdr & 3);
             sl.status = (sl.status & !MADE) | what;
             sl.base = base;
             sl.incarnation = zone::next_incarnation(sl.incarnation);

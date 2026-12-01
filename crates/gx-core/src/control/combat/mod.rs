@@ -26,7 +26,7 @@
 //! banding, flanking, trample over planeswalkers (no keyword bit).
 
 use gx_state::event::EmitStore;
-use gx_state::event::emit::{combat_at, combat_header_flag, combat_role};
+use gx_state::event::emit::{combat_at, combat_header_flag, combat_role, protector_of};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -85,6 +85,8 @@ pub struct Unit {
     pub status: u16,
     /// Its controller after layer 2 (D12).
     pub controller: u8,
+    /// Its battle protector seat (CR 310.9), if any.
+    pub protector: Option<u8>,
     /// Card types after layer 4.
     pub types: u16,
     /// Power after layer 7.
@@ -105,6 +107,16 @@ impl Unit {
     /// Whether it has any keyword in `mask`.
     pub const fn any(&self, mask: u64) -> bool {
         self.kw & mask != 0
+    }
+
+    /// The defending player for an attack on this permanent: its protector if
+    /// it is a battle (CR 310.9b, 310.9d), else its controller (planeswalker).
+    pub const fn defending_seat(&self) -> Option<u8> {
+        if self.types & ty::BATTLE != 0 {
+            self.protector
+        } else {
+            Some(self.controller)
+        }
     }
 }
 
@@ -173,7 +185,7 @@ pub fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: usize,
 ) -> Option<Unit> {
     let bf = zone::battlefield(cx.layout_seats());
-    let (obj, st, dmg) = {
+    let (obj, st, dmg, prot) = {
         let r = cx.g.regions();
         let s = r.slots.get(slot)?;
         if s.zone != bf || s.incarnation == 0 || s.status & status::PHASED_OUT != 0 {
@@ -186,6 +198,7 @@ pub fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             },
             s.status,
             s.damage,
+            protector_of(s.cmdr),
         )
     };
     let v = cx.d.view();
@@ -194,6 +207,7 @@ pub fn unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         obj,
         status: st,
         controller: e.controller(),
+        protector: prot,
         types: chars::types(&e),
         power: e.power,
         toughness: e.toughness,
@@ -275,10 +289,10 @@ pub fn any_attacker<G: EmitStore>(g: &mut G) -> bool {
         .is_some_and(|f| f & combat_header_flag::ATTACKERS != 0)
 }
 
-/// The seat an attack target names: a seat, or the layer-2 controller of
-/// the attacked permanent (D12, CR 613.1b; F19), `None` once it is gone
-/// (CR 506.4c). Reads `chars` as last pulled ([`pull`]); a slot with no
-/// entry falls back to the store's controller.
+/// The seat an attack target names: a seat, a battle's protector (CR 310.9d),
+/// or a planeswalker's layer-2 controller (D12, CR 613.1b; F19), `None` once
+/// it is gone (CR 506.4c) or a battle has no protector. Reads `chars` as last
+/// pulled ([`pull`]); a slot with no entry falls back to the store's controller.
 pub fn target_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     n: usize,
@@ -287,13 +301,18 @@ pub fn target_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if (t as usize) < n {
         return Some(t as u8);
     }
-    let (s, store) = {
+    let (s, store, prot) = {
         let r = cx.g.regions();
         let s = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))? as usize;
-        (s, r.slots.get(s)?.controller())
+        let sl = r.slots.get(s)?;
+        (s, sl.controller(), protector_of(sl.cmdr))
     };
     let v = cx.d.view();
-    Some(chars::get(&v, s).map_or(store, |e| e.controller()))
+    match chars::get(&v, s) {
+        Some(e) if chars::types(&e) & ty::BATTLE != 0 => prot,
+        Some(e) => Some(e.controller()),
+        None => Some(store),
+    }
 }
 
 /// The combat check (CR 506.4, 506.4d, 506.4e; 10 "Combat check"): every
@@ -383,7 +402,14 @@ fn defended<G: EmitStore>(g: &mut G, v: &gx_view::derive::View<'_>, b: usize) ->
         return u8::try_from(t).ok();
     }
     let slot = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?;
-    chars::get(v, usize::from(slot)).map(|e| e.controller())
+    let e = chars::get(v, usize::from(slot))?;
+    if chars::types(&e) & ty::BATTLE != 0 {
+        r.slots
+            .get(usize::from(slot))
+            .and_then(|s| protector_of(s.cmdr))
+    } else {
+        Some(e.controller())
+    }
 }
 
 /// The combat check at the end of an `act` batch (10 "Combat check", CR

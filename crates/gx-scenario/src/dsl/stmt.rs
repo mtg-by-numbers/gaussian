@@ -277,6 +277,13 @@ pub fn is_event_name(w: &str) -> bool {
 fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     let line = c.line;
     let verb = c.word("attack, block, activate or target")?;
+    if verb == "choose" {
+        return Ok(Expect::Offered(
+            want,
+            Verb::Choose,
+            vec![Arg::Seat(c.seat()?)],
+        ));
+    }
     let h = c.handle()?;
     let (verb, rest) = match verb {
         "attack" => match c.peek_word() {

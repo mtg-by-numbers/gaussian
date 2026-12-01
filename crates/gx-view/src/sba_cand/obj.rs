@@ -29,6 +29,10 @@ pub const EQUIPMENT: usize = 9;
 pub const UNATTACHABLE: usize = 10;
 /// CR 704.5q: +1/+1 and -1/-1 counters on one permanent.
 pub const COUNTERS: usize = 11;
+/// CR 704.5x, 310.11: a battle with no protector (or whose protector left the game).
+pub const PROTECTOR_NONE: usize = 18;
+/// CR 704.5y, 310.11, 310.12a: a battle whose protector cannot be its protector.
+pub const PROTECTOR_ILLEGAL: usize = 19;
 /// CR 704.6d, 903.9a: a commander put into a graveyard or exile since
 /// the last check (its owner's pending-return bit is set).
 pub const COMMANDER_RETURN: usize = 21;

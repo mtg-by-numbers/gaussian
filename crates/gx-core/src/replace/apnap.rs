@@ -12,7 +12,7 @@ fn names_made_row<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     match ev.event_kind() {
         Some(K::Attach) => true,
         Some(K::TurnFaceDown) => super::slot_of(g, ev.a).is_none(),
-        Some(K::AddCounters) => ev.seat() == SEAT_NONE,
+        Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
         _ => false,
     }
 }

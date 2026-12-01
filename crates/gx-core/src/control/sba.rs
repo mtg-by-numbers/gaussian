@@ -47,9 +47,11 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, counter, obj};
 
+mod protector;
 mod rows;
 
-use self::rows::{Rows, from_elsewhere, losers, stays, word_has};
+pub use self::rows::bits;
+use self::rows::{Rows, from_elsewhere, has, losers, put_bit, stays, word_has};
 use super::size::frame_size;
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::act::{self, ActError, Acted};
@@ -65,8 +67,9 @@ const PRIORITY_FLAGS: usize = offset_of!(FramePriority, flags);
 
 /// Largest slot set, in bytes (S/8 at eight seats).
 const MAX_SET: usize = gx_state::store::n8::S / 8;
-/// Largest frame body after the header.
-const MAX_BODY: usize = SbaFrame::SIZE - H + OBJ_CHECKS * MAX_SET + SEAT_CHECKS + 8;
+/// Largest frame body after the header, with room for a protector choice tail.
+const MAX_BODY: usize =
+    SbaFrame::SIZE - H + OBJ_CHECKS * MAX_SET + SEAT_CHECKS + 8 + protector::TAIL_BYTES;
 
 /// The `Priority` frame `flags` bit the `Sba` frame sets when its pass
 /// performed nothing (CR 704.3: the loop is done), so the next run of the
@@ -114,11 +117,12 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut any = false;
     // The body is zeroed only once a candidate exists: most passes have
     // none, and the buffer is sized for the largest layout.
-    let mut body = {
+    let (mut body, has_prot) = {
         let env = &mut *cx.env;
         let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
             .map_err(super::derive_error)?;
-        if cand.summary() == 0 {
+        let summary = cand.summary();
+        if summary == 0 {
             return Ok(false);
         }
         let mut body = [0u8; MAX_BODY];
@@ -127,7 +131,9 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let (Some(dst), true) = (body.get_mut(at..at + sb), OBJ_BUILT & (1 << c) != 0) {
                 let src = cand.slots(c);
                 dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
-                any |= src.iter().any(|&b| b != 0);
+                if c != obj::PROTECTOR_NONE && c != obj::PROTECTOR_ILLEGAL {
+                    any |= src.iter().any(|&b| b != 0);
+                }
             }
         }
         for chk in LOSSES {
@@ -137,7 +143,16 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             any |= m != 0;
         }
-        body
+        (body, summary & protector::MASK != 0)
+    };
+    let n_prot = if has_prot {
+        protector::filter_attacked(cx.g, &mut body, sb);
+        let hi = usize::from(*cx.g.regions().slot_high);
+        let n = protector::fill_tail(&mut body, sb, hi, len);
+        any |= n > 0;
+        n
+    } else {
+        0
     };
     if !any {
         return Ok(false);
@@ -145,8 +160,14 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(b) = body.get_mut(STEP - H) {
         *b = stage::CHOOSE;
     }
-    let body = body.get(..len).ok_or(StepError::Derive)?;
-    cx.push(FrameKind::Sba, 0, body)?;
+    if n_prot == 0 {
+        let body = body.get(..len).ok_or(StepError::Derive)?;
+        cx.push(FrameKind::Sba, 0, body)?;
+    } else {
+        let total = H + len + (n_prot * 4).next_multiple_of(8);
+        let body = body.get(..total - H).ok_or(StepError::Derive)?;
+        cx.push_sized(FrameKind::Sba, total, 0, 0, body)?;
+    }
     Ok(true)
 }
 
@@ -167,21 +188,32 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     kind: DecisionKind::Choose,
                 }))
             }
-            None => match super::commander::open_return(cx, f) {
-                // 704.6d, 903.9a: each owner, APNAP, decides each commander.
-                Some((seat, _)) => {
-                    cx.set(at + CHOICE, 1, obj::COMMANDER_RETURN as u64)?;
-                    cx.set(at + SEAT, 1, seat as u64)?;
+            None => match protector::open(cx, f)? {
+                Some(o) => {
+                    cx.set(at + CHOICE, 1, o.chk as u64)?;
+                    cx.set(at + SEAT, 1, o.seat as u64)?;
                     Ok(Flow::Decide(Ask {
-                        seat,
-                        answerer: seat,
+                        seat: o.seat,
+                        answerer: o.seat,
                         kind: DecisionKind::Choose,
                     }))
                 }
-                None => {
-                    cx.set(at + STEP, 1, stage::PROPOSE as u64)?;
-                    Ok(Flow::Continue)
-                }
+                None => match super::commander::open_return(cx, f) {
+                    // 704.6d, 903.9a: each owner, APNAP, decides each commander.
+                    Some((seat, _)) => {
+                        cx.set(at + CHOICE, 1, obj::COMMANDER_RETURN as u64)?;
+                        cx.set(at + SEAT, 1, seat as u64)?;
+                        Ok(Flow::Decide(Ask {
+                            seat,
+                            answerer: seat,
+                            kind: DecisionKind::Choose,
+                        }))
+                    }
+                    None => {
+                        cx.set(at + STEP, 1, stage::PROPOSE as u64)?;
+                        Ok(Flow::Continue)
+                    }
+                },
             },
         },
         stage::PROPOSE => propose(cx, f),
@@ -237,64 +269,8 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
-/// Bit `i` of a slot set.
-fn has(set: &[u8], i: usize) -> bool {
-    set.get(i / 8).is_some_and(|b| b & (1 << (i % 8)) != 0)
-}
-
 /// Words of the largest slot set.
 const MAX_WORDS: usize = MAX_SET.div_ceil(8);
-
-/// The set bits of a slot set below `hi`, ascending, read in place one u64
-/// word at a time; zero words cost one compare (09 "Pass": O(candidates)).
-/// The last word is masked at `hi`, so no bit at or past it is yielded
-/// (#535).
-struct Bits<'a> {
-    words: core::slice::Chunks<'a, u8>,
-    next: usize,
-    base: usize,
-    cur: u64,
-    hi: usize,
-}
-
-impl Iterator for Bits<'_> {
-    type Item = usize;
-    fn next(&mut self) -> Option<usize> {
-        while self.cur == 0 {
-            let w = self.words.next()?;
-            let word = match <[u8; 8]>::try_from(w) {
-                Ok(a) => u64::from_le_bytes(a),
-                Err(_) => w.iter().rev().fold(0, |a, &b| a << 8 | u64::from(b)),
-            };
-            // Slots left below `hi` in this word: all 64 but in the last.
-            let left = self.hi.saturating_sub(self.next);
-            self.cur = if left < 64 {
-                word & ((1u64 << left) - 1)
-            } else {
-                word
-            };
-            self.base = self.next;
-            self.next += 64;
-        }
-        let i = self.cur.trailing_zeros() as usize;
-        self.cur &= self.cur - 1;
-        Some(self.base + i)
-    }
-}
-
-/// The set bits of slot set `set` below the slot high-water mark `hi` (no
-/// slot at or past it has ever held an object, so no check has a candidate
-/// there), ascending ([`Bits`]).
-pub fn bits(set: &[u8], hi: usize) -> impl Iterator<Item = usize> + '_ {
-    let end = (hi.div_ceil(64) * 8).min(set.len());
-    Bits {
-        words: set.get(..end).unwrap_or(&[]).chunks(8),
-        next: 0,
-        base: 0,
-        cur: 0,
-        hi,
-    }
-}
 
 /// The frame's slot set of object check `c`, read in place.
 fn obj_set(frames: &[u8], f: FrameRef, sb: usize, c: usize) -> &[u8] {
@@ -448,13 +424,6 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-fn put_bit(set: &mut [u8], i: usize, on: bool) {
-    if let Some(b) = set.get_mut(i / 8) {
-        let m = 1 << (i % 8);
-        *b = if on { *b | m } else { *b & !m };
-    }
-}
-
 /// The legend choice's legal list: `CHOOSE | slot` per member of the open
 /// group, by slot (canonical order).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -466,8 +435,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind != DecisionKind::Choose {
         return;
     }
-    if choice(cx, f) == obj::COMMANDER_RETURN {
-        return super::commander::enumerate(cx, f, sink);
+    match choice(cx, f) {
+        obj::COMMANDER_RETURN => return super::commander::enumerate(cx, f, sink),
+        obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL => return protector::enumerate(cx, f, sink),
+        _ => {}
     }
     let Ok(Some((_, k))) = open_legend(cx, f) else {
         return;
@@ -491,8 +462,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     _d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
-    if choice(cx, f) == obj::COMMANDER_RETURN {
-        return super::commander::resume(cx, f, action);
+    match choice(cx, f) {
+        obj::COMMANDER_RETURN => return super::commander::resume(cx, f, action),
+        obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL => return protector::resume(cx, f, action),
+        _ => {}
     }
     if class_of(action) != class::CHOOSE {
         return Err(StepError::OutOfRange);
@@ -546,10 +519,10 @@ fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Cause)> {
 /// battlefield (the departure exiled them), are skipped. Returns (rows, bookkeeping rows).
 fn stage_rows<G: EmitStore>(
     g: &mut G,
+    (v, prog): (&gx_view::derive::View<'_>, &dyn gx_view::derive::Program),
     f: FrameRef,
     seats: &[u8; SEAT_CHECKS],
-    decided: u16,
-    losers: u8,
+    (decided, losers, live): (u16, u8, u8),
     out: &mut [Event],
 ) -> Result<(usize, usize), StepError> {
     let r = g.regions();
@@ -591,12 +564,24 @@ fn stage_rows<G: EmitStore>(
     // destroy keeps its creature with the mark clear either way).
     let seen = b.stage_seen(obj_set(r.frames, f, sb, obj::DEATHTOUCH_SEEN), &mut rows)?;
     let mut moved = [0u64; MAX_WORDS];
+    let has_tail = protector::has_tail(f, b.slots.len());
     for leaving in [false, true] {
         // Checks not built yet have no candidates (`OBJ_BUILT`).
-        for c in (0..OBJ_CHECKS).filter(|&c| OBJ_BUILT & (1 << c) != 0) {
+        for c in (0..OBJ_CHECKS)
+            .filter(|&c| OBJ_BUILT & (1 << c) != 0 && protector::MASK & (1 << c) == 0)
+        {
             if stays(c) != leaving {
                 b.stage_check(c, obj_set(r.frames, f, sb, c), &mut moved, &mut rows)?;
             }
+        }
+        if has_tail {
+            protector::stage(
+                (r.slots, r.frames, r.n),
+                (v, prog),
+                (f, live, leaving),
+                &mut moved,
+                &mut rows,
+            )?;
         }
     }
     if losers != 0 {
@@ -696,10 +681,23 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Flow, StepError> {
     let seats = seat_masks(cx.g, f);
-    let losers = losers(&seats) & cx.live_mask();
-    let sb = cx.g.regions().slots.len() / 8;
+    let live = cx.live_mask();
+    let losers = losers(&seats) & live;
+    let s = cx.g.regions().slots.len();
+    let sb = s / 8;
+    if protector::has_tail(f, s) {
+        cx.pull(ViewId::Chars)?;
+    }
     let decided = cx.read(super::commander::decided_at(f, sb), 2) as u16;
-    let (n, kept) = stage_rows(cx.g, f, &seats, decided, losers, cx.env.staged)?;
+    let v = cx.d.view();
+    let (n, kept) = stage_rows(
+        cx.g,
+        (&v, cx.env.derive.prog),
+        f,
+        &seats,
+        (decided, losers, live),
+        cx.env.staged,
+    )?;
     if n == 0 {
         return finish(cx, false);
     }

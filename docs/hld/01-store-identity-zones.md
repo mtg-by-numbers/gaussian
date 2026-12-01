@@ -370,11 +370,13 @@ carry fields below. A token or a copy keeps its `TOKEN` or `COPY` bit and its
 ![Slot record, 64 bytes](img/slot.svg)
 
 **The slot's 14-byte reserve** ([D8](00-decisions.md)) goes to 11's face state
-(6 bytes: `cast_as`, `down`, `base`), 15's subgame `origin` (2 bytes, physical)
-13's commander marker `cmdr` (1 byte, 2 bits used, physical), `ctl_base`
-(1 byte, 4 bits used, the controller layer 2 starts from; 06 "Control follow"),
-and the attach chain (4 bytes: `attach_head`, `attach_next`, CR 701.3). No
-whole byte stays in reserve: 6 bits in `cmdr` and 4 in `ctl_base`.
+(6 bytes: `cast_as`, `down`, `base`), 15's subgame `origin` (2 bytes, physical),
+13's commander marker `cmdr` (1 byte: bits 0-1 physical commander marker, bits
+2-5 transient battle protector seat + 1 for CR 310.9, bits 6-7 reserve),
+`ctl_base` (1 byte: bits 0-3 controller base, bits 4-5 Class level, bit 6 Case
+solved, bit 7 reserve), and the attach chain (4 bytes: `attach_head`,
+`attach_next`, CR 701.3). No whole byte stays in reserve: 2 bits in `cmdr` and
+1 in `ctl_base`.
 
 <details>
 <summary>Full numbers: records, 6 rows</summary>
@@ -449,7 +451,7 @@ attacking, blocking, revealed on top (CR 401.5), face-down in a pile
 | Field | Ids |
 |---|---|
 | seat counter (`AddCounters`, `RemoveCounters` with `seat` set; `SEAT_COUNTERS`) | poison 1 (CR 122.1f), rad 2 (CR 122.1i), energy 3 (CR 122.1g); 0 is an empty cell |
-| seat designation (`Designate`, `Undesignate`; `DESIGNATION`) | `designations` bits: monarch 0 (CR 726), initiative 1 (CR 727), city's blessing 2 (CR 702.131), 3 to 7 free; speed 8 writes the `speed` byte (CR 702.179) |
+| seat designation (`Designate`, `Undesignate`; `DESIGNATION`) | `designations` bits: monarch 0 (CR 726), initiative 1 (CR 727), city's blessing 2 (CR 702.131), 3 to 7 free; speed 8 writes the `speed` byte (CR 702.179); `CMDR_RETURN` 9 (CR 903.9a); object designations (`seat = SEAT_NONE`): `COMMANDER` 10 (CR 903.3, `cmdr` bits 0-1), `PROTECTOR` 11 (CR 310.9, `cmdr` bits 2-5, value `seat + 1`) |
 | tally (`history`, 64 per seat) | life gained 0, life lost 1 (`LIFE_TALLY`); cards drawn 2 (`DRAW_TALLY`); spells cast 3, commander casts 4 (`CAST_TALLY`, CR 903.8); 5 to 47 `TALLY`, the only ids the `Tally` kind writes; 48 to 63 `HISTORY` |
 
 ### Algorithms
