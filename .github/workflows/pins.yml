@@ -42,6 +42,7 @@ jobs:
         run: tools/toolchain.sh fetch
       - name: raise the census floors
         run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
           GX_CENSUS_PIN=1 timeout --signal=TERM --kill-after=20 480 cargo test -q -p gx-compile --test census
       - name: changed
