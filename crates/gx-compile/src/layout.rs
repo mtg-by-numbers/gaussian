@@ -357,6 +357,10 @@ fn ability_row(
     {
         return Err("engine:may in a mana ability".into());
     }
+    // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
+    if mana && c.regs >> 4 != 0 {
+        return Err("engine:set in a mana ability".into());
+    }
     Ok(AbilityRow {
         cost: p,
         tap,

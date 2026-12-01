@@ -742,7 +742,9 @@ A **set-valued receipt** ("the cards exiled this way", "the chosen creatures",
 S/8 bytes (80 at four seats, 160 at eight). A routine declares k set registers,
 0 to 6, at compile time; the `Resolve` frame then carries a **set tail** of
 8 + 80k bytes after its 8 registers ([04](04-control-stack.md#data)), and a
-routine with none keeps the 56-byte frame. Every fold that bumps a slot's
+routine with none keeps the 56-byte frame. A mana ability holds no set register
+(`Activate` resolves in place with no set tail, CR 605.3a, 605.3b; D6); it
+refuses `engine:set in a mana ability`. Every fold that bumps a slot's
 incarnation clears that slot's bit in every set register (CR 400.7), except the
 **collect register** of the op now running, where it sets the bit (400.7j).
 
