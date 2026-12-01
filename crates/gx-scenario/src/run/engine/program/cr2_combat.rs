@@ -4,11 +4,12 @@
 //! `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_combat::TRIGGERS`).
 
-use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, routine};
+use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, pips, routine};
 use crate::dsl::{Def, LayerScope, Restriction, Scope};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_combat::M;
 use gx_core::control::combat::require::GOAD;
+use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind};
 use gx_prog::spell::{On, seat};
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer};
 use gx_view::chars::ch_flag;
@@ -96,6 +97,29 @@ pub(super) fn row(
             5
         };
         row.ops = routine(Some(&format!("ADD_EFFECT #0, r0, #{until}; RET")))?;
+    }
+    for c in &d.cr2_combat.checks {
+        let drop = match c.kind {
+            CheckKind::BlockRequire | CheckKind::BeBlockedRequire | CheckKind::LureRequire => {
+                mutation == Mutation::Cr2Combat(M::BlockReqDropped)
+            }
+            CheckKind::AttackCost => mutation == Mutation::Cr2Combat(M::AttackCostDropped),
+            CheckKind::BlockCost => mutation == Mutation::Cr2Combat(M::BlockCostDropped),
+            CheckKind::None => true,
+        };
+        if drop {
+            continue;
+        }
+        let cost = match &c.pips {
+            Some(s) => pips(s, false)?,
+            None => [0; 8],
+        };
+        row.combat_checks.push(CombatCheck {
+            kind: c.kind,
+            scope: c.scope,
+            flags: 0,
+            pips: cost,
+        });
     }
     Ok(())
 }

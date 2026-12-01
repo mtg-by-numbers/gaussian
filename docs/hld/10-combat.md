@@ -408,8 +408,11 @@ flowchart LR
   B --> K["block candidate: may_block, blockable"]
 ```
 
-Requirements ("attacks each combat if able", 508.1d, 509.1c) are not built:
-refusing the end of a declaration needs a hook in `attack` and `block`.
+Attack requirements (`MUST_ATTACK` rule bit and goad, 508.1d), block
+requirements (`BlockRequire`, `BeBlockedRequire`, `LureRequire` through
+`combat::solver`, 509.1c), and per-creature attack/block mana costs
+(`AttackCost`, `BlockCost` through `combat::checks` and `combat::pay`,
+508.1a, 508.1g-508.1j, 509.1d-509.1f) are built.
 
 ### Read-sets and write-sets
 

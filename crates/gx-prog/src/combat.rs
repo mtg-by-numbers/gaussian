@@ -1,0 +1,82 @@
+//! `gx-prog::combat`: a face's combat requirement and cost checks
+//! (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f), read through
+//! `gx_view::ce::part::Program::combat_checks`.
+//!
+//! One [`Check`] is a static combat requirement or combat cost on a
+//! permanent's face: block requirements ("blocks each combat if able",
+//! "must be blocked if able", "all creatures able to block it do so") and
+//! per-creature attack or block mana costs. A face holds at most
+//! [`MAX_PER_FACE`] of them.
+//!
+//! Design: [10-combat.md](../../../docs/hld/10-combat.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use crate::spell::Pips;
+
+/// Most combat checks one face holds.
+pub const MAX_PER_FACE: usize = 4;
+
+/// What a combat check requires or taxes (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f).
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    /// No check.
+    #[default]
+    None = 0,
+    /// Creatures in scope block each combat if able (CR 509.1c).
+    BlockRequire = 1,
+    /// Attackers in scope must be blocked by at least one creature if able (CR 509.1c).
+    BeBlockedRequire = 2,
+    /// All creatures able to block an attacker in scope do so (CR 509.1c).
+    LureRequire = 3,
+    /// Per-creature mana cost to attack (CR 508.1g-508.1j).
+    AttackCost = 4,
+    /// Per-creature mana cost to block (CR 509.1d-509.1f).
+    BlockCost = 5,
+}
+
+/// Which creatures or pairs a combat check applies to, relative to its source
+/// permanent's slot, attachment link and layer-2 controller.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    /// The source permanent itself.
+    #[default]
+    SelfOnly = 0,
+    /// The permanent the source is attached to (CR 301.5f, 303.4m).
+    Attached = 1,
+    /// Creatures controlled by the source's controller.
+    YourCreatures = 2,
+    /// Creatures controlled by opponents of the source's controller.
+    OpponentsCreatures = 3,
+    /// Every creature.
+    AllCreatures = 4,
+    /// Any creature attacking the source's controller (CR 508.1h).
+    AttackingYou = 5,
+    /// Any creature blocking the source itself (CR 509.1d).
+    BlockingThis = 6,
+    /// Any creature blocking a creature the source's controller controls (CR 509.1d).
+    BlockingYours = 7,
+}
+
+/// One combat requirement or cost check of a face.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Check {
+    /// What the check requires or taxes.
+    pub kind: Kind,
+    /// Which creatures or pairs it applies to.
+    pub scope: Scope,
+    /// Check flags (0 for mandatory costs and requirements).
+    pub flags: u8,
+    /// Mana cost in [`Pips`] order (for [`Kind::AttackCost`] and [`Kind::BlockCost`]).
+    pub pips: Pips,
+}
+
+impl Check {
+    /// A check that does nothing.
+    pub const NONE: Check = Check {
+        kind: Kind::None,
+        scope: Scope::SelfOnly,
+        flags: 0,
+        pips: [0; 8],
+    };
+}

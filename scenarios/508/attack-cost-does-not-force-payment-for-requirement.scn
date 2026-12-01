@@ -1,0 +1,42 @@
+# A player is never required to pay an attack cost to satisfy an attack
+# requirement: even with mana available to pay {1}, DONE is offered for a
+# must-attack creature with an attack cost, while paying to attack remains
+# legal (CR 508.1d, 508.1g-508.1j).
+scenario attack-cost-does-not-force-payment-for-requirement
+cites 508.1g 508.1h 508.1i 508.1j
+source cr-rule 508.1g
+seats 4
+format duel
+tag combat mana multiplayer
+def "Taxed Boar" creature 3/3 must-attack self attack-cost "{1}" self
+def "Clear Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Taxed Boar" as @boar
+card p1 battlefield "Clear Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @boar p2
+
+[actions]
+p1 attack @boar p2
+p1 activate @spring
+
+[expect]
+attacking @boar
+tapped @boar
+tapped @spring
+pool p1 0

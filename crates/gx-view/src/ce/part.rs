@@ -486,6 +486,19 @@ pub trait Program {
     fn has_rules(&self) -> bool {
         false
     }
+    /// Whether any face carries a combat requirement or cost check
+    /// ([`combat_checks`](Self::combat_checks)): a fact of the program, so
+    /// combat reads nothing when false (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f).
+    /// False by default.
+    fn has_combat_checks(&self) -> bool {
+        false
+    }
+    /// The combat requirement and cost checks of face `face` of card `card`
+    /// (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f). Empty by default.
+    fn combat_checks(&self, card: u16, face: u8) -> &[gx_prog::combat::Check] {
+        let _ = (card, face);
+        &[]
+    }
     /// Whether any face has Class level-gated abilities or level-up bars (CR 717.2a).
     fn has_class_levels(&self) -> bool {
         false
@@ -665,6 +678,12 @@ macro_rules! forward_program {
         }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
+        }
+        fn has_combat_checks(&$s) -> bool {
+            $inner.has_combat_checks()
+        }
+        fn combat_checks(&$s, card: u16, face: u8) -> &[gx_prog::combat::Check] {
+            $inner.combat_checks(card, face)
         }
         fn has_class_levels(&$s) -> bool {
             $inner.has_class_levels()

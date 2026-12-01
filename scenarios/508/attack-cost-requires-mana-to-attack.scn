@@ -1,0 +1,68 @@
+# An attack cost locks the total to attack (CR 508.1g, 508.1h), opens a mana
+# window when mana abilities exist (CR 508.1i), and pays all costs (CR 508.1j).
+# Without mana to pay the attack cost, attacking with the taxed creature is not
+# offered; with a mana source, it is offered and paid in the mana window.
+scenario attack-cost-requires-mana-to-attack
+cites 508.1g 508.1h 508.1i 508.1j
+source cr-rule 508.1h
+seats 4
+format duel
+tag combat mana multiplayer
+def "Toll Boar" creature 3/3 attack-cost "{1}" self
+def "Filler Bear" creature 2/2
+def "Clear Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Toll Boar" as @boar
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Toll Boar" as @p2boar
+card p2 battlefield "Filler Bear" as @p2bear
+card p2 battlefield "Clear Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+offered attack @bear p2
+not-offered attack @boar p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-offered
+offered attack @p2boar p1
+offered attack @p2bear p1
+
+[actions]
+p2 attack @p2boar p1
+p2 attack done
+
+[expect]
+decision p2 choose attackers
+offered activate @spring 0
+
+[actions]
+p2 activate @spring
+
+[expect]
+attacking @p2boar
+tapped @p2boar
+tapped @spring
+pool p2 0

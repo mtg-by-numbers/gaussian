@@ -116,15 +116,19 @@ pub(super) fn abandon_casts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             break;
         };
         let base = f.at as usize;
-        let marked = match f.kind {
-            FrameKind::Cast => true,
-            FrameKind::Activate => {
-                super::super::activate::flag::marked(cx.read(base + flags_at, 1) as u8)
+        let found = match f.kind {
+            FrameKind::Cast => Some(cx.read(base + mark_at, 4) as u32),
+            FrameKind::Activate
+                if super::super::activate::flag::marked(cx.read(base + flags_at, 1) as u8) =>
+            {
+                Some(cx.read(base + mark_at, 4) as u32)
             }
-            _ => false,
+            FrameKind::DeclareAttackers => super::super::combat::attack::open_mark_handle(cx, base),
+            FrameKind::DeclareBlockers => super::super::combat::block::open_mark_handle(cx, base),
+            _ => None,
         };
-        if marked {
-            mark = Some(cx.read(base + mark_at, 4) as u32);
+        if let Some(h) = found {
+            mark = Some(h);
         }
         if f.below == gx_state::event::emit::frame::NONE_BELOW {
             break;

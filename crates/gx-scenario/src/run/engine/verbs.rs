@@ -255,7 +255,13 @@ impl<G: Layout> Game<G> {
             let Some(f) = cx.frame(dec.frame) else {
                 return Ok(false);
             };
-            if !matches!(f.kind, FrameKind::Cast | FrameKind::Activate) {
+            if !matches!(
+                f.kind,
+                FrameKind::Cast
+                    | FrameKind::Activate
+                    | FrameKind::DeclareAttackers
+                    | FrameKind::DeclareBlockers
+            ) {
                 return Ok(false);
             }
             Ok((0..u32::from(dec.count))

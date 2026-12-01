@@ -1,0 +1,72 @@
+# A block cost locks the total to block (CR 509.1d), opens a mana window when
+# mana abilities exist (CR 509.1e), and pays all costs (CR 509.1f). A player
+# without mana cannot block with a taxed creature; a player with mana pays it
+# in the declare-blockers mana window.
+scenario block-cost-requires-mana-to-block
+cites 509.1d 509.1e 509.1f
+source cr-rule 509.1d
+seats 4
+format duel
+tag combat mana multiplayer
+def "Toll Guard" creature 2/2 block-cost "{1}" self
+def "Filler Bear" creature 2/2
+def "Raider" creature 2/2
+def "Clear Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Raider" as @atk1
+card p1 battlefield "Raider" as @atk2
+card p2 battlefield "Toll Guard" as @g2
+card p2 battlefield "Filler Bear" as @b2
+card p2 battlefield "Clear Spring" as @spring
+card p3 battlefield "Toll Guard" as @g3
+card p3 battlefield "Filler Bear" as @b3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk1 p2
+p1 attack @atk2 p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-offered
+offered block @g2 @atk1
+offered block @b2 @atk1
+
+[actions]
+p2 block @g2 @atk1
+p2 block done
+
+[expect]
+decision p2 choose blockers
+offered activate @spring 0
+
+[actions]
+p2 activate @spring
+
+[expect]
+decision p3 blockers blockers
+tapped @spring
+blocking @g2
+blocked @atk1
+done-offered
+not-offered block @g3 @atk2
+offered block @b3 @atk2
+
+[actions]
+p3 block done
+
+[expect]
+out-of-combat @g3

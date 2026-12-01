@@ -32,7 +32,8 @@ use gx_view::ce::part::Op;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::Buffer;
 
-use super::{TARGET_OBJ, Unit};
+use super::checks::{self, Active};
+use super::{SlotSet, TARGET_OBJ, Unit};
 use crate::control::{Ctx, GameStore};
 
 /// A rule part's `p` that marks a goad (CR 701.15).
@@ -135,40 +136,51 @@ pub(super) fn must_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     chars::get(&v, usize::from(u.obj.slot)).is_some_and(|e| e.flags & ch_flag::MUST_ATTACK != 0)
 }
 
-/// Which targets a required attacker may be sent at: the ones that obey the
-/// most goads on it (CR 701.15b, 508.1d).
+/// Which targets a required attacker may be sent at: the ones that obey at
+/// least as many requirements as the best tax-free target does
+/// (CR 701.15b, 508.1d). `best` counts the base attack requirement (+1) plus
+/// every goad obeyed by the best tax-free target; 0 when every legal target
+/// has an attack cost (CR 508.1d: a player is never required to pay a cost to
+/// satisfy a requirement).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Pref {
     /// Goads held, per goading seat.
     goads: [u8; SEATS],
     /// Goads held in all.
     total: u8,
-    /// The most goads any live player target obeys.
+    /// Best requirement count achievable on a tax-free target (0 if none is free).
     best: u8,
 }
 
 impl Pref {
-    /// Whether attacking `t` (a seat, or [`TARGET_OBJ`] and a slot) obeys as
-    /// many goads as any target does.
+    /// Whether at least one tax-free legal target exists (CR 508.1d).
+    pub(super) const fn has_free(&self) -> bool {
+        self.best > 0
+    }
+
+    /// Whether attacking `t` (a seat, or [`TARGET_OBJ`] and a slot) obeys at
+    /// least as many requirements as the best tax-free target does.
     pub(super) fn allows(&self, t: u32) -> bool {
-        if self.total == 0 {
+        if self.best <= 1 {
             return true;
         }
         let obeyed = if t < TARGET_OBJ {
-            self.total - self.goads.get(t as usize).copied().unwrap_or(0)
+            1 + self.total - self.goads.get(t as usize).copied().unwrap_or(0)
         } else {
-            0
+            1
         };
         obeyed >= self.best
     }
 }
 
 /// The preference of required attacker `u` of `seat`: its goads, read from
-/// the effect records, against the live opponents.
+/// the effect records, against the tax-free live opponents and planeswalkers.
 pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     seat: u8,
+    walkers: &SlotSet,
+    active: &Active,
 ) -> Pref {
     let mut p = Pref::default();
     let prog = cx.env.derive.prog;
@@ -198,9 +210,24 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let live = cx.live_mask();
     for s in 0..cx.seats().min(SEATS) {
-        if s != usize::from(seat) && live & (1 << s) != 0 {
-            let obeyed = p.total - p.goads.get(s).copied().unwrap_or(0);
+        if s != usize::from(seat)
+            && live & (1 << s) != 0
+            && checks::is_zero(&active.attack_cost(u, s as u8, true))
+        {
+            let obeyed = 1 + p.total - p.goads.get(s).copied().unwrap_or(0);
             p.best = p.best.max(obeyed);
+        }
+    }
+    // CR 508.1d: a free planeswalker or battle target obeys the base attack
+    // requirement (1) even when every player target is taxed.
+    if p.best == 0 {
+        for slot in super::members(walkers, 0) {
+            if let Some(w) = super::unit(cx, slot)
+                && checks::is_zero(&active.attack_cost(u, w.controller, false))
+            {
+                p.best = 1;
+                break;
+            }
         }
     }
     p

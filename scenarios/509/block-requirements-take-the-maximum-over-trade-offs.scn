@@ -1,0 +1,47 @@
+# When a blocker satisfies two requirements by blocking one attacker and only
+# one by blocking another, the maximum rule offers only the block that obeys
+# both requirements (CR 509.1c).
+scenario block-requirements-take-the-maximum-over-trade-offs
+cites 509.1c
+source cr-rule 509.1c
+seats 4
+format duel
+tag combat multiplayer
+def "Lure Beast" creature 3/3 lure self
+def "Filler Bear" creature 2/2
+def "Duty Guard" creature 2/2 must-block self
+
+[setup]
+card p1 battlefield "Lure Beast" as @lure
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Duty Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lure p2
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-not-offered
+offered block @guard @lure
+not-offered block @guard @bear
+
+[actions]
+p2 block @guard @lure
+
+[expect]
+blocking @guard
+blocked @lure

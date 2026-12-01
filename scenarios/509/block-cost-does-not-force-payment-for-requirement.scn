@@ -1,0 +1,49 @@
+# A player is never required to pay a block cost to satisfy a block
+# requirement: even with mana available to pay {1}, DONE is offered for a
+# must-block creature with a block cost, while paying to block remains legal
+# (CR 509.1c, 509.1d-509.1f).
+scenario block-cost-does-not-force-payment-for-requirement
+cites 509.1d 509.1e 509.1f
+source cr-rule 509.1d
+seats 4
+format duel
+tag combat mana multiplayer
+def "Raider" creature 2/2
+def "Taxed Guard" creature 2/2 must-block self block-cost "{1}" self
+def "Clear Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Raider" as @atk
+card p2 battlefield "Taxed Guard" as @guard
+card p2 battlefield "Clear Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+done-offered
+offered block @guard @atk
+
+[actions]
+p2 block @guard @atk
+p2 activate @spring
+
+[expect]
+blocking @guard
+blocked @atk
+tapped @spring
+pool p2 0
