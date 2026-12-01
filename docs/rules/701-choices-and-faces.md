@@ -37,8 +37,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 701.27-701.27j | Transform: flip a double-faced permanent; not a new object; guards for non-double-faced permanents, instant or sorcery faces and timing; "as this transforms" applies during the flip; entering transformed with an instant or sorcery back face goes to the graveyard (701.27c, 701.27i, 701.27j moved here from 712 at the 2026-11-06 pin) | `gx-state::event` `SetFace` with guards; `gx-core::replace` transform replacement for 701.27i; `gx-core::replace` enters-transformed replacement for 701.27j | `event` | follows 2, partial 1, not-impl 2, unknown 2: any multi-face card can flip; no guards; the moved rows follow (701.27c, 701.27i) and are not located (701.27j) |
-| 701.28-701.28h | Convert: transform for convertible cards, with the same guards; a permanent that can't transform can't convert; entering converted with an instant or sorcery back face goes to the graveyard (701.28c, 701.28h new at the 2026-11-06 pin) | `SetFace` with the same guards; `gx-core::replace` enters-converted replacement for 701.28h | `event` | follows 2, partial 1, not-impl 3 |
+| 701.27-701.27j | Transform: flip a double-faced permanent; not a new object; guards for non-double-faced permanents, instant or sorcery faces and timing; "as this transforms" applies during the flip; entering transformed with an instant or sorcery back face goes to the graveyard (701.27c, 701.27i, 701.27j moved here from 712 at the 2026-11-06 pin) | `gx-state::event` `SetFace` with guards; `gx-core::replace` transform replacement for 701.27i; `gx-core::replace` enters-transformed replacement for 701.27j | `event` | follows 3, partial 1, not-impl 1, unknown 2: any multi-face card can flip; 701.27g follows for a non-delayed ability (its stack timestamp against the permanent's face timestamp; a delayed ability's creation time is not read); no other guards; the moved rows follow (701.27c, 701.27i) and are not located (701.27j) |
+| 701.28-701.28h | Convert: transform for convertible cards, with the same guards; a permanent that can't transform can't convert; entering converted with an instant or sorcery back face goes to the graveyard (701.28c, 701.28h new at the 2026-11-06 pin) | `SetFace` with the same guards; `gx-core::replace` enters-converted replacement for 701.28h | `event` | follows 3, partial 1, not-impl 2: 701.28f follows for a non-delayed ability |
 | 701.31-701.31d | Planeswalk: move to the next plane | `gx-core::control::game` planar record; single planar controller | `event` | deviates: planes kept per seat |
 | 701.32-701.32c | Set in motion: a scheme becomes ongoing or acts | `control::game` scheme zone, `ZoneMove` | `event` | n/a |
 | 701.33-701.33b | Abandon: an ongoing scheme leaves play | `control::game` scheme zone, `ZoneMove` | `event` | n/a |
@@ -56,7 +56,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | coverage rows | transform guards missing; face-up special action absent; planes per seat | 701.27e and 701.27g not implemented; 701.40b to 701.40d and 701.58b to 701.58d have no turn-face-up. |
+| gorge | coverage rows | transform guards missing; face-up special action absent; planes per seat | 701.27e not implemented, 701.27g built for non-delayed abilities; 701.40b to 701.40d and 701.58b to 701.58d have no turn-face-up. |
 | Forge | [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L210) (`Vote`, `VillainousChoice`, `Manifest`, `Cloak`, `Planeswalk`) | not established | One effect class per action. |
 | XMage | none read | not established | |
 | phase.rs | none read | not established | |
@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Scenario | Proves |
 |---|---|
 | Transform a permanent whose back face is an instant: nothing happens | 701.27e |
-| A transforming spell's target transformed since it was put on the stack: no transform | 701.27g |
+| An activated ability tries to transform its source after it transformed in response: nothing | 701.27g |
 | Manifested creature card turned face up for its mana cost | 701.40b |
 | Four-seat vote with an extra vote: tally and tie handling | 701.38 |
 | Villainous choice in a four-seat game faced by two opponents: APNAP order | 701.55d |

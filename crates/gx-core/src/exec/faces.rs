@@ -198,6 +198,24 @@ impl Exec<'_> {
         if s.zone != zone::battlefield(r.n) {
             return None;
         }
+        // CR 701.27g, 701.28f: an ability of a permanent that tries to
+        // transform or convert it does so only if it has not transformed or
+        // converted since the ability was put onto the stack: its face
+        // change stamped a later timestamp than the ability's own.
+        let own = self
+            .ctx
+            .slots
+            .get(gx_prog::op::Ctx::Source as usize)
+            .copied()
+            .unwrap_or(0);
+        if matches!(code, face_change::TRANSFORM | face_change::CONVERT)
+            && self.since.is_some_and(|ts| s.timestamp > ts)
+            && live(g, own) == Some(si)
+        {
+            return None;
+        }
+        let r = g.regions();
+        let s = r.slots.get(si)?;
         let face = match code {
             // CR 712.12a: a face-down permanent does not transform.
             face_change::TRANSFORM | face_change::CONVERT if s.status & status::FACE_DOWN == 0 => {

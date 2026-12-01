@@ -37,6 +37,7 @@ use gx_view::derive::{Buffer, PullCx, Source};
 
 mod attach;
 pub(crate) mod choice;
+mod codes;
 mod discard;
 mod each;
 mod effect;
@@ -47,6 +48,7 @@ mod mana;
 mod pay;
 mod route;
 mod sets;
+pub use codes::{position, zone_code};
 pub use error::ExecError;
 pub use sets::{cast_flag, set_op};
 
@@ -57,36 +59,6 @@ pub const SEAT_LIMIT: u32 = 0x1_0000;
 const LEFT_AT: usize = 4;
 /// Header byte of `flags` (13-seat-header.toml; bit 1 `game_over`).
 const FLAGS_AT: usize = 7;
-
-/// Zone codes of a `zone` operand's low byte. Programs are seat-count free,
-/// so a zone operand names a zone kind, and ops resolve it to the moved
-/// card's owner's zone (CR 400.3); the order is 02-signature's `zone` bits.
-pub mod zone_code {
-    /// The owner's library.
-    pub const LIBRARY: u8 = 0;
-    /// The owner's hand.
-    pub const HAND: u8 = 1;
-    /// The battlefield.
-    pub const BATTLEFIELD: u8 = 2;
-    /// The owner's graveyard.
-    pub const GRAVEYARD: u8 = 3;
-    /// The stack.
-    pub const STACK: u8 = 4;
-    /// Exile.
-    pub const EXILE: u8 = 5;
-    /// The command zone.
-    pub const COMMAND: u8 = 6;
-}
-
-/// Position codes of a `zone` operand's high byte (02 slot table).
-pub mod position {
-    /// Top (index 0).
-    pub const TOP: u8 = 0;
-    /// Bottom.
-    pub const BOTTOM: u8 = 1;
-    /// Shuffled into the library: the move, then a `Shuffle` (CR 401.3).
-    pub const SHUFFLED_IN: u8 = 2;
-}
 
 /// The register file: the `Resolve` frame's eight u32 registers (04,
 /// 04-frame-resolve) and their dead bits (CR 608.2b: an op that reads a dead
@@ -194,6 +166,11 @@ pub struct Exec<'w> {
     /// The byte offset of the `Resolve` frame's set tail, when the routine
     /// has set registers (02 "Set registers"; 04-frame-resolve-sets.toml).
     pub sets: Option<u16>,
+    /// The timestamp the resolving activated or triggered ability took when
+    /// it was put onto the stack (CR 613.7e); a transform or convert of the
+    /// ability's own source that has changed faces since is ignored (CR
+    /// 701.27g, 701.28f). `None` for a spell or any other run.
+    pub since: Option<u32>,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -268,6 +245,7 @@ impl<'w> Exec<'w> {
             iter: 0,
             aux: 0,
             sets: None,
+            since: None,
             work,
             staged: 0,
             payload: 0,

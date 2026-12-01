@@ -1,0 +1,40 @@
+# An activated ability of a permanent that tries to transform it does so only
+# if the permanent has not transformed or converted since the ability was put
+# onto the stack (CR 701.27g). It transformed in response, so the instruction is
+# ignored and the permanent stays on its back face.
+scenario a-stale-transform-ability-does-nothing
+cites 701.27g
+source cr-rule 701.27g
+seats 2
+format duel
+tag faces activate
+def "Dusk Herald" creature 1/1 back "Night Herald" layout transforming activated {T} "SET_FACE ctx.self, #0, #0; RET"
+def "Night Herald" creature 3/3
+def "Moon Flash" instant cost {G} target creature does "SET_FACE r0, #0, #0; RET"
+
+[setup]
+card p1 battlefield "Dusk Herald" as @h
+card p1 hand "Moon Flash" as @flash
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @h
+p1 cast @flash target @h
+p1 pass
+p2 pass
+
+[expect]
+power @h 3
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @h 3
+toughness @h 3
+count p1 stack 0

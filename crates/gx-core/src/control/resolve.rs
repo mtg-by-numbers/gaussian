@@ -108,12 +108,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
     let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
-    let active =
-        cx.g.regions()
-            .seat_fields
-            .get(offset_of!(SeatHeader, active))
-            .copied()
-            .unwrap_or(0);
+    let active = super::step::active(cx.g);
     let mut ctx = Context::seats(ctl, active);
     // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
     // 608.2h; REVIEW-main F13), whose departure the ops see as a stale ref.
@@ -155,6 +150,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.iter = iter;
     ex.aux = aux;
     ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
+    // CR 701.27g, 701.28f: the ability's stack timestamp, against which its
+    // source's face changes are told apart from earlier ones.
+    ex.since = si
+        .filter(|_| ability)
+        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.timestamp));
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
