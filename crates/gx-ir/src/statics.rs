@@ -47,12 +47,12 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
         Change::Pump { power, toughness } => (0, n(*power), n(*toughness), None),
         Change::GrantKeyword(k) => (1, 0, 0, Some(*k)),
         Change::Control => (2, 0, 0, None),
-        // The `cda` family orders by `Cda::code`; the `rule` placeholder by its one field.
+        // The `cda` family orders by `Cda::code`; the `rule` family by `Rule::code`.
         Change::Cda(x) => {
             let (a, b) = x.code();
             (3, a, b, None)
         }
-        Change::Rule(x) => (4, i32::from(x.reserved), 0, None),
+        Change::Rule(x) => (4, x.code(), 0, None),
     }
 }
 

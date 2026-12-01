@@ -20,7 +20,6 @@
 mod delta;
 pub mod part;
 mod quiet;
-pub mod rules;
 pub mod stamp;
 
 use crate::derive::{
@@ -765,8 +764,8 @@ pub fn watch<G: Source + ?Sized>(g: &G, v: &View<'_>, at: Point, out: &mut [u16]
     w
 }
 
-/// Whether any entry needs a layer the walk does not build (1a, 1b, 3,
-/// player and rules effects; 613.8 dependencies are not built either).
+/// Whether any entry needs a layer the walk does not build (1b, 3,
+/// player effects; 613.8 dependencies are not built either).
 pub fn needs_unbuilt(v: &View<'_>) -> bool {
     entries(v).any(|e| !layer::built(e.layer))
 }

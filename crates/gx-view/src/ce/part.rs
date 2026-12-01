@@ -34,17 +34,18 @@ pub mod layer {
     pub const L7D: u8 = 11;
     /// Player effects (CR 613.10). Not built.
     pub const PLAYER: u8 = 12;
-    /// Rules effects (CR 613.11). Not built.
+    /// Rules effects (CR 613.11): the walk's last sweep, run when the
+    /// program has a rule (`Program::has_rules`).
     pub const RULES: u8 = 13;
     /// Every layer the walk runs, in order.
     /// Player effects join it when they are built (F18).
     pub const WALK: [u8; 8] = [L2, L4, L5, L6, L7A, L7B, L7C, L7D];
-    /// Whether the walk applies parts of this layer (1b, 3 and rules are
-    /// not built as entries: 1b is the store's face-down profile, 11).
+    /// Whether the walk applies parts of this layer (1b and 3 are not
+    /// built as entries: 1b is the store's face-down profile, 11).
     /// 1a runs before [`WALK`], over the leading entries only (they sort
     /// first), so a game with no copy effect pays one entry read.
     pub const fn built(l: u8) -> bool {
-        matches!(l, L1A | L2 | L4 | L5 | L6 | L7A | L7B | L7C | L7D)
+        matches!(l, L1A | L2 | L4 | L5 | L6 | L7A | L7B | L7C | L7D | RULES)
     }
 }
 
@@ -83,6 +84,9 @@ pub enum Op {
     ModPt,
     /// Layer 7d: switch power and toughness.
     Switch,
+    /// Rules effects (CR 613.11): the rule bits in `arg`'s low three bits
+    /// (`ch_flag::CANT_ATTACK` and the others, shifted down by four).
+    Rule,
     /// Layer 1a: the copiable values become the `CopyVal` in the record's
     /// `regs` (`regs[0]` the card, `regs[1]` face | patch << 8; CR 707.2,
     /// 613.2a). A face-down member keeps its profile (708.10).
@@ -528,10 +532,9 @@ pub trait Program {
     fn has_restricted_mana(&self) -> bool {
         false
     }
-    /// Whether any static changes a rule of the game
-    /// ([`ce::rules`](crate::ce::rules)): a fact of the program, so the layer
-    /// walk runs no rule step when false (the w11-rule brief fills it; CR
-    /// 613.11). False by default.
+    /// Whether any static or effect changes a rule of the game ([`layer::RULES`]
+    /// parts): a fact of the program, so the layer walk runs no rules sweep
+    /// and combat reads no rule bit when false (CR 613.11). False by default.
     fn has_rules(&self) -> bool {
         false
     }

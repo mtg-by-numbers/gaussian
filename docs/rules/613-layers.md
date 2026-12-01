@@ -55,7 +55,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.8c | Re-evaluate after each application | `gx-view::derive` re-trial of candidate pairs after each pick | `view` | partial: layer 6 graph not re-evaluated |
 | 613.9 | One effect can override another by its result | `gx-view::derive` later application wins in the working values | `view` | follows |
 | 613.10 | Effects on players are applied after layers, in timestamp order | `gx-view::derive` `player` pass into seat characteristics | `view` | follows |
-| 613.11 | Effects on game rules, in timestamp order | `gx-view::derive` `rules` pass into the rules record read by checks | `view` | follows |
+| 613.11 | Effects on game rules, in timestamp order | `gx-view::chars` last sweep over rules parts into `ChEntry.flags` bits (combat only) | `view` | partial: combat restrictions built (w11-rule) |
 
 ## How the reference engines do it
 

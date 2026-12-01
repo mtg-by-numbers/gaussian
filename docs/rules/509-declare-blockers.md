@@ -51,7 +51,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 509 | Group title | none | `definition` | none |
 | 509.1 | Declaring blockers is a turn-based action in ordered steps; illegal declarations are reversed | `DeclareBlockers` frame, one pass per defending player in APNAP order | `frame` | follows |
 | 509.1a | Choose blockers: untapped, not battles; each blocks an attacker attacking its controller or that player's permanents | per-blocker `Choose`; candidates by signature mask; pairs by the solver graph | `decision` | follows |
-| 509.1b | Restrictions must be obeyed, including evasion | `BlockForbid`, `BlockerBound`, `CountBound`, `Alone` checks in the solver | `check` | partial: LOUD: Effect statics CantBlock/MinMaxBlocker Noted (AGENTS row) |
+| 509.1b | Restrictions must be obeyed, including evasion | `BlockForbid`, `BlockerBound`, `CountBound`, `Alone` checks in the solver | `check` | partial: can't block and can't be blocked built as `chars` rule bits (w11-rule); LOUD: MinMaxBlocker Noted (AGENTS row) |
 | 509.1c | Obey the maximum number of requirements without paying costs | solver requirement maximum M (min-cost flow, min-blocker branch) | `check` | partial: "must be blocked by two or more creatures if able" is a second... |
 | 509.1d | Total cost to block is locked in | `gx-core::cost` total over chosen `BlockCost` checks | `op` | follows |
 | 509.1e | Mana abilities may be activated | `gx-core::mana` payment window | `frame` | follows |

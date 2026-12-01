@@ -394,6 +394,23 @@ every bandmate and the blocked flag on each. An effect that makes one member
 blocked makes the whole band blocked (702.22i) by the same spread. The arc's
 reward is the requirement units obeyed by blocking that member.
 
+**Rules effects (CR 613.11, 508.1c, 509.1b).** "Can't attack", "can't block"
+and "can't be blocked" are rule parts of the layer walk's last sweep: each
+sets one bit of the object's `chars` flags, so the declare frames read a bit,
+not a static list. A program with no such part (`Program::has_rules` false)
+reads nothing.
+
+```mermaid
+flowchart LR
+  P["static or until-end-of-turn effect: a rules part"] --> W["layer walk: last sweep over rules entries"]
+  W --> B["chars flags: CANT_ATTACK, CANT_BLOCK, CANT_BE_BLOCKED"]
+  B --> A["attack candidate: may_attack"]
+  B --> K["block candidate: may_block, blockable"]
+```
+
+Requirements ("attacks each combat if able", 508.1d, 509.1c) are not built:
+refusing the end of a declaration needs a hook in `attack` and `block`.
+
 ### Read-sets and write-sets
 
 <details>
