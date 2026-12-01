@@ -26,8 +26,7 @@ use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Body, Players, Target as IrTarget, TargetKind};
 use gx_ir::filter::Filter;
-use gx_ir::keyword::Keyword;
-use gx_prog::op::d02_ir_program_filters::{Op, signature_keywords as kw};
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{self, GENERIC, Pips, Timing};
 
 use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
@@ -39,25 +38,10 @@ use gx_prog::spell::{On, seat, this};
 mod colours;
 use colours::ability_colours;
 
+mod keyword;
+pub use keyword::keyword_bit;
 /// Card type bits, 02-signature order.
-pub mod types {
-    /// Artifact.
-    pub const ARTIFACT: u16 = 1;
-    /// Battle.
-    pub const BATTLE: u16 = 1 << 1;
-    /// Creature.
-    pub const CREATURE: u16 = 1 << 3;
-    /// Enchantment.
-    pub const ENCHANTMENT: u16 = 1 << 5;
-    /// Instant.
-    pub const INSTANT: u16 = 1 << 6;
-    /// Land.
-    pub const LAND: u16 = 1 << 8;
-    /// Planeswalker.
-    pub const PLANESWALKER: u16 = 1 << 11;
-    /// Sorcery.
-    pub const SORCERY: u16 = 1 << 13;
-}
+pub mod types;
 
 /// Activated abilities a face may have (`control::activate::MAX_ABILITIES`).
 pub const MAX_ABILITIES: usize = 8;
@@ -180,36 +164,12 @@ pub struct Row {
     pub casting: crate::casting::Rows,
     /// Its synthetic cost entries (CR 118.1; [`crate::pay`]).
     pub cost_rows: crate::pay::Rows,
-}
-
-/// The signature keyword mask of a keyword.
-pub fn keyword_bit(k: Keyword) -> u64 {
-    use Keyword as K;
-    match k {
-        K::Flying => kw::FLYING,
-        K::Reach => kw::REACH,
-        K::FirstStrike => kw::FIRST_STRIKE,
-        K::DoubleStrike => kw::DOUBLE_STRIKE,
-        K::Deathtouch => kw::DEATHTOUCH,
-        K::Lifelink => kw::LIFELINK,
-        K::Trample => kw::TRAMPLE,
-        K::Vigilance => kw::VIGILANCE,
-        K::Haste => kw::HASTE,
-        K::Menace => kw::MENACE,
-        K::Defender => kw::DEFENDER,
-        K::Indestructible => kw::INDESTRUCTIBLE,
-        K::Infect => kw::INFECT,
-        K::Wither => kw::WITHER,
-        K::Fear => kw::FEAR,
-        K::Intimidate => kw::INTIMIDATE,
-        K::Shadow => kw::SHADOW,
-        K::Horsemanship => kw::HORSEMANSHIP,
-        K::Skulk => kw::SKULK,
-        K::Flash => kw::FLASH,
-        K::Hexproof => kw::HEXPROOF,
-        K::Shroud => kw::SHROUD,
-        k => crate::mech::bit(k),
-    }
+    /// How many modes its spell chooses one of (CR 700.2a); 0 when it is
+    /// not modal.
+    pub modes: u8,
+    /// A modal spell's first target index of each mode, then the total
+    /// (CR 700.2c, 601.2c); empty when it is not modal.
+    pub mode_targets: Vec<u8>,
 }
 
 fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
@@ -529,6 +489,11 @@ fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> 
     row.adds = r.adds;
     row.words = r.words;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
+    if let [gx_ir::effect::Effect::Modal(m)] = b.effects.as_slice() {
+        row.modes = u8::try_from(m.modes.len()).map_err(|_| "engine:modes")?;
+        row.mode_targets = m.modes.iter().map(|(first, _)| *first).collect();
+        row.mode_targets.push(row.targets.len() as u8);
+    }
     Ok(())
 }
 
@@ -660,6 +625,8 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         identity: crate::cmdr::identity(c),
         casting: crate::casting::Rows::default(),
         cost_rows: crate::pay::Rows::default(),
+        modes: 0,
+        mode_targets: Vec::new(),
     };
     let spell_body = abilities(c, st, &mut row)?;
     crate::pay::row(c, st, &mut row.cost_rows)?;

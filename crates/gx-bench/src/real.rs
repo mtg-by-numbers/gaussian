@@ -131,7 +131,7 @@ impl RealBook {
             consts,
             regs: r.regs,
             routine: card,
-            modes: 0,
+            modes: r.modes,
             x: r.x,
             divide: 0,
         })

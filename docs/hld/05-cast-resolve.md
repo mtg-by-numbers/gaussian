@@ -588,6 +588,46 @@ flowchart LR
   R --> E["origin::leave_to: exile"]
 ```
 
+
+#### Modes and their targets
+
+A "choose one" spell lists its modes' targets as one list, mode by mode, and
+`Program::mode_targets(routine)` gives the first index of each mode, then one
+past the last (CR 700.2a). Only the chosen mode's targets are chosen (700.2c,
+601.2c) and only they decide whether the spell resolves (608.2b), so every site
+that walks a spell's targets walks one range of that list.
+
+```mermaid
+flowchart LR
+  M["stage 1: mode m"]:::key --> R["range: offsets[m] to offsets[m+1]"]
+  R --> C["stage 2: cursor starts at offsets[m]"]
+  C --> K["stage 4: only the range is rechecked"]
+  R --> V["resolve: the range is loaded and counted (608.2b)"]
+  R --> P["copy: same mode, new targets in the range (707.10c)"]
+  O[("offsets: 0, 1, 2, 3, 3")]:::store --> R
+```
+
+- **Listing.** A mode is listed at 601.2b only if a legal candidate exists for
+  each target of its range (`first_candidate`), so a listed cast reaches stage 8.
+  A spell is castable when every target of its list has a candidate (the test a
+  spell that is not modal runs) or, failing that, some mode's range does; a mode
+  with no target of its own is always listed.
+- **Cursor.** Choosing the mode writes the frame's cursor to the mode's first
+  target; the target stage ends at the range's end. Target `i` keeps its index
+  `i` in the stack object's targets run and in register `ri`, so a routine
+  reads its mode's targets from the registers whichever mode ran.
+- **Resolution.** The recheck loads and tests the range only. "Has targets, none
+  legal" counts the range, so a mode with none is never countered for another
+  mode's targets.
+- **Copies.** The copy has the original's choice run, hence its mode; its new
+  targets (707.10c) start at the range's first and a copy whose range cannot be
+  completed keeps the copied ones.
+- **Routine.** `MODE rM` once, then for each mode `m`: `EQ rT, rM, #(1 << m)`,
+  `JUMP_IF_NOT rT, #next`, the mode's effects, `JUMP #end`. The mode word has
+  bit `m` set.
+- **Cost.** A spell that is not modal reads `Spell::modes` once. A modal one
+  reads its offsets and its mode word.
+
 #### Payment order (601.2h)
 
 Mana parts and every part that moves no library

@@ -101,8 +101,10 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     slot: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
-    if spell.divide > 0 && spell.targets.len() > usize::from(spell.divide) {
-        return Ok(false);
+    // One test for the rare shapes (a divided or a modal spell, CR 601.2d,
+    // 700.2a): the common spell runs the plain loop below.
+    if spell.divide | u16::from(spell.modes) != 0 {
+        return super::modes::feasible(cx, spell, slot, seat);
     }
     for t in spell.targets {
         if first_candidate(cx, t, slot, (seat, 0))?.is_none() {

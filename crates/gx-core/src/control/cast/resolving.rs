@@ -88,14 +88,19 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         return Ok(());
     }
     let prog = cx.env.derive.prog;
-    let n = super::spell_of(cx.g, prog, copy.slot).map_or(0, |s| s.targets.len().min(8));
+    let spell = super::spell_of(cx.g, prog, copy.slot);
+    let n = spell.as_ref().map_or(0, |s| s.targets.len().min(8));
     // CR 707.10c, 608.2b: a copy with a target and no legal object to aim
     // at has no choice to pose: it keeps its targets and resolution treats
     // the illegal one as 608.2b says. No frame, no mark.
-    if let Some(spell) = super::spell_of(cx.g, prog, copy.slot)
-        && !super::candidates::targets_feasible(cx, &spell, copy.slot, seat)?
-    {
-        return Ok(());
+    // A copy keeps its mode (CR 707.10), so only that mode's targets are
+    // new ones (CR 700.2c), from the mode's first.
+    let mut start = 0;
+    if let Some(spell) = &spell {
+        if !super::modes::feasible_copy(cx, prog, spell, copy, seat)? {
+            return Ok(());
+        }
+        start = super::modes::range(cx.g, prog, spell, copy).start;
     }
     // The frame names the copy's face, which the copy already shows.
     let face =
@@ -109,7 +114,7 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     begin::open(cx, r)?;
     // The frame is open with its mark: a refusal of either write below
     // takes both back (D6; the rollback removes the frame, cast.rs).
-    if let Err(e) = new_targets_stage(cx, n) {
+    if let Err(e) = new_targets_stage(cx, n, start) {
         let top = cx.top().ok_or(StepError::NoGame)?;
         let h = MarkHandle(cx.read(top.at as usize + MARK, 4) as u32);
         rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
@@ -119,13 +124,15 @@ pub fn begin_new_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// [`begin_new_targets`]'s two writes into the open frame: the target count
-/// and the 601.2c stage.
+/// (and where the cursor starts) and the 601.2c stage.
 fn new_targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     n: usize,
+    start: usize,
 ) -> Result<(), StepError> {
     let top = cx.top().ok_or(StepError::NoGame)?;
     cx.set(top.at as usize + N_TGT, 1, n as u64)?;
+    cx.set(top.at as usize + super::CURSOR, 1, start as u64)?;
     cx.set_pc(top.at, stage::TARGETS)
 }
 
