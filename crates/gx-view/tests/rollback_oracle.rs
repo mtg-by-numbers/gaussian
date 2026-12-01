@@ -83,6 +83,7 @@ macro_rules! rollback_oracle {
                 for v in TOP {
                     derive::pull(g, d, &Prog, w, v).expect("pull");
                 }
+                assert!(gx_view::repl_index::numbering_in_order(g, d));
             }
 
             /// The view regions that differ ("" when none); `chars`' `gen`

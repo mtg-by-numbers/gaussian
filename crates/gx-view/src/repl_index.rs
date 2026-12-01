@@ -38,12 +38,16 @@
 use crate::derive::{self, Buffer, DeriveError, Program, Pull, Source, ViewId, Work};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
+use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::ZoneClass;
 
 mod build;
 pub use build::may_hear;
 pub(crate) use build::refresh;
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub use build::{form_counts, reset_form_counts};
 
 mod bits;
 mod codec;
@@ -385,6 +389,44 @@ where
     W: Work + ?Sized,
 {
     derive::pull(g, d, prog, w, ID)
+}
+
+/// Whether `repl_index` in `d` obeys 07's pinned order (D17): live `0..n`,
+/// slot entries ascending by slot in definition order (903.9b last), then shields.
+pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) -> bool {
+    let Ok(idx) = read(d) else { return false };
+    let (f, live) = (g.facts(), idx.live());
+    let (n, mut i, mut prev, mut prev_sh) = (count(&live) as usize, 0, None::<u16>, None::<u16>);
+    if !(0..n).all(|j| has(&live, j)) {
+        return false;
+    }
+    while i < n && idx.entry(i).shield == NIL {
+        let src = idx.entry(i).source;
+        let r = ObjRef::from_u32(src);
+        let step = f
+            .slots
+            .get(usize::from(r.slot))
+            .filter(|s| s.incarnation == r.incarnation && prev.is_none_or(|p| r.slot > p))
+            .and_then(|s| slot_step(&idx, n, i, src, s.card));
+        let Some(step) = step else { return false };
+        (i, prev) = (i + step, Some(r.slot));
+    }
+    (i..n).all(|j| {
+        let sh = idx.entry(j).shield;
+        sh != NIL && prev_sh.replace(sh).is_none_or(|p| sh > p)
+    })
+}
+
+fn slot_step(idx: &ReplIndex<'_>, n: usize, i: usize, src: u32, card: u16) -> Option<usize> {
+    let defs = stub::defs(card);
+    let eq = |k, d| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
+    let mut step = 0;
+    if defs.first().is_some_and(|d0| eq(0, d0)) {
+        let all = defs.iter().enumerate().all(|(k, d)| eq(k, d));
+        step = all.then_some(defs.len())?;
+    }
+    step += usize::from(eq(step, &commander_def()));
+    (step > 0).then_some(step)
 }
 
 /// The builder of one rebuild: writes entries into the region.
