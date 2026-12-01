@@ -4,10 +4,16 @@
 //! `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_combat::TRIGGERS`).
 
-use super::{Ids, Row, ScenarioProgram, TriggerWord};
-use crate::dsl::Def;
+use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord};
+use crate::dsl::{Def, Restriction, Scope};
 use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr2_combat::M;
 use gx_prog::spell::{On, seat};
+use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer};
+use gx_view::chars::ch_flag;
+
+/// Card type bit of a creature.
+const CREATURE: u16 = 1 << 3;
 
 /// A damage row's `seat` byte for combat damage to any player (`dmgtrig::bits`).
 const COMBAT_DAMAGE: u8 = 1 << 4;
@@ -72,21 +78,83 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
 
 /// The `combat` lane's part of def `i`'s row.
 pub(super) fn row(
-    _d: &Def,
+    d: &Def,
     _i: usize,
     _ids: &mut Ids,
     _mutation: Mutation,
-    _row: &mut Row,
+    row: &mut Row,
 ) -> Result<(), String> {
+    // A rules effect (CR 613.11): the program must sweep for rule parts.
+    row.rules |= !d.cr2_combat.cant.is_empty();
     Ok(())
+}
+
+/// Whom a `cant-attack` or `cant-block` word affects.
+fn filter(s: Scope) -> Filter {
+    match s {
+        Scope::This => Filter::SELF,
+        Scope::Attached => Filter::ATTACHED,
+        _ => Filter {
+            self_only: false,
+            types_any: CREATURE,
+            ctl: match s {
+                Scope::YourCreatures | Scope::OthersYours => Rel::You,
+                Scope::Opponents => Rel::Opponent,
+                _ => Rel::Any,
+            },
+            other: matches!(s, Scope::OtherCreatures | Scope::OthersYours),
+            attached: false,
+        },
+    }
 }
 
 /// The `combat` lane's links between rows, after every row is built.
 pub(super) fn link(
-    _p: &mut ScenarioProgram,
-    _defs: &[&Def],
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
     _ids: &mut Ids,
-    _mutation: Mutation,
+    mutation: Mutation,
 ) -> Result<(), (usize, String)> {
+    for (i, d) in defs.iter().enumerate() {
+        for c in &d.cr2_combat.cant {
+            let Some(row) = p.rows.get_mut(i) else {
+                continue;
+            };
+            let k = row.statics.len();
+            let r = u16::try_from(i * 8 + k)
+                .ok()
+                .filter(|_| k < 8)
+                .and_then(|r| STATIC_ROUTINES.checked_add(r))
+                .ok_or_else(|| (i, "at most 8 static abilities".to_string()))?;
+            row.statics.push(Static {
+                routine: r,
+                parts: 1,
+                zones: 0,
+            });
+            let bit = match c.what {
+                Restriction::Attack => ch_flag::CANT_ATTACK,
+                Restriction::Block => ch_flag::CANT_BLOCK,
+            };
+            p.parts.insert(
+                r,
+                Part {
+                    // `RulesAppliedEarly` sweeps the part with the object-
+                    // changing layers, before layer 4 has made its types.
+                    layer: if mutation == Mutation::Cr2Combat(M::RulesAppliedEarly) {
+                        layer::L2
+                    } else {
+                        layer::RULES
+                    },
+                    op: Op::Rule,
+                    arg: u64::from(bit >> ch_flag::RULE_SHIFT),
+                    p: 0,
+                    t: 0,
+                    from_regs: false,
+                    cda: false,
+                    filter: filter(c.scope),
+                },
+            );
+        }
+    }
     Ok(())
 }

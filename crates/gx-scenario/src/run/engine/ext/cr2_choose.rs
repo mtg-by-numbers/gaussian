@@ -30,8 +30,9 @@ pub(in crate::run::engine) fn answers<G: Layout>(
 /// `None` when the word is not `choose`'s, so the engine refuses it as before.
 pub(in crate::run::engine) fn op_word<G: Layout>(
     _g: &mut Game<G>,
-    _code: Opcode,
-    _word: &str,
+    code: Opcode,
+    word: &str,
 ) -> Option<Result<(), Refusal>> {
-    None
+    // `op DRAW p1 1 may` (CR 121.3, 608.2d): the op waits at `CHOOSE_MAY`.
+    (word == "may" && code == Opcode::Draw).then_some(Ok(()))
 }

@@ -1,0 +1,46 @@
+# Four seats, p1 active. p3 is offered "you may have target player draw a
+# card" and the target, p4, has an empty library. The choice is p3's alone
+# and can still be taken: declining draws nothing, accepting makes p4 draw
+# from an empty library and lose, while the others are untouched.
+scenario a-seat-chooses-whether-another-seat-draws
+cites 121.3a
+source cr-rule 121.3a
+seats 4
+format commander
+tag op flow decision multiplayer
+
+[setup]
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 library "Moss Plot" x 5
+card p2 library "Moss Plot" x 5
+card p3 library "Moss Plot" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DRAW p4 1 may
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose no
+
+[expect]
+alive p4
+count p3 hand 0
+
+[actions]
+p3 op DRAW p4 1 may
+p3 choose yes
+p1 pass
+
+[expect]
+lost p4
+alive p1
+alive p2
+alive p3
+count p3 hand 0

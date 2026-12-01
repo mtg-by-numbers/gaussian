@@ -1,0 +1,38 @@
+# An effect offers a player the choice to draw while their library is empty:
+# the choice is still given. Declining keeps the seat in the game; accepting
+# draws from the empty library and the seat loses at the next state-based check.
+scenario an-optional-draw-op-is-offered-on-an-empty-library
+cites 121.3
+source cr-rule 121.3
+seats 3
+format duel
+tag op flow decision
+
+[setup]
+card p2 library "Moss Plot" x 5
+card p3 library "Moss Plot" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1 may
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+alive p1
+count p1 hand 0
+
+[actions]
+p1 op DRAW p1 1 may
+p1 choose yes
+p2 pass
+
+[expect]
+lost p1
+alive p2
+alive p3

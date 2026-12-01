@@ -1,0 +1,33 @@
+# The same ordering for blockers (CR 613.11): an artifact that became a
+# creature in layer 4 is a creature "your creatures can't block" reaches, so
+# only the creature whose controller has no such rule is offered as a blocker.
+scenario a-rules-effect-on-blockers-reads-what-the-layers-made
+cites 613.11
+source cr-rule 613.11
+seats 2
+format duel
+tag layer combat rules
+def "Living Relic" artifact 2/2 add-type creature self
+def "Stand-Down Banner" enchantment cant-block yours
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Filler Bear" as @attacker
+card p2 battlefield "Living Relic" as @relic
+card p2 battlefield "Stand-Down Banner"
+card p2 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @attacker p2
+p1 pass
+p2 pass
+
+[expect]
+has-type @relic creature
+not-offered block @relic @attacker
+not-offered block @bear @attacker
