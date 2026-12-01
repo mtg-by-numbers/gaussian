@@ -44,7 +44,7 @@ reserved = false
 [[facet]]
 bit = 5
 name = "CONTROLLER"
-holds = "the controller events set (not the layer-2 result)"
+holds = "the controller events set (not the layer-2 result); the low nibble of `ctl_base`"
 owner = ["01"]
 reserved = false
 
@@ -86,7 +86,7 @@ reserved = false
 [[facet]]
 bit = 11
 name = "CHARS_BASE"
-holds = "card, face state, copy value and patches: the `chars` input"
+holds = "card, face state, copy value and patches: the `chars` input; the high nibble of `ctl_base` (Class level, face designation)"
 owner = ["11"]
 reserved = false
 

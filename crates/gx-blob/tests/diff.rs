@@ -149,3 +149,26 @@ fn a_buffer_too_small_is_a_counted_overflow() {
         }
     }
 }
+
+/// CR 717.2b: a Class level lives in the high nibble of `ctl_base`, a
+/// `CHARS_BASE` input; the diff names it so, not `CONTROLLER`. A change to the
+/// low nibble (the controller's base) still names `CONTROLLER`.
+#[test]
+fn a_class_level_change_names_chars_base_and_a_controller_change_controller() {
+    let (g, _) = game();
+    let s = g.zone_slots(zone::battlefield(4))[2] as usize;
+
+    let mut h = Box::new(*g);
+    h.slots[s].ctl_base |= 0x10;
+    let (r, text) = run(&export(&g), &export(&h), 4096);
+    assert_eq!(r.map(|r| r.lines), Ok(1), "{text}");
+    assert!(text.starts_with("CHARS_BASE battlefield/seat"), "{text}");
+    assert!(text.contains("(chars_base): 0 vs 1 "), "{text}");
+
+    let mut h = Box::new(*g);
+    h.slots[s].ctl_base |= 0x02;
+    let (r, text) = run(&export(&g), &export(&h), 4096);
+    assert_eq!(r.map(|r| r.lines), Ok(1), "{text}");
+    assert!(text.starts_with("CONTROLLER battlefield/seat"), "{text}");
+    assert!(text.contains("(ctl_base): 0 vs 2 "), "{text}");
+}
