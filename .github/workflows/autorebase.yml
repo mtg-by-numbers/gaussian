@@ -5,9 +5,8 @@
 #              takes main's side; any other conflict labels `needs-rebase` and comments once.
 #   dequeued   the merge queue removed a pull request: label `queue-ejected`, comment once with the
 #              latest failed merge_group run's failing jobs.
-# A push made with GITHUB_TOKEN starts no checks. Set the secret AUTOREBASE_TOKEN (a GitHub App token
-# or a PAT with contents:write and pull-requests:write) so the rebased branch gets its checks; without
-# it the workflow falls back to GITHUB_TOKEN and the branch is rebased but not re-checked.
+# A push made with GITHUB_TOKEN starts no checks, so the job runs in the `pins` environment (main only)
+# and pushes with the pins App token, the same App the pins bot opens its pull request with.
 # pull_request_target runs this file from main and checks out main only: no pull request code runs.
 name: autorebase
 
@@ -31,23 +30,32 @@ jobs:
   autorebase:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    environment: pins
     env:
-      GH_TOKEN: ${{ secrets.AUTOREBASE_TOKEN || github.token }}
       REPO: ${{ github.repository }}
     steps:
+      - name: app token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.PINS_APP_ID }}
+          private-key: ${{ secrets.PINS_APP_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.AUTOREBASE_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token }}
       - name: git identity
         run: |
           git config user.name "gaussian-autorebase[bot]"
           git config user.email "gaussian-autorebase[bot]@users.noreply.github.com"
       - name: rebase
         if: github.event_name != 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 tools/ci/autorebase.py push
       - name: ejected
         if: github.event_name == 'pull_request_target'
         env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           PR: ${{ github.event.pull_request.number }}
         run: python3 tools/ci/autorebase.py dequeue "$PR"
