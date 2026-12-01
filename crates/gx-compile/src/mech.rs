@@ -12,7 +12,8 @@
 //! - Equip (702.6a) and fortify (702.67a): an activated ability of the
 //!   mana cost, sorcery timing, one target "creature (land) you control",
 //!   `ATTACH_TO` the source to it; the face is Equipment (Fortification).
-//!   A face without that subtype refuses `engine:equip variant`.
+//!   A face without that subtype refuses `engine:equip variant` (equip) or
+//!   `engine:fortify variant` (fortify).
 //! - Devoid (702.114a): a characteristic-defining ability, so the face's
 //!   colours are none in every zone (604.3, 613.3); its bit is set for
 //!   filters that ask.
@@ -120,7 +121,6 @@ fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusa
 /// parameterised ones expand into.
 pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
     row.keywords |= keyword_bit(k);
-    let equip = || "engine:equip variant".to_owned();
     let ability = match k {
         Keyword::Protection(m) => {
             row.mech.protection |= m;
@@ -152,11 +152,12 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
             row.mech.attach = attach::FORTIFICATION;
             attach_row(&m, types::LAND)?
         }
-        Keyword::Equip(_) | Keyword::Fortify(_) => return Err(equip()),
+        Keyword::Equip(_) => return Err("engine:equip variant".into()),
+        Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {
-        return Err("engine:abilities per face".into());
+        return Err("engine:ability count".into());
     }
     row.abilities.push(ability);
     Ok(())

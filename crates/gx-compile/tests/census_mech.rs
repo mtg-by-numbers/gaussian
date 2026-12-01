@@ -68,7 +68,10 @@ fn owner(kind: &str) -> Option<&str> {
     Some(match kind {
         "Ability::Mechanic" => "*",
         "Ability::Enchant" | "engine:enchant filter" => "Enchant",
+        // `Operation::Attach` is not told from an equip origin here: `names` sees
+        // only the card's origins, so any attach refusal counts for a card naming Equip.
         "ActivationOrigin::Equip" | "Operation::Attach" | "engine:equip variant" => "Equip",
+        "engine:fortify variant" => "Fortify",
         "engine:protection quality" => "Protection",
         "engine:landwalk variant" => "Landwalk",
         k if k.starts_with("EnchantHosts::") => "Enchant",
