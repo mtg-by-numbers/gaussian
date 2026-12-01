@@ -610,7 +610,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let ev = Event::new(K::CastCommitted, 0)
             .with_a(o.to_u32())
             .with_cause(from);
-        if begin::push_spell(cx, f.at, ev)? == super::step::Proposed::Suspended {
+        if super::step::propose_one(cx, f.at, ev)? == super::step::Proposed::Suspended {
             cx.set(at + FLAGS, 1, u64::from(fl | flag::COMMITTED))?;
             return Ok(Flow::Continue);
         }

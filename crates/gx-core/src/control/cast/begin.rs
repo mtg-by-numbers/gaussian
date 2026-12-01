@@ -89,8 +89,9 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Proposes `PushSpell` row `ev` (CR 601.2a) through `act` for the `Cast`
-/// frame at `at`. A commander cast from a graveyard or exile with its
+/// Proposes a `PushSpell` row `ev` (CR 601.2a) through `act` for the `Cast`
+/// frame at `at`. Only for `PushSpell` (not `CastCommitted`, which uses
+/// `step::propose_one`): a commander cast from a graveyard or exile with its
 /// 903.9a return pending also gets, in the same batch, the `Undesignate`
 /// that clears it (CR 903.9a: once cast it is no longer offered the command
 /// zone). Cost: one `cmdr` byte of the cast slot; a non-commander adds
