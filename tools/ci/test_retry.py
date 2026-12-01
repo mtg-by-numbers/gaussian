@@ -71,6 +71,10 @@ class Retry(unittest.TestCase):
         self.assertEqual(decide("failure", "1", "merge_group", log(*KILLED))[0], "rerun")
         self.assertEqual(decide("failure", "1", "merge_group", log("gate: FAIL clippy"))[0], "skip")
 
+    def test_a_group_the_queue_discarded_is_not_rerun(self):
+        self.assertEqual(decide("cancelled", "1", "merge_group", "")[0], "skip")
+        self.assertEqual(decide("failure", "1", "merge_group", log(*KILLED), superseded=True)[0], "skip")
+
     def test_one_fail_among_timeouts_is_not_rerun(self):
         many = log("gate: TIMEOUT test 1/2 deadline (in step bazel-test)", "gate: FAIL ratchet",
                    "gate: TIMEOUT bench deadline (in step bench-regress)")

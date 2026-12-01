@@ -11,7 +11,8 @@ A failed run whose logs hold no `gate: FAIL` was killed, lost a runner or ran ou
 with no verdict, or a TIMEOUT): it is re-run once, merge-queue and batch runs too (their status
 stays pending meanwhile, tools/ci/verdict.py). A `gate: FAIL` anywhere is never re-run, nor is a
 second attempt, nor a run a newer push to the branch cancelled (--superseded: re-running it would
-cancel the newer run in turn). The classification of a verdict is verdict.kind, shared with the
+cancel the newer run in turn), nor a merge group the queue cancelled or no longer
+holds (--superseded: its gh-readonly-queue branch is gone). The classification of a verdict is verdict.kind, shared with the
 verdict job.
 """
 import os
@@ -32,6 +33,10 @@ def decide(conclusion, attempt, event, log, superseded=False):
         return "skip", f"attempt {attempt}: a run is retried once"
     if superseded:
         return "skip", "a newer gate run on this branch replaced it"
+    if event == "merge_group" and conclusion == "cancelled":
+        # The queue cancels a group it discarded (a PR ahead failed or left); re-running it tests a
+        # group nothing will merge (12-01: 24 of 100 group runs re-ran, 1 went green).
+        return "skip", "the merge queue discarded this group"
     verdicts = VERDICT.findall(log)
     failed = [v for v in verdicts if kind(v) == "fail"]
     if failed:

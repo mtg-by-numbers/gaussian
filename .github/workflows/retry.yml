@@ -1,7 +1,8 @@
 # Re-runs a finished gate run's failed jobs once when no failed job gave a failure verdict: a job
 # was killed (a runner restart, a lost runner) or ended `gate: TIMEOUT`. tools/ci/retry_decide.py
 # decides from the run's conclusion, attempt, event and the failed jobs' logs, and never re-runs
-# when any log holds `gate: FAIL`, on a second attempt or for a run a newer push replaced; merge-queue
+# when any log holds `gate: FAIL`, on a second attempt, for a run a newer push replaced, or for a
+# merge group the queue cancelled or no longer holds; merge-queue
 # and batch runs are re-run too (the `gate` status stays pending meanwhile, tools/ci/verdict.py).
 # The decision line goes to the job summary. A GitHub-hosted runner: it never holds the gate's runners.
 name: retry
@@ -38,6 +39,8 @@ jobs:
           newest=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow gate.yml --branch "$BRANCH" --event "$EVENT" --limit 1 --json databaseId --jq '.[0].databaseId')
           superseded=()
           [ "$newest" = "$RUN_ID" ] || superseded=(--superseded)
+          # A merge group whose queue branch is gone was discarded: nothing will merge it.
+          if [ "$EVENT" = merge_group ] && [ -z "$(git ls-remote origin "refs/heads/$BRANCH")" ]; then superseded=(--superseded); fi
           decision=$(python3 tools/ci/retry_decide.py "$CONCLUSION" "$ATTEMPT" "$EVENT" failed.log "${superseded[@]}")
           echo "retry: run $RUN_ID attempt $ATTEMPT ($EVENT): $decision" | tee -a "$GITHUB_STEP_SUMMARY"
           case "$decision" in
