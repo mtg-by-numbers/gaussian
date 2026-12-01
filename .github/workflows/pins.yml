@@ -1,13 +1,18 @@
 # The one writer of the derived pins (tools/ci/pins.py lists them; owner 12-01). Several pull
 # requests in the merge queue would each change them from their own base and conflict, so no
-# feature pull request may (the gate's `pins` step), and this workflow rewrites them on main:
-# it raises the census floors (GX_CENSUS_PIN=1) and, when anything changed, force-pushes the
-# `bot/pins` branch and opens or refreshes one pull request on auto-merge, which lands through
-# the merge queue like any other. It runs after each push to main that touches code, every two
-# hours as a backstop, and on demand; a newer run cancels an older one, so a burst of merges
-# makes one pull request. The GitHub App (secrets PINS_APP_ID, PINS_APP_KEY) pushes, because a
-# pull request opened with the workflow's own token starts no checks.
-# Next: the bench baseline and its pages, measured in shards (run.py --only) under the cap.
+# feature pull request may (the gate's `pins` step), and this workflow rewrites them on main.
+#
+# Two jobs, so the App key never reaches a self-hosted runner that pull requests share:
+#   census  self-hosted, no secrets: raises the census floors (GX_CENSUS_PIN=1) and uploads the
+#           change as a patch artifact.
+#   open    GitHub-hosted, in the `pins` environment (main only), with the App key: applies the
+#           patch to the same commit, and unless the bot's pull request is already in the merge
+#           queue (a push would take it out), force-pushes `bot/pins` and opens or refreshes one
+#           pull request on auto-merge. A pull request opened with the workflow's own token
+#           starts no checks, so the App's token pushes.
+# It runs after each push to main that touches code, every two hours as a backstop, and on
+# demand; one run at a time, a newer run waiting rather than cancelling, so a steady stream of
+# merges never starves it.
 name: pins
 
 on:
@@ -26,12 +31,14 @@ permissions:
 
 concurrency:
   group: pins
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   census:
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    outputs:
+      changed: ${{ steps.d.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,25 +56,51 @@ jobs:
         id: d
         run: |
           git diff --stat
-          if git diff --quiet; then echo "pins: nothing to raise"; echo "changed=0" >> "$GITHUB_OUTPUT"; else echo "changed=1" >> "$GITHUB_OUTPUT"; fi
-      - name: app token
+          git diff --binary > pins.patch
+          if [ -s pins.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "pins: nothing to raise"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
+      - name: upload
         if: steps.d.outputs.changed == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pins-patch
+          path: pins.patch
+          retention-days: 1
+
+  open:
+    needs: census
+    if: needs.census.outputs.changed == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pins
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pins-patch
+      - name: app token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.PINS_APP_ID }}
           private-key: ${{ secrets.PINS_APP_KEY }}
       - name: pull request
-        if: steps.d.outputs.changed == '1'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPO: ${{ github.repository }}
         run: |
-          python3 tools/ci/pins.py --list >/dev/null
+          pr=$(gh pr list -R "$REPO" --head bot/pins --state open --json number --jq '.[0].number')
+          if [ -n "$pr" ]; then
+            queued=$(gh api graphql -f query="{repository(owner:\"${REPO%%/*}\",name:\"${REPO##*/}\"){pullRequest(number:$pr){mergeQueueEntry{state}}}}" --jq '.data.repository.pullRequest.mergeQueueEntry.state // empty')
+            if [ -n "$queued" ]; then echo "pins: #$pr is in the merge queue ($queued); not pushing over it"; exit 0; fi
+          fi
+          git apply pins.patch
+          rm pins.patch
           git -c user.name="gaussian-pins[bot]" -c user.email="gaussian-pins[bot]@users.noreply.github.com" \
             commit -qam "census: raise the floors to main at ${GITHUB_SHA::10}"
-          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:refs/heads/bot/pins
+          git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git push -q --force "https://github.com/${REPO}.git" HEAD:refs/heads/bot/pins
           body="The pins workflow raised the census floors to main at ${GITHUB_SHA}. Only this workflow writes them (tools/ci/pins.py)."
-          pr=$(gh pr list -R "$REPO" --head bot/pins --state open --json number --jq '.[0].number')
           [ -n "$pr" ] || pr=$(gh pr create -R "$REPO" --head bot/pins --base main --title "census: raise the floors" --body "$body" | grep -o '[0-9]*$')
           gh pr merge "$pr" -R "$REPO" --auto
