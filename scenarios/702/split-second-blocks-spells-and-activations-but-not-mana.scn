@@ -1,0 +1,46 @@
+# While a spell with split second is on the stack, players cannot cast other
+# spells or activate non-mana abilities, but may still activate mana abilities
+# (CR 702.61, 702.61a, 702.61b, 702.61c).
+scenario split-second-blocks-spells-and-activations-but-not-mana
+cites 702.61 702.61a 702.61b 702.61c
+source cr-rule 702.61a
+seats 2
+format duel
+tag keyword priority stack
+def "Hush Bolt" instant cost {0} keywords split-second split-second does "GAIN_LIFE ctx.controller, #2; RET"
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+def "Ember Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Signal Bell" artifact activated {T} "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Hush Bolt" as @bolt
+card p2 hand "Quick Spark" as @spark
+card p2 battlefield "Ember Stone" as @stone
+card p2 battlefield "Signal Bell" as @bell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-castable @spark
+not-offered activate @bell
+offered activate @stone
+
+[actions]
+p2 activate @stone
+p2 pass
+p1 pass
+p1 pass
+
+[expect]
+tapped @stone
+pool p2 1
+life p1 22
+castable @spark
+offered activate @bell

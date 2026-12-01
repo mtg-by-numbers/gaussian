@@ -34,6 +34,13 @@ impl Ids {
         let next = u16::try_from(self.0.len() + 1).unwrap_or(u16::MAX);
         *self.0.entry(name.to_string()).or_insert(next)
     }
+
+    /// The name of subtype `id`, if numbered.
+    pub(super) fn name_of(&self, id: u16) -> Option<&str> {
+        self.0
+            .iter()
+            .find_map(|(k, &v)| (v == id).then_some(k.as_str()))
+    }
 }
 
 /// One residual atom more, refused past `MAX_ATOMS` (REVIEW-328 F5).

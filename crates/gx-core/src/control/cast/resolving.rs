@@ -39,7 +39,9 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     card: ObjRef,
     free: bool,
 ) -> Result<(), StepError> {
-    if gx_state::store::resolve(cx.g.regions().slots, card).is_none() {
+    if gx_state::store::resolve(cx.g.regions().slots, card).is_none()
+        || crate::control::priority::split_second(cx)
+    {
         return Ok(());
     }
     // 601.2c, 601.2d: a spell whose targets cannot be chosen is not cast;
@@ -142,8 +144,11 @@ pub(super) fn new_targets_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
+    let o = ObjRef::from_u32(cx.read(f.at as usize + super::OBJ, 4) as u32);
+    let seat = cx.read(f.at as usize + super::SEAT, 1) as u8;
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
+    crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
     Ok(Flow::Continue)
 }

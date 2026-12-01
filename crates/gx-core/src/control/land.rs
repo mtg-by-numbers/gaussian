@@ -72,21 +72,30 @@ pub fn played<G: EmitStore>(g: &mut G, seat: u8) -> u8 {
         .map_or(0, |s: &Seat| s.lands_played)
 }
 
-/// Whether `seat` may play a land now, cards aside (CR 305.1 to 305.3,
-/// 116.2a): the active seat, a main phase, an empty stack, a land left.
-fn may_play<G: EmitStore>(g: &mut G, seat: u8) -> bool {
+/// Whether `seat` may play a land now assuming the stack is empty (CR 305.1
+/// to 305.3, 116.2a): active seat, main phase, a land play left.
+fn may_play_empty<G: EmitStore>(g: &mut G, seat: u8) -> bool {
     use core::mem::offset_of;
     use gx_state::store::d13_multiplayer::SeatHeader;
-    let (active, cursor, stack) = {
+    let (active, cursor) = {
         let r = g.regions();
         (
             r.seat_fields.get(offset_of!(SeatHeader, active)).copied(),
             r.turn_plan.cursor,
-            zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).len(),
         )
     };
     let main = cursor == step::id::MAIN1 || cursor == step::id::MAIN2;
-    active == Some(seat) && main && stack == 0 && played(g, seat) < limit(g, seat)
+    active == Some(seat) && main && played(g, seat) < limit(g, seat)
+}
+
+/// Whether `seat` may play a land now, cards aside (CR 305.1 to 305.3,
+/// 116.2a): the active seat, a main phase, an empty stack, a land left.
+fn may_play<G: EmitStore>(g: &mut G, seat: u8) -> bool {
+    let empty = {
+        let r = g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
+    };
+    empty && may_play_empty(g, seat)
 }
 
 /// Which faces of `card` may be played as a land: bit 0 its main face, bit
@@ -117,16 +126,15 @@ fn land_in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .is_some_and(|s| face < 2 && land_faces(prog, prog.has_faces(), s.card) & (1 << face) != 0)
 }
 
-/// Appends `seat`'s play-land actions, `code(SPECIAL, operand(slot,
-/// face))` ascending (for one card, main face first), to a priority
-/// decision's list: one walk over the hand in slot order, each card read
-/// once (B-F52).
-pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Appends `seat`'s play-land actions assuming the stack is already known
+/// empty (`priority::enumerate` checked it once for both lands and split
+/// second).
+pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
 ) {
-    if !may_play(cx.g, seat) {
+    if !may_play_empty(cx.g, seat) {
         return;
     }
     let prog = cx.env.derive.prog;
@@ -143,6 +151,24 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return;
             }
         }
+    }
+}
+
+/// Appends `seat`'s play-land actions, `code(SPECIAL, operand(slot,
+/// face))` ascending (for one card, main face first), to a priority
+/// decision's list: one walk over the hand in slot order, each card read
+/// once (B-F52).
+pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+) {
+    let empty = {
+        let r = cx.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
+    };
+    if empty {
+        list_empty_stack(cx, seat, sink);
     }
 }
 

@@ -39,7 +39,12 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Eve
     let Some(to) = to else {
         return false;
     };
-    let p = chars::get(ch, usize::from(to)).map_or(0, |e| chars::protection(&e)) & COLOURS;
+    let raw = chars::get(ch, usize::from(to)).map_or(0, |e| chars::protection(&e));
+    // CR 702.16j: protection from everything prevents all damage from any source.
+    if raw & chars::PROTECTION_EVERYTHING != 0 {
+        return true;
+    }
+    let p = raw & COLOURS;
     if p == 0 {
         return false;
     }

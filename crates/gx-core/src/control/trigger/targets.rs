@@ -112,6 +112,7 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     let n = t.effect.targets.len().min(8) as u16;
     let Some(spec) = t.effect.targets.get(usize::from(i)).filter(|_| i < n) else {
+        crate::trigger::keyword::ward_on_targets(cx, o, by.0)?;
         return Ok(Stage::Done);
     };
     if first_candidate(cx, spec, o.slot, by)?.is_some() {

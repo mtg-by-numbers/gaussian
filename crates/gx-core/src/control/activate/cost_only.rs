@@ -24,5 +24,5 @@ pub(super) fn ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     f: FrameRef,
 ) -> Option<Ability<'p>> {
     let key = cx.read(f.at as usize + offset_of!(CastFrame, ability), 2) as u16;
-    cx.env.derive.prog.cost_ability(key)
+    crate::trigger::keyword::ward_cost_ability(key).or_else(|| cx.env.derive.prog.cost_ability(key))
 }

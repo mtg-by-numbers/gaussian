@@ -73,7 +73,7 @@ impl Exec<'_> {
     {
         let _ = (d, routine);
         let op = ins.op;
-        let [a, b, _] = ins.args;
+        let [a, b, c] = ins.args;
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
         };
@@ -86,12 +86,37 @@ impl Exec<'_> {
         if paying && self.regs.r.get(usize::from(reg)).copied().unwrap_or(0) == 0 {
             return Ok(());
         }
-        let ctl = self
-            .ctx
-            .slots
-            .get(Slot::Controller as usize)
-            .copied()
-            .unwrap_or(0);
+        // Operand `c` == `#1`: payer is the controller of `ctx.source` (Ward,
+        // CR 702.21a); if `ctx.source` is no longer live on the stack, skip.
+        // Otherwise the payer is the resolving ability's controller.
+        let ctl = if Self::imm(c) == 1 {
+            let src = self
+                .ctx
+                .slots
+                .get(Slot::Source as usize)
+                .copied()
+                .unwrap_or(0);
+            let Some(si) = super::live(g, src) else {
+                self.set(a, 0);
+                return Ok(());
+            };
+            let r = g.regions();
+            let Some(s) = r
+                .slots
+                .get(si)
+                .filter(|s| s.zone == gx_state::zone::stack(r.n))
+            else {
+                self.set(a, 0);
+                return Ok(());
+            };
+            u32::from(s.controller())
+        } else {
+            self.ctx
+                .slots
+                .get(Slot::Controller as usize)
+                .copied()
+                .unwrap_or(0)
+        };
         let seat = Self::seat(g, ctl, pc, op)?;
         // No answer yet is "not paid": a seat that leaves first declines.
         self.set(a, 0);
@@ -148,7 +173,9 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let prog = cx.env.derive.prog;
     let can = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
-        let ab = prog.cost_ability(entry_key(r, u16::from(min)))?;
+        let key = entry_key(r, u16::from(min));
+        let ab =
+            crate::trigger::keyword::ward_cost_ability(key).or_else(|| prog.cost_ability(key))?;
         let live = (cx.live_mask() >> seat.min(7)) & 1 != 0;
         (live && activate::ready(cx, seat, src.slot, &ab, false)).then_some((src, r))
     });

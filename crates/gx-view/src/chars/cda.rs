@@ -12,7 +12,9 @@
 use super::Walk;
 
 /// Applies the characteristic-defining abilities of layer `l` (`layer::L4`,
-/// `L5` or `L7A`) to the walk's working characteristics. Nothing for now.
+/// `L5` or `L7A`) to the walk's working characteristics. Nothing for now
+/// (changeling CR 702.73a is seeded in `base`/`copy` and cleared by
+/// `Op::SetSubtypes` in layer 4, avoiding a per-walk loop over R).
 pub(super) fn apply(w: &mut Walk<'_, '_>, l: u8) {
     let _ = (w, l);
 }

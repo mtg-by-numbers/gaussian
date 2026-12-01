@@ -1,0 +1,52 @@
+//! Built-in layer routines (no compiled or scenario routine reaches these ids) and
+//! `part_of`, which resolves them before the program.
+
+use super::{Program, layer, part};
+
+/// Built-in routine id for an indefinite layer-2 control effect staged by
+/// `EXCHANGE_CONTROL` (CR 701.12b): sets the scoped object's controller to
+/// the record's controller ([`part::Part::EFFECT_CONTROLLER`]). No compiled or
+/// scenario routine reaches `0xFFFE` (`0xFFFF` stays [`NO_RECORD`]).
+pub const BUILTIN_CONTROL_ROUTINE: u16 = 0xFFFE;
+
+/// Layer part for `(routine, part)`: returns the built-in layer-2 control
+/// part for `(`[`BUILTIN_CONTROL_ROUTINE`]`, 0)`, else delegates to
+/// [`Program::part`].
+#[inline]
+pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part> {
+    if routine == BUILTIN_MOD_PT_ROUTINE {
+        return (part == 0).then_some(part::Part {
+            layer: part::layer::L7C,
+            op: part::Op::ModPt,
+            arg: 0,
+            p: 0,
+            t: 0,
+            from_regs: true,
+            cda: false,
+            filter: part::Filter::SELF,
+        });
+    }
+    if routine == BUILTIN_CONTROL_ROUTINE {
+        return (part == 0).then_some(part::Part {
+            layer: layer::L2,
+            op: part::Op::Control,
+            arg: part::Part::EFFECT_CONTROLLER,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: part::Filter {
+                self_only: false,
+                types_any: 0,
+                ctl: part::Rel::Any,
+                other: false,
+                attached: false,
+            },
+        });
+    }
+    prog.part(routine, part)
+}
+
+/// Built-in layer-7c `Op::ModPt` routine (`from_regs: true`), used by keyword
+/// triggered abilities (Exalted CR 702.83a, Flanking CR 702.25a).
+pub const BUILTIN_MOD_PT_ROUTINE: u16 = 0xFFFD;

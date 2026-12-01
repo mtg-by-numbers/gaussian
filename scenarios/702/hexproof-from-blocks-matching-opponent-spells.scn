@@ -1,0 +1,36 @@
+# Hexproof from red and blue prevents opponents' red or blue spells from
+# targeting the permanent while allowing white spells and the controller's own
+# red spells (CR 702.11d, 702.11e, 702.11f, 702.11g).
+scenario hexproof-from-blocks-matching-opponent-spells
+cites 702.11d 702.11e 702.11f 702.11g
+source cr-rule 702.11d
+seats 2
+format duel
+tag keyword target
+def "Veiled Sentinel" creature 2/2 hexproof-from R U
+def "Flame Dart" instant colour R cost {0} target creature does "DESTROY r0; RET"
+def "Frost Dart" instant colour U cost {0} target creature does "DESTROY r0; RET"
+def "Sun Dart" instant colour W cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p2 battlefield "Veiled Sentinel" as @sentinel
+card p1 hand "Flame Dart" as @red
+card p1 hand "Frost Dart" as @blue
+card p1 hand "Sun Dart" as @white
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @red
+not-castable @blue
+castable @white
+
+[actions]
+p1 cast @white target @sentinel
+p1 pass
+p2 pass
+
+[expect]
+zone @sentinel graveyard

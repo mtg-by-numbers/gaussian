@@ -382,9 +382,70 @@ pub fn after_action<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// Whether any spell on the stack has split second (CR 702.61, 702.61a):
+/// empty stack exits inline without pulling `chars`.
+#[inline]
+pub fn split_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let empty = {
+        let r = cx.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
+    };
+    !empty && stack_has_split_second(cx)
+}
+
+#[inline(never)]
+fn stack_has_split_second<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    // Statics with `scope == NONE` apply only to battlefield permanents
+    // (`chars::scope`), so a non-copied spell on the stack with no live CE
+    // record keeps its printed keywords without forcing a `chars` refresh.
+    let (printed, need_chars) = {
+        let r = cx.g.regions();
+        let has_ce = !super::step::none_used(r.ce_free, r.ce.len());
+        let mut printed = false;
+        let mut need = has_ce;
+        for &slot in zone::segment(r.order, r.zones, r.index, zone::stack(r.n)) {
+            let Some(s) = r.slots.get(usize::from(slot)) else {
+                continue;
+            };
+            if s.stack_source != 0 {
+                continue;
+            }
+            if s.base != 0 {
+                need = true;
+            } else if prog.face(s.card, s.face).keywords & gx_view::chars::kw::SPLIT_SECOND != 0 {
+                printed = true;
+            }
+        }
+        (printed, need)
+    };
+    if !need_chars {
+        return printed;
+    }
+    if cx.pull(gx_view::derive::ViewId::Chars).is_err() {
+        return printed;
+    }
+    let r = cx.g.regions();
+    let v = gx_view::derive::Buffer::view(&*cx.d);
+    zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+        .iter()
+        .any(|&slot| {
+            let si = usize::from(slot);
+            r.slots.get(si).is_some_and(|s| s.stack_source == 0)
+                && gx_view::chars::get(&v, si)
+                    .is_some_and(|e| gx_view::chars::has(&e, gx_view::chars::kw::SPLIT_SECOND))
+        })
+}
+
 /// The priority decision's legal list in canonical order (04): pass, which
 /// is always entry 0 (CR 117.3d), then playing a land (116.2a), mana
-/// abilities, casts and other activated abilities.
+/// abilities, casts and other activated abilities. While a split-second spell
+/// is on the stack, casts and non-mana activations are withheld (CR 702.61a,
+/// 702.61b).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     _f: FrameRef,
@@ -394,11 +455,23 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if kind == DecisionKind::Priority {
         sink.push(code(class::PASS, 0));
         let h = holder(cx.g);
-        // Canonical order: lands (CR 116.2a), mana abilities (605.3a), casts, then other
-        // activated abilities (CR 602.2).
-        super::land::list(cx, h, sink);
-        super::activate::list(cx, h, class::MANA, sink);
-        super::cast::list(cx, h, sink);
-        super::activate::list(cx, h, class::ACTIVATE, sink);
+        let stack_empty = {
+            let r = cx.g.regions();
+            zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
+        };
+        // Canonical order: lands (CR 116.2a, empty stack only), mana abilities
+        // (605.3a), casts, then other activated abilities (CR 602.2).
+        if stack_empty {
+            super::land::list_empty_stack(cx, h, sink);
+            super::activate::list(cx, h, class::MANA, sink);
+            super::cast::list(cx, h, sink);
+            super::activate::list(cx, h, class::ACTIVATE, sink);
+        } else {
+            super::activate::list(cx, h, class::MANA, sink);
+            if !stack_has_split_second(cx) {
+                super::cast::list(cx, h, sink);
+                super::activate::list(cx, h, class::ACTIVATE, sink);
+            }
+        }
     }
 }

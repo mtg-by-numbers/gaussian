@@ -3,7 +3,7 @@
 //! 702.16a, 702.14a).
 
 use super::Word;
-use crate::dsl::{Cur, Def, Problem, err};
+use crate::dsl::{Cur, Def, Problem, err, is_mana};
 
 /// A def's keyword and colour words.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -12,11 +12,17 @@ pub struct FaceWords {
     pub keywords: u64,
     /// `colour C...`: its colours, W U B R G bits (CR 105.1).
     pub colours: u8,
-    /// `protection C...`: protection from those colours (CR 702.16a).
+    /// `protection C...` or `protection everything` (CR 702.16a, 702.16j).
     pub protection: u8,
     /// `landwalk TYPE`: landwalk for that basic land type (CR 702.14a),
     /// Plains, Island, Swamp, Mountain, Forest at bits 0 to 4.
     pub landwalk: u8,
+    /// `ward MANA`: printed ward mana cost (CR 702.21a).
+    pub ward: Option<String>,
+    /// `hexproof-from ...`: colours mask (CR 702.11d).
+    pub hexproof_from_colours: u8,
+    /// `hexproof-from ...`: card-type bits mask (CR 702.11d).
+    pub hexproof_from_types: u16,
 }
 
 /// A keyword's mask by its scenario word: 02-signature's `[[keyword]]`
@@ -62,8 +68,49 @@ fn colour(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 }
 
 fn protection(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    d.face.protection |= colour_words(c, "protection")?;
+    if c.peek_word() == Some("everything") {
+        c.i += 1;
+        d.face.protection |= gx_view::chars::PROTECTION_EVERYTHING;
+    } else {
+        d.face.protection |= colour_words(c, "protection")?;
+    }
     d.face.keywords |= keyword("protection").unwrap_or(0);
+    Ok(())
+}
+
+fn ward(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let m = c.word("a ward mana cost")?;
+    if !is_mana(m) {
+        return err(line, format!("ward: bad mana cost {m:?}"));
+    }
+    d.face.ward = Some(m.to_string());
+    d.face.keywords |= keyword("ward").unwrap_or(0);
+    Ok(())
+}
+
+fn hexproof_from(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let mut any = false;
+    while let Some(w) = c.peek_word() {
+        if let Some(i) = ["W", "U", "B", "R", "G"].iter().position(|k| *k == w) {
+            c.i += 1;
+            d.face.hexproof_from_colours |= 1 << i;
+            any = true;
+        } else if let Some(i) = crate::dsl::def::TYPES.iter().position(|t| *t == w) {
+            c.i += 1;
+            d.face.hexproof_from_types |= 1u16 << i;
+            any = true;
+        } else {
+            break;
+        }
+    }
+    if !any {
+        return err(
+            c.line,
+            "hexproof-from: at least one colour (W U B R G) or card type",
+        );
+    }
+    d.face.keywords |= keyword("hexproof-from").unwrap_or(0);
     Ok(())
 }
 
@@ -100,5 +147,15 @@ pub const WORDS: &[Word] = &[
         name: "landwalk",
         parse: landwalk,
         help: "landwalk TYPE: landwalk (CR 702.14a)",
+    },
+    Word {
+        name: "ward",
+        parse: ward,
+        help: "ward MANA: ward mana cost (CR 702.21a)",
+    },
+    Word {
+        name: "hexproof-from",
+        parse: hexproof_from,
+        help: "hexproof-from Q...: hexproof from colours or card types (CR 702.11d)",
     },
 ];

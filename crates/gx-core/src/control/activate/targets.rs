@@ -185,3 +185,17 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.emit_with(&ev, &[])?;
     cx.set(at + CURSOR, 1, u64::from(i) + 1)
 }
+
+/// CR 702.21a: pends ward triggers for any opponent-controlled ward permanent
+/// targeted by the committed activated ability.
+pub(super) fn on_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<(), StepError> {
+    let raw = cx.read(f.at as usize + STACK_OBJ, 4) as u32;
+    if raw != 0 {
+        crate::trigger::keyword::ward_on_targets(cx, ObjRef::from_u32(raw), seat)?;
+    }
+    Ok(())
+}

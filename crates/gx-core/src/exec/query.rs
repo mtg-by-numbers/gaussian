@@ -247,13 +247,13 @@ impl Exec<'_> {
         let bad = ExecError::Operand { pc, op };
         let x = self.val(routine, b, pc, op)?;
         match op {
-            // CR 205.3: the object has the subtype (a changed set counts).
+            // CR 205.3, 702.73a: the object has the subtype (changed sets and changeling count).
             Opcode::HasSubtype => {
                 let id = Self::imm(c);
                 let r = x
                     .and_then(|o| self.query_entry(g, d, o))
-                    .map(|e| gx_view::chars::subtypes(self.work.derive.prog, &e).contains(&id));
-                self.query_set(a, r.map(|h| h && id != 0));
+                    .map(|e| gx_view::chars::has_subtype(self.work.derive.prog, &e, id));
+                self.query_set(a, r);
             }
             // CR 201.2a, 201.2c: shares a name / has a different one.
             Opcode::NameShares | Opcode::NameDiffers => {

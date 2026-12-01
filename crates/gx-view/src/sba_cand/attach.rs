@@ -93,7 +93,8 @@ pub fn host_fits(
 ) -> bool {
     let f = chars::face_of(prog, e.copy);
     let ht = chars::types(he);
-    let protected = chars::protection(he) & chars::colours(e) & COLOURS != 0;
+    let hp = chars::protection(he);
+    let protected = hp & chars::PROTECTION_EVERYTHING != 0 || hp & chars::colours(e) & COLOURS != 0;
     let fits = match f.attach {
         attach::AURA => {
             ht & if f.enchant == 0 {

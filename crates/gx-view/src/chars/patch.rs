@@ -110,7 +110,9 @@ pub(super) fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
         ),
         (
             field(sa, sig::KEYWORDS, 48) != field(sb, sig::KEYWORDS, 48)
-                || (a.flags ^ b.flags) & !super::ch_flag::SUBTYPES != 0
+                || (a.flags ^ b.flags)
+                    & !(super::ch_flag::SUBTYPES | super::ch_flag::ALL_CREATURE_TYPES)
+                    != 0
                 || a.protection != b.protection,
             cf::CHARS_ABILITIES,
         ),
@@ -125,7 +127,10 @@ pub(super) fn diff(a: &ChEntry, b: &ChEntry) -> u16 {
         ),
         (a.copy != b.copy, cf::CHARS_COPY),
         (
-            a.subtypes != b.subtypes || (a.flags ^ b.flags) & super::ch_flag::SUBTYPES != 0,
+            a.subtypes != b.subtypes
+                || (a.flags ^ b.flags)
+                    & (super::ch_flag::SUBTYPES | super::ch_flag::ALL_CREATURE_TYPES)
+                    != 0,
             cf::CHARS_SUBTYPES,
         ),
     ];

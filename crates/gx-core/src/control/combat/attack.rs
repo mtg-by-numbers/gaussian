@@ -488,12 +488,15 @@ fn live_ref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// CR 508.1f: every declared attacker taps, in one batch through `act`,
-/// except one with vigilance (702.20b).
+/// except one with vigilance (702.20b). When a single creature attacks alone
+/// (CR 506.5), pends exalted triggers (CR 702.83a).
 fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
 ) -> Result<(), StepError> {
     let mut k = 0;
+    let mut declared_count = 0usize;
+    let mut lone_obj = 0u32;
     // One pull for the whole batch: nothing is emitted until `propose` (F39).
     super::pull(cx);
     for i in 0..super::n_rows(cx.g) {
@@ -504,6 +507,8 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !declared || !super::is(cx.g, &c, combat_role::ATTACKER) {
             continue;
         }
+        declared_count += 1;
+        lone_obj = c.obj;
         let slot = ObjRef::from_u32(c.obj).slot as usize;
         let Some(u) = super::unit(cx, slot) else {
             continue;
@@ -512,6 +517,13 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             stage(cx, k, Event::tap(0, c.obj))?;
             k += 1;
         }
+    }
+    if declared_count == 1 {
+        let seat = cx.read(at as usize + SEAT, 1) as u8;
+        crate::trigger::keyword::exalted_attacks_alone::<J, L, G>(
+            cx.g, cx.d, cx.log, seat, lone_obj,
+        )
+        .map_err(crate::trigger::step_error)?;
     }
     propose(cx, at, k)?;
     Ok(())
