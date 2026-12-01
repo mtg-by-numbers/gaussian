@@ -274,3 +274,24 @@ fn may_with_mana_in_a_targeted_ability_compiles() {
     let row = compile(&mana_with(effects, true), &Subtypes::default()).expect("compiles");
     assert!(!row.abilities[0].mana);
 }
+
+/// CR 118.6, 202.1b: a face with no mana cost (`cost: None`) sets `no_cost`
+/// distinct from `{0}` (`cost: Some(ManaCost::default())`).
+#[test]
+fn no_mana_cost_is_distinct_from_zero() {
+    let mut none = Card::default();
+    none.types.push(CardType::Instant);
+    none.cost = None;
+    let r_none = compile(&none, &Subtypes::default()).expect("compiles");
+    assert!(r_none.no_cost);
+    assert_eq!(r_none.cost, [0; 8]);
+    assert_eq!(r_none.mana_value, 0);
+
+    let mut zero = Card::default();
+    zero.types.push(CardType::Instant);
+    zero.cost = Some(gx_ir::cost::ManaCost::default());
+    let r_zero = compile(&zero, &Subtypes::default()).expect("compiles");
+    assert!(!r_zero.no_cost);
+    assert_eq!(r_zero.cost, [0; 8]);
+    assert_eq!(r_zero.mana_value, 0);
+}

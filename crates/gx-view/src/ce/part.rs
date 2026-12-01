@@ -218,18 +218,16 @@ pub struct Face {
     pub mana_value: u8,
     /// What kind of attachment the face is ([`attach`], CR 301.5, 301.6, 303.4).
     pub attach: u8,
-    /// The card types a host must have one of: an Aura's enchant
-    /// restriction (CR 702.5a, 303.4a); 0 is any permanent. Equipment and
-    /// Fortifications read their own rule (301.5, 301.6).
+    /// Aura enchant restriction (CR 702.5a, 303.4a); 0 is any permanent.
+    /// Equipment and Fortifications read their own rule (301.5, 301.6).
     pub enchant: u16,
-    /// The colours the face has protection from (CR 702.16a), read with
-    /// its protection keyword.
+    /// Colours of protection (CR 702.16a), read with its protection keyword.
     pub protection: u8,
-    /// The basic land types the face has landwalk for (CR 702.14a,
-    /// 702.14c): Plains, Island, Swamp, Mountain, Forest at bits 0 to 4
-    /// ([`Program::basic_land_subtypes`] order), read with its landwalk
-    /// keyword.
+    /// Basic land types of landwalk (CR 702.14a, 702.14c): WUBRG order
+    /// (`Program::basic_land_subtypes`), read with its landwalk keyword.
     pub landwalk: u8,
+    /// The face has no mana cost (CR 118.6, 202.1b): unpayable, unlike `{0}`.
+    pub no_cost: bool,
 }
 
 /// A card definition's layout byte (02-card-def.toml `layout`): which
@@ -294,6 +292,7 @@ impl Face {
         enchant: 0,
         protection: 0,
         landwalk: 0,
+        no_cost: true,
     };
 }
 

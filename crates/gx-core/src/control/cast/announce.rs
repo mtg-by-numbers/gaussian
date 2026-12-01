@@ -195,7 +195,9 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let (inc, red) = super::costmods::at_total(cx, o)?;
     // As stage `TOTAL` locks it (601.2f): X and the commander tax join the
     // base as generic before increases and reductions apply.
-    let own = super::origin::base(cx, o, spell);
+    let Some(own) = super::origin::base(cx, o, spell) else {
+        return Ok(0);
+    };
     let generic = own.get(GENERIC).copied().unwrap_or(0).saturating_add(tax);
     let units = cells.units();
     let pays = |x: u8| {
