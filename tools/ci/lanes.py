@@ -80,8 +80,11 @@ def live_labels(env):
     m = re.match(r"^refs/pull/(\d+)/", env.get("GITHUB_REF", ""))
     if not m or not env.get("GITHUB_REPOSITORY"):
         return None
-    p = subprocess.run(["gh", "api", "repos/%s/issues/%s/labels?per_page=100" % (env["GITHUB_REPOSITORY"], m.group(1)),
-                        "--jq", ".[].name"], capture_output=True, text=True)
+    try:
+        p = subprocess.run(["gh", "api", "repos/%s/issues/%s/labels?per_page=100" % (env["GITHUB_REPOSITORY"], m.group(1)),
+                            "--jq", ".[].name"], capture_output=True, text=True)
+    except OSError:  # a runner without gh: the event's labels still count
+        return None
     return p.stdout.split("\n") if p.returncode == 0 else None
 
 

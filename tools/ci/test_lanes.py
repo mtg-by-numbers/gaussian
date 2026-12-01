@@ -123,6 +123,15 @@ class Script(unittest.TestCase):
         self.assertEqual(self.run_script("--labels", "lane:cr").returncode, 0)
         self.assertEqual(self.run_script("--labels", "", "--head-ref", "cr2-turns").returncode, 0)
 
+    def test_live_labels_count_and_a_failed_read_falls_back_to_the_event_labels(self):
+        self.change("scenarios/a.scn")
+        for body, event, rc in (("echo lane:cr", "[]", 0), ("echo auto-rebase", "[]", 1), ("exit 1", '["lane:cr"]', 0), ("exit 1", "[]", 1)):
+            self.write("bin/gh", "#!/bin/sh\n%s\n" % body)
+            os.chmod(os.path.join(self.tmp.name, "bin/gh"), 0o755)
+            env = dict(GITHUB_REF="refs/pull/7/merge", GITHUB_REPOSITORY="o/r", GX_PR_LABELS=event,
+                       PATH=os.path.join(self.tmp.name, "bin") + os.pathsep + os.environ["PATH"])
+            self.assertEqual(self.run_script(**env).returncode, rc, (body, event))
+
     def test_without_a_pull_request_it_warns(self):
         self.change("scenarios/a.scn")
         p = self.run_script()
