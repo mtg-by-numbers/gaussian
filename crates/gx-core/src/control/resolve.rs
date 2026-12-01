@@ -108,12 +108,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
     let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
-    let active =
-        cx.g.regions()
-            .seat_fields
-            .get(offset_of!(SeatHeader, active))
-            .copied()
-            .unwrap_or(0);
+    let active = super::step::active(cx.g);
     let mut ctx = Context::seats(ctl, active);
     // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
     // 608.2h; REVIEW-main F13), whose departure the ops see as a stale ref.
