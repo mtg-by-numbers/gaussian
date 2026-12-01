@@ -123,9 +123,18 @@ pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<
     Ok(format!("#@F{off}"))
 }
 
-/// A set's object filter: its zone, whose, and what, with "other" ("not
-/// the source") split off as a skip (CR 109.2).
-pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, bool), Refusal> {
+/// A zone object set split into its compiled filter, an optional "other" skip
+/// (`!= ctx.self`), and an optional runtime owner guard `(player, want_equal)`
+/// for a zone belonging to a player other than "you" or "your opponents".
+pub(crate) struct ZoneSet {
+    pub(crate) filter: Filter,
+    pub(crate) other: bool,
+    pub(crate) owner: Option<(PlayerRef, bool)>,
+}
+
+/// Splits an `ObjSet::Zone` into its filter, "other" skip, and dynamic owner
+/// guard (`Target`, `Bound`, `ControllerOf`, `OwnerOf`, or `Opponents` of one).
+pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     let ObjSet::Zone {
         zone,
         players,
@@ -144,15 +153,34 @@ pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, bool), Refusal> {
         x => (false, x.clone()),
     };
     let mut all = vec![Filter::Zone(*zone), rest];
-    match players {
-        None | Some(PlayerSet::All) => {}
-        Some(PlayerSet::One(PlayerRef::You)) => all.push(Filter::Owner(Relation::You)),
+    let owner = match players {
+        None | Some(PlayerSet::All) => None,
+        Some(PlayerSet::One(PlayerRef::You)) => {
+            all.push(Filter::Owner(Relation::You));
+            None
+        }
         Some(PlayerSet::Opponents(PlayerRef::You)) => {
             all.push(Filter::Owner(Relation::Opponent));
+            None
         }
-        Some(_) => return Err("engine:set of another player's zone".into()),
+        Some(PlayerSet::One(p)) => Some((*p, true)),
+        Some(PlayerSet::Opponents(p)) => Some((*p, false)),
+    };
+    Ok(ZoneSet {
+        filter: Filter::AllOf(all),
+        other,
+        owner,
+    })
+}
+
+/// A set's object filter: its zone, whose, and what, with "other" ("not
+/// the source") split off as a skip (CR 109.2). Refuses a dynamic owner.
+pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, bool), Refusal> {
+    let zs = set_filter_owner(s)?;
+    if zs.owner.is_some() {
+        return Err("engine:set of another player's zone".into());
     }
-    Ok((Filter::AllOf(all), other))
+    Ok((zs.filter, zs.other))
 }
 
 /// One object's operand, or a set to loop over.
@@ -201,14 +229,47 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok("ctx.x".into())
         }
         Value::Count(s) => {
-            let (f, other) = set_filter(s)?;
-            if other {
-                return Err("engine:COUNT other".into());
+            let zs = set_filter_owner(s)?;
+            if zs.owner.is_none() {
+                if zs.other {
+                    return Err("engine:COUNT other".into());
+                }
+                let f = filter_ref(c, &zs.filter, t.st)?;
+                let r = t.reg()?;
+                t.lines.push(format!("COUNT r{r}, {f}"));
+                return Ok(format!("r{r}"));
             }
-            let f = filter_ref(c, &f, t.st)?;
-            let r = t.reg()?;
-            t.lines.push(format!("COUNT r{r}, {f}"));
-            Ok(format!("r{r}"))
+            let (p, want_eq) = zs.owner.expect("checked Some");
+            let who = player(&p, t)?;
+            let f = filter_ref(c, &zs.filter, t.st)?;
+            let (acc, o, tmp) = (t.reg()?, t.reg()?, t.reg()?);
+            t.lines.push(format!("LOAD r{acc}, #0"));
+            let head = t.pc();
+            t.lines.push(String::new());
+            let mut skips = Vec::new();
+            if zs.other {
+                t.lines.push(format!("EQ r{tmp}, r{o}, ctx.self"));
+                skips.push((tmp, t.pc()));
+                t.lines.push(String::new());
+            }
+            let cmp_op = if want_eq { "NE" } else { "EQ" };
+            t.lines.push(format!("GET r{tmp}, r{o}, #{}", prop::OWNER));
+            t.lines.push(format!("{cmp_op} r{tmp}, r{tmp}, {who}"));
+            skips.push((tmp, t.pc()));
+            t.lines.push(String::new());
+            t.lines.push(format!("ADD r{acc}, r{acc}, #1"));
+            let next = t.pc();
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
+            }
+            for (k, at) in skips {
+                if let Some(l) = t.lines.get_mut(at) {
+                    *l = format!("JUMP_IF r{k}, #{next}");
+                }
+            }
+            Ok(format!("r{acc}"))
         }
         Value::Expr(x) => arith::amount(x, c, t),
     }
@@ -225,22 +286,33 @@ fn each_obj(
     match subject(s) {
         Subject::One(o) => t.lines.push(op(&o)),
         Subject::Each(set) => {
-            let (f, other) = set_filter(&set)?;
-            let f = filter_ref(c, &f, t.st)?;
+            let zs = set_filter_owner(&set)?;
+            let owner = match zs.owner {
+                Some((p, want_eq)) => Some((player(&p, t)?, want_eq)),
+                None => None,
+            };
+            let f = filter_ref(c, &zs.filter, t.st)?;
             let r = t.reg()?;
+            let guard = (zs.other || owner.is_some()).then(|| t.reg()).transpose()?;
             t.lines.push("BATCH_OPEN".into());
             let head = t.pc();
             // The exit is patched once the loop's length is known.
             t.lines.push(String::new());
-            let skip = if other {
-                let k = t.reg()?;
+            let mut skips = Vec::new();
+            if zs.other
+                && let Some(k) = guard
+            {
                 t.lines.push(format!("EQ r{k}, r{r}, ctx.self"));
-                let at = t.pc();
+                skips.push((k, t.pc()));
                 t.lines.push(String::new());
-                Some((k, at))
-            } else {
-                None
-            };
+            }
+            if let (Some((who, want_eq)), Some(k)) = (owner, guard) {
+                let cmp_op = if want_eq { "NE" } else { "EQ" };
+                t.lines.push(format!("GET r{k}, r{r}, #{}", prop::OWNER));
+                t.lines.push(format!("{cmp_op} r{k}, r{k}, {who}"));
+                skips.push((k, t.pc()));
+                t.lines.push(String::new());
+            }
             t.lines.push(op(&format!("r{r}")));
             let next = t.pc();
             t.lines.push(format!("NEXT #{head}"));
@@ -249,10 +321,10 @@ fn each_obj(
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
             }
-            if let Some((k, at)) = skip
-                && let Some(l) = t.lines.get_mut(at)
-            {
-                *l = format!("JUMP_IF r{k}, #{next}");
+            for (k, at) in skips {
+                if let Some(l) = t.lines.get_mut(at) {
+                    *l = format!("JUMP_IF r{k}, #{next}");
+                }
             }
         }
     }
