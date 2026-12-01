@@ -1,31 +1,35 @@
 //! A token creation that waits on a replacement choice (REVIEW-338 F2;
-//! CR 111.1, 614.1a, 616.1, 400.7): `CREATE_TOKEN` and `CREATE_TOKEN_COPY`
-//! whose entering token meets an optional "enter the battlefield" effect.
-//! After the choice the token exists once and the creation left it in its
-//! destination register, so the next op reaches it. The stub permanent is
-//! `stub::MAY_ENTER`: it rewrites nothing, so only its choice shows. The
-//! harness is `resolve_choice.rs`'s. Every run is armed and allocates
-//! nothing: tokens are counted with a fixed counter, never collected.
+//! CR 111.1, 614.1a, 616.1, 400.7, 734.1, 800.4a): `CREATE_TOKEN` and
+//! `CREATE_TOKEN_COPY` whose entering token meets an optional "enter the
+//! battlefield" effect (`stub::MAY_ENTER` or `stub::MAY_EXILE_ENTERING`),
+//! a seat leaving during the wait, `Full` journal rollback across the choice,
+//! and `routine::REPEAT` refusal on a `Cause::Create` row. Every run uses the
+//! `Full` journal with `FullRing`, is armed, and allocates nothing.
 
 gx_alloc::install!();
 
+use gx_core::act::{self, ActError};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::arg_of;
+use gx_core::replace::{DECLINE, OwnRepl, ReplError};
+use gx_log::log::FullRing;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Spell, Timing};
-use gx_state::event::{Event, EventKind as K, mana};
-use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
+use gx_state::event::emit::{CREATE_TOKEN, close_mark, rollback};
+use gx_state::event::{Event, EventKind as K, mana, open_mark};
+use gx_state::journal::Full;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Part, Program, Static};
-use gx_view::repl_index::stub;
+use gx_view::repl_index::{routine, stub};
 
 type St = n4::Store;
 type Dv = n4::Derived;
-type J = NoJournal;
+type J = Full;
 
 const ROUTINE: u16 = 7;
 
@@ -33,6 +37,7 @@ const ROUTINE: u16 = 7;
 struct Book {
     ops: [Op; 8],
     n: usize,
+    consts: [u32; 1],
     regs: u8,
 }
 
@@ -40,7 +45,12 @@ impl Book {
     fn new(text: &str, regs: u8) -> Self {
         let mut ops = [Op::ZERO; 8];
         let n = assemble(text, &mut ops).unwrap() + 1;
-        Self { ops, n, regs }
+        Self {
+            ops,
+            n,
+            consts: [0],
+            regs,
+        }
     }
     fn spell(&self) -> Spell<'_> {
         Spell {
@@ -49,7 +59,7 @@ impl Book {
             targets: &[],
             timing: Timing::Instant,
             ops: &self.ops[..self.n],
-            consts: &[],
+            consts: &self.consts,
             regs: self.regs,
             routine: ROUTINE,
             ..Spell::EMPTY
@@ -79,26 +89,13 @@ impl Program for Book {
     }
 }
 
-struct NoLog;
-impl FullLog for NoLog {
-    fn append(&mut self, _: &Event) {}
-    fn mark(&self) -> FullMark {
-        FullMark::ZERO
-    }
-    fn check(&self, _: FullMark) -> Result<(), FullLogError> {
-        Ok(())
-    }
-    fn restore(&mut self, _: FullMark) -> Result<(), FullLogError> {
-        Ok(())
-    }
-}
-
 const DECK: [u16; 20] = [1; 20];
 
 struct World {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
+    log: FullRing,
     book: Book,
 }
 
@@ -108,6 +105,7 @@ impl World {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
+            log: FullRing::new(),
             book,
         };
         w.g.set_rng(&Xoshiro256::from_seed(3));
@@ -125,24 +123,35 @@ impl World {
         });
         w
     }
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, FullRing, St, StoreRng>) -> R) -> R {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut log = NoLog;
-        let mut cx =
-            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+        let mut cx = Ctx::<J, FullRing, St, StoreRng>::new(
+            &mut *self.g,
+            &mut *self.d,
+            &mut self.log,
+            &mut env,
+        );
         f(&mut cx)
     }
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env).unwrap()
+        step::<J, FullRing, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
+            .unwrap()
     }
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<J, NoLog, St, StoreRng>(&mut self.g, &mut self.d, &mut NoLog, &mut env, d.tag, i)
-            .unwrap()
+        apply::<J, FullRing, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut env,
+            d.tag,
+            i,
+        )
+        .unwrap()
     }
     fn add_mana(&mut self, seat: u8) {
         self.with(|cx| {
@@ -232,12 +241,18 @@ fn cease(w: &mut World, o: ObjRef) {
     });
 }
 
-/// Answers every decision (entry 0) until the stack is empty again and a
-/// priority decision is posed; returns the `Choose` decisions seen.
-fn resolve_all(w: &mut World, p: Decision) -> u32 {
+/// Answers every `Choose` decision with `pick` (and every other decision with
+/// 0) until the stack is empty again and a priority decision is posed; returns
+/// the `Choose` decisions seen.
+fn resolve_with(w: &mut World, p: Decision, pick: u16) -> u32 {
     let (mut d, mut choices) = (p, 0);
     for _ in 0..64 {
-        let o = w.apply(&d, 0);
+        let i = if d.kind == DecisionKind::Choose {
+            pick
+        } else {
+            0
+        };
+        let o = w.apply(&d, i);
         d = decision(o);
         if d.kind == DecisionKind::Choose {
             choices += 1;
@@ -248,16 +263,34 @@ fn resolve_all(w: &mut World, p: Decision) -> u32 {
     panic!("the resolution never ended");
 }
 
-/// Casts the book's spell with the stub on the battlefield under the
-/// caster, and resolves it answering entry 0; returns the choices seen.
-/// `prep` runs before the cast is put on the stack, with the caster.
-fn run(w: &mut World, prep: impl FnOnce(&mut World, u8)) -> u32 {
+/// Passes priority from `p` until the first `Choose` decision is posed.
+fn until_choose(w: &mut World, p: Decision) -> Decision {
+    let mut d = p;
+    for _ in 0..64 {
+        if d.kind == DecisionKind::Choose {
+            return d;
+        }
+        d = decision(w.apply(&d, 0));
+    }
+    panic!("no choice posed");
+}
+
+/// Casts the book's spell with `stub_card` on the battlefield under the
+/// caster, and resolves it answering each choice with `pick`; returns the
+/// choices seen. `prep` runs before the cast is put on the stack.
+fn run_with(w: &mut World, stub_card: u16, pick: u16, prep: impl FnOnce(&mut World, u8)) -> u32 {
     let d = w.until_cast();
     let caster = d.seat;
-    put_card(w, 300, stub::MAY_ENTER, caster);
+    put_card(w, 300, stub_card, caster);
     prep(w, caster);
     let p = decision(w.apply(&d, 1));
-    resolve_all(w, p)
+    resolve_with(w, p, pick)
+}
+
+/// Casts the book's spell with `MAY_ENTER` on the battlefield under the
+/// caster, and resolves it answering entry 0; returns the choices seen.
+fn run(w: &mut World, prep: impl FnOnce(&mut World, u8)) -> u32 {
+    run_with(w, stub::MAY_ENTER, 0, prep)
 }
 
 const TAP_FIRST: &str = "CREATE_TOKEN r0, #8, ctx.controller\nTAP r0\nRET";
@@ -272,7 +305,7 @@ fn a_first_token_that_waits_on_a_choice_reaches_the_next_op() {
     let armed = gx_alloc::check::arm();
     let mut slot = 0;
     let choices = run(&mut w, |w, _| slot = w.first_free());
-    assert!(choices >= 1, "the creation waited on a choice");
+    assert_eq!(choices, 1, "the creation waited on one choice");
     assert_eq!(w.g.slots[slot as usize].incarnation, 1, "a never-used slot");
     let (n, tapped, low) = w.tokens();
     assert_eq!((n, tapped), (1, 1), "one token, made once, and tapped");
@@ -297,7 +330,7 @@ fn a_token_in_a_recycled_slot_that_waits_on_a_choice_reaches_the_next_op() {
         );
         assert_eq!(w.first_free(), slot, "and still the lowest");
     });
-    assert!(choices >= 1, "the creation waited on a choice");
+    assert_eq!(choices, 1, "the creation waited on one choice");
     let (n, tapped, low) = w.tokens();
     assert_eq!((n, tapped), (1, 1), "one token, made once, and tapped");
     assert_eq!(u32::from(low), slot, "the register held the new token");
@@ -330,7 +363,7 @@ fn a_token_in_slot_zero_that_waits_on_a_choice_reaches_the_next_op() {
         );
         assert_eq!(w.first_free(), 0, "slot 0 is the lowest free slot");
     });
-    assert!(choices >= 1, "the creation waited on a choice");
+    assert_eq!(choices, 1, "the creation waited on one choice");
     let (n, tapped, low) = w.tokens();
     assert_eq!((n, tapped), (1, 1), "one token, made once, and tapped");
     assert_eq!(low, 0, "the register held the new token");
@@ -355,7 +388,7 @@ fn two_tokens_that_wait_on_choices_each_keep_their_register() {
         let armed = gx_alloc::check::arm();
         let mut first = 0;
         let choices = run(&mut w, |w, _| first = w.first_free());
-        assert!(choices >= 2, "both creations waited on a choice");
+        assert_eq!(choices, 2, "each creation waited on one choice");
         let (n, tapped, low) = w.tokens();
         assert_eq!((n, tapped), (2, 1), "two tokens, one tapped");
         assert_eq!(
@@ -379,7 +412,10 @@ fn two_tokens_in_one_batch_that_waits_each_keep_their_register() {
         let armed = gx_alloc::check::arm();
         let mut first = 0;
         let choices = run(&mut w, |w, _| first = w.first_free());
-        assert!(choices >= 1, "the batch waited on a choice");
+        assert_eq!(
+            choices, 2,
+            "each creation in the batch waited on one choice"
+        );
         let (n, tapped, low) = w.tokens();
         assert_eq!((n, tapped), (2, 1), "two tokens, one tapped");
         assert_eq!(u32::from(low), first + nth, "register {tap} held its token");
@@ -414,9 +450,211 @@ fn a_token_copy_that_waits_on_a_choice_reaches_the_next_op() {
     let armed = gx_alloc::check::arm();
     let mut slot = 0;
     let choices = run(&mut w, |w, _| slot = w.first_free());
-    assert!(choices >= 1, "the creation waited on a choice");
+    assert_eq!(choices, 1, "the creation waited on one choice");
     let (n, tapped, low) = w.tokens();
     assert_eq!((n, tapped), (1, 1), "one copy, made once, and tapped");
     assert_eq!(u32::from(low), slot, "the register held the new token");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 111.1, 400.7, 614.1a, 616.1: declining the offered optional replacement
+/// (`MAY_ENTER` or `MAY_EXILE_ENTERING`) still makes exactly one token and
+/// sets the destination register so `TAP r0` reaches it.
+#[test]
+fn declining_the_optional_replacement_makes_one_token_and_sets_register() {
+    for stub_card in [stub::MAY_ENTER, stub::MAY_EXILE_ENTERING] {
+        let mut w = World::new(Book::new(TAP_FIRST, 1));
+        let armed = gx_alloc::check::arm();
+        let d = w.until_cast();
+        let caster = d.seat;
+        put_card(&mut w, 300, stub_card, caster);
+        let slot = w.first_free();
+        let p = decision(w.apply(&d, 1));
+        let ch = until_choose(&mut w, p);
+        assert_eq!(ch.count, 2, "apply and decline");
+        assert_ne!(
+            arg_of(w.x.legal[1]) & u32::from(DECLINE),
+            0,
+            "entry 1 declines the optional replacement"
+        );
+        let more = resolve_with(&mut w, ch, 1);
+        assert_eq!(more, 0, "the creation waited on one choice only");
+        let (n, tapped, low) = w.tokens();
+        assert_eq!((n, tapped), (1, 1), "one token, made once, and tapped");
+        assert_eq!(u32::from(low), slot, "the register held the new token");
+        assert_eq!(armed.disarm(), 0);
+    }
+}
+
+/// CR 111.1, 400.7, 614.1a, 616.1: a creation dropped by the replacement
+/// (`MAY_EXILE_ENTERING` applied) leaves the destination register alone and
+/// the staged slot free (`exec.rs` restart arm).
+#[test]
+fn a_creation_dropped_by_replacement_leaves_register_alone_and_slot_free() {
+    let mut w = World::new(Book::new(
+        "LOAD r0, #5\nCREATE_TOKEN r0, #8, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET",
+        1,
+    ));
+    let armed = gx_alloc::check::arm();
+    let mut slot = 0;
+    let mut caster = 0;
+    let mut life_before = 0;
+    let choices = run_with(&mut w, stub::MAY_EXILE_ENTERING, 0, |w, c| {
+        caster = c;
+        slot = w.first_free();
+        life_before = w.g.seats[usize::from(c)].life;
+    });
+    assert_eq!(choices, 1, "the creation waited on one choice");
+    assert_eq!(w.tokens(), (0, 0, u16::MAX), "no token created");
+    assert!(
+        zone::bit(&w.g.free, slot as usize),
+        "the staged slot stayed free"
+    );
+    assert_eq!(
+        w.g.seats[usize::from(caster)].life,
+        life_before + 5,
+        "register r0 stayed 5 when the creation was dropped"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 111.1, 400.7, 616.1, 800.4a: when the token's seat leaves during the
+/// replacement wait, the rebuild drops the creation row; the spell finishes
+/// with the slot still free and the register untouched.
+#[test]
+fn a_seat_leaving_during_the_wait_drops_the_creation_row() {
+    let mut w = World::new(Book::new(
+        "LOAD r0, #5\nLOAD r1, k0\nCREATE_TOKEN r0, #8, r1\nGAIN_LIFE ctx.controller, r0\nRET",
+        2,
+    ));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let caster = d.seat;
+    let victim = (caster + 1) % 4;
+    w.book.consts[0] = u32::from(victim);
+    put_card(&mut w, 300, stub::MAY_ENTER, caster);
+    let slot = w.first_free();
+    let life_before = w.g.seats[usize::from(caster)].life;
+    let p = decision(w.apply(&d, 1));
+    let ch = until_choose(&mut w, p);
+    assert_eq!(ch.seat, victim, "the token's seat decides (CR 616.1)");
+    assert_eq!(
+        w.with(|cx| game::leave(cx, 1 << victim)),
+        Ok(true),
+        "the victim seat leaves during the wait"
+    );
+    let next = decision(w.step());
+    assert_eq!(
+        next.kind,
+        DecisionKind::Priority,
+        "no second choice after the creation row is dropped"
+    );
+    assert_eq!(w.stack_len(), 0, "the spell finished resolving");
+    assert_eq!(w.tokens(), (0, 0, u16::MAX), "no token created");
+    assert!(
+        zone::bit(&w.g.free, slot as usize),
+        "the staged slot stayed free"
+    );
+    assert_eq!(
+        w.g.seats[usize::from(caster)].life,
+        life_before + 5,
+        "register r0 stayed 5 after the dropped creation restarted"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 111.1, 400.7, 614.1a, 616.1, 734.1 (D6): under the `Full` journal and
+/// `FullRing` log, marking before the replacement answer, answering, rolling
+/// back, and answering again produce byte-equal stores and identical log marks.
+#[test]
+fn rollback_across_token_creation_choice_is_byte_equal() {
+    let mut w = World::new(Book::new(TAP_FIRST, 1));
+    let mut before = Box::new(St::EMPTY);
+    let mut after = Box::new(St::EMPTY);
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let caster = d.seat;
+    put_card(&mut w, 300, stub::MAY_ENTER, caster);
+    let slot = w.first_free();
+    let p = decision(w.apply(&d, 1));
+    let ch = until_choose(&mut w, p);
+    *before = *w.g;
+    let log_before = w.log.mark();
+
+    let h1 = open_mark::<Full, FullRing, St>(&mut w.g, &w.log).unwrap();
+    let more1 = resolve_with(&mut w, ch, 0);
+    assert_eq!(more1, 0, "the creation waited on one choice only");
+    assert_eq!(w.tokens(), (1, 1, slot as u16));
+    *after = *w.g;
+    let log_after = w.log.mark();
+
+    let mut keeps = [];
+    rollback::<Full, FullRing, St>(&mut w.g, &mut w.d, &mut w.log, h1, &mut keeps, &[]).unwrap();
+    assert!(*w.g == *before, "store differs after rollback");
+    assert_eq!(w.log.mark(), log_before, "log mark differs after rollback");
+    assert!(
+        zone::bit(&w.g.free, slot as usize),
+        "slot is free again after rollback"
+    );
+
+    let h2 = open_mark::<Full, FullRing, St>(&mut w.g, &w.log).unwrap();
+    let ch2 = decision(w.step());
+    assert_eq!(
+        (
+            ch2.seat,
+            ch2.answerer,
+            ch2.kind,
+            ch2.topic,
+            ch2.frame,
+            ch2.count
+        ),
+        (ch.seat, ch.answerer, ch.kind, ch.topic, ch.frame, ch.count),
+        "step re-poses the same choice after rollback"
+    );
+    let more2 = resolve_with(&mut w, ch2, 0);
+    assert_eq!(
+        more2, 0,
+        "the re-answered creation waited on one choice only"
+    );
+    assert!(*w.g == *after, "store differs after answering again");
+    assert_eq!(
+        w.log.mark(),
+        log_after,
+        "log mark differs after answering again"
+    );
+    close_mark(&mut *w.g, h2).unwrap();
+    assert_eq!(w.tokens(), (1, 1, slot as u16));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 111.1, 614.1a: `routine::REPEAT` on a `Cause::Create` row cannot copy
+/// the pre-picked slot without colliding in `emit` (`MoveError::NotFree`), so
+/// phase 1 refuses it by name instead of letting phase 3 fail.
+#[test]
+fn repeat_on_create_row_is_refused_in_phase1() {
+    let mut w = World::new(Book::new(TAP_FIRST, 1));
+    let mut before = Box::new(St::EMPTY);
+    let armed = gx_alloc::check::arm();
+    let slot = w.first_free();
+    *before = *w.g;
+    let to = pack_dest(zone::battlefield(4), Pos::Top);
+    let ev = Event::zone_move(0, slot | (8u32 << 16), to, Cause::Create)
+        .with_b(8u32)
+        .with_flags(CREATE_TOKEN);
+    let own = [OwnRepl {
+        kind: K::ZoneMove,
+        routine: routine::code(routine::REPEAT, 2),
+    }];
+    let res = w.with(|cx| {
+        act::act::<Full, FullRing, St>(cx.g, cx.d, cx.log, &mut cx.env.derive, &[ev], &own, &[])
+    });
+    assert_eq!(
+        res,
+        Err(ActError::Replace(ReplError::RepeatCreate)),
+        "REPEAT on Cause::Create is refused by name in phase 1"
+    );
+    assert!(*w.g == *before, "refused batch wrote nothing");
+    assert!(zone::bit(&w.g.free, slot as usize), "slot stays free");
+    assert_eq!(w.tokens(), (0, 0, u16::MAX), "no token created");
     assert_eq!(armed.disarm(), 0);
 }

@@ -72,6 +72,9 @@ pub enum ReplError {
     Derive(DeriveError),
     /// A chosen entry is not a candidate.
     NotCandidate(u16),
+    /// `routine::REPEAT` met a `Cause::Create` row: staged creations carry
+    /// a pre-picked slot, so copying the row would collide at fold time.
+    RepeatCreate,
 }
 
 impl From<DeriveError> for ReplError {
@@ -515,6 +518,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             result::MODIFIED
         }
         routine::REPEAT => {
+            if ev.event_kind() == Some(K::ZoneMove) && ev.cause == Cause::Create as u8 {
+                return Err(ReplError::RepeatCreate);
+            }
             for _ in 1..arg.max(1) {
                 rows.insert_child(at, ev)?;
             }
