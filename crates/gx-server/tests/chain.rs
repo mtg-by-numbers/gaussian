@@ -77,15 +77,14 @@ fn to_attack<P: gx_view::ce::part::Program>(s: &mut Session<P>, seed: u64) -> Op
 /// engine no longer asks for is not sent and is not an error.
 #[test]
 fn a_declaration_and_its_close_are_one_transaction() {
+    let Some(r) = gx_server::real::program().unwrap_or_else(|e| panic!("{e}")) else {
+        println!("chain: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
     let mut found = None;
     for seed in 1..200u64 {
-        let Some((book, names, setup)) =
-            gx_server::real::bench_game(seed, true).unwrap_or_else(|e| panic!("{e}"))
-        else {
-            println!("chain: SKIP: {}", gx_front::ogram::ABSENT);
-            return;
-        };
-        let mut s = Session::new(book, names, setup).unwrap_or_else(|e| panic!("{e}"));
+        let setup = gx_server::real::setup(r, seed, true);
+        let mut s = Session::new(&r.book, r.names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
         if let Some(p) = to_attack(&mut s, seed) {
             found = Some((s, p));
             break;

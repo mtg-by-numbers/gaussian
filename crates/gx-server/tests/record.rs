@@ -23,12 +23,11 @@ const KINDS_1: [usize; PARTS] = [2, 3, 2];
 const KINDS_2: [usize; PARTS] = [2, 3, 1];
 const LEAVES_2: [usize; PARTS] = [5, 10, 15];
 
-fn game(seed: u64) -> Option<(Session<RealBook>, RealBook, Vec<String>)> {
-    let (book, names, setup) =
-        gx_server::real::bench_game(seed, false).unwrap_or_else(|e| panic!("{e}"))?;
-    let (book2, names2, _) = gx_server::real::bench_game(seed, false).ok()??;
-    let s = Session::new(book, names, setup).unwrap_or_else(|e| panic!("{e}"));
-    Some((s, book2, names2))
+fn game(seed: u64) -> Option<(Session<&'static RealBook>, &'static RealBook, Vec<String>)> {
+    let r = gx_server::real::program().unwrap_or_else(|e| panic!("{e}"))?;
+    let setup = gx_server::real::setup(r, seed, false);
+    let s = Session::new(&r.book, r.names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
+    Some((s, &r.book, r.names.clone()))
 }
 
 /// Plays until `max` decisions are answered or the game ends.
@@ -80,25 +79,21 @@ fn header<P: gx_view::ce::part::Program>(game: &str, s: &Session<P>, names: &[St
 /// replays to the same event hash. The first 30 decisions are all sampled:
 /// the mulligan bottoms come after every seat has kept (CR 103.5).
 fn concessions_at_every_kind(part: usize) {
-    let Some((_, book, names)) = game(11) else {
+    let Some(r) = gx_server::real::program().unwrap_or_else(|e| panic!("{e}")) else {
         println!("record: SKIP: {}", gx_front::ogram::ABSENT);
         return;
     };
-    let book: &'static RealBook = Box::leak(Box::new(book));
+    let book: &'static RealBook = &r.book;
+    let names = &r.names;
+    let setup = gx_server::real::setup(r, 11, false);
     let mut kinds = std::collections::BTreeSet::new();
     for (k, at) in (0..30u64)
         .chain((0..24u64).map(|i| i * i + i / 3))
         .enumerate()
         .filter(|(k, _)| k % PARTS == part)
     {
-        let Some((setup, _)) = gx_server::real::bench_game(11, false)
-            .ok()
-            .flatten()
-            .map(|(_, _, s)| (s, ()))
-        else {
-            return;
-        };
-        let mut s = Session::new(book, names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
+        let mut s =
+            Session::new(book, names.clone(), setup.clone()).unwrap_or_else(|e| panic!("{e}"));
         let mut bots = random4(11 + k as u64);
         drive(&mut s, &mut bots, at);
         let Some(p) = s.posed() else { continue };
@@ -203,7 +198,6 @@ fn a_torn_tail_is_cut_and_a_diverging_record_is_held() {
         println!("record: SKIP: {}", gx_front::ogram::ABSENT);
         return;
     };
-    let book: &'static RealBook = Box::leak(Box::new(book));
     let d = dir("torn");
     let pins = Pins::current(&names);
     let sink =
@@ -284,19 +278,19 @@ fn concede_one<P: gx_view::ce::part::Program>(s: &mut Session<P>, from: u8) -> O
 /// event hash at every entry, and a resume from the record file equals the
 /// live game.
 fn concessions_at_many_points(part: u64) {
-    let Some((_, book, names)) = game(13) else {
+    let Some(real) = gx_server::real::program().unwrap_or_else(|e| panic!("{e}")) else {
         println!("record: SKIP: {}", gx_front::ogram::ABSENT);
         return;
     };
-    let book: &'static RealBook = Box::leak(Box::new(book));
+    let book: &'static RealBook = &real.book;
+    let names = &real.names;
     let mut kinds = std::collections::BTreeSet::new();
     let mut leaves = 0;
     for k in (0..18u64).filter(|k| k % PARTS as u64 == part) {
         let seed = 13 + k % 4;
-        let Some((_, _, setup)) = gx_server::real::bench_game(seed, false).ok().flatten() else {
-            return;
-        };
-        let mut s = Session::new(book, names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
+        let setup = gx_server::real::setup(real, seed, false);
+        let mut s =
+            Session::new(book, names.clone(), setup.clone()).unwrap_or_else(|e| panic!("{e}"));
         let mem = Mem::default();
         s.set_sink(Box::new(mem.clone()));
         let mut bots = random4(seed * 31 + k);
@@ -327,10 +321,6 @@ fn concessions_at_many_points(part: u64) {
             rows.iter().map(|r| r.entry).collect::<Vec<_>>(),
             s.entries()
         );
-        let (_, _, setup) = gx_server::real::bench_game(seed, false)
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| panic!("release"));
         let r = record::replay(book, names.clone(), setup, &s.entries(), |e, r| {
             let want = rows.get(e).map(|x| x.chain);
             (want == Some(r.chain())).then_some(()).ok_or(format!(

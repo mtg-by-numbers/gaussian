@@ -24,11 +24,11 @@ struct Direct {
     d: Box<Dv>,
     x: Box<Scratch>,
     ring: FullRing,
-    prog: RealBook,
+    prog: &'static RealBook,
 }
 
 impl Direct {
-    fn new(prog: RealBook, setup: &gx_server::session::Setup) -> (Self, Outcome) {
+    fn new(prog: &'static RealBook, setup: &gx_server::session::Setup) -> (Self, Outcome) {
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(setup.seed));
         let mut me = Self {
@@ -105,18 +105,14 @@ fn decision(o: Outcome) -> Option<Decision> {
 /// span published decisions included (CR 734, 601.2).
 #[test]
 fn the_session_chain_is_the_full_rings_after_every_answer() {
-    let Some((book, names, setup)) =
-        gx_server::real::bench_game(gx_server::real::SEED, false).unwrap_or_else(|e| panic!("{e}"))
-    else {
+    let Some(r) = gx_server::real::program().unwrap_or_else(|e| panic!("{e}")) else {
         println!("fx_session: SKIP: {}", gx_front::ogram::ABSENT);
         return;
     };
-    let (book2, _, _) = gx_server::real::bench_game(gx_server::real::SEED, false)
-        .ok()
-        .flatten()
-        .expect("second load");
-    let mut s = Session::new(book, names, setup.clone()).unwrap_or_else(|e| panic!("{e}"));
-    let (mut e, o) = Direct::new(book2, &setup);
+    let setup = gx_server::real::setup(r, gx_server::real::SEED, false);
+    let mut s =
+        Session::new(&r.book, r.names.clone(), setup.clone()).unwrap_or_else(|e| panic!("{e}"));
+    let (mut e, o) = Direct::new(&r.book, &setup);
     let mut dec = decision(o);
     assert_eq!(s.chain(), e.ring.hash(), "after the first step");
     let mut bots: [Policy; N] = core::array::from_fn(|_| Policy::fixed());
@@ -151,13 +147,12 @@ fn the_session_chain_is_the_full_rings_after_every_answer() {
 /// frame lists, never zero padding up to a larger count.
 #[test]
 fn a_relisted_decision_has_no_padding() {
-    let Some((book, _, setup)) =
-        gx_server::real::bench_game(gx_server::real::SEED, false).unwrap_or_else(|e| panic!("{e}"))
-    else {
+    let Some(r) = gx_server::real::program().unwrap_or_else(|e| panic!("{e}")) else {
         println!("fx_session: SKIP: {}", gx_front::ogram::ABSENT);
         return;
     };
-    let (mut e, o) = Direct::new(book, &setup);
+    let setup = gx_server::real::setup(r, gx_server::real::SEED, false);
+    let (mut e, o) = Direct::new(&r.book, &setup);
     let d = decision(o).expect("a first decision");
     let exact = e.pose(d).codes;
     assert_eq!(exact.len(), usize::from(d.count));

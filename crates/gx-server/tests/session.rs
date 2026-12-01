@@ -11,16 +11,15 @@ use gx_server::bot::Policy;
 use gx_server::session::{Answer, N, Refusal, Session};
 use gx_server::wire;
 
-fn game(seed: u64) -> Option<(Session<RealBook>, RealBook, Vec<String>)> {
-    let (book, names, setup) =
-        gx_server::real::bench_game(seed, false).unwrap_or_else(|e| panic!("{e}"))?;
-    let (book2, names2, _) = gx_server::real::bench_game(seed, false).ok()??;
-    let s = Session::new(book, names, setup).unwrap_or_else(|e| panic!("{e}"));
-    Some((s, book2, names2))
+fn game(seed: u64) -> Option<(Session<&'static RealBook>, &'static RealBook, Vec<String>)> {
+    let r = gx_server::real::program().unwrap_or_else(|e| panic!("{e}"))?;
+    let setup = gx_server::real::setup(r, seed, false);
+    let s = Session::new(&r.book, r.names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
+    Some((s, &r.book, r.names.clone()))
 }
 
 /// Every slot hidden from `seat` must not appear with a card id in `line`.
-fn assert_hidden(s: &mut Session<RealBook>, seat: u8, line: &str) {
+fn assert_hidden(s: &mut Session<&'static RealBook>, seat: u8, line: &str) {
     for o in s.hidden_from(seat) {
         let needle = format!("\"o\":{o},\"card\"");
         assert!(
@@ -32,7 +31,7 @@ fn assert_hidden(s: &mut Session<RealBook>, seat: u8, line: &str) {
 
 /// Plays up to `max` decisions with `bots`, reading only the lines each
 /// seat is sent; with `check`, checks every line for hidden cards.
-fn drive(s: &mut Session<RealBook>, bots: &mut [Policy; N], max: u64, check: bool) -> u64 {
+fn drive(s: &mut Session<&'static RealBook>, bots: &mut [Policy; N], max: u64, check: bool) -> u64 {
     let mut lines = 0u64;
     while s.decisions() < max {
         let mut ask = None;

@@ -152,31 +152,65 @@ fn check(name: &str, cost: u8, seed: u64, bots: [Policy; N]) {
 /// listed in one window: the window offers `abandon`, and the policy takes
 /// it and casts nothing more that turn (CR 601.2h). Without that, cast,
 /// rollback and recast repeat for ever (seed 1 never ends).
-#[test]
-fn fixed_bots_never_loop_a_mana_ability_on_its_own_cost() {
-    for cost in [1, 2] {
-        for seed in 1..=6 {
-            check(
-                "fixed",
-                cost,
-                seed,
-                core::array::from_fn(|_| Policy::fixed()),
-            );
-        }
+fn check_fixed(cost: u8, seeds: std::ops::RangeInclusive<u64>) {
+    for seed in seeds {
+        check(
+            "fixed",
+            cost,
+            seed,
+            core::array::from_fn(|_| Policy::fixed()),
+        );
     }
+}
+
+fn check_random(cost: u8, seeds: std::ops::RangeInclusive<u64>) {
+    for seed in seeds {
+        check(
+            "random",
+            cost,
+            seed,
+            core::array::from_fn(|i| Policy::random(seed, i as u8)),
+        );
+    }
+}
+
+#[test]
+fn fixed_bots_cost_1_seeds_1_to_3() {
+    check_fixed(1, 1..=3);
+}
+
+#[test]
+fn fixed_bots_cost_1_seeds_4_to_6() {
+    check_fixed(1, 4..=6);
+}
+
+#[test]
+fn fixed_bots_cost_2_seeds_1_to_3() {
+    check_fixed(2, 1..=3);
+}
+
+#[test]
+fn fixed_bots_cost_2_seeds_4_to_6() {
+    check_fixed(2, 4..=6);
 }
 
 /// The random policy ends the same seeds' games.
 #[test]
-fn random_bots_end_the_same_games() {
-    for cost in [1, 2] {
-        for seed in 1..=6 {
-            check(
-                "random",
-                cost,
-                seed,
-                core::array::from_fn(|i| Policy::random(seed, i as u8)),
-            );
-        }
-    }
+fn random_bots_cost_1_seeds_1_to_3() {
+    check_random(1, 1..=3);
+}
+
+#[test]
+fn random_bots_cost_1_seeds_4_to_6() {
+    check_random(1, 4..=6);
+}
+
+#[test]
+fn random_bots_cost_2_seeds_1_to_3() {
+    check_random(2, 1..=3);
+}
+
+#[test]
+fn random_bots_cost_2_seeds_4_to_6() {
+    check_random(2, 4..=6);
 }

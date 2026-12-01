@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use gx_compile::layout::{compile, types};
-use gx_front::{json, lower, ogram};
+use gx_front::{lower, ogram};
 use gx_prog::card::{DeckFacts, Kinds};
 use gx_prog::format::Legality;
 use gx_prog::table::NameId;
@@ -114,9 +114,9 @@ impl Pool {
             return Ok(None);
         };
         let rel = ogram::Release::open(&dir).map_err(|e| format!("release: {e:?}"))?;
-        let cards = lower::cached(&rel).map_err(|e| format!("release: {e:?}"))?;
-        let mut verdicts: BTreeMap<String, Verdict> = lower::verdicts(&rel)
-            .map_err(|e| format!("release: {e:?}"))?
+        let (cards, raw_verdicts) =
+            lower::cached_with_verdicts(&rel).map_err(|e| format!("release: {e:?}"))?;
+        let mut verdicts: BTreeMap<String, Verdict> = raw_verdicts
             .into_iter()
             .map(|(id, ks)| {
                 let refused = if ks.is_empty() {
@@ -285,44 +285,17 @@ fn kind_bits(supertypes: u8, t: u16) -> u16 {
     k
 }
 
-/// Rules text by Oracle id, from the release's pool faces (faces joined by
-/// a line `//`), read once on first call; empty without a release.
+/// Rules text by Oracle id, from the release's pool cards (multi-face cards
+/// joined by a line `//`), read once on first call; empty without a release.
 pub fn rules_text() -> &'static BTreeMap<String, String> {
     static ONCE: OnceLock<BTreeMap<String, String>> = OnceLock::new();
     ONCE.get_or_init(|| {
-        let mut out: BTreeMap<String, String> = BTreeMap::new();
         let Some(dir) = ogram::default_dir() else {
-            return out;
+            return BTreeMap::new();
         };
         let Ok(rel) = ogram::Release::open(&dir) else {
-            return out;
+            return BTreeMap::new();
         };
-        let _ = rel.faces(|f, line| {
-            if !f.pool {
-                return;
-            }
-            let Ok(v) = json::parse(line) else {
-                return;
-            };
-            let src = v.get("source");
-            let text = src
-                .and_then(|s| s.get("oracle_text"))
-                .and_then(json::Value::str)
-                .or_else(|| {
-                    let faces = src.and_then(|s| s.get("card_faces"))?.arr()?;
-                    let i = usize::try_from(f.face_index).ok()?;
-                    faces.get(i)?.get("oracle_text")?.str()
-                })
-                .unwrap_or("");
-            let e = out.entry(f.oracle_id.clone()).or_default();
-            if text.is_empty() || e.contains(text) {
-                return;
-            }
-            if !e.is_empty() {
-                e.push_str("\n//\n");
-            }
-            e.push_str(text);
-        });
-        out
+        rel.rules_text().unwrap_or_default()
     })
 }

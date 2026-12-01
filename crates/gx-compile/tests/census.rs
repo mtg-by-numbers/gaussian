@@ -108,7 +108,8 @@ fn census_ratchet() {
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let (front, cards) = lower::census(&rel).expect("the faces decode");
+    let run = lower::census_with_tokens(&rel).expect("the faces decode");
+    let (front, cards) = (run.census, run.cards);
     // The pipeline census: the front end's refusals, then the compiler's.
     let mut c = Census::default();
     for (k, n) in &front.refusing {
@@ -116,6 +117,7 @@ fn census_ratchet() {
     }
     let mut compiled = 0;
     let mut ids = BTreeSet::new();
+    let mut compile_refused = BTreeSet::new();
     let mut families = std::collections::BTreeMap::<&str, usize>::new();
     let st = gx_compile::filter::Subtypes::default();
     for l in &cards {
@@ -127,10 +129,13 @@ fn census_ratchet() {
                     .entry(gx_compile::family::family(&l.card, &l.kinds, &r))
                     .or_default() += 1;
             }
-            Err(k) => *c.refusing.entry(k).or_default() += 1,
+            Err(k) => {
+                compile_refused.insert(l.oracle_id.as_str());
+                *c.refusing.entry(k).or_default() += 1;
+            }
         }
     }
-    tokens(&rel, &cards);
+    tokens(&run.verdicts, &compile_refused, &run.token_faces);
     for (f, n) in &families {
         println!("census: family {f}\t{n}");
     }
@@ -192,20 +197,24 @@ fn census_ratchet() {
 /// every one the pipeline still refuses (`refused`), by recipe, count, who,
 /// entry and the characteristics a defined recipe names; the top 30 rows of
 /// each, printed, never pinned.
-fn tokens(rel: &ogram::Release, cards: &[lower::Lowered]) {
-    let front = lower::verdicts(rel).expect("the faces decode");
-    let st = gx_compile::filter::Subtypes::default();
-    let compile: std::collections::BTreeSet<&str> = cards
-        .iter()
-        .filter(|l| gx_compile::layout::compile(&l.card, &st).is_err())
-        .map(|l| l.oracle_id.as_str())
-        .collect();
-    let refused = |id: &str| front.get(id).is_some_and(|k| !k.is_empty()) || compile.contains(id);
-    for (what, rows) in [
-        ("all", lower::tokens::census(rel, |_| true)),
-        ("refused", lower::tokens::census(rel, refused)),
-    ] {
-        let rows = rows.expect("the faces decode");
+fn tokens(
+    front: &std::collections::BTreeMap<String, Vec<lower::Refusal>>,
+    compile: &BTreeSet<&str>,
+    faces: &[(String, Vec<String>)],
+) {
+    let mut all = std::collections::BTreeMap::<&str, usize>::new();
+    let mut ref_rows = std::collections::BTreeMap::<&str, usize>::new();
+    for (id, profs) in faces {
+        let is_refused =
+            front.get(id).is_some_and(|k| !k.is_empty()) || compile.contains(id.as_str());
+        for s in profs {
+            *all.entry(s.as_str()).or_default() += 1;
+            if is_refused {
+                *ref_rows.entry(s.as_str()).or_default() += 1;
+            }
+        }
+    }
+    for (what, rows) in [("all", all), ("refused", ref_rows)] {
         let mut top: Vec<_> = rows.iter().collect();
         top.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
         let total: usize = rows.values().sum();
