@@ -340,7 +340,7 @@ impl Walk<'_, '_> {
     /// Applies `e` to its members in R. More than 63 started multi-part
     /// effects is a capacity stall (06 "Cost and allocation", F7).
     fn apply_entry(&mut self, e: &CeEntry) -> Result<(), DeriveError> {
-        let Some(p) = self.prog.part(e.routine, e.part) else {
+        let Some(p) = ce::part_of(self.prog, e.routine, e.part) else {
             return Ok(());
         };
         if !self.live(e) {

@@ -56,6 +56,38 @@ pub const RECORD_PARTS: u8 = 8;
 /// `CeEntry.record` of a static's entry: no store record.
 pub const NO_RECORD: u16 = 0xFFFF;
 
+/// Built-in routine id for an indefinite layer-2 control effect staged by
+/// `EXCHANGE_CONTROL` (CR 701.12b): sets the scoped object's controller to
+/// the record's controller ([`part::Part::EFFECT_CONTROLLER`]). No compiled or
+/// scenario routine reaches `0xFFFE` (`0xFFFF` stays [`NO_RECORD`]).
+pub const BUILTIN_CONTROL_ROUTINE: u16 = 0xFFFE;
+
+/// Layer part for `(routine, part)`: returns the built-in layer-2 control
+/// part for `(`[`BUILTIN_CONTROL_ROUTINE`]`, 0)`, else delegates to
+/// [`Program::part`].
+#[inline]
+pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part> {
+    if routine == BUILTIN_CONTROL_ROUTINE {
+        return (part == 0).then_some(part::Part {
+            layer: layer::L2,
+            op: part::Op::Control,
+            arg: part::Part::EFFECT_CONTROLLER,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: part::Filter {
+                self_only: false,
+                types_any: 0,
+                ctl: part::Rel::Any,
+                other: false,
+                attached: false,
+            },
+        });
+    }
+    prog.part(routine, part)
+}
+
 /// `CeEntry.flags` bits (06-ce-entry.toml: cda, locked, granted, full walk,
 /// dormant, walk-made), plus `MULTI` in the spare bit.
 pub mod flag {
@@ -407,7 +439,7 @@ impl Builder<'_> {
 /// first that is not a layer part (06: `CeRecord` 1 to 1..* `CeEntry`).
 fn record_parts(rec: &CeRecord, prog: &dyn Program) -> u8 {
     let mut n = 0;
-    while n < RECORD_PARTS && prog.part(rec.routine, rec.part.wrapping_add(n)).is_some() {
+    while n < RECORD_PARTS && part_of(prog, rec.routine, rec.part.wrapping_add(n)).is_some() {
         n += 1;
     }
     n
@@ -422,7 +454,7 @@ fn record_entry(
     prog: &dyn Program,
 ) -> Option<CeEntry> {
     let part = rec.part.wrapping_add(i);
-    let p = prog.part(rec.routine, part)?;
+    let p = part_of(prog, rec.routine, part)?;
     let mut flags = 0;
     if p.cda {
         flags |= flag::CDA;
@@ -468,7 +500,7 @@ fn add_records(
         let parts = record_parts(rec, prog);
         for i in 0..parts {
             if let Some(e) = record_entry(k, effect, rec, i, parts > 1, prog) {
-                b.mark(prog.part(e.routine, e.part).map(|p| p.op));
+                b.mark(part_of(prog, e.routine, e.part).map(|p| p.op));
                 b.push(e)?;
             }
         }
@@ -535,7 +567,7 @@ fn add_statics(
                 return Err(DeriveError::Capacity(ID));
             }
             for i in 0..st.parts {
-                let Some(p) = prog.part(st.routine, i) else {
+                let Some(p) = part_of(prog, st.routine, i) else {
                     continue;
                 };
                 let mut flags = if p.cda { flag::CDA } else { 0 };

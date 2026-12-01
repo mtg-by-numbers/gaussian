@@ -56,7 +56,7 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
             // A layer-2 control change moves its members between
             // controllers, which every "you control" filter reads: a dirty
             // source or affected object widens R to every slot (F18).
-            if r.prog.part(e.routine, e.part).map(|p| p.op) == Some(Op::Control)
+            if ce::part_of(r.prog, e.routine, e.part).map(|p| p.op) == Some(Op::Control)
                 && (src_dirty || scope_dirty(r.facts, &r.parts.dr, e.scope, s))
             {
                 return true;

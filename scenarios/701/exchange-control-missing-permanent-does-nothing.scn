@@ -1,0 +1,47 @@
+# An exchange of control succeeds only if the entire exchange can be completed:
+# when one target leaves the battlefield before resolution, the remaining
+# permanent stays under its controller (CR 701.12a).
+scenario exchange-control-missing-permanent-does-nothing
+cites 701.12a
+source cr-rule 701.12a
+seats 4
+format commander
+tag control
+def "Trade Pact" sorcery cost {U} target creature target creature does "EXCHANGE_CONTROL r0, r1; RET"
+def "Quick Snap" instant cost {B} target creature does "DESTROY r0; RET"
+def "Field Hound" creature 2/2
+def "Stone Ox" creature 2/4
+
+[setup]
+card p1 hand "Trade Pact" as @pact
+card p2 hand "Quick Snap" as @snap
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Stone Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}
+mana p2 {B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pact target @hound target @ox
+p1 pass
+p2 cast @snap target @ox
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @hound p1
+zone @hound battlefield
+zone @ox graveyard
+events CeAdd 0
+events ControlChange 0

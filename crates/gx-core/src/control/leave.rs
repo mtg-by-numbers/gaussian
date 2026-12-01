@@ -129,7 +129,7 @@ fn grantees(
 ) -> u8 {
     use gx_view::ce::part::{Op, Part};
     (0..8u8)
-        .map_while(|i| prog.part(routine, part.wrapping_add(i)))
+        .map_while(|i| gx_view::ce::part_of(prog, routine, part.wrapping_add(i)))
         .filter(|p| p.op == Op::Control)
         .fold(0u8, |m, p| {
             let seat = match (p.from_regs, p.arg) {

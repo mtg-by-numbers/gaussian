@@ -78,7 +78,7 @@ fn entry_at_bytes(b: &[u8], i: usize) -> &[u8] {
 /// `hosts_moved`), its source for a self or characteristic-defining part,
 /// else every battlefield slot (an object that left is dirty from its move).
 fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, delta: &mut [u8; DELTA_MAX]) {
-    let Some(p) = r.prog.part(e.routine, e.part) else {
+    let Some(p) = super::part_of(r.prog, e.routine, e.part) else {
         return;
     };
     let mut set = |si: usize| {
@@ -110,8 +110,7 @@ fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, delta: &mut [u8; DELTA_MAX]) {
 fn narrow_gone(r: &Refresh<'_, '_, '_>, e: &CeEntry) -> bool {
     e.record == NO_RECORD
         && e.flags & flag::FULL_WALK == 0
-        && r.prog
-            .part(e.routine, e.part)
+        && super::part_of(r.prog, e.routine, e.part)
             .is_some_and(|p| !matches!(p.op, Op::Control | Op::RemoveAll | Op::Copy))
 }
 
@@ -242,7 +241,7 @@ fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) -> bool {
     if y.scope != ce_scope::NONE {
         return f.resolve(y.scope) == Some(x);
     }
-    let Some(p) = prog.part(y.routine, y.part) else {
+    let Some(p) = super::part_of(prog, y.routine, y.part) else {
         return false;
     };
     let src = y.src as u16 as usize;
@@ -261,9 +260,7 @@ pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
     let control = |i: usize| {
         let e = entry_from_bytes(entry_at_bytes(ents, i));
         let c = e.layer == layer::L2
-            && prog
-                .part(e.routine, e.part)
-                .is_some_and(|p| p.op == Op::Control);
+            && super::part_of(prog, e.routine, e.part).is_some_and(|p| p.op == Op::Control);
         c.then_some(e)
     };
     let l2 = (0..n)
