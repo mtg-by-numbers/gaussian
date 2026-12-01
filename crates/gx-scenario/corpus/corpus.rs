@@ -6,6 +6,9 @@
 
 gx_alloc::install!();
 
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
 use gx_scenario::{ledger, run};
 
 #[test]
@@ -54,15 +57,18 @@ fn every_scenario_dry_runs_and_the_ledger_builds() {
     assert_eq!(tsv.lines().count(), rows.len() + 1);
 }
 
-/// Runs the whole corpus on one engine.
-fn corpus_on(engine: impl Fn() -> run::CoreEngine) -> (ledger::Inputs, Vec<run::RunResult>) {
-    let root = ledger::root().expect("repo root");
-    let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let results = run::files(&root)
-        .iter()
-        .map(|p| run::run_file(&root, p, &inputs.pin, &mut engine()))
-        .collect();
-    (inputs, results)
+/// Runs the whole corpus on the clean core engine once per process.
+fn clean_corpus() -> &'static (PathBuf, ledger::Inputs, Vec<run::RunResult>) {
+    static CLEAN: OnceLock<(PathBuf, ledger::Inputs, Vec<run::RunResult>)> = OnceLock::new();
+    CLEAN.get_or_init(|| {
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let results = run::files(&root)
+            .iter()
+            .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new()))
+            .collect();
+        (root, inputs, results)
+    })
 }
 
 /// Every scenario passes on gaussian or stops at a statement it cannot run
@@ -75,8 +81,8 @@ fn corpus_on(engine: impl Fn() -> run::CoreEngine) -> (ledger::Inputs, Vec<run::
 /// the scenarios themselves (REVIEW-219 F23).
 #[test]
 fn the_corpus_runs_on_the_core_engine() {
-    let (inputs, raw) = corpus_on(run::CoreEngine::new);
-    for r in &raw {
+    let (root, inputs, raw) = clean_corpus();
+    for r in raw {
         assert!(
             matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
             "{}: {:?}",
@@ -84,8 +90,7 @@ fn the_corpus_runs_on_the_core_engine() {
             r.outcome
         );
     }
-    let root = ledger::root().expect("repo root");
-    let results = run::prove(&root, &inputs.pin, raw.clone());
+    let results = run::prove(root, &inputs.pin, raw.clone());
     for r in &results {
         assert!(
             matches!(r.outcome, run::Outcome::Pass | run::Outcome::NotImpl(_)),
@@ -120,7 +125,7 @@ fn the_corpus_runs_on_the_core_engine() {
                 continue;
             }
             let (_, why) = run::run_file_traced(
-                &root,
+                root,
                 &root.join(&r.path),
                 &inputs.pin,
                 &mut run::CoreEngine::mutant(m),
@@ -183,21 +188,26 @@ fn the_corpus_runs_on_the_core_engine() {
 /// dealt round-robin into [`SHARDS`] tests (`mutation_shard_N`), each over
 /// its own disjoint part; together they cover every mutation.
 fn mutation_shard(shard: usize) {
-    let (_, good) = corpus_on(run::CoreEngine::new);
+    let (root, inputs, good) = clean_corpus();
     for (m, ids) in run::engine::Mutation::all()
         .enumerate()
         .filter(|(i, _)| i % SHARDS == shard)
         .map(|(_, row)| row)
     {
-        let (_, bad) = corpus_on(|| run::CoreEngine::mutant(m));
         let mut claims = 0;
         let mut survivors = Vec::new();
-        for (g, b) in good.iter().zip(&bad) {
+        for g in good {
             let claims_rule = g.cites.iter().any(|c| ids.contains(&c.as_str()));
             if g.outcome != run::Outcome::Pass || !claims_rule {
                 continue;
             }
             claims += 1;
+            let b = run::run_file(
+                root,
+                &root.join(&g.path),
+                &inputs.pin,
+                &mut run::CoreEngine::mutant(m),
+            );
             if !matches!(b.outcome, run::Outcome::Fail(_)) {
                 survivors.push(g.path.clone());
             }

@@ -5,6 +5,10 @@ rust_library(
     name = "gx_front",
     srcs = glob(["src/**/*.rs"]),
     compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    # Mirror Cargo.toml's `[profile.dev.package.gx-front] opt-level = 3`: the
+    # front end's pure-Rust gzip, SHA-256 and JSON readers scan the 256 MB
+    # release, so running them unoptimised slows every data-backed test ~4x.
+    rustc_flags = ["-Copt-level=3"],
     deps = [
         "//crates/gx-ir:gx_ir",
     ],
