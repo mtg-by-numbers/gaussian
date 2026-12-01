@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-11-30T21:38",
+  "as_of": "2026-12-01T02:21",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -31,7 +31,14 @@
           "start": "2026-11-29T23:53",
           "end": "2026-12-04",
           "state": "active",
-          "measure": "four-group gate; batch lab"
+          "measure": "gate groups; lab; pins writer"
+        },
+        {
+          "name": "Derived pins: one writer, the pins workflow",
+          "start": "2026-12-01T01:00",
+          "end": "2026-12-01T02:03",
+          "state": "done",
+          "measure": "pins workflow finds cargo"
         },
         {
           "name": "Store, events, journal, program",
@@ -160,16 +167,16 @@
         {
           "name": "Wave 10 families: enter, any-of, arith, if and may",
           "start": "2026-11-30T05:30",
-          "end": "2026-12-01",
-          "state": "active",
-          "measure": "enter, any-of, arith, if/may"
+          "end": "2026-11-30T21:59",
+          "state": "done",
+          "measure": "enter, any-of, arith, if/may, library"
         },
         {
           "name": "Wave 11 phase 0: pay from the pool, fixes",
           "start": "2026-11-30T05:49",
           "end": "2026-11-30T21:38",
           "state": "done",
-          "measure": "nine items in, refs designed"
+          "measure": "nine items in, refs designed; real lists with stand-ins"
         }
       ]
     },
@@ -179,86 +186,93 @@
         {
           "name": "Seams: nine families in their own files",
           "start": "2026-11-30T20:00",
-          "end": "2026-12-01",
-          "state": "active",
-          "measure": "in review, no behaviour change"
+          "end": "2026-11-30T21:59",
+          "state": "done",
+          "measure": "nine files, no behaviour change"
         },
         {
           "name": "Cycling: abilities from a hand",
           "start": "2026-11-30T20:00",
-          "end": "2026-12-02",
-          "state": "active",
-          "measure": "187 cards blocked on it"
+          "end": "2026-12-01T01:17",
+          "state": "done",
+          "measure": "cycling and hand abilities in"
         },
         {
           "name": "Characteristic-defining and type-changing",
           "start": "2026-11-30T20:00",
-          "end": "2026-12-02",
-          "state": "active",
-          "measure": "278 cards blocked on it"
+          "end": "2026-11-30T22:59",
+          "state": "done",
+          "measure": "type, colour, size, ability changes"
         },
         {
           "name": "Optional payments",
           "start": "2026-11-30T20:00",
-          "end": "2026-12-03",
-          "state": "active",
-          "measure": "311 cards blocked on it"
+          "end": "2026-11-30T23:33",
+          "state": "done",
+          "measure": "you may pay; if you do"
         },
         {
           "name": "Casting from other zones, flashback",
           "start": "2026-11-30T20:00",
-          "end": "2026-12-03",
-          "state": "active",
-          "measure": "144 cards blocked on it"
+          "end": "2026-11-30T23:02",
+          "state": "done",
+          "measure": "flashback, own reductions"
         },
         {
           "name": "For each player",
           "start": "2026-11-30T20:00",
-          "end": "2026-12-02",
-          "state": "active",
-          "measure": "343 cards blocked on it"
+          "end": "2026-11-30T23:04",
+          "state": "done",
+          "measure": "each player, each opponent"
         },
         {
           "name": "More mana, restricted mana",
           "start": "2026-11-30T20:00",
-          "end": "2026-12-03",
-          "state": "active",
-          "measure": "221 cards blocked on it"
+          "end": "2026-12-01T01:17",
+          "state": "done",
+          "measure": "chosen type, restricted mana"
         },
         {
           "name": "Damage triggers",
-          "start": "2026-12-02",
-          "end": "2026-12-04",
-          "state": "planned",
-          "measure": "354 cards blocked on it"
+          "start": "2026-11-30T23:00",
+          "end": "2026-11-30T23:52",
+          "state": "done",
+          "measure": "combat damage as a trigger"
         },
         {
           "name": "Discard",
-          "start": "2026-12-02",
-          "end": "2026-12-04",
-          "state": "planned",
-          "measure": "109 cards blocked on it"
+          "start": "2026-11-30T23:00",
+          "end": "2026-11-30T23:49",
+          "state": "done",
+          "measure": "discard N, discarder chooses"
         },
         {
           "name": "Rule-changing statics",
-          "start": "2026-12-02",
-          "end": "2026-12-04",
-          "state": "planned",
-          "measure": "262 cards blocked on it"
+          "start": "2026-11-30T23:00",
+          "end": "2026-12-01T00:25",
+          "state": "done",
+          "measure": "can't attack, block, be blocked"
         },
         {
           "name": "Event references",
-          "start": "2026-12-04",
+          "start": "2026-12-01",
           "end": "2026-12-09",
           "state": "planned",
           "measure": "design in; 1,028 cards"
         },
         {
           "name": "Object properties",
-          "start": "2026-12-04",
+          "start": "2026-12-01",
           "end": "2026-12-09",
           "state": "planned",
           "measure": "design in; 556 cards"
+        },
+        {
+          "name": "Target opponent",
+          "start": "2026-11-30T23:00",
+          "end": "2026-12-01T02:21",
+          "state": "done",
+          "measure": "opponent and planeswalker targets"
         }
       ]
     },
@@ -272,6 +286,20 @@
           "state": "active",
           "open": true,
           "from": "{follows:,} of {ids:,} rule ids"
+        },
+        {
+          "name": "CR compliance wave 1: twelve lanes",
+          "start": "2026-11-30T23:00",
+          "end": "2026-12-01T01:59",
+          "state": "done",
+          "measure": "273 more rule ids follow"
+        },
+        {
+          "name": "CR compliance wave 2: fourteen lanes",
+          "start": "2026-12-01T02:05",
+          "end": "2026-12-05",
+          "state": "active",
+          "measure": "seams in; lanes in work"
         },
         {
           "name": "Reviews and audits of main",
@@ -328,6 +356,13 @@
           "end": "2026-11-30T20:34",
           "state": "done",
           "measure": "17 rows, Ir only, in queue"
+        },
+        {
+          "name": "Bench baseline over the wave-11 families",
+          "start": "2026-11-30T23:53",
+          "end": "2026-12-01T02:14",
+          "state": "done",
+          "measure": "new baseline; one row report-only"
         }
       ]
     },

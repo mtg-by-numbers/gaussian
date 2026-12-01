@@ -85,7 +85,7 @@ fails above the budget set from that week's numbers.
 | Hash maps | none in `gx-core`, `gx-view`, `gx-search`; elsewhere only off the transition path, with a sign-off | `FxHashMap` with a fixed seed | Iteration order must never reach an event; direct indexing by slot, seat or kind is both deterministic and faster. |
 | Allocator in binaries | jemalloc (`tikv-jemalloc-sys`, gx-alloc feature `jemalloc`), explicit arenas through `mallctl` | system malloc; mimalloc (phase.rs AI binaries) | Explicit arenas let each pool own its memory and be reset or reported on its own. |
 | Allocator in tests and benches | `gx-alloc::check`, a global allocator wrapping the system allocator that fails on an allocation with no open scope; only binaries run over jemalloc (feature `jemalloc`) | count only | An allocation nobody signed off is a defect found at the first test, not in a profile. |
-| Pools | four kinds: store slabs, search-node slabs, bump arena per encoder batch, rings for log export | general heap | Each has one owner and one lifetime, so it never frees one object at a time. |
+| Pools | four kinds: store slabs, search-node slabs, bump arenas for blob export, rings for log export; the encoder batch is a buffer the batch driver owns | general heap | Each has one owner and one lifetime, so it never frees one object at a time. |
 
 </details>
 
@@ -111,7 +111,7 @@ fails above the budget set from that week's numbers.
 |---|---|---|---|
 | store slab | one block of store + `derived`, 4096-aligned | one live fork | pushed back on a free list (u32 indexes); the slab freed at search end |
 | node slab | chunks of 4,096 nodes | one search | whole slab at search end |
-| bump arena | base, cursor, end | one encoder batch | `reset()` |
+| bump arena | base, cursor, end | one blob export | `reset()` |
 | ring | power-of-two capacity, fixed records | the process; or one game's `Full` journal | consumer advances `tail`; the journal ring wraps over its oldest rows and is freed with the game's log |
 
 Each scope id has one fixed counter cell (allocs and bytes, u64 each), indexed by `ScopeId`; a peak counter is planned.
@@ -229,8 +229,10 @@ arena when empty, inside scope `search.fork`), then `memcpy` of the store and of
 | whole copy | 222,232 |
 | live bytes | about 153,000 |
 
-**Encoder batch**: `arena.reset()`; encode each seat view into rows bumped from the arena;
-hand the batch out; the next batch resets. No per-row free.
+**Encoder batch**: the batch driver owns one typed buffer, allocated once at its own edge under
+scope `encode.batch` and reused for every batch. Each seat view is encoded into rows of that
+buffer (the encoder takes a caller buffer and allocates nothing); the next batch overwrites it.
+No per-row free.
 
 <a id="full-journal-ring"></a>**`Full` journal ring**: the journal is one ring of N = 32,768 16-byte
 rows (512 KiB), allocated once when the log is built (`FullRing::new`, scope `log.ring`)
@@ -315,7 +317,7 @@ stateDiagram-v2
 | fork for search | one store + derived block per live fork | `search.fork` | store slab |
 | search tree nodes | one node per expansion, amortised over chunks | `search.node` | node slab |
 | `Scratch` | one buffer per thread, at thread start | `exec.scratch` | jemalloc default arena |
-| encode a batch | rows for the batch | `encode.batch` | bump arena |
+| encode a batch | one buffer per batch driver, allocated once | `encode.batch` | driver buffer |
 | `Full` journal | none per transition: the 524,288 B ring and the replay record's action (131,072 B) and tape (262,144 B) buffers are allocated once with the log | `log.ring` | ring |
 | `Full` journal export | none: rows copied into a ring allocated when it was built | none | ring |
 | state blob export | one buffer per blob | `blob.export` | bump arena |
@@ -351,7 +353,7 @@ The undo mark buffer is a store region ([D6](00-decisions.md)), so undo needs no
 | Store slab exhausted | none | the slab grows by one chunk in scope `search.fork`; counted |
 | Export ring full | none | writer blocks; stall counted |
 | Instruction count regresses | none | gate step `bench-regress` names the row and the delta; armed, the pull request is red until it recovers the count or the owner approves a new baseline |
-| Callgrind run too slow for the 1-minute test budget | none | corpus split into shards per seat count |
+| Callgrind run too slow for the test budget | none | corpus split into shards per seat count |
 
 </details>
 
@@ -451,7 +453,7 @@ like for like ([D18](00-decisions.md)).
 
 | Scenario | Proves |
 |---|---|
-| Transition bench, two and four seats, 10k and 50k transitions: differenced Ir is stable to within 0.1% across three runs | measurement is deterministic |
+| Transition bench, two and four seats, 1,000 and 5,000 transitions: differenced Ir is stable to within 0.1% across three runs | measurement is deterministic |
 | Same bench under the checking allocator: zero allocations in `step` and `apply` | core crates allocate nothing |
 | Search bench with 1,000 forks: allocations only in `search.fork` and `search.node` | pools cover search |
 | A test that pushes to a `Vec` outside any scope | the checking allocator fails it |

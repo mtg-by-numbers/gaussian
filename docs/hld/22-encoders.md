@@ -56,7 +56,8 @@ flowchart TB
 
 Both write into storage the caller owns, sized from the schema: `Schema::cells()` for
 the state (every block at its maximum rows), `Schema::option_cells(n)` for `n` actions.
-Neither allocates.
+Neither allocates. A batch driver owns one typed buffer for a whole batch, allocated once under
+scope `encode.batch` and reused ([14](14-speed-alloc.md)); the encoders never take rows from an arena.
 
 **The bytes are a function of the view alone.** After `encode`, every cell past a
 block's count is 0, whatever the buffer held: a fresh buffer is all zero, and a reused

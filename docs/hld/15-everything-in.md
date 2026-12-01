@@ -122,7 +122,7 @@ games that do not use the group must reproduce their hash chains bit for bit.
 | Supplementary decks | each is a command-zone segment with its own zone number | one command zone with a tag per slot | CR 718.2, 901.4 and 904.4 keep them in the command zone; Forge does the same ([`PART_OF_COMMAND_ZONE`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/zone/ZoneType.java#L38)) |
 | Reserved zone numbers | fixed blocks from 64, 16 numbers per per-seat zone | numbers after 3N+4 | fixed numbers stay valid at every N, 16 seats included |
 | Subgames | a caller-owned `Nest` of stores, one per depth; stores never point at each other | one store with a game id per slot | CR 730.1b: no effect crosses games; two whole stores keep every record format unchanged |
-| Grand Melee | lands last, on a 16-seat build whose seat masks widen | cap at 8 seats forever | CR 807.1 wants ten or more players; widening is a per-N layout family, not a change to N of 8 or less |
+| Grand Melee | lands last, on a 16-seat build whose seat masks widen | cap at 8 seats forever | CR 807.1 normally uses it for ten or more players; widening is a per-N layout family, not a change to N of 8 or less |
 | Card-level refusal | refusal kind `deferred` naming the group | refuse as `no-lowering` | the ledger counts cards blocked per group, so the order of work is by cards unlocked |
 | Format legality | one 16-bit legality word per card in `gx-prog::format` | per-format card lists | a deck check is one load per card; adding a format uses a spare field |
 

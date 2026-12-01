@@ -1,14 +1,14 @@
 # State blob and cross-engine replication
 
-A game from any engine is one full-information state blob plus the actions and random results after it, so a divergence re-runs from the blob before it. The blob is canonical and at most 32 KB at four seats.
+A game from any engine is one full-information state blob plus the actions and random results after it, so a divergence re-runs from the blob before it. The blob is canonical and at most about 123 KB at four seats (77 KB without an open mark).
 
-<div class="stats"><div class="stat"><span class="stat-q">Blob size, at most</span><span class="stat-v">32 KB</span><span class="stat-u">four seats, uncompressed</span></div><div class="stat"><span class="stat-q">Levels</span><span class="stat-v">2</span><span class="stat-u">L0 neutral, L1 with the control stack</span></div><div class="stat"><span class="stat-q">Re-run from</span><span class="stat-v">1 blob</span><span class="stat-u">the one before the sync point</span></div><div class="stat"><span class="stat-q">Certified A</span><span class="stat-v">3</span><span class="stat-u">gaussian plus two non-family</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Blob size, at most</span><span class="stat-v">123 KB</span><span class="stat-u">four seats, uncompressed</span></div><div class="stat"><span class="stat-q">Levels</span><span class="stat-v">2</span><span class="stat-u">L0 neutral, L1 with the control stack</span></div><div class="stat"><span class="stat-q">Re-run from</span><span class="stat-v">1 blob</span><span class="stat-u">the one before the sync point</span></div><div class="stat"><span class="stat-q">Certified A</span><span class="stat-v">3</span><span class="stat-u">gaussian plus two non-family</span></div></div>
 
 Cross-engine analysis rests on full state export: a game taken from any engine
 is one **state blob** plus the **actions** and **random results** that follow
 it. The blob is canonical (objects are ordered by what they are, never by an
 engine's ids), full-information (every library in order, every hand, every
-face-down identity) and small: at most 32 KB at four seats before compression.
+face-down identity) and small: at most about 123 KB at four seats before compression.
 It has two levels (D10): **L0** is engine-neutral state at a priority point with
 no frames, exported by every reference engine; **L1** is L0 plus the canonical
 control stack, exported by gaussian only, at any decision.
@@ -192,7 +192,7 @@ object the mask is the ObjectRec's `known_to`. The seat record has a fixed
 
 </details>
 
-The hard bound is 32 KB at four seats and 56 KB at eight. An `ability` byte
+The hard bound is 122,700 B at four seats and 244,332 B at eight, a mark section for an L1 blob mid-cast included; without it the blob is 77,092 B at four seats and 153,604 B at eight (`StoreCodec::MAX_BYTES` and `BYTES`). An `ability` byte
 is the ordinal of the ability in the card definition, which the IR numbers in
 Oracle text order, so every engine can name it.
 
@@ -436,7 +436,7 @@ needed. In lockstep runs only the hash is built, from the same buffer.
 | Step | Work | Allocation |
 |---|---|---|
 | export at four seats | about 200,000 instructions for `canon`, 20,000 for encode | none: fixed arrays `[u16; S]` for keys, caller buffer |
-| hash | one pass over at most 32 KB | none |
+| hash | one pass over at most 123 KB | none |
 | import | front end for unseen cards (cached), then one event per facet | `alloc_scope!(blob.import)`: program build, pool `prog` |
 | diff | linear in objects after the stable-key sort | `alloc_scope!(blob.diff)`: the report, pool `report` |
 | harness messages | one line per action, one blob per export | `alloc_scope!(oracle.ipc)`: ring buffers, pool `ipc` |

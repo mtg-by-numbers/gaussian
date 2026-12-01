@@ -33,13 +33,14 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-11-30 21:38 UTC.
+As of 2026-12-01 02:21 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
 | Foundation | Design docs: a home for every rule id | done | Nov 29 03:04 | Nov 29 05:30 | 3,329 rule ids homed |
 | Foundation | Workspace, gate and CI | done | Nov 29 05:30 | Nov 29 05:45 | one required check |
-| Foundation | Merge queue: gate groups, batches, lab | in work | Nov 29 23:53 | Dec 04 | four-group gate; batch lab |
+| Foundation | Merge queue: gate groups, batches, lab | in work | Nov 29 23:53 | Dec 04 | gate groups; lab; pins writer |
+| Foundation | Derived pins: one writer, the pins workflow | done | Dec 01 01:00 | Dec 01 02:03 | pins workflow finds cargo |
 | Foundation | Store, events, journal, program | done | Nov 29 05:37 | Nov 29 07:12 | waves 1 and 2 |
 | Foundation | Control stack and turn structure | done | Nov 29 07:30 | Nov 29 08:20 | wave 3 |
 | Rules machinery | Replacement, layers, triggers, SBA, casting | done | Nov 29 08:30 | Nov 29 11:25 | fixes in review round |
@@ -56,21 +57,24 @@ As of 2026-11-30 21:38 UTC.
 | Cards | Static abilities from card text | done | Nov 29 16:45 | Nov 29 17:31 | pump and keyword grants |
 | Cards | Token making from card text | done | Nov 29 19:20 | Nov 29 19:34 | fixed, counted and X recipes |
 | Cards | Continuous effects a spell makes | done | Nov 29 19:34 | Nov 29 19:53 | until end of turn, targets |
-| Cards | Wave 10 families: enter, any-of, arith, if and may | in work | Nov 30 05:30 | Dec 01 | enter, any-of, arith, if/may |
-| Cards | Wave 11 phase 0: pay from the pool, fixes | done | Nov 30 05:49 | Nov 30 21:38 | nine items in, refs designed |
-| Wave 11 and 12 | Seams: nine families in their own files | in work | Nov 30 20:00 | Dec 01 | in review, no behaviour change |
-| Wave 11 and 12 | Cycling: abilities from a hand | in work | Nov 30 20:00 | Dec 02 | 187 cards blocked on it |
-| Wave 11 and 12 | Characteristic-defining and type-changing | in work | Nov 30 20:00 | Dec 02 | 278 cards blocked on it |
-| Wave 11 and 12 | Optional payments | in work | Nov 30 20:00 | Dec 03 | 311 cards blocked on it |
-| Wave 11 and 12 | Casting from other zones, flashback | in work | Nov 30 20:00 | Dec 03 | 144 cards blocked on it |
-| Wave 11 and 12 | For each player | in work | Nov 30 20:00 | Dec 02 | 343 cards blocked on it |
-| Wave 11 and 12 | More mana, restricted mana | in work | Nov 30 20:00 | Dec 03 | 221 cards blocked on it |
-| Wave 11 and 12 | Damage triggers | planned | Dec 02 | Dec 04 | 354 cards blocked on it |
-| Wave 11 and 12 | Discard | planned | Dec 02 | Dec 04 | 109 cards blocked on it |
-| Wave 11 and 12 | Rule-changing statics | planned | Dec 02 | Dec 04 | 262 cards blocked on it |
-| Wave 11 and 12 | Event references | planned | Dec 04 | Dec 09 | design in; 1,028 cards |
-| Wave 11 and 12 | Object properties | planned | Dec 04 | Dec 09 | design in; 556 cards |
+| Cards | Wave 10 families: enter, any-of, arith, if and may | done | Nov 30 05:30 | Nov 30 21:59 | enter, any-of, arith, if/may, library |
+| Cards | Wave 11 phase 0: pay from the pool, fixes | done | Nov 30 05:49 | Nov 30 21:38 | nine items in, refs designed; real lists with stand-ins |
+| Wave 11 and 12 | Seams: nine families in their own files | done | Nov 30 20:00 | Nov 30 21:59 | nine files, no behaviour change |
+| Wave 11 and 12 | Cycling: abilities from a hand | done | Nov 30 20:00 | Dec 01 01:17 | cycling and hand abilities in |
+| Wave 11 and 12 | Characteristic-defining and type-changing | done | Nov 30 20:00 | Nov 30 22:59 | type, colour, size, ability changes |
+| Wave 11 and 12 | Optional payments | done | Nov 30 20:00 | Nov 30 23:33 | you may pay; if you do |
+| Wave 11 and 12 | Casting from other zones, flashback | done | Nov 30 20:00 | Nov 30 23:02 | flashback, own reductions |
+| Wave 11 and 12 | For each player | done | Nov 30 20:00 | Nov 30 23:04 | each player, each opponent |
+| Wave 11 and 12 | More mana, restricted mana | done | Nov 30 20:00 | Dec 01 01:17 | chosen type, restricted mana |
+| Wave 11 and 12 | Damage triggers | done | Nov 30 23:00 | Nov 30 23:52 | combat damage as a trigger |
+| Wave 11 and 12 | Discard | done | Nov 30 23:00 | Nov 30 23:49 | discard N, discarder chooses |
+| Wave 11 and 12 | Rule-changing statics | done | Nov 30 23:00 | Dec 01 00:25 | can't attack, block, be blocked |
+| Wave 11 and 12 | Event references | planned | Dec 01 | Dec 09 | design in; 1,028 cards |
+| Wave 11 and 12 | Object properties | planned | Dec 01 | Dec 09 | design in; 556 cards |
+| Wave 11 and 12 | Target opponent | done | Nov 30 23:00 | Dec 01 02:21 | opponent and planeswalker targets |
 | Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 214 of 3,329 rule ids |
+| Proof | CR compliance wave 1: twelve lanes | done | Nov 30 23:00 | Dec 01 01:59 | 273 more rule ids follow |
+| Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | seams in; lanes in work |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review and audit fixes |
 | Proof | Cross-engine state comparison | in work | Nov 29 22:16 | Dec 17 | canonical order, facet diff |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | tiles per measure, keyed rows |
@@ -78,6 +82,7 @@ As of 2026-11-30 21:38 UTC.
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
 | Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
 | Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 30 20:34 | 17 rows, Ir only, in queue |
+| Speed | Bench baseline over the wave-11 families | done | Nov 30 23:53 | Dec 01 02:14 | new baseline; one row report-only |
 | Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | lobby, art, toss, fixed deal |
 | Play | Four-seat Commander games, real decks | in work | Nov 29 18:22 | Dec 31 | stand-ins, bench game, browser |
 
