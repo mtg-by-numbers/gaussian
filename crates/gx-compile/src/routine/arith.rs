@@ -17,7 +17,10 @@
 //! `JUMP_IF k, #next` ahead of the `GET`. A routine past its register
 //! budget refuses `compile:registers`.
 
-use super::{Compiled, Text, amount as operand, filter_ref, player, set_filter_owner};
+use super::{
+    Compiled, Text, amount as operand, emit_skips, filter_ref, patch_skips, player,
+    set_filter_owner,
+};
 use crate::filter::Refusal;
 use gx_ir::arith::{Expr, Round};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Prop};
@@ -109,13 +112,7 @@ fn fold(
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
     t.lines.push(String::new());
-    let mut skips = Vec::new();
-    if zs.other {
-        let k = t.reg()?;
-        t.lines.push(format!("EQ r{k}, r{o}, ctx.self"));
-        skips.push((k, t.pc()));
-        t.lines.push(String::new());
-    }
+    let mut skips = emit_skips(&mut t.lines, &mut t.next, o, &zs.excluded)?;
     if let Some((who, want_eq)) = owner {
         let cmp_op = if want_eq { "NE" } else { "EQ" };
         t.lines.push(format!("GET r{v}, r{o}, #{}", prop::OWNER));
@@ -131,11 +128,7 @@ fn fold(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
     }
-    for (k, at) in skips {
-        if let Some(l) = t.lines.get_mut(at) {
-            *l = format!("JUMP_IF r{k}, #{next}");
-        }
-    }
+    patch_skips(&mut t.lines, &skips, next);
     Ok(format!("r{acc}"))
 }
 

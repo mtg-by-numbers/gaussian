@@ -107,10 +107,91 @@ impl Text<'_> {
     }
 }
 
-fn obj(o: ObjRef) -> String {
+pub(crate) fn obj(o: ObjRef) -> String {
     match o {
         ObjRef::Source => "ctx.self".into(),
         ObjRef::Target(i) => format!("r{i}"),
+    }
+}
+
+/// Peels `Not(SameObject(o))` conjuncts from `f` (including nested `AllOf`
+/// and De Morgan `Not(AnyOf([...]))`) into `out` so routine loops can skip
+/// those objects at runtime (CR 109.2).
+fn peel_excluded(f: &Filter, out: &mut Vec<ObjRef>) -> Filter {
+    match f {
+        Filter::Not(inner) => match &**inner {
+            Filter::SameObject(o) => {
+                if !out.contains(o) {
+                    out.push(*o);
+                }
+                Filter::Any
+            }
+            Filter::AnyOf(v) if v.iter().any(|x| matches!(x, Filter::SameObject(_))) => {
+                let mut rest = Vec::new();
+                for x in v {
+                    if let Filter::SameObject(o) = x {
+                        if !out.contains(o) {
+                            out.push(*o);
+                        }
+                    } else {
+                        rest.push(Filter::Not(Box::new(x.clone())));
+                    }
+                }
+                match rest.len() {
+                    0 => Filter::Any,
+                    1 => rest.into_iter().next().unwrap_or(Filter::Any),
+                    _ => Filter::AllOf(rest),
+                }
+            }
+            _ => f.clone(),
+        },
+        Filter::AllOf(v) => {
+            let rest: Vec<Filter> = v
+                .iter()
+                .map(|x| peel_excluded(x, out))
+                .filter(|x| *x != Filter::Any)
+                .collect();
+            match rest.len() {
+                0 => Filter::Any,
+                1 => rest.into_iter().next().unwrap_or(Filter::Any),
+                _ => Filter::AllOf(rest),
+            }
+        }
+        _ => f.clone(),
+    }
+}
+
+/// Emits `EQ` + placeholder `JUMP_IF` skips for each object in `excluded`,
+/// allocating one shared scratch register from `next` when non-empty.
+pub(crate) fn emit_skips(
+    lines: &mut Vec<String>,
+    next: &mut u8,
+    loop_reg: u8,
+    excluded: &[ObjRef],
+) -> Result<Vec<(u8, usize)>, Refusal> {
+    if excluded.is_empty() {
+        return Ok(Vec::new());
+    }
+    let k = *next;
+    if u16::from(k) >= REGS {
+        return Err("compile:registers".into());
+    }
+    *next += 1;
+    let mut skips = Vec::with_capacity(excluded.len());
+    for &ex in excluded {
+        lines.push(format!("EQ r{k}, r{loop_reg}, {}", obj(ex)));
+        skips.push((k, lines.len()));
+        lines.push(String::new());
+    }
+    Ok(skips)
+}
+
+/// Patches placeholders from [`emit_skips`] to jump to `next`.
+pub(crate) fn patch_skips(lines: &mut [String], skips: &[(u8, usize)], next: usize) {
+    for &(k, at) in skips {
+        if let Some(l) = lines.get_mut(at) {
+            *l = format!("JUMP_IF r{k}, #{next}");
+        }
     }
 }
 
@@ -126,16 +207,16 @@ pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<
     Ok(format!("#@F{off}"))
 }
 
-/// A zone object set split into its compiled filter, an optional "other" skip
-/// (`!= ctx.self`), and an optional runtime owner guard `(player, want_equal)`
+/// A zone object set split into its compiled filter, negated object-identity skips
+/// (CR 109.2), and an optional runtime owner guard `(player, want_equal)`
 /// for a zone belonging to a player other than "you" or "your opponents".
 pub(crate) struct ZoneSet {
     pub(crate) filter: Filter,
-    pub(crate) other: bool,
+    pub(crate) excluded: Vec<ObjRef>,
     pub(crate) owner: Option<(PlayerRef, bool)>,
 }
 
-/// Splits an `ObjSet::Zone` into its filter, "other" skip, and dynamic owner
+/// Splits an `ObjSet::Zone` into its filter, excluded-object skips, and dynamic owner
 /// guard (`Target`, `Bound`, `ControllerOf`, `OwnerOf`, or `Opponents` of one).
 pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     let ObjSet::Zone {
@@ -146,15 +227,8 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     else {
         return Err("compile:one object as a set".into());
     };
-    let me = |x: &Filter| *x == Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
-    let (other, rest) = match filter {
-        x if me(x) => (true, Filter::Any),
-        Filter::AllOf(v) if v.iter().any(me) => (
-            true,
-            Filter::AllOf(v.iter().filter(|x| !me(x)).cloned().collect()),
-        ),
-        x => (false, x.clone()),
-    };
+    let mut excluded = Vec::new();
+    let rest = peel_excluded(filter, &mut excluded);
     let mut all = vec![Filter::Zone(*zone), rest];
     let owner = match players {
         None | Some(PlayerSet::All) => None,
@@ -171,19 +245,19 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     };
     Ok(ZoneSet {
         filter: Filter::AllOf(all),
-        other,
+        excluded,
         owner,
     })
 }
 
-/// A set's object filter: its zone, whose, and what, with "other" ("not
-/// the source") split off as a skip (CR 109.2). Refuses a dynamic owner.
-pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, bool), Refusal> {
+/// A set's object filter: its zone, whose, and what, with negated object identity
+/// (`Not(SameObject(_))`) split off as skips (CR 109.2). Refuses a dynamic owner.
+pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     let zs = set_filter_owner(s)?;
     if zs.owner.is_some() {
         return Err("engine:set of another player's zone".into());
     }
-    Ok((zs.filter, zs.other))
+    Ok((zs.filter, zs.excluded))
 }
 
 /// One object's operand, or a set to loop over.
@@ -233,33 +307,30 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
         }
         Value::Count(s) => {
             let zs = set_filter_owner(s)?;
-            if zs.owner.is_none() {
-                if zs.other {
-                    return Err("engine:COUNT other".into());
-                }
+            if zs.owner.is_none() && zs.excluded.is_empty() {
                 let f = filter_ref(c, &zs.filter, t.st)?;
                 let r = t.reg()?;
                 t.lines.push(format!("COUNT r{r}, {f}"));
                 return Ok(format!("r{r}"));
             }
-            let (p, want_eq) = zs.owner.expect("checked Some");
-            let who = player(&p, t)?;
+            let owner = match zs.owner {
+                Some((p, want_eq)) => Some((player(&p, t)?, want_eq)),
+                None => None,
+            };
             let f = filter_ref(c, &zs.filter, t.st)?;
-            let (acc, o, tmp) = (t.reg()?, t.reg()?, t.reg()?);
+            let (acc, o) = (t.reg()?, t.reg()?);
             t.lines.push(format!("LOAD r{acc}, #0"));
             let head = t.pc();
             t.lines.push(String::new());
-            let mut skips = Vec::new();
-            if zs.other {
-                t.lines.push(format!("EQ r{tmp}, r{o}, ctx.self"));
+            let mut skips = emit_skips(&mut t.lines, &mut t.next, o, &zs.excluded)?;
+            if let Some((who, want_eq)) = owner {
+                let tmp = t.reg()?;
+                let cmp_op = if want_eq { "NE" } else { "EQ" };
+                t.lines.push(format!("GET r{tmp}, r{o}, #{}", prop::OWNER));
+                t.lines.push(format!("{cmp_op} r{tmp}, r{tmp}, {who}"));
                 skips.push((tmp, t.pc()));
                 t.lines.push(String::new());
             }
-            let cmp_op = if want_eq { "NE" } else { "EQ" };
-            t.lines.push(format!("GET r{tmp}, r{o}, #{}", prop::OWNER));
-            t.lines.push(format!("{cmp_op} r{tmp}, r{tmp}, {who}"));
-            skips.push((tmp, t.pc()));
-            t.lines.push(String::new());
             t.lines.push(format!("ADD r{acc}, r{acc}, #1"));
             let next = t.pc();
             t.lines.push(format!("NEXT #{head}"));
@@ -267,11 +338,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
             }
-            for (k, at) in skips {
-                if let Some(l) = t.lines.get_mut(at) {
-                    *l = format!("JUMP_IF r{k}, #{next}");
-                }
-            }
+            patch_skips(&mut t.lines, &skips, next);
             Ok(format!("r{acc}"))
         }
         Value::Expr(x) => arith::amount(x, c, t),
@@ -296,19 +363,12 @@ fn each_obj(
             };
             let f = filter_ref(c, &zs.filter, t.st)?;
             let r = t.reg()?;
-            let guard = (zs.other || owner.is_some()).then(|| t.reg()).transpose()?;
+            let guard = owner.is_some().then(|| t.reg()).transpose()?;
             t.lines.push("BATCH_OPEN".into());
             let head = t.pc();
             // The exit is patched once the loop's length is known.
             t.lines.push(String::new());
-            let mut skips = Vec::new();
-            if zs.other
-                && let Some(k) = guard
-            {
-                t.lines.push(format!("EQ r{k}, r{r}, ctx.self"));
-                skips.push((k, t.pc()));
-                t.lines.push(String::new());
-            }
+            let mut skips = emit_skips(&mut t.lines, &mut t.next, r, &zs.excluded)?;
             if let (Some((who, want_eq)), Some(k)) = (owner, guard) {
                 let cmp_op = if want_eq { "NE" } else { "EQ" };
                 t.lines.push(format!("GET r{k}, r{r}, #{}", prop::OWNER));
@@ -324,11 +384,7 @@ fn each_obj(
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
             }
-            for (k, at) in skips {
-                if let Some(l) = t.lines.get_mut(at) {
-                    *l = format!("JUMP_IF r{k}, #{next}");
-                }
-            }
+            patch_skips(&mut t.lines, &skips, next);
         }
     }
     Ok(())
