@@ -24,7 +24,6 @@ pub const TRIGGERS: &[&str] = &[
     "each-end-step",
     "main1",
     "main2",
-    "attacks",
 ];
 
 /// The `turns` lane's check after the whole `def` line.

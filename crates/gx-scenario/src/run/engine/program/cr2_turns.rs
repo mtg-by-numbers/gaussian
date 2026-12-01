@@ -44,11 +44,6 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         on: |_| (On::Step(END), seat::ANY),
     },
     TriggerWord {
-        // CR 508.1, 508.4: "whenever you attack"-type triggers see a declared attacker only.
-        name: "attacks",
-        on: |_| (On::Attacks, seat::YOU),
-    },
-    TriggerWord {
         name: "main1",
         on: |_| (On::Step(MAIN1), seat::YOU),
     },
