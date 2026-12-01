@@ -227,7 +227,7 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
         Verb::Pass | Verb::Keep | Verb::Mulligan | Verb::Concede => args.is_empty(),
         Verb::Play => matches!(args.as_slice(), [Arg::Handle(_)]),
         Verb::Cast | Verb::Activate => matches!(args.first(), Some(Arg::Handle(_))),
-        Verb::Choose | Verb::Order => !args.is_empty(),
+        Verb::Choose | Verb::Order | Verb::Unbuilt => !args.is_empty(),
         Verb::Attack => {
             matches!(
                 args.as_slice(),
