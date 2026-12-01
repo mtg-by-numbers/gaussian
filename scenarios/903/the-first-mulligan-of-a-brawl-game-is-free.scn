@@ -1,0 +1,55 @@
+# Four seats, Brawl: the first mulligan a seat takes does not count
+# toward the cards it puts on the bottom of its library (CR 903.12g), so
+# after one mulligan it keeps seven.
+scenario the-first-mulligan-of-a-brawl-game-is-free
+cites 903.12g
+source cr-rule 903.12g
+seats 4
+format brawl
+start game
+tag game start mulligan multiplayer
+
+def "Fen Oracle" legendary creature 1/1
+def "Reed Oracle" legendary creature 1/1
+def "Silt Oracle" legendary creature 1/1
+def "Dune Oracle" legendary creature 1/1
+
+[setup]
+commander p1 "Fen Oracle" as @a
+commander p2 "Reed Oracle" as @b
+commander p3 "Silt Oracle" as @c
+commander p4 "Dune Oracle" as @d
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" x 20
+card p4 library "Filler Card" x 20
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p1 20 19 18 17 16 15 14 13 12 11 10 9 8 7 6 5 4 3 2 1
+
+[actions]
+p1 mulligan
+
+[expect]
+decision p2 mulligan
+count p1 hand 7
+count p1 library 13
+
+[actions]
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+decision p1 mulligan
+
+[actions]
+p1 keep
+
+[expect]
+count p1 hand 7
+count p1 library 13
+decision p1 priority

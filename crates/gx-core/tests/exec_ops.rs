@@ -591,7 +591,7 @@ fn other_ops_are_unsupported() {
     let b = t.bf(0);
     for (text, op) in [
         ("SCRY ctx.controller, #1, ctx.controller", Opcode::Scry),
-        ("WIN_GAME ctx.controller", Opcode::WinGame),
+        ("RESTART", Opcode::Restart),
     ] {
         assert_eq!(
             t.run(text, &[b.to_u32()]),

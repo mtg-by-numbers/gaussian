@@ -1,0 +1,28 @@
+# The commander's colour identity decides which cards a Commander deck
+# may hold: a red card under a white commander is refused (CR 903.4).
+scenario identity-is-read-from-the-commander
+cites 903.4
+source cr-rule 903.4
+seats 4
+format commander
+tag commander deck multiplayer
+def "Dawn Regent" legendary creature 2/2 colour W
+def "Wide Field" basic land
+def "Pale Hound" creature 1/1 colour W
+def "Ember Cub" creature 1/1 colour R
+
+[setup]
+commander p1 "Dawn Regent"
+card p1 library "Wide Field" x 98
+card p1 library "Ember Cub"
+commander p2 "Dawn Regent"
+card p2 library "Wide Field" x 98
+card p2 library "Pale Hound"
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 identity
+deck p2 legal

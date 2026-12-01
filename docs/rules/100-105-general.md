@@ -102,13 +102,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.3c | Drawing from an empty library | `gx-core::control::sba` on the seat's drew-from-empty flag | `check` | follows |
 | 104.3d | Ten poison counters | `gx-core::control::sba` | `check` | follows |
 | 104.3e | An effect says a player loses | `gx-core::exec` `LOSE_GAME` op | `op` | follows |
-| 104.3f | Win and lose at once: lose | `gx-core::control::game` resolves losses first | `frame` | unknown: not reached |
+| 104.3f | Win and lose at once: lose | `gx-core::control::game` resolves losses first | `frame` | follows: WIN_GAME names a seat that has left, nothing happens |
 | 104.3g-104.3i | Team, range of influence and Emperor losses | `gx-core::control::game` | `frame` | n/a |
 | 104.3j | 21 combat damage from one commander | `gx-core::control::sba` | `check` | follows |
 | 104.3k | Judge penalty | `gx-core::control::game` host-issued loss: `SeatLeaves` lost; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 104.4-104.4a | Draws; all remaining lose at once | `gx-core::control::game` | `frame` | follows |
 | 104.4b | Mandatory loop with no way out is a draw | `gx-core::control::game` loop detection over journal store hashes | `check` | deviates: aborts the game |
-| 104.4c | An effect says the game is a draw | `gx-core::exec` `DRAW_GAME` op | `op` | unknown: not reached |
+| 104.4c | An effect says the game is a draw | `gx-core::exec` `DRAW_GAME` op | `op` | follows |
 | 104.4d-104.4h | Team, range of influence and Emperor draws | `gx-core::control::game` | `frame` | n/a |
 | 104.4i | Intentional draw in a tournament | `gx-core::control::game` agreed draw: `GameOver` draw; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 104.5 | Losers and draws leave the game | `gx-core::control::game` departure | `frame` | follows |

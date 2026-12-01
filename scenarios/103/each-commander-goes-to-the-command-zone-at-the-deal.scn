@@ -1,0 +1,40 @@
+# Four seats, Commander: at the deal each seat puts its commander face up
+# into the command zone, before any hand is drawn (CR 103.2c).
+scenario each-commander-goes-to-the-command-zone-at-the-deal
+cites 103.2 103.2c
+source cr-rule 103.2c
+seats 4
+format commander
+start game
+tag game start multiplayer
+
+def "Fen Oracle" legendary creature 1/1
+def "Reed Oracle" legendary creature 1/1
+def "Silt Oracle" legendary creature 1/1
+def "Dune Oracle" legendary creature 1/1
+
+[setup]
+commander p1 "Fen Oracle" as @a
+commander p2 "Reed Oracle" as @b
+commander p3 "Silt Oracle" as @c
+commander p4 "Dune Oracle" as @d
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[expect]
+zone @a command
+zone @b command
+zone @c command
+zone @d command
+count p1 command 1
+count p2 command 1
+count p3 command 1
+count p4 command 1
+decision p1 mulligan

@@ -46,6 +46,8 @@ pub use build::may_hear;
 pub(crate) use build::refresh;
 
 mod bits;
+mod codec;
+use codec::{entry_bytes, entry_from, put_u16, u16_at};
 pub mod commander;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
@@ -303,6 +305,9 @@ pub mod stub {
     /// "If this permanent would be destroyed, it isn't" (a `ZoneMove` drop
     /// with qualifier cause `Destroy`, affected SELF; test card set only).
     pub const NOT_DESTROYED: u16 = 0xFF11;
+    /// "Your opponents can't lose life" (a `LoseLife` drop, CR 119.8; test
+    /// card set only).
+    pub const OPPONENTS_CANT_LOSE: u16 = 0xFF14;
 
     /// "If a creature would die, return it to its owner's hand instead"
     /// (test card set only).
@@ -357,6 +362,14 @@ pub mod stub {
         class: class::CANT,
         ..def(
             K::GainLife,
+            routine::code(routine::DROP, 0),
+            filter::OPPONENT,
+        )
+    }];
+    const OPPONENTS_CANT_LOSE_DEFS: [ReplDef; 1] = [ReplDef {
+        class: class::CANT,
+        ..def(
+            K::LoseLife,
             routine::code(routine::DROP, 0),
             filter::OPPONENT,
         )
@@ -464,6 +477,7 @@ pub mod stub {
             "Stub Prevent Self" => PREVENT_SELF,
             "Stub Double Counters" => DOUBLE_COUNTERS,
             "Stub Opponents Cant Gain" => OPPONENTS_CANT_GAIN,
+            "Stub Opponents Cant Lose" => OPPONENTS_CANT_LOSE,
             "Stub Gain Plus One" => GAIN_PLUS_ONE,
             "Stub Skip Step" => SKIP_STEP,
             "Stub May Draw Two" => MAY_DRAW_TWO,
@@ -490,6 +504,7 @@ pub mod stub {
             PREVENT_SELF => &PREVENT_SELF_DEFS,
             DOUBLE_COUNTERS => &DOUBLE_COUNTERS_DEFS,
             OPPONENTS_CANT_GAIN => &OPPONENTS_CANT_GAIN_DEFS,
+            OPPONENTS_CANT_LOSE => &OPPONENTS_CANT_LOSE_DEFS,
             GAIN_PLUS_ONE => &GAIN_PLUS_ONE_DEFS,
             SKIP_STEP => &SKIP_STEP_DEFS,
             MAY_DRAW_TWO => &MAY_DRAW_TWO_DEFS,
@@ -553,48 +568,6 @@ impl Layout {
     const fn next(&self) -> usize {
         self.by_object() + 2 * self.s
     }
-}
-
-fn u16_at(b: &[u8], at: usize) -> u16 {
-    b.get(at..at + 2)
-        .and_then(|x| <[u8; 2]>::try_from(x).ok())
-        .map_or(NIL, u16::from_le_bytes)
-}
-
-fn put_u16(b: &mut [u8], at: usize, v: u16) {
-    if let Some(x) = b.get_mut(at..at + 2) {
-        x.copy_from_slice(&v.to_le_bytes());
-    }
-}
-
-fn entry_from(b: &[u8]) -> ReplEntry {
-    let w = |i: usize| b.get(i).copied().unwrap_or(0);
-    let h = |i: usize| u16::from_le_bytes([w(i), w(i + 1)]);
-    ReplEntry {
-        source: u32::from_le_bytes([w(0), w(1), w(2), w(3)]),
-        routine: h(4),
-        affected_filter: h(6),
-        source_filter: h(8),
-        kind: w(10),
-        qualifier: w(11),
-        bits_class: w(12),
-        reserve: w(13),
-        shield: h(14),
-    }
-}
-
-fn entry_bytes(e: &ReplEntry) -> [u8; 16] {
-    let mut o = [0u8; 16];
-    o[0..4].copy_from_slice(&e.source.to_le_bytes());
-    o[4..6].copy_from_slice(&e.routine.to_le_bytes());
-    o[6..8].copy_from_slice(&e.affected_filter.to_le_bytes());
-    o[8..10].copy_from_slice(&e.source_filter.to_le_bytes());
-    o[10] = e.kind;
-    o[11] = e.qualifier;
-    o[12] = e.bits_class;
-    o[13] = e.reserve;
-    o[14..16].copy_from_slice(&e.shield.to_le_bytes());
-    o
 }
 
 /// A read view of a current `repl_index`.

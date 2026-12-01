@@ -1,0 +1,26 @@
+# Singleton exempts basic lands, and only land with the basic supertype is
+# one: 99 basic lands are legal, 99 copies of a nonbasic land are refused
+# (CR 205.4c, 305.8).
+scenario only-the-basic-supertype-makes-a-basic-land
+cites 205.4c 305.8
+source cr-rule 305.8
+seats 4
+format commander
+tag commander deck multiplayer
+def "Dawn Regent" legendary creature 2/2 colour W
+def "Wide Field" basic land
+def "Narrow Pass" land
+
+[setup]
+commander p1 "Dawn Regent"
+card p1 library "Narrow Pass" x 99
+commander p2 "Dawn Regent"
+card p2 library "Wide Field" x 99
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 copies
+deck p2 legal
