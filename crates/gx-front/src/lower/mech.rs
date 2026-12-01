@@ -23,10 +23,12 @@ use super::ability::{announcement, cost};
 use super::filter::{colour, filter};
 use super::{Refusal, args, kind};
 use crate::json::Value;
-use gx_ir::ability::{Ability, Limits};
+use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::change::{Amount, Change};
+use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Counter, Effect, TargetKind};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
+use gx_ir::effect::{Body, Counter, Effect, Recipient, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::keyword::{Hosts, Keyword};
 use gx_ir::value::Value as Num;
 
@@ -40,6 +42,7 @@ pub const LOWERED: &[&str] = &[
     "Keyword::Protection",
     "Keyword::Landwalk",
     "Keyword::Devoid",
+    "Keyword::Prowess",
     "Protection::Objects",
     "Protection::Each",
 ];
@@ -74,6 +77,7 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
             match kind(k)? {
                 "Protection" => Some(protection(args(k)).map(Ability::Keyword)),
                 "Landwalk" => Some(landwalk(args(k)).map(Ability::Keyword)),
+                "Prowess" => Some(Ok(prowess())),
                 _ => None,
             }
         }
@@ -83,6 +87,27 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
             Some(equip(x).map(Ability::Keyword))
         }
         _ => None,
+    }
+}
+
+/// CR 702.108a: prowess expands into "Whenever you cast a noncreature spell,
+/// this creature gets +1/+1 until end of turn."
+fn prowess() -> Ability {
+    Ability::Triggered {
+        event: TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells: Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::Continuous(Continuous {
+                changes: vec![Change::Pump {
+                    power: Amount::Fixed(1),
+                    toughness: Amount::Fixed(1),
+                }],
+                on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+            })],
+        },
     }
 }
 
