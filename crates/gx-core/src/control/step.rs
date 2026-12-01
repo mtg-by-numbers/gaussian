@@ -457,6 +457,11 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             combat::attack::push(cx, a as u8)?;
         }
         id::BLOCKERS => combat::block::push(cx)?,
+        // CR 726.2: the monarch's inherent end-step trigger.
+        id::END if here => {
+            crate::trigger::inherent::monarch_end_step::<J, L, G>(cx.g, cx.d, cx.log, a as u8)
+                .map_err(crate::trigger::step_error)?;
+        }
         id::DAMAGE => {
             combat::damage::push(cx)?;
         }

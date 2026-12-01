@@ -28,6 +28,8 @@ group! {
     ConstructedSizeIgnored,
     /// A constructed deck has no copy limit (CR 100.2a broken).
     ConstructedCopiesIgnored,
+    /// A limited deck is held to the constructed numbers (CR 100.2b broken).
+    LimitedAsConstructed,
     /// A Commander deck is held to the constructed numbers only (CR 100.2c).
     CommanderAsConstructed,
     /// A deck check reads no colour identity (CR 903.4 broken).
@@ -54,6 +56,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ExchangeIgnoresCant, &["119.7", "119.8"]),
     (M::ConstructedSizeIgnored, &["100.2", "100.2a"]),
     (M::ConstructedCopiesIgnored, &["100.2", "100.2a"]),
+    (M::LimitedAsConstructed, &["100.2b"]),
     (M::CommanderAsConstructed, &["100.2c"]),
     (M::IdentityNotRead, &["903.4"]),
     (M::BasicSupertypeInverted, &["205.4c", "305.8"]),
@@ -71,6 +74,7 @@ impl Hooks for M {
         match self {
             M::ConstructedSizeIgnored => (f.deck_min, f.deck_max) = (0, None),
             M::ConstructedCopiesIgnored => f.copies = u8::MAX,
+            M::LimitedAsConstructed => (f.deck_min, f.copies) = (60, 4),
             M::CommanderAsConstructed => {
                 (f.deck_min, f.deck_max, f.copies) = (60, None, 4);
             }

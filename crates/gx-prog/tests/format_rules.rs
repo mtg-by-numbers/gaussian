@@ -337,8 +337,7 @@ fn render(f: &gx_prog::format::Format) -> Vec<String> {
     let field = FIELDS
         .iter()
         .find(|(x, _)| *x == f.legality)
-        .map(|(_, n)| *n)
-        .expect("assigned field");
+        .map_or("none", |(_, n)| *n);
     let max = f.deck_max.map_or("any".to_string(), |m| m.to_string());
     let (cmdrs, pw, basics, dmg) = match f.commander {
         Some(c) => (

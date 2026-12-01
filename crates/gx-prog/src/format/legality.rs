@@ -49,7 +49,8 @@ pub enum LegalityField {
     Pioneer = 5,
     /// Bits 12 to 13.
     Standard = 6,
-    /// Bits 14 to 15: spare, for the next constructed format.
+    /// Bits 14 to 15: spare, for the next constructed format. The Limited row
+    /// names it and no deck check reads it (CR 100.2b: the product is the list).
     Spare = 7,
 }
 
