@@ -512,7 +512,7 @@ pub fn cached(rel: &Release) -> Result<Vec<Lowered>, crate::ogram::Error> {
 }
 
 /// The kinds that refuse one face, else its lowering and the kinds it uses.
-fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), Vec<Refusal>> {
+pub fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), Vec<Refusal>> {
     if f.status != "unique" || f.readings != 1 {
         return Err(vec![format!("Status::{}", f.status)]);
     }
@@ -523,9 +523,14 @@ fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), Vec<R
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
         schema.ability(a, &mut kinds);
     }
+    let attached_ok = !kinds.contains("ObjectRef::AttachedTo")
+        || !statics::has_non_scope_attached(schema, f.card.get("abilities"));
     let mut missing: Vec<Refusal> = kinds
         .iter()
-        .filter(|k| !lowered(k) && !schema.is_vocabulary(k))
+        .filter(|k| {
+            !(lowered(k) || (attached_ok && k.as_str() == "ObjectRef::AttachedTo"))
+                && !schema.is_vocabulary(k)
+        })
         .cloned()
         .collect();
     missing.extend(mech::missing(&kinds));

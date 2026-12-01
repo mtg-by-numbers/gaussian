@@ -13,9 +13,9 @@
 //! What the walk cannot test refuses the card, one kind per filter atom
 //! (`engine:static filter <atom>`: subtype, colour, compare, tapped and the
 //! rest), so the census counts what each next engine step would unlock.
-//! An amount of X and a control change over a set or the source refuse as
-//! `engine:static amount`; a ninth static on a face as `engine:static
-//! count` (routine ids leave room for eight).
+//! An amount of X refuses as `engine:static amount`, a control change over a
+//! set or the source as `engine:static control scope`, and a ninth static on
+//! a face as `engine:static count` (routine ids leave room for eight).
 //!
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -235,7 +235,10 @@ pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
                 } => Op::ModPt { p, t },
                 Change::GrantKeyword(k) => Op::AddKeywords(keyword_bit(k)),
                 Change::Control if sc.attached => Op::Control,
-                Change::Pump { .. } | Change::Control => {
+                Change::Control => {
+                    return Err("engine:static control scope".to_owned());
+                }
+                Change::Pump { .. } => {
                     return Err("engine:static amount".to_owned());
                 }
                 // A characteristic-defining or rule change: its family's part.

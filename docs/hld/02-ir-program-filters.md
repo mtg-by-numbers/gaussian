@@ -393,9 +393,9 @@ the scope onto the five tests the layer walk's `ce::part::Filter` has
 (source only, attached, card types any of, controller relation, other);
 any other filter atom refuses as `engine:static filter <atom>` (subtype,
 colour, compare, tapped and the rest), one kind per atom, so the census
-ranks the next filter step. An X amount, or a control change on anything
-but the attached object, refuses as `engine:static amount`; a ninth
-static on a face as `engine:static count`. `gx-compile` has no `gx-view`
+ranks the next filter step. An X amount refuses as `engine:static amount`,
+a control change on anything but the attached object as `engine:static
+control scope`, and a ninth static on a face as `engine:static count`. `gx-compile` has no `gx-view`
 edge, so a program maps the part rows onto `ce::part::Part`
 (`gx-bench::real::statics`: routine ids `0x2000 + card * 8 + i`).
 
