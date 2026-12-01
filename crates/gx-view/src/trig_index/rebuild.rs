@@ -164,6 +164,9 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         if rec.flags & 1 != 0 {
             f |= flags::ONCE;
         }
+        if rec.kind == EventKind::ZoneMove as u8 && rec.subject_filter & super::filter::SELF != 0 {
+            f |= flags::LOOK_BACK;
+        }
         let e = TrigEntry {
             source: rec.source,
             ability: ABILITY_RECORD | (rec.routine & !ABILITY_RECORD), // CR 603.7b

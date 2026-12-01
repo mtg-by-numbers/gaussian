@@ -20,8 +20,8 @@
 //!   intervening "if" is checked again (CR 603.4), then the effect runs.
 
 use gx_state::event::emit::{
-    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, pend as pbit,
-    pending_to_bytes, pflag,
+    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
+    pflag,
 };
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
@@ -36,6 +36,8 @@ use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filt
 pub(crate) mod cond;
 mod dmgtrig;
 pub mod inherent;
+pub(crate) mod link;
+pub use link::{delay, reflexive};
 mod program;
 mod resolving;
 pub use resolving::{Resolved, resolve, still_holds};
@@ -301,6 +303,9 @@ fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if (f & filter::OTHER != 0 && same) || (f & filter::SELF != 0 && !same) {
         return false;
     }
+    if f & filter::SELF != 0 && f & (filter::CREATURE | filter::YOURS) == 0 {
+        return true;
+    }
     let v = d.view();
     let Some(ch) = slot_of(g, at.subject).and_then(|si| chars::get(&v, si)) else {
         return false;
@@ -532,6 +537,7 @@ fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     d: &D,
     p: &Pending,
     from: u8,
+    event_subject: u32,
     before: (&Matches, &[Event]),
 ) -> Staged {
     let mut s = Staged {
@@ -541,7 +547,7 @@ fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     bytes_to_words(&pending_to_bytes(p), &mut s.w);
     let moved = |g: &mut G, r: u32| r != 0 && slot_of(g, r).is_none();
     let mut at = TRIG_RECORD_WORDS;
-    if moved(g, p.subject) {
+    if p.subject == event_subject && moved(g, p.subject) {
         let img = lki_image(g, d, p.subject, from, before);
         if let Some(dst) = s.w.get_mut(at..) {
             bytes_to_words(&img, dst);
@@ -617,13 +623,19 @@ where
     G::Derived: Buffer,
 {
     for x in m.as_slice() {
-        let (e, p) = {
+        let (e, mut p) = {
             let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
             let e = idx.entry(x.entry as usize);
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
             (e, record(&e, &ev, batch, x))
         };
-        let s = stage(g, &*d, &p, x.from, (m, rows));
+        if e.flags & flags::DELAYED != 0 {
+            let named = g.facts().delayed.get(e.row as usize).map_or(0, |d| d.named);
+            if named != 0 {
+                p.subject = named;
+            }
+        }
+        let s = stage(g, &*d, &p, x.from, x.subject, (m, rows));
         let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
         emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         if e.flags & flags::ONCE != 0 {
@@ -631,51 +643,6 @@ where
             emit::<J, L, G>(g, d, log, &end, &[])?;
         }
     }
-    Ok(())
-}
-
-/// Creates delayed trigger `rec` (CR 603.7; `DELAY` op): one `DelayedAdd`.
-pub fn delay<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    rec: &Delayed,
-    batch: u16,
-) -> Result<(), TrigError> {
-    let mut w = [0u16; TRIG_RECORD_WORDS];
-    bytes_to_words(&delayed_to_bytes(rec), &mut w);
-    emit::<J, L, G>(g, d, log, &Event::new(K::DelayedAdd, batch), &w)?;
-    Ok(())
-}
-
-/// A reflexive trigger (CR 603.12): the resolving routine pends routine
-/// `routine` of `source` for `ctl` directly, in the same resolution. Its
-/// `TriggerPend` is a batch of one with its own id (03 "Event batches";
-/// replay takes the id the row names, #486).
-pub fn reflexive<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    source: u32,
-    routine: u16,
-    ctl: u8,
-) -> Result<(), TrigError> {
-    let batch = next_batch(g)?;
-    let p = Pending {
-        source,
-        subject: 0,
-        ability: ABILITY_RECORD | routine,
-        amount: 0,
-        batch,
-        source_lki: NO_LKI,
-        subject_lki: NO_LKI,
-        controller: ctl,
-        flags: pflag::REFLEXIVE,
-        reserve: 0,
-    };
-    let mut w = [0u16; TRIG_RECORD_WORDS];
-    bytes_to_words(&pending_to_bytes(&p), &mut w);
-    emit::<J, L, G>(g, d, log, &Event::new(K::TriggerPend, batch), &w)?;
     Ok(())
 }
 

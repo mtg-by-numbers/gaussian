@@ -108,7 +108,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
     let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
-    let (ctx, source, triggered) = resolve_ctx(cx.g, si, o, ability, ctl);
+    let (ctx, source, triggered, linked_row) = resolve_ctx(cx.g, si, o, ability, ctl);
     let rt = Routine {
         ops: spell.ops,
         consts: spell.consts,
@@ -149,6 +149,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 apply_case_solve(cx, si, source)?;
             }
             let n = cast::modes::count(cx.g, prog, &spell, o);
+            if let Some(row) = linked_row {
+                let b = cx.batch()?;
+                let clear = Event::new(K::LinkClear, b).with_c(row as u32);
+                cx.emit_with(&clear, &[])?;
+            }
             finish(cx, f, o, n, false)
         }
         Err(ExecError::Suspended { pc, .. }) => {
@@ -182,7 +187,7 @@ fn resolve_ctx<G: GameStore>(
     o: ObjRef,
     ability: bool,
     ctl: u8,
-) -> (Context, u32, bool) {
+) -> (Context, u32, bool, Option<usize>) {
     let mut ctx = Context::seats(ctl, super::step::active(g));
     // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
     // 608.2h; REVIEW-main F13), whose departure the ops see as a stale ref.
@@ -203,7 +208,14 @@ fn resolve_ctx<G: GameStore>(
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
         *s = u32::from(x.unwrap_or(0));
     }
-    (ctx, source, triggered)
+    // CR 610.3, 610.4: a delayed trigger's linked object rides in `ctx.event_a`.
+    let linked_row = linked_named(g, si, triggered, source).map(|(row, named)| {
+        if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize) {
+            *s = named;
+        }
+        row
+    });
+    (ctx, source, triggered, linked_row)
 }
 
 /// The routine a stack object resolves with, chosen by the object's kind
@@ -294,6 +306,31 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return finish(cx, f, o, n, true).map(Some);
     }
     Ok(None)
+}
+
+/// CR 610.3, 610.4: the link row naming the exiled or phased-out object for a
+/// delayed triggered ability, when the links pool is non-empty.
+fn linked_named<G: GameStore>(
+    g: &mut G,
+    si: Option<usize>,
+    triggered: bool,
+    source: u32,
+) -> Option<(usize, u32)> {
+    if !triggered {
+        return None;
+    }
+    let si = si?;
+    let r = g.regions();
+    if super::step::none_used(r.links_free, r.links.len()) {
+        return None;
+    }
+    let ability = r.slots.get(si)?.stack_ability;
+    crate::trigger::link::find(
+        r.links,
+        r.links_free,
+        ability,
+        crate::trigger::link::tag(source),
+    )
 }
 
 /// Whether the stack object at `si` is an activated ability (its

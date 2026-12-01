@@ -1,0 +1,34 @@
+# When the specified event has already occurred before an "until" exile
+# one-shot effect would happen (the source was sacrificed to pay the ability's
+# cost), the target object does not move (CR 610.3a).
+scenario exile-until-leaves-does-nothing-if-source-already-left
+cites 610.3a
+source cr-rule 610.3a
+seats 4
+format commander
+tag effect delayed multiplayer
+def "Brittle Seal" artifact activated {0} "RET" cost sacrifice this target creature until leaves exile
+def "Field Hound" creature 2/2 keywords defender
+
+[setup]
+card p1 battlefield "Brittle Seal" as @seal
+card p2 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seal target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @seal graveyard
+zone @hound battlefield
+live @hound
+count p2 exile 0
