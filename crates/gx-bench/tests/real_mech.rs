@@ -347,9 +347,12 @@ fn a_real_protection_creature_is_not_targeted_or_blocked_by_its_colour() {
 
 /// The pinned pool face `id` with only the ability node `pick` keeps: its real
 /// characteristics and the real keyword node.
-fn with_only(id: &str, pick: impl Fn(&Value) -> bool) -> Option<Card> {
-    let dir = ogram::default_dir()?;
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+fn with_only(
+    dir: &std::path::Path,
+    id: &str,
+    pick: impl Fn(&Value) -> bool,
+) -> Result<Card, lower::Refusal> {
+    let rel = ogram::Release::open(dir).expect("the pinned release checks");
     let mut out = None;
     rel.faces(|f, _| {
         if out.is_some()
@@ -390,10 +393,10 @@ fn with_only(id: &str, pick: impl Fn(&Value) -> bool) -> Option<Card> {
             printed_pt: f.printed_pt.clone(),
             name: String::new(),
         };
-        out = lower::lower(&g).ok();
+        out = Some(lower::lower(&g));
     })
     .expect("the faces decode");
-    out
+    out.unwrap_or_else(|| panic!("pinned face {id} with matching ability not found"))
 }
 
 /// CR 702.5a, 303.4a: a real Aura's enchant keyword makes an Aura face
@@ -401,7 +404,11 @@ fn with_only(id: &str, pick: impl Fn(&Value) -> bool) -> Option<Card> {
 #[test]
 fn a_real_aura_compiles_to_an_aura_face_and_target() {
     const ID: &str = "0006faf6-7a61-426c-9034-579f2cfcfa83";
-    let Some(card) = with_only(ID, |a| {
+    let Some(dir) = ogram::default_dir() else {
+        println!("real_mech: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let card = with_only(&dir, ID, |a| {
         a.get("kind").and_then(Value::str) == Some("Enchant")
             && a.get("args")
                 .and_then(|x| x.get("hosts"))
@@ -409,10 +416,8 @@ fn a_real_aura_compiles_to_an_aura_face_and_target() {
                 == Some(
                     &gx_front::json::parse(br#"{"args":"Creature","kind":"CardType"}"#).unwrap(),
                 )
-    }) else {
-        println!("real_mech: SKIP: {}", ogram::ABSENT);
-        return;
-    };
+    })
+    .expect("the pinned Aura lowers");
     let r = row(&Lowered {
         oracle_id: String::new(),
         name: String::new(),
@@ -432,16 +437,18 @@ fn a_real_aura_compiles_to_an_aura_face_and_target() {
 #[test]
 fn a_real_equipment_compiles_to_its_equip_ability() {
     const ID: &str = "00573e77-8ff6-4acb-8683-8827d965288f";
-    let Some(card) = with_only(ID, |a| {
+    let Some(dir) = ogram::default_dir() else {
+        println!("real_mech: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let card = with_only(&dir, ID, |a| {
         a.get("kind").and_then(Value::str) == Some("Activated")
             && a.get("args")
                 .and_then(|x| x.get("origin"))
                 .and_then(Value::str)
                 == Some("Equip")
-    }) else {
-        println!("real_mech: SKIP: {}", ogram::ABSENT);
-        return;
-    };
+    })
+    .expect("the pinned Equipment lowers");
     let r = row(&Lowered {
         oracle_id: String::new(),
         name: String::new(),
