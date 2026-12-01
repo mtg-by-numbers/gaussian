@@ -53,6 +53,7 @@ mod flex;
 pub(super) mod origin;
 mod targets;
 mod total;
+mod walk;
 use announce::{announce_answer, announce_list};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
@@ -63,6 +64,8 @@ mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
 use candidates::{candidates, targets_feasible};
 pub use resolving::{begin_new_targets, begin_resolving, flag};
+
+pub(super) use walk::SlotWalk;
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -161,17 +164,19 @@ pub fn castable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
 ) -> Result<bool, StepError> {
     // 601.2f, 118.7: a program with cost modifiers has its own listing.
-    if cx.env.derive.prog.has_cost_mods() {
-        castable_in(cx, seat, slot, 0, &mut Listing::<true>::new())
-    } else {
-        castable_in(cx, seat, slot, 0, &mut Listing::<false>::new())
+    let prog = cx.env.derive.prog;
+    match (prog.has_cost_mods(), cx.env.flex_pips) {
+        (false, false) => castable_in(cx, seat, slot, 0, &mut Listing::<false, false>::new()),
+        (true, false) => castable_in(cx, seat, slot, 0, &mut Listing::<true, false>::new()),
+        (false, true) => castable_in(cx, seat, slot, 0, &mut Listing::<false, true>::new()),
+        (true, true) => castable_in(cx, seat, slot, 0, &mut Listing::<true, true>::new()),
     }
 }
 
 /// What one listing computes once (audit W4B-3, W4B-5): the seat's mana
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
-struct Listing<const MODS: bool> {
+struct Listing<const MODS: bool, const FLEX: bool> {
     /// The potential, once `has_pot` is set: filled in place, never copied.
     pot: mana::Supply,
     has_pot: bool,
@@ -180,7 +185,7 @@ struct Listing<const MODS: bool> {
     active: Option<costmods::Active>,
 }
 
-impl<const MODS: bool> Listing<MODS> {
+impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     /// Nothing computed yet: a literal, zeroed in place.
     #[inline]
     fn new() -> Self {
@@ -197,12 +202,19 @@ impl<const MODS: bool> Listing<MODS> {
 /// listing, not once per hand card, and the payability of the same card's
 /// locked total reused ([`Listing`]).
 #[inline]
-fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MODS: bool>(
+fn castable_in<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     face: u8,
-    memo: &mut Listing<MODS>,
+    memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let (card, in_hand, _) = faces::read_card(cx.g, seat, slot);
     castable_card(cx, seat, slot, (card, in_hand), face, memo)
@@ -222,13 +234,14 @@ fn castable_card<
     G: GameStore,
     C: ChanceSource,
     const MODS: bool,
+    const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     at: (u16, bool),
     face: u8,
-    memo: &mut Listing<MODS>,
+    memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let (card, in_hand) = at;
@@ -278,7 +291,9 @@ fn castable_card<
         memo.has_pot = true;
     }
     let red = origin::self_reduction(prog, card, face);
-    if let Some(ok) = flex::listing_plain(cx, memo, seat, (slot, card, face), &spell, &red, command)
+    if FLEX
+        && let Some(ok) =
+            flex::listing_plain(cx, memo, seat, (slot, card, face), &spell, &red, command)
     {
         return Ok(ok);
     }
@@ -322,10 +337,14 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let held = other.as_mut().filter(|_| merged);
     // 601.2f, 118.7: one copy of the listing for a program with cost
     // modifiers, one for a program with none (one program read).
-    let more = if cx.env.derive.prog.has_cost_mods() {
-        list_with(cx, seat, sink, Listing::<true>::new(), held)
+    // 118.13, 601.2b: likewise for hybrid and Phyrexian pips, read once.
+    let prog = cx.env.derive.prog;
+    let more = if cx.env.flex_pips {
+        list_flex(cx, seat, sink, held)
+    } else if prog.has_cost_mods() {
+        list_with(cx, seat, sink, Listing::<true, false>::new(), held)
     } else {
-        list_with(cx, seat, sink, Listing::<false>::new(), held)
+        list_with(cx, seat, sink, Listing::<false, false>::new(), held)
     };
     match other {
         Some(mut h) if merged => {
@@ -338,13 +357,37 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// [`list`] over `memo`.
-#[inline(always)]
-fn list_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MODS: bool>(
+/// [`list`] for a program with hybrid or Phyrexian pips: out of line, so the
+/// ordinary listing is the code it was before they existed.
+#[cold]
+#[inline(never)]
+fn list_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    mut memo: Listing<MODS>,
+    held: Option<&mut Held>,
+) -> bool {
+    if cx.env.derive.prog.has_cost_mods() {
+        list_with(cx, seat, sink, Listing::<true, true>::new(), held)
+    } else {
+        list_with(cx, seat, sink, Listing::<false, true>::new(), held)
+    }
+}
+
+/// [`list`] over `memo`.
+#[inline(always)]
+fn list_with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    mut memo: Listing<MODS, FLEX>,
     mut held: Option<&mut Held>,
 ) -> bool {
     // A program with no multi-faced card lists exactly as before faces
@@ -376,55 +419,6 @@ fn list_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
         }
     }
     true
-}
-
-/// The slots a listing visits, taken back least first (B-F17, B-F52): a
-/// bit per slot over the largest layout's slots, and the range of words
-/// written, so a listing reads the words its cards touch and no other.
-pub(super) struct SlotWalk {
-    words: [u32; super::activate::SLOT_WORDS],
-    lo: usize,
-    hi: usize,
-}
-
-impl SlotWalk {
-    /// `seat`'s hand, in one pass over its segment.
-    pub(super) fn hand<G: EmitStore>(g: &mut G, seat: u8) -> Self {
-        let mut w = Self {
-            words: [0; super::activate::SLOT_WORDS],
-            lo: super::activate::SLOT_WORDS,
-            hi: 0,
-        };
-        let r = g.regions();
-        for &s in zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))) {
-            w.insert(s);
-        }
-        w
-    }
-
-    /// Adds `slot`.
-    pub(super) fn insert(&mut self, slot: u16) {
-        let k = usize::from(slot) / 32;
-        if let Some(w) = self.words.get_mut(k) {
-            *w |= 1 << (slot % 32);
-            self.lo = self.lo.min(k);
-            self.hi = self.hi.max(k + 1);
-        }
-    }
-
-    /// Takes the least slot left.
-    pub(super) fn pop(&mut self) -> Option<u16> {
-        while self.lo < self.hi {
-            let w = self.words.get_mut(self.lo)?;
-            if *w != 0 {
-                let b = w.trailing_zeros();
-                *w &= *w - 1;
-                return Some((32 * self.lo as u32 + b) as u16);
-            }
-            self.lo += 1;
-        }
-        None
-    }
 }
 
 fn put(body: &mut [u8], at: usize, v: &[u8]) {

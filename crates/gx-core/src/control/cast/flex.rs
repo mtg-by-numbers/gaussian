@@ -57,7 +57,7 @@ pub(super) fn wants_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     o: ObjRef,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    if !prog.has_flex_pips() || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
+    if !cx.env.flex_pips || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
         return false;
     }
     !slice(cx.g, prog, o.slot).is_empty()
@@ -70,7 +70,7 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     o: ObjRef,
 ) -> Option<usize> {
     let prog = cx.env.derive.prog;
-    if !prog.has_flex_pips() || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
+    if !cx.env.flex_pips || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
         return None;
     }
     let n = slice(cx.g, prog, o.slot).len().min(MAX_FLEX);
@@ -157,7 +157,7 @@ pub(super) fn apply_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     base: &mut Pips,
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
-    if !prog.has_flex_pips() {
+    if !cx.env.flex_pips {
         return Ok(());
     }
     let flex = slice(cx.g, prog, o.slot);
@@ -253,7 +253,7 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     command: bool,
 ) -> Option<bool> {
     let prog = cx.env.derive.prog;
-    if !prog.has_flex_pips() {
+    if !cx.env.flex_pips {
         return None;
     }
     let flex = prog.flex_pips(card, face);
@@ -290,9 +290,10 @@ pub(super) fn listing_plain<
     G: GameStore,
     C: ChanceSource,
     const MODS: bool,
+    const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    memo: &mut super::Listing<MODS>,
+    memo: &mut super::Listing<MODS, FLEX>,
     seat: u8,
     id: (u16, u16, u8),
     spell: &Spell<'_>,
