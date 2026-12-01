@@ -3,13 +3,51 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
+use gx_prog::spell::Target;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::zone;
 
 use super::super::{Ctx, GameStore, StepError};
 use super::SLOT_BASE;
+use crate::exec::zone_code;
 use crate::target;
+
+/// The single shared zone `spec.zones` names, if it names only one shared zone.
+fn single_shared_zone(zones: u8, layout: usize) -> Option<u8> {
+    match zones & !Target::YOURS {
+        z if z == 1 << zone_code::BATTLEFIELD => Some(zone::battlefield(layout)),
+        z if z == 1 << zone_code::STACK => Some(zone::stack(layout)),
+        z if z == 1 << zone_code::EXILE => Some(zone::exile(layout)),
+        z if z == 1 << zone_code::COMMAND => Some(zone::command(layout)),
+        _ => None,
+    }
+}
+
+/// Resolves the effective source ObjRef and its colours once for protection checks.
+fn resolve_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    me: u16,
+    source: u32,
+) -> Result<(u32, u8), StepError> {
+    let source = if source != 0 {
+        source
+    } else {
+        cx.g.regions().slots.get(usize::from(me)).map_or(0, |s| {
+            ObjRef {
+                slot: me,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        })
+    };
+    let colours = match source {
+        0 => 0,
+        o => target::source_colours(cx, o)?,
+    };
+    Ok((source, colours))
+}
 
 /// Candidate target codes for `spec` in ascending order (seats, then slots),
 /// never the spell or ability itself in slot `me` (CR 115.5; `u16::MAX`
@@ -18,7 +56,7 @@ use crate::target;
 /// excludes the source too (CR 115.1 family).
 pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &gx_prog::spell::Target,
+    spec: &Target,
     me: u16,
     (by, source): (u8, u32),
     mut each: impl FnMut(u32) -> bool,
@@ -39,33 +77,27 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     if spec.zones == 0 {
         return Ok(());
     }
-    let (slots, layout) = (cx.g.regions().slots.len(), cx.layout_seats());
-    // The source's colours, once, for protection (CR 702.16b).
-    let src = cx.g.regions().slots.get(usize::from(me)).map(|s| ObjRef {
-        slot: me,
-        incarnation: s.incarnation,
-    });
-    let source = match (source, src) {
-        (0, Some(o)) => o.to_u32(),
-        (s, _) => s,
-    };
-    let colours = match source {
-        0 => 0,
-        o => target::source_colours(cx, o)?,
-    };
+    let layout = cx.layout_seats();
+    // Slots at or past `slot_high` are never-used free slots (zone::NONE).
+    let slots = cx.g.facts().slot_high;
+    let only_zone = single_shared_zone(spec.zones, layout);
+    let (source, colours) = resolve_source(cx, me, source)?;
     for i in 0..slots {
-        let Some(s) = cx.g.regions().slots.get(i).copied() else {
+        let Some((z, inc)) = cx.g.regions().slots.get(i).map(|s| (s.zone, s.incarnation)) else {
             break;
         };
         // `target::legal`'s zone test, first and without its lookups: a
         // free slot or one in a zone the spec does not name is skipped.
-        let named = target::code_of(s.zone, layout).is_some_and(|c| spec.zones & (1 << c) != 0);
+        let named = match only_zone {
+            Some(want) => z == want,
+            None => target::code_of(z, layout).is_some_and(|c| spec.zones & (1 << c) != 0),
+        };
         if !named {
             continue;
         }
         let r = ObjRef {
             slot: i as u16,
-            incarnation: s.incarnation,
+            incarnation: inc,
         };
         if i as u16 != me
             && target::legal(cx, spec, r.to_u32(), (by, source), colours)?
@@ -79,12 +111,59 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 
 pub(crate) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    spec: &gx_prog::spell::Target,
+    spec: &Target,
     me: u16,
-    by: (u8, u32),
+    (by, source): (u8, u32),
 ) -> Result<Option<u32>, StepError> {
+    if spec.players {
+        let n = cx.seats().min(8);
+        let mask = ((1u16 << n) - 1) as u8;
+        let live = spec.seats(cx.live_mask(), by) & mask;
+        if live != 0 {
+            return Ok(Some(live.trailing_zeros()));
+        }
+    }
+    if spec.zones == 0 {
+        return Ok(None);
+    }
+    // Callers only test existence (`is_some`/`is_none`), so a single shared
+    // zone walks its zone segment directly instead of scanning all slots.
+    let layout = cx.layout_seats();
+    if let Some(want) = single_shared_zone(spec.zones, layout) {
+        let len = {
+            let r = cx.g.regions();
+            zone::segment(r.order, r.zones, r.index, want).len()
+        };
+        if len == 0 {
+            return Ok(None);
+        }
+        let (source, colours) = resolve_source(cx, me, source)?;
+        for k in 0..len {
+            let slot_inc = {
+                let r = cx.g.regions();
+                let seg = zone::segment(r.order, r.zones, r.index, want);
+                seg.get(k)
+                    .copied()
+                    .and_then(|si| r.slots.get(usize::from(si)).map(|s| (si, s.incarnation)))
+            };
+            let Some((si, inc)) = slot_inc else {
+                break;
+            };
+            if si == me {
+                continue;
+            }
+            let r = ObjRef {
+                slot: si,
+                incarnation: inc,
+            };
+            if target::legal(cx, spec, r.to_u32(), (by, source), colours)? {
+                return Ok(Some(SLOT_BASE + u32::from(si)));
+            }
+        }
+        return Ok(None);
+    }
     let mut found = None;
-    candidates(cx, spec, me, by, |c| {
+    candidates(cx, spec, me, (by, source), |c| {
         found = Some(c);
         false
     })?;

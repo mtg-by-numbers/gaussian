@@ -404,9 +404,8 @@ where
     G: derive::Source + ?Sized,
     D: derive::Buffer + ?Sized,
 {
-    let kinds = super::read(&*d).ok()?.kinds();
     if derive::fresh_by_mask(&*d, super::ID) {
-        return Some(kinds);
+        return super::read(&*d).ok().map(|r| r.kinds());
     }
     let dr = d.parts().dr;
     if dr.view_generation(super::ID as usize) == 0
@@ -422,5 +421,8 @@ where
             commander_here(s, f.n) || s.zone == bf && !stub::defs(s.card).is_empty()
         })
     });
-    (new == Some(false)).then_some(kinds)
+    // Defer `read` (layout validation) until the index is actually usable.
+    (new == Some(false))
+        .then(|| super::read(&*d).ok().map(|r| r.kinds()))
+        .flatten()
 }

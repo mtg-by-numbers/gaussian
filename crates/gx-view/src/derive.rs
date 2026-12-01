@@ -135,7 +135,8 @@ const fn stub(id: ViewId, name: &'static str, deps: u8) -> Spec {
 }
 
 mod specs;
-pub use specs::SPECS;
+use specs::takeable_fresh;
+pub use specs::{SPECS, is_fresh, sealed, stamp, takeable};
 
 /// The views whose refresh exists, as a [`ViewId::bit`] mask.
 pub const BUILT: u8 = {
@@ -414,36 +415,6 @@ pub(crate) use quiet::{any_dirty, any_owed, owed_within, seen_sum};
 
 // ---------------------------------------------------------------- stamps
 
-/// The input stamp of `spec` now: the wrapping sum of its input facets'
-/// generations and its dependencies' view generations (F1).
-pub fn stamp(dr: &DerivedRegions<'_>, spec: &Spec) -> u32 {
-    let mut m = spec.inputs();
-    let mut sum = 0u32;
-    while m != 0 {
-        sum = sum.wrapping_add(dr.generation(m.trailing_zeros() as usize));
-        m &= m - 1;
-    }
-    let mut deps = spec.deps;
-    while deps != 0 {
-        // A `chars` dependent reads what `chars` holds, not when it last ran.
-        let d = match deps.trailing_zeros() as usize {
-            c if c == ViewId::Chars as usize => CHARS_OUT,
-            d => d,
-        };
-        sum = sum.wrapping_add(dr.view_generation(d));
-        deps &= deps - 1;
-    }
-    sum
-}
-
-/// The generation a view refreshed at stamp `s` holds: `s + 1`, never 0.
-pub const fn sealed(s: u32) -> u32 {
-    match s.wrapping_add(1) {
-        0 => 1,
-        g => g,
-    }
-}
-
 pub(crate) fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32) {
     let at = 4 * (64 + v);
     if v < VIEWS
@@ -460,26 +431,6 @@ pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
     need & !BUILT == 0 && d.fresh_mask() & u32::from(need) == u32::from(need)
 }
 
-/// Whether `v` itself is fresh: built in this epoch and no input or direct
-/// dependency's generation changed since its refresh (F1). A dependency may
-/// still be stale; [`pull`] walks the closure in order.
-fn own_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
-    let g = dr.view_generation(v as usize);
-    g != 0 && g == sealed(stamp(dr, v.spec()))
-}
-
-/// Whether a read of `v` now is current: `v` and every view it depends on are
-/// fresh, so [`pull`] of `v` would do nothing (F8).
-pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
-    let need = closure(v);
-    if dr.fresh() & u32::from(need) == u32::from(need) {
-        return true;
-    }
-    ViewId::ALL
-        .iter()
-        .all(|&x| need & x.bit() == 0 || own_fresh(dr, x))
-}
-
 /// The owed-set index of view `v` (gx-state `OWED_VIEWS`), if it has one:
 /// `trig_index` 0, `repl_index` 1, `sba_cand` 2.
 pub const fn owed_index(v: ViewId) -> Option<usize> {
@@ -489,35 +440,6 @@ pub const fn owed_index(v: ViewId) -> Option<usize> {
         ViewId::SbaCand => Some(2),
         _ => None,
     }
-}
-
-/// Facets of `inputs` whose slot (`seat` false) or seat (`seat` true) dirty
-/// bits `v` may take now: those no other built view reads on the same side
-/// while stale. A view never built yet does a full refresh from the store
-/// and reads no dirty bit, so it holds none back (F9). A stale view with an
-/// owed set ([`owed_index`]) holds no slot bit back: the take records the
-/// slot in its set (gx-state `DerivedRegions::take_slot`), so a slot it
-/// reads is never re-walked by the views that took its bit.
-pub fn takeable(dr: &DerivedRegions<'_>, v: ViewId, inputs: FacetSet, seat: bool) -> FacetSet {
-    let mut t = inputs;
-    for w in ViewId::ALL {
-        let spec = w.spec();
-        let reads = if seat {
-            spec.seat_inputs
-        } else {
-            spec.slot_inputs
-        };
-        if w != v
-            && spec.built
-            && !(!seat && owed_index(w).is_some())
-            && reads & t != 0
-            && dr.view_generation(w as usize) != 0
-            && !own_fresh(dr, w)
-        {
-            t &= !reads;
-        }
-    }
-    t
 }
 
 /// The views `v` needs, itself included: its dependency closure.
@@ -555,7 +477,9 @@ pub struct Refresh<'p, 'a, 'f> {
 }
 
 /// Checks that the store, `derived` and `Scratch` agree on N and S and that
-/// every region has its ledger length (F4).
+/// every region has its ledger length (F4). Inlined into `pull` so fixed-size
+/// store/derived/scratch layouts constant-fold their length checks.
+#[inline(always)]
 fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WorkParts<'_>) -> Result<(), DeriveError> {
     let s = parts.dr.s;
     let ok = facts.n == parts.n
@@ -644,15 +568,24 @@ fn refresh_closure(
     moved: &mut u8,
 ) -> Result<u32, DeriveError> {
     let mut entries = 0u32;
-    for x in ViewId::ALL {
-        if need & x.bit() == 0 || own_fresh(&parts.dr, x) {
+    let mut fresh = parts.dr.fresh() as u8;
+    let mut rem = need & !fresh;
+    while rem != 0 {
+        let i = rem.trailing_zeros() as usize;
+        rem &= rem - 1;
+        let Some(&x) = ViewId::ALL.get(i) else {
             continue;
-        }
+        };
         let spec = x.spec();
         let now = stamp(&parts.dr, spec);
-        let full = parts.dr.view_generation(x as usize) == 0 || parts.dr.rebuild_owed(x as usize);
-        let take_seat = takeable(&parts.dr, x, spec.seat_inputs, true);
-        let take_slot = takeable(&parts.dr, x, spec.slot_inputs, false);
+        let cur = parts.dr.view_generation(i);
+        if cur != 0 && cur == sealed(now) {
+            fresh |= x.bit();
+            continue;
+        }
+        let full = cur == 0 || parts.dr.rebuild_owed(i);
+        let take_seat = takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true);
+        let take_slot = takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false);
         let mut wp = WorkParts {
             walk: &mut *work.walk,
             started: &mut *work.started,
@@ -679,18 +612,22 @@ fn refresh_closure(
         match got {
             Ok(n) => {
                 entries += n;
-                parts.dr.rebuilt(x as usize);
+                parts.dr.rebuilt(i);
             }
             Err(e) => {
                 // The region may be half written: the next pull rebuilds it.
-                parts.dr.owe_rebuild(x as usize);
+                parts.dr.owe_rebuild(i);
                 return Err(e);
             }
         }
-        set_view_generation(&mut parts.dr, x as usize, sealed(now));
+        set_view_generation(&mut parts.dr, i, sealed(now));
+        fresh |= x.bit();
         *views |= x.bit();
         if x != ViewId::Chars || parts.dr.view_generation(CHARS_OUT) != out {
             *moved |= x.bit();
+            let deps = dependents(i);
+            fresh &= !deps;
+            rem |= need & deps;
         }
     }
     Ok(entries)

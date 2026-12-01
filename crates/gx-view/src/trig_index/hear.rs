@@ -18,9 +18,8 @@ where
     G: Source + ?Sized,
     D: Buffer + ?Sized,
 {
-    let kinds = read(&*d).ok()?.kinds();
     if derive::fresh_by_mask(&*d, ID) {
-        return Some(kinds);
+        return read(&*d).ok().map(|r| r.kinds());
     }
     let parts = d.parts();
     // With a copy effect every battlefield slot may be a source: `chars` may be stale (CR 707.2).
@@ -38,5 +37,8 @@ where
             .get(si)
             .is_some_and(|s| s.zone == bf && (copies || has_defs(prog, (s.card, s.face))))
     });
-    (new == Some(false)).then_some(kinds)
+    // Defer `read` (layout validation) until the index is actually usable.
+    (new == Some(false))
+        .then(|| read(&*d).ok().map(|r| r.kinds()))
+        .flatten()
 }

@@ -663,7 +663,7 @@ impl DerivedRegions<'_> {
         self.bump_only(f);
     }
     #[inline]
-    fn bump_only(&mut self, f: FacetSet) {
+    pub(super) fn bump_only(&mut self, f: FacetSet) {
         let mut m = f;
         while m != 0 {
             let bit = m.trailing_zeros() as usize;
