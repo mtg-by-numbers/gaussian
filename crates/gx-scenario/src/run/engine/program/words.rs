@@ -66,12 +66,31 @@ pub(super) fn filter(
     ids: &mut Ids,
     m: Mutation,
 ) -> Result<Filter, String> {
+    filter_in(types, wheres, zone, None, ids, m)
+}
+
+/// [`filter`] with the signature's tapped status as a literal too
+/// (`tapped` and `untapped` words, CR 110.5).
+fn filter_in(
+    types: u16,
+    wheres: &[&Where],
+    zone: u8,
+    tapped: Option<bool>,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Filter, String> {
     let mut f = Filter::ANY;
     let mut c = Clause::default();
-    let lit = u128::from(types) << sig::TYPES | u128::from(zone) << sig::ZONE;
-    c.mask = lit;
+    let mut lit = u128::from(types) << sig::TYPES | u128::from(zone) << sig::ZONE;
+    let tap = 1u128 << (sig::STATUS + gx_prog::filter::status::TAPPED);
+    let mut mask = lit;
+    if let Some(t) = tapped {
+        mask |= tap;
+        lit |= if t { tap } else { 0 };
+    }
+    c.mask = mask;
     c.want = lit;
-    let mut clause = lit != 0;
+    let mut clause = mask != 0;
     let mut patched = false;
     for w in wheres {
         let p = match w {
@@ -120,7 +139,13 @@ pub(super) fn filter(
 /// A [`FilterWords`] as a filter, with `zone` as its signature literal.
 fn words_filter(fw: &FilterWords, zone: u8, ids: &mut Ids, m: Mutation) -> Result<Filter, String> {
     let ws: Vec<&Where> = fw.wheres.iter().collect();
-    filter(fw.types, &ws, zone, ids, m)
+    // A zone word of the filter overrides the routine's zone (CR 109.2a).
+    let z = match fw.zone {
+        0 if m == Mutation::UnzonedFilterAnyZone => 0,
+        w if w != 0 && m != Mutation::FilterZoneWordIgnored => w,
+        _ => zone,
+    };
+    filter_in(fw.types, &ws, z, fw.tapped, ids, m)
 }
 
 /// A target kind's spec before its `where` words, as the mutation reads it.

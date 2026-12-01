@@ -1,16 +1,107 @@
 //! `gx-scenario::run::engine::ext::cr2_objects`: the `objects` lane's expectations,
-//! setup words and verbs on the engine. Seams stub: every word is unknown,
-//! every setup refused and no verb answered.
+//! setup words and verbs on the engine: the `play` verb (CR 116.2a, 305.1,
+//! 701.18) and facts about the object a card is now (CR 400.7).
 
-use super::super::verbs::Answer;
-use super::super::{Game, Layout, Observed, refused};
-use gx_prog::op::Opcode;
-use crate::dsl::{Action, ExtFact};
+use super::super::mutant::Mutation;
+use super::super::verbs::{Answer, Kind};
+use super::super::{Bound, Game, Layout, Observed, refused};
+use crate::dsl::{Action, Arg, Expect, ExtFact, Verb};
 use crate::run::Refusal;
+use gx_core::control::land;
+use gx_core::legal::{class, code};
+use gx_prog::op::Opcode;
+use gx_state::store::ObjRef;
+use gx_state::zone;
 
 /// `objects`'s expectation `f`, read from the game.
-pub(in crate::run::engine) fn observe<G: Layout>(_g: &mut Game<G>, _f: &ExtFact) -> Observed {
-    Observed::Unknown
+pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
+    match (f.word, f.args.as_slice()) {
+        ("playable" | "not-playable", [Arg::Handle(h)]) => g.playable(h, f.word == "playable"),
+        ("lands-played", [Arg::Seat(s), Arg::Int(n)]) => {
+            let got = g
+                .g
+                .regions()
+                .seats
+                .get(usize::from(s.0))
+                .map_or(0, |x| i64::from(x.lands_played));
+            verdict(got == *n, format!("lands played {got}"))
+        }
+        ("now-tapped" | "now-untapped", [Arg::Handle(h)]) => {
+            let want = f.word == "now-tapped";
+            g.now(h, |g, t| {
+                if want {
+                    g.observe(&Expect::Tapped(t))
+                } else {
+                    g.observe(&Expect::Untapped(t))
+                }
+            })
+        }
+        ("new-object", [Arg::Handle(h)]) => {
+            let Some((b, si)) = g.bound(h).zip(g.follow(h)) else {
+                return Observed::Differs("the card is in no zone".into());
+            };
+            let obj = ObjRef {
+                slot: si as u16,
+                incarnation: g.g.regions().slots[si].incarnation,
+            };
+            g.handles.insert(h.clone(), Bound { obj, card: b.card });
+            Observed::Holds
+        }
+        ("now-counter", [Arg::Handle(h), Arg::Word(k), Arg::Int(n)]) => {
+            let (k, n) = (k.clone(), u32::try_from(*n).unwrap_or(u32::MAX));
+            g.now(h, |g, t| g.observe(&Expect::Counter(t, k, n)))
+        }
+        _ => Observed::Unknown,
+    }
+}
+
+fn verdict(ok: bool, got: String) -> Observed {
+    if ok {
+        Observed::Holds
+    } else {
+        Observed::Differs(got)
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// `playable` or `not-playable`: whether the pending decision lists
+    /// playing the handle's card from hand as a land. Under
+    /// [`Mutation::PlayableAnyTime`] the list is the wrong engine's: any
+    /// land card in its owner's hand, whatever the timing, stack or count.
+    fn playable(&mut self, h: &str, want: bool) -> Observed {
+        let Some(si) = self.live_slot(h) else {
+            return Observed::Differs("no live object".into());
+        };
+        let mut listed = match self.listed(code(
+            class::SPECIAL,
+            land::operand(si as u16, land::action::PLAY_LAND as u8),
+        )) {
+            Ok(l) => l,
+            Err(_) => return Observed::Broken("playable: the list failed".into()),
+        };
+        if self.mutation == Mutation::PlayableAnyTime {
+            let s = self.g.regions().slots[si];
+            listed = (0..self.seats).any(|p| s.zone == zone::hand(usize::from(p)));
+        }
+        verdict(listed == want, format!("playable {listed}"))
+    }
+
+    /// Runs `f` with a temporary handle bound to the object the card of
+    /// `h` is now, wherever it went (CR 400.7: `follow` finds the card).
+    pub(in crate::run::engine) fn now(&mut self, h: &str, f: impl FnOnce(&mut Self, String) -> Observed) -> Observed {
+        let (Some(b), Some(si)) = (self.bound(h), self.follow(h)) else {
+            return Observed::Differs("the card is in no zone".into());
+        };
+        let obj = ObjRef {
+            slot: si as u16,
+            incarnation: self.g.regions().slots[si].incarnation,
+        };
+        let tmp = format!("now#{h}");
+        self.handles.insert(tmp.clone(), Bound { obj, card: b.card });
+        let r = f(self, tmp.clone());
+        self.handles.remove(&tmp);
+        r
+    }
 }
 
 /// `objects`'s setup word `f`, applied to the game.
@@ -18,12 +109,49 @@ pub(in crate::run::engine) fn setup<G: Layout>(_g: &mut Game<G>, f: &ExtFact) ->
     Err(refused(format!("no objects setup word {:?} yet", f.word)))
 }
 
-/// The answers `objects` gives the verb `a`: `None` when it is not `objects`'s.
+/// The answers `objects` gives the verb `a`: `play @h` is playing a land
+/// from hand (CR 116.2a, 305.1) or casting the card as a spell (CR 701.18b),
+/// whichever the pending decision lists for it.
 pub(in crate::run::engine) fn answers<G: Layout>(
-    _g: &mut Game<G>,
-    _a: &Action,
+    g: &mut Game<G>,
+    a: &Action,
 ) -> Option<Result<Vec<Answer>, Refusal>> {
-    None
+    if a.verb != Verb::Play {
+        return None;
+    }
+    Some(play(g, a))
+}
+
+fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> {
+    let [Arg::Handle(h)] = a.args.as_slice() else {
+        return Err(refused("play @h"));
+    };
+    let slot = g.live_slot(h).ok_or_else(|| refused(format!("@{h} is gone")))?;
+    let special = code(
+        class::SPECIAL,
+        land::operand(slot as u16, land::action::PLAY_LAND as u8),
+    );
+    let as_land = g.mutation == Mutation::PlayAlwaysLand || g.listed(special)?;
+    if !as_land {
+        return g.cast_answers(&Action {
+            verb: Verb::Cast,
+            ..a.clone()
+        });
+    }
+    let mut out = vec![Answer {
+        want: special,
+        alt: None,
+        kind: Kind::Verb,
+    }];
+    if g.mutation == Mutation::PlayThenPass {
+        // The wrong engine: priority passes at once after the land (CR 116.3).
+        out.push(Answer {
+            want: code(class::PASS, 0),
+            alt: None,
+            kind: Kind::Verb,
+        });
+    }
+    Ok(out)
 }
 
 /// An `op ... WORD` operand word the `objects` lane accepts (`may` is the first):

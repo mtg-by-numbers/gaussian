@@ -1,0 +1,46 @@
+# Permanents enter the battlefield untapped: a creature spell resolves into an
+# untapped permanent, and a tapped permanent that leaves and returns comes back
+# untapped, since a card off the battlefield has no status.
+scenario a-permanent-enters-untapped
+cites 110.5b 110.5d
+source cr-rule 110.5b
+seats 2
+format duel
+tag status zone
+def "Field Hound" creature 2/2 cost {1}
+def "Brass Idol" artifact
+
+[setup]
+card p1 hand "Field Hound" as @hound
+card p1 battlefield "Brass Idol" as @idol tapped
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @hound
+p1 pass
+p2 pass
+
+[expect]
+stale @hound
+zone @hound battlefield
+now-untapped @hound
+
+[actions]
+p1 op MOVE @idol graveyard
+
+[expect]
+stale @idol
+zone @idol graveyard
+now-untapped @idol
+new-object @idol
+
+[actions]
+p1 op MOVE @idol battlefield
+
+[expect]
+zone @idol battlefield
+now-untapped @idol

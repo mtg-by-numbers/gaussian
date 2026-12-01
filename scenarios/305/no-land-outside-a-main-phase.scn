@@ -1,0 +1,24 @@
+# A land is played in a main phase only: at the beginning of combat, with an
+# empty stack, it is not offered; in the second main phase it is.
+scenario no-land-outside-a-main-phase
+cites 305.1 116.2a 505.6b
+source cr-rule 305.1
+seats 2
+format duel
+tag play step
+def "Moss Plot" land
+
+[setup]
+card p1 hand "Moss Plot" as @land
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+not-playable @land

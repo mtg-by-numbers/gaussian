@@ -1,11 +1,75 @@
 //! `gx-scenario::dsl::ext::cr2_objects`: the `objects` lane's expectation and
-//! setup words. Seams stub: none yet. A row is an [`ExtWord`]; the engine
-//! reads the parsed word in `run::engine::ext::cr2_objects`.
+//! setup words. A row is an [`ExtWord`]; the engine reads the parsed word in
+//! `run::engine::ext::cr2_objects`.
+//!
+//! - `playable @h`, `not-playable @h`: whether the pending priority decision
+//!   lists playing the handle's card from hand as a land (CR 116.2a, 305.1).
+//! - `lands-played SEAT N`: the seat's lands played this turn (CR 305.2a).
+//! - `now-tapped @h`, `now-untapped @h`, `now-counter @h KIND N`: a fact about the
+//!   object the handle's card is now, wherever a move or a cast put it
+//!   (CR 400.7: the old handle is stale, the card is found by `follow`).
+//! - `new-object @h`: binds `@h` to that object, so a later action names it.
 
 use super::ExtWord;
+use crate::dsl::{Arg, Cur, Problem};
+
+fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![Arg::Handle(c.handle()?)])
+}
+
+fn seat_count(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let s = c.seat()?;
+    Ok(vec![Arg::Seat(s), Arg::Int(i64::from(c.uint("a count")?))])
+}
+
+fn counter(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let h = c.handle()?;
+    let k = c.word("a counter kind")?.to_string();
+    Ok(vec![
+        Arg::Handle(h),
+        Arg::Word(k),
+        Arg::Int(i64::from(c.uint("a counter number")?)),
+    ])
+}
 
 /// Expectation words of the `objects` lane.
-pub(super) const EXPECTS: &[ExtWord] = &[];
+pub(super) const EXPECTS: &[ExtWord] = &[
+    ExtWord {
+        name: "playable",
+        parse: handle,
+        help: "playable @h: the pending decision lists playing that land from hand",
+    },
+    ExtWord {
+        name: "not-playable",
+        parse: handle,
+        help: "not-playable @h: the pending decision does not list playing it",
+    },
+    ExtWord {
+        name: "lands-played",
+        parse: seat_count,
+        help: "lands-played SEAT N: lands the seat played this turn",
+    },
+    ExtWord {
+        name: "now-tapped",
+        parse: handle,
+        help: "now-tapped @h: the object the card is now is tapped",
+    },
+    ExtWord {
+        name: "now-untapped",
+        parse: handle,
+        help: "now-untapped @h: the object the card is now is untapped",
+    },
+    ExtWord {
+        name: "new-object",
+        parse: handle,
+        help: "new-object @h: re-aim @h at the object its card is now (CR 400.7); holds when the card is in a zone",
+    },
+    ExtWord {
+        name: "now-counter",
+        parse: counter,
+        help: "now-counter @h KIND N: the object the card is now has N such counters",
+    },
+];
 
 /// Setup words of the `objects` lane.
 pub(super) const SETUPS: &[ExtWord] = &[];

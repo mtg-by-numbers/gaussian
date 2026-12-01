@@ -1,0 +1,33 @@
+# Counters on an object are not retained when it moves from one zone to
+# another: they cease to exist, and the object that returns has none.
+scenario counters-are-not-kept-through-a-move
+cites 122.2
+source cr-rule 122.2
+seats 2
+format duel
+tag counter zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound counter p1p1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+counter @hound p1p1 2
+
+[actions]
+p1 op MOVE @hound graveyard
+
+[expect]
+stale @hound
+new-object @hound
+
+[actions]
+p1 op MOVE @hound battlefield
+
+[expect]
+zone @hound battlefield
+now-counter @hound p1p1 0
