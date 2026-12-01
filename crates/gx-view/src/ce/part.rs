@@ -87,7 +87,7 @@ pub enum Op {
     ModPt,
     /// Layer 7d: switch power and toughness.
     Switch,
-    /// Rules effects (CR 613.11): the rule bits in `arg`'s low three bits
+    /// Rules effects (CR 613.11): the rule bits in `arg`'s low four bits
     /// (`ch_flag::CANT_ATTACK` and the others, shifted down by four).
     Rule,
     /// Layer 1a: the copiable values become the `CopyVal` in the record's

@@ -44,6 +44,7 @@ pub mod attack;
 mod attack_ext;
 pub mod block;
 pub mod damage;
+pub mod require;
 mod rule;
 pub mod solver;
 

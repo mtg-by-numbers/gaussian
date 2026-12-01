@@ -1,0 +1,42 @@
+# A creature that attacks each combat if able but can't attack is not able:
+# the maximum number of requirements that can be obeyed without disobeying a
+# restriction is zero for it (CR 508.1d): it is never offered, and once the
+# free creature that attacks if able has attacked nothing is left to declare.
+scenario a-requirement-yields-to-a-restriction
+cites 508.1d
+source cr-rule 508.1d
+seats 4
+format duel
+tag combat multiplayer
+def "Bound Boar" creature 3/3 must-attack self cant-attack self
+def "Free Boar" creature 2/2 must-attack self
+
+[setup]
+card p1 battlefield "Bound Boar" as @boar
+card p1 battlefield "Free Boar" as @free
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+not-offered attack @boar p2
+not-offered attack @boar p3
+not-offered attack @boar p4
+offered attack @free p2
+
+[actions]
+p1 attack @free p4
+
+[expect]
+attacking @free
+out-of-combat @boar

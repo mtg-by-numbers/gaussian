@@ -13,5 +13,11 @@ pub const CANT_ATTACK: u8 = 16;
 pub const CANT_BLOCK: u8 = 32;
 /// Rules effects: the object can't be blocked (CR 509.1b).
 pub const CANT_BE_BLOCKED: u8 = 64;
+/// Rules effects: the object attacks each combat if able (CR 508.1d). A rule
+/// part that also holds `p == 1` is a goad (CR 701.15b): see `gx-core`'s
+/// `combat::require`.
+pub const MUST_ATTACK: u8 = 128;
 /// The rule bits' shift from an [`super::Op::Rule`] part's `arg`.
 pub const RULE_SHIFT: u32 = 4;
+/// The bits an [`super::Op::Rule`] part sets.
+pub const RULE_BITS: u8 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATTACK;

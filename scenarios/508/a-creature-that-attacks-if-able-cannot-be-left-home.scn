@@ -1,0 +1,51 @@
+# A creature that attacks each combat if able must attack: the declaration
+# cannot end before it does, and no creature after it in the order is offered
+# until it is declared (CR 508.1d). Four seats: it may go at any opponent.
+scenario a-creature-that-attacks-if-able-cannot-be-left-home
+cites 508.1d
+source cr-rule 508.1d
+seats 4
+format duel
+tag combat multiplayer
+def "Rampage Boar" creature 3/3 must-attack self
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Rampage Boar" as @boar
+card p1 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @boar p2
+offered attack @boar p3
+offered attack @boar p4
+not-offered attack @bear p2
+not-offered attack @bear p3
+not-offered attack @bear p4
+
+[actions]
+p1 attack @boar p3
+
+[expect]
+done-offered
+offered attack @bear p2
+offered attack @bear p4
+
+[actions]
+p1 attack done
+
+[expect]
+attacking @boar
+out-of-combat @bear

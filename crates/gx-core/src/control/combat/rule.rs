@@ -4,9 +4,8 @@
 //! layer walk's last sweep (`gx_view::chars::ch_flag`): "can't attack"
 //! (CR 508.1c), "can't block" and "can't be blocked" (CR 509.1b). Each test
 //! reads `Program::has_rules` first, a fact of the program, so a game with
-//! no rule pays one flag per candidate. Requirements (CR 508.1d, 509.1c)
-//! are not built: they need the end of a declaration refused (`attack`,
-//! `block`), which no hook here does.
+//! no rule pays one flag per candidate. Attack requirements (CR 508.1d)
+//! are `require`'s; block requirements (509.1c) are not built.
 //!
 //! Cost: one flag, then one `chars` entry read per candidate when a rule exists.
 //!

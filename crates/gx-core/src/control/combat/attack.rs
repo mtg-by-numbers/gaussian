@@ -12,12 +12,12 @@
 //! cursor past that slot; `DONE` taps every declared attacker in one batch
 //! (508.1f) and pops.
 //!
-//! **Requirements and restrictions** (508.1c, 508.1d) have no check records
-//! yet (02 has no combat check kinds in programs), so the requirement
-//! maximum is 0 and every locally legal option is extendable (10
-//! "Requirement maximum": "with no requirement ... the solver never runs").
-//! The hook is [`super::solver::attack_extendable`]. Attack costs (508.1g to
-//! 508.1j) are not built, so the 508.1a undo mark is not opened.
+//! **Requirements and restrictions** (508.1c, 508.1d): a restriction is a
+//! `chars` rule bit ([`super::rule`]); a requirement is one too, read by
+//! [`super::require`], which makes the list hold only the options that reach
+//! the requirement maximum and withholds `DONE` while a creature able to
+//! obey its requirement has not attacked. The general solver hook is [`super::solver::attack_extendable`]. Attack costs
+//! (508.1g to 508.1j) are not built, so the 508.1a undo mark is not opened.
 
 use core::mem::offset_of;
 
@@ -117,7 +117,13 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // planeswalkers they may attack, not a slot scan per candidate (F39).
     let field = super::field(cx);
     let walkers = walkers(cx, seat, &field);
+    // CR 508.1d: the first candidate with a requirement stands in the way of
+    // every later slot and of `DONE` until it attacks.
+    let owed = required(cx, &field, from, seat);
     for slot in super::members(&field, from) {
+        if owed.is_some_and(|o| slot > o) {
+            break;
+        }
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
@@ -128,7 +134,24 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return false;
         }
     }
-    true
+    owed.is_none()
+}
+
+/// The first slot at or after `from` holding a candidate that attacks each
+/// combat if able (CR 508.1d), when a live opponent exists to attack.
+fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    field: &SlotSet,
+    from: usize,
+    seat: u8,
+) -> Option<usize> {
+    if !cx.env.derive.prog.has_rules() || cx.live_mask() & !(1 << seat) == 0 {
+        return None;
+    }
+    super::members(field, from).find(|&slot| {
+        super::unit(cx, slot)
+            .is_some_and(|u| candidate(cx, &u, seat) && super::require::must_attack(cx, &u))
+    })
 }
 
 /// The planeswalkers and battles on `field` a live opponent of `seat` controls
@@ -223,6 +246,11 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return false;
     }
+    // CR 508.1d: not past a required attacker.
+    let field = super::field(cx);
+    if required(cx, &field, from, seat).is_some_and(|o| slot as usize > o) {
+        return false;
+    }
     if t < TARGET_OBJ {
         return t as usize != seat as usize
             && (t as usize) < cx.seats()
@@ -246,10 +274,24 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     action: u32,
 ) -> Result<(), StepError> {
     match class_of(action) {
+        class::DONE if owes(cx, f) => Err(StepError::OutOfRange),
         class::DONE => cx.set_pc(f.at, pc::TAP),
         class::ATTACK if offered(cx, f, arg_of(action)) => declare(cx, f, arg_of(action)),
         _ => Err(StepError::OutOfRange),
     }
+}
+
+/// Whether a required attacker has not attacked yet (CR 508.1d): the
+/// declaration cannot end.
+fn owes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    let from = cx.read(f.at as usize + CURSOR, 2) as usize;
+    super::pull(cx);
+    let field = super::field(cx);
+    required(cx, &field, from, seat).is_some()
 }
 
 fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
