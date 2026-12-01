@@ -1,0 +1,32 @@
+# A spell or ability checks only the battlefield unless it mentions another
+# zone: a sweep over every zone with a plain creature filter exiles the
+# creatures on the battlefield and leaves the creature cards elsewhere.
+scenario a-filter-with-no-zone-checks-only-the-battlefield
+cites 403.2
+source cr-rule 403.2
+seats 2
+format duel
+tag filter zone
+def "Void Gale" sorcery cost {1} does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #127; EXILE r0; NEXT #1; BATCH_CLOSE; RET" filter "creature"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Void Gale" as @gale
+card p1 battlefield "Field Hound" as @live
+card p1 graveyard "Field Hound" as @buried
+card p2 hand "Field Hound" as @held
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @gale
+p1 pass
+p2 pass
+
+[expect]
+zone @live exile
+zone @buried graveyard
+zone @held hand

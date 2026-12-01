@@ -1,15 +1,173 @@
 //! `gx-scenario::run::engine::mutant::cr2_objects`: the wrong engines of the
-//! wave-2 `objects` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
-//! while one of its mutations is active.
+//! wave-2 `objects` lane: the `play` verb and the lists around it
+//! (CR 116.2a, 116.3, 305.1 to 305.3, 701.18), and the filter words that name
+//! a zone (CR 109.2a). Only this group's hooks run while one of its
+//! mutations is active.
+
+use super::super::{Bound, Game, Layout};
+use super::Before;
+use crate::dsl::{Action, Arg, Expect, Verb};
+use crate::run::{Observed, Refusal};
+use gx_prog::op::Opcode;
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+use std::any::Any;
 
 group! {
     Cr2Objects;
+    /// Playing a land is a plain move: it is never counted as the turn's land (CR 305.2a).
+    PlayIsMove,
+    /// After a land is played priority passes at once (CR 116.3).
+    PlayThenPass,
+    /// The list offers a land from hand at any time, stack or count (CR 305.1 to 305.3).
+    PlayableAnyTime,
+    /// `play` of a card is always playing it as a land, never casting it (CR 701.18b).
+    PlayAlwaysLand,
+    /// A filter's zone word is ignored: the routine's own zone is read (CR 109.2a).
+    FilterZoneWordIgnored,
+    /// A filter with no zone word reads every zone, not the battlefield (CR 403.2).
+    UnzonedFilterAnyZone,
+    /// A permanent enters tapped (CR 110.5b).
+    EntersTapped,
+    /// A moved object keeps its tapped status in any zone (CR 110.5d, 110.5b).
+    StatusKept,
+    /// A moved object keeps its reference: the old handle still resolves (CR 403.4, 406.7).
+    IncarnationKept,
+    /// A land an effect puts onto the battlefield counts as the turn's land (CR 305.4).
+    ForcedLandCounted,
+    /// A moved object keeps its counters (CR 122.2).
+    MovedKeepsCounters,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::PlayIsMove, &["305.2", "305.2a", "305.2b", "701.18a"]),
+    (M::PlayThenPass, &["116.3"]),
+    (M::PlayableAnyTime, &["305.1", "305.3", "116.2a", "505.6b"]),
+    (M::PlayAlwaysLand, &["701.18b"]),
+    (M::FilterZoneWordIgnored, &["109.2a", "109.2b"]),
+    (M::UnzonedFilterAnyZone, &["403.2"]),
+    (M::EntersTapped, &["110.5b"]),
+    (M::StatusKept, &["110.5d"]),
+    (M::IncarnationKept, &["403.4", "406.7"]),
+    (M::ForcedLandCounted, &["305.4"]),
+    (M::MovedKeepsCounters, &["122.2"]),
+];
 
-impl super::hooks::Hooks for M {}
+/// Counters a moved object had, by handle: `(handle, kind, count)`.
+type Counters = Vec<(String, String, u32)>;
+
+impl super::hooks::Hooks for M {
+    /// [`M::PlayIsMove`]: the land goes to the battlefield by a move.
+    fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
+        if self != M::PlayIsMove || a.verb != Verb::Play {
+            return None;
+        }
+        let [Arg::Handle(_)] = a.args.as_slice() else {
+            return None;
+        };
+        let mut args = vec![Arg::Word("MOVE".into()), a.args[0].clone()];
+        args.push(Arg::Word("battlefield".into()));
+        g.op(&Action {
+            verb: Verb::Op,
+            args,
+            ..a.clone()
+        })
+        .ok()
+    }
+
+    /// [`M::MovedKeepsCounters`]: the counters each handle's object holds before a move.
+    fn before<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        code: Option<Opcode>,
+        _regs: &[u32; 8],
+    ) -> Option<Box<dyn Any>> {
+        if self != M::MovedKeepsCounters || !matches!(code, Some(Opcode::Move | Opcode::Exile)) {
+            return None;
+        }
+        let handles: Vec<String> = g.handles.keys().cloned().collect();
+        let kinds: Vec<String> = g.counters.keys().cloned().collect();
+        let mut seen: Counters = Vec::new();
+        for h in handles.iter().filter(|h| !h.starts_with("now#")) {
+            for k in &kinds {
+                let n = (1..=4u32).find(|&n| {
+                    let k = k.clone();
+                    g.now(h, |g, t| g.observe(&Expect::Counter(t, k, n))) == Observed::Holds
+                });
+                seen.extend(n.map(|n| (h.clone(), k.clone(), n)));
+            }
+        }
+        Some(Box::new(seen))
+    }
+
+    /// The wrong engines that break the store after an action: a moved
+    /// object (its incarnation changed) is handled by [`moved`].
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        b: &Before,
+        saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        let n = g.n();
+        for si in moved(g, b) {
+            let old = b.slots[si];
+            match self {
+                M::EntersTapped => {
+                    if g.g.regions().slots[si].zone == zone::battlefield(n) {
+                        g.write_slot(si, |x| x.status |= status::TAPPED);
+                    }
+                }
+                M::ForcedLandCounted => {
+                    let now = g.g.regions().slots[si];
+                    if now.zone == zone::battlefield(n) && old.zone != now.zone {
+                        let owner = usize::from(now.owner());
+                        if let Some(x) = g.g.regions().seats.get_mut(owner) {
+                            x.lands_played += 1;
+                        }
+                    }
+                }
+                M::StatusKept => g.write_slot(si, |x| x.status |= old.status & status::TAPPED),
+                M::IncarnationKept => g.write_slot(si, |x| x.incarnation = old.incarnation),
+                _ => {}
+            }
+        }
+        let Some(seen) = saved.and_then(|s| s.downcast_ref::<Counters>()) else {
+            return Ok(());
+        };
+        for (h, kind, count) in seen {
+            let Some(si) = g.follow(h) else { continue };
+            if !moved(g, b).contains(&si) {
+                continue;
+            }
+            let obj = ObjRef {
+                slot: si as u16,
+                incarnation: g.g.regions().slots[si].incarnation,
+            };
+            let card = g.g.regions().slots[si].card;
+            g.handles.insert("kept#".into(), Bound { obj, card });
+            let r = g.op(&Action {
+                seat: crate::dsl::Seat(0),
+                verb: Verb::Op,
+                args: vec![
+                    Arg::Word("ADD_COUNTERS".into()),
+                    Arg::Handle("kept#".into()),
+                    Arg::Word(kind.clone()),
+                    Arg::Int(i64::from(*count)),
+                ],
+            });
+            g.handles.remove("kept#");
+            r?;
+        }
+        Ok(())
+    }
+}
+
+/// The slots whose object changed (a new incarnation) in the action `b` saw.
+fn moved<G: Layout>(g: &mut Game<G>, b: &Before) -> Vec<usize> {
+    let r = g.g.regions();
+    (0..r.slots.len().min(b.slots.len()))
+        .filter(|&i| r.slots[i].incarnation != b.slots[i].incarnation)
+        .collect()
+}

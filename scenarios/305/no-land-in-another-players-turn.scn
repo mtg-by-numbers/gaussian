@@ -1,0 +1,26 @@
+# A player can't play a land if it isn't their turn: in the active player's
+# main phase, with an empty stack, a seat that gets priority in a four-seat
+# game is not offered the land in its hand.
+scenario no-land-in-another-players-turn
+cites 305.3 505.6b
+source cr-rule 305.3
+seats 4
+format commander
+tag play multiplayer
+def "Moss Plot" land
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 hand "Moss Plot" as @land
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-playable @land
