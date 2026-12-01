@@ -138,3 +138,51 @@ fn a_single_clause_and_a_clauseless_filter_are_unchanged() {
     ));
     assert_eq!(armed.disarm(), 0);
 }
+
+#[test]
+fn type_any_atom_matches_exact_type_bitmask_and_roundtrips() {
+    use gx_prog::op::spec::chars_field as cf;
+
+    let armed = gx_alloc::check::arm();
+    let perm_mask: u16 = (1 << 0) | (1 << 1) | (1 << 3) | (1 << 5) | (1 << 8) | (1 << 11);
+    let kindred: u128 = 1 << 7;
+    let instant: u128 = 1 << 6;
+    let creature: u128 = 1 << 3;
+
+    let mut f = Filter::ANY;
+    f.n = 1;
+    f.atoms[0] = Atom {
+        kind: atom::TYPE_ANY,
+        cmp: cmp::EQ,
+        value: perm_mask as i16,
+        clauses: 0b01,
+    };
+    f.atoms_n = 1;
+    let f = f.with_reads();
+    assert_eq!(f.chars_reads, cf::CHARS_TYPES);
+
+    let mut buf = [0u32; gx_prog::filter::MAX_WORDS];
+    let len = f.encode(&mut buf);
+    let dec = Filter::decode(&buf[..len]).expect("TYPE_ANY filter decodes");
+
+    for tested in [&f, &dec] {
+        assert!(gx_prog::filter::test(tested, &cand(creature, 0, 0), &CX));
+        assert!(gx_prog::filter::test(tested, &cand(LAND, 0, 0), &CX));
+        assert!(gx_prog::filter::test(
+            tested,
+            &cand(kindred | ARTIFACT, 0, 0),
+            &CX
+        ));
+        assert!(!gx_prog::filter::test(tested, &cand(0, 0, 0), &CX));
+        assert!(!gx_prog::filter::test(tested, &cand(kindred, 0, 0), &CX));
+        assert!(!gx_prog::filter::test(tested, &cand(instant, 0, 0), &CX));
+    }
+
+    let mut ne = f;
+    ne.atoms[0].cmp = cmp::NE;
+    assert!(gx_prog::filter::test(&ne, &cand(0, 0, 0), &CX));
+    assert!(gx_prog::filter::test(&ne, &cand(kindred, 0, 0), &CX));
+    assert!(gx_prog::filter::test(&ne, &cand(instant, 0, 0), &CX));
+    assert!(!gx_prog::filter::test(&ne, &cand(creature, 0, 0), &CX));
+    assert_eq!(armed.disarm(), 0);
+}

@@ -146,11 +146,60 @@ fn six_permanent_types_disjunction_folds_to_one_clause() {
         controller: 0,
         source: 0,
     };
-    let mut creature = candidate_with(types::CREATURE, 1);
-    creature.subtypes = [st.id("Soldier").unwrap(), 0, 0, 0];
-    assert!(pf::test(&compiled, &creature, &fx));
+    let soldier = st.id("Soldier").unwrap();
+    let with_soldier = |t: u16| {
+        let mut c = candidate_with(t, 1);
+        c.subtypes = [soldier, 0, 0, 0];
+        c
+    };
+    let kindred = 1u16 << filter::type_bit(CardType::Kindred);
 
-    let mut instant = candidate_with(types::INSTANT, 1);
-    instant.subtypes = [st.id("Soldier").unwrap(), 0, 0, 0];
-    assert!(!pf::test(&compiled, &instant, &fx));
+    for perm in [
+        types::ARTIFACT,
+        types::BATTLE,
+        types::CREATURE,
+        types::ENCHANTMENT,
+        types::LAND,
+        types::PLANESWALKER,
+        kindred | types::ENCHANTMENT,
+    ] {
+        assert!(
+            pf::test(&compiled, &with_soldier(perm), &fx),
+            "permanent type mask {perm:#06x} should match"
+        );
+    }
+
+    for non_perm in [0u16, kindred, types::INSTANT, types::SORCERY] {
+        assert!(
+            !pf::test(&compiled, &with_soldier(non_perm), &fx),
+            "non-permanent type mask {non_perm:#06x} should not match"
+        );
+    }
+
+    // Bare six-permanent-type disjunction (no other signature bits) must not
+    // collapse to Filter::ANY and must still reject typeless and Kindred-only.
+    let bare = Filter::AnyOf(vec![
+        Filter::Type(CardType::Artifact),
+        Filter::Type(CardType::Battle),
+        Filter::Type(CardType::Creature),
+        Filter::Type(CardType::Enchantment),
+        Filter::Type(CardType::Land),
+        Filter::Type(CardType::Planeswalker),
+    ]);
+    let bare_compiled =
+        filter::compile(&bare, Site::Other, &st).expect("bare permanent disjunction compiles");
+    assert_eq!(bare_compiled.n, 1);
+    assert!(!bare_compiled.is_any());
+    assert!(pf::test(
+        &bare_compiled,
+        &candidate_with(types::CREATURE, 1),
+        &fx
+    ));
+    assert!(!pf::test(&bare_compiled, &candidate_with(0, 1), &fx));
+    assert!(!pf::test(&bare_compiled, &candidate_with(kindred, 1), &fx));
+    assert!(!pf::test(
+        &bare_compiled,
+        &candidate_with(types::INSTANT, 1),
+        &fx
+    ));
 }
