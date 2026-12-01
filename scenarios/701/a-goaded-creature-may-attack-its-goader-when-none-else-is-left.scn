@@ -1,0 +1,51 @@
+# A goaded creature attacks a player other than its goader only "if able":
+# with the other opponents out of the game its goader is the only player left
+# to attack, so it is offered and must be sent there (CR 701.15b, 508.1d);
+# once p2's next turn has begun it is free again (CR 701.15a).
+scenario a-goaded-creature-may-attack-its-goader-when-none-else-is-left
+cites 701.15a 701.15b
+source cr-rule 701.15b
+seats 4
+format duel
+tag combat designation multiplayer
+def "Provoke" instant cost {R} target creature goad
+def "Filler Ox" creature 3/3
+
+[setup]
+card p3 battlefield "Filler Ox" as @ox
+card p2 hand "Provoke" as @provoke
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @provoke target @ox
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 concede
+p4 concede
+p2 pass-to p3 begin-combat
+p3 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+offered attack @ox p2
+
+[actions]
+p3 attack @ox p2
+p3 pass-to p2 end
+p2 pass-to p3 begin-combat
+p3 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-offered

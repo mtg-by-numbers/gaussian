@@ -28,6 +28,9 @@ pub struct Cant {
 pub struct Cr2CombatWords {
     /// `cant-attack SCOPE`, `cant-block SCOPE`: its rules effects (CR 613.11).
     pub cant: Vec<Cant>,
+    /// `goad`: its spell goads its target until its controller's next turn
+    /// (CR 701.15a).
+    pub goad: bool,
 }
 
 /// A rules effect's scope word.
@@ -74,12 +77,22 @@ fn must_attack(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn goad(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_combat.goad = true;
+    Ok(())
+}
+
 /// The `combat` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
         name: "must-attack",
         parse: must_attack,
         help: "must-attack SCOPE: creatures in scope attack each combat if able (CR 508.1d, 613.11)",
+    },
+    Word {
+        name: "goad",
+        parse: goad,
+        help: "goad: the spell's target creature is goaded until your next turn (CR 701.15a)",
     },
     Word {
         name: "cant-attack",

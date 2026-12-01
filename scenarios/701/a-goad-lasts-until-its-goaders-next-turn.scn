@@ -1,0 +1,52 @@
+# Until the next turn of the player who goaded it, a creature is goaded
+# (CR 701.15a): it is forced to attack in the combat after the goad, and no
+# longer once p2's next turn has begun. Four seats.
+scenario a-goad-lasts-until-its-goaders-next-turn
+cites 701.15 701.15a
+source cr-rule 701.15a
+seats 4
+format duel
+tag combat designation turn multiplayer
+def "Provoke" instant cost {R} target creature goad
+def "Filler Ox" creature 3/3
+
+[setup]
+card p3 battlefield "Filler Ox" as @ox
+card p2 hand "Provoke" as @provoke
+mana p2 {R}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @provoke target @ox
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+
+[actions]
+p3 attack @ox p1
+p3 pass-to p2 end
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-offered
+offered attack @ox p2
