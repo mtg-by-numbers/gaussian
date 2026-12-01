@@ -36,7 +36,7 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, live};
 use crate::control::choose::kind;
-use gx_view::ce::part::Face;
+use gx_view::ce::part::{Face, layout};
 
 use super::faces::SPELL_TYPES;
 
@@ -161,10 +161,17 @@ impl Exec<'_> {
             0
         };
         if back {
-            // CR 712.11a: a card with no back face is not double-faced and
-            // stays where it is. CR 712.11b, 701.27j, 701.28h: nor does one
+            // CR 712.11a: only a double-faced card (CR 712.1: transforming or
+            // modal) may enter transformed or converted; any other card stays
+            // in its current zone. CR 712.11b, 701.27j, 701.28h: nor does one
             // whose back face is an instant or sorcery enter, and from the
             // stack it goes to its owner's graveyard instead.
+            if !matches!(
+                self.work.derive.prog.layout(sl.card),
+                layout::TRANSFORMING | layout::MODAL
+            ) {
+                return Ok(());
+            }
             let row = self.prog_face(sl.card, 1);
             if row == Face::default() {
                 return Ok(());

@@ -1,0 +1,43 @@
+# Only a double-faced card (transforming or modal, CR 712.1) may enter the
+# battlefield transformed or converted (CR 712.11a): flip, adventure and
+# split cards have a second face row in the program table, yet they stay in
+# their current zone (and from the stack do not go to the graveyard), while a
+# modal double-faced card enters with its back face up.
+scenario a-non-dfc-multiface-card-stays-when-put-transformed
+cites 712.11a
+source cr-rule 712.11a
+seats 2
+format duel
+tag faces
+def "Dawn Monk" creature 1/1 back "Dusk Monk" layout flip
+def "Dusk Monk" creature 3/3
+def "Wandering Squire" creature 2/2 cost {G}{G} back "Errand Abroad" layout adventure
+def "Errand Abroad" sorcery cost {R} does "RET"
+def "Ember and Frost" instant sorcery cost {R}{U} half "Ember Half" half "Frost Half" layout split
+def "Ember Half" sorcery cost {R} does "RET"
+def "Frost Half" instant cost {U} does "RET"
+def "Front Hall" creature 2/2 cost {G}{G} back "Back Hall" layout modal
+def "Back Hall" creature 4/4 cost {G}
+
+[setup]
+card p1 hand "Dawn Monk" as @flip
+card p1 stack "Wandering Squire" as @adv
+card p1 stack "Ember and Frost" as @split
+card p1 hand "Front Hall" as @modal
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @flip p1 2
+p1 op PUT_ONTO_BATTLEFIELD @adv p1 2
+p1 op PUT_ONTO_BATTLEFIELD @split p1 4
+p1 op PUT_ONTO_BATTLEFIELD @modal p1 2
+
+[expect]
+zone @flip hand
+zone @adv stack
+zone @split stack
+zone @modal battlefield
+back-face-up @modal

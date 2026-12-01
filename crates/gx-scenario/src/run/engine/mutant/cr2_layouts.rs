@@ -63,6 +63,10 @@ group! {
     /// it front face up and ignores that it has no back face or a spell
     /// back face (CR 712.11a, 712.11b, 701.27j, 701.28h).
     PutTransformedIgnored,
+    /// Putting a card onto the battlefield transformed or converted skips
+    /// the double-faced layout check, so a non-double-faced card with a
+    /// second face reads face 1 as a double-faced back face (CR 712.11a).
+    PutTransformedIgnoresLayout,
     /// A permanent that can't transform still converts: a spell that left the
     /// stack in the action turns each other front-up permanent over (CR
     /// 701.28g).
@@ -98,6 +102,7 @@ pub const ALL: &[(M, &[&str])] = &[
         M::PutTransformedIgnored,
         &["701.27j", "701.28h", "712.11a", "712.11b"],
     ),
+    (M::PutTransformedIgnoresLayout, &["712.11a"]),
     (M::ConvertIgnoresCantTransform, &["701.28g"]),
     (M::TransformsReadAsTapped, &["701.27f"]),
 ];
