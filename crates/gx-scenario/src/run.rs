@@ -226,7 +226,8 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                     // The setup word `await @h ...` names a handle (a token
                     // not yet made); any other lane word only uses one.
                     if let dsl::Arg::Handle(h) = a
-                        && f.word == "await"
+                        && (f.word == "await" || f.word == "await-copy")
+                        && std::ptr::eq(a, &f.args[0])
                     {
                         define(&Some(h.clone()), line, &mut out);
                     }
