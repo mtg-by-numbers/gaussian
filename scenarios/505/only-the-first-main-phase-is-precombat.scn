@@ -1,0 +1,48 @@
+# Only the first main phase of the turn is the precombat main phase (CR 505.1a):
+# an extra main phase added after it is a postcombat one, so an ability that
+# triggers "at the beginning of your precombat main phase" triggers once.
+scenario only-the-first-main-phase-is-precombat
+cites 505.1a
+source cr-rule 505.1a
+seats 4
+format commander
+tag turn extra multiplayer
+def "Early Chime" enchantment triggered main1 "GAIN_LIFE ctx.controller, #1; RET"
+# 33153 = a main phase (0x81) added after the precombat main phase (0x81).
+def "Extra Hourglass" artifact activated {T} "ADD_STEP #33153, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Early Chime"
+card p1 battlefield "Extra Hourglass" as @relic
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass-to p1 main1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+decision p1 priority main1
+
+[actions]
+p1 activate @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+life p1 41

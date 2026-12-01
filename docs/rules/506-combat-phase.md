@@ -50,7 +50,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 506.2b | Shared team turns: attacking and defending teams | `gx-core::control::game` team variant (CR 805), read by `gx-core::control::combat` | `frame` | n/a: shared team turns not offered |
 | 506.3 | Only creatures attack or block; only players, planeswalkers, battles are attacked | `gx-core::control::combat` solver pair graph node kinds | `check` | follows |
 | 506.3a | Noncreature put onto the battlefield attacking or blocking is never a combatant | `gx-state::zone` enter-attacking path: no combatant row | `check` | follows |
-| 506.3b | Entering attacking under a non-attacking player: not attacking | `gx-state::zone` enter-attacking path | `check` | partial: non-active controller's enters-attacking not rejected |
+| 506.3b | Entering attacking under a non-attacking player: not attacking | `gx-core::exec` `ENTER_ATTACKING` checks the attacking seat | `check` | follows |
 | 506.3c | Entering attacking a gone player or permanent: not attacking | `gx-state::zone` enter-attacking path, target resolve | `check` | follows |
 | 506.3d | Entering attacking after declare attackers: unblocked | `gx-state::event` `DeclareAttacker` with the entered flag sets `forced_unblocked` | `event` | follows |
 | 506.3e | Entering blocking an attacker not attacking that player: not blocking | `gx-state::zone` enter-blocking path | `check` | follows |

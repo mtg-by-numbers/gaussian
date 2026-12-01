@@ -1,0 +1,41 @@
+# An effect that says "you get" an additional step adds nothing on a turn that
+# is not its controller's (CR 500.10a). p2 activates the relic during p1's
+# turn: no second upkeep step follows, and the turn goes on to its draw step.
+scenario a-step-granted-on-another-seats-turn-adds-nothing
+cites 500.10a
+source cr-rule 500.10a
+seats 4
+format commander
+tag turn extra multiplayer
+# 513 = step 1 (upkeep) added after step 2 (draw), 1 + 2 * 256.
+def "Hourglass Relic" artifact activated {T} "ADD_STEP #513, ctx.controller; RET"
+
+[setup]
+card p2 battlefield "Hourglass Relic" as @relic
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+p2 activate @relic
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 priority draw
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1

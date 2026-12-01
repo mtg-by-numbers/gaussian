@@ -95,18 +95,10 @@ fn game_end_ops_are_unsupported() {
     all_unsupported(&[Opcode::Restart]);
 }
 
-/// `exec/turns.rs`: its ops are not built yet.
+/// `exec/turns.rs`: `END_TURN` is not built yet (the others are, see `exec_turns.rs`).
 #[test]
 fn turns_ops_are_unsupported() {
-    all_unsupported(&[
-        Opcode::AddTurn,
-        Opcode::AddStep,
-        Opcode::SkipNext,
-        Opcode::EndTurn,
-        Opcode::EndCombat,
-        Opcode::EnterAttacking,
-        Opcode::RemoveFromCombat,
-    ]);
+    all_unsupported(&[Opcode::EndTurn]);
 }
 
 /// `exec/delay.rs`: its ops are not built yet.

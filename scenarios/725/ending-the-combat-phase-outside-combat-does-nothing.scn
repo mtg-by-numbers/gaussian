@@ -1,0 +1,39 @@
+# If an effect attempts to end the combat phase at any time that is not a
+# combat phase, nothing happens (CR 725.2g): the first main phase goes on as
+# it was, its step does not end, and the turn still has its combat.
+scenario ending-the-combat-phase-outside-combat-does-nothing
+cites 725.2g
+source cr-rule 725.2g
+seats 4
+format commander
+tag turn combat multiplayer
+def "Calm Charm" artifact activated {T} "END_COMBAT; RET"
+
+[setup]
+card p1 battlefield "Calm Charm" as @charm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @charm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat

@@ -1,0 +1,52 @@
+# A creature put onto the attack by an effect is attacking, but for trigger
+# events it never attacked (CR 508.4). p1 declares one creature as an
+# attacker; during the declare attackers step a relic puts a second creature
+# onto the attack, attacking a different seat of p1's choice (p3). The first
+# one's "whenever this attacks" ability triggers; the second one's does not.
+scenario a-creature-put-onto-the-attack-never-attacked
+cites 508.4
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack multiplayer
+def "Field Hound" creature 2/2 triggered attacks this "GAIN_LIFE ctx.controller, #1; RET"
+def "Brush Bear" creature 2/2 triggered attacks this "GAIN_LIFE ctx.controller, #10; RET"
+def "Muster Horn" artifact activated {T} "LOAD r1, #2; ENTER_ATTACKING r0, r1; RET" target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Brush Bear" as @bear tapped
+card p1 battlefield "Muster Horn" as @horn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 activate @horn target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @hound
+attacking @bear
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 41
+decision p1 priority attackers

@@ -13,7 +13,18 @@ pub const WORDS: &[Word] = &[];
 
 /// Trigger event words (`triggered WORD ...`) the `turns` lane adds; the
 /// engine maps each in `run::engine::program::cr2_turns::TRIGGERS`.
-pub const TRIGGERS: &[&str] = &[];
+///
+/// `begin-combat`, `end-combat`, `end-step` and `main1` fire on the
+/// controller's own step (CR 500.6, 507.1, 511.2, 513.1); `each-end-step` on
+/// any seat's end step.
+pub const TRIGGERS: &[&str] = &[
+    "begin-combat",
+    "end-combat",
+    "end-step",
+    "each-end-step",
+    "main1",
+    "main2",
+];
 
 /// The `turns` lane's check after the whole `def` line.
 pub(crate) fn check(_line: u32, _d: &Def) -> Result<(), Problem> {

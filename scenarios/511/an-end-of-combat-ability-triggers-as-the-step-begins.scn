@@ -1,0 +1,44 @@
+# Abilities that trigger "at end of combat" trigger as the end of combat step
+# begins (CR 511.2), with their controller's own combat: the trigger waits on
+# the stack until the step's priority round, and resolves once all four seats
+# pass in succession.
+scenario an-end-of-combat-ability-triggers-as-the-step-begins
+cites 511.2
+source cr-rule 511.2
+seats 4
+format commander
+tag turn trigger multiplayer
+def "Dusk Bell" enchantment triggered end-combat "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Dusk Bell"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+life p1 40
+events TriggerPend 0
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+events TriggerPend 1
+decision p1 priority end-combat
+life p1 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43

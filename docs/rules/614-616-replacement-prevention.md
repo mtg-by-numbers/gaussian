@@ -31,7 +31,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.8 | Regeneration is a destruction replacement | `gx-compile::keyword` regenerate shield entry on `ZoneMove` cause `Destroy` | `compile` | partial: fixed order, no choice |
 | 614.9 | Redirecting damage to another recipient | `gx-compile::routine` instead routine with a new recipient | `compile` | follows |
 | 614.10 | Skipping an event, step, phase or turn | `gx-core::control::step` begin proposals; skip routine | `frame` | partial: combat phases only |
-| 614.10a | Nothing scheduled for a skipped step happens | `gx-core::control::step` dropped proposal fires no step-begin trigger | `frame` | unknown: not audited |
+| 614.10a | Nothing scheduled for a skipped step happens | `gx-core::control::step` dropped proposal fires no step-begin trigger | `frame` | follows: a step queued after a skipped step never runs |
 | 614.10b | "Skip, then do X" is one replacement | `gx-compile::routine` instead routine | `compile` | unknown: not audited |
 | 614.11 | Draw replacements apply with an empty library | `gx-state::event` `Draw` proposed regardless of library size | `event` | follows |
 | 614.11a | A replaced draw within a sequence completes before the next | `gx-core::exec` draw loop, one proposal per draw | `op` | unknown: not audited |

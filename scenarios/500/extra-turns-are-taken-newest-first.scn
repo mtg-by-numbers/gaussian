@@ -1,0 +1,49 @@
+# Extra turns go directly after the current turn, one at a time, the most
+# recently created first (CR 500.7). Four seats: two extra turns are added
+# during p1's turn, p2's then p3's; p3 takes the first, p2 the second, and
+# play then goes on with p2 as the seat after p1.
+scenario extra-turns-are-taken-newest-first
+cites 500.7
+source cr-rule 500.7
+seats 4
+format commander
+tag turn extra multiplayer
+
+[setup]
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 end
+priority p1
+
+[actions]
+p1 op ADD_TURN p2
+p1 op ADD_TURN p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 priority upkeep
+
+[actions]
+p3 pass-to p3 end
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority upkeep
