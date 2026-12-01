@@ -1,6 +1,8 @@
 //! Status-only refreshes (06 "Incremental behaviour").
 
-use super::{ChEntry, ce, cf, entry_at, field, put_entry, set_field, sig, sig_of};
+use super::base::stack_mana_value;
+use super::{ChEntry, ce, cf, entry_at, face_of, field, put_entry, set_field, sig, sig_of};
+use crate::ce::part::zone_bit;
 use crate::derive::{self, Refresh};
 use gx_state::event::facet::{self, FacetSet};
 
@@ -29,14 +31,28 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
         crate::emblem::status_bits(slot, zb, r.prog.face(slot.card, slot.face).types),
     );
     new.signature = s.to_le_bytes();
+    // A spell's X is a `STACK` input too (CR 202.3e): its mana value is the
+    // face's plus X, read only for a spell on the stack, so every other
+    // status-only slot pays one zone test.
+    if zb == zone_bit::STACK {
+        let face = face_of(r.prog, old.copy).mana_value;
+        new.mana_value = stack_mana_value(face, slot, zb);
+    }
     if new != old {
         let (g, wrapped) = old.r#gen.overflowing_add(1);
         new.r#gen = if wrapped { 0 } else { g };
-        new.changed = 0;
+        new.changed = if new.mana_value != old.mana_value {
+            cf::CHARS_NAME
+        } else {
+            0
+        };
         if wrapped {
             r.parts.dr.bump_view(derive::CHARS_EPOCH);
         }
         put_entry(r.parts.chars, si, &new);
+        if new.changed != 0 {
+            r.parts.dr.set_chars_moved(si);
+        }
     }
     r.parts.dr.take_slot(si, r.take_slot);
 }
