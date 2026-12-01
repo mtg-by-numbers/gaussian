@@ -245,7 +245,7 @@ fn check_blocks(cx: &Ctx<'_>, b: &Bufs) -> Result<(), Failure> {
                 blk.name, blk.rows
             )));
         }
-        let at = s.offset(i) + used * usize::from(blk.width);
+        let at = s.offset(i) + used * blk.width();
         let end = s.offset(i) + blk.cells();
         if b.cells
             .get(at..end)

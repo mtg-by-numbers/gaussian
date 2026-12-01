@@ -4,12 +4,13 @@
 //! hash"); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 //!
 //! A [`Schema`] names an encoder, versions it and describes its output as a
-//! list of [`Block`]s: each a name, an element [`Elem`] kind, a row width and
-//! a row bound ([`Rows`]). The state output is the blocks laid end to end in
-//! one `i32` buffer, each block at its maximum row count; the option output
-//! is one row of the `options` block per legal action. [`Schema::hash`] is
-//! the 64-bit digest a net header carries, defined byte for byte below so
-//! any platform, or another engine, computes the same value.
+//! list of [`Block`]s: each a name, a list of [`Col`]s (name and [`Elem`]
+//! kind; `cols.len()` is the row width) and a row bound ([`Rows`]). The state
+//! output is the blocks laid end to end in one `i32` buffer, each block at its
+//! maximum row count; the option output is one row of the `options` block per
+//! legal action. [`Schema::hash`] is the 64-bit digest a net header carries,
+//! defined byte for byte below so any platform, or another engine, computes
+//! the same value.
 
 /// What one element of a block means to a reader (a net's front end).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -43,23 +44,42 @@ impl Rows {
     }
 }
 
-/// One block of an encoder's output: `rows` rows of `width` `i32` cells.
+/// One column of a [`Block`]: its name and element kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Col {
+    /// The column's name, unique within its block.
+    pub name: &'static str,
+    /// What cells in this column mean.
+    pub elem: Elem,
+}
+
+impl Col {
+    /// Constructs a column of name `name` and element kind `elem`.
+    pub const fn new(name: &'static str, elem: Elem) -> Self {
+        Self { name, elem }
+    }
+}
+
+/// One block of an encoder's output: `rows` rows of `cols.len()` `i32` cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Block {
     /// The block's name, unique in its schema.
     pub name: &'static str,
-    /// What its cells mean.
-    pub elem: Elem,
-    /// Cells per row.
-    pub width: u16,
+    /// Columns in output order; `cols.len()` is the row width.
+    pub cols: &'static [Col],
     /// Its row bound.
     pub rows: Rows,
 }
 
 impl Block {
+    /// Cells per row (`cols.len()`).
+    pub const fn width(&self) -> usize {
+        self.cols.len()
+    }
+
     /// Cells the block takes at its maximum row count.
     pub const fn cells(&self) -> usize {
-        self.width as usize * self.rows.max()
+        self.width() * self.rows.max()
     }
 }
 
@@ -107,8 +127,11 @@ impl Fnv {
     }
     fn block(&mut self, b: &Block) {
         self.str(b.name);
-        self.u8(b.elem as u8);
-        self.u16(b.width);
+        self.u16(b.cols.len() as u16);
+        for c in b.cols {
+            self.str(c.name);
+            self.u8(c.elem as u8);
+        }
         let (mode, n) = match b.rows {
             Rows::Fixed(n) => (0, n),
             Rows::Max(n) => (1, n),
@@ -120,7 +143,7 @@ impl Fnv {
 
 /// The hash's format tag, hashed first: bump it if the byte order below
 /// ever changes, so no old digest can match a new layout.
-pub const HASH_FORMAT: &[u8; 8] = b"gxenc/1\0";
+pub const HASH_FORMAT: &[u8; 8] = b"gxenc/2\0";
 
 impl Schema {
     /// The schema digest a net header carries: FNV-1a 64 (offset basis
@@ -133,8 +156,9 @@ impl Schema {
     /// 3. the state block count (u32), then each block in order;
     /// 4. the option block.
     ///
-    /// A block is: `name` (string), `elem` (u8: [`Elem`]'s value), `width`
-    /// (u16), the row mode (u8: 0 fixed, 1 max), the row count (u16).
+    /// A block is: `name` (string), `cols.len()` (u16), each column's `name`
+    /// (string) and `elem` (u8: [`Elem`]'s value) in order, the row mode (u8:
+    /// 0 fixed, 1 max), the row count (u16).
     pub fn hash(&self) -> u64 {
         let mut h = Fnv(BASIS);
         h.bytes(HASH_FORMAT);
@@ -167,12 +191,13 @@ impl Schema {
 
     /// Cells of option output for `n` legal actions.
     pub fn option_cells(&self, n: usize) -> usize {
-        usize::from(self.options.width) * n
+        self.options.width() * n
     }
 
     /// Whether the schema is well formed: a non-empty name, block names
-    /// unique and non-empty, every width at least 1 and every fixed block
-    /// at least one row.
+    /// unique and non-empty, every block has 1 to `u16::MAX` columns with
+    /// non-empty unique column names, and every fixed block has at least one
+    /// row.
     pub fn check(&self) -> Result<(), &'static str> {
         if self.name.is_empty() {
             return Err("empty encoder name");
@@ -182,8 +207,19 @@ impl Schema {
             if b.name.is_empty() {
                 return Err("empty block name");
             }
-            if b.width == 0 {
+            if b.cols.is_empty() {
                 return Err("a block of width 0");
+            }
+            if b.cols.len() > usize::from(u16::MAX) {
+                return Err("a block wider than u16::MAX");
+            }
+            for (j, c) in b.cols.iter().enumerate() {
+                if c.name.is_empty() {
+                    return Err("empty column name");
+                }
+                if b.cols[j + 1..].iter().any(|d| d.name == c.name) {
+                    return Err("two columns of one name");
+                }
             }
             if b.rows == Rows::Fixed(0) {
                 return Err("a fixed block of no rows");

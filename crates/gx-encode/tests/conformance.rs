@@ -17,7 +17,7 @@ use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topi
 use gx_core::legal::{self, class, class_of};
 use gx_encode::encoder::check_options;
 use gx_encode::kit::{self, Report};
-use gx_encode::schema::{Block, Elem, Rows, Schema};
+use gx_encode::schema::{Block, Col, Elem, Rows, Schema};
 use gx_encode::view::{Board, Named, Pending, SeatView};
 use gx_encode::{EncodeError, HiddenEncoder, Out, Registry, Resolved, SeatEncoder};
 use gx_state::event::EmitStore;
@@ -37,17 +37,30 @@ const N: usize = n4::N;
 /// per listed object its card, controller and status.
 struct Counts;
 
+const COUNTS_ME: [Col; 4] = [
+    Col::new("life", Elem::Num),
+    Col::new("hand", Elem::Num),
+    Col::new("library", Elem::Num),
+    Col::new("objects", Elem::Num),
+];
+
+const COUNTS_BOARD: [Col; 3] = [
+    Col::new("card", Elem::Id),
+    Col::new("controller", Elem::Id),
+    Col::new("status", Elem::Bits),
+];
+
+const COUNTS_OPTS: [Col; 2] = [Col::new("class", Elem::Id), Col::new("subject", Elem::Row)];
+
 const COUNTS_BLOCKS: [Block; 2] = [
     Block {
         name: "me",
-        elem: Elem::Num,
-        width: 4,
+        cols: &COUNTS_ME,
         rows: Rows::Fixed(1),
     },
     Block {
         name: "board",
-        elem: Elem::Id,
-        width: 3,
+        cols: &COUNTS_BOARD,
         rows: Rows::Max(512),
     },
 ];
@@ -58,8 +71,7 @@ const COUNTS: Schema = Schema {
     blocks: &COUNTS_BLOCKS,
     options: Block {
         name: "options",
-        elem: Elem::Id,
-        width: 2,
+        cols: &COUNTS_OPTS,
         rows: Rows::Max(1024),
     },
     hidden: false,
@@ -114,10 +126,12 @@ impl SeatEncoder for Counts {
 /// folded into one number per zone. Reads exactly what a seat must not.
 struct Omniscient;
 
+const OMNI_COLS: [Col; 2] = [Col::new("hand", Elem::Num), Col::new("library", Elem::Num)];
+const OMNI_OPTS: [Col; 1] = [Col::new("code", Elem::Id)];
+
 const OMNI_BLOCKS: [Block; 1] = [Block {
     name: "hidden",
-    elem: Elem::Num,
-    width: 2,
+    cols: &OMNI_COLS,
     rows: Rows::Max(8),
 }];
 
@@ -127,8 +141,7 @@ const OMNI: Schema = Schema {
     blocks: &OMNI_BLOCKS,
     options: Block {
         name: "options",
-        elem: Elem::Id,
-        width: 1,
+        cols: &OMNI_OPTS,
         rows: Rows::Max(1024),
     },
     hidden: true,

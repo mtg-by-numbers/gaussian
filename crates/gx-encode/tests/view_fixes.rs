@@ -117,7 +117,7 @@ fn a_reused_buffer_encodes_as_a_fresh_one() {
     encode(&e, &small.view(0), &mut fresh, &mut fresh_rows);
     assert_eq!(rows, fresh_rows);
     let at = s.offset(2);
-    let w = usize::from(s.blocks[2].width);
+    let w = s.blocks[2].width();
     assert_eq!(
         cells[at + 3 * w..at + 9 * w],
         fresh[at + 3 * w..at + 9 * w],
