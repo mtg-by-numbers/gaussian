@@ -36,9 +36,7 @@ use gx_view::ce::part::{Face, Part, Program, Static};
 type St = n4::Store;
 type Dv = n4::Derived;
 
-const LAND: u16 = 1 << 8;
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
+use gx_compile::layout::types::{CREATURE, ENCHANTMENT, LAND};
 
 /// "Stub Trail Map": search for up to one land card, put it onto the
 /// battlefield tapped, then shuffle.
@@ -49,7 +47,7 @@ const TWIN: u16 = 402;
 /// "Stub Tap Watcher": "whenever a permanent becomes tapped, ...".
 const WATCH: u16 = 403;
 /// "Stub Plain Land": a land.
-const LANDC: u16 = 410;
+const FIELDC: u16 = 410;
 /// Filler: a creature.
 const FILLER: u16 = 411;
 
@@ -144,7 +142,7 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
-            LANDC => LAND,
+            FIELDC => LAND,
             WATCH => ENCHANTMENT,
             _ => CREATURE,
         };
@@ -215,8 +213,8 @@ impl Log {
 /// Twelve lands and twelve creatures per seat: a library with both after
 /// the opening hands.
 const DECK: [u16; 24] = [
-    LANDC, FILLER, LANDC, FILLER, LANDC, FILLER, LANDC, FILLER, LANDC, FILLER, LANDC, FILLER,
-    LANDC, FILLER, LANDC, FILLER, LANDC, FILLER, LANDC, FILLER, LANDC, FILLER, LANDC, FILLER,
+    FIELDC, FILLER, FIELDC, FILLER, FIELDC, FILLER, FIELDC, FILLER, FIELDC, FILLER, FIELDC, FILLER,
+    FIELDC, FILLER, FIELDC, FILLER, FIELDC, FILLER, FIELDC, FILLER, FIELDC, FILLER, FIELDC, FILLER,
 ];
 
 fn decision(o: Outcome) -> Decision {
@@ -353,7 +351,7 @@ impl W {
     fn lands(&mut self, seat: u8) -> Vec<u16> {
         self.library(seat)
             .into_iter()
-            .filter(|&s| self.g.slots[usize::from(s)].card == LANDC)
+            .filter(|&s| self.g.slots[usize::from(s)].card == FIELDC)
             .collect()
     }
 
@@ -636,8 +634,8 @@ fn put_onto_the_battlefield_by_flag() {
     use gx_core::exec::{Context, Exec, ExecError, Routine, Work};
     use gx_view::derive::PullCx;
     let (mut w, _) = W::new(13);
-    let a = w.put(LANDC, 1, zone::hand(1));
-    let b = w.put(LANDC, 1, zone::hand(1));
+    let a = w.put(FIELDC, 1, zone::hand(1));
+    let b = w.put(FIELDC, 1, zone::hand(1));
     let code = ops(
         "PUT_ONTO_BATTLEFIELD r0, ctx.controller, #0\nPUT_ONTO_BATTLEFIELD r1, ctx.controller, #1\nRET",
     );
@@ -671,7 +669,7 @@ fn put_onto_the_battlefield_by_flag() {
         "flag 1: tapped"
     );
     // Another seat's control is not built.
-    let c = w.put(LANDC, 2, zone::hand(2));
+    let c = w.put(FIELDC, 2, zone::hand(2));
     let mut ex = Exec::new(
         Context::seats(1, 1),
         Work {

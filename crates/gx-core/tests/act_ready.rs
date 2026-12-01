@@ -27,11 +27,10 @@ use gx_view::ce::part::{Face, Part, Program, Static};
 
 type J = NoJournal;
 
-const CREATURE: u16 = 1 << 3;
-const ARTIFACT: u16 = 1 << 1;
+use gx_compile::layout::types::{ARTIFACT, CREATURE};
 
 /// "Crag Field": a land, `{T}`: add `{R}` (a mana ability, 605.1a).
-const LAND: u16 = 2;
+const FIELD: u16 = 2;
 /// "Spark Adept": a creature, `{T}`: an effect (not a mana ability).
 const ADEPT: u16 = 3;
 /// "Brace Golem": a creature, `{0}`: an effect, no `{T}`.
@@ -80,7 +79,7 @@ impl Book {
     }
     fn read(card: u16, i: u8) -> Option<Ability<'static>> {
         Some(match (card, i) {
-            (LAND | CALLER, 0) | (TWIN, 1) => ab(true, true, 0),
+            (FIELD | CALLER, 0) | (TWIN, 1) => ab(true, true, 0),
             (ADEPT | IDOL | TWIN, 0) => ab(false, true, 0),
             (GOLEM, 0) => ab(false, false, 0),
             (TWIN, 2) => ab(false, false, 1),
@@ -134,8 +133,8 @@ const DECK: [u16; 20] = [1; 20];
 
 /// Each seat's board: (card, tapped, summoning sick).
 const BOARD: [(u16, bool, bool); 12] = [
-    (LAND, false, false),
-    (LAND, true, false),
+    (FIELD, false, false),
+    (FIELD, true, false),
     (ADEPT, false, false),
     (ADEPT, true, false),
     (GOLEM, false, false),
@@ -331,7 +330,7 @@ macro_rules! suite {
                 let mut w = World::new();
                 let mut adept = ObjRef::NONE;
                 for (j, &(card, tapped)) in
-                    [(LAND, false), (LAND, true), (ADEPT, true), (IDOL, true)]
+                    [(FIELD, false), (FIELD, true), (ADEPT, true), (IDOL, true)]
                         .iter()
                         .enumerate()
                 {

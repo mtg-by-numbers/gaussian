@@ -52,8 +52,7 @@ const ROUTINE: u16 = 9;
 const AURA_R: u16 = 11;
 const STEAL: u16 = 7;
 const ANTHEM_R: u16 = 30;
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
+use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
 const ANY_PERMANENT: [Target; 1] = [Target::plain(1 << 2, 0, false)];
 const ANTHEM_STATIC: [Static; 1] = [Static {
     routine: ANTHEM_R,

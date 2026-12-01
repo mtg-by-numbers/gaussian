@@ -21,7 +21,7 @@ use std::sync::{Mutex, MutexGuard};
 type St = n4::Store;
 type Dv = n4::Derived;
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 const REMOVER: [Static; 1] = [Static {
     routine: 3,
     parts: 1,

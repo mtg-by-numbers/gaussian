@@ -12,6 +12,7 @@ gx-state = { path = "../gx-state" }
 gx-prog = { path = "../gx-prog" }
 
 [dev-dependencies]
+gx-compile = { path = "../gx-compile" }
 gx-alloc = { path = "../gx-alloc" }
 
 [lints]

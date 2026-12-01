@@ -36,9 +36,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
 use gx_view::derive::{self, Buffer, ViewId};
 
-const ARTIFACT: u16 = 1;
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 
 /// Cards: 1 a bear; 2 a lord (other creatures you control get +1/+1,
 /// 613.4c); 5 an Aura that gives +2/+2; 6 an Equipment that gives +1/+0;

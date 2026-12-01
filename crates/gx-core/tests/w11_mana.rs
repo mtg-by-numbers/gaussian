@@ -44,21 +44,19 @@ const ROUTINES: u16 = 100;
 const SPELLS: u16 = 60;
 
 /// Card type bits (02-signature order).
-const ARTIFACT: u16 = 1;
-const CREATURE: u16 = 1 << 3;
-const INSTANT: u16 = 1 << 6;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, INSTANT};
 
 /// Restriction classes, as `gx_ir::mana::ManaMore::class` codes them: the
 /// spell use in bits 3 to 5, the ability use in bits 0 to 2 (creature 2,
 /// artifact 3).
-const CREATURE_SPELLS: u8 = 2 << 3;
-const ARTIFACT_BOTH: u8 = 3 << 3 | 3;
+const WELL_KIND: u8 = 2 << 3;
+const GEAR_KIND: u8 = 3 << 3 | 3;
 
 const fn word(class: u8, ty: u8, n: u8) -> u32 {
     mana::word(mana::key(class, ty, mana::GENERIC), n)
 }
-const WELL_W: [u32; 1] = [word(CREATURE_SPELLS, 5, 2)];
-const GEAR_W: [u32; 1] = [word(ARTIFACT_BOTH, 5, 2)];
+const WELL_W: [u32; 1] = [word(WELL_KIND, 5, 2)];
+const GEAR_W: [u32; 1] = [word(GEAR_KIND, 5, 2)];
 const TOTEM_W: [[u32; 1]; 5] = [
     [word(0, 0, 3)],
     [word(0, 1, 3)],

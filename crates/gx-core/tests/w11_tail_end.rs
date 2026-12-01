@@ -39,7 +39,7 @@ const CARD: u16 = 301;
 /// 303.4e, 613.1b), no `ce` record.
 const CLASP: u16 = 102;
 const CLASP_R: u16 = 8;
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 const CLASP_STATIC: [Static; 1] = [Static {
     routine: CLASP_R,
     parts: 1,

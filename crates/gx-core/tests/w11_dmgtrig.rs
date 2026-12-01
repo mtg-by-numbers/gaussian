@@ -25,7 +25,7 @@ use gx_view::derive::PullCx;
 type St = n4::Store;
 type Dv = n4::Derived;
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 /// Combat damage only (the row's `seat` byte).
 const COMBAT: u8 = 1 << 4;
 /// An object recipient class.

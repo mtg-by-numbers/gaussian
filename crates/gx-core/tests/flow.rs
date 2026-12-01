@@ -43,7 +43,7 @@ const BEAR: u16 = 2;
 const WATCH: u16 = 3;
 const SPELL_R: u16 = 7;
 const WATCH_R: u16 = 40;
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 /// 02-signature's zone bit of the battlefield (library 0, hand 1, ...).
 const BATTLEFIELD: u128 = 1 << 2;
 /// Upkeep's step id (`On::Step`).

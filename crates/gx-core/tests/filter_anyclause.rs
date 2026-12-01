@@ -20,7 +20,7 @@ use gx_view::ce::part::{Face, Part, Program, Static};
 type St = n4::Store;
 type Dv = n4::Derived;
 
-const LAND: u16 = 1 << 8;
+use gx_compile::layout::types::LAND;
 const PLAINS_LAND: u16 = 101;
 const ISLAND_LAND: u16 = 102;
 const SWAMP_LAND: u16 = 103;

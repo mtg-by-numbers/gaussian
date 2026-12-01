@@ -41,9 +41,7 @@ const GAIN_SPELL_R: u16 = 42;
 const WATCH_R: u16 = 43;
 const ACT_R: u16 = 44;
 
-const ENCHANT: u16 = 1 << 1;
-const CREATURE: u16 = 1 << 3;
-const INSTANT: u16 = 1 << 4;
+use gx_compile::layout::types::{CREATURE, ENCHANTMENT, INSTANT};
 
 const STACK_TARGET: [Target; 1] = [Target::plain(1 << zone_code::STACK, 0, false)];
 
@@ -90,7 +88,7 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
         let types = match card {
-            WATCH | ACTIVATOR => ENCHANT,
+            WATCH | ACTIVATOR => ENCHANTMENT,
             COUNTER_SPELL | GAIN_SPELL => INSTANT,
             _ => CREATURE,
         };

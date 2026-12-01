@@ -16,6 +16,7 @@ rust_library(
 gx_tests(
     lib = ":gx_core",
     deps = [
+        "//crates/gx-compile:gx_compile",
         "//crates/gx-log:gx_log",
         "//crates/gx-state:gx_state",
         "//crates/gx-view:gx_view",

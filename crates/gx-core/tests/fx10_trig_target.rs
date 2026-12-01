@@ -46,9 +46,7 @@ const WATCH1_R: u16 = 31;
 const WATCH2_R: u16 = 32;
 /// `TriggerOrder`'s pc at target 0 (control/trigger/targets.rs `BASE`).
 const TARGET_PC: u16 = 0x100;
-const CREATURE: u16 = 1 << 3;
-const ARTIFACT: u16 = 1 << 0;
-const ENCHANT: u16 = 1 << 1;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 const ONE_CREATURE: [Target; 1] = [Target::plain(1 << 2, CREATURE, false)];
 const TWO: [Target; 2] = [
     Target::plain(1 << 2, CREATURE, false),
@@ -76,7 +74,7 @@ impl Program for Book {
         let types = match card {
             ART => ARTIFACT,
             BOLT => 1 << 4,
-            WATCH1 | WATCH2 | ZAPPER => ENCHANT,
+            WATCH1 | WATCH2 | ZAPPER => ENCHANTMENT,
             _ => CREATURE,
         };
         Face {

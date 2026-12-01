@@ -25,7 +25,7 @@ use gx_view::derive::Buffer;
 use gx_view::{act_sets, chars, sba_cand};
 use std::sync::{Mutex, MutexGuard};
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 
 /// Cards: 1 a bear (no ability); 2 a lord (other creatures you control get
 /// +1/+1) with one activated ability; 3 a remover (creatures its

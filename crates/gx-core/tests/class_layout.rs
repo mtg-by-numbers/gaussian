@@ -31,9 +31,7 @@ const FOREST: u16 = 2;
 const BEAR: u16 = 10;
 const CLASS_CARD: u16 = 20;
 
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
-const LAND: u16 = 1 << 8;
+use gx_compile::layout::types::{CREATURE, ENCHANTMENT, LAND};
 
 const DECK: [u16; 30] = [FILL; 30];
 const KG: [u32; 1] = [mana::word(mana::key(0, 4, mana::GENERIC), 1)];

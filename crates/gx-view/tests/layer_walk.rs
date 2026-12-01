@@ -18,8 +18,7 @@ use gx_view::derive::{self, Buffer, Pull, ViewId};
 use gx_view::{ce, chars};
 use std::sync::{Mutex, MutexGuard};
 
-const CREATURE: u16 = 1 << 3;
-const ARTIFACT: u16 = 1 << 0;
+use gx_compile::layout::types::{ARTIFACT, CREATURE};
 const FLYING: u64 = 1;
 
 // ---------------------------------------------------------------- program

@@ -49,8 +49,7 @@ const WOOD: u16 = 334;
 const ISLAND_ID: i16 = 1;
 const PLAINS_ID: i16 = 2;
 const FOREST_ID: i16 = 3;
-const LAND: u16 = 1 << 8;
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::{CREATURE, LAND};
 /// 02-signature's zone bit of the battlefield (library 0, hand 1, ...).
 const BATTLEFIELD: u128 = 1 << 2;
 

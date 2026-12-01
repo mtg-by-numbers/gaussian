@@ -71,6 +71,7 @@ name = "gx-core"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-compile",
  "gx-log",
  "gx-prog",
  "gx-state",
@@ -180,6 +181,7 @@ name = "gx-view"
 version = "0.0.0"
 dependencies = [
  "gx-alloc",
+ "gx-compile",
  "gx-prog",
  "gx-state",
 ]

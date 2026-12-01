@@ -30,9 +30,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
 use gx_view::derive::{self, Buffer, Pull, ViewId};
 
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
-const ARTIFACT: u16 = 1;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 
 /// Cards: 1 a 2/2 creature; 6 a 2/2 creature with an anthem (creatures you
 /// control get +1/+1, 613.4c); 8 Equipment (+1/+0 to the equipped

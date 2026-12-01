@@ -25,7 +25,7 @@ type J = NoJournal;
 
 const ROUTINE: u16 = 7;
 /// A card with no spell (a land, CR 305.9).
-const LAND: u16 = 3;
+const FIELD: u16 = 3;
 
 /// Every card is the same spell: `{R}{1}` plus an additional `{1}`, with
 /// eight registers and one set register (`regs` 0x18), and constants the
@@ -84,7 +84,7 @@ impl Program for Book {
         None
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        (card != LAND).then(|| self.spell_of(card))
+        (card != FIELD).then(|| self.spell_of(card))
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         (r == ROUTINE || r == ROUTINE + 1).then(|| self.spell_of(if r == ROUTINE { 1 } else { 2 }))
@@ -470,7 +470,7 @@ RET";
     let e = w.with(|cx| {
         let b = cx.batch().unwrap();
         let to = pack_dest(zone::exile(4), Pos::Top);
-        let ev = Event::zone_move(b, 300, to, Cause::Create).with_b(u32::from(LAND));
+        let ev = Event::zone_move(b, 300, to, Cause::Create).with_b(u32::from(FIELD));
         cx.emit_with(&ev, &[]).unwrap()
     });
     w.book.consts = [e.to_u32(), 0, 0, 0];

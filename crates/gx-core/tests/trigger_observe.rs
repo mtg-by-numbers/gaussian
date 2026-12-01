@@ -33,7 +33,7 @@ type St = n4::Store;
 type Dv = n4::Derived;
 
 /// "Creature" in the signature's type bits (02-signature).
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 
 /// Every card is a 3/3 creature but the state watcher.
 struct Prog;

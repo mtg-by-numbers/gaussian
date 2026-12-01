@@ -30,9 +30,7 @@ const FILL: u16 = 1;
 const FOREST: u16 = 2;
 const PROTO: u16 = 20;
 
-const ARTIFACT: u16 = 1 << 0;
-const CREATURE: u16 = 1 << 3;
-const LAND: u16 = 1 << 8;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, LAND};
 
 const DECK: [u16; 30] = [FILL; 30];
 const KG: [u32; 1] = [mana::word(mana::key(0, 4, mana::GENERIC), 1)];

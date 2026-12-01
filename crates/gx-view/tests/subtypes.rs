@@ -20,7 +20,7 @@ use gx_view::derive::{Buffer, DeriveError};
 type St = lay::Store;
 type Dv = lay::Derived;
 const N: usize = lay::N;
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 
 /// Cards: 1 a creature with subtypes 1 and 2; 2 a static giving creatures
 /// you control subtype 3; 3 a static removing subtype 1 from every

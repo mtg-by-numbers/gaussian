@@ -48,7 +48,7 @@ const PATRON: u16 = 8;
 const CHEAP: u16 = 9;
 const STONE_R: u16 = 40;
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 const ADD_RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const K_RED: [u32; 1] = [ADD_RED];
 

@@ -29,9 +29,7 @@ use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, la
 use gx_view::derive::{self, Buffer, Pull, ViewId};
 use gx_view::{repl_index, trig_index};
 
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
-const ARTIFACT: u16 = 1;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 
 /// Cards: 2 a lord (other creatures you control get +1/+1, 613.4c); 3 an
 /// ability remover (creatures lose all abilities, 613.1f: the indexes drop

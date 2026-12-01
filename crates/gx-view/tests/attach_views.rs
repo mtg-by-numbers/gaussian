@@ -22,10 +22,7 @@ type St = n4::Store;
 type Dv = n4::Derived;
 const N: usize = n4::N;
 
-const ARTIFACT: u16 = 1;
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
-const LAND: u16 = 1 << 8;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
 const RED: u8 = 1 << 3;
 
 /// Cards: 1 a 2/2 bear; 2 an Aura (enchant creature, +2/+2 to what it
