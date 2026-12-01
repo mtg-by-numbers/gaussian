@@ -62,7 +62,7 @@ impl Exec<'_> {
         log: &mut L,
         chance: &mut C,
         at: At<'_, '_>,
-    ) -> Result<(), ExecError>
+    ) -> Result<Option<u32>, ExecError>
     where
         G::Derived: Buffer,
     {
@@ -70,7 +70,7 @@ impl Exec<'_> {
         let at = &At { routine, ins, pc };
         match ins.op {
             Opcode::WinGame | Opcode::DrawGame | Opcode::Restart => {
-                self.game_end_step::<J, L, G, C>(g, d, log, chance, at)
+                self.game_end_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
             Opcode::AddTurn
             | Opcode::AddStep
@@ -78,13 +78,17 @@ impl Exec<'_> {
             | Opcode::EndTurn
             | Opcode::EndCombat
             | Opcode::EnterAttacking
-            | Opcode::RemoveFromCombat => self.turns_step::<J, L, G, C>(g, d, log, chance, at),
-            Opcode::EnterBlocking => self.enter_blocking_step(g, d, at),
-            Opcode::PhaseOut | Opcode::PhaseAll | Opcode::Designate | Opcode::Undesignate => {
-                self.status_step::<J, L, G, C>(g, d, log, chance, at)
+            | Opcode::RemoveFromCombat => {
+                return self.turns_step::<J, L, G, C>(g, d, log, chance, at);
             }
-            Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc),
-            Opcode::Delay | Opcode::Reflex => self.delay_step::<J, L, G, C>(g, d, log, chance, at),
+            Opcode::EnterBlocking => self.enter_blocking_step(g, d, at)?,
+            Opcode::PhaseOut | Opcode::PhaseAll | Opcode::Designate | Opcode::Undesignate => {
+                self.status_step::<J, L, G, C>(g, d, log, chance, at)?;
+            }
+            Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
+            Opcode::Delay | Opcode::Reflex => {
+                self.delay_step::<J, L, G, C>(g, d, log, chance, at)?;
+            }
             Opcode::HasSubtype
             | Opcode::NameShares
             | Opcode::NameDiffers
@@ -98,18 +102,21 @@ impl Exec<'_> {
             | Opcode::Link
             | Opcode::Note
             | Opcode::Reveal
-            | Opcode::LookAt => self.query_step::<J, L, G, C>(g, d, log, chance, at),
+            | Opcode::LookAt => self.query_step::<J, L, G, C>(g, d, log, chance, at)?,
             Opcode::CreateEmblem | Opcode::Manifest => {
-                self.token_ops_step::<J, L, G, C>(g, d, log, chance, at)
+                self.token_ops_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
-            Opcode::ExchangeControl => self.exchange_step::<J, L, G, C>(g, d, log, chance, at),
+            Opcode::ExchangeControl => {
+                self.exchange_step::<J, L, G, C>(g, d, log, chance, at)?;
+            }
             Opcode::Target
             | Opcode::ChooseObj
             | Opcode::ChooseSeat
             | Opcode::ChooseNumber
             | Opcode::ChooseValue
-            | Opcode::ChooseRandom => self.choice_step(g, d, routine, ins, pc),
-            _ => self.mana_step(g, d, routine, ins, pc),
+            | Opcode::ChooseRandom => self.choice_step(g, d, routine, ins, pc)?,
+            _ => self.mana_step(g, d, routine, ins, pc)?,
         }
+        Ok(None)
     }
 }

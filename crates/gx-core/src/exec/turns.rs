@@ -26,7 +26,6 @@
 //!
 //! Cost: runs only when one of these ops executes; zero cost otherwise.
 
-use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -75,17 +74,17 @@ impl Exec<'_> {
         log: &mut L,
         chance: &mut C,
         at: &At<'_, '_>,
-    ) -> Result<(), ExecError>
+    ) -> Result<Option<u32>, ExecError>
     where
         G::Derived: Buffer,
     {
         let _ = chance;
         match at.ins.op {
-            Opcode::AddTurn => self.add_turn(g, at),
-            Opcode::AddStep => self.add_step(g, at),
-            Opcode::SkipNext => self.skip_next(g, at),
-            Opcode::RemoveFromCombat => self.remove_from_combat(g, at),
-            Opcode::EnterAttacking => self.enter_attacking(g, d, at),
+            Opcode::AddTurn => self.add_turn(g, at).map(|()| None),
+            Opcode::AddStep => self.add_step(g, at).map(|()| None),
+            Opcode::SkipNext => self.skip_next(g, at).map(|()| None),
+            Opcode::RemoveFromCombat => self.remove_from_combat(g, at).map(|()| None),
+            Opcode::EnterAttacking => self.enter_attacking(g, d, at).map(|()| None),
             Opcode::EndTurn => self.end_turn_or_combat::<J, L, G>(g, d, log, at, true),
             Opcode::EndCombat => self.end_turn_or_combat::<J, L, G>(g, d, log, at, false),
             op => Err(ExecError::Unsupported(op)),
@@ -100,7 +99,7 @@ impl Exec<'_> {
         log: &mut L,
         at: &At<'_, '_>,
         end_turn: bool,
-    ) -> Result<(), ExecError>
+    ) -> Result<Option<u32>, ExecError>
     where
         G::Derived: Buffer,
     {
@@ -109,24 +108,24 @@ impl Exec<'_> {
             // CR 725.2g: ending the combat phase outside a combat phase does nothing.
             let cursor = g.regions().turn_plan.cursor;
             if !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cursor) {
-                return Ok(());
+                return Ok(None);
             }
         }
         self.need_flush(pc)?;
         // CR 725.1a, 725.2a: triggered abilities waiting to be put on the stack
         // cease to exist. Flushed first so triggers from exiling the stack
-        // (725.1f, 725.2f) are not dropped.
-        self.drop_pending::<J, L, G>(g, d, log, pc)?;
+        // (725.1f, 725.2f) are not dropped. On a restart past an earlier exile
+        // chunk (`self.iter > 0`), pending triggers were already dropped.
+        if self.iter == 0 {
+            self.drop_pending::<J, L, G>(g, d, log, pc)?;
+        }
         // CR 725.1b, 725.2b: exile every object on the stack (including the
         // resolving object) and mark the turn plan so priority skips to SBAs
         // (725.1c, 725.2c) and then cleanup or the next phase (725.1d, 725.2d).
         self.exile_stack::<J, L, G>(g, d, log, pc, end_turn)?;
         // CR 725.1, 725.2: remaining instructions of the resolving spell or
-        // ability are not followed.
-        if let Some(ret) = at.routine.ops.iter().rposition(|&o| o == Op::ZERO) {
-            self.pc = ret as u16;
-        }
-        Ok(())
+        // ability are not followed, regardless of what ends the routine.
+        Ok(Some(0))
     }
 
     /// Drops every currently pending trigger (CR 725.1a, 725.2a).
@@ -144,6 +143,7 @@ impl Exec<'_> {
             let r = g.regions();
             (r.pending.len(), r.pending_free.len())
         };
+        let limit = self.work.staged.len().min(crate::replace::MAX_ROWS);
         for w in 0..words {
             let mut used = !g.regions().pending_free.get(w).copied().unwrap_or(u32::MAX);
             while used != 0 {
@@ -152,7 +152,7 @@ impl Exec<'_> {
                 if row >= len {
                     break;
                 }
-                if self.staged == self.work.staged.len() {
+                if self.staged > 0 && self.staged >= limit {
                     self.flush::<J, L, G>(g, d, log, pc)?;
                 }
                 let ev = Event::new(K::TriggerPut, 0)
@@ -165,8 +165,9 @@ impl Exec<'_> {
     }
 
     /// Exiles every object on the stack (abilities cease via `PopStack`, spells
-    /// move to exile via `ZoneMove`, CR 725.1b, 725.2b) and sets the pending
-    /// end-turn or end-combat mark in `TurnPlan.skips`.
+    /// move to exile via `ZoneMove`, CR 725.1b, 725.2b) in chunks bounded by
+    /// the staging slice and [`crate::replace::MAX_ROWS`], then sets the
+    /// pending end-turn or end-combat mark in `TurnPlan.skips`.
     fn exile_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -181,24 +182,41 @@ impl Exec<'_> {
         let n = g.regions().n;
         let stack = zone::stack(n);
         let exile = pack_dest(zone::exile(n), Pos::Top);
-        let mut i = 0usize;
+        let limit = self.work.staged.len().min(crate::replace::MAX_ROWS);
+        // Walk from the bottom of the stack toward the top (`seg[0]`, the
+        // resolving object) so any multi-chunk suspension leaves the resolving
+        // object on the stack until the final chunk with `SkipNext`.
+        let mut skip_from_bottom = 0usize;
         loop {
-            let item = {
+            let (seg_len, item) = {
                 let r = g.regions();
                 let seg = zone::segment(r.order, r.zones, r.index, stack);
-                seg.get(i).and_then(|&slot| {
+                let len = seg.len();
+                let item = len.checked_sub(1 + skip_from_bottom).and_then(|idx| {
+                    let &slot = seg.get(idx)?;
                     let s = r.slots.get(usize::from(slot))?;
                     let obj = ObjRef {
                         slot,
                         incarnation: s.incarnation,
                     };
-                    Some((obj.to_u32(), s.stack_source != 0))
-                })
+                    Some((idx, obj.to_u32(), s.stack_source != 0))
+                });
+                (len, item)
             };
-            let Some((obj, ability)) = item else {
+            let Some((idx, obj, ability)) = item else {
                 break;
             };
-            i += 1;
+            let need_room = idx == 0 && limit >= 2 && self.staged + 2 > limit;
+            if self.staged > 0 && (self.staged >= limit || need_room) {
+                self.flush::<J, L, G>(g, d, log, pc)?;
+                let after = {
+                    let r = g.regions();
+                    zone::segment(r.order, r.zones, r.index, stack).len()
+                };
+                skip_from_bottom = skip_from_bottom.saturating_sub(seg_len.saturating_sub(after));
+                continue;
+            }
+            skip_from_bottom += 1;
             let ev = if ability {
                 Event::new(K::PopStack, 0)
                     .with_a(obj)
@@ -207,6 +225,9 @@ impl Exec<'_> {
                 Event::zone_move(0, obj, exile, Cause::Exile)
             };
             self.stage(ev, pc)?;
+        }
+        if self.staged > 0 && self.staged >= limit {
+            self.flush::<J, L, G>(g, d, log, pc)?;
         }
         let active = g.regions().turn_plan.active;
         let kind = if end_turn {
