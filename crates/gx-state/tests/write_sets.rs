@@ -323,16 +323,19 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
 fn tries(ev: Event, p: &[u16], g: &mut St, d: &mut Dv) -> usize {
     let k = ev.event_kind().unwrap();
     let before = *g;
+    let dbefore = *d;
     match em(g, d, ev, p) {
         Ok(_) => {
             let t = before.touched(g);
             assert_eq!(t & !WRITES[k as usize], 0, "{k:?} {ev:?} wrote {t:#x}");
             REACHED.with(|r| r.borrow_mut()[k as usize] |= t);
             *g = before;
+            *d = dbefore;
             1
         }
         Err(_) => {
             assert!(before == *g, "{k:?} {ev:?}: a failed emit wrote");
+            *d = dbefore;
             0
         }
     }
@@ -531,10 +534,12 @@ fn step_begin_writes_combat_only_when_it_clears_the_header() {
     let quiet = gen_of(&mut d);
     let ev = Event::new(K::StepBegin, 1).with_c(4);
     assert_eq!(tries(ev, &[], &mut g, &mut d), 1);
+    em(&mut g, &mut d, ev, &[]).unwrap();
     assert_eq!(gen_of(&mut d), quiet, "nothing cleared: COMBAT untouched");
     g.combat[combat_at::DEFENDING] = 1;
     g.combat[combat_at::FLAGS] = 1;
     assert_eq!(tries(ev, &[], &mut g, &mut d), 1);
+    em(&mut g, &mut d, ev, &[]).unwrap();
     assert_eq!(gen_of(&mut d), quiet + 1, "the clear bumps COMBAT");
 }
 
