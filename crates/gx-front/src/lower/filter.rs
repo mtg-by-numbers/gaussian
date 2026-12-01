@@ -94,7 +94,7 @@ pub fn number(v: &Value) -> Result<Num, Refusal> {
             .map(Num::Fixed)
             .ok_or_else(|| shape("constant")),
         Some("AnnouncedX") => Ok(Num::X),
-        Some("CountObjects") => Ok(Num::Count(Box::new(set(args(v))?))),
+        Some("CountObjects") => count_objects(args(v)),
         // The arith family, else today's refusal by the `Expr::` kind.
         _ => super::arith::number(v).unwrap_or_else(|| refuse("Expr", v)),
     }
@@ -274,10 +274,58 @@ pub fn and(a: Filter, b: Filter) -> Filter {
     }
 }
 
+/// Counts objects in `v`, summing arms of a `Union` only when every arm
+/// targets a distinct zone (guaranteed disjoint, no double counting).
+fn count_objects(v: &Value) -> Result<Num, Refusal> {
+    if kind(v) != Some("Union") {
+        return Ok(Num::Count(Box::new(set(v)?)));
+    }
+    let mut parts = Vec::new();
+    set_list(v, &mut parts)?;
+    if parts.len() == 1 {
+        return Ok(Num::Count(Box::new(parts.pop().unwrap())));
+    }
+    let mut zones = Vec::with_capacity(parts.len());
+    for p in &parts {
+        let ObjSet::Zone { zone, .. } = p else {
+            return Err(shape("count union"));
+        };
+        if zones.contains(zone) {
+            return Err(shape("count union"));
+        }
+        zones.push(*zone);
+    }
+    let mut iter = parts.into_iter().map(|s| Num::Count(Box::new(s)));
+    let first = iter.next().ok_or_else(|| shape("count union"))?;
+    Ok(iter.fold(first, |acc, x| {
+        Num::Expr(Box::new(gx_ir::arith::Expr::Add(acc, x)))
+    }))
+}
+
+/// Flattens an `ObjectSet` (including nested `Union`) into `out`.
+pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
+    if kind(v) == Some("Union") {
+        let xs = args(v).arr().unwrap_or(&[]);
+        if xs.is_empty() {
+            return Err(shape("object set union"));
+        }
+        for x in xs {
+            set_list(x, out)?;
+        }
+        return Ok(());
+    }
+    out.push(set(v)?);
+    Ok(())
+}
+
 /// An `ObjectSet`.
 pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
     let a = args(v);
     match kind(v) {
+        Some("Union") => match a.arr().unwrap_or(&[]) {
+            [one] => set(one),
+            _ => Err(shape("object set union")),
+        },
         Some("One") => Ok(ObjSet::One(obj_ref(a)?)),
         Some("Targets") => a
             .int()

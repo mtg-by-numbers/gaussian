@@ -95,6 +95,54 @@ fn on(affected: &Value) -> Result<Recipient, Refusal> {
     })
 }
 
+/// The arguments of one `CreateContinuousEffect`, expanding an
+/// `ObjectSet::Union` into one effect per arm.
+pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let d = a.get("duration").unwrap_or(&Value::Null);
+    if d.str() != Some("EndOfTurn") {
+        return Err(format!("Duration::{}", tag(d)));
+    }
+    let e = a.get("evaluation").unwrap_or(&Value::Null);
+    if e.str() != Some("Snapshot") {
+        return Err(format!("EffectEvaluation::{}", tag(e)));
+    }
+    if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
+        return Err(shape("effect source"));
+    }
+    let affected = a.get("affected").unwrap_or(&Value::Null);
+    let Some([(k, objs)]) = affected.obj() else {
+        return Err(format!("EffectSubjects::{}", tag(affected)));
+    };
+    if k != "Objects" {
+        return Err(format!("EffectSubjects::{k}"));
+    }
+    let mut sets = Vec::new();
+    super::filter::set_list(objs, &mut sets)?;
+    let changes = a
+        .get("changes")
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter()
+        .map(change)
+        .collect::<Result<Vec<_>, _>>()?;
+    if changes.is_empty() {
+        return Err(shape("effect with no change"));
+    }
+    Ok(sets
+        .into_iter()
+        .map(|s| {
+            let on = match s {
+                ObjSet::One(ObjRef::Target(i)) => Recipient::Target(i),
+                s => Recipient::Objects(s),
+            };
+            Effect::Continuous(Continuous {
+                changes: changes.clone(),
+                on,
+            })
+        })
+        .collect())
+}
+
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let d = a.get("duration").unwrap_or(&Value::Null);

@@ -140,6 +140,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectSet::One",
     "ObjectSet::Targets",
     "ObjectSet::Zone",
+    "ObjectSet::Union",
     "ZoneScope::Shared",
     "ZoneScope::Players",
     "ObjectKind::Any",

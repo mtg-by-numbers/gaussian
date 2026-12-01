@@ -20,6 +20,8 @@ use gx_ir::effect::{
 use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 
+mod unions;
+
 fn null_v() -> &'static Value {
     &Value::Null
 }
@@ -523,13 +525,13 @@ fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
         .collect()
 }
 
-/// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`
-/// and `DealDamageParts` expand into one effect per entry).
+/// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`,
+/// `DealDamageParts` and `ObjectSet::Union` expand into one effect per entry).
 pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
     match kind(op) {
         Some("CreateTokens") => super::tokens::effects(args(op)),
         Some("DealDamageParts") => deal_damage_parts(args(op)),
-        _ => effects(op),
+        _ => unions::expand(op),
     }
 }
 
