@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Derived pins have one writer: the `pins` workflow, never a feature pull request.
+
+Some tracked files are derived from the code: the census floors and ids, and the bench
+baseline with the pages generated from it. Several pull requests in the merge queue would
+each change them, each from its own base, and every one after the first would conflict or
+fail in its group (owner 12-01). So the `pins` workflow (.github/workflows/pins.yml) rewrites
+them on main after merges, in a pull request that touches nothing else. Every check over
+them is written so that a feature never needs to: the census test passes when a count
+rises, and the bench gate compares against the baseline the workflow keeps current.
+
+  python3 tools/ci/pins.py --base REF   # fail when REF..HEAD mixes a pinned path with any other
+  python3 tools/ci/pins.py --list       # the pinned and generated paths, one per line
+
+A change that touches only pinned and generated paths passes: that is the workflow's own
+pull request, or a reviewed hand edit that lowers a floor. The gate runs this on pull
+requests only; a merge-queue group holds several pull requests at once and is not checked.
+"""
+import argparse
+import fnmatch
+import subprocess
+import sys
+
+# Files a feature pull request must not change.
+PINNED = (
+    "crates/gx-compile/tests/census.counts",
+    "crates/gx-compile/tests/census.ids",
+    "docs/hld/spec/bench-baseline.json",
+)
+# Files regenerated from the pinned ones, which the workflow's pull request also carries.
+GENERATED = (
+    "docs/hld/spec/bench-manifest.json",
+    "docs/bench/*",
+    "docs/blog/*",
+)
+
+
+def pinned(path):
+    return path in PINNED
+
+
+def ours(path):
+    return pinned(path) or any(fnmatch.fnmatch(path, g) for g in GENERATED)
+
+
+def problems(paths):
+    """The pinned paths a change must not hold, empty when it is a feature or a pins-only change."""
+    hit = sorted(p for p in paths if pinned(p))
+    if not hit or all(ours(p) for p in paths):
+        return []
+    return hit
+
+
+def changed(base):
+    out = subprocess.run(["git", "diff", "--name-only", "--no-renames", base, "HEAD"],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        raise SystemExit(f"pins: cannot read the diff since {base}: {out.stderr.strip()}")
+    return [line for line in out.stdout.splitlines() if line]
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--base", help="the commit the change builds on")
+    ap.add_argument("--list", action="store_true")
+    a = ap.parse_args(argv)
+    if a.list:
+        print("\n".join(PINNED + GENERATED))
+        return 0
+    if not a.base:
+        ap.error("--base is required")
+    hit = problems(changed(a.base))
+    if not hit:
+        print("pins: ok, no feature change edits a derived pin")
+        return 0
+    for p in hit:
+        print(f"pins: {p} is written only by the pins workflow; drop it from this change "
+              f"(git checkout {a.base} -- {p})")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

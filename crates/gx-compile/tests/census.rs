@@ -9,9 +9,10 @@
 //! one listed id that stops compiling fails, so a change that loses cards
 //! cannot hide behind one that gains as many. The top refusing kinds are
 //! printed, never pinned, so two branches that each lower more cards never
-//! edit the same number. The orchestrator raises the floors once per batch
-//! with `GX_CENSUS_PIN=1`: it writes the larger of each floor and this run's
-//! count and the union of the id sets, and refuses when any is below its floor.
+//! edit the same number. Only the `pins` workflow (`tools/ci/pins.py`)
+//! raises the floors, on main after merges, with `GX_CENSUS_PIN=1`: it
+//! writes the larger of each floor and this run's count and the union of the
+//! id sets, and refuses when any is below its floor.
 //! A floor is lowered only by a hand edit in a reviewed diff. Skips, saying
 //! so, when the release is absent.
 

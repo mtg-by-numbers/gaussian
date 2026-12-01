@@ -48,7 +48,7 @@ Counts are instructions per unit under Callgrind on the optimised release profil
 
 ## The census
 
-The front end lowers every pool card of the pinned card release and compiles what it can. `census.counts` pins the counts as floors: lowered and compiled may only rise. A branch that raises them re-pins with `GX_CENSUS_PIN=1 cargo test -p gx-compile --test census` and quotes before and after; the top refusing kinds it prints rank the next front-end work. Without the card data the test skips and says so: that is not a pass.
+The front end lowers every pool card of the pinned card release and compiles what it can. `census.counts` pins the counts as floors: lowered and compiled may only rise. A branch that raises them never re-pins: the `pins` workflow raises the floors on main after merges, and the gate fails a feature that edits `census.*` (`tools/ci/pins.py`). Quote the before and after counts the test prints in the pull request; the top refusing kinds it prints rank the next front-end work. Without the card data the test skips and says so: that is not a pass.
 
 ## The ledger
 
