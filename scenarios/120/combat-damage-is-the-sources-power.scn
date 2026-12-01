@@ -1,0 +1,62 @@
+# A creature deals combat damage equal to its power in the combat damage
+# step (CR 120.2a): the blocked 3/5 marks 3 on its 2/6 blocker, the blocker
+# marks 2 on the attacker, and the unblocked 1/1 deals 1 to the defending
+# player while the blocked attacker deals none to the player.
+scenario combat-damage-is-the-sources-power
+cites 120.2a
+source cr-rule 120.2a
+seats 2
+format duel
+tag combat damage
+def "Ridge Troll" creature 3/5
+def "Bog Rat" creature 2/6
+def "Ash Imp" creature 1/1
+
+[setup]
+card p1 battlefield "Ridge Troll" as @troll
+card p1 battlefield "Ash Imp" as @imp
+card p2 battlefield "Bog Rat" as @rat
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @troll p2
+p1 attack @imp p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @rat @troll
+
+[expect]
+blocking @rat
+blocked @troll
+attacking @imp
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @troll battlefield
+zone @rat battlefield
+zone @imp battlefield
+damage @rat 3
+damage @troll 2
+damage @imp 0
+life p1 20
+life p2 19
+events DamageDealt 3
+decision p1 priority damage
