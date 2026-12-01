@@ -1,0 +1,46 @@
+# The current "attached to" reading (ObjectRef::AttachedTo) reads only the
+# live attachment link (CR 301.5, 303.4) and never falls back to last-known
+# information (contrast CR 400.7, 608.2h): unattaching an Equipment or moving
+# an Aura off the battlefield ends its bonus on the former host at once.
+scenario attached-to-current-has-no-lki-fallback
+cites 303.4m 301.5f
+source cr-rule 303.4m
+seats 2
+format duel
+tag static layers attach
+def "Field Hound" creature cost {0} 2/2
+def "Iron Spur" artifact equipment cost {0} equip {1} static pump +2/+0 attached
+def "Bright Halo" enchantment aura cost {0} target creature static pump +0/+2 attached
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Iron Spur" attached @host as @gear
+card p1 battlefield "Bright Halo" attached @host as @halo
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+attached @gear @host
+attached @halo @host
+power @host 4
+toughness @host 4
+
+[actions]
+p1 op UNATTACH @gear
+
+[expect]
+unattached @gear
+attached @halo @host
+power @host 2
+toughness @host 4
+
+[actions]
+p1 op MOVE @halo graveyard
+
+[expect]
+stale @halo
+zone @halo graveyard
+power @host 2
+toughness @host 2

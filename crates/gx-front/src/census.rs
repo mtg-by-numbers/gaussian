@@ -51,6 +51,11 @@ impl<'a> Schema<'a> {
         self.named("Ability", v, out);
     }
 
+    /// The kinds of one `Change` value, added to `out`.
+    pub fn change(&self, v: &Value, out: &mut BTreeSet<String>) {
+        self.named("Change", v, out);
+    }
+
     fn ty(&self, t: &Value, v: &Value, out: &mut BTreeSet<String>) {
         if v.is_null() {
             return;
