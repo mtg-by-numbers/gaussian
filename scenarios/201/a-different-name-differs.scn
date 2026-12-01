@@ -1,0 +1,33 @@
+# An object has a different name than another when each has a name and they
+# share none: two copies do not differ, a card with another name does (CR
+# 201.2c). The spell gains 1 life when the first pair differs and 10 when the
+# second does.
+scenario a-different-name-differs
+cites 201.2c
+source cr-rule 201.2c
+seats 2
+format duel
+tag names query
+def "Name Probe" instant cost {U} target creature target creature target creature does "NAME_DIFFERS r3, r0, r1; NAME_DIFFERS r4, r0, r2; MUL r4, r4, #10; ADD r5, r3, r4; GAIN_LIFE ctx.controller, r5; RET"
+def "Grove Elf" creature 1/1
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Name Probe" as @probe
+card p2 battlefield "Grove Elf" as @elf1
+card p2 battlefield "Grove Elf" as @elf2
+card p2 battlefield "Field Hound" as @hound
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @probe target @elf1 target @elf2 target @hound
+p1 pass
+p2 pass
+
+[expect]
+life p1 30
+zone @probe graveyard

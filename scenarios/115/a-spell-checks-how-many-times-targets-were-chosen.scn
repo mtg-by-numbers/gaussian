@@ -1,0 +1,37 @@
+# An object that looks for a spell "with a number of targets" counts the
+# times a target was chosen when the spell was put on the stack, not the
+# targets that are still legal (CR 115.9a). One of the two targets leaves
+# before the probe resolves; the probe still counts two and gains 2 life.
+scenario a-spell-checks-how-many-times-targets-were-chosen
+cites 115.9a
+source cr-rule 115.9a
+seats 2
+format duel
+tag target query stack
+def "Twin Bolt" instant cost {R} target creature target creature does "DESTROY r0; DESTROY r1; RET"
+def "Count Probe" instant cost {U} target spell does "TARGET_COUNT r1, r0; GAIN_LIFE ctx.controller, r1; RET"
+def "Grove Elf" creature 1/1
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Twin Bolt" as @bolt
+card p1 hand "Count Probe" as @probe
+card p2 battlefield "Grove Elf" as @elf
+card p2 battlefield "Field Hound" as @hound
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target @elf target @hound
+p1 cast @probe target @bolt
+p1 op EXILE @elf
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+zone @probe graveyard
+zone @bolt stack

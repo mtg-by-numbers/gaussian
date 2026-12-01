@@ -126,19 +126,13 @@ fn delay_ops_are_unsupported() {
     all_unsupported(&[Opcode::Delay, Opcode::Reflex]);
 }
 
-/// `exec/query.rs`: its ops are not built yet.
+/// `exec/query.rs`: the ops it has not built yet (the name, subtype, base
+/// power and toughness and target queries run; the scenario corpus covers
+/// them).
 #[test]
 fn query_ops_are_unsupported() {
     all_unsupported(&[
-        Opcode::HasSubtype,
-        Opcode::NameShares,
-        Opcode::NameDiffers,
-        Opcode::NamesDistinct,
-        Opcode::BasePt,
         Opcode::WasSorceryTiming,
-        Opcode::TargetCount,
-        Opcode::TargetsAny,
-        Opcode::TargetsOnly,
         Opcode::Follow,
         Opcode::Link,
         Opcode::Note,

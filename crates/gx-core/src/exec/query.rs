@@ -1,23 +1,185 @@
-//! `gx-core::exec` the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20): the queries lane's family. A stub: every op routed
-//! here ends the routine with [`ExecError::Unsupported`], as the dispatcher
-//! did before the family existed. The queries lane replaces the body of
-//! [`Exec::query_step`] (and adds its own helpers in this file); the router
-//! (`route.rs`) is seams-owned and never edited.
+//! `gx-core::exec` the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20): the queries lane's family. `HAS_SUBTYPE`, `NAME_SHARES`,
+//! `NAME_DIFFERS`, `NAMES_DISTINCT`, `BASE_PT`, `TARGET_COUNT`, `TARGETS_ANY`
+//! and `TARGETS_ONLY` answer in their `dst` register (1 or 0); an operand that
+//! is gone leaves `dst` dead (CR 608.2b). The rest of the family still ends
+//! the routine `Unsupported`.
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is
 //! `route` and `super::super` is `exec`.
 //!
-//! Cost: none; it runs only for these ops, and today that stops the routine.
+//! Cost: none; it runs only for these ops. Each reads one or two `chars`
+//! entries (or the targets run of one stack object) and writes one register.
 
-use gx_state::event::EmitStore;
+use gx_prog::filter::{self as pf, FilterCx};
+use gx_prog::op::{Arg, Ctx, Opcode};
+use gx_state::event::{EmitStore, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_view::derive::{Buffer, Source};
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+use gx_view::ce::part::copy_val;
+use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::super::{Exec, ExecError};
+use super::super::{Exec, ExecError, SEAT_LIMIT, live};
 use super::At;
 
 impl Exec<'_> {
+    /// The `chars` entry of the live object `v` names, if it has one.
+    fn query_entry<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        v: u32,
+    ) -> Option<gx_state::store::d06_layers::ChEntry>
+    where
+        G::Derived: Buffer,
+    {
+        let si = live(g, v)?;
+        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+        gx_view::chars::get(&d.view(), si)
+    }
+
+    /// Sets `a` to 1 or 0, or leaves it dead.
+    fn query_set(&mut self, a: Arg, v: Option<bool>) {
+        match v {
+            Some(x) => self.set(a, u32::from(x)),
+            None => {
+                if let Arg::Reg(r) = a {
+                    self.regs.dead |= 1 << r;
+                }
+            }
+        }
+    }
+
+    /// The name ids of two objects (CR 201.2a): both must exist and have a
+    /// name (id 0 is none).
+    fn query_names<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        x: u32,
+        y: u32,
+    ) -> Option<(u32, u32)>
+    where
+        G::Derived: Buffer,
+    {
+        let (ex, ey) = (self.query_entry(g, d, x)?, self.query_entry(g, d, y)?);
+        Some((ex.name, ey.name))
+    }
+
+    /// The targets of stack object `o`, chosen when it was put on the stack
+    /// (CR 115.9a, 115.9c): the run's entries, each an ObjRef or a seat.
+    fn query_targets<G: EmitStore + ?Sized>(g: &mut G, o: u32) -> Option<([u32; 8], usize)> {
+        let si = live(g, o)?;
+        let r = g.regions();
+        let s = r.slots.get(si)?;
+        if s.zone != zone::stack(r.n) {
+            return None;
+        }
+        let Some((first, n)) = stack_word::run(s.targets_at) else {
+            return Some(([0; 8], 0));
+        };
+        let mut out = [0u32; 8];
+        let n = n.min(8);
+        for (i, v) in out.iter_mut().enumerate().take(n) {
+            *v = r.targets.get(first + i).map_or(0, |t| t.to_u32());
+        }
+        Some((out, n))
+    }
+
+    /// The filter a `filter` operand names in the routine's constant pool.
+    fn query_filter(
+        routine: &super::super::Routine<'_>,
+        a: Arg,
+        pc: u16,
+        op: Opcode,
+    ) -> Result<pf::Filter, ExecError> {
+        routine
+            .consts
+            .get(usize::from(Self::imm(a))..)
+            .and_then(pf::Filter::decode)
+            .ok_or(ExecError::Operand { pc, op })
+    }
+
+    /// The first live object at or after slot `from` that passes `f`.
+    fn query_next<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &pf::Filter,
+        from: usize,
+    ) -> Option<u32>
+    where
+        G::Derived: Buffer,
+    {
+        let n = g.regions().slots.len();
+        for si in from..n {
+            let Some(&s) = g.regions().slots.get(si) else {
+                break;
+            };
+            if s.zone == zone::NONE {
+                continue;
+            }
+            let o = ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32();
+            if self.query_passes(g, d, f, o) {
+                return Some(o);
+            }
+        }
+        None
+    }
+
+    /// Whether `t` (a target) passes filter `f` for the running ability.
+    fn query_passes<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &pf::Filter,
+        t: u32,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        if t < SEAT_LIMIT {
+            return false;
+        }
+        let Some(si) = live(g, t) else {
+            return false;
+        };
+        if g.regions()
+            .slots
+            .get(si)
+            .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+        {
+            return false;
+        }
+        let Some(e) = self.query_entry(g, d, t) else {
+            return false;
+        };
+        let cx = FilterCx {
+            controller: self
+                .ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .copied()
+                .unwrap_or(0) as u8,
+            source: self
+                .ctx
+                .slots
+                .get(Ctx::Source as usize)
+                .copied()
+                .unwrap_or(0),
+        };
+        pf::test(
+            f,
+            &gx_view::chars::candidate(self.work.derive.prog, &e, t, f),
+            &cx,
+        )
+    }
+
     /// Runs one of the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20).
     pub(super) fn query_step<
         J: Journal,
@@ -36,7 +198,102 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         // `J` is the journal the lane's `emit` calls name.
-        let _ = (g, d, log, chance, core::marker::PhantomData::<J>);
-        Err(ExecError::Unsupported(at.ins.op))
+        let _ = (&log, &chance, core::marker::PhantomData::<J>);
+        let (routine, ins, pc) = (at.routine, at.ins, at.pc);
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let bad = ExecError::Operand { pc, op };
+        let x = self.val(routine, b, pc, op)?;
+        match op {
+            // CR 205.3: the object has the subtype (a changed set counts).
+            Opcode::HasSubtype => {
+                let id = Self::imm(c);
+                let r = x
+                    .and_then(|o| self.query_entry(g, d, o))
+                    .map(|e| gx_view::chars::subtypes(self.work.derive.prog, &e).contains(&id));
+                self.query_set(a, r.map(|h| h && id != 0));
+            }
+            // CR 201.2a, 201.2c: shares a name / has a different one.
+            Opcode::NameShares | Opcode::NameDiffers => {
+                let y = self.val(routine, c, pc, op)?;
+                let r = match (x, y) {
+                    (Some(x), Some(y)) => self.query_names(g, d, x, y),
+                    _ => None,
+                };
+                self.query_set(
+                    a,
+                    r.map(|(p, q)| {
+                        let named = p != 0 && q != 0;
+                        named && ((p == q) == (op == Opcode::NameShares))
+                    }),
+                );
+            }
+            // CR 201.2b: every matching object has a name no other has.
+            Opcode::NamesDistinct => {
+                let f = Self::query_filter(routine, b, pc, op)?;
+                let mut names = [0u32; 32];
+                let mut n = 0usize;
+                let mut all = true;
+                let mut from = 0usize;
+                while let Some(o) = self.query_next(g, d, &f, from) {
+                    from = usize::from(ObjRef::from_u32(o).slot) + 1;
+                    let name = self.query_entry(g, d, o).map_or(0, |e| e.name);
+                    if name == 0 || names.iter().take(n).any(|&x| x == name) {
+                        all = false;
+                    }
+                    let Some(cell) = names.get_mut(n) else {
+                        return Err(bad);
+                    };
+                    *cell = name;
+                    n += 1;
+                }
+                self.query_set(a, Some(all));
+            }
+            // CR 208.1: the printed power (index 0) or toughness (1) of the
+            // object's face, ignoring what effects changed.
+            Opcode::BasePt => {
+                let Some(e) = x.and_then(|o| self.query_entry(g, d, o)) else {
+                    self.query_set(a, None);
+                    return Ok(());
+                };
+                let cv = e.copy;
+                let face = self
+                    .work
+                    .derive
+                    .prog
+                    .face(copy_val::card(cv), copy_val::face(cv));
+                let v = if Self::imm(c) == 0 {
+                    face.power
+                } else {
+                    face.toughness
+                };
+                self.set(a, v as i32 as u32);
+            }
+            // CR 115.9a: how many times targets were chosen.
+            Opcode::TargetCount => match x.and_then(|o| Self::query_targets(g, o)) {
+                Some((_, n)) => self.set(a, n as u32),
+                None => self.query_set(a, None),
+            },
+            // CR 115.9b, 115.9c: some / only the chosen targets pass the filter.
+            Opcode::TargetsAny | Opcode::TargetsOnly => {
+                let f = Self::query_filter(routine, c, pc, op)?;
+                let Some((ts, n)) = x.and_then(|o| Self::query_targets(g, o)) else {
+                    self.query_set(a, None);
+                    return Ok(());
+                };
+                let mut hits = 0;
+                for &t in ts.iter().take(n) {
+                    hits += usize::from(self.query_passes(g, d, &f, t));
+                }
+                let r = if op == Opcode::TargetsAny {
+                    hits > 0
+                } else {
+                    n > 0 && hits == n
+                };
+                self.query_set(a, Some(r));
+            }
+            _ => return Err(ExecError::Unsupported(op)),
+        }
+        Ok(())
     }
 }

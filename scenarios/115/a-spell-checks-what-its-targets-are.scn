@@ -1,0 +1,51 @@
+# An object that looks for a spell "that targets" something is true when any
+# chosen target fits; one for a spell "that targets only" something needs
+# every chosen target to fit (CR 115.9b, 115.9c). A bolt aimed at a creature
+# and a player targets a creature but not only creatures; a bolt aimed at two
+# creatures targets only creatures. The "any" probe gains 1 life on the first
+# bolt, the "only" probes gain 10 on the second and nothing on the first.
+scenario a-spell-checks-what-its-targets-are
+cites 115.9 115.9b 115.9c
+source cr-rule 115.9c
+seats 2
+format duel
+tag target query stack
+def "Mixed Bolt" instant cost {R} target creature target player does "DESTROY r0; LOSE_LIFE r1, #1; RET"
+def "Twin Bolt" instant cost {R} target creature target creature does "DESTROY r0; DESTROY r1; RET"
+def "Any Probe" instant cost {U} target spell filter "creature" does "TARGETS_ANY r1, r0, #0; GAIN_LIFE ctx.controller, r1; RET"
+def "Only Probe" instant cost {U} target spell filter "creature" does "TARGETS_ONLY r1, r0, #0; MUL r2, r1, #10; GAIN_LIFE ctx.controller, r2; RET"
+def "Grove Elf" creature 1/1
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Mixed Bolt" as @mixed
+card p1 hand "Twin Bolt" as @twin
+card p1 hand "Any Probe" as @any
+card p1 hand "Only Probe" as @only1
+card p1 hand "Only Probe" as @only2
+card p2 battlefield "Grove Elf" as @elf
+card p2 battlefield "Field Hound" as @hound
+mana p1 {R}{R}{U}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mixed target @elf target p2
+p1 cast @twin target @elf target @hound
+p1 cast @any target @mixed
+p1 cast @only1 target @mixed
+p1 cast @only2 target @twin
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 31
+zone @any graveyard
+zone @only1 graveyard
+zone @only2 graveyard
