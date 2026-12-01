@@ -22,7 +22,7 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
-use gx_view::chars::{self, ch_flag};
+use gx_view::chars::{self, ch_flag, kw};
 use gx_view::derive::{Buffer, PullCx, ViewId};
 
 type St = n4::Store;
@@ -33,10 +33,15 @@ const BEAR: u16 = 101;
 const FOG_WALL: u16 = 102;
 /// "Stub Pacifist": this creature can't attack.
 const PACIFIST: u16 = 103;
+/// "Stub Menacer": a 2/2 with menace.
+const MENACER: u16 = 104;
+/// "Stub Sitter": a 2/2 that can't block.
+const SITTER: u16 = 105;
 /// The routines: the wall's static, the pacifist's, and the effect "target
 /// creature can't be blocked this turn" ("Stub Shadowstep").
 const FOG: u16 = 0x2000;
 const PACE: u16 = 0x2001;
+const SITS: u16 = 0x2002;
 const SHADOWSTEP: u16 = 900;
 
 /// Invented cards: a 2/2, a 0/3 wall and a 2/2 with a rule static each.
@@ -44,6 +49,11 @@ struct Cards;
 
 const FOG_STATIC: [Static; 1] = [Static {
     routine: FOG,
+    parts: 1,
+    zones: 0,
+}];
+const SIT_STATIC: [Static; 1] = [Static {
+    routine: SITS,
     parts: 1,
     zones: 0,
 }];
@@ -56,7 +66,7 @@ const PACE_STATIC: [Static; 1] = [Static {
 impl Program for Cards {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (power, toughness) = match card {
-            BEAR | PACIFIST => (2, 2),
+            BEAR | PACIFIST | MENACER | SITTER => (2, 2),
             FOG_WALL => (0, 3),
             _ => return Face::default(),
         };
@@ -64,6 +74,7 @@ impl Program for Cards {
             types: 1 << 3,
             power,
             toughness,
+            keywords: if card == MENACER { kw::MENACE } else { 0 },
             name: card as u32,
             ..Face::default()
         }
@@ -72,6 +83,7 @@ impl Program for Cards {
         match card {
             FOG_WALL => &FOG_STATIC,
             PACIFIST => &PACE_STATIC,
+            SITTER => &SIT_STATIC,
             _ => &[],
         }
     }
@@ -89,6 +101,10 @@ impl Program for Cards {
             ),
             (PACE, 0) => (
                 u64::from(ch_flag::CANT_ATTACK >> ch_flag::RULE_SHIFT),
+                Filter::SELF,
+            ),
+            (SITS, 0) => (
+                u64::from(ch_flag::CANT_BLOCK >> ch_flag::RULE_SHIFT),
                 Filter::SELF,
             ),
             (SHADOWSTEP, 0) => (
@@ -513,4 +529,32 @@ fn rollback_restores_the_store_across_the_effect() {
     rollback::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), h, &mut keeps, &[]).unwrap();
     assert!(*w.g == snap, "store differs after rollback");
     assert_eq!(w.flags(atk) & ch_flag::CANT_BE_BLOCKED, 0);
+}
+
+/// CR 702.111b, 509.1b, 613.11: a menace attacker needs two blockers. With one
+/// creature that may block and one that "can't block", no first blocker may be
+/// offered (it could never be joined), and the seat is never left owing a
+/// second blocker with nothing to pick. With two that may block, both are offered.
+#[test]
+fn menace_is_not_offered_a_first_blocker_when_the_second_cannot_block() {
+    let mut w = W::new(7);
+    let a = w.active();
+    let def = next(a);
+    let atk = w.create(MENACER, a, 0);
+    w.create(BEAR, def, 0);
+    w.create(SITTER, def, 0);
+    let o = w.declare(atk, def);
+    let offered = w.blockers(o).map_or(0, |d| w.blocks(&d));
+    assert_eq!(offered, 0, "no first blocker without a possible second");
+
+    // Control: two creatures that may block are both offered.
+    let mut w = W::new(7);
+    let a = w.active();
+    let def = next(a);
+    let atk = w.create(MENACER, a, 0);
+    w.create(BEAR, def, 0);
+    w.create(BEAR, def, 0);
+    let o = w.declare(atk, def);
+    let d = w.blockers(o).expect("a blocker decision");
+    assert_eq!(w.blocks(&d), 2);
 }

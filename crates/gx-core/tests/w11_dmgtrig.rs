@@ -43,6 +43,24 @@ const NEEDLER: u16 = 702;
 const WARDEN: u16 = 703;
 /// A vanilla 2/2.
 const BEAR: u16 = 704;
+/// "Whenever a creature you control deals damage to an opponent": a source filter.
+const WATCHER: u16 = 705;
+/// The battlefield, one-hot in the signature's zone field.
+const BATTLEFIELD: u128 = 1 << 2;
+
+/// "A creature you control" on the battlefield, as the compiler writes it.
+fn creature_you_control() -> gx_prog::filter::Filter {
+    use gx_prog::filter::{Clause, Filter, patch, sig};
+    let lit = u128::from(CREATURE) << sig::TYPES | BATTLEFIELD << sig::ZONE;
+    let mut f = Filter::ANY;
+    f.clauses[0] = Clause {
+        mask: lit,
+        want: lit,
+        patch: patch::CTRL_EQ,
+    };
+    f.n = 1;
+    f.with_reads()
+}
 
 struct Cards;
 
@@ -52,6 +70,7 @@ impl Cards {
             RAIDER => Some((COMBAT, THIS_SOURCE)),
             NEEDLER => Some((SEAT_OPPONENT, THIS_SOURCE)),
             WARDEN => Some((COMBAT | OBJECT | ON_RECIPIENT, THIS_SOURCE)),
+            WATCHER => Some((SEAT_OPPONENT, 0)),
             _ => None,
         }
     }
@@ -82,7 +101,11 @@ impl Program for Cards {
             on: gx_prog::spell::On::Damage,
             seat,
             this,
-            filter: gx_prog::filter::Filter::ANY,
+            filter: if card == WATCHER {
+                creature_you_control()
+            } else {
+                gx_prog::filter::Filter::ANY
+            },
             effect: gx_prog::spell::Spell {
                 routine: card - 600,
                 ..gx_prog::spell::Spell::EMPTY
@@ -312,6 +335,50 @@ fn the_recipient_form_tests_the_recipient() {
             .is_empty()
     );
     assert!(w.deal(&[damage(bear.to_u32(), 0, 2, true)]).is_empty());
+}
+
+/// CR 113.7a, 608.2h: a source that left the battlefield before the damage ("when this
+/// dies, it deals 1 damage to target player") still deals it, and a trigger that filters
+/// on the source tests its last known information, held by the resolving ability: a
+/// creature its controller had.
+#[test]
+fn a_source_that_left_the_battlefield_matches_by_its_last_known_information() {
+    use gx_state::event::push_ability::LKI_MASK;
+    use gx_state::store::d01_store_identity_zones::Lki;
+    use gx_view::derive::{Buffer, ViewId};
+    // The source `owner` controls dies, its ability holding the LKI row, then deals damage.
+    let deal_from_dead = |owner: u8| {
+        let mut w = world(0);
+        let _watcher = w.create(0, WATCHER);
+        let src = w.create(owner, BEAR);
+        let mut pcx = PullCx::new(&Cards, &mut *w.x);
+        pcx.pull(&*w.g, &mut *w.d, ViewId::Chars).unwrap();
+        let si = src.slot as usize;
+        let mut lki = Lki {
+            old: src.to_u32(),
+            ..Lki::ZERO
+        };
+        lki.chars_copy
+            .copy_from_slice(&w.d.view().chars[48 * si..48 * si + 48]);
+        let grave = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+        w.act(&[Event::zone_move(0, src.to_u32(), grave, Cause::Destroy)]);
+        w.g.lki[0] = lki;
+        w.g.lki_free[0] &= !1;
+        let ab = w.create(0, BEAR);
+        let to = pack_dest(zone::stack(4), Pos::Top);
+        w.act(&[Event::zone_move(0, ab.to_u32(), to, Cause::Effect)]);
+        let s = &mut w.g.slots[ab.slot as usize];
+        s.stack_source = src.to_u32();
+        s.cast_flags = 1 & LKI_MASK;
+        w.deal(&[damage(src.to_u32(), 1, 1, false)])
+    };
+    let p = deal_from_dead(0);
+    assert_eq!(p.len(), 1, "the departed creature's damage triggers");
+    assert_eq!(p[0].controller, 0);
+    assert!(
+        deal_from_dead(2).is_empty(),
+        "a creature another seat controlled is not 'you control'"
+    );
 }
 
 /// D6, D1: a mark over the damage step and its pending rows rolls back to the same bytes.
