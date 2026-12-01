@@ -4,12 +4,43 @@
 //! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
 //! while one of its mutations is active.
 
+use super::super::{Game, Layout};
+use gx_core::control::combat as cb;
+
 group! {
     Cr2Combat;
+    /// "Whenever a creature attacks" watches blocks instead (CR 508.1m, 508.3a).
+    AttacksReadAsBlocks,
+    /// "Whenever a creature you control attacks" watches every seat's
+    /// attackers (CR 508.3c).
+    AttacksYouReadAsAny,
+    /// "Whenever a creature blocks" watches attacks instead (CR 509.1i, 509.3a).
+    BlocksReadAsAttacks,
+    /// "Whenever a creature deals combat damage" watches blocks instead (CR 510.3a).
+    DamageReadAsBlocks,
+    /// A creature declared against a seat attacks the first opponent
+    /// instead, so only one seat is ever defending (CR 506.2, 506.2a).
+    OnlyFirstOpponentDefends,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::AttacksReadAsBlocks, &["508.1m", "508.2a", "508.2b", "508.3a"]),
+    (M::AttacksYouReadAsAny, &["508.3c", "508.3"]),
+    (M::BlocksReadAsAttacks, &["509.1i", "509.2a", "509.3a", "509.3"]),
+    (M::OnlyFirstOpponentDefends, &["506.2", "506.2a", "802.4", "806.1"]),
+    (M::DamageReadAsBlocks, &["510.3a", "603.2a"]),
+];
 
-impl super::hooks::Hooks for M {}
+impl super::hooks::Hooks for M {
+    fn attack<G: Layout>(self, g: &Game<G>, seat: u8, slot: u16, t: u32) -> (u16, u32) {
+        match self {
+            M::OnlyFirstOpponentDefends if t < cb::TARGET_OBJ => {
+                let first = (0..g.seats).find(|&s| s != seat).map_or(t, u32::from);
+                (slot, first)
+            }
+            _ => (slot, t),
+        }
+    }
+}
