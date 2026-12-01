@@ -149,6 +149,7 @@ pub const LOWERED: &[&str] = &[
     "Recipients::Target",
     "Recipients::Objects",
     "Recipients::Players",
+    "Recipients::Union",
     // Filters (CR 109.2, 109.5, 115.1).
     "ObjectFilter::Any",
     "ObjectFilter::AllOf",
