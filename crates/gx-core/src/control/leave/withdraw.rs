@@ -46,8 +46,8 @@ pub(super) fn drop_mana_abilities<
     Ok(())
 }
 
-/// `ChoiceMade`'s code for a decision withdrawn because its answerer left
-/// the game: no action of any legal list.
+/// `ChoiceMade`'s code for a decision withdrawn by a departure, whoever
+/// its answerer: no action of any legal list.
 pub const WITHDRAWN: u32 = u32::MAX;
 
 /// CR 104.3a, 800.4a, 117.5: after a departure every pending decision is

@@ -725,9 +725,8 @@ pub fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// 800.4a steps after `SeatLeaves` for those seats, with `GameOver` after
 /// the last of them when at most one seat remains (104.2a, 104.4a), as one
 /// batch through `act`, then the rest of a split departure at once
-/// ([`rest`]). Nothing when `mask` is none or the game is over. A pending
-/// decision whose answerer left is then withdrawn, as after [`leave`].
-/// Returns whether a batch waits in a `Replace` frame.
+/// ([`rest`]). Nothing when `mask` is none or the game is over. Returns
+/// whether a batch waits in a `Replace` frame.
 pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
@@ -739,13 +738,8 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let waits = match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
         Batch::Empty => return Ok(false),
         Batch::Done(_) => rest(cx)?,
-        // A choice the batch poses to a seat that just left is withdrawn
-        // (800.4h), as after a concession ([`leave`]).
         Batch::Waits => true,
     };
-    // No `Replace` choice was open before this batch: the `Sba` pass that
-    // staged it runs with nothing pending, so no keys are read.
-    withdraw(cx, &super::replace::Keys::NONE)?;
     Ok(waits)
 }
 
