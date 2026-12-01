@@ -114,3 +114,49 @@ fn an_open_choice_must_be_asserted() {
     let o = go(head, setup, "[expect]\ndecision p1 choose\n");
     assert_eq!(o, Outcome::Pass);
 }
+
+/// `LandwalkAlways` makes landwalkers unblockable even when the defender has
+/// no matching land, while leaving non-walkers blockable (CR 702.14c).
+#[test]
+fn landwalk_always_breaks_only_landwalkers() {
+    use gx_scenario::run::engine::Mutation;
+    let pin = Pin::parse("702.14c\n");
+    let no_swamp = "scenario t\ncites 702.14c\nsource cr-rule 702.14c\nseats 2\n\
+        def \"Fen Prowler\" creature 2/2 landwalk Swamp\n\
+        def \"Ember Flat\" land subtype Mountain\n\
+        def \"Reed Bear\" creature 2/2\n\
+        [setup]\n\
+        card p1 battlefield \"Fen Prowler\" as @walker\n\
+        card p2 battlefield \"Ember Flat\"\n\
+        card p2 battlefield \"Reed Bear\" as @bear\n\
+        card p1 library \"Filler\" x 3\ncard p2 library \"Filler\" x 3\n\
+        turn p1 begin-combat\n\
+        [actions]\np1 pass\np2 pass\np1 attack @walker p2\np1 pass\np2 pass\n\
+        [expect]\ndecision p2 blockers blockers\noffered block @bear @walker\n";
+    let sc = dsl::parse(no_swamp).unwrap();
+    assert_eq!(run::run(&sc, &pin, &mut CoreEngine::new()), Outcome::Pass);
+    assert!(matches!(
+        run::run(&sc, &pin, &mut CoreEngine::mutant(Mutation::LandwalkAlways)),
+        Outcome::Fail(_)
+    ));
+
+    let with_swamp = "scenario t\ncites 702.14c\nsource cr-rule 702.14c\nseats 2\n\
+        def \"Fen Prowler\" creature 2/2 landwalk Swamp\n\
+        def \"Field Ox\" creature 2/2\n\
+        def \"Murk Flat\" land subtype Swamp\n\
+        def \"Reed Bear\" creature 2/2\n\
+        [setup]\n\
+        card p1 battlefield \"Fen Prowler\" as @walker\n\
+        card p1 battlefield \"Field Ox\" as @ox\n\
+        card p2 battlefield \"Murk Flat\"\n\
+        card p2 battlefield \"Reed Bear\" as @bear\n\
+        card p1 library \"Filler\" x 3\ncard p2 library \"Filler\" x 3\n\
+        turn p1 begin-combat\n\
+        [actions]\np1 pass\np2 pass\np1 attack @walker p2\np1 attack @ox p2\np1 pass\np2 pass\n\
+        [expect]\ndecision p2 blockers blockers\nnot-offered block @bear @walker\noffered block @bear @ox\n";
+    let sc = dsl::parse(with_swamp).unwrap();
+    assert_eq!(
+        run::run(&sc, &pin, &mut CoreEngine::mutant(Mutation::LandwalkAlways)),
+        Outcome::Pass
+    );
+}

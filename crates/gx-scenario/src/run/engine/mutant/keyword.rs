@@ -54,6 +54,9 @@ group! {
     /// The block check ignores landwalk: a landwalker is blocked while the
     /// defending player controls a land of its type (CR 702.14c).
     LandwalkIgnored,
+    /// Landwalk is unconditional: a landwalker can't be blocked even when the
+    /// defending player controls no matching land (CR 702.14c).
+    LandwalkAlways,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -79,6 +82,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoHaste, &["702.10c"]),
     (M::MenaceLoneBlock, &["702.111b"]),
     (M::LandwalkIgnored, &["702.14c"]),
+    (M::LandwalkAlways, &["702.14c"]),
 ];
 
 impl Mutation {

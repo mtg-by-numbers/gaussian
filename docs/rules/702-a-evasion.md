@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.13b | Intimidate: blockable only by artifact creatures and creatures sharing a colour | `BlockForbid` check: blocker signature mask on `chars` types and colours | `check` | partial: artifact test reads printed face (bf.IsArtifact), colour derived |
 | 702.13c | Intimidate: redundant instances | sig bit, instances `redundant` | `compile` | partial: artifact test reads printed face (bf.IsArtifact), colour derived |
 | 702.14-702.14b | Landwalk: the generic term, an evasion ability | `gx-compile::keyword` keyword with a land filter operand | `compile` | follows |
-| 702.14c-702.14d | Landwalk: unblockable while the defending player controls a matching land; kinds do not cancel | `BlockForbid` check with a per-defender land filter | `check` | follows |
+| 702.14c-702.14d | Landwalk: unblockable while the defending player controls a matching land; kinds do not cancel | `BlockForbid` check with a per-defender land filter | `check` | follows: proved with the land, without a matching land, and after a layer-4 subtype grant (`LandwalkIgnored`, `LandwalkAlways`, `LandwalkInstancesDropped`) |
 | 702.14e | Landwalk: redundant instances of one kind | one bit per landwalk kind | `compile` | follows |
 | 702.17-702.17a | Reach: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
 | 702.17b | Reach: may block flying creatures | read by the flying `BlockForbid` mask | `check` | follows |
@@ -112,7 +112,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Reach blocks a flier; a flier blocks a ground creature | 702.9b, 702.17b |
 | Haste creature that changed control this turn attacks and taps for mana | 702.10b, 702.10c |
 | Intimidate attacker: an artifact creature that became non-artifact can no longer block it | 702.13b |
-| Islandwalk against a defender whose nonbasic land became an Island | 702.14c |
+| Swampwalk with a matching land, without one, and after a layer-4 subtype grant | 702.14c, 613.1d |
 | Shadow creature cannot block a creature without shadow | 702.28b |
 | Vigilance attacker stays untapped and can block next turn | 702.20b |
 

@@ -3,8 +3,10 @@
 //! reads them (02 "Keyword bits"; CR 105.1, 702.16a, 702.14a).
 
 use super::super::mutant::Mutation;
+use super::statics::STATIC_ROUTINES;
 use crate::dsl::FaceWords;
-use gx_view::ce::part::Face;
+use gx_view::ce::part::{Face, Filter, Op, Part, Static, layer};
+use gx_view::chars::ch_flag;
 
 /// Writes the face's keywords, colours, protection and landwalk.
 pub(super) fn build(face: &mut Face, w: &FaceWords, mutation: Mutation) {
@@ -29,4 +31,40 @@ pub(super) fn build(face: &mut Face, w: &FaceWords, mutation: Mutation) {
         face.protection = 0;
         face.keywords &= !gx_view::chars::kw::PROTECTION;
     }
+}
+
+/// Under `LandwalkAlways`, a landwalker gets a `CANT_BE_BLOCKED` rule static
+/// on itself so it can't be blocked even when the defending player controls
+/// no matching land (CR 702.14c).
+pub(super) fn landwalk_always(
+    w: &FaceWords,
+    row: usize,
+    k: usize,
+    mutation: Mutation,
+) -> Result<Option<(Static, Part)>, String> {
+    if mutation != Mutation::LandwalkAlways || w.landwalk == 0 {
+        return Ok(None);
+    }
+    let routine = u16::try_from(row * 8 + k)
+        .ok()
+        .filter(|_| k < 8)
+        .and_then(|r| STATIC_ROUTINES.checked_add(r))
+        .ok_or_else(|| format!("at most 8 static abilities, not {}", k + 1))?;
+    Ok(Some((
+        Static {
+            routine,
+            parts: 1,
+            ..Static::default()
+        },
+        Part {
+            layer: layer::RULES,
+            op: Op::Rule,
+            arg: u64::from(ch_flag::CANT_BE_BLOCKED >> ch_flag::RULE_SHIFT),
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        },
+    )))
 }

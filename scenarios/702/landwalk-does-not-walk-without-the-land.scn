@@ -1,0 +1,35 @@
+# Swampwalk is conditional on the defending player's lands: while the defender
+# controls only a nonmatching land (a Mountain), a swampwalker can still be
+# blocked, while a mountainwalker cannot (CR 702.14c, 509.1b).
+scenario landwalk-does-not-walk-without-the-land
+cites 702.14c
+source cr-rule 702.14c
+seats 2
+format duel
+tag combat keyword
+def "Fen Prowler" creature 2/2 landwalk Swamp
+def "Ridge Prowler" creature 2/2 landwalk Mountain
+def "Ember Flat" land subtype Mountain
+def "Reed Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Fen Prowler" as @walker
+card p1 battlefield "Ridge Prowler" as @ridge
+card p2 battlefield "Ember Flat"
+card p2 battlefield "Reed Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @walker p2
+p1 attack @ridge p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @bear @walker
+not-offered block @bear @ridge
