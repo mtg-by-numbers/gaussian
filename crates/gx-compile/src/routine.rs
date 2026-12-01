@@ -94,6 +94,15 @@ pub(crate) struct Text<'s> {
     bound: Vec<(u8, u8)>,
     /// The enclosing body's target specifications (for owner checks).
     targets: &'s [Target],
+    /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
+    /// inner loops omit `BATCH_OPEN`/`BATCH_CLOSE` and single-object arms are
+    /// deduplicated without clobbering target registers.
+    batched: bool,
+    /// Single-object arms already emitted in the current simultaneous batch.
+    batch_ones: Vec<ObjRef>,
+    /// All single-object arms in the current simultaneous batch, excluded from
+    /// zone loops so overlapping arms do not act on the same object twice.
+    batch_zone_skip: Vec<ObjRef>,
 }
 
 impl Text<'_> {
@@ -163,19 +172,6 @@ pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<
     Ok(format!("#@F{off}"))
 }
 
-/// One object's operand, or a set to loop over.
-enum Subject {
-    One(String),
-    Each(ObjSet),
-}
-
-fn subject(s: &ObjSet) -> Subject {
-    match s {
-        ObjSet::One(o) => Subject::One(obj(*o)),
-        set => Subject::Each(set.clone()),
-    }
-}
-
 fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match p {
         PlayerRef::You => "ctx.controller".into(),
@@ -241,18 +237,73 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
     }
 }
 
-/// Emits `op` once for one object, or in a batched `FOR_EACH_OBJ` loop over
-/// every member of a set.
+/// Emits `op` for one single-object arm. Inside a simultaneous union batch
+/// (`alone`), skips if `oref` matches an earlier single-object arm, and when
+/// `moves` is true copies a target register so `exec::moved` does not clobber
+/// it for later arms in the same batch.
+fn one_obj(
+    oref: ObjRef,
+    alone: bool,
+    moves: bool,
+    t: &mut Text<'_>,
+    op: impl Fn(&str) -> String,
+) -> Result<(), Refusal> {
+    let o = obj(oref);
+    if !alone {
+        t.lines.push(op(&o));
+        return Ok(());
+    }
+    if t.batch_ones.contains(&oref) {
+        return Ok(());
+    }
+    let mut skips = Vec::new();
+    if !t.batch_ones.is_empty() {
+        let k = t.reg()?;
+        for &prev in &t.batch_ones {
+            t.lines.push(format!("EQ r{k}, {o}, {}", obj(prev)));
+            let at = t.pc();
+            t.lines.push(String::new());
+            skips.push((k, at));
+        }
+    }
+    let operand = if moves && matches!(oref, ObjRef::Target(_)) {
+        let tmp = t.reg()?;
+        t.lines.push(format!("LOAD r{tmp}, {o}"));
+        format!("r{tmp}")
+    } else {
+        o
+    };
+    t.lines.push(op(&operand));
+    let after = t.pc();
+    patch_skips(&mut t.lines, &skips, after);
+    t.batch_ones.push(oref);
+    Ok(())
+}
+
+/// Emits `op` once for one object, or in a `FOR_EACH_OBJ` loop over every
+/// member of a set. When `alone` is false, a set loop opens and closes its
+/// own batch (`BATCH_OPEN`/`BATCH_CLOSE`); when `alone` is true (inside a
+/// simultaneous union batch, CR 608.2f), it omits them and excludes single-
+/// object arms of the same batch.
 fn each_obj(
     s: &ObjSet,
+    alone: bool,
+    moves: bool,
     t: &mut Text<'_>,
     c: &mut Compiled,
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
-    match subject(s) {
-        Subject::One(o) => t.lines.push(op(&o)),
-        Subject::Each(set) => {
-            let zs = set_filter_owner(&set)?;
+    match s {
+        ObjSet::One(oref) => one_obj(*oref, alone, moves, t, op)?,
+        set => {
+            let mut zs = set_filter_owner(set)?;
+            if alone {
+                for &o in &t.batch_zone_skip {
+                    if !zs.excluded.contains(&o) {
+                        zs.excluded.push(o);
+                    }
+                }
+            }
             let owner = match zs.owner {
                 Some((p, want_eq)) => Some((player(&p, t)?, want_eq)),
                 None => None,
@@ -260,7 +311,9 @@ fn each_obj(
             let eval = eval_guards(&zs.guards, c, t)?;
             let f = filter_ref(c, &zs.filter, t.st)?;
             let r = t.reg()?;
-            t.lines.push("BATCH_OPEN".into());
+            if !alone {
+                t.lines.push("BATCH_OPEN".into());
+            }
             let head = t.pc();
             // The exit is patched once the loop's length is known.
             t.lines.push(String::new());
@@ -269,7 +322,9 @@ fn each_obj(
             let next = t.pc();
             t.lines.push(format!("NEXT #{head}"));
             let end = t.pc();
-            t.lines.push("BATCH_CLOSE".into());
+            if !alone {
+                t.lines.push("BATCH_CLOSE".into());
+            }
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
             }
@@ -319,19 +374,20 @@ fn mana_index(m: Mana) -> u8 {
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let alone = t.batched;
     match e {
         Effect::Damage { to, amount: n } => {
             let n = amount(n, c, t)?;
             let op = |o: &str| format!("DEAL_DAMAGE ctx.self, {o}, {n}");
             match to {
-                Recipient::Target(i) => t.lines.push(op(&format!("r{i}"))),
-                Recipient::Objects(s) => each_obj(s, t, c, op)?,
-                Recipient::Players(p) => each_seat(p, false, t, op)?,
+                Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
+                Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
+                Recipient::Players(p) => each_seat(p, alone, t, op)?,
             }
         }
-        Effect::Destroy(s) => each_obj(s, t, c, |o| format!("DESTROY {o}"))?,
-        Effect::Tap(s) => each_obj(s, t, c, |o| format!("TAP {o}"))?,
-        Effect::Untap(s) => each_obj(s, t, c, |o| format!("UNTAP {o}"))?,
+        Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
+        Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
+        Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Move(s, d) => {
             let op = match d {
                 Destination::Exile => "EXILE {o}".to_owned(),
@@ -347,7 +403,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
                     format!("MOVE {{o}}, #{pos}, #0")
                 }
             };
-            each_obj(s, t, c, |o| op.replace("{o}", o))?;
+            each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))?;
         }
         Effect::AddCounters {
             on,
@@ -359,7 +415,9 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
                 Counter::MinusOne => counter::MINUS_ONE,
             };
             let n = amount(count, c, t)?;
-            each_obj(on, t, c, |o| format!("ADD_COUNTERS {o}, #{id}, {n}"))?;
+            each_obj(on, alone, false, t, c, |o| {
+                format!("ADD_COUNTERS {o}, #{id}, {n}")
+            })?;
         }
         Effect::Draw(p, n) | Effect::Mill(p, n) => {
             c.library = true;
@@ -378,7 +436,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
                 "LOSE_LIFE"
             };
             let n = amount(n, c, t)?;
-            each_seat(p, false, t, |s| format!("{name} {s}, {n}"))?;
+            each_seat(p, alone, t, |s| format!("{name} {s}, {n}"))?;
         }
         // Split into one ability per type before compiling
         // ([`mana_choices`]); reached only outside an activated ability.
@@ -484,6 +542,9 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         st,
         bound: Vec::new(),
         targets: &b.targets,
+        batched: false,
+        batch_ones: Vec::new(),
+        batch_zone_skip: Vec::new(),
     };
     for e in &b.effects {
         line(e, &mut c, &mut t)?;

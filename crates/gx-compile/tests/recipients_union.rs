@@ -1,5 +1,5 @@
-//! `Recipients::Union` lowering (CR 120.2, 122.1, 608.2c): expands a union of
-//! damage or counter recipients into one effect per arm.
+//! `Recipients::Union` lowering (CR 120.2, 122.1, 608.2f): expands a union of
+//! damage or counter recipients into one simultaneous batch (`BATCH_OPEN`..`BATCH_CLOSE`).
 
 gx_alloc::install!();
 
@@ -10,6 +10,45 @@ use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
+use gx_prog::op::{Instr, Opcode};
+
+fn opcodes(ops: &[gx_prog::op::d02_ir_program_filters::Op]) -> Vec<Opcode> {
+    ops.iter()
+        .map(|o| Instr::decode(*o).expect("valid op").op)
+        .collect()
+}
+
+fn batch_arms(effects: &[Effect]) -> &[Effect] {
+    assert_eq!(effects.len(), 1, "union lowers to one simultaneous batch");
+    let Effect::If {
+        then, otherwise, ..
+    } = &effects[0]
+    else {
+        panic!("expected simultaneous batch wrapper, got {:?}", effects[0]);
+    };
+    assert!(otherwise.is_empty());
+    then
+}
+
+fn assert_single_batch(ops: &[gx_prog::op::d02_ir_program_filters::Op]) {
+    let mut codes = opcodes(ops);
+    // `assemble_text` appends a sentinel `Op::ZERO` (`Ret`) past `RET`.
+    while codes.last() == Some(&Opcode::Ret) {
+        codes.pop();
+    }
+    assert_eq!(
+        codes.iter().filter(|&&c| c == Opcode::BatchOpen).count(),
+        1,
+        "expected exactly one BATCH_OPEN, got {codes:?}"
+    );
+    assert_eq!(
+        codes.iter().filter(|&&c| c == Opcode::BatchClose).count(),
+        1,
+        "expected exactly one BATCH_CLOSE, got {codes:?}"
+    );
+    assert_eq!(codes.first(), Some(&Opcode::BatchOpen), "{codes:?}");
+    assert_eq!(codes.last(), Some(&Opcode::BatchClose), "{codes:?}");
+}
 
 fn face_rec(card_json: &str) -> FaceRec {
     let v = json::parse(card_json.as_bytes()).expect("valid json");
@@ -89,11 +128,19 @@ fn deal_damage_union_of_creatures_and_players_lowers_and_compiles() {
     let Ability::Spell(body) = &card.abilities[0] else {
         panic!("expected spell ability");
     };
-    assert_eq!(body.effects.len(), 2);
-    assert!(matches!(body.effects[0], Effect::Damage { .. }));
-    assert!(matches!(body.effects[1], Effect::Damage { .. }));
+    let arms = batch_arms(&body.effects);
+    assert_eq!(arms.len(), 2);
+    assert!(matches!(arms[0], Effect::Damage { .. }));
+    assert!(matches!(arms[1], Effect::Damage { .. }));
     let row = layout::compile(&card, &Subtypes::default()).expect("union damage compiles");
-    assert!(!row.ops.is_empty());
+    assert_single_batch(&row.ops);
+    assert_eq!(
+        opcodes(&row.ops)
+            .iter()
+            .filter(|&&c| c == Opcode::DealDamage)
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -161,6 +208,7 @@ fn deal_damage_union_of_target_and_controller_lowers_and_compiles() {
     let row =
         layout::compile(&card, &Subtypes::default()).expect("target + controller damage compiles");
     assert_eq!(row.targets.len(), 1);
+    assert_single_batch(&row.ops);
 }
 
 #[test]
@@ -233,11 +281,13 @@ fn put_counters_union_lowers_and_compiles() {
     let Ability::Spell(body) = &card.abilities[0] else {
         panic!("expected spell ability");
     };
-    assert_eq!(body.effects.len(), 2);
-    assert!(matches!(body.effects[0], Effect::AddCounters { .. }));
-    assert!(matches!(body.effects[1], Effect::AddCounters { .. }));
+    let arms = batch_arms(&body.effects);
+    assert_eq!(arms.len(), 2);
+    assert!(matches!(arms[0], Effect::AddCounters { .. }));
+    assert!(matches!(arms[1], Effect::AddCounters { .. }));
     let row = layout::compile(&card, &Subtypes::default()).expect("union counters compiles");
     assert_eq!(row.targets.len(), 2);
+    assert_single_batch(&row.ops);
 }
 
 #[test]

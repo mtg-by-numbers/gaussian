@@ -21,16 +21,77 @@
 
 use super::{Compiled, Text, amount, filter_ref, obj, set_filter};
 use crate::filter::{self, Refusal, Site, Subtypes};
-use gx_ir::effect::{Body, Effect};
+use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Cond, cond};
 
+/// Whether `Effect::If { cond, then, otherwise }` is a simultaneous union batch
+/// sentinel (`Cond::OnEvent(Cond::All([]))` with empty `otherwise`, CR 608.2f).
+fn is_batch(k: &C, otherwise: &[Effect]) -> bool {
+    otherwise.is_empty()
+        && matches!(k, C::OnEvent(inner) if matches!(&**inner, C::All(v) if v.is_empty()))
+}
+
+/// Every single-object arm in `arms`, deduplicated, so zone loops in the same
+/// simultaneous batch skip objects already handled by a single-object arm.
+fn batch_ones_of(arms: &[Effect]) -> Vec<ObjRef> {
+    let mut out = Vec::new();
+    for a in arms {
+        let one = match a {
+            Effect::Destroy(ObjSet::One(o))
+            | Effect::Tap(ObjSet::One(o))
+            | Effect::Untap(ObjSet::One(o))
+            | Effect::Move(ObjSet::One(o), _)
+            | Effect::AddCounters {
+                on: ObjSet::One(o), ..
+            }
+            | Effect::Damage {
+                to: Recipient::Objects(ObjSet::One(o)),
+                ..
+            } => Some(*o),
+            Effect::Damage {
+                to: Recipient::Target(i),
+                ..
+            } => Some(ObjRef::Target(*i)),
+            _ => None,
+        };
+        if let Some(o) = one
+            && !out.contains(&o)
+        {
+            out.push(o);
+        }
+    }
+    out
+}
+
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
+        Effect::If {
+            cond: k,
+            then,
+            otherwise,
+        } if is_batch(k, otherwise) => {
+            if t.batched {
+                for x in then {
+                    super::line(x, c, t)?;
+                }
+            } else {
+                t.lines.push("BATCH_OPEN".into());
+                t.batched = true;
+                t.batch_ones.clear();
+                t.batch_zone_skip = batch_ones_of(then);
+                let res = then.iter().try_for_each(|x| super::line(x, c, t));
+                t.batched = false;
+                t.batch_ones.clear();
+                t.batch_zone_skip.clear();
+                res?;
+                t.lines.push("BATCH_CLOSE".into());
+            }
+        }
         Effect::If {
             cond: k,
             then,

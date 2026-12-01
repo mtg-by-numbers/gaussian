@@ -156,7 +156,7 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             let who = player(controller, t)?;
             let tap = u8::from(*tapped);
             c.library = true;
-            each_obj(set, t, c, |o| {
+            each_obj(set, t.batched, true, t, c, |o| {
                 format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}")
             })?;
         }

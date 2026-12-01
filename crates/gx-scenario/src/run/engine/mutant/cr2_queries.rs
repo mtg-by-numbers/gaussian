@@ -32,6 +32,9 @@ group! {
     UntargetedNeedsTarget,
     /// A sweeper destroys its objects one at a time, not together (CR 608.2f).
     OneAtATime,
+    /// The arms of a union effect run in separate batches instead of one
+    /// simultaneous batch (CR 608.2f).
+    UnionArmsSplit,
     /// A spell that left the stack stops resolving (CR 608.2m).
     StopsWhenGone,
     /// A cast naming one object for two instances of "target" is not made
@@ -68,6 +71,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TargetsAnyAsOnly, &["115.9", "115.9b"]),
     (M::TargetsOnlyAsAny, &["115.9", "115.9c"]),
     (M::OneAtATime, &["608.2f"]),
+    (M::UnionArmsSplit, &["608.2f"]),
     (M::EquipUntargeted, &["115.1e"]),
     (M::SameTargetRefused, &["115.3"]),
     (M::StopsWhenGone, &["608.2m"]),
