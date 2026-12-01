@@ -26,6 +26,7 @@ mod commander;
 mod control;
 mod counts;
 mod deck;
+mod ext;
 mod flags;
 mod mutant;
 mod observe;
@@ -357,10 +358,15 @@ impl<G: Layout> Game<G> {
         }
         let (regs, ops) = self.operands(a, code)?;
         let regs = self.cr_1b_regs(code, regs);
+        let regs = self.ext_regs(code, regs);
         let op = Instr::new(code, ops[0], ops[1], ops[2])
             .encode()
             .map_err(|e| refused(format!("{name}: {e:?}")))?;
-        if let Some(n) = self.mutate_op(code, &regs).or_else(|| self.cr_1a_op(code)) {
+        if let Some(n) = self
+            .mutate_op(code, &regs)
+            .or_else(|| self.cr_1a_op(code))
+            .or_else(|| self.ext_op(code, &regs))
+        {
             return Ok(n);
         }
         // A replacement choice suspends the batch; a multi-batch op would

@@ -243,7 +243,7 @@ pub(super) fn aim(d: &mut Def) -> Option<&mut Aim> {
 fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let on = c.word("a trigger event")?;
-    if !TRIGGER_EVENTS.contains(&on) {
+    if !TRIGGER_EVENTS.contains(&on) && !super::is_ext_trigger(on) {
         return err(line, format!("triggered {on:?}: one of {TRIGGER_EVENTS:?}"));
     }
     let this = match c.peek_word() {

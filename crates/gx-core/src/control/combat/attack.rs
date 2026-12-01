@@ -163,7 +163,7 @@ fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> bool {
     // CR 508.1, 613.11: a rule that keeps it from attacking (the rule family's).
-    if !super::rule::may_attack(cx, u, seat) {
+    if !super::rule::may_attack(cx, u, seat) || !super::attack_ext::extra(cx, u, seat) {
         return false;
     }
     let sick = u.status & status::SICK != 0 && !u.any(kw::HASTE);

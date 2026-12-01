@@ -184,6 +184,18 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 }
             }
             Setup::Tape(_) => {}
+            Setup::Ext(f) => {
+                for a in &f.args {
+                    if let dsl::Arg::Seat(s) = a
+                        && !seat_ok(*s)
+                    {
+                        out.push(Problem {
+                            line,
+                            msg: format!("{s} is beyond seats {}", sc.seats),
+                        });
+                    }
+                }
+            }
             Setup::Mana(s, _) => {
                 if !seat_ok(*s) {
                     out.push(Problem {
@@ -321,7 +333,7 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
                 | Expect::Poison(s, _)
                 | Expect::Deck(s, _)
                 | Expect::Winner(Some(s)) => seats.push(*s),
-                Expect::Offered(_, _, args) => {
+                Expect::Offered(_, _, args) | Expect::Ext(dsl::ExtFact { args, .. }) => {
                     for a in args {
                         match a {
                             dsl::Arg::Handle(h) => used.push(h),

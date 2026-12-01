@@ -1,0 +1,213 @@
+//! `gx-scenario::run::engine::mutant::ext`: the wave-2 hook tables
+//! (cr2-seams). [`ext_groups!`] lists the 14 lane groups once and generates
+//! the `Game::ext_*` and `Mutation::ext_*` methods the engine's call sites
+//! use: each matches the active mutation, runs that group's
+//! [`Hooks`](super::hooks::Hooks) method and otherwise answers the default.
+//! Lanes never edit this file.
+
+use super::hooks::Hooks;
+use super::{Before, Mutation};
+use crate::dsl::{Action, Def};
+use crate::run::Refusal;
+use crate::run::engine::verbs::Kind;
+use crate::run::engine::{Game, Layout};
+use gx_prog::card::DeckFacts;
+use gx_prog::format::Format;
+use gx_prog::op::Opcode;
+use gx_prog::spell::Timing;
+use gx_view::ce::part::Face;
+use std::any::Any;
+
+/// Runs `$call` with `$h` bound to the hook group of the active mutation
+/// `$m` (one of the listed variants of `$enum`), else `$default`.
+macro_rules! ext_match {
+    ($m:expr, $enum:ident { $($var:ident),* $(,)? }, $default:expr, |$h:ident| $call:expr) => {
+        match $m {
+            $($enum::$var($h) => $call,)*
+            _ => $default,
+        }
+    };
+}
+
+/// The lane groups' dispatch, written once for the engine.
+macro_rules! ext_groups {
+    ($($file:ident :: $var:ident),* $(,)?) => {
+        impl Mutation {
+            /// The deck check's format row as the active group reads it.
+            pub(in crate::run::engine) fn ext_deck_format(self, format: &mut Format) {
+                ext_match!(self, Mutation { $($var),* }, (), |h| h.deck_format(format))
+            }
+
+            /// A card's deck-check facts as the active group reads them.
+            pub(in crate::run::engine) fn ext_deck_facts(self, facts: &mut DeckFacts) {
+                ext_match!(self, Mutation { $($var),* }, (), |h| h.deck_facts(facts))
+            }
+
+            /// The answered legal index, if the active group overrides it.
+            pub(in crate::run::engine) fn ext_choice(
+                self,
+                index: u32,
+                count: u32,
+                kind: Kind,
+            ) -> Option<u32> {
+                ext_match!(self, Mutation { $($var),* }, None, |h| h.choice(index, count, kind))
+            }
+
+            /// A card-table row's face and timing as the active group reads them.
+            pub(in crate::run::engine) fn ext_row(
+                self,
+                d: &Def,
+                face: &mut Face,
+                timing: &mut Timing,
+            ) {
+                ext_match!(self, Mutation { $($var),* }, (), |h| h.row(d, face, timing))
+            }
+        }
+
+        impl<G: Layout> Game<G> {
+            /// An `op`'s registers as the active group reads them.
+            pub(in crate::run::engine) fn ext_regs(&mut self, code: Opcode, regs: [u32; 8]) -> [u32; 8] {
+                let m = self.mutation;
+                ext_match!(m, Mutation { $($var),* }, regs, |h| h.regs(self, code, regs))
+            }
+
+            /// An `op` the active group answers itself.
+            pub(in crate::run::engine) fn ext_op(&mut self, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
+                let m = self.mutation;
+                ext_match!(m, Mutation { $($var),* }, None, |h| h.op(self, code, regs))
+            }
+
+            /// A decision verb the active group answers itself.
+            pub(in crate::run::engine) fn ext_decide(&mut self, a: &Action) -> Option<u32> {
+                let m = self.mutation;
+                ext_match!(m, Mutation { $($var),* }, None, |h| h.decide(self, a))
+            }
+
+            /// A concession the active group answers itself.
+            pub(in crate::run::engine) fn ext_concede(&mut self, seat: u8) -> Option<u32> {
+                let m = self.mutation;
+                ext_match!(m, Mutation { $($var),* }, None, |h| h.concede(self, seat))
+            }
+
+            /// What the active group saves before an action.
+            pub(in crate::run::engine) fn ext_before(
+                &mut self,
+                code: Option<Opcode>,
+                regs: &[u32; 8],
+            ) -> Option<Box<dyn Any>> {
+                let m = self.mutation;
+                ext_match!(m, Mutation { $($var),* }, None, |h| h.before(self, code, regs))
+            }
+
+            /// The active group's break of the store after an action, once.
+            pub(in crate::run::engine) fn ext_after(&mut self, b: &Before) -> Result<(), Refusal> {
+                let m = self.mutation;
+                ext_match!(m, Mutation { $($var),* }, Ok(()), |h| h.after(self, b, b.ext.as_deref()))
+            }
+
+            /// The active group's edit of the store after the deal.
+            pub(in crate::run::engine) fn ext_dealt(&mut self) -> Result<(), Refusal> {
+                let m = self.mutation;
+                ext_match!(m, Mutation { $($var),* }, Ok(()), |h| h.dealt(self))
+            }
+
+            /// An attack as the active group reads it.
+            pub(in crate::run::engine) fn ext_attack(&self, seat: u8, slot: u16, t: u32) -> (u16, u32) {
+                ext_match!(self.mutation, Mutation { $($var),* }, (slot, t), |h| h.attack(self, seat, slot, t))
+            }
+        }
+    };
+}
+
+ext_groups! {
+    cr2_game::Cr2Game,
+    cr2_turns::Cr2Turns,
+    cr2_combat::Cr2Combat,
+    cr2_pwbattle::Cr2Pwbattle,
+    cr2_status::Cr2Status,
+    cr2_choose::Cr2Choose,
+    cr2_objects::Cr2Objects,
+    cr2_delayed::Cr2Delayed,
+    cr2_layers::Cr2Layers,
+    cr2_costs::Cr2Costs,
+    cr2_queries::Cr2Queries,
+    cr2_tokens::Cr2Tokens,
+    cr2_keywords::Cr2Keywords,
+    cr2_layouts::Cr2Layouts,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::run::engine::ScenarioProgram;
+    use gx_state::store::n4;
+    use std::cell::Cell;
+
+    thread_local! {
+        static ONE: Cell<u32> = const { Cell::new(0) };
+        static TWO: Cell<u32> = const { Cell::new(0) };
+    }
+
+    #[derive(Clone, Copy)]
+    struct One;
+    #[derive(Clone, Copy)]
+    struct Two;
+    #[derive(Clone, Copy)]
+    enum Test {
+        None,
+        One(One),
+        Two(Two),
+    }
+
+    impl Hooks for One {
+        fn after<G: Layout>(
+            self,
+            _: &mut Game<G>,
+            _: &Before,
+            _: Option<&dyn Any>,
+        ) -> Result<(), Refusal> {
+            ONE.with(|c| c.set(c.get() + 1));
+            Ok(())
+        }
+    }
+    impl Hooks for Two {
+        fn after<G: Layout>(
+            self,
+            _: &mut Game<G>,
+            _: &Before,
+            _: Option<&dyn Any>,
+        ) -> Result<(), Refusal> {
+            TWO.with(|c| c.set(c.get() + 1));
+            Ok(())
+        }
+    }
+
+    /// The table's dispatch, over two test groups: only the active group's
+    /// `after` runs, and the real `Game::ext_after` runs none.
+    #[test]
+    fn ext_after_runs_only_for_the_active_group() {
+        let sc = crate::dsl::parse(
+            "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n[setup]\nturn p1 main1\n",
+        )
+        .expect("parses");
+        // A mutation outside the 14 groups still makes a `Before`.
+        let mut g: Game<n4::Store> =
+            Game::new(&sc, Mutation::PassIgnored, ScenarioProgram::default());
+        let b = g
+            .before(Some(Opcode::GainLife), &[0; 8])
+            .expect("a mutant saves a Before");
+        let run = |m: Test, g: &mut Game<n4::Store>| {
+            ext_match!(m, Test { One, Two }, Ok(()), |h| h.after(g, &b, None))
+        };
+        assert!(run(Test::One(One), &mut g).is_ok());
+        assert_eq!((ONE.with(Cell::get), TWO.with(Cell::get)), (1, 0));
+        assert!(run(Test::Two(Two), &mut g).is_ok());
+        assert!(run(Test::Two(Two), &mut g).is_ok());
+        assert_eq!((ONE.with(Cell::get), TWO.with(Cell::get)), (1, 2));
+        assert!(run(Test::None, &mut g).is_ok());
+        assert_eq!((ONE.with(Cell::get), TWO.with(Cell::get)), (1, 2));
+        // The real table, with no group's mutation active, does nothing.
+        assert!(g.ext_after(&b).is_ok());
+        assert_eq!((ONE.with(Cell::get), TWO.with(Cell::get)), (1, 2));
+    }
+}

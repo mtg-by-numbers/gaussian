@@ -98,7 +98,10 @@ pub(super) fn setup_stmt(c: &mut Cur<'_>) -> Result<Setup, Problem> {
             }
             Setup::Mana(s, m.to_string())
         }
-        _ => return err(line, format!("unknown setup keyword {kw:?}")),
+        _ => match ext::find(kw, ext::Kind::Setup) {
+            Some((g, w)) => Setup::Ext(ext::fact(c, g, w)?),
+            None => return err(line, format!("unknown setup keyword {kw:?}")),
+        },
     })
 }
 
@@ -371,6 +374,9 @@ pub(super) fn expect(c: &mut Cur<'_>) -> Result<Expect, Problem> {
             let h = c.handle()?;
             Expect::Share(h, c.uint("a target index")?, c.uint("a share")?)
         }
-        _ => return err(line, format!("unknown expectation {kw:?}")),
+        _ => match ext::find(kw, ext::Kind::Expect) {
+            Some((g, w)) => Expect::Ext(ext::fact(c, g, w)?),
+            None => return err(line, format!("unknown expectation {kw:?}")),
+        },
     })
 }

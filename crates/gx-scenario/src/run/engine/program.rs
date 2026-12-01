@@ -10,11 +10,26 @@
 
 mod ability;
 mod attach;
+mod cr2_choose;
+mod cr2_combat;
+mod cr2_costs;
+mod cr2_delayed;
+mod cr2_game;
+mod cr2_keywords;
+mod cr2_layers;
+mod cr2_layouts;
+mod cr2_objects;
+mod cr2_pwbattle;
+mod cr2_queries;
+mod cr2_status;
+mod cr2_tokens;
+mod cr2_turns;
 mod effects;
 mod face;
 mod faces;
 mod flow;
 mod mana;
+mod pips;
 mod statics;
 mod tokens;
 mod words;
@@ -24,11 +39,13 @@ use crate::dsl::{Def, Where};
 use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTINES, TriggerRow};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, GENERIC, Pips, SNOW, Spell, Target, Timing, Trigger};
+use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
+
+pub use pips::pips;
 
 /// Ops per scenario spell routine, the terminator included.
 const OPS: usize = 32;
@@ -66,6 +83,53 @@ struct Row {
     statics: Vec<Static>,
 }
 
+/// One `triggered` event word a lane adds: its name and what it maps onto.
+pub(super) struct TriggerWord {
+    pub(super) name: &'static str,
+    pub(super) on: fn(Mutation) -> (gx_prog::spell::On, u8),
+}
+
+/// The wave-2 lanes' card-table compilers, listed once (cr2-seams): each
+/// lane file's `row` runs after the base row, its `link` after the base
+/// links, and its `TRIGGERS` extend the `triggered` event words.
+macro_rules! ext_program {
+    ($($file:ident),* $(,)?) => {
+        /// Every lane's part of def `i`'s row.
+        fn ext_row(d: &Def, i: usize, ids: &mut Ids, m: Mutation, row: &mut Row) -> Result<(), String> {
+            $($file::row(d, i, ids, m, row)?;)*
+            Ok(())
+        }
+
+        /// Every lane's links.
+        fn ext_link(p: &mut ScenarioProgram, defs: &[&Def], ids: &mut Ids, m: Mutation) -> Result<(), (usize, String)> {
+            $($file::link(p, defs, ids, m)?;)*
+            Ok(())
+        }
+
+        /// The event and seat of a lane's `triggered` word.
+        fn ext_trigger(word: &str, m: Mutation) -> Option<(gx_prog::spell::On, u8)> {
+            None$(.or_else(|| $file::TRIGGERS.iter().find(|t| t.name == word).map(|t| (t.on)(m))))*
+        }
+    };
+}
+
+ext_program! {
+    cr2_game,
+    cr2_turns,
+    cr2_combat,
+    cr2_pwbattle,
+    cr2_status,
+    cr2_choose,
+    cr2_objects,
+    cr2_delayed,
+    cr2_layers,
+    cr2_costs,
+    cr2_queries,
+    cr2_tokens,
+    cr2_keywords,
+    cr2_layouts,
+}
+
 /// The card table of one scenario.
 #[derive(Default)]
 pub struct ScenarioProgram {
@@ -88,30 +152,6 @@ pub struct ScenarioProgram {
     /// Trigger-time conditions of `intervening` words, by trigger routine
     /// (`Program::trigger_cond`, `program::flow`).
     conds: BTreeMap<u16, gx_prog::spell::Cond>,
-}
-
-/// A mana cost's pips (WUBRG C, snow, generic): `{N}` is generic.
-pub fn pips(m: &str, generic_is_colourless: bool) -> Result<Pips, String> {
-    let mut p: Pips = [0; 8];
-    for sym in m.split('}').filter(|s| !s.is_empty()) {
-        let sym = sym.trim_start_matches('{');
-        let (i, n) = match sym {
-            "W" => (0, 1),
-            "U" => (1, 1),
-            "B" => (2, 1),
-            "R" => (3, 1),
-            "G" => (4, 1),
-            "C" => (5, 1),
-            "S" => (SNOW, 1),
-            _ => match sym.parse::<u8>() {
-                Ok(n) if generic_is_colourless => (5, n),
-                Ok(n) => (GENERIC, n),
-                Err(_) => return Err(format!("mana symbol {{{sym}}} is not built yet")),
-            },
-        };
-        p[i] = p[i].saturating_add(n);
-    }
-    Ok(p)
 }
 
 /// Target `i`'s spec with its `where` words compiled into its filter (02
@@ -171,6 +211,7 @@ impl ScenarioProgram {
             let made = effects::with_does(d, mutation);
             let d = &made;
             let mut row = Self::row(d, i, &mut ids, mutation).map_err(|e| (i, e))?;
+            ext_row(d, i, &mut ids, mutation, &mut row).map_err(|e| (i, e))?;
             row.subtypes = statics::face_subtypes(&d.statics, &mut ids, mutation);
             if let Some(c) = row.statics.first() {
                 p.parts.insert(c.routine, attach::control_part(mutation));
@@ -189,6 +230,7 @@ impl ScenarioProgram {
         faces::link(&mut p, defs, mutation)?;
         tokens::link(&mut p, defs, mutation)?;
         flow::link(&mut p, defs, &mut ids, mutation)?;
+        ext_link(&mut p, defs, &mut ids, mutation)?;
         p.flex = mana::flex(&p, mutation);
         p.ids = ids;
         Ok(p)
@@ -232,26 +274,28 @@ impl ScenarioProgram {
             .collect::<Result<_, _>>()?;
         attach::face(&mut face, &d.attach, &targets, mutation);
         mutant::cr_2_3::face(&mut face, mutation);
+        let mut timing = mutant::cr_2_3::timing(
+            if d.types & INSTANT != 0
+                || matches!(
+                    mutation,
+                    Mutation::SorceryAnyTime
+                        | Mutation::NonInstantAnyTime
+                        | Mutation::CastRestrictionDropped
+                )
+            {
+                Timing::Instant
+            } else {
+                Timing::Sorcery
+            },
+            d.types,
+            mutation,
+        );
+        mutation.ext_row(d, &mut face, &mut timing);
         Ok(Row {
             statics: attach::statics(&d.attach, i)?,
             triggers: ability::triggered(&d.triggered, ids, mutation)?,
             face,
-            timing: mutant::cr_2_3::timing(
-                if d.types & INSTANT != 0
-                    || matches!(
-                        mutation,
-                        Mutation::SorceryAnyTime
-                            | Mutation::NonInstantAnyTime
-                            | Mutation::CastRestrictionDropped
-                    )
-                {
-                    Timing::Instant
-                } else {
-                    Timing::Sorcery
-                },
-                d.types,
-                mutation,
-            ),
+            timing,
             cost,
             targets: if mutation == Mutation::SpellTargetsDropped
                 || (mutation == Mutation::AuraUntargeted && d.attach.kind == 1)

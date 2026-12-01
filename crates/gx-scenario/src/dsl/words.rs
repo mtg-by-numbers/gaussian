@@ -10,6 +10,20 @@
 
 pub mod ability;
 pub mod attach;
+pub mod cr2_choose;
+pub mod cr2_combat;
+pub mod cr2_costs;
+pub mod cr2_delayed;
+pub mod cr2_game;
+pub mod cr2_keywords;
+pub mod cr2_layers;
+pub mod cr2_layouts;
+pub mod cr2_objects;
+pub mod cr2_pwbattle;
+pub mod cr2_queries;
+pub mod cr2_status;
+pub mod cr2_tokens;
+pub mod cr2_turns;
 pub mod effects;
 pub mod face;
 pub mod faces;
@@ -33,6 +47,8 @@ pub struct Word {
 pub struct WordGroup {
     pub name: &'static str,
     pub words: &'static [Word],
+    /// The group's `triggered` event words (`TRIGGER_EVENTS` are the base).
+    pub triggers: &'static [&'static str],
     pub(crate) check: fn(u32, &Def) -> Result<(), Problem>,
 }
 
@@ -45,53 +61,147 @@ fn no_check(_: u32, _: &Def) -> Result<(), Problem> {
 pub const WORD_GROUPS: &[WordGroup] = &[
     WordGroup {
         name: "spell",
+        triggers: &[],
         words: spell::WORDS,
         check: spell::check,
     },
     WordGroup {
         name: "ability",
+        triggers: &[],
         words: ability::WORDS,
         check: ability::check,
     },
     WordGroup {
         name: "attach",
+        triggers: &[],
         words: attach::WORDS,
         check: attach::check,
     },
     WordGroup {
         name: "face",
+        triggers: &[],
         words: face::WORDS,
         check: no_check,
     },
     WordGroup {
         name: "faces",
+        triggers: &[],
         words: faces::WORDS,
         check: no_check,
     },
     WordGroup {
         name: "statics",
+        triggers: &[],
         words: statics::WORDS,
         check: statics::check,
     },
     WordGroup {
         name: "effects",
+        triggers: &[],
         words: effects::WORDS,
         check: no_check,
     },
     WordGroup {
         name: "tokens",
+        triggers: &[],
         words: tokens::WORDS,
         check: no_check,
     },
     WordGroup {
         name: "mana",
+        triggers: &[],
         words: mana::WORDS,
         check: no_check,
     },
     WordGroup {
         name: "flow",
+        triggers: &[],
         words: flow::WORDS,
         check: no_check,
+    },
+    WordGroup {
+        name: "cr2_game",
+        triggers: cr2_game::TRIGGERS,
+        words: cr2_game::WORDS,
+        check: cr2_game::check,
+    },
+    WordGroup {
+        name: "cr2_turns",
+        triggers: cr2_turns::TRIGGERS,
+        words: cr2_turns::WORDS,
+        check: cr2_turns::check,
+    },
+    WordGroup {
+        name: "cr2_combat",
+        triggers: cr2_combat::TRIGGERS,
+        words: cr2_combat::WORDS,
+        check: cr2_combat::check,
+    },
+    WordGroup {
+        name: "cr2_pwbattle",
+        triggers: cr2_pwbattle::TRIGGERS,
+        words: cr2_pwbattle::WORDS,
+        check: cr2_pwbattle::check,
+    },
+    WordGroup {
+        name: "cr2_status",
+        triggers: cr2_status::TRIGGERS,
+        words: cr2_status::WORDS,
+        check: cr2_status::check,
+    },
+    WordGroup {
+        name: "cr2_choose",
+        triggers: cr2_choose::TRIGGERS,
+        words: cr2_choose::WORDS,
+        check: cr2_choose::check,
+    },
+    WordGroup {
+        name: "cr2_objects",
+        triggers: cr2_objects::TRIGGERS,
+        words: cr2_objects::WORDS,
+        check: cr2_objects::check,
+    },
+    WordGroup {
+        name: "cr2_delayed",
+        triggers: cr2_delayed::TRIGGERS,
+        words: cr2_delayed::WORDS,
+        check: cr2_delayed::check,
+    },
+    WordGroup {
+        name: "cr2_layers",
+        triggers: cr2_layers::TRIGGERS,
+        words: cr2_layers::WORDS,
+        check: cr2_layers::check,
+    },
+    WordGroup {
+        name: "cr2_costs",
+        triggers: cr2_costs::TRIGGERS,
+        words: cr2_costs::WORDS,
+        check: cr2_costs::check,
+    },
+    WordGroup {
+        name: "cr2_queries",
+        triggers: cr2_queries::TRIGGERS,
+        words: cr2_queries::WORDS,
+        check: cr2_queries::check,
+    },
+    WordGroup {
+        name: "cr2_tokens",
+        triggers: cr2_tokens::TRIGGERS,
+        words: cr2_tokens::WORDS,
+        check: cr2_tokens::check,
+    },
+    WordGroup {
+        name: "cr2_keywords",
+        triggers: cr2_keywords::TRIGGERS,
+        words: cr2_keywords::WORDS,
+        check: cr2_keywords::check,
+    },
+    WordGroup {
+        name: "cr2_layouts",
+        triggers: cr2_layouts::TRIGGERS,
+        words: cr2_layouts::WORDS,
+        check: cr2_layouts::check,
     },
 ];
 
@@ -101,6 +211,11 @@ pub(super) fn find(name: &str) -> Option<&'static Word> {
         .iter()
         .flat_map(|f| f.words)
         .find(|w| w.name == name)
+}
+
+/// Whether a group adds `name` as a `triggered` event word.
+pub(super) fn is_ext_trigger(name: &str) -> bool {
+    WORD_GROUPS.iter().any(|g| g.triggers.contains(&name))
 }
 
 /// Every group's checks after the whole line.

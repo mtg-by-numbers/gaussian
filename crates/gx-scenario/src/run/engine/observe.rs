@@ -87,6 +87,7 @@ impl<G: Layout> Game<G> {
             | Expect::CmdDamage(..)
             | Expect::Deck(..)
             | Expect::Subtype(..) => self.observe_keyword(e),
+            Expect::Ext(f) => self.ext_observe(f),
             Expect::TapeEmpty => check(self.tape.is_empty(), "tape not empty".into()),
             Expect::Pool(s, v) => {
                 let u = self.pool_units(s.0 as usize);

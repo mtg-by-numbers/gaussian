@@ -1,0 +1,111 @@
+//! `gx-core::exec` router (cr2-seams): the one place that sends an op no
+//! `step` arm names to the family file that owns it. Seams-owned; a wave-2
+//! lane replaces the body of its own family's `*_step` and never edits this
+//! file or `exec.rs`.
+//!
+//! Each family file is a stub that ends the routine with
+//! [`ExecError::Unsupported`], as the mana family does for every other op.
+//! The files are declared here with `#[path]` so `exec.rs` gains a single
+//! `mod` line; they sit beside the other families in `exec/`.
+
+use gx_prog::op::{Instr, Opcode};
+use gx_state::event::EmitStore;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::{Buffer, Source};
+
+use super::{Exec, ExecError, Routine};
+
+#[path = "delay.rs"]
+mod delay;
+#[path = "exchange.rs"]
+mod exchange;
+#[path = "game_end.rs"]
+mod game_end;
+#[path = "query.rs"]
+mod query;
+#[path = "status.rs"]
+mod status;
+#[path = "token_ops.rs"]
+mod token_ops;
+#[path = "turns.rs"]
+mod turns;
+
+/// The op being run: its routine, instruction and pc (what `step` holds).
+pub(super) struct At<'a, 'r> {
+    pub(super) routine: &'a Routine<'r>,
+    pub(super) ins: &'a Instr,
+    pub(super) pc: u16,
+}
+
+/// The op `ins` at `pc` of `routine`, as `step` holds it.
+pub(super) fn at<'a, 'r>(routine: &'a Routine<'r>, ins: &'a Instr, pc: u16) -> At<'a, 'r> {
+    At { routine, ins, pc }
+}
+
+impl Exec<'_> {
+    /// Runs an op no `step` arm names: its family's (`game_end`, `turns`,
+    /// `status`, `delay`, `query`, `token_ops`, `exchange`, or `choice` for
+    /// the Choose frame's ops), else the mana family's, which ends the
+    /// routine `Unsupported`.
+    pub(super) fn family_step<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: EmitStore + Source,
+        C: ChanceSource,
+    >(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        chance: &mut C,
+        at: At<'_, '_>,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let At { routine, ins, pc } = at;
+        let at = &At { routine, ins, pc };
+        match ins.op {
+            Opcode::WinGame | Opcode::DrawGame | Opcode::Restart => {
+                self.game_end_step::<J, L, G, C>(g, d, log, chance, at)
+            }
+            Opcode::AddTurn
+            | Opcode::AddStep
+            | Opcode::SkipNext
+            | Opcode::EndTurn
+            | Opcode::EndCombat
+            | Opcode::EnterAttacking
+            | Opcode::RemoveFromCombat => self.turns_step::<J, L, G, C>(g, d, log, chance, at),
+            Opcode::PhaseOut | Opcode::PhaseAll | Opcode::Designate | Opcode::Undesignate => {
+                self.status_step::<J, L, G, C>(g, d, log, chance, at)
+            }
+            Opcode::Delay | Opcode::Reflex => self.delay_step::<J, L, G, C>(g, d, log, chance, at),
+            Opcode::HasSubtype
+            | Opcode::NameShares
+            | Opcode::NameDiffers
+            | Opcode::NamesDistinct
+            | Opcode::BasePt
+            | Opcode::WasSorceryTiming
+            | Opcode::TargetCount
+            | Opcode::TargetsAny
+            | Opcode::TargetsOnly
+            | Opcode::Follow
+            | Opcode::Link
+            | Opcode::Note
+            | Opcode::Reveal
+            | Opcode::LookAt => self.query_step::<J, L, G, C>(g, d, log, chance, at),
+            Opcode::CreateEmblem | Opcode::Manifest => {
+                self.token_ops_step::<J, L, G, C>(g, d, log, chance, at)
+            }
+            Opcode::ExchangeControl => self.exchange_step::<J, L, G, C>(g, d, log, chance, at),
+            Opcode::Target
+            | Opcode::ChooseObj
+            | Opcode::ChooseSeat
+            | Opcode::ChooseNumber
+            | Opcode::ChooseValue
+            | Opcode::ChooseRandom => self.choice_step(g, d, routine, ins, pc),
+            _ => self.mana_step(g, d, routine, ins, pc),
+        }
+    }
+}

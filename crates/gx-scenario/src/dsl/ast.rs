@@ -47,6 +47,17 @@ pub enum Setup {
     Tape(TapeEntry),
     /// `mana SEAT MANA`: units in the seat's pool, `{N}` as N colourless.
     Mana(Seat, String),
+    /// A wave-2 lane's setup word (`dsl::ext`).
+    Ext(ExtFact),
+}
+
+/// A word of a wave-2 lane's group (`dsl::ext`), parsed: the group (a
+/// `run::engine::ext` file name), the word and its arguments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtFact {
+    pub group: &'static str,
+    pub word: &'static str,
+    pub args: Vec<Arg>,
 }
 
 /// A flag on a `card` statement.
@@ -190,6 +201,8 @@ pub enum Expect {
     /// `subtype @h NAME`, `not-subtype @h NAME`: whether the permanent has
     /// that subtype now, after layer 4 (CR 205.3a, 613.1d).
     Subtype(String, String, bool),
+    /// A wave-2 lane's expectation (`dsl::ext`).
+    Ext(ExtFact),
 }
 
 /// A combat fact a scenario checks (10-combat).

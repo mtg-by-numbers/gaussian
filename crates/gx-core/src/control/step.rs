@@ -446,7 +446,7 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set_pc(f.at, next)?;
     match step {
         id::UNTAP => {
-            phasing(cx)?;
+            super::phasing::untap(cx)?;
             if here {
                 untap(cx, f.at, a)?;
             }
@@ -474,14 +474,6 @@ pub fn mark_actions_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let a = at as usize + FLAGS;
     let fl = cx.read(a, 1) as u8;
     cx.set(a, 1, (fl | flag::ACTIONS_DONE) as u64)
-}
-
-/// CR 502.1 phasing: **not built** (no `PhaseOut` or `PhaseIn` fold yet);
-/// nothing phases.
-fn phasing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    _cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
-    Ok(())
 }
 
 /// Whether any creature attacks this combat (CR 508.8): a live attacker

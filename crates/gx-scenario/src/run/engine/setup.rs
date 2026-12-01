@@ -142,6 +142,7 @@ impl<G: Layout> Game<G> {
                 }
                 Setup::Tape(_) => Ok(()),
                 Setup::Mana(s, m) => self.add_mana(s.0, m),
+                Setup::Ext(f) => self.ext_setup(f),
             };
             r.map_err(at(st.line))?;
         }

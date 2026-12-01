@@ -43,6 +43,7 @@ mod game;
 mod marks;
 mod moves;
 mod objects;
+mod phase;
 mod random;
 mod resolves;
 mod save;
@@ -512,8 +513,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::ZoneMove => self.fold_zone_move(ev),
             K::Draw => self.fold_draw(ev),
             K::PushSpell => self.fold_push_spell(ev),
-            K::Tap => self.fold_tap(ev, true),
-            K::Untap => self.fold_tap(ev, false),
+            K::Tap | K::Untap => self.fold_tap(ev, kind == K::Tap),
             K::MarkDamage => self.fold_damage(ev, true),
             K::ClearDamage => self.fold_damage(ev, false),
             K::DeathtouchSeen => self.fold_deathtouch_seen(ev),
@@ -523,8 +523,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::RemoveCounters => self.fold_counters(ev, false),
             K::Chance => self.fold_chance(ev),
             K::Shuffle => self.fold_shuffle(ev, payload),
-            K::Designate => self.fold_designate(ev, true),
-            K::Undesignate => self.fold_designate(ev, false),
+            K::Designate | K::Undesignate => self.fold_designate(ev, kind == K::Designate),
             K::SeatLeaves => self.fold_seat_leaves(ev),
             K::TailOwed => self.fold_tail_owed(ev),
             K::DamageDealt => self.fold_damage_dealt(ev),
@@ -568,6 +567,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Attach => self.fold_attach(ev),
             K::Unattach => self.fold_unattach(ev),
             K::ControlChange => self.fold_control_change(ev),
+            K::PhaseOut | K::PhaseIn => self.fold_phase(kind, ev),
             K::TurnFaceUp => self.fold_turn_face_up(ev),
             K::TurnFaceDown => self.fold_turn_face_down(ev),
             K::SetFace => self.fold_set_face(ev),
