@@ -453,6 +453,52 @@ impl<G: Layout> Game<G> {
         })?;
         Ok(1)
     }
+
+    /// Pushes a `HAND` `Choose` frame for a bare `DISCARD` op that suspended
+    /// on a choice (CR 701.9b): enters the turn first if no frame is live yet
+    /// so the `Step` frame receives the discarded cards as one batch.
+    pub(super) fn push_hand_choose(
+        &mut self,
+        seat: u8,
+        min: u8,
+        max: u8,
+        reg: u8,
+    ) -> Result<(), Refusal> {
+        if self.g.regions().control.depth == 0 {
+            let cursor = self.g.regions().turn_plan.cursor;
+            self.control(|g, d, log, env| {
+                let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                ctl::turn::enter(&mut cx, cursor)
+            })?;
+        }
+        self.control(|g, d, log, env| {
+            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+            let mut dest = None;
+            let mut cur = cx.top();
+            while let Some(f) = cur {
+                if f.kind == FrameKind::Step {
+                    dest = Some(f.at);
+                    break;
+                }
+                cur = if f.below == gx_state::event::emit::frame::NONE_BELOW {
+                    None
+                } else {
+                    cx.frame(f.below)
+                };
+            }
+            let dest = dest.ok_or(StepError::BadSetup)?;
+            let spec = ctl::choose::Spec {
+                kind: ctl::choose::kind::HAND,
+                seat,
+                min,
+                max,
+                apnap: reg != 0,
+                dest,
+                reg,
+            };
+            ctl::choose::push(&mut cx, &spec).map(|_| ())
+        })
+    }
 }
 
 /// The candidate entry of the open `Replace` frame `f` whose source is the

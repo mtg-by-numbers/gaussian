@@ -141,6 +141,7 @@ groups! {
     cr_702b::Cr702b,
     cr_703_7::Cr7037,
     cr_8_903::Cr8903,
+    cr_609_impossible::Cr609Impossible,
     cr2_game::Cr2Game,
     cr2_turns::Cr2Turns,
     cr2_combat::Cr2Combat,
