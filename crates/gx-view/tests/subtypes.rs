@@ -20,7 +20,7 @@ use gx_view::derive::{Buffer, DeriveError};
 type St = lay::Store;
 type Dv = lay::Derived;
 const N: usize = lay::N;
-use gx_compile::layout::types::CREATURE;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, LAND, PLANESWALKER};
 
 /// Cards: 1 a creature with subtypes 1 and 2; 2 a static giving creatures
 /// you control subtype 3; 3 a static removing subtype 1 from every
@@ -47,9 +47,6 @@ const FIELD_SUB: u16 = 21;
 const WALKER_SUB: u16 = 22;
 /// An artifact type that is also a planar type.
 const SHIP_SUB: u16 = 23;
-const TY_LAND: u16 = 1 << 8;
-const TY_ARTIFACT: u16 = 1;
-const TY_WALKER: u16 = 1 << 11;
 const S5: [Static; 1] = st(5);
 
 const fn part(op: Op, arg: u64, filter: Filter) -> Part {
@@ -80,8 +77,8 @@ impl Program for Prog {
         Face {
             types: match card {
                 2 | 3 => 0,
-                7 => TY_LAND,
-                8 => CREATURE | TY_WALKER,
+                7 => LAND,
+                8 => CREATURE | PLANESWALKER,
                 _ => CREATURE,
             },
             power: 1,
@@ -103,9 +100,9 @@ impl Program for Prog {
     fn subtype_types(&self, id: u16) -> u16 {
         match id {
             ELF_SUB => CREATURE | 1 << 7,
-            FIELD_SUB => TY_LAND,
-            WALKER_SUB => TY_WALKER,
-            SHIP_SUB => TY_ARTIFACT | 1 << 10,
+            FIELD_SUB => LAND,
+            WALKER_SUB => PLANESWALKER,
+            SHIP_SUB => ARTIFACT | 1 << 10,
             _ => 0,
         }
     }
@@ -132,9 +129,9 @@ impl Program for Prog {
                 6 | 7 << 16 | 8 << 32 | 9 << 48,
                 Filter::SELF,
             ),
-            6 => part(Op::SetTypes, u64::from(TY_LAND), Filter::SELF),
-            7 => part(Op::SetTypes, u64::from(TY_ARTIFACT | CREATURE), Filter::SELF),
-            8 => part(Op::SetTypes, u64::from(TY_ARTIFACT | CREATURE), Filter::SELF),
+            6 => part(Op::SetTypes, u64::from(LAND), Filter::SELF),
+            7 => part(Op::SetTypes, u64::from(ARTIFACT | CREATURE), Filter::SELF),
+            8 => part(Op::SetTypes, u64::from(ARTIFACT | CREATURE), Filter::SELF),
             _ => return None,
         })
     }

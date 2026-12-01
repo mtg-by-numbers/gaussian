@@ -9,8 +9,6 @@
 
 gx_alloc::install!();
 
-use std::sync::LazyLock;
-
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, cast,
@@ -18,19 +16,18 @@ use gx_core::control::{
 };
 use gx_core::legal::{self, arg_of, class, class_of, code};
 use gx_core::replace::DECLINE;
-use gx_prog::op::assemble;
-use gx_prog::op::d02_ir_program_filters::Op as Instr;
+use gx_prog::op::{assemble, d02_ir_program_filters::Op as Instr};
 use gx_prog::spell::{Ability, GENERIC, Spell, Target, Timing, mana_bit};
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
-use gx_state::store::d06_layers::CeRecord;
-use gx_state::store::{ObjRef, n4};
+use gx_state::store::{ObjRef, d06_layers::CeRecord, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
 use gx_view::repl_index::stub;
+use std::sync::LazyLock;
 
 type St = n4::Store;
 type Dv = n4::Derived;
