@@ -143,8 +143,8 @@ where
     O: observe::Observe + ?Sized,
 {
     let batch = *g.regions().batch_next;
-    let entries = entering::any(g, pcx.prog, p.events); // CR 614.12: own entries stage it
-    if p.own.is_empty() && !entries {
+    let scan = entering::any(g, pcx.prog, p.events); // CR 614.12, 111.8: own entries or stranded tokens stage it
+    if p.own.is_empty() && !scan.any() {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
         // hear needs no refresh (03 "No listener"; P6).
@@ -180,7 +180,7 @@ where
         }
     }
     let mut rows = Rows::EMPTY;
-    entering::stage(g, d, pcx, &mut rows, (p.events, batch), entries)?;
+    entering::stage(g, d, pcx, &mut rows, (p.events, batch), scan)?;
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         replace::own_first(g, &d.view(), &mut rows, p.own)?;

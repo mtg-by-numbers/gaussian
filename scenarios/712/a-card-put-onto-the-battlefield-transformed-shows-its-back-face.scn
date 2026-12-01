@@ -8,9 +8,12 @@ format duel
 tag faces
 def "Village Watcher" creature 2/2 back "Night Prowler" layout transforming
 def "Night Prowler" creature 4/4
+def "Dawn Monk" creature 1/1 back "Dusk Monk" layout flip
+def "Dusk Monk" creature 3/3
 
 [setup]
 card p1 hand "Village Watcher" as @w
+card p1 hand "Dawn Monk" as @f
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -18,7 +21,9 @@ priority p1
 
 [actions]
 p1 op PUT_ONTO_BATTLEFIELD @w p1 2
+p1 op PUT_ONTO_BATTLEFIELD @f p1 2
 
 [expect]
 zone @w battlefield
 back-face-up @w
+zone @f hand

@@ -361,3 +361,148 @@ fn a_face_named_off_the_battlefield_is_ignored() {
     );
     assert_eq!(g.g.slots[c.slot as usize].face, 0);
 }
+
+/// Runs `PUT_ONTO_BATTLEFIELD r0, r1, #<flag>` against a custom `Program`,
+/// asserting zero allocations.
+fn run_put_with_prog(g: &mut Game, prog: &dyn Program, obj: ObjRef, flag: u16) {
+    let mut ops = [Op::ZERO; 8];
+    let text = format!("PUT_ONTO_BATTLEFIELD r0, r1, #{flag}; RET");
+    let n = assemble(&text, &mut ops).expect("assembles");
+    let routine = Routine {
+        ops: &ops[..n + 1],
+        consts: &[],
+    };
+    let mut staged = [Event::ZERO; 16];
+    let mut payload = [0u16; 16];
+    let armed = gx_alloc::check::arm();
+    let mut ex = Exec::new(
+        Context::seats(0, 0),
+        Work {
+            staged: &mut staged,
+            payload: &mut payload,
+            derive: PullCx::new(prog, &mut *g.x),
+        },
+    );
+    ex.regs.r[0] = obj.to_u32();
+    ex.regs.r[1] = 0;
+    let r =
+        ex.run::<Full, Count, St, _>(&mut g.g, &mut g.d, &mut g.log, &mut tape(), &routine, 100);
+    assert_eq!(armed.disarm(), 0, "exec allocated");
+    r.expect("put runs");
+}
+
+/// Program assigning every layout byte (`0..=13`) a permanent face 1, and
+/// `100 + layout` an instant/sorcery face 1 (CR 712.11a, 712.1).
+struct AllLayouts;
+
+impl Program for AllLayouts {
+    fn face(&self, card: u16, face: u8) -> Face {
+        use gx_compile::layout::types::{CREATURE, ENCHANTMENT, INSTANT, SORCERY};
+        use gx_view::ce::part::layout;
+        let lay = (card % 100) as u8;
+        let spell_back = card >= 100;
+        let ty = match (face, spell_back, lay) {
+            (0, _, layout::ROOM) => ENCHANTMENT,
+            (0, _, _) => CREATURE,
+            (1, true, layout::OMEN) => INSTANT,
+            (1, true, _) => SORCERY,
+            (1, false, layout::ROOM) => ENCHANTMENT,
+            (1, false, _) => CREATURE,
+            _ => return Face::default(),
+        };
+        Face {
+            types: ty,
+            power: if ty == CREATURE { 2 } else { 0 },
+            toughness: if ty == CREATURE { 2 } else { 0 },
+            name: u32::from(card) * 4 + u32::from(face) + 1,
+            ..Face::default()
+        }
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+    fn layout(&self, card: u16) -> u8 {
+        (card % 100) as u8
+    }
+}
+
+/// CR 712.11a, 712.1: only double-faced cards (`TRANSFORMING` or `MODAL`) may
+/// enter transformed or converted; flip, prototype, Room and meld cards with
+/// a permanent face 1 stay in hand, and split, adventure and omen cards with
+/// an instant/sorcery face 1 stay on the stack rather than going to the
+/// graveyard.
+#[test]
+fn put_onto_battlefield_transformed_checks_layout() {
+    use gx_view::ce::part::layout;
+
+    let mut g = Game::new();
+    let (hand, bf, st, gy) = (
+        zone::hand(0),
+        zone::battlefield(4),
+        zone::stack(4),
+        zone::graveyard(0),
+    );
+
+    // Non-DFC layouts with a permanent face 1 stay in hand (never enter with face 1 up).
+    for lay in [
+        layout::NORMAL,
+        layout::FLIP,
+        layout::PROTOTYPE,
+        layout::ROOM,
+        layout::MELD,
+    ] {
+        g.card_id = u16::from(lay);
+        let o = g.card(0, hand);
+        run_put_with_prog(&mut g, &AllLayouts, o, 2);
+        assert_eq!(
+            g.g.slots[o.slot as usize].zone, hand,
+            "layout {lay} stays in hand"
+        );
+        run_put_with_prog(&mut g, &AllLayouts, o, 4);
+        assert_eq!(
+            g.g.slots[o.slot as usize].zone, hand,
+            "layout {lay} stays in hand (convert)"
+        );
+    }
+
+    // Non-DFC layouts with a spell face 1 on the stack stay on the stack (not graveyard).
+    for lay in [layout::SPLIT, layout::ADVENTURE, layout::OMEN] {
+        g.card_id = 100 + u16::from(lay);
+        let o = g.card(0, st);
+        run_put_with_prog(&mut g, &AllLayouts, o, 2);
+        assert_eq!(
+            g.g.slots[o.slot as usize].zone, st,
+            "layout {lay} stays on stack"
+        );
+        run_put_with_prog(&mut g, &AllLayouts, o, 4);
+        assert_eq!(
+            g.g.slots[o.slot as usize].zone, st,
+            "layout {lay} stays on stack (convert)"
+        );
+    }
+
+    // Double-faced layouts (TRANSFORMING and MODAL) enter back face up, and from
+    // the stack with a spell back face go to their owner's graveyard (CR 712.11b).
+    for lay in [layout::TRANSFORMING, layout::MODAL] {
+        for flag in [2u16, 4u16] {
+            g.card_id = u16::from(lay);
+            let o = g.card(0, hand);
+            run_put_with_prog(&mut g, &AllLayouts, o, flag);
+            let s = g.g.slots[o.slot as usize];
+            assert_eq!(s.zone, bf, "DFC layout {lay} flag {flag} enters");
+            assert_eq!(s.face, 1, "DFC layout {lay} flag {flag} back face");
+            assert_ne!(s.status & status::TRANSFORMED, 0);
+
+            g.card_id = 100 + u16::from(lay);
+            let sp = g.card(0, st);
+            run_put_with_prog(&mut g, &AllLayouts, sp, flag);
+            assert_eq!(
+                g.g.slots[sp.slot as usize].zone, gy,
+                "DFC layout {lay} spell back goes to graveyard"
+            );
+        }
+    }
+}

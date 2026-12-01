@@ -24,13 +24,15 @@
 //! (`control::replace::rebuild`) read.
 //!
 //! Cost: a conditional entry adds one battlefield count (two for "A or B") to
-//! its permanent's entry. [`any`] reads `has_entries()` once per batch and, only when it is
-//! true, one `entry()` per move onto the battlefield; [`apply`] runs only
-//! on a batch [`any`] found one in (one more `entry()` per such move).
+//! its permanent's entry. [`any`] reads `has_entries()` once per batch and scans
+//! the batch once for own entries (when `has_entries()` is true) and
+//! stranded-token moves; [`stage`] skips its per-row stranded-token check when
+//! [`any`] saw none, and [`apply`] runs only when [`any`] found an entry.
 
 use gx_prog::enter::{Entry, flags};
 use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause};
 use gx_view::ce::part::level_src;
@@ -38,6 +40,59 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use crate::replace::{ReplError, Rows};
+
+/// What [`any`] saw in a single pass over a proposed batch.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Scan(u8);
+
+impl Scan {
+    /// Some non-stranded move enters the battlefield with an own entry (CR 614.12).
+    const ENTRIES: u8 = 1;
+    /// Some row would move a token that has already left the battlefield (CR 111.8).
+    const STRANDED: u8 = 2;
+
+    /// Whether the batch must be staged by `entering`.
+    #[inline]
+    pub(crate) const fn any(self) -> bool {
+        self.0 != 0
+    }
+
+    #[inline]
+    const fn has_entries(self) -> bool {
+        self.0 & Self::ENTRIES != 0
+    }
+
+    #[inline]
+    const fn has_stranded(self) -> bool {
+        self.0 & Self::STRANDED != 0
+    }
+}
+
+/// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
+/// active at Class level 1 (CR 717.2a).
+#[inline]
+fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot) -> Option<Entry> {
+    // The face it enters with: the move's, else the slot's (moves.rs
+    // `enter_face_put`; a `b` of `TAPPED` alone names no face).
+    let face = if ev.b & !enter_face::TAPPED != 0 {
+        (ev.b & enter_face::FACE) as u8
+    } else {
+        s.face
+    };
+    let e = prog.entry(s.card, face);
+    if !e.any() {
+        return None;
+    }
+    // CR 717.2a: an entering object is at no Class level above 1.
+    let active = chars::record_active(
+        prog,
+        chars::level_of(prog, 0),
+        (s.card, face),
+        level_src::ENTRY,
+        0,
+    );
+    active.then_some(e)
+}
 
 /// The slot and entry of the object `ev` moves, when `ev` is a `ZoneMove`
 /// onto the battlefield (not a `Create`) of a card with an entry.
@@ -55,29 +110,20 @@ fn entry_of<G: EmitStore + ?Sized>(
     }
     let si = store::resolve(r.slots, ObjRef::from_u32(ev.a))? as usize;
     let s = r.slots.get(si)?;
-    // The face it enters with: the move's, else the slot's (moves.rs
-    // `enter_face_put`; a `b` of `TAPPED` alone names no face).
-    let face = if ev.b & !enter_face::TAPPED != 0 {
-        (ev.b & enter_face::FACE) as u8
-    } else {
-        s.face
-    };
-    let e = prog.entry(s.card, face);
-    // CR 717.2a: an entering object is at no Class level above 1.
-    let gated = !chars::record_active(
-        prog,
-        chars::level_of(prog, 0),
-        (s.card, face),
-        level_src::ENTRY,
-        0,
-    );
-    (e.any() && !gated).then_some((si, e))
+    entry_for(prog, ev, s).map(|e| (si, e))
+}
+
+/// Whether a non-`Create` `ZoneMove` `ev` of slot `s` would move a token that
+/// has already left the battlefield `bf` (CR 111.8): such a token cannot move
+/// to another zone or return to the battlefield and stays in its current zone
+/// until SBA 704.5d ceases it (`Cause::Cease`).
+#[inline]
+fn is_stranded_slot(ev: &Event, s: &Slot, bf: u8) -> bool {
+    ev.cause != Cause::Cease as u8 && s.status & zone::status::TOKEN != 0 && s.zone != bf
 }
 
 /// Whether `ev` would move a token that has already left the battlefield
-/// (CR 111.8): such a token cannot move to another zone or return to the
-/// battlefield and stays in its current zone until SBA 704.5d ceases it
-/// (`Cause::Cease`).
+/// (CR 111.8).
 #[inline]
 fn stranded_token<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     if ev.event_kind() != Some(K::ZoneMove)
@@ -87,20 +133,54 @@ fn stranded_token<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
         return false;
     }
     let r = g.regions();
-    let Some(si) = store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
-        return false;
-    };
-    r.slots
-        .get(usize::from(si))
-        .is_some_and(|s| s.status & zone::status::TOKEN != 0 && s.zone != zone::battlefield(r.n))
+    store::resolve(r.slots, ObjRef::from_u32(ev.a))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| is_stranded_slot(ev, s, zone::battlefield(r.n)))
 }
 
-/// Whether the batch `events` must be staged: either the program has entries
-/// and some row moves a card with one (CR 614.12), or some row would move a
+/// Checks one non-`Create`, non-`Cease` `ZoneMove` row for a stranded token
+/// (CR 111.8) or an own entry onto the battlefield (CR 614.12), resolving its
+/// slot once.
+#[inline(never)]
+fn scan_move<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event, seen: u8) -> u8 {
+    let r = g.regions();
+    let Some(s) =
+        store::resolve(r.slots, ObjRef::from_u32(ev.a)).and_then(|si| r.slots.get(usize::from(si)))
+    else {
+        return 0;
+    };
+    let bf = zone::battlefield(r.n);
+    if is_stranded_slot(ev, s, bf) {
+        return Scan::STRANDED;
+    }
+    if seen & Scan::ENTRIES == 0
+        && zone::unpack_dest(ev.c()).0 == bf
+        && prog.has_entries()
+        && entry_for(prog, ev, s).is_some()
+    {
+        return Scan::ENTRIES;
+    }
+    0
+}
+
+/// Scans `events` in a single pass for own entries (CR 614.12) and moves of a
 /// token that has already left the battlefield (CR 111.8).
-pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> bool {
-    (prog.has_entries() && events.iter().any(|e| entry_of(g, prog, e).is_some()))
-        || events.iter().any(|e| stranded_token(g, e))
+#[inline]
+pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> Scan {
+    let mut flags = 0u8;
+    for ev in events {
+        if ev.event_kind() != Some(K::ZoneMove)
+            || ev.cause == Cause::Create as u8
+            || ev.cause == Cause::Cease as u8
+        {
+            continue;
+        }
+        flags |= scan_move(g, prog, ev, flags);
+        if flags == (Scan::ENTRIES | Scan::STRANDED) {
+            break;
+        }
+    }
+    Scan(flags)
 }
 
 /// Inserts `ev` at row `at` with an empty applied set.
@@ -117,28 +197,28 @@ fn insert(rows: &mut Rows, at: usize, ev: Event) -> Result<(), ReplError> {
 }
 
 /// Stages `events` into `rows`, each stamped with `batch`, dropping any
-/// move of a token that has already left the battlefield (CR 111.8), then
-/// rewrites every move whose card has an entry ([`apply`]); `on` is [`any`]'s
-/// answer.
+/// move of a token that has already left the battlefield (CR 111.8) when
+/// `scan` saw one, then rewrites every move whose card has an entry
+/// ([`apply`]) when `scan` saw one; `scan` is [`any`]'s answer.
 pub(crate) fn stage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows,
     (events, batch): (&[Event], u16),
-    on: bool,
+    scan: Scan,
 ) -> Result<(), ReplError>
 where
     G::Derived: Buffer,
 {
     for ev in events {
-        if stranded_token(g, ev) {
+        if scan.has_stranded() && stranded_token(g, ev) {
             rows.result |= crate::replace::result::SKIPPED;
             continue;
         }
         rows.push(Event { batch, ..*ev })?;
     }
-    if on && pcx.prog.has_entries() {
+    if scan.has_entries() {
         apply(g, d, pcx, rows)?;
     }
     Ok(())

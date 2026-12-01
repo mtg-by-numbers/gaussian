@@ -107,6 +107,7 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
             }
             (M::FrontCostDropped, 2) => r.face.mana_value = 0,
             (M::ModalAsNormal, 4) => r.layout = 0,
+            (M::PutTransformedIgnoresLayout, l) if l != 3 && l != 4 => r.layout = 3,
             (M::BackShown, 3) => {
                 r.face.types = face.types;
                 r.face.power = face.power;
