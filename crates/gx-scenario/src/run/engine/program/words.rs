@@ -163,6 +163,9 @@ pub(super) fn words_filter(
     ids: &mut Ids,
     m: Mutation,
 ) -> Result<Filter, String> {
+    if fw.event_group {
+        return Ok(Filter::EVENT_GROUP);
+    }
     let ws: Vec<&Where> = fw.wheres.iter().collect();
     // A zone word of the filter overrides the routine's zone (CR 109.2a).
     let z = match fw.zone {

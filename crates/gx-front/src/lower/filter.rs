@@ -353,6 +353,7 @@ pub fn set(v: &Value) -> Result<ObjSet, Refusal> {
                 filter: and(k, f),
             })
         }
+        Some("EventGroup") => Ok(ObjSet::EventGroup),
         _ => refuse("ObjectSet", v),
     }
 }

@@ -116,6 +116,7 @@ pub fn reflexive<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         subject_lki: NO_LKI,
         controller: ctl,
         flags: pflag::REFLEXIVE,
+        group_at: 0,
         reserve: 0,
     };
     let mut w = [0u16; TRIG_RECORD_WORDS];

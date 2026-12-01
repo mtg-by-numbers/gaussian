@@ -78,6 +78,9 @@ pub enum TriggerEvent {
     Damage(Box<crate::dmgtrig::DamageEvent>),
     /// A player discards (CR 701.9; `crate::discard`).
     Discards(Box<crate::discard::Discard>),
+    /// One or more simultaneous occurrences of an event trigger once per
+    /// batch (CR 603.2c) and carry the matching subjects as the event group.
+    Batch(Box<TriggerEvent>),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

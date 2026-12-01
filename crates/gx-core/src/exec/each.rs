@@ -105,6 +105,157 @@ impl Exec<'_> {
             .map(|s| s as u32)
     }
 
+    /// Targets-pool slice `(first, count)` of the resolving batch trigger's
+    /// event group, if any (CR 603.2c).
+    fn group_run<G: EmitStore + ?Sized>(&self, g: &mut G) -> Option<(usize, usize)> {
+        let at = self.group?;
+        let (first, count) = gx_state::event::stack_word::run(at)?;
+        let end = first.checked_add(count)?;
+        (end <= g.regions().targets.len()).then_some((first, count))
+    }
+
+    /// Whether event-group member `o` passes `f` (pure `EVENT_GROUP` passes
+    /// every member directly; extra clauses/atoms test live `chars` or held LKI).
+    fn group_member_passes<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &pf::Filter,
+        o: ObjRef,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        if f.n == 0 && f.atoms_n == 1 {
+            return true;
+        }
+        let raw = o.to_u32();
+        let source = self.ctx_of(Ctx::Source);
+        let cx = FilterCx {
+            controller: self.ctx_of(Ctx::Controller) as u8,
+            source,
+            attached: if f.reads_attached() {
+                crate::trigger::attached_of(g.regions().slots, source)
+            } else {
+                0
+            },
+        };
+        let prog = self.work.derive.prog;
+        if let Some(si) = live(g, raw) {
+            if g.regions()
+                .slots
+                .get(si)
+                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+            {
+                return false;
+            }
+            let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+            let v = d.view();
+            let Some(e) = gx_view::chars::get(&v, si) else {
+                return false;
+            };
+            return pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f), &cx);
+        }
+        let Some(e) = crate::act::held_lki(g, self.group, raw) else {
+            return false;
+        };
+        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f), &cx)
+    }
+
+    /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:
+    /// `incarnation != 0` is a live `ObjRef`; `incarnation == 0` names a stored
+    /// LKI row index whose `old` is the departed member's `ObjRef`.
+    fn group_member_at<G: EmitStore + ?Sized>(g: &mut G, pos: usize) -> Option<ObjRef> {
+        let r = g.regions();
+        let t = *r.targets.get(pos)?;
+        if t.incarnation != 0 {
+            return Some(t);
+        }
+        let row = usize::from(t.slot);
+        let free = r
+            .lki_free
+            .get(row / 32)
+            .is_none_or(|w| w & (1 << (row % 32)) != 0);
+        (!free)
+            .then(|| r.lki.get(row).map(|l| ObjRef::from_u32(l.old)))
+            .flatten()
+    }
+
+    /// First event-group member at or after `idx` passing `f`.
+    fn first_group_match<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &pf::Filter,
+        idx: usize,
+    ) -> Option<u32>
+    where
+        G::Derived: Buffer,
+    {
+        let (first, count) = self.group_run(g)?;
+        for i in idx..count {
+            let Some(o) = Self::group_member_at(g, first + i) else {
+                continue;
+            };
+            if self.group_member_passes(g, d, f, o) {
+                return Some(o.to_u32());
+            }
+        }
+        None
+    }
+
+    /// Index of `raw` inside the resolving event group, if present. Falls back
+    /// to slot equality when the loop body moved/exiled/destroyed the member
+    /// (`exec::moved` rewrites the register to the slot's new incarnation).
+    fn group_pos<G: EmitStore + ?Sized>(&self, g: &mut G, raw: u32) -> Option<usize> {
+        if raw < SEAT_LIMIT {
+            return None;
+        }
+        let (first, count) = self.group_run(g)?;
+        let mut by_slot = None;
+        let slot = ObjRef::from_u32(raw).slot;
+        for i in 0..count {
+            let Some(o) = Self::group_member_at(g, first + i) else {
+                continue;
+            };
+            if o.to_u32() == raw {
+                return Some(i);
+            }
+            if by_slot.is_none() && o.slot == slot {
+                by_slot = Some(i);
+            }
+        }
+        by_slot
+    }
+
+    /// Count of event-group members passing `f`.
+    fn count_group<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &pf::Filter,
+    ) -> u32
+    where
+        G::Derived: Buffer,
+    {
+        let Some((first, count)) = self.group_run(g) else {
+            return 0;
+        };
+        if f.n == 0 && f.atoms_n == 1 {
+            return count as u32;
+        }
+        let mut n = 0u32;
+        for i in 0..count {
+            let Some(o) = Self::group_member_at(g, first + i) else {
+                continue;
+            };
+            if self.group_member_passes(g, d, f, o) {
+                n += 1;
+            }
+        }
+        n
+    }
+
     /// Runs `FOR_EACH_OBJ`, `FOR_EACH_SEAT`, `COUNT` or `GET`.
     pub(super) fn each_step<G: EmitStore + Source>(
         &mut self,
@@ -122,7 +273,12 @@ impl Exec<'_> {
         match op {
             Opcode::ForEachObj => {
                 let f = Self::filter_at(routine, b, pc, op)?;
-                match self.first_match(g, d, &f, 0) {
+                let first = if f.is_event_group() {
+                    self.first_group_match(g, d, &f, 0)
+                } else {
+                    self.first_match(g, d, &f, 0)
+                };
+                match first {
                     Some(o) => self.set(a, o),
                     None => self.pc = Self::imm(c),
                 }
@@ -133,11 +289,16 @@ impl Exec<'_> {
             },
             Opcode::Count => {
                 let f = Self::filter_at(routine, b, pc, op)?;
-                let (mut n, mut from) = (0u32, 0usize);
-                while let Some(o) = self.first_match(g, d, &f, from) {
-                    n += 1;
-                    from = usize::from(ObjRef::from_u32(o).slot) + 1;
-                }
+                let n = if f.is_event_group() {
+                    self.count_group(g, d, &f)
+                } else {
+                    let (mut n, mut from) = (0u32, 0usize);
+                    while let Some(o) = self.first_match(g, d, &f, from) {
+                        n += 1;
+                        from = usize::from(ObjRef::from_u32(o).slot) + 1;
+                    }
+                    n
+                };
                 self.set(a, n);
             }
             Opcode::Get => {
@@ -188,8 +349,12 @@ impl Exec<'_> {
             return Self::life_of(g, v);
         }
         let Some(si) = live(g, v) else {
-            // CR 113.7a, 608.2h: a departed ability source reads its held LKI.
-            let e = crate::act::held_source_lki(g, v)?;
+            // CR 113.7a, 603.10a, 608.2h: a departed ability source or
+            // event-group member reads its held LKI.
+            if p == prop::OWNER {
+                return crate::act::held_lki_owner(g, self.group, v);
+            }
+            let e = crate::act::held_lki(g, self.group, v)?;
             return match p {
                 prop::CONTROLLER => Some(u32::from(e.controller())),
                 prop::POWER => Some(e.power as i32 as u32),
@@ -256,11 +421,16 @@ impl Exec<'_> {
         let cur = self.val(routine, dst, pc, Opcode::Next)?;
         let next = if h.op == Opcode::ForEachObj {
             let f = Self::filter_at(routine, b, pc, Opcode::Next)?;
-            let from = match cur {
-                Some(v) if v >= SEAT_LIMIT => usize::from(ObjRef::from_u32(v).slot) + 1,
-                _ => usize::MAX,
-            };
-            self.first_match(g, d, &f, from)
+            if f.is_event_group() {
+                cur.and_then(|v| self.group_pos(g, v))
+                    .and_then(|pos| self.first_group_match(g, d, &f, pos + 1))
+            } else {
+                let from = match cur {
+                    Some(v) if v >= SEAT_LIMIT => usize::from(ObjRef::from_u32(v).slot) + 1,
+                    _ => usize::MAX,
+                };
+                self.first_match(g, d, &f, from)
+            }
         } else {
             let n = seats(g).max(1);
             let active = self.ctx_of(Ctx::Active) as usize;

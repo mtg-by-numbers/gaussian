@@ -1,0 +1,566 @@
+//! Event-group storage and LKI reference counting for "one or more" batch
+//! triggers (CR 603.2c, 603.10a, 608.2h; D17).
+//!
+//! A batch trigger's event group is a contiguous run of up to
+//! [`stack_word::MAX_RUN`] (32) `ObjRef`s in the existing `targets` pool.
+//! While the trigger is pending, its handle lives in `Pending.group_at`
+//! (`08-pending.toml`), with `pflag::GROUP_LKI` set when each member holds a
+//! reference-counted `Lki` row. On `TriggerPut` onto stack object `si`, the
+//! handle moves into a 1-word `choices` pool run tagged with [`GROUP_TAG`]
+//! (or word 12 of a 13-word run when `act::lki` later snapshots a departing
+//! source onto the same ability). `TriggerPut(DROP)` and `PopStack` free the
+//! `targets` pool run and release the aggregated LKI references; `CopyStack`
+//! clones the run and takes its own LKI references.
+
+use super::*;
+use crate::event::push_ability::ACTIVATED;
+
+/// High-byte tag identifying an event-group handle word in a triggered
+/// ability's `choices` pool run.
+pub const GROUP_TAG: u32 = 0x4700_0000;
+/// Mask of [`GROUP_TAG`].
+pub const GROUP_TAG_MASK: u32 = 0xFF00_0000;
+/// Bit 16 of a group word: every member in the `targets` run holds one LKI
+/// reference that `PopStack` releases (and `CopyStack` clones).
+pub const GROUP_LKI_BIT: u32 = 1 << 16;
+
+/// Word count of a source-LKI snapshot in `choices` (`gx-core::act::lki`).
+const SNAP_WORDS: usize = 12;
+
+/// Encodes `(group_at, has_lki)` as a tagged `choices` pool word.
+pub const fn encode_group(group_at: u16, has_lki: bool) -> u32 {
+    GROUP_TAG | (if has_lki { GROUP_LKI_BIT } else { 0 }) | (group_at as u32)
+}
+
+/// Decodes a tagged `choices` pool word into `(group_at, has_lki)`.
+pub const fn decode_group(word: u32) -> Option<(u16, bool)> {
+    if word & GROUP_TAG_MASK != GROUP_TAG {
+        return None;
+    }
+    let at = word as u16;
+    if at == 0 {
+        return None;
+    }
+    Some((at, word & GROUP_LKI_BIT != 0))
+}
+
+/// Word offset within a triggered ability's `choices` run that holds its
+/// event-group word (0 for a 1-word group-only run, 12 for a 13-word
+/// source-LKI + group run), if any.
+pub fn ability_group_word_offset(slots: &[Slot], choices: &[u32], si: usize) -> Option<usize> {
+    let s = slots.get(si)?;
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 || s.choice_at == 0 {
+        return None;
+    }
+    let (first, count) = stack_word::run(s.choice_at)?;
+    let off = match count {
+        1 => 0,
+        n if n == SNAP_WORDS + 1 => SNAP_WORDS,
+        _ => return None,
+    };
+    let w = *choices.get(first + off)?;
+    decode_group(w).map(|_| off)
+}
+
+/// Event-group `(group_at, has_lki)` held by stack ability `si`, if any.
+pub fn ability_group(slots: &[Slot], choices: &[u32], si: usize) -> Option<(u16, bool)> {
+    let s = slots.get(si)?;
+    if s.stack_source == 0 || s.cast_flags & ACTIVATED != 0 || s.choice_at == 0 {
+        return None;
+    }
+    let (first, count) = stack_word::run(s.choice_at)?;
+    let off = match count {
+        1 => 0,
+        n if n == SNAP_WORDS + 1 => SNAP_WORDS,
+        _ => return None,
+    };
+    decode_group(*choices.get(first + off)?)
+}
+
+/// Maximum distinct LKI rows touched by one trigger: subject + source + 32
+/// group members.
+const MAX_LKI: usize = 2 + stack_word::MAX_RUN;
+
+/// Aggregated LKI reference adjustments, deduplicated by LKI row so a row
+/// referenced multiple times (e.g. both `subject_lki` and group member 0) is
+/// checked, journalled, and updated once with its exact total delta.
+pub(in crate::event::emit) struct LkiDeltas {
+    rows: [(u16, u8); MAX_LKI],
+    len: usize,
+}
+
+impl LkiDeltas {
+    pub(in crate::event::emit) const EMPTY: Self = Self {
+        rows: [(NO_LKI, 0); MAX_LKI],
+        len: 0,
+    };
+
+    pub(in crate::event::emit) fn push(&mut self, row: u16, n: u8) {
+        if row == NO_LKI || n == 0 {
+            return;
+        }
+        for (r, count) in self.rows.iter_mut().take(self.len) {
+            if *r == row {
+                *count = count.saturating_add(n);
+                return;
+            }
+        }
+        if let Some(slot) = self.rows.get_mut(self.len) {
+            *slot = (row, n);
+            self.len += 1;
+        }
+    }
+
+    pub(in crate::event::emit) fn slice(&self) -> &[(u16, u8)] {
+        self.rows.get(..self.len).unwrap_or(&[])
+    }
+}
+
+/// Planned LKI hold for one distinct row inside a grouped `TriggerPend`.
+#[derive(Clone, Copy)]
+struct HoldSlot {
+    row: usize,
+    fresh: bool,
+    refs: u8,
+    img: [u8; Lki::SIZE],
+}
+
+impl HoldSlot {
+    const ZERO: Self = Self {
+        row: 0,
+        fresh: false,
+        refs: 0,
+        img: [0; Lki::SIZE],
+    };
+}
+
+/// Deduplicated LKI hold plan for a grouped `TriggerPend`.
+struct HoldPlan {
+    slots: [HoldSlot; MAX_LKI],
+    len: usize,
+}
+
+impl HoldPlan {
+    const EMPTY: Self = Self {
+        slots: [HoldSlot::ZERO; MAX_LKI],
+        len: 0,
+    };
+
+    fn add<B: MarkOps>(
+        &mut self,
+        r: &Regions<'_, B>,
+        img: &[u8; Lki::SIZE],
+    ) -> Result<u16, EmitError> {
+        for s in self.slots.iter_mut().take(self.len) {
+            if same_lki(&s.img, img) {
+                let base = if s.fresh {
+                    0
+                } else {
+                    r.lki.get(s.row).map_or(0, |l| l.refs)
+                };
+                if u16::from(base) + u16::from(s.refs) < u16::from(u8::MAX - 1) {
+                    s.refs += 1;
+                    return Ok(s.row as u16);
+                }
+            }
+        }
+        let (row, fresh) = r
+            .lki_find_not(img, self.slots.get(..self.len).unwrap_or(&[]))
+            .ok_or(full(1))?;
+        let slot = self.slots.get_mut(self.len).ok_or(full(1))?;
+        *slot = HoldSlot {
+            row,
+            fresh,
+            refs: 1,
+            img: *img,
+        };
+        self.len += 1;
+        Ok(row as u16)
+    }
+}
+
+/// Planned targets-pool run release (first, end).
+pub(in crate::event::emit) type GroupRelease = Option<(usize, usize)>;
+
+/// Planned `TriggerPut` group transfer or drop.
+pub(in crate::event::emit) struct PutGroupPlan {
+    choice_at: Option<usize>,
+    group_word: u32,
+    free_run: GroupRelease,
+    lki_drops: LkiDeltas,
+}
+
+struct ParsedGroup {
+    /// Targets-pool entries to write: live members store their `ObjRef`
+    /// (`incarnation != 0`), while members holding LKI store their exact LKI
+    /// row index as `ObjRef { slot: row, incarnation: 0 }` (unchanged by
+    /// canonical slot rewrite, since `incarnation == 0`, while `lki[row].old`
+    /// is rewritten).
+    entries: [ObjRef; stack_word::MAX_RUN],
+    count: usize,
+    plan: HoldPlan,
+    head_lki: [u16; 2],
+}
+
+impl<B: MarkOps> Regions<'_, B> {
+    /// Finds an existing matching LKI row under the refs ceiling, or the lowest
+    /// free row not already claimed as `fresh` in `claimed`.
+    fn lki_find_not(&self, img: &[u8; Lki::SIZE], claimed: &[HoldSlot]) -> Option<(usize, bool)> {
+        let rows = self.lki.len();
+        let want = lki_from_bytes(img);
+        let shared = used_rows(self.lki_free, rows).find(|&i| {
+            self.lki.get(i).is_some_and(|l| {
+                l.old == want.old && {
+                    let mut w = want;
+                    w.refs = l.refs;
+                    l.refs < u8::MAX - 1 && *l == w
+                }
+            })
+        });
+        if let Some(i) = shared {
+            return Some((i, false));
+        }
+        (0..rows)
+            .find(|&i| is_free(self.lki_free, i) && !claimed.iter().any(|c| c.fresh && c.row == i))
+            .map(|i| (i, true))
+    }
+
+    /// Collects stored LKI row indices of a group's `targets` run into `deltas`
+    /// (one ref per `incarnation == 0` entry). Returns `Err(BadOperand)` if
+    /// `require` is set and a referenced row is out of bounds or free.
+    pub(in crate::event::emit) fn push_group_lki(
+        &self,
+        group_at: u16,
+        deltas: &mut LkiDeltas,
+        require: Option<K>,
+    ) -> Result<(), EmitError> {
+        let Some((first, count)) = stack_word::run(group_at) else {
+            return Ok(());
+        };
+        let end = (first + count).min(self.targets.len());
+        for i in first..end {
+            let Some(&t) = self.targets.get(i) else {
+                continue;
+            };
+            if t.incarnation != 0 {
+                continue;
+            }
+            let row = usize::from(t.slot);
+            if row >= self.lki.len() || is_free(self.lki_free, row) {
+                if let Some(k) = require {
+                    return Err(EmitError::BadOperand(k));
+                }
+                continue;
+            }
+            deltas.push(t.slot, 1);
+        }
+        Ok(())
+    }
+
+    /// Journals a targets-pool group run before [`Self::group_run_free_put`].
+    pub(in crate::event::emit) fn group_run_free_save(
+        &mut self,
+        group_at: u16,
+        ev: u16,
+    ) -> Result<GroupRelease, EmitError> {
+        let Some((first, count)) = stack_word::run(group_at) else {
+            return Ok(None);
+        };
+        let end = (first + count).min(self.targets.len());
+        for i in first..end {
+            self.save_word(pool::TARGETS, i, ev)?;
+        }
+        self.save_free_words(first, end, ev)?;
+        Ok(Some((first, end)))
+    }
+
+    /// Frees a targets-pool group run planned by [`Self::group_run_free_save`].
+    pub(in crate::event::emit) fn group_run_free_put(&mut self, plan: GroupRelease) {
+        let Some((first, end)) = plan else {
+            return;
+        };
+        for i in first..end {
+            if let Some(t) = self.targets.get_mut(i) {
+                *t = ObjRef::NONE;
+            }
+            self.put_free(i, true);
+        }
+    }
+
+    /// Journals all aggregated LKI drops in `deltas`.
+    pub(in crate::event::emit) fn lki_deltas_release_save(
+        &mut self,
+        deltas: &LkiDeltas,
+        ev: u16,
+    ) -> Result<(), EmitError> {
+        for &(row, n) in deltas.slice() {
+            self.lki_release_save(row, n, ev)?;
+        }
+        Ok(())
+    }
+
+    /// Applies all aggregated LKI drops in `deltas`.
+    pub(in crate::event::emit) fn lki_deltas_release_put(&mut self, deltas: &LkiDeltas) {
+        for &(row, n) in deltas.slice() {
+            self.lki_release_put(row, n);
+        }
+    }
+
+    /// Parses a grouped `TriggerPend` payload into its member `ObjRef`s and
+    /// deduplicated LKI hold plan.
+    fn parse_group_pend(&self, ev: &Event, words: &[u16]) -> Result<ParsedGroup, EmitError> {
+        let bad = EmitError::BadOperand(K::TriggerPend);
+        let both = ev.cause & pend::SOURCE_IS_SUBJECT != 0;
+        let has_group_lki = ev.cause & pend::GROUP_LKI != 0;
+        let mut next = RECORD_WORDS;
+        let subject = if ev.cause & pend::SUBJECT_LKI != 0 {
+            let img = words.get(next..).ok_or(bad)?;
+            next += LKI_WORDS;
+            Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?)
+        } else {
+            None
+        };
+        let source = if ev.cause & pend::SOURCE_LKI != 0 {
+            let img = words.get(next..).ok_or(bad)?;
+            next += LKI_WORDS;
+            Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?)
+        } else {
+            None
+        };
+        let source = if both { subject } else { source };
+        let count = usize::from(*words.get(next).ok_or(bad)?);
+        next += 1;
+        if count == 0 {
+            return Err(bad);
+        }
+        if count > stack_word::MAX_RUN {
+            return Err(EmitError::Capacity(CapacityExceeded {
+                what: Capacity::Pool,
+                need: count as u32,
+                free: stack_word::MAX_RUN as u32,
+            }));
+        }
+        let mut entries = [ObjRef::NONE; stack_word::MAX_RUN];
+        for idx in 0..count {
+            let lo = *words.get(next).ok_or(bad)?;
+            let hi = *words.get(next + 1).ok_or(bad)?;
+            next += 2;
+            let v = u32::from(lo) | u32::from(hi) << 16;
+            let obj = ObjRef::from_u32(v);
+            if obj.incarnation == 0 || entries.iter().take(idx).any(|&prev| prev == obj) {
+                return Err(bad);
+            }
+            if let Some(dst) = entries.get_mut(idx) {
+                *dst = obj;
+            }
+        }
+        let mut plan = HoldPlan::EMPTY;
+        let sub_row = match &subject {
+            Some(img) => plan.add(self, img)?,
+            None => NO_LKI,
+        };
+        let src_row = match &source {
+            Some(img) => plan.add(self, img)?,
+            None => NO_LKI,
+        };
+        if has_group_lki {
+            for entry in entries.iter_mut().take(count) {
+                let img = words.get(next..).ok_or(bad)?;
+                next += LKI_WORDS;
+                let b = words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?;
+                let img_old = lki_from_bytes(&b).old;
+                // `old == 0` marks a member that remained live in a mixed
+                // group: keep its live ObjRef (`incarnation != 0`) with no LKI.
+                if img_old == 0 {
+                    continue;
+                }
+                if img_old != entry.to_u32() {
+                    return Err(bad);
+                }
+                let row = plan.add(self, &b)?;
+                *entry = ObjRef {
+                    slot: row,
+                    incarnation: 0,
+                };
+            }
+        }
+        Ok(ParsedGroup {
+            entries,
+            count,
+            plan,
+            head_lki: [sub_row, src_row],
+        })
+    }
+
+    /// Cold path of `TriggerPend` when `ev.cause & pend::GROUP != 0`: allocates
+    /// a `targets` pool run for the group's members, holds LKI rows for any
+    /// departed subject, source, and (with `pend::GROUP_LKI`) group members,
+    /// and writes the pending row with `group_at` set. All checks and journal
+    /// saves run before the first write.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fold_trigger_pend_group(
+        &mut self,
+        ev: &Event,
+        words: &[u16],
+        mut p: Pending,
+        row: usize,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let ParsedGroup {
+            entries,
+            count,
+            plan,
+            head_lki: [sub_row, src_row],
+        } = self.parse_group_pend(ev, words)?;
+        let first = self.find_run(count)?;
+        // Journal everything before writing anything.
+        for s in plan.slots.iter().take(plan.len) {
+            self.lki_save(s.row, s.fresh, ev.batch)?;
+        }
+        self.save_free_words(first, first + count, ev.batch)?;
+        for i in first..first + count {
+            self.save_word(pool::TARGETS, i, ev.batch)?;
+        }
+        let prior = self.pending.get(row).map(pending_to_bytes).ok_or(full(1))?;
+        self.save_row(
+            region::PENDING,
+            target::PENDING,
+            Pending::SIZE * row,
+            &prior,
+            ev.batch,
+        )?;
+        self.free_word(region::PENDING, target::PENDING_FREE, row / 32, ev.batch)?;
+        let mark = if p.flags & pflag::STATE != 0 {
+            self.mark_save(p.source, p.ability, true, ev.batch)?
+        } else {
+            None
+        };
+        // Write everything.
+        for s in plan.slots.iter().take(plan.len) {
+            self.lki_hold(s.row, s.fresh, &s.img, s.refs);
+        }
+        for (i, &entry) in entries.iter().take(count).enumerate() {
+            if let Some(t) = self.targets.get_mut(first + i) {
+                *t = entry;
+            }
+            self.put_free(first + i, false);
+        }
+        p.subject_lki = sub_row;
+        p.source_lki = src_row;
+        p.group_at = stack_word::at(first, count);
+        if ev.cause & pend::GROUP_LKI != 0 {
+            p.flags |= pflag::GROUP_LKI;
+        } else {
+            p.flags &= !pflag::GROUP_LKI;
+        }
+        self.set_bit(region::PENDING, target::PENDING_FREE, row, false);
+        self.mark_put(mark, p.source, p.ability, true);
+        if let Some(x) = self.pending.get_mut(row) {
+            *x = p;
+        }
+        Ok((
+            ObjRef::NONE,
+            Touched {
+                group: true,
+                ..Touched::default()
+            },
+        ))
+    }
+
+    /// Cold path of `TriggerPut` when `p.group_at != 0`: plans and journals
+    /// either transferring the group handle into stack object `si`'s `choices`
+    /// run (on PUT) or freeing the `targets` run and releasing all LKI holds
+    /// (on DROP).
+    #[cold]
+    #[inline(never)]
+    pub(super) fn trigger_put_group_save(
+        &mut self,
+        p: &Pending,
+        held: Option<usize>,
+        ev: u16,
+    ) -> Result<PutGroupPlan, EmitError> {
+        let has_lki = p.flags & pflag::GROUP_LKI != 0;
+        if let Some(si) = held {
+            if self.slots.get(si).is_none_or(|s| s.choice_at != 0) {
+                return Err(EmitError::BadOperand(K::TriggerPut));
+            }
+            let at = self.choice_find_run(1)?;
+            self.choice_save_free(at, at + 1, ev)?;
+            self.save_word(pool::CHOICES, at, ev)?;
+            self.save_slot(si, slot_at::CHOICE_AT, 2, ev)?;
+            return Ok(PutGroupPlan {
+                choice_at: Some(at),
+                group_word: encode_group(p.group_at, has_lki),
+                free_run: None,
+                lki_drops: LkiDeltas::EMPTY,
+            });
+        }
+        let free_run = self.group_run_free_save(p.group_at, ev)?;
+        let mut lki_drops = LkiDeltas::EMPTY;
+        lki_drops.push(p.subject_lki, 1);
+        lki_drops.push(p.source_lki, 1);
+        if has_lki {
+            self.push_group_lki(p.group_at, &mut lki_drops, None)?;
+        }
+        self.lki_deltas_release_save(&lki_drops, ev)?;
+        Ok(PutGroupPlan {
+            choice_at: None,
+            group_word: 0,
+            free_run,
+            lki_drops,
+        })
+    }
+
+    /// Applies the write half of [`Self::trigger_put_group_save`].
+    #[cold]
+    #[inline(never)]
+    pub(super) fn trigger_put_group_put(&mut self, held: Option<usize>, plan: PutGroupPlan) {
+        if let (Some(si), Some(at)) = (held, plan.choice_at) {
+            self.choice_put_free(at, false);
+            if let Some(w) = self.choices.get_mut(at) {
+                *w = plan.group_word;
+            }
+            if let Some(sl) = self.slots.get_mut(si) {
+                sl.choice_at = stack_word::at(at, 1);
+            }
+        } else {
+            self.group_run_free_put(plan.free_run);
+            self.lki_deltas_release_put(&plan.lki_drops);
+        }
+    }
+
+    /// Journals freeing a stack ability's event-group `targets` run and all
+    /// LKI holds (`ability_lki` + group LKI rows) on `PopStack`.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::event::emit) fn pop_stack_group_save(
+        &mut self,
+        si: usize,
+        lki: [u16; 2],
+        group: (u16, bool),
+        ev: u16,
+    ) -> Result<(GroupRelease, LkiDeltas), EmitError> {
+        let _ = si;
+        let (group_at, has_lki) = group;
+        let free_run = self.group_run_free_save(group_at, ev)?;
+        let mut drops = LkiDeltas::EMPTY;
+        drops.push(lki[0], 1);
+        drops.push(lki[1], 1);
+        if has_lki {
+            self.push_group_lki(group_at, &mut drops, None)?;
+        }
+        self.lki_deltas_release_save(&drops, ev)?;
+        Ok((free_run, drops))
+    }
+
+    /// Applies the write half of [`Self::pop_stack_group_save`].
+    #[cold]
+    #[inline(never)]
+    pub(in crate::event::emit) fn pop_stack_group_put(
+        &mut self,
+        (free_run, drops): (GroupRelease, LkiDeltas),
+    ) {
+        self.group_run_free_put(free_run);
+        self.lki_deltas_release_put(&drops);
+    }
+}

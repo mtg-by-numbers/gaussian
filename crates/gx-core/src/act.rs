@@ -90,7 +90,7 @@ mod listen;
 mod lki;
 pub mod observe;
 
-pub(crate) use lki::{ability_source_lki, held_source_lki};
+pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, held_source_lki};
 
 /// One proposed batch: its events, the proposing effect's self-replacements
 /// (CR 614.15), and the Scratch staging that `Shuffle` rows index (phase 3).

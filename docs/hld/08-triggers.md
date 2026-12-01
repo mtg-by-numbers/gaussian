@@ -257,6 +257,28 @@ subject passed; a count reads every slot once.
 
 No byte is added to the pending row or the store.
 
+**Event group** (CR 603.2c, 603.10a, 608.2h; #597): a "one or more" batch
+trigger (`TriggerEvent::Batch`) carries `this::BATCH` (and `this::GROUP` only
+when its routine reads `ObjSet::EventGroup`) on `Trigger.this`, which
+`trig_index::program_entry` translates into `flags::BATCH` and `flags::GROUP`
+on `TrigEntry`. A batch trigger that never reads its event group (`flags::GROUP`
+clear) fires once per batch without collecting members or allocating pool words.
+A group-reading batch trigger (`flags::GROUP` set) collects distinct matching
+objects in the batch up to `stack_word::MAX_RUN` (32); past 32 distinct objects
+in one batch, members beyond the first 32 (in event order) are dropped rather
+than stalling the wipe.
+
+| Step | Where the handle lives | LKI |
+|---|---|---|
+| observe (`trigger::pend`) | `TriggerPend` payload (`pend::GROUP`, optional `pend::GROUP_LKI`) carries the `1..=32` member `ObjRef`s and, when any member departed, pre-batch LKI images | one `Lki` row per distinct departed member (`lki_ref` refcounted, shared across triggers via `lki_row_by_old`) |
+| pending row (`08-pending.toml`) | `group_at: u16` (offset 20..22, packed `stack_word::at(first, count)` into `store.targets`); `pflag::GROUP_LKI` marks held LKI | released on `TriggerPut(DROP)` |
+| stack ability (no `slot.toml` change) | `TriggerPut(PUT)` stores a 1-word tagged handle (`GROUP_TAG \| GROUP_LKI_BIT? \| group_at`) in `store.choices` (`Slot.choice_at`). If the source leaves while on the stack, `act::lki` promotes the run to 13 words (`0..12` source `ChEntry`, word `12` group word). `CopyStack` deep-copies the `targets` run and increments LKI refcounts. | released on `PopStack` |
+| `Resolve` frame (`control::resolve`, `exec::each`) | `ex.group = ability_group(slots, choices, si)` | `Filter::EVENT_GROUP` (`atom::EVENT_GROUP`) iterates `targets[first..first + count]` directly; `GET` on departed members reads held LKI (even after tokens cease and slots are reused) |
+
+No byte is added to `slot.toml` or `Matches` (continuation matches reuse bit 7
+of `Match.ctl`). `derived::narrow` drops `facet::STACK` from `TriggerPend`
+when no event group is attached, keeping `chars` fresh on ordinary triggers.
+
 ### Algorithms
 
 **Observe** (in `act`: phase 2 before the batch's first emit, phase 4 after its last):

@@ -91,6 +91,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::LosesLife(_) => Class::Other(6),
         T::Damage(_) => Class::Other(7),
         T::Discards(_) => Class::Other(8),
+        T::Batch(inner) => class(inner),
     }
 }
 
@@ -99,6 +100,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
     match e {
         T::ZoneChange { objects, .. } => Some(objects),
         T::Leaves(f) | T::Attacks(f) | T::Blocks(f) | T::BecomesTapped(f) => Some(f),
+        T::Batch(inner) => objects(inner),
         _ => None,
     }
 }
@@ -123,6 +125,14 @@ fn not_source(f: &Filter) -> bool {
 /// the same class of engine event and are not provably disjoint, by
 /// destination zone or by "this" against "another".
 pub fn overlap(a: &TriggerEvent, b: &TriggerEvent) -> bool {
+    let a = match a {
+        TriggerEvent::Batch(inner) => inner.as_ref(),
+        other => other,
+    };
+    let b = match b {
+        TriggerEvent::Batch(inner) => inner.as_ref(),
+        other => other,
+    };
     if class(a) != class(b) {
         return false;
     }

@@ -1,0 +1,37 @@
+# A post-write "whenever one or more creatures enter" batch trigger that exiles
+# each member of its event group must exile every entering creature, even though
+# EXILE rewrites the loop register to the moved object's new incarnation
+# (CR 603.2c, 603.10, 400.7).
+scenario batch-enters-trigger-exiles-all-entering
+cites 603.2c 603.10
+source cr-rule 603.10
+seats 2
+format duel
+tag trigger zone batch
+def "Ward Gate" enchantment triggered enters batch "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; EXILE r0; NEXT #1; BATCH_CLOSE; RET" filter "event-group"
+def "Mass Return" sorcery cost {0} filter "creature in-graveyard" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; MOVE r0, #2, #0; NEXT #1; BATCH_CLOSE; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Ward Gate"
+card p1 battlefield "Marsh Vole" as @stay
+card p1 graveyard "Marsh Vole" as @a
+card p1 graveyard "Marsh Vole" as @b
+card p1 graveyard "Marsh Vole" as @c
+card p1 hand "Mass Return" as @ret
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ret
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 1
+count p1 exile 3
+zone @stay battlefield

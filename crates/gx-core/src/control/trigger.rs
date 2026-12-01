@@ -223,7 +223,7 @@ fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // run with no savepoint, which would journal and zero-fill every one
     // (329-F11).
     let r = cx.g.regions();
-    if !r.mb.is_open() {
+    if !r.mb.is_open() && p.group_at == 0 {
         let used = r
             .pending_free
             .get(row / 32)

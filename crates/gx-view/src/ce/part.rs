@@ -496,6 +496,14 @@ pub trait Program {
         let _ = (card, face);
         (0, 0)
     }
+    /// Whether the triggered ability whose effect routine is `routine` is a
+    /// "one or more" batch trigger (CR 603.2c): fires once per event batch and
+    /// carries its matching event subjects to the `Resolve` frame. False by
+    /// default.
+    fn trigger_batch(&self, routine: u16) -> bool {
+        let _ = routine;
+        false
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a
@@ -675,6 +683,9 @@ macro_rules! forward_program {
         }
         fn hexproof_from(&$s, card: u16, face: u8) -> (u8, u16) {
             $inner.hexproof_from(card, face)
+        }
+        fn trigger_batch(&$s, routine: u16) -> bool {
+            $inner.trigger_batch(routine)
         }
     };
 }

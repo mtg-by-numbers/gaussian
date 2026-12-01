@@ -39,24 +39,41 @@ const MAX_SNAPS: usize = 24;
 const DIRTY_START: usize = 28;
 const DIRTY_END: usize = 32;
 
-/// One stack ability's captured source `ChEntry`.
+/// One stack ability's captured source `ChEntry` (and its preserved event-group
+/// word when the ability already held a 1-word group handle in `choices`).
 #[derive(Clone, Copy)]
 pub(super) struct Snap {
     stack_obj: u32,
     words: [u32; WORDS],
+    group_word: u32,
 }
 
 impl Snap {
     const ZERO: Self = Self {
         stack_obj: 0,
         words: [0; WORDS],
+        group_word: 0,
     };
 }
 
+/// The tagged group word of a 1-word group-only `choices` run, if any.
+fn group_only_word(choices: &[u32], choice_at: u16) -> Option<u32> {
+    let (first, count) = stack_word::run(choice_at)?;
+    if count != 1 {
+        return None;
+    }
+    let w = *choices.get(first)?;
+    gx_state::event::emit::decode_group(w).map(|_| w)
+}
+
 /// Whether `slot` on the stack is an ability awaiting LKI capture for `src`.
-fn awaits_lki(s: &gx_state::store::d01_store_identity_zones::Slot, src: u32) -> bool {
+fn awaits_lki(
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    choices: &[u32],
+    src: u32,
+) -> bool {
     s.stack_source == src
-        && s.choice_at == 0
+        && (s.choice_at == 0 || group_only_word(choices, s.choice_at).is_some())
         && (s.cast_flags & push_ability::ACTIVATED != 0
             || s.cast_flags & push_ability::LKI_MASK == 0)
 }
@@ -71,9 +88,10 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool
         return false;
     }
     let has_ability = stack.iter().any(|&slot| {
-        r.slots
-            .get(usize::from(slot))
-            .is_some_and(|s| s.stack_source != 0 && s.choice_at == 0)
+        r.slots.get(usize::from(slot)).is_some_and(|s| {
+            s.stack_source != 0
+                && (s.choice_at == 0 || group_only_word(r.choices, s.choice_at).is_some())
+        })
     });
     if !has_ability {
         return false;
@@ -84,7 +102,7 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool
             && stack.iter().any(|&slot| {
                 r.slots
                     .get(usize::from(slot))
-                    .is_some_and(|s| awaits_lki(s, ev.a))
+                    .is_some_and(|s| awaits_lki(s, r.choices, ev.a))
             })
     })
 }
@@ -109,6 +127,7 @@ fn pack_entry(raw: &[u8]) -> [u32; WORDS] {
 /// `src` with packed characteristics `words`.
 fn record_for(
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    choices: &[u32],
     stack: &[u16],
     src: u32,
     words: [u32; WORDS],
@@ -118,7 +137,7 @@ fn record_for(
     for &ab_slot in stack {
         let Some(ab) = slots
             .get(usize::from(ab_slot))
-            .filter(|s| awaits_lki(s, src))
+            .filter(|s| awaits_lki(s, choices, src))
         else {
             continue;
         };
@@ -136,7 +155,12 @@ fn record_for(
         let Some(dst) = snaps.get_mut(*n) else {
             break;
         };
-        *dst = Snap { stack_obj, words };
+        let group_word = group_only_word(choices, ab.choice_at).unwrap_or(0);
+        *dst = Snap {
+            stack_obj,
+            words,
+            group_word,
+        };
         *n += 1;
     }
 }
@@ -172,7 +196,15 @@ where
             };
             let at = 48 * usize::from(src_si);
             if let Some(raw) = v.chars.get(at..at + 48) {
-                record_for(r.slots, stack, ev.a, pack_entry(raw), &mut snaps, &mut n);
+                record_for(
+                    r.slots,
+                    r.choices,
+                    stack,
+                    ev.a,
+                    pack_entry(raw),
+                    &mut snaps,
+                    &mut n,
+                );
             }
         }
     }
@@ -191,11 +223,29 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     batch: u16,
 ) -> Result<(), ActError> {
     for snap in snaps {
+        let total = if snap.group_word != 0 {
+            let rel = stack_word::c(stack_word::CHOICES, 0, 1) | stack_word::RELEASE;
+            let ev = Event::new(K::StackWord, batch)
+                .with_a(snap.stack_obj)
+                .with_c(rel);
+            emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
+            WORDS + 1
+        } else {
+            WORDS
+        };
         for (i, &w) in snap.words.iter().enumerate() {
-            let c = stack_word::c(stack_word::CHOICES, i as u8, WORDS as u8);
+            let c = stack_word::c(stack_word::CHOICES, i as u8, total as u8);
             let ev = Event::new(K::StackWord, batch)
                 .with_a(snap.stack_obj)
                 .with_b(w)
+                .with_c(c);
+            emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
+        }
+        if snap.group_word != 0 {
+            let c = stack_word::c(stack_word::CHOICES, WORDS as u8, total as u8);
+            let ev = Event::new(K::StackWord, batch)
+                .with_a(snap.stack_obj)
+                .with_b(snap.group_word)
                 .with_c(c);
             emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
         }
@@ -225,7 +275,7 @@ pub(crate) fn ability_source_lki<G: EmitStore + ?Sized>(
         return Some(chars::from_bytes(&l.chars_copy));
     }
     let (first, count) = stack_word::run(obj.choice_at)?;
-    if count != WORDS {
+    if count != WORDS && count != WORDS + 1 {
         return None;
     }
     let words = r.choices.get(first..first + WORDS)?;
@@ -247,4 +297,54 @@ pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Opt
         *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?
     };
     ability_source_lki(g, usize::from(top), src)
+}
+
+/// Finds the held `Lki` row of `obj` directly from its stored LKI row index
+/// inside event group `group_at` (CR 603.10a, 608.2h, 400.7).
+fn group_lki_row<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group_at: u16,
+    obj: u32,
+) -> Option<gx_state::store::d01_store_identity_zones::Lki> {
+    let (first, count) = stack_word::run(group_at)?;
+    let r = g.regions();
+    for &t in r.targets.get(first..first + count)? {
+        if t.incarnation != 0 {
+            continue;
+        }
+        let row = usize::from(t.slot);
+        let free = r
+            .lki_free
+            .get(row / 32)
+            .is_none_or(|w| w & (1 << (row % 32)) != 0);
+        if !free && let Some(&l) = r.lki.get(row).filter(|l| l.old == obj) {
+            return Some(l);
+        }
+    }
+    None
+}
+
+/// Last-known characteristics of a departed ability source or event-group
+/// member (CR 113.7a, 603.10a, 608.2h).
+pub(crate) fn held_lki<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<ChEntry> {
+    held_source_lki(g, obj).or_else(|| {
+        let l = group_lki_row(g, group?, obj)?;
+        Some(chars::from_bytes(&l.chars_copy))
+    })
+}
+
+/// Owner of a departed event-group member from its held `Lki` row.
+/// Scoped strictly to event-group members (non-batch departed sources return
+/// `None`, matching main).
+pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<u32> {
+    let l = group_lki_row(g, group?, obj)?;
+    Some(u32::from(l.owner()))
 }

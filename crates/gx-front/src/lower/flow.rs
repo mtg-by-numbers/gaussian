@@ -121,6 +121,7 @@ pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refus
             *from == Some(Zone::Battlefield) || *to == Zone::Graveyard
         }
         TriggerEvent::Leaves(_) => true,
+        TriggerEvent::Batch(inner) => return check_event(inner, effects),
         _ => false,
     };
     if back && effects.iter().any(tests_source) {

@@ -659,6 +659,17 @@ impl Program for ScenarioProgram {
             .then(|| self.trigger_row(k / ABILITIES, k % ABILITIES))
             .flatten()
     }
+    fn trigger_batch(&self, routine: u16) -> bool {
+        let Some(k) = routine.checked_sub(TRIGGER_ROUTINES).map(usize::from) else {
+            return false;
+        };
+        routine < STATIC_ROUTINES
+            && self
+                .rows
+                .get(k / ABILITIES)
+                .and_then(|r| r.triggers.get(k % ABILITIES))
+                .is_some_and(|t| t.batch)
+    }
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         self.conds
             .get(&routine)

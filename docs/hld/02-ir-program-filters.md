@@ -281,6 +281,14 @@ compare. Three readings of the design above:
   spec's `types` (the signature's spare card-type bit, read by no spec), which
   `target::legal` and the candidate listing test and the card-type test ignores.
 
+- **Event group** (`ObjSet::EventGroup`, `Filter::EVENT_GROUP`, `atom::EVENT_GROUP`;
+  CR 603.2c, 603.10a): valid only inside a "one or more" batch trigger
+  (`TriggerEvent::Batch`). Rather than scanning slots or using `set[0]`,
+  `FOR_EACH_OBJ`, `NEXT` and `COUNT` iterate the resolving ability's event-group
+  run in `store.targets` (carried from `Pending.group_at` through `Slot.choice_at`
+  to `Exec.group`, [08](08-triggers.md)), yielding exact pre-move `ObjRef`s so
+  `GET` reads held LKI even after tokens cease and slots are reused.
+
 **Subtypes in faces and filters** (CR 205.3, 613.1d). Three places, one id space:
 
 ```mermaid

@@ -35,6 +35,8 @@ use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filt
 
 pub(crate) mod cond;
 mod dmgtrig;
+mod group;
+use group::{EntryMatch, batch_in_matches, batch_in_pending};
 pub mod inherent;
 pub(crate) mod link;
 pub use link::{delay, reflexive};
@@ -371,28 +373,6 @@ pub fn condition_holds<G: Source + ?Sized, D: Buffer + ?Sized>(
     }
 }
 
-/// Whether the pending area or `m` already holds (source, ability) for this
-/// batch (CR 603.2c "one or more").
-fn batch_seen<G: EmitStore + ?Sized>(
-    g: &mut G,
-    idx: &TrigIndex<'_>,
-    e: &TrigEntry,
-    batch: u16,
-    m: &Matches,
-) -> bool {
-    let r = g.regions();
-    let pend = r.pending.iter().enumerate().any(|(i, p)| {
-        !is_free(r.pending_free, i)
-            && p.source == e.source
-            && p.ability == e.ability
-            && p.batch == batch
-    });
-    pend || m.as_slice().iter().any(|x| {
-        let o = idx.entry(x.entry as usize);
-        o.source == e.source && o.ability == e.ability
-    })
-}
-
 /// One phase's matching over `rows` (08 "Observe"); `back` selects phase 2.
 fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -418,14 +398,18 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             if (e.flags & flags::LOOK_BACK != 0) != back {
                 continue;
             }
-            if let Some(ctl) = test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
-                out.push(Match {
+            match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
+                EntryMatch::Leader(ctl) => out.push(Match {
                     entry: i as u16,
                     row: ri as u16,
                     from,
                     ctl,
                     subject: at.subject,
-                })?;
+                })?,
+                EntryMatch::GroupMember(ctl) => {
+                    group::append_continuation(out, i as u16, ri as u16, from, ctl, at.subject)?;
+                }
+                EntryMatch::None => {}
             }
         }
     }
@@ -442,23 +426,37 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     at: &Seen<'_>,
     batch: u16,
     m: &Matches,
-) -> Option<u8> {
+) -> EntryMatch {
     let ev = at.ev;
     if ev.event_kind() == Some(K::StepBegin)
         && e.qualifier != 0
         && ev.c() + 1 != u32::from(e.qualifier)
     {
-        return None;
+        return EntryMatch::None;
     }
     let ctl = controller_of(g, d, e);
     if !subject_ok(g, d, prog, e, at, ctl) {
-        return None;
+        return EntryMatch::None;
     }
-    let once = e.flags & (flags::BATCH | flags::ONCE) != 0;
-    if once && batch_seen(g, idx, e, batch, m) {
-        return None;
+    let is_batch = e.flags & flags::BATCH != 0;
+    let is_once = e.flags & flags::ONCE != 0;
+    if is_batch || is_once {
+        if batch_in_pending(g, e, batch) {
+            return EntryMatch::None;
+        }
+        if batch_in_matches(idx, e, m) {
+            return if e.flags & flags::GROUP != 0 && !is_once {
+                EntryMatch::GroupMember(ctl)
+            } else {
+                EntryMatch::None
+            };
+        }
     }
-    condition_holds(g, d, e.condition, ctl).then_some(ctl)
+    if condition_holds(g, d, e.condition, ctl) {
+        EntryMatch::Leader(ctl)
+    } else {
+        EntryMatch::None
+    }
 }
 
 /// Phase 2 (CR 603.10a): pulls `trig_index` and `chars` (still the
@@ -627,8 +625,9 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
         batch,
         source_lki: NO_LKI,
         subject_lki: NO_LKI,
-        controller: x.ctl,
+        controller: x.ctl & !group::BATCH_CONT,
         flags: fl,
+        group_at: 0,
         reserve: 0,
     }
 }
@@ -646,7 +645,10 @@ pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    for x in m.as_slice() {
+    for (mi, x) in m.as_slice().iter().enumerate() {
+        if x.ctl & group::BATCH_CONT != 0 {
+            continue;
+        }
         let (e, mut p) = {
             let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
             let e = idx.entry(x.entry as usize);
@@ -659,9 +661,13 @@ where
                 p.subject = named;
             }
         }
-        let s = stage(g, &*d, &p, x.from, x.subject, (m, rows));
-        let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
-        emit::<J, L, G>(g, d, log, &ev, &s.w)?;
+        if e.flags & flags::GROUP != 0 && x.subject != 0 {
+            group::emit_grouped::<J, L, G>(g, d, log, (rows, batch), (m, mi), &p)?;
+        } else {
+            let s = stage(g, &*d, &p, x.from, x.subject, (m, rows));
+            let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
+            emit::<J, L, G>(g, d, log, &ev, &s.w)?;
+        }
         if e.flags & flags::ONCE != 0 {
             let end = Event::new(K::DelayedEnd, batch).with_c(u32::from(e.row));
             emit::<J, L, G>(g, d, log, &end, &[])?;

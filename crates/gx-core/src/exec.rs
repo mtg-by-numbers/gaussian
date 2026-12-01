@@ -46,6 +46,7 @@ mod mana;
 mod pay;
 mod route;
 mod sets;
+use codes::zone_of;
 pub use codes::{position, zone_code};
 pub use error::ExecError;
 pub use sets::{cast_flag, set_op};
@@ -169,6 +170,8 @@ pub struct Exec<'w> {
     /// ability's own source that has changed faces since is ignored (CR
     /// 701.27g, 701.28f). `None` for a spell or any other run.
     pub since: Option<u32>,
+    /// Event-group targets-pool handle of a resolving batch trigger (CR 603.2c).
+    pub group: Option<u16>,
     work: Work<'w>,
     staged: usize,
     payload: usize,
@@ -193,20 +196,6 @@ fn live<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
         return None;
     }
     store::resolve(g.regions().slots, ObjRef::from_u32(v)).map(|s| s as usize)
-}
-
-/// The zone number of zone code `code` for a card owned by `owner`.
-fn zone_of(code: u8, owner: usize, n: usize) -> Option<u8> {
-    Some(match code {
-        zone_code::LIBRARY => zone::library(owner),
-        zone_code::HAND => zone::hand(owner),
-        zone_code::BATTLEFIELD => zone::battlefield(n),
-        zone_code::GRAVEYARD => zone::graveyard(owner),
-        zone_code::STACK => zone::stack(n),
-        zone_code::EXILE => zone::exile(n),
-        zone_code::COMMAND => zone::command(n),
-        _ => return None,
-    })
 }
 
 /// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
@@ -244,6 +233,7 @@ impl<'w> Exec<'w> {
             aux: 0,
             sets: None,
             since: None,
+            group: None,
             work,
             staged: 0,
             payload: 0,

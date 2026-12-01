@@ -71,7 +71,14 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
         K::TriggerPend => {
             let lkis = usize::from(ev.cause & pend::SUBJECT_LKI != 0)
                 + usize::from(ev.cause & pend::SOURCE_LKI != 0);
-            TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS
+            let mut n = TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS;
+            if ev.cause & pend::GROUP != 0
+                && let Some(&count) = payload.get(at + n)
+            {
+                let per = 2 + usize::from(ev.cause & pend::GROUP_LKI != 0) * TRIG_LKI_WORDS;
+                n += 1 + usize::from(count) * per;
+            }
+            n
         }
         K::DelayedAdd => TRIG_RECORD_WORDS,
         _ => return,

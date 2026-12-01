@@ -29,7 +29,9 @@
 
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::keyword_bit;
-use crate::routine::{Compiled, emit_skips, filter_ref, patch_skips, set_filter};
+use crate::routine::{
+    Compiled, emit_skips, event_group_filter_ref, filter_ref, patch_skips, set_filter,
+};
 use crate::statics::Op;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
@@ -250,8 +252,12 @@ pub(crate) fn line(
             lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
         }
         Recipient::Objects(s) => {
-            let (f, excluded) = set_filter(s)?;
-            let f = filter_ref(c, &f, st)?;
+            let (f, excluded) = if matches!(s, ObjSet::EventGroup) {
+                (event_group_filter_ref(c), Vec::new())
+            } else {
+                let (fl, ex) = set_filter(s)?;
+                (filter_ref(c, &fl, st)?, ex)
+            };
             let r = reg(next)?;
             lines.push("SET_OP s0, s0, #0".into());
             let head = lines.len();

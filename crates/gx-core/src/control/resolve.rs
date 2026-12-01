@@ -144,11 +144,15 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.iter = iter;
     ex.aux = aux;
     ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
-    // CR 701.27g, 701.28f: the ability's stack timestamp, against which its
-    // source's face changes are told apart from earlier ones.
-    ex.since = si
-        .filter(|_| ability)
-        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.timestamp));
+    // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
+    if let Some(si) = si.filter(|_| ability)
+        && let Some(s) = cx.g.regions().slots.get(si)
+    {
+        ex.since = Some(s.timestamp);
+        if triggered && s.choice_at != 0 {
+            ex.group = ability_group_handle(cx.g, si);
+        }
+    }
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
@@ -177,22 +181,41 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // then the `Cast` frame goes above it; the op runs again once it pops.
         Err(ExecError::Cast { pc, card, flags }) => {
             suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])?;
-            let card = ObjRef::from_u32(card);
-            if flags & crate::exec::cast_flag::NEW_TARGETS != 0 {
-                cast::begin_new_targets(cx, ctl, card)?;
-            } else if flags & crate::exec::cast_flag::TRANSFORMED != 0 {
-                let free = flags & crate::exec::cast_flag::FREE != 0;
-                cast::begin_resolving_transformed(cx, ctl, card, free)?;
-            } else {
-                let free = flags & crate::exec::cast_flag::FREE != 0;
-                cast::begin_resolving(cx, ctl, card, free)?;
-            }
-            Ok(Flow::Continue)
+            begin_cast(cx, ctl, ObjRef::from_u32(card), flags)
         }
         Err(e) => {
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
         }
     }
+}
+
+/// Event-group targets-pool handle of stack ability slot `si`, if any (CR 603.2c).
+#[cold]
+#[inline(never)]
+fn ability_group_handle<G: GameStore>(g: &mut G, si: usize) -> Option<u16> {
+    let r = g.regions();
+    gx_state::event::emit::ability_group(r.slots, r.choices, si).map(|(at, _)| at)
+}
+
+/// 608.2g: pushes the `Cast` frame for a cast during resolution.
+#[cold]
+#[inline(never)]
+fn begin_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ctl: u8,
+    card: ObjRef,
+    flags: u16,
+) -> Result<Flow, StepError> {
+    if flags & crate::exec::cast_flag::NEW_TARGETS != 0 {
+        cast::begin_new_targets(cx, ctl, card)?;
+    } else if flags & crate::exec::cast_flag::TRANSFORMED != 0 {
+        let free = flags & crate::exec::cast_flag::FREE != 0;
+        cast::begin_resolving_transformed(cx, ctl, card, free)?;
+    } else {
+        let free = flags & crate::exec::cast_flag::FREE != 0;
+        cast::begin_resolving(cx, ctl, card, free)?;
+    }
+    Ok(Flow::Continue)
 }
 
 /// Execution context for a resolving spell or ability: seats, `ctx.source`

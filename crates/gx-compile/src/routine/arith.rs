@@ -18,8 +18,8 @@
 //! budget refuses `compile:registers`.
 
 use super::{
-    Compiled, Text, amount as operand, emit_guards, eval_guards, filter_ref,
-    owner_needs_live_guard, patch_guards, player, set_filter_owner,
+    Compiled, Text, amount as operand, emit_guards, eval_guards, event_group_filter_ref,
+    filter_ref, owner_needs_live_guard, patch_guards, player, set_filter_owner,
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{Expr, Round};
@@ -107,7 +107,11 @@ fn fold(
         None => None,
     };
     let eval = eval_guards(&zs.guards, c, t)?;
-    let f = filter_ref(c, &zs.filter, t.st)?;
+    let f = if zs.event_group {
+        event_group_filter_ref(c)
+    } else {
+        filter_ref(c, &zs.filter, t.st)?
+    };
     let code = match p {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,

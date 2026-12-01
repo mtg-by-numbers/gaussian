@@ -609,6 +609,24 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
                 objects: objects()?,
             }
         }
+        // CR 603.2c: "one or more" batch trigger (whole-batch, uncounted).
+        ("Batch", _) => {
+            let per = field(a, "per").str();
+            if per != Some("Whole") {
+                return Err(format!("BatchPer::{}", per.unwrap_or("?")));
+            }
+            if !null(a.get("count")) {
+                return Err(shape("batch count"));
+            }
+            if !null(a.get("including")) {
+                return Err(shape("batch including"));
+            }
+            let inner = trigger_event(field(a, "event"))?;
+            if matches!(inner, TriggerEvent::Batch(_)) {
+                return Err(shape("nested batch"));
+            }
+            TriggerEvent::Batch(Box::new(inner))
+        }
         (k, e) => {
             // Damage and discard events: their families, else today's refusal.
             return super::dmgtrig::event(v)

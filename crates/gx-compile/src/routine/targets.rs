@@ -58,6 +58,7 @@ fn obj_set(s: &ObjSet, hi: &mut u8) {
             }
             filter(f, hi);
         }
+        ObjSet::EventGroup => {}
     }
 }
 

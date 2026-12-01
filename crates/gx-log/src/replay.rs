@@ -587,7 +587,13 @@ pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usiz
         EventKind::TriggerPend => {
             let lkis = usize::from(ev.cause & pend::SUBJECT_LKI != 0)
                 + usize::from(ev.cause & pend::SOURCE_LKI != 0);
-            Some(TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS)
+            let mut n = TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS;
+            if ev.cause & pend::GROUP != 0 {
+                let count = usize::from(*staged.get(n)?);
+                let per = 2 + usize::from(ev.cause & pend::GROUP_LKI != 0) * TRIG_LKI_WORDS;
+                n += 1 + count * per;
+            }
+            Some(n)
         }
         EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
         // The header word and the slot ids it counts (`staged` starts at it).

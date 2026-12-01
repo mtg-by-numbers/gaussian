@@ -65,6 +65,8 @@ group! {
     LeftSeatTakesTurn,
     /// +1/+1 counters are a kind layer 7c does not read (CR 613.4c).
     PlusCountersUnread,
+    /// A batch trigger's event group is dropped before resolution (CR 603.10).
+    EventGroupDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -93,6 +95,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SbaActiveSeatOnly, &["704.2"]),
     (M::PlusCountersUnread, &["613.4c"]),
     (M::CleanupNoRecheck, &["514.3a"]),
+    (M::EventGroupDropped, &["603.10"]),
 ];
 
 /// The upkeep, untap, draw and cleanup indexes of `dsl::STEPS`.
@@ -289,6 +292,32 @@ impl<G: Layout> Game<G> {
         }
         self.g.regions().turn_plan.cursor = to;
         self.touched(None, None, gx_state::event::facet::TURN_PLAN);
+    }
+
+    /// [`Mutation::EventGroupDropped`]: clears the tagged event-group handle
+    /// from `store.choices` on every stack ability so `Resolve` reads no event
+    /// group (breaks the stack-carry path, CR 603.10).
+    pub(in crate::run::engine) fn drop_event_groups(&mut self) {
+        if self.mutation != Mutation::EventGroupDropped {
+            return;
+        }
+        let r = self.g.regions();
+        let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+        let mut clear = Vec::new();
+        for &slot in stack {
+            let si = usize::from(slot);
+            if let Some(off) = gx_state::event::emit::ability_group_word_offset(r.slots, r.choices, si)
+                && let Some(s) = r.slots.get(si)
+                && let Some((first, _)) = gx_state::event::stack_word::run(s.choice_at)
+            {
+                clear.push(first + off);
+            }
+        }
+        for idx in clear {
+            if let Some(w) = r.choices.get_mut(idx) {
+                *w = 0;
+            }
+        }
     }
 
     /// The pool's cells, for [`Mutation::FreeCast`].

@@ -33,6 +33,7 @@ pub(crate) struct ZoneSet {
     pub(crate) excluded: Vec<ObjRef>,
     pub(crate) owner: Option<(PlayerRef, bool)>,
     pub(crate) guards: Vec<DynCompare>,
+    pub(crate) event_group: bool,
 }
 
 fn invert_cmp(c: Cmp) -> Cmp {
@@ -108,6 +109,15 @@ fn split_clauses(
 /// Splits an `ObjSet::Zone` into its static filter, excluded-object skips,
 /// dynamic owner guard, and dynamic `Filter::Compare` guards.
 pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
+    if matches!(s, ObjSet::EventGroup) {
+        return Ok(ZoneSet {
+            filter: Filter::Any,
+            excluded: Vec::new(),
+            owner: None,
+            guards: Vec::new(),
+            event_group: true,
+        });
+    }
     let ObjSet::Zone {
         zone,
         players,
@@ -138,14 +148,18 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
         excluded,
         owner,
         guards,
+        event_group: false,
     })
 }
 
 /// A set's object filter: its zone, whose, and what, with negated object
 /// identity (`Not(SameObject(_))`) split off as skips (CR 109.2). Refuses
-/// dynamic owner or dynamic numeric guards.
+/// dynamic owner, dynamic numeric guards, or an event group.
 pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, Vec<ObjRef>), Refusal> {
     let zs = set_filter_owner(s)?;
+    if zs.event_group {
+        return Err("engine:event group".into());
+    }
     if zs.owner.is_some() {
         return Err("engine:set of another player's zone".into());
     }

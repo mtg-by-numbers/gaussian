@@ -235,7 +235,7 @@ record! {
     }
     Pending = Pending::ZERO => {
         source, subject, ability, amount, batch, source_lki, subject_lki, controller,
-        flags, reserve
+        flags, group_at, reserve
     }
     Delayed = Delayed::ZERO => {
         source, named, routine, subject_filter, named_lki, expires, kind, qualifier,

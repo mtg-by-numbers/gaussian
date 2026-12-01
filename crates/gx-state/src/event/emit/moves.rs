@@ -457,12 +457,23 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             self.mark_save(src, ability, false, ev.batch)?
         };
-        // A triggered ability's LKI references leave with it (D17).
+        // A triggered ability's LKI references (and any event-group run) leave
+        // with it (D17, CR 603.2c).
         let lki = self.ability_lki(si);
-        self.ability_lki_save(lki, ev.batch)?;
+        let group = triggers::ability_group(self.slots, self.choices, si);
+        let group_plan = match group {
+            Some(g) => Some(self.pop_stack_group_save(si, lki, g, ev.batch)?),
+            None => {
+                self.ability_lki_save(lki, ev.batch)?;
+                None
+            }
+        };
         self.parts()
             .move_slot(si as u16, stack, zone::NONE, Pos::Top)?;
-        self.ability_lki_put(lki);
+        match group_plan {
+            Some(gp) => self.pop_stack_group_put(gp),
+            None => self.ability_lki_put(lki),
+        }
         self.release_put(si, release);
         self.mark_put(mark, src, ability, false);
         Ok((

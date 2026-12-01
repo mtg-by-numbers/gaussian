@@ -86,6 +86,9 @@ pub mod flags {
     pub const ONCE_EACH_TURN: u8 = 32;
     /// A delayed trigger that fires once and ends (CR 603.7b).
     pub const ONCE: u8 = 64;
+    /// A batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):
+    /// collect matching members in the batch and carry the group to `Resolve`.
+    pub const GROUP: u8 = 128;
 }
 
 /// Subject filter bits, tested at observe against the event's subject
@@ -191,6 +194,17 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
         On::ManifestDread | On::RingTempts => (EventKind::Act, 0),
     };
+    let mut f = if t.on.looks_back() {
+        flags::LOOK_BACK
+    } else {
+        0
+    };
+    if t.this & gx_prog::spell::this::BATCH != 0 {
+        f |= flags::BATCH;
+    }
+    if t.this & gx_prog::spell::this::GROUP != 0 {
+        f |= flags::GROUP;
+    }
     let e = TrigEntry {
         source,
         ability: t.effect.routine,
@@ -199,11 +213,7 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         kind: kind as u8,
         qualifier,
         zones: 0,
-        flags: if t.on.looks_back() {
-            flags::LOOK_BACK
-        } else {
-            0
-        },
+        flags: f,
         row: NIL,
     };
     (e, zone_classes(t.on))

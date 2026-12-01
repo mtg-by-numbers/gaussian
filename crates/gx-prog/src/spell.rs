@@ -351,6 +351,13 @@ pub mod this {
     pub const SOURCE: u8 = 1;
     /// Any object but the source ("another").
     pub const OTHER: u8 = 2;
+    /// Low-nibble mask of the object relation (`ANY`, `SOURCE`, `OTHER`).
+    pub const RELATION_MASK: u8 = 0x0F;
+    /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
+    pub const BATCH: u8 = 0x40;
+    /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):
+    /// collect matching members in the batch and carry the group to `Resolve`.
+    pub const GROUP: u8 = 0x80;
 }
 
 /// An intervening "if" a trigger tests when its event occurs (CR 603.4).

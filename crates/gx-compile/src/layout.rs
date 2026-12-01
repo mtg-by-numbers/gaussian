@@ -98,9 +98,10 @@ pub struct TriggerRow {
     pub targets: Vec<spell::Target>,
     /// Scalar registers its routine uses.
     pub regs: u8,
-    /// Its intervening "if", tested when the event occurs (CR 603.4);
-    /// [`spell::Cond::NONE`] for none.
+    /// Intervening "if" tested at trigger time (CR 603.4; `Cond::NONE` for none).
     pub cond: spell::Cond,
+    /// "One or more" batch trigger (CR 603.2c); `this` also carries `BATCH`/`GROUP`.
+    pub batch: bool,
 }
 
 impl Default for TriggerRow {
@@ -117,6 +118,7 @@ impl Default for TriggerRow {
             targets: Vec::new(),
             regs: 0,
             cond: spell::Cond::NONE,
+            batch: false,
         }
     }
 }
@@ -334,6 +336,9 @@ fn ability_row(
     if c.x {
         return Err("engine:activated X".into());
     }
+    if c.reads_group {
+        return Err("engine:event group outside batch trigger".into());
+    }
     let library = c.library;
     let mana = spell::mana_bit(!targets.is_empty(), !c.adds.is_empty(), false, library);
     // A mana ability resolves in its activation, where no choice is posed
@@ -431,13 +436,12 @@ fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
     })
 }
 
-/// Compiles one triggered ability (CR 603.1): its event to the program's
-/// [`On`], its player relation, its object relation and filter, and its
-/// effect routine. Targets refuse (`control::trigger` puts a triggered
-/// ability on the stack with no target choice yet, CR 603.3d), and so does
-/// a triggered mana ability (CR 605.1b, no mana-ability path for it).
+/// Compiles one triggered ability (CR 603.1): event, relations, filter and
+/// routine. Refuses mana abilities (CR 605.1b) and stray event-group reads.
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
     use TriggerEvent as T;
+    let batch = matches!(ev, T::Batch(_));
+    let ev = if let T::Batch(inner) = ev { inner } else { ev };
     let any = Filter::Any;
     let (on, seat, objects) = match ev {
         T::ZoneChange { from, to, objects } => (zone_change(*from, *to)?, seat::ANY, objects),
@@ -452,6 +456,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &any),
         T::Damage(x) => crate::dmgtrig::row(x)?,
         T::Discards(x) => crate::discard::row(x)?,
+        T::Batch(_) => return Err("engine:nested batch trigger".into()),
     };
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
@@ -461,7 +466,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         .iter()
         .map(|t| target(t, Site::Other, st))
         .collect::<Result<Vec<_>, _>>()?;
-    let (this, rest) = this_of(objects);
+    let (mut this, rest) = this_of(objects);
     let filter = filter::compile(&rest, Site::Other, st)?;
     let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
@@ -470,9 +475,13 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if c.x {
         return Err("compile:X in a trigger".into());
     }
+    if c.reads_group && !batch {
+        return Err("engine:event group outside batch trigger".into());
+    }
     if !c.adds.is_empty() {
         return Err("engine:triggered mana ability".into());
     }
+    this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
     Ok(TriggerRow {
         on,
         seat,
@@ -483,6 +492,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         cond: routine::trigger_cond(body, st)?,
+        batch,
     })
 }
 
@@ -502,6 +512,9 @@ fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> 
     }
     if r.x && !row.x {
         return Err("compile:X without {X}".into());
+    }
+    if r.reads_group {
+        return Err("engine:event group outside batch trigger".into());
     }
     row.ops = r.ops;
     row.adds = r.adds;

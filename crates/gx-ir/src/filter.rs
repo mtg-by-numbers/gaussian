@@ -221,4 +221,7 @@ pub enum ObjSet {
         /// What each object must be.
         filter: Filter,
     },
+    /// The objects of the triggering event batch ("those creatures", "the
+    /// creatures that died this way"; CR 603.2c, 608.2c).
+    EventGroup,
 }
