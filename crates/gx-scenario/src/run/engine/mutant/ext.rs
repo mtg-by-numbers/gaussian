@@ -139,6 +139,7 @@ ext_groups! {
     cr2_tokens::Cr2Tokens,
     cr2_keywords::Cr2Keywords,
     cr2_layouts::Cr2Layouts,
+    cr_609_impossible::Cr609Impossible,
 }
 
 #[cfg(test)]

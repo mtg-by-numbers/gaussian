@@ -46,7 +46,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 609 | Group title | none | `definition` | none |
 | 609.1 | An effect is what a spell or ability does | `gx-compile::routine` | `definition` | follows |
 | 609.2 | Effects apply to permanents unless stated | `gx-compile::filter` default zone battlefield | `compile` | follows |
-| 609.3 | Do as much as possible | `gx-core::exec` ops skip impossible operands | `op` | follows |
+| 609.3 | Do as much as possible | `gx-core::exec` ops skip impossible operands (`exec::discard` discards `min(n, hand)` without a choice when `n >= hand`) | `op` | follows |
 | 609.4 | "As though" effects | `gx-core::legal` and `gx-core::mana` permission bits | `check` | unknown: not audited |
 | 609.4a | Two "as though" conditions for the same thing | `gx-core::legal` either permission suffices | `check` | unknown: not audited |
 | 609.4b | Spending mana "as though it were any type" | `gx-core::mana` accept mask widened per unit or per payment | `check` | unknown: not audited |
@@ -88,4 +88,4 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Two exiled cards return together: an Aura cannot attach to the creature returning with it | 610.3d |
 | Phased out "until" the next turn: not phased in by the untap step | 610.4a |
 | Mana spent as though it were any colour pays a coloured pip | 609.4b |
-| Destroy all creatures, one is indestructible: the rest are destroyed | 609.3 |
+| Discard three with two cards in hand: both are discarded without a choice | 609.3 |

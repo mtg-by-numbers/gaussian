@@ -404,6 +404,17 @@ impl<G: Layout> Game<G> {
                 "{name} suspended mid-op: restarting a multi-batch op needs gx-core (W4-7)"
             ))),
             Err(ExecError::Suspended { .. }) => Ok(1),
+            Err(ExecError::Choose {
+                kind: gx_core::control::choose::kind::HAND,
+                seat,
+                min,
+                max,
+                reg,
+                ..
+            }) => {
+                self.push_hand_choose(seat, min, max, reg)?;
+                Ok(1)
+            }
             Err(e) => Err(refused(format!("{name}: {e:?}"))),
         }
     }
