@@ -104,31 +104,34 @@ that frame's kind once per decision (`Pending::frame`) and decodes every action 
 ### Schema and hash
 
 A schema is a name, a version, a list of blocks and one option block. A block is a
-name, an element kind (`Num`, `Bits`, `Id`, `Row`), a width and a row bound (`Fixed(n)`
-or `Max(n)`), so an encoder of any layout is describable. `hash()` is FNV-1a 64 over
-these bytes, integers little-endian, strings as a `u32` length then UTF-8:
+name, a list of columns (each a name and an element kind: `Num`, `Bits`, `Id` or
+`Row`; the column count is the row width) and a row bound (`Fixed(n)` or `Max(n)`),
+so an encoder of any layout is describable. `hash()` is FNV-1a 64 over these bytes,
+integers little-endian, strings as a `u32` length then UTF-8:
 
 <details>
-<summary>Full numbers: hashed bytes in order, 9 rows</summary>
+<summary>Full numbers: hashed bytes in order, 10 rows</summary>
 
 | # | Field | Bytes |
 |---|---|---|
-| 1 | format tag `gxenc/1\0` | 8 |
+| 1 | format tag `gxenc/2\0` | 8 |
 | 2 | `name` | 4 + len |
 | 3 | `version` | u32 |
 | 4 | `hidden` | u8, 0 or 1 |
 | 5 | state block count | u32 |
 | 6 | per block: `name` | 4 + len |
-| 7 | per block: `elem` | u8 (Num 0, Bits 1, Id 2, Row 3) |
-| 8 | per block: `width`, row mode, rows | u16, u8 (0 fixed, 1 max), u16 |
-| 9 | the option block, as 6 to 8 | |
+| 7 | per block: column count | u16 |
+| 8 | per column: `name`, `elem` | 4 + len, u8 (Num 0, Bits 1, Id 2, Row 3) |
+| 9 | per block: row mode, rows | u8 (0 fixed, 1 max), u16 |
+| 10 | the option block, as 6 to 9 | |
 
 </details>
 
-Test vector (`tests/schema.rs`): name `t`, version 1, one block `a` (Num, width 2,
-fixed 1), options `o` (Id, width 1, max 4), not hidden: `0xca7eac48c37129d8`. `rows/1`
-at version 2 is `0xd91cc66556e81831`. There is no pinned-hash escape: a changed layout is a new
-version and a new hash.
+Test vector (`tests/schema.rs`): name `t`, version 1, one block `a` (columns `x` Num,
+`y` Bits; fixed 1), options `o` (column `c` Id; max 4), not hidden:
+`0xe34c75f96729b585`. `rows/1` at version 3 is `0x36c6c0e08873293c`. There is no
+pinned-hash escape: a changed layout, column name, column kind or column order is a
+new version and a new hash.
 
 ### Registry and resolve
 
@@ -156,7 +159,8 @@ A downstream crate implements a trait and registers into the registry it is hand
 per fact. No card names or text; a card is its program card id. Version 2 adds the
 `face` and `mode` columns to each option row (a land's or spell's face, a cast's
 cast-as mode; 0 when the action has none), so two actions that differ only in face or
-mode are two different rows.
+mode are two different rows. Version 3 names every column and assigns each its own
+element kind under `gxenc/2`.
 
 <details>
 <summary>Full numbers: rows/1 blocks, 4 rows</summary>

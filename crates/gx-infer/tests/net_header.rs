@@ -4,7 +4,7 @@
 gx_alloc::install!();
 
 use gx_encode::rows::ROWS_1;
-use gx_encode::schema::{Block, Elem, Rows, Schema};
+use gx_encode::schema::{Block, Col, Elem, Rows, Schema};
 use gx_encode::view::{Board, Pending};
 use gx_encode::{EncodeError, HiddenEncoder, Out, Registry, ResolveError, Resolved};
 use gx_infer::net::{HeaderError, NET_FORMAT, NetHeader};
@@ -12,10 +12,12 @@ use gx_infer::net::{HeaderError, NET_FORMAT, NetHeader};
 /// A hidden encoder: may label training data, never feed a seat.
 struct Labels;
 
+const X_COLS: [Col; 1] = [Col::new("v", Elem::Num)];
+const O_COLS: [Col; 1] = [Col::new("c", Elem::Id)];
+
 const BLOCKS: [Block; 1] = [Block {
     name: "x",
-    elem: Elem::Num,
-    width: 1,
+    cols: &X_COLS,
     rows: Rows::Fixed(1),
 }];
 
@@ -25,8 +27,7 @@ const LABELS: Schema = Schema {
     blocks: &BLOCKS,
     options: Block {
         name: "o",
-        elem: Elem::Id,
-        width: 1,
+        cols: &O_COLS,
         rows: Rows::Max(8),
     },
     hidden: true,
