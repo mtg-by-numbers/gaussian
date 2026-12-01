@@ -1,0 +1,40 @@
+# A cost is an action or payment a player makes to do something (CR 118.1):
+# an ability whose cost is mana and life takes both when it is activated.
+# The mana leaves the pool and the life leaves the total, and the effect
+# follows at resolution.
+scenario a-cost-is-every-part-paid-together
+cites 118.1
+source cr-rule 118.1
+seats 4
+format commander
+tag activate cost life mana
+def "Toll Lantern" artifact activated {R} "GAIN_LIFE ctx.controller, #1; RET" cost pay life 2
+
+[setup]
+life p1 30
+card p1 battlefield "Toll Lantern" as @lantern
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lantern
+
+[expect]
+pool p1 1
+life p1 28
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 29
+count p1 stack 0

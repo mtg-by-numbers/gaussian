@@ -1,0 +1,25 @@
+# The mana value of an object with no mana cost is 0 (CR 202.3a), and one
+# whose cost is {2}{G} is 3, the total amount of mana in it whatever its
+# colour (CR 202.3).
+scenario a-card-with-no-mana-cost-has-mana-value-zero
+cites 202.3a 202.3
+source cr-rule 202.3a
+seats 4
+format commander
+tag cast
+def "Costless Jab" instant target player does "LOSE_LIFE r0, #2; RET"
+def "Grove Jab" instant cost {2}{G} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Costless Jab" as @none
+card p1 hand "Grove Jab" as @grove
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @none 0
+mana-value @grove 3
