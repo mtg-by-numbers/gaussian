@@ -1,0 +1,30 @@
+# Destroying a permanent moves it from the battlefield to its owner's
+# graveyard, even when another seat controls it.
+scenario destroy-moves-to-the-owners-graveyard
+cites 701.8 701.8a
+source cr-rule 701.8a
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @hound controller p3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+controller @hound p3
+
+[actions]
+p1 op DESTROY @hound
+
+[expect]
+stale @hound
+count p2 graveyard 1
+count p3 graveyard 0
+count p3 battlefield 0

@@ -1,0 +1,47 @@
+# Gaining 0 life is no life gain event: a "whenever you gain life" ability
+# does not trigger and an "if you would gain life" replacement does not
+# apply. A real gain triggers once per gain event (CR 119.9, 119.10).
+scenario a-gain-of-zero-is-not-a-gain
+cites 119.9 119.10
+source cr-rule 119.9
+seats 2
+format duel
+tag life trigger replace
+def "Glass Bell" artifact triggered gain-life "DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Glass Bell" as @bell
+card p2 battlefield "Stub Gain Plus One"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op GAIN_LIFE p1 0
+
+[expect]
+life p1 20
+count p1 stack 0
+events GainLife 0
+
+[actions]
+p2 op GAIN_LIFE p2 2
+
+[expect]
+life p2 23
+count p1 stack 0
+
+[actions]
+p1 op GAIN_LIFE p1 3
+
+[expect]
+life p1 23
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+count p1 stack 0

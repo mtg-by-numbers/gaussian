@@ -8,14 +8,30 @@
 
 use super::Mutation;
 use crate::dsl::{Scenario, Setup};
-use gx_prog::card::{CardId, DeckFacts, Identity, Kinds};
+use gx_prog::card::{CardId, DeckFacts, Identity, Kinds, LandTypes};
 use gx_prog::format::{Deck, DeckError, Entry, Legality, check};
 use gx_prog::table::NameId;
 
 /// The def's type and supertype bits the facts read (02-signature order).
 const CREATURE: u16 = 1 << 3;
+const PLANESWALKER: u16 = 1 << 11;
 const BASIC: u8 = 1;
 const LEGENDARY: u8 = 1 << 1;
+
+/// The basic land types among a def's subtypes (CR 305.6, 903.5d).
+fn land_types(subtypes: &[String]) -> LandTypes {
+    let bits = subtypes.iter().fold(0u8, |b, s| {
+        b | match s.as_str() {
+            "Plains" => LandTypes::PLAINS.bits(),
+            "Island" => LandTypes::ISLAND.bits(),
+            "Swamp" => LandTypes::SWAMP.bits(),
+            "Mountain" => LandTypes::MOUNTAIN.bits(),
+            "Forest" => LandTypes::FOREST.bits(),
+            _ => 0,
+        }
+    });
+    LandTypes::from_bits(bits)
+}
 
 /// Each seat's verdict: `legal`, or the check's first failure as a word
 /// (`size`, `copies`, `identity`, `commander` or the error's name).
@@ -29,6 +45,7 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
         Mutation::DeckCopiesIgnored => format.copies = u8::MAX,
         _ => {}
     }
+    super::mutant::cr_8_903::deck_format(mutation, &mut format);
     let mut names: Vec<&str> = sc.defs.iter().map(|d| d.item.name.as_str()).collect();
     let mut decks = vec![(Vec::new(), Vec::<Entry>::new()); sc.seats as usize];
     for st in &sc.setup {
@@ -81,7 +98,12 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
                 if d.supertypes & BASIC != 0 {
                     k |= Kinds::BASIC.0;
                 }
+                if d.types & PLANESWALKER != 0 {
+                    k |= Kinds::PLANESWALKER.0;
+                }
                 f.kinds = Kinds(k);
+                f.land_types = land_types(&d.statics.subtypes);
+                super::mutant::cr_8_903::deck_facts(mutation, &mut f);
             }
             f
         })
@@ -100,6 +122,7 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
                 Err(DeckError::Size(_)) => "size".to_string(),
                 Err(DeckError::Copies(_)) => "copies".to_string(),
                 Err(DeckError::Identity(_)) => "identity".to_string(),
+                Err(DeckError::LandIdentity(_)) => "land-identity".to_string(),
                 Err(DeckError::CommanderCount(_) | DeckError::NotCommander(_)) => {
                     "commander".to_string()
                 }

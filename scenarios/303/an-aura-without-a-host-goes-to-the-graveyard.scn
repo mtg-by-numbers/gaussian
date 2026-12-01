@@ -1,0 +1,25 @@
+# An Aura whose enchanted creature is gone is put into its owner's graveyard.
+scenario an-aura-without-a-host-goes-to-the-graveyard
+cites 303.4c
+source cr-rule 303.4c
+seats 2
+format duel
+tag sba attach
+def "Thorn Ward" enchantment aura cost {G} target creature
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @hound
+card p1 battlefield "Thorn Ward" as @ward attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @hound
+p1 pass
+
+[expect]
+zone @hound graveyard
+zone @ward graveyard

@@ -1,0 +1,26 @@
+# A mana ability resolves at once: activating it with an empty stack
+# taps its source and puts the mana in the pool without anything on the
+# stack, and its controller keeps priority.
+scenario a-mana-ability-never-uses-the-stack
+cites 605.1 605.3 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag activate mana
+def "Ember Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Ember Stone" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @stone
+
+[expect]
+tapped @stone
+pool p1 1
+count p1 stack 0
+decision p1 priority main1

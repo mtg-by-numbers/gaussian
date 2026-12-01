@@ -1,0 +1,35 @@
+# Menace is an evasion ability, and a second instance is redundant: the
+# attacked seat holds one creature and is offered no block; the seat with two
+# may block with both (CR 702.111a, 702.111c).
+scenario menace-is-an-evasion-ability
+cites 702.111 702.111a 702.111c
+source cr-rule 702.111a
+seats 4
+format duel
+tag combat keyword
+def "Grim Brute" creature 3/3 keywords menace menace
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Grim Brute" as @brute
+card p2 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @brute p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-offered block @bear @brute
+decision p1 priority blockers

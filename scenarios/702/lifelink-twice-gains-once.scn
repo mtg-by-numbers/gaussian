@@ -1,0 +1,31 @@
+# Lifelink is a static ability; two instances on one creature are redundant,
+# so its damage gains its controller that much life once (CR 702.15a, 702.15f).
+scenario lifelink-twice-gains-once
+cites 702.15a 702.15f 702.15
+source cr-rule 702.15f
+seats 4
+format duel
+tag combat keyword damage
+def "Twin Leech" creature 2/2 keywords lifelink lifelink
+
+[setup]
+card p1 battlefield "Twin Leech" as @leech
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @leech p3
+p1 pass-to p1 main2
+
+[expect]
+life p1 22
+life p3 18
+life p2 20
+life p4 20

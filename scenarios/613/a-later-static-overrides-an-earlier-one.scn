@@ -1,0 +1,45 @@
+# Layer 4 effects apply in timestamp order (CR 613.7): a permanent entering
+# the battlefield gets a new timestamp (CR 613.7d). A set-subtype static in
+# play, then an add-subtype one entering: the add applies last and both
+# subtypes show. A second set-subtype static then enters and applies after
+# both, so only its own subtype is left.
+scenario a-later-static-overrides-an-earlier-one
+cites 613.7 613.7d
+source cr-rule 613.7
+seats 2
+format duel
+tag layer subtype
+def "Grove Elf" creature 1/1 subtype Elf
+def "Stone Cloak" enchantment static set-subtype Golem creatures
+def "Wild Banner" enchantment static add-subtype Warrior creatures
+def "Mist Cloak" enchantment static set-subtype Spirit creatures
+
+[setup]
+card p1 battlefield "Grove Elf" as @elf
+card p1 battlefield "Stone Cloak"
+card p1 hand "Wild Banner" as @banner
+card p1 hand "Mist Cloak" as @mist
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @elf Golem
+not-subtype @elf Elf
+not-subtype @elf Warrior
+
+[actions]
+p1 op MOVE @banner battlefield
+
+[expect]
+subtype @elf Golem
+subtype @elf Warrior
+
+[actions]
+p1 op MOVE @mist battlefield
+
+[expect]
+subtype @elf Spirit
+not-subtype @elf Golem
+not-subtype @elf Warrior

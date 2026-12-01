@@ -1,0 +1,39 @@
+# Devoid is a characteristic-defining ability: a creature printed with a
+# colour and devoid is colourless, so a creature with protection from that
+# colour is still offered it as a blocker, while one of that colour that has
+# no devoid is not (CR 702.114a, 604.3, 702.16f).
+scenario devoid-is-colourless-everywhere
+cites 702.114 702.114a
+source cr-rule 702.114a
+seats 4
+format duel
+tag keyword
+def "Ash Knight" creature 2/2 protection W
+def "Hollow Wisp" creature 1/1 colour W keywords devoid
+def "Dawn Squire" creature 1/1 colour W
+
+[setup]
+card p1 battlefield "Ash Knight" as @knight
+card p2 battlefield "Hollow Wisp" as @wisp
+card p2 battlefield "Dawn Squire" as @squire
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @knight p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @wisp @knight
+not-offered block @squire @knight

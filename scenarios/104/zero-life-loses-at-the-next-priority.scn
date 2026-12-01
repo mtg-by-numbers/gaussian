@@ -1,0 +1,35 @@
+# Four seats: a seat at 0 life or less loses the game the next time a seat
+# would receive priority (CR 104.3b); until then it is still in the game.
+# A seat at 1 life is untouched.
+scenario zero-life-loses-at-the-next-priority
+cites 104.3b
+source cr-rule 104.3b
+seats 4
+format duel
+tag game sba multiplayer
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p3 -2
+p1 op SET_LIFE p4 1
+
+[expect]
+life p3 -2
+alive p3
+
+[actions]
+p1 pass
+
+[expect]
+lost p3
+alive p4
+alive p1
+alive p2
+decision p2 priority main1

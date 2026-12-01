@@ -1,0 +1,33 @@
+# Two seats: each begins at 20 life (CR 103.4), and the seat that plays
+# first skips the draw step of its first turn (CR 103.8a): its hand stays
+# at seven through the draw step.
+scenario duel-starts-at-twenty-and-the-first-seat-skips-its-draw
+cites 103.4 103.8a
+source cr-rule 103.8a
+seats 2
+format duel
+start game
+tag game start
+
+[setup]
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9
+tape shuffle p2 1 2 3 4 5 6 7 8 9
+
+[actions]
+p1 keep
+p2 keep
+
+[expect]
+life p1 20
+life p2 20
+count p1 hand 7
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+count p1 hand 7
+count p1 library 2

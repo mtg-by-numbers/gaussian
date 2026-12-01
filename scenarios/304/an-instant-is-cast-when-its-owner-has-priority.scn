@@ -1,0 +1,33 @@
+# A player with priority casts an instant from hand, even on another
+# seat's turn with an empty stack; the instant goes to its owner's
+# graveyard once it resolves.
+scenario an-instant-is-cast-when-its-owner-has-priority
+cites 304.1 304.2
+source cr-rule 304.1
+seats 2
+format duel
+tag cast resolve
+def "Quick Zap" instant cost {R} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p2 hand "Quick Zap" as @zap
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+castable @zap
+
+[actions]
+p2 cast @zap target p1
+p2 pass
+p1 pass
+
+[expect]
+life p1 18
+zone @zap graveyard

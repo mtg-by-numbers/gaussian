@@ -1,0 +1,39 @@
+# An effect that attaches an Aura to an object it cannot enchant moves
+# nothing: the Aura stays on its first host.
+scenario an-aura-does-not-move-to-an-illegal-host
+cites 303.4j
+source cr-rule 303.4j
+seats 2
+format duel
+tag attach
+def "Thorn Ward" enchantment aura cost {G} target creature activated {1} "ATTACH_TO ctx.self, r0; RET" target permanent
+def "Field Hound" creature 2/2
+def "Old Mill" land
+
+[setup]
+card p2 battlefield "Field Hound" as @hound
+card p2 battlefield "Old Mill" as @mill
+card p2 battlefield "Field Hound" as @other
+card p1 battlefield "Thorn Ward" as @ward attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ward target @mill
+p1 pass
+p2 pass
+
+[expect]
+attached @ward @hound
+zone @ward battlefield
+
+[actions]
+p1 activate @ward target @other
+p1 pass
+p2 pass
+
+[expect]
+attached @ward @other

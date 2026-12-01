@@ -38,9 +38,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MoveToController, &["400.3"]),
     (M::NoTurnDraw, &["504.1"]),
     (M::UntapEverySeat, &["502.3"]),
-    (M::NoCleanupDiscard, &["514.1"]),
+    (M::NoCleanupDiscard, &["514.1", "402.2"]),
     (M::DamageStays, &["514.2"]),
-    (M::SpellExiled, &["608.2n"]),
+    (M::SpellExiled, &["608.2n", "404.1"]),
 ];
 
 /// The kind and seat of a seat-owned zone (library, hand, graveyard).

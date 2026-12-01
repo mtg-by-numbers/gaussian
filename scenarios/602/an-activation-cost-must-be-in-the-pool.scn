@@ -1,0 +1,32 @@
+# An activated ability's cost is everything before the colon: with one
+# mana in the pool, the ability that costs {1} is offered and the one that
+# costs {2} is not; activating the first takes the mana.
+scenario an-activation-cost-must-be-in-the-pool
+cites 602.1 602.1a
+source cr-rule 602.1a
+seats 2
+format duel
+tag activate cost
+def "Cheap Rod" artifact activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+def "Pricey Rod" artifact activated {2} "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Cheap Rod" as @cheap
+card p1 battlefield "Pricey Rod" as @pricey
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @cheap
+not-offered activate @pricey
+
+[actions]
+p1 activate @cheap
+
+[expect]
+pool p1 0
+count p1 stack 1
+not-offered activate @pricey

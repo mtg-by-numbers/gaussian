@@ -37,7 +37,12 @@ const COUNT: &str = "r6";
 /// The counted filter of `w`, on the battlefield.
 fn filter(w: &CountWords, ids: &mut Ids, m: Mutation) -> Result<Filter, String> {
     let ws: Vec<&Where> = w.filter.wheres.iter().collect();
-    words::filter(w.filter.types, &ws, zone_bit::BATTLEFIELD, ids, m)
+    let zone = if m.cr61_count_any_zone() {
+        0
+    } else {
+        zone_bit::BATTLEFIELD
+    };
+    words::filter(w.filter.types, &ws, zone, ids, m)
 }
 
 /// Appends `f` to `pool` in a slot of its own; its first word's index.

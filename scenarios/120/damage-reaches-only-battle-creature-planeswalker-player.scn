@@ -1,0 +1,30 @@
+# An artifact that is not a creature takes no damage: the damage is not
+# marked on it. A creature dealt the same damage has it marked (CR 120.1,
+# 120.1a).
+scenario damage-reaches-only-battle-creature-planeswalker-player
+cites 120.1 120.1a
+source cr-rule 120.1a
+seats 2
+format duel
+tag damage
+def "Ember Imp" creature 1/1
+def "Brass Urn" artifact
+def "Stone Bear" creature 2/4
+
+[setup]
+card p1 battlefield "Ember Imp" as @src
+card p2 battlefield "Brass Urn" as @urn
+card p2 battlefield "Stone Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src @urn 3
+p1 op DEAL_DAMAGE @src @bear 3
+
+[expect]
+damage @urn 0
+damage @bear 3
+zone @urn battlefield

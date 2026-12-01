@@ -1,0 +1,29 @@
+# "If counters would be put on a permanent you control, twice that many":
+# a resolving effect puts one counter on a creature of its controller; the
+# replacement applies to the effect's event (CR 614.16) and two arrive. A
+# permanent another player controls is not doubled.
+scenario counters-are-doubled-by-an-effect
+cites 614.16
+source cr-rule 614.16
+seats 4
+format commander
+tag replace counters
+
+[setup]
+card p1 battlefield "Stub Double Counters"
+card p1 battlefield "Test Creature" as @mine
+card p2 battlefield "Test Creature" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @mine +1/+1 1
+p1 op ADD_COUNTERS @theirs +1/+1 1
+
+[expect]
+counter @mine +1/+1 2
+counter @theirs +1/+1 1

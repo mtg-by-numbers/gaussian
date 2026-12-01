@@ -1,0 +1,27 @@
+# A card becomes a spell as the first step of being cast: it leaves the hand
+# for the top of the stack at once, before its effect does anything (CR 112.1).
+scenario a-spell-is-a-card-on-the-stack
+cites 112.1
+source cr-rule 112.1
+seats 2
+format duel
+tag cast zones
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Spark Jab" as @jab
+card p1 hand "Filler Card" x 2
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jab target p2
+
+[expect]
+zone @jab stack
+count p1 stack 1
+count p1 hand 2
+life p2 20

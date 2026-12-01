@@ -1,0 +1,33 @@
+# An ability marked "only as a sorcery" is a restriction of its
+# activation: with the cost in the pool it is not offered in the upkeep
+# and is offered in the main phase with an empty stack.
+scenario a-sorcery-speed-ability-waits-for-a-main-phase
+cites 602.1b 602.5
+source cr-rule 602.5
+seats 2
+format duel
+tag activate timing
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Dusk Rod" artifact activated {1} "GAIN_LIFE ctx.controller, #1; RET" as-sorcery
+
+[setup]
+card p1 battlefield "Dusk Rod" as @rod
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Old Mill" as @mill2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 activate @mill
+
+[expect]
+not-offered activate @rod
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @mill2
+
+[expect]
+offered activate @rod

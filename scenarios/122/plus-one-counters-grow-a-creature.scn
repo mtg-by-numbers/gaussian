@@ -1,0 +1,29 @@
+# +1/+1 counters add their number to power and toughness; -1/-1 counters
+# subtract it (CR 122.1a).
+scenario plus-one-counters-grow-a-creature
+cites 122.1a
+source cr-rule 122.1a
+seats 2
+format duel
+tag counters
+def "Oak Vole" creature 2/3
+
+[setup]
+card p1 battlefield "Oak Vole" as @oak counter +1/+1 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @oak 4
+toughness @oak 5
+
+[actions]
+p1 op ADD_COUNTERS @oak +1/+1 1
+p1 pass
+p2 pass
+
+[expect]
+power @oak 5
+toughness @oak 6

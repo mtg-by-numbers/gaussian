@@ -1,0 +1,30 @@
+# Creature subtypes are part of the type line: a filter on one finds the
+# creature that has it. Instants and sorceries carry subtypes the same way.
+scenario a-creature-has-creature-types
+cites 302.3 304.3 307.3
+source cr-rule 302.3
+seats 2
+format duel
+tag subtype
+def "Grove Elf" creature 1/1 subtype Elf subtype Druid
+def "Old Rite" instant subtype Arcane
+def "Slow Rite" sorcery subtype Arcane
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Grove Elf" as @elf
+card p1 battlefield "Field Hound" as @hound
+card p1 hand "Old Rite" as @rite
+card p1 hand "Slow Rite" as @slow
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @elf Elf
+subtype @elf Druid
+not-subtype @hound Elf
+subtype @rite Arcane
+subtype @slow Arcane
+not-subtype @elf Arcane

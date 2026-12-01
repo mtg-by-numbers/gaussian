@@ -1,7 +1,7 @@
 # "Skip your steps" drops the seat's StepBegin, proposed through act: its
 # untap step does not happen, so its tapped permanent stays tapped.
 scenario skip-untap-step
-cites 614.10
+cites 614.10 614.1b
 source cr-rule 614.10
 seats 2
 format duel

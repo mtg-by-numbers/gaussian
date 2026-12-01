@@ -1,0 +1,29 @@
+# An instruction to draw three cards is three separate draws, each taking the
+# top card in turn (CR 121.2).
+scenario several-draws-are-drawn-one-at-a-time
+cites 121.2
+source cr-rule 121.2
+seats 2
+format duel
+tag draw
+
+[setup]
+card p1 library "Moss Plot" as @a
+card p1 library "Tide Shoal" as @b
+card p1 library "Fen Patch" as @c
+card p1 library "Ash Flat" as @d
+card p2 library "Moss Plot" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 3
+
+[expect]
+events Draw 3
+count p1 hand 3
+count p1 library 1
+zone @a hand
+zone @b hand
+zone @c hand
+zone @d library

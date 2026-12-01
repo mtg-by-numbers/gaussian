@@ -1,0 +1,41 @@
+# "At the beginning of your upkeep" triggers as the upkeep step begins
+# (CR 500.6) and goes on the stack before the active seat gets priority
+# (CR 503.1a). Four seats: it triggers on its controller's upkeep only, and
+# resolves once all four seats pass in succession.
+scenario an-upkeep-trigger-goes-on-the-stack-before-priority
+cites 500.6 503.1a
+source cr-rule 500.6
+seats 4
+format commander
+tag turn trigger multiplayer
+def "Dawn Chime" enchantment triggered upkeep "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Dawn Chime"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+events TriggerPend 1
+life p1 40
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+decision p1 priority upkeep

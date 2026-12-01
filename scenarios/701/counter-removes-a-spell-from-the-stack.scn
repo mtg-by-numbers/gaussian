@@ -1,0 +1,40 @@
+# Countering a spell removes it from the stack; it does not resolve and
+# none of its effects occur, and it goes to its owner's graveyard.
+scenario counter-removes-a-spell-from-the-stack
+cites 701.6 701.6a
+source cr-rule 701.6a
+seats 4
+format commander
+tag stack
+def "Muster the Watch" sorcery cost {W} token 2 "Watch Soldier"
+def "Watch Soldier" creature 1/1 subtype Soldier
+
+[setup]
+card p2 stack "Muster the Watch" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @spell stack
+
+[actions]
+p1 op COUNTER @spell
+
+[expect]
+zone @spell graveyard
+count p2 graveyard 1
+count p2 battlefield 0
+count p1 battlefield 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 battlefield 0

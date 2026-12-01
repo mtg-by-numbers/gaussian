@@ -1,0 +1,30 @@
+# Game values such as a life total can be less than zero, and a calculation
+# that needs the negative value uses it (CR 107.1b): -2 and a gain of 3
+# make 1. Nothing here lets a seat receive priority, so the seat is still
+# in the game while it is below zero.
+scenario a-life-total-can-be-below-zero
+cites 107.1b
+source cr-rule 107.1b
+seats 2
+format duel
+tag number life
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p2 -2
+
+[expect]
+life p2 -2
+alive p2
+
+[actions]
+p1 op GAIN_LIFE p2 3
+
+[expect]
+life p2 1
+alive p2

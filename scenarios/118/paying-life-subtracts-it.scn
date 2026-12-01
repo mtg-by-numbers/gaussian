@@ -1,0 +1,24 @@
+# Paying life subtracts it from the life total at once, when the ability is
+# activated (CR 118.3b).
+scenario paying-life-subtracts-it
+cites 118.3b
+source cr-rule 118.3b
+seats 2
+format duel
+tag activate cost life
+def "Blood Lantern" artifact activated {T} "GAIN_LIFE ctx.controller, #1; RET" cost pay life 3
+
+[setup]
+life p1 10
+card p1 battlefield "Blood Lantern" as @lantern
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lantern
+
+[expect]
+life p1 7
+events LoseLife 1

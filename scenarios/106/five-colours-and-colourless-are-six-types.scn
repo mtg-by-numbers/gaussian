@@ -1,0 +1,32 @@
+# Mana comes in five colours and colourless, six types in all (CR 106.1a,
+# 106.1b): one of each pays a six-pip cost exactly, each pip with a mana
+# of its own type, and the pool is left empty.
+scenario five-colours-and-colourless-are-six-types
+cites 106.1a 106.1b
+source cr-rule 106.1b
+seats 2
+format duel
+tag mana cast
+def "Prism Jab" instant cost {W}{U}{B}{R}{G}{C} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Prism Jab" as @prism
+mana p1 {W}{U}{B}{R}{G}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p1 20
+
+[expect]
+pool p1 6
+castable @prism
+
+[actions]
+p1 cast @prism target p2
+
+[expect]
+pool p1 0
+zone @prism stack

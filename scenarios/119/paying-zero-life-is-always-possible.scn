@@ -1,0 +1,22 @@
+# A seat can always pay 0 life, whatever its life total; paying more than the
+# total is not possible (CR 119.4b, 119.4).
+scenario paying-zero-life-is-always-possible
+cites 119.4b
+source cr-rule 119.4b
+seats 2
+format duel
+tag life cost
+
+[setup]
+life p1 0
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PAY_LIFE p1 0
+
+[expect]
+life p1 0
+events LoseLife 0

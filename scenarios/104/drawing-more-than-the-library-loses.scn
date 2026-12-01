@@ -1,0 +1,36 @@
+# Four seats: p2 is made to draw three cards with two in its library. It
+# draws the two that are left, then loses the game the next time a seat
+# would receive priority (CR 104.3c); p3, drawing exactly its library,
+# does not.
+scenario drawing-more-than-the-library-loses
+cites 104.3c
+source cr-rule 104.3c
+seats 4
+format duel
+tag game sba draw multiplayer
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 2
+card p3 library "Filler Card" x 2
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p2 3
+p1 op DRAW p3 2
+
+[expect]
+count p2 hand 2
+count p3 hand 2
+alive p2
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+alive p3
+alive p1
+alive p4

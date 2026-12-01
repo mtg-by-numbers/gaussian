@@ -1,0 +1,30 @@
+# Layer 7 holds the power and toughness changes of statics and counters
+# together (CR 613.1g, 613.4c): a 2/2 with a +1/+1 counter under an anthem
+# of +2/+2 is 5/5, and a -1/-1 counter on it lowers both.
+scenario pumps-and-counters-share-layer-seven
+cites 613.1g 613.4c
+source cr-rule 613.1g
+seats 2
+format duel
+tag layer
+def "Marsh Vole" creature 2/2
+def "Rally Banner" enchantment static pump +2/+2 your-creatures
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole counter +1/+1 1
+card p1 battlefield "Rally Banner"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @vole 5
+toughness @vole 5
+
+[actions]
+p1 op ADD_COUNTERS @vole -1/-1 1
+
+[expect]
+power @vole 4
+toughness @vole 4

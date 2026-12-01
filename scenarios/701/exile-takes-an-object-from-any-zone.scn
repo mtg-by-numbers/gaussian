@@ -1,0 +1,31 @@
+# Exiling an object moves it to the exile zone from wherever it is: the
+# battlefield, a hand or a graveyard.
+scenario exile-takes-an-object-from-any-zone
+cites 701.13 701.13a
+source cr-rule 701.13a
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @bf
+card p3 hand "Field Hound" as @hand
+card p4 graveyard "Field Hound" as @gy
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @bf @hand @gy
+
+[expect]
+count p2 exile 1
+count p3 exile 1
+count p4 exile 1
+count p2 battlefield 0
+count p3 hand 0
+count p4 graveyard 0

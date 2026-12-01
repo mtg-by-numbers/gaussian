@@ -1,0 +1,29 @@
+# Equipment can be attached only to a creature: attached to a land it
+# becomes unattached, while a creature host keeps it.
+scenario equipment-cannot-stay-on-a-non-creature
+cites 301.5 301.5c
+source cr-rule 301.5
+seats 2
+format duel
+tag sba attach
+def "Iron Spur" artifact equipment equip {1}
+def "Old Mill" land
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Iron Spur" as @spur attached @mill
+card p1 battlefield "Iron Spur" as @spur2 attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @spur battlefield
+unattached @spur
+attached @spur2 @hound

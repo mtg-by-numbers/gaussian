@@ -129,6 +129,18 @@ groups! {
     effects::Effects,
     mana::Mana,
     flow::Flow,
+    cr_1a::Cr1a,
+    cr_1b::Cr1b,
+    cr_2_3::Cr23 + HOMES,
+    cr_4_5::Cr45,
+    cr_60::Cr60,
+    cr_61::Cr61,
+    cr_613::Cr613,
+    cr_701::Cr701,
+    cr_702a::Cr702a,
+    cr_702b::Cr702b,
+    cr_703_7::Cr7037,
+    cr_8_903::Cr8903,
 }
 
 impl fmt::Debug for Mutation {
@@ -177,6 +189,10 @@ pub(super) struct Before {
     cmdr_hid: Vec<(usize, u8)>,
     /// What the scen-owed mutations hid or saw.
     owed: owed::Owed,
+    /// What the `cr_1b` mutations saw.
+    cr: cr_1b::Saved,
+    /// What the CR 400 to 514 lane saw.
+    cr45: cr_4_5::Saved,
 }
 
 impl<G: Layout> Game<G> {
@@ -238,10 +254,14 @@ impl<G: Layout> Game<G> {
         let turns = self.log.of(gx_state::event::EventKind::TurnBegin as u8);
         let cmdr_hid = self.commander_before();
         let owed = self.owed_before(code, regs);
+        let cr = self.cr_1b_before(code);
+        let cr45 = self.cr45_before(decided);
         let r = self.g.regions();
         Some(Before {
             cmdr_hid,
             owed,
+            cr,
+            cr45,
             slots: r.slots.to_vec(),
             lives: r.seats.iter().map(|s| s.life).collect(),
             library,
@@ -257,6 +277,7 @@ impl<G: Layout> Game<G> {
         let Some(b) = b else { return Ok(()) };
         self.unhide(&b.hidden);
         self.turn_mutation(b.turns);
+        self.cr45_after(&b);
         self.combat_after(&b);
         self.keyword_after();
         self.leave_after(&b);
@@ -267,7 +288,11 @@ impl<G: Layout> Game<G> {
         self.effects_after();
         self.words_after(&b)?;
         self.life_after(&b);
+        self.cr_1b_after(&b);
         self.moves_after(&b)?;
+        self.cr_1a_after(&b)?;
+        self.cr_701_after(&b)?;
+        self.cr_703_7_after(&b)?;
         self.replace_after(&b)
     }
 }

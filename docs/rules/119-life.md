@@ -60,7 +60,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 119.4b | Paying 0 life is always possible | `gx-core::cost` life-payment check, zero branch | `check` | follows |
 | 119.5 | Setting a life total is a gain or loss of the difference | `gx-core::exec` `SET_LIFE` op emits the difference | `op` | follows |
 | 119.6 | 0 or less life loses as a state-based action | `gx-core::control::sba` (704.5a) | `check` | follows |
-| 119.7 | Can't gain life: no exchange raising the total | `gx-core::exec` `EXCHANGE_LIFE` checks both directions first | `op` | partial: exchange path not verified |
+| 119.7 | Can't gain life: no exchange raising the total | `gx-core::exec` `EXCHANGE_LIFE` stages both events; the replacement layer drops the gain, so the loss still happens | `op` | not-impl: the exchange must be refused whole, before either event stages |
 | 119.8 | Can't lose life: no exchange lowering the total | `gx-core::exec` `EXCHANGE_LIFE` checks both directions first | `op` | not-impl: effect-granted can't-lose noted only |
 | 119.9 | "Whenever a player gains life" triggers once per gain event | `gx-core::trigger` one match per `GainLife` | `index` | follows |
 | 119.10 | "If a player would gain life" applies once per gain event | `gx-core::replace` one application per `GainLife` | `index` | follows |

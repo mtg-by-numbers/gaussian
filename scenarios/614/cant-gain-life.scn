@@ -1,7 +1,7 @@
 # An opponent's "can't gain life" stops the gain outright, and the gaining
 # player's own plus-one replacement never gets to apply.
 scenario cant-gain-life
-cites 614.17c
+cites 614.17c 614.17
 source cr-rule 614.17c
 seats 2
 format duel

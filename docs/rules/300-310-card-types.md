@@ -92,7 +92,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 303.4g | No legal object to enchant: the Aura stays where it is | `gx-core::exec` move op refuses the move | `op` | follows |
 | 303.4h | A non-Aura put onto the battlefield attached enters unattached | `gx-core::exec` move op | `op` | unknown |
 | 303.4i | An Aura put onto the battlefield attached illegally stays put | `gx-core::exec` move op | `op` | follows |
-| 303.4j | Attaching an Aura illegally: it does not move | `gx-core::exec` attach op legality check first | `check` | partial: the Aura moves, then the SBA bins it |
+| 303.4j | Attaching an Aura illegally: it does not move | `gx-core::exec` attach op legality check first | `check` | follows |
 | 303.4k | An Aura turned face up and attaching | `gx-core::exec` face-up op with attach check | `op` | n/a |
 | 303.4m | "Enchanted" means whatever it is attached to | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 715) | `compile` | definition |

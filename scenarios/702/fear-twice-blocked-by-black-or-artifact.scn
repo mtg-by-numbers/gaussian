@@ -1,0 +1,31 @@
+# Fear is an evasion ability; two instances are redundant, and the creature
+# can still be blocked only by an artifact or black creature (the rule ids cited).
+scenario fear-twice-blocked-by-black-or-artifact
+cites 702.36 702.36a 702.36c 509.1b
+source cr-rule 702.36c
+seats 2
+format duel
+tag combat keyword
+def "Night Stalker" creature 2/2 colour B keywords fear fear
+def "Grave Bear" creature 2/2 colour B
+def "Green Bear" creature 2/2 colour G
+
+[setup]
+card p1 battlefield "Night Stalker" as @a
+card p2 battlefield "Grave Bear" as @ok
+card p2 battlefield "Green Bear" as @no
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @ok @a
+not-offered block @no @a

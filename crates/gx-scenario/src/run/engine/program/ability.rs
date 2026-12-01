@@ -41,7 +41,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     let (on, seat) = match t.on.as_str() {
         "enters" => (On::Enter, seat::ANY),
         "dies" => (On::Die, seat::ANY),
-        "upkeep" => (On::Step(1), seat::YOU),
+        "upkeep" => (On::Step(mutation.upkeep_trigger()), seat::YOU),
         "end" => (On::Step(10), seat::YOU),
         "gain-life" => (On::GainLife, seat::YOU),
         "draw" => (On::Draw, seat::YOU),
@@ -49,6 +49,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         "cast" => (mutation.cast_trigger_on(), seat::YOU),
         w => return Err(format!("triggered {w:?}")),
     };
+    let on = mutation.cr61_on(on);
     let this = if mutation == Mutation::TriggerSourceIgnored {
         this::ANY
     } else {
@@ -127,8 +128,9 @@ pub(super) fn mana_ability(ops: &[Op], targets: bool, mutation: Mutation) -> boo
         )
     });
     match mutation {
-        Mutation::ManaBitIgnored => false,
-        Mutation::AbilityWithoutStack => !targets,
+        Mutation::ManaBitIgnored | Mutation::ManaAbilityOnStack => false,
+        Mutation::AbilityWithoutStack | Mutation::ActivatedResolvesAtOnce => !targets,
+        Mutation::TargetedManaAbility => mana_bit(false, adds, false, library),
         _ => mana_bit(targets, adds, false, library),
     }
 }
@@ -146,15 +148,28 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
         words::ability_targets(&a.aim, ids, mutation)?
     };
     Ok(AbilityRow {
-        cost: pips(&a.cost, false)?,
-        tap: a.tap,
+        cost: pips(
+            if mutation == Mutation::ActivationCostDropped {
+                ""
+            } else {
+                &a.cost
+            },
+            false,
+        )?,
+        tap: a.tap && mutation != Mutation::TapSymbolDropped,
         mana: mana_ability(&ops, !targets.is_empty(), mutation),
         consts: words::pool(adds, &a.aim.filters, ids, mutation)?,
         regs: regs_of(Some(&a.does)),
         ops,
         legs: words::legs(a, ids, mutation)?,
         targets,
-        timing: if a.sorcery && mutation != Mutation::ActivateAnyTime {
+        timing: if (a.sorcery
+            && !matches!(
+                mutation,
+                Mutation::ActivateAnyTime | Mutation::RestrictionDropped
+            ))
+            || mutation == Mutation::ActivatedAsSorceryOnly
+        {
             Timing::Sorcery
         } else {
             Timing::Instant

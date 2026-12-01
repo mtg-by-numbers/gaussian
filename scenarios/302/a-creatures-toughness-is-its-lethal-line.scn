@@ -1,0 +1,26 @@
+# Damage marked on a creature that equals its toughness destroys it; one
+# point less leaves it, the damage still marked.
+scenario a-creatures-toughness-is-its-lethal-line
+cites 302.4b 302.7
+source cr-rule 302.4b
+seats 2
+format duel
+tag sba
+def "Thin Vole" creature 2/2
+def "Stout Vole" creature 2/3
+
+[setup]
+card p2 battlefield "Thin Vole" as @thin damage 2
+card p2 battlefield "Stout Vole" as @stout damage 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @thin graveyard
+zone @stout battlefield
+damage @stout 2

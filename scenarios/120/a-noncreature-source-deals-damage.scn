@@ -1,0 +1,28 @@
+# Any object can deal damage, not only a creature: an artifact named by an
+# effect as the source deals it, and a zero amount deals none (CR 120.2, 120.2b,
+# 120.8).
+scenario a-noncreature-source-deals-damage
+cites 120.2 120.2b 120.8
+source cr-rule 120.2
+seats 2
+format duel
+tag damage
+def "Brass Urn" artifact
+def "Stone Bear" creature 2/4
+
+[setup]
+card p1 battlefield "Brass Urn" as @urn
+card p2 battlefield "Stone Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @urn p2 2
+p1 op DEAL_DAMAGE @urn @bear 0
+
+[expect]
+life p2 18
+damage @bear 0
+events LoseLife 1

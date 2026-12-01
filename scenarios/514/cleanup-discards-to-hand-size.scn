@@ -3,7 +3,7 @@
 # priority, so the next turn begins and runs its untap and upkeep steps
 # (three StepBegin: cleanup, untap, upkeep).
 scenario cleanup-discards-to-hand-size
-cites 514.1 514.3
+cites 514.1 514.3 402.2
 source cr-rule 514.1
 seats 2
 format duel

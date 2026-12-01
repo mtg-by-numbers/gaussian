@@ -1,0 +1,29 @@
+# Brawl uses the Commander rules with changes (CR 903.12a): the deck is
+# exactly 60 cards, commander included (903.12d), and a planeswalker may be
+# the commander (903.12c). A legendary planeswalker at 60 cards is legal; 59
+# is not; a legendary enchantment is no commander.
+scenario brawl-is-commander-with-sixty-cards
+cites 903.12a 903.12c 903.12d
+source cr-rule 903.12c
+seats 4
+format brawl
+tag commander deck brawl
+def "Dawn Warden" legendary planeswalker colour W
+def "Hall Of Dawn" legendary enchantment colour W
+def "Wide Field" basic land
+
+[setup]
+commander p1 "Dawn Warden"
+card p1 library "Wide Field" x 59
+commander p2 "Dawn Warden"
+card p2 library "Wide Field" x 58
+commander p3 "Hall Of Dawn"
+card p3 library "Wide Field" x 59
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 size
+deck p3 commander

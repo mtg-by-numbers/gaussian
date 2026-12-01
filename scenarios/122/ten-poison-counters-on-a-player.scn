@@ -1,0 +1,27 @@
+# A player may have counters: ten poison counters lose the game at the next
+# check, and counters are not tokens (CR 122.1, 122.1f).
+scenario ten-poison-counters-on-a-player
+cites 122.1 122.1f
+source cr-rule 122.1f
+seats 3
+format duel
+tag counters poison
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 4
+p1 op ADD_COUNTERS p2 poison 6
+p1 op ADD_COUNTERS p3 poison 9
+p1 pass
+
+[expect]
+poison p2 10
+poison p3 9
+lost p2
+alive p3

@@ -83,12 +83,13 @@ impl<G: Layout> Game<G> {
             )))
         })?;
         let life = gx_prog::format::format(row).map_or(20, |f| i32::from(f.life(sc.seats)));
+        let life = super::mutant::cr_8_903::start_life(mutation, row, sc.seats).unwrap_or(life);
         gm.decks = deck::verdicts(sc, row, mutation);
         // A written position has no `GameSetup`: its header takes the seat
         // count and format row directly (13-seat-header bytes 0 and 6).
         gm.g.regions().seat_fields[0] = sc.seats;
         if let Some(b) = gm.g.regions().seat_fields.get_mut(6) {
-            *b = row;
+            *b = super::mutant::cr_8_903::store_row(mutation, row);
         }
         gm.touched(None, None, facet::TURN | facet::CONTROL);
         for s in 0..sc.seats as usize {

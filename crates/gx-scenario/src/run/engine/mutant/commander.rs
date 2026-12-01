@@ -52,7 +52,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CommanderDamageIgnored, &["903.10a", "704.6c"]),
     (M::CommanderDamageSummed, &["903.10a"]),
     (M::CommanderLifeTwenty, &["903.7"]),
-    (M::CommanderInLibrary, &["903.6"]),
+    (M::CommanderInLibrary, &["903.6", "408.1", "408.3"]),
     (M::DeckSizeIgnored, &["903.5a"]),
     (M::DeckCopiesIgnored, &["903.5b"]),
     (M::DeckIdentityIgnored, &["903.5c"]),

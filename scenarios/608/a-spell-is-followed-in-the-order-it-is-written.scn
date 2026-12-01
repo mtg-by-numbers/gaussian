@@ -1,0 +1,32 @@
+# An instant is followed in the order its text gives (608.2): "your life
+# total becomes 10, then you gain 3 life" ends at 13 whatever the life
+# total was; read in the other order it would end at 10.
+scenario a-spell-is-followed-in-the-order-it-is-written
+cites 608.2
+source cr-rule 608.2
+seats 4
+format duel
+tag resolve
+def "Fresh Start" instant cost {W} does "SET_LIFE ctx.controller, #10; GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p2 hand "Fresh Start" as @start
+mana p2 {W}
+life p2 25
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @start
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 13
+zone @start graveyard

@@ -1,0 +1,31 @@
+# A creature that has not been under its controller's control since the
+# turn began cannot activate an ability with {T} in its cost; one that has
+# can.
+scenario a-summoning-sick-creature-has-no-tap-ability
+cites 602.5a
+source cr-rule 602.5a
+seats 4
+format duel
+tag activate sickness
+def "Dusk Imp" creature 1/1 activated {T} "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Dusk Imp" sick as @new
+card p1 battlefield "Dusk Imp" as @old
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @new
+offered activate @old
+
+[actions]
+p1 activate @old
+
+[expect]
+tapped @old
+count p1 stack 1

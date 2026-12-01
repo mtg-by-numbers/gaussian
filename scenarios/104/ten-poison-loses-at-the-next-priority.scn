@@ -1,0 +1,32 @@
+# Four seats: a seat with ten or more poison counters loses the game the
+# next time a seat would receive priority (CR 104.3d); nine do not.
+scenario ten-poison-loses-at-the-next-priority
+cites 104.3d
+source cr-rule 104.3d
+seats 4
+format duel
+tag game sba poison multiplayer
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 11
+p1 op ADD_COUNTERS p3 poison 9
+
+[expect]
+alive p2
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+alive p3
+alive p4
+alive p1

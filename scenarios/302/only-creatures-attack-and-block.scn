@@ -1,0 +1,36 @@
+# Creatures can attack and block; an artifact cannot do either.
+scenario only-creatures-attack-and-block
+cites 302.5
+source cr-rule 302.5
+seats 2
+format duel
+tag combat
+def "Stone Brute" creature 3/3
+def "Plain Idol" artifact
+def "Grass Wall" creature 0/4
+
+[setup]
+card p1 battlefield "Stone Brute" as @brute
+card p1 battlefield "Plain Idol" as @idol
+card p2 battlefield "Grass Wall" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @brute p2
+not-offered attack @idol p2
+
+[actions]
+p1 attack @brute p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @wall @brute

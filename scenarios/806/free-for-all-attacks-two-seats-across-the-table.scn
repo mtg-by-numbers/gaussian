@@ -1,0 +1,38 @@
+# Four seats, Commander: the default multiplayer setup is Free-for-All with
+# the attack multiple players option and no limited range of influence
+# (CR 903.2, 806.2, 806.2a, 806.2b). The first seat attacks the third seat,
+# across the table, and the second at once; each takes its attacker's
+# damage from the 40 life Commander starts at.
+scenario free-for-all-attacks-two-seats-across-the-table
+cites 806.2 806.2a 806.2b 802.1 903.2
+source cr-rule 903.2
+seats 4
+format commander
+tag multiplayer combat commander
+
+def "Marsh Vole" creature 2/2
+def "Brine Ox" creature 3/3
+
+[setup]
+card p1 battlefield "Marsh Vole" as @a
+card p1 battlefield "Brine Ox" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p3
+p1 attack @b p2
+p1 pass-to p1 end-combat
+
+[expect]
+life p1 40
+life p2 37
+life p3 38
+life p4 40

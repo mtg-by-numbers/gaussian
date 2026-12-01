@@ -1,0 +1,31 @@
+# Haste is a static ability; two instances are redundant and the creature,
+# under its controller's control only this turn, still may attack
+# (CR 702.10a, 702.10d, 302.6).
+scenario haste-twice-attacks-when-sick
+cites 702.10a 702.10d 702.10
+source cr-rule 702.10d
+seats 4
+format duel
+tag combat keyword
+def "Twin Imp" creature 1/1 keywords haste haste
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Twin Imp" sick as @imp
+card p1 battlefield "Filler Bear" sick as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+offered attack @imp p2
+not-offered attack @bear p2

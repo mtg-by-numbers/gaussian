@@ -1,0 +1,33 @@
+# The cleanup step's first turn-based action: the active seat discards down
+# to the maximum hand size, seven (703.4n). The discard is the seat's
+# choice, so its decision comes before the next turn begins.
+scenario cleanup-discards-down-to-the-hand-size
+cites 703.4n
+source cr-rule 703.4n
+seats 2
+format duel
+tag turn choose
+
+[setup]
+card p1 hand "Mossbank Glade" as @a
+card p1 hand "Chalkfield Rise" x 7
+card p1 library "Mossbank Glade" x 2
+card p2 library "Mossbank Glade" x 2
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+count p1 hand 8
+
+[actions]
+p1 choose @a
+
+[expect]
+count p1 hand 7
+count p1 graveyard 1
+zone @a graveyard

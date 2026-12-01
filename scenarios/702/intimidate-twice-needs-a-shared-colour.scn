@@ -1,0 +1,38 @@
+# Intimidate is an evasion ability; two instances are redundant, and the
+# creature is still blockable only by artifact creatures or a creature that
+# shares a colour (CR 702.13a, 702.13c).
+scenario intimidate-twice-needs-a-shared-colour
+cites 702.13a 702.13c 702.13
+source cr-rule 702.13c
+seats 4
+format duel
+tag combat keyword
+def "Twin Stalker" creature 2/2 colour R keywords intimidate intimidate
+def "Red Bear" creature 2/2 colour R
+def "Green Bear" creature 2/2 colour G
+
+[setup]
+card p1 battlefield "Twin Stalker" as @stalker
+card p2 battlefield "Red Bear" as @red
+card p2 battlefield "Green Bear" as @green
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @stalker p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @red @stalker
+not-offered block @green @stalker

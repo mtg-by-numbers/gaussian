@@ -1,0 +1,28 @@
+# A creature deals combat damage equal to its power, and takes damage
+# against its toughness: a 3/3 unblocked takes 3 off the defender's life.
+scenario a-creatures-power-is-its-combat-damage
+cites 302.4a 302.4c
+source cr-rule 302.4a
+seats 2
+format duel
+tag combat
+def "Stone Brute" creature 3/3
+
+[setup]
+card p1 battlefield "Stone Brute" as @brute
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @brute p2
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+life p2 17
+power @brute 3
+toughness @brute 3

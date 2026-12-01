@@ -1,0 +1,36 @@
+# A static ability's continuous effect applies while its source is on the
+# battlefield and not after (611.3, 611.3b): an anthem pumps its controller's
+# creatures, and the pump is gone as the anthem is destroyed or exiled.
+scenario a-static-effect-ends-when-its-source-leaves
+cites 611.3 611.3b 604.7
+source cr-rule 611.3b
+seats 4
+format duel
+tag static layers
+def "Banner of Ash" enchantment static pump +2/+2 yours
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Banner of Ash" as @banner
+card p2 battlefield "Field Hound" as @mine
+card p3 battlefield "Field Hound" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+power @mine 4
+toughness @mine 4
+power @theirs 2
+
+[actions]
+p2 op EXILE @banner
+
+[expect]
+zone @banner exile
+power @mine 2
+toughness @mine 2
+power @theirs 2

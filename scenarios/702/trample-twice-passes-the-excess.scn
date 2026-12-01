@@ -1,0 +1,46 @@
+# Trample is a static ability; two instances are redundant and the excess
+# past a blocker's lethal damage still goes to the player (CR 702.19a, 702.19g).
+scenario trample-twice-passes-the-excess
+cites 702.19a 702.19g 702.19
+source cr-rule 702.19g
+seats 4
+format duel
+tag combat keyword
+def "Twin Boar" creature 4/4 keywords trample trample
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Twin Boar" as @boar
+card p2 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @boar p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @bear @boar
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+zone @bear graveyard

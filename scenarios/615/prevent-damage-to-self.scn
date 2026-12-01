@@ -1,7 +1,7 @@
 # A creature's "prevent all damage that would be dealt to it": the damage
 # event never happens, so no damage is marked.
 scenario prevent-damage-to-self
-cites 615.1 615.6
+cites 615.1 615.1a 615.6
 source cr-rule 615.1
 seats 2
 format duel

@@ -1,0 +1,39 @@
+# Wither is a static ability; two instances are redundant, and the damage is
+# still dealt to a creature as -1/-1 counters, once per point (the rule ids cited).
+scenario wither-twice-deals-minus-counters
+cites 702.80 702.80a 702.80d 120.3d
+source cr-rule 702.80d
+seats 4
+format duel
+tag combat keyword damage
+def "Blight Rat" creature 2/2 keywords wither wither
+def "Filler Giant" creature 3/3
+
+[setup]
+card p1 battlefield "Blight Rat" as @rat
+card p2 battlefield "Filler Giant" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rat p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @giant @rat
+p1 pass-to p1 main2
+
+[expect]
+zone @rat graveyard
+zone @giant battlefield
+damage @giant 0
+counter @giant -1/-1 2
+toughness @giant 1

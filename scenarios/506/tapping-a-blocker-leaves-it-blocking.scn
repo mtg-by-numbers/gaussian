@@ -1,0 +1,41 @@
+# Tapping or untapping a creature that is attacking or blocking does not
+# remove it from combat (CR 506.4b): the tapped blocker still blocks, and
+# still deals combat damage to the attacker it blocks.
+scenario tapping-a-blocker-leaves-it-blocking
+cites 506.4b
+source cr-rule 506.4b
+seats 2
+format duel
+tag combat
+def "Filler Bear" creature 2/2
+def "Filler Ox" creature 3/3
+
+[setup]
+card p1 battlefield "Filler Ox" as @atk
+card p2 battlefield "Filler Bear" as @blk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @atk p2
+p1 pass
+p2 pass
+p2 block @blk @atk
+p1 op TAP @blk
+
+[expect]
+tapped @blk
+blocking @blk
+blocked @atk
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+damage @atk 2
+zone @blk graveyard
+life p2 20

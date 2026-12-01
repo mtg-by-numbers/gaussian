@@ -1,0 +1,45 @@
+# Tapping turns an untapped permanent sideways; only an untapped
+# permanent can be tapped. Untapping reverses it, and only a tapped
+# permanent can be untapped.
+scenario tap-and-untap-rotate-a-permanent
+cites 701.26 701.26a 701.26b
+source cr-rule 701.26a
+seats 2
+format duel
+tag status
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op UNTAP @hound
+
+[expect]
+untapped @hound
+events Untap 0
+
+[actions]
+p1 op TAP @hound
+
+[expect]
+tapped @hound
+events Tap 1
+
+[actions]
+p1 op TAP @hound
+
+[expect]
+tapped @hound
+events Tap 1
+
+[actions]
+p1 op UNTAP @hound
+
+[expect]
+untapped @hound
+events Untap 1

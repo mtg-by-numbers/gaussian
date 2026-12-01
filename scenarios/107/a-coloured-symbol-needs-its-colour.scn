@@ -1,0 +1,35 @@
+# A coloured mana symbol in a cost is paid only with mana of that colour
+# (CR 107.4a): with one red mana in the pool a {R} spell can be cast and a
+# {G} spell cannot. An unrelated effect resolves first.
+scenario a-coloured-symbol-needs-its-colour
+cites 107.4a
+source cr-rule 107.4a
+seats 2
+format duel
+tag mana cast
+def "Red Jab" instant cost {R} target player does "LOSE_LIFE r0, #1; RET"
+def "Green Jab" instant cost {G} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Red Jab" as @red
+card p1 hand "Green Jab" as @green
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p1 20
+
+[expect]
+castable @red
+not-castable @green
+pool p1 1
+
+[actions]
+p1 cast @red target p2
+
+[expect]
+pool p1 0
+zone @red stack

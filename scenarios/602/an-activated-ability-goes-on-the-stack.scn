@@ -1,0 +1,34 @@
+# An activated ability that is not a mana ability does not resolve at
+# once: its controller pays, it waits on the stack, and every seat passing
+# in turn resolves it.
+scenario an-activated-ability-goes-on-the-stack
+cites 602.2
+source cr-rule 602.2
+seats 2
+format duel
+tag activate stack
+def "Plain Rod" artifact activated {1} "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Plain Rod" as @rod
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @rod
+
+[expect]
+count p1 stack 1
+life p1 20
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+life p1 23

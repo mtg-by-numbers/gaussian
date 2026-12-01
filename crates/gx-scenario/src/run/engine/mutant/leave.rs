@@ -71,6 +71,9 @@ const PASSES: usize = 64;
 impl<G: Layout> Game<G> {
     /// Seats `mask` leave the game (CR 104.3a, 800.4a), as the mutation allows.
     pub(in crate::run::engine) fn leave_seats(&mut self, mask: u8) -> Result<(), Refusal> {
+        if self.cr_8_903_defers(mask)? {
+            return Ok(());
+        }
         match self.mutation {
             Mutation::LeaverKeepsObjects => {
                 let ev = Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask));
