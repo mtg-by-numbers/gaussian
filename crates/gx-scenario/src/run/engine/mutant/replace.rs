@@ -198,7 +198,10 @@ impl<G: Layout> Game<G> {
             Mutation::OneReplacementOnly => {
                 let r = self.g.regions();
                 !(0..r.slots.len()).any(|i| {
-                    !zone::bit(r.free, i) && r.slots.get(i).is_some_and(|s| s.card >= stub::FIRST)
+                    !zone::bit(r.free, i)
+                        && r.slots
+                            .get(i)
+                            .is_some_and(|s| !stub::defs(s.card).is_empty())
                 })
             }
             _ => true,
