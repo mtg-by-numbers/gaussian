@@ -3,6 +3,7 @@
 
 gx_alloc::install!();
 
+use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
 use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::step::id;
@@ -33,8 +34,6 @@ const FILL: u16 = 1;
 const BEAR: u16 = 10;
 const CASE_CARD: u16 = 30;
 
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
 const BATTLEFIELD: u128 = 1 << 2;
 
 const DECK: [u16; 30] = [FILL; 30];
