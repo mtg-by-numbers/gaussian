@@ -23,7 +23,6 @@
 
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
-use gx_ir::casting::{Casting, FlashCost};
 use gx_ir::cost::CostPart;
 use gx_ir::effect::{Body, Players, Target as IrTarget, TargetKind};
 use gx_ir::filter::Filter;
@@ -36,6 +35,9 @@ use crate::routine;
 use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_prog::spell::{On, seat, this};
+
+mod colours;
+use colours::ability_colours;
 
 /// Card type bits, 02-signature order.
 pub mod types {
@@ -735,46 +737,15 @@ fn produced(c: &Card, choices: bool) -> u8 {
     out
 }
 
-/// One face's colour identity, WUBRG bits (CR 903.4): the colours of its
-/// mana cost and of every mana symbol its rules text prints, which in the
-/// IR are its abilities' mana costs (equip and fortify included) and the
-/// mana they or a spell's own effect add by name or as a choice among fewer than five colours (a
-/// choice of any colour prints no symbol), never a basic
-/// land type's intrinsic ability (903.4c). A colour indicator would add
-/// its colours (903.4); the lowering refuses faces with one, so a lowered
-/// face has none.
+/// One face's colour identity, WUBRG bits (CR 903.4): its mana cost and
+/// printed mana symbols in rules text, never a basic land's intrinsic ability
+/// (903.4c). Faces with colour indicators are refused at lowering.
 pub fn identity(c: &Card) -> u8 {
     let mut id = c.cost.as_ref().map_or(0, cost_colours);
     for a in &c.abilities {
         id |= ability_colours(a);
     }
     id | produced(c, false)
-}
-
-/// The colours of the mana symbols in an ability's cost (CR 903.4): an
-/// activated one's, an equip or fortify cost, and a scoped ability's own
-/// (cycling from a hand).
-fn ability_colours(a: &Ability) -> u8 {
-    match a {
-        Ability::Activated { cost, .. } => cost.parts.iter().fold(0, |id, p| match p {
-            CostPart::Mana(m) => id | cost_colours(m),
-            _ => id,
-        }),
-        Ability::Keyword(Keyword::Equip(m) | Keyword::Fortify(m)) => cost_colours(m),
-        Ability::Scoped(x) => ability_colours(&x.ability),
-        // CR 903.4: a flashback cost, an additional cost or a reduction of
-        // mana prints its symbols too.
-        Ability::Casting(x) => match &**x {
-            Casting::Flashback(FlashCost::Mana(m))
-            | Casting::ReduceSelf(m)
-            | Casting::AdditionalMana(m) => m
-                .iter()
-                .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
-                .fold(0, |b, m| b | 1 << (m as u8)),
-            Casting::Flashback(FlashCost::Printed) => 0,
-        },
-        _ => 0,
-    }
 }
 
 /// A card's colour identity over its faces (CR 903.4d): their union.
