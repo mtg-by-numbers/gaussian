@@ -13,6 +13,7 @@ gx-prog = { path = "../gx-prog" }
 
 [dev-dependencies]
 gx-compile = { path = "../gx-compile" }
+gx-ir = { path = "../gx-ir" }
 gx-alloc = { path = "../gx-alloc" }
 
 [lints]

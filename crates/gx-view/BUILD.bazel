@@ -19,6 +19,7 @@ gx_tests(
     compile_data = ["src/lib.rs", "src/ce/part.rs"],
     deps = [
         "//crates/gx-compile:gx_compile",
+        "//crates/gx-ir:gx_ir",
         "//crates/gx-state:gx_state",
         "//crates/gx-prog:gx_prog",
     ],

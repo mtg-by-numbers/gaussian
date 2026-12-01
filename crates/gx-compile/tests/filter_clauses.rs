@@ -99,9 +99,10 @@ fn five_colour_disjunction_folds_to_not_colourless() {
 
 #[test]
 fn subsumed_and_duplicate_clauses_collapse_before_clause_limit() {
-    // `(Creature AND Artifact) OR (Creature AND Enchantment) OR (Creature AND Land) OR Creature`
-    // expands to 4 clauses, plus another redundant branch -> 5 raw clauses, subsumed to 1 (`Creature`).
-    let f = Filter::AnyOf(vec![
+    // `(Creature AND Artifact) OR (Creature AND Enchantment) OR (Creature AND Land)
+    // OR (Creature AND Planeswalker) OR Creature` has 5 raw clauses; all four
+    // narrower conjunctions are subsumed by `Creature`, leaving only `Creature`.
+    let narrower = [
         Filter::AllOf(vec![
             Filter::Type(CardType::Creature),
             Filter::Type(CardType::Artifact),
@@ -118,11 +119,112 @@ fn subsumed_and_duplicate_clauses_collapse_before_clause_limit() {
             Filter::Type(CardType::Creature),
             Filter::Type(CardType::Planeswalker),
         ]),
+    ];
+    let st = Subtypes::default();
+    let expected =
+        filter::compile(&Filter::Type(CardType::Creature), Site::Other, &st).expect("creature");
+    let creature_bit = u128::from(types::CREATURE) << sig::TYPES;
+    let fx = FilterCx {
+        controller: 0,
+        source: 0,
+    };
+
+    // Broad clause last: exercises `keep.retain(|k| !subsumes(&c, k))`.
+    let mut broad_last = narrower.to_vec();
+    broad_last.push(Filter::Type(CardType::Creature));
+    let compiled_last = filter::compile(&Filter::AnyOf(broad_last), Site::Other, &st)
+        .expect("subsumed filter (broad last) compiles");
+
+    // Broad clause first plus a duplicate: exercises `keep.iter().any(|k| subsumes(k, &c))`.
+    let mut broad_first = vec![Filter::Type(CardType::Creature)];
+    broad_first.extend(narrower.iter().cloned());
+    broad_first.push(Filter::Type(CardType::Creature));
+    let compiled_first = filter::compile(&Filter::AnyOf(broad_first), Site::Other, &st)
+        .expect("subsumed filter (broad first) compiles");
+
+    for compiled in [compiled_last, compiled_first] {
+        assert_eq!(compiled.n, 1);
+        assert_eq!(compiled.atoms_n, 0);
+        assert_eq!(compiled.clauses[0].mask, creature_bit);
+        assert_eq!(compiled.clauses[0].want, creature_bit);
+        assert_eq!(compiled.clauses[0].patch, pf::patch::NONE);
+        assert_eq!(compiled, expected);
+
+        // Bare Creature matches (proves narrower `Creature AND X` did not survive).
+        assert!(pf::test(
+            &compiled,
+            &candidate_with(types::CREATURE, 0),
+            &fx
+        ));
+        for other in [
+            types::ARTIFACT,
+            types::ENCHANTMENT,
+            types::LAND,
+            types::PLANESWALKER,
+        ] {
+            assert!(pf::test(
+                &compiled,
+                &candidate_with(types::CREATURE | other, 0),
+                &fx
+            ));
+            assert!(!pf::test(&compiled, &candidate_with(other, 0), &fx));
+        }
+        assert!(!pf::test(
+            &compiled,
+            &candidate_with(types::INSTANT, 0),
+            &fx
+        ));
+        assert!(!pf::test(&compiled, &candidate_with(0, 0), &fx));
+    }
+
+    // Partial subsumption: `(Creature AND Artifact) OR (Creature AND Land) OR
+    // Creature OR Enchantment` drops the two narrower creature clauses and keeps
+    // both `Creature` and `Enchantment`.
+    let partial = Filter::AnyOf(vec![
+        narrower[0].clone(),
+        narrower[2].clone(),
         Filter::Type(CardType::Creature),
+        Filter::Type(CardType::Enchantment),
     ]);
-    let compiled =
-        filter::compile(&f, Site::Other, &Subtypes::default()).expect("subsumed filter compiles");
-    assert_eq!(compiled.n, 1);
+    let compiled_partial =
+        filter::compile(&partial, Site::Other, &st).expect("partial subsumption compiles");
+    let enchant_bit = u128::from(types::ENCHANTMENT) << sig::TYPES;
+    assert_eq!(compiled_partial.n, 2);
+    assert_eq!(compiled_partial.atoms_n, 0);
+    assert_eq!(
+        (
+            compiled_partial.clauses[0].mask,
+            compiled_partial.clauses[0].want
+        ),
+        (creature_bit, creature_bit)
+    );
+    assert_eq!(
+        (
+            compiled_partial.clauses[1].mask,
+            compiled_partial.clauses[1].want
+        ),
+        (enchant_bit, enchant_bit)
+    );
+    assert!(pf::test(
+        &compiled_partial,
+        &candidate_with(types::CREATURE, 0),
+        &fx
+    ));
+    assert!(pf::test(
+        &compiled_partial,
+        &candidate_with(types::ENCHANTMENT, 0),
+        &fx
+    ));
+    assert!(!pf::test(
+        &compiled_partial,
+        &candidate_with(types::ARTIFACT, 0),
+        &fx
+    ));
+    assert!(!pf::test(
+        &compiled_partial,
+        &candidate_with(types::LAND, 0),
+        &fx
+    ));
 }
 
 #[test]
