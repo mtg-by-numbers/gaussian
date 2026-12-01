@@ -41,6 +41,7 @@ fn part_of(r: &PartRow) -> Part {
         COp::ModPt { p, t } => (layer::L7C, Op::ModPt, 0, p, t),
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+        COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0),
     };
     let s = r.scope;
     Part {

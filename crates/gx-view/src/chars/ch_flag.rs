@@ -7,3 +7,11 @@ pub const FACE_DOWN: u8 = 4;
 /// The entry's subtype cells hold its set: a layer-4 part changed it
 /// (CR 613.1d); otherwise the face's cells in the program apply.
 pub const SUBTYPES: u8 = 8;
+/// Rules effects (CR 613.11): the object can't attack (CR 508.1c).
+pub const CANT_ATTACK: u8 = 16;
+/// Rules effects: the object can't block (CR 509.1b).
+pub const CANT_BLOCK: u8 = 32;
+/// Rules effects: the object can't be blocked (CR 509.1b).
+pub const CANT_BE_BLOCKED: u8 = 64;
+/// The rule bits' shift from an [`super::Op::Rule`] part's `arg`.
+pub const RULE_SHIFT: u32 = 4;

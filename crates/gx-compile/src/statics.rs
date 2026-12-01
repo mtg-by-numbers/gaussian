@@ -85,6 +85,9 @@ pub enum Op {
     AddKeywords(u64),
     /// Layer 2: the effect's controller controls it (CR 613.1b).
     Control,
+    /// Rules effects, after the layers (CR 613.11): the rule bits
+    /// ([`crate::rule`]) the object gets.
+    Rule(u8),
 }
 
 /// One layer part of a static.
