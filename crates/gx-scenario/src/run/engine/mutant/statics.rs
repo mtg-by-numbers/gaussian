@@ -2,8 +2,8 @@
 //! card-table words `static pump` and `static grant` (w7-static; CR 604,
 //! 301.5f, 303.4m, 613.1f). Each reads the card table wrongly (`program::statics`): a
 //! static's layer-7c and layer-6 parts dropped, its controller relation
-//! dropped, or an attachment's bonus put on its source. A fixture, never a
-//! game.
+//! dropped, its `other` exclusion dropped, or an attachment's bonus put on
+//! its source. A fixture, never a game.
 
 group! {
     Statics;
@@ -20,6 +20,9 @@ group! {
     /// Non-static attached-to filters (`atom::ATTACHED`) and `GET #ATTACHED`
     /// read the source itself instead of its live host (CR 301.5a, 303.4b).
     AttachedFilterIgnored,
+    /// `others-yours` and `other-creatures` read as every creature of that
+    /// relation, the source included (CR 604.2).
+    OtherIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -29,6 +32,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StaticHitsEveryone, &["604.2"]),
     (M::AttachedBonusOnSource, &["301.5f", "303.4m"]),
     (M::AttachedFilterIgnored, &["301.5a", "303.4b"]),
+    (M::OtherIgnored, &["604.2"]),
 ];
 
 /// The module each wrong engine breaks (`Mutation::homes`).

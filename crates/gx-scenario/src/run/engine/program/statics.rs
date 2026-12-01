@@ -40,7 +40,8 @@ fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
                 Scope::Opponents => Rel::Opponent,
                 _ => Rel::Any,
             },
-            other: matches!(s, Scope::OtherCreatures | Scope::OthersYours),
+            other: matches!(s, Scope::OtherCreatures | Scope::OthersYours)
+                && m != Mutation::OtherIgnored,
             ..part::Filter::default()
         },
     }

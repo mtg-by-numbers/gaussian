@@ -15,7 +15,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 604 | Group title | none | `definition` | none |
 | 604.1 | Statics are statements that are always true; they are not activated or triggered | `gx-compile::routine` static lowering to effect parts | `compile` | follows: statics always on in their zone |
-| 604.2 | Statics create continuous effects, some of them prevention or replacement, active while the source is in its zone | `gx-view::ce` entries; replacement parts to `gx-view::repl_index` | `view` | follows |
+| 604.2 | Statics create continuous effects, some of them prevention or replacement, active while the source is in its zone | `gx-view::ce` entries; replacement parts to `gx-view::repl_index` | `view` | follows: controller scope and `other` source exclusion (`scenarios/604/an-anthem-pumps-only-its-controllers-creatures.scn`, `scenarios/604/another-creature-you-control-excludes-the-source.scn`) |
 | 604.3 | Characteristic-defining abilities | `gx-view::ce` `cda` flag, zone mask = all zones | `view` | follows |
 | 604.3a | The criteria that make a static a CDA | `gx-compile::routine` CDA classification from the IR | `compile` | unknown: not traced |
 | 604.4 | Attached permanents' statics modify the object they are attached to without targeting | `gx-compile::filter` "attached-to" filter on `ATTACH` | `filter` | follows: attachment statics don't target |
@@ -40,3 +40,4 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | A spell's "can't be countered" static works on the stack | 604.5 |
 | An Aura's P/T bonus applies to a hexproof creature it enchants | 604.4 |
 | A lord leaves the battlefield in response to a spell: its bonus is gone when the spell resolves | 604.7 |
+| A creature with "other creatures you control get +1/+1" excludes itself while pumping allies entering before or after it (`scenarios/604/another-creature-you-control-excludes-the-source.scn`) | 604.2 |
