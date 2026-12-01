@@ -121,7 +121,20 @@ macro_rules! stubs {
         }
 
         /// The replacement definitions of card `card` (none for a real card yet).
+        /// Real cards (`< FIRST`) return empty in one compare without touching
+        /// the stub match table, regardless of which CR stub blocks are populated.
+        #[inline]
         pub fn defs(card: u16) -> &'static [ReplDef] {
+            if card < FIRST {
+                return &[];
+            }
+            defs_stub(card)
+        }
+
+        #[cold]
+        #[inline(never)]
+        fn defs_stub(card: u16) -> &'static [ReplDef] {
+            $(const _: () = assert!($id >= FIRST);)*
             match card {
                 $($ident => const { &[$($def),+] },)*
                 _ => &[],
@@ -298,4 +311,14 @@ stubs! {
         class: class::CANT,
         ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
+    /// CR 800.4h, 800.4j, 614.10).
+    SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [
+        def(K::StepBegin, routine::code(routine::DROP, 0), filter::OPPONENT),
+    ];
+    /// "Skip each opponent's steps; that player gains 1 life instead" (an
+    /// instead routine on `StepBegin` affecting opponents, CR 800.4h, 614.10b).
+    SKIP_OPPONENT_STEP_GAIN = 0xF801, "Stub Skip Opponent Step Gain" => [
+        def(K::StepBegin, routine::code(routine::GAIN_INSTEAD, 1), filter::OPPONENT),
+    ];
 }

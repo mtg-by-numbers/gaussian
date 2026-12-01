@@ -1,0 +1,52 @@
+# Four seats: the active seat concedes in its first main phase while p3 and p4
+# each hold a step replacement affecting opponents. p1's turn runs on without
+# it (800.4j), so the beginning of combat step's StepBegin waits on a choice
+# between the two replacements whose decider (p1) has left: the choice passes
+# to the next live seat in turn order, p2 (800.4h, 616.1). When p2 also
+# concedes while that choice is open, the StepBegin row outlives both leavers
+# and the choice passes on to p3, whose pick applies.
+scenario a-choice-outlives-its-decider
+cites 800.4h 616.1 800.4j
+source cr-rule 800.4h
+seats 4
+format duel
+tag multiplayer leave replace turn
+
+[setup]
+card p3 battlefield "Stub Skip Opponent Step" as @drop
+card p4 battlefield "Stub Skip Opponent Step Gain" as @gain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+decision p2 priority main1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+decision p3 choose
+
+[actions]
+p3 choose @gain
+
+[expect]
+events GainLife 1
+decision p3 choose
