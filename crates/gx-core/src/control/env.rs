@@ -40,6 +40,9 @@ pub struct Env<'a, C> {
     /// first ability's mana is truly available, so no listed cast is
     /// unpayable, but a payable one may go unlisted.
     pub mana_approx: u32,
+    /// `Program::has_restricted_mana`, read once when the environment is
+    /// built so a listing test reads a bool, not a dyn call per card.
+    pub restricted_mana: bool,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -105,6 +108,7 @@ macro_rules! core_scratch {
                     },
                     stalls: 0,
                     mana_approx: 0,
+                    restricted_mana: prog.has_restricted_mana(),
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

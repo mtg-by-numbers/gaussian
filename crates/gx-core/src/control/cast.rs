@@ -264,10 +264,10 @@ fn castable_card<
         memo.has_pot = true;
     }
     let cells = &memo.pot;
-    let admit = super::admit::listing(cx, seat, slot, None);
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
+        let admit = super::admit::listing(cx, seat, slot, None);
         let tax = super::commander::tax(cx.g, slot);
         return Ok(mana::pays(
             cells,
@@ -275,7 +275,14 @@ fn castable_card<
             admit,
         ));
     }
-    let ok = mana::pays(cells, &locked_total(&spell), admit);
+    // With no restricted mana in the program the mask is the constant 0
+    // (one flag read in `Env`), so the matching is built without it.
+    let ok = if cx.env.restricted_mana {
+        let admit = super::admit::listing(cx, seat, slot, None);
+        mana::pays(cells, &locked_total(&spell), admit)
+    } else {
+        mana::pays(cells, &locked_total(&spell), 0)
+    };
     memo.paid = Some((card, face, ok));
     Ok(ok)
 }

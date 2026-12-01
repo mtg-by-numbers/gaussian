@@ -1,23 +1,50 @@
-//! `gx-bench::real::mana`: the real-card program's mana with a restriction on how it is spent (CR 106.12)
+//! `gx-bench::real::mana`: the real-card program's mana with a restriction on how it is spent (CR 106.6)
 //! as `Program::has_restricted_mana` of [`super::RealBook`] reads it.
 //!
-//! An empty table until the mana family fills it from each row's
-//! `Row.abilities` (their mana productions)`: no card has one.
+//! One flag, built once with the program from each row's routines (an
+//! ability's and the spell's): some `ADD_MANA` whose constant word carries a
+//! restriction class (the key's low byte, `gx_state::event::mana::class`). The
+//! classes themselves are structural (`gx_ir::mana::ManaMore::class`, decoded by
+//! `gx-core` `control/admit.rs`), so the program holds no table of them.
 //!
-//! Cost: built once with the program; a read is one flag or vector index.
+//! Cost: built once with the program; a read is one flag.
 
 use gx_compile::layout::Row;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::event::mana;
 
 /// Whether the program has any mana fact.
 pub struct RestrictedMana {
     any: bool,
 }
 
+/// Whether a routine's `ops` add a unit of a restriction class: an
+/// `ADD_MANA` whose constant is past the `adds` pairs (always class 0) and
+/// is a word with a class byte.
+fn restricted(ops: &[Op], adds: usize, words: &[u32]) -> bool {
+    ops.iter().any(|&op| {
+        let Some(ins) = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana) else {
+            return false;
+        };
+        matches!(ins.args.get(1), Some(Arg::Const(k))
+            if usize::from(*k)
+                .checked_sub(adds)
+                .and_then(|i| words.get(i))
+                .is_some_and(|w| mana::class(mana::key_of(*w)) != 0))
+    })
+}
+
 impl RestrictedMana {
-    /// The mana facts of `rows`: none yet.
+    /// The mana facts of `rows`: whether any routine adds a restricted unit.
     pub fn of(rows: &[Row]) -> Self {
-        let _ = rows;
-        Self { any: false }
+        let any = rows.iter().any(|r| {
+            restricted(&r.ops, r.adds.len(), &r.words)
+                || r.abilities
+                    .iter()
+                    .any(|a| restricted(&a.ops, a.adds.len(), &a.words))
+        });
+        Self { any }
     }
 
     /// Whether some card has one (`Program::has_restricted_mana`).

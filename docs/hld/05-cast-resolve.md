@@ -347,6 +347,28 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   program is built, is false when no card has two or more cost-free mana
   abilities: the scan then stops at each source's first ability as before
   and the matching runs over the 12 cells only.
+- **Repeated production.** "Add three mana of any one colour" (a
+  constant count, the choice made once, CR 106.1, 106.4) is the same
+  choice of ability with the product as each ability's amount; "add two
+  mana in any combination" (a choice for each unit) would need one ability per
+  combination, past a face's 8, and is refused `shape:mana each unit`.
+  A count that is not a constant is refused `shape:mana repeat amount`. A source
+  whose alternatives add several units is the approximate case above (its
+  first ability only, counted), so such a cast is listed once the source has
+  been tapped for the chosen type, and a unit group cannot be one flexible
+  unit: the units are tied to one type.
+- **Restricted mana.** A unit added with a restriction on how it is spent
+  carries a restriction class in its key (CR 106.6, 106.6a). The class is
+  structural, six bits (`gx_ir::mana::ManaMore::class`): the spells the
+  mana may cast in bits 3 to 5 and the abilities it may activate in bits 0 to
+  2, each one of eight card-type groups (none, any, creature, artifact,
+  planeswalker, instant or sorcery, non-creature, land). A payment's
+  `admit` mask (`control/admit.rs`) holds the classes whose group admits the
+  spell's printed card types or the ability source's current ones; the
+  matching already refuses a unit whose class bit is clear, so the listing
+  (`admit::listing`) and the frame (`admit::admit`) agree. With
+  `Program::has_restricted_mana` false the mask is 0 after one flag. Mana
+  that is restricted empties with the step as any mana (CR 106.4).
 - **Activations.** A non-mana ability is listed when the pool pays its
   mana cost or the seat's potential does (CR 602.2b applies 601.2b to
   601.2i; `activate::afford`: one potential per listing, computed only for

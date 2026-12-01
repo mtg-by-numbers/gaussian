@@ -1,13 +1,92 @@
-//! `gx-ir::mana`: the typed IR: mana productions beyond a fixed amount, and restrictions on spending it (CR 106.1, 106.12).
+//! `gx-ir::mana`: the typed IR: mana whose spending is restricted (CR 106.1, 106.6, 106.6a).
 //!
-//! A placeholder: the `mana` family replaces [`ManaMore`]'s one field with its
-//! design. Nothing lowers to it yet, so no card reaches it.
+//! [`ManaMore`] is "add mana, spend it only to cast spells of a kind or to
+//! activate abilities of a kind": a fixed production and, per use, the
+//! kind it may pay (`Use`). The restriction is a small closed set (the
+//! cases the corpus prints most, by card type), so a program needs no table
+//! of restrictions: the unit's restriction class is the pair of uses coded
+//! in six bits ([`ManaMore::class`]), and the engine decodes the class the
+//! same way (`gx-core` `control::admit`). A restriction outside the set is
+//! refused by name at lowering, never approximated.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-/// One mana production beyond the fixed ones.
+use crate::effect::Mana;
+
+/// What a restricted unit of mana may pay (CR 106.6): which spells it may
+/// cast, or which abilities it may activate, by their card types.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Use {
+    /// Nothing of this kind.
+    None,
+    /// Any.
+    Any,
+    /// Creature spells, or abilities of creatures.
+    Creature,
+    /// Artifact spells, or abilities of artifacts.
+    Artifact,
+    /// Planeswalker spells, or abilities of planeswalkers.
+    Planeswalker,
+    /// Instant and sorcery spells (never an ability's source: a permanent).
+    InstantOrSorcery,
+    /// Spells that are not creature spells, or abilities of non-creatures.
+    NonCreature,
+    /// Land spells (never cast) or abilities of lands.
+    Land,
+}
+
+impl Use {
+    /// The three-bit code of the use: its place in the unit's class.
+    pub const fn code(self) -> u8 {
+        match self {
+            Use::None => 0,
+            Use::Any => 1,
+            Use::Creature => 2,
+            Use::Artifact => 3,
+            Use::Planeswalker => 4,
+            Use::InstantOrSorcery => 5,
+            Use::NonCreature => 6,
+            Use::Land => 7,
+        }
+    }
+}
+
+/// A fixed production of mana with a restriction on how it is spent.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ManaMore {
-    /// Reserved until the family's design replaces it.
-    pub reserved: u8,
+    /// Each type added and how many units of it (CR 106.3).
+    pub mana: Vec<(Mana, u8)>,
+    /// The spells it may pay for (CR 601.2g, 601.2h).
+    pub spell: Use,
+    /// The abilities it may pay for (CR 602.2b).
+    pub ability: Use,
+}
+
+impl ManaMore {
+    /// The restriction class its units carry, 1 to 63 (the unit key's class
+    /// byte, `gx_state::event::mana::key`): the spell use in bits 3 to 5,
+    /// the ability use in bits 0 to 2. 0, unrestricted, is never made: a
+    /// restriction that allows nothing is refused at lowering.
+    pub const fn class(&self) -> u8 {
+        self.spell.code() << 3 | self.ability.code()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The class of each pair is the coded pair, never 0 for a real one.
+    #[test]
+    fn class_is_the_coded_pair() {
+        let m = |spell, ability| ManaMore {
+            mana: vec![(Mana::C, 2)],
+            spell,
+            ability,
+        };
+        assert_eq!(m(Use::Creature, Use::None).class(), 0b010_000);
+        assert_eq!(m(Use::Artifact, Use::Artifact).class(), 0b011_011);
+        assert_eq!(m(Use::None, Use::Any).class(), 0b000_001);
+        assert_eq!(m(Use::Land, Use::Land).class(), 63);
+    }
 }
