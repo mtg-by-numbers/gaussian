@@ -172,6 +172,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::InZone",
     // Effects (CR 701, 119, 120, 121, 122).
     "Operation::DealDamage",
+    "Operation::DealDamageParts",
     "Operation::Destroy",
     "Operation::SetTapped",
     "Operation::Move",
@@ -208,7 +209,7 @@ const LOWERED_PREFIX: [&str; 12] = [
 ];
 
 /// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "tokens-multi/1";
+const VERSION: &str = "dmgparts/1";
 
 fn lowered(kind: &str) -> bool {
     LOWERED.contains(&kind)
