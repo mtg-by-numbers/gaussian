@@ -54,7 +54,9 @@ pub struct Home {
     pub home: String,
     /// The Mechanism cell, without backticks.
     pub mechanism: String,
-    /// The rule-map status cell, as written (empty when the table has none).
+    /// The rule-map `Reference status` cell, as written (empty when the table has none).
+    /// Informational evidence about the reference engine only; never read when deriving
+    /// gaussian's ledger status.
     pub row_status: String,
     /// `docs/rules/<file>:<line>`.
     pub at: String,
@@ -95,15 +97,6 @@ impl Home {
             .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ':'))
             .unwrap_or(tail.len());
         Some(tail[..end].trim_end_matches(':').to_string())
-    }
-
-    /// True when the rule-map row declares `partial` or `not-impl`, capping
-    /// the ledger status at `partial` (never `follows`).
-    pub fn caps_follows(&self) -> bool {
-        matches!(
-            row_status_word(&self.row_status).as_str(),
-            "partial" | "not-impl"
-        )
     }
 }
 
@@ -352,12 +345,13 @@ pub fn subrules<'a>(pin: &'a Pin, id: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// Derives every row, in CR order. See 16's ledger derivation diagram. Three
-/// rules constrain `follows` (#807): a rule-map row declaring `partial` or
-/// `not-impl` caps the status at `partial`, an id in `unobservable` reads
-/// `n/a` whatever cites it, and a bare title id (one with lettered subrules)
+/// Derives every row, in CR order. See 16's ledger derivation diagram. Two
+/// rules follow the diagram (#807): an id in `unobservable` reads `n/a`
+/// whatever cites it, and a bare title id (one with lettered subrules)
 /// that would follow reads `partial` unless every subrule that is not `n/a`
-/// or `deferred` follows.
+/// or `deferred` follows. The rule-map `Reference status` column is
+/// informational about the reference engine only and never constrains
+/// gaussian's status.
 pub fn derive_with(
     pin: &Pin,
     homes: &BTreeMap<String, Home>,
@@ -416,13 +410,8 @@ fn derive_base(
             let is_multi = multi.covers(id);
             let home = homes.get(id).cloned();
             let mech = home.as_ref().map(|h| h.mechanism.as_str()).unwrap_or("");
-            let capped = home.as_ref().is_some_and(Home::caps_follows);
             let status = if pass > 0 && fail == 0 && (!is_multi || four_seat) {
-                if capped {
-                    Status::Partial
-                } else {
-                    Status::Follows
-                }
+                Status::Follows
             } else if pass > 0 {
                 Status::Partial
             } else if mech == "definition" {

@@ -326,22 +326,31 @@ fn titles_follow_their_subrules_and_unobservable_ids_are_na() {
 }
 
 #[test]
-fn rule_map_partial_and_not_impl_cap_follows() {
+fn reference_status_does_not_drive_ledger_status() {
+    use run::Failure;
+
     let pin = Pin::parse(PIN);
     let doc = "\
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 119.3 | Gain and lose | `gx-state::event` | `event` | partial: missing edge case |
-| 119.5 | Set life | `gx-core::exec` | `op` | not-impl: waiting on op |
+| 101.4 | APNAP | `gx-core::control::choose` | `decision` | follows |
+| 119.1 | Life | `gx-core::control::game` | `table` | follows |
+| 119.3 | Gain and lose | `gx-state::event` | `event` | partial: reference gap |
+| 119.5 | Set life | `gx-core::exec` | `op` | not-impl: absent in reference |
 | 400.7 | New object | `gx-state::store` | `table` | follows |
 | 400.7a | Carry a | `gx-state::zone` | `event` | partial |
-| 400.7b | Carry b | `gx-state::zone` | `event` | follows |
+| 400.7b | Carry b | `gx-state::zone` | `event` | not-impl |
 | 400.7c | Carry c | `gx-state::zone` | `event` | follows |
 ";
     let (homes, problems) = ledger::rule_maps("docs/rules/x.md", doc, &pin);
     assert!(problems.is_empty(), "{problems:?}");
+    // Reference column is preserved as information only.
+    assert_eq!(homes["119.3"].row_status, "partial: reference gap");
+    assert_eq!(homes["119.5"].row_status, "not-impl: absent in reference");
+
     let multi = Multiplayer::default();
-    let results = vec![
+    let raw = vec![
+        result("scenarios/119/unproven.scn", &["119.1"], 2, Outcome::Pass),
         result("scenarios/119/a.scn", &["119.3", "119.5"], 4, Outcome::Pass),
         result(
             "scenarios/400/a.scn",
@@ -350,19 +359,31 @@ fn rule_map_partial_and_not_impl_cap_follows() {
             Outcome::Pass,
         ),
     ];
-    let rows = ledger::derive(&pin, &homes, &multi, &results);
+    let mutants: [(&str, &[&str]); 2] = [
+        ("LifeMutant", &["119.3", "119.5"]),
+        ("ZoneMutant", &["400.7", "400.7a", "400.7b", "400.7c"]),
+    ];
+    let proved = run::prove_by(raw, &mutants, |m, r| match (m, r.path.as_str()) {
+        ("LifeMutant", "scenarios/119/a.scn") => Some(Failure::Expectation),
+        ("ZoneMutant", "scenarios/400/a.scn") => Some(Failure::Expectation),
+        _ => None,
+    });
+    let rows = ledger::derive(&pin, &homes, &multi, &proved);
     let st = |id: &str| rows.iter().find(|r| r.id == id).map(|r| r.status);
-    assert_eq!(st("119.3"), Some(Status::Partial));
-    assert_eq!(st("119.5"), Some(Status::Partial));
-    assert_eq!(st("400.7a"), Some(Status::Partial));
-    assert_eq!(st("400.7b"), Some(Status::Follows));
-    assert_eq!(st("400.7"), Some(Status::Partial)); // capped subrule 400.7a demotes bare title
 
-    // A partial or not-impl row without passing scenarios stays not-impl.
-    let empty_rows = ledger::derive(&pin, &homes, &multi, &[]);
-    let est = |id: &str| empty_rows.iter().find(|r| r.id == id).map(|r| r.status);
-    assert_eq!(est("119.3"), Some(Status::NotImpl));
-    assert_eq!(est("119.5"), Some(Status::NotImpl));
+    // Rules with passing scenarios and killing mutants follow even when the
+    // reference column says `partial` or `not-impl`.
+    assert_eq!(st("119.3"), Some(Status::Follows));
+    assert_eq!(st("119.5"), Some(Status::Follows));
+    assert_eq!(st("400.7a"), Some(Status::Follows));
+    assert_eq!(st("400.7b"), Some(Status::Follows));
+    assert_eq!(st("400.7c"), Some(Status::Follows));
+    assert_eq!(st("400.7"), Some(Status::Follows));
+
+    // A rule whose reference cell says `follows` with no scenario (101.4) or
+    // with a scenario that no mutant kills (119.1) is NOT proven.
+    assert_eq!(st("101.4"), Some(Status::NotImpl));
+    assert_eq!(st("119.1"), Some(Status::NotImpl));
 }
 
 #[test]
