@@ -171,8 +171,14 @@ that lost its abilities shifts no number.
 A refresh, in any of its three forms ("Incremental behaviour"), must produce
 this numbering. Answering a frame pulls the index first, and every form writes
 the slot entries in slot order and then the shield rows in row order, so no
-check follows the pull: the frame never refuses an answer for its numbering.
-`gx-core::replace::numbering_ok` is the tests' oracle of the order, not a
+rescan follows the pull in release builds: the frame never refuses an answer
+for its numbering. Under `cfg(debug_assertions)`, `check_numbering` guards the
+pull with `debug_assert!(gx_core::replace::numbering_ok(..))` and
+`gx-view::repl_index::build` counts how many times each of the three refresh
+forms (full, slots, shields) ran (`form_counts` / `reset_form_counts`, compiled
+out of release builds) so tests prove every form runs and holds the pinned
+order. `gx-core::replace::numbering_ok` (and `gx-view::repl_index::numbering_in_order`
+for `gx-view` tests) stays the tests' oracle of the order, not a release
 runtime gate. Keying by source ObjRef and definition index
 instead was not chosen: an ObjRef does not fit the 24-bit action operand, and
 every set would become a variable-length list. A departure renumbers the

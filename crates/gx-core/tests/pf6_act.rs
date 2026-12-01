@@ -62,6 +62,7 @@ impl Game {
     fn pull(&mut self) {
         let mut cx = PullCx::new(&NoProgram, &mut *self.x);
         cx.pull(&*self.g, &mut *self.d, ViewId::ReplIndex).unwrap();
+        assert!(gx_core::replace::numbering_ok(&*self.g, &*self.d));
         cx.pull(&*self.g, &mut *self.d, ViewId::TrigIndex).unwrap();
     }
 

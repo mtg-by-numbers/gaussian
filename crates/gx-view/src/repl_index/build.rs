@@ -47,6 +47,42 @@ const fn counts_at(lay: &Layout) -> usize {
     lay.bucket(bucket::MAX - 1)
 }
 
+#[cfg(debug_assertions)]
+mod forms {
+    use core::sync::atomic::{AtomicU32, Ordering};
+
+    pub(super) static FULL: AtomicU32 = AtomicU32::new(0);
+    pub(super) static SLOTS: AtomicU32 = AtomicU32::new(0);
+    pub(super) static SHIELDS: AtomicU32 = AtomicU32::new(0);
+
+    pub(super) fn bump(c: &AtomicU32) {
+        c.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Counts of the three rebuild forms since the last reset (`[full, slots,
+/// shields]`); compiled only under `cfg(debug_assertions)` for tests.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn form_counts() -> [u32; 3] {
+    use core::sync::atomic::Ordering;
+    [
+        forms::FULL.load(Ordering::Relaxed),
+        forms::SLOTS.load(Ordering::Relaxed),
+        forms::SHIELDS.load(Ordering::Relaxed),
+    ]
+}
+
+/// Resets [`form_counts`] to zero; compiled only under `cfg(debug_assertions)`.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn reset_form_counts() {
+    use core::sync::atomic::Ordering;
+    forms::FULL.store(0, Ordering::Relaxed);
+    forms::SLOTS.store(0, Ordering::Relaxed);
+    forms::SHIELDS.store(0, Ordering::Relaxed);
+}
+
 /// derive's refresh. Returns the slots a rebuild re-tests (S, whatever
 /// its form: the count owed-set readers tell a rebuild by) or 0 for a
 /// quiet refresh; a region of the wrong length is [`DeriveError::Mismatch`] (F4).
@@ -82,13 +118,19 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout, moved: bool) -> Result<(), 
     let buf = &*r.parts.repl_index;
     let kept = buf.get(counts + 2).copied();
     if r.full || kept != Some(1 + u8::from(commanders)) {
+        #[cfg(debug_assertions)]
+        forms::bump(&forms::FULL);
         return full(r, lay, commanders);
     }
     let old = live_count(buf, &lay);
     let k = usize::from(u16_at(buf, counts)).min(old);
     if moved {
+        #[cfg(debug_assertions)]
+        forms::bump(&forms::SLOTS);
         slots(r, lay, commanders, old)
     } else {
+        #[cfg(debug_assertions)]
+        forms::bump(&forms::SHIELDS);
         shields(r, lay, commanders, k, old)
     }
 }

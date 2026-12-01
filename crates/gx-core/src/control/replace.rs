@@ -696,8 +696,8 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// pull is what makes it hold: every refresh form writes the slot entries
 /// in slot order, then the shield rows in row order (gx-view
 /// `repl_index::build`; byte-equal to a rebuild from zero, tests
-/// `w9_repl_build`, `incremental_oracle`), so no rescan follows it (#379).
-/// [`repl::numbering_ok`] stays the tests' oracle of that order.
+/// `w9_repl_build`, `incremental_oracle`), so no rescan follows it in
+/// release (#379); debug builds guard it with [`repl::numbering_ok`].
 fn check_numbering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), act::ActError> {
@@ -707,6 +707,10 @@ fn check_numbering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         &cx.env.derive.prog,
         &mut cx.env.derive.work,
     )
-    .map(|_| ())
-    .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))
+    .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
+    debug_assert!(
+        repl::numbering_ok(&*cx.g, &*cx.d),
+        "repl_index entry numbering violated (D17)"
+    );
+    Ok(())
 }

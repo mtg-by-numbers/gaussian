@@ -12,8 +12,9 @@ use gx_core::act::{self, Acted, Proposal, observe::NoObserve};
 use gx_core::control::replace as rframe;
 use gx_core::control::{Ctx, Env, FrameKind, StoreRng};
 use gx_core::replace::{self, OwnRepl};
-use gx_state::event::{EmitStore, Event, EventKind as K, SourceFlag, emit};
+use gx_state::event::{EmitDerived, EmitStore, Event, EventKind as K, SourceFlag, emit, facet};
 use gx_state::journal::{Journal, NoJournal, Undo};
+use gx_state::store::d07_replacement::Shield;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{NoProgram, PullCx};
@@ -263,22 +264,48 @@ fn a_shuffles_decider_is_its_player() {
     );
 }
 
-/// 07's pinned entry numbering holds for an index with card entries on two
-/// slots (D17, W4-14).
+/// 07's pinned entry numbering holds across full, slots and shields refresh
+/// forms (D17, W4-14).
 #[test]
 fn the_index_follows_the_pinned_numbering() {
     let mut t = Game::new();
     t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
     t.library(0, 2);
     t.card(stub::DRAW_TO_LIFE, 1, zone::battlefield(4));
-    let mut pcx = PullCx::new(&NoProgram, &mut *t.x);
-    let armed = gx_alloc::check::arm();
-    repl_index::refresh_only(&*t.g, &mut *t.d, &pcx.prog, &mut pcx.work).unwrap();
-    let ok = replace::numbering_ok(&*t.g, &*t.d);
-    assert_eq!(armed.disarm(), 0);
-    assert!(ok);
-    let idx = repl_index::read(&*t.d).unwrap();
-    assert_eq!(repl_index::count(&idx.live()), 2);
+    let pull_and_check = |g: &St, d: &mut Dv, x: &mut gx_state::scratch::n4::Scratch| {
+        let mut pcx = PullCx::new(&NoProgram, x);
+        let armed = gx_alloc::check::arm();
+        repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work).unwrap();
+        let ok = replace::numbering_ok(g, &*d);
+        assert_eq!(armed.disarm(), 0);
+        assert!(ok);
+    };
+    // Full form.
+    pull_and_check(&t.g, &mut t.d, &mut t.x);
+    assert_eq!(
+        repl_index::count(&repl_index::read(&*t.d).unwrap().live()),
+        2
+    );
+    // Slots form: a new replacement source on the battlefield.
+    t.card(stub::DOUBLE_PREVENT_ONE, 0, zone::battlefield(4));
+    pull_and_check(&t.g, &mut t.d, &mut t.x);
+    assert_eq!(
+        repl_index::count(&repl_index::read(&*t.d).unwrap().live()),
+        4
+    );
+    // Shields form: a live prevention shield without touching slots.
+    t.g.shields[0] = Shield {
+        recipient: 0,
+        remaining: 3,
+        ..Shield::ZERO
+    };
+    t.g.shields_free[0] &= !1;
+    EmitDerived::regions(&mut *t.d).bump(facet::SHIELDS);
+    pull_and_check(&t.g, &mut t.d, &mut t.x);
+    assert_eq!(
+        repl_index::count(&repl_index::read(&*t.d).unwrap().live()),
+        5
+    );
 }
 
 /// REVIEW-main-c078104 F27 (d): a `CHOOSE` code whose argument is a

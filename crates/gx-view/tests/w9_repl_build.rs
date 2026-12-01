@@ -53,12 +53,19 @@ struct Seen {
     removed: u32,
 }
 
+#[cfg(debug_assertions)]
+static FORM_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 macro_rules! walk {
     ($name:ident, $st:ident, $seed:expr) => {
         #[test]
         fn $name() {
             use gx_state::scratch::$st::Scratch;
             use gx_state::store::$st::{Derived as Dv, N, Store as St};
+            #[cfg(debug_assertions)]
+            let _form_guard = FORM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            #[cfg(debug_assertions)]
+            repl_index::reset_form_counts();
             let mut g = Box::new(St::EMPTY);
             g.set_rng(&Xoshiro256::from_seed(5));
             let mut d = Box::new(Dv::ZERO);
@@ -167,6 +174,10 @@ macro_rules! walk {
                 if pulled {
                     derive::pull(&*g, &mut *d, &NoProgram, &mut *w, ViewId::ReplIndex)
                         .expect("pull");
+                    assert!(
+                        repl_index::numbering_in_order(&*g, &*d),
+                        "step {step}: numbering_in_order"
+                    );
                 }
                 assert_eq!(armed.disarm(), 0, "step {step}");
                 if !pulled {
@@ -196,6 +207,14 @@ macro_rules! walk {
                     && seen.removed > 10,
                 "the walk reached every case: {seen:?}"
             );
+            #[cfg(debug_assertions)]
+            {
+                let [full, slots, shields] = repl_index::form_counts();
+                assert!(
+                    full > 10 && slots > 10 && shields > 10,
+                    "every refresh form ran: full={full} slots={slots} shields={shields}"
+                );
+            }
         }
     };
 }

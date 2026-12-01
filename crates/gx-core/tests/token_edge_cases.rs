@@ -359,6 +359,7 @@ fn cr_111_13_resolving_permanent_spell_copy_is_not_created() {
     t.put(stub::MAY_EXILE_ENTERING, 1, bf, 0);
     let armed = gx_alloc::check::arm();
     repl_index::refresh_only(&*t.g, &mut *t.d, &PROG, &mut *t.x).expect("pull repl");
+    assert!(gx_core::replace::numbering_ok(&*t.g, &*t.d));
     let idx = repl_index::read(&*t.d).expect("read repl");
     let ch = t.d.view();
     let resolve_ev = Event::zone_move(0, copy.to_u32(), pack_dest(bf, Pos::Top), Cause::Resolve);
