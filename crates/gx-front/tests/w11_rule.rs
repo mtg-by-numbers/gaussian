@@ -24,11 +24,12 @@ fn rule_of(text: &str) -> Rule {
 
 #[test]
 fn rule_registers_its_kinds_at_its_version() {
-    assert_eq!(rule::VERSION, "rule/1");
+    assert_eq!(rule::VERSION, "rule/2");
     for k in [
         "Change::Rule",
         "RuleChange::Prohibit",
         "ObjectAction::Attack",
+        "AttackDefenders::Any",
         "ObjectAction::Block",
         "ObjectAction::BeBlocked",
     ] {
@@ -39,7 +40,7 @@ fn rule_registers_its_kinds_at_its_version() {
         .find(|f| f.name == "rule")
         .expect("the family is registered");
     assert_eq!(f.kinds, rule::KINDS);
-    assert_eq!(f.version, "rule/1");
+    assert_eq!(f.version, "rule/2");
 }
 
 /// CR 508.1c, 509.1b: an unconditional prohibition lowers.
