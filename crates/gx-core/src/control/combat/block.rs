@@ -224,17 +224,24 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 }
 
+/// Defending seat's candidate blockers and controlled basic land types (bits
+/// 0..=4; 0 when the program has no landwalk face) for one declaration check.
+struct Blockers {
+    slots: SlotSet,
+    lands: u8,
+}
+
 /// Builds the CR 509.1c requirement solver problem and its current tax-free
 /// maximum `M` for `seat`.
 fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    mine: &SlotSet,
+    mine: &Blockers,
     active: &Active,
 ) -> (BlockProblem, i32) {
     let mut prob = BlockProblem::empty();
     let mut b_units = [None; super::solver::MAX_SIDE];
-    for slot in super::members(mine, 0) {
+    for slot in super::members(&mine.slots, 0) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
@@ -267,7 +274,7 @@ fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(a) = au else {
                 break;
             };
-            if pair_may_block(cx, a, b, seat) {
+            if pair_may_block(cx, a, b, seat, mine.lands) {
                 prob.set_edge(i, j, super::solver::pair_is_free(active, b, a));
             }
         }
@@ -334,7 +341,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .then(|| build_solver(cx, seat, &mine, &active));
     let req = solved.as_ref().map(|(p, m)| (p, *m));
     let owes_req = solved.as_ref().is_some_and(|(_, m)| *m > 0);
-    for slot in super::members(&mine, 0) {
+    for slot in super::members(&mine.slots, 0) {
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
@@ -363,6 +370,7 @@ fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     a: &Unit,
     b: &Unit,
     seat: u8,
+    lands: u8,
 ) -> bool {
     if !super::rule::may_block(cx, b, seat) || !super::rule::blockable(cx, a, b) {
         return false;
@@ -370,8 +378,9 @@ fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !evasion_allows(a, b) {
         return false;
     }
-    // 702.14c: skipped unless the program has a landwalk face (10 "Landwalk").
-    !(a.any(kw::LANDWALK) && cx.env.derive.prog.has_landwalk() && landwalked(cx, a, seat))
+    // 702.14c: `lands` is 0 when the program has no landwalk face or the
+    // defending seat controls no basic land type (10 "Landwalk").
+    !(a.any(kw::LANDWALK) && lands != 0 && landwalked(cx, a, lands))
 }
 
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,
@@ -382,20 +391,20 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     u: &Unit,
     row: usize,
     seat: u8,
-    mine: &SlotSet,
+    mine: &Blockers,
 ) -> bool {
     let Some(a) = attacker_unit(cx, row, seat) else {
         return false;
     };
-    if !pair_may_block(cx, &a, u, seat) {
+    if !pair_may_block(cx, &a, u, seat, mine.lands) {
         return false;
     }
     if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
         return true;
     }
-    for slot in super::members(mine, 0) {
+    for slot in super::members(&mine.slots, 0) {
         if slot != u.obj.slot as usize
-            && super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, &a, &b, seat))
+            && super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, &a, &b, seat, mine.lands))
         {
             return true;
         }
@@ -403,23 +412,75 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     false
 }
 
-/// The creatures on the battlefield that may block for `seat` now
-/// (CR 509.1a), from one pass over the battlefield.
+/// The creatures on the battlefield that may block for `seat` now (CR 509.1a)
+/// and, when the program has a landwalk face, the 5-bit mask of basic land
+/// types `seat` controls (CR 702.14c), from one pass over the battlefield.
 #[inline(never)]
 fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-) -> SlotSet {
+) -> Blockers {
     let field = super::field(cx);
-    let mut set = [0u32; super::super::activate::SLOT_WORDS];
+    let mut slots = [0u32; super::super::activate::SLOT_WORDS];
+    let (basic, want_mask) = basic_land_filter(cx.env.derive.prog);
+    let mut lands = 0u8;
     for p in super::members(&field, 0) {
         if super::unit(cx, p).is_some_and(|u| blocker(&u, seat))
-            && let Some(w) = set.get_mut(p / 32)
+            && let Some(w) = slots.get_mut(p / 32)
         {
             *w |= 1 << (p % 32);
         }
+        if lands != want_mask {
+            lands |= land_mask(cx, p, seat, &basic);
+        }
     }
-    set
+    Blockers { slots, lands }
+}
+
+/// The program's basic land subtype ids and mask of nonzero entries, or zeros
+/// when the program has no landwalk face.
+fn basic_land_filter(prog: &dyn gx_view::ce::part::Program) -> ([u16; 5], u8) {
+    if !prog.has_landwalk() {
+        return ([0; 5], 0);
+    }
+    let basic = prog.basic_land_subtypes();
+    let mask = basic
+        .iter()
+        .enumerate()
+        .fold(0u8, |m, (i, &id)| m | u8::from(id != 0) << i);
+    (basic, mask)
+}
+
+/// Basic land type bits (0..=4) slot `p` contributes when `seat` controls it
+/// as a land (CR 205.3, 613.1d, 702.14c).
+fn land_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    p: usize,
+    seat: u8,
+    basic: &[u16; 5],
+) -> u8 {
+    use gx_view::chars;
+    use gx_view::derive::Buffer;
+    const LAND: u16 = 1 << 8;
+    let prog = cx.env.derive.prog;
+    let v = cx.d.view();
+    let Some(e) = chars::get(&v, p) else {
+        return 0;
+    };
+    if e.controller() != seat || chars::types(&e) & LAND == 0 {
+        return 0;
+    }
+    let mut mask = 0u8;
+    for id in chars::subtypes(prog, &e) {
+        if id != 0 {
+            for (i, &bid) in basic.iter().enumerate() {
+                if id == bid {
+                    mask |= 1 << i;
+                }
+            }
+        }
+    }
+    mask
 }
 
 /// Row `row`'s attacker when it is live and attacks `seat` or a permanent
@@ -440,49 +501,34 @@ fn attacker_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     super::unit(cx, s as usize)
 }
 
-/// CR 702.14c: whether attacker `a` can't be blocked because `seat`, the
-/// defending player, controls a land with a basic land type its face has
-/// landwalk for (702.14a). Printed landwalk only: the face is the one
-/// whose abilities the attacker has (`chars::ability_face`), and an
-/// attacker that lost all abilities (613.1f) has none; the lands' subtypes
-/// are read from `chars` (205.3, 613.1d), so a type-changing effect counts.
+/// CR 702.14c: whether attacker `a` can't be blocked because the defending
+/// player controls a land with a basic land type (`lands`, bits 0..=4) its
+/// face has landwalk for (702.14a). Printed landwalk only: the face is the
+/// one whose abilities the attacker has (`chars::ability_face`), and an
+/// attacker that lost all abilities (613.1f) has none; `lands` is built once
+/// per declaration from `chars` (205.3, 613.1d), so a type-changing effect
+/// counts.
 fn landwalked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
-    seat: u8,
+    lands: u8,
 ) -> bool {
     use gx_view::chars::{self, ch_flag};
     use gx_view::derive::Buffer;
-    const LAND: u16 = 1 << 8;
+    if lands == 0 {
+        return false;
+    }
     let prog = cx.env.derive.prog;
     let si = usize::from(a.obj.slot);
     let Some(s) = cx.g.regions().slots.get(si).copied() else {
         return false;
     };
-    let field = super::field(cx);
     let v = cx.d.view();
     let walks = chars::get(&v, si)
         .filter(|e| e.flags & ch_flag::LOST_ALL == 0)
         .and_then(|_| chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, si))
         .map_or(0, |(card, face)| prog.face(card, face).landwalk);
-    let mut want = [0u16; 5];
-    for (i, (w, id)) in want.iter_mut().zip(prog.basic_land_subtypes()).enumerate() {
-        if walks & 1 << i != 0 {
-            *w = id;
-        }
-    }
-    if want.iter().all(|&w| w == 0) {
-        return false;
-    }
-    super::members(&field, 0).any(|p| {
-        chars::get(&v, p).is_some_and(|e| {
-            e.controller() == seat
-                && chars::types(&e) & LAND != 0
-                && chars::subtypes(prog, &e)
-                    .iter()
-                    .any(|&id| id != 0 && want.contains(&id))
-        })
-    })
+    walks & lands != 0
 }
 
 /// CR 509.1b and the evasion keywords: whether `b` may block `a`.
