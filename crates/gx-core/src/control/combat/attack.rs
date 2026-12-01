@@ -131,7 +131,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     true
 }
 
-/// The planeswalkers on `field` a live opponent of `seat` controls
+/// The planeswalkers and battles on `field` a live opponent of `seat` controls
 /// (CR 508.1b).
 #[inline(never)]
 fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -143,7 +143,7 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut set = [0u32; super::super::activate::SLOT_WORDS];
     for p in super::members(field, 0) {
         let enemy = super::unit(cx, p).is_some_and(|w| {
-            w.types & ty::PLANESWALKER != 0
+            w.types & (ty::PLANESWALKER | ty::BATTLE) != 0
                 && w.controller != seat
                 && live & (1 << w.controller) != 0
         });
@@ -231,7 +231,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     super::solver::attack_extendable(slot, t)
         && super::unit(cx, (t - TARGET_OBJ) as usize).is_some_and(|w| {
-            w.types & ty::PLANESWALKER != 0
+            w.types & (ty::PLANESWALKER | ty::BATTLE) != 0
                 && w.controller != seat
                 && live & (1 << w.controller) != 0
         })

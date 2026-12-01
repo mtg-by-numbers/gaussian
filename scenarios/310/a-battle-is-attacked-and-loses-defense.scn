@@ -1,0 +1,38 @@
+# A battle can be attacked; combat damage to it removes that many defense
+# counters, and its controller loses no life.
+scenario a-battle-is-attacked-and-loses-defense
+cites 310.5 310.6 120.3h
+source cr-rule 310.6
+seats 2
+format duel
+tag combat
+def "Stone Brute" creature 3/3
+def "Frontier Hold" battle
+
+[setup]
+card p1 battlefield "Stone Brute" as @brute
+card p2 battlefield "Frontier Hold" as @hold
+defense @hold 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered attack @brute @hold
+defense @hold 5
+
+[actions]
+p1 attack @brute @hold
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+defense @hold 2
+damage @hold 0
+life p2 20
+zone @hold battlefield

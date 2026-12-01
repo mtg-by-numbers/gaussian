@@ -1,0 +1,28 @@
+# A battle with no defense counters goes to its owner's graveyard; one with
+# defense stays.
+scenario a-battle-with-no-defense-is-put-into-the-graveyard
+cites 310.4c 310.8 704.5w
+source cr-rule 704.5w
+seats 2
+format duel
+tag sba
+def "Spent Hold" battle
+def "Fresh Hold" battle
+
+[setup]
+card p1 battlefield "Spent Hold" as @s
+card p1 battlefield "Fresh Hold" as @f
+defense @f 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @s graveyard
+zone @f battlefield
+defense @f 2
+decision p2 priority main1

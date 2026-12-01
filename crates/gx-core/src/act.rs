@@ -755,7 +755,7 @@ where
                 .with_b(src)
                 .with_flags(1));
         }
-    } else if t == 0 || t & (ty::CREATURE | BATTLE) != 0 {
+    } else if t == 0 || t & ty::CREATURE != 0 {
         let dt = u8::from(kw & chars::kw::DEATHTOUCH != 0);
         put(Event::new(K::MarkDamage, ev.batch)
             .with_a(to)
@@ -763,8 +763,8 @@ where
             .with_c(n)
             .with_flags(dt));
     }
-    if t & ty::PLANESWALKER != 0 {
-        let c = u32::from(counter::LOYALTY) | n.min(0xFFFF) << 8;
+    if t & (ty::PLANESWALKER | BATTLE) != 0 {
+        let c = u32::from(counter::LOYALTY + u8::from(t & BATTLE != 0)) | n.min(0xFFFF) << 8;
         put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
     }
     // A permanent that cannot be dealt damage is dealt none (CR 120.1a):

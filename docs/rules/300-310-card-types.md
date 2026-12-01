@@ -179,7 +179,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.9e | "The player who protects" means the protector | `gx-compile::filter` atom protector | `filter` | follows |
 | 310.9f | One protector at a time | `gx-state::store` single field | `table` | follows |
 | 310.9g | The protector survives losing the battle type or becoming a copy | `gx-state::store` field kept across layer changes | `table` | follows |
-| 310.10 | A battle cannot be attached | `gx-core::exec` attach check; `gx-core::control::sba` attachment checks | `check` | not-impl |
+| 310.10 | A battle cannot be attached | `gx-core::exec` attach check; `gx-core::control::sba` attachment checks | `check` | follows |
 | 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) with a choice | `check` | partial: re-choice |
 | 310.12 | Siege subtype | `gx-prog::table` | `table` | definition |
 | 310.12a | A Siege's protector is an opponent | `gx-core::control::choose` filtered to opponents | `decision` | follows |

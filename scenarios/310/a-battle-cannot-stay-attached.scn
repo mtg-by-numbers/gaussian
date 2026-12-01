@@ -1,0 +1,27 @@
+# A battle attached to a permanent becomes unattached at the next check; it
+# stays on the battlefield.
+scenario a-battle-cannot-stay-attached
+cites 310.10
+source cr-rule 310.10
+seats 2
+format duel
+tag sba attach
+def "Frontier Hold" battle
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @post
+card p1 battlefield "Frontier Hold" as @hold attached @post
+defense @hold 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @hold battlefield
+unattached @hold
+decision p2 priority main1
