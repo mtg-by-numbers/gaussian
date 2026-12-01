@@ -388,13 +388,32 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     })
 }
 
+fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
+        return Err(shape("damage source"));
+    }
+    let parts = field(a, "parts").arr().unwrap_or(&[]);
+    if parts.is_empty() {
+        return Err(shape("damage parts"));
+    }
+    parts
+        .iter()
+        .map(|p| {
+            Ok(Effect::Damage {
+                to: recipient(field(p, "recipients"))?,
+                amount: number(field(p, "amount"))?,
+            })
+        })
+        .collect()
+}
+
 /// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`
-/// expands into one effect per recipe).
+/// and `DealDamageParts` expand into one effect per entry).
 pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
-    if kind(op) == Some("CreateTokens") {
-        super::tokens::effects(args(op))
-    } else {
-        Ok(vec![effect(op)?])
+    match kind(op) {
+        Some("CreateTokens") => super::tokens::effects(args(op)),
+        Some("DealDamageParts") => deal_damage_parts(args(op)),
+        _ => Ok(vec![effect(op)?]),
     }
 }
 
