@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Derived pins have one writer: the `pins` workflow, never a feature pull request.
 
-Some tracked files are derived from the code: the census floors and ids, and the bench
-baseline with the pages generated from it. Several pull requests in the merge queue would
+Some tracked files are derived from the code: the census floors and ids, the bench
+baseline with the pages generated from it, and the analytics rows with their page and charts. Several pull requests in the merge queue would
 each change them, each from its own base, and every one after the first would conflict or
 fail in its group (owner 12-01). So the `pins` workflow (.github/workflows/pins.yml) rewrites
 them on main after merges, in a pull request that touches nothing else. Every check over
@@ -27,12 +27,18 @@ PINNED = (
     "crates/gx-compile/tests/census.counts",
     "crates/gx-compile/tests/census.ids",
     "docs/hld/spec/bench-baseline.json",
+    "docs/hld/spec/analytics.json",
 )
 # Files regenerated from the pinned ones, which the workflow's pull request also carries.
 GENERATED = (
     "docs/hld/spec/bench-manifest.json",
     "docs/bench/*",
     "docs/blog/*",
+    # the analytics snapshot writes the page, its charts and the roadmap's figures after the row
+    "docs/analytics.md",
+    "docs/img/analytics-*.svg",
+    "docs/roadmap.md",
+    "docs/img/roadmap.svg",
 )
 
 

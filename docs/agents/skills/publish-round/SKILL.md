@@ -24,14 +24,14 @@ flowchart LR
 |---|---|
 | orchestrator | `tools/orch/pub-prep.sh` (first time: `--since <ISO time>`): makes `pub-HHMM` on main, writes `$ORCH_STATE/pub/merged.txt` (number, merge time, title), `commit`, `next` |
 | orchestrator | if `merged.txt` is empty and nothing would change, skip the round and remove the worktree |
-| worker | fill [brief-docs](../worker-briefs/templates/brief-docs.md) with the round's goal: roadmap from what merged, `python3 -I tools/analytics/analytics.py snapshot`, the bench compared with the baseline |
+| worker | fill [brief-docs](../worker-briefs/templates/brief-docs.md) with the round's goal: roadmap from what merged, the analytics row is the `pins` workflow's, so check its pull request rather than running `snapshot`, the bench compared with the baseline |
 | orchestrator | look at the worker's screenshots, then land it with the train |
 | orchestrator | after it merges: `tools/orch/pub-prep.sh --done` (moves `next` to `last`) |
 
 ## The worker's rules
 
 - Roadmap: edit `docs/roadmap.json` only where merged work or the ranked backlog justifies it; regenerate with `python3 tools/site/roadmap.py`; `--check` passes.
-- Analytics: the snapshot row for this commit exists; `python3 tools/analytics/analytics.py --check` passes.
+- Analytics: the `pins` workflow writes the snapshot row after every merge; confirm its pull request is not stale, and `python3 tools/analytics/analytics.py --check` passes.
 - Bench: build and run the optimised release profile (`python3 tools/bench/regress.py`; for the full suite `python3 tools/bench/run.py --compare docs/hld/spec/bench-baseline.json`). Write the comparison (every gated row: baseline, now, percent) to the orchestrator's `pub/bench-<commit>.md`; any row over the gate's tolerance first, with the merged pull request most likely responsible and why. Never edit the baseline or anything generated from it.
 - Generated pages are fixed in their generator, never by hand: `python3 tools/bench/page.py --check` must pass.
 - Every changed page: build the site and look at a screenshot ([docs-pages](../docs-pages/SKILL.md)).
