@@ -1,0 +1,33 @@
+# An object that is exiled and then exiled again is a new object: the
+# reference the first exile left no longer resolves, so an effect that was
+# to return "the exiled card" finds nothing.
+scenario exiling-an-exiled-card-makes-a-new-object
+cites 406.7
+source cr-rule 406.7
+seats 2
+format duel
+tag zone identity
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @hound
+
+[expect]
+zone @hound exile
+stale @hound
+new-object @hound
+live @hound
+
+[actions]
+p1 op EXILE @hound
+
+[expect]
+zone @hound exile
+stale @hound
