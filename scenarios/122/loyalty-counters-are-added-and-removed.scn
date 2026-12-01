@@ -1,0 +1,42 @@
+# Loyalty counters are ordinary counters on a planeswalker: adding increases
+# its loyalty, and removing them all leaves 0 loyalty so state-based actions
+# put it into its owner's graveyard (CR 122.1e).
+scenario loyalty-counters-are-added-and-removed
+cites 122.1e
+source cr-rule 122.1e
+seats 2
+format duel
+tag counters
+def "Ash Seer" planeswalker cost {2} loyalty 3
+
+[setup]
+card p1 hand "Ash Seer" as @seer
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seer
+p1 pass
+p2 pass
+
+[expect]
+zone @seer battlefield
+now-counter @seer loyalty 3
+new-object @seer
+
+[actions]
+p1 op ADD_COUNTERS @seer loyalty 2
+
+[expect]
+zone @seer battlefield
+now-counter @seer loyalty 5
+
+[actions]
+p1 op REMOVE_COUNTERS @seer loyalty 5
+p1 pass
+
+[expect]
+zone @seer graveyard
