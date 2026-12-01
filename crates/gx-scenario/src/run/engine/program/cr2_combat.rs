@@ -194,7 +194,12 @@ pub(super) fn link(
             Part {
                 layer: layer::RULES,
                 op: Op::Rule,
-                arg: u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),
+                // `GoadRequiresNothing`: the part sets no rule bit.
+                arg: if mutation == Mutation::Cr2Combat(M::GoadRequiresNothing) {
+                    0
+                } else {
+                    u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT)
+                },
                 // `p == GOAD` makes the requirement a goad: attack a player
                 // other than the record's controller (CR 701.15b).
                 p: if mutation == Mutation::Cr2Combat(M::GoadAvoidsNoOne) {
