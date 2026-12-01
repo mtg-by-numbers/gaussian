@@ -50,7 +50,7 @@ As of 2026-12-01 02:21 UTC.
 | Rules machinery | Attachments, control change, protection | done | Nov 29 13:40 | Nov 29 21:56 | attach, protect, control change in |
 | Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | parts 1 to 3, trample b and d |
 | Cards | Front end: proof of concept | done | Nov 29 11:30 | Nov 29 12:21 | parser release read |
-| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 5,810 of 31,593 cards compile |
+| Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 6,887 of 31,593 cards compile |
 | Cards | Triggered abilities from real cards | done | Nov 29 14:29 | Nov 29 15:01 | through the trigger path |
 | Cards | Ability targets and costs | done | Nov 29 15:08 | Nov 29 15:09 | sacrifice, discard, life costs |
 | Cards | Subtypes in faces, filters, layer 4 | done | Nov 29 15:41 | Nov 29 15:47 | another-target filters in |
@@ -72,13 +72,13 @@ As of 2026-12-01 02:21 UTC.
 | Wave 11 and 12 | Event references | planned | Dec 01 | Dec 09 | design in; 1,028 cards |
 | Wave 11 and 12 | Object properties | planned | Dec 01 | Dec 09 | design in; 556 cards |
 | Wave 11 and 12 | Target opponent | done | Nov 30 23:00 | Dec 01 02:21 | opponent and planeswalker targets |
-| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 214 of 3,329 rule ids |
+| Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 564 of 3,329 rule ids |
 | Proof | CR compliance wave 1: twelve lanes | done | Nov 30 23:00 | Dec 01 01:59 | 273 more rule ids follow |
 | Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | seams in; lanes in work |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review and audit fixes |
 | Proof | Cross-engine state comparison | in work | Nov 29 22:16 | Dec 17 | canonical order, facet diff |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | tiles per measure, keyed rows |
-| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 10,428 instr. per decision |
+| Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 10,583 instr. per decision |
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
 | Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
 | Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 30 20:34 | 17 rows, Ir only, in queue |
@@ -86,7 +86,7 @@ As of 2026-12-01 02:21 UTC.
 | Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | lobby, art, toss, fixed deal |
 | Play | Four-seat Commander games, real decks | in work | Nov 29 18:22 | Dec 31 | stand-ins, bench game, browser |
 
-Measures filled from the data: bench counts at `b8f12d7605`; ledger and census counts at `89de0d37d9` ([manifest](hld/spec/bench-manifest.json)).
+Measures filled from the data: bench counts at `921ff6e8f4`; ledger and census counts at `91b97c54e9` ([manifest](hld/spec/bench-manifest.json)).
 <!-- roadmap-table:end -->
 
 </details>
