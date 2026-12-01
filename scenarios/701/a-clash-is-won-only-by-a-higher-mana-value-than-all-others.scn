@@ -1,0 +1,81 @@
+# A player wins a clash if their revealed card has a higher mana value than
+# all the other cards revealed in that clash (CR 701.30d). The caster clashes
+# three times, each player putting every revealed card on the bottom so the
+# next one is revealed. First 4 against 2, 1 and 3: a win, 3 life. Then 3
+# against 3, 1 and 2: a tie is not a win. Then 3 against 5, 1 and 1: higher
+# than some, but not all, is not a win.
+scenario a-clash-is-won-only-by-a-higher-mana-value-than-all-others
+cites 701.30d
+source cr-rule 701.30d
+seats 4
+format commander
+tag multiplayer decision
+def "Test Of Wits" sorcery cost {U} clash
+def "Cheap Cub" creature cost {1} 1/1
+def "Hill Wolf" creature cost {2} 2/2
+def "Big Cat" creature cost {3} 3/3
+def "Cave Bear" creature cost {4} 4/4
+def "Giant Ox" creature cost {5} 5/5
+
+[setup]
+card p1 hand "Test Of Wits" as @c1
+card p1 hand "Test Of Wits" as @c2
+card p1 hand "Test Of Wits" as @c3
+card p1 library "Cave Bear"
+card p1 library "Big Cat" x 2
+card p1 library "Filler Card" x 2
+card p2 library "Hill Wolf"
+card p2 library "Big Cat"
+card p2 library "Giant Ox"
+card p2 library "Filler Card" x 2
+card p3 library "Cheap Cub" x 3
+card p3 library "Filler Card" x 2
+card p4 library "Big Cat"
+card p4 library "Hill Wolf"
+card p4 library "Cheap Cub"
+card p4 library "Filler Card" x 2
+mana p1 {U}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p2 choose yes
+p3 choose yes
+p4 choose yes
+
+[expect]
+life p1 43
+
+[actions]
+p1 cast @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p2 choose yes
+p3 choose yes
+p4 choose yes
+
+[expect]
+life p1 43
+
+[actions]
+p1 cast @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose yes
+p2 choose yes
+p3 choose yes
+p4 choose yes
+
+[expect]
+life p1 43

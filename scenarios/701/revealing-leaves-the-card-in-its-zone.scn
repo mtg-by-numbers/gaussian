@@ -1,0 +1,26 @@
+# Revealing a card does not cause it to leave the zone it is in
+# (CR 701.20b).
+scenario revealing-leaves-the-card-in-its-zone
+cites 701.20b
+source cr-rule 701.20b
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 hand "Field Hound" as @a
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 op REVEAL @a 15
+
+[expect]
+zone @a hand
+count p2 hand 1
+live @a

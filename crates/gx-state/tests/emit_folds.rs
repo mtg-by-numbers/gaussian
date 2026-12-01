@@ -507,3 +507,69 @@ fn full_log_appends_and_rolls_back_to_the_mark() {
     let o = obj(&g, 49);
     emit::<Undo, (), St>(&mut g, &mut d, &mut (), &Event::tap(1, o), &[]).unwrap();
 }
+
+/// `Reveal` and `LookAt` OR their seat mask into the slot's `known` byte, an
+/// empty or out-of-range mask is refused, and a rollback restores the byte
+/// (CR 701.20; 03 "Algorithms").
+#[test]
+fn reveal_and_look_at_set_slot_known_mask_and_rollback() {
+    let (mut g, mut d) = game();
+    let a = obj(&g, 48);
+    let before = g.slots[48].known;
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let rev = Event::new(EventKind::Reveal, 1).with_a(a).with_b(0b0100);
+    checked(&mut g, &mut d, rev, &[]).unwrap();
+    assert_eq!(g.slots[48].known, before | 0b0100);
+    let look = Event::new(EventKind::LookAt, 1).with_a(a).with_b(0b0001);
+    checked(&mut g, &mut d, look, &[]).unwrap();
+    assert_eq!(g.slots[48].known, before | 0b0101);
+    for bad in [0, 0b1_0000] {
+        let ev = Event::new(EventKind::Reveal, 1).with_a(a).with_b(bad);
+        assert_eq!(
+            checked(&mut g, &mut d, ev, &[]),
+            Err(event::EmitError::BadOperand(EventKind::Reveal))
+        );
+    }
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(g.slots[48].known, before);
+}
+
+/// `LinkSet` allocates a record (or updates the one of the same owner and
+/// link), `LinkClear` frees and zeroes it, and a rollback restores both the
+/// record and the free mask (CR 607.2a).
+#[test]
+fn link_set_and_link_clear_allocate_free_and_rollback() {
+    let (mut g, mut d) = game();
+    let a = obj(&g, 48);
+    let free0 = g.links_free;
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let set = |link: u32, value: u32| {
+        Event::new(EventKind::LinkSet, 1)
+            .with_a(a)
+            .with_b(link | value << 16)
+    };
+    checked(&mut g, &mut d, set(5, 9), &[]).unwrap();
+    assert_eq!(
+        (g.links[0].owner, g.links[0].link, g.links[0].value),
+        (a, 5, 9)
+    );
+    assert_eq!(g.links_free[0] & 1, 0);
+    checked(&mut g, &mut d, set(5, 11), &[]).unwrap();
+    assert_eq!(g.links[0].value, 11, "same owner and link updates in place");
+    assert_eq!(g.links[1].owner, 0);
+    checked(&mut g, &mut d, set(6, 1), &[]).unwrap();
+    assert_eq!(g.links[1].link, 6);
+    let clear = Event::new(EventKind::LinkClear, 1).with_c(0);
+    checked(&mut g, &mut d, clear, &[]).unwrap();
+    assert_eq!(g.links[0].owner, 0);
+    assert_eq!(g.links_free[0] & 1, 1);
+    assert_eq!(
+        checked(&mut g, &mut d, clear, &[]),
+        Err(event::EmitError::BadOperand(EventKind::LinkClear)),
+        "a free row cannot be cleared"
+    );
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(g.links_free, free0);
+    assert_eq!(g.links[0].owner, 0);
+    assert_eq!(g.links[1].link, 0);
+}

@@ -485,3 +485,122 @@ RET";
     assert_eq!(w.g.slots[e.slot as usize].zone, zone::exile(4), "not cast");
     assert_eq!(w.life(caster), life - 2, "the land stayed in the set");
 }
+
+/// The slots of seat `s`'s library, top first.
+fn library(w: &World, s: usize) -> Vec<u16> {
+    zone::segment(
+        &w.g.order,
+        &w.g.zones,
+        &n4::ZONE_HEADER_IDX,
+        zone::library(s),
+    )
+    .to_vec()
+}
+
+/// Casts the one spell and resolves it; returns the caster and its library
+/// as it stood before the cast.
+fn cast_and_resolve(w: &mut World) -> (usize, Vec<u16>) {
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let before = library(w, caster);
+    let p = decision(w.apply(&d, 1));
+    let _ = resolve_all(w, p);
+    (caster, before)
+}
+
+/// `TAKE_TOP` (02 "Set registers"): a count of 3 names the top three cards of
+/// the caster's library, and a loop over the set exiles exactly them.
+#[test]
+fn take_top_names_the_top_cards() {
+    let text = "\
+TAKE_TOP s0, ctx.controller, #3
+FOR_EACH_IN r3, s0, #4
+EXILE r3
+NEXT #1
+RET";
+    let mut w = World::new(Book::new(text, &[]));
+    let (caster, before) = cast_and_resolve(&mut w);
+    let after = library(&w, caster);
+    assert_eq!(after, before[3..], "the three on top left, none below");
+    for &si in &before[..3] {
+        assert_eq!(w.g.slots[si as usize].zone, zone::exile(4), "slot {si}");
+    }
+}
+
+/// Bit 15 of the count takes from the bottom of the library.
+#[test]
+fn take_top_from_the_bottom() {
+    let text = "\
+TAKE_TOP s0, ctx.controller, #32770
+FOR_EACH_IN r3, s0, #4
+EXILE r3
+NEXT #1
+RET";
+    let mut w = World::new(Book::new(text, &[]));
+    let (caster, before) = cast_and_resolve(&mut w);
+    let n = before.len();
+    assert_eq!(library(&w, caster), before[..n - 2], "two left the bottom");
+    for &si in &before[n - 2..] {
+        assert_eq!(w.g.slots[si as usize].zone, zone::exile(4), "slot {si}");
+    }
+}
+
+/// A count past the library takes the whole library; a count of 0 takes
+/// nothing and clears the register's old members.
+#[test]
+fn take_top_is_clamped_and_replaces_the_set() {
+    let text = "\
+TAKE_TOP s0, ctx.controller, #30000
+COUNT_SET r2, s0, #0
+LOSE_LIFE ctx.controller, r2
+TAKE_TOP s0, ctx.controller, #0
+COUNT_SET r3, s0, #0
+LOSE_LIFE ctx.controller, r3
+RET";
+    let mut w = World::new(Book::new(text, &[]));
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let (life, n) = (w.life(caster), library(&w, caster).len() as i32);
+    let p = decision(w.apply(&d, 1));
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(w.life(caster), life - n, "all of it, then none");
+}
+
+/// `POOL_COUNT` (CR 106.4): the units of one type, of every type, and of
+/// another seat's pool. Two red and three green are added to a pool the cast
+/// has just emptied.
+#[test]
+fn pool_count_reads_one_type_or_all() {
+    let text = "\
+LOAD r1, k0
+ADD_MANA ctx.controller, r1
+LOAD r1, k1
+ADD_MANA ctx.controller, r1
+POOL_COUNT r2, ctx.controller, #3
+LOSE_LIFE ctx.controller, r2
+POOL_COUNT r3, ctx.controller, #4
+LOSE_LIFE ctx.controller, r3
+POOL_COUNT r4, ctx.controller, #6
+LOSE_LIFE ctx.controller, r4
+POOL_COUNT r5, ctx.controller, #0
+LOSE_LIFE ctx.controller, r5
+RET";
+    let mut b = Book::new(text, &[]);
+    b.consts = [
+        mana::word(mana::key(0, 3, mana::GENERIC), 2),
+        mana::word(mana::key(0, 4, mana::GENERIC), 3),
+        0,
+        0,
+    ];
+    let mut w = World::new(b);
+    let d = w.until_cast();
+    let caster = d.seat as usize;
+    let life = w.life(caster);
+    let p = decision(w.apply(&d, 1));
+    let _ = resolve_all(&mut w, p);
+    assert_eq!(
+        w.life(caster),
+        life - (2 + 3 + 5),
+        "red 2, green 3, all 5, white 0"
+    );
+}

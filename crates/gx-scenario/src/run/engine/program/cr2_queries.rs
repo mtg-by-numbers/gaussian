@@ -31,7 +31,14 @@ fn rewrite(m: M, t: &str) -> String {
         M::TargetCountLegalOnly => swap(t, "TARGET_COUNT r1, r0", "LOAD r1, #1"),
         M::TargetsAnyAsOnly => swap(t, "TARGETS_ANY", "TARGETS_ONLY"),
         M::TargetsOnlyAsAny => swap(t, "TARGETS_ONLY", "TARGETS_ANY"),
-        M::UntargetedNeedsTarget | M::SameTargetRefused | M::EquipUntargeted => t.to_string(),
+        M::UntargetedNeedsTarget
+        | M::SameTargetRefused
+        | M::EquipUntargeted
+        | M::RevealToFirstSeat
+        | M::RevealMovesCard
+        | M::RevealTwiceHides
+        | M::LookAtFirstSeat
+        | M::ShuffleKeepsReveal => t.to_string(),
         M::OneAtATime => t
             .replace("BATCH_OPEN;", "LOAD r5, #0;")
             .replace("BATCH_CLOSE;", "LOAD r5, #0;"),

@@ -33,6 +33,47 @@ group! {
     /// Damage a spell marks on a permanent is erased as it resolves, so a
     /// fight leaves nothing on either creature (CR 701.14a, 701.14c).
     FightLeavesNoDamage,
+    /// Doubling or tripling sets power and toughness (layer 7b) to the new
+    /// value instead of modifying them (CR 701.10a, 701.11a).
+    PtSetNotModified,
+    /// The doubled amounts go to the wrong characteristic: power's to
+    /// toughness and back (CR 701.10b, 701.11b).
+    PtSwapped,
+    /// Tripling gives as much as doubling does (CR 701.11b).
+    TripleAsDouble,
+    /// A negative power or toughness is read as 0 when scaled (CR 701.10c,
+    /// 701.11c).
+    ScaledNegativeClamped,
+    /// Doubling counters adds three times what is there (CR 701.10e).
+    CountersAddedTripled,
+    /// Doubling the mana in a pool doubles one type of mana only (CR 701.10f).
+    ManaOneTypeOnly,
+    /// Doubling mana adds colourless mana, not mana of the type doubled
+    /// (CR 701.10f).
+    ManaAddedColourless,
+    /// Doubling mana adds twice what the pool holds (CR 701.10f).
+    ManaAddedTwice,
+    /// A clash reveals nothing (CR 701.30a, 701.30c).
+    ClashNotRevealed,
+    /// A clash never puts a card on the bottom (CR 701.30a).
+    ClashBottomIgnored,
+    /// A clash puts every card on the bottom without asking (CR 701.30a).
+    ClashAlwaysBottoms,
+    /// The caster answers for every clashing player (CR 701.30c).
+    ClashCasterDecides,
+    /// The caster decides before the other players, not in turn order from the
+    /// active player (CR 701.30c, 101.4).
+    ClashControllerFirst,
+    /// Each card moves as soon as its player has decided, not together
+    /// (CR 701.30c).
+    ClashMovesEarly,
+    /// A tie in mana value wins the clash (CR 701.30d).
+    ClashWinsTies,
+    /// A card wins by beating the last other card revealed, not all of them
+    /// (CR 701.30d).
+    ClashBeatsOnlyOne,
+    /// The highest card wins nothing (CR 701.30d).
+    ClashWinIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -45,6 +86,23 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MilledCardLost, &["701.17c"]),
     (M::ShuffleIgnored, &["701.24", "701.24a"]),
     (M::FightLeavesNoDamage, &["701.14", "701.14a", "701.14c"]),
+    (M::PtSetNotModified, &["701.10", "701.10a", "701.11a"]),
+    (M::PtSwapped, &["701.10b", "701.11b"]),
+    (M::TripleAsDouble, &["701.11"]),
+    (M::ScaledNegativeClamped, &["701.10c", "701.11c"]),
+    (M::CountersAddedTripled, &["701.10e"]),
+    (M::ManaOneTypeOnly, &["701.10f"]),
+    (M::ManaAddedColourless, &["701.10f"]),
+    (M::ManaAddedTwice, &["701.10f"]),
+    (M::ClashNotRevealed, &["701.30a"]),
+    (M::ClashBottomIgnored, &["701.30", "701.30a"]),
+    (M::ClashAlwaysBottoms, &["701.30a"]),
+    (M::ClashCasterDecides, &["701.30c"]),
+    (M::ClashControllerFirst, &["701.30c"]),
+    (M::ClashMovesEarly, &["701.30c"]),
+    (M::ClashWinsTies, &["701.30d"]),
+    (M::ClashBeatsOnlyOne, &["701.30d"]),
+    (M::ClashWinIgnored, &["701.30d"]),
 ];
 
 impl M {

@@ -416,6 +416,7 @@ ops! {
         emits [LookAt ChoiceMade ZoneMove LibraryOrder];
     Reveal = 0x4D "REVEAL" Zone [Obj Val None] reads [KNOWN] chars [] emits [Reveal];
     LookAt = 0x4E "LOOK_AT" Zone [Obj Obj None] reads [KNOWN] chars [] emits [LookAt];
+    TakeTop = 0x4F "TAKE_TOP" Zone [Set Obj Val] reads [ZONE ORDER] chars [] emits [FrameSet];
     CreateToken = 0x50 "CREATE_TOKEN" Zone [Dst Card Obj] reads [ZONE] chars [] emits [ZoneMove];
     CreateTokenCopy = 0x51 "CREATE_TOKEN_COPY" Zone [Dst Obj Obj] reads [LKI CHARS_BASE] chars [CHARS_COPY]
         emits [ZoneMove];
@@ -462,6 +463,7 @@ ops! {
     AddMana = 0x7A "ADD_MANA" Amount [Obj Val None] reads [POOL] chars [] emits [AddMana];
     PayCost = 0x7B "PAY_COST" Amount [Dst Index Filter] reads [POOL TAPPED LIFE ZONE COUNTERS] chars []
         emits [SpendMana Tap Untap LoseLife ZoneMove RemoveCounters ChoiceMade];
+    PoolCount = 0x7C "POOL_COUNT" Amount [Dst Obj Val] reads [POOL] chars [] emits [];
 
     AddEffect = 0x80 "ADD_EFFECT" Effect [Effect Obj Index] reads [TIMESTAMP CE] chars [] emits [CeAdd ControlChange];
     Delay = 0x81 "DELAY" Effect [Routine Filter Key] reads [DELAYED] chars [] emits [DelayedAdd];

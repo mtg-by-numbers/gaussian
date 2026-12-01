@@ -1,0 +1,66 @@
+# Each clashing player reveals the top card of their library at the same time.
+# Then those players decide in APNAP order where to put those cards, then the
+# cards move at the same time (CR 701.30c, 101.4). The spell is cast by the
+# second seat in the middle of the first seat's turn: the first seat, the
+# active player, decides first, and its card is still on top while the others
+# decide.
+scenario clash-decides-in-turn-order-and-moves-together
+cites 701.30c
+source cr-rule 701.30c
+seats 4
+format commander
+tag multiplayer decision
+def "Quick Test" instant cost {U} clash
+def "Hill Wolf" creature cost {2} 2/2
+def "Moss Plot" land
+
+[setup]
+card p2 hand "Quick Test" as @clash
+card p1 library "Hill Wolf" as @a
+card p1 library "Moss Plot" as @a2
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {U}
+turn p1 main1
+priority p2
+
+[actions]
+p2 cast @clash
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+known @a p4
+
+[actions]
+p1 choose yes
+
+[expect]
+decision p2 choose
+library p1 @a
+
+[actions]
+p2 choose no
+
+[expect]
+decision p3 choose
+library p1 @a
+
+[actions]
+p3 choose no
+
+[expect]
+decision p4 choose
+library p1 @a
+
+[actions]
+p4 choose no
+
+[expect]
+library p1 @a2
+count p1 library 5

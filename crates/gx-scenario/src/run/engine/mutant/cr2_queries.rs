@@ -6,6 +6,12 @@
 
 use super::super::{Game, Layout};
 use crate::dsl::{Action, Arg, Verb};
+use crate::run::Refusal;
+use gx_prog::op::Opcode;
+use gx_state::event::Event;
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use std::any::Any;
 
 group! {
     Cr2Queries;
@@ -37,6 +43,18 @@ group! {
     /// `BASE_PT` reads the power after every modifying effect and counter
     /// (CR 208.4b).
     BasePtCurrent,
+    /// A reveal shows the card to the first seat only (CR 701.20a).
+    RevealToFirstSeat,
+    /// A reveal pulls the card out of its zone (CR 701.20b).
+    RevealMovesCard,
+    /// Revealing a revealed card hides it again (CR 701.20c).
+    RevealTwiceHides,
+    /// Looking at a card shows it to the first seat, not the one that looks
+    /// (CR 701.20e).
+    LookAtFirstSeat,
+    /// A shuffle leaves the revealed cards revealed, and the same objects
+    /// (CR 701.20d).
+    ShuffleKeepsReveal,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -54,9 +72,84 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SameTargetRefused, &["115.3"]),
     (M::StopsWhenGone, &["608.2m"]),
     (M::UntargetedNeedsTarget, &["115.10", "115.10a", "115.10b"]),
+    (M::RevealToFirstSeat, &["701.20", "701.20a"]),
+    (M::RevealMovesCard, &["701.20b"]),
+    (M::RevealTwiceHides, &["701.20c"]),
+    (M::LookAtFirstSeat, &["701.20e"]),
+    (M::ShuffleKeepsReveal, &["701.20d"]),
 ];
 
 impl super::hooks::Hooks for M {
+    fn regs<G: Layout>(self, _g: &mut Game<G>, code: Opcode, mut regs: [u32; 8]) -> [u32; 8] {
+        match (self, code) {
+            (M::RevealToFirstSeat, Opcode::Reveal) | (M::LookAtFirstSeat, Opcode::LookAt) => {
+                regs[1] = if code == Opcode::Reveal { 1 } else { 0 };
+            }
+            _ => {}
+        }
+        regs
+    }
+
+    fn before<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        code: Option<Opcode>,
+        regs: &[u32; 8],
+    ) -> Option<Box<dyn Any>> {
+        // A shuffled library's slots, as they were before the shuffle.
+        if self == M::ShuffleKeepsReveal && code == Some(Opcode::Shuffle) {
+            let r = g.g.regions();
+            let seg = zone::segment(r.order, r.zones, r.index, zone::library(regs[0] as usize));
+            let rows: Vec<(u16, u16, u8)> = seg
+                .iter()
+                .map(|&si| {
+                    let x = &r.slots[usize::from(si)];
+                    (si, x.incarnation, x.known)
+                })
+                .collect();
+            return Some(Box::new(rows));
+        }
+        // The revealed object and the mask it already had, read before the op.
+        if code != Some(Opcode::Reveal) || !matches!(self, M::RevealMovesCard | M::RevealTwiceHides)
+        {
+            return None;
+        }
+        let known = store::resolve(g.g.regions().slots, ObjRef::from_u32(regs[0]))
+            .map_or(0, |si| g.g.regions().slots[si as usize].known);
+        Some(Box::new([regs[0], regs[1], u32::from(known)]))
+    }
+
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        _b: &super::Before,
+        saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        if let Some(rows) = saved.and_then(|s| s.downcast_ref::<Vec<(u16, u16, u8)>>()) {
+            for &(si, inc, known) in rows {
+                let x = &mut g.g.regions().slots[usize::from(si)];
+                (x.incarnation, x.known) = (inc, known);
+            }
+            return Ok(());
+        }
+        let Some(&[obj, mask, known]) = saved.and_then(|s| s.downcast_ref::<[u32; 3]>()) else {
+            return Ok(());
+        };
+        let n = g.g.regions().n;
+        match self {
+            M::RevealMovesCard => {
+                let to = pack_dest(zone::exile(n), Pos::Top);
+                g.emit(Event::zone_move(0, obj, to, Cause::Effect)).map(|_| ())
+            }
+            _ => {
+                if let Some(si) = store::resolve(g.g.regions().slots, ObjRef::from_u32(obj)) {
+                    g.g.regions().slots[si as usize].known = (known ^ mask) as u8;
+                }
+                Ok(())
+            }
+        }
+    }
+
     fn decide<G: Layout>(self, _g: &mut Game<G>, a: &Action) -> Option<u32> {
         let handles: Vec<&str> = a
             .args

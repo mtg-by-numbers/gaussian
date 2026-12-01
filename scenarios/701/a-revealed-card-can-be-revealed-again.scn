@@ -1,0 +1,35 @@
+# A card that is currently revealed may be revealed again (CR 701.20c):
+# the second reveal leaves it shown to the same seats.
+scenario a-revealed-card-can-be-revealed-again
+cites 701.20c
+source cr-rule 701.20c
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 hand "Field Hound" as @a
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 op REVEAL @a 5
+
+[expect]
+known @a p1
+known @a p3
+not-known @a p4
+
+[actions]
+p1 op REVEAL @a 5
+
+[expect]
+known @a p1
+known @a p2
+known @a p3
+not-known @a p4
