@@ -1,0 +1,52 @@
+# The initiative's combat-damage inherent triggered ability has no source and
+# is controlled by the seat that had the initiative: whenever one or more
+# creatures a player controls deal combat damage to the player who has the
+# initiative, the controller of those creatures takes the initiative (CR 727.2).
+# Two creatures from the same seat trigger once, not twice.
+scenario combat-damage-to-the-initiative-holder-takes-the-initiative
+cites 727.2
+source cr-rule 727.2
+seats 4
+format duel
+tag status combat trigger multiplayer
+def "Filler Bear" creature 2/2
+
+[setup]
+designate p3 initiative
+card p1 battlefield "Filler Bear" as @first
+card p1 battlefield "Filler Bear" as @second
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @first p3
+p1 attack @second p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 damage
+
+[expect]
+life p3 16
+designated p3 initiative
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+designated p1 initiative
+not-designated p3 initiative
+events Designate 1
+events Undesignate 1

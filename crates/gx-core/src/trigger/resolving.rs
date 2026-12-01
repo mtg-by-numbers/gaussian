@@ -142,11 +142,12 @@ fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usi
             k += 1;
         }
     };
-    // A sourceless inherent ability (CR 726.2): the monarch draws.
-    let inherent = obj.stack_source == gx_state::event::emit::SOURCELESS
-        && obj.stack_ability == inherent::MONARCH_DRAW;
+    // A sourceless inherent ability (CR 726.2, 727.2): monarch draw or steal,
+    // or initiative steal.
+    if obj.stack_source == gx_state::event::emit::SOURCELESS {
+        return inherent::resolve_effect(r.seats, n, left, ctl, obj.stack_ability, out);
+    }
     match code {
-        _ if inherent => put(Event::new(K::Draw, 0).with_seat(ctl)),
         fx::DRAIN_1 => {
             for s in (0..n as u8).filter(|&s| s != ctl && left & (1 << (s & 7)) == 0) {
                 put(Event::new(K::LoseLife, 0).with_seat(s).with_b(1));
