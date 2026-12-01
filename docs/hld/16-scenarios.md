@@ -168,6 +168,7 @@ setup     := "life" SEAT INT
            | "turn" SEAT STEP ["number" N]
            | "priority" SEAT
            | "mana" SEAT MANA                     units in the pool; {N} is N colourless
+           | "shield" SEAT ("all" | N) ["once"]   a damage prevention shield on a seat (CR 615.7); "once" ends at its first use (CR 615.8)
            | tape
 FLAG      := "tapped" | "face-down" | "sick" | "counter" KIND N | "controller" SEAT
            | "damage" N | "deathtouched" | "token" | "attached" @h

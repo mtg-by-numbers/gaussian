@@ -266,7 +266,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 47 | combat | `RemoveFromCombat` | a obj | `COMBAT` | 506.4 explicit removals: an effect, type loss (the combat check), phasing, regeneration; a zone move or control change clears combat in its own fold |
 | 48 | effect | `CeAdd` | c ce record, a payload offset, flags keep stamp | `CE`, `TIMESTAMP` | 611.2 |
 | 49 | effect | `CeEnd` | c ce record | `CE` | 611.2b, 514.2, 800.4a; `EndEffect` |
-| 50 | effect | `ShieldUse` | c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
+| 50 | effect | `ShieldUse` | a source of the prevented damage, c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
 | 51 | effect | `DelayedAdd` | c delayed record | `DELAYED`, `LKI` | 603.7 |
 | 52 | effect | `DelayedEnd` | c delayed record | `DELAYED`, `LKI` | 603.7c |
 | 53 | effect | `TriggerPend` | c pending record | `PENDING`, `LKI` | 603.2 |

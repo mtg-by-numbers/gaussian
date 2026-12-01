@@ -1,0 +1,55 @@
+# Four seats: p1 is the active player. The creatures of p3, p1 and p2 each
+# hold lethal damage and die in one state-based action batch, made in that
+# order. p1 controls a "if a creature would die, exile it instead" permanent
+# and p4 a "return it to its owner's hand instead" one. The batch holds p3's
+# creature first, yet the choices are asked in APNAP order: p1, then p2, then
+# p3 (CR 101.4). Each answers for the creature it controls (CR 616.1): p1 and
+# p3 take the hand, p2 the exile.
+scenario owner624-replacement-choices-are-asked-in-apnap-order
+cites 616.1 101.4
+source cr-rule 616.1
+seats 4
+format commander
+tag replace sba multiplayer
+def "Marsh Vole" creature 2/2
+def "Oak Vole" creature 2/2
+def "Reed Vole" creature 2/2
+
+[setup]
+card p3 battlefield "Marsh Vole" as @third damage 2
+card p1 battlefield "Oak Vole" as @first damage 2
+card p2 battlefield "Reed Vole" as @second damage 2
+card p1 battlefield "Stub Die To Exile" as @shield1
+card p4 battlefield "Stub Die To Hand" as @shield4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @shield4
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @shield1
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose @shield4
+
+[expect]
+zone @first hand
+zone @second exile
+zone @third hand
+count p1 graveyard 0
+count p2 graveyard 0
+count p3 graveyard 0

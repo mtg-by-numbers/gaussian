@@ -20,12 +20,17 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, PullCx, Source, View};
 use gx_view::repl_index::{self, Bits, EMPTY, NIL, ReplIndex, class, filter, flags, qual, routine};
 
+mod apnap;
 mod entering;
 mod numbering;
 mod phase1;
 mod protection;
+mod shield;
+pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
 pub use phase1::phase1;
+pub(crate) use shield::shield_contested;
+use shield::{shield_serves, use_shield};
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
 /// beside the `Sba` frame at eight seats (07 "Failure modes": 184).
@@ -351,33 +356,6 @@ pub(crate) fn zone_class_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Zon
 /// A shield's "prevent all" amount (07-shield.toml).
 pub const SHIELD_ALL: u16 = 0xFFFF;
 
-/// The amount `ShieldUse` rows already staged in `rows` take from shield
-/// row `k` (CR 615.7: one shield spread over a batch).
-fn staged_use(rows: &[Event], k: u16) -> u32 {
-    rows.iter()
-        .filter(|r| r.event_kind() == Some(K::ShieldUse) && r.c() == u32::from(k))
-        .map(|r| r.b)
-        .sum()
-}
-
-/// The shield row's remaining amount for entry `e`, less what the batch's
-/// staged uses already took, if it has a shield. `SHIELD_ALL` stays all.
-fn shield_left<G: Source + ?Sized>(g: &G, e: &ReplEntry, rows: &[Event]) -> Option<u16> {
-    if e.shield == NIL {
-        return None;
-    }
-    let r = g
-        .facts()
-        .shields
-        .get(e.shield as usize)
-        .map_or(0, |s| s.remaining);
-    if r == SHIELD_ALL {
-        return Some(r);
-    }
-    let used = u16::try_from(staged_use(rows, e.shield)).unwrap_or(u16::MAX);
-    Some(r.saturating_sub(used))
-}
-
 /// The probe (07 "Algorithms"): the candidates of `ev` not in `applied`.
 /// One AND and one branch when the kind bit is clear. `staged` is the
 /// batch so far, whose `ShieldUse` rows lower a shield's amount left;
@@ -414,7 +392,7 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
         let e = idx.entry(i);
-        let shield_ok = shield_left(g, &e, staged) != Some(0);
+        let shield_ok = shield_serves(g, &e, staged, ev);
         if shield_ok && qual_ok(g, &e, ev) && affected_ok(g, ch, &e, ev) && source_ok(g, ch, &e, ev)
         {
             repl_index::insert(&mut out, i);
@@ -554,39 +532,6 @@ pub fn rewrite<G: EmitStore + ?Sized>(
     })
 }
 
-/// A shield's use on row `at` (CR 615.7, 07 "Shields"): prevents
-/// `min(amount, left)` and stages a `ShieldUse` with the amount used, in
-/// place of a fully prevented row or right after a reduced one.
-fn use_shield<G: Source + ?Sized>(
-    g: &G,
-    rows: &mut Rows,
-    at: usize,
-    e: &ReplEntry,
-) -> Result<u8, ReplError> {
-    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
-    let left = shield_left(g, e, rows.rows()).unwrap_or(0);
-    let n = amount(&ev);
-    let used = if left == SHIELD_ALL {
-        n
-    } else {
-        n.min(u32::from(left))
-    };
-    let shield_use = Event::new(K::ShieldUse, ev.batch)
-        .with_c(u32::from(e.shield))
-        .with_b(used);
-    if used >= n {
-        if let Some(r) = rows.ev.get_mut(at) {
-            *r = shield_use;
-        }
-    } else {
-        if let Some(r) = rows.ev.get_mut(at) {
-            *r = with_amount(&ev, n - used);
-        }
-        rows.insert_child(at, shield_use)?;
-    }
-    Ok(result::PREVENTED)
-}
-
 /// Applies entry `i` of `idx` to row `at`: records it in the applied set,
 /// then runs its routine (and its shield's use, CR 615.7). The applied set
 /// bounds applications (CR 614.5); no routine proposes events through `act`
@@ -680,7 +625,7 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
     if c & DECLINE == 0 {
         return apply_entry(g, idx, ch, rows, at, i);
     }
-    if idx.entry(i).flags() & flags::OPTIONAL == 0 {
+    if idx.entry(i).flags() & flags::OPTIONAL == 0 && !shield_contested(g, idx, ch, rows, at, i) {
         return Err(ReplError::NotCandidate(c));
     }
     if let Some(a) = rows.applied.get_mut(at) {

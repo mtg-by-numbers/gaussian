@@ -43,6 +43,14 @@ group! {
     CantIgnored,
     /// A prevention effect is no source (CR 615.1).
     PreventionIgnored,
+    /// A shield split across sources is answered the other way (CR 615.7).
+    ShieldChoiceIgnored,
+    /// A "next time" shield does not end at its first use: it serves every
+    /// source of the batch (CR 615.8).
+    ShieldNeverOnce,
+    /// The choices of one batch are asked from the wrong seat first, as if
+    /// the active player were another (CR 101.4).
+    AskedFromWrongSeat,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -58,6 +66,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SkipIgnored, &["614.10", "614.10b"]),
     (M::CantIgnored, &["614.17c"]),
     (M::PreventionIgnored, &["615.1"]),
+    (M::ShieldChoiceIgnored, &["615.7"]),
+    (M::ShieldNeverOnce, &["615.8"]),
+    (M::AskedFromWrongSeat, &["101.4"]),
 ];
 
 /// A field's place after the applied-set bytes, as `replace::Off` reads it.
@@ -66,6 +77,26 @@ const fn rel(field: usize) -> usize {
 }
 
 impl<G: Layout> Game<G> {
+    /// A shield split choice (a `Replace` decision over `count` answers) as
+    /// the mutation answers it: `ShieldChoiceIgnored` takes the next answer.
+    pub(in crate::run::engine) fn mutate_shield_choice(&self, index: u32, count: u32) -> u32 {
+        if self.mutation == Mutation::ShieldChoiceIgnored && count > 1 {
+            (index + 1) % count
+        } else {
+            index
+        }
+    }
+
+    /// A game set up at a position, as `AskedFromWrongSeat` reads it: the
+    /// next seat is the active player, so APNAP starts there (CR 101.4).
+    pub(in crate::run::engine) fn replace_setup(&mut self) {
+        if self.mutation == Mutation::AskedFromWrongSeat {
+            let seats = self.seats.max(1);
+            let r = self.g.regions();
+            r.turn_plan.active = (r.turn_plan.active + 1) % seats;
+        }
+    }
+
     /// After a decision verb, under `AppliedSetsDropped`, the waiting rows
     /// lose their applied sets.
     pub(super) fn replace_after(&mut self, b: &Before) -> Result<(), Refusal> {
@@ -145,6 +176,7 @@ impl<G: Layout> Game<G> {
                 "Stub Draw To Life",
                 "Stub May Draw Two",
                 "Stub Die To Exile",
+                "Stub Die To Hand",
                 "Stub Destroy To Exile",
                 "Stub Destroy Self To Exile",
             ],

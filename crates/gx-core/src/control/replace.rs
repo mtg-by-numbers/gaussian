@@ -25,6 +25,7 @@ use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::zone;
+use gx_view::derive::Buffer as _;
 use gx_view::repl_index::{self, Bits, flags};
 
 use super::{
@@ -365,20 +366,49 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     // A view that cannot be pulled offers no declines; `answer` meets the
     // same error, so nothing is lost by leaving them out here.
-    let Ok(idx) = repl_index::pull(
+    if repl_index::refresh_only(
         &*cx.g,
         &mut *cx.d,
         &cx.env.derive.prog,
         &mut cx.env.derive.work,
-    ) else {
+    )
+    .is_err()
+    {
+        return;
+    }
+    // Only a shield can be declined without being optional, and only while
+    // another source contends for it (CR 615.7): the rows are read for it.
+    let shielded = {
+        let Ok(idx) = repl_index::read(&*cx.d) else {
+            return;
+        };
+        let mut m = cand;
+        let mut any = false;
+        while let Some(i) = repl_index::first(&m) {
+            repl_index::remove(&mut m, i);
+            any |= idx.entry(i).shield != repl_index::NIL;
+        }
+        any
+    };
+    let mut rows = Rows::EMPTY;
+    let at = if shielded {
+        load(cx, f, &mut rows).map_or(usize::MAX, |(_, c)| c)
+    } else {
+        usize::MAX
+    };
+    let dv: &G::Derived = &*cx.d;
+    let Ok(idx) = repl_index::read(dv) else {
         return;
     };
+    let ch = dv.view();
     let mut m = cand;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
-        if idx.entry(i).flags() & flags::OPTIONAL != 0
-            && !sink.push(code(class::CHOOSE, u32::from(DECLINE | i as u16)))
-        {
+        let e = idx.entry(i);
+        let decline = e.flags() & flags::OPTIONAL != 0
+            || (e.shield != repl_index::NIL
+                && repl::shield_contested(&mut *cx.g, &idx, &ch, &rows, at, i));
+        if decline && !sink.push(code(class::CHOOSE, u32::from(DECLINE | i as u16))) {
             return;
         }
     }
@@ -406,7 +436,10 @@ fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut cx.env.derive.work,
     )
     .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
-    if idx.entry(i).flags() & flags::OPTIONAL == 0 {
+    // A shield contested by another source can be declined too (CR 615.7);
+    // phase 1 checks the contest against the rows.
+    let e = idx.entry(i);
+    if e.flags() & flags::OPTIONAL == 0 && e.shield == repl_index::NIL {
         return Err(act::ActError::Replace(ReplError::NotCandidate(entry)));
     }
     Ok(())

@@ -1,0 +1,42 @@
+# Two creatures deal combat damage to p2 in one batch (3 and 2). p2 holds a
+# "next time damage would be dealt to you, prevent all of it" shield. It ends
+# at its first use, so it serves one source, not both: p2, the shield's
+# affected player, chooses which (CR 615.7, 615.8). p2 declines it for the
+# first source, so the second source's 2 is prevented and the 3 is dealt.
+scenario owner624-a-once-shield-serves-one-source-of-a-batch
+cites 615.7 615.8
+source cr-rule 615.7
+seats 2
+format duel
+tag replace combat damage
+def "Large Bear" creature 3/3
+def "Small Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Large Bear" as @large
+card p1 battlefield "Small Bear" as @small
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 all once
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @large p2
+p1 attack @small p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+# 32768 is the decline bit (0x8000) with entry 0, the shield.
+p2 choose 32768
+
+[expect]
+life p2 17
+decision p1 priority damage

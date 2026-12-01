@@ -273,15 +273,23 @@ flowchart TB
   HC -->|yes| CT["its controller"]
   HC -->|no| OW["its owner"]
   AP & EC & CT & OW --> MB{"several deciders?"}
-  MB -->|yes| SPL["one sub-event each"]
+  MB -->|yes| SPL["one row each, sorted"]
   MB -->|no| ONE["one decision"]
   SPL --> APN["APNAP order"]
 ```
 
-An object in a hidden zone has no controller, so its owner decides. When one
-event affects objects of several controllers, the frame splits it into one
-sub-event per decider and asks in APNAP order (CR 101.4); the `sub` cursor in
-the frame tracks the split.
+An object in a hidden zone has no controller, so its owner decides. The frame
+does not split one event: every staged row is its own sub-event with its own
+decider (CR 616.1 names the affected object's controller, so the literal rule
+is per object), and phase 1 walks the rows in batch order. Before it starts,
+a batch that an entry hears and whose rows are not yet in APNAP order is
+sorted by decider, the active player's rows first and then each seat in turn
+order (CR 101.4); the sort is stable and keeps a move together with the
+`Attach` and `AddCounters` rows that name the object it makes. So the
+questions of one batch come in APNAP order, whatever order the proposing
+effect staged its rows. A batch nothing hears is emitted as proposed. A joint
+choice over several entering objects (CR 614.12b) is not a decider question:
+it stays with the ETB projection below.
 
 **ETB projection** (CR 614.12): a `ZoneMove` to the battlefield computes the
 entering object's `chars` in `Scratch` as if it were on the battlefield (its
@@ -331,9 +339,20 @@ rewrite becomes the first entries those candidates apply.
 `min(amount, remaining)` and the reduced damage continues. A shield is
 created by `CeAdd` (a prevention effect is a continuous effect, CR 615.1a). A
 use emits 03's `ShieldUse` with the amount used, which lowers `remaining` in
-place and ends a used-up shield. For two or more
-sources aimed at one shielded recipient in a batch, the frame asks the
-recipient's controller how to split the prevention (CR 615.7). Damage that
+place and ends a used-up shield. A "next
+time" shield (CR 615.8) is event-scoped: it serves every row of the source
+that used it first, and no row of another source in that batch, and it ends
+with the batch. A second row of the same source adds its amount to that one
+`ShieldUse` row (whose `a` is the source), because the fold frees the shield at
+the first. For two or more sources aimed at one shielded recipient in a
+batch, the shield's affected player makes one choice (CR 615.7): at the first
+row the shield could serve while a later row of another source also could
+(and the shield cannot cover both), the frame asks apply or decline, the
+decline being the one answer a non-optional entry allows. Declining passes
+the shield to the later rows, and the last row it can serve takes it with no
+question. So the player picks which source is served first; the amount then
+follows from that order (a finite shield serves the chosen source's row up to
+what is left). Damage that
 can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
 `remaining` untouched.
 
@@ -564,7 +583,7 @@ N objects:
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 11 rows</summary>
+<summary>Full numbers: scenarios, 13 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -578,6 +597,8 @@ N objects:
 | Empty library and a draw replacement: no 704.5b loss | 614.11 |
 | A "can't gain life" effect and a life-gain replacement: nothing happens | 614.17c |
 | A replacement source destroyed by the same event it would replace still applies | 614.4 |
+| A "next time" shield on a player; two sources hit the player in one batch: the player chooses which source is served, the other is dealt (`scenarios/615/owner624-*`) | 615.7, 615.8 |
+| Lethal damage kills creatures of three seats in one batch, each seat's "dies, exile instead" choice asked in APNAP order, not batch order (`scenarios/616/owner624-*`) | 101.4, 616.1 |
 | Wrath of God over five creatures, two with "if it would die, exile it instead" from two sources: the owner orders; a fork at the choice finishes the same batch from the `Replace` frame | 616.1, D2, D7 |
 
 </details>

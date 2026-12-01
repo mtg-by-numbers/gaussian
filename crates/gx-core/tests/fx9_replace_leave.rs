@@ -489,8 +489,8 @@ fn wipe(seed: u64) -> (W, Decision, [ObjRef; 4]) {
 /// live source, and no row names seat 2's ceased creature.
 #[test]
 fn a_bystanders_concession_inside_a_wipe_finishes_the_batch() {
-    let (mut w, d, v) = wipe(32);
-    assert_eq!(d.answerer, 0);
+    // The first choice is the active player's (CR 101.4): seat 0's here.
+    let (mut w, _, v) = (32..).map(wipe).find(|(_, d, _)| d.answerer == 0).unwrap();
     let from = w.log.n;
     assert_eq!(w.concede(1 << 2), Ok(true));
     let o = w.step();

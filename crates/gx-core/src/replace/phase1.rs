@@ -61,7 +61,12 @@ where
         let (sub, cant) = narrow(&idx, &cand);
         let first = repl_index::first(&sub).unwrap_or(0);
         let mandatory = idx.entry(first).flags() & flags::OPTIONAL == 0;
-        if cant || (repl_index::count(&sub) == 1 && mandatory) {
+        // A shield two sources contend for is the shield's player's choice
+        // (CR 615.7), even when it is the lone candidate.
+        let lone = repl_index::count(&sub) == 1
+            && mandatory
+            && !super::shield_contested(g, &idx, &ch, rows, cursor, first);
+        if cant || lone {
             apply_entry(g, &idx, &ch, rows, cursor, first)?;
             continue;
         }

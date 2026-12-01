@@ -304,6 +304,10 @@ pub mod stub {
     /// with qualifier cause `Destroy`, affected SELF; test card set only).
     pub const NOT_DESTROYED: u16 = 0xFF11;
 
+    /// "If a creature would die, return it to its owner's hand instead"
+    /// (test card set only).
+    pub const DIE_TO_HAND: u16 = 0xFF13;
+
     const fn def(kind: K, routine: u16, affected: u16) -> ReplDef {
         ReplDef {
             kind,
@@ -331,6 +335,10 @@ pub mod stub {
             routine::code(routine::REDIRECT, 5),
             filter::ANY,
         )
+    }];
+    const DIE_TO_HAND_DEFS: [ReplDef; 1] = [ReplDef {
+        routine: routine::code(routine::REDIRECT, 1),
+        ..DIE_TO_EXILE_DEFS[0]
     }];
     const PREVENT_SELF_DEFS: [ReplDef; 1] = [ReplDef {
         flags: flags::PREVENTION,
@@ -467,6 +475,7 @@ pub mod stub {
             "Stub May Keep Damage" => MAY_KEEP_DAMAGE,
             "Stub May Enter" => MAY_ENTER,
             "Stub May Exile Entering" => MAY_EXILE_ENTERING,
+            "Stub Die To Hand" => DIE_TO_HAND,
             // Triggered-ability stubs (08) share the scenario name table.
             _ => return crate::trig_index::stub::by_name(name),
         })
@@ -494,6 +503,7 @@ pub mod stub {
             NOBODY_LOSES => &NOBODY_LOSES_DEFS,
             NOT_DESTROYED => &NOT_DESTROYED_DEFS,
             MAY_EXILE_ENTERING => &MAY_EXILE_ENTERING_DEFS,
+            DIE_TO_HAND => &DIE_TO_HAND_DEFS,
             _ => &[],
         }
     }
