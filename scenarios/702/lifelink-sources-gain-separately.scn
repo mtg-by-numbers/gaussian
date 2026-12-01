@@ -1,0 +1,29 @@
+# Two lifelink sources deal damage at the same time: each causes its own
+# life gain event (CR 702.15e), two in one batch, and the controllers end
+# with the sum.
+scenario lifelink-sources-gain-separately
+cites 702.15e
+source cr-rule 702.15e
+seats 4
+format duel
+tag keyword damage
+def "Blood Leech" creature 2/2 keywords lifelink
+
+[setup]
+card p1 battlefield "Blood Leech" as @a
+card p1 battlefield "Blood Leech" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @a p2 2
+p1 op DEAL_DAMAGE @b p2 3
+
+[expect]
+life p2 15
+life p1 25
+events GainLife 2

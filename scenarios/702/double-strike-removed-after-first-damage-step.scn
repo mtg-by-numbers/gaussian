@@ -1,0 +1,41 @@
+# Two unblocked attackers: one with printed first strike (so a first combat
+# damage step happens), one with double strike from a counter. After the
+# first step the counter is removed, so the second creature deals no damage
+# in the regular step (CR 702.4c).
+scenario double-strike-removed-after-first-damage-step
+cites 702.4c
+source cr-rule 702.4c
+seats 4
+format duel
+tag combat keyword counters
+def "Quick Blade" creature 1/1 keywords first-strike
+def "Counter Blade" creature 2/2
+
+[setup]
+card p1 battlefield "Quick Blade" as @quick
+card p1 battlefield "Counter Blade" as @counter counter double-strike 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @quick p3
+p1 attack @counter p3
+p1 pass-to p1 damage
+
+[expect]
+life p3 17
+
+[actions]
+p1 op REMOVE_COUNTERS @counter double-strike 1
+p1 pass-to p1 main2
+
+[expect]
+life p3 17
+events DamageDealt 2

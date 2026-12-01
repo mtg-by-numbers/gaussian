@@ -1,0 +1,46 @@
+# Three unblocked attackers on one seat: one with printed first strike (so a
+# first combat damage step happens), one that has it from a counter, one
+# without. After the first step the counter is removed from the second and a
+# counter is given to the third. The second may not deal damage again, the
+# third still deals its damage in the regular step (CR 702.7c).
+scenario first-strike-gained-and-lost-between-damage-steps
+cites 702.7c
+source cr-rule 702.7c
+seats 4
+format duel
+tag combat keyword counters
+def "Quick Blade" creature 1/1 keywords first-strike
+def "Counter Blade" creature 2/2
+def "Late Blade" creature 3/3
+
+[setup]
+card p1 battlefield "Quick Blade" as @quick
+card p1 battlefield "Counter Blade" as @counter counter first-strike 1
+card p1 battlefield "Late Blade" as @late
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @quick p3
+p1 attack @counter p3
+p1 attack @late p3
+p1 pass-to p1 damage
+
+[expect]
+life p3 17
+
+[actions]
+p1 op REMOVE_COUNTERS @counter first-strike 1
+p1 op ADD_COUNTERS @late first-strike 1
+p1 pass-to p1 main2
+
+[expect]
+life p3 14
+events DamageDealt 3

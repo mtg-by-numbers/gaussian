@@ -1,0 +1,27 @@
+# An effect that refers to a milled card can find it in the zone it moved
+# to from the library, as long as that zone is public (CR 701.17c): the
+# graveyard holds exactly the milled card.
+scenario a-milled-card-is-found-in-the-graveyard
+cites 701.17c
+source cr-rule 701.17c
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 library "Field Hound" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MILL p1 1
+
+[expect]
+zone @top graveyard
+count p1 graveyard 1
+count p1 library 5

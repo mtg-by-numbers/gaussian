@@ -1,0 +1,37 @@
+# A first striker that has dealt its damage in the first combat damage step
+# and then gains double strike deals combat damage again in the regular step
+# (CR 702.4d); the first step happened once, so the total is two hits.
+scenario double-strike-gained-after-first-strike-damage
+cites 702.4d
+source cr-rule 702.4d
+seats 4
+format duel
+tag combat keyword counters
+def "Quick Blade" creature 2/2 keywords first-strike
+
+[setup]
+card p1 battlefield "Quick Blade" as @blade
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blade p3
+p1 pass-to p1 damage
+
+[expect]
+life p3 18
+
+[actions]
+p1 op ADD_COUNTERS @blade double-strike 1
+p1 pass-to p1 main2
+
+[expect]
+life p3 16
+events DamageDealt 2

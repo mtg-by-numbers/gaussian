@@ -59,7 +59,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.2-702.2a | Deathtouch: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
 | 702.2b | Deathtouch: creature dealt damage by it is destroyed as a state-based action | `gx-core::control::sba` 704.5h over `DEATHTOUCHED` | `check` | deviates: flag outlives the SBA check (other engines same) |
 | 702.2c | Deathtouch: any nonzero combat assignment is lethal for excess | `CombatDamage` lethal bound | `frame` | follows |
-| 702.2d-702.2e | Deathtouch: works from any zone; LKI when the source left | `DEAL_DAMAGE` reads the source's `chars` or LKI | `op` | follows |
+| 702.2d-702.2e | Deathtouch: works from any zone; LKI when the source left | `DEAL_DAMAGE` reads the source's `chars` or LKI | `op` | deviates: 702.2d follows; LKI (702.2e) only for the resolving stack object's source |
 | 702.2f | Deathtouch: redundant instances | sig bit, instances `redundant` | `compile` | follows |
 | 702.4-702.4a | Double strike: a static ability modifying the damage step | `gx-compile::keyword` sig bit | `compile` | follows |
 | 702.4b | Double strike: two damage steps | `CombatHeader.first_strike_snap`, two `CombatDamage` frames (510.4) | `frame` | follows |
@@ -70,7 +70,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.7d | First strike: redundant instances | sig bit, instances `redundant` | `compile` | follows |
 | 702.15-702.15a | Lifelink: a static ability | `gx-compile::keyword` sig bit | `compile` | none |
 | 702.15b | Lifelink: controller (or owner) gains that much life | `DEAL_DAMAGE` results stage `GainLife` | `op` | none |
-| 702.15c-702.15d | Lifelink: LKI when the source left; works from any zone | `DEAL_DAMAGE` reads `chars` or LKI | `op` | none |
+| 702.15c-702.15d | Lifelink: LKI when the source left; works from any zone | `DEAL_DAMAGE` reads `chars` or LKI | `op` | deviates: 702.15d follows; LKI (702.15c) only for the resolving stack object's source |
 | 702.15e | Lifelink: simultaneous sources give separate life gain events | one `GainLife` per source in the event batch | `event` | follows |
 | 702.15f | Lifelink: redundant instances | sig bit, instances `redundant` | `compile` | none |
 | 702.19-702.19a | Trample: a static ability for attacking creatures' combat damage only | `gx-compile::keyword` sig bit | `compile` | follows |

@@ -1,0 +1,31 @@
+# An effect that tries to attach an Aura to an object it cannot be attached
+# to does nothing: the Aura stays on its first host (CR 701.3b). Its enchant
+# ability restricts what it can enchant (CR 702.5a).
+scenario attach-to-an-illegal-object-does-nothing
+cites 701.3b 702.5 702.5a
+source cr-rule 701.3b
+seats 2
+format duel
+tag attach
+def "Thorn Ward" enchantment aura cost {G} target creature activated {1} "ATTACH_TO ctx.self, r0; RET" target permanent
+def "Field Hound" creature 2/2
+def "Old Mill" land
+
+[setup]
+card p2 battlefield "Field Hound" as @hound
+card p2 battlefield "Old Mill" as @mill
+card p1 battlefield "Thorn Ward" as @ward attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ward target @mill
+p1 pass
+p2 pass
+
+[expect]
+attached @ward @hound
+zone @ward battlefield
