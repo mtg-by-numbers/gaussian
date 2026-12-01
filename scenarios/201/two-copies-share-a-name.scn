@@ -1,0 +1,33 @@
+# Two objects have the same name when they have a name in common: two copies
+# of one card share a name, a card with another name does not (CR 201.2,
+# 201.2a). The spell reads both pairs and gains 1 life for the first pair
+# and 10 for the second.
+scenario two-copies-share-a-name
+cites 201.2 201.2a
+source cr-rule 201.2a
+seats 2
+format duel
+tag names query
+def "Name Probe" instant cost {U} target creature target creature target creature does "NAME_SHARES r3, r0, r1; NAME_SHARES r4, r0, r2; MUL r4, r4, #10; ADD r5, r3, r4; GAIN_LIFE ctx.controller, r5; RET"
+def "Grove Elf" creature 1/1
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Name Probe" as @probe
+card p2 battlefield "Grove Elf" as @elf1
+card p2 battlefield "Grove Elf" as @elf2
+card p2 battlefield "Field Hound" as @hound
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @probe target @elf1 target @elf2 target @hound
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+zone @probe graveyard

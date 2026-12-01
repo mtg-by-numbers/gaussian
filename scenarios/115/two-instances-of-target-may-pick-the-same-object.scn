@@ -1,0 +1,36 @@
+# The same object cannot be chosen twice for one instance of the word
+# "target", but each instance may choose it (CR 115.3). A spell with two
+# separate "target creature" instances is cast with one creature for both; it
+# has two targets chosen (the probe counts them).
+scenario two-instances-of-target-may-pick-the-same-object
+cites 115.3
+source cr-rule 115.3
+seats 2
+format duel
+tag target stack
+def "Twin Bolt" instant cost {R} target creature target creature does "DESTROY r0; DESTROY r1; RET"
+def "Count Probe" instant cost {U} target spell does "TARGET_COUNT r1, r0; GAIN_LIFE ctx.controller, r1; RET"
+def "Grove Elf" creature 1/1
+
+[setup]
+card p1 hand "Twin Bolt" as @bolt
+card p1 hand "Count Probe" as @probe
+card p2 battlefield "Grove Elf" as @elf
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt target @elf target @elf
+p1 cast @probe target @bolt
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+zone @elf graveyard
+zone @bolt graveyard

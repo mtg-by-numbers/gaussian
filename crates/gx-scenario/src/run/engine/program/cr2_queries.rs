@@ -7,18 +7,59 @@
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr2_queries::M;
 
 /// The `queries` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
 
-/// The `queries` lane's part of def `i`'s row.
+/// The routine text a wrong engine of this lane runs in place of `t`.
+fn rewrite(m: M, t: &str) -> String {
+    let swap = |t: &str, from: &str, to: &str| {
+        t.split(';')
+            .map(|s| match s.trim_start().strip_prefix(from) {
+                Some(rest) => format!(" {to}{rest}"),
+                None => s.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(";")
+    };
+    match m {
+        M::NameSharesAsDiffers => swap(t, "NAME_SHARES", "NAME_DIFFERS"),
+        M::NameDiffersAsShares => swap(t, "NAME_DIFFERS", "NAME_SHARES"),
+        M::NamesAlwaysDistinct => swap(t, "NAMES_DISTINCT r3, #0", "LOAD r3, #1"),
+        M::TargetCountLegalOnly => swap(t, "TARGET_COUNT r1, r0", "LOAD r1, #1"),
+        M::TargetsAnyAsOnly => swap(t, "TARGETS_ANY", "TARGETS_ONLY"),
+        M::TargetsOnlyAsAny => swap(t, "TARGETS_ONLY", "TARGETS_ANY"),
+        M::UntargetedNeedsTarget | M::SameTargetRefused | M::EquipUntargeted => t.to_string(),
+        M::OneAtATime => t
+            .replace("BATCH_OPEN;", "LOAD r5, #0;")
+            .replace("BATCH_CLOSE;", "LOAD r5, #0;"),
+        M::StopsWhenGone => t.replace("EXILE ctx.self;", "EXILE ctx.self; RET;"),
+    }
+}
+
+/// The `queries` lane's part of def `i`'s row: under one of its wrong
+/// engines, the def's routine is read as `rewrite` has it.
 pub(super) fn row(
-    _d: &Def,
+    d: &Def,
     _i: usize,
     _ids: &mut Ids,
-    _mutation: Mutation,
-    _row: &mut Row,
+    mutation: Mutation,
+    row: &mut Row,
 ) -> Result<(), String> {
+    if mutation == Mutation::EquipUntargeted {
+        for a in &mut row.abilities {
+            a.targets.clear();
+        }
+    }
+    if let (Mutation::Cr2Queries(m), Some(t)) = (mutation, d.does.as_deref()) {
+        row.ops = super::routine(Some(&rewrite(m, t)))?;
+        if m == M::UntargetedNeedsTarget && row.spell && row.targets.is_empty() {
+            // The battlefield (zone bit 2), creatures only.
+            row.targets
+                .push(gx_prog::spell::Target::plain(1 << 2, 1 << 3, false));
+        }
+    }
     Ok(())
 }
 

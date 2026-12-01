@@ -55,8 +55,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 201.1 | Where the name is printed | none: printed-card detail, no game effect | `definition` | n/a |
 | 201.2 | A name is its English Oracle name | `gx-prog::table` name table from the Oracle snapshot | `table` | follows: English Oracle names |
 | 201.2a | Same name: at least one name in common | residual op `NAME_SHARES` over each object's name set (split halves, faces) | `filter` | follows |
-| 201.2b | Different names: each has a name the others lack; no name counts as no name | residual op `NAMES_DISTINCT` | `filter` | partial: face-down counted by printed name |
-| 201.2c | One object has a different name from a group | residual op `NAME_DIFFERS` | `filter` | partial: same root as 201.2a |
+| 201.2b | Different names: each has a name the others lack; no name counts as no name | residual op `NAMES_DISTINCT` | `filter` | follows: names compared by id; face-down by printed name |
+| 201.2c | One object has a different name from a group | residual op `NAME_DIFFERS` | `filter` | follows |
 | 201.3 | Interchangeable names | `gx-prog::table` name alias classes | `table` | not-impl |
 | 201.3a | Interchangeable names are the same name for every rule | `gx-prog::table` names compare by alias class id | `table` | not-impl |
 | 201.3b | Interchangeable names are the same for deck construction | `gx-core::control::game` deck check by alias class | `check` | follows: decklist alias lookup |

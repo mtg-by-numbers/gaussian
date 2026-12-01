@@ -55,7 +55,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 608.2c | Instructions followed in order, replacements may change them; a for-each-player instruction runs its body at each player in turn | `gx-core::exec` `pc` walk; `FOR_EACH_SEAT` with the bound player a seat register (`gx-compile::routine::players`) | `op` | follows |
 | 608.2d | Choices made on resolution | `gx-core::control::choose` | `decision` | follows |
 | 608.2e | Multi-step actions over several players or objects | `gx-core::exec` per-step loops in routine order | `op` | deviates: a single line over several players moves as one event |
-| 608.2f | Actions on several players in APNAP order | `gx-core::exec` `ForEachPlayer` starts at the active player | `op` | partial: starts at the controller |
+| 608.2f | Actions on several players in APNAP order | `gx-core::exec` `ForEachPlayer` starts at the active player | `op` | follows: a batch is simultaneous (APNAP start still the controller) |
 | 608.2g | Mana abilities before paying mana during resolution; spells cast during resolution follow 601.2 with no priority, and several may be cast in the order the player picks (the order clause added at the 2026-11-06 pin) | `PAY_COST` opens the mana window; a nested `Cast` frame per spell, its order a `Choose` | `decision` | follows; order choice unknown: not located |
 | 608.2h | Game information read when needed; LKI for objects gone | `gx-core::exec` operand resolution: `chars` or LKI | `op` | partial: limited LKI fields |
 | 608.2i | Look-back effects read earlier states | `gx-state::store` turn history counters (`CAST_TALLY` and kin) | `table` | follows |

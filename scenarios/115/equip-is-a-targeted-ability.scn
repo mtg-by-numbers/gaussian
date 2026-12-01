@@ -1,0 +1,31 @@
+# Equip is a targeted activated ability though the word "target" is only in
+# its keyword rule (CR 115.1e): with a creature to equip it is offered, and
+# once the only creature you control has shroud it cannot be activated.
+scenario equip-is-a-targeted-ability
+cites 115.1e
+source cr-rule 115.1e
+seats 2
+format duel
+tag attach target keyword
+def "Iron Spur" artifact equipment equip {1}
+def "Field Hound" creature 2/2
+def "Mist Lynx" creature 2/2 keywords shroud
+
+[setup]
+card p1 battlefield "Iron Spur" as @spur
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Mist Lynx" as @lynx
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @spur
+
+[actions]
+p1 op EXILE @hound
+
+[expect]
+not-offered activate @spur
