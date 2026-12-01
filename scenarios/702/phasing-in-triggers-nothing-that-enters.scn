@@ -1,0 +1,35 @@
+# Phasing is no zone change: a permanent phasing in does not enter the
+# battlefield, so a creature's "when this enters" ability does not trigger.
+scenario phasing-in-triggers-nothing-that-enters
+cites 702.26d
+source cr-rule 702.26d
+seats 2
+format duel
+tag status
+def "Drift Seer" creature 2/2 keywords phasing triggered enters this "DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Drift Seer" as @seer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+phased-out @seer
+count p1 hand 0
+events ZoneMove 0
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+phased-in @seer
+count p1 hand 1
+decision p1 priority upkeep

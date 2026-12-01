@@ -51,6 +51,8 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::TurnFaceUp
             | K::TurnFaceDown
             | K::SetFace
+            | K::PhaseOut
+            | K::PhaseIn
             | K::PushSpell
             | K::PopStack
             | K::RemoveFromCombat
@@ -103,8 +105,6 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::Reveal
             | K::LookAt
             | K::Conceal
-            | K::PhaseOut
-            | K::PhaseIn
             | K::GainLife
             | K::LoseLife
             | K::AddMana

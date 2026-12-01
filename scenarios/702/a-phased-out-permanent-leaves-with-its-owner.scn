@@ -1,0 +1,34 @@
+# Phased-out permanents owned by a player who leaves the game leave the game
+# too: seat two's phased-out Idol ceases to exist when seat two concedes. It
+# never phases in, and nothing is exiled.
+scenario a-phased-out-permanent-leaves-with-its-owner
+cites 702.26k
+source cr-rule 702.26k
+seats 4
+format duel
+tag status multiplayer leave
+def "Drift Idol" artifact keywords phasing
+
+[setup]
+card p2 battlefield "Drift Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 op PHASE_OUT @idol
+
+[expect]
+phased-out @idol
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+stale @idol
+count p2 battlefield 0
+events SeatLeaves 1

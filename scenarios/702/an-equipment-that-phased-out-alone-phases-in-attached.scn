@@ -1,0 +1,36 @@
+# An Equipment that phased out directly phases in at its controller's next
+# untap step attached to the creature it was attached to, which stayed.
+scenario an-equipment-that-phased-out-alone-phases-in-attached
+cites 702.26i
+source cr-rule 702.26i
+seats 2
+format duel
+tag status
+def "Iron Spur" artifact equipment equip {1}
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Iron Spur" as @spur attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 op PHASE_OUT @spur
+
+[expect]
+phased-out @spur
+phased-in @hound
+events PhaseOut 1
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+phased-in @spur
+attached @spur @hound
+events PhaseIn 1

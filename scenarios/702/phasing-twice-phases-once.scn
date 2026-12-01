@@ -1,0 +1,33 @@
+# Several instances of phasing on one permanent are redundant: it phases out
+# once, and in once.
+scenario phasing-twice-phases-once
+cites 702.26p
+source cr-rule 702.26p
+seats 2
+format duel
+tag status
+def "Twin Wisp" creature 2/2 keywords phasing phasing
+
+[setup]
+card p1 battlefield "Twin Wisp" as @wisp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+phased-out @wisp
+events PhaseOut 1
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+phased-in @wisp
+events PhaseIn 1
