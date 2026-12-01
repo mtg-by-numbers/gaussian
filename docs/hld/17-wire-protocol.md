@@ -96,7 +96,7 @@ replayable (determinism, export).
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Encoding | JSON objects, one per line; a version number in every message | a binary frame; the state blob's sections | readable in a terminal and a browser; the blob codec has no seat view yet (12) |
+| Encoding | JSON objects, one per line; a version number in every message | a binary frame; the state blob's sections | readable in a terminal and a browser; a seat view of the blob needs the redaction in `gx-blob::redact` (12) |
 | JSON code | the writer is hand-written in `gx-server::json`; the reader is `gx-front::json` | a third-party JSON crate | `deny.toml` allows no JSON crate; `gx-front` needs only `gx-ir`, so sharing its reader makes no cycle |
 | Transport | TCP with JSON lines | WebSocket | `deny.toml` allows no WebSocket crate, and a hand-written WebSocket framing is not worth its risk before the browser client exists; the browser client needs a WebSocket bridge or that crate allowed |
 | Option id | the engine's action code (class and operand, [04](04-control-stack.md)) | the option's index in the list | an index changes when the list changes; a code names the same action every time it is listed |
@@ -566,8 +566,9 @@ a seated page applies frames in [`match.svelte.ts`](https://github.com/adams-sha
 | `GET /api/capabilities` | `events`, `engine`, `manual_mana`, `paired_bots` | no draft events, no paired bot; `manual_mana` is true for a `--no-autopay` table | mapped |
 | `rewind`, `POST .../undo` | in-place rewind | none: answers are final in a session | 409, gap |
 | `overflow`, `table_halted`, `table_state`, `widget` | lobby and recovery frames | none needed: frames are kept and resent from the stream's cursor | not sent |
-| spectator overview (`mode` `overview`, unseated view) | a whole-table view | a spectator would need its own seat view; none exists | refused (401), the client lives without it |
-| draft (`event_state`, `draft_pack`, `pod_progress`, `series_update`), play-vs-bot lobby (`POST /api/games`, decks, bot tiers), paired-bot advice, review | lobby and draft surfaces | none | 404; the client lives without them |
+| spectator overview (`mode` `overview`, unseated view) | a whole-table view | a spectator would need its own seat view; the per-seat redaction exists, an unseated view does not | refused (401), the client lives without it |
+| play-vs-bot lobby (`POST /api/games`) | a game from deck lists or a bot tier | one person and three bots at a four-seat Commander table; the server deals the bots' decks | mapped ([21](21-web-client.md) "Lobby API") |
+| draft (`event_state`, `draft_pack`, `pod_progress`, `series_update`), decks, bot tiers, paired-bot advice, review | lobby and draft surfaces | none | 404; the client lives without them |
 | art (`/art/named`, [`images.ts`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/web/src/lib/images.ts#L123)) | a same-origin art lookup | with `--art DIR`, the directory's `index.tsv` names the image (doc 21 "Lobby API"); `/art/token` and every name not in it are 404 | mapped; a 404 draws the placeholder |
 
 </details>

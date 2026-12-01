@@ -138,7 +138,7 @@ flowchart LR
 | connection front door | client connections (TCP and WebSocket), the seat a connection proved | yes: a dropped door loses connections, not games |
 | account and lobby API | sign-in, tables, decks, matchmaking | yes |
 | game worker | live sessions, one game on one thread at a time | no: rebuilt by replay |
-| replay worker | re-runs stored games for history, checks and migration | yes |
+| replay worker | re-runs stored games for history and checks | yes |
 | relational store | accounts, tables, decks, game index and pins | durable |
 | answer log | per game: setup, then every answer and leave, append-only | durable: the system of record |
 | object store | finished games: export, event log, final blob | durable |
@@ -197,7 +197,7 @@ without that answer, and the client sends it again.
 | Snapshots | none at first: resume by replay; later a state blob every K answers | a blob per answer | a whole game's engine work is about 30 million instructions (estimate below), a few milliseconds |
 | Event log | derived by replay, stored with a finished game for history browsing | stored live per transition | it is re-creatable; storing it live costs writes on the hot path |
 | Version pins | each game records the protocol version, the engine build, a hash of its linked program and the face release | latest build only | an answer is an action code of one engine build over one program ([04](04-control-stack.md)); another build may list different options |
-| Old games | replay with the pinned build; migrate a game to a new build only when its replay there gives the same event hash | migrate all on upgrade; never migrate | a card-data or rules fix may change what a stored answer means |
+| Old games | a record replays only on the build it is pinned to, while that build exists; a record whose pin differs from the running build is refused, never replayed; no forward or backward compatibility is guaranteed, no build archive is kept and no re-pin job runs | archive old builds; migrate on a matching hash | a card-data or rules fix may change what a stored answer means, and the owner does not promise old builds stay runnable (#639) |
 | A replay | re-execution of the record by a replay worker, cached as the event log and final blob | a video-like stored stream | one mechanism for history, checks and recovery |
 | Exports | to the game's players after it ends; public only by their choice | public by default | an export holds every deck list |
 
@@ -231,7 +231,7 @@ without that answer, and the client sends it again.
 | answers, JSON as the export writes them | at most about 11.6 KB | 1,053 posed decisions in the four-seat real-card game ([search sim](../bench/methods.md#search-sim)), at most 11 bytes per id (a u32 and a comma); most are `pass`, id 0 |
 | deck lists in the setup | at most about 2.4 KB | 400 card ids at most 6 bytes each |
 | the same record, binary | about 5 KB | 4 bytes per answer, 2 per card id |
-| a state blob, if kept | about 23,700 B, at most 32 KB | 12's section table ([12](12-state-blob.md)) |
+| a state blob, if kept | about 23,700 B of live content, at most 122,700 B | 12's section table ([12](12-state-blob.md)) |
 | the event log | 16 bytes per event row | 03's row; rows per game: to be measured |
 
 So a million finished four-seat games are at most about 14 GB of records as JSON,
@@ -366,18 +366,15 @@ flowchart TB
   NB --> OG{"live games on old?"}
   OG -- yes --> KEEP["old workers drain"]
   OG -- no --> RET["retire old workers"]
-  RET --> ARC{"stored games pinned?"}
-  ARC -- yes --> RV["replay verify on new"]
-  RV --> EQ{"hash equal?"}
-  EQ -- yes --> RP["re-pin game"]
-  EQ -- no --> HOLD["keep old replay build"]
+  RET --> ARC["stored games keep their pins"]
+  ARC --> RF["a replay on a different build is refused"]
 ```
 
 A card-data release or a rules fix gives a new program hash or engine build. New
-games use it at once; stored games keep their pins until a replay on the new
-build gives the same event hash. A fix that changes a stored game's result is
-the expected case for some games: those keep an archived replay build, or their
-stored event log and final blob stand as the record.
+games use it at once. A stored game keeps its pin and replays only on the build it
+was pinned to, while that build exists; no archive of old builds is kept, and no
+job re-pins a game. A record whose pin differs from the running build is refused,
+not replayed wrongly. Its stored event log and final blob stand as the record.
 
 ### Privacy and retention
 
@@ -400,7 +397,7 @@ record itself must stay whole to replay.
 
 | Needs engine work | Why | Status |
 |---|---|---|
-| seat view and redaction in the core | spectators and history must use the one visibility rule, not the server's copy of it | `gx-view::seat_view` reports not built; `gx-blob::redact` is empty |
+| seat view and redaction in the core | spectators and history must use the one visibility rule, not the server's copy of it | built: `gx-view::seat_view` redacts slots and links, `gx-blob::redact` redacts a blob per seat |
 | game creation over the wire | a game from deck lists needs a program holding their cards | built over the whole release's program ([`real.rs`](../../crates/gx-server/src/real.rs)); a program linked per game waits on `gx-compile::link` |
 | formats beyond four seats | the session is typed to `store::n4` | `n8` layout exists ([`store.rs`](../../crates/gx-state/src/store.rs)) |
 | a WebSocket or binary transport | `deny.toml` allows no crate for it | a bridge process avoids it |
@@ -443,7 +440,7 @@ record itself must stay whole to replay.
 | a recorded concession at a random point, exported and replayed (built: 24 points, `record.rs`) | the same hash; the leave lands at the same place |
 | a takeover `hello` while the old connection is open | the old connection is closed; the seat is sent its view once |
 | every line to a spectator of a whole game | no card in a zone some live seat cannot see, and nothing newer than the delay |
-| a stored game replayed on a new build | equal hash re-pins it; unequal holds it and raises the alarm |
+| a stored record replayed on a build with a different pin | refused: the replay does not start |
 | the parsers under a fuzzer | no panic, no allocation beyond the caps |
 
 </details>
