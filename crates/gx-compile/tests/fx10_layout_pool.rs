@@ -16,7 +16,8 @@ use gx_ir::filter::CardType;
 use gx_ir::keyword::Keyword;
 
 /// How many ability rows `a` compiles to, and whether it is a keyword that
-/// adds one (equip, fortify), or a scoped ability, which has no tables of its own.
+/// adds one (equip, fortify), or a scoped ability, which carries its wrapped
+/// activated ability's tables.
 fn rows_of(a: &Ability) -> usize {
     match a {
         Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_)) | Ability::Scoped(_) => 1,
@@ -28,7 +29,7 @@ fn rows_of(a: &Ability) -> usize {
 }
 
 /// The tables each row must carry, in row order, as text: empty for a
-/// keyword row, the source ability's for an activated one.
+/// keyword row, the source ability's for an activated or scoped one.
 fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
     let tok = tokens::rows(c, st).expect("compiled");
     let eff = effects::rows(c).expect("compiled");
@@ -40,6 +41,18 @@ fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
                 format!("{:?}", t.next().expect("a token table")),
                 format!("{:?}", e.next().expect("an effect table")),
             ),
+            Ability::Scoped(x) => {
+                let face = Card {
+                    abilities: vec![x.ability.clone()],
+                    ..Card::default()
+                };
+                let st_tok = tokens::rows(&face, st).expect("compiled");
+                let st_eff = effects::rows(&face).expect("compiled");
+                (
+                    format!("{:?}", st_tok.abilities.first().expect("a token table")),
+                    format!("{:?}", st_eff.abilities.first().expect("an effect table")),
+                )
+            }
             _ => (
                 format!("{:?}", Vec::<()>::new()),
                 format!("{:?}", Vec::<()>::new()),

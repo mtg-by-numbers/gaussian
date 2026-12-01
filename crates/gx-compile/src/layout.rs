@@ -581,9 +581,9 @@ fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,
             Ability::Casting(x) => crate::casting::row(x, st, &mut row.casting)?,
             Ability::Scoped(x) => {
-                crate::cycling::row(x, st, row)?;
-                ta.resize(row.abilities.len(), Vec::new());
-                ea.resize(row.abilities.len(), Vec::new());
+                let (t, e) = crate::cycling::row(x, st, row)?;
+                ta.push(t);
+                ea.push(e);
             }
         }
     }
