@@ -5,8 +5,9 @@
 //! the `Def` fields they fill (a group struct held by `Def`, such as
 //! `def.attach`) and its checks after the whole line. [`WORD_GROUPS`] lists
 //! them, one line per group: a new word is a row in its group's table;
-//! a new group is a file and one line here. Parsing is tooling: it
-//! allocates.
+//! a new group is a file and one line here. A new word also adds its
+//! claim file, `claims/def/<name>` holding the group (`corpus/word_claims.rs`).
+//! Parsing is tooling: it allocates.
 
 pub mod ability;
 pub mod attach;

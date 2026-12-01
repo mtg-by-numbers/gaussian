@@ -57,6 +57,13 @@ It also runs the static checks in `tools/static/`; each step prints its tier:
 A new third-party crate needs a `bans.allow` entry in `deny.toml`; a new workspace
 crate does too.
 
+Lanes that run in parallel claim their paths in `tools/ci/lanes.toml` (lane name, path globs,
+head-branch globs). The `lanes` step of the pull request check (`tools/ci/lanes.py`) fails a pull
+request that changes a claimed path unless its head branch matches the lane, it carries
+`lane:<name>`, or it carries the override label `lane-override`; the claims are read from the base
+commit, and the labels are read live, so a label added after a failure counts on a re-run of the
+failed job. Add a lane to the file when it starts and drop it when it lands.
+
 ### CI and the gate
 
 `tools/toolchain.toml` pins Python, Node and bazelisk by version and sha256. The

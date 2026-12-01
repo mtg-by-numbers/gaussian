@@ -32,5 +32,10 @@ path = "corpus/trig_faces.rs"
 name = "cite_homes"
 path = "corpus/cite_homes.rs"
 
+# Reads claims/ (one file per registered word name; Bazel declares it as data).
+[[test]]
+name = "word_claims"
+path = "corpus/word_claims.rs"
+
 [lints]
 workspace = true
