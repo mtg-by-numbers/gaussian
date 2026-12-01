@@ -8,7 +8,7 @@
 //! face (`Face::attach`), as `chars` holds no subtypes yet.
 
 use super::{Facts, View, obj, on_battlefield, ty};
-use crate::ce::part::{Program, attach};
+use crate::ce::part::{Face, Program, attach};
 use crate::chars;
 use gx_state::store::ObjRef;
 
@@ -53,7 +53,8 @@ pub(super) fn bits(
     }
     // The face its copiable values name (CR 707.2, 613.2a; a face-down
     // profile has no attachment kind, 708.2a): the entry in hand.
-    let kind = chars::face_of(prog, e.copy).attach;
+    let face = chars::face_of(prog, e.copy);
+    let kind = face.attach;
     if unattached {
         return if kind == attach::AURA {
             1 << obj::AURA
@@ -72,26 +73,23 @@ pub(super) fn bits(
     let Some(he) = host.and_then(|h| chars::get(v, h)) else {
         return illegal(kind);
     };
-    if host_fits(prog, e, &he) {
+    if host_fits_face(&face, e, &he) {
         0
     } else {
         illegal(kind)
     }
 }
 
-/// Whether the attachment with `chars` entry `e` (its face is the one its
-/// copiable values name, `e.copy`: CR 707.2, 613.2a, 708.2a) may be attached to the permanent with entry `he`: an Aura to what
-/// its enchant restriction allows (CR 303.4a), Equipment to a creature
-/// (301.5), a Fortification to a land (301.6), and never to a permanent
-/// with protection from one of its colours (702.16c, 702.16d). A
-/// non-attachment fits nothing. Shared by the state-based checks and the
-/// attach op (`gx-core::exec`, CR 701.3b).
-pub fn host_fits(
-    prog: &dyn Program,
+/// Whether the attachment with face `f` and `chars` entry `e` may be attached
+/// to the permanent with entry `he`: an Aura to what its enchant restriction
+/// allows (CR 303.4a), Equipment to a creature (301.5), a Fortification to a
+/// land (301.6), and never to a permanent with protection from one of its
+/// colours (702.16c, 702.16d). A non-attachment fits nothing.
+fn host_fits_face(
+    f: &Face,
     e: &gx_state::store::d06_layers::ChEntry,
     he: &gx_state::store::d06_layers::ChEntry,
 ) -> bool {
-    let f = chars::face_of(prog, e.copy);
     let ht = chars::types(he);
     let hp = chars::protection(he);
     let protected = hp & chars::PROTECTION_EVERYTHING != 0 || hp & chars::colours(e) & COLOURS != 0;
@@ -108,4 +106,17 @@ pub fn host_fits(
         _ => false,
     };
     fits && !protected
+}
+
+/// Whether the attachment with `chars` entry `e` (its face is the one its
+/// copiable values name, `e.copy`: CR 707.2, 613.2a, 708.2a) may be attached
+/// to the permanent with entry `he` (CR 303.4a, 301.5, 301.6, 702.16c,
+/// 702.16d). Shared by the state-based checks and the attach op
+/// (`gx-core::exec`, CR 701.3b).
+pub fn host_fits(
+    prog: &dyn Program,
+    e: &gx_state::store::d06_layers::ChEntry,
+    he: &gx_state::store::d06_layers::ChEntry,
+) -> bool {
+    host_fits_face(&chars::face_of(prog, e.copy), e, he)
 }
