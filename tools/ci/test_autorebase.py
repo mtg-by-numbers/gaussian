@@ -11,7 +11,8 @@ import autorebase as ab  # noqa: E402
 class Fake:
     """A runner whose git and gh answers come from per-test tables; every call is recorded."""
 
-    def __init__(self, prs=(), behind=(), rebase=None, conflicts=(), comments=(), runs=(), jobs=(), push_rc=0):
+    def __init__(self, prs=(), behind=(), rebase=None, conflicts=(), comments=(), runs=(), jobs=(), push_rc=0,
+                 clean=(), state=None, arm_rc=0, enqueue_rc=0):
         self.repo = "o/r"
         self.calls = []
         self.prs = list(prs)
@@ -22,6 +23,9 @@ class Fake:
         self.runs, self.jobs, self.push_rc = list(runs), list(jobs), push_rc
         self.branch = None
         self.steps = []
+        self.clean = set(clean)            # behind branches that merge with main without a conflict
+        self.state = state or {}           # number -> the pull request node of the STATE query
+        self.arm_rc, self.enqueue_rc = arm_rc, enqueue_rc
 
     def git(self, *a):
         self.calls.append(("git",) + a)
@@ -30,6 +34,8 @@ class Fake:
             self.steps = list(self.rebase.get(self.branch, [0]))
         if a[0] == "merge-base":
             return (1 if a[-1].split("/", 1)[1] in self.behind else 0), ""
+        if a[0] == "merge-tree":
+            return (0 if a[-1].split("/", 1)[1] in self.clean else 1), ""
         if a[0] == "rev-parse":
             return 0, "abc123\n"
         if a[0] == "rebase" and "--abort" not in a:
@@ -44,8 +50,15 @@ class Fake:
         self.calls.append(("gh",) + a)
         if a[:2] == ("pr", "list"):
             return 0, json.dumps(self.prs)
+        if a[:2] == ("pr", "view") and a[-1] != "comments":
+            return 0, json.dumps(dict(self.prs[0], state="OPEN"))
         if a[:2] == ("pr", "view"):
             return 0, json.dumps({"comments": [{"body": b} for b in self.comments]})
+        if a[:2] == ("api", "graphql") and a[3] == "query=" + ab.STATE:
+            n = int(a[-1].split("=")[1])
+            return 0, json.dumps({"data": {"repository": {"pullRequest": self.state.get(n)}}})
+        if a[:2] == ("api", "graphql"):
+            return (self.arm_rc if a[3] == "query=" + ab.ARM else self.enqueue_rc), ""
         if a[:2] == ("run", "list"):
             return 0, json.dumps(self.runs)
         if a[:2] == ("run", "view"):
@@ -127,25 +140,124 @@ class Push(unittest.TestCase):
         self.assertEqual(f.did("gh", "pr", "edit"), [])
 
 
-class Dequeue(unittest.TestCase):
-    RUN = [{"databaseId": 99, "url": "https://x/runs/99"}]
+def removed(reason, at="2026-01-01T10:00:00Z"):
+    return {"__typename": "RemovedFromMergeQueueEvent", "reason": reason, "createdAt": at}
 
-    def test_labels_and_names_the_failing_jobs(self):
-        f = Fake(runs=self.RUN, jobs=[{"name": "tests (3/6)", "conclusion": "failure"}, {"name": "lint", "conclusion": "success"}])
+
+def forced(by):
+    return {"__typename": "HeadRefForcePushedEvent", "actor": {"__typename": by}}
+
+
+def state(*items, queued=False, auto=False, draft=False, head="2026-01-01T09:00:00Z"):
+    return {"id": "PR_x", "isDraft": draft, "isInMergeQueue": queued, "autoMergeRequest": {"enabledAt": "t"} if auto else None,
+            "commits": {"nodes": [{"commit": {"committedDate": head}}]}, "timelineItems": {"nodes": list(items)}}
+
+
+class Churn(unittest.TestCase):
+    def test_a_branch_behind_main_that_merges_cleanly_is_not_pushed(self):
+        f = Fake(prs=[pr(1, "a", ["auto-rebase", "needs-rebase"])], behind={"a"}, clean={"a"})
+        ab.push(f)
+        self.assertEqual(f.did("git", "rebase"), [])
+        self.assertEqual(f.did("git", "push"), [], "a push restarts the checks of a branch that could land")
+        self.assertTrue(f.did("gh", "pr", "edit", "1", "-R", "o/r", "--remove-label", "needs-rebase"))
+
+    def test_a_queued_pull_request_is_never_pushed(self):
+        f = Fake(prs=[pr(1, "a")], behind={"a"}, state={1: state(queued=True)})
+        ab.push(f)
+        self.assertEqual(f.did("git", "fetch", "-q", "origin", "+refs/heads/a:refs/remotes/origin/a"), [])
+        self.assertEqual(f.did("git", "push"), [])
+
+
+class Rearm(unittest.TestCase):
+    def armed(self, st, labels=("auto-rebase", "queue-ejected"), **kw):
+        f = Fake(prs=[pr(1, "a", labels)], state={1: st}, **kw)
+        ab.push(f)
+        return f, [c[4].split("{")[1].split("(")[0] for c in f.did("gh", "api", "graphql") if c[4].startswith("query=mutation")]
+
+    def test_removed_for_a_conflict_and_clean_again_gets_auto_merge_and_loses_the_label(self):
+        f, did = self.armed(state(removed("merge_conflict")))
+        self.assertEqual(did, ["enablePullRequestAutoMerge"])
+        self.assertTrue(f.did("gh", "pr", "edit", "1", "-R", "o/r", "--remove-label", "queue-ejected"))
+
+    def test_already_green_is_queued_when_auto_merge_is_refused(self):
+        f, did = self.armed(state(removed("invalid_merge_commit")), arm_rc=1)
+        self.assertEqual(did, ["enablePullRequestAutoMerge", "enqueuePullRequest"])
+        self.assertTrue(f.did("gh", "pr", "edit", "1", "-R", "o/r", "--remove-label", "queue-ejected"))
+
+    def test_both_refused_keeps_the_label(self):
+        f, did = self.armed(state(removed("merge_conflict")), arm_rc=1, enqueue_rc=1)
+        self.assertEqual(f.did("gh", "pr", "edit"), [])
+
+    def test_a_conflicting_branch_is_not_armed(self):
+        f, did = self.armed(state(removed("merge_conflict")), behind={"a"}, rebase={"a": [1]}, conflicts=[["src/x.rs"]] * 2)
+        self.assertEqual(did, [])
+
+    def test_left_alone(self):
+        for why, st in [
+            ("never queued: a person queues it the first time", state()),
+            ("auto-merge is on", state(removed("merge_conflict"), auto=True)),
+            ("a draft", state(removed("merge_conflict"), draft=True)),
+            ("a failed gate nobody fixed", state(removed("failed_checks"))),
+            ("a person's dequeue is a hold", state(removed("manual"))),
+            ("this job's own rebase is no fix", state(removed("failed_checks"), forced("Bot"), head="2026-01-01T11:00:00Z")),
+            ("merged", state(removed("merged"))),
+        ]:
+            self.assertEqual(self.armed(st)[1], [], why)
+
+    def test_a_persons_push_after_the_removal_lifts_the_hold(self):
+        for st in [state(removed("manual"), forced("User")), state(removed("failed_checks"), forced("Bot"), forced("User")),
+                   state(forced("User"), removed("failed_checks"), head="2026-01-01T10:30:00Z")]:
+            self.assertEqual(self.armed(st)[1], ["enablePullRequestAutoMerge"])
+        self.assertEqual(self.armed(state(forced("User"), removed("manual")))[1], [], "a push before the removal")
+
+    def test_sync_settles_the_one_pull_request(self):
+        f = Fake(prs=[pr(1, "a", ["auto-rebase", "needs-rebase"])], state={1: state(removed("merge_conflict"))})
+        ab.sync(f, 1)
+        self.assertEqual(f.did("gh", "pr", "list"), [])
+        self.assertTrue(f.did("gh", "pr", "edit", "1", "-R", "o/r", "--remove-label", "needs-rebase"))
+        self.assertEqual(len([c for c in f.did("gh", "api", "graphql") if c[4] == "query=" + ab.ARM]), 1)
+
+    def test_sync_ignores_a_pull_request_without_the_label(self):
+        f = Fake(prs=[pr(1, "a")], state={1: state(removed("merge_conflict"))})
+        ab.sync(f, 1)
+        self.assertEqual(f.did("gh", "api"), [])
+
+
+class Dequeue(unittest.TestCase):
+    RUN = [{"databaseId": 99, "url": "https://x/runs/99", "headBranch": "gh-readonly-queue/main/pr-8-abc", "conclusion": "failure"}]
+    OTHER = [{"databaseId": 77, "url": "https://x/runs/77", "headBranch": "gh-readonly-queue/main/pr-80-abc", "conclusion": "failure"}]
+
+    def test_labels_and_names_the_failing_jobs_of_its_own_run(self):
+        f = Fake(runs=self.OTHER + self.RUN, jobs=[{"name": "tests (3/6)", "conclusion": "failure"}, {"name": "lint", "conclusion": "success"}],
+                 state={8: state(removed("failed_checks"))})
         ab.dequeue(f, 8)
         self.assertTrue(f.did("gh", "pr", "edit", "8", "-R", "o/r", "--add-label", "queue-ejected"))
         (c,) = f.did("gh", "pr", "comment")
         self.assertIn("<!-- autorebase:queue-ejected:99 -->", c[-1])
         self.assertIn("`tests (3/6)`", c[-1])
         self.assertNotIn("`lint`", c[-1])
-        self.assertIn("--event", f.did("gh", "run", "list")[0])
+        self.assertEqual(f.did("gh", "run", "view")[0][3], "99")
+
+    def test_another_pull_requests_failed_run_is_not_blamed(self):
+        f = Fake(runs=self.OTHER, jobs=[{"name": "lint", "conclusion": "failure"}], state={8: state(removed("failed_checks"))})
+        ab.dequeue(f, 8)
+        (c,) = f.did("gh", "pr", "comment")
+        self.assertNotIn("lint", c[-1])
+        self.assertEqual(f.did("gh", "run", "view"), [])
+
+    def test_a_conflict_says_so_whatever_runs_failed(self):
+        f = Fake(runs=self.RUN, jobs=[{"name": "lint", "conclusion": "failure"}], state={8: state(removed("merge_conflict"))})
+        ab.dequeue(f, 8)
+        (c,) = f.did("gh", "pr", "comment")
+        self.assertIn("conflicts with main", c[-1])
+        self.assertNotIn("lint", c[-1])
 
     def test_one_comment_per_failed_run(self):
-        f = Fake(runs=self.RUN, jobs=[], comments=["<!-- autorebase:queue-ejected:99 -->\nx"])
+        f = Fake(runs=self.RUN, jobs=[], comments=["<!-- autorebase:queue-ejected:99 -->\nx"], state={8: state(removed("failed_checks"))})
         ab.dequeue(f, 8)
         self.assertEqual(f.did("gh", "pr", "comment"), [])
 
-    def test_no_failed_run_still_labels(self):
+    def test_no_run_and_no_state_still_labels(self):
         f = Fake(runs=[])
         ab.dequeue(f, 8)
         self.assertTrue(f.did("gh", "pr", "edit", "8", "-R", "o/r", "--add-label", "queue-ejected"))
