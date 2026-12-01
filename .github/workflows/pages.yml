@@ -1,17 +1,17 @@
 # The docs site (tools/site/build.py) on GitHub Pages: design docs, reports and
-# articles from docs/. It runs on a GitHub-hosted runner on purpose: it must never
-# hold the self-hosted runners that pull requests' gates are queued for. A broken
-# internal link or anchor fails the build, and nothing is deployed.
+# articles from docs/. A broken internal link or anchor fails the build, and nothing
+# is deployed.
+# Published numbers are measured at publish time, never committed: on every push to
+# main, `measure` runs the analytics snapshot (ledger, scenarios, mutants, census,
+# roadmap) on main's tree and hands the regenerated docs to the build. Nothing
+# derived goes through a pull request, so the site never lags main and nothing
+# races the merge queue. If `measure` fails, the site still publishes the
+# committed pages.
 name: pages
 
 on:
   push:
     branches: [main]
-    paths:
-      - "docs/**"
-      - "tools/site/**"
-      - "tools/spike/**"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  measure:
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: snapshot main
+        run: |
+          set -o pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          timeout --signal=TERM --kill-after=20 480 python3 -I tools/analytics/analytics.py snapshot --date "$(git log -1 --format=%cI)"
+          git add -N -- docs
+          git diff --stat -- docs
+          git diff --name-only -- docs > live-docs.txt
+          tar -czf live-docs.tgz -T live-docs.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-docs
+          path: live-docs.tgz
+          retention-days: 1
+
   pages:
+    needs: measure
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -42,6 +71,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ steps.pin.outputs.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.measure.result == 'success'
+        with:
+          name: live-docs
+      - name: live numbers
+        if: needs.measure.result == 'success'
+        run: tar -xzf live-docs.tgz && rm live-docs.tgz
       - name: deps
         run: python3 -m pip install --require-hashes --no-deps -r tools/site/requirements.txt
       - name: build
