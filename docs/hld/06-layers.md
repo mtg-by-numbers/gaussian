@@ -237,6 +237,15 @@ hold the op pay; one record is one `CeAdd` and the set is copied once.
 
 ### Algorithms
 
+**Built-in control part (`EXCHANGE_CONTROL`, CR 701.12b).** `EXCHANGE_CONTROL`
+(`gx-core::exec::exchange`) stages two indefinite layer-2 `CeAdd` records
+scoped to each permanent's live `ObjRef`, carrying swapped controllers and the
+synthetic routine id `ce::BUILTIN_CONTROL_ROUTINE` (`0xFFFE`; `0xFFFF` stays
+`NO_RECORD`). `ce::part_of` resolves `(BUILTIN_CONTROL_ROUTINE, 0)` to a
+layer-2 `Op::Control` part with `arg: Part::EFFECT_CONTROLLER`, and delegates
+every other routine to `Program::part`, so both `ce` and `chars` handle control
+exchanges without a per-card part entry.
+
 **Layers and sublayers.** Each effect part names one layer or sublayer: `1a`
 copy, `1b` face-down, `2` control, `3` text, `4` type, `5` colour, `6` ability,
 `7a` CDA P/T, `7b` set P/T, `7c` modify P/T and counters, `7d` switch, then

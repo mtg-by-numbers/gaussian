@@ -110,11 +110,7 @@ fn query_ops_are_unsupported() {
 
 // `exec/token_ops.rs` builds CREATE_EMBLEM and MANIFEST: `tests/exec_ops.rs`.
 
-/// `exec/exchange.rs`: its ops are not built yet.
-#[test]
-fn exchange_ops_are_unsupported() {
-    all_unsupported(&[Opcode::ExchangeControl]);
-}
+// `exec/exchange.rs`: EXCHANGE_CONTROL is built (`tests/exchange_control.rs`).
 
 /// `exec/choice.rs`: the ops it has not built yet (`CHOOSE_OBJ` is built:
 /// the 101 scenarios run it).

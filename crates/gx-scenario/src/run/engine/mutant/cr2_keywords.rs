@@ -7,15 +7,23 @@ use crate::run::Refusal;
 use crate::run::engine::refused;
 use gx_state::zone::{self, Pos};
 use crate::run::engine::{Game, Layout};
-use gx_prog::op::Opcode;
+use gx_prog::op::{Instr, Opcode};
 use gx_prog::spell::Timing;
-use gx_view::ce::part::{Face, attach};
+use gx_state::event::facet;
+use gx_state::store::d06_layers::CeRecord;
+use gx_view::ce::BUILTIN_CONTROL_ROUTINE;
+use gx_view::ce::part::{Face, Program, attach};
 use std::any::Any;
 
 group! {
     Cr2Keywords;
     /// Exchanging life totals exchanges nothing (CR 701.12c).
     ExchangeLifeIgnored,
+    /// Exchanging control of permanents exchanges nothing (CR 701.12b).
+    ExchangeControlIgnored,
+    /// Exchanging control when one permanent left the battlefield still hands
+    /// away the surviving permanent (CR 701.12a).
+    ExchangeControlPartial,
     /// A life gain from a resolving spell is half what it should be: a
     /// doubled life total gains too little (CR 701.10d).
     GainsHalved,
@@ -80,6 +88,8 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::ExchangeLifeIgnored, &["701.12", "701.12c"]),
+    (M::ExchangeControlIgnored, &["701.12b"]),
+    (M::ExchangeControlPartial, &["701.12a"]),
     (M::GainsHalved, &["701.10d"]),
     (M::AuraAttachesAnywhere, &["701.3b", "702.5", "702.5a"]),
     (M::LethalDamageSurvives, &["701.8b"]),
@@ -132,6 +142,102 @@ impl M {
         }
         Ok(())
     }
+
+    /// Undoes any built-in `EXCHANGE_CONTROL` records and restores the swapped
+    /// battlefield controllers (CR 701.12b broken).
+    fn undo_exchange_control<G: Layout>(g: &mut Game<G>, b: &Before) {
+        let mut cleared = false;
+        {
+            let r = g.g.regions();
+            for k in 0..r.ce.len() {
+                let is_free = r
+                    .ce_free
+                    .get(k / 32)
+                    .is_some_and(|w| w & (1 << (k % 32)) != 0);
+                if !is_free && r.ce[k].routine == BUILTIN_CONTROL_ROUTINE {
+                    r.ce[k] = CeRecord::ZERO;
+                    if let Some(w) = r.ce_free.get_mut(k / 32) {
+                        *w |= 1 << (k % 32);
+                    }
+                    cleared = true;
+                }
+            }
+        }
+        if !cleared {
+            return;
+        }
+        let bf = zone::battlefield(g.n());
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(now) = g.g.regions().slots.get(i).copied() else {
+                continue;
+            };
+            if now.zone == bf
+                && old.zone == bf
+                && now.incarnation == old.incarnation
+                && now.controller() != old.controller()
+            {
+                g.write_slot(i, |s| {
+                    s.set_controller(old.controller());
+                    s.ctl_base = old.ctl_base;
+                });
+            }
+        }
+        g.touched(None, None, facet::CE);
+    }
+
+    /// When a spell containing `EXCHANGE_CONTROL` resolves without adding any
+    /// built-in control record (e.g. one target left the battlefield), hands
+    /// the caster's surviving permanent to the next seat (CR 701.12a broken).
+    fn partial_exchange_control<G: Layout>(g: &mut Game<G>, b: &Before) {
+        let n = g.n();
+        let (stack, bf) = (zone::stack(n), zone::battlefield(n));
+        let has_builtin = {
+            let r = g.g.regions();
+            (0..r.ce.len()).any(|k| {
+                let is_free = r
+                    .ce_free
+                    .get(k / 32)
+                    .is_some_and(|w| w & (1 << (k % 32)) != 0);
+                !is_free && r.ce[k].routine == BUILTIN_CONTROL_ROUTINE
+            })
+        };
+        if has_builtin {
+            return;
+        }
+        let mut caster = None;
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(now) = g.g.regions().slots.get(i).copied() else {
+                continue;
+            };
+            if old.zone != stack || now.zone == stack {
+                continue;
+            }
+            let is_exchange = g.prog.spell(old.card, old.face).is_some_and(|sp| {
+                sp.ops
+                    .iter()
+                    .any(|&w| Instr::decode(w).is_ok_and(|ins| ins.op == Opcode::ExchangeControl))
+            });
+            if is_exchange {
+                caster = Some(old.controller());
+                break;
+            }
+        }
+        let Some(ctl) = caster else {
+            return;
+        };
+        let to = (ctl + 1) % g.seats;
+        let victim = g
+            .g
+            .regions()
+            .slots
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s.zone == bf && s.controller() == ctl)
+            .map(|(i, _)| i);
+        if let Some(si) = victim {
+            g.write_slot(si, |s| s.set_controller(to));
+        }
+    }
 }
 
 impl Hooks for M {
@@ -168,6 +274,8 @@ impl Hooks for M {
                 }
             }
             M::LethalDamageSurvives | M::MilledCardLost => self.moved_back(g, b)?,
+            M::ExchangeControlIgnored => Self::undo_exchange_control(g, b),
+            M::ExchangeControlPartial => Self::partial_exchange_control(g, b),
             _ => {}
         }
         Ok(())
