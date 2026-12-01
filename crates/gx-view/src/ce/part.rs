@@ -58,6 +58,13 @@ pub enum Op {
     /// `regs` (`regs[0]` the card, `regs[1]` face | patch << 8; CR 707.2,
     /// 613.2a). A face-down member keeps its profile (708.10).
     Copy,
+    /// Layer 4: the creature types become the ids packed in `arg`; the
+    /// other subtypes stay (CR 205.3m), told by [`Program::subtype_types`].
+    SetCreatureSubtypes,
+    /// Layer 7b: base power becomes `p` (CR 613.4b).
+    SetPower,
+    /// Layer 7b: base toughness becomes `t` (CR 613.4b).
+    SetToughness,
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).
@@ -166,6 +173,14 @@ pub trait Program {
     fn subtypes(&self, card: u16, face: u8) -> gx_prog::filter::Subtypes {
         let _ = (card, face);
         [0; gx_prog::filter::SUBTYPE_CELLS]
+    }
+    /// The card types subtype id `id` belongs to, as 02-signature type bits
+    /// (CR 205.3g to 205.3q; a creature type is also a kindred type); 0 for
+    /// an id no list names, which is the default (a program with no subtype
+    /// lists has none to strip or keep).
+    fn subtype_types(&self, id: u16) -> u16 {
+        let _ = id;
+        0
     }
     /// The static abilities of that face, in printed order. Empty by default.
     fn statics(&self, card: u16, face: u8) -> &[Static] {
@@ -460,9 +475,16 @@ pub trait Program {
         let _ = (card, face, source, i);
         0
     }
-    /// Whether subtype `id` is a creature type for changeling (CR 702.73a).
+    /// Whether subtype `id` is a creature type for changeling and
+    /// `ALL_CREATURE_TYPES` (CR 205.3m, 702.73a). Consults [`Self::subtype_types`]
+    /// when non-zero; falls back to excluding basic land subtypes otherwise.
     fn is_creature_subtype(&self, id: u16) -> bool {
-        id != 0 && !self.basic_land_subtypes().contains(&id)
+        let kind = self.subtype_types(id);
+        if kind != 0 {
+            kind & (gx_prog::subtype_kinds::ty::CREATURE | gx_prog::subtype_kinds::ty::KINDRED) != 0
+        } else {
+            id != 0 && !self.basic_land_subtypes().contains(&id)
+        }
     }
     /// Printed ward mana cost of `(card, face)` (CR 702.21a); all zero if none.
     fn ward_cost(&self, card: u16, face: u8) -> gx_prog::spell::Pips {
@@ -500,6 +522,9 @@ macro_rules! forward_program {
         }
         fn subtypes(&$s, card: u16, face: u8) -> gx_prog::filter::Subtypes {
             $inner.subtypes(card, face)
+        }
+        fn subtype_types(&$s, id: u16) -> u16 {
+            $inner.subtype_types(id)
         }
         fn statics(&$s, card: u16, face: u8) -> &[$crate::ce::part::Static] {
             $inner.statics(card, face)

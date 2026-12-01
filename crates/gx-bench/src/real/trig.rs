@@ -1,0 +1,39 @@
+//! `gx-bench::real::trig`: the triggered abilities of the real-card program
+//! as `Program` serves them: a row's trigger, and the intervening "if" of
+//! one routine.
+
+use super::{RealBook, TRIGGERS};
+use gx_prog::spell::{Spell, Trigger};
+
+impl RealBook {
+    pub(super) fn trigger_row(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
+        let t = self.row(card)?.triggers.get(usize::from(i))?;
+        let routine = card
+            .checked_mul(8)
+            .and_then(|k| k.checked_add(TRIGGERS + u16::from(i)))
+            .filter(|&r| r < 0x8000)?;
+        Some(Trigger {
+            on: t.on,
+            seat: t.seat,
+            this: t.this,
+            filter: t.filter,
+            effect: Spell {
+                ops: &t.ops,
+                consts: &t.words,
+                regs: t.regs,
+                targets: &t.targets,
+                routine,
+                ..Spell::EMPTY
+            },
+        })
+    }
+
+    /// The intervening "if" of the triggered ability whose routine is
+    /// `routine`: its row's `cond` (`Program::trigger_cond`).
+    pub(super) fn trigger_cond_of(&self, routine: u16) -> gx_prog::spell::Cond {
+        routine
+            .checked_sub(TRIGGERS)
+            .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
+            .map_or(gx_prog::spell::Cond::NONE, |t| t.cond)
+    }
+}

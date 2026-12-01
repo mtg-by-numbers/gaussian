@@ -29,6 +29,7 @@ pub mod pay;
 pub mod rule;
 pub mod statics;
 pub mod tokens;
+mod trig;
 
 use gx_compile::layout::{Row, compile, types};
 use gx_front::ir::ability::Ability as IrAbility;
@@ -167,39 +168,6 @@ impl RealBook {
     }
 }
 
-impl RealBook {
-    fn trigger_row(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
-        let t = self.row(card)?.triggers.get(usize::from(i))?;
-        let routine = card
-            .checked_mul(8)
-            .and_then(|k| k.checked_add(TRIGGERS + u16::from(i)))
-            .filter(|&r| r < 0x8000)?;
-        Some(Trigger {
-            on: t.on,
-            seat: t.seat,
-            this: t.this,
-            filter: t.filter,
-            effect: Spell {
-                ops: &t.ops,
-                consts: &t.words,
-                regs: t.regs,
-                targets: &t.targets,
-                routine,
-                ..Spell::EMPTY
-            },
-        })
-    }
-
-    /// The intervening "if" of the triggered ability whose routine is
-    /// `routine`: its row's `cond` (`Program::trigger_cond`).
-    fn trigger_cond_of(&self, routine: u16) -> gx_prog::spell::Cond {
-        routine
-            .checked_sub(TRIGGERS)
-            .and_then(|k| self.row(k / 8)?.triggers.get(usize::from(k % 8)))
-            .map_or(gx_prog::spell::Cond::NONE, |t| t.cond)
-    }
-}
-
 impl Program for RealBook {
     fn subtypes(&self, card: u16, _: u8) -> gx_prog::filter::Subtypes {
         self.row(card).map_or([0; 4], |r| r.subtypes)
@@ -210,6 +178,9 @@ impl Program for RealBook {
             .and_then(|i| self.faces.get(i))
             .copied()
             .unwrap_or_default()
+    }
+    fn subtype_types(&self, id: u16) -> u16 {
+        self.mech.subtype_types(id)
     }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         self.statics.of_card(card)
