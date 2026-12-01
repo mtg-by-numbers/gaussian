@@ -1,7 +1,9 @@
 # A static ability works all the time while its source is on the
 # battlefield: an anthem gives its controller's creatures +1/+1, a second
-# one gives an opponent's creatures -1/-0, the creatures of no one else
-# change, and when the anthem leaves its bonus is gone.
+# one gives an opponent's creatures -1/-0, a creature with "other creatures
+# you control" pumps its controller's other creatures without pumping itself,
+# the creatures of no one else change, and when the anthem leaves its bonus
+# is gone.
 scenario an-anthem-pumps-only-its-controllers-creatures
 cites 604.1 604.2
 source cr-rule 604.2
@@ -10,11 +12,13 @@ format duel
 tag static layers
 def "Banner of Ash" enchantment static pump +1/+1 yours
 def "Gloom Pennant" enchantment static pump -1/-0 opponents
+def "Hearth Guide" creature 1/1 static pump +1/+1 others-yours
 def "Field Hound" creature 2/2
 
 [setup]
 card p1 battlefield "Banner of Ash" as @banner
 card p1 battlefield "Gloom Pennant" as @pennant
+card p1 battlefield "Hearth Guide" as @guide
 card p1 battlefield "Field Hound" as @mine
 card p2 battlefield "Field Hound" as @theirs
 card p1 library "Filler Card" x 5
@@ -23,8 +27,10 @@ turn p1 main1
 priority p1
 
 [expect]
-power @mine 3
-toughness @mine 3
+power @guide 2
+toughness @guide 2
+power @mine 4
+toughness @mine 4
 power @theirs 1
 toughness @theirs 2
 
@@ -32,6 +38,8 @@ toughness @theirs 2
 p1 op MOVE @banner graveyard
 
 [expect]
-power @mine 2
-toughness @mine 2
+power @guide 1
+toughness @guide 1
+power @mine 3
+toughness @mine 3
 power @theirs 1

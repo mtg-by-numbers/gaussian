@@ -1,0 +1,67 @@
+# A static ability that says "other creatures you control" creates a continuous
+# effect while its source is on the battlefield (CR 604.2) and excludes the
+# source itself even when the source is a creature you control. Its layer-7c
+# pump stacks with +1/+1 counters (CR 613.4c), applies both when the source is
+# already on the battlefield before another creature enters and when the source
+# enters after another creature, leaves opponents' creatures unchanged, and
+# ends when the source leaves.
+scenario another-creature-you-control-excludes-the-source
+cites 604.2 613.4c
+source cr-rule 604.2
+seats 2
+format duel
+tag static layers
+def "Ash Guide" creature 2/2 static pump +1/+1 others-yours
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Ash Guide" as @guide
+card p1 battlefield "Field Hound" as @early counter +1/+1 1
+card p1 hand "Field Hound" as @late
+card p1 hand "Ash Guide" as @guide2
+card p2 battlefield "Field Hound" as @foe
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @guide 2
+toughness @guide 2
+power @early 4
+toughness @early 4
+power @foe 2
+toughness @foe 2
+
+[actions]
+p1 op MOVE @late battlefield
+
+[expect]
+power @guide 2
+toughness @guide 2
+card-stats @late 3 3
+power @early 4
+toughness @early 4
+power @foe 2
+toughness @foe 2
+
+[actions]
+p1 op MOVE @guide graveyard
+
+[expect]
+card-stats @late 2 2
+power @early 3
+toughness @early 3
+power @foe 2
+toughness @foe 2
+
+[actions]
+p1 op MOVE @guide2 battlefield
+
+[expect]
+card-stats @guide2 2 2
+card-stats @late 3 3
+power @early 4
+toughness @early 4
+power @foe 2
+toughness @foe 2
