@@ -26,8 +26,8 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
-use gx_ir::value::Value;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
+use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{prop, seats};
 use gx_prog::op::REGS;
 use gx_prog::op::assemble;
@@ -123,6 +123,173 @@ pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<
     Ok(format!("#@F{off}"))
 }
 
+/// A dynamic `Filter::Compare` split out of a routine set filter when its
+/// right-hand side is not a fixed constant (CR 107.1, 107.3).
+pub(crate) struct DynCompare {
+    prop: Prop,
+    cmp: Cmp,
+    rhs: Value,
+}
+
+/// A [`DynCompare`] whose right-hand side has already been evaluated into an
+/// operand before entering a `FOR_EACH_OBJ` loop.
+pub(crate) struct EvalCompare {
+    prop: Prop,
+    cmp: Cmp,
+    rhs: String,
+}
+
+fn invert_cmp(c: Cmp) -> Cmp {
+    match c {
+        Cmp::Eq => Cmp::Ne,
+        Cmp::Ne => Cmp::Eq,
+        Cmp::Lt => Cmp::Ge,
+        Cmp::Le => Cmp::Gt,
+        Cmp::Gt => Cmp::Le,
+        Cmp::Ge => Cmp::Lt,
+    }
+}
+
+/// Splits top-level conjunction clauses of `f` into static filter atoms,
+/// `"other"` (`Not(SameObject(Source))`), and dynamic `Compare` guards.
+fn split_clauses(
+    f: &Filter,
+    keep: &mut Vec<Filter>,
+    other: &mut bool,
+    guards: &mut Vec<DynCompare>,
+) {
+    match f {
+        Filter::AllOf(parts) => {
+            for p in parts {
+                split_clauses(p, keep, other, guards);
+            }
+        }
+        Filter::Not(inner) if **inner == Filter::SameObject(ObjRef::Source) => {
+            *other = true;
+        }
+        Filter::Compare(p, c, v) if !matches!(v, Value::Fixed(_)) => {
+            guards.push(DynCompare {
+                prop: *p,
+                cmp: *c,
+                rhs: v.clone(),
+            });
+        }
+        Filter::Not(inner) => match inner.as_ref() {
+            Filter::Compare(p, c, v) if !matches!(v, Value::Fixed(_)) => {
+                guards.push(DynCompare {
+                    prop: *p,
+                    cmp: invert_cmp(*c),
+                    rhs: v.clone(),
+                });
+            }
+            _ => keep.push(f.clone()),
+        },
+        _ => keep.push(f.clone()),
+    }
+}
+
+/// A set's static filter plus `"other"` and any dynamic `Filter::Compare`
+/// guards to evaluate inside a `FOR_EACH_OBJ` loop.
+pub(crate) fn split_set_filter(s: &ObjSet) -> Result<(Filter, bool, Vec<DynCompare>), Refusal> {
+    let ObjSet::Zone {
+        zone,
+        players,
+        filter,
+    } = s
+    else {
+        return Err("compile:one object as a set".into());
+    };
+    let mut keep = vec![Filter::Zone(*zone)];
+    let mut other = false;
+    let mut guards = Vec::new();
+    split_clauses(filter, &mut keep, &mut other, &mut guards);
+    match players {
+        None | Some(PlayerSet::All) => {}
+        Some(PlayerSet::One(PlayerRef::You)) => keep.push(Filter::Owner(Relation::You)),
+        Some(PlayerSet::Opponents(PlayerRef::You)) => {
+            keep.push(Filter::Owner(Relation::Opponent));
+        }
+        Some(_) => return Err("engine:set of another player's zone".into()),
+    }
+    Ok((Filter::AllOf(keep), other, guards))
+}
+
+/// Evaluates every dynamic comparison's right-hand side before the loop.
+pub(crate) fn eval_guards(
+    guards: &[DynCompare],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<Vec<EvalCompare>, Refusal> {
+    let mut out = Vec::with_capacity(guards.len());
+    for g in guards {
+        let rhs = amount(&g.rhs, c, t)?;
+        out.push(EvalCompare {
+            prop: g.prop,
+            cmp: g.cmp,
+            rhs,
+        });
+    }
+    Ok(out)
+}
+
+/// Emits `"other"` and dynamic comparison skip guards for loop register `r{o}`,
+/// returning `(flag_reg, patch_pc, jump_if_true)` entries to patch to `next`.
+pub(crate) fn emit_guards(
+    o: u8,
+    other: bool,
+    guards: &[EvalCompare],
+    t: &mut Text<'_>,
+) -> Result<Vec<(u8, usize, bool)>, Refusal> {
+    let mut skips = Vec::new();
+    let mut k_reg = None;
+    if other {
+        let k = t.reg()?;
+        k_reg = Some(k);
+        t.lines.push(format!("EQ r{k}, r{o}, ctx.self"));
+        let at = t.pc();
+        t.lines.push(String::new());
+        skips.push((k, at, true));
+    }
+    if !guards.is_empty() {
+        let v = t.reg()?;
+        let k = match k_reg {
+            Some(k) => k,
+            None => t.reg()?,
+        };
+        for g in guards {
+            let code = match g.prop {
+                Prop::Power => prop::POWER,
+                Prop::Toughness => prop::TOUGHNESS,
+                Prop::ManaValue => prop::MANA_VALUE,
+            };
+            t.lines.push(format!("GET r{v}, r{o}, #{code}"));
+            let cmp_line = match g.cmp {
+                Cmp::Eq => format!("EQ r{k}, r{v}, {}", g.rhs),
+                Cmp::Ne => format!("NE r{k}, r{v}, {}", g.rhs),
+                Cmp::Lt => format!("LT r{k}, r{v}, {}", g.rhs),
+                Cmp::Le => format!("LE r{k}, r{v}, {}", g.rhs),
+                Cmp::Gt => format!("LT r{k}, {}, r{v}", g.rhs),
+                Cmp::Ge => format!("LE r{k}, {}, r{v}", g.rhs),
+            };
+            t.lines.push(cmp_line);
+            let at = t.pc();
+            t.lines.push(String::new());
+            skips.push((k, at, false));
+        }
+    }
+    Ok(skips)
+}
+
+/// Patches skip jumps produced by [`emit_guards`] to jump to `next`.
+pub(crate) fn patch_skips(skips: &[(u8, usize, bool)], next: usize, t: &mut Text<'_>) {
+    for &(k, at, on_true) in skips {
+        if let Some(l) = t.lines.get_mut(at) {
+            let op = if on_true { "JUMP_IF" } else { "JUMP_IF_NOT" };
+            *l = format!("{op} r{k}, #{next}");
+        }
+    }
+}
+
 /// A set's object filter: its zone, whose, and what, with "other" ("not
 /// the source") split off as a skip (CR 109.2).
 pub(crate) fn set_filter(s: &ObjSet) -> Result<(Filter, bool), Refusal> {
@@ -201,14 +368,29 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok("ctx.x".into())
         }
         Value::Count(s) => {
-            let (f, other) = set_filter(s)?;
-            if other {
-                return Err("engine:COUNT other".into());
+            let (f, other, guards) = split_set_filter(s)?;
+            if !other && guards.is_empty() {
+                let f = filter_ref(c, &f, t.st)?;
+                let r = t.reg()?;
+                t.lines.push(format!("COUNT r{r}, {f}"));
+                return Ok(format!("r{r}"));
             }
+            let eval = eval_guards(&guards, c, t)?;
             let f = filter_ref(c, &f, t.st)?;
-            let r = t.reg()?;
-            t.lines.push(format!("COUNT r{r}, {f}"));
-            Ok(format!("r{r}"))
+            let (acc, o) = (t.reg()?, t.reg()?);
+            t.lines.push(format!("LOAD r{acc}, #0"));
+            let head = t.pc();
+            t.lines.push(String::new());
+            let skips = emit_guards(o, other, &eval, t)?;
+            t.lines.push(format!("ADD r{acc}, r{acc}, #1"));
+            let next = t.pc();
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
+            }
+            patch_skips(&skips, next, t);
+            Ok(format!("r{acc}"))
         }
         Value::Expr(x) => arith::amount(x, c, t),
     }
@@ -225,22 +407,15 @@ fn each_obj(
     match subject(s) {
         Subject::One(o) => t.lines.push(op(&o)),
         Subject::Each(set) => {
-            let (f, other) = set_filter(&set)?;
+            let (f, other, guards) = split_set_filter(&set)?;
+            let eval = eval_guards(&guards, c, t)?;
             let f = filter_ref(c, &f, t.st)?;
             let r = t.reg()?;
             t.lines.push("BATCH_OPEN".into());
             let head = t.pc();
             // The exit is patched once the loop's length is known.
             t.lines.push(String::new());
-            let skip = if other {
-                let k = t.reg()?;
-                t.lines.push(format!("EQ r{k}, r{r}, ctx.self"));
-                let at = t.pc();
-                t.lines.push(String::new());
-                Some((k, at))
-            } else {
-                None
-            };
+            let skips = emit_guards(r, other, &eval, t)?;
             t.lines.push(op(&format!("r{r}")));
             let next = t.pc();
             t.lines.push(format!("NEXT #{head}"));
@@ -249,11 +424,7 @@ fn each_obj(
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
             }
-            if let Some((k, at)) = skip
-                && let Some(l) = t.lines.get_mut(at)
-            {
-                *l = format!("JUMP_IF r{k}, #{next}");
-            }
+            patch_skips(&skips, next, t);
         }
     }
     Ok(())
