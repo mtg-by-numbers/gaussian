@@ -100,13 +100,15 @@ pub(super) const fn plan_to_bytes(p: &TurnPlan) -> [u8; TurnPlan::SIZE] {
     b[7] = p.step_no;
     let mut i = 0;
     while i < 8 {
-        b[8 + i] = p.skips[i];
+        let s = p.skips[i].to_le_bytes();
+        b[8 + 2 * i] = s[0];
+        b[9 + 2 * i] = s[1];
         i += 1;
     }
     i = 0;
     while i < 16 {
-        b[16 + i] = p.inserted[i];
-        b[32 + i] = p.extra_turns[i];
+        b[24 + i] = p.inserted[i];
+        b[40 + i] = p.extra_turns[i];
         i += 1;
     }
     b
@@ -121,13 +123,13 @@ pub(super) const fn plan_from_bytes(b: &[u8; TurnPlan::SIZE]) -> TurnPlan {
     p.step_no = b[7];
     let mut i = 0;
     while i < 8 {
-        p.skips[i] = b[8 + i];
+        p.skips[i] = u16::from_le_bytes([b[8 + 2 * i], b[9 + 2 * i]]);
         i += 1;
     }
     i = 0;
     while i < 16 {
-        p.inserted[i] = b[16 + i];
-        p.extra_turns[i] = b[32 + i];
+        p.inserted[i] = b[24 + i];
+        p.extra_turns[i] = b[40 + i];
         i += 1;
     }
     p
@@ -578,15 +580,16 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// `SkipNext` (CR 500.11): sets skip bit `c` (0 to 7: untap, upkeep,
-    /// draw, combat, turn, three reserved); `flags` bit 0 clears it instead
-    /// (the skip is used up). `seat` must be in the game.
+    /// `SkipNext` (CR 500.11, 614.10a): increments the 3-bit skip counter for
+    /// kind `c` (0 to 4: untap, upkeep, draw, combat, turn; saturating at 7);
+    /// `flags` bit 0 decrements it by 1 instead (one skip occurrence used up).
+    /// `seat` must be in the game.
     pub(super) fn fold_skip_next(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
-        // CR 500.11: a skip applies to that player's own next step or turn.
+        // CR 500.11, 614.10a: each skip stacks for that player's next occurrences.
         let k = K::SkipNext;
         let s = self.seat(ev, k)?;
-        let bit = ev.c();
-        if bit >= 8 || s >= self.turn_plan.skips.len() {
+        let kind = ev.c();
+        if kind >= 5 || s >= self.turn_plan.skips.len() {
             return Err(EmitError::BadOperand(k));
         }
         self.save_plan(ev.batch)?;
@@ -595,11 +598,14 @@ impl<B: MarkOps> Regions<'_, B> {
             .skips
             .get_mut(s)
             .ok_or(EmitError::BadOperand(k))?;
-        if ev.flags() & 1 != 0 {
-            *m &= !(1 << bit);
+        let shift = kind * 3;
+        let cur = (*m >> shift) & 7;
+        let next = if ev.flags() & 1 != 0 {
+            cur.saturating_sub(1)
         } else {
-            *m |= 1 << bit;
-        }
+            (cur + 1).min(7)
+        };
+        *m = (*m & !(7 << shift)) | (next << shift);
         Ok((ObjRef::NONE, Touched::default()))
     }
 }

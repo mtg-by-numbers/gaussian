@@ -226,14 +226,14 @@ flowchart TB
 ### Data
 
 The control area is a 16-byte control header with the decision record, the
-48-byte turn plan, then the frame bytes. Frames are 8-byte aligned; `below`
+56-byte turn plan, then the frame bytes. Frames are 8-byte aligned; `below`
 links each frame to the one underneath, so a pop is `top = frame.below`.
 
 ![Frame header, 8 bytes](img/04-frame-header.svg)
 
 ![Control header and decision record, 16 bytes](img/04-control.svg)
 
-![Turn plan, 48 bytes](img/04-turn-plan.svg)
+![Turn plan, 56 bytes](img/04-turn-plan.svg)
 
 **Frame table.** Every frame any core topic uses, in `FrameKind` order (the
 header's kind byte: `Game` 0 to `CombatDamage` 13, then 15's reserved `Subgame`

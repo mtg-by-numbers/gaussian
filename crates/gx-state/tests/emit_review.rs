@@ -69,7 +69,7 @@ fn skip_next_is_per_seat() {
         Event::new(K::SkipNext, 1).with_seat(1).with_c(0),
     )
     .unwrap();
-    assert_eq!(g.turn_plan.skips, [0, 1, 8, 0, 0, 0, 0, 0]);
+    assert_eq!(g.turn_plan.skips, [0, 1, 1 << 9, 0, 0, 0, 0, 0]);
     checked(
         &mut g,
         &mut d,
@@ -87,6 +87,49 @@ fn skip_next_is_per_seat() {
         &[],
     );
     assert_eq!(bad, Err(EmitError::BadOperand(K::SkipNext)));
+    let bad_kind = em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::new(K::SkipNext, 1).with_seat(0).with_c(5),
+        &[],
+    );
+    assert_eq!(bad_kind, Err(EmitError::BadOperand(K::SkipNext)));
+}
+
+/// CR 614.10a: two "skip your next X" effects stack and decrement one at a time,
+/// saturate at 7, and roll back byte-equal under an Undo mark (#870).
+#[test]
+fn skip_next_stacks_two_occurrences_and_decrements_one_at_a_time() {
+    let (mut g, mut d) = game();
+    let snap = *g;
+    let mark = gx_state::event::open_mark::<gx_state::journal::Undo, _, _>(&mut *g, &()).unwrap();
+    let add = Event::new(K::SkipNext, 1).with_seat(2).with_c(2);
+    let dec = add.with_flags(1);
+    em::<gx_state::journal::Undo>(&mut g, &mut d, add, &[]).unwrap();
+    em::<gx_state::journal::Undo>(&mut g, &mut d, add, &[]).unwrap();
+    assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 2);
+    em::<gx_state::journal::Undo>(&mut g, &mut d, dec, &[]).unwrap();
+    assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 1);
+    em::<gx_state::journal::Undo>(&mut g, &mut d, dec, &[]).unwrap();
+    assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 0);
+    // Decrementing at 0 stays at 0; incrementing past 7 saturates at 7.
+    em::<gx_state::journal::Undo>(&mut g, &mut d, dec, &[]).unwrap();
+    assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 0);
+    for _ in 0..9 {
+        em::<gx_state::journal::Undo>(&mut g, &mut d, add, &[]).unwrap();
+    }
+    assert_eq!((g.turn_plan.skips[2] >> 6) & 7, 7);
+    let mut buf = [Event::ZERO; 16];
+    gx_state::event::rollback::<gx_state::journal::Undo, _, _>(
+        &mut *g,
+        &mut *d,
+        &mut (),
+        mark,
+        &mut buf,
+        &[],
+    )
+    .unwrap();
+    assert!(*g == snap);
 }
 
 /// A kept shuffle for a seat past N is refused; an empty library's kept

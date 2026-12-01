@@ -275,8 +275,8 @@ cases!(n8, 8);
 #[test]
 fn record_costs_are_the_ledgers() {
     assert_eq!(RESHUFFLE_SEAT, 10_288);
-    assert_eq!(undo_control(n4::S), 4_024);
-    assert_eq!(undo_control(n8::S), 7_984);
+    assert_eq!(undo_control(n4::S), 4_032);
+    assert_eq!(undo_control(n8::S), 7_992);
     assert_eq!(MarkBuffer::<MARK_BUFFER_BYTES>::CAPACITY, 45_496);
     assert_eq!(n4::MARK_BYTES, MARK_BUFFER_BYTES);
     assert_eq!(n8::MARK_BYTES, 90_624);
@@ -288,19 +288,19 @@ fn record_costs_are_the_ledgers() {
 
 /// Four seats: 4 x 10,288 = 41,152 B under one mark, which leaves 4,344 B for
 /// the spell's move and LKI (192 B), the control stack below the mark
-/// (4,024 B), four `Full` marks (96 B) and 32 B of rounding.
+/// (4,032 B), four `Full` marks (96 B) and 24 B of rounding.
 #[test]
 fn mass_reshuffle_fits_one_undo_mark() {
     assert_eq!(n4::mass_reshuffle(), 41_152);
-    assert_eq!(n4::capacity() - 41_152, 192 + 4_024 + 96 + 32);
+    assert_eq!(n4::capacity() - 41_152, 192 + 4_032 + 96 + 24);
 }
 
 /// Eight seats hold their own worst case: 8 x 10,288 = 82,304 B under one
-/// mark, past the u16 cursor's 65,535, plus 192 + 7,984 + 96 B (D17).
+/// mark, past the u16 cursor's 65,535, plus 192 + 7,992 + 96 B (D17).
 #[test]
 fn eight_seats_hold_their_mass_reshuffle() {
     assert_eq!(n8::mass_reshuffle(), 82_304);
-    assert_eq!(n8::capacity() - 82_304, 192 + 7_984 + 96 + 40);
+    assert_eq!(n8::capacity() - 82_304, 192 + 7_992 + 96 + 32);
 }
 
 /// A board wipe of 40 permanents at four seats journals 40 moves; at eight
