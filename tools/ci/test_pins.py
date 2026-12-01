@@ -44,6 +44,14 @@ class CombinedPatch(unittest.TestCase):
     def test_every_path_is_ours(self):
         self.assertTrue(all(pins.ours(p) for p in self.PATCH))
 
+    def test_the_analytics_snapshot_is_ours(self):
+        snap = ["docs/hld/spec/analytics.json", "docs/analytics.md", "docs/img/analytics-census.svg",
+                "docs/roadmap.md", "docs/img/roadmap.svg"]
+        self.assertEqual(pins.strays(snap), [])
+        self.assertEqual(pins.problems(self.PATCH + snap), [])
+        self.assertEqual(pins.problems(["crates/x.rs", "docs/hld/spec/analytics.json"]),
+                         ["docs/hld/spec/analytics.json"])
+
     def test_a_stray_path_is_named(self):
         self.assertEqual(pins.strays(self.PATCH + ["tools/bench/run.py", ""]), ["tools/bench/run.py"])
         self.assertEqual(pins.problems(self.PATCH + ["tools/bench/run.py"]),

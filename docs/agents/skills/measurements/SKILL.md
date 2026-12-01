@@ -27,7 +27,7 @@ flowchart LR
 | the gate's mode, tolerance and rows | `python3 -c 'import json; g = json.load(open("docs/hld/spec/bench-baseline.json"))["gate"]; print(g["mode"], g["tolerance_pct"], g["rows"])'` | the baseline's `gate` object; a row may carry its own `tolerance_pct` |
 | census: cards that lower and compile | `cargo test -p gx-compile --test census -- --nocapture` | `crates/gx-compile/tests/census.counts` |
 | rule ledger: ids that follow | `cargo run -q -p gx-scenario --bin gx-ledger` | `.spike/ledger.tsv` (generated, never committed) |
-| analytics row for this commit | `python3 -I tools/analytics/analytics.py snapshot` | `docs/hld/spec/analytics.json`; `--check` in the gate |
+| analytics row for this commit | `python3 -I tools/analytics/analytics.py snapshot` | `docs/hld/spec/analytics.json`, written by the `pins` workflow after every merge to main; `--check` in the gate |
 | stream and store hashes | `GX_PRINT_HASHES=1 cargo test -p gx-bench --test stream_hash -- --nocapture` | the pins in `crates/gx-bench/tests/stream_hash.rs` |
 
 </details>
@@ -56,7 +56,7 @@ A rule id `follows` only when a passing scenario cites it, none fails, a four-se
 
 ## Analytics
 
-`docs/hld/19-analytics.md` defines one row per merge: ledger by status and section, scenarios, mutants, census counts and top kinds, bench rows against the baseline, findings by severity. `snapshot` measures the tree and writes the row, the page and its charts; `backfill --git-log main` rebuilds history from tracked sources. Publish rounds run it ([publish-round](../publish-round/SKILL.md)).
+`docs/hld/19-analytics.md` defines one row per merge: ledger by status and section, scenarios, mutants, census counts and top kinds, bench rows against the baseline, findings by severity. `snapshot` measures the tree and writes the row, the page and its charts; `backfill --git-log main` rebuilds history from tracked sources. The `pins` workflow runs `snapshot` after every merge to main and carries the row, the page, its charts and the roadmap figures in its pull request; no feature pull request or publish round writes them (`tools/ci/pins.py` refuses it). Run `snapshot` by hand only to look at a number, and do not commit the result.
 
 ## Published numbers
 
