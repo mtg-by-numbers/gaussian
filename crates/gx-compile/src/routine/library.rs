@@ -17,11 +17,42 @@
 //! `engine:search in a mana ability` (a mana ability resolves in its
 //! activation, where no choice is posed).
 
-use super::{Compiled, Text, each_seat, filter_ref, player};
+use super::{Compiled, Text, each_obj, each_seat, filter_ref, player};
 use crate::filter::Refusal;
-use gx_ir::effect::Destination;
-use gx_ir::filter::{Filter, PlayerRef};
+use gx_ir::effect::{Destination, Target};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
+
+/// Whether `f` guarantees that every matching object is owned by `You`.
+fn filter_owner_you(f: &Filter) -> bool {
+    match f {
+        Filter::Owner(Relation::You) => true,
+        Filter::AllOf(parts) => parts.iter().any(filter_owner_you),
+        _ => false,
+    }
+}
+
+/// Whether `controller` is guaranteed to equal each moved object's owner
+/// (CR 400.3; `gx-core::exec::library` only supports owner-controlled
+/// `PUT_ONTO_BATTLEFIELD`).
+fn owner_matches_controller(set: &ObjSet, controller: &PlayerRef, targets: &[Target]) -> bool {
+    match (set, controller) {
+        (ObjSet::One(a), PlayerRef::OwnerOf(b)) => a == b,
+        (ObjSet::One(ObjRef::Target(i)), PlayerRef::You) => targets
+            .get(usize::from(*i))
+            .is_some_and(|tg| filter_owner_you(&tg.filter)),
+        (
+            ObjSet::Zone {
+                zone: Zone::Hand | Zone::Graveyard | Zone::Library,
+                players: Some(PlayerSet::One(p)),
+                ..
+            },
+            c,
+        ) => p == c,
+        (ObjSet::Zone { filter, .. }, PlayerRef::You) => filter_owner_you(filter),
+        _ => false,
+    }
+}
 
 /// Whether the routine so far holds a `SEARCH`.
 fn searched(t: &Text<'_>) -> bool {
@@ -102,6 +133,22 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
                 Dest::Zone(Destination::Graveyard) => t.lines.push("MOVE_SET s0, #3, #0".into()),
                 Dest::Zone(_) => return Err("engine:put zone".into()),
             }
+        }
+        Library::Put {
+            from: Chosen::Set(set),
+            to: Dest::Battlefield,
+            tapped,
+            controller,
+        } => {
+            if !owner_matches_controller(set, controller, t.targets) {
+                return Err("engine:put under another controller".into());
+            }
+            let who = player(controller, t)?;
+            let tap = u8::from(*tapped);
+            c.library = true;
+            each_obj(set, t, c, |o| {
+                format!("PUT_ONTO_BATTLEFIELD {o}, {who}, #{tap}")
+            })?;
         }
         Library::Put { .. } => return Err("engine:put of a set".into()),
         Library::Scry(..) => return Err("engine:scry".into()),

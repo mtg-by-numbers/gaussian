@@ -25,7 +25,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
@@ -88,6 +88,8 @@ pub(crate) struct Text<'s> {
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
+    /// The enclosing body's target specifications (for owner checks).
+    targets: &'s [Target],
 }
 
 impl Text<'_> {
@@ -535,6 +537,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         next: c.targets.max(b.targets.len().min(8) as u8),
         st,
         bound: Vec::new(),
+        targets: &b.targets,
     };
     for e in &b.effects {
         line(e, &mut c, &mut t)?;

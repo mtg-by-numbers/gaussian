@@ -73,7 +73,7 @@ fn library_registers_its_kinds() {
         assert!(library::KINDS.contains(&k), "{k}");
     }
     assert!(!library::KINDS.contains(&"Operation::Scry"));
-    assert_eq!(library::VERSION, "library/1");
+    assert_eq!(library::VERSION, "library/2");
 }
 
 /// CR 701.23a: up to one basic land from your own library, kept in result 0.
@@ -220,9 +220,10 @@ fn the_shapes_it_leaves_refuse_by_name() {
     assert_eq!(r(put(&theirs, 0)), "shape:arrival");
 }
 
-/// The ops it does not take keep today's refusals: scry and surveil, a
-/// move of selected objects to a zone the family does not put into, and a
-/// move onto the battlefield of anything but a search's finds.
+/// The ops it does not take keep today's refusals: scry and surveil, and a
+/// move of selected objects to a zone the family does not put into.
+/// A move of a non-selected object set onto the battlefield now lowers to
+/// `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }`.
 #[test]
 fn what_it_does_not_take_keeps_todays_refusal() {
     for k in ["Scry", "Surveil"] {
@@ -235,13 +236,19 @@ fn what_it_does_not_take_keeps_todays_refusal() {
         refusal(ability::effect(&put(exile, 0))),
         "ObjectSet::Selected"
     );
-    let of_target = json(&format!(
+    let of_source = json(&format!(
         r#"{{"kind":"Move","args":{{"objects":{{"kind":"One","args":{{"kind":"Source"}}}},
         "destination":{BATTLEFIELD_TAPPED},"qualifiers":[]}}}}"#
     ));
-    assert!(library::effect("Move", of_target.get("args").unwrap()).is_none());
     assert_eq!(
-        refusal(ability::effect(&of_target)),
-        "MovementDestination::Battlefield"
+        lowered(&of_source),
+        Library::Put {
+            from: Chosen::Set(gx_front::ir::filter::ObjSet::One(
+                gx_front::ir::filter::ObjRef::Source
+            )),
+            to: Dest::Battlefield,
+            tapped: true,
+            controller: PlayerRef::You,
+        }
     );
 }
