@@ -1,0 +1,51 @@
+# Manifest dread looks at the top two cards of your library, manifests one of
+# them as a plain face-down 2/2, and puts the other card you looked at into
+# your graveyard (CR 701.62, 701.62a).
+scenario manifest-dread-manifests-one-and-mills-the-other
+cites 701.62 701.62a
+source cr-rule 701.62a
+seats 2
+format duel
+tag token faces
+def "Dread Omen" sorcery cost {G} does "MANIFEST r0, ctx.controller, #2; RET"
+def "Hidden Colossus" creature 5/6
+def "Hidden Drake" creature 3/3
+
+[setup]
+card p1 hand "Dread Omen" as @omen
+mana p1 {G}
+card p1 library "Hidden Colossus" as @first
+card p1 library "Hidden Drake" as @second
+card p1 library "Filler Card" as @third
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @omen
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+known-to @first p1
+known-to @second p1
+hidden-from @first p2
+hidden-from @second p2
+
+[actions]
+p1 choose @second
+
+[expect]
+zone @omen graveyard
+zone @second battlefield
+face-down @second
+stats @second 2 2
+not-keyword @second ward
+known-to @second p1
+hidden-from @second p2
+zone @first graveyard
+zone @third library
+count p1 battlefield 1
+decision p1 priority main1

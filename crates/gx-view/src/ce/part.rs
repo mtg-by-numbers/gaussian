@@ -174,6 +174,15 @@ pub struct Face {
     pub no_cost: bool,
 }
 
+/// Face-down profiles (`Slot.down`, `TurnFaceDown.cause`, CR 708.2, 701.40,
+/// 701.58, 702.168).
+pub mod face_down {
+    /// Plain 2/2 creature with no abilities (CR 708.2a, 701.40a: manifest, morph).
+    pub const PLAIN: u8 = 0;
+    /// Cloaked or disguised 2/2 creature with ward {2} (CR 701.58a, 702.168b).
+    pub const CLOAK: u8 = 1;
+}
+
 impl Face {
     /// The plain face-down profile (CR 708.2a): a 2/2 creature with no
     /// name, mana cost, colour, subtype or ability.
@@ -191,6 +200,13 @@ impl Face {
         protection: 0,
         landwalk: 0,
         no_cost: true,
+    };
+
+    /// The cloaked face-down profile (CR 701.58a, 702.168b): a 2/2 creature
+    /// with ward {2} and no name, mana cost, colour, subtype or other ability.
+    pub const FACE_DOWN_CLOAK: Face = Face {
+        keywords: crate::chars::kw::WARD,
+        ..Self::FACE_DOWN
     };
 }
 
@@ -230,11 +246,14 @@ pub trait Program {
     /// Face `face` of card `card`, layer 0.
     fn face(&self, card: u16, face: u8) -> Face;
     /// Face-down profile `profile` (11: a program row of kind face-down
-    /// profile; CR 708.2). Profile 0 is the plain 2/2 of 708.2a, the
-    /// default for every program.
+    /// profile; CR 708.2, 701.58a). Profile 0 is the plain 2/2 of 708.2a;
+    /// profile 1 (`face_down::CLOAK`) is the 2/2 with ward {2} of 701.58a.
     fn face_down(&self, profile: u8) -> Face {
-        let _ = profile;
-        Face::FACE_DOWN
+        if profile == face_down::CLOAK {
+            Face::FACE_DOWN_CLOAK
+        } else {
+            Face::FACE_DOWN
+        }
     }
     /// The subtype ids of that face (CR 205.3), empty cells 0: the
     /// program's own cells, never copied into the store (02 "Subtypes in

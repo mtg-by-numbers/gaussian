@@ -22,10 +22,22 @@ impl ScenarioProgram {
 
 /// The `tokens` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[
-    // "Whenever a permanent is turned face up" (CR 701.40g, 708.8).
+    // "Whenever a permanent is turned face up" (CR 701.40g, 701.58g, 708.8).
     TriggerWord {
         name: "turned-face-up",
         on: |_| (On::TurnedFaceUp, seat::ANY),
+    },
+    // "Whenever you manifest dread" (CR 701.62b).
+    TriggerWord {
+        name: "manifests-dread",
+        on: |m| {
+            let on = if m == Mutation::Cr2Tokens(M::DreadTriggerSilent) {
+                On::Tapped
+            } else {
+                On::ManifestDread
+            };
+            (on, seat::YOU)
+        },
     },
 ];
 
@@ -50,6 +62,13 @@ pub(super) fn row(
     // CR 701.36a: populate copies the creature it targets.
     if w.populate && mutation == Mutation::Cr2Tokens(M::PopulateNone) {
         row.ops = super::routine(Some("RET"))?;
+    }
+    // CR 701.58e: cloaking multiple cards cloaks them one at a time; drop the second.
+    if mutation == Mutation::Cr2Tokens(M::CloakOnlyOnce)
+        && let Some(t) = d.does.as_deref()
+        && t.contains("MANIFEST r1, ctx.controller, #1")
+    {
+        row.ops = super::routine(Some(&t.replace("MANIFEST r1, ctx.controller, #1;", "")))?;
     }
     if w.kind.is_some() {
         match mutation {

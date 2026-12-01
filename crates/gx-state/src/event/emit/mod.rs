@@ -88,6 +88,12 @@ pub use triggers::{
     pending_to_bytes, pflag, put as trig_put,
 };
 
+/// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).
+pub mod act_kind {
+    /// A player manifested dread (CR 701.62b).
+    pub const MANIFEST_DREAD: u8 = 1;
+}
+
 // ---------------------------------------------------------------- errors
 
 /// Why an emit, a batch or a rollback did nothing (the store is unchanged,
@@ -420,6 +426,8 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::LinkClear => self.fold_link_clear(ev),
             // 03 `EmptyBatch` (#486): the row names an id already taken.
             K::EmptyBatch => Ok((ObjRef::NONE, Touched::default())),
+            // 03 `Act`: notification with no store state of its own (CR 701.62b).
+            K::Act => Ok((ObjRef::NONE, Touched::default())),
             other => Err(EmitError::Unsupported(other)),
         }
     }
@@ -431,6 +439,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::PhaseOut.mask()
     | K::PhaseIn.mask()
     | K::EmptyBatch.mask()
+    | K::Act.mask()
     | crate::event::kinds::K_FACE
     | K::CopyStack.mask()
     | K::Reveal.mask()

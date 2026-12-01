@@ -172,6 +172,8 @@ pub struct ScenarioProgram {
     conds: BTreeMap<u16, gx_prog::spell::Cond>,
     /// The program facts a lane's rows fill, set once when the table is built.
     has: Has,
+    /// Under `CloakNoWard`, face-down profile 1 reads as the plain 2/2 without ward.
+    no_cloak_ward: bool,
 }
 
 /// The `Program::has_*` facts of the rows' lane-filled fields
@@ -207,14 +209,20 @@ fn filtered(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Targ
 /// (`s0` to `s5`), so the `Resolve` frame gets its set tail (02 "Set
 /// registers"; without one every set op is refused).
 fn regs_of(text: Option<&str>) -> u8 {
-    let sets = text
-        .unwrap_or("")
+    let raw = text.unwrap_or("");
+    let sets = raw
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter_map(|w| w.strip_prefix('s')?.parse::<u8>().ok())
         .filter(|&i| i < 6)
         .map(|i| i + 1)
         .max()
         .unwrap_or(0);
+    // `MANIFEST` `#2` (manifest dread, CR 701.62a) delivers its library pick into `s0`.
+    let sets = if raw.contains("MANIFEST") {
+        sets.max(1)
+    } else {
+        sets
+    };
     sets << 4 | 1
 }
 
@@ -231,7 +239,10 @@ impl ScenarioProgram {
     /// The table of a scenario's `def` lines, as `mutation` reads it: each
     /// group of words compiled by its own file (`program::<group>`).
     pub fn new(defs: &[&Def], mutation: Mutation) -> Result<Self, (usize, String)> {
-        let mut p = Self::default();
+        let mut p = Self {
+            no_cloak_ward: mutation == Mutation::Cr2Tokens(mutant::cr2_tokens::M::CloakNoWard),
+            ..Self::default()
+        };
         let mut ids = Ids::default();
         for (i, d) in defs.iter().enumerate() {
             // Each routine band holds BAND_ROWS rows (REVIEW-328 F8).
@@ -487,6 +498,13 @@ impl Program for ScenarioProgram {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))
             .map_or_else(Face::default, |r| r.face)
+    }
+    fn face_down(&self, profile: u8) -> Face {
+        if profile == gx_view::ce::part::face_down::CLOAK && !self.no_cloak_ward {
+            Face::FACE_DOWN_CLOAK
+        } else {
+            Face::FACE_DOWN
+        }
     }
     fn layout(&self, card: u16) -> u8 {
         self.at(card).map_or(0, |r| r.layout)

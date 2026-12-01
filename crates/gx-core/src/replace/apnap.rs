@@ -5,12 +5,13 @@ use super::{Event, K, MAX_ROWS, ReplError, Rows, SEAT_NONE, decider, probe, repl
 use gx_state::event::EmitStore;
 use gx_view::derive::{Buffer, PullCx, Source};
 
-/// Whether row `ev` belongs to the move right before it: an `Attach` or an
-/// object `AddCounters` names the object that move makes (CR 614.12, 122.6),
-/// so the two stay together.
-fn names_made_row(ev: &Event) -> bool {
+/// Whether row `ev` belongs to the move right before it: an `Attach`, an
+/// entering `TurnFaceDown`, or an object `AddCounters` names the object that
+/// move makes (CR 614.12, 122.6, 701.58f), so the two stay together.
+fn names_made_row<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
     match ev.event_kind() {
         Some(K::Attach) => true,
+        Some(K::TurnFaceDown) => super::slot_of(g, ev.a).is_none(),
         Some(K::AddCounters) => ev.seat() == SEAT_NONE,
         _ => false,
     }
@@ -46,7 +47,7 @@ where
     let (mut sorted, mut top, mut last) = (true, 0u8, 0u8);
     for i in 0..rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
-        let k = if i > 0 && names_made_row(&ev) {
+        let k = if i > 0 && names_made_row(g, &ev) {
             last
         } else {
             let seat = usize::from(decider(g, &ch, &ev));

@@ -49,7 +49,6 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::Unattach
             | K::ControlChange
             | K::TurnFaceUp
-            | K::TurnFaceDown
             | K::SetFace
             | K::PhaseOut
             | K::PhaseIn
@@ -63,6 +62,7 @@ impl<B: MarkOps> Regions<'_, B> {
             K::MarkDamage => live(ev.a) && source(ev.b),
             K::DamageDealt => source(ev.a),
             K::Attach => live(ev.b) && (live(ev.a) || self.makes(prev, ev.a)),
+            K::TurnFaceDown => live(ev.a) || self.makes(prev, ev.a),
             K::DeclareAttacker => live(ev.a) && ((ev.b as usize) < self.n || live(ev.b)),
             K::DeclareBlocker => live(ev.a) && live(ev.b),
             K::CombatSnap => ev.a == 0 || live(ev.a),

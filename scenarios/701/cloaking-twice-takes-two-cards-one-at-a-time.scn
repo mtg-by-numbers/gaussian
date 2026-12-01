@@ -1,0 +1,39 @@
+# Cloaking two cards from a single library cloaks them one at a time (CR
+# 701.58e): the top card, then the next, each a face-down 2/2 with ward.
+scenario cloaking-twice-takes-two-cards-one-at-a-time
+cites 701.58e
+source cr-rule 701.58e
+seats 2
+format duel
+tag token faces
+def "Twin Veil" sorcery cost {U} does "MANIFEST r0, ctx.controller, #1; MANIFEST r1, ctx.controller, #1; RET"
+def "Hidden Colossus" creature 5/6
+def "Hidden Drake" creature 3/3
+
+[setup]
+card p1 hand "Twin Veil" as @veil
+mana p1 {U}
+card p1 library "Hidden Colossus" as @first
+card p1 library "Hidden Drake" as @second
+card p1 library "Filler Card" as @third
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil
+p1 pass
+p2 pass
+
+[expect]
+zone @first battlefield
+zone @second battlefield
+zone @third library
+face-down @first
+face-down @second
+stats @first 2 2
+stats @second 2 2
+has-keyword @first ward
+has-keyword @second ward
+count p1 battlefield 2

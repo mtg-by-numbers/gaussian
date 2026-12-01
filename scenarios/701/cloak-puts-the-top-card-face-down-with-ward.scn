@@ -1,0 +1,49 @@
+# Cloaking a card puts it onto the battlefield face down as a colourless 2/2
+# creature with ward {2}, known only to its controller (CR 701.58a, 708.5).
+# Turning it face up ends that effect and restores its printed values.
+scenario cloak-puts-the-top-card-face-down-with-ward
+cites 701.58a
+source cr-rule 701.58a
+seats 2
+format duel
+tag token faces
+def "Shadow Veil" sorcery cost {U} does "MANIFEST r0, ctx.controller, #1; RET"
+def "Unveil" sorcery cost {U} target creature does "TURN_FACE_UP r0; RET"
+def "Hidden Colossus" creature 5/6
+
+[setup]
+card p1 hand "Shadow Veil" as @veil
+card p1 hand "Unveil" as @unveil
+mana p1 {U}{U}
+card p1 library "Hidden Colossus" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil
+p1 pass
+p2 pass
+
+[expect]
+zone @veil graveyard
+zone @top battlefield
+face-down @top
+stats @top 2 2
+has-keyword @top ward
+colourless @top
+known-to @top p1
+hidden-from @top p2
+count p1 battlefield 1
+
+[actions]
+p1 cast @unveil target @top
+p1 pass
+p2 pass
+
+[expect]
+face-up @top
+stats @top 5 6
+not-keyword @top ward
+known-to @top p2

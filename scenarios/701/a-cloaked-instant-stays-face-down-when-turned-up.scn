@@ -1,0 +1,65 @@
+# If a cloaked permanent represented by an instant or sorcery card would turn
+# face up, its controller reveals it and leaves it face down; abilities that
+# trigger when a permanent is turned face up do not trigger (CR 701.58g). A
+# cloaked creature card turns face up and triggers that watcher.
+scenario a-cloaked-instant-stays-face-down-when-turned-up
+cites 701.58g
+source cr-rule 701.58g
+seats 2
+format duel
+tag token faces triggers
+def "Shadow Veil" sorcery cost {U} does "MANIFEST r0, ctx.controller, #1; RET"
+def "Unveil" sorcery cost {U} target creature does "TURN_FACE_UP r0; RET"
+def "Turn Watcher" creature 1/1 triggered turned-face-up "GAIN_LIFE ctx.controller, #5; RET"
+def "Spark Jolt" instant cost {R} does "RET"
+def "Hidden Colossus" creature 5/6
+
+[setup]
+card p1 battlefield "Turn Watcher" as @watcher
+card p1 hand "Shadow Veil" as @veil1
+card p1 hand "Shadow Veil" as @veil2
+card p1 hand "Unveil" as @unveil1
+card p1 hand "Unveil" as @unveil2
+mana p1 {U}{U}{U}{U}
+card p1 library "Spark Jolt" as @bolt
+card p1 library "Hidden Colossus" as @colossus
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @veil1
+p1 pass
+p2 pass
+
+[expect]
+zone @bolt battlefield
+face-down @bolt
+hidden-from @bolt p2
+
+[actions]
+p1 cast @unveil1 target @bolt
+p1 pass
+p2 pass
+
+[expect]
+face-down @bolt
+has-keyword @bolt ward
+known-to @bolt p2
+life p1 20
+
+[actions]
+p1 cast @veil2
+p1 pass
+p2 pass
+p1 cast @unveil2 target @colossus
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+face-up @colossus
+stats @colossus 5 6
+life p1 25
