@@ -21,5 +21,5 @@ sha = "b14f974787d86b6b6ade67aaaed67d32d68d7fd8"
 url = "https://github.com/phase-rs/phase"
 
 [oracle_grammar]
-sha = "727c7c64b2752e993db0732716b2c7beeebfe95c"
+sha = "0be70210a5ce6334954689406e8d6ba4925031fe"
 url = "https://github.com/vishvananda/oracle-grammar"

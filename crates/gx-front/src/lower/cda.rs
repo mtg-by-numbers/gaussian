@@ -2,7 +2,7 @@
 //!
 //! [`change`] is asked for a `Change` no other arm takes, from a static
 //! ability and from a continuous effect a resolution makes. It lowers
-//! `AddCardType` and `SetCardTypes` (layer 4), `CreatureTypes` (layer 4,
+//! `AddCardType`, `SetCardTypes` and `ReplaceCardTypes` (layer 4), `CreatureTypes` (layer 4,
 //! `Set` or `Add`, a listed set or all types), `Colors` (layer 5),
 //! `SetBasePowerToughness` and `SetPower` and `SetToughness` of constants
 //! (layer 7b), and `RemoveAllAbilities` (layer 6) to a [`Cda`] with `cda`
@@ -28,6 +28,7 @@ pub const KINDS: &[&str] = &[
     "Change::SetBasePowerToughness",
     "Change::AddCardType",
     "Change::SetCardTypes",
+    "Change::ReplaceCardTypes",
     "Change::CreatureTypes",
     "Change::Colors",
     "Change::SetPower",
@@ -40,7 +41,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/1";
+pub const VERSION: &str = "cda/2";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -96,7 +97,7 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
     let get = |k| a.get(k).unwrap_or(&Value::Null);
     Some(match kind(c)? {
         "AddCardType" => card_type(a.str().unwrap_or("?")).map(|t| CdaChange::AddTypes(vec![t])),
-        "SetCardTypes" => strings(a)
+        "SetCardTypes" | "ReplaceCardTypes" => strings(a)
             .ok_or_else(|| shape("card types"))
             .and_then(|v| v.into_iter().map(card_type).collect())
             .map(CdaChange::SetTypes),

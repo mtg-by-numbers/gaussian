@@ -207,7 +207,16 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Not") => Filter::Not(Box::new(filter(a)?)),
         Some("CardType") => Filter::Type(card_type(s())?),
         Some("Supertype") => Filter::Supertype(supertype(s())?),
-        Some("Subtype") => Filter::Subtype(s().to_owned()),
+        Some("Subtype") => match a.str() {
+            Some(name) => Filter::Subtype(name.to_owned()),
+            None => {
+                let tag = a
+                    .obj()
+                    .and_then(|m| m.first().map(|(k, _)| k.as_str()))
+                    .unwrap_or("?");
+                return Err(format!("SubType::{tag}"));
+            }
+        },
         Some("Color") => colour(s()).map_or(Filter::Colourless, Filter::Colour),
         Some("Colorless") => Filter::Colourless,
         Some("HasKeyword") => kind(a)
