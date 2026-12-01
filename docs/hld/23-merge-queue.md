@@ -189,6 +189,7 @@ queue's own configuration file and change by pull request.
 | `GX_PR_RUNS_ON` | label list for `pr` jobs, as JSON | `["self-hosted","gaussian"]` |
 | `GX_TEST_SHARDS` | number of `test` jobs | 1 |
 | `GX_BENCH_SHARDS` | number of `bench` jobs | 1 |
+| `GX_PR_TEST_SHARDS` | number of `test` jobs on a pull request run (a group uses `GX_TEST_SHARDS`) | 1 |
 | `QUEUE_ENGINE` | `native` or `batch` | `native` |
 
 ## Migration and rollback
