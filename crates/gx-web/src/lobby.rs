@@ -64,13 +64,10 @@ impl Lobby {
                 .map_or(Standing::Legal, |d| Standing::of(d.commander(id)))
         };
         let store = pool.map(|p| Store::open(p, data, &standing));
-        // Read the printings now, and the release's rules text on a thread
-        // of its own, so the first deck view does not wait on either.
+        // Read the printings now so the first deck view does not wait on them;
+        // rules text reuses the release's already-cached source index on demand.
         if let Some(d) = &db {
             let _ = d.printings("");
-        }
-        if pool.is_some() {
-            std::thread::spawn(pool::rules_text);
         }
         let art_index = art.as_deref().map(crate::art::load).unwrap_or_default();
         Self {

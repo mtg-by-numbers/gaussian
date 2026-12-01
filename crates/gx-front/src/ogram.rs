@@ -25,6 +25,7 @@ use crate::json::{self, Value};
 use crate::{inflate, sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 /// The pinned release tag.
 pub const TAG: &str = "faces-oracle-20261126100203-s235-g0.14.0-r2";
@@ -203,51 +204,39 @@ impl Release {
         Ok(n)
     }
 
-    /// The pool: Oracle ids of the snapshot's cards that are Commander-legal
-    /// (legal or restricted) and printed on paper.
-    pub fn pool(&self) -> Result<BTreeSet<String>, Error> {
+    /// One pass over `oracle-source.jsonl.gz` (hash checked): the Commander-legal
+    /// paper pool, every card's legality status codes, and each pool card's rules
+    /// text. Memoised per release directory for the process so repeated callers
+    /// (`pool`, `legalities`, `faces`, `rules_text`) never gunzip it twice.
+    fn source_index(&self) -> Result<Arc<SourceIndex>, Error> {
+        type Memo = Vec<(PathBuf, Arc<SourceIndex>)>;
+        static MEMO: Mutex<Memo> = Mutex::new(Vec::new());
+        static INIT: Mutex<()> = Mutex::new(());
+        if let Some(v) = MEMO
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(d, _)| d == &self.dir)
+            .map(|(_, v)| Arc::clone(v))
+        {
+            return Ok(v);
+        }
+        let _guard = INIT.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(v) = MEMO
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(d, _)| d == &self.dir)
+            .map(|(_, v)| Arc::clone(v))
+        {
+            return Ok(v);
+        }
         let mut pool = BTreeSet::new();
+        let mut legalities = BTreeMap::new();
+        let mut rules_text = BTreeMap::new();
+        let mut color_identities = BTreeMap::new();
         self.lines("oracle-source.jsonl.gz", SOURCE_SHA256, |r, _| {
-            let legal = r
-                .get("legalities")
-                .and_then(|l| l.get("commander"))
-                .and_then(Value::str);
-            let paper = r
-                .get("games")
-                .and_then(Value::arr)
-                .is_some_and(|g| g.iter().any(|x| x.str() == Some("paper")));
-            let id = r.get("oracle_id").and_then(Value::str).or_else(|| {
-                r.get("card_faces")
-                    .and_then(Value::arr)
-                    .and_then(|f| f.first())
-                    .and_then(|f| f.get("oracle_id"))
-                    .and_then(Value::str)
-            });
-            if let Some(id) = id
-                && matches!(legal, Some("legal" | "restricted"))
-                && paper
-            {
-                pool.insert(id.to_owned());
-            }
-            Ok(())
-        })?;
-        Ok(pool)
-    }
-
-    /// Each snapshot card's legality status codes by Oracle id (the
-    /// `card_faces` fallback as [`Release::pool`]), in [`LEGALITY_FORMATS`]
-    /// order (the legality word's field order, 15 "Legality word"): `legal`
-    /// 1, `restricted` 2, `banned` 3, anything else (or absent) 0.
-    pub fn legalities(&self) -> Result<BTreeMap<String, [u8; 7]>, Error> {
-        let mut out = BTreeMap::new();
-        self.lines("oracle-source.jsonl.gz", SOURCE_SHA256, |r, _| {
-            let Some(id) = r.get("oracle_id").and_then(Value::str).or_else(|| {
-                r.get("card_faces")
-                    .and_then(Value::arr)
-                    .and_then(|f| f.first())
-                    .and_then(|f| f.get("oracle_id"))
-                    .and_then(Value::str)
-            }) else {
+            let Some(id) = source_oracle_id(&r) else {
                 return Ok(());
             };
             let l = r.get("legalities");
@@ -258,10 +247,64 @@ impl Release {
                     Some("banned") => 3,
                     _ => 0,
                 });
-            out.insert(id.to_owned(), codes);
+            legalities.insert(id.to_owned(), codes);
+            let legal = l.and_then(|l| l.get("commander")).and_then(Value::str);
+            let paper = r
+                .get("games")
+                .and_then(Value::arr)
+                .is_some_and(|g| g.iter().any(|x| x.str() == Some("paper")));
+            if matches!(legal, Some("legal" | "restricted")) && paper {
+                pool.insert(id.to_owned());
+                if let Some(bits) = source_color_identity(&r) {
+                    color_identities.insert(id.to_owned(), bits);
+                }
+                let text = source_rules_text(&r);
+                let e = rules_text.entry(id.to_owned()).or_insert_with(String::new);
+                if !text.is_empty() && !e.contains(&text) {
+                    if !e.is_empty() {
+                        e.push_str("\n//\n");
+                    }
+                    e.push_str(&text);
+                }
+            }
             Ok(())
         })?;
-        Ok(out)
+        let index = Arc::new(SourceIndex {
+            pool,
+            legalities,
+            rules_text,
+            color_identities,
+        });
+        MEMO.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((self.dir.clone(), Arc::clone(&index)));
+        Ok(index)
+    }
+
+    /// The pool: Oracle ids of the snapshot's cards that are Commander-legal
+    /// (legal or restricted) and printed on paper.
+    pub fn pool(&self) -> Result<BTreeSet<String>, Error> {
+        Ok(self.source_index()?.pool.clone())
+    }
+
+    /// Each snapshot card's legality status codes by Oracle id (the
+    /// `card_faces` fallback as [`Release::pool`]), in [`LEGALITY_FORMATS`]
+    /// order (the legality word's field order, 15 "Legality word"): `legal`
+    /// 1, `restricted` 2, `banned` 3, anything else (or absent) 0.
+    pub fn legalities(&self) -> Result<BTreeMap<String, [u8; 7]>, Error> {
+        Ok(self.source_index()?.legalities.clone())
+    }
+
+    /// Rules text by Oracle id for every pool card (multi-face cards joined by
+    /// `\n//\n`), from the same cached snapshot pass as [`Release::pool`].
+    pub fn rules_text(&self) -> Result<BTreeMap<String, String>, Error> {
+        Ok(self.source_index()?.rules_text.clone())
+    }
+
+    /// WUBRG colour-identity bits by Oracle id for every pool card, from the
+    /// same cached snapshot pass as [`Release::pool`].
+    pub fn color_identities(&self) -> Result<BTreeMap<String, u8>, Error> {
+        Ok(self.source_index()?.color_identities.clone())
     }
 
     /// The directory the release was opened from.
@@ -272,17 +315,63 @@ impl Release {
     /// Decodes the faces (hash checked) and calls `f` on each in file order
     /// with its raw line, `pool` set from [`Release::pool`].
     pub fn faces(&self, mut f: impl FnMut(&FaceRec, &[u8])) -> Result<usize, Error> {
-        let pool = self.pool()?;
+        let index = self.source_index()?;
         self.lines("faces.jsonl.gz", FACES_SHA256, |v, line| {
             if v.get("schema_version").and_then(Value::int) != Some(SCHEMA_VERSION) {
                 return Err(Error::Pin("face schema_version"));
             }
             let mut r = FaceRec::of(v);
-            r.pool = pool.contains(&r.oracle_id);
+            r.pool = index.pool.contains(&r.oracle_id);
             f(&r, line);
             Ok(())
         })
     }
+}
+
+struct SourceIndex {
+    pool: BTreeSet<String>,
+    legalities: BTreeMap<String, [u8; 7]>,
+    rules_text: BTreeMap<String, String>,
+    color_identities: BTreeMap<String, u8>,
+}
+
+fn source_color_identity(r: &Value) -> Option<u8> {
+    let ids = r.get("color_identity")?.arr()?;
+    Some(
+        ids.iter()
+            .filter_map(Value::str)
+            .fold(0, |b, c| b | "WUBRG".find(c).map_or(0, |i| 1u8 << i)),
+    )
+}
+
+fn source_oracle_id(r: &Value) -> Option<&str> {
+    r.get("oracle_id").and_then(Value::str).or_else(|| {
+        r.get("card_faces")
+            .and_then(Value::arr)
+            .and_then(|f| f.first())
+            .and_then(|f| f.get("oracle_id"))
+            .and_then(Value::str)
+    })
+}
+
+fn source_rules_text(r: &Value) -> String {
+    if let Some(t) = r.get("oracle_text").and_then(Value::str) {
+        return t.to_owned();
+    }
+    let mut out = String::new();
+    for face in r.get("card_faces").and_then(Value::arr).unwrap_or(&[]) {
+        let Some(t) = face.get("oracle_text").and_then(Value::str) else {
+            continue;
+        };
+        if t.is_empty() || out.contains(t) {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str("\n//\n");
+        }
+        out.push_str(t);
+    }
+    out
 }
 
 /// One face record of the release.

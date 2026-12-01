@@ -265,6 +265,16 @@ fn profile(a: &Value) -> String {
     rows.join(" ; ")
 }
 
+/// Distinct token-making [`profile`] rows for one face's card IR, sorted.
+pub fn face_profiles(card: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    ops(field(card, "abilities"), &mut found);
+    let mut seen: Vec<String> = found.into_iter().map(profile).collect();
+    seen.sort_unstable();
+    seen.dedup();
+    seen
+}
+
 /// The token census: for every pool card with a token-making operation
 /// that `refused` names (by Oracle id), one row per distinct [`profile`]
 /// of its operations, with the number of cards. Kind names and counts
@@ -278,12 +288,7 @@ pub fn census(
         if !f.pool || !refused(&f.oracle_id) {
             return;
         }
-        let mut found = Vec::new();
-        ops(field(&f.card, "abilities"), &mut found);
-        let mut seen: Vec<String> = found.into_iter().map(profile).collect();
-        seen.sort_unstable();
-        seen.dedup();
-        for s in seen {
+        for s in face_profiles(&f.card) {
             *rows.entry(s).or_default() += 1;
         }
     })?;

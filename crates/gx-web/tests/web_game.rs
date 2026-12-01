@@ -27,16 +27,16 @@ use gx_web::table::{Config, Table};
 
 const TOKEN: &str = "test-token-0";
 
-type Sh = Arc<Shared<gx_bench::real::RealBook>>;
+type Sh = Arc<Shared<&'static gx_bench::real::RealBook>>;
 
 fn start() -> Option<(Sh, SocketAddr)> {
     start_with(gx_server::real::SEED, true)
 }
 
 fn start_with(seed: u64, autopay: bool) -> Option<(Sh, SocketAddr)> {
-    let (book, names, setup) =
-        gx_server::real::bench_game(seed, autopay).unwrap_or_else(|e| panic!("{e}"))?;
-    let session = Session::new(book, names, setup).unwrap_or_else(|e| panic!("{e}"));
+    let r = gx_server::real::program().unwrap_or_else(|e| panic!("{e}"))?;
+    let setup = gx_server::real::setup(r, seed, autopay);
+    let session = Session::new(&r.book, r.names.clone(), setup).unwrap_or_else(|e| panic!("{e}"));
     Some(seat(session, seed, autopay))
 }
 

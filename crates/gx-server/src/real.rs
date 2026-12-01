@@ -7,7 +7,7 @@
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use gx_bench::real::{self, Missing, Real};
 use gx_bench::real_cmdr;
@@ -65,6 +65,11 @@ pub fn bench_game(
 /// absent.
 pub fn program() -> Result<Option<&'static Real>, String> {
     static ONCE: OnceLock<&'static Real> = OnceLock::new();
+    static INIT: Mutex<()> = Mutex::new(());
+    if let Some(r) = ONCE.get() {
+        return Ok(Some(r));
+    }
+    let _guard = INIT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = ONCE.get() {
         return Ok(Some(r));
     }
@@ -111,6 +116,11 @@ pub fn lobby(r: &'static Real, records: Option<PathBuf>, sync: bool) -> Lobby<&'
 /// kept for its life; `Ok(None)` when the release is absent.
 pub fn commander() -> Result<Option<&'static RealCmdr>, String> {
     static ONCE: OnceLock<&'static RealCmdr> = OnceLock::new();
+    static INIT: Mutex<()> = Mutex::new(());
+    if let Some(r) = ONCE.get() {
+        return Ok(Some(r));
+    }
+    let _guard = INIT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = ONCE.get() {
         return Ok(Some(r));
     }

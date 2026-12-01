@@ -63,20 +63,6 @@ fn expected(c: &Card, st: &Subtypes) -> Vec<(String, String)> {
     out
 }
 
-/// The WUBRG bits of a release record's `source.color_identity`.
-fn release_identity(line: &[u8]) -> Option<u8> {
-    let v = gx_front::json::parse(line).expect("a face line parses");
-    let ids = v
-        .get("source")
-        .and_then(|s| s.get("color_identity"))
-        .and_then(|c| c.arr())?;
-    Some(
-        ids.iter()
-            .filter_map(|c| c.str())
-            .fold(0, |b, c| b | "WUBRG".find(c).map_or(0, |i| 1u8 << i)),
-    )
-}
-
 /// The colours of every colour choice in `c`'s abilities, WUBRG bits.
 fn choice_bits(c: &Card) -> u8 {
     use gx_ir::effect::Effect;
@@ -100,15 +86,9 @@ fn choice_bits(c: &Card) -> u8 {
 fn every_row_carries_its_own_ability_tables() {
     let dir = ogram::default_dir().expect(ogram::ABSENT);
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let (_, cards) = lower::census(&rel).expect("the faces decode");
+    let cards = lower::cached(&rel).expect("the faces decode");
     let st = Subtypes::default();
-    let mut release = std::collections::BTreeMap::new();
-    rel.faces(|f, line| {
-        if f.pool && f.face_index == 0 {
-            release.extend(release_identity(line).map(|b| (f.oracle_id.clone(), b)));
-        }
-    })
-    .expect("the faces decode");
+    let release = rel.color_identities().expect("the source decodes");
     let (mut off_before, mut off_after) = (0, 0);
     let (mut faces, mut bad, mut choice, mut moved) = (0, 0, 0, 0);
     for l in &cards {
