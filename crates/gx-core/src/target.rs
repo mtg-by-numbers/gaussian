@@ -74,7 +74,7 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     colours: u8,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
-        return Ok(spec.players && v < 8 && cx.live_mask() & (1 << v) != 0);
+        return Ok(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0);
     }
     let n = cx.layout_seats();
     let si = {

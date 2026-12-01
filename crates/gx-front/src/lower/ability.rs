@@ -14,7 +14,9 @@ use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient, Target, TargetKind};
+use gx_ir::effect::{
+    Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
+};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 
@@ -137,21 +139,25 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     }
     let f = filter(field(t, "filter"))?;
     let tk = field(t, "kind");
-    // The players a target may name: the IR (`Target`) and the program's
-    // target spec hold no player restriction, so only "any player" lowers;
-    // "target opponent" would list the controller too (CR 102.2, 115.1c).
-    let all = t
-        .get("players")
-        .is_none_or(|p| p.is_null() || kind(p) == Some("All"));
+    // The players a target may name: any player, or an opponent of the
+    // controller ("target opponent", CR 102.2, 115.1c); any other set refuses.
+    let players = match t.get("players") {
+        None => Some(Players::All),
+        Some(p) if p.is_null() || kind(p) == Some("All") => Some(Players::All),
+        Some(p) if kind(p) == Some("OpponentsOf") && kind(args(p)) == Some("AbilityController") => {
+            Some(Players::Opponents)
+        }
+        Some(_) => None,
+    };
     let tkind = match tk.str() {
         Some("Player") => {
-            if !all || f != Filter::Any {
+            if players.is_none() || f != Filter::Any {
                 return Err(shape("player target"));
             }
             TargetKind::Player
         }
         Some("DamageRecipient") => {
-            if !all {
+            if players.is_none() {
                 return Err(shape("player target"));
             }
             TargetKind::Any
@@ -173,9 +179,15 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
             TargetKind::Object(z)
         }
     };
+    // An object target names no player: its `players` stays at `All`.
+    let players = match tkind {
+        TargetKind::Object(_) => Players::All,
+        _ => players.unwrap_or_default(),
+    };
     Ok(Target {
         kind: tkind,
         filter: f,
+        players,
     })
 }
 

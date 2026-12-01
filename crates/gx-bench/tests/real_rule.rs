@@ -307,7 +307,7 @@ fn an_effect_with_a_rule_change_gives_the_program_the_rule_fact() {
     use gx_front::ir::change::Change;
     use gx_front::ir::continuous::Continuous;
     use gx_front::ir::cost::{Cost, CostPart};
-    use gx_front::ir::effect::{Body, Effect, Recipient, Target, TargetKind};
+    use gx_front::ir::effect::{Body, Effect, Players, Recipient, Target, TargetKind};
     use gx_front::ir::filter::{Filter, Zone};
     use gx_front::ir::rule::Rule;
     let card = Card {
@@ -321,6 +321,7 @@ fn an_effect_with_a_rule_change_gives_the_program_the_rule_fact() {
                 targets: vec![Target {
                     kind: TargetKind::Object(Zone::Battlefield),
                     filter: Filter::Any,
+                    players: Players::All,
                 }],
                 effects: vec![Effect::Continuous(Continuous {
                     changes: vec![Change::Rule(Box::new(Rule::CantBeBlocked))],

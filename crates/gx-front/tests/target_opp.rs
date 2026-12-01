@@ -1,11 +1,11 @@
 //! "Target opponent" is not "target player" (CR 102.2, 115.1c; issue 718): a target that
-//! names the controller's opponents lowered to a target of every seat, the controller
-//! included, because the lowering read no `players` of a damage recipient. The IR holds
-//! no player restriction, so it now refuses; "any player" still lowers. Invented
-//! sources only.
+//! names the controller's opponents lowers to a target that carries `Players::Opponents`;
+//! any other player set still refuses. Invented sources only.
 
 gx_alloc::install!();
 
+use gx_front::ir::ability::Ability;
+use gx_front::ir::effect::Players;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
 
@@ -31,34 +31,41 @@ const OPPONENTS: &str = r#"{"args":{"kind":"AbilityController"},"kind":"Opponent
 const PLANESWALKER: &str = r#"{"args":"Planeswalker","kind":"CardType"}"#;
 const ANY: &str = r#"{"kind":"Any"}"#;
 
-/// "Target opponent or planeswalker": refused, not a target of every seat.
-#[test]
-fn opponent_or_planeswalker_does_not_lower_to_every_seat() {
-    let a = spell("DamageRecipient", OPPONENTS, PLANESWALKER);
-    assert_eq!(
-        ability::ability(&a).err().unwrap_or_default(),
-        "shape:player target"
-    );
+/// The lowered target's players.
+fn lowered(a: &Value) -> Players {
+    let Ok(Ability::Spell(body)) = ability::ability(a) else {
+        panic!("lowers to a spell")
+    };
+    body.targets[0].players
 }
 
-/// "Target opponent or creature" likewise, whatever the object filter.
+/// "Target opponent or planeswalker" and "target opponent or creature": opponents only.
 #[test]
-fn opponent_or_anything_does_not_lower_to_every_seat() {
-    let a = spell("DamageRecipient", OPPONENTS, ANY);
-    assert_eq!(
-        ability::ability(&a).err().unwrap_or_default(),
-        "shape:player target"
-    );
+fn opponent_forms_lower_to_opponents() {
+    for filter in [PLANESWALKER, ANY] {
+        let a = spell("DamageRecipient", OPPONENTS, filter);
+        assert_eq!(lowered(&a), Players::Opponents, "{filter}");
+    }
 }
 
-/// "Target opponent" (a player target): refused as before.
+/// "Target opponent" (a player target) likewise.
 #[test]
-fn target_opponent_still_refuses() {
+fn target_opponent_lowers_to_opponents() {
     let a = spell("Player", OPPONENTS, ANY);
-    assert_eq!(
-        ability::ability(&a).err().unwrap_or_default(),
-        "shape:player target"
-    );
+    assert_eq!(lowered(&a), Players::Opponents);
+}
+
+/// Another player set (here the controller's own seat) still refuses.
+#[test]
+fn other_player_sets_still_refuse() {
+    let you = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    for kind in ["Player", "DamageRecipient"] {
+        let a = spell(kind, you, ANY);
+        assert_eq!(
+            ability::ability(&a).err().unwrap_or_default(),
+            "shape:player target"
+        );
+    }
 }
 
 /// "Any target" and "target player or planeswalker" (every player may be named,
@@ -67,6 +74,6 @@ fn target_opponent_still_refuses() {
 fn every_player_still_lowers() {
     for players in ["null", r#"{"kind":"All"}"#] {
         let a = spell("DamageRecipient", players, PLANESWALKER);
-        assert!(ability::ability(&a).is_ok(), "players {players}");
+        assert_eq!(lowered(&a), Players::All, "players {players}");
     }
 }

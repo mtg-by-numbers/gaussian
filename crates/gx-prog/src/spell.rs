@@ -53,6 +53,32 @@ impl Target {
     /// control", CR 702.6a, 115.1). Kept in `zones` so the record's size
     /// and every literal of it stay as they are (02 "Target specs").
     pub const YOURS: u8 = 0x80;
+
+    /// A `types` bit that is no card type any spec names (bit 15 of the
+    /// signature's `types` is its spare bit): a player the spec takes must
+    /// be an opponent of the controller ("target opponent", CR 102.2,
+    /// 115.1c). Like [`Target::YOURS`] it keeps the record's size. The
+    /// card-type test reads `types` whole: no `chars` entry has bit 15, so
+    /// the flag never matches, and a spec with the flag and no card type
+    /// names no zone (a player-only target).
+    pub const OPPONENTS: u16 = 0x8000;
+
+    /// The seats of `live` the spec may name for a controller `by`: all of
+    /// them, or all but `by` for "target opponent" (CR 102.2, 115.1c).
+    pub const fn seats(&self, live: u8, by: u8) -> u8 {
+        if self.types & Self::OPPONENTS != 0 {
+            but(live, by)
+        } else {
+            live
+        }
+    }
+}
+
+/// `live` without seat `by`, out of line: only "target opponent" pays for it.
+#[cold]
+#[inline(never)]
+const fn but(live: u8, by: u8) -> u8 {
+    live & !(1u8 << (by & 7))
 }
 
 /// Timing of a spell (CR 304.5, 307.5): instant speed or sorcery speed.
