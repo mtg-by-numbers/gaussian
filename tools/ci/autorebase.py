@@ -25,9 +25,12 @@ removal was
   - for a conflict with main (`merge_conflict`, `invalid_merge_commit`): always, the conflict is gone;
   - for anything else (a failed gate, a person's dequeue): only once a person pushed to it afterwards.
     A pull request nobody fixed, or that a person holds out of the queue, stays out.
+  - whatever the reason, a person who turned auto-merge off after the removal holds it out until
+    they force-push it.
 A pull request the queue never removed is never armed here: a person queues it the first time.
 dequeue: label `queue-ejected` and one comment naming why it left: the failing jobs of the pull
 request's OWN merge-group run when that failed, else the queue's reason (a conflict with main, mostly).
+A pull request that left the queue because it merged gets neither.
 The latest failed run of the whole repository is never blamed: it is usually another pull request's.
 
 Only git and gh are called, through one runner, so the test (test_autorebase.py) swaps in a fake.
@@ -46,8 +49,9 @@ CONFLICT = "needs-rebase"
 BY_CONFLICT = ("merge_conflict", "invalid_merge_commit")  # removal reasons a clean merge cures
 STATE = """query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){
 id isDraft isInMergeQueue autoMergeRequest{enabledAt} commits(last:1){nodes{commit{committedDate}}}
-timelineItems(last:60,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT,HEAD_REF_FORCE_PUSHED_EVENT]){nodes{
-__typename ... on RemovedFromMergeQueueEvent{createdAt reason} ... on HeadRefForcePushedEvent{actor{__typename}}}}}}}"""
+timelineItems(last:60,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,AUTO_MERGE_DISABLED_EVENT]){nodes{
+__typename ... on RemovedFromMergeQueueEvent{createdAt reason} ... on HeadRefForcePushedEvent{actor{__typename}}
+... on AutoMergeDisabledEvent{actor{__typename}}}}}}}"""
 ARM = "mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}"
 ENQUEUE = "mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){clientMutationId}}"
 EJECTED = "queue-ejected"
@@ -144,11 +148,18 @@ def wants_rearm(st):
     last = max((i for i, x in enumerate(items) if x.get("__typename") == "RemovedFromMergeQueueEvent"), default=None)
     if last is None or items[last].get("reason") == "merged":
         return False
+    after = items[last + 1:]
+    off = max((i for i, x in enumerate(after) if x.get("__typename") == "AutoMergeDisabledEvent"
+               and (x.get("actor") or {}).get("__typename") == "User"), default=None)
+    if off is not None:
+        # A person turned auto-merge off after the removal: a hold, until they push again.
+        return any(x.get("__typename") == "HeadRefForcePushedEvent" and (x.get("actor") or {}).get("__typename") == "User"
+                   for x in after[off + 1:])
     if items[last].get("reason") in BY_CONFLICT:
         return True
     # A rebase this job pushed is no fix. A person's push after the removal counts: a force-push of
     # theirs, or a head commit made after it with no force-push by a bot since.
-    pushers = [(x.get("actor") or {}).get("__typename") for x in items[last + 1:]]
+    pushers = [(x.get("actor") or {}).get("__typename") for x in after if x.get("__typename") == "HeadRefForcePushedEvent"]
     if pushers:
         return "User" in pushers
     head = [c["commit"]["committedDate"] for c in (st.get("commits") or {}).get("nodes") or []]
@@ -245,11 +256,14 @@ def dequeue(r, pr):
     """Labels the removed pull request and says why it left: its OWN merge-group run when that failed
     (the run on gh-readonly-queue/<base>/pr-<number>-<sha>), else the queue's reason. Another pull
     request's failed run is never blamed on this one."""
-    label(r, pr, add=[EJECTED])
     st = pr_state(r, pr) or {}
     reasons = [x.get("reason") for x in (st.get("timelineItems") or {}).get("nodes") or []
                if x.get("__typename") == "RemovedFromMergeQueueEvent"]
     reason = reasons[-1] if reasons else None
+    if reason == "merged":
+        print(f"autorebase: #{pr} left the queue merged; nothing to say")
+        return 0
+    label(r, pr, add=[EJECTED])
     runs = gh_json(r, "run", "list", "-R", r.repo, "--workflow", GATE, "--event", "merge_group", "--limit", "60",
                    "--json", "databaseId,url,headBranch,conclusion") or []
     own = [x for x in runs if f"/pr-{pr}-" in x.get("headBranch", "")]

@@ -148,6 +148,10 @@ def forced(by):
     return {"__typename": "HeadRefForcePushedEvent", "actor": {"__typename": by}}
 
 
+def auto_off(by):
+    return {"__typename": "AutoMergeDisabledEvent", "actor": {"__typename": by}}
+
+
 def state(*items, queued=False, auto=False, draft=False, head="2026-01-01T09:00:00Z"):
     return {"id": "PR_x", "isDraft": draft, "isInMergeQueue": queued, "autoMergeRequest": {"enabledAt": "t"} if auto else None,
             "commits": {"nodes": [{"commit": {"committedDate": head}}]}, "timelineItems": {"nodes": list(items)}}
@@ -210,6 +214,13 @@ class Rearm(unittest.TestCase):
             self.assertEqual(self.armed(st)[1], ["enablePullRequestAutoMerge"])
         self.assertEqual(self.armed(state(forced("User"), removed("manual")))[1], [], "a push before the removal")
 
+    def test_auto_merge_turned_off_by_a_person_after_the_removal_is_a_hold(self):
+        self.assertEqual(self.armed(state(removed("merge_conflict"), auto_off("User")))[1], [])
+        self.assertEqual(self.armed(state(removed("merge_conflict"), forced("User"), auto_off("User"), forced("Bot")))[1], [])
+        for st in [state(removed("merge_conflict"), auto_off("User"), forced("User")),
+                   state(auto_off("User"), removed("merge_conflict")), state(removed("merge_conflict"), auto_off("Bot"))]:
+            self.assertEqual(self.armed(st)[1], ["enablePullRequestAutoMerge"])
+
     def test_sync_settles_the_one_pull_request(self):
         f = Fake(prs=[pr(1, "a", ["auto-rebase", "needs-rebase"])], state={1: state(removed("merge_conflict"))})
         ab.sync(f, 1)
@@ -251,6 +262,12 @@ class Dequeue(unittest.TestCase):
         (c,) = f.did("gh", "pr", "comment")
         self.assertIn("conflicts with main", c[-1])
         self.assertNotIn("lint", c[-1])
+
+    def test_a_merged_pull_request_gets_no_label_and_no_comment(self):
+        f = Fake(runs=self.RUN, state={8: state(removed("merge_conflict"), removed("merged"))})
+        ab.dequeue(f, 8)
+        self.assertEqual(f.did("gh", "pr", "edit"), [])
+        self.assertEqual(f.did("gh", "pr", "comment"), [])
 
     def test_one_comment_per_failed_run(self):
         f = Fake(runs=self.RUN, jobs=[], comments=["<!-- autorebase:queue-ejected:99 -->\nx"], state={8: state(removed("failed_checks"))})
