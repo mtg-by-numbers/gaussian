@@ -4,6 +4,7 @@ load("//tools/build:tests.bzl", "gx_tests")
 rust_library(
     name = "gx_compile",
     srcs = glob(["src/**/*.rs"]),
+    compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     deps = [
         "//crates/gx-ir:gx_ir",
         "//crates/gx-prog:gx_prog",

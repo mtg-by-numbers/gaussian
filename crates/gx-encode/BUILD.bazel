@@ -11,6 +11,7 @@ DEPS = [
 rust_library(
     name = "gx_encode",
     srcs = glob(["src/**/*.rs"]),
+    compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     deps = DEPS,
     visibility = ["//visibility:public"],
 )
