@@ -337,6 +337,13 @@ pub fn write_ask(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
             o.ints("owed", owed.iter().map(|&n| i64::from(n)));
             o.end_obj();
         }
+        Some(Asked::Kick(pips, multi)) => {
+            o.str("ask", "kick");
+            o.ints("cost", pips.iter().map(|&n| i64::from(n)));
+            if multi {
+                o.bool("multi", true);
+            }
+        }
         Some(Asked::X) => {
             o.str("ask", "x");
         }

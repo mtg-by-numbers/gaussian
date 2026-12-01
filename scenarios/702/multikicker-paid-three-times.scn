@@ -1,0 +1,33 @@
+# Multikicker paid three times (CR 702.33c): the caster chooses a count from 0
+# to the maximum payable, pays the multiplied additional cost, and the spell
+# reads the kick count at resolution (CR 702.33d, 702.33e).
+scenario multikicker-paid-three-times
+cites 702.33c 702.33d 702.33e
+source cr-rule 702.33c
+seats 2
+format duel
+tag cast kicker multikicker
+def "Surge Seed" instant cost {R} multikicker "{1}" target player does "GET r1, ctx.self, #7; LOSE_LIFE r0, r1; RET"
+
+[setup]
+card p1 hand "Surge Seed" as @seed
+mana p1 {R}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @seed kick 3 target p2
+
+[expect]
+zone @seed stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @seed graveyard

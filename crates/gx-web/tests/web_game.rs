@@ -701,3 +701,40 @@ fn a_trigger_order_must_be_a_permutation() {
     assert_eq!(ids, vec![0x0800_0009, 0x0800_0003, 0x0800_0005]);
     assert_eq!(done, None);
 }
+
+/// A kick ask carries `"ask":"kick"` and formats options `"Do not pay"` first
+/// then `"Pay kicker {cost}"`; multikicker sets `"amount"` on each option.
+#[test]
+fn a_kick_ask_has_ask_kick_and_first_no_options() {
+    use gx_web::ask::{self, Cx};
+    use gx_web::board::Names;
+    let defs = std::collections::BTreeMap::new();
+    let seats = vec!["You".into(), "Seat 1".into()];
+    let cx = Cx {
+        names: Names {
+            defs: &defs,
+            moves: &[],
+        },
+        seats: &seats,
+        attackers: &[],
+        pool: &[],
+    };
+    let single = parse(
+        r#"{"kind":"choose","topic":"announce","ask":"kick","cost":[0,0,0,1,0,0,0,1],"answerer":0,"tag":1,"options":[{"id":1,"act":"choose","n":0},{"id":2,"act":"choose","n":1}]}"#,
+    );
+    let p = ask::pending(&single, &cx, 1, 1);
+    let v = parse(&p.json);
+    let opts = arr(&v, "options");
+    assert_eq!(st(&opts[0], "label"), "Do not pay");
+    assert_eq!(st(&opts[1], "label"), "Pay kicker {1}{R}");
+    let multi = parse(
+        r#"{"kind":"choose","topic":"announce","ask":"kick","cost":[0,0,0,0,0,0,0,1],"multi":true,"answerer":0,"tag":2,"options":[{"id":1,"act":"choose","n":0},{"id":2,"act":"choose","n":1},{"id":3,"act":"choose","n":2}]}"#,
+    );
+    let pm = ask::pending(&multi, &cx, 2, 1);
+    let vm = parse(&pm.json);
+    let mopts = arr(&vm, "options");
+    assert_eq!(st(&mopts[0], "label"), "Do not pay");
+    assert_eq!(int(&mopts[0], "amount"), 0);
+    assert_eq!(st(&mopts[2], "label"), "Pay kicker {1} x 2");
+    assert_eq!(int(&mopts[2], "amount"), 2);
+}

@@ -552,9 +552,21 @@ stack object's `cast_as` byte is the flashback mode; stage 5 (`cast/total.rs`)
 and `announce::x_max` both read it. A spell's own "costs {N} less" is a
 casting record too (`origin::self_reduction`): it joins the battlefield's
 reductions at the listing (`cast.rs`, `costmods::pays`) and at stage 5
-(`costmods::at_total`), and a required additional cost of mana is the
-program's `Spell.additional`. The listing merges the casting family's casts
-into the printed ones by slot (`legal::Held`), so the list stays ascending.
+(`costmods::at_total`), and a required additional cost of mana is the program's `Spell.additional`.
+Optional additional costs (kicker and multikicker, CR 702.33a to 702.33f,
+118.8b) are `Program::casting` records with `flag::KICK` (at most two, in card
+order) or `flag::MULTI`. Stage 1 (`cast::kick`, ahead of modes and X, 601.2b)
+asks one yes/no `Choose` (0 no, 1 yes) per affordable kicker or 0 to the
+maximum payable count for multikicker, skipping unaffordable options so there
+is no dead end (601.2f). Chosen kick bits (0 and 1 for kickers, bits 2 to 9
+for multikicker count) live in `CostPlan.addl` and are written to the stack
+object's `cast_flags` by `StackWord` pool 3 (`FLAGS`) under the cast's undo
+mark, so rollback clears them (D6), permanent resolution preserves them
+(400.7), and `CopyStack` copies them (707.10). Stage 5 (`cast/total.rs`) and
+`announce::x_max` pass the chosen kick sum as an additional-cost part to
+`cost::total`, so increases and reductions apply to it. The listing merges the
+casting family's casts into the printed ones by slot (`legal::Held`), so the
+list stays ascending.
 
 #### Cast from another zone
 

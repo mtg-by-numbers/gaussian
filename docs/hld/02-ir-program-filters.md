@@ -1467,7 +1467,9 @@ xychart-beta
 ```
 
 From a live object `GET` keeps today's `prop` codes: `POWER`, `TOUGHNESS`, `MANA_VALUE`,
-`CONTROLLER` (layer 2) and `OWNER`, and `LIFE` of a seat (w10-arith). From an LKI row it
+`CONTROLLER` (layer 2) and `OWNER`, `LIFE` of a seat (w10-arith), and a spell or
+permanent's kick status `KICKS` (7), `KICK_0` (8) and `KICK_1` (9) read from `cast_flags`
+bits 0 to 9 (CR 702.33d to 702.33f). From an LKI row it
 reads power, toughness and mana value from `chars_copy`, the controller from the record's
 pre-batch controller and the owner from its owner. Any other property refuses
 `shape:property <name>`; an LKI record holds no counters (122.2), so "the counters it had"

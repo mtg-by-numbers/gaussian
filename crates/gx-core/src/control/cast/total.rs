@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError, stall};
-use super::{FLAGS, PLAN, X_AT, announce, costmods, flag, stage};
+use super::{ADDL_AT, FLAGS, PLAN, X_AT, announce, costmods, flag, kick, stage};
 use crate::cost;
 
 /// Stage `TOTAL` (CR 601.2f): the locked total with the commander tax and
@@ -56,7 +56,13 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             })
         })?;
     }
-    let t = cost::total(&base, &[spell.additional], &inc, &red);
+    let addl = cx.read(at + ADDL_AT, 2) as u16;
+    let t = if addl == 0 {
+        cost::total(&base, &[spell.additional], &inc, &red)
+    } else {
+        let kicks = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
+        cost::total(&base, &[spell.additional, kicks], &inc, &red)
+    };
     cx.set(at + PLAN, 8, u64::from_le_bytes(t))?;
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
 }

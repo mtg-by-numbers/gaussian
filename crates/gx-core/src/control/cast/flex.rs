@@ -238,7 +238,11 @@ pub(super) fn needs_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     o: ObjRef,
     spell: &Spell<'_>,
 ) -> bool {
-    spell.modes > 0 || spell.x || super::origin::wants_announce(cx, o) || wants_announce(cx, f, o)
+    spell.modes > 0
+        || spell.x
+        || super::kick::has_kicker(cx.g, cx.env.derive.prog, o.slot)
+        || super::origin::wants_announce(cx, o)
+        || wants_announce(cx, f, o)
 }
 
 /// Listing payability check when `prog.has_flex_pips()` is true (ordinary

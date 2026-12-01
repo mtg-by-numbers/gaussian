@@ -660,3 +660,49 @@ fn link_set_and_link_clear_allocate_free_and_rollback() {
     assert_eq!(g.links[0].owner, 0);
     assert_eq!(g.links[1].link, 0);
 }
+
+/// `StackWord` pool 3 (`FLAGS`, CR 702.33a-f): writes only bits 0 to 9 of a
+/// stack spell's `cast_flags`, rolls back cleanly, and refuses a non-stack
+/// slot, an ability slot, or out-of-range bits.
+#[test]
+fn stack_word_flags_writes_only_cast_flags_and_refuses_bad_operands() {
+    use gx_state::event::stack_word;
+    let (mut g, mut d) = game();
+    let hand_slot = 40u16;
+    let bf_slot = 48u16;
+    // Refuses a non-stack slot.
+    let bad_zone = Event::new(EventKind::StackWord, 1)
+        .with_a(obj(&g, bf_slot))
+        .with_b(1)
+        .with_c(stack_word::c(stack_word::FLAGS, 0, 1));
+    assert_eq!(
+        checked(&mut g, &mut d, bad_zone, &[]),
+        Err(event::EmitError::BadOperand(EventKind::StackWord))
+    );
+    // Push a spell onto the stack.
+    let push = Event::new(EventKind::PushSpell, 1)
+        .with_a(obj(&g, hand_slot))
+        .with_b(7);
+    checked(&mut g, &mut d, push, &[]).unwrap();
+    let spell = obj(&g, hand_slot);
+    // Refuses bits above KICK_MASK (0x03FF).
+    let bad_bits = Event::new(EventKind::StackWord, 1)
+        .with_a(spell)
+        .with_b(u32::from(stack_word::KICK_MASK) + 1)
+        .with_c(stack_word::c(stack_word::FLAGS, 0, 1));
+    assert_eq!(
+        checked(&mut g, &mut d, bad_bits, &[]),
+        Err(event::EmitError::BadOperand(EventKind::StackWord))
+    );
+    // Valid write under undo mark: updates only cast_flags and rolls back.
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let write = Event::new(EventKind::StackWord, 1)
+        .with_a(spell)
+        .with_b(0b10 | (3 << 2))
+        .with_c(stack_word::c(stack_word::FLAGS, 0, 1));
+    checked(&mut g, &mut d, write, &[]).unwrap();
+    assert_eq!(g.slots[hand_slot as usize].cast_flags, 0b10 | (3 << 2));
+    assert_eq!(g.slots[hand_slot as usize].cast_x, 0);
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(g.slots[hand_slot as usize].cast_flags, 0);
+}

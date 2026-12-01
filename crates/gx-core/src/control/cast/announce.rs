@@ -28,6 +28,9 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         let (lo, hi) = share_bounds(cx.g, o, &spell, i);
         (u32::from(lo), u32::from(hi))
     } else {
+        if kick::list(cx, f, seat, &spell, o, sink) {
+            return;
+        }
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
             Some(Announce::Mode) => {
                 modal = true;
@@ -88,31 +91,31 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         cx.set(at + CURSOR, 1, (i + 1) as u64)?;
         (stack_word::CHOICES, w as u8, words, word)
     } else {
-        match announcing(&spell, cx.read(at + PART, 1) as u8) {
-            Some(Announce::Mode)
-                if v < u32::from(spell.modes).min(MAX_MODES)
-                    && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v)? =>
-            {
-                cx.set(at + MODES, 4, 1u64 << v)?;
-                cx.set(at + PART, 1, 1)?;
-                // 601.2c: the target stage starts at the mode's first target.
-                cx.set(at + CURSOR, 1, modes::start(prog, &spell, v) as u64)?;
-                (stack_word::CHOICES, 0, words, 1 << v)
-            }
-            Some(Announce::X) => {
-                let seat = cx.read(at + SEAT, 1) as u8;
-                if v > u32::from(x_max(cx, f, seat, &spell, o)?) {
-                    return Err(StepError::OutOfRange);
+        match kick::answer(cx, f, seat, &spell, o, v)? {
+            kick::Answer::Declined => return Ok(()),
+            kick::Answer::Paid(bits) => (stack_word::FLAGS, 0, 1, u32::from(bits)),
+            kick::Answer::NotKick => match announcing(&spell, cx.read(at + PART, 1) as u8) {
+                Some(Announce::Mode)
+                    if v < u32::from(spell.modes).min(MAX_MODES)
+                        && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v)? =>
+                {
+                    cx.set(at + MODES, 4, 1u64 << v)?;
+                    cx.set(at + PART, 1, 2)?;
+                    // 601.2c: the target stage starts at the mode's first target.
+                    cx.set(at + CURSOR, 1, modes::start(prog, &spell, v) as u64)?;
+                    (stack_word::CHOICES, 0, words, 1 << v)
                 }
-                cx.set(at + X_AT, 2, u64::from(v))?;
-                cx.set(at + PART, 1, 2)?;
-                (stack_word::X, 0, 1, v)
-            }
-            None => {
-                let seat = cx.read(at + SEAT, 1) as u8;
-                return flex::answer(cx, f, seat, o, action);
-            }
-            Some(Announce::Mode) => return Err(StepError::OutOfRange),
+                Some(Announce::X) => {
+                    if v > u32::from(x_max(cx, f, seat, &spell, o)?) {
+                        return Err(StepError::OutOfRange);
+                    }
+                    cx.set(at + X_AT, 2, u64::from(v))?;
+                    cx.set(at + PART, 1, 3)?;
+                    (stack_word::X, 0, 1, v)
+                }
+                None => return flex::answer(cx, f, seat, o, action),
+                Some(Announce::Mode) => return Err(StepError::OutOfRange),
+            },
         }
     };
     let bt = cx.batch()?;
@@ -222,13 +225,15 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(0);
     };
     let generic = own.get(GENERIC).copied().unwrap_or(0).saturating_add(tax);
+    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
+    let kick_sum = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
     let units = cells.units();
     let pays = |x: u8| {
         let mut b = own;
         if let Some(g) = b.get_mut(GENERIC) {
             *g = generic.saturating_add(x);
         }
-        let t = crate::cost::total(&b, &[spell.additional], &inc, &red);
+        let t = crate::cost::total(&b, &[spell.additional, kick_sum], &inc, &red);
         mana::pays(&cells, &t, 0)
     };
     // Reductions let X pass the mana the seat can make: the generic one and
@@ -252,12 +257,12 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(lo)
 }
 
-/// What stage 1 still announces (CR 601.2b: modes, then X), from the
-/// frame's `part` byte: 0 nothing yet, 1 the mode chosen, 2 done.
+/// What stage 1 still announces (CR 601.2b: kickers, then modes, then X), from
+/// the frame's `part` byte: 0 kickers, 1 kickers done, 2 mode chosen, 3 done.
 pub(super) fn announcing(spell: &Spell<'_>, part: u8) -> Option<Announce> {
-    if spell.modes > 0 && part == 0 {
+    if spell.modes > 0 && part < 2 {
         Some(Announce::Mode)
-    } else if spell.x && part < 2 {
+    } else if spell.x && part < 3 {
         Some(Announce::X)
     } else {
         None

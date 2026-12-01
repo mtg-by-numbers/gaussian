@@ -23,6 +23,35 @@ pub mod flag {
     /// A required additional cost of mana (CR 601.2b): [`super::Casting::pips`]
     /// is added to the total.
     pub const ADDITIONAL: u8 = 8;
+    /// Optional additional kicker cost (CR 702.33a, 702.33b): at most two per
+    /// face, in card order; [`super::Casting::pips`] is added when paid.
+    pub const KICK: u8 = 16;
+    /// Multikicker cost (CR 702.33c): optional additional cost paid any number
+    /// of times; [`super::Casting::pips`] is added once per payment.
+    pub const MULTI: u8 = 32;
+}
+
+/// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
+/// (bits 0 to 9; CR 702.33a-f).
+pub mod kick {
+    /// Mask of the ten kick bits (0..=9).
+    pub const MASK: u16 = 0x03FF;
+    /// Bit mask for kicker cost `i` (0 or 1).
+    pub const fn bit(i: usize) -> u16 {
+        if i < 2 { 1 << i } else { 0 }
+    }
+    /// Multikicker payment count in bits 2..=9.
+    pub const fn multi_count(flags: u16) -> u8 {
+        ((flags >> 2) & 0xFF) as u8
+    }
+    /// Sets the multikicker count in bits 2..=9 while keeping bits 0..=1.
+    pub const fn with_multi(flags: u16, n: u8) -> u16 {
+        (flags & 0x0003) | ((n as u16) << 2)
+    }
+    /// Total times kicked (CR 702.33d): sum of kicker 0, kicker 1, and multikicker count.
+    pub const fn total(flags: u16) -> u16 {
+        (flags & 1) + ((flags >> 1) & 1) + ((flags >> 2) & 0xFF)
+    }
 }
 
 /// Most casting records one face has.
@@ -53,6 +82,21 @@ impl Casting {
     /// Whether this record is a reduction of the spell's own cost.
     pub const fn reduces(&self) -> bool {
         self.flags & flag::REDUCE != 0
+    }
+
+    /// Whether this record is a single optional kicker cost (CR 702.33a, 702.33b).
+    pub const fn kicker(&self) -> bool {
+        self.flags & flag::KICK != 0
+    }
+
+    /// Whether this record is a multikicker cost (CR 702.33c).
+    pub const fn multikicker(&self) -> bool {
+        self.flags & flag::MULTI != 0
+    }
+
+    /// Whether this record is either a kicker or multikicker cost (CR 702.33).
+    pub const fn is_kick(&self) -> bool {
+        self.flags & (flag::KICK | flag::MULTI) != 0
     }
 
     /// The cost this record names for a card whose mana cost is `printed`

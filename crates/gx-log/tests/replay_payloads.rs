@@ -327,3 +327,37 @@ fn library_order_replays_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// `StackWord` pool 3 (`FLAGS`, CR 702.33) replays to the same `cast_flags`.
+#[test]
+fn stack_word_flags_replays() {
+    big(stack_word_flags_replays_body);
+}
+
+fn stack_word_flags_replays_body() {
+    use gx_state::event::stack_word;
+    let mut live = n4::Store::EMPTY;
+    live.create(0, 1001, 0, 0, zone::hand(0), Pos::Top).unwrap();
+    let mut d = Box::new(n4::Derived::ZERO);
+    let armed = check::arm();
+    let mut rec = Record::new(live);
+    let id = next_batch(&mut live).unwrap();
+    let push = Event::new(EventKind::PushSpell, id)
+        .with_a(live.obj(0).unwrap().to_u32())
+        .with_b(7);
+    emit::<NoJournal, (), n4::Store>(&mut live, &mut d, &mut (), &push, &[]).unwrap();
+    rec.record(&push);
+    let id = next_batch(&mut live).unwrap();
+    let flags = Event::new(EventKind::StackWord, id)
+        .with_a(live.obj(0).unwrap().to_u32())
+        .with_b(0b01 | (2 << 2))
+        .with_c(stack_word::c(stack_word::FLAGS, 0, 1));
+    emit::<NoJournal, (), n4::Store>(&mut live, &mut d, &mut (), &flags, &[]).unwrap();
+    rec.record(&flags);
+    assert_eq!(live.slots[0].cast_flags, 0b01 | (2 << 2));
+    let r = verify(&rec, &live).expect("replay");
+    assert_eq!(r.events, 2);
+    assert_eq!(r.store.slots[0].cast_flags, 0b01 | (2 << 2));
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}

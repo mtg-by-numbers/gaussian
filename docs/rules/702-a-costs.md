@@ -67,8 +67,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702.27-702.27a | Buyback: optional additional cost; the spell returns to hand as it resolves | `gx-core::control::cast` cast option at 601.2b; `control::resolve` destination | `op` | follows |
-| 702.33-702.33c | Kicker: optional additional costs, "and/or", multikicker | `gx-core::control::cast` cast options at 601.2b, counted for multikicker | `decision` | follows |
-| 702.33d-702.33g | Kicker: kicked status, linked abilities, targets only when kicked | `gx-ir::value` `Kicked(cost)` read by conditions; targets chosen at 601.2c only when kicked | `op` | follows |
+| 702.33-702.33c | Kicker: optional additional costs, "and/or", multikicker | `gx-core::control::cast::kick` stage-1 cast options before modes at 601.2b, `CostPlan.addl` and `StackWord` pool 3 (`FLAGS`), counted for multikicker | `decision` | follows |
+| 702.33d-702.33g | Kicker: kicked status, linked abilities, targets only when kicked | `gx-core::exec` `GET` props `KICKS`, `KICK_0`, `KICK_1` from `cast_flags` bits 0 to 9 (kept onto the battlefield and copied by `CopyStack`); IR lowering and 702.33g kicked-only targets wait on protected `gx-ir` | `op` | follows |
 | 702.33h | Kicker: sticker kicker | `gx-compile::keyword` kicker plus an additional-cost static | `compile` | unknown: sticker kicker (Unfinity) not checked |
 | 702.37-702.37d | Morph and megamorph: casting face down as a 2/2 for {3} | `gx-core::control::cast` face-down cast option (CR 708.4) | `frame` | follows |
 | 702.37e-702.37g | Morph: turning face up as a special action; X in the morph cost | `gx-core::legal` special action, `TurnFaceUp` event | `event` | follows 2 of 3; n/a 702.37g: cross-reference to 708 |
