@@ -148,8 +148,12 @@ An attacked planeswalker or battle has its own `ATTACKED` row, written by the
 `DeclareAttacker` fold that targets it (one row however many attackers it
 has; none when the object already has a row), so the combat check can see it
 stop being one (506.4, 508.1b); damage reaches an attacked object only while
-that row is in combat (506.4c). A battle needs a protector (310.8) the store
-lacks (backlog B14). The `DeclareBlocker` fold refuses a second pair of one
+that row is in combat (506.4c). A battle's protector is stored per slot in
+`Slot.cmdr` bits 2-5 (`designation::PROTECTOR`, CR 310.9): its protector cannot
+attack it, any other player for whom the protector is a defending player may
+attack it (including a Siege's own controller, CR 310.9b), and the protector
+alone is the defending player who blocks for it (CR 310.9c, 310.9d). The
+`DeclareBlocker` fold refuses a second pair of one
 blocker with one attacker (509.1a). The table is cleared when the combat
 phase ends (CR 511.3). Exceeding a capacity
 is a counted capacity stall, never a silent drop.

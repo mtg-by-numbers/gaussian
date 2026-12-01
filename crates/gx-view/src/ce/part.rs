@@ -337,6 +337,11 @@ pub trait Program {
     fn basic_land_subtypes(&self) -> [u16; 5] {
         [0; 5]
     }
+    /// The program's subtype id (02 "Subtypes in faces and filters") of
+    /// `Siege` (CR 310.12), or `0` when the program names no Siege subtype.
+    fn siege_subtype(&self) -> u16 {
+        0
+    }
     /// Triggered ability `i` of face `face` of card `card`, in printed
     /// order (08; `trig_index` and the observe step). None by default.
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
@@ -612,6 +617,9 @@ macro_rules! forward_program {
         }
         fn basic_land_subtypes(&$s) -> [u16; 5] {
             $inner.basic_land_subtypes()
+        }
+        fn siege_subtype(&$s) -> u16 {
+            $inner.siege_subtype()
         }
         fn trigger(&$s, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
             $inner.trigger(card, face, i)

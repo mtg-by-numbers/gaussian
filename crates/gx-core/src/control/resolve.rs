@@ -45,9 +45,13 @@ use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{Ctx, Flow, FrameRef, GameStore, StepError, cast, priority};
+use super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, cast, priority};
 use crate::exec::{Context, Exec, ExecError, Regs, Routine, Work};
 use crate::target;
+
+pub(crate) mod battle;
+mod levels;
+use levels::{apply_case_solve, apply_class_level};
 
 const OBJ: usize = offset_of!(FrameResolve, obj);
 const CTL: usize = offset_of!(FrameResolve, ctl);
@@ -70,6 +74,12 @@ pub mod flag {
     /// The leave (graveyard move or `PopStack`) waits in a `Replace` frame:
     /// on the next entry the frame only pops (F8).
     pub const LEAVING: u8 = 4;
+    /// A resolving Siege spell is waiting on its controller's protector choice
+    /// (CR 310.9a, 310.12a).
+    pub const CHOOSING_PROTECTOR: u8 = 8;
+    /// A resolving Siege spell's protector choice has been answered (`aux` low
+    /// byte holds `seat + 1`).
+    pub const PROTECTOR_CHOSEN: u8 = 16;
 }
 
 fn reg_at(i: usize) -> usize {
@@ -97,6 +107,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             None => (None, None, false),
         }
     };
+    if fl & (flag::CHOOSING_PROTECTOR | flag::PROTECTOR_CHOSEN) != 0 {
+        let targets = found.as_ref().map_or(0, |s| s.targets.len().min(8));
+        return finish(cx, f, o, targets, false);
+    }
     let Some(spell) = found else {
         return stub(cx, f, o, ability, fl);
     };
@@ -519,10 +533,28 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     };
     let live = si.is_some();
+    let fl = cx.read(f.at as usize + FLAGS, 1) as u8;
     let dead = cx.read(f.at as usize + DEAD, 1) as u8;
-    let (mut dest, host) = match si.filter(|_| !ability && !removed) {
+    let (mut dest, host, is_battle) = match si.filter(|_| !ability && !removed) {
         Some(si) => destination(cx, si, owner, n, dead)?,
-        None => (zone::graveyard(owner as usize), None),
+        None => (zone::graveyard(owner as usize), None, false),
+    };
+    let protector = match (
+        si,
+        is_battle && dest == zone::battlefield(cx.layout_seats()),
+    ) {
+        (Some(si), true) => match battle::choose(cx, f, si, fl)? {
+            battle::Choice::Ask(seat) => {
+                return Ok(Flow::Decide(Ask {
+                    seat,
+                    answerer: seat,
+                    kind: DecisionKind::Choose,
+                }));
+            }
+            battle::Choice::Set(p) => Some(p),
+            battle::Choice::None => None,
+        },
+        _ => None,
     };
     // CR 608.2n: the way a spell was cast may send it elsewhere than its
     // owner's graveyard (the casting family's).
@@ -551,14 +583,16 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Event::zone_move(0, o.to_u32(), pack_dest(dest, pos), Cause::Resolve)
         };
         super::step::stage(cx, 0, ev)?;
-        let n = match host {
-            Some(h) => {
-                super::step::stage(cx, 1, entering_attach(o, h))?;
-                2
-            }
-            None => 1,
-        };
-        if super::step::propose(cx, f.at, n)? == super::step::Proposed::Suspended {
+        let mut staged = 1;
+        if let Some(h) = host {
+            super::step::stage(cx, staged, entering_attach(o, h))?;
+            staged += 1;
+        }
+        if let Some(p) = protector {
+            super::step::stage(cx, staged, battle::entering_protector(o, p))?;
+            staged += 1;
+        }
+        if super::step::propose(cx, f.at, staged)? == super::step::Proposed::Suspended {
             return mark(cx, f, flag::LEAVING);
         }
     }
@@ -598,20 +632,21 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     owner: u8,
     targets: usize,
     dead: u8,
-) -> Result<(u8, Option<()>), StepError> {
+) -> Result<(u8, Option<()>, bool), StepError> {
     use gx_view::derive::Buffer;
-    use gx_view::sba_cand::ty::PERMANENT;
+    use gx_view::sba_cand::ty::{BATTLE, PERMANENT};
     // CR 716.3d: an Adventure resolves into exile, not the graveyard.
     let inset = cx.g.regions().slots.get(si).map(|s| s.cast_as);
     if inset == Some(gx_state::event::emit::cast_as::INSET) {
-        return Ok((zone::exile(cx.layout_seats()), None));
+        return Ok((zone::exile(cx.layout_seats()), None, false));
     }
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
     let gy = zone::graveyard(owner as usize);
     if t & PERMANENT == 0 {
-        return Ok((gy, None));
+        return Ok((gy, None, false));
     }
+    let is_battle = t & BATTLE != 0;
     let (card, face) =
         cx.g.regions()
             .slots
@@ -622,13 +657,15 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && targets > 0
         && cx.env.derive.prog.face(card, face).attach == gx_view::ce::part::attach::AURA;
     if !aura {
-        return Ok((zone::battlefield(cx.layout_seats()), None));
+        return Ok((zone::battlefield(cx.layout_seats()), None, is_battle));
     }
     if dead & 1 != 0 {
-        return Ok((gy, None));
+        return Ok((gy, None, false));
     }
-    Ok((zone::battlefield(cx.layout_seats()), Some(())))
+    Ok((zone::battlefield(cx.layout_seats()), Some(()), is_battle))
 }
+
+pub use battle::{enumerate, resume};
 
 /// CR 117.3b: after a resolution the active player (or the next live seat,
 /// 800.4j) receives priority.
@@ -664,77 +701,6 @@ fn init_tail<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let k = usize::from(regs >> 4).min(MAX_SETS);
     cx.set(t + set_tail::K, 1, k as u64)?;
     cx.set(t + set_tail::COLLECT, 1, u64::from(COLLECT_NONE))
-}
-
-/// CR 717.2a, 717.2b: if the resolving activated ability is a Class level bar
-/// (`up_to >= 2`) and its source permanent is still phased in on the
-/// battlefield, raises the source's Class level designation to `up_to`.
-fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    si: Option<usize>,
-    source: u32,
-) -> Result<(), StepError> {
-    let routine = si
-        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
-        .unwrap_or(0);
-    let (_, up_to) = cx.env.derive.prog.ability_level_req(routine);
-    if up_to < 2 {
-        return Ok(());
-    }
-    let src_ref = ObjRef::from_u32(source);
-    let bf = zone::battlefield(cx.layout_seats());
-    let on_bf = {
-        let r = cx.g.regions();
-        gx_state::store::resolve(r.slots, src_ref)
-            .and_then(|i| r.slots.get(i as usize))
-            .is_some_and(|s| s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
-    };
-    if on_bf {
-        let b = cx.batch()?;
-        let ev = Event::new(K::SetFace, b)
-            .with_a(source)
-            .with_c(u32::from(up_to))
-            .with_cause(gx_state::event::emit::face_change::CLASS_LEVEL);
-        cx.emit_with(&ev, &[])?;
-    }
-    Ok(())
-}
-
-/// CR 720.3a, 720.3b: if the resolving triggered ability is a Case "To solve"
-/// trigger and its source permanent is still phased in on the battlefield and
-/// unsolved, marks the source solved via `SetFace{SOLVE, 1}`.
-fn apply_case_solve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    si: Option<usize>,
-    source: u32,
-) -> Result<(), StepError> {
-    let routine = si
-        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
-        .unwrap_or(0);
-    if !cx.env.derive.prog.trigger_solves_by_routine(routine) {
-        return Ok(());
-    }
-    let src_ref = ObjRef::from_u32(source);
-    let bf = zone::battlefield(cx.layout_seats());
-    let can_solve = {
-        let r = cx.g.regions();
-        gx_state::store::resolve(r.slots, src_ref)
-            .and_then(|i| r.slots.get(i as usize))
-            .is_some_and(|s| {
-                s.zone == bf
-                    && s.status & gx_state::zone::status::PHASED_OUT == 0
-                    && !gx_state::event::emit::is_solved(s.ctl_base)
-            })
-    };
-    if can_solve {
-        let b = cx.batch()?;
-        let ev = Event::new(K::SetFace, b)
-            .with_a(source)
-            .with_c(1)
-            .with_cause(gx_state::event::emit::face_change::SOLVE);
-        cx.emit_with(&ev, &[])?;
-    }
-    Ok(())
 }
 
 /// Whether the frame holds a set tail (k > 0): its bytes beyond 56.

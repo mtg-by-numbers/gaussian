@@ -368,7 +368,9 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
     match ev.event_kind() {
         Some(K::Attach) => live(g, ev.b) && (live(g, ev.a) || made(g, rows, at, ev.a)),
         Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
-        Some(K::AddCounters) if ev.seat() == SEAT_NONE => live(g, ev.a) || made(g, rows, at, ev.a),
+        Some(K::AddCounters | K::Designate) if ev.seat() == SEAT_NONE => {
+            live(g, ev.a) || made(g, rows, at, ev.a)
+        }
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
             g.regions().operands_resolve(ev, prev)
@@ -383,7 +385,7 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
     rows.get(at).is_some_and(|ev| {
         matches!(ev.event_kind(), Some(K::Attach))
             || (ev.event_kind() == Some(K::TurnFaceDown) && made(g, rows, at, ev.a))
-            || (ev.event_kind() == Some(K::AddCounters)
+            || (matches!(ev.event_kind(), Some(K::AddCounters | K::Designate))
                 && ev.seat() == SEAT_NONE
                 && made(g, rows, at, ev.a))
     })

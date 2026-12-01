@@ -1,0 +1,37 @@
+# Four seats: when a Siege's protector leaves the game, state-based actions
+# ask its controller to choose a new opponent as its protector.
+scenario battle-protector-leaves-rechosen-by-sba
+cites 310.11 704.5x
+source cr-rule 310.11
+seats 4
+format duel
+tag sba multiplayer
+def "Frontline Hold" battle subtype Siege defense 4
+
+[setup]
+card p1 battlefield "Frontline Hold" as @hold counter defense 4
+protector @hold p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+decision p1 choose main1
+offered choose p3
+offered choose p4
+not-offered choose p1
+not-offered choose p2
+
+[actions]
+p1 choose p4
+
+[expect]
+zone @hold battlefield
+protector @hold p4
+decision p1 priority main1

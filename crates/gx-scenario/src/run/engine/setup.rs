@@ -196,6 +196,26 @@ impl<G: Layout> Game<G> {
                 self.handles.insert(h.to_string(), b);
             }
             self.flags(b.obj, flags)?;
+            // CR 310.9a: a non-Siege battle set up directly on the battlefield
+            // starts with its controller as its protector.
+            if z == Zone::Battlefield {
+                let si = b.obj.slot as usize;
+                let (card, face, ctl) = {
+                    let s = self.g.regions().slots[si];
+                    (s.card, s.face, s.controller())
+                };
+                let is_battle =
+                    gx_view::ce::part::Program::face(&self.prog, card, face).types & (1 << 1) != 0;
+                let siege_id = gx_view::ce::part::Program::siege_subtype(&self.prog);
+                let is_siege = siege_id != 0
+                    && gx_view::ce::part::Program::subtypes(&self.prog, card, face)
+                        .contains(&siege_id);
+                if is_battle && !is_siege {
+                    self.write_slot(si, |s| {
+                        s.cmdr = gx_state::event::emit::with_protector(s.cmdr, Some(ctl));
+                    });
+                }
+            }
             // A card set up on the stack is a spell (CR 112.1): it resolves
             // with its def's spell routine, as `PushSpell` would name it.
             if let (Zone::Stack, Some(row)) = (z, self.prog.def_of(name)) {

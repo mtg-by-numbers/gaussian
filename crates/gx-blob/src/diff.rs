@@ -120,13 +120,16 @@ const OTHER_STATUS: u16 = !(status::TAPPED
     | status::PILE_DOWN);
 
 /// Every slot field, with its facet (docs/hld/spec/facets.toml).
-const FIELDS: [Field; 34] = [
+const FIELDS: [Field; 35] = [
     ("zone", bit::ZONE, Ref::Plain, |s| u64::from(s.zone)),
     ("incarnation", bit::INCARNATION, Ref::Plain, |s| {
         u64::from(s.incarnation)
     }),
     ("owner", bit::OWNER, Ref::Plain, |s| u64::from(s.owner())),
-    ("cmdr", bit::OWNER, Ref::Plain, |s| u64::from(s.cmdr)),
+    ("cmdr", bit::OWNER, Ref::Plain, |s| u64::from(s.cmdr & 3)),
+    ("protector", bit::DESIGNATION, Ref::Plain, |s| {
+        u64::from((s.cmdr >> 2) & 0x0f)
+    }),
     ("controller", bit::CONTROLLER, Ref::Plain, |s| {
         u64::from(s.controller())
     }),

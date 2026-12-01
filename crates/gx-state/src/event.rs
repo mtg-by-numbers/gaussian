@@ -161,6 +161,11 @@ pub mod designation {
     /// commander 0 or 1 and records its card id in the owner's `cmd_card`;
     /// `Undesignate` clears the marker. Written at setup only (903.6).
     pub const COMMANDER: u8 = 10;
+    /// The protector of a battle permanent (`a`, seat `SEAT_NONE`; CR 310.9,
+    /// 310.9f, 310.9g): `Designate` with value `seat + 1` (1 to N) sets bits
+    /// 2 to 5 of `Slot.cmdr`; `Undesignate` clears them. Transient: reset by
+    /// `ZoneMove` (CR 400.7).
+    pub const PROTECTOR: u8 = 11;
 }
 
 /// `CastCommitted`'s `cause`: the zone a spell was cast from (03), as

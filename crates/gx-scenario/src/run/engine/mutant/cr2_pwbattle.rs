@@ -47,6 +47,13 @@ group! {
     PlaneswalkerSpellFizzles,
     /// A battle spell resolves as an instant does: to the graveyard (CR 310.2).
     BattleSpellFizzles,
+    /// Every battle's protector is cleared to none after each action
+    /// (CR 310.9, 310.9a, 310.11, 704.5x, 704.5y).
+    ProtectorCleared,
+    /// Every battle's protector is forced to its controller (CR 310.9d, 310.12a).
+    ProtectorIsController,
+    /// The Siege subtype is ignored (CR 310.12a).
+    SiegeNotSiege,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -65,6 +72,12 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoDefenseEntry, &["210.1", "310.4", "310.4b"]),
     (M::PlaneswalkerSpellFizzles, &["306.2"]),
     (M::BattleSpellFizzles, &["310.2"]),
+    (
+        M::ProtectorCleared,
+        &["310.9", "310.9a", "310.11", "704.5x", "704.5y"],
+    ),
+    (M::ProtectorIsController, &["310.9d", "310.12a"]),
+    (M::SiegeNotSiege, &["310.12a"]),
 ];
 
 impl Hooks for M {
@@ -93,7 +106,10 @@ impl Hooks for M {
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         let (bit, id) = match self {
-            M::ProtectorMoved | M::DefenseNotCounters => (BATTLE, counter::DEFENSE),
+            M::ProtectorMoved
+            | M::ProtectorCleared
+            | M::ProtectorIsController
+            | M::DefenseNotCounters => (BATTLE, counter::DEFENSE),
             M::LoyaltyNotCounters => (PLANESWALKER, counter::LOYALTY),
             _ => return Ok(()),
         };
@@ -110,7 +126,19 @@ impl Hooks for M {
             }
             if self == M::ProtectorMoved {
                 let to = (s.owner() + 1) % n as u8;
-                g.write_slot(si, |x| x.set_controller(to));
+                g.write_slot(si, |x| {
+                    x.set_controller(to);
+                    x.cmdr = gx_state::event::emit::with_protector(x.cmdr, Some(to));
+                });
+            } else if self == M::ProtectorCleared {
+                g.write_slot(si, |x| {
+                    x.cmdr = gx_state::event::emit::with_protector(x.cmdr, None);
+                });
+            } else if self == M::ProtectorIsController {
+                let ctl = s.controller();
+                g.write_slot(si, |x| {
+                    x.cmdr = gx_state::event::emit::with_protector(x.cmdr, Some(ctl));
+                });
             } else if gx_view::sba_cand::counters_in(g.g.facts().counter_spill, &s, id) > 0 {
                 let o = gx_state::store::ObjRef {
                     slot: si as u16,

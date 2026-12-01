@@ -1,0 +1,27 @@
+# Four seats: a non-Siege battle whose protector is not its controller gets
+# its controller as its protector via state-based actions.
+scenario non-siege-battle-illegal-protector-fixes
+cites 704.5y 310.9a
+source cr-rule 704.5y
+seats 4
+format duel
+tag sba multiplayer
+def "Border Hold" battle defense 4
+
+[setup]
+card p1 battlefield "Border Hold" as @hold counter defense 4
+protector @hold p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @hold battlefield
+protector @hold p1
+decision p2 priority main1

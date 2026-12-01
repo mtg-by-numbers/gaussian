@@ -19,10 +19,12 @@ use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Refresh, Source, View, ViewId, Work, seat_bit,
 };
 use gx_state::event::facet::{self, FacetSet};
-use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, DREW_EMPTY, status};
 
 pub mod attach;
+pub mod battle;
+pub use battle::is_siege;
 
 /// Object SBA checks (09 "Data"), in 09's order; summary bits 0 to 22.
 pub const OBJ_CHECKS: usize = 24;
@@ -229,11 +231,14 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::EQUIPMENT
     | 1 << obj::UNATTACHABLE
     | 1 << obj::COUNTERS
+    | 1 << obj::PROTECTOR_NONE
+    | 1 << obj::PROTECTOR_ILLEGAL
     | 1 << obj::COMMANDER_RETURN;
 
 /// Object counter kinds the checks read. The program owns counter kinds and
 /// has no table yet, so these ids are provisional (handoff, doc conflicts).
 pub mod counter;
+pub use counter::{counters_in, counters_of};
 
 /// Card-type bits of `chars::types` (02-signature order).
 pub mod ty;
@@ -248,36 +253,8 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::COUNTERS
     | facet::CONTROLLER
     | facet::PHASING
-    | facet::ATTACH;
-
-/// The count of counter kind `id` on a slot (CR 122): its inline cells,
-/// then its spill chain in the store's counter pool (01; F16).
-pub fn counters_of(f: &Facts<'_>, s: &Slot, id: u8) -> u32 {
-    counters_in(f.counter_spill, s, id)
-}
-
-/// [`counters_of`] over the counter pool `pool` itself.
-pub fn counters_in(pool: &[CounterCell], s: &Slot, id: u8) -> u32 {
-    let hit = |c: u32| c != 0 && c & 0xff == u32::from(id);
-    if let Some(c) = [s.counters_0, s.counters_1, s.counters_2]
-        .into_iter()
-        .find(|&c| hit(c))
-    {
-        return c >> 8;
-    }
-    let mut cell = s.spill;
-    // A chain is at most the pool long; a longer walk is a corrupt chain.
-    for _ in 0..pool.len() {
-        let Some(c) = pool.get(usize::from(cell)) else {
-            return 0;
-        };
-        if hit(c.cell) {
-            return c.cell >> 8;
-        }
-        cell = c.next;
-    }
-    0
-}
+    | facet::ATTACH
+    | facet::DESIGNATION;
 
 /// The supertype byte of a `chars` entry (02-signature).
 pub fn supertypes(e: &gx_state::store::d06_layers::ChEntry) -> u8 {
@@ -334,8 +311,11 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     if types & ty::PLANESWALKER != 0 && counters_of(f, s, counter::LOYALTY) == 0 {
         b |= 1 << obj::LOYALTY;
     }
-    if types & ty::BATTLE != 0 && counters_of(f, s, counter::DEFENSE) == 0 {
-        b |= 1 << obj::DEFENSE;
+    if types & ty::BATTLE != 0 {
+        if counters_of(f, s, counter::DEFENSE) == 0 {
+            b |= 1 << obj::DEFENSE;
+        }
+        b |= battle::protector_bits(f, prog, s, &e);
     }
     if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
         b |= 1 << obj::COUNTERS;
@@ -364,9 +344,10 @@ fn put_bit(set: &mut [u8], i: usize, on: bool) {
 /// The checks [`obj_bits`] decides, each a slot set a changed slot rewrites.
 const PER_SLOT: u32 = OBJ_BUILT & !(1 << obj::LEGEND | 1 << obj::COMMANDER_RETURN);
 
-/// Writes slot `si`'s bits of the [`PER_SLOT`] sets from `bits`.
-fn put_slot(sc: &mut [u8], lay: Layout, si: usize, bits: u32) {
-    let mut m = PER_SLOT;
+/// Writes slot `si`'s bits of the [`PER_SLOT`] sets that are non-empty in
+/// `live` or turned on in `bits`, skipping all-zero sets.
+fn put_slot(sc: &mut [u8], lay: Layout, si: usize, bits: u32, live: u32) {
+    let mut m = (live | bits) & PER_SLOT;
     while m != 0 {
         let c = m.trailing_zeros() as usize;
         m &= m - 1;
@@ -417,7 +398,7 @@ fn retest_changed(
     dr: &mut gx_state::event::DerivedRegions<'_>,
     take: FacetSet,
     v: &View<'_>,
-    (lay, prog, mut act): (Layout, &dyn Program, ActPut<'_, '_>),
+    (lay, prog, mut act, live): (Layout, &dyn Program, ActPut<'_, '_>, &mut u32),
 ) -> (u32, bool) {
     let (mut tested, mut legend) = (0u32, false);
     for k in 0..dr.slot_words() {
@@ -442,14 +423,18 @@ fn retest_changed(
             let bit = m.trailing_zeros();
             let si = 64 * k + bit as usize;
             m &= m - 1;
-            put_slot(sc, lay, si, obj_bits(f, v, prog, si));
+            let b = obj_bits(f, v, prog, si);
+            put_slot(sc, lay, si, b, *live);
+            *live |= b;
             if a & (1 << bit) != 0 {
                 act.put(f, v, si);
             }
             // A changed host re-tests what is attached to it (704.5m to
             // 704.5p): its slot's chain, empty for most slots.
             for x in gx_state::event::emit::chain_of(f.slots, si) {
-                put_slot(sc, lay, x, obj_bits(f, v, prog, x));
+                let xb = obj_bits(f, v, prog, x);
+                put_slot(sc, lay, x, xb, *live);
+                *live |= xb;
                 tested += 1;
             }
             legend |= legend_key(f, v, si).is_some();
@@ -463,7 +448,11 @@ fn retest_changed(
 /// Brings the object sets and the legend groups current (09 "Refresh"): a
 /// full refresh tests every slot, otherwise only the changed ones. Takes the
 /// slot dirty bits it may and returns the summary's object bits.
-fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32), DeriveError> {
+fn refresh_objects(
+    r: &mut Refresh<'_, '_, '_>,
+    lay: Layout,
+    seat_left_dirty: bool,
+) -> Result<(u32, u32), DeriveError> {
     let s = r.parts.dr.s;
     let v = View {
         n: r.parts.n,
@@ -483,12 +472,18 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         sets: ActSets::new(&mut *r.parts.mana_potential, r.parts.n, s),
         prog: r.prog,
     };
+    let mut live = if r.full {
+        0
+    } else {
+        read_summary(r.parts.sba_cand) & OBJ_BUILT
+    };
     let (tested, legend) = if r.full {
         let sc = &mut *r.parts.sba_cand;
         // The sets are zero (`refresh` zeroed the whole region, 328-F18):
         // only the checks a slot meets are written.
         for si in 0..r.facts.slot_high {
             let mut m = obj_bits(r.facts, &v, r.prog, si);
+            live |= m;
             while m != 0 {
                 let c = m.trailing_zeros() as usize;
                 m &= m - 1;
@@ -505,29 +500,33 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         (s as u32, true)
     } else {
         let take = r.take_slot & SLOT_INPUTS;
-        let (tested, now) = retest_changed(
+        let (mut tested, now) = retest_changed(
             r.facts,
             r.parts.sba_cand,
             &mut r.parts.dr,
             take,
             &v,
-            (lay, r.prog, act),
+            (lay, r.prog, act, &mut live),
         );
+        if seat_left_dirty {
+            tested +=
+                battle::retest_departed(r.facts, r.parts.sba_cand, &v, lay, r.prog, &mut live);
+        }
         // A legendary permanent at the last refresh has a group (09).
         let had = r.parts.sba_cand.get(legend_at + 3).is_some_and(|&c| c != 0);
         (tested, now || had)
     };
     let sc = &mut *r.parts.sba_cand;
     let ret = lay.obj(obj::COMMANDER_RETURN);
-    // Zeroed only when it held a member (its summary bit) or is about to
-    // (328-F15); a full refresh found the region zero.
-    let held = read_summary(sc) & (1 << obj::COMMANDER_RETURN) != 0;
+    let held = live & (1 << obj::COMMANDER_RETURN) != 0;
+    let mut cmdr_ret = false;
     if let Some(set) = sc.get_mut(ret..ret + lay.set_bytes) {
         if held {
             set.fill(0);
         }
-        return_set(r.facts, set);
+        cmdr_ret = return_set(r.facts, set);
     }
+    live &= !(1 << obj::COMMANDER_RETURN);
     if legend {
         let (head, groups) = sc.split_at_mut(legend_at.min(sc.len()));
         let set = head
@@ -536,10 +535,23 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
         if !r.full {
             set.fill(0);
         }
-        legend_groups(r.facts, &v, groups, set)?;
+        if let Err(e) = legend_groups(r.facts, &v, groups, set) {
+            let keep = read_summary(sc) | (live & OBJ_BUILT) | (1 << obj::LEGEND);
+            if let Some(b) = sc.get_mut(0..4) {
+                b.copy_from_slice(&keep.to_le_bytes());
+            }
+            return Err(e);
+        }
+        live |= 1 << obj::LEGEND;
     }
+    let summary = (u32::from(cmdr_ret) << obj::COMMANDER_RETURN) | obj_summary(sc, lay, live);
+    Ok((summary, tested))
+}
+
+/// Summary bits of every built check in `live` whose slot set holds a bit.
+fn obj_summary(sc: &[u8], lay: Layout, live: u32) -> u32 {
     let mut summary = 0u32;
-    let mut m = OBJ_BUILT;
+    let mut m = OBJ_BUILT & live;
     while m != 0 {
         let c = m.trailing_zeros() as usize;
         m &= m - 1;
@@ -552,7 +564,7 @@ fn refresh_objects(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<(u32, u32
             summary |= 1 << c;
         }
     }
-    Ok((summary, tested))
+    summary
 }
 
 /// The seat checks of seats `0..n` whose dirty facets meet a check's
@@ -564,8 +576,9 @@ fn seat_masks(
     n: usize,
     masks: &mut [u8; SEAT_CHECKS],
     taken: &mut [FacetSet; 8],
-) -> u32 {
+) -> (u32, bool) {
     let mut entries = 0;
+    let mut status_dirty = false;
     for seat in 0..n {
         let dirty = if r.full {
             SEAT_INPUTS
@@ -574,6 +587,9 @@ fn seat_masks(
         };
         if dirty == 0 {
             continue;
+        }
+        if dirty & facet::SEAT_STATUS != 0 {
+            status_dirty = true;
         }
         let bits = seat_bits(r.facts, seat);
         for chk in SeatCheck::ALL {
@@ -597,13 +613,14 @@ fn seat_masks(
         }
         entries += 1;
     }
-    entries
+    (entries, status_dirty)
 }
 
 /// The refresh `derive` runs (09 "Refresh"): per seat whose dirty facets
 /// meet a check's read-set, re-test that check; then take the dirty bits it
 /// may. Returns the seats re-tested. A full refresh rebuilds from zero (F5);
 /// a region of the wrong length is [`DeriveError::Mismatch`] (F4).
+#[inline(never)]
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let lay = Layout::of(r.parts.sba_cand.len())
         .filter(|l| l.set_bytes * 8 == r.parts.dr.s)
@@ -619,11 +636,11 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         }
     }
     let mut taken = [0 as FacetSet; 8];
-    let mut entries = seat_masks(r, n, &mut masks, &mut taken);
+    let (mut entries, status_dirty) = seat_masks(r, n, &mut masks, &mut taken);
     if r.full {
         r.parts.sba_cand.fill(0);
     }
-    let (objs, tested) = refresh_objects(r, lay)?;
+    let (objs, tested) = refresh_objects(r, lay, status_dirty)?;
     r.parts.dr.clear_owed(OWED);
     // Seat dirty bits are taken only once the object refresh, which can
     // stall, has succeeded: a stalled refresh leaves them (REVIEW F15).

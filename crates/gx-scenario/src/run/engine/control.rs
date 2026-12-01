@@ -175,6 +175,7 @@ impl<G: Layout> Game<G> {
                 }
             }
             Verb::Choose => match a.args.first() {
+                Some(Arg::Seat(s)) => code(class::CHOOSE, u32::from(s.0)),
                 Some(Arg::Handle(h)) => {
                     let slot = self
                         .live_slot(h)

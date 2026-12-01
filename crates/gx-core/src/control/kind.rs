@@ -78,6 +78,7 @@ impl FrameKind {
             self,
             Self::Game
                 | Self::Priority
+                | Self::Resolve
                 | Self::Choose
                 | Self::TriggerOrder
                 | Self::Replace

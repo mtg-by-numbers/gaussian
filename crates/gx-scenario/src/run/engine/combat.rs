@@ -53,7 +53,9 @@ impl<G: Layout> Game<G> {
                 let slot = self.live_slot(h)? as u16;
                 let t = match to {
                     Arg::Seat(s) => u32::from(s.0),
-                    Arg::Handle(w) => TARGET_OBJ + self.live_slot(w)? as u32,
+                    Arg::Handle(w) => {
+                        TARGET_OBJ + self.live_slot(w).or_else(|| self.follow(w))? as u32
+                    }
                     _ => return None,
                 };
                 let c = code(class::ATTACK, operand(slot, t));
@@ -74,6 +76,11 @@ impl<G: Layout> Game<G> {
             // now, on the stack for a spell (`cast`'s own code, 601.2c).
             (Verb::Choose, [Arg::Handle(h)]) => {
                 let c = code(class::CHOOSE, self.slot_of(h).ok()? + 16);
+                Some([c, c])
+            }
+            // A seat choice candidate (e.g. Siege protector, CR 310.12a, 704.5x).
+            (Verb::Choose, [Arg::Seat(s)]) => {
+                let c = code(class::CHOOSE, u32::from(s.0));
                 Some([c, c])
             }
             _ => None,

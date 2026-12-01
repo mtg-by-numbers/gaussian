@@ -1,3 +1,7 @@
+use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
+
+use crate::derive::Facts;
+
 /// +1/+1 (CR 122.1a).
 pub const PLUS_ONE: u8 = 1;
 /// -1/-1 (CR 122.1a).
@@ -6,3 +10,32 @@ pub const MINUS_ONE: u8 = 2;
 pub const LOYALTY: u8 = 3;
 /// Defense (CR 310.4c).
 pub const DEFENSE: u8 = 4;
+
+/// The count of counter kind `id` on a slot (CR 122): its inline cells,
+/// then its spill chain in the store's counter pool (01; F16).
+pub fn counters_of(f: &Facts<'_>, s: &Slot, id: u8) -> u32 {
+    counters_in(f.counter_spill, s, id)
+}
+
+/// [`counters_of`] over the counter pool `pool` itself.
+pub fn counters_in(pool: &[CounterCell], s: &Slot, id: u8) -> u32 {
+    let hit = |c: u32| c != 0 && c & 0xff == u32::from(id);
+    if let Some(c) = [s.counters_0, s.counters_1, s.counters_2]
+        .into_iter()
+        .find(|&c| hit(c))
+    {
+        return c >> 8;
+    }
+    let mut cell = s.spill;
+    // A chain is at most the pool long; a longer walk is a corrupt chain.
+    for _ in 0..pool.len() {
+        let Some(c) = pool.get(usize::from(cell)) else {
+            return 0;
+        };
+        if hit(c.cell) {
+            return c.cell >> 8;
+        }
+        cell = c.next;
+    }
+    0
+}

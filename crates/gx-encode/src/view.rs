@@ -660,10 +660,11 @@ impl<'a> SeatView<'a> {
                 {
                     Some(obj::LEGEND) => Operand::Object { base: 0 },
                     Some(obj::COMMANDER_RETURN) => Operand::Number,
+                    Some(obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL) => Operand::Seat,
                     _ => Operand::Unknown,
                 }
             }
-            (Topic::Plain, FrameKind::Game) => Operand::Seat,
+            (Topic::Plain, FrameKind::Game | FrameKind::Resolve) => Operand::Seat,
             // An amount of combat damage (`control/combat/assign.rs`, CR 510.1c).
             (Topic::Plain, FrameKind::Choose)
                 if self
