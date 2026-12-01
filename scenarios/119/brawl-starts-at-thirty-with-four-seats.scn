@@ -1,0 +1,40 @@
+# Four seats, Brawl: each player starts at 30 life in a multiplayer game (CR 119.1d).
+scenario brawl-starts-at-thirty-with-four-seats
+cites 119.1d
+source cr-rule 119.1d
+seats 4
+format brawl
+start game
+tag game start multiplayer
+
+def "Fen Oracle" legendary creature 1/1
+def "Reed Oracle" legendary creature 1/1
+def "Silt Oracle" legendary creature 1/1
+def "Dune Oracle" legendary creature 1/1
+
+[setup]
+commander p1 "Fen Oracle" as @a
+commander p2 "Reed Oracle" as @b
+commander p3 "Silt Oracle" as @c
+commander p4 "Dune Oracle" as @d
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[actions]
+p1 keep
+p2 keep
+p3 keep
+p4 keep
+
+[expect]
+life p1 30
+life p2 30
+life p3 30
+life p4 30

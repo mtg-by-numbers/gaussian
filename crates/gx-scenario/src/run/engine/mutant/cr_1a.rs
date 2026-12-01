@@ -11,9 +11,9 @@ use gx_state::zone;
 
 group! {
     Cr1a;
-    /// The game starts at 30 life, not 20 (CR 103.4).
+    /// The game starts at 30 life, not 20 (CR 103.4, 119.1).
     StartThirty,
-    /// A Commander game starts at 20 life, not 40 (CR 103.4c).
+    /// A Commander game starts at 20 life, not 40 (CR 103.4c, 119.1c).
     StartCommanderTwenty,
     /// The seat that plays first draws on its first turn even in a two-seat
     /// game (CR 103.8a).
@@ -59,8 +59,8 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::StartThirty, &["103.4"]),
-    (M::StartCommanderTwenty, &["103.4c"]),
+    (M::StartThirty, &["103.4", "119.1"]),
+    (M::StartCommanderTwenty, &["103.4c", "119.1c"]),
     (M::FirstDrawKept, &["103.8a"]),
     (M::FirstDrawSkippedMulti, &["103.8c"]),
     (M::LoseGameIgnored, &["104.3e"]),
