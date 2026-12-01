@@ -13,6 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod ability;
+mod cache;
 pub mod effects;
 pub mod families;
 pub mod filter;
@@ -44,6 +45,7 @@ pub mod rule;
 use crate::census::{Census, Schema};
 use crate::json::Value;
 use crate::ogram::{FaceRec, Release};
+use cache::{cache_path, verdicts_cache_path};
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::Card;
 use gx_ir::cost::{Cost, CostPart};
@@ -224,7 +226,7 @@ const LOWERED_PREFIX: [&str; 13] = [
 /// This file's own text: the shared lowering's code is hashed into the cache
 /// key, so editing it never needs a hand-bumped constant. A family's file is
 /// covered by its own `VERSION` ([`families::key`]).
-const SOURCE: &str = include_str!("lower.rs");
+pub(crate) const SOURCE: &str = include_str!("lower.rs");
 
 fn lowered(kind: &str) -> bool {
     if kind.ends_with("::Custom") {
@@ -567,34 +569,6 @@ pub fn verdicts(rel: &Release) -> Result<Verdicts, crate::ogram::Error> {
     Ok(census_inner(rel, false)?.verdicts)
 }
 
-/// The lowerable-faces cache of this lowering in a release directory: its
-/// name carries the faces hash and a hash of [`LOWERED`], this file's text
-/// ([`SOURCE`]) and every family's name, version and kinds
-/// ([`families::key`]), so a changed lowering never reads a stale cache.
-fn cache_path(dir: &Path) -> PathBuf {
-    let key = cache_key(SOURCE);
-    dir.join(format!("lowered-{}.jsonl", &key[..16]))
-}
-
-/// The per-card verdicts cache matching [`cache_path`].
-fn verdicts_cache_path(dir: &Path) -> PathBuf {
-    let key = cache_key(SOURCE);
-    dir.join(format!("verdicts-{}.tsv", &key[..16]))
-}
-
-/// The cache key for a given text of this file.
-fn cache_key(source: &str) -> String {
-    crate::sha256::hex(
-        format!(
-            "{}|{}|{LOWERED:?}|{LOWERED_PREFIX:?}|{}",
-            crate::ogram::FACES_SHA256,
-            crate::sha256::hex(source.as_bytes()),
-            families::key()
-        )
-        .as_bytes(),
-    )
-}
-
 fn read_lowered_cache(rel: &Release) -> Result<Option<Vec<Lowered>>, crate::ogram::Error> {
     let Ok(bytes) = std::fs::read(cache_path(rel.dir())) else {
         return Ok(None);
@@ -708,12 +682,6 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), V
 #[cfg(test)]
 mod key_tests {
     use super::*;
-
-    #[test]
-    fn a_lowering_source_change_changes_the_cache_key() {
-        assert_eq!(cache_key(SOURCE), cache_key(SOURCE));
-        assert_ne!(cache_key(SOURCE), cache_key(&format!("{SOURCE}\n// edit")));
-    }
 
     #[test]
     fn creature_types_lower_but_custom_variants_refuse() {
