@@ -59,27 +59,28 @@ fn a_real_identity_land_pays_the_commanders_colours() {
         println!("real_cmdr_mana: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let lands: Vec<&Lowered> = pool.iter().filter(|l| identity_source(l)).collect();
-    println!(
-        "real_cmdr_mana: identity sources in the pool: {}",
-        lands.len()
-    );
-    let land = *lands
-        .iter()
-        .find(|l| gx_compile::layout::compile(&l.card, &Default::default()).is_ok())
-        .expect("an identity source compiles");
-    let row = gx_compile::layout::compile(&land.card, &Default::default()).unwrap();
+    const LAND: &str = "0895c9b7-ae7d-4bb3-af17-3b75deb50a25";
+    const CMDR: &str = "0006faf6-7a61-426c-9034-579f2cfcfa83";
+    let by_id = |id: &str| {
+        pool.iter()
+            .find(|l| l.oracle_id == id)
+            .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+    };
+    let land = by_id(LAND);
+    assert!(identity_source(land), "pinned identity source {LAND}");
+    let row = gx_compile::layout::compile(&land.card, &Default::default())
+        .expect("pinned identity source compiles");
     let bits: Vec<u8> = row.abilities.iter().map(|a| a.identity).collect();
     println!("real_cmdr_mana: abilities per source: {}", bits.len());
     assert_eq!(bits, [1, 2, 4, 8, 16], "one ability per colour, its bit");
     // A commander of one to four colours, whose identity the source must follow.
-    let cmdr = pool
-        .iter()
-        .filter(|l| (1..5).contains(&popcount(l)))
-        .find(|l| {
-            !identity_source(l) && gx_compile::layout::compile(&l.card, &Default::default()).is_ok()
-        })
-        .expect("a commander of one to four colours compiles");
+    let cmdr = by_id(CMDR);
+    assert!(
+        (1..5).contains(&popcount(cmdr))
+            && !identity_source(cmdr)
+            && gx_compile::layout::compile(&cmdr.card, &Default::default()).is_ok(),
+        "pinned commander {CMDR} compiles with one to four colours"
+    );
     let id = gx_compile::layout::identity(&cmdr.card);
     let book = RealBook::of(&[land, cmdr]).expect("the program");
     assert!(book.has_flex_mana());

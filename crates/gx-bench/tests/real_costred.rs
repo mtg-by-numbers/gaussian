@@ -135,22 +135,18 @@ fn a_real_cost_reducer_lowers_a_creature_spell() {
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let pool = lower::cached(&rel).expect("the faces decode");
-    let reducers: Vec<&Lowered> = pool.iter().filter(|l| reducer(l)).collect();
-    let bears: Vec<&Lowered> = pool.iter().filter(|l| vanilla(l).is_some()).collect();
-    println!(
-        "real_costred: reducers {}, vanilla creatures {}",
-        reducers.len(),
-        bears.len()
-    );
-    let red = *reducers
-        .iter()
-        .find(|l| compiles(l))
-        .expect("a reducer compiles");
-    let bear = *bears
-        .iter()
-        .find(|l| compiles(l))
-        .expect("a vanilla creature compiles");
-    let cost = vanilla(bear).unwrap();
+    const REDUCER: &str = "439bf6d1-bd65-474b-a70c-7fdd446de4bb";
+    const BEAR: &str = "24e48968-bfeb-4965-9e06-8b04397fcb53";
+    let by_id = |id: &str| {
+        pool.iter()
+            .find(|l| l.oracle_id == id)
+            .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+    };
+    let red = by_id(REDUCER);
+    assert!(reducer(red) && compiles(red), "pinned reducer compiles");
+    let bear = by_id(BEAR);
+    assert!(compiles(bear), "pinned vanilla creature compiles");
+    let cost = vanilla(bear).expect("pinned vanilla creature shape");
     let row = gx_compile::layout::compile(&red.card, &Default::default()).unwrap();
     assert_eq!(row.cost_mods.mods.len(), 1, "one row");
     let book = RealBook::of(&[red, bear]).expect("the program");

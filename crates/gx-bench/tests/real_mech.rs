@@ -207,20 +207,32 @@ fn row(l: &Lowered) -> Option<Row> {
     compile(&l.card, &gx_compile::filter::Subtypes::default()).ok()
 }
 
-/// A creature whose only ability is `k` (and none for `None`).
-fn only(pool: &[Lowered], k: impl Fn(&Keyword) -> bool, colours: Option<u8>) -> &Lowered {
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
     pool.iter()
-        .find(|l| {
-            l.card.is(CardType::Creature)
-                && l.card.types.len() == 1
-                && match l.card.abilities.as_slice() {
-                    [] => colours.is_some(),
-                    [Ability::Keyword(x)] => k(x),
-                    _ => false,
-                }
-                && row(l).is_some_and(|r| colours.is_none_or(|c| r.colours == c))
-        })
-        .expect("a creature of that shape")
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
+/// A pinned creature whose only ability is `k` (and none for `None`).
+fn only<'a>(
+    pool: &'a [Lowered],
+    id: &str,
+    k: impl Fn(&Keyword) -> bool,
+    colours: Option<u8>,
+) -> &'a Lowered {
+    let l = by_id(pool, id);
+    assert!(
+        l.card.is(CardType::Creature)
+            && l.card.types.len() == 1
+            && match l.card.abilities.as_slice() {
+                [] => colours.is_some(),
+                [Ability::Keyword(x)] => k(x),
+                _ => false,
+            }
+            && row(l).is_some_and(|r| colours.is_none_or(|c| r.colours == c)),
+        "pinned creature {id} compiles with expected shape"
+    );
+    l
 }
 
 /// The basic land of a type (CR 305.6).
@@ -238,9 +250,11 @@ fn basic<'a>(pool: &'a [Lowered], name: &str) -> &'a Lowered {
 /// CR 702.14c: landwalk against the defending player's lands.
 #[test]
 fn a_real_swampwalker_is_unblockable_only_while_the_defender_has_a_swamp() {
+    const WALKER: &str = "1c68e877-ee47-42bf-a867-3f7f479eae1c";
+    const BEAR: &str = "009a8e38-74d0-4b4a-b8ca-62c9f3183531";
     let Some(pool) = pool() else { return };
-    let walker = only(&pool, |k| *k == Keyword::Landwalk(1 << 2), None);
-    let bear = only(&pool, |_| false, Some(1 << 4));
+    let walker = only(&pool, WALKER, |k| *k == Keyword::Landwalk(1 << 2), None);
+    let bear = only(&pool, BEAR, |_| false, Some(1 << 4));
     let swamp = basic(&pool, "Swamp");
     let island = basic(&pool, "Island");
     // Ids: 1 walker, 2 bear, 3 swamp, 4 island.
@@ -266,40 +280,41 @@ fn a_real_swampwalker_is_unblockable_only_while_the_defender_has_a_swamp() {
 /// and a blocker of that colour.
 #[test]
 fn a_real_protection_creature_is_not_targeted_or_blocked_by_its_colour() {
+    const PROT: &str = "01d70534-7c26-4a54-9eca-d0ebbefc2159";
+    const FOE: &str = "008290c2-499d-425b-9a6c-c4aeb47c33ff";
+    const BAD: &str = "0040db73-ac11-4c15-a1ac-5a2c4c085f09";
+    const GOOD: &str = "0bdebad7-a05e-439a-b5a9-241a2d09f943";
     let Some(pool) = pool() else { return };
-    // A real spell of a colour whose one target is "target creature".
-    let spell = |col: u8| {
-        pool.iter().find(|l| {
-            let creature = l.card.abilities.iter().any(|a| match a {
-                Ability::Spell(b) => {
-                    b.targets.len() == 1
-                        && b.targets[0].filter
-                            == gx_front::ir::filter::Filter::Type(CardType::Creature)
-                }
-                _ => false,
-            });
-            creature && row(l).is_some_and(|r| r.colours == col && r.targets.len() == 1)
-        })
+    // A pinned spell of a colour whose one target is "target creature".
+    let spell = |id: &str, col: Option<u8>| {
+        let l = by_id(&pool, id);
+        let creature = l.card.abilities.iter().any(|a| match a {
+            Ability::Spell(b) => {
+                b.targets.len() == 1
+                    && b.targets[0].filter == gx_front::ir::filter::Filter::Type(CardType::Creature)
+            }
+            _ => false,
+        });
+        let r = row(l).expect("pinned spell compiles");
+        assert!(
+            creature && r.targets.len() == 1 && col.is_none_or(|c| r.colours == c),
+            "pinned spell {id} shape"
+        );
+        (l, r.colours)
     };
-    let prot = pool
-        .iter()
-        .find(|l| {
-            l.card.is(CardType::Creature)
-                && matches!(l.card.abilities.as_slice(),
-                    [Ability::Keyword(Keyword::Protection(m))] if m.count_ones() == 1 && spell(*m).is_some())
-                && row(l).is_some()
-        })
-        .expect("a protection creature");
-    let Some(Ability::Keyword(Keyword::Protection(c))) = prot.card.abilities.first() else {
-        panic!("protection")
+    let prot = by_id(&pool, PROT);
+    let [Ability::Keyword(Keyword::Protection(c))] = prot.card.abilities.as_slice() else {
+        panic!("pinned protection creature {PROT} shape");
     };
     let c = *c;
-    let other = (0..5)
-        .map(|i| 1u8 << i)
-        .find(|&o| o != c && spell(o).is_some())
-        .unwrap();
-    let foe = only(&pool, |_| false, Some(c));
-    let (bad, good) = (spell(c).unwrap(), spell(other).unwrap());
+    assert!(
+        prot.card.is(CardType::Creature) && c.count_ones() == 1 && row(prot).is_some(),
+        "pinned protection creature {PROT} compiles"
+    );
+    let foe = only(&pool, FOE, |_| false, Some(c));
+    let (bad, _) = spell(BAD, Some(c));
+    let (good, other) = spell(GOOD, None);
+    assert_ne!(other, c, "good spell has another colour");
     let island = basic(&pool, "Island");
     // Ids: 1 protected, 2 foe, 3 bad spell, 4 good spell, 5 island.
     let mut w = W::new(book(&[prot, foe, bad, good, island]), 5);
@@ -330,14 +345,19 @@ fn a_real_protection_creature_is_not_targeted_or_blocked_by_its_colour() {
     println!("real_mech: protection checked against targeting and blocking");
 }
 
-/// The first pool face whose abilities include a node `pick` keeps, with
-/// only that node: its real characteristics and the real keyword node.
-fn with_only(pick: impl Fn(&Value) -> bool) -> Option<Card> {
+/// The pinned pool face `id` with only the ability node `pick` keeps: its real
+/// characteristics and the real keyword node.
+fn with_only(id: &str, pick: impl Fn(&Value) -> bool) -> Option<Card> {
     let dir = ogram::default_dir()?;
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let mut out = None;
     rel.faces(|f, _| {
-        if out.is_some() || !f.pool || f.status != "unique" || f.layout != "normal" {
+        if out.is_some()
+            || f.oracle_id != id
+            || !f.pool
+            || f.status != "unique"
+            || f.layout != "normal"
+        {
             return;
         }
         let Some(abs) = f.card.get("abilities").and_then(Value::arr) else {
@@ -380,7 +400,8 @@ fn with_only(pick: impl Fn(&Value) -> bool) -> Option<Card> {
 /// with its restriction and a target of that kind.
 #[test]
 fn a_real_aura_compiles_to_an_aura_face_and_target() {
-    let Some(card) = with_only(|a| {
+    const ID: &str = "0006faf6-7a61-426c-9034-579f2cfcfa83";
+    let Some(card) = with_only(ID, |a| {
         a.get("kind").and_then(Value::str) == Some("Enchant")
             && a.get("args")
                 .and_then(|x| x.get("hosts"))
@@ -410,7 +431,8 @@ fn a_real_aura_compiles_to_an_aura_face_and_target() {
 /// ability.
 #[test]
 fn a_real_equipment_compiles_to_its_equip_ability() {
-    let Some(card) = with_only(|a| {
+    const ID: &str = "00573e77-8ff6-4acb-8683-8827d965288f";
+    let Some(card) = with_only(ID, |a| {
         a.get("kind").and_then(Value::str) == Some("Activated")
             && a.get("args")
                 .and_then(|x| x.get("origin"))

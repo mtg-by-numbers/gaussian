@@ -235,10 +235,6 @@ fn vanilla(l: &Lowered) -> bool {
         && l.card.types.len() == 1
 }
 
-fn find(pool: &[Lowered], f: impl Fn(&Lowered, &Row) -> bool) -> Option<&Lowered> {
-    pool.iter().find(|l| compiled(l).is_some_and(|r| f(l, &r)))
-}
-
 impl World {
     /// Power, toughness, keywords and controller of `o` after the layers.
     fn chars(&mut self, o: Ref) -> (i16, i16, u64, u8) {
@@ -358,23 +354,37 @@ fn cast_first(w: &mut World, setup: impl FnOnce(&mut World)) -> u8 {
     )
 }
 
+const CREATURE: &str = "0056e07b-416b-487e-9e6c-3697db402dd4";
+
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
+fn pinned_creature(pool: &[Lowered]) -> &Lowered {
+    let l = by_id(pool, CREATURE);
+    assert!(
+        vanilla(l) && compiled(l).is_some(),
+        "pinned vanilla creature compiles"
+    );
+    l
+}
+
 /// 611.2a, 514.2: a pump on a target creature applies at resolution and
 /// is gone after the cleanup step.
 #[test]
 fn a_pump_on_a_target_lasts_until_cleanup() {
+    const SPELL: &str = "22fa9020-783e-4292-857e-9d45a3458d71";
     let Some(pool) = the_pool() else { return };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let (spell, p, t) = pool
-        .iter()
-        .find_map(|l| {
-            let x = effect_spell(l)?;
-            let [c] = x.changes.as_slice() else {
-                return None;
-            };
-            let (p, t) = fixed(c)?;
-            (x.on == Recipient::Target(0) && p > 0 && t > 0).then_some((l, p, t))
-        })
-        .expect("an instant pump on a target creature");
+    let creature = pinned_creature(&pool);
+    let spell = by_id(&pool, SPELL);
+    let x = effect_spell(spell).expect("pinned pump spell compiles");
+    let [c] = x.changes.as_slice() else {
+        panic!("one pump change");
+    };
+    let (p, t) = fixed(c).expect("fixed pump");
+    assert!(x.on == Recipient::Target(0) && p > 0 && t > 0);
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell, creature])).unwrap());
     let base = creature.card.pt.unwrap();
     let mut mine = Vec::with_capacity(8);
@@ -408,28 +418,18 @@ fn a_pump_on_a_target_lasts_until_cleanup() {
 /// get the bonus. One record holds the locked set.
 #[test]
 fn a_locked_set_skips_a_later_creature() {
+    const SPELL: &str = "0cd28580-d718-4d0b-96e3-a836c2911c27";
     let Some(pool) = the_pool() else { return };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let (spell, p, t) = pool
-        .iter()
-        .find_map(|l| {
-            let x = effect_spell(l)?;
-            let (p, t) = x.changes.iter().find_map(fixed)?;
-            let yours = matches!(&x.on, Recipient::Objects(ObjSet::Zone { zone: Zone::Battlefield, players: None, filter })
-                if { let mut v = Vec::new(); atoms(filter, &mut v);
-                    v.contains(&&Filter::Controller(Relation::You))
-                    && v.contains(&&Filter::Type(CardType::Creature))
-                    && v.iter().all(|f| matches!(f, Filter::Controller(Relation::You) | Filter::Type(CardType::Creature) | Filter::Permanent | Filter::Any)) });
-            (yours && p > 0).then_some((l, p, t))
-        })
-        .unwrap_or_else(|| {
-            let seen: Vec<_> = pool
-                .iter()
-                .filter_map(|l| effect_spell(l).filter(|x| matches!(x.on, Recipient::Objects(_))))
-                .take(4)
-                .collect();
-            panic!("a pump for the creatures you control; saw {seen:?}")
-        });
+    let creature = pinned_creature(&pool);
+    let spell = by_id(&pool, SPELL);
+    let x = effect_spell(spell).expect("pinned locked-set spell compiles");
+    let (p, t) = x.changes.iter().find_map(fixed).expect("fixed pump");
+    let yours = matches!(&x.on, Recipient::Objects(ObjSet::Zone { zone: Zone::Battlefield, players: None, filter })
+        if { let mut v = Vec::new(); atoms(filter, &mut v);
+            v.contains(&&Filter::Controller(Relation::You))
+            && v.contains(&&Filter::Type(CardType::Creature))
+            && v.iter().all(|f| matches!(f, Filter::Controller(Relation::You) | Filter::Type(CardType::Creature) | Filter::Permanent | Filter::Any)) });
+    assert!(yours && p > 0, "pinned locked-set spell shape");
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell, creature])).unwrap());
     let base = creature.card.pt.unwrap();
     let mut mine = Vec::with_capacity(8);
@@ -466,20 +466,20 @@ fn a_locked_set_skips_a_later_creature() {
 /// 613.1f: a keyword granted until end of turn shows on the target.
 #[test]
 fn a_keyword_grant_on_a_target() {
+    const SPELL: &str = "058a8475-649f-433a-b258-42bc03bf40ba";
     let Some(pool) = the_pool() else { return };
-    let creature =
-        find(&pool, |l, _| vanilla(l) && l.card.abilities.is_empty()).expect("a vanilla creature");
-    let (spell, k) = pool
+    let creature = pinned_creature(&pool);
+    let spell = by_id(&pool, SPELL);
+    let x = effect_spell(spell).expect("pinned keyword-grant spell compiles");
+    let k = x
+        .changes
         .iter()
-        .find_map(|l| {
-            let x = effect_spell(l)?;
-            let k = x.changes.iter().find_map(|c| match c {
-                Change::GrantKeyword(k) => Some(*k),
-                _ => None,
-            })?;
-            (x.on == Recipient::Target(0)).then_some((l, k))
+        .find_map(|c| match c {
+            Change::GrantKeyword(k) => Some(*k),
+            _ => None,
         })
-        .expect("a keyword grant on a target creature");
+        .expect("keyword grant");
+    assert_eq!(x.on, Recipient::Target(0));
     let bit = gx_compile::layout::keyword_bit(k);
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell, creature])).unwrap());
     let mut mine = Vec::with_capacity(8);
@@ -503,25 +503,25 @@ fn a_keyword_grant_on_a_target() {
 /// cleanup.
 #[test]
 fn control_until_end_of_turn_returns() {
+    const SPELL: &str = "03a0f7ac-de8a-43cf-be15-07d31e9d6188";
     let Some(pool) = the_pool() else { return };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let spell = pool
-        .iter()
-        .find(|l| {
-            let [Ability::Spell(Body { targets, effects })] = l.card.abilities.as_slice() else {
-                return false;
-            };
-            let steals = effects.iter().any(|e| {
-                matches!(e, Effect::Continuous(x) if x.on == Recipient::Target(0) && x.changes.contains(&Change::Control))
-            });
-            let plain = effects.iter().all(|e| match e {
-                Effect::Continuous(x) => x.on == Recipient::Target(0),
-                Effect::Untap(ObjSet::One(gx_front::ir::filter::ObjRef::Target(0))) => true,
-                _ => false,
-            });
-            steals && plain && targets.len() == 1 && compiled(l).is_some()
-        })
-        .expect("a control effect on a target creature");
+    let creature = pinned_creature(&pool);
+    let spell = by_id(&pool, SPELL);
+    let [Ability::Spell(Body { targets, effects })] = spell.card.abilities.as_slice() else {
+        panic!("pinned control spell shape");
+    };
+    let steals = effects.iter().any(|e| {
+        matches!(e, Effect::Continuous(x) if x.on == Recipient::Target(0) && x.changes.contains(&Change::Control))
+    });
+    let plain = effects.iter().all(|e| match e {
+        Effect::Continuous(x) => x.on == Recipient::Target(0),
+        Effect::Untap(ObjSet::One(gx_front::ir::filter::ObjRef::Target(0))) => true,
+        _ => false,
+    });
+    assert!(
+        steals && plain && targets.len() == 1 && compiled(spell).is_some(),
+        "pinned control spell compiles"
+    );
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell, creature])).unwrap());
     let mut theirs = Vec::with_capacity(8);
     let armed = gx_alloc::check::arm();

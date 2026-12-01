@@ -56,24 +56,19 @@ fn a_real_source_of_several_mana_of_one_type_is_one_ability_per_type() {
         println!("real_mana_more: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let sources: Vec<(&Lowered, (usize, u8))> = pool
+    const CARD: &str = "9a02a9a7-39d9-4763-85d3-747a0540b60b";
+    let card = pool
         .iter()
-        .filter_map(|l| several_of_one_type(l).map(|s| (l, s)))
-        .collect();
-    println!(
-        "real_mana_more: several-of-one-type sources: {}",
-        sources.len()
-    );
-    let (card, (colours, amount)) = sources
-        .iter()
-        .find(|(l, _)| gx_compile::layout::compile(&l.card, &Default::default()).is_ok())
-        .expect("a source compiles");
-    let row = gx_compile::layout::compile(&card.card, &Default::default()).unwrap();
-    assert_eq!(row.abilities.len(), *colours, "one ability per type");
+        .find(|l| l.oracle_id == CARD)
+        .expect("pinned source lowers");
+    let (colours, amount) = several_of_one_type(card).expect("pinned source shape");
+    let row = gx_compile::layout::compile(&card.card, &Default::default())
+        .expect("pinned source compiles");
+    assert_eq!(row.abilities.len(), colours, "one ability per type");
     for a in &row.abilities {
         assert!(a.mana && a.tap);
         assert_eq!(a.adds.len(), 1);
-        assert_eq!(a.adds.first().map(|x| x.1), Some(*amount), "the same count");
+        assert_eq!(a.adds.first().map(|x| x.1), Some(amount), "the same count");
     }
     let book = RealBook::of(&[card]).expect("the program");
     assert!(book.has_flex_mana());
@@ -87,23 +82,16 @@ fn restricted_mana_lowers_compiles_and_the_program_has_it() {
         println!("real_mana_more: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let some: Vec<&Lowered> = pool.iter().filter(|l| restricted(l)).collect();
-    println!(
-        "real_mana_more: restricted-mana cards lowered: {}",
-        some.len()
-    );
-    assert!(!some.is_empty());
+    const CARD: &str = "1d07856b-d9ef-418c-bd06-3888dbcaddf4";
     let st = gx_compile::filter::Subtypes::default();
-    let ok: Vec<&Lowered> = some
+    let card = pool
         .iter()
-        .copied()
-        .filter(|l| gx_compile::layout::compile(&l.card, &st).is_ok())
-        .collect();
-    println!(
-        "real_mana_more: restricted-mana cards compiling: {}",
-        ok.len()
+        .find(|l| l.oracle_id == CARD)
+        .expect("pinned restricted source lowers");
+    assert!(
+        restricted(card) && gx_compile::layout::compile(&card.card, &st).is_ok(),
+        "pinned restricted source compiles"
     );
-    let card = ok.first().expect("a restricted source compiles");
     let book = RealBook::of(&[card]).expect("the program");
     assert!(book.has_restricted_mana());
 }

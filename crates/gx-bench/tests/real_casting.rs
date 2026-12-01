@@ -119,10 +119,12 @@ fn a_real_instant_with_flashback_is_cast_from_a_graveyard_and_exiled() {
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let pool = lower::cached(&rel).expect("the faces decode");
+    const INSTANT: &str = "045ece1e-23aa-4122-8726-86b2af4345ba";
     let base = pool
         .iter()
-        .find(|l| plain_instant(l))
-        .expect("a plain instant compiles");
+        .find(|l| l.oracle_id == INSTANT)
+        .expect("pinned instant lowers");
+    assert!(plain_instant(base), "pinned instant compiles");
     let mut card = Lowered {
         oracle_id: base.oracle_id.clone(),
         name: base.name.clone(),

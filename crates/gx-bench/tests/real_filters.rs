@@ -157,14 +157,27 @@ fn pool() -> Option<(std::path::PathBuf, Vec<Lowered>)> {
 }
 
 /// A vanilla creature with positive toughness that passes `keep`.
-fn vanilla(pool: &[Lowered], keep: impl Fn(&Lowered, &Row) -> bool) -> Option<&Lowered> {
-    pool.iter().find(|l| {
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
+fn vanilla<'a>(
+    pool: &'a [Lowered],
+    id: &str,
+    keep: impl Fn(&Lowered, &Row) -> bool,
+) -> &'a Lowered {
+    let l = by_id(pool, id);
+    assert!(
         l.card.is(CardType::Creature)
             && l.card.types.len() == 1
             && l.card.abilities.is_empty()
             && l.card.pt.is_some_and(|p| p.0 > 0 && p.1 > 0)
-            && compiled(l).is_some_and(|r| keep(l, &r))
-    })
+            && compiled(l).is_some_and(|r| keep(l, &r)),
+        "pinned vanilla creature {id} compiles"
+    );
+    l
 }
 
 /// What a scope's filter says, when it is only conjuncts of one subtype and
@@ -242,60 +255,54 @@ fn proves(pool: &[Lowered], lord: &Lowered, pump: (i16, i16), member: &Lowered, 
 /// not one without.
 #[test]
 fn a_subtype_lord_pumps_only_that_subtype() {
+    const CASES: &[(&str, &str, &str)] = &[(
+        "83e2b251-bd60-4c5c-b9e2-32c22b28fb8b",
+        "0d3d0da2-73fe-4f8a-b13c-23981eb7e2ee",
+        "0056e07b-416b-487e-9e6c-3697db402dd4",
+    )];
     let Some((_, pool)) = pool() else {
         println!("real_filters: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let mut ran = 0;
-    for l in &pool {
-        let Some((lord, pump, sub, _)) = filtered_lord(std::slice::from_ref(l), false) else {
-            continue;
-        };
+    for &(lord_id, member_id, other_id) in CASES {
+        let l = by_id(&pool, lord_id);
+        let (lord, pump, sub, _) =
+            filtered_lord(std::slice::from_ref(l), false).expect("pinned subtype lord compiles");
         let has = |x: &Lowered, _: &Row| x.card.subtypes.contains(&sub);
-        let (Some(m), Some(n)) = (vanilla(&pool, has), vanilla(&pool, |x, r| !has(x, r))) else {
-            continue;
-        };
+        let m = vanilla(&pool, member_id, has);
+        let n = vanilla(&pool, other_id, |x, r| !has(x, r));
         proves(&pool, lord, pump, m, n);
-        ran += 1;
-        if ran == 3 {
-            break;
-        }
     }
-    assert!(
-        ran > 0,
-        "a subtype lord with a vanilla member is in the pool"
-    );
-    println!("real_filters: subtype lords proved {ran}");
+    println!("real_filters: subtype lords proved {}", CASES.len());
 }
 
 /// CR 105.2, 611.3a: an anthem for a colour pumps a creature of it and not
 /// one of another colour.
 #[test]
 fn a_colour_anthem_pumps_only_that_colour() {
+    const CASES: &[(&str, &str, &str)] = &[
+        (
+            "eb4188bb-62df-4309-bde1-f66318fe2f05",
+            "014d00fc-434a-4b06-84b2-afd930677d61",
+            "0056e07b-416b-487e-9e6c-3697db402dd4",
+        ),
+        (
+            "fc5d3341-cbce-49e5-93cc-8add92479dca",
+            "008290c2-499d-425b-9a6c-c4aeb47c33ff",
+            "0056e07b-416b-487e-9e6c-3697db402dd4",
+        ),
+    ];
     let Some((_, pool)) = pool() else {
         println!("real_filters: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let mut ran = 0;
-    for l in &pool {
-        let Some((lord, pump, _, bit)) = filtered_lord(std::slice::from_ref(l), true) else {
-            continue;
-        };
-        let (Some(m), Some(n)) = (
-            vanilla(&pool, |_, r| r.colours & 0x1f == bit),
-            vanilla(&pool, |_, r| r.colours & bit == 0),
-        ) else {
-            continue;
-        };
+    for &(lord_id, member_id, other_id) in CASES {
+        let l = by_id(&pool, lord_id);
+        let (lord, pump, _, bit) =
+            filtered_lord(std::slice::from_ref(l), true).expect("pinned colour anthem compiles");
+        let m = vanilla(&pool, member_id, |_, r| r.colours & 0x1f == bit);
+        let n = vanilla(&pool, other_id, |_, r| r.colours & bit == 0);
         proves(&pool, lord, pump, m, n);
-        ran += 1;
-        if ran == 3 {
-            break;
-        }
     }
-    assert!(
-        ran > 0,
-        "a colour anthem with a vanilla member is in the pool"
-    );
-    println!("real_filters: colour anthems proved {ran}");
+    println!("real_filters: colour anthems proved {}", CASES.len());
 }

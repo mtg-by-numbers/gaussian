@@ -395,24 +395,27 @@ fn play_pay(pool: &[Lowered], card: &Lowered, yes: bool) -> ((i32, i32, i32, i32
 /// One card of each cost, chosen by shape.
 #[test]
 fn an_enters_trigger_asks_for_its_payment() {
+    const CASES: &[(&str, Paid)] = &[
+        ("1fc8b186-bb74-4fe1-a2da-e8ce3074f988", Paid::Mana(1)),
+        ("004f82f0-74cc-4bc7-ab22-ab1a5247bc29", Paid::Discard),
+    ];
     let Some(pool) = pool() else {
         println!("real_pay: SKIP: {}", ogram::ABSENT);
         return;
     };
-    for want in [Paid::Mana(1), Paid::Discard] {
-        let (card, (paid, d)) = pool
+    for &(id, want) in CASES {
+        let card = pool
             .iter()
-            .find_map(|l| {
-                enters_pay(l)
-                    .filter(|(p, _)| {
-                        matches!(
-                            (p, want),
-                            (Paid::Mana(_), Paid::Mana(_)) | (Paid::Discard, Paid::Discard)
-                        )
-                    })
-                    .map(|x| (l, x))
-            })
-            .expect("a permanent with an enters \"you may pay\"");
+            .find(|l| l.oracle_id == id)
+            .unwrap_or_else(|| panic!("pinned card {id} lowers"));
+        let (paid, d) = enters_pay(card).expect("pinned enters-pay card compiles");
+        assert!(
+            matches!(
+                (paid, want),
+                (Paid::Mana(_), Paid::Mana(_)) | (Paid::Discard, Paid::Discard)
+            ),
+            "pinned card {id} payment kind"
+        );
         // The step's change; a discard also leaves the hand.
         let hand = i32::from(paid == Paid::Discard);
         let yes_delta = (d.0, d.1 - hand, d.2, d.3);

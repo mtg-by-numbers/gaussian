@@ -133,57 +133,58 @@ fn game(land: &Lowered, card: &Lowered) -> Play {
     p
 }
 
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
 #[test]
 fn a_real_sacrifice_ability_is_paid_through_the_window() {
+    const LAND: &str = "02500f21-6e15-423e-93ff-891e09fe9904";
+    const CARD: &str = "172e7250-94a4-466f-9438-159174925012";
     let Some(dir) = ogram::default_dir() else {
         println!("real_act_pay: SKIP: {}", ogram::ABSENT);
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let pool = lower::cached(&rel).expect("the faces decode");
-    let land = pool.iter().find(|l| plain_land(l)).expect("a plain land");
-    let cands: Vec<(&Lowered, u8)> = pool
-        .iter()
-        .filter_map(|l| sac_shape(l).map(|i| (l, i)))
-        .collect();
-    println!("real_act_pay: cards of the shape: {}", cands.len());
-    for &(card, i) in cands.iter().take(400) {
-        let mut p = game(land, card);
-        let armed = gx_alloc::check::arm();
-        let mut d = decision(p.step());
-        while d.kind != DecisionKind::Priority {
-            d = decision(p.apply(&d, 0));
-        }
-        let seat = u32::from(d.seat);
-        let want = code(class::ACTIVATE, operand((300 + 8 * seat) as u16, i));
-        let Some(at) = p.index(&d, want) else {
-            assert_eq!(armed.disarm(), 0);
-            continue;
-        };
-        let mut win = decision(p.apply(&d, at));
-        let mut windows = 0;
-        while win.kind == DecisionKind::Choose && win.topic == Topic::Mana {
-            windows += 1;
-            let mana = (0..win.count)
-                .find(|&k| legal::class_of(p.code(&win, k)) == class::MANA)
-                .expect("a land to tap");
-            win = decision(p.apply(&win, mana));
-        }
-        // The sacrifice, then priority with the ability on the stack.
-        while win.kind != DecisionKind::Priority {
-            win = decision(p.apply(&win, 0));
-        }
-        assert_eq!(p.stack(), 1, "the ability is on the stack");
-        // Everyone passes: the ability resolves.
-        let mut guard = 0;
-        while p.stack() > 0 && guard < 20 {
-            win = decision(p.apply(&win, 0));
-            guard += 1;
-        }
-        assert_eq!(p.stack(), 0, "it resolved");
-        assert_eq!(armed.disarm(), 0, "the engine allocated while armed");
-        println!("real_act_pay: listed and paid, windows={windows}");
-        return;
+    let land = by_id(&pool, LAND);
+    assert!(plain_land(land), "pinned land {LAND} compiles");
+    let card = by_id(&pool, CARD);
+    let i = sac_shape(card).expect("pinned card compiles with the sacrifice shape");
+    let mut p = game(land, card);
+    let armed = gx_alloc::check::arm();
+    let mut d = decision(p.step());
+    while d.kind != DecisionKind::Priority {
+        d = decision(p.apply(&d, 0));
     }
-    panic!("no card of the shape is offered with only lands and an empty pool");
+    let seat = u32::from(d.seat);
+    let want = code(class::ACTIVATE, operand((300 + 8 * seat) as u16, i));
+    let at = p
+        .index(&d, want)
+        .expect("the ability is offered with only lands and an empty pool");
+    let mut win = decision(p.apply(&d, at));
+    let mut windows = 0;
+    while win.kind == DecisionKind::Choose && win.topic == Topic::Mana {
+        windows += 1;
+        let mana = (0..win.count)
+            .find(|&k| legal::class_of(p.code(&win, k)) == class::MANA)
+            .expect("a land to tap");
+        win = decision(p.apply(&win, mana));
+    }
+    // The sacrifice, then priority with the ability on the stack.
+    while win.kind != DecisionKind::Priority {
+        win = decision(p.apply(&win, 0));
+    }
+    assert_eq!(p.stack(), 1, "the ability is on the stack");
+    // Everyone passes: the ability resolves.
+    let mut guard = 0;
+    while p.stack() > 0 && guard < 20 {
+        win = decision(p.apply(&win, 0));
+        guard += 1;
+    }
+    assert_eq!(p.stack(), 0, "it resolved");
+    assert_eq!(armed.disarm(), 0, "the engine allocated while armed");
+    println!("real_act_pay: listed and paid, windows={windows}");
 }

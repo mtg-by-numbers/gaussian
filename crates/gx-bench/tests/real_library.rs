@@ -287,10 +287,12 @@ fn a_ramp_spell_puts_a_land_onto_the_battlefield_tapped() {
         println!("real_library: SKIP: {}", ogram::ABSENT);
         return;
     };
+    const RAMP: &str = "8539f295-5d58-4436-a73a-b9277c4c7795";
     let spell = pool
         .iter()
-        .find(|l| ramp(l))
-        .expect("a ramp spell that compiles");
+        .find(|l| l.oracle_id == RAMP)
+        .expect("pinned ramp spell lowers");
+    assert!(ramp(spell), "pinned ramp spell compiles");
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell])).unwrap());
     let armed = gx_alloc::check::arm();
     let d = w.first_priority();

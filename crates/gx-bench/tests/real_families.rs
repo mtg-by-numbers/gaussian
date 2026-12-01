@@ -266,8 +266,19 @@ fn vanilla(l: &Lowered) -> bool {
         && l.card.types.len() == 1
 }
 
-fn find(pool: &[Lowered], f: impl Fn(&Lowered, &Row) -> bool) -> Option<&Lowered> {
-    pool.iter().find(|l| compiled(l).is_some_and(|r| f(l, &r)))
+const CREATURE: &str = "0056e07b-416b-487e-9e6c-3697db402dd4";
+
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
+fn pinned<'a>(pool: &'a [Lowered], id: &str, f: impl Fn(&Lowered, &Row) -> bool) -> &'a Lowered {
+    let l = by_id(pool, id);
+    let r = compiled(l).unwrap_or_else(|| panic!("pinned card {id} compiles"));
+    assert!(f(l, &r), "pinned card {id} keeps its shape");
+    l
 }
 
 /// What the simple effects do to (target seat's life, caster's life,
@@ -301,73 +312,54 @@ fn expected(effects: &[Effect]) -> Option<(i32, i32, i32)> {
 /// returns to its owner's hand (400.3).
 #[test]
 fn a_filtered_target_offers_only_what_passes_and_resolves() {
+    const SPELL: &str = "0b8a508b-20c0-4a87-a73a-08af72c39a0a";
     let Some(pool) = pool() else {
         println!("real_families: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creatures: Vec<(&Lowered, Row)> = pool
+    let creature = pinned(&pool, CREATURE, |l, _| vanilla(l));
+    let cr = compiled(creature).unwrap();
+    let spell = pinned(&pool, SPELL, |l, r| {
+        let Some(b) = spell_of(&l.card) else {
+            return false;
+        };
+        let one = matches!(b.targets.as_slice(), [t] if t.kind == TargetKind::Object(Zone::Graveyard))
+            && matches!(
+                b.effects.as_slice(),
+                [Effect::Move(
+                    ObjSet::One(ObjRef::Target(0)),
+                    gx_front::ir::effect::Destination::Hand
+                )]
+            );
+        let Some(f) = r.targets.first().map(|t| t.filter) else {
+            return false;
+        };
+        let c = f.clauses[0];
+        let colours = gx_view::chars::colour_byte(u64::from(cr.colours)) as u128;
+        let sig = u128::from(cr.types) | colours << 24 | 1u128 << (48 + 3) | 1u128 << (64 + 13);
+        let m = c.mask & !(0xffu128 << 40);
+        one && f.n == 1 && f.atoms_n == 0 && c.patch == patch::OWNER_EQ && sig & m == c.want & m
+    });
+    let mut w = World::new(RealBook::of(&with_lands(&pool, &[creature, spell])).unwrap());
+    let armed = gx_alloc::check::arm();
+    let mut mine = [Ref {
+        slot: 0,
+        incarnation: 0,
+    }; 4];
+    let (d, l, ln) = w.until(class::CAST, |w| {
+        w.lands();
+        for s in 0..4u8 {
+            w.put(s, 2, zone::hand(usize::from(s)));
+            mine[usize::from(s)] = w.put(s, 1, zone::graveyard(usize::from(s)));
+        }
+    });
+    let at = l[..ln]
         .iter()
-        .filter(|l| vanilla(l))
-        .filter_map(|l| compiled(l).map(|r| (l, r)))
-        .collect();
-    let candidates = pool
-        .iter()
-        .filter_map(|l| {
-            let b = spell_of(&l.card)?;
-            let r = compiled(l)?;
-            let one = matches!(b.targets.as_slice(), [t] if t.kind == TargetKind::Object(Zone::Graveyard))
-                && matches!(
-                    b.effects.as_slice(),
-                    [Effect::Move(ObjSet::One(ObjRef::Target(0)), gx_front::ir::effect::Destination::Hand)]
-                );
-            let f = r.targets.first()?.filter;
-            let c = f.clauses[0];
-            if !(one && f.n == 1 && f.atoms_n == 0 && c.patch == patch::OWNER_EQ) {
-                return None;
-            }
-            // A vanilla creature card its clause takes, the owner aside.
-            let (cl, _) = creatures.iter().find(|(_, cr)| {
-                let colours = gx_view::chars::colour_byte(u64::from(cr.colours)) as u128;
-                let sig = u128::from(cr.types) | colours << 24 | 1u128 << (48 + 3) | 1u128 << (64 + 13);
-                let m = c.mask & !(0xffu128 << 40);
-                sig & m == c.want & m
-            })?;
-            Some((l, *cl))
-        })
-        .collect::<Vec<_>>();
-    assert!(
-        !candidates.is_empty(),
-        "a graveyard-return spell whose target filter has the owner patch"
-    );
-    // The first candidate the test's lands can cast: the compiled pool grows
-    // as families land, so the first match by shape alone may cost more than
-    // one land of each type pays.
-    let mut found = None;
-    for (spell, creature) in candidates {
-        let mut w = World::new(RealBook::of(&with_lands(&pool, &[creature, spell])).unwrap());
-        let armed = gx_alloc::check::arm();
-        let mut mine = [Ref {
-            slot: 0,
-            incarnation: 0,
-        }; 4];
-        let (d, l, ln) = w.until(class::CAST, |w| {
-            w.lands();
-            for s in 0..4u8 {
-                w.put(s, 2, zone::hand(usize::from(s)));
-                mine[usize::from(s)] = w.put(s, 1, zone::graveyard(usize::from(s)));
-            }
-        });
-        let at = l[..ln].iter().position(|&c| {
+        .position(|&c| {
             class_of(c) == class::CAST
                 && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 2
-        });
-        if let Some(at) = at {
-            found = Some((w, armed, mine, d, at));
-            break;
-        }
-        let _ = armed.disarm();
-    }
-    let (mut w, armed, mine, d, at) = found.expect("a candidate spell is castable");
+        })
+        .expect("the spell is castable");
     let caster = d.seat;
     let t = decision(w.apply(&d, at as u16));
     assert_eq!(t.kind, DecisionKind::Choose);
@@ -398,8 +390,9 @@ fn a_bounce_spell_returns_its_target_to_its_owners_hand() {
         println!("real_families: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let spell = find(&pool, |l, r| {
+    const SPELL: &str = "27ffdf11-bb7f-40bf-94c4-6bfbc41668e5";
+    let creature = pinned(&pool, CREATURE, |l, _| vanilla(l));
+    let spell = pinned(&pool, SPELL, |l, r| {
         let Some(b) = spell_of(&l.card) else {
             return false;
         };
@@ -413,8 +406,7 @@ fn a_bounce_spell_returns_its_target_to_its_owners_hand() {
                 )]
             )
             && r.targets[0].filter.is_any()
-    })
-    .expect("a bounce spell");
+    });
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[creature, spell])).unwrap());
     let armed = gx_alloc::check::arm();
     let (d, l, ln) = w.until(class::CAST, |w| {
@@ -460,16 +452,16 @@ fn a_spell_of_several_effects_does_each_in_order() {
         println!("real_families: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let spell = find(&pool, |l, _| {
+    const SPELL: &str = "13718d93-fe46-4a18-a511-88649ef1c9de";
+    let creature = pinned(&pool, CREATURE, |l, _| vanilla(l));
+    let spell = pinned(&pool, SPELL, |l, _| {
         let Some(b) = spell_of(&l.card) else {
             return false;
         };
         b.effects.len() >= 2
             && matches!(b.targets.as_slice(), [t] if t.kind == TargetKind::Player)
             && expected(&b.effects).is_some()
-    })
-    .expect("a spell of several player effects");
+    });
     let (dt, dc, dh) = expected(&spell_of(&spell.card).unwrap().effects).unwrap();
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[creature, spell])).unwrap());
     let armed = gx_alloc::check::arm();
@@ -511,8 +503,9 @@ fn an_activated_ability_with_a_mana_cost_resolves_from_the_stack() {
         println!("real_families: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let artifact = find(&pool, |l, r| {
+    const ARTIFACT: &str = "39ee576a-0803-4063-9c84-f2b537e4d44c";
+    let creature = pinned(&pool, CREATURE, |l, _| vanilla(l));
+    let artifact = pinned(&pool, ARTIFACT, |l, r| {
         let [Ability::Activated { cost, body, .. }] = l.card.abilities.as_slice() else {
             return false;
         };
@@ -524,8 +517,7 @@ fn an_activated_ability_with_a_mana_cost_resolves_from_the_stack() {
             && body.targets.is_empty()
             && expected(&body.effects).is_some_and(|e| e != (0, 0, 0) && e.0 == 0)
             && !r.abilities[0].mana
-    })
-    .expect("an artifact with a mana-cost ability");
+    });
     let Ability::Activated { body, .. } = &artifact.card.abilities[0] else {
         unreachable!()
     };
@@ -558,30 +550,37 @@ fn counter_ids_agree() {
     assert_eq!((c::PLUS_ONE, c::MINUS_ONE), (v::PLUS_ONE, v::MINUS_ONE));
 }
 
-/// A creature whose one ability is a triggered ability on its own move
+/// A pinned creature whose one ability is a triggered ability on its own move
 /// from `from` to `to`, with an effect on its controller only; and that
 /// effect's (life, hand) change.
-fn self_trigger(pool: &[Lowered], from: Option<Zone>, to: Zone) -> Option<(&Lowered, i32, i32)> {
+fn self_trigger<'a>(
+    pool: &'a [Lowered],
+    id: &str,
+    from: Option<Zone>,
+    to: Zone,
+) -> (&'a Lowered, i32, i32) {
     use gx_front::ir::ability::TriggerEvent;
     use gx_front::ir::filter::Filter;
-    pool.iter().find_map(|l| {
-        let [Ability::Triggered { event, body }] = l.card.abilities.as_slice() else {
-            return None;
-        };
-        let TriggerEvent::ZoneChange {
-            from: f,
-            to: t,
-            objects,
-        } = event
-        else {
-            return None;
-        };
-        let me = *objects == Filter::SameObject(ObjRef::Source);
-        let (a, dc, dh) = expected(&body.effects)?;
-        let ok = me && *f == from && *t == to && body.targets.is_empty() && a == 0;
-        (ok && (dc, dh) != (0, 0) && l.card.types == [CardType::Creature] && compiled(l).is_some())
-            .then_some((l, dc, dh))
-    })
+    let l = by_id(pool, id);
+    let [Ability::Triggered { event, body }] = l.card.abilities.as_slice() else {
+        panic!("pinned trigger {id} shape");
+    };
+    let TriggerEvent::ZoneChange {
+        from: f,
+        to: t,
+        objects,
+    } = event
+    else {
+        panic!("pinned trigger {id} event");
+    };
+    let me = *objects == Filter::SameObject(ObjRef::Source);
+    let (a, dc, dh) = expected(&body.effects).expect("pinned trigger effects");
+    let ok = me && *f == from && *t == to && body.targets.is_empty() && a == 0;
+    assert!(
+        ok && (dc, dh) != (0, 0) && l.card.types == [CardType::Creature] && compiled(l).is_some(),
+        "pinned trigger {id} compiles"
+    );
+    (l, dc, dh)
 }
 
 /// Family: a triggered ability compiled from card text, "when this enters"
@@ -589,13 +588,13 @@ fn self_trigger(pool: &[Lowered], from: Option<Zone>, to: Zone) -> Option<(&Lowe
 /// is observed after the move, put on the stack and resolves.
 #[test]
 fn an_enters_trigger_from_card_text_resolves() {
+    const TRIG: &str = "05c5752a-6ccb-45ff-bb85-5f89efd5944b";
     let Some(pool) = pool() else {
         println!("real_families: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let (trig, dc, dh) =
-        self_trigger(&pool, None, Zone::Battlefield).expect("an enters trigger on itself");
+    let creature = pinned(&pool, CREATURE, |l, _| vanilla(l));
+    let (trig, dc, dh) = self_trigger(&pool, TRIG, None, Zone::Battlefield);
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[trig, creature])).unwrap());
     let armed = gx_alloc::check::arm();
     let (d, l, ln) = w.until(class::CAST, |w| {
@@ -628,13 +627,14 @@ fn an_enters_trigger_from_card_text_resolves() {
 /// it triggers from the state before the move.
 #[test]
 fn a_dies_trigger_from_card_text_looks_back() {
+    const TRIG: &str = "070bd1e8-6c61-4b0e-b179-e375b843410f";
+    const SPELL: &str = "2f05f3ed-e3b7-4225-b3f2-c12eda335237";
     let Some(pool) = pool() else {
         println!("real_families: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let (trig, dc, dh) = self_trigger(&pool, Some(Zone::Battlefield), Zone::Graveyard)
-        .expect("a dies trigger on itself");
-    let spell = find(&pool, |l, r| {
+    let (trig, dc, dh) = self_trigger(&pool, TRIG, Some(Zone::Battlefield), Zone::Graveyard);
+    let spell = pinned(&pool, SPELL, |l, r| {
         let Some(b) = spell_of(&l.card) else {
             return false;
         };
@@ -646,8 +646,7 @@ fn a_dies_trigger_from_card_text_looks_back() {
                 b.effects.as_slice(),
                 [Effect::Destroy(ObjSet::One(ObjRef::Target(0)))]
             )
-    })
-    .expect("a spell that destroys its target");
+    });
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[trig, spell])).unwrap());
     let armed = gx_alloc::check::arm();
     let mut mine = [Ref {
