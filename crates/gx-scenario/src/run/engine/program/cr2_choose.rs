@@ -8,7 +8,8 @@
 //! `ApnapOneSeat` turns the every-seat operand of `CHOOSE_OBJ`'s `LOAD`
 //! into seat 0, `OptionalForced` turns `CHOOSE_MAY` into "answered yes",
 //! `VoteSkipsStarter` drops the first seat from a `FOR_EACH_SEAT` and
-//! `ChoiceIgnored` never takes a `JUMP_IF_NOT`.
+//! `ChoiceIgnored` never takes a `JUMP_IF_NOT`, `ChoicesSwapped` swaps the
+//! registers of a routine's first two `CHOOSE_OBJ`s.
 
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
@@ -74,6 +75,18 @@ fn never_branch(i: &Instr) -> Option<Instr> {
     })
 }
 
+/// `CHOOSE_OBJ r0, ..` becomes `CHOOSE_OBJ r1, ..` and the reverse: the
+/// first pick lands where the second belongs.
+fn swap_picks(i: &Instr) -> Option<Instr> {
+    let [Arg::Reg(d), f, s] = i.args else {
+        return None;
+    };
+    (i.op == Opcode::ChooseObj && d < 2).then(|| Instr {
+        op: i.op,
+        args: [Arg::Reg(1 - d), f, s],
+    })
+}
+
 /// The `choose` lane's part of def `i`'s row.
 pub(super) fn row(
     _d: &Def,
@@ -97,6 +110,7 @@ pub(super) fn link(
         Mutation::Cr2Choose(M::OptionalForced) => forced,
         Mutation::Cr2Choose(M::VoteSkipsStarter) => skip_starter,
         Mutation::Cr2Choose(M::ChoiceIgnored) => never_branch,
+        Mutation::Cr2Choose(M::ChoicesSwapped) => swap_picks,
         _ => return Ok(()),
     };
     for row in &mut p.rows {

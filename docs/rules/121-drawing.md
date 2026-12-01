@@ -51,7 +51,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 121.2 | Cards are drawn one at a time | `gx-core::exec` `DRAW` op loop | `op` | follows |
 | 121.2a | Replacements that change the number drawn apply to the whole instruction | `gx-core::replace` count modifier before the loop | `index` | unknown: not reached |
 | 121.2b | "Can't draw more than one each turn" applies per single draw | `gx-core::exec` `DRAW` reads `DRAW_TALLY` per draw | `check` | unknown: not reached |
-| 121.2c | Several players draw: active player first, then turn order | `gx-core::exec` `DRAW` seat order | `op` | unknown: not reached |
+| 121.2c | Several players draw: active player first, then turn order | `gx-core::exec` `DRAW` seat order, `FOR_EACH_SEAT` from the active seat | `op` | follows |
 | 121.2d | Shared team turns draw order | `gx-core::control::step` team draw order; plan: [15](../hld/15-everything-in.md) | `deferred` | unknown: not reached |
 | 121.3 | A player may choose to draw from an empty library | `gx-core::control::choose` optional draw offered regardless of library size | `decision` | unknown: not reached |
 | 121.3a | Same when another player makes the choice | `gx-core::control::choose` answering seat | `decision` | unknown: not reached |
@@ -63,7 +63,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 121.6c | Follow-up actions on a replaced draw are not performed | `gx-core::exec` `DRAW` result register empty when replaced | `op` | unknown: not reached |
 | 121.7 | Replacements whose result includes draws | `gx-core::replace` replacement routine calls `DRAW` | `index` | unknown: not reached |
 | 121.8 | A card drawn during casting stays face down until the cast ends | `gx-core::control::cast` hides cards drawn while a `Cast` frame is open | `frame` | unknown: not reached |
-| 121.9 | Option to reveal as drawn: the player may look first | `gx-core::control::choose` reveal choice after the `Draw` is visible to its seat | `decision` | unknown: not reached |
+| 121.9 | Option to reveal as drawn: the player may look first | `gx-core::control::choose` reveal choice after the `Draw` is visible to its seat | `decision` | unknown: `REVEAL` has no fold route (#858) and no register holds the drawn card |
 
 ## How the reference engines do it
 

@@ -1,0 +1,101 @@
+# Four seats, Commander, seat three starts: the bottoms owed after two
+# mulligans are chosen in APNAP order from the starting seat (CR 101.4e,
+# 103.5), not from the first seat at the table. A choose names a library slot
+# by number because a mulligan returns the dealt cards, ending their handles.
+scenario mulligan-bottoms-are-asked-from-the-starting-seat
+cites 101.4e
+source cr-rule 101.4e
+seats 4
+format commander
+start game
+tag game start mulligan multiplayer apnap
+
+def "Fen Oracle" legendary creature 1/1
+def "Reed Oracle" legendary creature 1/1
+def "Silt Oracle" legendary creature 1/1
+def "Dune Oracle" legendary creature 1/1
+
+[setup]
+commander p1 "Fen Oracle" as @a
+commander p2 "Reed Oracle" as @b
+commander p3 "Silt Oracle" as @c
+commander p4 "Dune Oracle" as @d
+card p1 library "Filler Card" x 20
+card p2 library "Filler Card" x 20
+card p3 library "Filler Card" as @h301
+card p3 library "Filler Card" as @h302
+card p3 library "Filler Card" as @h303
+card p3 library "Filler Card" as @h304
+card p3 library "Filler Card" as @h305
+card p3 library "Filler Card" as @h306
+card p3 library "Filler Card" as @h307
+card p3 library "Filler Card" as @h308
+card p3 library "Filler Card" as @h309
+card p3 library "Filler Card" as @h310
+card p3 library "Filler Card" as @h311
+card p3 library "Filler Card" as @h312
+card p3 library "Filler Card" as @h313
+card p3 library "Filler Card" as @h314
+card p3 library "Filler Card" as @h315
+card p3 library "Filler Card" as @h316
+card p3 library "Filler Card" as @h317
+card p3 library "Filler Card" as @h318
+card p3 library "Filler Card" as @h319
+card p3 library "Filler Card" as @h320
+card p4 library "Filler Card" as @h401
+card p4 library "Filler Card" as @h402
+card p4 library "Filler Card" as @h403
+card p4 library "Filler Card" as @h404
+card p4 library "Filler Card" as @h405
+card p4 library "Filler Card" as @h406
+card p4 library "Filler Card" as @h407
+card p4 library "Filler Card" as @h408
+card p4 library "Filler Card" as @h409
+card p4 library "Filler Card" as @h410
+card p4 library "Filler Card" as @h411
+card p4 library "Filler Card" as @h412
+card p4 library "Filler Card" as @h413
+card p4 library "Filler Card" as @h414
+card p4 library "Filler Card" as @h415
+card p4 library "Filler Card" as @h416
+card p4 library "Filler Card" as @h417
+card p4 library "Filler Card" as @h418
+card p4 library "Filler Card" as @h419
+card p4 library "Filler Card" as @h420
+tape seating p3
+
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20
+
+[actions]
+p3 mulligan
+p4 mulligan
+p1 keep
+p2 keep
+p3 mulligan
+p4 mulligan
+p3 keep
+p4 keep
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose 40
+
+[expect]
+zone @h301 library
+decision p4 choose
+
+[actions]
+p4 choose 60
+
+[expect]
+zone @h401 library
+decision p3 priority
