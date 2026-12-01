@@ -109,6 +109,7 @@ pub const ALL: &[(M, &[&str])] = &[
         M::PhasedOutStaysIn,
         &["502.1", "702.26", "702.26a", "702.26b", "702.26d", "702.26g", "702.26i", "702.26p"],
     ),
+    (M::PhasedOutStaysIn, &["703.4a"]),
     (M::PhasedInNever, &["702.26c"]),
     (M::PhasingPerInstance, &["702.26p"]),
     (M::PhaseInIsAnEntry, &["702.26d"]),

@@ -1,0 +1,37 @@
+# Immediately after the untap step begins, phasing happens (CR 703.4a, 502.1)
+# before untapping (CR 502.3): a tapped permanent that phased out under seat
+# one's control phases in at seat one's untap step and then untaps in the same
+# step, while seat two's tapped permanent stays tapped.
+scenario a-permanent-phases-in-and-untaps-in-the-same-step
+cites 703.4a 502.1 502.3
+source cr-rule 703.4a
+seats 2
+format duel
+tag status turn
+def "Drift Idol" artifact
+
+[setup]
+card p1 battlefield "Drift Idol" as @idol tapped
+card p2 battlefield "Filler Card" as @other tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p1 op PHASE_OUT @idol
+
+[expect]
+phased-out @idol
+tapped @idol
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+phased-in @idol
+untapped @idol
+tapped @other
+events PhaseIn 1
+events Untap 1

@@ -24,7 +24,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 703.2 | No player controls turn-based actions | `gx-core::control::step` | `frame` | follows |
 | 703.3 | Turn-based actions first, then triggers, then priority | `gx-core::control::step` entry order | `frame` | follows |
 | 703.4 | The list of turn-based actions | `gx-core::control::step` | `frame` | follows |
-| 703.4a | Phasing in the untap step | `gx-core::control::step` untap entry op `PHASE_ALL` | `frame` | follows |
+| 703.4a | Phasing in the untap step | `gx-core::control::step` untap entry (`control::phasing::untap`) | `frame` | follows |
 | 703.4b | Day and night check in the untap step | `gx-core::control::step` untap entry op | `frame` | follows |
 | 703.4c | Untap the active player's permanents | `gx-core::control::step` untap entry op, through `repl_index` | `frame` | follows |
 | 703.4d | Draw in the draw step | `gx-core::control::step` draw entry op | `frame` | follows |
