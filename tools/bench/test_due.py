@@ -43,7 +43,12 @@ class QueueFriendly(unittest.TestCase):
         self.assertFalse(due.due("push", True, ["crates/gx-core/src/a.rs"], PREFS)[0])
 
     def test_schedule_off_the_bench_hour_does_not_measure(self):
+        self.assertFalse(due.due("schedule", True, None, PREFS, hour=due.BENCH_HOUR + 2)[0])
         self.assertFalse(due.due("schedule", True, None, PREFS, hour=due.BENCH_HOUR + 1)[0])
+
+    def test_schedule_measures_every_four_hours(self):
+        for h in (2, 6, 10, 14, 18, 22):
+            self.assertTrue(due.due("schedule", True, None, PREFS, hour=h)[0], h)
 
     def test_manual_run_always_measures(self):
         self.assertTrue(due.due("workflow_dispatch", False, [], PREFS, hour=3)[0])
