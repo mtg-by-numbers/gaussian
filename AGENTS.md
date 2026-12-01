@@ -122,8 +122,17 @@ repository variable, never a pull request:
 | `GX_TEST_SHARDS` | number of `test` jobs (1 to 8) | 1 |
 | `GX_BENCH_SHARDS` | number of `bench` jobs (1 to 8) | 1 |
 | `QUEUE_ENGINE` | `native` or `batch` | `native` |
+| `GX_SOLO_WAIT` | seconds a mixed merge group waits per attempt (0 to 210) | 180 |
 
 A runner states its core budget in `GX_JOBS`; the Bazel and Cargo steps obey it.
+
+A pipeline change lands alone. A commit that touches `.github/**`, `tools/ci/**` or `tools/gate.sh`
+never shares a merge group with another pull request: the `plan` job of a merge-group run
+(`tools/ci/solo.py`) reads the group's commits that main does not hold yet, and when a pipeline
+change sits beside another commit it waits for the ones ahead to merge (`GX_SOLO_WAIT` seconds,
+then one re-run by `retry.yml`). A group still mixed after that fails with `gate: FAIL solo ...`:
+the queue removes the entry and rebuilds the ones behind. A pipeline pull request on its own
+passes at once; queue it when the queue is short.
 
 A timeout is not a red test: when every failed step or test only timed out (exit 124,
 137 or 143, or Bazel's `TIMEOUT`), the group goes on and ends `gate: TIMEOUT <what>`, listed

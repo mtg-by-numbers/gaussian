@@ -13,7 +13,7 @@
 # runner is re-run once by retry.yml, and the status stays pending meanwhile. A push to main is not
 # gated again: its tree is the batch's tree. Pools and shard counts are repository variables
 # (docs/hld/23-merge-queue.md, Settings): GX_BATCH_RUNS_ON, GX_PR_RUNS_ON, GX_TEST_SHARDS, GX_PR_TEST_SHARDS,
-# GX_BENCH_SHARDS, QUEUE_ENGINE.
+# GX_BENCH_SHARDS, QUEUE_ENGINE, GX_SOLO_WAIT.
 name: gate
 
 on:
@@ -52,7 +52,29 @@ jobs:
       runs_on: ${{ steps.plan.outputs.runs_on }}
       test: ${{ steps.plan.outputs.test }}
       bench: ${{ steps.plan.outputs.bench }}
+    # statuses: the solo step posts the `gate` failure itself, since no later job runs when it fails.
+    permissions:
+      contents: read
+      statuses: write
     steps:
+      # A change to .github/**, tools/ci/** or tools/gate.sh never shares a merge group
+      # (tools/ci/solo.py): a mixed group waits for the pull requests ahead to merge, is re-run
+      # once by retry.yml, and then fails, so the queue removes the entry and rebuilds the rest.
+      # GX_SOLO_WAIT is the wait in seconds per attempt (unset: 180; 0: fail at once).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'merge_group'
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - name: pipeline changes land alone
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.merge_group.base_ref }}
+          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          SOLO_WAIT: ${{ vars.GX_SOLO_WAIT }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 tools/ci/solo.py
       - name: plan
         id: plan
         env:
