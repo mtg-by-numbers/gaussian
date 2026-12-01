@@ -377,7 +377,10 @@ fn ledger_states_the_measured_wipe() {
 /// takes a reference on); the first holder of an image adds 16 B for the free
 /// word. The ledger's stated 80 B a pending row and 88 B an LKI write were
 /// arithmetic from before those folds landed. Measured, the four-seat wipe is
-/// 36,448 B with the control stack (4,024 B) under the 45,496 B buffer, (the ledger's earlier arithmetic gave less); at eight seats 72,896 B + 7,984 B under 90,616 B.
+/// 36,448 B plus the spell (192 B), the control stack (4,032 B) and four `Full`
+/// marks (96 B) = 40,768 B under the 45,496 B buffer (4,728 B headroom; the
+/// ledger's earlier arithmetic gave less); at eight seats 72,896 B + 192 B +
+/// 7,992 B + 96 B = 81,176 B under 90,616 B (9,440 B headroom).
 #[test]
 fn measured_wipe_fits_one_undo_mark() {
     let (used, rows, refs, pends, ceases, shapes) = n4::measured_wipe();
@@ -387,10 +390,10 @@ fn measured_wipe_fits_one_undo_mark() {
     // 40 deaths and 20 ceases are a move each; 16 records name one image,
     // 144 two; each of the 40 images is first held once (+16 B).
     assert_eq!(used, 60 * MOVE + 16 * 120 + 144 * 192 + 40 * 16);
-    assert!(used + undo_control(n4::S) <= n4::capacity());
+    assert!(used + SPELL + undo_control(n4::S) + FULL_MARKS <= n4::capacity());
     let (used8, rows8, _, pends8, ceases8, shapes8) = n8::measured_wipe();
     assert_eq!((rows8, pends8, ceases8), (80, 320, 40));
     assert_eq!(shapes8, shapes);
-    assert!(used8 + undo_control(n8::S) <= n8::capacity());
+    assert!(used8 + SPELL + undo_control(n8::S) + FULL_MARKS <= n8::capacity());
     assert_eq!(used8, 2 * used);
 }
