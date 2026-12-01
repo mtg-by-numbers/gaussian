@@ -84,7 +84,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ReflexiveOnce, &["603.12a"]),
     (M::DelayedControllerWrong, &["603.7d", "603.3a"]),
     (M::AbilityDelayNeverMade, &["603.7e"]),
-    (M::StackNotApnap, &["603.3b"]),
+    (M::StackNotApnap, &["603.3b", "405.3"]),
     (M::DurationsNeverEnd, &["611.2b"]),
     (M::XNotFixed, &["611.2d"]),
     (M::UntilNamedMissing, &["610.3"]),
