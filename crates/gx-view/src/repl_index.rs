@@ -305,7 +305,7 @@ pub mod stub {
     pub const NOT_DESTROYED: u16 = 0xFF11;
     /// "Your opponents can't lose life" (a `LoseLife` drop, CR 119.8; test
     /// card set only).
-    pub const OPPONENTS_CANT_LOSE: u16 = 0xFF13;
+    pub const OPPONENTS_CANT_LOSE: u16 = 0xFF14;
 
     /// "If a creature would die, return it to its owner's hand instead"
     /// (test card set only).
