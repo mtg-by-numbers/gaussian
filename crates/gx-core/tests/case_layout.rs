@@ -184,6 +184,9 @@ impl Book {
 }
 
 impl Program for Book {
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn face(&self, card: u16, face: u8) -> Face {
         match (card, face) {
             (BEAR, 0) => Face {
