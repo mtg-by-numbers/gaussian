@@ -1,0 +1,63 @@
+# CR 113.7a, 608.2h: a creature sacrificed as the cost of its own activated
+# ability still deals the damage when the ability resolves, using its last
+# known information from the battlefield. A trigger that filters on the
+# damage source ("whenever a creature you control deals damage to an
+# opponent") matches against that LKI for its controller, and does not
+# trigger when another player's sacrificed creature deals damage.
+scenario sacrificed-source-damage-triggers-filtered-watcher
+cites 113.7a 608.2h
+source cr-rule 113.7a
+seats 4
+format commander
+tag trigger damage activate
+def "Spark Watcher" creature 2/2 triggered damage-opponent from "creature you-control" "GAIN_LIFE ctx.controller, #3; RET"
+def "Ember Flinger" creature 1/1 activated {0} "DEAL_DAMAGE ctx.self, r0, #1; RET" cost sacrifice this target player
+
+[setup]
+card p1 battlefield "Spark Watcher" as @watcher
+card p1 battlefield "Ember Flinger" as @mine
+card p2 battlefield "Ember Flinger" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mine target p3
+
+[expect]
+zone @mine graveyard
+count p1 graveyard 1
+life p1 40
+life p3 40
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 39
+life p1 43
+events DamageDealt 1
+
+[actions]
+p1 pass
+p2 activate @other target p3
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @other graveyard
+life p3 38
+life p1 43
+events DamageDealt 2

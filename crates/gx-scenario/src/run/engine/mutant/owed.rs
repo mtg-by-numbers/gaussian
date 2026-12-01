@@ -190,6 +190,9 @@ impl<G: Layout> Game<G> {
                     self.undo_op_damage(b, false);
                 }
             }
+            (Mutation::DepartedSourceHarmless, None) => {
+                super::cr2_combat::drop_ability_source_lki(self)?;
+            }
             (Mutation::UnattachedLeaves, Some((Opcode::Unattach, _))) => self.owed_moves(b)?,
             (
                 Mutation::CastLeavesNoStack

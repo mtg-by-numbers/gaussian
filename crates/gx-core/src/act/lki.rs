@@ -1,0 +1,250 @@
+//! `gx-core::act::lki`: last-known-information snapshots for stack abilities
+//! whose source leaves its zone while the ability is on the stack (CR 113.7a,
+//! 608.2h).
+//!
+//! A triggered ability whose source had already left before `TriggerPut` holds
+//! an `Lki` row in `cast_flags & LKI_MASK` (D17). An activated ability—or a
+//! triggered ability whose source was still on the battlefield when it went on
+//! the stack—has no `Lki` row yet; when a `ZoneMove` moves its `stack_source`
+//! (whether as an activation cost such as `Sacrifice this` or by removal in
+//! response), [`commit_watching`] pulls pre-batch `chars` and stores the
+//! 48-byte `ChEntry` in the stack ability's unused `choices` pool run (12 u32
+//! words via `StackWord`, freed automatically by `PopStack` and copied by
+//! `CopyStack`).
+//!
+//! Cost: [`watching`] returns `false` on one empty-stack check when the stack
+//! is empty and one `stack_source` compare per stack object when only spells
+//! are on the stack; the snapshot buffer lives only in the cold capture path.
+
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability, stack_word};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::ChEntry;
+use gx_state::zone;
+use gx_view::chars;
+use gx_view::derive::{Buffer, PullCx, Source, ViewId};
+
+use super::ActError;
+use crate::replace::ReplError;
+
+/// u32 words of a 48-byte `ChEntry` snapshot stored in `choices`.
+const WORDS: usize = 12;
+
+/// Maximum stack abilities snapshotted in one batch (the largest layout's
+/// `choices` pool holds `256 / 12 = 21` runs).
+const MAX_SNAPS: usize = 24;
+
+/// Byte offsets of `ChEntry.gen` and `ChEntry.changed` (derived dirty
+/// counters, zeroed in snapshots so LKI bytes are canonical).
+const DIRTY_START: usize = 28;
+const DIRTY_END: usize = 32;
+
+/// One stack ability's captured source `ChEntry`.
+#[derive(Clone, Copy)]
+pub(super) struct Snap {
+    stack_obj: u32,
+    words: [u32; WORDS],
+}
+
+impl Snap {
+    const ZERO: Self = Self {
+        stack_obj: 0,
+        words: [0; WORDS],
+    };
+}
+
+/// Whether `slot` on the stack is an ability awaiting LKI capture for `src`.
+fn awaits_lki(s: &gx_state::store::d01_store_identity_zones::Slot, src: u32) -> bool {
+    s.stack_source == src
+        && s.choice_at == 0
+        && (s.cast_flags & push_ability::ACTIVATED != 0
+            || s.cast_flags & push_ability::LKI_MASK == 0)
+}
+
+/// Whether any stack ability names a source that a `ZoneMove` in `rows` is
+/// about to move and does not yet hold LKI.
+#[inline]
+pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
+    let r = g.regions();
+    let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+    if stack.is_empty() {
+        return false;
+    }
+    let has_ability = stack.iter().any(|&slot| {
+        r.slots
+            .get(usize::from(slot))
+            .is_some_and(|s| s.stack_source != 0 && s.choice_at == 0)
+    });
+    if !has_ability {
+        return false;
+    }
+    rows.iter().any(|ev| {
+        ev.event_kind() == Some(K::ZoneMove)
+            && ev.a != 0
+            && stack.iter().any(|&slot| {
+                r.slots
+                    .get(usize::from(slot))
+                    .is_some_and(|s| awaits_lki(s, ev.a))
+            })
+    })
+}
+
+/// Packs a 48-byte `ChEntry` slice into 12 u32 words, zeroing the derived
+/// dirty counters (`gen`, `changed`) so LKI bytes are canonical.
+fn pack_entry(raw: &[u8]) -> [u32; WORDS] {
+    let mut bytes = [0u8; 48];
+    bytes.copy_from_slice(raw);
+    if let Some(dirty) = bytes.get_mut(DIRTY_START..DIRTY_END) {
+        dirty.fill(0);
+    }
+    let mut words = [0u32; WORDS];
+    let (chunks, _) = bytes.as_chunks::<4>();
+    for (w, &chunk) in words.iter_mut().zip(chunks) {
+        *w = u32::from_le_bytes(chunk);
+    }
+    words
+}
+
+/// Appends snapshots for every stack ability awaiting LKI for moving object
+/// `src` with packed characteristics `words`.
+fn record_for(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    stack: &[u16],
+    src: u32,
+    words: [u32; WORDS],
+    snaps: &mut [Snap; MAX_SNAPS],
+    n: &mut usize,
+) {
+    for &ab_slot in stack {
+        let Some(ab) = slots
+            .get(usize::from(ab_slot))
+            .filter(|s| awaits_lki(s, src))
+        else {
+            continue;
+        };
+        let stack_obj = ObjRef {
+            slot: ab_slot,
+            incarnation: ab.incarnation,
+        }
+        .to_u32();
+        if snaps
+            .get(..*n)
+            .is_some_and(|s| s.iter().any(|x| x.stack_obj == stack_obj))
+        {
+            continue;
+        }
+        let Some(dst) = snaps.get_mut(*n) else {
+            break;
+        };
+        *dst = Snap { stack_obj, words };
+        *n += 1;
+    }
+}
+
+/// Captures pre-batch `ChEntry` snapshots for every stack ability whose
+/// `stack_source` is moved by `rows`, then invokes `f` with the slice. Kept
+/// `#[cold]` and `#[inline(never)]` so the normal path pays zero stack space.
+#[cold]
+#[inline(never)]
+pub(super) fn with_snapshots<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    f: impl FnOnce(&mut G, &mut G::Derived, &mut PullCx<'_>, &[Snap]) -> Result<(), ActError>,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let mut snaps = [Snap::ZERO; MAX_SNAPS];
+    let mut n = 0usize;
+    {
+        let v = d.view();
+        let r = g.regions();
+        let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+        for ev in rows {
+            if ev.event_kind() != Some(K::ZoneMove) || ev.a == 0 {
+                continue;
+            }
+            let Some(src_si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
+                continue;
+            };
+            let at = 48 * usize::from(src_si);
+            if let Some(raw) = v.chars.get(at..at + 48) {
+                record_for(r.slots, stack, ev.a, pack_entry(raw), &mut snaps, &mut n);
+            }
+        }
+    }
+    f(g, d, pcx, snaps.get(..n).unwrap_or(&[]))
+}
+
+/// Emits the `StackWord` (`CHOICES` pool) events for `snaps` inside the
+/// batch's undo guard, before the batch's `ZoneMove` rows run.
+#[cold]
+#[inline(never)]
+pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    snaps: &[Snap],
+    batch: u16,
+) -> Result<(), ActError> {
+    for snap in snaps {
+        for (i, &w) in snap.words.iter().enumerate() {
+            let c = stack_word::c(stack_word::CHOICES, i as u8, WORDS as u8);
+            let ev = Event::new(K::StackWord, batch)
+                .with_a(snap.stack_obj)
+                .with_b(w)
+                .with_c(c);
+            emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
+        }
+    }
+    Ok(())
+}
+
+/// The last-known characteristics of departed source `src` held by stack
+/// ability slot `si` (CR 113.7a, 608.2h): first a triggered ability's `Lki`
+/// row (`cast_flags & LKI_MASK`, D17), then a `ChEntry` snapshotted into the
+/// ability's `choices` pool run when `src` left its zone.
+pub(crate) fn ability_source_lki<G: EmitStore + ?Sized>(
+    g: &mut G,
+    si: usize,
+    src: u32,
+) -> Option<ChEntry> {
+    use push_ability::{ACTIVATED, LKI_MASK};
+    let r = g.regions();
+    let obj = r.slots.get(si)?;
+    if obj.stack_source != src {
+        return None;
+    }
+    if obj.cast_flags & ACTIVATED == 0
+        && let Some(row) = (obj.cast_flags & LKI_MASK).checked_sub(1)
+        && let Some(l) = r.lki.get(usize::from(row)).filter(|l| l.old == src)
+    {
+        return Some(chars::from_bytes(&l.chars_copy));
+    }
+    let (first, count) = stack_word::run(obj.choice_at)?;
+    if count != WORDS {
+        return None;
+    }
+    let words = r.choices.get(first..first + WORDS)?;
+    let mut bytes = [0u8; 48];
+    let (chunks, _) = bytes.as_chunks_mut::<4>();
+    for (dst, &w) in chunks.iter_mut().zip(words) {
+        *dst = w.to_le_bytes();
+    }
+    Some(chars::from_bytes(&bytes))
+}
+
+/// The characteristics of departed source `src` as the resolving stack
+/// object holds them (the top of the stack, CR 113.7a, 608.2h), if it names
+/// `src`. Runs only when `src` no longer resolves: one stack read and one
+/// LKI or choices read, never a scan.
+pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<ChEntry> {
+    let top = {
+        let r = g.regions();
+        *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?
+    };
+    ability_source_lki(g, usize::from(top), src)
+}

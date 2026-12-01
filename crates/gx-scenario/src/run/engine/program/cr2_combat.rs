@@ -76,6 +76,11 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "blocks-you",
         on: |_| (On::Blocks, seat::YOU),
     },
+    // "Whenever [a permanent matching filter] deals damage to an opponent" (CR 120.1, 603.2).
+    TriggerWord {
+        name: "damage-opponent",
+        on: |_| (On::Damage, seat::OPPONENT),
+    },
 ];
 
 /// The `combat` lane's part of def `i`'s row.

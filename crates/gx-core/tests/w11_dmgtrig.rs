@@ -45,8 +45,24 @@ const WARDEN: u16 = 703;
 const BEAR: u16 = 704;
 /// "Whenever a creature you control deals damage to an opponent": a source filter.
 const WATCHER: u16 = 705;
+/// "Sacrifice this creature: it deals 1 damage to target player." (CR 113.7a, 608.2h).
+const FLINGER: u16 = 706;
+/// "{T}: this creature deals 1 damage to target player." (source destroyed in response).
+const SNIPER: u16 = 707;
+/// "Sacrifice this creature: it deals 2 damage to target player", with lifelink (CR 120.3f).
+const LEECH: u16 = 708;
 /// The battlefield, one-hot in the signature's zone field.
 const BATTLEFIELD: u128 = 1 << 2;
+
+/// Target player spec for `FLINGER`, `SNIPER`, `LEECH`.
+const TGT_PLAYER: [gx_prog::spell::Target; 1] = [gx_prog::spell::Target::plain(0, 0, true)];
+
+/// `Sacrifice this` cost leg.
+const SAC_SELF: [gx_prog::spell::Leg; 1] = [gx_prog::spell::Leg {
+    kind: gx_prog::spell::leg::SACRIFICE_SELF,
+    n: 1,
+    filter: gx_prog::filter::Filter::ANY,
+}];
 
 /// "A creature you control" on the battlefield, as the compiler writes it.
 fn creature_you_control() -> gx_prog::filter::Filter {
@@ -62,9 +78,27 @@ fn creature_you_control() -> gx_prog::filter::Filter {
     f.with_reads()
 }
 
-struct Cards;
+struct Cards {
+    deal1: [gx_prog::op::d02_ir_program_filters::Op; 2],
+    deal2: [gx_prog::op::d02_ir_program_filters::Op; 2],
+    gain3: [gx_prog::op::d02_ir_program_filters::Op; 2],
+}
 
 impl Cards {
+    fn new() -> Self {
+        use gx_prog::op::d02_ir_program_filters::Op;
+        let mut deal1 = [Op::ZERO; 2];
+        let mut deal2 = [Op::ZERO; 2];
+        let mut gain3 = [Op::ZERO; 2];
+        gx_prog::op::assemble("DEAL_DAMAGE ctx.self, r0, #1\nRET", &mut deal1).unwrap();
+        gx_prog::op::assemble("DEAL_DAMAGE ctx.self, r0, #2\nRET", &mut deal2).unwrap();
+        gx_prog::op::assemble("GAIN_LIFE ctx.controller, #3\nRET", &mut gain3).unwrap();
+        Self {
+            deal1,
+            deal2,
+            gain3,
+        }
+    }
     fn row(card: u16) -> Option<(u8, u8)> {
         match card {
             RAIDER => Some((COMBAT, THIS_SOURCE)),
@@ -83,6 +117,11 @@ impl Program for Cards {
             power: 2,
             toughness: 2,
             name: u32::from(card),
+            keywords: if card == LEECH {
+                gx_view::chars::kw::LIFELINK
+            } else {
+                0
+            },
             ..Face::default()
         }
     }
@@ -94,6 +133,38 @@ impl Program for Cards {
     }
     fn has_triggers(&self) -> bool {
         true
+    }
+    fn ability(&self, card: u16, _face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
+        if i != 0 {
+            return None;
+        }
+        let (tap, costs, ops): (
+            bool,
+            &[gx_prog::spell::Leg],
+            &[gx_prog::op::d02_ir_program_filters::Op],
+        ) = match card {
+            FLINGER => (false, &SAC_SELF, &self.deal1),
+            SNIPER => (true, &[], &self.deal1),
+            LEECH => (false, &SAC_SELF, &self.deal2),
+            _ => return None,
+        };
+        Some(gx_prog::spell::Ability {
+            cost: [0; 8],
+            tap,
+            mana: false,
+            costs,
+            identity: 0,
+            zone: 0,
+            effect: gx_prog::spell::Spell {
+                targets: &TGT_PLAYER,
+                ops,
+                routine: card - 500,
+                ..gx_prog::spell::Spell::EMPTY
+            },
+        })
+    }
+    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        self.ability(routine + 500, 0, 0)
     }
     fn trigger(&self, card: u16, _face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
         let (seat, this) = Self::row(card)?;
@@ -107,6 +178,7 @@ impl Program for Cards {
                 gx_prog::filter::Filter::ANY
             },
             effect: gx_prog::spell::Spell {
+                ops: if card == WATCHER { &self.gain3 } else { &[] },
                 routine: card - 600,
                 ..gx_prog::spell::Spell::EMPTY
             },
@@ -121,6 +193,7 @@ struct World {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
+    cards: Cards,
     log: (),
 }
 
@@ -132,6 +205,7 @@ fn world(active: u8) -> World {
         g,
         d: Box::new(Dv::ZERO),
         x: Box::new(Scratch::ZERO),
+        cards: Cards::new(),
         log: (),
     }
 }
@@ -160,7 +234,7 @@ impl World {
     }
 
     fn act(&mut self, evs: &[Event]) {
-        let mut pcx = PullCx::new(&Cards, &mut *self.x);
+        let mut pcx = PullCx::new(&self.cards, &mut *self.x);
         act::act::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), &mut pcx, evs, &[], &[])
             .expect("act");
     }
@@ -253,7 +327,7 @@ fn two_raiders_two_players_two_triggers_in_apnap_order() {
     let armed = gx_alloc::check::arm();
     {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &Cards, &mut *w.x);
+        let mut env = Env::new(&mut src, &w.cards, &mut *w.x);
         {
             let mut cx =
                 Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
@@ -282,7 +356,7 @@ fn one_seat_with_two_triggers_orders_them() {
     ]);
     assert_eq!(p.len(), 2);
     let mut src = StoreRng;
-    let mut env = Env::new(&mut src, &Cards, &mut *w.x);
+    let mut env = Env::new(&mut src, &w.cards, &mut *w.x);
     {
         let mut cx =
             Ctx::<NoJournal, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
@@ -351,7 +425,7 @@ fn a_source_that_left_the_battlefield_matches_by_its_last_known_information() {
         let mut w = world(0);
         let _watcher = w.create(0, WATCHER);
         let src = w.create(owner, BEAR);
-        let mut pcx = PullCx::new(&Cards, &mut *w.x);
+        let mut pcx = PullCx::new(&w.cards, &mut *w.x);
         pcx.pull(&*w.g, &mut *w.d, ViewId::Chars).unwrap();
         let si = src.slot as usize;
         let mut lki = Lki {
@@ -390,7 +464,7 @@ fn rollback_across_the_damage_step_is_byte_equal() {
     let armed = gx_alloc::check::arm();
     let m = open_mark::<Undo, (), St>(&mut w.g, &()).unwrap();
     {
-        let mut pcx = PullCx::new(&Cards, &mut *w.x);
+        let mut pcx = PullCx::new(&w.cards, &mut *w.x);
         act::act::<Undo, (), St>(
             &mut w.g,
             &mut w.d,
@@ -409,4 +483,162 @@ fn rollback_across_the_damage_step_is_byte_equal() {
     assert_eq!(armed.disarm(), 0);
     assert_eq!(pended, 1);
     assert!(*w.g == before, "rollback is byte-equal");
+}
+
+impl World {
+    /// Drives `control::step` and `control::apply` with priority starting at
+    /// `seat`: activates `src`'s ability 0 targeting player `target`, optionally
+    /// runs `mid` while the ability is on the stack, then passes every seat
+    /// until priority returns with an empty stack. Returns `(seat0_life, target_life)`.
+    fn activate_and_resolve<J: gx_state::journal::Journal>(
+        &mut self,
+        seat: u8,
+        src: ObjRef,
+        target: u8,
+        mid: Option<&dyn Fn(&mut Self)>,
+    ) -> (i32, i32) {
+        use gx_core::control::{FrameKind, apply, step};
+        use gx_core::legal::{class, code};
+        for s in &mut self.g.seats {
+            s.life = 20;
+        }
+        self.g.header.seat_fields[3] = seat;
+        let mut rng = StoreRng;
+        let mut env = Env::new(&mut rng, &self.cards, &mut *self.x);
+        {
+            let mut cx =
+                Ctx::<J, (), St, StoreRng>::new(&mut self.g, &mut self.d, &mut self.log, &mut env);
+            cx.push(FrameKind::Priority, 0, &[seat, 0, 0, 0]).unwrap();
+        }
+        let act_code = code(class::ACTIVATE, control::activate::operand(src.slot, 0));
+        let tgt_code = code(class::CHOOSE, u32::from(target));
+        let pass_code = code(class::PASS, 0);
+        let mut activated = false;
+        let mut mid_ran = false;
+        let mut out =
+            step::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap();
+        for _ in 0..32 {
+            let Outcome::Decision(d) = out else {
+                break;
+            };
+            let action = match d.kind {
+                DecisionKind::Priority if !activated && d.seat == seat => {
+                    activated = true;
+                    act_code
+                }
+                DecisionKind::Choose => tgt_code,
+                DecisionKind::Priority => {
+                    if activated && !mid_ran {
+                        mid_ran = true;
+                        if let Some(f) = mid {
+                            let _ = env;
+                            f(self);
+                            env = Env::new(&mut rng, &self.cards, &mut *self.x);
+                        }
+                    }
+                    let stack = zone::segment(
+                        &self.g.order,
+                        &self.g.zones,
+                        &n4::ZONE_HEADER_IDX,
+                        zone::stack(4),
+                    );
+                    if activated && stack.is_empty() {
+                        break;
+                    }
+                    pass_code
+                }
+                k => panic!("unexpected decision {k:?}"),
+            };
+            let idx = env.legal[..usize::from(d.count)]
+                .iter()
+                .position(|&c| c == action)
+                .unwrap_or_else(|| panic!("action {action:#x} not offered"));
+            out = apply::<J, (), St, StoreRng>(
+                &mut self.g,
+                &mut self.d,
+                &mut self.log,
+                &mut env,
+                d.tag,
+                idx as u16,
+            )
+            .unwrap();
+        }
+        (self.g.seats[0].life, self.g.seats[usize::from(target)].life)
+    }
+}
+
+/// CR 113.7a, 608.2h, 603.2, 120.3: seat 0 activates "Sacrifice this creature:
+/// it deals 1 damage to target player" targeting seat 1. The source leaves the
+/// battlefield in the activation cost batch; when the ability resolves in a later
+/// batch, seat 0's "whenever a creature you control deals damage to an opponent"
+/// watcher matches the source's last known information and triggers (+3 life).
+/// Another player's sacrificed creature does not match "you control".
+#[test]
+fn activated_ability_sacrificing_source_triggers_filtered_damage_watcher() {
+    let mut w = world(0);
+    let _watcher = w.create(0, WATCHER);
+    let flinger = w.create(0, FLINGER);
+    let armed = gx_alloc::check::arm();
+    let (s0, s1) = w.activate_and_resolve::<NoJournal>(0, flinger, 1, None);
+    assert_eq!(armed.disarm(), 0, "the engine allocates nothing");
+    assert_eq!(s1, 19, "opponent took 1 damage from the sacrificed source");
+    assert_eq!(s0, 23, "watcher triggered from sacrificed creature's LKI");
+
+    let mut w = world(2);
+    let _watcher = w.create(0, WATCHER);
+    let other_flinger = w.create(2, FLINGER);
+    let (s0, s1) = w.activate_and_resolve::<NoJournal>(2, other_flinger, 1, None);
+    assert_eq!(s1, 19, "opponent still took 1 damage");
+    assert_eq!(
+        s0, 20,
+        "another seat's sacrificed creature is not 'you control'"
+    );
+}
+
+/// CR 113.7a, 608.2h: a creature's `{T}` damage ability is put on the stack,
+/// then the creature is destroyed before resolution. The ability still resolves
+/// using its source's LKI and triggers the filtered damage watcher.
+#[test]
+fn activated_ability_source_destroyed_in_response_triggers_filtered_damage_watcher() {
+    let mut w = world(0);
+    let _watcher = w.create(0, WATCHER);
+    let sniper = w.create(0, SNIPER);
+    let grave = pack_dest(zone::graveyard(0), Pos::Top);
+    let destroy = |w: &mut World| {
+        w.act(&[Event::zone_move(0, sniper.to_u32(), grave, Cause::Destroy)]);
+    };
+    let (s0, s1) = w.activate_and_resolve::<NoJournal>(0, sniper, 1, Some(&destroy));
+    assert_eq!(s1, 19, "opponent took 1 damage");
+    assert_eq!(s0, 23, "watcher triggered from destroyed source's LKI");
+}
+
+/// CR 113.7a, 608.2h, 120.3f: a creature with lifelink sacrificed to pay its
+/// own damage ability still gains its controller life when the ability resolves.
+#[test]
+fn sacrificed_source_keeps_lifelink_on_resolution() {
+    let mut w = world(0);
+    let leech = w.create(0, LEECH);
+    let (s0, s1) = w.activate_and_resolve::<NoJournal>(0, leech, 1, None);
+    assert_eq!(s1, 18, "opponent took 2 damage");
+    assert_eq!(s0, 22, "lifelink read from sacrificed source's LKI");
+}
+
+/// D6, D1, CR 113.7a: an Undo mark across activation (sacrificing the source),
+/// resolution, and watcher trigger rolls back to the exact prior store bytes.
+#[test]
+fn sacrificed_source_activation_and_resolution_rollback_byte_equal() {
+    let mut w = world(0);
+    let _watcher = w.create(0, WATCHER);
+    let flinger = w.create(0, FLINGER);
+    for s in &mut w.g.seats {
+        s.life = 20;
+    }
+    let before = *w.g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<Undo, (), St>(&mut w.g, &()).unwrap();
+    let (s0, s1) = w.activate_and_resolve::<Undo>(0, flinger, 1, None);
+    assert_eq!((s0, s1), (23, 19));
+    rollback::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0, "the engine allocates nothing");
+    assert!(*w.g == before, "rollback across ability LKI is byte-equal");
 }

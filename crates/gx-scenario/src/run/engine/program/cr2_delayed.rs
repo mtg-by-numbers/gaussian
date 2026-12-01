@@ -87,6 +87,7 @@ pub(super) fn row(
             on: On::Step(NEVER),
             seat: seat::ANY,
             this: this::ANY,
+            filter: gx_prog::filter::Filter::ANY,
             ops: routine(Some(&words::text(does, mutation)))?,
             targets: Vec::new(),
             consts: Vec::new(),

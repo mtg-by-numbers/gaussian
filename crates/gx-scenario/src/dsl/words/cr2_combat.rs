@@ -246,6 +246,7 @@ pub const TRIGGERS: &[&str] = &[
     "blocks",
     "blocks-you",
     "combat-damage",
+    "damage-opponent",
 ];
 
 /// The `combat` lane's check after the whole `def` line.
