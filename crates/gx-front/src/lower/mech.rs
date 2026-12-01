@@ -30,6 +30,7 @@ use gx_ir::cost::{Cost, CostPart, ManaCost};
 use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::keyword::{Hosts, Keyword};
+use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The kinds this module lowers (added to the lowering's own list).
@@ -48,7 +49,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 3] = ["Outlast", "Fortify", "Soulshift"];
+pub const MECHANICS: [&str; 4] = ["Outlast", "Fortify", "Soulshift", "Reinforce"];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
 /// kinds that does not lower (a name is vocabulary, `Mechanic::<name>`).
@@ -301,6 +302,56 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 },
             })
         }
+        // CR 702.77a: "[Cost], Discard this card: Put N +1/+1 counters on
+        // target creature." Functions only from a player's hand (CR 113.6b).
+        "Reinforce" => reinforce(x, &refused, &c),
         _ => Err(refused()),
     }
+}
+
+/// The `Reinforce` arm of [`mechanic`].
+fn reinforce(
+    x: &Value,
+    refused: &dyn Fn() -> Refusal,
+    c: &dyn Fn() -> Result<ManaCost, Refusal>,
+) -> Result<Ability, Refusal> {
+    if !null(x.get("filter")) {
+        return Err(refused());
+    }
+    let n = x
+        .get("amount")
+        .filter(|v| kind(v) == Some("Constant"))
+        .and_then(|v| args(v).int())
+        .and_then(|v| i32::try_from(v).ok())
+        .filter(|&v| v > 0)
+        .ok_or_else(refused)?;
+    Ok(Ability::Scoped(Box::new(Scoped {
+        zone: ScopeZone::Hand,
+        cycling: false,
+        ability: Ability::Activated {
+            cost: Cost {
+                parts: vec![
+                    CostPart::Mana(c()?),
+                    CostPart::Discard {
+                        count: 1,
+                        filter: Filter::SameObject(ObjRef::Source),
+                        random: false,
+                    },
+                ],
+            },
+            limits: Limits::default(),
+            body: Body {
+                targets: vec![Target {
+                    kind: TargetKind::Object(Zone::Battlefield),
+                    filter: Filter::Type(CardType::Creature),
+                    players: Players::All,
+                }],
+                effects: vec![Effect::AddCounters {
+                    on: ObjSet::One(ObjRef::Target(0)),
+                    counter: Counter::PlusOne,
+                    count: Num::Fixed(n),
+                }],
+            },
+        },
+    })))
 }
