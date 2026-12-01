@@ -1,0 +1,30 @@
+# A player casting a modal double-faced card chooses which face they cast
+# (CR 712.8b). Only the face that will be up on the stack is evaluated for
+# casting (712.8c): here the back face is affordable and the front is not.
+# On the battlefield the permanent has only the characteristics of the face
+# that is up (712.6e).
+scenario a-modal-card-is-cast-as-either-face
+cites 712.8b 712.8c 712.6e
+source cr-rule 712.8b
+seats 2
+format duel
+tag faces cast
+def "Front Hall" creature 2/2 cost {G}{G} back "Back Hall" layout modal
+def "Back Hall" creature 4/4 cost {G}
+
+[setup]
+card p1 hand "Front Hall" as @mf
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mf face 1
+p1 pass
+p2 pass
+
+[expect]
+zone @mf battlefield
+card-stats @mf 4 4

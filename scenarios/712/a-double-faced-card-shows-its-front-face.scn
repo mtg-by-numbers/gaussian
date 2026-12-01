@@ -1,0 +1,41 @@
+# A nonmodal double-faced card has only its front face's characteristics
+# outside the battlefield and the stack (CR 712.6a), is cast front face up
+# (712.8) and enters the battlefield with that face up (712.10), and a
+# double-faced card put onto the battlefield from another zone does the same
+# (712.11, 712.6c).
+scenario a-double-faced-card-shows-its-front-face
+cites 712.6a 712.6c 712.8 712.10 712.11
+source cr-rule 712.6a
+seats 2
+format duel
+tag faces cast
+def "Village Watcher" creature 2/2 cost {G} back "Night Prowler" layout transforming
+def "Night Prowler" creature 4/4
+
+[setup]
+card p1 hand "Village Watcher" as @cast
+card p1 graveyard "Village Watcher" as @put
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @cast 2
+power @put 2
+
+[actions]
+p1 op MOVE @put battlefield
+
+[expect]
+card-stats @put 2 2
+
+[actions]
+p1 cast @cast
+p1 pass
+p2 pass
+
+[expect]
+zone @cast battlefield
+card-stats @cast 2 2

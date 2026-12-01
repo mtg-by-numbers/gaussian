@@ -1,0 +1,52 @@
+# To convert a permanent is to turn it over to its other face (CR 701.28a);
+# the permanent is the same object (701.28c, 712.15). Converting a permanent
+# that is not double-faced (701.28d), or one whose other face is an instant
+# or sorcery face (701.28e), does nothing.
+scenario convert-turns-the-same-object-over
+cites 701.28 701.28a 701.28c 701.28d 701.28e
+source cr-rule 701.28a
+seats 2
+format duel
+tag faces layers
+def "Village Watcher" creature 2/2 back "Night Prowler" layout transforming
+def "Night Prowler" creature 4/4
+def "Plain Bear" creature 2/2
+def "Hidden Brute" creature 5/5
+def "Spell Sided" creature 2/2 back "Sorcery Side" layout transforming
+def "Sorcery Side" sorcery cost {R}
+def "Convert Rite" sorcery cost {G} target creature does "SET_FACE r0, #1, #0; RET"
+
+[setup]
+card p1 battlefield "Village Watcher" as @w damage 1
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Spell Sided" as @sided
+card p1 hand "Convert Rite" as @r1
+card p1 hand "Convert Rite" as @r2
+card p1 hand "Convert Rite" as @r3
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r1 target @bear
+p1 pass
+p2 pass
+p1 cast @r2 target @sided
+p1 pass
+p2 pass
+
+[expect]
+power @bear 2
+power @sided 2
+
+[actions]
+p1 cast @r3 target @w
+p1 pass
+p2 pass
+
+[expect]
+power @w 4
+damage @w 1
+live @w

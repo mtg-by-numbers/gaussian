@@ -1,0 +1,35 @@
+# Outside the stack a split card has its two halves' characteristics combined
+# (CR 709.4): its mana value comes from the combined mana cost (709.4b). Cast
+# as one half, only that half is evaluated for casting (709.3a), so a seat
+# that can pay one half casts it though it could not pay both; the card is
+# still the combined card in the graveyard.
+scenario split-halves-combine-outside-the-stack
+cites 709.4 709.4b 709.3a
+source cr-rule 709.4b
+seats 2
+format duel
+tag faces cast
+def "Ember and Frost" instant sorcery cost {R}{U} half "Ember Half" half "Frost Half" layout split
+def "Ember Half" sorcery cost {R} target player does "LOSE_LIFE r0, #5; RET"
+def "Frost Half" instant cost {U} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Ember and Frost" as @ef
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @ef 2
+
+[actions]
+p1 cast @ef face 2 as half target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+zone @ef graveyard
+mana-value @ef 2

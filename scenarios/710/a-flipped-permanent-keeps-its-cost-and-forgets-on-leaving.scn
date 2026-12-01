@@ -1,0 +1,44 @@
+# A flip card has only its normal characteristics in every zone but the
+# battlefield, and on the battlefield before it flips (CR 710.2); flipped, it
+# has the alternative power and toughness (710.1b) but its mana cost does not
+# change (710.1c). A flipped permanent that leaves the battlefield is the normal
+# card again.
+scenario a-flipped-permanent-keeps-its-cost-and-forgets-on-leaving
+cites 710.1b 710.1c 710.2
+source cr-rule 710.1c
+seats 2
+format duel
+tag faces layers
+def "Dawn Monk" creature 1/1 cost {1}{G} back "Dusk Monk" layout flip
+def "Dusk Monk" creature 3/3 cost {5}
+def "Flip Rite" sorcery cost {G} target creature does "SET_FACE r0, #2, #1; RET"
+
+[setup]
+card p1 hand "Dawn Monk" as @h
+card p1 battlefield "Dawn Monk" as @m
+card p1 hand "Flip Rite" as @r
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+card-stats @h 1 1
+card-stats @m 1 1
+
+[actions]
+p1 cast @r target @m
+p1 pass
+p2 pass
+
+[expect]
+card-stats @m 3 3
+mana-value @m 2
+
+[actions]
+p1 op MOVE @m graveyard
+
+[expect]
+card-stats @m 1 1
+zone @m graveyard

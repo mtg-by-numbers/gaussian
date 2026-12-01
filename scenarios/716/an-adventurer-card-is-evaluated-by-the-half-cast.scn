@@ -1,0 +1,33 @@
+# Cast as an Adventure, only the alternative characteristics are evaluated
+# (CR 716.3a): a seat that can pay the Adventure's cost but not the
+# creature's casts it. Outside the stack the card has only its normal
+# characteristics (716.4), in hand and again in exile on its Adventure.
+scenario an-adventurer-card-is-evaluated-by-the-half-cast
+cites 716.3a 716.4
+source cr-rule 716.3a
+seats 2
+format duel
+tag faces cast
+def "Wandering Squire" creature 2/2 cost {G}{G} back "Errand Abroad" layout adventure
+def "Errand Abroad" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Wandering Squire" as @sq
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @sq 2
+
+[actions]
+p1 cast @sq face 1 as inset target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @sq exile
+card-stats @sq 2 2

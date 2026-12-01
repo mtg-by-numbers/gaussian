@@ -1,0 +1,43 @@
+# A flip card turns to its flipped characteristics (CR 710.1) and stays the
+# same object; once flipped it stays flipped (710.4), so flipping it again
+# changes nothing.
+scenario a-flip-card-flips-one-way
+cites 710.1 710.4
+source cr-rule 710.4
+seats 2
+format duel
+tag faces layers
+def "Dawn Monk" creature 1/1 back "Dusk Monk" layout flip
+def "Dusk Monk" creature 3/3
+def "Flip Rite" sorcery cost {G} target creature does "SET_FACE r0, #2, #1; RET"
+
+[setup]
+card p1 battlefield "Dawn Monk" as @m
+card p1 hand "Flip Rite" as @r1
+card p1 hand "Flip Rite" as @r2
+mana p1 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @m 1
+
+[actions]
+p1 cast @r1 target @m
+p1 pass
+p2 pass
+
+[expect]
+power @m 3
+live @m
+
+[actions]
+p1 cast @r2 target @m
+p1 pass
+p2 pass
+
+[expect]
+power @m 3
+live @m

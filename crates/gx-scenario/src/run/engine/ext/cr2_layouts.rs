@@ -9,8 +9,21 @@ use crate::dsl::{Action, ExtFact};
 use crate::run::Refusal;
 
 /// `layouts`'s expectation `f`, read from the game.
-pub(in crate::run::engine) fn observe<G: Layout>(_g: &mut Game<G>, _f: &ExtFact) -> Observed {
-    Observed::Unknown
+pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
+    use crate::dsl::Arg;
+    match (f.word, f.args.as_slice()) {
+        ("card-stats", [Arg::Handle(h), Arg::Int(p), Arg::Int(t)]) => {
+            let Some(si) = g.follow(h) else {
+                return Observed::Differs("the card is in no zone".into());
+            };
+            match g.pt(si) {
+                Some((gp, gt)) if i64::from(gp) == *p && i64::from(gt) == *t => Observed::Holds,
+                Some((gp, gt)) => Observed::Differs(format!("{gp}/{gt}")),
+                None => Observed::Broken("card-stats: chars failed".into()),
+            }
+        }
+        _ => Observed::Unknown,
+    }
 }
 
 /// `layouts`'s setup word `f`, applied to the game.
@@ -35,3 +48,4 @@ pub(in crate::run::engine) fn op_word<G: Layout>(
 ) -> Option<Result<(), Refusal>> {
     None
 }
+

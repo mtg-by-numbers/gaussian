@@ -1,0 +1,29 @@
+# While on the stack as an Adventure the spell has only its alternative
+# characteristics (CR 716.3b): its mana value is the Adventure's, not the
+# creature card's.
+scenario an-adventure-on-the-stack-has-only-its-own-characteristics
+cites 716.3b
+source cr-rule 716.3b
+seats 2
+format duel
+tag faces cast
+def "Wandering Squire" creature 2/2 cost {G}{G} back "Errand Abroad" layout adventure
+def "Errand Abroad" sorcery cost {R} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Wandering Squire" as @sq
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @sq 2
+
+[actions]
+p1 cast @sq face 1 as inset target p2
+
+[expect]
+zone @sq stack
+mana-value @sq 1
