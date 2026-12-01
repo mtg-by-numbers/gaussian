@@ -300,6 +300,8 @@ group_static() {
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
 	step pins-tests python3 -m unittest tools/ci/test_pins.py
+	# The auto-rebase bot (.github/workflows/autorebase.yml), on a fake git and gh.
+	step autorebase-tests python3 -m unittest tools/ci/test_autorebase.py
 	step ci-tests python3 -m unittest tools/ci/test_scope.py tools/ci/test_intersect.py tools/ci/test_shard.py tools/ci/test_verdict.py
 	# Static checks (tools/static/): pinned tools, then the quick text and policy checks.
 	step static-tools tools/static/tools.sh gate

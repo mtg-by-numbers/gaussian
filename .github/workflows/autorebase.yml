@@ -1,0 +1,53 @@
+# Rebases the open pull requests labelled `auto-rebase` (every agent pull request has it) onto main
+# after each push to main, and labels the ones that cannot go on. tools/ci/autorebase.py holds the
+# logic and tools/ci/test_autorebase.py tests it.
+#   push       a clean rebase is force-pushed with lease; a conflict in the derived pins (tools/ci/pins.py)
+#              takes main's side; any other conflict labels `needs-rebase` and comments once.
+#   dequeued   the merge queue removed a pull request: label `queue-ejected`, comment once with the
+#              latest failed merge_group run's failing jobs.
+# A push made with GITHUB_TOKEN starts no checks. Set the secret AUTOREBASE_TOKEN (a GitHub App token
+# or a PAT with contents:write and pull-requests:write) so the rebased branch gets its checks; without
+# it the workflow falls back to GITHUB_TOKEN and the branch is rebased but not re-checked.
+# pull_request_target runs this file from main and checks out main only: no pull request code runs.
+name: autorebase
+
+on:
+  push:
+    branches: [main]
+  pull_request_target:
+    types: [dequeued]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# A newer push to main replaces a running rebase pass; ejections are per pull request and never cancelled.
+concurrency:
+  group: autorebase-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  autorebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ secrets.AUTOREBASE_TOKEN || github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.AUTOREBASE_TOKEN || github.token }}
+      - name: git identity
+        run: |
+          git config user.name "gaussian-autorebase[bot]"
+          git config user.email "gaussian-autorebase[bot]@users.noreply.github.com"
+      - name: rebase
+        if: github.event_name != 'pull_request_target'
+        run: python3 tools/ci/autorebase.py push
+      - name: ejected
+        if: github.event_name == 'pull_request_target'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 tools/ci/autorebase.py dequeue "$PR"
