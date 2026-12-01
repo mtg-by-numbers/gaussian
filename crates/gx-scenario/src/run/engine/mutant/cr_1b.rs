@@ -151,38 +151,20 @@ impl<G: Layout> Game<G> {
         let m = self.mutation;
         match m {
             Mutation::LifeKeptOnDamage if b.cr.op == Some(Opcode::DealDamage) => {
-                for (si, l) in b.lives.iter().enumerate() {
-                    self.set_life(si, *l);
-                }
+                self.restore_lives(b);
             }
             Mutation::DamageHitsAnyPermanent if b.cr.op == Some(Opcode::DealDamage) => {
                 self.damage_non_creatures(b);
             }
-            Mutation::DamageClearedEarly if b.decided => {
-                for i in 0..b.slots.len() {
-                    self.write_slot(i, |s| s.damage = 0);
-                }
-            }
+            Mutation::DamageClearedEarly if b.decided => self.clear_all(b, |s| s.damage = 0),
             Mutation::EmptyDrawForgotten => self.cr_forget_empty(),
             Mutation::LossDeferred if b.decided => self.restore_left(b),
-            Mutation::PoisonLossDeferred if b.decided => {
-                let poisoned = self.g.regions().seats.iter().any(|s| s.poison >= 10);
-                if poisoned {
-                    self.restore_left(b);
-                }
-            }
+            Mutation::PoisonLossDeferred if b.decided => self.defer_poison_loss(b),
             Mutation::PlayerCountersDropped if b.cr.op == Some(Opcode::AddCounters) => {
-                for (si, p) in b.cr.poison.iter().enumerate() {
-                    if let Some(s) = self.g.regions().seats.get_mut(si) {
-                        s.poison = *p;
-                    }
-                    self.touched(None, Some(si), facet::SEAT_COUNTERS);
-                }
+                self.restore_poison(b);
             }
             Mutation::TappedStatusLost if b.decided => {
-                for i in 0..b.slots.len() {
-                    self.write_slot(i, |s| s.status &= !status::TAPPED);
-                }
+                self.clear_all(b, |s| s.status &= !status::TAPPED);
             }
             Mutation::SpellStaysInHand if b.decided => self.recall_spells(b),
             Mutation::PlusCountersIgnored => self.drop_counters(counter::PLUS_ONE),
@@ -191,6 +173,38 @@ impl<G: Layout> Game<G> {
                 self.restore_counters(b, true);
             }
             _ => {}
+        }
+    }
+
+    /// Every seat's life goes back to its value before the action.
+    fn restore_lives(&mut self, b: &Before) {
+        for (si, l) in b.lives.iter().enumerate() {
+            self.set_life(si, *l);
+        }
+    }
+
+    /// Applies `f` to every slot that existed before the action.
+    fn clear_all(&mut self, b: &Before, f: impl Fn(&mut store::d01_store_identity_zones::Slot) + Copy) {
+        for i in 0..b.slots.len() {
+            self.write_slot(i, f);
+        }
+    }
+
+    /// A seat with ten or more poison counters stays in the game.
+    fn defer_poison_loss(&mut self, b: &Before) {
+        let poisoned = self.g.regions().seats.iter().any(|s| s.poison >= 10);
+        if poisoned {
+            self.restore_left(b);
+        }
+    }
+
+    /// Every seat's poison count goes back to its value before the action.
+    fn restore_poison(&mut self, b: &Before) {
+        for (si, p) in b.cr.poison.iter().enumerate() {
+            if let Some(s) = self.g.regions().seats.get_mut(si) {
+                s.poison = *p;
+            }
+            self.touched(None, Some(si), facet::SEAT_COUNTERS);
         }
     }
 

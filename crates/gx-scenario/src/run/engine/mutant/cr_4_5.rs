@@ -150,9 +150,13 @@ impl<G: Layout> Game<G> {
             Mutation::UnblockedHitsNextSeat if b.decided => self.damage_to_next(b),
             _ => {}
         }
-        if !b.decided {
-            return;
+        if b.decided {
+            self.cr45_step(b);
         }
+    }
+
+    /// The step-skipping mutations, after a decided action.
+    fn cr45_step(&mut self, b: &Before) {
         let now = self.g.regions().turn_plan.cursor;
         let mutation = self.mutation;
         let to = match mutation {
