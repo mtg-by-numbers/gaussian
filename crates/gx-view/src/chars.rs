@@ -31,7 +31,6 @@ use crate::ce::{self, flag};
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work, seat_bit,
 };
-use crate::emblem;
 use gx_state::event::chars_field as cf;
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
@@ -84,7 +83,7 @@ pub mod sig;
 mod base;
 mod cda;
 mod copy;
-pub use copy::{ability_face, copies, face_of};
+pub use copy::{ability_face, copies, face_of, printed_face};
 mod keyword;
 mod patch;
 mod scope;

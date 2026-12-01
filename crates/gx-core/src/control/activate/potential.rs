@@ -396,10 +396,15 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 
 /// The card and face whose abilities the permanent in `slot` has (as
 /// [`super::ability_of`] reads them), read once per source.
-fn face_of<G: GameStore, D: Buffer + ?Sized>(g: &mut G, d: &D, slot: u16) -> Option<(u16, u8)> {
+fn face_of<G: GameStore, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<(u16, u8)> {
     let s = g.regions().slots.get(slot as usize).copied()?;
     let v = d.view();
-    chars::ability_face(chars::copies(v.ce_orders), &s, v.chars, slot.into())
+    chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, slot.into())
 }
 
 /// A source's alternatives so far: their type mask, the class and
@@ -457,7 +462,7 @@ fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     s: &mut Supply,
 ) -> Option<(u8, bool)> {
     let prog = cx.env.derive.prog;
-    let (card, face) = face_of(cx.g, &*cx.d, slot)?;
+    let (card, face) = face_of(cx.g, &*cx.d, cx.env.derive.prog, slot)?;
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
     let want = mana_mask(cx, slot);
     let mut alt = Alts {

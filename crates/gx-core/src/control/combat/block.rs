@@ -269,7 +269,7 @@ fn landwalked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let v = cx.d.view();
     let walks = chars::get(&v, si)
         .filter(|e| e.flags & ch_flag::LOST_ALL == 0)
-        .and_then(|_| chars::ability_face(chars::copies(v.ce_orders), &s, v.chars, si))
+        .and_then(|_| chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, si))
         .map_or(0, |(card, face)| prog.face(card, face).landwalk);
     let mut want = [0u16; 5];
     for (i, (w, id)) in want.iter_mut().zip(prog.basic_land_subtypes()).enumerate() {

@@ -143,7 +143,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         }
         // The face whose abilities it has: a copy's copiable values (CR
         // 707.2, 613.2a), a transformed permanent's back (712.6d).
-        let Some((card, face)) = crate::chars::ability_face(copies, slot, ch, si) else {
+        let Some((card, face)) = crate::chars::ability_face(prog, copies, slot, ch, si) else {
             continue;
         };
         let src = ObjRef {

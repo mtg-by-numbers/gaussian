@@ -268,7 +268,8 @@ macro_rules! suite {
                 }
                 // The face whose abilities it has: none face down (708.2a),
                 // a copy's copiable values (707.2).
-                let (card, face) = chars::ability_face(chars::copies(v.ce_orders), s, v.chars, si)?;
+                let (card, face) =
+                    chars::ability_face(&Prog, chars::copies(v.ce_orders), s, v.chars, si)?;
                 let mut m = [0u8; 3];
                 for (i, a) in (0..act_sets::MAX_ABILITIES)
                     .map_while(|i| Prog.ability(card, face, i))

@@ -91,7 +91,7 @@ impl Active {
             if s.status & status::PHASED_OUT != 0 {
                 continue;
             }
-            let Some((card, face)) = chars::ability_face(copies, s, v.chars, usize::from(si))
+            let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, usize::from(si))
             else {
                 continue;
             };
