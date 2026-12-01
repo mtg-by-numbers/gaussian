@@ -23,8 +23,8 @@
 #   The analytics page is measured when Pages publishes (pages.yml `measure`), never committed here:
 #   a committed snapshot chased main through the queue and left the site hours stale (12-01).
 # It runs after each push to main that touches code, every two hours as a backstop, and on
-# demand; one run at a time, a newer run waiting rather than cancelling, so a steady stream of
-# merges never starves it.
+# demand; one run of each kind at a time (push, and schedule or manual), a newer run waiting rather
+# than cancelling, so a steady stream of merges never starves the bench.
 name: pins
 
 on:
@@ -50,7 +50,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: pins
+  # A push run waits in its own group; a scheduled or manual run (the bench re-measure) waits in
+  # another. One group let each push's pending run replace a pending manual run, so on a busy main
+  # the bench never ran (12-01: three dispatches in a row were cancelled while the queue failed
+  # bench-regress against a stale baseline).
+  group: pins-${{ github.event_name == 'push' && 'push' || 'bench' }}
   cancel-in-progress: false
 
 jobs:
