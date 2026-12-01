@@ -517,8 +517,13 @@ fn add_statics(
         } else {
             0
         };
+        let cases = prog.has_cases();
+        let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
         for (idx, st) in statics.iter().enumerate() {
             if level != 0 && level < prog.static_min_level(slot.card, slot.face, idx as u8) {
+                continue;
+            }
+            if cases && !solved && prog.static_requires_solved(slot.card, slot.face, idx as u8) {
                 continue;
             }
             let zones = if st.zones == 0 {
@@ -699,78 +704,8 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 
 // ---------------------------------------------------------------- durations
 
-/// A point in the turn where durations end (CR 611.2b, 514.2).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Point {
-    /// The cleanup step: "until end of turn" ends (514.2).
-    Cleanup,
-    /// Step `code` begins: "until <step>" with that code ends.
-    StepBegins(u32),
-    /// Seat `seat`'s turn begins: "until your next turn" of that seat ends.
-    TurnBegins(u8),
-    /// Any check: "for as long as" conditions that no longer hold end.
-    Check,
-    /// The combat phase ends: "until end of combat" ends (511.3).
-    EndOfCombat,
-}
-
-/// What [`watch`] found.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Watch {
-    /// Indices written into `out`.
-    pub written: usize,
-    /// Records whose duration ends now. When it exceeds `written`, the
-    /// caller ends the written ones and calls again for the rest (F11).
-    pub total: usize,
-}
-
-fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
-    let on_bf = |r: u32| {
-        f.resolve(r).filter(|&s| {
-            f.slots
-                .get(s)
-                .is_some_and(|x| x.zone == gx_state::zone::battlefield(f.n))
-        })
-    };
-    match (rec.dur_kind, at) {
-        (dur::END_OF_TURN, Point::Cleanup) | (dur::END_OF_COMBAT, Point::EndOfCombat) => true,
-        (dur::UNTIL_STEP, Point::StepBegins(code)) => rec.until == code,
-        (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => rec.controller() == s,
-        (dur::WHILE_ON_BATTLEFIELD, _) => on_bf(rec.until).is_none(),
-        // The controller is layer 2's, from `chars` (D12, 611.2b).
-        (dur::WHILE_CONTROLLED, _) => !on_bf(rec.until)
-            .and_then(|s| crate::chars::get(v, s))
-            .is_some_and(|e| e.controller() == rec.controller()),
-        _ => false,
-    }
-}
-
-/// The duration watch (06 "Durations"; D4 puts the call in `act`'s observe
-/// step and in the turn and step frames): writes into `out` the indices of
-/// the records whose duration ends at `at`, in record order, and says how
-/// many end (F11: never silent when `out` is short). `v` is a current
-/// `derived` (pull `chars` first): "for as long as you control" reads the
-/// layer-2 controller (D12). The caller emits one `CeEnd` for each, as one
-/// event batch. Every duration of CR 611.2 ends here; [`dur::INDEFINITE`]
-/// never does.
-pub fn watch<G: Source + ?Sized>(g: &G, v: &View<'_>, at: Point, out: &mut [u16]) -> Watch {
-    let f = g.facts();
-    let mut w = Watch {
-        written: 0,
-        total: 0,
-    };
-    for (k, rec) in f.ce.iter().enumerate() {
-        if derive::has(f.ce_free, k) || !ends_at(&f, v, rec, at) {
-            continue;
-        }
-        if let Some(o) = out.get_mut(w.total) {
-            *o = k as u16;
-            w.written += 1;
-        }
-        w.total += 1;
-    }
-    w
-}
+mod durations;
+pub use durations::{Point, Watch, watch};
 
 /// Whether any entry needs a layer the walk does not build (1b, 3,
 /// player effects; 613.8 dependencies are not built either).

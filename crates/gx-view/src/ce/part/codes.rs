@@ -1,0 +1,88 @@
+//! Bitmasks and enum-like byte codes shared by [`super::Face`],
+//! [`super::Static`] and [`super::Program`].
+
+/// Zone bits of a static's zone mask and of the signature's zone byte (02).
+pub mod zone_bit {
+    /// Library.
+    pub const LIBRARY: u8 = 1;
+    /// Hand.
+    pub const HAND: u8 = 2;
+    /// Battlefield.
+    pub const BATTLEFIELD: u8 = 4;
+    /// Graveyard.
+    pub const GRAVEYARD: u8 = 8;
+    /// Stack.
+    pub const STACK: u8 = 16;
+    /// Exile.
+    pub const EXILE: u8 = 32;
+    /// Command.
+    pub const COMMAND: u8 = 64;
+    /// Every zone (a CDA, CR 604.3).
+    pub const ALL: u8 = 0x7f;
+}
+
+/// A card definition's layout byte (02-card-def.toml `layout`): which
+/// faces a card may be cast or played as (11 "Choosing a face").
+pub mod layout {
+    /// One face.
+    pub const NORMAL: u8 = 0;
+    /// Two halves, faces 1 and 2; face 0 is their combination (CR 709.4).
+    pub const SPLIT: u8 = 1;
+    /// A flip card (CR 710).
+    pub const FLIP: u8 = 2;
+    /// A transforming double-faced card (CR 712.2): cast front face up.
+    pub const TRANSFORMING: u8 = 3;
+    /// A modal double-faced card (CR 712.3): either face, chosen as cast
+    /// or played (712.8b, 712.9).
+    pub const MODAL: u8 = 4;
+    /// A meld card (CR 713.1).
+    pub const MELD: u8 = 5;
+    /// An Adventurer card (CR 716.1): face 0 the creature, face 1 the inset.
+    pub const ADVENTURE: u8 = 6;
+    /// A Prototype card (CR 719.1): face 0 normal, face 1 prototyped inset.
+    pub const PROTOTYPE: u8 = 7;
+    /// A Class enchantment (CR 717.1).
+    pub const CLASS: u8 = 8;
+    /// A Case enchantment (CR 720.1).
+    pub const CASE: u8 = 9;
+    /// An Omen card (CR 721.1).
+    pub const OMEN: u8 = 10;
+    /// A Station card (CR 722.1).
+    pub const STATION: u8 = 11;
+    /// A Prepare card (CR 723.1).
+    pub const PREPARE: u8 = 12;
+    /// A Room split enchantment (CR 709.5).
+    pub const ROOM: u8 = 13;
+}
+
+/// Case trigger gating modes (CR 720.3a, 720.3c).
+pub mod case_gate {
+    /// Ordinary trigger (not gated by Case solved designation).
+    pub const NONE: u8 = 0;
+    /// `"Solved —"` trigger: functions only while solved (CR 720.3c).
+    pub const REQUIRES_SOLVED: u8 = 1;
+    /// `"To solve —"` trigger: functions only while unsolved (CR 720.3a).
+    pub const TO_SOLVE: u8 = 2;
+
+    /// Whether a trigger with `gate` functions given the permanent's solved state.
+    #[inline]
+    pub const fn active(gate: u8, solved: bool) -> bool {
+        match gate {
+            REQUIRES_SOLVED => solved,
+            TO_SOLVE => !solved,
+            _ => true,
+        }
+    }
+}
+
+/// [`super::Face::attach`] codes.
+pub mod attach {
+    /// Not an attachment: attached to anything, it becomes unattached (704.5p).
+    pub const NONE: u8 = 0;
+    /// An Aura (CR 303.4): attached illegally, it goes to the graveyard (704.5m).
+    pub const AURA: u8 = 1;
+    /// Equipment (CR 301.5): attaches to a creature; otherwise unattached (704.5n).
+    pub const EQUIPMENT: u8 = 2;
+    /// A Fortification (CR 301.6): attaches to a land; otherwise unattached (704.5n).
+    pub const FORTIFICATION: u8 = 3;
+}

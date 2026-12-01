@@ -337,6 +337,13 @@ event emits nothing.
   level; level bars activate only at `level == N - 1` at sorcery speed and
   emit `SetFace{CLASS_LEVEL, N}` on resolution. Any zone move clears `ctl_base`
   (400.7), and copy values exclude it (717.2b).
+- **Case solved designation** (720.3a, 720.3b, 720.3c): a permanent's solved
+  bit is stored in bit 6 of `Slot.ctl_base` (`0` unsolved, `1` solved), set
+  one-way by `SetFace{SOLVE, 1}` without changing timestamp (613.7a). `"To
+  solve"` end-step triggers function while unsolved and emit `SetFace{SOLVE, 1}`
+  on resolution (intervening-if checked via `trigger_cond`, 603.4); `"Solved —"`
+  statics, triggers, and activated abilities function only while solved. Any
+  zone move clears `ctl_base` (400.7), and copy values exclude it (720.3b).
 - **An Adventure resolves into exile** (716.3d): `destination` sends an
   `INSET` spell to exile, and the `ZoneMove` fold (cause `Resolve`) marks
   it `cast_as = ON_ADVENTURE`, which any later move clears. The permission

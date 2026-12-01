@@ -27,12 +27,18 @@ pub mod face_change {
     /// is the new level (`1..=4`), written to `slot.ctl_base` bits 4-5 as
     /// `level - 1`. Keeps the object's timestamp (CR 613.7a).
     pub const CLASS_LEVEL: u8 = 7;
+    /// Mark a permanent as solved (CR 720.3a, 720.3b): `c` is `1`, setting
+    /// bit 6 of `slot.ctl_base`. One-way until leaving the battlefield; keeps
+    /// the object's timestamp (CR 613.7a).
+    pub const SOLVE: u8 = 8;
 }
 
 /// Shift of the 2-bit Class level (`level - 1`, `0..=3`) in `Slot.ctl_base`.
 const CLASS_LEVEL_SHIFT: u8 = 4;
 /// Mask of the 2-bit Class level field in `Slot.ctl_base`.
 const CLASS_LEVEL_MASK: u8 = 0x30;
+/// Bit 6 of `Slot.ctl_base`: Case solved designation (CR 720.3b).
+const CASE_SOLVED_BIT: u8 = 0x40;
 
 /// A permanent's Class level from its `ctl_base` byte (CR 717.2d: a permanent
 /// with no level set is treated as level 1).
@@ -47,6 +53,22 @@ pub const fn with_class_level(ctl_base: u8, level: u8) -> u8 {
     let raw = level.saturating_sub(1);
     let enc = (if raw > 3 { 3 } else { raw }) << CLASS_LEVEL_SHIFT;
     (ctl_base & !CLASS_LEVEL_MASK) | enc
+}
+
+/// Whether a permanent has the solved designation (CR 720.3b).
+#[inline]
+pub const fn is_solved(ctl_base: u8) -> bool {
+    ctl_base & CASE_SOLVED_BIT != 0
+}
+
+/// `ctl_base` with its Case solved bit set or cleared.
+#[inline]
+pub const fn with_solved(ctl_base: u8, solved: bool) -> u8 {
+    if solved {
+        ctl_base | CASE_SOLVED_BIT
+    } else {
+        ctl_base & !CASE_SOLVED_BIT
+    }
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -117,6 +139,15 @@ impl<B: MarkOps> Regions<'_, B> {
             self.save_slot(si, slot_at::CTL_BASE, 1, ev.batch)?;
             let s = self.slot_mut(si, ev)?;
             s.ctl_base = with_class_level(s.ctl_base, level as u8);
+            return Ok(touched(si));
+        }
+        if ev.cause == face_change::SOLVE {
+            if ev.c() != 1 {
+                return Err(EmitError::BadOperand(k));
+            }
+            self.save_slot(si, slot_at::CTL_BASE, 1, ev.batch)?;
+            let s = self.slot_mut(si, ev)?;
+            s.ctl_base = with_solved(s.ctl_base, true);
             return Ok(touched(si));
         }
         let face = u8::try_from(ev.c()).map_err(|_| EmitError::BadOperand(k))?;
