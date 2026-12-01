@@ -8,14 +8,16 @@ Comprehensive Rules (edition 2026-11-06) has exactly one home in the engine, and
 every design decision is written down before the code.
 
 - **Design:** [docs/README.md](docs/README.md): the glossary, the lead decisions,
-  14 core topics from HLD to LLD, and one doc per CR rule group (all 3,311 rule
-  ids homed).
+  24 topic docs from HLD to LLD (`docs/hld/`), and one doc per CR rule group
+  (all 3,329 rule ids homed).
 - **Work:** GitHub issues. Epics come from `docs/hld/`, stories from `docs/rules/`,
   each labelled by functional area.
 - **Tools:** `tools/spike/` builds the rule index, checks that every rule id has one
   home, renders byte layouts and the review page.
 
-The engine is not yet written. Magic: The Gathering is a trademark of Wizards of
-the Coast; this project is unofficial and not affiliated with it.
+The engine is in active buildout and plays four-seat Commander games (see
+[docs/roadmap.md](docs/roadmap.md) and [docs/analytics.md](docs/analytics.md) for
+current rule coverage and card reach). Magic: The Gathering is a trademark of
+Wizards of the Coast; this project is unofficial and not affiliated with it.
 
 Licence: [Apache-2.0](LICENSE).
