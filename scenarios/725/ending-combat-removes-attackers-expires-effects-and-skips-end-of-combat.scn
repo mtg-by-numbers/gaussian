@@ -10,7 +10,7 @@ format commander
 tag turn combat triggers multiplayer
 def "Vanguard Bear" creature 2/2
 def "Dusk Bell" enchantment triggered end-combat "GAIN_LIFE ctx.controller, #7; RET"
-def "Battle Boost" instant target creature effect pump +2/+2 target eot does "ADD_EFFECT #0, r0, #6; RET"
+def "Battle Boost" instant cost {0} target creature effect pump +2/+2 target eot does "ADD_EFFECT #0, r0, #6; RET"
 def "Truce Charm" artifact activated {T} "END_COMBAT; RET"
 
 [setup]

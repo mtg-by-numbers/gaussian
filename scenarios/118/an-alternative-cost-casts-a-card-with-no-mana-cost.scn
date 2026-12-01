@@ -1,0 +1,35 @@
+# Increasing an unpayable cost or imposing an additional cost keeps it
+# unpayable, while applying an alternative cost lets the spell be cast for
+# that alternative cost (CR 118.6a): with a {1} increase and a {1}
+# additional cost, a card with no mana cost is still not castable from hand,
+# but from the graveyard its {R} alternative cost plus {2} is paid.
+scenario an-alternative-cost-casts-a-card-with-no-mana-cost
+cites 118.6a
+source cr-rule 118.6a
+seats 4
+format commander
+tag cast cost alternative
+def "Taxing Lantern" artifact cost {1} cost-increase "{1}" you
+def "Costless Echo" sorcery alt-cost "{R}" additional "{1}"
+
+[setup]
+card p1 battlefield "Taxing Lantern" as @lantern
+card p1 hand "Costless Echo" as @hand
+card p1 graveyard "Costless Echo" as @grave
+mana p1 {R}{R}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @hand
+
+[actions]
+p1 cast @grave as flashback
+
+[expect]
+zone @grave stack
+pool p1 2

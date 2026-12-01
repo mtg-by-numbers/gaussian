@@ -7,7 +7,7 @@ source cr-rule 505.6a
 seats 2
 format duel
 tag turn cast
-def "Slow Bolt" sorcery target player does "LOSE_LIFE r0, #3; RET"
+def "Slow Bolt" sorcery cost {0} target player does "LOSE_LIFE r0, #3; RET"
 
 [setup]
 card p1 hand "Slow Bolt" as @s

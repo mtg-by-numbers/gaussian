@@ -1,0 +1,26 @@
+# Having no mana cost represents an unpayable cost (CR 118.6): a card with
+# no mana cost cannot be cast for its mana cost even with mana in pool,
+# whereas a card costing {0} is castable.
+scenario a-card-with-no-mana-cost-cannot-be-cast
+cites 118.6
+source cr-rule 118.6
+seats 4
+format commander
+tag cast cost
+def "Costless Jab" instant target player does "LOSE_LIFE r0, #2; RET"
+def "Free Jab" instant cost {0} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Costless Jab" as @jab
+card p1 hand "Free Jab" as @free
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @jab
+castable @free

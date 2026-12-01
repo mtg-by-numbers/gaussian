@@ -8,8 +8,8 @@ seats 4
 format commander
 tag turn stack triggers multiplayer
 def "Grave Watcher" creature 2/2 triggered dies "GAIN_LIFE ctx.controller, #2; RET"
-def "Pulse Bolt" instant does "GAIN_LIFE ctx.controller, #3; RET"
-def "Halt Spell" instant target creature does "DESTROY r0; END_TURN; RET"
+def "Pulse Bolt" instant cost {0} does "GAIN_LIFE ctx.controller, #3; RET"
+def "Halt Spell" instant cost {0} target creature does "DESTROY r0; END_TURN; RET"
 
 [setup]
 card p1 battlefield "Grave Watcher" as @watcher

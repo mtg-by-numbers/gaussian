@@ -70,3 +70,23 @@ fn loyalty_and_defense_defs_populate_program_entries() {
     assert_eq!(p.entry(3, 0), Entry::NONE);
     assert_eq!(p.entry(4, 0), Entry::NONE);
 }
+
+#[test]
+fn omitted_cost_sets_no_cost_unlike_zero() {
+    let sc = crate::dsl::parse(
+        "scenario t\ncites 118.6\nsource cr-rule 118.6\nseats 2\n\
+         def \"Costless Jab\" instant\n\
+         def \"Free Jab\" instant cost {0}\n\
+         def \"Paid Jab\" instant cost {1}\n\
+         [setup]\nturn p1 main1\n",
+    )
+    .expect("parses");
+    let defs: Vec<&Def> = sc.defs.iter().map(|d| &d.item).collect();
+    let mut p = ScenarioProgram::new(&defs, Mutation::None).expect("builds");
+    for (card, row) in [(1, 0), (2, 1), (3, 2)] {
+        p.bind(card, row).expect("binds");
+    }
+    assert!(p.face(1, 0).no_cost);
+    assert!(!p.face(2, 0).no_cost);
+    assert!(!p.face(3, 0).no_cost);
+}
