@@ -11,6 +11,7 @@ rises, and the bench gate compares against the baseline the workflow keeps curre
 
   python3 tools/ci/pins.py --base REF   # fail when REF..HEAD mixes a pinned path with any other
   python3 tools/ci/pins.py --list       # the pinned and generated paths, one per line
+  python3 tools/ci/pins.py --only-ours  # fail when a path read from stdin (one per line) is not one of them
 
 A change that touches only pinned and generated paths passes: that is the workflow's own
 pull request, or a reviewed hand edit that lowers a floor. The gate runs this on pull
@@ -51,6 +52,11 @@ def problems(paths):
     return hit
 
 
+def strays(paths):
+    """The paths that are neither pinned nor generated: what the pins workflow's patch must not hold."""
+    return sorted(p for p in paths if p and not ours(p))
+
+
 def changed(base):
     out = subprocess.run(["git", "diff", "--name-only", "--no-renames", base, "HEAD"],
                          capture_output=True, text=True)
@@ -63,10 +69,16 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", help="the commit the change builds on")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--only-ours", action="store_true", help="check the paths on stdin: the workflow's patch holds nothing else")
     a = ap.parse_args(argv)
     if a.list:
         print("\n".join(PINNED + GENERATED))
         return 0
+    if a.only_ours:
+        stray = strays(sys.stdin.read().splitlines())
+        for p in stray:
+            print(f"pins: {p} is not a derived pin or generated page; the workflow's patch must not carry it")
+        return 1 if stray else 0
     if not a.base:
         ap.error("--base is required")
     hit = problems(changed(a.base))

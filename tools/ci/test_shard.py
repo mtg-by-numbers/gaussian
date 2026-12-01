@@ -164,6 +164,25 @@ class Bench(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(out.strip().split(","), self.rows())
 
+    def test_bench_all_rows_cover_the_baseline_once(self):
+        sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+        import regress
+        with open(regress.BASELINE) as fh:
+            doc = json.load(fh)
+        every = shard.all_rows(doc, regress.load_gate_rows(regress.GATE_ROWS))
+        self.assertGreaterEqual(len(every), len(doc["results"]))
+        self.assertEqual(len(every), len(set(every)))
+        for k in self.rows():
+            self.assertIn(k, every)
+        for b in (1, 6, 8):
+            flat = [r for j in range(1, b + 1) for r in shard.bench_all_rows(j, b)]
+            self.assertEqual(sorted(flat), sorted(every), b)
+
+    def test_all_rows_puts_unlisted_gated_rows_last(self):
+        doc = {"results": [{"bench": "a", "seats": 4}, {"bench": "b", "seats": 4}],
+               "gate": {"rows": ["b@4", "c@4"]}}
+        self.assertEqual(shard.all_rows(doc, ["d@4", "a@4"]), ["a@4", "b@4", "c@4", "d@4"])
+
     def test_cli_subprocess(self):
         p = subprocess.run([sys.executable, os.path.join(HERE, "shard.py"), "test", "2/2"], capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)

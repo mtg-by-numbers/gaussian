@@ -2,11 +2,21 @@
 # requests in the merge queue would each change them from their own base and conflict, so no
 # feature pull request may (the gate's `pins` step), and this workflow rewrites them on main.
 #
-# Two jobs, so the App key never reaches a self-hosted runner that pull requests share:
+# The App key never reaches a self-hosted runner that pull requests share:
 #   census  self-hosted, no secrets: raises the census floors (GX_CENSUS_PIN=1) and uploads the
-#           change as a patch artifact.
+#           change as a patch artifact. It also decides whether the bench is due (tools/bench/due.py):
+#           the census changed, a schedule or manual run, or a path the bench builds changed since
+#           the baseline's commit.
+#   bench   self-hosted, no secrets, a matrix of shards: each runs `tools/bench/run.py --only <rows>`
+#           for its share of the baseline's rows (tools/ci/shard.py bench-all) and uploads its run.
+#           A full run is far over the 10 minute cap, so no job runs it whole.
+#   bench-merge  self-hosted, no secrets: merges the shard runs (tools/bench/merge.py), and when a
+#           count moved, rewrites the baseline (`regress.py --refresh --from`, which refuses and
+#           fails when a gated row regressed past its tolerance: a regression never becomes the
+#           baseline), the bench pages and the article figures, and uploads that diff as a second
+#           patch artifact. Owner 12-01: the bot may write the baseline.
 #   open    GitHub-hosted, in the `pins` environment (main only), with the App key: applies the
-#           patch to the same commit, and unless the bot's pull request is already in the merge
+#           patches to the same commit, and unless the bot's pull request is already in the merge
 #           queue (a push would take it out), force-pushes `bot/pins` and opens or refreshes one
 #           pull request on auto-merge. A pull request opened with the workflow's own token
 #           starts no checks, so the App's token pushes.
@@ -22,6 +32,14 @@ on:
       - "crates/**"
       - "Cargo.lock"
       - "tools/cards/**"
+      # what the bench builds besides crates (tools/bench/paths.py EXTRA); the census job
+      # decides whether a change moved a count.
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - "tools/gen/**"
+      - "tools/bench/**"
+      - "alloc/**"
   schedule:
     - cron: "41 */2 * * *"
   workflow_dispatch:
@@ -39,6 +57,7 @@ jobs:
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
     outputs:
       changed: ${{ steps.d.outputs.changed }}
+      bench: ${{ steps.due.outputs.bench }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,6 +77,21 @@ jobs:
           git diff --stat
           git diff --binary > pins.patch
           if [ -s pins.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "pins: nothing to raise"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
+      - name: bench due
+        id: due
+        env:
+          EVENT: ${{ github.event_name }}
+          CENSUS_CHANGED: ${{ steps.d.outputs.changed }}
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          ref=$(python3 -c 'import json; print(json.load(open("docs/hld/spec/bench-baseline.json")).get("commit") or "")')
+          [ -z "$ref" ] || git fetch -q --depth=1 origin "$ref" || echo "pins: cannot fetch the baseline commit $ref; the bench is due"
+          args=(--event "$EVENT")
+          [ "$CENSUS_CHANGED" != 1 ] || args+=(--census-changed)
+          line=$(python3 tools/bench/due.py "${args[@]}")
+          echo "pins: bench due: $line"
+          echo "bench=${line%% *}" >> "$GITHUB_OUTPUT"
       - name: upload
         if: steps.d.outputs.changed == '1'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -66,9 +100,100 @@ jobs:
           path: pins.patch
           retention-days: 1
 
-  open:
+  bench:
     needs: census
-    if: needs.census.outputs.changed == '1'
+    if: needs.census.outputs.bench == '1'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/16", "2/16", "3/16", "4/16", "5/16", "6/16", "7/16", "8/16", "9/16", "10/16", "11/16", "12/16", "13/16", "14/16", "15/16", "16/16"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: valgrind
+        run: |
+          command -v valgrind >/dev/null || { sudo -n apt-get update -q && sudo -n apt-get install -y -q valgrind; }
+          valgrind --version
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: measure this shard
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          rows=$(python3 tools/ci/shard.py bench-all "$SHARD")
+          echo "pins: shard $SHARD measures: $rows"
+          mkdir -p .spike
+          timeout --signal=TERM --kill-after=20 540 python3 tools/bench/run.py --only "$rows" --out .spike/shard.json
+      - name: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-shard-${{ strategy.job-index }}
+          path: .spike/shard.json
+          retention-days: 1
+
+  bench-merge:
+    needs: [census, bench]
+    if: needs.census.outputs.bench == '1'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.d.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bench-shard-*
+          path: shards
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: merge the shards
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          mkdir -p .spike
+          ls shards/*/shard.json
+          python3 tools/bench/merge.py .spike/merged.json shards/*/shard.json --expect docs/hld/spec/bench-baseline.json
+      - name: rewrite the baseline and the pages
+        id: d
+        run: |
+          set -o pipefail
+          eval "$(tools/toolchain.sh env)"
+          if python3 tools/bench/merge.py --same docs/hld/spec/bench-baseline.json .spike/merged.json; then
+            echo "pins: no count moved; the baseline stays"
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Refuses (exit 3, job summary) when a gated row regressed past its tolerance: the baseline
+          # is not written, this job fails, and the open job still opens the census change alone.
+          python3 tools/bench/regress.py --refresh --from .spike/merged.json | tee .spike/refresh.out
+          { echo '## bench baseline re-measured'; echo '```'; cat .spike/refresh.out; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/bench/article_charts.py
+          git add -N -- docs
+          git diff --name-only | python3 tools/ci/pins.py --only-ours
+          git diff --stat
+          git diff --binary > bench.patch
+          if [ -s bench.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "changed=0" >> "$GITHUB_OUTPUT"; fi
+      - name: upload
+        if: steps.d.outputs.changed == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pins-patch-bench
+          path: bench.patch
+          retention-days: 1
+
+  open:
+    needs: [census, bench-merge]
+    # Runs when either patch exists, also when the bench side failed (a regression refused, a shard
+    # timed out): the census floors still go out, and the failed run stays red.
+    if: ${{ always() && needs.census.result == 'success' && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pins
@@ -78,7 +203,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pins-patch
+          pattern: pins-patch*
+          merge-multiple: true
       - name: app token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -95,12 +221,20 @@ jobs:
             queued=$(gh api graphql -f query="{repository(owner:\"${REPO%%/*}\",name:\"${REPO##*/}\"){pullRequest(number:$pr){mergeQueueEntry{state}}}}" --jq '.data.repository.pullRequest.mergeQueueEntry.state // empty')
             if [ -n "$queued" ]; then echo "pins: #$pr is in the merge queue ($queued); not pushing over it"; exit 0; fi
           fi
-          git apply pins.patch
-          rm pins.patch
+          what=""
+          for f in pins.patch bench.patch; do
+            [ -f "$f" ] || continue
+            git apply "$f"
+            rm "$f"
+            [ "$f" = pins.patch ] && what="${what:+$what and }the census floors" || what="${what:+$what and }the bench baseline and pages"
+          done
+          git add -A -- crates docs
           git -c user.name="gaussian-pins[bot]" -c user.email="gaussian-pins[bot]@users.noreply.github.com" \
-            commit -qam "census: raise the floors to main at ${GITHUB_SHA::10}"
+            commit -qm "pins: re-pin $what to main at ${GITHUB_SHA::10}"
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git push -q --force "https://github.com/${REPO}.git" HEAD:refs/heads/bot/pins
-          body="The pins workflow raised the census floors to main at ${GITHUB_SHA}. Only this workflow writes them (tools/ci/pins.py)."
-          [ -n "$pr" ] || pr=$(gh pr create -R "$REPO" --head bot/pins --base main --title "census: raise the floors" --body "$body" | grep -o '[0-9]*$')
+          title="pins: re-pin $what"
+          body="The pins workflow re-pinned $what to main at ${GITHUB_SHA}. Only this workflow writes them (tools/ci/pins.py)."
+          if [ -n "$pr" ]; then gh pr edit "$pr" -R "$REPO" --title "$title" --body "$body"
+          else pr=$(gh pr create -R "$REPO" --head bot/pins --base main --title "$title" --body "$body" | grep -o '[0-9]*$'); fi
           gh pr merge "$pr" -R "$REPO" --auto

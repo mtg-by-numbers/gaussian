@@ -27,7 +27,11 @@ rows; tools/ci/shard.py bench). The gate compares `Ir` only, so Callgrind runs w
 
   python3 tools/bench/regress.py [--baseline FILE] [--gate-rows FILE] [--from RUN.json] [--no-build]
                                  [--rows a@4,b@4] [--changed-since REF] [--report] [--json OUT]
-  python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json]   # owner-approved
+  python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json] [--force]   # owner-approved
+
+A refresh refuses (exit 3, nothing written) when a gated row of the fresh run is over its tolerance against the
+old baseline, missing or failed; the pins workflow (.github/workflows/pins.yml) never passes --force, so the bot
+cannot write a regression into the baseline. A refusal is also written to the job summary.
 
 Without valgrind it prints a loud skip and exits 0, except under CI=true, where it fails.
 
@@ -242,6 +246,24 @@ def merge_refresh(old, fresh):
     return doc
 
 
+def refusals(verdicts):
+    """The verdicts that must stop a refresh: a row over its tolerance, missing, failed or (under CI) not run.
+    A row with no baseline yet does not: the refresh is what gives it one."""
+    return [v for v in verdicts if v["fails"] and v["verdict"] != "no baseline"]
+
+
+def summary(verdicts, bad):
+    """Write the refused refresh to the job summary (GITHUB_STEP_SUMMARY), when there is one."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    with open(path, "a") as f:
+        f.write("## bench refresh refused\n\nA gated row regressed against the committed baseline, so the "
+                "pins workflow did not write a new one. A real regression must never become the baseline "
+                "silently.\n\n```\n" + table(verdicts) + "\n```\n\n")
+        f.write("".join(f"- {v['message']}\n" for v in bad))
+
+
 def refresh(a):
     old = load(a.baseline)
     if a.from_file:
@@ -265,7 +287,15 @@ def refresh(a):
     extra = load_gate_rows(a.gate_rows)
     _, _, gated = gate_config(doc, extra)
     now = {key(r): r for r in fresh["results"]}
-    print(table(compare(old, now, gated, extra=extra), "Before/after (paste into the pull request body):"))
+    verdicts = compare(old, now, gated, ci=os.environ.get("CI") == "true", extra=extra)
+    print(table(verdicts, "Before/after (paste into the pull request body):"))
+    bad = refusals(verdicts)
+    if bad and not a.force:
+        summary(verdicts, bad)
+        print("bench-regress: refresh REFUSED: a gated row regressed past its tolerance (or is missing or failed); "
+              "the baseline is not written. Recover the row, or have the owner rerun with --force.")
+        print("\n".join(v["message"] for v in bad))
+        return 3
     write_baseline(a.baseline, doc)
     print(f"bench-regress: wrote {a.baseline} at commit {str(doc.get('commit'))[:10]}", flush=True)
     pg = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "bench", "page.py")])
@@ -286,6 +316,8 @@ def main(argv=None):
     ap.add_argument("--json", metavar="OUT", help="write the verdicts to OUT")
     ap.add_argument("--refresh", action="store_true", help="owner-approved: rewrite the baseline from a fresh run")
     ap.add_argument("--fallback", help="with --refresh: a perf-backend run whose spreads to embed (run.py --fallback)")
+    ap.add_argument("--force", action="store_true", help="with --refresh: write the baseline although a gated row "
+                    "regressed (a reviewed owner decision; the pins workflow never passes it)")
     a = ap.parse_args(argv)
     if a.refresh:
         return refresh(a)
