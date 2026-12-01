@@ -1,0 +1,40 @@
+# A spell or ability that tells a player to transform a permanent that is not
+# a double-faced card does nothing (CR 701.27d, 712.7), and one whose other
+# face is an instant or sorcery face does nothing either (701.27e).
+scenario transform-needs-a-double-faced-permanent
+cites 701.27d 701.27e 712.7
+source cr-rule 701.27d
+seats 2
+format duel
+tag faces layers
+def "Plain Bear" creature 2/2
+def "Hidden Brute" creature 5/5
+def "Spell Sided" creature 2/2 back "Sorcery Side" layout transforming
+def "Sorcery Side" sorcery cost {R}
+def "Turn Rite" sorcery cost {G} target creature does "SET_FACE r0, #0, #0; RET"
+
+[setup]
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Spell Sided" as @sided
+card p1 hand "Turn Rite" as @r1
+card p1 hand "Turn Rite" as @r2
+mana p1 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @r1 target @bear
+p1 pass
+p2 pass
+p1 cast @r2 target @sided
+p1 pass
+p2 pass
+
+[expect]
+power @bear 2
+power @sided 2
+zone @bear battlefield
+zone @sided battlefield
+count p1 graveyard 2

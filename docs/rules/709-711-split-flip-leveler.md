@@ -36,7 +36,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 710 | Group title | none | `definition` | none |
 | 710.1 | Flip cards: two-part frame, normal right side up | `gx-compile::layout` flip layout, main and flipped rows | `compile` | follows |
 | 710.1a, 710.1b | Top half normal; bottom half used only when flipped | `gx-compile::layout` flipped row | `compile` | follows |
-| 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-compile::layout` flipped row repeats the cost | `compile` | follows |
+| 710.1c | Colour and cost do not change on flipping; external effects still apply | `gx-view::chars` layer 0 keeps the front face's mana value | `compile` | follows |
 | 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
 | 710.3 | Physical clarity of flipped status | `gx-view::seat_view` flipped bit shown | `view` | n/a: physical |
 | 710.4 | Flipping is one way; a flipped permanent stays the same object | `gx-core::exec` `Flip` check; flag never clears | `op` | follows |

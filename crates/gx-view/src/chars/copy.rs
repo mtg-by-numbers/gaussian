@@ -3,7 +3,8 @@
 //! values (CR 613.2c).
 //!
 //! Cost: layer 0 reads the slot's status word it already loaded (one bit
-//! test for 1b) and writes four bytes; a game with no copy effect runs no
+//! test for 1b) and writes four bytes (a transformed or flipped permanent
+//! reads its front face's mana value too); a game with no copy effect runs no
 //! 1a entry (they sort first, so the walk reads one entry and stops).
 //!
 //! [`ability_face`] names the face whose activated and triggered abilities
@@ -13,7 +14,7 @@
 //! read per asked slot.
 
 use super::{ChEntry, colour_byte, field, set_field, sig, sig_of};
-use crate::ce::part::{Face, Program, copy_val};
+use crate::ce::part::{Face, Program, copy_val, layout};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
 
@@ -31,7 +32,16 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
         0
     };
     let v = copy_val::pack(slot.card, slot.face, patch);
-    (face_of(prog, v), v)
+    let mut f = face_of(prog, v);
+    // CR 712.6d, 710.1c: a transformed or flipped permanent's mana value
+    // comes from its front face's mana cost (a copy has its own values).
+    if slot.face != 0
+        && patch == 0
+        && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::FLIP)
+    {
+        f.mana_value = prog.face(slot.card, 0).mana_value;
+    }
+    (f, v)
 }
 
 /// The face a copy value names: a face row, or a face-down profile.
