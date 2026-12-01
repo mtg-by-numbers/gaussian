@@ -28,6 +28,13 @@ group! {
     ManifestEntersFaceUp,
     /// An effect that gives an emblem gives none (CR 114.1, 114.2).
     EmblemNoneMade,
+    /// An emblem has a card type, so it is a card in the command zone
+    /// (CR 114.3, 114.5).
+    EmblemIsCard,
+    /// An emblem has a colour (CR 114.3).
+    EmblemHasColour,
+    /// An emblem's abilities do nothing in the command zone (CR 114.4).
+    EmblemInert,
     /// Populate copies nothing (CR 701.36a).
     PopulateNone,
     /// A legendary token is not legendary, so the legend rule never sees
@@ -65,6 +72,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownKnownToAll, &["708.5"]),
     (M::ManifestEntersFaceUp, &["708.3"]),
     (M::EmblemNoneMade, &["114.1", "114.2"]),
+    (M::EmblemIsCard, &["114.3", "114.4", "114.5"]),
+    (M::EmblemHasColour, &["114.3"]),
+    (M::EmblemInert, &["114.4"]),
     (M::PopulateNone, &["701.36", "701.36a"]),
     (M::LegendaryTokenNameLost, &["111.9"]),
     (M::TurnedUpStaysDown, &["708.8"]),

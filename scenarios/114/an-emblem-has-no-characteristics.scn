@@ -1,0 +1,32 @@
+# An emblem has no characteristics but its abilities (CR 114.3): no card
+# types, no colour, no mana value and no name, while it still has the
+# ability its effect gave it.
+scenario an-emblem-has-no-characteristics
+cites 114.3
+source cr-rule 114.3
+seats 4
+format duel
+tag token
+def "Sworn Vow" sorcery cost {W} emblem "Vow Mark"
+def "Vow Mark" emblem-face triggered upkeep "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Sworn Vow" as @vow
+mana p1 {W}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vow
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+emblem-is p1 no-characteristics
+emblem p1 1

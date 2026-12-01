@@ -1,6 +1,6 @@
 //! Status-only refreshes (06 "Incremental behaviour").
 
-use super::{ChEntry, ce, cf, entry_at, field, put_entry, set_field, sig, sig_of, status_bits};
+use super::{ChEntry, ce, cf, entry_at, field, put_entry, set_field, sig, sig_of};
 use crate::derive::{self, Refresh};
 use gx_state::event::facet::{self, FacetSet};
 
@@ -22,7 +22,12 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
     let old = entry_at(r.parts.chars, si);
     let mut new = old;
     let mut s = sig_of(&new);
-    set_field(&mut s, sig::STATUS, 16, status_bits(slot, zb));
+    set_field(
+        &mut s,
+        sig::STATUS,
+        16,
+        crate::emblem::status_bits(slot, zb, r.prog.face(slot.card, slot.face).types),
+    );
     new.signature = s.to_le_bytes();
     if new != old {
         let (g, wrapped) = old.r#gen.overflowing_add(1);

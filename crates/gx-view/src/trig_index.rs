@@ -30,7 +30,7 @@ use gx_prog::spell::{On, Trigger};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
 use gx_state::store::d08_triggers::TrigEntry;
-use gx_state::zone::{self, ZoneClass, status};
+use gx_state::zone::{ZoneClass, status};
 
 mod hear;
 pub mod rows;
@@ -577,7 +577,7 @@ pub const fn zq_of_row(row: u8) -> u16 {
 fn lists(facts: &Facts<'_>, prog: &dyn Program, (chars, copies): (&[u8], bool), si: usize) -> bool {
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     facts.slots.get(si).is_some_and(|slot| {
-        slot.zone == zone::battlefield(facts.n)
+        crate::emblem::functions(slot, prog, facts.n)
             && slot.status & hidden == 0
             && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
             && crate::chars::ability_face(copies, slot, chars, si)

@@ -4,7 +4,7 @@
 use gx_prog::spell::MAX_TRIGGERS;
 use gx_state::event::EventKind;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
+use gx_state::zone::status;
 
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Refresh};
@@ -121,7 +121,6 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
             x.fill(0xFF);
         }
     }
-    let bf = zone::battlefield(facts.n);
     let mut b = Build {
         buf: r.parts.trig_index,
         lay,
@@ -136,7 +135,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
         // An object that lost all its abilities in layer 6 has no triggered
         // ability (CR 613.1f, 603.2; F10), as in `repl_index`.
-        if slot.zone != bf || slot.status & hidden != 0 {
+        if !crate::emblem::functions(slot, prog, facts.n) || slot.status & hidden != 0 {
             continue;
         }
         if crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0 {

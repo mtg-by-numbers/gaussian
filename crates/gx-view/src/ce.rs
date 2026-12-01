@@ -526,11 +526,7 @@ fn add_statics(
             if cases && !solved && prog.static_requires_solved(slot.card, slot.face, idx as u8) {
                 continue;
             }
-            let zones = if st.zones == 0 {
-                zone_bit::BATTLEFIELD
-            } else {
-                st.zones
-            };
+            let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);
             if zones & here == 0 {
                 continue;
             }

@@ -6,7 +6,8 @@
 //! turn face down left it, as `zone` does):
 //! `face-down @h`, `face-up @h` (CR 708.2), `stats @h P T` (power and
 //! toughness after layers), `known-to @h SEAT`, `hidden-from @h SEAT`
-//! (CR 708.5), `emblem SEAT N` (CR 114.1), `tokens SEAT N [TYPE]` (CR 111.1).
+//! (CR 708.5), `emblem SEAT N` (CR 114.1), `emblem-is SEAT KIND` (KIND `no-card`, `no-permanent` or
+//! `no-characteristics`, CR 114.3, 114.5), `tokens SEAT N [TYPE]` (CR 111.1).
 //! Setup: `hide @h` leaves a face-down permanent known to its controller
 //! alone (CR 708.5); `await @h "NAME"` binds the handle to the object a token of def
 //! NAME will be (CR 111.1: it exists only once created).
@@ -33,6 +34,16 @@ fn emblem(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![
         Arg::Seat(c.seat()?),
         Arg::Int(i64::from(c.uint("a count")?)),
+    ])
+}
+
+fn emblem_is(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![
+        Arg::Seat(c.seat()?),
+        Arg::Word(
+            c.word("no-card, no-permanent or no-characteristics")?
+                .to_string(),
+        ),
     ])
 }
 
@@ -86,6 +97,11 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "emblem",
         parse: emblem,
         help: "emblem SEAT N: N emblems of that seat in the command zone (CR 114.1)",
+    },
+    ExtWord {
+        name: "emblem-is",
+        parse: emblem_is,
+        help: "emblem-is SEAT no-card|no-permanent|no-characteristics: the seat's emblem is neither a card nor a permanent, or has no characteristics (CR 114.5, 114.3)",
     },
     ExtWord {
         name: "tokens",
