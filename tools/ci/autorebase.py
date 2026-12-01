@@ -26,8 +26,9 @@ removal was
   - for anything else (a failed gate, a person's dequeue): only once a person pushed to it afterwards.
     A pull request nobody fixed, or that a person holds out of the queue, stays out.
 A pull request the queue never removed is never armed here: a person queues it the first time.
-dequeue: label `queue-ejected` and one comment (per failed run) naming the latest failed merge_group
-run's failing jobs.
+dequeue: label `queue-ejected` and one comment naming why it left: the failing jobs of the pull
+request's OWN merge-group run when that failed, else the queue's reason (a conflict with main, mostly).
+The latest failed run of the whole repository is never blamed: it is usually another pull request's.
 
 Only git and gh are called, through one runner, so the test (test_autorebase.py) swaps in a fake.
 Environment: REPO (owner/name), GH_TOKEN. No third-party packages.
@@ -241,21 +242,30 @@ def sync(r, n):
 
 
 def dequeue(r, pr):
-    runs = gh_json(r, "run", "list", "-R", r.repo, "--workflow", GATE, "--event", "merge_group",
-                   "--status", "failure", "--limit", "1", "--json", "databaseId,url") or []
+    """Labels the removed pull request and says why it left: its OWN merge-group run when that failed
+    (the run on gh-readonly-queue/<base>/pr-<number>-<sha>), else the queue's reason. Another pull
+    request's failed run is never blamed on this one."""
     label(r, pr, add=[EJECTED])
-    if not runs:
-        comment_once(r, pr, M_EJECTED.format(run="none"),
-                     "The merge queue removed this pull request. No failed merge-group run was found; look at the queue's own status.")
-        print(f"autorebase: #{pr} labelled {EJECTED}; no failed merge_group run")
+    st = pr_state(r, pr) or {}
+    reasons = [x.get("reason") for x in (st.get("timelineItems") or {}).get("nodes") or []
+               if x.get("__typename") == "RemovedFromMergeQueueEvent"]
+    reason = reasons[-1] if reasons else None
+    runs = gh_json(r, "run", "list", "-R", r.repo, "--workflow", GATE, "--event", "merge_group", "--limit", "60",
+                   "--json", "databaseId,url,headBranch,conclusion") or []
+    own = [x for x in runs if f"/pr-{pr}-" in x.get("headBranch", "")]
+    if reason in BY_CONFLICT or not own or own[0].get("conclusion") != "failure":
+        why = "it conflicts with main; rebase it" if reason in BY_CONFLICT else f"the queue's reason is `{reason or 'not recorded'}`"
+        comment_once(r, pr, M_EJECTED.format(run=reason or "none"),
+                     f"The merge queue removed this pull request: {why}. No merge-group run of its own failed.")
+        print(f"autorebase: #{pr} labelled {EJECTED}; reason {reason}, no failed run of its own")
         return 0
-    run = runs[0]
+    run = own[0]
     view = gh_json(r, "run", "view", str(run["databaseId"]), "-R", r.repo, "--json", "jobs") or {}
     failed = [j["name"] for j in view.get("jobs", []) if j.get("conclusion") == "failure"]
     what = "\n".join(f"- `{n}`" for n in failed) or "- (no failed job is listed; open the run)"
     comment_once(r, pr, M_EJECTED.format(run=run["databaseId"]),
-                 f"The merge queue removed this pull request. The latest failed merge-group run is {run['url']}; failing jobs:\n\n{what}\n\n"
-                 "The group may have failed for another pull request in it: check the job's log before changing this branch.")
+                 f"The merge queue removed this pull request. Its own merge-group run failed: {run['url']}; failing jobs:\n\n{what}\n\n"
+                 "That group also holds the pull requests queued ahead of this one: check the job's log before changing this branch.")
     print(f"autorebase: #{pr} labelled {EJECTED}; run {run['databaseId']}: {', '.join(failed) or 'no failed job'}")
     return 0
 

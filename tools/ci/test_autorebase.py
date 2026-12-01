@@ -224,24 +224,40 @@ class Rearm(unittest.TestCase):
 
 
 class Dequeue(unittest.TestCase):
-    RUN = [{"databaseId": 99, "url": "https://x/runs/99"}]
+    RUN = [{"databaseId": 99, "url": "https://x/runs/99", "headBranch": "gh-readonly-queue/main/pr-8-abc", "conclusion": "failure"}]
+    OTHER = [{"databaseId": 77, "url": "https://x/runs/77", "headBranch": "gh-readonly-queue/main/pr-80-abc", "conclusion": "failure"}]
 
-    def test_labels_and_names_the_failing_jobs(self):
-        f = Fake(runs=self.RUN, jobs=[{"name": "tests (3/6)", "conclusion": "failure"}, {"name": "lint", "conclusion": "success"}])
+    def test_labels_and_names_the_failing_jobs_of_its_own_run(self):
+        f = Fake(runs=self.OTHER + self.RUN, jobs=[{"name": "tests (3/6)", "conclusion": "failure"}, {"name": "lint", "conclusion": "success"}],
+                 state={8: state(removed("failed_checks"))})
         ab.dequeue(f, 8)
         self.assertTrue(f.did("gh", "pr", "edit", "8", "-R", "o/r", "--add-label", "queue-ejected"))
         (c,) = f.did("gh", "pr", "comment")
         self.assertIn("<!-- autorebase:queue-ejected:99 -->", c[-1])
         self.assertIn("`tests (3/6)`", c[-1])
         self.assertNotIn("`lint`", c[-1])
-        self.assertIn("--event", f.did("gh", "run", "list")[0])
+        self.assertEqual(f.did("gh", "run", "view")[0][3], "99")
+
+    def test_another_pull_requests_failed_run_is_not_blamed(self):
+        f = Fake(runs=self.OTHER, jobs=[{"name": "lint", "conclusion": "failure"}], state={8: state(removed("failed_checks"))})
+        ab.dequeue(f, 8)
+        (c,) = f.did("gh", "pr", "comment")
+        self.assertNotIn("lint", c[-1])
+        self.assertEqual(f.did("gh", "run", "view"), [])
+
+    def test_a_conflict_says_so_whatever_runs_failed(self):
+        f = Fake(runs=self.RUN, jobs=[{"name": "lint", "conclusion": "failure"}], state={8: state(removed("merge_conflict"))})
+        ab.dequeue(f, 8)
+        (c,) = f.did("gh", "pr", "comment")
+        self.assertIn("conflicts with main", c[-1])
+        self.assertNotIn("lint", c[-1])
 
     def test_one_comment_per_failed_run(self):
-        f = Fake(runs=self.RUN, jobs=[], comments=["<!-- autorebase:queue-ejected:99 -->\nx"])
+        f = Fake(runs=self.RUN, jobs=[], comments=["<!-- autorebase:queue-ejected:99 -->\nx"], state={8: state(removed("failed_checks"))})
         ab.dequeue(f, 8)
         self.assertEqual(f.did("gh", "pr", "comment"), [])
 
-    def test_no_failed_run_still_labels(self):
+    def test_no_run_and_no_state_still_labels(self):
         f = Fake(runs=[])
         ab.dequeue(f, 8)
         self.assertTrue(f.did("gh", "pr", "edit", "8", "-R", "o/r", "--add-label", "queue-ejected"))

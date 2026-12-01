@@ -5,8 +5,8 @@
 #                derived pins (tools/ci/pins.py) takes main's side and is force-pushed with lease; any
 #                other conflict labels `needs-rebase` and comments once. One the queue removed, and that
 #                merges cleanly again, gets auto-merge back and so re-enters the queue.
-#   dequeued     the merge queue removed a pull request: label `queue-ejected`, comment once with the
-#                latest failed merge_group run's failing jobs, then the same pass for that pull request.
+#   dequeued     the merge queue removed a pull request: label `queue-ejected`, comment once with its own
+#                merge-group run's failing jobs or the queue's reason, then the same pass for it.
 #   synchronize  a pull request's branch moved: the same pass for that pull request, so a rebase by hand
 #                re-enters the queue without waiting for the next push to main.
 # A push made with GITHUB_TOKEN starts no checks, so the job runs in the `pins` environment (main only)
