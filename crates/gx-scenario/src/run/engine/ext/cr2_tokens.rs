@@ -149,6 +149,7 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 .count();
             check(got as i64 == want, format!("{got} emblems"))
         }
+        "emblem-is" => emblem_is(g, a),
         "tokens" => {
             let (Some(s), Some(want)) = (seat(a, 0), int(a, 1)) else {
                 return Observed::Unknown;
@@ -183,6 +184,51 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
         }
         _ => Observed::Unknown,
     }
+}
+
+/// `emblem-is SEAT KIND`: every emblem of the seat in the command zone is
+/// neither a card (`no-card`), nor a permanent (`no-permanent`), or has no
+/// characteristics (`no-characteristics`): CR 114.5, 114.3.
+fn emblem_is<G: Layout>(g: &mut Game<G>, a: &[Arg]) -> Observed {
+    let (Some(s), Some(Arg::Word(kind))) = (seat(a, 0), a.get(1)) else {
+        return Observed::Unknown;
+    };
+    if let Err(e) = gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk) {
+        return Observed::Broken(format!("emblem-is: chars pull failed: {e:?}"));
+    }
+    let n = g.n();
+    let r = g.g.regions();
+    let seg = zone::segment(r.order, r.zones, r.index, zone::command(n));
+    let v = g.d.view();
+    let mut seen = 0;
+    for &sl in seg {
+        let Some(x) = r.slots.get(usize::from(sl)) else {
+            continue;
+        };
+        if x.owner() != s || g.prog.face(x.card, 0).types != 0 {
+            continue;
+        }
+        let Some(e) = gx_view::chars::get(&v, usize::from(sl)) else {
+            return Observed::Broken("emblem-is: no chars entry".into());
+        };
+        let st = gx_view::chars::status(&e);
+        let ok = match kind.as_str() {
+            "no-card" => st & (1 << 13) == 0,
+            "no-permanent" => st & (1 << 14) == 0,
+            "no-characteristics" => {
+                gx_view::chars::types(&e) == 0
+                    && gx_view::chars::colours(&e) == gx_view::chars::colour_byte(0) as u8
+                    && e.mana_value == 0
+                    && e.name == 0
+            }
+            other => return Observed::Differs(format!("no emblem-is kind {other:?}")),
+        };
+        if !ok {
+            return Observed::Differs(format!("emblem {sl} is {kind} false (status {st:#x})"));
+        }
+        seen += 1;
+    }
+    check(seen > 0, "no emblem".into())
 }
 
 /// Binds `h` to the token of `card` that no earlier handle holds; the number

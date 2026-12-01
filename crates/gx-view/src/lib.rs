@@ -12,6 +12,7 @@ pub mod cast_cand;
 pub mod ce;
 pub mod chars;
 pub mod derive;
+pub mod emblem;
 pub mod mana_potential;
 pub mod repl_index;
 pub mod sba_cand;

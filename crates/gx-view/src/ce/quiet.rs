@@ -3,7 +3,7 @@
 //! keeps them.
 
 use super::{
-    CeEntry, NO_RECORD, SLOT_INPUTS, count_raw, entry_from_bytes, head, records, special, zone_bit,
+    CeEntry, NO_RECORD, SLOT_INPUTS, count_raw, entry_from_bytes, head, records, special,
     zone_bit_of,
 };
 use crate::derive::{self, Facts, Program, Refresh};
@@ -95,11 +95,6 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
                 {
                     return false;
                 }
-                let zones = if st.zones == 0 {
-                    zone_bit::BATTLEFIELD
-                } else {
-                    st.zones
-                };
-                zones & here != 0
+                crate::emblem::static_zones(st.zones, slot, prog, f.n) & here != 0
             })
 }

@@ -1,0 +1,37 @@
+# An emblem is neither a card nor a permanent (CR 114.5): in the command zone
+# its signature carries neither the card bit nor the permanent bit, so a
+# filter for a card or a permanent never matches it, while the same seat's
+# creature on the battlefield is both.
+scenario an-emblem-is-neither-a-card-nor-a-permanent
+cites 114.5
+source cr-rule 114.5
+seats 4
+format duel
+tag token filter
+def "Sworn Vow" sorcery cost {W} emblem "Vow Mark"
+def "Vow Mark" emblem-face
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 hand "Sworn Vow" as @vow
+mana p1 {W}
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vow
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+emblem-is p1 no-card
+emblem-is p1 no-permanent
+count p1 battlefield 1
+zone @bear battlefield

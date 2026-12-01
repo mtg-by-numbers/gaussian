@@ -1,0 +1,39 @@
+# An emblem's static ability functions in the command zone (CR 114.4): the
+# emblem a spell gave p1 buffs the creatures p1 controls, and none that p2
+# controls.
+scenario an-emblems-static-ability-works-in-the-command-zone
+cites 114.4
+source cr-rule 114.4
+seats 4
+format duel
+tag token layer
+def "Sworn Vow" sorcery cost {W} emblem "Vow Mark"
+def "Vow Mark" emblem-face static pump +1/+1 your-creatures
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 hand "Sworn Vow" as @vow
+mana p1 {W}
+card p1 battlefield "Plain Bear" as @mine
+card p2 battlefield "Plain Bear" as @theirs
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+stats @mine 2 2
+
+[actions]
+p1 cast @vow
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 command 1
+stats @mine 3 3
+stats @theirs 2 2

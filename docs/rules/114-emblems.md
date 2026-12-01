@@ -1,10 +1,11 @@
 # CR 114 Emblems
 
-An emblem is a slot in the command zone with the `emblem` status bit, a
-controller and an ability list from a program-side emblem definition; it has no
-other characteristics. Its abilities enter `trig_index`, `repl_index` and `ce`
-like any other object's, because those indexes include command-zone slots whose
-`emblem` bit is set. Mechanisms: [store, identity and zones](../hld/01-store-identity-zones.md),
+An emblem is a slot in the command zone with no commander mark and a face with
+no card types (`gx-view::emblem::is_emblem`; no store bit), a controller and an
+ability list from a program-side emblem definition; it has no other
+characteristics. Its triggered and static abilities enter `trig_index` and `ce`
+like any other object's, because those indexes include such command-zone
+slots. Its replacement and activated abilities are not indexed yet. Mechanisms: [store, identity and zones](../hld/01-store-identity-zones.md),
 [triggers](../hld/08-triggers.md), [layers](../hld/06-layers.md).
 Terms: [glossary](../glossary.md).
 
@@ -17,9 +18,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 114 | Group title | none | `definition` | none |
 | 114.1 | Effects put emblems into the command zone | `gx-state::zone` `ZoneMove{cause Create}` into the command zone | `event` | follows |
 | 114.2 | "[Player] gets an emblem with [ability]" | `gx-compile::routine` emblem definition and `CREATE_EMBLEM` op | `compile` | follows |
-| 114.3 | No characteristics but its abilities | `gx-view::chars` emblem entry (abilities only, empty signature bits) | `view` | follows |
-| 114.4 | Emblem abilities function in the command zone | `gx-view::trig_index` and `ce` include command-zone slots with the `emblem` bit | `index` | follows |
-| 114.5 | Neither a card nor a permanent | `gx-compile::filter` object kinds exclude emblems from card and permanent predicates | `compile` | follows |
+| 114.3 | No characteristics but its abilities | `gx-view::chars` emblem entry: no types, colours, mana value or name | `view` | follows |
+| 114.4 | Emblem abilities function in the command zone | `gx-view::emblem::functions` and `static_zones`, read by `trig_index` and `ce` | `index` | follows |
+| 114.5 | Neither a card nor a permanent | `gx-view::emblem::status_bits`: the signature's card and permanent bits are clear | `compile` | follows |
 
 ## How the reference engines do it
 
@@ -34,6 +35,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | Scenario | Proves |
 |---|---|
-| A planeswalker's ultimate gives an emblem; the emblem's trigger fires the next upkeep after the planeswalker is gone | 114.1, 114.4 |
-| "Destroy target permanent" can't target an emblem; "exile target card" can't either | 114.5 |
-| An emblem has no colour, so "protection from white" doesn't stop its damage | 114.3 |
+| A spell gives its controller an emblem in the command zone | 114.1, 114.2 |
+| The emblem's upkeep trigger fires at its controller's next upkeep, and only there | 114.4 |
+| The emblem's static +1/+1 buffs its controller's creatures, not another seat's | 114.4 |
+| The emblem's signature has neither the card nor the permanent bit | 114.5 |
+| The emblem has no card type, colour, mana value or name | 114.3 |

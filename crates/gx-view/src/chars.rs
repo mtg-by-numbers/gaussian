@@ -26,15 +26,16 @@
 //! and `RemoveAll`, which also sets `LOST_ALL`), and keyword counters
 //! (CR 122.1b) add theirs at their timestamps within layer 6.
 
-use crate::ce::part::{Op, Part, copy_val, layer, zone_bit};
+use crate::ce::part::{Op, Part, copy_val, layer};
 use crate::ce::{self, flag};
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work, seat_bit,
 };
+use crate::emblem;
 use gx_state::event::chars_field as cf;
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d06_layers::{CeEntry, ChEntry};
-use gx_state::zone::{self, status};
+use gx_state::zone;
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Chars;
@@ -118,40 +119,6 @@ pub const fn colour_byte(c: u64) -> u64 {
     }
     if wubrg.count_ones() >= 2 {
         b |= 1 << 6;
-    }
-    b
-}
-
-/// Signature status bits from the store's slot (02-signature `status`): an
-/// ability on the stack is an ability, not a spell or card (CR 113.1, 112.1);
-/// a copy of a spell is no card (CR 707.10a, 108.2b).
-fn status_bits(slot: &gx_state::store::d01_store_identity_zones::Slot, zone_b: u8) -> u64 {
-    let st = slot.status;
-    let mut b = (st & 0x3f) as u64; // tapped, flipped, face-down, phased out, token, copy
-    let map = [
-        (status::TRANSFORMED, 6),
-        (status::ATTACKING, 7),
-        (status::BLOCKING, 8),
-        (status::SICK, 10),
-    ];
-    for (bit, at) in map {
-        if st & bit != 0 {
-            b |= 1 << at;
-        }
-    }
-    let ability = zone_b == zone_bit::STACK && slot.stack_source != 0;
-    let token = st & status::TOKEN != 0;
-    let copy = st & status::COPY != 0;
-    if ability {
-        b |= 1 << 12;
-    } else if zone_b == zone_bit::STACK {
-        b |= 1 << 11;
-    }
-    if !token && !copy && !ability {
-        b |= 1 << 13;
-    }
-    if zone_b == zone_bit::BATTLEFIELD {
-        b |= 1 << 14;
     }
     b
 }
@@ -284,6 +251,11 @@ pub fn types(e: &ChEntry) -> u16 {
     field(sig_of(e), sig::TYPES, 16) as u16
 }
 
+/// Signature status bits (02-signature `status`: bit 13 card, bit 14 permanent).
+pub fn status(e: &ChEntry) -> u16 {
+    field(sig_of(e), sig::STATUS, 16) as u16
+}
+
 /// Colours after layer 5.
 pub fn colours(e: &ChEntry) -> u8 {
     field(sig_of(e), sig::COLOURS, 8) as u8
@@ -344,13 +316,22 @@ fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
         seat_bit(slot.owner() as usize) as u64,
     );
     set_field(&mut s, sig::ZONE, 8, zb as u64);
-    set_field(&mut s, sig::STATUS, 16, status_bits(slot, zb));
+    set_field(
+        &mut s,
+        sig::STATUS,
+        16,
+        emblem::status_bits(slot, zb, face.types),
+    );
     set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
     e.signature = s.to_le_bytes();
     if face.keywords & kw::PROTECTION != 0 {
         e.protection = face.protection;
     }
-    e.name = face.name;
+    e.name = if emblem::has_none(zb, face.types, slot.cmdr) {
+        0
+    } else {
+        face.name
+    };
     e.power = face.power;
     e.toughness = face.toughness;
     e.mana_value = face.mana_value;

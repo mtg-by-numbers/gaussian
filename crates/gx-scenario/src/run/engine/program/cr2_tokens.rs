@@ -34,6 +34,11 @@ pub(super) fn row(
     // CR 114.3: an emblem has no card types, so it is no card or permanent.
     if w.emblem_face {
         row.face.types = 0;
+        match mutation {
+            Mutation::Cr2Tokens(M::EmblemIsCard) => row.face.types = super::CREATURE,
+            Mutation::Cr2Tokens(M::EmblemHasColour) => row.face.colours = 1,
+            _ => {}
+        }
     }
     // CR 701.36a: populate copies the creature it targets.
     if w.populate && mutation == Mutation::Cr2Tokens(M::PopulateNone) {
@@ -69,6 +74,15 @@ pub(super) fn link(
             && let Some(r) = p.def_of(&t.name).and_then(|r| p.rows.get_mut(r))
         {
             r.face.supertypes &= !super::LEGENDARY;
+        }
+    }
+    // CR 114.4: the emblem's abilities do nothing in the command zone.
+    if mutation == Mutation::Cr2Tokens(M::EmblemInert) {
+        for (i, d) in defs.iter().enumerate() {
+            if let (true, Some(r)) = (d.cr2_tokens.emblem_face, p.rows.get_mut(i)) {
+                r.triggers.clear();
+                r.statics.clear();
+            }
         }
     }
     for (i, d) in defs.iter().enumerate() {
