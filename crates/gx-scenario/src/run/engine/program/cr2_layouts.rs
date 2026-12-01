@@ -8,9 +8,23 @@ use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_layouts::M;
+use gx_prog::spell::{On, seat};
 
 /// The `layouts` lane's `triggered` event words.
-pub(super) const TRIGGERS: &[TriggerWord] = &[];
+pub(super) const TRIGGERS: &[TriggerWord] = &[
+    // "Whenever this permanent transforms" (CR 701.27f): a transform or a convert.
+    TriggerWord {
+        name: "transforms",
+        on: |m| {
+            let on = if m == Mutation::TransformsReadAsTapped {
+                On::Tapped
+            } else {
+                On::Transforms
+            };
+            (on, seat::ANY)
+        },
+    },
+];
 
 /// The `layouts` lane's part of def `i`'s row.
 pub(super) fn row(

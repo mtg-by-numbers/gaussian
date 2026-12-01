@@ -9,6 +9,7 @@ use super::Before;
 use crate::dsl::Action;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
+use gx_prog::op::Opcode;
 use gx_prog::spell::Timing;
 use gx_state::event::{Event, EventKind};
 use gx_state::store::ObjRef;
@@ -58,6 +59,17 @@ group! {
     /// was put onto the stack transforms it again as it resolves (CR 701.27g,
     /// 701.28f).
     StaleTransformRuns,
+    /// Putting a card onto the battlefield transformed or converted enters
+    /// it front face up and ignores that it has no back face or a spell
+    /// back face (CR 712.11a, 712.11b, 701.27j, 701.28h).
+    PutTransformedIgnored,
+    /// A permanent that can't transform still converts: a spell that left the
+    /// stack in the action turns each other front-up permanent over (CR
+    /// 701.28g).
+    ConvertIgnoresCantTransform,
+    /// The "transforms" trigger listens for a permanent becoming tapped, so
+    /// a transform or convert never triggers it (CR 701.27f).
+    TransformsReadAsTapped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -82,6 +94,12 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FlipNoop, &["710.1", "710.1b", "710.1c", "710.2", "710.4"]),
     (M::FlipsBack, &["710.4"]),
     (M::StaleTransformRuns, &["701.27g", "701.28f"]),
+    (
+        M::PutTransformedIgnored,
+        &["701.27j", "701.28h", "712.11a", "712.11b"],
+    ),
+    (M::ConvertIgnoresCantTransform, &["701.28g"]),
+    (M::TransformsReadAsTapped, &["701.27f"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -110,6 +128,9 @@ impl super::hooks::Hooks for M {
         b: &Before,
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
+        if self == M::ConvertIgnoresCantTransform {
+            return convert_anyway(g, b);
+        }
         if self != M::StaleTransformRuns {
             return Ok(());
         }
@@ -150,4 +171,50 @@ impl super::hooks::Hooks for M {
         }
         Ok(())
     }
+
+    fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
+        // `PUT_ONTO_BATTLEFIELD o, seat, #flags`: the wrong engine reads no
+        // flag, so every card enters front face up.
+        if self != M::PutTransformedIgnored || code != Opcode::PutOntoBattlefield {
+            return None;
+        }
+        let bf = zone::battlefield(g.g.regions().n);
+        let to = zone::pack_dest(bf, zone::Pos::Top);
+        let ev = Event::zone_move(0, regs[0], to, zone::Cause::Effect);
+        g.emit(ev).ok()?;
+        Some(1)
+    }
+}
+
+/// The `ConvertIgnoresCantTransform` fixture: a spell that left the stack in
+/// the action turns each other front-up permanent over.
+fn convert_anyway<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let mut turned = Vec::new();
+    {
+        let r = g.g.regions();
+        let (stack, bf) = (zone::stack(r.n), zone::battlefield(r.n));
+        let left = b
+            .slots
+            .iter()
+            .enumerate()
+            .any(|(i, a)| a.zone == stack && r.slots.get(i).is_some_and(|s| s.zone != stack));
+        for (i, was) in b.slots.iter().enumerate().take(r.slots.len()) {
+            let now = r.slots[i];
+            let real = now.card < gx_view::repl_index::stub::FIRST;
+            if left && real && was.zone == bf && now.zone == bf && now.face == 0 {
+                turned.push(ObjRef {
+                    slot: i as u16,
+                    incarnation: now.incarnation,
+                });
+            }
+        }
+    }
+    for o in turned {
+        let ev = Event::new(EventKind::SetFace, 0)
+            .with_a(o.to_u32())
+            .with_c(1)
+            .with_cause(1);
+        g.emit(ev)?;
+    }
+    Ok(())
 }

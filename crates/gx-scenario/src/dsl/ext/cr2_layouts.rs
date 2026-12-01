@@ -12,12 +12,28 @@ fn stats(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     ])
 }
 
+fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![Arg::Handle(c.handle()?)])
+}
+
 /// Expectation words of the `layouts` lane.
-pub(super) const EXPECTS: &[ExtWord] = &[ExtWord {
-    name: "card-stats",
-    parse: stats,
-    help: "card-stats @h P T: power and toughness of the card wherever it went (CR 400.7)",
-}];
+pub(super) const EXPECTS: &[ExtWord] = &[
+    ExtWord {
+        name: "card-stats",
+        parse: stats,
+        help: "card-stats @h P T: power and toughness of the card wherever it went (CR 400.7)",
+    },
+    ExtWord {
+        name: "back-face-up",
+        parse: handle,
+        help: "back-face-up @h: the card's object has its back face up (CR 712.11a)",
+    },
+    ExtWord {
+        name: "front-face-up",
+        parse: handle,
+        help: "front-face-up @h: the card's object has its front face up (CR 712.6a)",
+    },
+];
 
 /// Setup words of the `layouts` lane.
 pub(super) const SETUPS: &[ExtWord] = &[];

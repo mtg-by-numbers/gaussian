@@ -305,6 +305,9 @@ pub enum On {
     /// A player discards a card (CR 701.9, 603.2). Appended, unused (the
     /// discard family's).
     Discard,
+    /// A permanent transforms or converts (CR 701.27f, 701.28a): a
+    /// `SetFace` of change `TRANSFORM` or `CONVERT`. Appended.
+    Transforms,
 }
 
 impl On {

@@ -1,0 +1,24 @@
+# A double-faced card put onto the battlefield transformed enters with its
+# back face up (CR 712.11a): its back face's characteristics, not its front's.
+scenario a-card-put-onto-the-battlefield-transformed-shows-its-back-face
+cites 712.11a
+source cr-rule 712.11a
+seats 2
+format duel
+tag faces
+def "Village Watcher" creature 2/2 back "Night Prowler" layout transforming
+def "Night Prowler" creature 4/4
+
+[setup]
+card p1 hand "Village Watcher" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @w p1 2
+
+[expect]
+zone @w battlefield
+back-face-up @w

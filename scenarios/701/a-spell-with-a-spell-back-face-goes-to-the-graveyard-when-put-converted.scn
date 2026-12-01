@@ -1,0 +1,24 @@
+# A double-faced spell with its front face up that an effect puts onto the
+# battlefield converted, whose back face is an instant or sorcery face,
+# does not enter and is put into its owner's graveyard (CR 701.28h, 712.11b).
+scenario a-spell-with-a-spell-back-face-goes-to-the-graveyard-when-put-converted
+cites 701.28h 712.11b
+source cr-rule 701.28h
+seats 2
+format duel
+tag faces
+def "Village Watcher" creature 2/2 back "Night Rite" layout transforming
+def "Night Rite" sorcery cost {G} does "RET"
+
+[setup]
+card p1 stack "Village Watcher" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @w p1 4
+
+[expect]
+zone @w graveyard

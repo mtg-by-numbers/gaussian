@@ -25,6 +25,7 @@
 use super::{Seen, event_seat, slot_of};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{cond, seat, this};
+use gx_state::event::emit::face_change;
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::chars;
@@ -82,6 +83,9 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return seat_ok(t.seat, event_seat(g, ev), ctl);
         }
         Some(K::DeclareAttacker | K::DeclareBlocker) if ev.flags() & ENTERED != 0 => return false,
+        // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
+        // level change is not one.
+        Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
         // CR 603.2, 120.1: damage dealt is the dmgtrig family's.
         Some(K::DamageDealt) => return super::dmgtrig::matches(g, d, prog, t, e, at, ctl),
         _ => {}

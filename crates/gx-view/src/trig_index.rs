@@ -308,10 +308,10 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         On::Draw => (EventKind::Draw, 0),
         On::GainLife => (EventKind::GainLife, 0),
         On::LoseLife => (EventKind::LoseLife, 0),
-        // Appended and unused: no program row has them, and
-        // `zone_classes` gives them no bucket.
+        // `Damage` and `Discard` are appended and unused: no bucket in `zone_classes`.
         On::Damage => (EventKind::DamageDealt, 0),
         On::Discard => (EventKind::ZoneMove, 0),
+        On::Transforms => (EventKind::SetFace, 0),
     };
     let e = TrigEntry {
         source,

@@ -1,0 +1,23 @@
+# A double-faced card whose back face is an instant or sorcery face, told to
+# enter the battlefield transformed, stays in its current zone (CR 712.11b).
+scenario a-double-faced-card-with-a-spell-back-face-stays-when-put-transformed
+cites 712.11b
+source cr-rule 712.11b
+seats 2
+format duel
+tag faces
+def "Village Watcher" creature 2/2 back "Night Rite" layout transforming
+def "Night Rite" sorcery cost {G} does "RET"
+
+[setup]
+card p1 hand "Village Watcher" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @w p1 2
+
+[expect]
+zone @w hand
