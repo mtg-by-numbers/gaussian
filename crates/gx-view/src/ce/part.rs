@@ -262,8 +262,11 @@ pub trait Program {
         let _ = (card, face);
         [0; gx_prog::filter::SUBTYPE_CELLS]
     }
-    /// The static abilities of that face, in printed order.
-    fn statics(&self, card: u16, face: u8) -> &[Static];
+    /// The static abilities of that face, in printed order. Empty by default.
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        let _ = (card, face);
+        &[]
+    }
     /// The card's [`layout`] (02-card-def `layout`); a program without
     /// one has only normal cards.
     fn layout(&self, card: u16) -> u8 {
@@ -278,8 +281,11 @@ pub trait Program {
     fn has_faces(&self) -> bool {
         false
     }
-    /// Part `part` of routine `routine`, if it is a layer part.
-    fn part(&self, routine: u16, part: u8) -> Option<Part>;
+    /// Part `part` of routine `routine`, if it is a layer part. None by default.
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        let _ = (routine, part);
+        None
+    }
     /// The spell ability of face `face` of card `card` (05; `gx-core`'s
     /// `Cast` and `Resolve` frames). None by default: a program with no
     /// spells.
