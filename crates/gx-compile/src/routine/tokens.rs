@@ -12,11 +12,9 @@
 //! |---|---|
 //! | 1 | `CREATE_TOKEN rD, #J, who` |
 //! | 2 to [`UNROLL`] | `BATCH_OPEN`, that many `CREATE_TOKEN`, `BATCH_CLOSE` |
-//! | more, or X | `BATCH_OPEN`, a loop counting `rN` down to 0, `BATCH_CLOSE` |
-//!
-//! A count of objects refuses (`engine:token count`).
+//! | more, X, count or expr | evaluate count, then `BATCH_OPEN`, countdown loop on `rN` (`LE` against 0, CR 107.1b), `BATCH_CLOSE` |
 
-use super::{Compiled, Text, player};
+use super::{Compiled, Text, amount, player};
 use crate::filter::Refusal;
 use gx_ir::tokens::CreateTokens;
 use gx_ir::value::Value;
@@ -40,22 +38,22 @@ fn made(t: &Text<'_>) -> usize {
 
 /// Compiles one token-making effect.
 pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let count = match &k.count {
+    let fixed = match &k.count {
         Value::Fixed(n) => Some(u16::try_from(*n).map_err(|_| "compile:negative amount")?),
-        Value::X => {
-            c.x = true;
-            None
-        }
-        Value::Count(_) | Value::Expr(_) => return Err("engine:token count".into()),
+        _ => None,
     };
-    if count == Some(0) {
+    if fixed == Some(0) {
         return Ok(());
     }
+    let from = match fixed {
+        Some(n) if n <= UNROLL => None,
+        _ => Some(amount(&k.count, c, t)?),
+    };
     let j = made(t);
     let who = player(&k.who, t)?;
     let d = t.reg()?;
     let op = format!("CREATE_TOKEN r{d}, #{j}, {who}");
-    match count {
+    match fixed {
         Some(1) => t.lines.push(op),
         Some(n) if n <= UNROLL => {
             t.lines.push("BATCH_OPEN".into());
@@ -64,14 +62,14 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
             }
             t.lines.push("BATCH_CLOSE".into());
         }
-        n => {
+        _ => {
+            let from = from.unwrap_or_else(|| "#0".to_owned());
             let left = t.reg()?;
             let done = t.reg()?;
-            let from = n.map_or_else(|| "ctx.x".to_owned(), |n| format!("#{n}"));
             t.lines.push("BATCH_OPEN".into());
             t.lines.push(format!("LOAD r{left}, {from}"));
             let head = t.pc();
-            t.lines.push(format!("EQ r{done}, r{left}, #0"));
+            t.lines.push(format!("LE r{done}, r{left}, #0"));
             let exit = head + 5;
             t.lines.push(format!("JUMP_IF r{done}, #{exit}"));
             t.lines.push(op);
