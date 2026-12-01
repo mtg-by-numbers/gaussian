@@ -1,0 +1,33 @@
+# Unspent mana added to a player's mana pool stays there during the step
+# (CR 106.4) and empties when the step ends (CR 106.4, 500.4).
+scenario unspent-mana-empties-when-the-step-ends
+cites 106.4 500.4
+source cr-rule 106.4
+seats 2
+format duel
+tag mana turn
+def "Moss Pebble" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Moss Pebble" as @pebble
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pebble
+
+[expect]
+tapped @pebble
+pool p1 1
+events EmptyPool 0
+decision p1 priority main1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority begin-combat
+pool p1 0
+events EmptyPool 1

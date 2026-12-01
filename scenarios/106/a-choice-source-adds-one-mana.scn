@@ -1,11 +1,11 @@
 # One invented source adds one mana of red or green, as two mana
-# abilities (605.1a): the ability adds the one mana it names to the pool
-# (106.4), so the source pays one pip, never two. A {R}{G} spell is not
+# abilities (605.1a): the ability adds one mana of the chosen type
+# (106.1), so the source pays one pip, never two. A {R}{G} spell is not
 # listed, a {G} spell is, and activating the green ability in the mana
 # window (605.3a) pays it.
 scenario a-choice-source-adds-one-mana
-cites 106.4 605.3a
-source cr-rule 106.4
+cites 106.1 605.3a
+source cr-rule 106.1
 seats 2
 format duel
 tag cast mana
