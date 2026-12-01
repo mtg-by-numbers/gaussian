@@ -61,13 +61,18 @@ const ENDS: usize = 32;
 /// padded to whole 64-row pairs of words (`gx_state::store::mask_words`)
 /// and its padding bits are never set, so a test of whole words against
 /// all ones never holds when `rows` is not a multiple of 64 (the S/4 `ce`
-/// records and the S/16 shields at four seats). One compare per word.
+/// records and the S/16 shields at four seats). The whole words are folded
+/// with one AND each and compared once, then the part word against its mask:
+/// the scan runs at every state-based check (611.2b), so it has no branch
+/// and no shift per word.
+#[inline]
 pub fn none_used(free: &[u32], rows: usize) -> bool {
-    free.iter().enumerate().all(|(i, &w)| {
-        let n = rows.saturating_sub(32 * i).min(32) as u32;
-        let want = u32::MAX.checked_shr(32 - n).unwrap_or(0);
-        w & want == want
-    })
+    let Some((whole, rest)) = free.split_at_checked(rows / 32) else {
+        return free.iter().fold(u32::MAX, |a, &w| a & w) == u32::MAX;
+    };
+    let part = (1u32 << (rows % 32)) - 1;
+    whole.iter().fold(u32::MAX, |a, &w| a & w) == u32::MAX
+        && rest.first().is_none_or(|&w| w & part == part)
 }
 
 /// Ends every duration that ends at `at`, one `CeEnd` batch per watch call,
@@ -75,17 +80,28 @@ pub fn none_used(free: &[u32], rows: usize) -> bool {
 /// `true`: a batch waits in a `Replace` frame with records left past it; the
 /// caller ends the rest once it pops ([`rest`]; an ended record is not live,
 /// so the watch returns only the rest).
+///
+/// With no live record nothing is staged and nothing proposed, so the answer
+/// is `false` from the free-mask scan alone, here in the caller: the state-based
+/// check asks at every priority (611.2b) and must not pay [`end_after`]'s
+/// frame for it.
+#[inline]
 pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     at: Point,
 ) -> Result<bool, StepError> {
+    let r = cx.g.regions();
+    if none_used(r.ce_free, r.ce.len()) {
+        return Ok(false);
+    }
     end_after(cx, f, 0, at)
 }
 
 /// [`end_durations`] with `n` rows staged before the first `CeEnd` (514.2).
 /// A round with no `CeEnd` ends the stage only when nothing was staged
 /// before it: a batch the first rows filled leaves room in the next round.
+#[inline(never)]
 fn end_after<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,

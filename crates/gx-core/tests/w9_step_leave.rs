@@ -89,6 +89,38 @@ fn an_empty_pool_reads_as_unused_at_four_and_eight_seats() {
     assert!(!none_used(&[u32::MAX - 1, 0xFF], 40));
 }
 
+/// The scan answers as its definition does (every free bit below `rows` set,
+/// word by word) for every row count over four words, with all bits set, one
+/// bit cleared anywhere, and padding left clear.
+#[test]
+fn none_used_matches_its_definition_for_every_row_count() {
+    fn defined(free: &[u32], rows: usize) -> bool {
+        free.iter().enumerate().all(|(i, &w)| {
+            let n = rows.saturating_sub(32 * i).min(32) as u32;
+            let want = u32::MAX.checked_shr(32 - n).unwrap_or(0);
+            w & want == want
+        })
+    }
+    for words in 0..=4usize {
+        for rows in 0..=160usize {
+            let mut free = [u32::MAX; 4];
+            let m = &mut free[..words];
+            assert_eq!(none_used(m, rows), defined(m, rows), "{words} {rows}");
+            for bit in 0..32 * words {
+                m[bit / 32] ^= 1 << (bit % 32);
+                assert_eq!(none_used(m, rows), defined(m, rows), "{words} {rows} {bit}");
+                m[bit / 32] ^= 1 << (bit % 32);
+            }
+            // Padding clear: only the bits below `rows` set.
+            for (i, w) in m.iter_mut().enumerate() {
+                let n = rows.saturating_sub(32 * i).min(32) as u32;
+                *w = u32::MAX.checked_shr(32 - n).unwrap_or(0);
+            }
+            assert_eq!(none_used(m, rows), defined(m, rows), "{words} {rows} pad");
+        }
+    }
+}
+
 // ------------------------------------------------------------------ #375
 
 const ROUTINE: u16 = 9;

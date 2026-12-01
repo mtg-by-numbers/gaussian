@@ -27,6 +27,11 @@ pub fn total(base: &Pips, additional: &[Pips], increase: &Pips, reduce: &Pips) -
         add(&mut t, a);
     }
     add(&mut t, increase);
+    // No reduction (every listing of a program with no cost modifier): the
+    // lanes below would each subtract zero, so the sum is the total.
+    if *reduce == [0; 8] {
+        return t;
+    }
     let mut extra = 0u8;
     for (ty, r) in reduce.iter().enumerate().take(SNOW) {
         if let Some(p) = t.get_mut(ty) {
