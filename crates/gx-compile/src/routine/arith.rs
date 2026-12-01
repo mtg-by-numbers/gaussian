@@ -18,7 +18,7 @@
 //! budget refuses `compile:registers`.
 
 use super::{
-    Compiled, Text, amount as operand, emit_skips, filter_ref, patch_skips, player,
+    Compiled, Text, amount as operand, emit_guards, eval_guards, filter_ref, patch_guards, player,
     set_filter_owner,
 };
 use crate::filter::Refusal;
@@ -102,6 +102,7 @@ fn fold(
         Some((who, want_eq)) => Some((player(&who, t)?, want_eq)),
         None => None,
     };
+    let eval = eval_guards(&zs.guards, c, t)?;
     let f = filter_ref(c, &zs.filter, t.st)?;
     let code = match p {
         Prop::Power => prop::POWER,
@@ -112,14 +113,7 @@ fn fold(
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
     t.lines.push(String::new());
-    let mut skips = emit_skips(&mut t.lines, &mut t.next, o, &zs.excluded)?;
-    if let Some((who, want_eq)) = owner {
-        let cmp_op = if want_eq { "NE" } else { "EQ" };
-        t.lines.push(format!("GET r{v}, r{o}, #{}", prop::OWNER));
-        t.lines.push(format!("{cmp_op} r{v}, r{v}, {who}"));
-        skips.push((v, t.pc()));
-        t.lines.push(String::new());
-    }
+    let skips = emit_guards(o, &zs.excluded, owner, &eval, t)?;
     t.lines.push(format!("GET r{v}, r{o}, #{code}"));
     t.lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
     let next = t.pc();
@@ -128,7 +122,7 @@ fn fold(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
     }
-    patch_skips(&mut t.lines, &skips, next);
+    patch_guards(&skips, next, t);
     Ok(format!("r{acc}"))
 }
 
