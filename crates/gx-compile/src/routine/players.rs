@@ -34,9 +34,13 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     let s = t.reg()?;
     let head = t.pc();
     t.lines.push(String::new());
-    for e in &x.body {
-        effect(&bind(e, x.binding, s), c, t)?;
-    }
+    t.bound.push((x.binding, s));
+    let done = x
+        .body
+        .iter()
+        .try_for_each(|e| effect(&bind(e, x.binding, s), c, t));
+    t.bound.pop();
+    done?;
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {

@@ -5,23 +5,32 @@
 //! byte, `gx_state::event::mana::key`). The routine's constants are the
 //! `adds` pairs (type and amount, always class 0, as `gx-bench` `real.rs`
 //! words them) and then the raw `words`, whose first index is the final
-//! count of `adds`, known only when `routine::compile` assembles the text
-//! (its `#@F` placeholder resolves to an immediate, not to a constant
-//! operand). So a restricted word has no operand to name it, and the
-//! production is refused `engine:mana restricted word` until
-//! `routine.rs`'s placeholder pass also resolves a constant operand
-//! (`k@F<off>` to `k<base + off>`); the handoff of w11-mana names the line.
-//! The lowering, the program's `has_restricted_mana` (`gx-bench`
-//! `real/mana.rs`) and the engine's `admit` (`gx-core` `control/admit.rs`)
-//! are done and tested; this is the one missing link.
+//! count of `adds`, known only when `routine::compile` assembles the text.
+//! Its placeholder pass resolves `k@F<off>` to the constant operand
+//! `k<base + off>`, so a restricted word names its own constant. One dummy
+//! `(type, 0)` pair goes into `adds` per word so the ability is a mana
+//! ability (`layout.rs`: a mana ability has `adds`).
+//! The program's `has_restricted_mana` (`gx-bench` `real/mana.rs`) and the
+//! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::mana::ManaMore;
 
-/// Compiles a restricted production `x` into `t`; refused until the
-/// constant operand exists (above).
+/// The unit key's attribute nibble: the unit may pay generic pips
+/// (`gx_state::event::mana::GENERIC`).
+const GENERIC: u16 = 2;
+
+/// Compiles a restricted production `x` into `t`: one `ADD_MANA` per type,
+/// each naming a raw word of the production's class (CR 106.6).
 pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    let _ = (x, c, t);
-    Err("engine:mana restricted word".into())
+    for &(m, n) in &x.mana {
+        let ty = m as u8;
+        let key = u16::from(x.class()) | u16::from(ty) << 8 | GENERIC << 12;
+        let off = c.words.len();
+        c.words.push(u32::from(key) | u32::from(n) << 16);
+        c.adds.push((ty, 0));
+        t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
+    }
+    Ok(())
 }

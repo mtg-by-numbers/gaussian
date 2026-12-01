@@ -390,6 +390,57 @@ impl<'a> Sink<'a> {
     }
 }
 
+/// Codes an enumerator has produced ahead of another's, held to merge into
+/// the other's by operand so the list stays in canonical order: a second
+/// walk (a zone other than the first's) is run into a `Held`, and the first
+/// walk [`flush`](Self::flush)es the held codes below each of its own.
+pub struct Held {
+    buf: [u32; 32],
+    n: usize,
+    at: usize,
+}
+
+impl Held {
+    /// Nothing held.
+    pub const fn new() -> Self {
+        Self {
+            buf: [0; 32],
+            n: 0,
+            at: 0,
+        }
+    }
+
+    /// Runs `walk` into the hold; false when it made more codes than fit
+    /// (nothing is then held, and the caller lists the plain way).
+    pub fn fill(&mut self, walk: impl FnOnce(&mut Sink)) -> bool {
+        let mut s = Sink::all(&mut self.buf);
+        walk(&mut s);
+        self.n = s.count() as usize;
+        self.n <= self.buf.len()
+    }
+
+    /// Pushes every held code below `limit` to `sink`; false when it stops.
+    pub fn flush(&mut self, limit: u32, sink: &mut Sink) -> bool {
+        while let Some(&c) = self
+            .buf
+            .get(self.at)
+            .filter(|&&c| self.at < self.n && c < limit)
+        {
+            self.at += 1;
+            if !sink.push(c) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+impl Default for Held {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Runs the posing frame's enumerator over the whole context: the store,
 /// `derived` (views pulled through `cx.pull`) and the env (W3-1). Frame
 /// kinds with no enumerator yet enumerate nothing.

@@ -3,9 +3,8 @@
 //! a `{T}` ability that adds several units of one type its controller chooses
 //! compiles to one ability per type, each adding the same count, and the
 //! program has flexible mana; a `{T}` ability whose mana has a restriction on
-//! how it is spent lowers, and refuses in the compile `engine:mana restricted word`
-//! until `routine.rs` resolves a constant operand (handoff w11-mana), so no
-//! program has restricted mana yet. Prints counts only. Skips, saying so,
+//! how it is spent lowers, compiles to an `ADD_MANA` naming its class word (`routine.rs` resolves
+//! `k@F<off>`), and the program has restricted mana. Prints counts only. Skips, saying so,
 //! when the release is absent.
 
 gx_alloc::install!();
@@ -83,7 +82,7 @@ fn a_real_source_of_several_mana_of_one_type_is_one_ability_per_type() {
 }
 
 #[test]
-fn restricted_mana_lowers_and_waits_for_its_operand() {
+fn restricted_mana_lowers_compiles_and_the_program_has_it() {
     let Some(pool) = pool() else {
         println!("real_mana_more: SKIP: {}", ogram::ABSENT);
         return;
@@ -93,8 +92,18 @@ fn restricted_mana_lowers_and_waits_for_its_operand() {
         "real_mana_more: restricted-mana cards lowered: {}",
         some.len()
     );
-    for l in &some {
-        let r = gx_compile::layout::compile(&l.card, &Default::default());
-        assert_eq!(r.err().as_deref(), Some("engine:mana restricted word"));
-    }
+    assert!(!some.is_empty());
+    let st = gx_compile::filter::Subtypes::default();
+    let ok: Vec<&Lowered> = some
+        .iter()
+        .copied()
+        .filter(|l| gx_compile::layout::compile(&l.card, &st).is_ok())
+        .collect();
+    println!(
+        "real_mana_more: restricted-mana cards compiling: {}",
+        ok.len()
+    );
+    let card = ok.first().expect("a restricted source compiles");
+    let book = RealBook::of(&[card]).expect("the program");
+    assert!(book.has_restricted_mana());
 }

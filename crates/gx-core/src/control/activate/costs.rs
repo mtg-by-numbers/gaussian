@@ -23,7 +23,7 @@ use core::mem::offset_of;
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{Ability, Leg, leg};
-use gx_state::event::Event;
+use gx_state::event::{Event, emit::CYCLED};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -482,7 +482,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.set(f.at as usize + PART, 1, u64::from(moved))?;
     if l.kind == leg::DISCARD {
         let to = pack_dest(zone::graveyard(usize::from(seat.0)), Pos::Top);
-        return emit(cx, f, &Event::zone_move(0, o.to_u32(), to, Cause::Discard));
+        // CR 702.29c: a discard paid as a cycling cost is marked.
+        let cycled = ab.zone & super::hand::CYCLING != 0;
+        let ev = Event::zone_move(0, o.to_u32(), to, Cause::Discard);
+        return emit(cx, f, &if cycled { ev.with_flags(CYCLED) } else { ev });
     }
     sacrifice(cx, f, o)
 }

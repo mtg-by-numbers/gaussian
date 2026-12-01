@@ -129,7 +129,10 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
 ) -> Option<Ability<'p>> {
     let s = g.regions().slots.get(slot as usize).copied()?;
     let v = d.view();
-    let (card, face) = chars::ability_face(chars::copies(v.ce_orders), &s, v.chars, slot.into())?;
+    // A card in a hand has no copy value: its own card and face (113.6b).
+    let hand = hand::in_hand(s.zone, zone::battlefield(g.regions().n));
+    let copies = chars::copies(v.ce_orders) && !hand;
+    let (card, face) = chars::ability_face(copies, &s, v.chars, slot.into())?;
     prog.ability(card, face, i)
 }
 
@@ -151,7 +154,7 @@ fn may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let bf = zone::battlefield(r.n);
     if r.slots
         .get(slot as usize)
-        .is_some_and(|s| s.zone < bf && s.zone % 3 == 1)
+        .is_some_and(|s| hand::in_hand(s.zone, bf))
     {
         return hand::may_activate(cx, seat, slot);
     }
@@ -259,7 +262,15 @@ fn ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return false;
     }
-    if cx.g.regions().slots.get(slot as usize).is_none() || (ab.tap && !can_tap(cx, slot)) {
+    let r = cx.g.regions();
+    let Some(s) = r.slots.get(slot as usize) else {
+        return false;
+    };
+    // A hand ability is read from a hand, any other from the battlefield.
+    if (ab.zone != 0) != hand::in_hand(s.zone, zone::battlefield(r.n)) {
+        return false;
+    }
+    if ab.tap && !can_tap(cx, slot) {
         return false;
     }
     // CR 602.2b, 118.3: every other cost part can be paid.
@@ -279,11 +290,20 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cls: u8,
     sink: &mut Sink,
 ) {
-    list_except(cx, seat, cls, Bar::NONE, sink);
-    // Abilities worked from a hand (CR 702.29): the cycling family's.
-    if cls == crate::legal::class::ACTIVATE {
-        hand::list(cx, seat, sink);
+    // Abilities worked from a hand (CR 702.29): merged with the
+    // battlefield's by slot, so the list stays in canonical order.
+    if cls == crate::legal::class::ACTIVATE && cx.env.derive.prog.has_hand_abilities() {
+        let mut held = crate::legal::Held::new();
+        if hand::collect(cx, seat, &mut held) {
+            list_except(cx, seat, cls, Bar::NONE, Some(&mut held), sink);
+            held.flush(u32::MAX, sink);
+        } else {
+            list_except(cx, seat, cls, Bar::NONE, None, sink);
+            hand::list(cx, seat, sink);
+        }
+        return;
     }
+    list_except(cx, seat, cls, Bar::NONE, None, sink);
 }
 
 /// [`list`] leaving out what `bar` bars.
@@ -292,11 +312,17 @@ fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     cls: u8,
     bar: Bar,
+    mut held: Option<&mut crate::legal::Held>,
     sink: &mut Sink,
 ) {
     let mana_class = cls == crate::legal::class::MANA;
     let mut af = Afford::new();
     walk(cx, seat, mana_class, true, |cx, slot, mut want| {
+        if let Some(h) = held.as_deref_mut()
+            && !h.flush(code(cls, operand(slot, 0)), sink)
+        {
+            return false;
+        }
         if bar.reserved == Some(slot) {
             return true;
         }
@@ -336,7 +362,7 @@ pub fn list_paying_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     bar: Bar,
     sink: &mut Sink,
 ) {
-    list_except(cx, seat, crate::legal::class::MANA, bar, sink);
+    list_except(cx, seat, crate::legal::class::MANA, bar, None, sink);
 }
 
 /// Whether `seat` has a mana ability it may activate now.

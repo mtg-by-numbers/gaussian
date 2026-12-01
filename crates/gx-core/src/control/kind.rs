@@ -135,7 +135,7 @@ pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
         FrameKind::Choose => match ckind & 0x0f {
             ck::HAND => Topic::Hand,
             ck::PERMANENT => Topic::Permanent,
-            ck::YES_NO | ck::FLOW => Topic::YesNo,
+            ck::YES_NO | ck::FLOW | ck::PAY => Topic::YesNo,
             _ => Topic::Plain,
         },
         FrameKind::Replace => Topic::Replacement,

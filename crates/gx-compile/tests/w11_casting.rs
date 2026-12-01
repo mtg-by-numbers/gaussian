@@ -42,26 +42,23 @@ fn a_flashback_at_a_written_cost_waits_for_the_total_hook() {
 }
 
 #[test]
-fn the_rest_are_refused_by_name() {
-    assert_eq!(
-        row(&Casting::ReduceSelf(vec![(None, 1)])).err().as_deref(),
-        Some("engine:cost of the spell itself")
-    );
-    assert_eq!(
-        row(&Casting::AdditionalMana(vec![(None, 1)]))
-            .err()
-            .as_deref(),
-        Some("engine:additional mana cost")
-    );
+fn a_reduction_and_an_additional_cost_are_records() {
+    let r = row(&Casting::ReduceSelf(vec![(None, 2)])).unwrap();
+    assert_eq!(r.records[0].flags, flag::REDUCE);
+    assert_eq!(r.records[0].pips, [0, 0, 0, 0, 0, 0, 0, 2]);
+    let a = row(&Casting::AdditionalMana(vec![(Some(Mana::R), 1)])).unwrap();
+    assert_eq!(a.records[0].flags, flag::ADDITIONAL);
+    assert_eq!(a.records[0].pips, [0, 0, 0, 1, 0, 0, 0, 0]);
 }
 
 #[test]
-fn a_third_record_is_a_counted_refusal() {
+fn a_fourth_record_is_a_counted_refusal() {
     let mut rows = Rows::default();
     let x = Casting::Flashback(FlashCost::Printed);
     let st = Subtypes::default();
-    casting::row(&x, &st, &mut rows).unwrap();
-    casting::row(&x, &st, &mut rows).unwrap();
+    for _ in 0..3 {
+        casting::row(&x, &st, &mut rows).unwrap();
+    }
     assert_eq!(
         casting::row(&x, &st, &mut rows).err().as_deref(),
         Some("engine:casting records")

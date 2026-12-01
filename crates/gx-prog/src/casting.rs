@@ -17,10 +17,16 @@ pub mod flag {
     pub const FLASHBACK: u8 = 1;
     /// The cost of the permission is the card's own mana cost.
     pub const PRINTED: u8 = 2;
+    /// "This spell costs {N} less to cast" (CR 601.2f, 118.7): [`super::Casting::pips`]
+    /// is the reduction; applies to the spell cast from any zone.
+    pub const REDUCE: u8 = 4;
+    /// A required additional cost of mana (CR 601.2b): [`super::Casting::pips`]
+    /// is added to the total.
+    pub const ADDITIONAL: u8 = 8;
 }
 
 /// Most casting records one face has.
-pub const MAX_PER_FACE: usize = 2;
+pub const MAX_PER_FACE: usize = 3;
 
 /// One casting record of a face.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,6 +48,11 @@ impl Casting {
     /// Whether this record is a flashback permission (CR 702.34a).
     pub const fn flashback(&self) -> bool {
         self.flags & flag::FLASHBACK != 0
+    }
+
+    /// Whether this record is a reduction of the spell's own cost.
+    pub const fn reduces(&self) -> bool {
+        self.flags & flag::REDUCE != 0
     }
 
     /// The cost this record names for a card whose mana cost is `printed`

@@ -17,10 +17,9 @@
 //! 118.9), under the battlefield's cost modifiers. The mode stays on the
 //! stack object, and [`leave_to`] reads it.
 //!
-//! [`base`] is the cost stage `TOTAL` must lock for such a spell. **No
-//! shared line calls it yet**: `cast/total.rs` locks `spell.cost`, so
-//! `gx_compile::casting::TOTAL_HOOK` stays false and a permission at a cost
-//! other than the printed one is refused at compile, never mispriced.
+//! [`base`] is the cost stage `TOTAL` locks for such a spell (`cast/total.rs`
+//! and `announce::x_max` call it), so a permission at its own cost is priced
+//! right and `gx_compile::casting::TOTAL_HOOK` is true.
 //!
 //! Cost: with no casting record in the program (`has_casting` false), one
 //! program read per listing. With some, one walk of the seat's graveyard
@@ -169,14 +168,28 @@ fn flashback_castable<
         memo.has_pot = true;
     }
     let admit = super::super::admit::listing(cx, seat, slot, None);
-    Ok(mana::pays(&memo.pot, &locked_total(&spell), admit))
+    let red = self_reduction(prog, card, 0);
+    Ok(mana::pays(&memo.pot, &locked_total(&spell, &red), admit))
+}
+
+/// The spell's own reduction, "this spell costs {N} less" (CR 601.2f, 118.7):
+/// the sum of the face's reduction records, zero for a program with no
+/// casting record (one program read).
+pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> Pips {
+    let mut red: Pips = [0; 8];
+    if prog.has_casting() {
+        for c in prog.casting(card, face).iter().filter(|c| c.reduces()) {
+            for (r, p) in red.iter_mut().zip(c.pips) {
+                *r = r.saturating_add(p);
+            }
+        }
+    }
+    red
 }
 
 /// The cost stage `TOTAL` locks as the mana cost of spell `o` (CR 118.9,
 /// 601.2f): the cost its flashback permission names when it was cast with
-/// flashback, else the spell's own. Not called yet: `cast/total.rs` reads
-/// `spell.cost` (see the module doc).
-#[allow(dead_code)]
+/// flashback, else the spell's own. `cast/total.rs` and `announce::x_max` read it.
 pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,

@@ -15,8 +15,8 @@ use gx_prog::filter::{Atom, Filter, atom, cmp};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, Timing, leg, mana_bit};
-use gx_state::event::{Event, EventKind as K, mana, open_mark, rollback};
-use gx_state::journal::Undo;
+use gx_state::event::{Event, EventKind as K, emit::CYCLED, mana, open_mark, rollback};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
@@ -25,10 +25,14 @@ use gx_view::ce::part::{Face, Part, Program, Static};
 
 type St = n4::Store;
 type Dv = n4::Derived;
-type J = Undo;
+type J = Full;
 
 const DRIFTER: u16 = 2;
 const FIELD: u16 = 3;
+/// A permanent with a plain `{0}` ability (draw a card).
+const PING: u16 = 4;
+/// The copy effect's routine (part 0: layer 1a).
+const COPY: u16 = 105;
 const ROUTINES: u16 = 100;
 /// `gx_compile::cycling::HAND | CYCLING`.
 const HAND_CYCLING: u8 = 1 | 0x80;
@@ -126,6 +130,21 @@ impl Book {
                 identity: 0,
                 zone: HAND_CYCLING,
             }),
+            (PING, 0) => Some(Ability {
+                cost: [0; 8],
+                tap: false,
+                mana: false,
+                effect: Spell {
+                    ops: &self.draw,
+                    routine: ROUTINES + card * 8,
+                    timing: Timing::Instant,
+                    regs: 1,
+                    ..Spell::EMPTY
+                },
+                costs: &[],
+                identity: 0,
+                zone: 0,
+            }),
             _ => None,
         }
     }
@@ -138,8 +157,18 @@ impl Program for Book {
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
     }
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        use gx_view::ce::part::{Filter as PartFilter, Op as PartOp, layer};
+        (routine == COPY && i == 0).then_some(Part {
+            layer: layer::L1A,
+            op: PartOp::Copy,
+            arg: 0,
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: PartFilter::SELF,
+        })
     }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         self.ability_of(card, i)
@@ -158,11 +187,36 @@ impl Program for Book {
 
 const DECK: [u16; 20] = [1; 20];
 
+/// A `Full` log that keeps every event row (allocated before arming).
+struct Log {
+    ev: Box<[Event; 4096]>,
+    n: usize,
+}
+
+impl FullLog for Log {
+    fn append(&mut self, ev: &Event) {
+        if let Some(o) = self.ev.get_mut(self.n) {
+            *o = *ev;
+            self.n += 1;
+        }
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _m: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _m: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
 struct World {
     g: Box<St>,
     d: Box<Dv>,
     x: Box<Scratch>,
     book: Book,
+    log: Log,
 }
 
 impl World {
@@ -178,6 +232,10 @@ impl World {
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
             book: Book::new(hand),
+            log: Log {
+                ev: Box::new([Event::ZERO; 4096]),
+                n: 0,
+            },
         };
         w.g.set_rng(&Xoshiro256::from_seed(3));
         let decks: [&[u16]; 4] = [&DECK; 4];
@@ -225,7 +283,8 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let o = step::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env).unwrap();
+        let o = step::<J, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env)
+            .unwrap();
         assert_eq!(armed.disarm(), 0);
         o
     }
@@ -233,8 +292,15 @@ impl World {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
         let armed = gx_alloc::check::arm();
-        let o = apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
-            .unwrap();
+        let o = apply::<J, Log, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut env,
+            d.tag,
+            i,
+        )
+        .unwrap();
         assert_eq!(armed.disarm(), 0);
         o
     }
@@ -271,6 +337,28 @@ impl World {
     }
     fn hand_len(&self, seat: u8) -> usize {
         self.g.zones[zone::hand(usize::from(seat)) as usize].len as usize
+    }
+    /// Sublayer 1a: the permanent in `slot` becomes a copy of `card` face 0.
+    fn copy(&mut self, slot: u32, card: u16) {
+        use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
+        use gx_state::store::d06_layers::CeRecord;
+        use gx_view::ce::part::copy_val;
+        let obj = self.g.obj(slot as u16).expect("live").to_u32();
+        let mut r = CeRecord {
+            src: obj,
+            scope: obj,
+            routine: COPY,
+            regs: copy_val::to_regs(copy_val::pack(card, 0, 0)),
+            dur_kind: dur::END_OF_TURN,
+            ..CeRecord::ZERO
+        };
+        r.set_flags(ce_flag::LOCKED);
+        let mut payload = [0u16; RECORD_WORDS];
+        assert!(record_to_words(&r, &mut payload));
+        self.with(|cx| {
+            let ev = Event::new(K::CeAdd, 0).with_c(0);
+            cx.emit_with(&ev, &payload).unwrap();
+        });
     }
     /// The activations (class `ACTIVATE`) `d` lists.
     fn activations(&mut self, d: &Decision) -> Vec<u32> {
@@ -357,6 +445,13 @@ fn cycling_discards_as_a_cost_and_draws() {
     assert_eq!(w.stack_len(), 1);
     assert_eq!(w.zone_of(me), zone::graveyard(usize::from(seat)));
     assert_eq!(w.hand_len(seat), hand - 1, "discarded as a cost");
+    // CR 702.29c: the discard the cycling cost pays carries the cycled bit.
+    let discards: Vec<u8> = w.log.ev[..w.log.n]
+        .iter()
+        .filter(|e| e.event_kind() == Some(K::ZoneMove) && e.cause == Cause::Discard as u8)
+        .map(|e| e.flags())
+        .collect();
+    assert_eq!(discards, vec![CYCLED], "one discard, marked cycled");
     // All four seats pass: the ability resolves and draws.
     let mut p = p;
     for _ in 0..16 {
@@ -410,4 +505,52 @@ fn the_pool_is_spent() {
     let o = decision(w.apply(&d, pick));
     assert_eq!(o.kind, DecisionKind::Choose);
     assert_eq!(o.topic, Topic::Permanent, "no window: the pool paid");
+}
+
+/// CR 113.6b, 707.2: a copy effect in the game does not hide a card's hand
+/// ability: a card in a hand has no copy value, its own card and face are
+/// read. (Before, no hand ability was offered while one existed.)
+#[test]
+fn a_copy_effect_elsewhere_leaves_the_hand_ability_listed() {
+    let mut w = World::new(2, true);
+    w.copy(300, FIELD);
+    let d = w.priority();
+    assert!(
+        gx_view::chars::copies(gx_view::derive::Buffer::view(&*w.d).ce_orders),
+        "the copy effect is in the game"
+    );
+    let me = 200 + u32::from(d.seat);
+    assert!(w.index(&d, act(me, 0)).is_some(), "still listed");
+    let pick = w.index(&d, act(me, 0)).unwrap();
+    let o = decision(w.apply(&d, pick));
+    assert_eq!(o.topic, Topic::Mana, "and it can be activated");
+}
+
+/// 04 "Decisions": the list is strictly ascending, so a hand ability sits
+/// between the battlefield abilities by slot, not after all of them.
+#[test]
+fn hand_and_battlefield_activations_merge_in_slot_order() {
+    let mut w = World::new(2, true);
+    for s in 0..4u8 {
+        for slot in [100 + u32::from(s), 400 + u32::from(s)] {
+            let o = w.create(s, PING, zone::battlefield(4), slot);
+            w.g.slots[o as usize].set_controller(s);
+        }
+    }
+    let d = w.priority();
+    let s = u32::from(d.seat);
+    let got = w.activations(&d);
+    assert_eq!(
+        got,
+        vec![act(100 + s, 0), act(200 + s, 0), act(400 + s, 0)],
+        "ping, the Drifter from the hand, ping"
+    );
+    let (n, disorder) = {
+        let mut out = [0u32; 64];
+        let mut sink = legal::Sink::all(&mut out);
+        let seat = d.seat;
+        w.with(|cx| gx_core::control::activate::list(cx, seat, class::ACTIVATE, &mut sink));
+        (sink.count(), sink.disorder())
+    };
+    assert_eq!((n, disorder), (3, 0));
 }

@@ -74,7 +74,7 @@ pub use derived::{
 pub use marks::{
     Guard, close_mark, commit_guard, guard, keep, mark_state, open_mark, rollback, undo_guard,
 };
-pub use moves::{CREATE_COPY, CREATE_TOKEN, SOURCELESS, enter_face};
+pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
 pub use sets::{COLLECT_NONE, MAX_SETS, RESOLVE_KIND, tail as set_tail};
 pub use shields::shield_flag;
