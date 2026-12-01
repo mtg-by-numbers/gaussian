@@ -1,0 +1,37 @@
+# Lane claims: the paths a lane owns while it runs, read by tools/ci/lanes.py on every pull request.
+# A pull request may change a claimed path only when it belongs to a lane that claims it:
+#   - its head branch matches one of the lane's `branches` globs, or
+#   - it carries the label `lane:<name>`.
+# The label named by `override` lets one pull request through whatever it touches (the orchestrator's
+# cross-lane fixes). The check reads this file from the pull request's base, so a pull request cannot
+# admit itself by editing it. Paths use `*` inside a segment and `**` for any number of segments.
+# Keep this current: add a lane when it starts, drop it when it lands. Names here are lane names
+# and globs only.
+
+override = "lane-override"
+
+# The rule-compliance lanes: scenarios, rule maps, and the engine seams they are filling.
+[[lane]]
+name = "cr"
+branches = ["cr[0-9]*-*"]
+paths = [
+  "crates/gx-scenario/**",
+  "scenarios/**",
+  "docs/rules/**",
+  "crates/gx-core/src/exec.rs",
+  "crates/gx-core/src/exec/**",
+  "crates/gx-core/src/control/combat/**",
+  "crates/gx-core/src/control/choose/**",
+  "crates/gx-view/src/chars/**",
+]
+
+# The gate, the queue tools and the workflows.
+[[lane]]
+name = "pipeline"
+branches = ["ci-*", "mq-*", "fix-mq-*", "gate-*", "pins-*"]
+paths = [
+  ".github/**",
+  "tools/ci/**",
+  "tools/gate.sh",
+  "tools/bench/**",
+]

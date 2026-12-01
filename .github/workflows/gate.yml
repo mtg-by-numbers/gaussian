@@ -102,6 +102,10 @@ jobs:
     needs: plan
     runs-on: ${{ fromJSON(needs.plan.outputs.runs_on) }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    # The lane-claims step reads the pull request's labels as they are now (tools/ci/lanes.py).
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       verdict: ${{ steps.g.outputs.verdict }}
     steps:
@@ -112,7 +116,7 @@ jobs:
       - name: card data
         run: |
           tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum). See the step log."
-      # The base commit: on a pull request, tools/ci/pins.py reads the diff since it.
+      # The base commit: on a pull request, tools/ci/pins.py and tools/ci/lanes.py read the diff since it.
       - name: base commit
         env:
           BASE: ${{ needs.plan.outputs.base }}
@@ -122,6 +126,8 @@ jobs:
         env:
           MODE: ${{ needs.plan.outputs.mode }}
           BASE: ${{ needs.plan.outputs.base }}
+          GH_TOKEN: ${{ github.token }}
+          GX_PR_LABELS: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.labels.*.name) || '' }}
         run: |
           args=(--group static --base "$BASE")
           [ "$MODE" != pr ] || args+=(--pr)

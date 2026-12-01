@@ -69,6 +69,18 @@ rust_test(
     ],
 )
 
+# claims/<kind>/<name> holds the group that owns each registered word, so two
+# changes that add one word conflict in git (docs/hld/16-scenarios.md, "Word groups").
+rust_test(
+    name = "word_claims",
+    srcs = ["corpus/word_claims.rs"],
+    data = glob(["claims/**"]),
+    deps = [
+        ":gx_scenario",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)
+
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_scenario",

@@ -587,6 +587,17 @@ shared files are small and mechanical: `dsl/words.rs` (one `WORD_GROUPS` line),
 `mutant.rs` (the two macros, the `Before` snapshot, one call per hook in
 `after`) and `program.rs` (one call per group per def).
 
+A word's name is also a path: `crates/gx-scenario/claims/<kind>/<name>` holds the
+name of the group that owns it (`expect` and `setup` for the scenario words, base
+words under `base`; `def` for the card-table words). Groups live in separate
+files, so two changes that add the same word in two groups merge without a
+conflict and fail only when tested together. With the claim file, both changes
+create one path with different content, and git reports the conflict before any
+test runs; changes that add different words touch different paths. A new word
+adds its claim file (`printf 'GROUP\n' > crates/gx-scenario/claims/KIND/NAME`), and
+`corpus/word_claims.rs` fails, naming that command, when the directory and the
+tables differ.
+
 - **A card-table word** (`dsl/words/<group>.rs`) is a row of that file's
   `WORDS`: name, parser (`fn(&mut Cur, &mut Def)`) and a help line. The
   parser fills its group's struct on `Def` (`def.attach`, `def.face`,

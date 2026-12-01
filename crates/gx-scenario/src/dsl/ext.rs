@@ -4,7 +4,10 @@
 //! name, help); [`EXT_GROUPS`] lists the 14 groups once. `stmt` looks a
 //! word up here only after its own words, so a base word is never
 //! shadowed, and `tests/dsl.rs` fails a word two groups (or a group and
-//! a base word, [`BASE_EXPECTS`], [`BASE_SETUPS`]) both claim. A parsed
+//! a base word, [`BASE_EXPECTS`], [`BASE_SETUPS`]) both claim. Every word
+//! also has a claim file, `claims/expect/<name>` or `claims/setup/<name>`,
+//! holding its group, so two lanes adding one word conflict in git
+//! (`corpus/word_claims.rs`). A parsed
 //! word is an [`ExtFact`]; the engine dispatches it by group
 //! (`run::engine::ext`). Parsing is tooling: it allocates.
 

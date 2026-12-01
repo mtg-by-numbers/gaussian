@@ -310,6 +310,9 @@ group_static() {
 	step culprit-tests python3 -m unittest tools/ci/test_culprit.py
 	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
 	step issue-state-tests python3 -m unittest tools/ci/test_issue_state.py
+	# Lane claims (tools/ci/lanes.toml): a pull request outside a lane may not edit the lane's paths.
+	[ "$PR" != 1 ] || step lanes python3 tools/ci/lanes.py --base "$BASE"
+	step lanes-tests python3 -m unittest tools/ci/test_lanes.py
 	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
