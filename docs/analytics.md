@@ -5,24 +5,24 @@ rule coverage: the [CR ledger](hld/16-scenarios.md) leads, and card counts measu
 data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is
 [analytics](hld/19-analytics.md).
 
-Latest row: commit `89de0d3`, 2026-11-30 21:38; 153 rows of history since `23ab2a7`.
+Latest row: commit `91b97c5`, 2026-12-01 08:43; 154 rows of history since `23ab2a7`.
 
 
-<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">214</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">+5 since <code>88d6387</code></span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">182</span><span class="stat-u">and 182 mutants</span><span class="stat-c">+10 since <code>88d6387</code>; mutants +6</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">6,075</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">+905 since <code>88d6387</code></span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">5,810</span><span class="stat-u">of the cards that lower</span><span class="stat-c">+1,019 since <code>88d6387</code></span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">10,428</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">unchanged since <code>88d6387</code></span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since <code>88d6387</code>; blockers unchanged</span></a></div>
+<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">564</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">+350 since <code>89de0d3</code></span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">494</span><span class="stat-u">and 483 mutants</span><span class="stat-c">+312 since <code>89de0d3</code>; mutants +301</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">7,290</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">+1,215 since <code>89de0d3</code></span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">6,887</span><span class="stat-u">of the cards that lower</span><span class="stat-c">+1,077 since <code>89de0d3</code></span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">10,583</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">+155 since <code>89de0d3</code></span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since <code>89de0d3</code>; blockers unchanged</span></a></div>
 
 <details>
 <summary>Full numbers: every measure: 9 rows</summary>
 
 | Measure | Now | First row | Source |
 |---|---|---|---|
-| Rule ids that follow | 214 of 3,329 | n/a | `gx-ledger` |
-| Rule ids partial, not-impl | 0, 2,566 | n/a, n/a | `gx-ledger` |
-| Rule ids n/a, deferred | 218, 331 | n/a, n/a | `gx-ledger` |
-| Multiplayer ids still needing a four-seat pass | 221 | n/a | `gx-ledger` |
-| Scenarios, mutants | 182, 182 | 0, n/a | `scenarios/`, mutation catalogue |
-| Pool cards that lower | 6,075 of 31,593 | n/a | census run |
-| Pool cards that compile | 5,810 | n/a | census run |
-| Instructions per decision, four seats | 10,428 | n/a | bench baseline |
+| Rule ids that follow | 564 of 3,329 | n/a | `gx-ledger` |
+| Rule ids partial, not-impl | 88, 2,093 | n/a, n/a | `gx-ledger` |
+| Rule ids n/a, deferred | 253, 331 | n/a, n/a | `gx-ledger` |
+| Multiplayer ids still needing a four-seat pass | 195 | n/a | `gx-ledger` |
+| Scenarios, mutants | 494, 483 | 0, n/a | `scenarios/`, mutation catalogue |
+| Pool cards that lower | 7,290 of 31,593 | n/a | census run |
+| Pool cards that compile | 6,887 | n/a | census run |
+| Instructions per decision, four seats | 10,583 | n/a | bench baseline |
 | Review reports, blockers filed | 23, 133 | 0, 0 | `docs/reports/` |
 
 </details>
@@ -40,15 +40,15 @@ row by CR section.
 
 | Section | follows | partial | not-impl | n/a | deferred |
 |---|---|---|---|---|---|
-| 1xx Game concepts | 42 | 0 | 411 | 34 | 43 |
-| 2xx Parts of a card | 1 | 0 | 94 | 38 | 1 |
-| 3xx Card types | 5 | 0 | 154 | 20 | 1 |
-| 4xx Zones | 2 | 0 | 68 | 11 | 6 |
-| 5xx Turn structure | 26 | 0 | 121 | 15 | 3 |
-| 6xx Spells, abilities, effects | 55 | 0 | 254 | 26 | 0 |
-| 7xx Additional rules | 68 | 0 | 1,407 | 63 | 39 |
-| 8xx Multiplayer | 6 | 0 | 28 | 4 | 145 |
-| 9xx Casual variants | 9 | 0 | 29 | 7 | 93 |
+| 1xx Game concepts | 132 | 23 | 298 | 34 | 43 |
+| 2xx Parts of a card | 18 | 2 | 75 | 38 | 1 |
+| 3xx Card types | 36 | 1 | 122 | 20 | 1 |
+| 4xx Zones | 11 | 1 | 58 | 11 | 6 |
+| 5xx Turn structure | 70 | 10 | 67 | 15 | 3 |
+| 6xx Spells, abilities, effects | 84 | 19 | 206 | 26 | 0 |
+| 7xx Additional rules | 177 | 27 | 1,236 | 98 | 39 |
+| 8xx Multiplayer | 16 | 3 | 15 | 4 | 145 |
+| 9xx Casual variants | 20 | 2 | 16 | 7 | 93 |
 
 </details>
 
@@ -62,10 +62,10 @@ passes two steps.
 | Step | Cards | Of the release | A card stops here when |
 |---|---:|---:|---|
 | In the card release | 31,593 | 100% | |
-| Lowered by the front end | 6,075 | 19.2% | it uses a kind the front end does not lower yet |
-| Compiled for the engine | 5,810 | 18.4% | it lowers, but needs something the engine lacks (the `engine:` rows below) |
+| Lowered by the front end | 7,290 | 23.1% | it uses a kind the front end does not lower yet |
+| Compiled for the engine | 6,887 | 21.8% | it lowers, but needs something the engine lacks (the `engine:` rows below) |
 
-**The gap is 25,783 cards (81.6% of the release).** 25,518 of them stop at the first step: the front end refuses a whole card at the
+**The gap is 24,706 cards (78.2% of the release).** 24,303 of them stop at the first step: the front end refuses a whole card at the
 first kind it cannot lower, because a card that plays in part plays wrong without saying so.
 The gap is kinds not built yet. It is not a parsing fault: the grammar already reads these cards.
 
@@ -86,16 +86,16 @@ How to read the tables:
 
 | Kind | In rules text | Cards |
 |---|---|---|
-| `Count::UpTo` | "up to N" targets or choices | 2,307 |
-| `ObjectSet::Selected` | "the chosen cards": what an earlier instruction picked | 2,240 |
-| `Change::Rule` | a rule a static ability changes: "can't block" | 2,100 |
-| `MovementDestination::Battlefield` | "put ... onto the battlefield" | 1,781 |
 | `Operation::Keyword` |  | 1,708 |
-| `Operation::PayCost` |  | 1,632 |
-| `Condition::PaymentChosen` |  | 1,532 |
-| `DamageGrouping::SourceRecipient` |  | 1,524 |
-| `EntryController::Player` |  | 1,517 |
 | `Operation::ChooseObjects` |  | 1,419 |
+| `Count::AsManyAsCan` |  | 1,371 |
+| `Information::CurrentOrLastKnown` |  | 1,332 |
+| `ObjectSet::Transition` |  | 1,322 |
+| `ObjectPhase::After` |  | 1,280 |
+| `ObjectSet::InZone` |  | 1,259 |
+| `EffectEvaluation::LiveObjects` |  | 1,209 |
+| `CounterKind::Named` |  | 1,130 |
+| `ObjectRef::EventSubject` |  | 1,128 |
 
 </details>
 
@@ -105,15 +105,15 @@ How to read the tables:
 | Kind | Cards |
 |---|---|
 | `Layout::transform` | 388 |
-| `Ability::Conditional` | 223 |
+| `Ability::Conditional` | 278 |
+| `ManaSymbol::Hybrid` | 201 |
 | `Layout::saga` | 194 |
-| `Operation::Discard` | 177 |
-| `Count::UpTo` | 159 |
-| `Operation::Scry` | 158 |
-| `ManaSymbol::Hybrid` | 153 |
+| `Operation::Reveal` | 185 |
+| `Operation::Scry` | 180 |
+| `Change::GrantAbility` | 164 |
+| `EffectEvaluation::LiveObjects` | 161 |
+| `CostPart::Move` | 156 |
 | `Layout::adventure` | 151 |
-| `Operation::CreateRegenerationShields` | 126 |
-| `Layout::split` | 123 |
 
 </details>
 
@@ -123,6 +123,7 @@ How to read the tables:
 | Kind | Cards |
 |---|---|
 | `engine:mechanic Morph` | 153 |
+| `engine:effect change` | 138 |
 | `engine:mechanic Kicker` | 126 |
 | `engine:mechanic Convoke` | 109 |
 | `engine:mechanic Affinity` | 80 |
@@ -131,7 +132,6 @@ How to read the tables:
 | `engine:mechanic CumulativeUpkeep` | 64 |
 | `engine:mechanic Unearth` | 59 |
 | `engine:mechanic Madness` | 57 |
-| `engine:mechanic Toxic` | 54 |
 
 </details>
 
@@ -143,193 +143,142 @@ gap* is the cards on which it is the only one missing. The list holds kind names
 cards themselves are in the card release, not in this repository.
 
 <details>
-<summary>Every reason, Front end: kinds it does not lower yet: 2428 rows</summary>
+<summary>Every reason, Front end: kinds it does not lower yet: 2368 rows</summary>
 
 | Kind | In rules text | Cards | Only gap |
 |---|---|---|---|
-| <code>Count::<wbr>Up<wbr>To</code> | "up to N" targets or choices | 2,307 | 159 |
-| <code>Object<wbr>Set::<wbr>Selected</code> | "the chosen cards": what an earlier instruction picked | 2,240 |  |
-| <code>Change::<wbr>Rule</code> | a rule a static ability changes: "can't block" | 2,100 |  |
-| <code>Movement<wbr>Destination::<wbr>Battlefield</code> | "put ... onto the battlefield" | 1,781 |  |
 | <code>Operation::<wbr>Keyword</code> |  | 1,708 |  |
-| <code>Operation::<wbr>Pay<wbr>Cost</code> |  | 1,632 |  |
-| <code>Condition::<wbr>Payment<wbr>Chosen</code> |  | 1,532 |  |
-| <code>Damage<wbr>Grouping::<wbr>Source<wbr>Recipient</code> |  | 1,524 |  |
-| <code>Entry<wbr>Controller::<wbr>Player</code> |  | 1,517 |  |
-| <code>Operation::<wbr>Choose<wbr>Objects</code> |  | 1,419 |  |
-| <code>Count::<wbr>As<wbr>Many<wbr>As<wbr>Can</code> |  | 1,371 | 1 |
+| <code>Operation::<wbr>Choose<wbr>Objects</code> |  | 1,419 | 16 |
+| <code>Count::<wbr>As<wbr>Many<wbr>As<wbr>Can</code> |  | 1,371 | 22 |
 | <code>Information::<wbr>Current<wbr>Or<wbr>Last<wbr>Known</code> |  | 1,332 |  |
 | <code>Object<wbr>Set::<wbr>Transition</code> |  | 1,322 |  |
 | <code>Object<wbr>Phase::<wbr>After</code> |  | 1,280 |  |
-| <code>Object<wbr>Set::<wbr>In<wbr>Zone</code> |  | 1,259 |  |
-| <code>Event<wbr>Spec::<wbr>Damage</code> |  | 1,239 |  |
-| <code>Rule<wbr>Change::<wbr>Prohibit</code> |  | 1,238 |  |
-| <code>Effect<wbr>Evaluation::<wbr>Live<wbr>Objects</code> |  | 1,209 |  |
-| <code>Operation::<wbr>Shuffle</code> |  | 1,133 | 4 |
+| <code>Object<wbr>Set::<wbr>In<wbr>Zone</code> |  | 1,259 | 1 |
+| <code>Effect<wbr>Evaluation::<wbr>Live<wbr>Objects</code> |  | 1,209 | 161 |
 | <code>Counter<wbr>Kind::<wbr>Named</code> |  | 1,130 |  |
-| <code>Object<wbr>Ref::<wbr>Event<wbr>Subject</code> |  | 1,128 | 93 |
+| <code>Object<wbr>Ref::<wbr>Event<wbr>Subject</code> |  | 1,128 | 123 |
 | <code>Sequence<wbr>End::<wbr>Top</code> |  | 1,126 |  |
-| <code>Ability::<wbr>Conditional</code> |  | 1,088 | 223 |
-| <code>Ability::<wbr>Scoped</code> |  | 1,088 | 67 |
+| <code>Ability::<wbr>Conditional</code> |  | 1,088 | 278 |
 | <code>Object<wbr>Set::<wbr>Take</code> |  | 1,081 |  |
-| <code>Damage<wbr>Subject::<wbr>Source</code> |  | 1,046 |  |
-| <code>Damage<wbr>Recipients::<wbr>Players</code> |  | 1,043 |  |
-| <code>Operation::<wbr>Search</code> |  | 1,039 |  |
-| <code>Operation::<wbr>Reveal</code> |  | 1,017 | 3 |
-| <code>Damage<wbr>Kind::<wbr>Combat</code> |  | 993 |  |
+| <code>Operation::<wbr>Reveal</code> |  | 1,017 | 185 |
 | <code>Expr::<wbr>Object<wbr>Property</code> |  | 991 |  |
-| <code>Ability::<wbr>Casting</code> |  | 990 |  |
 | <code>Object<wbr>Phase::<wbr>Before</code> |  | 955 |  |
-| <code>Change::<wbr>Grant<wbr>Ability</code> |  | 937 | 112 |
+| <code>Change::<wbr>Grant<wbr>Ability</code> |  | 937 | 164 |
 | <code>Expr::<wbr>Event<wbr>History</code> |  | 924 |  |
-| <code>Object<wbr>Set::<wbr>Matching</code> |  | 920 | 3 |
+| <code>Object<wbr>Set::<wbr>Matching</code> |  | 920 | 5 |
 | <code>History<wbr>Window::<wbr>This<wbr>Turn</code> |  | 890 |  |
-| <code>Operation::<wbr>Sacrifice</code> |  | 874 | 29 |
+| <code>Operation::<wbr>Sacrifice</code> |  | 874 | 76 |
 | <code>Object<wbr>Set::<wbr>Observed</code> |  | 870 |  |
-| <code>Player<wbr>Ref::<wbr>Bound</code> |  | 853 |  |
 | <code>History<wbr>Measure::<wbr>Occurrences</code> |  | 839 |  |
-| <code>Damage<wbr>Subject::<wbr>Recipient</code> |  | 815 |  |
 | <code>Mode<wbr>Acceptance::<wbr>Required</code> |  | 781 |  |
 | <code>Mode<wbr>Target<wbr>Policy::<wbr>May<wbr>Share</code> |  | 775 |  |
 | <code>Object<wbr>Filter::<wbr>State</code> |  | 771 |  |
-| <code>Operation::<wbr>Discard</code> |  | 767 | 177 |
-| <code>Damage<wbr>Kind::<wbr>Any</code> |  | 761 |  |
 | <code>Mode<wbr>Availability::<wbr>Any</code> |  | 760 |  |
 | <code>Mode<wbr>Repetition::<wbr>Once<wbr>Each</code> |  | 760 |  |
 | <code>Mode<wbr>Mechanism::<wbr>Announced</code> |  | 748 |  |
 | <code>Mode<wbr>Chooser::<wbr>Controller</code> |  | 746 |  |
 | <code>Mode<wbr>Picking::<wbr>Player<wbr>Choice</code> |  | 746 |  |
-| <code>Object<wbr>Kind::<wbr>Spell</code> |  | 689 | 3 |
-| <code>Mana<wbr>Symbol::<wbr>Hybrid</code> |  | 676 | 153 |
+| <code>Object<wbr>Kind::<wbr>Spell</code> |  | 689 | 4 |
+| <code>Mana<wbr>Symbol::<wbr>Hybrid</code> |  | 676 | 201 |
 | <code>Object<wbr>Ref::<wbr>Result</code> |  | 672 |  |
-| <code>Player<wbr>Ref::<wbr>Event<wbr>Subject</code> |  | 665 | 64 |
-| <code>Change::<wbr>Set<wbr>Base<wbr>Power<wbr>Toughness</code> |  | 612 | 21 |
+| <code>Player<wbr>Ref::<wbr>Event<wbr>Subject</code> |  | 665 | 128 |
 | <code>Object<wbr>Ref::<wbr>Query</code> |  | 607 |  |
-| <code>Count::<wbr>Any<wbr>Number</code> |  | 601 | 13 |
-| <code>Object<wbr>Set::<wbr>Union</code> |  | 597 | 4 |
-| <code>Cost<wbr>Part::<wbr>Move</code> |  | 584 | 49 |
-| <code>Change<wbr>Mode::<wbr>Set</code> |  | 562 |  |
-| <code>Object<wbr>Action::<wbr>Be<wbr>Blocked</code> |  | 559 |  |
+| <code>Count::<wbr>Any<wbr>Number</code> |  | 601 | 24 |
+| <code>Object<wbr>Set::<wbr>Union</code> |  | 597 | 14 |
+| <code>Cost<wbr>Part::<wbr>Move</code> |  | 584 | 156 |
 | <code>Replacement<wbr>Event::<wbr>Damage</code> |  | 549 |  |
 | <code>Operation::<wbr>Choose<wbr>Value</code> |  | 533 |  |
 | <code>Player<wbr>Rule::<wbr>Play<wbr>Permission</code> |  | 527 |  |
 | <code>Choice<wbr>Count::<wbr>Exactly</code> |  | 526 |  |
-| <code>Object<wbr>Action::<wbr>Block</code> |  | 520 |  |
 | <code>Operation::<wbr>Create<wbr>Delayed<wbr>Trigger</code> |  | 511 |  |
-| <code>Change::<wbr>Creature<wbr>Types</code> |  | 507 |  |
-| <code>Change::<wbr>Add<wbr>Card<wbr>Type</code> |  | 505 | 9 |
 | <code>Operation::<wbr>Look<wbr>At</code> |  | 505 | 7 |
 | <code>Object<wbr>Set::<wbr>Difference</code> |  | 500 |  |
 | <code>Card<wbr>Play<wbr>Action::<wbr>Cast<wbr>Spell</code> |  | 488 |  |
 | <code>Operation::<wbr>Reorder<wbr>Library</code> |  | 474 |  |
-| <code>Operation::<wbr>Counter</code> |  | 473 |  |
-| <code>Damage<wbr>Recipients::<wbr>Objects</code> |  | 471 |  |
+| <code>Operation::<wbr>Counter</code> |  | 473 | 1 |
 | <code>Delayed<wbr>Start::<wbr>Immediately</code> |  | 463 |  |
 | <code>Operation::<wbr>Create<wbr>Replacement</code> |  | 461 |  |
-| <code>Replacement<wbr>Active::<wbr>Battlefield</code> |  | 461 | 15 |
-| <code>Expr::<wbr>Event<wbr>Amount</code> |  | 454 | 9 |
-| <code>Object<wbr>Filter::<wbr>Counters</code> |  | 452 | 51 |
-| <code>Attack<wbr>Defenders::<wbr>Any</code> |  | 450 |  |
-| <code>Duration::<wbr>Indefinite</code> |  | 442 | 24 |
+| <code>Replacement<wbr>Active::<wbr>Battlefield</code> |  | 461 | 16 |
+| <code>Expr::<wbr>Event<wbr>Amount</code> |  | 454 | 45 |
+| <code>Object<wbr>Filter::<wbr>Counters</code> |  | 452 | 64 |
+| <code>Duration::<wbr>Indefinite</code> |  | 442 | 65 |
 | <code>Counter<wbr>Amount::<wbr>Count</code> |  | 435 |  |
-| <code>Creature<wbr>Type<wbr>Set::<wbr>Listed</code> |  | 429 |  |
-| <code>Static<wbr>Kind::<wbr>Characteristic<wbr>Defining</code> |  | 429 |  |
-| <code>Instruction::<wbr>For<wbr>Each<wbr>Player</code> |  | 424 |  |
+| <code>Static<wbr>Kind::<wbr>Characteristic<wbr>Defining</code> |  | 429 | 53 |
 | <code>Event<wbr>Change::<wbr>Prevent<wbr>Damage</code> |  | 408 |  |
-| <code>Operation::<wbr>Scry</code> |  | 402 | 158 |
-| <code>Activation<wbr>Origin::<wbr>Cycling</code> |  | 396 |  |
+| <code>Operation::<wbr>Scry</code> |  | 402 | 180 |
 | <code>Layout::<wbr>transform</code> |  | 388 | 388 |
 | <code>Sequence<wbr>End::<wbr>Bottom</code> |  | 386 |  |
 | <code>Object<wbr>Ref::<wbr>Affected</code> |  | 375 | 1 |
-| <code>Object<wbr>Action::<wbr>Attack</code> |  | 371 |  |
 | <code>Selection<wbr>Constraint::<wbr>Can<wbr>Move<wbr>To</code> |  | 362 |  |
-| <code>Destination::<wbr>Exile</code> |  | 345 |  |
 | <code>Expr::<wbr>Count<wbr>Counters</code> |  | 345 |  |
 | <code>Cost<wbr>Part::<wbr>Remove<wbr>Counters</code> |  | 342 |  |
 | <code>Event<wbr>Spec::<wbr>Batch</code> |  | 334 |  |
-| <code>Change::<wbr>Colors</code> |  | 325 |  |
-| <code>Condition::<wbr>Player<wbr>Is<wbr>Active</code> |  | 325 | 17 |
-| <code>Player<wbr>Set::<wbr>Others<wbr>Than</code> |  | 325 | 13 |
-| <code>Cost<wbr>Part::<wbr>Loyalty</code> |  | 315 | 7 |
+| <code>Condition::<wbr>Player<wbr>Is<wbr>Active</code> |  | 325 | 23 |
+| <code>Cost<wbr>Part::<wbr>Loyalty</code> |  | 315 | 13 |
 | <code>Rule<wbr>Change::<wbr>Untap<wbr>Step</code> |  | 310 |  |
 | <code>Card<wbr>Play<wbr>Action::<wbr>Either</code> |  | 306 |  |
-| <code>Change<wbr>Mode::<wbr>Add</code> |  | 297 |  |
-| <code>Casting<wbr>Rule::<wbr>Additional<wbr>Cost</code> |  | 296 |  |
 | <code>Play<wbr>Cost::<wbr>Free</code> |  | 288 |  |
 | <code>Object<wbr>Ref::<wbr>Candidate</code> |  | 286 |  |
-| <code>Player<wbr>Set::<wbr>Matching</code> |  | 284 |  |
+| <code>Player<wbr>Set::<wbr>Matching</code> |  | 284 | 14 |
 | <code>Replacement<wbr>Limit::<wbr>Until<wbr>Expired</code> |  | 278 |  |
-| <code>Cost<wbr>Repetition::<wbr>Once</code> |  | 273 |  |
-| <code>Entry<wbr>Controller::<wbr>Owner</code> |  | 271 |  |
 | <code>Untap<wbr>Behavior::<wbr>Skip</code> |  | 271 |  |
 | <code>Card<wbr>Order::<wbr>Random</code> |  | 265 |  |
 | <code>Object<wbr>Ref::<wbr>Event<wbr>Destination</code> |  | 263 | 1 |
 | <code>Expr::<wbr>Count<wbr>Distinct</code> |  | 262 |  |
 | <code>Object<wbr>Filter::<wbr>Chosen</code> |  | 261 |  |
-| <code>Operation::<wbr>Reflexive<wbr>Trigger</code> |  | 261 | 5 |
-| <code>Mana<wbr>Production::<wbr>Repeat</code> |  | 258 |  |
-| <code>Object<wbr>Filter::<wbr>Cast</code> |  | 250 | 14 |
-| <code>Condition::<wbr>Exists<wbr>Player</code> |  | 248 |  |
+| <code>Operation::<wbr>Reflexive<wbr>Trigger</code> |  | 261 | 20 |
+| <code>Object<wbr>Filter::<wbr>Cast</code> |  | 250 | 25 |
+| <code>Condition::<wbr>Exists<wbr>Player</code> |  | 248 | 41 |
 | <code>Rule<wbr>Change::<wbr>Require<wbr>Combat</code> |  | 246 |  |
-| <code>Cost<wbr>Part::<wbr>Player<wbr>Action</code> |  | 241 |  |
+| <code>Cost<wbr>Part::<wbr>Player<wbr>Action</code> |  | 241 | 9 |
 | <code>Object<wbr>Set::<wbr>Cost<wbr>Objects</code> |  | 241 |  |
-| <code>Operation::<wbr>Create<wbr>Regeneration<wbr>Shields</code> |  | 241 | 126 |
-| <code>Casting<wbr>Rule::<wbr>Reduce<wbr>Cost</code> |  | 240 |  |
-| <code>Token<wbr>Recipe::<wbr>Copy</code> |  | 237 | 11 |
-| <code>Object<wbr>Set::<wbr>Created</code> |  | 233 | 7 |
+| <code>Operation::<wbr>Create<wbr>Regeneration<wbr>Shields</code> |  | 241 | 130 |
+| <code>Token<wbr>Recipe::<wbr>Copy</code> |  | 237 | 27 |
+| <code>Object<wbr>Set::<wbr>Created</code> |  | 233 | 8 |
 | <code>Object<wbr>Filter::<wbr>Condition</code> |  | 229 |  |
 | <code>Ability::<wbr>Deck<wbr>Rule</code> |  | 228 |  |
 | <code>Event<wbr>Spec::<wbr>Attack</code> |  | 228 |  |
-| <code>Object<wbr>Filter::<wbr>Exiled<wbr>With</code> |  | 227 | 3 |
-| <code>Operation::<wbr>Surveil</code> |  | 227 | 91 |
-| <code>Casting<wbr>Rule::<wbr>Permission</code> |  | 225 |  |
-| <code>Casting<wbr>Origin::<wbr>Flashback</code> |  | 224 |  |
-| <code>Ability::<wbr>Cost<wbr>Branch</code> |  | 223 | 58 |
-| <code>Keyword::<wbr>Ward</code> |  | 220 | 34 |
+| <code>Object<wbr>Filter::<wbr>Exiled<wbr>With</code> |  | 227 | 16 |
+| <code>Operation::<wbr>Surveil</code> |  | 227 | 100 |
+| <code>Keyword::<wbr>Ward</code> |  | 220 | 44 |
 | <code>Condition::<wbr>Player<wbr>State</code> |  | 219 |  |
 | <code>Requirement<wbr>Amount::<wbr>At<wbr>Least</code> |  | 217 |  |
 | <code>Card<wbr>Order::<wbr>Chosen</code> |  | 215 |  |
 | <code>Operation::<wbr>Play<wbr>Cards</code> |  | 210 |  |
-| <code>Selection<wbr>Constraint::<wbr>Total<wbr>Property</code> |  | 210 |  |
+| <code>Selection<wbr>Constraint::<wbr>Total<wbr>Property</code> |  | 210 | 1 |
 | <code>Batch<wbr>Per::<wbr>Whole</code> |  | 208 |  |
-| <code>Mana<wbr>Choice<wbr>Timing::<wbr>Once</code> |  | 206 |  |
 | <code>Object<wbr>Filter::<wbr>In<wbr>Set</code> |  | 205 |  |
 | <code>Object<wbr>Filter::<wbr>On<wbr>Stack</code> |  | 205 |  |
 | <code>Printed<wbr>Power<wbr>Toughness::<wbr>Variable</code> |  | 205 |  |
-| <code>Damage<wbr>Recipients::<wbr>Any</code> |  | 204 |  |
 | <code>Operation::<wbr>Copy<wbr>On<wbr>Stack</code> |  | 204 |  |
-| <code>Casting<wbr>Rule::<wbr>If</code> |  | 203 |  |
 | <code>Cost<wbr>Part::<wbr>Constrained</code> |  | 197 |  |
-| <code>Object<wbr>Filter::<wbr>Name</code> |  | 197 | 30 |
+| <code>Object<wbr>Filter::<wbr>Name</code> |  | 197 | 46 |
 | <code>Player<wbr>Rule::<wbr>Play<wbr>Permission<wbr>With</code> |  | 197 |  |
 | <code>Counter<wbr>Name::<wbr>Charge<wbr>Counter</code> |  | 195 |  |
-| <code>Damage<wbr>Grouping::<wbr>Recipient</code> |  | 194 |  |
 | <code>Layout::<wbr>saga</code> |  | 194 | 194 |
-| <code>Event<wbr>Spec::<wbr>Nth<wbr>Each<wbr>Turn</code> |  | 192 | 51 |
+| <code>Event<wbr>Spec::<wbr>Nth<wbr>Each<wbr>Turn</code> |  | 192 | 59 |
 | <code>Activation<wbr>Origin::<wbr>Crew</code> |  | 184 |  |
-| <code>Mana<wbr>Use::<wbr>Cast<wbr>Spell</code> |  | 178 | 24 |
 | <code>Operand::<wbr>List</code> |  | 178 |  |
-| <code>Player<wbr>Ref::<wbr>Defending<wbr>Player<wbr>Of</code> |  | 177 | 22 |
+| <code>Player<wbr>Ref::<wbr>Defending<wbr>Player<wbr>Of</code> |  | 177 | 26 |
 | <code>Event<wbr>Spec::<wbr>Discard</code> |  | 174 |  |
 | <code>New<wbr>Targets::<wbr>May</code> |  | 174 |  |
 | <code>Operation::<wbr>Remove<wbr>Counters</code> |  | 169 |  |
-| <code>Operation::<wbr>Create<wbr>Trigger</code> |  | 165 | 15 |
+| <code>Operation::<wbr>Create<wbr>Trigger</code> |  | 165 | 18 |
 | <code>Value<wbr>Kind::<wbr>Color</code> |  | 165 |  |
-| <code>Token<wbr>Name::<wbr>Explicit</code> |  | 164 | 29 |
+| <code>Token<wbr>Name::<wbr>Explicit</code> |  | 164 | 35 |
 | <code>Event<wbr>Spec::<wbr>Pair</code> |  | 163 |  |
 | <code>Discard<wbr>Grouping::<wbr>Card</code> |  | 158 |  |
 | <code>Object<wbr>State::<wbr>Commander</code> |  | 158 |  |
 | <code>Play<wbr>Cost::<wbr>Normal</code> |  | 157 |  |
-| <code>Attack<wbr>Defenders::<wbr>Players</code> |  | 156 |  |
-| <code>Player<wbr>Event::<wbr>Attacks</code> |  | 156 | 12 |
-| <code>Object<wbr>Filter::<wbr>Targets<wbr>Any</code> |  | 155 | 46 |
+| <code>Attack<wbr>Defenders::<wbr>Players</code> |  | 156 | 2 |
+| <code>Player<wbr>Event::<wbr>Attacks</code> |  | 156 | 14 |
+| <code>Object<wbr>Filter::<wbr>Targets<wbr>Any</code> |  | 155 | 50 |
 | <code>Player<wbr>Rule::<wbr>Prohibit</code> |  | 153 |  |
 | <code>Expr::<wbr>Mana<wbr>Spent</code> |  | 151 |  |
 | <code>Layout::<wbr>adventure</code> |  | 151 | 151 |
 | <code>Operation::<wbr>Reveal<wbr>Until</code> |  | 150 |  |
 | <code>Operand::<wbr>Term[Choosable<wbr>Color/Any<wbr>Color]</code> |  | 142 |  |
-| <code>Player<wbr>Set::<wbr>Intersection</code> |  | 142 | 2 |
-| <code>Duration::<wbr>While<wbr>On<wbr>Battlefield</code> |  | 141 | 2 |
+| <code>Duration::<wbr>While<wbr>On<wbr>Battlefield</code> |  | 141 | 5 |
 | <code>Event<wbr>Change::<wbr>Set<wbr>Destination</code> |  | 140 |  |
 | <code>Operand::<wbr>Program</code> |  | 137 |  |
 | <code>Keyword<wbr>Action::<wbr>Gain<wbr>Energy</code> |  | 135 |  |
@@ -344,15 +293,14 @@ cards themselves are in the card release, not in this repository.
 | <code>Condition::<wbr>Window</code> |  | 124 |  |
 | <code>Layout::<wbr>split</code> |  | 123 | 123 |
 | <code>Object<wbr>State::<wbr>Kicked</code> |  | 123 |  |
-| <code>Casting<wbr>Rule::<wbr>Alternative<wbr>Cost</code> |  | 122 |  |
 | <code>Distinct<wbr>Property::<wbr>Card<wbr>Types</code> |  | 121 |  |
 | <code>Object<wbr>Event::<wbr>Turns<wbr>Face<wbr>Up</code> |  | 120 | 4 |
-| <code>Player<wbr>Event::<wbr>Sacrifices</code> |  | 119 | 21 |
+| <code>Player<wbr>Event::<wbr>Sacrifices</code> |  | 119 | 28 |
 | <code>Value<wbr>Kind::<wbr>Creature<wbr>Type</code> |  | 119 |  |
-| <code>Battlefield<wbr>State::<wbr>Attacking</code> |  | 117 | 9 |
+| <code>Battlefield<wbr>State::<wbr>Attacking</code> |  | 117 | 13 |
 | <code>Spent<wbr>Mana<wbr>Aggregation::<wbr>Count</code> |  | 116 |  |
 | <code>Cost<wbr>Object<wbr>View::<wbr>Performed</code> |  | 115 |  |
-| <code>Expr::<wbr>Performed</code> |  | 114 | 12 |
+| <code>Expr::<wbr>Performed</code> |  | 114 | 15 |
 | <code>Operand::<wbr>Players</code> |  | 114 |  |
 | <code>Replacement<wbr>Event::<wbr>Zone<wbr>Change</code> |  | 114 |  |
 | <code>Event<wbr>Spec::<wbr>Becomes<wbr>Target</code> |  | 111 |  |
@@ -361,28 +309,29 @@ cards themselves are in the card release, not in this repository.
 | <code>Operation::<wbr>Keyword<wbr>Each</code> |  | 110 |  |
 | <code>Operation::<wbr>Return<wbr>After</code> |  | 109 |  |
 | <code>Cost<wbr>Part::<wbr>Energy</code> |  | 107 |  |
+| <code>Object<wbr>Ref::<wbr>Attached<wbr>To</code> |  | 107 | 107 |
 | <code>Event<wbr>Change::<wbr>Cancel</code> |  | 105 |  |
 | <code>Replacement<wbr>Limit::<wbr>Total<wbr>Damage</code> |  | 103 |  |
-| <code>Expr::<wbr>Distributed<wbr>Share</code> |  | 102 | 1 |
+| <code>Expr::<wbr>Distributed<wbr>Share</code> |  | 102 | 27 |
+| <code>Expr::<wbr>Count<wbr>Objects</code> |  | 100 | 100 |
 | <code>Object<wbr>Action::<wbr>Counter</code> |  | 99 |  |
-| <code>Recipients::<wbr>Union</code> |  | 99 | 32 |
+| <code>Recipients::<wbr>Union</code> |  | 99 | 40 |
 | <code>Layout::<wbr>modal_dfc</code> |  | 98 | 98 |
 | <code>Event<wbr>Change::<wbr>Entry</code> |  | 97 |  |
-| <code>Keyword::<wbr>Prowess</code> |  | 97 | 40 |
 | <code>Event<wbr>Change::<wbr>Set<wbr>Amount</code> |  | 96 |  |
-| <code>Object<wbr>Filter::<wbr>Attached<wbr>To</code> |  | 95 | 20 |
-| <code>Expr::<wbr>Count<wbr>Objects</code> |  | 94 | 94 |
+| <code>Object<wbr>Filter::<wbr>Attached<wbr>To</code> |  | 95 | 21 |
 | <code>Payment<wbr>Ref::<wbr>Resolution</code> |  | 94 |  |
 | <code>Player<wbr>Rule::<wbr>Visibility</code> |  | 94 |  |
 | <code>Discard<wbr>Kind::<wbr>Any</code> |  | 93 |  |
-| <code>Cost<wbr>Part::<wbr>Choice</code> |  | 92 | 5 |
+| <code>Cost<wbr>Part::<wbr>Change<wbr>Tap<wbr>State</code> |  | 92 | 92 |
+| <code>Cost<wbr>Part::<wbr>Choice</code> |  | 92 | 29 |
 | <code>Duration::<wbr>Until<wbr>End<wbr>Of<wbr>Next<wbr>Turn</code> |  | 92 |  |
 | <code>Change::<wbr>Loses<wbr>Ability</code> |  | 91 |  |
-| <code>Duration::<wbr>Until<wbr>Next<wbr>Turn</code> |  | 91 |  |
+| <code>Duration::<wbr>Until<wbr>Next<wbr>Turn</code> |  | 91 | 5 |
 | <code>Keyword<wbr>Action::<wbr>Proliferate</code> |  | 91 |  |
 | <code>Replacement<wbr>Event::<wbr>Player</code> |  | 91 |  |
 | <code>Duration::<wbr>During<wbr>Controllers<wbr>Next<wbr>Untap<wbr>Step</code> |  | 90 |  |
-| <code>Object<wbr>Event::<wbr>Becomes<wbr>Blocked</code> |  | 89 | 26 |
+| <code>Object<wbr>Event::<wbr>Becomes<wbr>Blocked</code> |  | 89 | 27 |
 | <code>Operation::<wbr>Bind<wbr>Value</code> |  | 89 |  |
 | <code>Counter<wbr>Name::<wbr>Stun<wbr>Counter</code> |  | 88 |  |
 | <code>Event<wbr>Spec::<wbr>Counters</code> |  | 88 |  |
@@ -390,36 +339,29 @@ cards themselves are in the card release, not in this repository.
 | <code>Object<wbr>Set::<wbr>Prepared</code> |  | 88 |  |
 | <code>Operation::<wbr>With<wbr>Selections</code> |  | 88 |  |
 | <code>Change::<wbr>Activation<wbr>Rule</code> |  | 87 |  |
-| <code>Change::<wbr>Remove<wbr>All<wbr>Abilities</code> |  | 87 | 5 |
 | <code>Turn<wbr>Point::<wbr>Combat<wbr>Ends</code> |  | 86 |  |
-| <code>Change::<wbr>Copy<wbr>Of</code> |  | 85 | 3 |
-| <code>Change::<wbr>Set<wbr>Power</code> |  | 85 | 2 |
+| <code>Change::<wbr>Copy<wbr>Of</code> |  | 85 | 4 |
 | <code>Object<wbr>Filter::<wbr>Shares</code> |  | 82 |  |
 | <code>Targeting<wbr>Kind::<wbr>Spell<wbr>Or<wbr>Ability</code> |  | 82 |  |
-| <code>Creature<wbr>Type<wbr>Set::<wbr>All</code> |  | 81 |  |
-| <code>Cost<wbr>Part::<wbr>Change<wbr>Tap<wbr>State</code> |  | 80 | 80 |
 | <code>Player<wbr>Action::<wbr>Cast<wbr>Spell</code> |  | 80 |  |
 | <code>Keyword<wbr>Action::<wbr>Roll<wbr>Die</code> |  | 79 |  |
-| <code>Object<wbr>Ref::<wbr>Attached<wbr>To</code> |  | 79 | 79 |
-| <code>Object<wbr>Filter::<wbr>Shares<wbr>Name<wbr>With</code> |  | 78 | 14 |
+| <code>Object<wbr>Filter::<wbr>Shares<wbr>Name<wbr>With</code> |  | 78 | 17 |
 | <code>Operation::<wbr>Create<wbr>Emblem</code> |  | 78 |  |
 | <code>Operation::<wbr>Play<wbr>With</code> |  | 78 |  |
 | <code>Pair<wbr>Event::<wbr>Becomes<wbr>Blocked<wbr>By</code> |  | 78 |  |
 | <code>Operand::<wbr>Cost</code> |  | 75 |  |
 | <code>Copy<wbr>Exception::<wbr>Add<wbr>Abilities</code> |  | 74 |  |
-| <code>Count::<wbr>Between</code> |  | 74 | 6 |
-| <code>Player<wbr>Ref::<wbr>One<wbr>Of</code> |  | 74 | 1 |
+| <code>Count::<wbr>Between</code> |  | 74 | 8 |
+| <code>Player<wbr>Ref::<wbr>One<wbr>Of</code> |  | 74 | 3 |
 | <code>Replacement<wbr>Limit::<wbr>Next<wbr>Occurrence</code> |  | 74 |  |
 | <code>Counter<wbr>Change::<wbr>Put</code> |  | 73 |  |
-| <code>Discard<wbr>Kind::<wbr>Cycling</code> |  | 73 |  |
 | <code>Batch<wbr>Per::<wbr>Subject</code> |  | 72 |  |
-| <code>Battlefield<wbr>State::<wbr>Attached<wbr>To</code> |  | 72 |  |
-| <code>Cost<wbr>Part::<wbr>Reveal</code> |  | 72 |  |
+| <code>Battlefield<wbr>State::<wbr>Attached<wbr>To</code> |  | 72 | 2 |
+| <code>Cost<wbr>Part::<wbr>Reveal</code> |  | 72 | 20 |
 | <code>Pair<wbr>Event::<wbr>Blocks</code> |  | 72 |  |
 | <code>Counter<wbr>Name::<wbr>Time<wbr>Counter</code> |  | 71 |  |
-| <code>Damage<wbr>Recipients::<wbr>Objects<wbr>And<wbr>Players</code> |  | 71 |  |
 | <code>Keyword::<wbr>Changeling</code> |  | 71 |  |
-| <code>Expr::<wbr>Count<wbr>Mana<wbr>Symbols</code> |  | 70 | 18 |
+| <code>Expr::<wbr>Count<wbr>Mana<wbr>Symbols</code> |  | 70 | 23 |
 | <code>Object<wbr>Ref::<wbr>Block<wbr>Pair</code> |  | 69 |  |
 | <code>Visibility<wbr>Audience::<wbr>Affected<wbr>Player</code> |  | 69 |  |
 | <code>Keyword<wbr>Action::<wbr>Amass</code> |  | 68 |  |
@@ -428,28 +370,26 @@ cards themselves are in the card release, not in this repository.
 | <code>Layout::<wbr>prepare</code> |  | 67 | 67 |
 | <code>Value<wbr>Kind::<wbr>Player</code> |  | 67 |  |
 | <code>Ability::<wbr>Counter<wbr>Stages</code> |  | 66 |  |
-| <code>Casting<wbr>Rule::<wbr>Require</code> |  | 66 |  |
-| <code>Object<wbr>Ref::<wbr>Damage</code> |  | 66 |  |
+| <code>Casting<wbr>Rule::<wbr>Require</code> |  | 66 | 2 |
+| <code>Object<wbr>Ref::<wbr>Damage</code> |  | 66 | 15 |
 | <code>Operand::<wbr>Filter</code> |  | 66 |  |
 | <code>Object<wbr>Filter::<wbr>Has<wbr>Keyword<wbr>Family</code> |  | 65 |  |
-| <code>Damage<wbr>Grouping::<wbr>Source</code> |  | 64 |  |
+| <code>Damage<wbr>Grouping::<wbr>Source</code> |  | 64 | 2 |
 | <code>Battlefield<wbr>State::<wbr>Copy<wbr>Of</code> |  | 63 |  |
-| <code>Change::<wbr>Set<wbr>Card<wbr>Types</code> |  | 63 | 1 |
 | <code>Damage<wbr>Recipients::<wbr>Target</code> |  | 63 |  |
-| <code>Operation::<wbr>Deal<wbr>Damage<wbr>Parts</code> |  | 63 | 31 |
 | <code>Selection<wbr>Chooser::<wbr>Players</code> |  | 63 |  |
 | <code>Counter<wbr>Name::<wbr>Poison<wbr>Counter</code> |  | 62 |  |
-| <code>Battlefield<wbr>State::<wbr>Changes</code> |  | 61 |  |
+| <code>Battlefield<wbr>State::<wbr>Changes</code> |  | 61 | 8 |
 | <code>Player<wbr>Ref::<wbr>Chosen</code> |  | 61 |  |
 | <code>Rule<wbr>Change::<wbr>Combat<wbr>Group</code> |  | 61 |  |
 | <code>Operation::<wbr>Change<wbr>Spell</code> |  | 60 |  |
 | <code>Rule<wbr>Change::<wbr>Combat<wbr>Damage</code> |  | 60 |  |
-| <code>Condition::<wbr>Searched</code> |  | 59 |  |
+| <code>Condition::<wbr>Searched</code> |  | 59 | 1 |
 | <code>Distinct<wbr>Property::<wbr>Basic<wbr>Land<wbr>Types</code> |  | 59 |  |
 | <code>Keyword<wbr>Action::<wbr>Become<wbr>Monarch</code> |  | 59 |  |
 | <code>Object<wbr>Set::<wbr>Damage<wbr>Sources</code> |  | 59 |  |
 | <code>Value<wbr>Kind::<wbr>Card<wbr>Name</code> |  | 59 |  |
-| <code>Instruction::<wbr>Choose<wbr>One</code> |  | 58 | 6 |
+| <code>Instruction::<wbr>Choose<wbr>One</code> |  | 58 | 8 |
 | <code>Partner<wbr>Kind::<wbr>Any</code> |  | 58 |  |
 | <code>Coin<wbr>Protocol::<wbr>Called</code> |  | 57 |  |
 | <code>Counter<wbr>Amount::<wbr>All</code> |  | 57 |  |
@@ -457,7 +397,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Operand::<wbr>Ability</code> |  | 57 |  |
 | <code>Player<wbr>Ref::<wbr>Caster<wbr>Of</code> |  | 57 |  |
 | <code>Card<wbr>Play<wbr>Action::<wbr>Play<wbr>Land</code> |  | 56 |  |
-| <code>Attack<wbr>Defenders::<wbr>Players<wbr>And<wbr>Planeswalkers</code> |  | 55 |  |
+| <code>Attack<wbr>Defenders::<wbr>Players<wbr>And<wbr>Planeswalkers</code> |  | 55 | 8 |
 | <code>Batch<wbr>Per::<wbr>Defender</code> |  | 55 |  |
 | <code>Duration::<wbr>While<wbr>Matches</code> |  | 55 |  |
 | <code>Expr::<wbr>Among<wbr>Players</code> |  | 55 |  |
@@ -465,41 +405,38 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Rule::<wbr>Hand<wbr>Size</code> |  | 54 |  |
 | <code>Activation<wbr>Rule::<wbr>Cost</code> |  | 53 |  |
 | <code>Rule<wbr>Change::<wbr>Attack<wbr>Exception</code> |  | 53 |  |
-| <code>Mana<wbr>Choice<wbr>Timing::<wbr>Each<wbr>Unit</code> |  | 52 |  |
 | <code>Object<wbr>State::<wbr>Enchanted</code> |  | 52 |  |
 | <code>Partner<wbr>Kind::<wbr>With</code> |  | 52 |  |
 | <code>Attack<wbr>Check::<wbr>Defender</code> |  | 51 |  |
 | <code>Distinct<wbr>Property::<wbr>Colors</code> |  | 51 |  |
 | <code>Object<wbr>State::<wbr>Face<wbr>Down</code> |  | 51 |  |
-| <code>Operation::<wbr>Double<wbr>Counters</code> |  | 51 | 8 |
+| <code>Operation::<wbr>Double<wbr>Counters</code> |  | 51 | 10 |
 | <code>Expr::<wbr>Earlier</code> |  | 50 |  |
 | <code>Object<wbr>Action::<wbr>Activate</code> |  | 50 |  |
-| <code>Object<wbr>Set::<wbr>Affected</code> |  | 50 | 5 |
+| <code>Object<wbr>Set::<wbr>Affected</code> |  | 50 | 6 |
 | <code>Operation::<wbr>Effect<wbr>On</code> |  | 50 |  |
 | <code>Operation::<wbr>Flip<wbr>Coin</code> |  | 50 |  |
-| <code>Cost<wbr>Part::<wbr>Draw</code> |  | 49 |  |
+| <code>Cost<wbr>Part::<wbr>Draw</code> |  | 49 | 18 |
 | <code>Object<wbr>Set::<wbr>Event<wbr>Group</code> |  | 49 |  |
 | <code>Activation<wbr>Filter::<wbr>Any</code> |  | 48 |  |
-| <code>Condition::<wbr>Targets<wbr>Match</code> |  | 48 |  |
+| <code>Condition::<wbr>Targets<wbr>Match</code> |  | 48 | 26 |
 | <code>Counter<wbr>Name::<wbr>Oil<wbr>Counter</code> |  | 48 |  |
+| <code>Expr::<wbr>Multiply</code> |  | 48 | 48 |
 | <code>Keyword<wbr>Action::<wbr>Explore</code> |  | 48 |  |
-| <code>Mana<wbr>Use::<wbr>Activate<wbr>Ability</code> |  | 48 | 1 |
 | <code>Object<wbr>Ref::<wbr>Event<wbr>Stack<wbr>Object</code> |  | 48 |  |
 | <code>Operand::<wbr>Term[Check<wbr>Hasable/Flying]</code> |  | 48 |  |
 | <code>Change::<wbr>Chosen<wbr>Type</code> |  | 47 |  |
 | <code>Enchant<wbr>Hosts::<wbr>Players</code> |  | 47 |  |
 | <code>Keyword<wbr>Action::<wbr>Take<wbr>Extra<wbr>Turn</code> |  | 47 |  |
 | <code>Mana<wbr>Symbol::<wbr>Phyrexian</code> |  | 47 | 14 |
-| <code>Object<wbr>Event::<wbr>Attacks<wbr>Alone</code> |  | 47 | 4 |
+| <code>Object<wbr>Event::<wbr>Attacks<wbr>Alone</code> |  | 47 | 7 |
 | <code>Object<wbr>Event::<wbr>Leaves<wbr>Graveyard</code> |  | 47 | 1 |
 | <code>Payment<wbr>Ref::<wbr>Casting</code> |  | 47 |  |
 | <code>Player<wbr>Ref::<wbr>Enchanted<wbr>By</code> |  | 47 |  |
 | <code>Copy<wbr>Exception::<wbr>Set<wbr>Power<wbr>Toughness</code> |  | 46 |  |
-| <code>Count::<wbr>Per<wbr>Player</code> |  | 46 |  |
+| <code>Count::<wbr>Per<wbr>Player</code> |  | 46 | 7 |
 | <code>Event<wbr>Spec::<wbr>Activated</code> |  | 46 |  |
-| <code>Expr::<wbr>Multiply</code> |  | 46 | 46 |
-| <code>Mana<wbr>Use::<wbr>Either</code> |  | 46 |  |
-| <code>Object<wbr>Set::<wbr>Recorded</code> |  | 46 |  |
+| <code>Object<wbr>Set::<wbr>Recorded</code> |  | 46 | 1 |
 | <code>Operand::<wbr>Term[Mana<wbr>Symbol/Mana<wbr>Cost<wbr>Generic]</code> |  | 46 |  |
 | <code>Selection<wbr>Constraint::<wbr>Common<wbr>Property</code> |  | 46 |  |
 | <code>Change::<wbr>Gain<wbr>Abilities<wbr>Of</code> |  | 45 |  |
@@ -511,23 +448,24 @@ cards themselves are in the card release, not in this repository.
 | <code>Duration::<wbr>While<wbr>Exiled</code> |  | 44 |  |
 | <code>Keyword<wbr>Action::<wbr>Connive</code> |  | 44 |  |
 | <code>Keyword<wbr>Action::<wbr>Ring<wbr>Tempts</code> |  | 44 |  |
-| <code>Object<wbr>Filter::<wbr>Modified</code> |  | 44 | 13 |
+| <code>Object<wbr>Filter::<wbr>Modified</code> |  | 44 | 17 |
 | <code>Operation::<wbr>Copy<wbr>Cards</code> |  | 44 |  |
 | <code>Player<wbr>Rule::<wbr>Spell<wbr>Timing</code> |  | 44 |  |
 | <code>Stack<wbr>Trait::<wbr>Spell</code> |  | 44 |  |
 | <code>Block<wbr>Role::<wbr>Other</code> |  | 43 |  |
 | <code>Cost<wbr>Part::<wbr>Keyword</code> |  | 43 |  |
 | <code>Keyword<wbr>Action::<wbr>Tap<wbr>Or<wbr>Untap</code> |  | 43 |  |
-| <code>Mana<wbr>Use::<wbr>Not</code> |  | 43 |  |
+| <code>Mana<wbr>Use::<wbr>Not</code> |  | 43 | 20 |
 | <code>Operand::<wbr>Term[Spells<wbr>And<wbr>Abilities/Any<wbr>Spell<wbr>Or<wbr>Ability]</code> |  | 43 |  |
 | <code>Stack<wbr>Trait::<wbr>Activated</code> |  | 43 |  |
 | <code>Copy<wbr>Exception::<wbr>Add<wbr>Creature<wbr>Types</code> |  | 42 |  |
-| <code>Cost<wbr>Part::<wbr>Mana<wbr>With<wbr>X</code> |  | 42 |  |
+| <code>Cost<wbr>Part::<wbr>Mana<wbr>With<wbr>X</code> |  | 42 | 1 |
 | <code>Distinct<wbr>Property::<wbr>Names</code> |  | 42 |  |
 | <code>Event<wbr>Spec::<wbr>First<wbr>Each<wbr>Turn</code> |  | 42 | 3 |
 | <code>Keyword<wbr>Action::<wbr>Additional<wbr>Phase</code> |  | 42 |  |
 | <code>Object<wbr>Filter::<wbr>Blocking<wbr>Object</code> |  | 42 | 6 |
 | <code>Object<wbr>Ref::<wbr>Bound</code> |  | 42 |  |
+| <code>Operation::<wbr>Attach</code> |  | 42 | 42 |
 | <code>Play<wbr>Limit::<wbr>Each<wbr>Turn</code> |  | 42 |  |
 | <code>Stack<wbr>Trait::<wbr>Single<wbr>Target</code> |  | 41 |  |
 | <code>Coin<wbr>Outcome::<wbr>Won</code> |  | 40 |  |
@@ -537,27 +475,25 @@ cards themselves are in the card release, not in this repository.
 | <code>Object<wbr>Set::<wbr>Copies</code> |  | 40 |  |
 | <code>Operand::<wbr>Term[Cost<wbr>Reduction<wbr>Symbol/Cost<wbr>Reduce<wbr>Generic]</code> |  | 40 |  |
 | <code>Operand::<wbr>Term[Spells<wbr>And<wbr>Abilities/Controlled<wbr>By<wbr>APlayer]</code> |  | 40 |  |
-| <code>Operation::<wbr>Attach</code> |  | 40 | 40 |
 | <code>Player<wbr>Rule::<wbr>Grant<wbr>Keyword</code> |  | 40 |  |
 | <code>Spell<wbr>Timing::<wbr>Flash</code> |  | 40 |  |
 | <code>Copy<wbr>Exception::<wbr>Remove<wbr>Supertypes</code> |  | 39 |  |
 | <code>Cost<wbr>Part::<wbr>Mana<wbr>Cost<wbr>Of</code> |  | 39 |  |
 | <code>Mode<wbr>Mechanism::<wbr>Implied</code> |  | 39 |  |
 | <code>Player<wbr>Rule::<wbr>Activation<wbr>Cost</code> |  | 39 |  |
-| <code>Player<wbr>Set::<wbr>Union</code> |  | 39 | 4 |
 | <code>Spell<wbr>Subject::<wbr>One</code> |  | 39 |  |
 | <code>Stack<wbr>Trait::<wbr>Triggered</code> |  | 39 |  |
 | <code>Counter<wbr>Name::<wbr>Quest<wbr>Counter</code> |  | 38 |  |
 | <code>Duration::<wbr>While<wbr>Controlled</code> |  | 38 | 8 |
 | <code>Keyword<wbr>Action::<wbr>Lose<wbr>Game</code> |  | 38 |  |
 | <code>Keyword<wbr>Action::<wbr>Win<wbr>Game</code> |  | 38 |  |
-| <code>Mana<wbr>Symbol::<wbr>Snow</code> |  | 38 | 15 |
+| <code>Mana<wbr>Symbol::<wbr>Snow</code> |  | 38 | 18 |
 | <code>Operation::<wbr>Manifest</code> |  | 38 |  |
 | <code>Replaced<wbr>Player<wbr>Event::<wbr>Draw</code> |  | 38 |  |
 | <code>Spend<wbr>As::<wbr>Any<wbr>Color</code> |  | 38 |  |
 | <code>Trigger<wbr>Rule::<wbr>Triggers<wbr>Again</code> |  | 38 |  |
 | <code>Untap<wbr>Behavior::<wbr>Optional</code> |  | 38 |  |
-| <code>Activated<wbr>Keyword::<wbr>Power<wbr>Up</code> |  | 37 | 12 |
+| <code>Activated<wbr>Keyword::<wbr>Power<wbr>Up</code> |  | 37 | 15 |
 | <code>Cost<wbr>Part::<wbr>Repeated</code> |  | 37 |  |
 | <code>Hand<wbr>Size<wbr>Rule::<wbr>Unlimited</code> |  | 37 |  |
 | <code>Keyword<wbr>Action::<wbr>Venture</code> |  | 37 |  |
@@ -573,40 +509,40 @@ cards themselves are in the card release, not in this repository.
 | <code>Operation::<wbr>Retarget</code> |  | 36 |  |
 | <code>Player<wbr>Event::<wbr>Taps<wbr>For<wbr>Mana</code> |  | 36 | 5 |
 | <code>Spend<wbr>As::<wbr>Any<wbr>Type</code> |  | 36 |  |
-| <code>Activated<wbr>Keyword::<wbr>Exhaust</code> |  | 35 | 9 |
+| <code>Activated<wbr>Keyword::<wbr>Exhaust</code> |  | 35 | 12 |
 | <code>Added<wbr>Phases::<wbr>Combat</code> |  | 35 |  |
-| <code>Keyword::<wbr>Landwalk</code> |  | 35 | 35 |
 | <code>Keyword<wbr>Action::<wbr>Empower<wbr>Jace</code> |  | 35 |  |
 | <code>Keyword<wbr>Action::<wbr>Goad</code> |  | 35 |  |
 | <code>Object<wbr>Ref::<wbr>Earlier</code> |  | 35 |  |
 | <code>Object<wbr>Set::<wbr>Library<wbr>Tops</code> |  | 35 |  |
 | <code>Operation::<wbr>Repeat<wbr>Process</code> |  | 35 |  |
-| <code>Player<wbr>Rule::<wbr>Additional<wbr>Land<wbr>Plays</code> |  | 35 | 3 |
+| <code>Player<wbr>Rule::<wbr>Additional<wbr>Land<wbr>Plays</code> |  | 35 | 4 |
 | <code>Rule<wbr>Change::<wbr>Block<wbr>Capacity</code> |  | 35 |  |
 | <code>Counter<wbr>Source::<wbr>On</code> |  | 34 |  |
 | <code>Effect<wbr>Subject::<wbr>Objects</code> |  | 34 |  |
 | <code>Expr::<wbr>Paid<wbr>Counters<wbr>Removed</code> |  | 34 |  |
 | <code>Layout::<wbr>class</code> |  | 34 | 34 |
 | <code>Layout::<wbr>mutate</code> |  | 34 | 34 |
-| <code>Object<wbr>Filter::<wbr>Arrived<wbr>This<wbr>Turn</code> |  | 34 | 4 |
+| <code>Object<wbr>Filter::<wbr>Arrived<wbr>This<wbr>Turn</code> |  | 34 | 11 |
 | <code>Object<wbr>Set::<wbr>Unselected</code> |  | 34 |  |
-| <code>Player<wbr>Ref::<wbr>First<wbr>Willing</code> |  | 34 |  |
+| <code>Player<wbr>Ref::<wbr>First<wbr>Willing</code> |  | 34 | 9 |
 | <code>Attack<wbr>Defenders::<wbr>Defending<wbr>Players</code> |  | 33 |  |
 | <code>Counter<wbr>Name::<wbr>Finality<wbr>Counter</code> |  | 33 |  |
 | <code>Keyword<wbr>Action::<wbr>Discover</code> |  | 33 |  |
 | <code>Keyword<wbr>Action::<wbr>Earthbend</code> |  | 33 |  |
 | <code>Object<wbr>Set::<wbr>Earlier</code> |  | 33 |  |
-| <code>Operation::<wbr>Set<wbr>Life<wbr>Total</code> |  | 33 | 6 |
+| <code>Operation::<wbr>Set<wbr>Life<wbr>Total</code> |  | 33 | 8 |
 | <code>Play<wbr>Cost::<wbr>Alternate</code> |  | 33 |  |
-| <code>Spell<wbr>Event::<wbr>Copy</code> |  | 33 | 8 |
+| <code>Spell<wbr>Event::<wbr>Copy</code> |  | 33 | 9 |
 | <code>Spent<wbr>Mana<wbr>Aggregation::<wbr>Distinct<wbr>Colors</code> |  | 33 |  |
 | <code>Turn<wbr>Window::<wbr>Combat</code> |  | 33 |  |
-| <code>Damage<wbr>Kind::<wbr>Noncombat</code> |  | 32 |  |
+| <code>Damage<wbr>Kind::<wbr>Noncombat</code> |  | 32 | 4 |
 | <code>Deck<wbr>Rule::<wbr>Can<wbr>Be<wbr>Commander</code> |  | 32 |  |
 | <code>Deck<wbr>Rule::<wbr>Choose<wbr>Background</code> |  | 32 |  |
+| <code>Keyword::<wbr>Landwalk</code> |  | 32 | 32 |
 | <code>Keyword<wbr>Action::<wbr>Incubate</code> |  | 32 |  |
-| <code>Object<wbr>Event::<wbr>Attacks<wbr>And<wbr>Is<wbr>Not<wbr>Blocked</code> |  | 32 | 1 |
-| <code>Object<wbr>Event::<wbr>Becomes<wbr>Untapped</code> |  | 32 | 8 |
+| <code>Object<wbr>Event::<wbr>Attacks<wbr>And<wbr>Is<wbr>Not<wbr>Blocked</code> |  | 32 | 2 |
+| <code>Object<wbr>Event::<wbr>Becomes<wbr>Untapped</code> |  | 32 | 15 |
 | <code>Object<wbr>Filter::<wbr>History</code> |  | 32 |  |
 | <code>Operand::<wbr>Vocabulary[Card<wbr>Type/Land]</code> |  | 32 |  |
 | <code>Player<wbr>Ref::<wbr>Declaring<wbr>Player</code> |  | 32 |  |
@@ -615,7 +551,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Stack<wbr>Trait::<wbr>Keyword</code> |  | 32 |  |
 | <code>Change::<wbr>Set<wbr>Land<wbr>Type</code> |  | 31 |  |
 | <code>Counter<wbr>Name::<wbr>Flying<wbr>Counter</code> |  | 31 |  |
-| <code>Expr::<wbr>Party<wbr>Size</code> |  | 31 | 9 |
+| <code>Expr::<wbr>Party<wbr>Size</code> |  | 31 | 17 |
 | <code>Operation::<wbr>Move<wbr>Top<wbr>Card</code> |  | 31 |  |
 | <code>Replacement<wbr>Event::<wbr>Tokens</code> |  | 31 |  |
 | <code>Selection<wbr>Constraint::<wbr>At<wbr>Random</code> |  | 31 | 1 |
@@ -627,7 +563,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Operation::<wbr>Choose<wbr>Action</code> |  | 30 |  |
 | <code>Operation::<wbr>Move<wbr>Counters</code> |  | 30 |  |
 | <code>Operation::<wbr>Reveal<wbr>From<wbr>Hand</code> |  | 30 | 1 |
-| <code>Token<wbr>Recipe::<wbr>Copy<wbr>Each</code> |  | 30 | 2 |
+| <code>Token<wbr>Recipe::<wbr>Copy<wbr>Each</code> |  | 30 | 3 |
 | <code>Value<wbr>Kind::<wbr>Ability</code> |  | 30 |  |
 | <code>Activation<wbr>Cost<wbr>Change::<wbr>Reduce</code> |  | 29 |  |
 | <code>Cast<wbr>Scope::<wbr>Turn</code> |  | 29 |  |
@@ -635,14 +571,14 @@ cards themselves are in the card release, not in this repository.
 | <code>Condition::<wbr>Player<wbr>Took</code> |  | 29 |  |
 | <code>History<wbr>Window::<wbr>This<wbr>Game</code> |  | 29 |  |
 | <code>Instruction::<wbr>Repeatable</code> |  | 29 |  |
-| <code>Keyword::<wbr>Flanking</code> |  | 29 | 15 |
+| <code>Keyword::<wbr>Flanking</code> |  | 29 | 17 |
 | <code>Keyword<wbr>Action::<wbr>Phase<wbr>Out</code> |  | 29 |  |
-| <code>Library<wbr>Chooser::<wbr>Owners</code> |  | 29 | 4 |
+| <code>Library<wbr>Chooser::<wbr>Owners</code> |  | 29 | 6 |
 | <code>Manifest<wbr>Source::<wbr>Top<wbr>Of<wbr>Library</code> |  | 29 |  |
 | <code>Object<wbr>Ref::<wbr>Granting<wbr>Object</code> |  | 29 |  |
 | <code>Object<wbr>State::<wbr>Saddled</code> |  | 29 |  |
 | <code>Operand::<wbr>Objects</code> |  | 29 |  |
-| <code>Operation::<wbr>Clash</code> |  | 29 | 12 |
+| <code>Operation::<wbr>Clash</code> |  | 29 | 14 |
 | <code>Operation::<wbr>Vote</code> |  | 29 |  |
 | <code>Requirement<wbr>Amount::<wbr>Each</code> |  | 29 |  |
 | <code>Ability::<wbr>Opening<wbr>Hand</code> |  | 28 |  |
@@ -653,9 +589,9 @@ cards themselves are in the card release, not in this repository.
 | <code>Object<wbr>Window::<wbr>This<wbr>Turn</code> |  | 28 |  |
 | <code>Rule<wbr>Change::<wbr>May<wbr>Exert</code> |  | 28 |  |
 | <code>Ability::<wbr>Draft<wbr>Rule</code> |  | 27 |  |
-| <code>Change::<wbr>Remove<wbr>Card<wbr>Type</code> |  | 27 |  |
+| <code>Change::<wbr>Remove<wbr>Card<wbr>Type</code> |  | 27 | 1 |
 | <code>Condition::<wbr>Player<wbr>Did</code> |  | 27 |  |
-| <code>Cost<wbr>Part::<wbr>Put<wbr>Counters</code> |  | 27 | 3 |
+| <code>Cost<wbr>Part::<wbr>Put<wbr>Counters</code> |  | 27 | 4 |
 | <code>Counter<wbr>Name::<wbr>Shield<wbr>Counter</code> |  | 27 |  |
 | <code>Deck<wbr>Rule::<wbr>Doctors<wbr>Companion</code> |  | 27 |  |
 | <code>Distinct<wbr>Property::<wbr>Owners</code> |  | 27 |  |
@@ -669,13 +605,13 @@ cards themselves are in the card release, not in this repository.
 | <code>Block<wbr>Capacity::<wbr>Additional</code> |  | 26 |  |
 | <code>Change::<wbr>Chosen<wbr>Color</code> |  | 26 |  |
 | <code>Counter<wbr>Copies::<wbr>All</code> |  | 26 |  |
-| <code>Object<wbr>Action::<wbr>Be<wbr>Targeted</code> |  | 26 |  |
+| <code>Object<wbr>Action::<wbr>Be<wbr>Targeted</code> |  | 26 | 3 |
 | <code>Operand::<wbr>Number</code> |  | 26 |  |
 | <code>Operand::<wbr>Term[Check<wbr>Hasable/Activated<wbr>Ability]</code> |  | 26 |  |
 | <code>Status::<wbr>unique</code> |  | 26 | 26 |
-| <code>Ability::<wbr>Backup</code> |  | 25 | 10 |
+| <code>Ability::<wbr>Backup</code> |  | 25 | 13 |
 | <code>Ability::<wbr>Gift</code> |  | 25 |  |
-| <code>Cost<wbr>Part::<wbr>Waterbend</code> |  | 25 | 2 |
+| <code>Cost<wbr>Part::<wbr>Waterbend</code> |  | 25 | 6 |
 | <code>Keyword<wbr>Action::<wbr>Exchange<wbr>Control</code> |  | 25 |  |
 | <code>Layout::<wbr>leveler</code> |  | 25 | 25 |
 | <code>Object<wbr>Ref::<wbr>Paired<wbr>With</code> |  | 25 |  |
@@ -685,15 +621,15 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Ref::<wbr>Gifted<wbr>Player</code> |  | 25 |  |
 | <code>Replacement<wbr>Event::<wbr>Object</code> |  | 25 |  |
 | <code>Selection<wbr>Chooser::<wbr>Chance</code> |  | 25 |  |
-| <code>Selection<wbr>Constraint::<wbr>One<wbr>For<wbr>Each</code> |  | 25 |  |
+| <code>Selection<wbr>Constraint::<wbr>One<wbr>For<wbr>Each</code> |  | 25 | 2 |
 | <code>Stack<wbr>Trait::<wbr>Loyalty</code> |  | 25 |  |
 | <code>Turn<wbr>Window::<wbr>Before<wbr>Attackers<wbr>Declared</code> |  | 25 |  |
 | <code>Value<wbr>Kind::<wbr>Word</code> |  | 25 |  |
 | <code>Visibility<wbr>Audience::<wbr>Everyone</code> |  | 25 |  |
 | <code>Ballot::<wbr>Words</code> |  | 24 |  |
-| <code>Change::<wbr>Set<wbr>Toughness</code> |  | 24 | 1 |
 | <code>Distinct<wbr>Property::<wbr>Powers</code> |  | 24 |  |
 | <code>Expr::<wbr>Times<wbr>Kicked</code> |  | 24 |  |
+| <code>Keyword::<wbr>Protection</code> |  | 24 | 24 |
 | <code>Keyword<wbr>Action::<wbr>Adapt</code> |  | 24 |  |
 | <code>Keyword<wbr>Action::<wbr>Populate</code> |  | 24 |  |
 | <code>Keyword<wbr>Action::<wbr>Skip</code> |  | 24 |  |
@@ -712,13 +648,13 @@ cards themselves are in the card release, not in this repository.
 | <code>Object<wbr>Keyword<wbr>Action::<wbr>Phase<wbr>Out</code> |  | 23 |  |
 | <code>Object<wbr>Measure::<wbr>Count</code> |  | 23 |  |
 | <code>Pair<wbr>Event::<wbr>Exploits</code> |  | 23 |  |
-| <code>Player<wbr>Event::<wbr>Scries</code> |  | 23 | 2 |
-| <code>Player<wbr>Ref::<wbr>Player<wbr>Or<wbr>Controller<wbr>Of</code> |  | 23 | 2 |
+| <code>Player<wbr>Event::<wbr>Scries</code> |  | 23 | 3 |
+| <code>Player<wbr>Ref::<wbr>Player<wbr>Or<wbr>Controller<wbr>Of</code> |  | 23 | 6 |
 | <code>Player<wbr>Rule::<wbr>Spells<wbr>Have<wbr>Abilities</code> |  | 23 |  |
 | <code>Property::<wbr>Color<wbr>Count</code> |  | 23 | 23 |
-| <code>Rule<wbr>Change::<wbr>Goaded<wbr>By</code> |  | 23 |  |
+| <code>Rule<wbr>Change::<wbr>Goaded<wbr>By</code> |  | 23 | 5 |
 | <code>Ability::<wbr>Visit</code> |  | 22 | 8 |
-| <code>Casting<wbr>Rule::<wbr>Flash</code> |  | 22 |  |
+| <code>Casting<wbr>Rule::<wbr>Flash</code> |  | 22 | 11 |
 | <code>Combat<wbr>Damage<wbr>Rule::<wbr>No<wbr>Assignment</code> |  | 22 |  |
 | <code>Combat<wbr>Damage<wbr>Rule::<wbr>Use<wbr>Toughness</code> |  | 22 |  |
 | <code>Counter<wbr>Name::<wbr>Indestructible<wbr>Counter</code> |  | 22 |  |
@@ -728,8 +664,8 @@ cards themselves are in the card release, not in this repository.
 | <code>Mode<wbr>Availability::<wbr>Unchosen</code> |  | 22 |  |
 | <code>Mode<wbr>Repetition::<wbr>May<wbr>Repeat</code> |  | 22 |  |
 | <code>Operand::<wbr>Term[Check<wbr>Hasable/Indestructible]</code> |  | 22 |  |
-| <code>Selection<wbr>Constraint::<wbr>Different<wbr>Names</code> |  | 22 |  |
-| <code>Ability::<wbr>Spree</code> |  | 21 | 5 |
+| <code>Selection<wbr>Constraint::<wbr>Different<wbr>Names</code> |  | 22 | 4 |
+| <code>Ability::<wbr>Spree</code> |  | 21 | 7 |
 | <code>Condition::<wbr>Was<wbr>Cast<wbr>From</code> |  | 21 |  |
 | <code>Duration::<wbr>Until<wbr>Next</code> |  | 21 |  |
 | <code>Event<wbr>Change::<wbr>Prevent<wbr>Some<wbr>Damage</code> |  | 21 |  |
@@ -754,7 +690,6 @@ cards themselves are in the card release, not in this repository.
 | <code>Combat<wbr>Role::<wbr>Attacker</code> |  | 20 |  |
 | <code>Cost<wbr>Keyword::<wbr>Blight</code> |  | 20 |  |
 | <code>Expr::<wbr>Game</code> |  | 20 |  |
-| <code>Keyword::<wbr>Protection</code> |  | 20 | 20 |
 | <code>Keyword<wbr>Action::<wbr>Get<wbr>Tickets</code> |  | 20 |  |
 | <code>New<wbr>Targets::<wbr>Must</code> |  | 20 |  |
 | <code>Object<wbr>Event::<wbr>Tapped<wbr>For<wbr>Mana</code> |  | 20 |  |
@@ -762,13 +697,13 @@ cards themselves are in the card release, not in this repository.
 | <code>Operand::<wbr>Term[Cards<wbr>In<wbr>Hand/Is<wbr>Creature<wbr>Type]</code> |  | 20 |  |
 | <code>Operand::<wbr>Term[Check<wbr>Hasable/Trample]</code> |  | 20 |  |
 | <code>Operand::<wbr>Vocabulary[Enchantment<wbr>Type/Aura]</code> |  | 20 |  |
-| <code>Operation::<wbr>Note<wbr>Objects</code> |  | 20 |  |
-| <code>Player<wbr>Event::<wbr>Commits<wbr>Crime</code> |  | 20 | 6 |
+| <code>Operation::<wbr>Note<wbr>Objects</code> |  | 20 | 3 |
+| <code>Player<wbr>Event::<wbr>Commits<wbr>Crime</code> |  | 20 | 7 |
 | <code>Player<wbr>Number::<wbr>Permanents</code> |  | 20 |  |
 | <code>Aggregation::<wbr>Minimum</code> |  | 19 | 1 |
 | <code>Duration::<wbr>During<wbr>Next<wbr>Untap<wbr>Step</code> |  | 19 |  |
 | <code>Duration::<wbr>While<wbr>Any<wbr>Exiled</code> |  | 19 |  |
-| <code>Keyword::<wbr>Hexproof<wbr>From</code> |  | 19 | 1 |
+| <code>Keyword::<wbr>Hexproof<wbr>From</code> |  | 19 | 2 |
 | <code>Layout::<wbr>flip</code> |  | 19 | 19 |
 | <code>Layout::<wbr>prototype</code> |  | 19 | 19 |
 | <code>Object<wbr>Event::<wbr>Becomes<wbr>Monstrous</code> |  | 19 |  |
@@ -777,10 +712,10 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Rule::<wbr>Keyword<wbr>Cost</code> |  | 19 |  |
 | <code>Player<wbr>State::<wbr>Being<wbr>Attacked</code> |  | 19 |  |
 | <code>Replaced<wbr>Player<wbr>Event::<wbr>Gain<wbr>Life</code> |  | 19 |  |
-| <code>Activated<wbr>Keyword::<wbr>Boast</code> |  | 18 | 9 |
+| <code>Activated<wbr>Keyword::<wbr>Boast</code> |  | 18 | 10 |
 | <code>Cost<wbr>Keyword::<wbr>Collect<wbr>Evidence</code> |  | 18 |  |
 | <code>Cost<wbr>Part::<wbr>Behold</code> |  | 18 |  |
-| <code>Cost<wbr>Part::<wbr>Discard<wbr>Hand</code> |  | 18 | 1 |
+| <code>Cost<wbr>Part::<wbr>Discard<wbr>Hand</code> |  | 18 | 4 |
 | <code>Counter<wbr>Amount::<wbr>Among<wbr>Them</code> |  | 18 |  |
 | <code>Discard<wbr>Grouping::<wbr>Player</code> |  | 18 |  |
 | <code>Earlier<wbr>Objects::<wbr>Selected</code> |  | 18 |  |
@@ -791,19 +726,19 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Action::<wbr>Lose<wbr>Game</code> |  | 18 |  |
 | <code>Rule<wbr>Change::<wbr>Tap<wbr>Power<wbr>Bonus</code> |  | 18 |  |
 | <code>Activation<wbr>Filter::<wbr>Not</code> |  | 17 |  |
-| <code>Cost<wbr>Part::<wbr>Teamwork</code> |  | 17 |  |
+| <code>Cost<wbr>Part::<wbr>Teamwork</code> |  | 17 | 7 |
 | <code>Counter<wbr>Name::<wbr>Storage<wbr>Counter</code> |  | 17 |  |
 | <code>Earlier<wbr>Objects::<wbr>Revealed</code> |  | 17 |  |
 | <code>Expr::<wbr>Counters<wbr>Removed</code> |  | 17 |  |
 | <code>Keyword<wbr>Action::<wbr>Remove<wbr>From<wbr>Combat</code> |  | 17 |  |
-| <code>Mana<wbr>Symbol::<wbr>Monocolored<wbr>Hybrid</code> |  | 17 | 5 |
+| <code>Mana<wbr>Symbol::<wbr>Monocolored<wbr>Hybrid</code> |  | 17 | 7 |
 | <code>Mana<wbr>Use::<wbr>Purpose</code> |  | 17 |  |
 | <code>Moved<wbr>Counters::<wbr>One</code> |  | 17 |  |
 | <code>Object<wbr>Ref::<wbr>Event<wbr>Other</code> |  | 17 |  |
 | <code>Operand::<wbr>Term[Check<wbr>Hasable/Any<wbr>Hexproof]</code> |  | 17 |  |
-| <code>Operation::<wbr>Separate<wbr>Piles</code> |  | 17 |  |
+| <code>Operation::<wbr>Separate<wbr>Piles</code> |  | 17 | 1 |
 | <code>Player<wbr>Action::<wbr>Activate</code> |  | 17 |  |
-| <code>Player<wbr>Event::<wbr>Surveils</code> |  | 17 | 1 |
+| <code>Player<wbr>Event::<wbr>Surveils</code> |  | 17 | 3 |
 | <code>Player<wbr>Rule::<wbr>Activation<wbr>Grant</code> |  | 17 |  |
 | <code>Ability<wbr>Keyword::<wbr>Equip</code> |  | 16 |  |
 | <code>Coin<wbr>Outcome::<wbr>Lost</code> |  | 16 |  |
@@ -811,18 +746,18 @@ cards themselves are in the card release, not in this repository.
 | <code>Copy<wbr>Colors::<wbr>Listed</code> |  | 16 |  |
 | <code>Copy<wbr>Exception::<wbr>Colors</code> |  | 16 |  |
 | <code>Copy<wbr>Exception::<wbr>Set<wbr>Name</code> |  | 16 |  |
-| <code>Cost<wbr>Part::<wbr>Exiled<wbr>To<wbr>Graveyard</code> |  | 16 |  |
+| <code>Cost<wbr>Part::<wbr>Exiled<wbr>To<wbr>Graveyard</code> |  | 16 | 1 |
 | <code>Counter<wbr>Name::<wbr>Experience<wbr>Counter</code> |  | 16 |  |
 | <code>Counter<wbr>Name::<wbr>Trample<wbr>Counter</code> |  | 16 |  |
 | <code>Expr::<wbr>Chosen<wbr>Number</code> |  | 16 |  |
-| <code>Expr::<wbr>Excess<wbr>Damage</code> |  | 16 | 5 |
+| <code>Expr::<wbr>Excess<wbr>Damage</code> |  | 16 | 6 |
 | <code>Object<wbr>State::<wbr>Cast<wbr>During<wbr>Own<wbr>Main<wbr>Phase</code> |  | 16 |  |
 | <code>Object<wbr>State::<wbr>Suspended</code> |  | 16 |  |
 | <code>Object<wbr>State::<wbr>Warped</code> |  | 16 |  |
 | <code>Operand::<wbr>Object</code> |  | 16 |  |
 | <code>Operation::<wbr>Choose<wbr>At<wbr>Random</code> |  | 16 |  |
 | <code>Operation::<wbr>Exchange</code> |  | 16 |  |
-| <code>Player<wbr>Event::<wbr>Fully<wbr>Unlocks<wbr>Room</code> |  | 16 | 8 |
+| <code>Player<wbr>Event::<wbr>Fully<wbr>Unlocks<wbr>Room</code> |  | 16 | 9 |
 | <code>Player<wbr>Event::<wbr>Plays<wbr>Land</code> |  | 16 | 3 |
 | <code>Player<wbr>Number::<wbr>Cards<wbr>In<wbr>Hand</code> |  | 16 |  |
 | <code>Player<wbr>Ref::<wbr>Acting</code> |  | 16 | 2 |
@@ -850,7 +785,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Rule::<wbr>Limit<wbr>Per<wbr>Turn</code> |  | 15 |  |
 | <code>Player<wbr>State::<wbr>Completed<wbr>Dungeon</code> |  | 15 |  |
 | <code>Ability::<wbr>Protection<wbr>Except</code> |  | 14 |  |
-| <code>Change::<wbr>Add<wbr>Land<wbr>Type</code> |  | 14 | 3 |
+| <code>Change::<wbr>Add<wbr>Land<wbr>Type</code> |  | 14 | 5 |
 | <code>Condition::<wbr>Chosen<wbr>Word</code> |  | 14 |  |
 | <code>Condition::<wbr>Outcome</code> |  | 14 |  |
 | <code>Counter<wbr>Name::<wbr>Vigilance<wbr>Counter</code> |  | 14 |  |
@@ -861,8 +796,9 @@ cards themselves are in the card release, not in this repository.
 | <code>Operation::<wbr>Together</code> |  | 14 |  |
 | <code>Player<wbr>Action::<wbr>Play<wbr>Land</code> |  | 14 |  |
 | <code>Player<wbr>Keyword::<wbr>Protection</code> |  | 14 |  |
-| <code>Player<wbr>Ref::<wbr>Active</code> |  | 14 |  |
+| <code>Player<wbr>Ref::<wbr>Active</code> |  | 14 | 1 |
 | <code>Player<wbr>Ref::<wbr>Prior</code> |  | 14 |  |
+| <code>Player<wbr>Set::<wbr>Others<wbr>Than</code> |  | 14 | 14 |
 | <code>Replaced<wbr>Object<wbr>Event::<wbr>Leaves<wbr>Battlefield</code> |  | 14 |  |
 | <code>Spell<wbr>Cost<wbr>Modifier::<wbr>Alternate</code> |  | 14 |  |
 | <code>Tap<wbr>Power<wbr>Cost::<wbr>Saddle</code> |  | 14 |  |
@@ -875,7 +811,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Expr::<wbr>Dice</code> |  | 13 |  |
 | <code>Layout::<wbr>case</code> |  | 13 | 13 |
 | <code>Object<wbr>Filter::<wbr>Kicked<wbr>With</code> |  | 13 |  |
-| <code>Object<wbr>Set::<wbr>Damage</code> |  | 13 |  |
+| <code>Object<wbr>Set::<wbr>Damage</code> |  | 13 | 2 |
 | <code>Operand::<wbr>Term[Check<wbr>Hasable/Deathtouch]</code> |  | 13 |  |
 | <code>Operand::<wbr>Term[Check<wbr>Hasable/Defender]</code> |  | 13 |  |
 | <code>Operand::<wbr>Term[Exiled<wbr>Card<wbr>Effect/Add<wbr>Ability]</code> |  | 13 |  |
@@ -884,7 +820,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Operand::<wbr>Vocabulary[Land<wbr>Type/Island]</code> |  | 13 |  |
 | <code>Pair<wbr>Event::<wbr>Crews</code> |  | 13 |  |
 | <code>Turn<wbr>Section::<wbr>Draw</code> |  | 13 |  |
-| <code>Casting<wbr>Rule::<wbr>Reduce<wbr>For<wbr>Each<wbr>Paid</code> |  | 12 |  |
+| <code>Casting<wbr>Rule::<wbr>Reduce<wbr>For<wbr>Each<wbr>Paid</code> |  | 12 | 1 |
 | <code>Combat<wbr>Role::<wbr>Blocker</code> |  | 12 |  |
 | <code>Copy<wbr>Exception::<wbr>Set<wbr>Types</code> |  | 12 |  |
 | <code>Counter<wbr>Name::<wbr>Depletion<wbr>Counter</code> |  | 12 |  |
@@ -908,7 +844,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Activated<wbr>Keyword::<wbr>Forecast</code> |  | 11 |  |
 | <code>Activation<wbr>Filter::<wbr>Of</code> |  | 11 |  |
 | <code>Condition::<wbr>Voted<wbr>For</code> |  | 11 |  |
-| <code>Count::<wbr>At<wbr>Least</code> |  | 11 |  |
+| <code>Count::<wbr>At<wbr>Least</code> |  | 11 | 5 |
 | <code>Counter<wbr>Change::<wbr>Removed</code> |  | 11 |  |
 | <code>Counter<wbr>Name::<wbr>Lore<wbr>Counter</code> |  | 11 |  |
 | <code>Counter<wbr>Name::<wbr>Reach<wbr>Counter</code> |  | 11 |  |
@@ -964,12 +900,12 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Event::<wbr>Rolls<wbr>ADie</code> |  | 10 |  |
 | <code>Player<wbr>Rule::<wbr>Special<wbr>Action</code> |  | 10 |  |
 | <code>Player<wbr>State::<wbr>Descended</code> |  | 10 |  |
-| <code>Rule<wbr>Change::<wbr>Legend<wbr>Rule<wbr>Exempt</code> |  | 10 |  |
+| <code>Rule<wbr>Change::<wbr>Legend<wbr>Rule<wbr>Exempt</code> |  | 10 | 1 |
 | <code>Skipped<wbr>Part::<wbr>Turn</code> |  | 10 |  |
 | <code>Ability::<wbr>As<wbr>Event</code> |  | 9 |  |
 | <code>Added<wbr>Phases::<wbr>Combat<wbr>And<wbr>Main</code> |  | 9 |  |
 | <code>Battlefield<wbr>State::<wbr>Counters<wbr>Of<wbr>Choice</code> |  | 9 |  |
-| <code>Battlefield<wbr>State::<wbr>When</code> |  | 9 |  |
+| <code>Battlefield<wbr>State::<wbr>When</code> |  | 9 | 1 |
 | <code>Block<wbr>Capacity::<wbr>Unlimited</code> |  | 9 |  |
 | <code>Casting<wbr>Rule::<wbr>Flash<wbr>With<wbr>Rider</code> |  | 9 |  |
 | <code>Condition::<wbr>Player<wbr>Attacks</code> |  | 9 |  |
@@ -989,7 +925,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Manifest<wbr>Source::<wbr>Cards</code> |  | 9 |  |
 | <code>New<wbr>Targets::<wbr>To</code> |  | 9 |  |
 | <code>Object<wbr>Filter::<wbr>Draft<wbr>Noted</code> |  | 9 |  |
-| <code>Object<wbr>Filter::<wbr>Has<wbr>Attached</code> |  | 9 | 1 |
+| <code>Object<wbr>Filter::<wbr>Has<wbr>Attached</code> |  | 9 | 2 |
 | <code>Object<wbr>Ref::<wbr>Sole<wbr>Target<wbr>Of</code> |  | 9 |  |
 | <code>Object<wbr>Set::<wbr>Transition<wbr>Where</code> |  | 9 |  |
 | <code>Object<wbr>State::<wbr>Monstrous</code> |  | 9 |  |
@@ -1004,7 +940,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Operation::<wbr>Piles</code> |  | 9 |  |
 | <code>Paid<wbr>Resource::<wbr>Energy</code> |  | 9 |  |
 | <code>Player<wbr>Event::<wbr>Creates<wbr>Token</code> |  | 9 | 1 |
-| <code>Player<wbr>Event::<wbr>Faces<wbr>Dilemma</code> |  | 9 | 4 |
+| <code>Player<wbr>Event::<wbr>Faces<wbr>Dilemma</code> |  | 9 | 5 |
 | <code>Player<wbr>Ref::<wbr>Event<wbr>Other<wbr>Player</code> |  | 9 |  |
 | <code>Player<wbr>Rule::<wbr>Decides</code> |  | 9 |  |
 | <code>Player<wbr>Rule::<wbr>Spend<wbr>Mana<wbr>As</code> |  | 9 |  |
@@ -1020,9 +956,9 @@ cards themselves are in the card release, not in this repository.
 | <code>Block<wbr>Role::<wbr>Attacker</code> |  | 8 |  |
 | <code>Change::<wbr>Set<wbr>Artifact<wbr>Type</code> |  | 8 |  |
 | <code>Coin<wbr>Count<wbr>Source::<wbr>Latest</code> |  | 8 |  |
-| <code>Cost<wbr>Part::<wbr>Exert</code> |  | 8 | 4 |
+| <code>Cost<wbr>Part::<wbr>Exert</code> |  | 8 | 5 |
 | <code>Cost<wbr>Part::<wbr>Life<wbr>Equal<wbr>To<wbr>Own<wbr>Mana<wbr>Value</code> |  | 8 |  |
-| <code>Cost<wbr>Part::<wbr>Mill</code> |  | 8 | 3 |
+| <code>Cost<wbr>Part::<wbr>Mill</code> |  | 8 | 4 |
 | <code>Duration::<wbr>Until<wbr>Cast</code> |  | 8 |  |
 | <code>Expr::<wbr>Chosen<wbr>Parity</code> |  | 8 |  |
 | <code>Hand<wbr>Size<wbr>Rule::<wbr>Set</code> |  | 8 |  |
@@ -1035,7 +971,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Mana<wbr>Payment::<wbr>Abilities</code> |  | 8 |  |
 | <code>Mana<wbr>Payment::<wbr>Spells</code> |  | 8 |  |
 | <code>Mana<wbr>Use::<wbr>Spent<wbr>Gives</code> |  | 8 |  |
-| <code>Object<wbr>Action::<wbr>Receive<wbr>Counters</code> |  | 8 |  |
+| <code>Object<wbr>Action::<wbr>Receive<wbr>Counters</code> |  | 8 | 3 |
 | <code>Object<wbr>Filter::<wbr>Entered<wbr>From</code> |  | 8 |  |
 | <code>Object<wbr>Filter::<wbr>Extreme</code> |  | 8 | 3 |
 | <code>Object<wbr>State::<wbr>Controlled<wbr>Since<wbr>Turn<wbr>Began</code> |  | 8 |  |
@@ -1050,7 +986,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Operation::<wbr>Put<wbr>Stickers</code> |  | 8 |  |
 | <code>Operation::<wbr>With<wbr>Reflexive</code> |  | 8 |  |
 | <code>Player<wbr>Action::<wbr>Sacrifice</code> |  | 8 |  |
-| <code>Player<wbr>Event::<wbr>Ring<wbr>Tempts</code> |  | 8 |  |
+| <code>Player<wbr>Event::<wbr>Ring<wbr>Tempts</code> |  | 8 | 1 |
 | <code>Player<wbr>History::<wbr>Attacked<wbr>With<wbr>Total<wbr>Power</code> |  | 8 |  |
 | <code>Player<wbr>Pair<wbr>Action::<wbr>Control<wbr>Next<wbr>Turn</code> |  | 8 |  |
 | <code>Player<wbr>Ref::<wbr>Seat</code> |  | 8 |  |
@@ -1067,7 +1003,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Ability<wbr>Keyword::<wbr>Exhaust</code> |  | 7 |  |
 | <code>Activation<wbr>Rule::<wbr>XIs</code> |  | 7 |  |
 | <code>As<wbr>Cast<wbr>Action::<wbr>Revealed</code> |  | 7 |  |
-| <code>Battlefield<wbr>State::<wbr>Attached<wbr>To<wbr>Chosen</code> |  | 7 |  |
+| <code>Battlefield<wbr>State::<wbr>Attached<wbr>To<wbr>Chosen</code> |  | 7 | 1 |
 | <code>Change::<wbr>Land<wbr>Types</code> |  | 7 |  |
 | <code>Choice<wbr>Count::<wbr>Any<wbr>Number</code> |  | 7 |  |
 | <code>Coin<wbr>Protocol::<wbr>Uncalled</code> |  | 7 |  |
@@ -1080,6 +1016,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Effect<wbr>Subject::<wbr>Players</code> |  | 7 |  |
 | <code>Event<wbr>Spec::<wbr>First<wbr>For<wbr>Object<wbr>Each<wbr>Turn</code> |  | 7 |  |
 | <code>Expr::<wbr>As<wbr>Of</code> |  | 7 |  |
+| <code>Expr::<wbr>Cast<wbr>X</code> |  | 7 | 7 |
 | <code>Expr::<wbr>Mana<wbr>Spent<wbr>From</code> |  | 7 | 2 |
 | <code>Game<wbr>Loss<wbr>Reason::<wbr>Nonpositive<wbr>Life</code> |  | 7 |  |
 | <code>Keyword<wbr>Action::<wbr>Assimilate</code> |  | 7 |  |
@@ -1097,10 +1034,10 @@ cards themselves are in the card release, not in this repository.
 | <code>Operand::<wbr>Vocabulary[Color/Black]</code> |  | 7 |  |
 | <code>Operand::<wbr>Vocabulary[Counter<wbr>Type/Finality<wbr>Counter]</code> |  | 7 |  |
 | <code>Operand::<wbr>Vocabulary[Land<wbr>Type/Swamp]</code> |  | 7 |  |
-| <code>Operation::<wbr>Draw<wbr>Up<wbr>To</code> |  | 7 |  |
+| <code>Operation::<wbr>Draw<wbr>Up<wbr>To</code> |  | 7 | 1 |
 | <code>Operation::<wbr>Give<wbr>Control</code> |  | 7 | 1 |
 | <code>Operation::<wbr>Pay<wbr>Repeatedly</code> |  | 7 |  |
-| <code>Operation::<wbr>Sacrifice<wbr>All<wbr>But</code> |  | 7 |  |
+| <code>Operation::<wbr>Sacrifice<wbr>All<wbr>But</code> |  | 7 | 2 |
 | <code>Operation::<wbr>Wish</code> |  | 7 | 5 |
 | <code>Pair<wbr>Event::<wbr>Becomes<wbr>Attached<wbr>To</code> |  | 7 |  |
 | <code>Pair<wbr>Event::<wbr>Saddles</code> |  | 7 |  |
@@ -1115,14 +1052,14 @@ cards themselves are in the card release, not in this repository.
 | <code>Selection<wbr>Constraint::<wbr>Different<wbr>Owners</code> |  | 7 |  |
 | <code>Turn<wbr>Point::<wbr>Main<wbr>Phase<wbr>Begins</code> |  | 7 |  |
 | <code>Value<wbr>Kind::<wbr>Object</code> |  | 7 |  |
-| <code>Ability::<wbr>Flash<wbr>If</code> |  | 6 | 1 |
+| <code>Ability::<wbr>Flash<wbr>If</code> |  | 6 | 3 |
 | <code>Ability::<wbr>Offering</code> |  | 6 | 3 |
 | <code>Activation<wbr>Filter::<wbr>All</code> |  | 6 |  |
 | <code>Activation<wbr>Rule::<wbr>Max<wbr>Per<wbr>Turn</code> |  | 6 |  |
 | <code>Activation<wbr>Rule::<wbr>XNot<wbr>Zero</code> |  | 6 |  |
 | <code>As<wbr>Cast<wbr>Action::<wbr>Controlled</code> |  | 6 |  |
 | <code>Casting<wbr>Rule::<wbr>Restrict<wbr>Mana</code> |  | 6 |  |
-| <code>Change::<wbr>Set<wbr>Name</code> |  | 6 |  |
+| <code>Change::<wbr>Set<wbr>Name</code> |  | 6 | 1 |
 | <code>Counter<wbr>Name::<wbr>Bounty<wbr>Counter</code> |  | 6 |  |
 | <code>Counter<wbr>Name::<wbr>Double<wbr>Strike<wbr>Counter</code> |  | 6 |  |
 | <code>Counter<wbr>Name::<wbr>Flood<wbr>Counter</code> |  | 6 |  |
@@ -1168,7 +1105,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Operand::<wbr>Vocabulary[Land<wbr>Type<wbr>Word/The<wbr>First<wbr>Chosen<wbr>Land<wbr>Type]</code> |  | 6 |  |
 | <code>Operand::<wbr>Vocabulary[Land<wbr>Type<wbr>Word/The<wbr>Second<wbr>Chosen<wbr>Land<wbr>Type]</code> |  | 6 |  |
 | <code>Operation::<wbr>Choose<wbr>Power<wbr>Toughness</code> |  | 6 |  |
-| <code>Operation::<wbr>Distribute<wbr>Counters</code> |  | 6 |  |
+| <code>Operation::<wbr>Distribute<wbr>Counters</code> |  | 6 | 1 |
 | <code>Operation::<wbr>Join<wbr>Results</code> |  | 6 |  |
 | <code>Paid<wbr>Resource::<wbr>Life</code> |  | 6 |  |
 | <code>Partner<wbr>Kind::<wbr>Character<wbr>Select</code> |  | 6 |  |
@@ -1211,7 +1148,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Earlier<wbr>Objects::<wbr>Devoured</code> |  | 5 |  |
 | <code>Earlier<wbr>Objects::<wbr>Milled</code> |  | 5 |  |
 | <code>Effect<wbr>Subject::<wbr>Next<wbr>Spell</code> |  | 5 |  |
-| <code>Event<wbr>Spec::<wbr>Spell<wbr>Targeting</code> |  | 5 |  |
+| <code>Event<wbr>Spec::<wbr>Spell<wbr>Targeting</code> |  | 5 | 1 |
 | <code>Exchange<wbr>Kind::<wbr>Control</code> |  | 5 |  |
 | <code>Expr::<wbr>Die<wbr>Result<wbr>At</code> |  | 5 |  |
 | <code>Expr::<wbr>Draft<wbr>Noted</code> |  | 5 |  |
@@ -1264,14 +1201,14 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Ref::<wbr>In<wbr>Chosen<wbr>Direction</code> |  | 5 |  |
 | <code>Player<wbr>Rule::<wbr>Cant<wbr>Be<wbr>Caused</code> |  | 5 |  |
 | <code>Player<wbr>Rule::<wbr>Life<wbr>Total<wbr>Locked</code> |  | 5 | 1 |
-| <code>Player<wbr>Rule::<wbr>Must<wbr>Attack</code> |  | 5 |  |
+| <code>Player<wbr>Rule::<wbr>Must<wbr>Attack</code> |  | 5 | 1 |
 | <code>Player<wbr>Rule::<wbr>Unique</code> |  | 5 |  |
 | <code>Player<wbr>Rule::<wbr>Unspent<wbr>Mana<wbr>Becomes</code> |  | 5 | 1 |
-| <code>Player<wbr>Set::<wbr>Damaged<wbr>By</code> |  | 5 |  |
+| <code>Player<wbr>Set::<wbr>Damaged<wbr>By</code> |  | 5 | 1 |
 | <code>Replaced<wbr>Player<wbr>Event::<wbr>Draw<wbr>Except<wbr>First<wbr>In<wbr>Draw<wbr>Step</code> |  | 5 |  |
 | <code>Replacement<wbr>Event::<wbr>Discard</code> |  | 5 |  |
 | <code>Replacement<wbr>Event::<wbr>First<wbr>Each<wbr>Turn</code> |  | 5 |  |
-| <code>Selection<wbr>Constraint::<wbr>Different<wbr>From<wbr>Target</code> |  | 5 |  |
+| <code>Selection<wbr>Constraint::<wbr>Different<wbr>From<wbr>Target</code> |  | 5 | 4 |
 | <code>Selection<wbr>Constraint::<wbr>One<wbr>For<wbr>Each<wbr>Card<wbr>Type</code> |  | 5 |  |
 | <code>Skipped<wbr>Part::<wbr>Untap<wbr>Step</code> |  | 5 |  |
 | <code>Spell<wbr>Cost<wbr>Modifier::<wbr>Pay<wbr>To<wbr>Reduce</code> |  | 5 |  |
@@ -1284,7 +1221,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Activation<wbr>Grant::<wbr>As<wbr>Though<wbr>Haste</code> |  | 4 |  |
 | <code>Activation<wbr>Grant::<wbr>Instant<wbr>Speed<wbr>During</code> |  | 4 |  |
 | <code>Activation<wbr>Rule::<wbr>Restrict<wbr>Mana</code> |  | 4 |  |
-| <code>Battlefield<wbr>State::<wbr>Attached<wbr>To<wbr>Player</code> |  | 4 |  |
+| <code>Battlefield<wbr>State::<wbr>Attached<wbr>To<wbr>Player</code> |  | 4 | 1 |
 | <code>Battlefield<wbr>State::<wbr>Blocking</code> |  | 4 |  |
 | <code>Battlefield<wbr>State::<wbr>Face<wbr>Down</code> |  | 4 |  |
 | <code>Battlefield<wbr>State::<wbr>Face<wbr>Down<wbr>As</code> |  | 4 |  |
@@ -1292,7 +1229,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Cast<wbr>Cost::<wbr>Sneak</code> |  | 4 |  |
 | <code>Change::<wbr>Remove<wbr>Supertype</code> |  | 4 | 1 |
 | <code>Condition::<wbr>Chose<wbr>Extreme</code> |  | 4 |  |
-| <code>Condition::<wbr>Its<wbr>Night</code> |  | 4 | 1 |
+| <code>Condition::<wbr>Its<wbr>Night</code> |  | 4 | 2 |
 | <code>Condition::<wbr>Ring<wbr>Bearer<wbr>Chosen</code> |  | 4 |  |
 | <code>Cost<wbr>Keyword::<wbr>Forage</code> |  | 4 |  |
 | <code>Cost<wbr>Part::<wbr>Mana<wbr>Cost<wbr>Reduced</code> |  | 4 |  |
@@ -1306,13 +1243,12 @@ cards themselves are in the card release, not in this repository.
 | <code>Destination::<wbr>Owners<wbr>Library<wbr>Bottom</code> |  | 4 |  |
 | <code>Distinct<wbr>Property::<wbr>Counter<wbr>Types</code> |  | 4 |  |
 | <code>Draft<wbr>Note<wbr>Kind::<wbr>Number</code> |  | 4 |  |
-| <code>Duration::<wbr>Until<wbr>Event</code> |  | 4 |  |
+| <code>Duration::<wbr>Until<wbr>Event</code> |  | 4 | 1 |
 | <code>Earlier<wbr>Objects::<wbr>Discarded</code> |  | 4 |  |
 | <code>Effect<wbr>Subject::<wbr>Each<wbr>Spell</code> |  | 4 |  |
 | <code>Event<wbr>Change::<wbr>Replace<wbr>Mana</code> |  | 4 |  |
 | <code>Event<wbr>Change::<wbr>Roll<wbr>Extra<wbr>Die</code> |  | 4 |  |
 | <code>Event<wbr>Spec::<wbr>Spell<wbr>Or<wbr>Activation</code> |  | 4 |  |
-| <code>Expr::<wbr>Cast<wbr>X</code> |  | 4 | 4 |
 | <code>Expr::<wbr>Event<wbr>Activation<wbr>X</code> |  | 4 |  |
 | <code>Expr::<wbr>Minimum</code> |  | 4 |  |
 | <code>Expr::<wbr>Noted</code> |  | 4 |  |
@@ -1363,7 +1299,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Action::<wbr>Attack<wbr>With</code> |  | 4 |  |
 | <code>Player<wbr>Action::<wbr>Receive<wbr>Counters</code> |  | 4 |  |
 | <code>Player<wbr>Event::<wbr>Becomes<wbr>Monarch</code> |  | 4 |  |
-| <code>Player<wbr>Event::<wbr>Completes<wbr>Dungeon</code> |  | 4 |  |
+| <code>Player<wbr>Event::<wbr>Completes<wbr>Dungeon</code> |  | 4 | 1 |
 | <code>Player<wbr>Event::<wbr>Gets<wbr>Energy</code> |  | 4 | 1 |
 | <code>Player<wbr>Event::<wbr>Plays<wbr>Card</code> |  | 4 |  |
 | <code>Player<wbr>Event::<wbr>Proliferates</code> |  | 4 | 1 |
@@ -1377,6 +1313,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Rule::<wbr>Additional<wbr>Vote</code> |  | 4 | 2 |
 | <code>Player<wbr>Rule::<wbr>Spend<wbr>Color<wbr>As</code> |  | 4 |  |
 | <code>Player<wbr>Set::<wbr>Scoped</code> |  | 4 |  |
+| <code>Player<wbr>Set::<wbr>Union</code> |  | 4 | 4 |
 | <code>Player<wbr>State::<wbr>Poisoned</code> |  | 4 |  |
 | <code>Prior<wbr>Outcome::<wbr>Guessed<wbr>Wrong</code> |  | 4 |  |
 | <code>Replaced<wbr>Player<wbr>Event::<wbr>Begin<wbr>Extra<wbr>Turn</code> |  | 4 |  |
@@ -1465,10 +1402,10 @@ cards themselves are in the card release, not in this repository.
 | <code>Mode<wbr>Chooser::<wbr>One<wbr>Of</code> |  | 3 |  |
 | <code>Moment::<wbr>Turn<wbr>Began</code> |  | 3 |  |
 | <code>Number<wbr>Test::<wbr>Any<wbr>Property</code> |  | 3 |  |
-| <code>Object<wbr>Action::<wbr>Be<wbr>Attached<wbr>By</code> |  | 3 |  |
+| <code>Object<wbr>Action::<wbr>Be<wbr>Attached<wbr>By</code> |  | 3 | 2 |
 | <code>Object<wbr>Action::<wbr>Copy</code> |  | 3 |  |
-| <code>Object<wbr>Action::<wbr>Crew</code> |  | 3 |  |
-| <code>Object<wbr>Action::<wbr>Untap</code> |  | 3 |  |
+| <code>Object<wbr>Action::<wbr>Crew</code> |  | 3 | 1 |
+| <code>Object<wbr>Action::<wbr>Untap</code> |  | 3 | 1 |
 | <code>Object<wbr>Event::<wbr>Connives</code> |  | 3 | 1 |
 | <code>Object<wbr>Event::<wbr>Destroyed</code> |  | 3 |  |
 | <code>Object<wbr>Event::<wbr>Fights</code> |  | 3 |  |
@@ -1523,15 +1460,15 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Ref::<wbr>Performer</code> |  | 3 |  |
 | <code>Player<wbr>Rule::<wbr>Attack<wbr>Only</code> |  | 3 |  |
 | <code>Player<wbr>Rule::<wbr>Dice<wbr>Change</code> |  | 3 |  |
-| <code>Player<wbr>Rule::<wbr>Targets<wbr>Must<wbr>Include</code> |  | 3 | 2 |
+| <code>Player<wbr>Rule::<wbr>Targets<wbr>Must<wbr>Include</code> |  | 3 | 3 |
 | <code>Player<wbr>State::<wbr>Possible<wbr>Defender</code> |  | 3 |  |
 | <code>Prior<wbr>Player::<wbr>Winning<wbr>Bidder</code> |  | 3 |  |
 | <code>Recipients::<wbr>Chosen</code> |  | 3 |  |
 | <code>Reflexive<wbr>When::<wbr>Regenerates</code> |  | 3 |  |
 | <code>Reflexive<wbr>When::<wbr>You<wbr>Do</code> |  | 3 |  |
 | <code>Replaced<wbr>Player<wbr>Event::<wbr>Roll<wbr>Dice</code> |  | 3 |  |
-| <code>Rule<wbr>Change::<wbr>Attach<wbr>Only<wbr>To</code> |  | 3 |  |
-| <code>Rule<wbr>Change::<wbr>Attack<wbr>Drags</code> |  | 3 |  |
+| <code>Rule<wbr>Change::<wbr>Attach<wbr>Only<wbr>To</code> |  | 3 | 2 |
+| <code>Rule<wbr>Change::<wbr>Attack<wbr>Drags</code> |  | 3 | 1 |
 | <code>Rule<wbr>Change::<wbr>Blocks<wbr>Only<wbr>If</code> |  | 3 |  |
 | <code>Rule<wbr>Change::<wbr>Tap<wbr>Cost<wbr>Uses<wbr>Toughness</code> |  | 3 |  |
 | <code>Seat<wbr>Side::<wbr>Next</code> |  | 3 |  |
@@ -1545,7 +1482,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Turn<wbr>Window::<wbr>End<wbr>Step</code> |  | 3 |  |
 | <code>Turn<wbr>Window::<wbr>Main<wbr>Phase</code> |  | 3 |  |
 | <code>Value<wbr>Kind::<wbr>Recipient</code> |  | 3 |  |
-| <code>Ability::<wbr>Counts<wbr>As<wbr>Named</code> |  | 2 |  |
+| <code>Ability::<wbr>Counts<wbr>As<wbr>Named</code> |  | 2 | 2 |
 | <code>Ability<wbr>Keyword::<wbr>Ninjutsu</code> |  | 2 |  |
 | <code>Activation<wbr>Grant::<wbr>Additional<wbr>Times</code> |  | 2 |  |
 | <code>Activation<wbr>Grant::<wbr>At<wbr>Least<wbr>Each<wbr>Turn</code> |  | 2 |  |
@@ -1559,8 +1496,8 @@ cards themselves are in the card release, not in this repository.
 | <code>Block<wbr>Evasion::<wbr>Shadow</code> |  | 2 |  |
 | <code>Cast<wbr>Cost::<wbr>Spectacle</code> |  | 2 |  |
 | <code>Cast<wbr>Cost::<wbr>Web<wbr>Slinging</code> |  | 2 |  |
-| <code>Casting<wbr>Rule::<wbr>Prohibit<wbr>Targets</code> |  | 2 |  |
-| <code>Change::<wbr>Remove<wbr>Subtype</code> |  | 2 |  |
+| <code>Casting<wbr>Rule::<wbr>Prohibit<wbr>Targets</code> |  | 2 | 2 |
+| <code>Change::<wbr>Remove<wbr>Subtype</code> |  | 2 | 1 |
 | <code>Coin<wbr>Repetition::<wbr>Count</code> |  | 2 |  |
 | <code>Combat<wbr>Change::<wbr>Block</code> |  | 2 |  |
 | <code>Condition::<wbr>Noted<wbr>For<wbr>Draft</code> |  | 2 |  |
@@ -1613,6 +1550,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Earlier<wbr>Objects::<wbr>Returned</code> |  | 2 |  |
 | <code>Enchant<wbr>Hosts::<wbr>Graveyard<wbr>Cards</code> |  | 2 |  |
 | <code>Event<wbr>Change::<wbr>Replace<wbr>Colored<wbr>Mana</code> |  | 2 |  |
+| <code>Event<wbr>Spec::<wbr>Any<wbr>Of</code> |  | 2 | 2 |
 | <code>Event<wbr>Spec::<wbr>Attack<wbr>Unblocked</code> |  | 2 |  |
 | <code>Event<wbr>Spec::<wbr>Attacks<wbr>As<wbr>Group</code> |  | 2 |  |
 | <code>Event<wbr>Spec::<wbr>Control<wbr>Changes</code> |  | 2 | 1 |
@@ -1624,6 +1562,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Exile<wbr>Library<wbr>Stop::<wbr>Matching</code> |  | 2 |  |
 | <code>Expr::<wbr>Chosen<wbr>Colors<wbr>Of</code> |  | 2 |  |
 | <code>Expr::<wbr>Clamped<wbr>Damage</code> |  | 2 |  |
+| <code>Expr::<wbr>Count<wbr>Players</code> |  | 2 | 2 |
 | <code>Expr::<wbr>Exponentiate</code> |  | 2 | 1 |
 | <code>Expr::<wbr>Mana<wbr>Of</code> |  | 2 |  |
 | <code>Game<wbr>Decision::<wbr>How<wbr>Creatures<wbr>Block</code> |  | 2 |  |
@@ -1659,7 +1598,7 @@ cards themselves are in the card release, not in this repository.
 | <code>New<wbr>Targets::<wbr>To<wbr>Players</code> |  | 2 |  |
 | <code>Note<wbr>Kind::<wbr>Player</code> |  | 2 |  |
 | <code>Object<wbr>Action::<wbr>Phase<wbr>Out</code> |  | 2 |  |
-| <code>Object<wbr>Action::<wbr>Transform</code> |  | 2 |  |
+| <code>Object<wbr>Action::<wbr>Transform</code> |  | 2 | 2 |
 | <code>Object<wbr>Action::<wbr>Turn<wbr>Face<wbr>Up</code> |  | 2 |  |
 | <code>Object<wbr>Event::<wbr>Becomes<wbr>Renowned</code> |  | 2 |  |
 | <code>Object<wbr>Event::<wbr>Evolves</code> |  | 2 |  |
@@ -1856,7 +1795,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Cost<wbr>Object<wbr>Action::<wbr>Gain<wbr>Control</code> |  | 1 |  |
 | <code>Cost<wbr>Object<wbr>Action::<wbr>Pay<wbr>Mana<wbr>Cost</code> |  | 1 |  |
 | <code>Cost<wbr>Object<wbr>Action::<wbr>Suspect</code> |  | 1 |  |
-| <code>Cost<wbr>Part::<wbr>Mana<wbr>From<wbr>Treasure</code> |  | 1 |  |
+| <code>Cost<wbr>Part::<wbr>Mana<wbr>From<wbr>Treasure</code> |  | 1 | 1 |
 | <code>Cost<wbr>Part::<wbr>Move<wbr>Counters</code> |  | 1 |  |
 | <code>Cost<wbr>Part::<wbr>Play<wbr>From<wbr>Top</code> |  | 1 |  |
 | <code>Cost<wbr>Part::<wbr>Reveal<wbr>Top</code> |  | 1 |  |
@@ -2046,7 +1985,6 @@ cards themselves are in the card release, not in this repository.
 | <code>Event<wbr>Change::<wbr>Replace<wbr>Mana<wbr>Choices</code> |  | 1 |  |
 | <code>Event<wbr>Change::<wbr>Search<wbr>Top</code> |  | 1 |  |
 | <code>Event<wbr>Spec::<wbr>All<wbr>Attack</code> |  | 1 | 1 |
-| <code>Event<wbr>Spec::<wbr>Any<wbr>Of</code> |  | 1 | 1 |
 | <code>Event<wbr>Spec::<wbr>Counters<wbr>On<wbr>Player</code> |  | 1 |  |
 | <code>Event<wbr>Spec::<wbr>Explores<wbr>Card</code> |  | 1 |  |
 | <code>Event<wbr>Spec::<wbr>Mana<wbr>Added</code> |  | 1 |  |
@@ -2090,6 +2028,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Hand<wbr>Pick::<wbr>Top<wbr>Of<wbr>Library</code> |  | 1 |  |
 | <code>History<wbr>Measure::<wbr>Distinct<wbr>Causes</code> |  | 1 |  |
 | <code>History<wbr>Window::<wbr>Last<wbr>Turn<wbr>Of</code> |  | 1 |  |
+| <code>Keyword::<wbr>Prowess</code> |  | 1 | 1 |
 | <code>Keyword<wbr>Action::<wbr>Choose<wbr>Damage<wbr>Number</code> |  | 1 |  |
 | <code>Keyword<wbr>Action::<wbr>Choose<wbr>Sector</code> |  | 1 |  |
 | <code>Keyword<wbr>Action::<wbr>Claim<wbr>Prize</code> |  | 1 |  |
@@ -2140,7 +2079,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Mana<wbr>Occurrence::<wbr>Spent<wbr>On<wbr>X</code> |  | 1 |  |
 | <code>Mana<wbr>Payment<wbr>Component::<wbr>Mana<wbr>Cost</code> |  | 1 |  |
 | <code>Mana<wbr>Payment<wbr>Filter::<wbr>None</code> |  | 1 |  |
-| <code>Mana<wbr>Production::<wbr>Different<wbr>Colors</code> |  | 1 |  |
+| <code>Mana<wbr>Production::<wbr>Different<wbr>Colors</code> |  | 1 | 1 |
 | <code>Mana<wbr>Production::<wbr>Draft<wbr>Noted<wbr>Color</code> |  | 1 |  |
 | <code>Mana<wbr>Production::<wbr>Last<wbr>Noted</code> |  | 1 |  |
 | <code>Mana<wbr>Production::<wbr>Mana<wbr>Cost<wbr>Of</code> |  | 1 | 1 |
@@ -2395,6 +2334,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Operand::<wbr>Vocabulary[Unspent<wbr>Mana/Any<wbr>Unspent<wbr>Mana]</code> |  | 1 |  |
 | <code>Operation::<wbr>Choose<wbr>Defender</code> |  | 1 |  |
 | <code>Operation::<wbr>Create<wbr>Trigger<wbr>Rule</code> |  | 1 |  |
+| <code>Operation::<wbr>Discard</code> |  | 1 | 1 |
 | <code>Operation::<wbr>Each<wbr>Object</code> |  | 1 |  |
 | <code>Operation::<wbr>Fight<wbr>Each</code> |  | 1 |  |
 | <code>Operation::<wbr>Players<wbr>Pay<wbr>Repeatedly</code> |  | 1 |  |
@@ -2442,10 +2382,10 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>Event::<wbr>Places<wbr>Sticker</code> |  | 1 |  |
 | <code>Player<wbr>Event::<wbr>Plays<wbr>Land<wbr>Not<wbr>From<wbr>Hand</code> |  | 1 |  |
 | <code>Player<wbr>Event::<wbr>Puts<wbr>Ability<wbr>Sticker</code> |  | 1 |  |
-| <code>Player<wbr>Event::<wbr>Puts<wbr>Art<wbr>Sticker</code> |  | 1 |  |
-| <code>Player<wbr>Event::<wbr>Puts<wbr>Name<wbr>Sticker</code> |  | 1 |  |
+| <code>Player<wbr>Event::<wbr>Puts<wbr>Art<wbr>Sticker</code> |  | 1 | 1 |
+| <code>Player<wbr>Event::<wbr>Puts<wbr>Name<wbr>Sticker</code> |  | 1 | 1 |
 | <code>Player<wbr>Event::<wbr>Rolls<wbr>Highest<wbr>Natural</code> |  | 1 |  |
-| <code>Player<wbr>Event::<wbr>Rolls<wbr>Natural20</code> |  | 1 |  |
+| <code>Player<wbr>Event::<wbr>Rolls<wbr>Natural20</code> |  | 1 | 1 |
 | <code>Player<wbr>Event::<wbr>Sacrifices<wbr>For<wbr>Emerge</code> |  | 1 |  |
 | <code>Player<wbr>Event::<wbr>Selects<wbr>Mode<wbr>At<wbr>Random</code> |  | 1 |  |
 | <code>Player<wbr>Event::<wbr>Selects<wbr>Targets<wbr>At<wbr>Random</code> |  | 1 |  |
@@ -2462,7 +2402,7 @@ cards themselves are in the card release, not in this repository.
 | <code>Player<wbr>History::<wbr>Rolled<wbr>Die</code> |  | 1 |  |
 | <code>Player<wbr>History::<wbr>Was<wbr>Monarch</code> |  | 1 |  |
 | <code>Player<wbr>Keyword::<wbr>Hexproof<wbr>From</code> |  | 1 |  |
-| <code>Player<wbr>Number::<wbr>Cards<wbr>Cycled<wbr>Or<wbr>Discarded<wbr>This<wbr>Turn</code> |  | 1 |  |
+| <code>Player<wbr>Number::<wbr>Cards<wbr>Cycled<wbr>Or<wbr>Discarded<wbr>This<wbr>Turn</code> |  | 1 | 1 |
 | <code>Player<wbr>Number::<wbr>Cards<wbr>Drawn<wbr>This<wbr>Turn</code> |  | 1 |  |
 | <code>Player<wbr>Number::<wbr>Commander<wbr>Color<wbr>Identity</code> |  | 1 | 1 |
 | <code>Player<wbr>Number::<wbr>Descents<wbr>This<wbr>Turn</code> |  | 1 |  |
@@ -2523,8 +2463,8 @@ cards themselves are in the card release, not in this repository.
 | <code>Replacement<wbr>Event::<wbr>Draw<wbr>Caused<wbr>By</code> |  | 1 |  |
 | <code>Replacement<wbr>Event::<wbr>Each<wbr>Point</code> |  | 1 |  |
 | <code>Replacement<wbr>Event::<wbr>Produce<wbr>Color</code> |  | 1 |  |
-| <code>Rule<wbr>Change::<wbr>Attacks<wbr>When<wbr>Attacking</code> |  | 1 |  |
-| <code>Rule<wbr>Change::<wbr>Block<wbr>While<wbr>Tapped</code> |  | 1 |  |
+| <code>Rule<wbr>Change::<wbr>Attacks<wbr>When<wbr>Attacking</code> |  | 1 | 1 |
+| <code>Rule<wbr>Change::<wbr>Block<wbr>While<wbr>Tapped</code> |  | 1 | 1 |
 | <code>Rule<wbr>Change::<wbr>Damage<wbr>Stays<wbr>Marked</code> |  | 1 |  |
 | <code>Rule<wbr>Change::<wbr>Own<wbr>Activation<wbr>Cost</code> |  | 1 |  |
 | <code>Rule<wbr>Change::<wbr>Tap<wbr>Power<wbr>Multiplier</code> |  | 1 |  |
@@ -2579,161 +2519,165 @@ cards themselves are in the card release, not in this repository.
 </details>
 
 <details>
-<summary>Every reason, Engine: what lowered cards still need: 171 rows</summary>
+<summary>Every reason, Engine: what lowered cards still need: 179 rows</summary>
 
 | Kind | In rules text | Cards | Only gap |
 |---|---|---|---|
-| <code>engine:mechanic Morph</code> | the keyword morph | 153 | 47 |
+| <code>engine:mechanic Morph</code> | the keyword morph | 153 | 52 |
+| <code>engine:effect change</code> | effect change | 138 |  |
 | <code>engine:mechanic Kicker</code> | the keyword kicker | 126 |  |
-| <code>engine:mechanic Convoke</code> | the keyword convoke | 109 | 50 |
-| <code>engine:mechanic Affinity</code> | the keyword affinity | 80 | 41 |
-| <code>engine:mechanic Suspend</code> | the keyword suspend | 70 | 23 |
+| <code>engine:mechanic Convoke</code> | the keyword convoke | 109 | 58 |
+| <code>engine:mechanic Affinity</code> | the keyword affinity | 80 | 43 |
+| <code>engine:mechanic Suspend</code> | the keyword suspend | 70 | 27 |
 | <code>engine:mechanic Station</code> | the keyword station | 66 |  |
-| <code>engine:mechanic Cumulative<wbr>Upkeep</code> | the keyword cumulative upkeep | 64 | 10 |
-| <code>engine:mechanic Unearth</code> | the keyword unearth | 59 | 29 |
-| <code>engine:mechanic Madness</code> | the keyword madness | 57 | 28 |
-| <code>engine:mechanic Toxic</code> | the keyword toxic | 54 | 9 |
-| <code>engine:mechanic Foretell</code> | the keyword foretell | 52 | 16 |
+| <code>engine:mechanic Cumulative<wbr>Upkeep</code> | the keyword cumulative upkeep | 64 | 11 |
+| <code>engine:mechanic Unearth</code> | the keyword unearth | 59 | 37 |
+| <code>engine:mechanic Madness</code> | the keyword madness | 57 | 31 |
+| <code>engine:mechanic Toxic</code> | the keyword toxic | 54 | 14 |
+| <code>engine:mechanic Foretell</code> | the keyword foretell | 52 | 18 |
 | <code>engine:mechanic Cascade</code> | the keyword cascade | 47 | 18 |
-| <code>engine:mechanic Echo</code> | the keyword echo | 46 | 36 |
+| <code>engine:mechanic Echo</code> | the keyword echo | 46 | 38 |
 | <code>engine:mechanic Disguise</code> | the keyword disguise | 43 | 6 |
-| <code>engine:mechanic Bestow</code> | the keyword bestow | 42 | 25 |
-| <code>engine:activate once each turn</code> | activate once each turn | 41 |  |
+| <code>engine:activate once each turn</code> | activate once each turn | 42 |  |
+| <code>engine:mechanic Bestow</code> | the keyword bestow | 42 | 29 |
 | <code>engine:mechanic Start<wbr>Your<wbr>Engines</code> | the keyword start your engines | 41 |  |
-| <code>engine:mechanic Exalted</code> | the keyword exalted | 39 | 22 |
+| <code>engine:mechanic Exalted</code> | the keyword exalted | 39 | 23 |
 | <code>engine:mechanic Escape</code> | the keyword escape | 37 |  |
-| <code>engine:mechanic Rebound</code> | the keyword rebound | 37 | 11 |
+| <code>engine:mechanic Rebound</code> | the keyword rebound | 37 | 15 |
 | <code>engine:mechanic Bushido</code> | the keyword bushido | 36 | 21 |
-| <code>engine:mechanic Ninjutsu</code> | the keyword ninjutsu | 36 | 6 |
-| <code>engine:mechanic Evoke</code> | the keyword evoke | 35 | 16 |
-| <code>engine:mechanic Storm</code> | the keyword storm | 35 | 12 |
+| <code>engine:mechanic Ninjutsu</code> | the keyword ninjutsu | 36 | 12 |
+| <code>engine:mechanic Evoke</code> | the keyword evoke | 35 | 19 |
+| <code>engine:mechanic Storm</code> | the keyword storm | 35 | 16 |
 | <code>engine:mechanic Plot</code> | the keyword plot | 34 | 12 |
-| <code>engine:token count</code> | token count | 34 |  |
-| <code>engine:mechanic Myriad</code> | the keyword myriad | 33 | 7 |
-| <code>engine:mechanic Firebending</code> | the keyword firebending | 32 | 4 |
-| <code>engine:mechanic Warp</code> | the keyword warp | 32 | 9 |
+| <code>engine:mechanic Myriad</code> | the keyword myriad | 33 | 10 |
+| <code>engine:mechanic Firebending</code> | the keyword firebending | 32 | 5 |
+| <code>engine:mechanic Warp</code> | the keyword warp | 32 | 10 |
+| <code>engine:filter number</code> | filter number | 31 |  |
 | <code>engine:mechanic Banding</code> | the keyword banding | 31 | 12 |
-| <code>engine:mechanic Megamorph</code> | the keyword megamorph | 31 | 9 |
-| <code>engine:mechanic Persist</code> | the keyword persist | 31 | 4 |
+| <code>engine:mechanic Megamorph</code> | the keyword megamorph | 31 | 10 |
+| <code>engine:mechanic Persist</code> | the keyword persist | 31 | 5 |
 | <code>engine:mechanic Saddle</code> | the keyword saddle | 31 |  |
 | <code>engine:mechanic Splice<wbr>Onto</code> | the keyword splice onto | 30 | 15 |
-| <code>engine:mechanic Encore</code> | the keyword encore | 29 | 12 |
-| <code>engine:protection quality</code> | protection quality | 29 | 29 |
-| <code>engine:mechanic Buyback</code> | the keyword buyback | 28 | 11 |
-| <code>engine:mechanic Delve</code> | the keyword delve | 28 | 13 |
-| <code>engine:mechanic Sneak</code> | the keyword sneak | 27 | 9 |
+| <code>engine:protection quality</code> | protection quality | 30 | 30 |
+| <code>engine:mechanic Encore</code> | the keyword encore | 29 | 15 |
+| <code>engine:mechanic Buyback</code> | the keyword buyback | 28 | 12 |
+| <code>engine:mechanic Delve</code> | the keyword delve | 28 | 15 |
+| <code>engine:mechanic Sneak</code> | the keyword sneak | 27 | 12 |
 | <code>engine:mechanic Soulshift</code> | the keyword soulshift | 27 | 20 |
-| <code>engine:mechanic Improvise</code> | the keyword improvise | 26 | 13 |
-| <code>engine:mechanic Undying</code> | the keyword undying | 26 | 11 |
+| <code>engine:mechanic Improvise</code> | the keyword improvise | 26 | 16 |
+| <code>engine:mechanic Undying</code> | the keyword undying | 26 | 14 |
 | <code>engine:mechanic Soulbond</code> | the keyword soulbond | 25 |  |
+| <code>engine:activated X</code> | activated X | 24 |  |
 | <code>engine:mechanic Devour</code> | the keyword devour | 24 | 8 |
 | <code>engine:mechanic Exploit</code> | the keyword exploit | 24 |  |
-| <code>engine:mechanic Split<wbr>Second</code> | the keyword split second | 24 | 9 |
-| <code>engine:filter number</code> | filter number | 23 |  |
-| <code>engine:mechanic Evolve</code> | the keyword evolve | 23 | 7 |
-| <code>engine:mechanic Modular</code> | the keyword modular | 23 | 12 |
+| <code>engine:mechanic Split<wbr>Second</code> | the keyword split second | 24 | 10 |
+| <code>engine:mechanic Evolve</code> | the keyword evolve | 23 | 8 |
+| <code>engine:mechanic Modular</code> | the keyword modular | 23 | 14 |
 | <code>engine:mechanic Ascend</code> | the keyword ascend | 22 |  |
 | <code>engine:mechanic Bloodthirst</code> | the keyword bloodthirst | 22 | 12 |
-| <code>engine:mechanic Dash</code> | the keyword dash | 22 | 11 |
+| <code>engine:mechanic Dash</code> | the keyword dash | 22 | 14 |
 | <code>engine:mechanic Renown</code> | the keyword renown | 21 | 10 |
-| <code>engine:activated X</code> | activated X | 20 |  |
 | <code>engine:mechanic Bargain</code> | the keyword bargain | 20 |  |
-| <code>engine:mechanic Living<wbr>Weapon</code> | the keyword living weapon | 20 | 13 |
-| <code>engine:mechanic Mentor</code> | the keyword mentor | 20 | 8 |
-| <code>engine:mechanic Miracle</code> | the keyword miracle | 20 | 7 |
-| <code>engine:mechanic Offspring</code> | the keyword offspring | 20 | 8 |
+| <code>engine:mechanic Living<wbr>Weapon</code> | the keyword living weapon | 20 | 14 |
+| <code>engine:mechanic Mentor</code> | the keyword mentor | 20 | 9 |
+| <code>engine:mechanic Miracle</code> | the keyword miracle | 20 | 10 |
+| <code>engine:mechanic Offspring</code> | the keyword offspring | 20 | 10 |
 | <code>engine:mechanic Replicate</code> | the keyword replicate | 20 | 7 |
-| <code>engine:mechanic Retrace</code> | the keyword retrace | 20 | 6 |
-| <code>engine:mechanic Job<wbr>Select</code> | the keyword job select | 19 |  |
+| <code>engine:mechanic Retrace</code> | the keyword retrace | 20 | 7 |
+| <code>engine:mechanic Job<wbr>Select</code> | the keyword job select | 19 | 6 |
 | <code>engine:mechanic Multikicker</code> | the keyword multikicker | 19 |  |
 | <code>engine:mechanic Vanishing<wbr>Enters</code> | the keyword vanishing enters | 19 | 7 |
-| <code>engine:filter same object</code> | filter same object | 18 |  |
-| <code>engine:mechanic Decayed</code> | the keyword decayed | 18 | 4 |
+| <code>engine:mechanic Decayed</code> | the keyword decayed | 18 | 7 |
 | <code>engine:mechanic Umbra<wbr>Armor</code> | the keyword umbra armor | 18 | 9 |
-| <code>engine:mechanic Annihilator</code> | the keyword annihilator | 17 |  |
-| <code>engine:mechanic Blitz</code> | the keyword blitz | 17 | 7 |
-| <code>engine:mechanic Reconfigure</code> | the keyword reconfigure | 17 | 5 |
+| <code>engine:enchant filter</code> | enchant filter | 17 | 9 |
+| <code>engine:mechanic Annihilator</code> | the keyword annihilator | 17 | 3 |
+| <code>engine:mechanic Blitz</code> | the keyword blitz | 17 | 8 |
+| <code>engine:mechanic Reconfigure</code> | the keyword reconfigure | 17 | 7 |
 | <code>engine:mechanic Sunburst</code> | the keyword sunburst | 17 | 2 |
 | <code>engine:mechanic Assist</code> | the keyword assist | 16 | 12 |
-| <code>engine:mechanic Embalm</code> | the keyword embalm | 16 | 7 |
+| <code>engine:mechanic Embalm</code> | the keyword embalm | 16 | 8 |
 | <code>engine:mechanic Extort</code> | the keyword extort | 16 | 9 |
-| <code>engine:mechanic Fabricate</code> | the keyword fabricate | 16 | 12 |
+| <code>engine:mechanic Fabricate</code> | the keyword fabricate | 16 | 13 |
 | <code>engine:mechanic Melee</code> | the keyword melee | 16 | 4 |
 | <code>engine:mechanic Scavenge</code> | the keyword scavenge | 16 | 9 |
-| <code>engine:mechanic Squad</code> | the keyword squad | 16 | 3 |
-| <code>engine:set of another player's zone</code> | set of another player's zone | 16 |  |
-| <code>engine:mechanic Battle<wbr>Cry</code> | the keyword battle cry | 15 | 6 |
-| <code>engine:mechanic Dredge</code> | the keyword dredge | 15 | 8 |
+| <code>engine:mechanic Squad</code> | the keyword squad | 16 | 8 |
+| <code>engine:static filter attacking</code> | static filter attacking | 16 |  |
+| <code>engine:filter same object</code> | filter same object | 15 |  |
+| <code>engine:mechanic Battle<wbr>Cry</code> | the keyword battle cry | 15 | 7 |
+| <code>engine:mechanic Dredge</code> | the keyword dredge | 15 | 10 |
 | <code>engine:mechanic Fading</code> | the keyword fading | 15 | 6 |
 | <code>engine:mechanic Hideaway</code> | the keyword hideaway | 15 |  |
-| <code>engine:mechanic Mayhem</code> | the keyword mayhem | 15 | 7 |
+| <code>engine:mechanic Mayhem</code> | the keyword mayhem | 15 | 9 |
 | <code>engine:mechanic Phasing</code> | the keyword phasing | 15 | 6 |
-| <code>engine:mechanic Riot</code> | the keyword riot | 15 | 5 |
+| <code>engine:mechanic Riot</code> | the keyword riot | 15 | 6 |
+| <code>engine:cda creature types</code> | cda creature types | 14 |  |
 | <code>engine:mechanic Basic<wbr>Suspend</code> | the keyword basic suspend | 14 |  |
 | <code>engine:mechanic Casualty</code> | the keyword casualty | 14 | 4 |
-| <code>engine:mechanic Emerge</code> | the keyword emerge | 14 |  |
+| <code>engine:mechanic Emerge</code> | the keyword emerge | 14 | 8 |
 | <code>engine:mechanic Jump<wbr>Start</code> | the keyword jump start | 14 | 7 |
 | <code>engine:mechanic Mobilize</code> | the keyword mobilize | 14 | 7 |
-| <code>engine:mechanic Transmute</code> | the keyword transmute | 14 | 4 |
+| <code>engine:mechanic Transmute</code> | the keyword transmute | 14 | 6 |
 | <code>engine:mechanic Unleash</code> | the keyword unleash | 14 | 8 |
-| <code>engine:static filter attacking</code> | static filter attacking | 14 |  |
-| <code>engine:enchant filter</code> | enchant filter | 13 | 6 |
-| <code>engine:mechanic Afflict</code> | the keyword afflict | 13 | 3 |
-| <code>engine:mechanic Conspire</code> | the keyword conspire | 13 | 4 |
+| <code>engine:mechanic Afflict</code> | the keyword afflict | 13 | 4 |
+| <code>engine:mechanic Conspire</code> | the keyword conspire | 13 | 5 |
 | <code>engine:mechanic For<wbr>Mirrodin</code> | the keyword for mirrodin | 13 | 7 |
-| <code>engine:mechanic Graft</code> | the keyword graft | 13 | 2 |
-| <code>engine:mechanic Training</code> | the keyword training | 13 | 4 |
+| <code>engine:mechanic Graft</code> | the keyword graft | 13 | 3 |
+| <code>engine:mechanic Training</code> | the keyword training | 13 | 5 |
+| <code>engine:token tapped</code> | token tapped | 13 | 13 |
 | <code>engine:mechanic Afterlife</code> | the keyword afterlife | 12 | 7 |
-| <code>engine:mechanic Champion</code> | the keyword champion | 12 | 4 |
-| <code>engine:mechanic Enlist</code> | the keyword enlist | 12 | 6 |
+| <code>engine:mechanic Champion</code> | the keyword champion | 12 | 5 |
+| <code>engine:mechanic Enlist</code> | the keyword enlist | 12 | 7 |
 | <code>engine:mechanic Eternalize</code> | the keyword eternalize | 12 | 6 |
-| <code>engine:mechanic Freerunning</code> | the keyword freerunning | 12 | 5 |
-| <code>engine:mechanic Harmonize</code> | the keyword harmonize | 12 | 5 |
-| <code>engine:mechanic Ravenous</code> | the keyword ravenous | 12 |  |
-| <code>engine:mechanic Prowl</code> | the keyword prowl | 11 |  |
+| <code>engine:mechanic Freerunning</code> | the keyword freerunning | 12 | 6 |
+| <code>engine:mechanic Harmonize</code> | the keyword harmonize | 12 | 8 |
+| <code>engine:mechanic Ravenous</code> | the keyword ravenous | 12 | 2 |
+| <code>engine:cda size</code> | cda size | 11 |  |
+| <code>engine:mechanic Prowl</code> | the keyword prowl | 11 | 1 |
 | <code>engine:mechanic Reinforce</code> | the keyword reinforce | 11 | 8 |
-| <code>engine:mechanic Spectacle</code> | the keyword spectacle | 11 | 5 |
+| <code>engine:mechanic Spectacle</code> | the keyword spectacle | 11 | 6 |
 | <code>engine:mechanic Tribute</code> | the keyword tribute | 11 |  |
+| <code>engine:cda abilities</code> | cda abilities | 10 |  |
 | <code>engine:enter condition Not</code> | enter condition Not | 10 |  |
-| <code>engine:mechanic Beam<wbr>Me<wbr>Up</code> | the keyword beam me up | 10 | 5 |
-| <code>engine:mechanic Dethrone</code> | the keyword dethrone | 10 | 4 |
+| <code>engine:mechanic Beam<wbr>Me<wbr>Up</code> | the keyword beam me up | 10 | 6 |
+| <code>engine:mechanic Dethrone</code> | the keyword dethrone | 10 | 5 |
 | <code>engine:mechanic Haunt</code> | the keyword haunt | 10 |  |
 | <code>engine:mechanic Surge</code> | the keyword surge | 10 | 4 |
-| <code>engine:mechanic Web<wbr>Slinging</code> | the keyword web slinging | 10 | 4 |
-| <code>engine:token tapped</code> | token tapped | 10 | 10 |
+| <code>engine:mechanic Web<wbr>Slinging</code> | the keyword web slinging | 10 | 5 |
 | <code>engine:cost discard at random</code> | cost discard at random | 9 |  |
-| <code>engine:mechanic Amplify</code> | the keyword amplify | 9 | 3 |
+| <code>engine:equip variant</code> | equip variant | 9 | 9 |
+| <code>engine:mechanic Amplify</code> | the keyword amplify | 9 | 4 |
 | <code>engine:mechanic Demonstrate</code> | the keyword demonstrate | 9 | 1 |
 | <code>engine:mechanic Increment</code> | the keyword increment | 9 | 2 |
 | <code>engine:mechanic Ingest</code> | the keyword ingest | 9 |  |
 | <code>engine:mechanic Storied</code> | the keyword storied | 9 |  |
-| <code>engine:token several</code> | token several | 9 | 9 |
 | <code>engine:triggered mana ability</code> | triggered mana ability | 9 |  |
-| <code>engine:equip variant</code> | equip variant | 8 | 8 |
 | <code>engine:mechanic Rampage</code> | the keyword rampage | 8 | 6 |
+| <code>engine:cda colours</code> | cda colours | 7 |  |
 | <code>engine:mechanic Provoke</code> | the keyword provoke | 7 | 4 |
 | <code>engine:mechanic Recover</code> | the keyword recover | 7 | 6 |
 | <code>engine:intervening if Compare</code> | intervening if Compare | 6 |  |
+| <code>engine:mana choice outside an ability</code> | mana choice outside an ability | 6 |  |
 | <code>engine:mechanic Bands<wbr>With<wbr>Others</code> | the keyword bands with others | 6 |  |
 | <code>engine:mechanic Compleated</code> | the keyword compleated | 6 |  |
 | <code>engine:mechanic Flashback</code> | the keyword flashback | 6 |  |
-| <code>engine:mechanic Undaunted</code> | the keyword undaunted | 6 | 3 |
+| <code>engine:mechanic Undaunted</code> | the keyword undaunted | 6 | 4 |
 | <code>engine:token pt</code> | token pt | 6 | 6 |
-| <code>engine:mana choice outside an ability</code> | mana choice outside an ability | 5 |  |
-| <code>engine:mechanic Impending</code> | the keyword impending | 5 | 2 |
-| <code>engine:mechanic Ripple</code> | the keyword ripple | 5 | 4 |
-| <code>engine:cost untap</code> | cost untap | 4 |  |
+| <code>engine:cost untap</code> | cost untap | 5 |  |
+| <code>engine:mechanic Impending</code> | the keyword impending | 5 | 3 |
+| <code>engine:mechanic Ripple</code> | the keyword ripple | 5 | 5 |
+| <code>engine:put under another controller</code> | put under another controller | 5 |  |
+| <code>engine:cda types</code> | cda types | 4 |  |
 | <code>engine:landwalk variant</code> | landwalk variant | 4 | 4 |
+| <code>engine:search another library</code> | search another library | 4 | 4 |
 | <code>engine:static filter tapped</code> | static filter tapped | 4 |  |
-| <code>engine:token controller</code> | token controller | 4 | 4 |
 | <code>engine:token makes tokens</code> | token makes tokens | 4 |  |
 | <code>engine:mechanic Gravestorm</code> | the keyword gravestorm | 3 | 1 |
 | <code>engine:mechanic Vanishing</code> | the keyword vanishing | 3 |  |
 | <code>engine:intervening if All</code> | intervening if All | 2 |  |
+| <code>engine:intervening if Any</code> | intervening if Any | 2 |  |
 | <code>engine:mechanic Bloodthirst<wbr>X</code> | the keyword bloodthirst x | 2 |  |
 | <code>engine:mechanic Poisonous</code> | the keyword poisonous | 2 |  |
 | <code>engine:cost life</code> | cost life | 1 |  |
-| <code>engine:intervening if Any</code> | intervening if Any | 1 |  |
 | <code>engine:mechanic Absorb</code> | the keyword absorb | 1 |  |
 | <code>engine:mechanic Annihilator<wbr>X</code> | the keyword annihilator x | 1 |  |
 | <code>engine:mechanic Aura<wbr>Swamp</code> | the keyword aura swamp | 1 | 1 |
@@ -2749,41 +2693,44 @@ cards themselves are in the card release, not in this repository.
 | <code>engine:mechanic Read<wbr>Ahead</code> | the keyword read ahead | 1 |  |
 | <code>engine:mechanic Space<wbr>Sculptor</code> | the keyword space sculptor | 1 |  |
 | <code>engine:mechanic Sticker<wbr>Kicker</code> | the keyword sticker kicker | 1 |  |
-| <code>engine:mechanic Surge<wbr>X</code> | the keyword surge x | 1 |  |
+| <code>engine:mechanic Surge<wbr>X</code> | the keyword surge x | 1 | 1 |
 | <code>engine:mechanic Trample<wbr>Over<wbr>Planeswalkers</code> | the keyword trample over planeswalkers | 1 |  |
 | <code>engine:mechanic Transfigure</code> | the keyword transfigure | 1 | 1 |
 | <code>engine:mechanic Warp<wbr>X</code> | the keyword warp x | 1 |  |
+| <code>engine:static filter compare</code> | static filter compare | 1 |  |
 | <code>engine:static filter keyword</code> | static filter keyword | 1 |  |
+| <code>engine:static filter zone</code> | static filter zone | 1 |  |
+| <code>engine:two mana choices</code> | two mana choices | 1 |  |
+| <code>engine:zone change trigger</code> | zone change trigger | 1 |  |
 
 </details>
 
 <details>
-<summary>Every reason, Compiler: shapes it refuses: 4 rows</summary>
+<summary>Every reason, Compiler: shapes it refuses: 3 rows</summary>
 
 | Kind | In rules text | Cards | Only gap |
 |---|---|---|---|
-| <code>compile:filter clauses</code> |  | 20 |  |
-| <code>compile:target register</code> |  | 14 |  |
+| <code>compile:filter clauses</code> |  | 12 |  |
+| <code>compile:registers</code> |  | 2 |  |
 | <code>compile:filter atoms</code> |  | 1 |  |
-| <code>compile:registers</code> |  | 1 |  |
 
 </details>
 
 ## Bench
 
-Instructions per unit from the committed baseline (commit `b8f12d7`, callgrind); the [methods](bench/methods.md) page names each unit.
+Instructions per unit from the committed baseline (commit `921ff6e`, callgrind); the [methods](bench/methods.md) page names each unit.
 
 <details>
 <summary>Full numbers: instructions per unit: 6 rows</summary>
 
 | Bench | Four seats | Eight seats | Four seats, first row |
 |---|---|---|---|
-| transition | 10,428 | 8,468 | n/a |
-| cast_resolve | 311,942 | 567,363 | n/a |
-| fork | 74,205 | 195,805 | n/a |
-| search_mark | 23,463 | 27,317 | n/a |
-| legal | 2,684 | 2,663 | n/a |
-| real_game | 14,937 | n/a | n/a |
+| transition | 10,583 | 8,628 | n/a |
+| cast_resolve | 313,483 | 569,705 | n/a |
+| fork | 74,217 | 195,829 | n/a |
+| search_mark | 23,768 | 27,653 | n/a |
+| legal | 2,814 | 2,807 | n/a |
+| real_game | 15,300 | n/a | n/a |
 
 </details>
 
@@ -2819,4 +2766,4 @@ python3 -I tools/analytics/analytics.py --check            # the gate: this page
 
 ---
 
-*Provenance.* Measured at `89de0d37d9` on 2026-11-30 21:38. Counters and tools: counts from gx-ledger, the card census test and the review reports at that commit; instruction counts copied from the bench baseline measured at `b8f12d7605`. Every number on this page with its source file, row and counter: [`bench-manifest.json`](hld/spec/bench-manifest.json). Re-make it: `python3 -I tools/analytics/analytics.py snapshot`.
+*Provenance.* Measured at `91b97c54e9` on 2026-12-01 08:43. Counters and tools: counts from gx-ledger, the card census test and the review reports at that commit; instruction counts copied from the bench baseline measured at `921ff6e8f4`. Every number on this page with its source file, row and counter: [`bench-manifest.json`](hld/spec/bench-manifest.json). Re-make it: `python3 -I tools/analytics/analytics.py snapshot`.
