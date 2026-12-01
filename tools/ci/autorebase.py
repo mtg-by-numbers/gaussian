@@ -63,12 +63,12 @@ M_CONFLICT = "<!-- autorebase:needs-rebase -->"
 M_EJECTED = "<!-- autorebase:queue-ejected:{run} -->"
 GATE = "gate.yml"
 MAX_STEPS = 200  # commits a rebase may stop on for pins before giving up
-HOLD = "GX_QUEUE_HOLD"  # the repository variable `queue.sh hold` sets; its value is the reason
+HOLD_VAR = "GX_QUEUE_HOLD"  # the repository variable `queue.sh hold` sets; its value is the reason
 
 
 def held():
     """The reason the queue is held, or "" when it is not."""
-    return os.environ.get(HOLD, "").strip()
+    return os.environ.get(HOLD_VAR, "").strip()
 
 
 class Runner:
