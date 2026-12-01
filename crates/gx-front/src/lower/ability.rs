@@ -144,7 +144,10 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     let players = match t.get("players") {
         None => Some(Players::All),
         Some(p) if p.is_null() || kind(p) == Some("All") => Some(Players::All),
-        Some(p) if kind(p) == Some("OpponentsOf") && kind(args(p)) == Some("AbilityController") => {
+        Some(p)
+            if matches!(kind(p), Some("OpponentsOf" | "OthersThan"))
+                && kind(args(p)) == Some("AbilityController") =>
+        {
             Some(Players::Opponents)
         }
         Some(_) => None,
