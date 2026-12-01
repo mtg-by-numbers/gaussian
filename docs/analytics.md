@@ -5,23 +5,23 @@ rule coverage: the [CR ledger](hld/16-scenarios.md) leads, and card counts measu
 data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is
 [analytics](hld/19-analytics.md).
 
-Latest row: commit `91b97c5`, 2026-12-01 08:43; 155 rows of history since `23ab2a7`.
+Latest row: commit `56138f5`, 2026-12-01 11:03; 156 rows of history since `23ab2a7`.
 
 
-<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">564</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">unchanged since <code>99b67f3</code></span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">494</span><span class="stat-u">and 483 mutants</span><span class="stat-c">unchanged since <code>99b67f3</code>; mutants unchanged</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">7,290</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">unchanged since <code>99b67f3</code></span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">6,887</span><span class="stat-u">of the cards that lower</span><span class="stat-c">unchanged since <code>99b67f3</code></span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">10,583</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">unchanged since <code>99b67f3</code></span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since <code>99b67f3</code>; blockers unchanged</span></a></div>
+<div class="stats cols3"><a class="stat" href="#rule-ledger"><span class="stat-q">Rule ids that follow</span><span class="stat-v">600</span><span class="stat-u">of 3,329 rule ids</span><span class="stat-c">+36 since <code>91b97c5</code></span></a><a class="stat" href="#rule-ledger"><span class="stat-q">Scenarios</span><span class="stat-v">525</span><span class="stat-u">and 518 mutants</span><span class="stat-c">+31 since <code>91b97c5</code>; mutants +35</span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that lower</span><span class="stat-v">7,290</span><span class="stat-u">of 31,593 pool cards</span><span class="stat-c">unchanged since <code>91b97c5</code></span></a><a class="stat" href="#card-reach"><span class="stat-q">Pool cards that compile</span><span class="stat-v">6,897</span><span class="stat-u">of the cards that lower</span><span class="stat-c">+10 since <code>91b97c5</code></span></a><a class="stat" href="#bench"><span class="stat-q">Instructions per decision</span><span class="stat-v">10,583</span><span class="stat-u">four seats, bench baseline</span><span class="stat-c">unchanged since <code>91b97c5</code></span></a><a class="stat" href="#reviews"><span class="stat-q">Review reports</span><span class="stat-v">23</span><span class="stat-u">133 blockers filed</span><span class="stat-c">unchanged since <code>91b97c5</code>; blockers unchanged</span></a></div>
 
 <details>
 <summary>Full numbers: every measure: 9 rows</summary>
 
 | Measure | Now | First row | Source |
 |---|---|---|---|
-| Rule ids that follow | 564 of 3,329 | n/a | `gx-ledger` |
-| Rule ids partial, not-impl | 88, 2,093 | n/a, n/a | `gx-ledger` |
+| Rule ids that follow | 600 of 3,329 | n/a | `gx-ledger` |
+| Rule ids partial, not-impl | 90, 2,055 | n/a, n/a | `gx-ledger` |
 | Rule ids n/a, deferred | 253, 331 | n/a, n/a | `gx-ledger` |
-| Multiplayer ids still needing a four-seat pass | 195 | n/a | `gx-ledger` |
-| Scenarios, mutants | 494, 483 | 0, n/a | `scenarios/`, mutation catalogue |
+| Multiplayer ids still needing a four-seat pass | 194 | n/a | `gx-ledger` |
+| Scenarios, mutants | 525, 518 | 0, n/a | `scenarios/`, mutation catalogue |
 | Pool cards that lower | 7,290 of 31,593 | n/a | census run |
-| Pool cards that compile | 6,887 | n/a | census run |
+| Pool cards that compile | 6,897 | n/a | census run |
 | Instructions per decision, four seats | 10,583 | n/a | bench baseline |
 | Review reports, blockers filed | 23, 133 | 0, 0 | `docs/reports/` |
 
@@ -40,13 +40,13 @@ row by CR section.
 
 | Section | follows | partial | not-impl | n/a | deferred |
 |---|---|---|---|---|---|
-| 1xx Game concepts | 132 | 23 | 298 | 34 | 43 |
+| 1xx Game concepts | 138 | 23 | 292 | 34 | 43 |
 | 2xx Parts of a card | 18 | 2 | 75 | 38 | 1 |
-| 3xx Card types | 36 | 1 | 122 | 20 | 1 |
+| 3xx Card types | 45 | 1 | 113 | 20 | 1 |
 | 4xx Zones | 11 | 1 | 58 | 11 | 6 |
 | 5xx Turn structure | 70 | 10 | 67 | 15 | 3 |
-| 6xx Spells, abilities, effects | 84 | 19 | 206 | 26 | 0 |
-| 7xx Additional rules | 177 | 27 | 1,236 | 98 | 39 |
+| 6xx Spells, abilities, effects | 86 | 19 | 204 | 26 | 0 |
+| 7xx Additional rules | 196 | 29 | 1,215 | 98 | 39 |
 | 8xx Multiplayer | 16 | 3 | 15 | 4 | 145 |
 | 9xx Casual variants | 20 | 2 | 16 | 7 | 93 |
 
@@ -63,9 +63,9 @@ passes two steps.
 |---|---:|---:|---|
 | In the card release | 31,593 | 100% | |
 | Lowered by the front end | 7,290 | 23.1% | it uses a kind the front end does not lower yet |
-| Compiled for the engine | 6,887 | 21.8% | it lowers, but needs something the engine lacks (the `engine:` rows below) |
+| Compiled for the engine | 6,897 | 21.8% | it lowers, but needs something the engine lacks (the `engine:` rows below) |
 
-**The gap is 24,706 cards (78.2% of the release).** 24,303 of them stop at the first step: the front end refuses a whole card at the
+**The gap is 24,696 cards (78.2% of the release).** 24,303 of them stop at the first step: the front end refuses a whole card at the
 first kind it cannot lower, because a card that plays in part plays wrong without saying so.
 The gap is kinds not built yet. It is not a parsing fault: the grammar already reads these cards.
 
@@ -2552,7 +2552,6 @@ cards themselves are in the card release, not in this repository.
 | <code>engine:mechanic Myriad</code> | the keyword myriad | 33 | 10 |
 | <code>engine:mechanic Firebending</code> | the keyword firebending | 32 | 5 |
 | <code>engine:mechanic Warp</code> | the keyword warp | 32 | 10 |
-| <code>engine:filter number</code> | filter number | 31 |  |
 | <code>engine:mechanic Banding</code> | the keyword banding | 31 | 12 |
 | <code>engine:mechanic Megamorph</code> | the keyword megamorph | 31 | 10 |
 | <code>engine:mechanic Persist</code> | the keyword persist | 31 | 5 |
@@ -2576,6 +2575,7 @@ cards themselves are in the card release, not in this repository.
 | <code>engine:mechanic Ascend</code> | the keyword ascend | 22 |  |
 | <code>engine:mechanic Bloodthirst</code> | the keyword bloodthirst | 22 | 12 |
 | <code>engine:mechanic Dash</code> | the keyword dash | 22 | 14 |
+| <code>engine:filter number</code> | filter number | 21 |  |
 | <code>engine:mechanic Renown</code> | the keyword renown | 21 | 10 |
 | <code>engine:mechanic Bargain</code> | the keyword bargain | 20 |  |
 | <code>engine:mechanic Living<wbr>Weapon</code> | the keyword living weapon | 20 | 14 |
@@ -2766,4 +2766,4 @@ python3 -I tools/analytics/analytics.py --check            # the gate: this page
 
 ---
 
-*Provenance.* Measured at `91b97c54e9` on 2026-12-01 08:43. Counters and tools: counts from gx-ledger, the card census test and the review reports at that commit; instruction counts copied from the bench baseline measured at `921ff6e8f4`. Every number on this page with its source file, row and counter: [`bench-manifest.json`](hld/spec/bench-manifest.json). Re-make it: `python3 -I tools/analytics/analytics.py snapshot`.
+*Provenance.* Measured at `56138f5e70` on 2026-12-01 11:03. Counters and tools: counts from gx-ledger, the card census test and the review reports at that commit; instruction counts copied from the bench baseline measured at `921ff6e8f4`. Every number on this page with its source file, row and counter: [`bench-manifest.json`](hld/spec/bench-manifest.json). Re-make it: `python3 -I tools/analytics/analytics.py snapshot`.
