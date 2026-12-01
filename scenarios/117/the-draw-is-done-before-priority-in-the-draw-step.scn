@@ -1,0 +1,41 @@
+# Turn-based actions happen as a step begins, without using the stack, before
+# any player receives priority (CR 117.2c): when p2's upkeep ends and the draw
+# step begins, p2's draw has already happened when the first priority decision
+# of the draw step is offered, and no second draw happens when the draw step
+# ends.
+scenario the-draw-is-done-before-priority-in-the-draw-step
+cites 117.2c
+source cr-rule 117.2c
+seats 4
+format duel
+tag turn draw priority
+
+[setup]
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority draw
+count p2 hand 1
+events Draw 1
+count p3 hand 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p2 hand 1
