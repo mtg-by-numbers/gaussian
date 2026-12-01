@@ -83,6 +83,18 @@ impl<B: MarkOps> Regions<'_, B> {
                     && !free(self.pending_free, k)
                     && (ev.cause != put::PUT || ev.a == 0 || live(ev.a))
             }
+            // Object refs inside these rows are read as last-known information
+            // on purpose, so a ceased source or subject is harmless:
+            // - `PushAbility`: `b` is the source read as LKI (sourceless keeps
+            //   `SOURCELESS`, `moves.rs`); `a` is the new stack object made by
+            //   this row. Emitted directly, never staged in a `Replace` frame.
+            // - `TriggerPend`, `DelayedAdd`: payload records name objects only
+            //   through LKI rows and sources read as LKI (CR 603.10a, 608.2h);
+            //   emitted directly, never staged in a `Replace` frame.
+            // - `CeAdd`: `rec.src` is read as LKI (CR 611.2a: the effect
+            //   outlives its source) and its locked set holds slot bits, not
+            //   `ObjRef`s; a `Replace` frame does not carry its payload.
+            K::PushAbility | K::TriggerPend | K::DelayedAdd | K::CeAdd => true,
             // No object or pool operand: nothing to resolve. Listed by name so
             // a new kind does not compile until it is classified above or here.
             K::Draw
@@ -98,7 +110,6 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::AddMana
             | K::SpendMana
             | K::EmptyPool
-            | K::PushAbility
             | K::ChoiceMade
             | K::SetDecision
             | K::FramePush
@@ -112,9 +123,6 @@ impl<B: MarkOps> Regions<'_, B> {
             | K::AddStep
             | K::SkipNext
             | K::DropTurn
-            | K::CeAdd
-            | K::DelayedAdd
-            | K::TriggerPend
             | K::LinkSet
             | K::LinkClear
             | K::Chance

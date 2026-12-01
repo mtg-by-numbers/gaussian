@@ -197,6 +197,26 @@ fn other_rows_name_nothing() {
     }
 }
 
+/// `PushAbility`, `TriggerPend`, `DelayedAdd` and `CeAdd` carry object refs
+/// only as last-known information (CR 603.10a, 608.2h, 611.2a), so a ceased
+/// source or payload ref still resolves true.
+#[test]
+fn a_row_naming_a_source_by_record_resolves_after_the_source_ceased() {
+    let mut w = World::new();
+    let src = w.put();
+    w.cease(src);
+    assert!(
+        w.ok(&row(K::PushAbility).with_b(src.to_u32()), None),
+        "PushAbility"
+    );
+    for k in [K::TriggerPend, K::DelayedAdd, K::CeAdd] {
+        assert!(
+            w.ok(&row(k).with_a(0).with_b(src.to_u32()), None),
+            "{k:?} with payload offset and ceased ref"
+        );
+    }
+}
+
 /// Every kind, walked: a row whose operands name a ceased object (and a free
 /// pool row) resolves false for exactly the kinds that name an object or a
 /// pool row, and true for the rest. A new kind has no entry in `NAMING`
@@ -237,9 +257,18 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
         K::DelayedEnd,
         K::TriggerPut,
     ];
+    const LKI_RECORD: [K; 4] = [K::PushAbility, K::TriggerPend, K::DelayedAdd, K::CeAdd];
     let mut w = World::new();
     let o = w.put();
     w.cease(o);
+    for k in LKI_RECORD {
+        assert!(!NAMING.contains(&k), "{k:?} must stay deliberately true");
+        let r = row(k)
+            .with_a(o.to_u32())
+            .with_b(o.to_u32())
+            .with_cause(Cause::Discard as u8);
+        assert!(w.ok(&r, None), "{k:?} resolves true on a ceased ref");
+    }
     for k in K::ALL {
         let r = row(k)
             .with_a(o.to_u32())
