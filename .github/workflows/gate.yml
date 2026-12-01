@@ -12,7 +12,7 @@
 # inner deadline of 9 minutes that prints a verdict (tools/gate.sh); a job that times out or loses its
 # runner is re-run once by retry.yml, and the status stays pending meanwhile. A push to main is not
 # gated again: its tree is the batch's tree. Pools and shard counts are repository variables
-# (docs/hld/23-merge-queue.md, Settings): GX_BATCH_RUNS_ON, GX_PR_RUNS_ON, GX_TEST_SHARDS,
+# (docs/hld/23-merge-queue.md, Settings): GX_BATCH_RUNS_ON, GX_PR_RUNS_ON, GX_TEST_SHARDS, GX_PR_TEST_SHARDS,
 # GX_BENCH_SHARDS, QUEUE_ENGINE.
 name: gate
 
@@ -66,6 +66,7 @@ jobs:
           PR_RUNS_ON: ${{ vars.GX_PR_RUNS_ON }}
           TEST_SHARDS: ${{ vars.GX_TEST_SHARDS }}
           BENCH_SHARDS: ${{ vars.GX_BENCH_SHARDS }}
+          PR_TEST_SHARDS: ${{ vars.GX_PR_TEST_SHARDS }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -87,7 +88,8 @@ jobs:
               "base": (e["MG_BASE"] if merge else e["PR_BASE"]),
               "sha": (e["MG_HEAD"] if merge else e["PR_HEAD"]),
               "runs_on": pool,
-              "test": shards("TEST_SHARDS"),
+              # A PR run takes fewer queue slots than a group: every slot it holds is one a group waits for.
+              "test": shards("TEST_SHARDS" if full else "PR_TEST_SHARDS"),
               "bench": shards("BENCH_SHARDS"),
           }
           with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
