@@ -25,14 +25,21 @@ pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u3
     }
 }
 
-/// Whether `ab` is counted by the potential: no mana cost and no cost
-/// part past `{T}` (a mana cost or a side cost makes a coupled source).
-fn free(ab: &Ability<'_>) -> bool {
-    ab.cost == [0; 8] && ab.costs.is_empty()
+/// Whether `ab` is counted by the potential: no mana cost and no cost part
+/// past `{T}` but sacrificing its own source (CR 605.3a, 601.2g: the window
+/// activates it and the sacrifice is part of its cost, 602.2b). Any other
+/// part (a mana cost, life, a chosen sacrifice or discard) makes a coupled
+/// source or needs a choice inside payment, and is left out.
+pub(super) fn free(ab: &Ability<'_>) -> bool {
+    ab.cost == [0; 8]
+        && ab
+            .costs
+            .iter()
+            .all(|l| l.kind == gx_prog::spell::leg::SACRIFICE_SELF)
 }
 
 /// Adds every constant `ADD_MANA` of `ab` to `cells`.
-fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
+pub(super) fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
     for &op in ab.effect.ops {
         if let Some(w) = yield_of(op, ab.effect.consts) {
             mana::merge(cells, w);
@@ -65,7 +72,10 @@ pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
 /// counted in `env.mana_approx` (its mana is truly there, so no listed cast
 /// is unpayable). With `Program::has_flex_mana` false every source has at
 /// most one such ability, and the scan stops at the first as it always
-/// did: no mask, no extra ability read.
+/// did: no mask, no extra ability read. A source whose first ready
+/// ability has a self-sacrifice leg is read as with flexible sources even
+/// then (the flag counts only cost-free abilities, so it can be false
+/// while a sacrificing source has one ability per colour).
 pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -104,6 +114,30 @@ pub fn potential_into_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     skip: Option<u16>,
     s: &mut Supply,
 ) {
+    potential_into_without(cx, seat, ([skip, None], None), s);
+}
+
+/// [`potential_into`] leaving out what `bar` bars: the reserved `{T}`
+/// source and the sacrifice abilities of sources a chosen cost leg needs
+/// (CR 601.2h, 602.2b).
+pub fn potential_into_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: &super::Bar,
+    s: &mut Supply,
+) {
+    potential_into_without(cx, seat, ([bar.reserved(), None], bar.lost.as_ref()), s);
+}
+
+/// [`potential_into`], leaving out the two slots in `skip` (a source that is
+/// about to be sacrificed and an activation's reserved `{T}` source) and
+/// the sacrifice abilities of every slot of the set `lost`.
+pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (skip, lost): ([Option<u16>; 2], Option<&[u32; super::SLOT_WORDS]>),
+    s: &mut Supply,
+) {
     s.cells = mana::pool(cx.g, seat);
     s.flex.len = 0;
     if !cx.env.derive.prog.has_flex_mana() {
@@ -111,7 +145,7 @@ pub fn potential_into_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         // battlefield, so only the mana sources are asked for their
         // abilities, in slot order.
         each(cx, seat, true, |cx, slot| {
-            if skip == Some(slot) {
+            if skip.contains(&Some(slot)) {
                 return true;
             }
             let prog = cx.env.derive.prog;
@@ -122,10 +156,17 @@ pub fn potential_into_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
                 let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                     break;
                 };
-                if !free(&ab) || !ready(cx, seat, slot, &ab, true) {
+                if !free(&ab) || lost_ab(lost, slot, &ab) || !ready(cx, seat, slot, &ab, true) {
                     continue;
                 }
-                merge_all(&mut s.cells, &ab);
+                if ab.costs.is_empty() {
+                    merge_all(&mut s.cells, &ab);
+                } else {
+                    // A sacrifice leg: the flag does not count such an
+                    // ability, so a source with several (one per colour)
+                    // is still read as alternatives, never by its first.
+                    source(cx, seat, slot, lost, s);
+                }
                 break;
             }
             true
@@ -133,8 +174,8 @@ pub fn potential_into_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         return;
     }
     each(cx, seat, true, |cx, slot| {
-        if skip != Some(slot) {
-            source(cx, seat, slot, s);
+        if !skip.contains(&Some(slot)) {
+            source(cx, seat, slot, lost, s);
         }
         true
     });
@@ -168,6 +209,15 @@ impl Alts {
     }
 }
 
+/// Whether ability `ab` of `slot` is one the set `lost` bars: a sacrifice of
+/// a source a chosen cost leg needs (its other abilities still count).
+fn lost_ab(lost: Option<&[u32; super::SLOT_WORDS]>, slot: u16, ab: &Ability<'_>) -> bool {
+    lost.is_some_and(|l| {
+        l.get(usize::from(slot) / 32)
+            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    }) && super::costs::sacrifices_self(ab)
+}
+
 /// One source's share of [`potential`] when the program has flexible
 /// sources. The face is read once; `ready` runs once per `{T}` shape for the
 /// abilities with no target and instant timing (the answer then depends on
@@ -177,6 +227,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
+    lost: Option<&[u32; super::SLOT_WORDS]>,
     s: &mut Supply,
 ) {
     let prog = cx.env.derive.prog;
@@ -199,7 +250,7 @@ fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab) = prog.ability(card, face, i) else {
             break;
         };
-        if !free(&ab) || !ab.mana {
+        if !free(&ab) || !ab.mana || lost_ab(lost, slot, &ab) {
             continue;
         }
         let k = usize::from(ab.tap);

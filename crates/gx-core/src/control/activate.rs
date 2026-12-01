@@ -68,6 +68,7 @@ mod costs;
 mod hand;
 mod identity;
 mod potential;
+mod sacrifice;
 mod targets;
 mod walk;
 
@@ -75,7 +76,11 @@ use afford::Afford;
 pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
 pub(crate) use potential::{one_unit, yield_of};
-pub use potential::{potential, potential_except, potential_into, potential_into_except};
+pub use potential::{
+    potential, potential_except, potential_into, potential_into_bar, potential_into_except,
+    potential_into_without,
+};
+pub use sacrifice::{first_sacrificing, list_paying_for};
 use walk::walk;
 pub(crate) use walk::{controlled, each, mana_mask};
 

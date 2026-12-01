@@ -276,7 +276,8 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
-/// The mana sources of `seat` that `ab`'s chosen legs need as candidates: a
+/// The sacrificing mana sources `ab` cannot use: its own source when it
+/// sacrifices it as "this", and the mana sources that `ab`'s chosen legs need as candidates: a
 /// source in the set, once sacrificed by a mana ability paid for `ab`'s
 /// activation, leaves a leg short (CR 602.2b, 601.2h). `None` when there are
 /// none, which is every ability with no chosen leg.
@@ -286,11 +287,21 @@ pub(super) fn lost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     slot: u16,
     ab: &Ability<'_>,
 ) -> Option<SlotSet> {
-    if !ab.costs.iter().any(|l| chosen(l.kind)) {
+    let mine = sacrifices_self(ab);
+    if !mine && !ab.costs.iter().any(|l| chosen(l.kind)) {
         return None;
     }
     let mut out = [0u32; super::SLOT_WORDS];
     let mut any = false;
+    // An activation that sacrifices its source as "this" cannot pay with that
+    // source's own sacrificing mana ability (CR 601.2h, 701.21a).
+    if mine && let Some(w) = out.get_mut(usize::from(slot) / 32) {
+        *w |= 1 << (slot % 32);
+        any = true;
+    }
+    if !ab.costs.iter().any(|l| chosen(l.kind)) {
+        return any.then_some(out);
+    }
     let sources = super::controlled(cx, seat, true);
     for s in super::bits(&sources) {
         if !payable_without(cx, seat, slot, ab, Some(s)) {

@@ -24,8 +24,13 @@
 //!    (generic and snow pips) choose the source adding the fewest types,
 //!    ties by lowest slot, with its lowest-index mechanical ability. A
 //!    source is chosen at most once (one `{T}`).
-//! 3. When no source is left to choose, the rule does not pay and the
-//!    window is posed as without the option.
+//! 3. When no source is left to choose, a mana ability whose only extra
+//!    cost is sacrificing its own source, with constant `ADD_MANA` ops only
+//!    (rule 1's op check), is activated if the pool, the mechanical
+//!    sources and what it adds pay the total (lowest slot, then lowest
+//!    index), else if the total stays payable by the pool, what it adds and
+//!    the other sources and its type is one the remaining cost needs; else the rule does not pay and the window is
+//!    posed as without the option.
 //!
 //! The rule reads only the store, so the same state gives the same plan.
 
@@ -33,7 +38,7 @@ use gx_prog::spell::Ability;
 use gx_state::event::{mana as unit, verify};
 
 use super::*;
-use crate::control::activate::{self as act_, MAX_ABILITIES, SLOT_WORDS};
+use crate::control::activate::{self as act_, Bar, MAX_ABILITIES, SLOT_WORDS};
 
 /// Per-game options chosen at setup and kept in the store (the seat
 /// header's `flags`, written by `GameSetup`), so replays and blobs carry
@@ -74,15 +79,19 @@ pub fn autopay_on<G: EmitStore + ?Sized>(g: &mut G) -> bool {
 /// The mana types (bit t for type t) a mechanical mana ability adds; 0
 /// when `ab` is not mechanical (see the module doc, rule 1).
 pub fn mechanical(ab: &Ability<'_>) -> u8 {
-    use gx_prog::op::{Instr, Opcode};
     // Rule 1: `{T}` and no other cost, so no life, sacrifice or discard
     // part (REVIEW-main-f7b03ba F6).
-    if !ab.mana
-        || !ab.tap
-        || ab.cost != [0; 8]
-        || !ab.costs.is_empty()
-        || !ab.effect.targets.is_empty()
-    {
+    if !ab.mana || !ab.tap || ab.cost != [0; 8] || !ab.costs.is_empty() {
+        return 0;
+    }
+    pure_ops(ab)
+}
+
+/// The mana types (bit t for type t) `ab` adds when its effect is constant
+/// `ADD_MANA` ops only with no target; 0 otherwise (rule 1's op check).
+pub fn pure_ops(ab: &Ability<'_>) -> u8 {
+    use gx_prog::op::{Instr, Opcode};
+    if !ab.effect.targets.is_empty() {
         return 0;
     }
     let mut types = 0u8;
@@ -98,6 +107,26 @@ pub fn mechanical(ab: &Ability<'_>) -> u8 {
         }
     }
     types
+}
+
+/// Whether adding a unit of one of the types in `mask` to `cells` helps pay
+/// `pips`: when some type has fewer unrestricted units than pips, only such
+/// a type does; with none short, any type does (the generic pips).
+pub fn useful(cells: &[u32; unit::CELLS], pips: &Pips, mask: u8) -> bool {
+    let short = |t: u8| {
+        let have: u32 = cells
+            .iter()
+            .filter(|&&c| {
+                let k = unit::key_of(c);
+                unit::class(k) == 0 && unit::ty(k) == t
+            })
+            .map(|&c| u32::from(unit::count(c)))
+            .sum();
+        pips.get(usize::from(t))
+            .is_some_and(|&n| u32::from(n) > have)
+    };
+    let any = (0..unit::TYPES as u8).any(short);
+    (0..unit::TYPES as u8).any(|t| mask & (1 << t) != 0 && (!any || short(t)))
 }
 
 /// The source the rule chooses among the untaken slots of `mine`: the
@@ -297,13 +326,31 @@ pub fn next<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     pips: &Pips,
 ) -> Auto {
-    next_except(cx, seat, pips, None)
+    next_except(cx, seat, pips, Bar::NONE)
 }
 
-/// [`next`] leaving out the slot `reserved`: an activation whose cost has
-/// `{T}` never taps its own source for mana (CR 601.2h, 602.5a). The slot
+/// [`next`] leaving out what `bar` bars: the reserved slot of an activation
+/// whose cost has `{T}`, which never taps its own source for mana (CR 601.2h, 602.5a). The slot
 /// starts in `taken` in the greedy step and is skipped in the flexible one.
 pub fn next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &Pips,
+    bar: Bar,
+) -> Auto {
+    match mechanical_step(cx, seat, pips, bar.reserved()) {
+        // Last resort (05 "Mana potential"): the mechanical sources cannot
+        // pay, so a self-sacrificing mana ability that leaves the total
+        // payable is activated, lowest slot first. A seat whose lands pay
+        // never gets here and keeps the artifact.
+        Auto::Ask => act_::first_sacrificing(cx, seat, bar, pips)
+            .map_or(Auto::Ask, |(s, i)| Auto::Activate(s, i)),
+        a => a,
+    }
+}
+
+/// The mechanical part of [`next_except`] (rules 1 to 3 of the module doc).
+fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     pips: &Pips,

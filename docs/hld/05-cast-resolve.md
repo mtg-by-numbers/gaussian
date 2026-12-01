@@ -344,6 +344,21 @@ flowchart LR
 
 A tapped source's `{T}` abilities are skipped on one status read before any decode (`activate::mana_mask`), by the potential and by automatic payment alike.
 
+- **A sacrifice of its own source counts.** A mana ability whose only cost
+  past `{T}` is sacrificing its source counts one unit in the potential and
+  is activated by the window like any other (CR 605.3a, 601.2g; the
+  sacrifice is part of its cost, 602.2b); one that sacrifices another
+  object is a choice inside payment and stays out. The flexible-mana
+  flag counts cost-free abilities only, so it can be false while a
+  sacrificing source has one ability per colour; such a source (its first
+  ready ability has a sacrifice leg) is read as alternatives all the same,
+  one flexible unit, so it pays a coloured pip and not only a generic one.
+- **Payment agrees with the listing.** The window lists a sacrificing
+  mana ability, and automatic payment activates one, only when the pool,
+  what that ability adds and every other source's potential still pay the
+  locked total, so a flexible gem offers the colours that pay and no other
+  (`activate::sacrifice`). Automatic payment tries it last, after the
+  mechanical sources cannot pay: a seat whose lands pay keeps the artifact.
 - **A choice is several abilities.** "Add one mana of any one of these
   types" compiles to one mana ability per type, W U B R G then C order,
   each with the source ability's cost and the 605.1a bit (CR 106.1,

@@ -7,7 +7,7 @@
 //! seat and the locked plan sit at the same offsets, and both pay at stage
 //! 7: this code is frame-neutral. The one difference is the activation's own
 //! source: a cost with `{T}` leaves it out of the mana the window may use
-//! ([`reserved`], CR 601.2h, 602.5a), since a source tapped for mana cannot
+//! ([`bar`], CR 601.2h, 602.5a), since a source tapped for mana cannot
 //! then pay `{T}`.
 //!
 //! - [`open`] is the stage's step: automatic payment's rule when the game
@@ -23,7 +23,6 @@ use core::mem::offset_of;
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
 use super::cast::{autopay, stage};
@@ -31,7 +30,6 @@ use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepEr
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
-const OBJ: usize = offset_of!(CastFrame, obj);
 const SEAT: usize = offset_of!(CastFrame, seat);
 const PLAN: usize = offset_of!(CastFrame, plan);
 
@@ -39,22 +37,7 @@ const PLAN: usize = offset_of!(CastFrame, plan);
 /// the payment fails and the frame rolls back to its mark (601.2h, 734.1).
 pub const ABANDON: u32 = 1;
 
-/// The slot the window must not use: for an `Activate` frame whose ability
-/// has `{T}` in its cost, its own source (CR 601.2h, 602.5a); none for a
-/// `Cast` frame.
-pub fn reserved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-) -> Option<u16> {
-    if f.kind != FrameKind::Activate {
-        return None;
-    }
-    let ab = activate::frame_ability(cx, f)?;
-    ab.tap
-        .then(|| ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32).slot)
-}
-
-/// What the window must not offer: the frame's [`reserved`] source and, for
+/// What the window must not offer: the frame's own `{T}` source and, for
 /// an `Activate` frame with a chosen cost leg, a source it needs as a
 /// candidate (CR 602.2b, 601.2h); nothing for a `Cast` frame.
 pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -76,11 +59,10 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Result<Flow, StepError> {
     let bar = bar(cx, f);
-    let skip = bar.reserved();
     // 05 "Automatic payment": the option's rule pays when it can.
     if autopay::autopay_on(cx.g) {
         let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-        match autopay::next_except(cx, seat, &t, skip) {
+        match autopay::next_except(cx, seat, &t, bar) {
             autopay::Auto::Pay => {
                 return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
             }
@@ -113,27 +95,28 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let bar = bar(cx, f);
-    activate::list_paying_bar(cx, seat, bar, sink);
+    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
+    activate::list_paying_for(cx, seat, bar, &t, sink);
     if pool_pays(cx, f, seat) {
         sink.push(code(class::DONE, 0));
-    } else if stuck(cx, f, seat, bar.reserved()) {
+    } else if stuck(cx, f, seat, &bar) {
         sink.push(code(class::DONE, ABANDON));
     }
 }
 
 /// Whether neither `seat`'s pool nor the mana abilities it could still
-/// activate (less `skip`) pay the frame's locked total (the listing's
+/// activate (less what `bar` bars) pay the frame's locked total (the listing's
 /// potential, 601.2g). Run only when the pool alone cannot pay, so a window
 /// that pays costs nothing more.
 fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     seat: u8,
-    skip: Option<u16>,
+    bar: &activate::Bar,
 ) -> bool {
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::potential_into_except(cx, seat, skip, &mut s);
+    activate::potential_into_bar(cx, seat, bar, &mut s);
     let admit = super::admit::admit(cx, f);
     !mana::pays(&s, &t, admit)
 }
@@ -178,8 +161,8 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let ok = match arg_of(action) {
                 0 => pool_pays(cx, f, seat),
                 ABANDON => {
-                    let skip = reserved(cx, f);
-                    !pool_pays(cx, f, seat) && stuck(cx, f, seat, skip)
+                    let bar = bar(cx, f);
+                    !pool_pays(cx, f, seat) && stuck(cx, f, seat, &bar)
                 }
                 _ => false,
             };
