@@ -20,12 +20,8 @@
 #           queue (a push would take it out), force-pushes `bot/pins` and opens or refreshes one
 #           pull request on auto-merge. A pull request opened with the workflow's own token
 #           starts no checks, so the App's token pushes.
-#   analytics  self-hosted, no secrets: applies both patches to the same commit, runs
-#           `analytics.py snapshot` (the ledger, scenario, mutant and census measures, the page, its
-#           charts and the roadmap's figures) and uploads that diff as a third patch artifact, so
-#           the page follows main and never waits for a publish round. It also runs when no census
-#           or bench file moved, so a merge that only moves scenarios or the ledger still gets a
-#           pull request.
+#   The analytics page is measured when Pages publishes (pages.yml `measure`), never committed here:
+#   a committed snapshot chased main through the queue and left the site hours stale (12-01).
 # It runs after each push to main that touches code, every two hours as a backstop, and on
 # demand; one run at a time, a newer run waiting rather than cancelling, so a steady stream of
 # merges never starves it.
@@ -46,10 +42,6 @@ on:
       - "tools/gen/**"
       - "tools/bench/**"
       - "alloc/**"
-      # what the analytics snapshot counts besides crates (tools/analytics/analytics.py)
-      - "scenarios/**"
-      - "docs/rules/**"
-      - "tools/analytics/**"
   schedule:
     - cron: "41 */2 * * *"
   workflow_dispatch:
@@ -199,59 +191,11 @@ jobs:
           path: bench.patch
           retention-days: 1
 
-  analytics:
-    needs: [census, bench-merge]
-    # After the census and bench results are known, also when the bench was not due or its side
-    # failed: the snapshot measures the tree with whatever pins exist.
-    if: ${{ always() && needs.census.result == 'success' }}
-    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
-    timeout-minutes: 10
-    outputs:
-      changed: ${{ steps.d.outputs.changed }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: pins-patch*
-          merge-multiple: true
-      - name: card data
-        run: tools/cards/fetch.sh
-      - name: toolchain
-        run: tools/toolchain.sh fetch
-      - name: apply the pins, then snapshot
-        id: d
-        run: |
-          set -o pipefail
-          export PATH="$HOME/.cargo/bin:$PATH"
-          eval "$(tools/toolchain.sh env)"
-          for f in pins.patch bench.patch analytics.patch; do
-            [ -f "$f" ] || continue
-            git apply "$f"
-            rm "$f"
-          done
-          # What the other patches wrote is the base; the analytics patch holds only its own change.
-          git add -A -- crates docs
-          timeout --signal=TERM --kill-after=20 480 python3 -I tools/analytics/analytics.py snapshot --date "$(git log -1 --format=%cI)"
-          git add -N -- docs
-          git diff --name-only | python3 tools/ci/pins.py --only-ours
-          git diff --stat
-          git diff --binary > analytics.patch
-          if [ -s analytics.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "pins: the analytics snapshot did not move"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
-      - name: upload
-        if: steps.d.outputs.changed == '1'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pins-patch-analytics
-          path: analytics.patch
-          retention-days: 1
-
   open:
-    needs: [census, bench-merge, analytics]
+    needs: [census, bench-merge]
     # Runs when either patch exists, also when the bench side failed (a regression refused, a shard
     # timed out): the census floors still go out, and the failed run stays red.
-    if: ${{ always() && needs.census.result == 'success' && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.analytics.outputs.changed == '1') }}
+    if: ${{ always() && needs.census.result == 'success' && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pins
