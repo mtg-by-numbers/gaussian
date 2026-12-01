@@ -4,7 +4,7 @@
 # The effect is a routine: CHOOSE_OBJ names every seat (the active seat
 # first), then one MOVE_SET sacrifices what they chose, all at once.
 scenario apnap-each-player-sacrifices
-cites 101.4
+cites 101.4 101.4a
 source cr-example 101.4
 seats 4
 format commander

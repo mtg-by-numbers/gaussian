@@ -21,7 +21,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::ApnapOneSeat, &["101.4"]),
+    (M::ApnapOneSeat, &["101.4a"]),
     (M::OptionalForced, &["121.3", "121.3a"]),
     (M::VoteSkipsStarter, &["701.38", "701.38a"]),
     (M::ChoiceIgnored, &["701.55", "701.55a"]),
