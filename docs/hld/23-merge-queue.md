@@ -191,6 +191,8 @@ queue's own configuration file and change by pull request.
 | `GX_BENCH_SHARDS` | number of `bench` jobs | 1 |
 | `QUEUE_ENGINE` | `native` or `batch` | `native` |
 
+`GX_PR_TEST_SHARDS` (default 1) sets the number of `test` jobs on a pull request run; a group uses `GX_TEST_SHARDS`.
+
 ## Migration and rollback
 
 ```mermaid
