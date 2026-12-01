@@ -1,4 +1,4 @@
-//! Prototype card-frame layout (CR 719.2, 719.3a, 719.3b, 719.3d, 400.7;
+//! Prototype card-frame layout (CR 719.2, 719.3a, 719.3b, 719.4, 400.7;
 //! issue #845). Every engine call runs armed with zero allocations.
 
 gx_alloc::install!();
@@ -402,7 +402,7 @@ fn prototype_cast_normally_uses_front_face_characteristics() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// CR 719.3d, 400.7: a prototyped permanent that is exiled and returned to the
+/// CR 719.4, 400.7: a prototyped permanent that is exiled and returned to the
 /// battlefield enters as a new object with its normal characteristics.
 #[test]
 fn prototype_exiled_and_returned_enters_with_normal_characteristics() {
