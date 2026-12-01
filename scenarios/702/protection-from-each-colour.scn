@@ -1,0 +1,41 @@
+# "Protection from each colour" is shorthand for protection from white, from
+# blue, from black, from red and from green: it behaves as five separate
+# protection abilities. A spell of any one colour cannot target the
+# creature; a colourless spell can (CR 702.16h, 702.16i).
+scenario protection-from-each-colour
+cites 702.16h 702.16i
+source cr-rule 702.16h
+seats 4
+format duel
+tag target keyword
+def "Pale Dart" instant colour W cost {W} target creature does "RET"
+def "Tide Dart" instant colour U cost {U} target creature does "RET"
+def "Gloom Dart" instant colour B cost {B} target creature does "RET"
+def "Ember Dart" instant colour R cost {R} target creature does "RET"
+def "Moss Dart" instant colour G cost {G} target creature does "RET"
+def "Grey Dart" instant cost {1} target creature does "RET"
+def "Prism Knight" creature 2/2 protection W U B R G
+
+[setup]
+card p1 hand "Pale Dart" as @white
+card p1 hand "Tide Dart" as @blue
+card p1 hand "Gloom Dart" as @black
+card p1 hand "Ember Dart" as @red
+card p1 hand "Moss Dart" as @green
+card p1 hand "Grey Dart" as @grey
+card p2 battlefield "Prism Knight" as @knight
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {W}{U}{B}{R}{G}{1}
+
+[expect]
+not-castable @white
+not-castable @blue
+not-castable @black
+not-castable @red
+not-castable @green
+castable @grey

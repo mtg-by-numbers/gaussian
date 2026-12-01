@@ -1,0 +1,30 @@
+# A source with deathtouch deals damage from a graveyard (it left the
+# battlefield first): the deathtouch rules still function there, so one
+# point of damage leaves the 4/4 target to be destroyed (CR 702.2d, 702.2c).
+scenario deathtouch-source-in-any-zone-destroys
+cites 702.2d 702.2c
+source cr-rule 702.2d
+seats 4
+format duel
+tag keyword damage sba
+def "Filler Giant" creature 4/4
+def "Venom Toad" creature 1/1 keywords deathtouch
+
+[setup]
+card p1 graveyard "Venom Toad" as @toad
+card p2 battlefield "Filler Giant" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @toad @giant 1
+
+[actions]
+p1 pass
+
+[expect]
+zone @giant graveyard

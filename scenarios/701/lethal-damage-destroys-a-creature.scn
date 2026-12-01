@@ -1,0 +1,31 @@
+# A permanent is destroyed by an effect that uses the word "destroy" or by
+# the state-based action for lethal damage (CR 701.8b): a 2/2 with 2 damage
+# marked is put into its owner's graveyard at the next check, while a 2/2
+# with 1 damage stays.
+scenario lethal-damage-destroys-a-creature
+cites 701.8b
+source cr-rule 701.8b
+seats 4
+format commander
+tag zone damage sba
+def "Field Hound" creature 2/2
+def "Stone Ox" creature 2/4
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Stone Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @hound @ox 2
+p1 op DEAL_DAMAGE @ox @hound 2
+p1 pass
+
+[expect]
+zone @hound graveyard
+zone @ox battlefield

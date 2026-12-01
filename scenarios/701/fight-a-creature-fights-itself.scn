@@ -1,0 +1,31 @@
+# A creature that fights itself deals damage to itself equal to twice its
+# power (CR 701.14c): a 2/5 ends with 4 damage.
+scenario fight-a-creature-fights-itself
+cites 701.14c
+source cr-rule 701.14c
+seats 4
+format commander
+tag damage
+def "Duel Cry" sorcery cost {R} target creature target creature does "GET r2, r0, #1; GET r3, r1, #1; DEAL_DAMAGE r0, r1, r2; DEAL_DAMAGE r1, r0, r3; RET"
+def "Stone Ox" creature 2/5
+
+[setup]
+card p1 hand "Duel Cry" as @cry
+card p2 battlefield "Stone Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cry target @ox target @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+damage @ox 4

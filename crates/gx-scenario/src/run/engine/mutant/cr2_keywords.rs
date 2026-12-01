@@ -1,15 +1,123 @@
 //! `gx-scenario::run::engine::mutant::cr2_keywords`: the wrong engines of the
-//! wave-2 `keywords` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
-//! while one of its mutations is active.
+//! wave-2 `keywords` lane (keyword actions over ops the executor runs).
+//! Only this group's hooks run while one of its mutations is active.
+
+use super::{Before, hooks::Hooks};
+use crate::run::Refusal;
+use crate::run::engine::refused;
+use gx_state::zone::{self, Pos};
+use crate::run::engine::{Game, Layout};
+use gx_prog::op::Opcode;
+use gx_prog::spell::Timing;
+use gx_view::ce::part::{Face, attach};
+use std::any::Any;
 
 group! {
     Cr2Keywords;
+    /// Exchanging life totals exchanges nothing (CR 701.12c).
+    ExchangeLifeIgnored,
+    /// A life gain from a resolving spell is half what it should be: a
+    /// doubled life total gains too little (CR 701.10d).
+    GainsHalved,
+    /// An Aura attaches to any permanent: its enchant restriction is lost
+    /// (CR 701.3b).
+    AuraAttachesAnywhere,
+    /// A creature dies of lethal damage no more: the state-based action
+    /// leaves it on the battlefield (CR 701.8b).
+    LethalDamageSurvives,
+    /// A milled card goes to exile, where nothing looking in the graveyard
+    /// finds it (CR 701.17c).
+    MilledCardLost,
+    /// A shuffle shuffles nothing: the library keeps its order (CR 701.24a).
+    ShuffleIgnored,
+    /// Damage a spell marks on a permanent is erased as it resolves, so a
+    /// fight leaves nothing on either creature (CR 701.14a, 701.14c).
+    FightLeavesNoDamage,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::ExchangeLifeIgnored, &["701.12", "701.12c"]),
+    (M::GainsHalved, &["701.10d"]),
+    (M::AuraAttachesAnywhere, &["701.3b", "702.5", "702.5a"]),
+    (M::LethalDamageSurvives, &["701.8b"]),
+    (M::MilledCardLost, &["701.17c"]),
+    (M::ShuffleIgnored, &["701.24", "701.24a"]),
+    (M::FightLeavesNoDamage, &["701.14", "701.14a", "701.14c"]),
+];
 
-impl super::hooks::Hooks for M {}
+impl M {
+    /// Puts back (`LethalDamageSurvives`) or sends to exile (`MilledCardLost`)
+    /// the cards the action moved to a graveyard.
+    fn moved_back<G: Layout>(self, g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+        let n = g.n();
+        let yard = |z: u8| (0..n).any(|s| zone::graveyard(s) == z);
+        for (i, old) in b.slots.iter().enumerate() {
+            let Some(now) = g.g.regions().slots.get(i).copied() else {
+                continue;
+            };
+            if now.zone == old.zone || !yard(now.zone) {
+                continue;
+            }
+            let to = match self {
+                M::LethalDamageSurvives if old.zone == zone::battlefield(n) => old.zone,
+                M::MilledCardLost if (0..n).any(|s| zone::library(s) == old.zone) => {
+                    zone::exile(n)
+                }
+                _ => continue,
+            };
+            g.g.regions()
+                .parts()
+                .move_slot(i as u16, now.zone, to, Pos::Top)
+                .map_err(|e| refused(format!("{e:?}")))?;
+        }
+        Ok(())
+    }
+}
+
+impl Hooks for M {
+    fn op<G: Layout>(self, _g: &mut Game<G>, code: Opcode, _regs: &[u32; 8]) -> Option<u32> {
+        let skipped = match self {
+            M::ExchangeLifeIgnored => Opcode::ExchangeLife,
+            M::ShuffleIgnored => Opcode::Shuffle,
+            _ => return None,
+        };
+        (code == skipped).then_some(1)
+    }
+
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        b: &Before,
+        _saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        match self {
+            M::GainsHalved => {
+                let r = g.g.regions();
+                for (s, &old) in r.seats.iter_mut().zip(&b.lives) {
+                    if s.life > old {
+                        s.life = old + (s.life - old) / 2;
+                    }
+                }
+            }
+            M::FightLeavesNoDamage => {
+                for (i, old) in b.slots.iter().enumerate() {
+                    let marked = g.g.regions().slots.get(i).is_some_and(|s| s.damage > old.damage);
+                    if marked {
+                        g.write_slot(i, |s| s.damage = old.damage);
+                    }
+                }
+            }
+            M::LethalDamageSurvives | M::MilledCardLost => self.moved_back(g, b)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+        if self == M::AuraAttachesAnywhere && face.attach == attach::AURA {
+            face.enchant = 0;
+        }
+    }
+}

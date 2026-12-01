@@ -1,0 +1,31 @@
+# Exchanging life totals: each seat gains or loses the amount needed to
+# equal the other's previous total, in one batch, so the lower total gains
+# and the higher loses (CR 701.12c, 119.5). Two other seats are untouched.
+scenario exchange-life-totals-meets-in-the-middle
+cites 701.12 701.12c
+source cr-rule 701.12c
+seats 4
+format commander
+tag life
+def "Field Hound" creature 2/2
+
+[setup]
+life p1 8
+life p2 15
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXCHANGE_LIFE p1 p2
+
+[expect]
+life p1 15
+life p2 8
+life p3 40
+life p4 40
+events GainLife 1
+events LoseLife 1
