@@ -17,7 +17,10 @@
 //! `JUMP_IF k, #next` ahead of the `GET`. A routine past its register
 //! budget refuses `compile:registers`.
 
-use super::{Compiled, Text, amount as operand, filter_ref, player, set_filter};
+use super::{
+    Compiled, Text, amount as operand, emit_guards, eval_guards, filter_ref, patch_skips, player,
+    split_set_filter,
+};
 use crate::filter::Refusal;
 use gx_ir::arith::{Expr, Round};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Prop};
@@ -94,7 +97,8 @@ fn fold(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let (f, other) = set_filter(s)?;
+    let (f, other, guards) = split_set_filter(s)?;
+    let eval = eval_guards(&guards, c, t)?;
     let f = filter_ref(c, &f, t.st)?;
     let code = match p {
         Prop::Power => prop::POWER,
@@ -105,15 +109,7 @@ fn fold(
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
     t.lines.push(String::new());
-    let skip = if other {
-        let k = t.reg()?;
-        t.lines.push(format!("EQ r{k}, r{o}, ctx.self"));
-        let at = t.pc();
-        t.lines.push(String::new());
-        Some((k, at))
-    } else {
-        None
-    };
+    let skips = emit_guards(o, other, &eval, t)?;
     t.lines.push(format!("GET r{v}, r{o}, #{code}"));
     t.lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
     let next = t.pc();
@@ -122,11 +118,7 @@ fn fold(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
     }
-    if let Some((k, at)) = skip
-        && let Some(l) = t.lines.get_mut(at)
-    {
-        *l = format!("JUMP_IF r{k}, #{next}");
-    }
+    patch_skips(&skips, next, t);
     Ok(format!("r{acc}"))
 }
 
