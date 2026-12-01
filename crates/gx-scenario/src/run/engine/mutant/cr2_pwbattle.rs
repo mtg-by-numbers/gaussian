@@ -52,8 +52,11 @@ group! {
     ProtectorCleared,
     /// Every battle's protector is forced to its controller (CR 310.9d, 310.12a).
     ProtectorIsController,
-    /// The Siege subtype is ignored (CR 310.12a).
+    /// The Siege subtype is ignored (CR 310.7, 310.12, 310.12a, 310.12b, 704.5v).
     SiegeNotSiege,
+    /// Transforming back faces lose their spell row so Sieges cannot be cast
+    /// transformed by their defeat trigger (CR 310.12b).
+    SiegeBackFaceUncastable,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -77,7 +80,11 @@ pub const ALL: &[(M, &[&str])] = &[
         &["310.9", "310.9a", "310.11", "704.5x", "704.5y"],
     ),
     (M::ProtectorIsController, &["310.9d", "310.12a"]),
-    (M::SiegeNotSiege, &["310.12a"]),
+    (
+        M::SiegeNotSiege,
+        &["310.7", "310.12", "310.12a", "310.12b", "704.5v"],
+    ),
+    (M::SiegeBackFaceUncastable, &["310.12b"]),
 ];
 
 impl Hooks for M {

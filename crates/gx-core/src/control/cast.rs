@@ -65,7 +65,7 @@ mod begin;
 mod resolving;
 pub use begin::{Ready, begin, open, prepare, push_spell};
 use candidates::{candidates, targets_feasible};
-pub use resolving::{begin_new_targets, begin_resolving, flag};
+pub use resolving::{begin_new_targets, begin_resolving, begin_resolving_transformed, flag};
 
 pub(super) use walk::SlotWalk;
 
@@ -226,7 +226,7 @@ fn castable_in<
 
 /// Card types that are never cast (02 type bits): conspiracy, land, phenomenon,
 /// plane, scheme, vanguard (CR 305.9, 311.2, 312.2, 313.2, 314.2, 315.3).
-const UNCASTABLE: u16 = 1 << 2 | 1 << 8 | 1 << 9 | 1 << 10 | 1 << 12 | 1 << 14;
+pub(crate) const UNCASTABLE: u16 = 1 << 2 | 1 << 8 | 1 << 9 | 1 << 10 | 1 << 12 | 1 << 14;
 
 /// [`castable_in`] for a card already read: `at` is its card id and whether
 /// its seat may cast it from where it is (a hand, or an adventure in exile,

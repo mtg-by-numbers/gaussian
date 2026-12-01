@@ -226,6 +226,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::DEATHTOUCH_SEEN
     | 1 << obj::LOYALTY
     | 1 << obj::DEFENSE
+    | 1 << obj::SIEGE_DEFENSE
     | 1 << obj::LEGEND
     | 1 << obj::AURA
     | 1 << obj::EQUIPMENT
@@ -312,10 +313,7 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
         b |= 1 << obj::LOYALTY;
     }
     if types & ty::BATTLE != 0 {
-        if counters_of(f, s, counter::DEFENSE) == 0 {
-            b |= 1 << obj::DEFENSE;
-        }
-        b |= battle::protector_bits(f, prog, s, &e);
+        b |= battle::defense_bit(f, prog, s, &e) | battle::protector_bits(f, prog, s, &e);
     }
     if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
         b |= 1 << obj::COUNTERS;

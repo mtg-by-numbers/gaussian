@@ -39,6 +39,48 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     card: ObjRef,
     free: bool,
 ) -> Result<(), StepError> {
+    begin_resolving_face(cx, seat, card, free, 0, 0)
+}
+
+/// Casts `card` transformed during a resolution (CR 310.12b, 712.8a, 608.2g):
+/// face 1 with `cast_as::TRANSFORMED`, skipping mana cost when `free`.
+pub fn begin_resolving_transformed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: ObjRef,
+    free: bool,
+) -> Result<(), StepError> {
+    use gx_state::event::emit::cast_as;
+    use gx_state::zone::status;
+    use gx_view::ce::part::layout;
+    let ok =
+        cx.g.regions()
+            .slots
+            .get(usize::from(card.slot))
+            .is_some_and(|s| {
+                s.status & (status::TOKEN | status::COPY) == 0
+                    && cx.env.derive.prog.layout(s.card) == layout::TRANSFORMING
+                    && cx.env.derive.prog.face(s.card, 1).types & super::UNCASTABLE == 0
+            });
+    if !ok {
+        return Ok(());
+    }
+    begin_resolving_face(cx, seat, card, free, 1, cast_as::TRANSFORMED)
+}
+
+fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: ObjRef,
+    free: bool,
+    face: u8,
+    mode: u8,
+) -> Result<(), StepError> {
     if gx_state::store::resolve(cx.g.regions().slots, card).is_none()
         || crate::control::priority::split_second(cx)
     {
@@ -47,7 +89,7 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     // 601.2c, 601.2d: a spell whose targets cannot be chosen is not cast;
     // the routine's `CAST` goes on to its next candidate (F24).
     let prog = cx.env.derive.prog;
-    let Some(spell) = super::spell_of(cx.g, prog, card.slot) else {
+    let Some(spell) = super::faces::spell_at(cx.g, prog, card.slot, face) else {
         return Ok(());
     };
     // CR 118.6, 118.6a: without an alternative cost ("without paying its mana
@@ -58,7 +100,7 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             .regions()
             .slots
             .get(usize::from(card.slot))
-            .is_some_and(|s| prog.face(s.card, 0).no_cost)
+            .is_some_and(|s| prog.face(s.card, face).no_cost)
     {
         return Ok(());
     }
@@ -67,7 +109,7 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     // The flags go into the frame with its push: no write after the mark
     // opens can fail and leave it open (F24).
-    let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, 0, 0))?;
+    let mut r = begin::prepare(cx, seat, super::faces::arg(card.slot, face, mode))?;
     if free {
         r.flags = flag::FREE;
     }

@@ -133,7 +133,11 @@ phase 3, and a choice clears the bits of what it keeps. When a pass gathers
 unattacked battles in 704.5x (`PROTECTOR_NONE`, index 18) or 704.5y
 (`PROTECTOR_ILLEGAL`, index 19), the frame appends a padded 4-byte-per-battle
 tail `[slot + 1: u16, chosen_seat + 1: u8, 0]` to hold protector choices across
-forks and blobs (D2); passes without protector candidates add zero bytes.
+forks and blobs (D2); passes without protector candidates add zero bytes. When a pass gathers a
+Siege battle at 0 defense in 704.5v (`SIEGE_DEFENSE`, index 16), the gather
+clears any Siege that is currently the source of a pending triggered ability
+or a triggered ability on the stack (not an activated ability), so `sba_cand`
+stays free of `PENDING` and `STACK` dirtying in non-Siege games.
 
 Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.5f, 704.5g, 704.5h, 704.5i, 704.5j (via legend groups), 704.5k, 704.5m,
@@ -192,6 +196,8 @@ legend: on CHARS_TYPES, CHARS_NAME, CONTROLLER, ZONE change of a slot,
 ```text
 gather:  for chk in set summary bits: frame.obj[chk] = sba_cand.obj_check[chk]   # one copy of S bits
          frame.seat[i] = sba_cand.seat_check[i]
+         if 704.5v set: clear any Siege that is the source of a pending or stack trigger
+         if 704.5x/y set: clear any battle currently being attacked              # 310.11
 choose:  704.5j legends whose controller changed since the gather (a departure ended a
            control effect): clear their bits, set every member of their new group  # 800.4a
          a pending legend with no other of its name and controller left: clear its bit
