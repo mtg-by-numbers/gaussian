@@ -89,10 +89,10 @@ fn all_unsupported(ops: &[Opcode]) {
     }
 }
 
-/// `exec/game_end.rs`: its ops are not built yet.
+/// `exec/game_end.rs`: a restart is not built yet (CR 728).
 #[test]
 fn game_end_ops_are_unsupported() {
-    all_unsupported(&[Opcode::WinGame, Opcode::DrawGame, Opcode::Restart]);
+    all_unsupported(&[Opcode::Restart]);
 }
 
 /// `exec/turns.rs`: its ops are not built yet.
