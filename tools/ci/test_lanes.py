@@ -81,6 +81,66 @@ class Load(unittest.TestCase):
         self.assertEqual(lanes.violations(tracked, paths, "agy-866-enter", []), [])
         self.assertNotEqual(lanes.violations(tracked, ["tools/ci/lanes.toml"], "agy-866-enter", []), [])
 
+    def test_tracked_cr_branch_globs(self):
+        with open(os.path.join(HERE, "lanes.toml"), encoding="utf-8") as fh:
+            tracked = lanes.load(fh.read())[1]
+        for branch in ("cr-701", "w10-modal"):
+            with self.subTest(branch=branch):
+                self.assertEqual(lanes.violations(tracked, ["scenarios/701/x.scn"], branch, []), [])
+                self.assertEqual(lanes.violations(tracked, ["tools/gate.sh"], branch, []),
+                                 [("tools/gate.sh", ["pipeline"])])
+        for outsider in ("crate-tidy", "web-client"):
+            with self.subTest(outsider=outsider):
+                self.assertEqual(lanes.violations(tracked, ["scenarios/701/x.scn"], outsider, []),
+                                 [("scenarios/701/x.scn", ["cr"])])
+
+    def test_tracked_pipeline_branch_globs(self):
+        with open(os.path.join(HERE, "lanes.toml"), encoding="utf-8") as fh:
+            tracked = lanes.load(fh.read())[1]
+        for branch in ("ci/queue-hold", "bot/pins", "bench-due-2h", "runner-fix", "lab-fixes", "queue-lab"):
+            with self.subTest(branch=branch):
+                self.assertEqual(lanes.violations(tracked, ["tools/bench/due.py", "tools/gate.sh"], branch, []), [])
+                self.assertEqual(lanes.violations(tracked, ["scenarios/701/x.scn"], branch, []),
+                                 [("scenarios/701/x.scn", ["cr"])])
+
+    def test_tracked_pipeline_path_globs(self):
+        with open(os.path.join(HERE, "lanes.toml"), encoding="utf-8") as fh:
+            tracked = lanes.load(fh.read())[1]
+        for path in ("tools/static/ratchet.py", "ops/runner/worker.sh"):
+            with self.subTest(path=path):
+                self.assertEqual(lanes.violations(tracked, [path], "ci/queue-hold", []), [])
+                self.assertEqual(lanes.violations(tracked, [path], "cr-701", []), [(path, ["pipeline"])])
+
+    def test_tracked_cr_path_globs(self):
+        with open(os.path.join(HERE, "lanes.toml"), encoding="utf-8") as fh:
+            tracked = lanes.load(fh.read())[1]
+        cr_paths = (
+            "crates/gx-core/src/act.rs",
+            "crates/gx-core/src/act/entering.rs",
+            "crates/gx-core/src/replace.rs",
+            "crates/gx-core/src/replace/phase1.rs",
+            "crates/gx-core/src/trigger.rs",
+            "crates/gx-core/src/trigger/program.rs",
+            "crates/gx-view/src/ce.rs",
+            "crates/gx-view/src/ce/part.rs",
+            "crates/gx-view/src/chars.rs",
+            "crates/gx-view/src/repl_index.rs",
+            "crates/gx-view/src/repl_index/stub.rs",
+            "crates/gx-view/src/trig_index.rs",
+            "crates/gx-view/src/trig_index/rebuild.rs",
+        )
+        for path in cr_paths:
+            with self.subTest(path=path):
+                self.assertEqual(lanes.violations(tracked, [path], "cr-701", []), [])
+                self.assertEqual(lanes.violations(tracked, [path], "ci-x", []), [(path, ["cr"])])
+
+    def test_front_and_compile_stay_unclaimed(self):
+        with open(os.path.join(HERE, "lanes.toml"), encoding="utf-8") as fh:
+            tracked = lanes.load(fh.read())[1]
+        unclaimed = ["crates/gx-front/src/lower.rs", "crates/gx-compile/src/layout.rs"]
+        self.assertEqual(lanes.violations(tracked, unclaimed, "other", []), [])
+        self.assertEqual(lanes.violations(tracked, unclaimed + ["crates/gx-view/src/ce/part.rs"], "agy-fam13-objunion", []), [])
+
 
 class Script(unittest.TestCase):
     """The script in a repository: the claims come from the base commit."""
