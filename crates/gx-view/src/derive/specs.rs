@@ -62,6 +62,130 @@ pub const SPECS: [Spec; COUNT] = [
     stub(ViewId::SeatView, "seat_view", ViewId::Chars.bit()),
 ];
 
+/// Built views that hold back slot dirty bits (no owed set, non-empty slot inputs).
+pub(super) const SLOT_HOLDERS: u8 = {
+    let mut m = 0u8;
+    let mut rest: &[Spec] = &SPECS;
+    while let [s, tail @ ..] = rest {
+        if s.built && owed_index(s.id).is_none() && s.slot_inputs != 0 {
+            m |= s.id.bit();
+        }
+        rest = tail;
+    }
+    m
+};
+
+/// Built views that hold back seat dirty bits (non-empty seat inputs).
+pub(super) const SEAT_HOLDERS: u8 = {
+    let mut m = 0u8;
+    let mut rest: &[Spec] = &SPECS;
+    while let [s, tail @ ..] = rest {
+        if s.built && s.seat_inputs != 0 {
+            m |= s.id.bit();
+        }
+        rest = tail;
+    }
+    m
+};
+
+/// The input stamp of `spec` now: the wrapping sum of its input facets'
+/// generations and its dependencies' view generations (F1).
+pub fn stamp(dr: &DerivedRegions<'_>, spec: &Spec) -> u32 {
+    // Hoist the length check once: every facet bit is < 64 and every dep < 16.
+    if let Some(gens) = dr.generations.first_chunk::<{ 4 * (64 + VIEWS) }>() {
+        return stamp_words(gens.as_chunks::<4>().0, spec);
+    }
+    stamp_words(dr.generations.as_chunks::<4>().0, spec)
+}
+
+#[inline(always)]
+fn stamp_words(words: &[[u8; 4]], spec: &Spec) -> u32 {
+    let mut m = spec.inputs();
+    let mut sum = 0u32;
+    while m != 0 {
+        let bit = m.trailing_zeros() as usize;
+        sum = sum.wrapping_add(words.get(bit).map_or(0, |b| u32::from_le_bytes(*b)));
+        m &= m - 1;
+    }
+    let mut deps = spec.deps;
+    while deps != 0 {
+        // A `chars` dependent reads what `chars` holds, not when it last ran.
+        let d = match deps.trailing_zeros() as usize {
+            c if c == ViewId::Chars as usize => CHARS_OUT,
+            d => d,
+        };
+        sum = sum.wrapping_add(words.get(64 + d).map_or(0, |b| u32::from_le_bytes(*b)));
+        deps &= deps - 1;
+    }
+    sum
+}
+
+/// The generation a view refreshed at stamp `s` holds: `s + 1`, never 0.
+pub const fn sealed(s: u32) -> u32 {
+    match s.wrapping_add(1) {
+        0 => 1,
+        g => g,
+    }
+}
+
+/// Whether `v` itself is fresh: built in this epoch and no input or direct
+/// dependency's generation changed since its refresh (F1).
+pub(super) fn own_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
+    let g = dr.view_generation(v as usize);
+    g != 0 && g == sealed(stamp(dr, v.spec()))
+}
+
+/// Whether a read of `v` now is current: `v` and every view it depends on are
+/// fresh, so [`pull`] of `v` would do nothing (F8).
+pub fn is_fresh(dr: &DerivedRegions<'_>, v: ViewId) -> bool {
+    let need = closure(v);
+    if dr.fresh() & u32::from(need) == u32::from(need) {
+        return true;
+    }
+    ViewId::ALL
+        .iter()
+        .all(|&x| need & x.bit() == 0 || own_fresh(dr, x))
+}
+
+/// Facets of `inputs` whose slot (`seat` false) or seat (`seat` true) dirty
+/// bits `v` may take now: those no other built view reads on the same side
+/// while stale. A view never built yet or with an owed set holds none back (F9).
+pub fn takeable(dr: &DerivedRegions<'_>, v: ViewId, inputs: FacetSet, seat: bool) -> FacetSet {
+    takeable_fresh(dr, dr.fresh() as u8, v, inputs, seat)
+}
+
+pub(super) fn takeable_fresh(
+    dr: &DerivedRegions<'_>,
+    fresh: u8,
+    v: ViewId,
+    inputs: FacetSet,
+    seat: bool,
+) -> FacetSet {
+    if inputs == 0 {
+        return 0;
+    }
+    // Only non-fresh views that can hold bits on this side need checking.
+    let mut holders = if seat { SEAT_HOLDERS } else { SLOT_HOLDERS } & !v.bit() & !fresh;
+    let mut t = inputs;
+    while holders != 0 && t != 0 {
+        let i = holders.trailing_zeros() as usize;
+        holders &= holders - 1;
+        let Some(&w) = ViewId::ALL.get(i) else {
+            continue;
+        };
+        let spec = w.spec();
+        let reads = if seat {
+            spec.seat_inputs
+        } else {
+            spec.slot_inputs
+        };
+        if reads & t != 0 && dr.view_generation(i) != 0 && !own_fresh(dr, w) {
+            t &= !reads;
+        }
+    }
+    t
+}
+
 const _: () = {
     let mut i = 0;
     while i < COUNT {

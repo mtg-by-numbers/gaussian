@@ -478,12 +478,21 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Journals the status of every summoning-sick permanent seat `s`
     /// controls (the bits [`Self::clear_sick`] writes).
     fn clear_sick_save(&mut self, s: usize, ev: u16) -> Result<(), EmitError> {
+        if !self.mb.is_open() {
+            return Ok(());
+        }
         let bf = zone::battlefield(self.n);
-        // Slots past the high-water mark were never used (01).
-        for i in 0..usize::from(*self.slot_high).min(self.slots.len()) {
-            let sick = self.slots.get(i).is_some_and(|x| {
-                x.zone == bf && x.controller() as usize == s && x.status & status::SICK != 0
-            });
+        // Only permanents on the battlefield can clear summoning sickness (CR 302.6).
+        let len = zone::segment(self.order, self.zones, self.index, bf).len();
+        for k in 0..len {
+            let Some(&si) = zone::segment(self.order, self.zones, self.index, bf).get(k) else {
+                break;
+            };
+            let i = usize::from(si);
+            let sick = self
+                .slots
+                .get(i)
+                .is_some_and(|x| x.controller() as usize == s && x.status & status::SICK != 0);
             if sick {
                 self.save_slot(i, slot_at::STATUS, 2, ev)?;
             }
@@ -495,9 +504,10 @@ impl<B: MarkOps> Regions<'_, B> {
     /// been under its control continuously since then (`CONTROL_SINCE`).
     fn clear_sick(&mut self, s: usize) {
         let bf = zone::battlefield(self.n);
-        let hi = usize::from(*self.slot_high);
-        for x in self.slots.iter_mut().take(hi) {
-            if x.zone == bf && x.controller() as usize == s {
+        for &si in zone::segment(self.order, self.zones, self.index, bf) {
+            if let Some(x) = self.slots.get_mut(usize::from(si))
+                && x.controller() as usize == s
+            {
                 x.status &= !status::SICK;
             }
         }
@@ -638,6 +648,19 @@ pub const CONTROL_KINDS: u128 = K::FrameSet.mask()
     | K::FramePush.mask()
     | K::FramePop.mask();
 
+// None of `CONTROL_KINDS` writes a facet any view reads, so `emit_control`
+// never needs to clear `FRESH_WORD` (`dr.bump_only` equals `dr.bump`).
+const _: () = assert!(
+    (K::FrameSet.writes()
+        | K::SetDecision.writes()
+        | K::ChoiceMade.writes()
+        | K::PriorityTo.writes()
+        | K::FramePush.writes()
+        | K::FramePop.writes())
+        & super::derived::ANY_READ
+        == 0
+);
+
 /// [`emit`] for a [`CONTROL_KINDS`] event (03 "Control-only emit"; P5 (a)):
 /// the kind's own fold, then the same generation bumps, seat dirty bits and
 /// `Full` row as [`emit`], skipping the fold dispatch, the set-tail sweep
@@ -674,7 +697,7 @@ pub fn emit_control<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     };
     let w = ev.write_set();
     let mut dr = d.regions();
-    dr.bump(w);
+    dr.bump_only(w);
     let mut seats = t.seats;
     while seats != 0 {
         dr.set_dirty_seat(seats.trailing_zeros() as usize, w);

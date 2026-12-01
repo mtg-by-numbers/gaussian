@@ -103,9 +103,22 @@ pub(crate) fn owed_within(
     mut hit: impl FnMut(usize) -> bool,
 ) -> Option<bool> {
     let mut seen = 0;
-    for k in 0..dr.slot_words() {
-        let owed = dr.owed_word(which, k);
-        let mut m = dr.summary_word(k) | owed;
+    let words = dr.slot_words();
+    // Hoist both mark bitmap slices once instead of per-word bounds and offset math.
+    let summary_words = dr.marks.as_chunks::<8>().0;
+    let owed_words = if which < gx_state::event::emit::OWED_VIEWS {
+        let owed_at = (2 + which) * dr.s / 8;
+        dr.marks.get(owed_at..).unwrap_or(&[]).as_chunks::<8>().0
+    } else {
+        &[]
+    };
+    for k in 0..words {
+        let owed = owed_words.get(k).map_or(0, |w| u64::from_le_bytes(*w));
+        let sw = summary_words.get(k).map_or(0, |w| u64::from_le_bytes(*w));
+        let mut m = sw | owed;
+        if m == 0 {
+            continue;
+        }
         while m != 0 {
             let b = m.trailing_zeros();
             m &= m - 1;

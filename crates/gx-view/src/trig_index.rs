@@ -414,6 +414,7 @@ where
 }
 
 /// Whether a region of `len` bytes fits S = `s` (derive's check).
+#[inline(always)]
 pub const fn region_fits(len: usize, s: usize) -> bool {
     Layout::of(len, s).is_some()
 }

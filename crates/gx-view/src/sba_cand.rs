@@ -669,6 +669,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 }
 
 /// Whether a region of `len` bytes is `sba_cand`'s at S = `s` (F4).
+#[inline(always)]
 pub(crate) fn region_fits(len: usize, s: usize) -> bool {
     Layout::of(len).is_some_and(|l| l.set_bytes * 8 == s)
 }

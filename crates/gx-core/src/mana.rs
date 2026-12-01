@@ -493,12 +493,57 @@ pub fn plan_flex(s: &Supply, pips: &Pips, admit: u64) -> Option<([u16; mana::CEL
     Some((m.spent(), ty))
 }
 
-/// Whether `s` pays `pips` (CR 601.2g): [`plan`] on the cells when it has
-/// no flexible unit, so a game without one pays nothing more.
+/// Fast exact payability over fixed cells when there are no `{S}` pips: each
+/// unit pays at most one typed pip and (if `GENERIC`) generic pips, so spending
+/// non-generic units on typed pips first is necessary and sufficient.
+fn pays_cells(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> bool {
+    if *pips == [0; 8] {
+        return true;
+    }
+    if pips.get(SNOW).copied().unwrap_or(0) != 0 {
+        return plan(cells, pips, admit).is_some();
+    }
+    let mut by_type = [0u32; mana::TYPES];
+    let mut non_gen = [0u32; mana::TYPES];
+    let mut gen_total = 0u32;
+    for &c in cells {
+        let n = u32::from(mana::count(c));
+        if n == 0 {
+            continue;
+        }
+        let k = mana::key_of(c);
+        if !admits(admit, k) {
+            continue;
+        }
+        let t = usize::from(mana::ty(k));
+        let is_gen = mana::attr(k) & mana::GENERIC != 0;
+        if let (Some(bt), Some(ng)) = (by_type.get_mut(t), non_gen.get_mut(t)) {
+            *bt += n;
+            if !is_gen {
+                *ng += n;
+            }
+        }
+        if is_gen {
+            gen_total += n;
+        }
+    }
+    let mut need_gen = u32::from(pips.get(GENERIC).copied().unwrap_or(0));
+    for ((&p, &bt), &ng) in pips.iter().zip(&by_type).zip(&non_gen) {
+        let p = u32::from(p);
+        if bt < p {
+            return false;
+        }
+        need_gen += p.saturating_sub(ng);
+    }
+    gen_total >= need_gen
+}
+
+/// Whether `s` pays `pips` (CR 601.2g): direct count check on cells with no
+/// flexible or snow pips, else the full matching.
 #[inline]
 pub fn pays(s: &Supply, pips: &Pips, admit: u64) -> bool {
     if s.flex.len == 0 {
-        plan(&s.cells, pips, admit).is_some()
+        pays_cells(&s.cells, pips, admit)
     } else {
         plan_flex(s, pips, admit).is_some()
     }
