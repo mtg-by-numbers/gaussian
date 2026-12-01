@@ -87,7 +87,7 @@ fn change(c: &Value) -> Result<Change, Refusal> {
             toughness: amount(a.get("toughness").unwrap_or(&Value::Null))?,
         }),
         Some("GrantKeyword") => {
-            let n = kind(a).unwrap_or("?");
+            let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
             Keyword::of(n)
                 .map(Change::GrantKeyword)
                 .ok_or_else(|| format!("Keyword::{n}"))

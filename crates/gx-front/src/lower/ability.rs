@@ -639,6 +639,15 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
+/// A keyword argument without its reminder-text wrapper (CR 702.1).
+pub(crate) fn keyword_node(v: &Value) -> &Value {
+    if kind(v) == Some("WithReminder") {
+        field(args(v), "keyword")
+    } else {
+        v
+    }
+}
+
 /// One `Ability`, through any presentation wrapper (CR 207.2c).
 pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     let mut a = a;
@@ -648,12 +657,7 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     let x = args(a);
     match kind(a) {
         Some("Keyword") => {
-            let name = if kind(x) == Some("WithReminder") {
-                field(args(x), "keyword")
-            } else {
-                x
-            };
-            let n = kind(name).unwrap_or("?");
+            let n = kind(keyword_node(x)).unwrap_or("?");
             Keyword::of(n)
                 .map(Ability::Keyword)
                 .ok_or_else(|| format!("Keyword::{n}"))

@@ -73,11 +73,7 @@ pub fn ability(a: &Value) -> Option<Result<Ability, Refusal>> {
     let x = args(a);
     match kind(a)? {
         "Keyword" => {
-            let k = if kind(x) == Some("WithReminder") {
-                args(x).get("keyword")?
-            } else {
-                x
-            };
+            let k = super::ability::keyword_node(x);
             match kind(k)? {
                 "Protection" => Some(protection(args(k)).map(Ability::Keyword)),
                 "Landwalk" => Some(landwalk(args(k)).map(Ability::Keyword)),
