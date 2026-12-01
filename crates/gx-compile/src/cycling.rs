@@ -9,14 +9,20 @@
 //! | Refusal | Stops |
 //! |---|---|
 //! | `engine:scoped mana` | a mana ability from a hand (CR 605.1a) |
-//! | `engine:scoped tokens`, `engine:scoped effects` | a body that makes a token or a continuous effect: those tables are row-aligned by the caller and a scoped row has no slot in them yet |
+//!
+//! Any token or continuous-effect table produced by the wrapped activated
+//! ability is returned alongside its row so `layout::abilities` keeps
+//! `row.tokens.abilities` and `row.effects.abilities` row-aligned with
+//! `row.abilities`.
 //!
 //! The program reads the rows back as a mask per card ([`hand_mask`]).
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::effects;
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row};
+use crate::tokens;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::scoped::{ScopeZone, Scoped};
@@ -28,8 +34,13 @@ pub const HAND: u8 = 1;
 /// discard its cost makes is a cycling, which "when you cycle" triggers hear (702.29c).
 pub const CYCLING: u8 = 1 << 7;
 
-/// Compiles a scoped ability `x` into `row`'s ability rows.
-pub fn row(x: &Scoped, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
+/// Compiles a scoped ability `x` into `row`'s ability rows and returns its
+/// row-aligned token and continuous-effect tables.
+pub fn row(
+    x: &Scoped,
+    st: &Subtypes,
+    row: &mut Row,
+) -> Result<(Vec<tokens::Face>, effects::Table), Refusal> {
     let ScopeZone::Hand = x.zone;
     let Ability::Activated { .. } = &x.ability else {
         return Err("engine:scoped ability".into());
@@ -42,12 +53,6 @@ pub fn row(x: &Scoped, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
         ..Card::default()
     };
     let one = crate::layout::compile(&face, st)?;
-    if one.tokens.abilities.iter().any(|t| !t.is_empty()) {
-        return Err("engine:scoped tokens".into());
-    }
-    if one.effects.abilities.iter().any(|t| !t.is_empty()) {
-        return Err("engine:scoped effects".into());
-    }
     let [mut a] = <[AbilityRow; 1]>::try_from(one.abilities)
         .map_err(|_| Refusal::from("engine:scoped ability"))?;
     if a.mana {
@@ -55,7 +60,9 @@ pub fn row(x: &Scoped, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
     }
     a.zone = HAND | if x.cycling { CYCLING } else { 0 };
     row.abilities.push(a);
-    Ok(())
+    let tok = one.tokens.abilities.into_iter().next().unwrap_or_default();
+    let eff = one.effects.abilities.into_iter().next().unwrap_or_default();
+    Ok((tok, eff))
 }
 
 /// The hand abilities of a card's rows: bit `i` is set when ability `i` works from a hand
