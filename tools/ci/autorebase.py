@@ -1,17 +1,31 @@
 #!/usr/bin/env python3
-"""Auto-rebase clean pull requests; label the conflicting and the ejected ones (.github/workflows/autorebase.yml).
+"""Keep `auto-rebase` pull requests able to land: rebase only the ones main conflicts with, label the
+stuck ones, and put an ejected one back in the merge queue (.github/workflows/autorebase.yml).
 
-  python3 tools/ci/autorebase.py push             # after a push to main: rebase every open `auto-rebase` PR that is behind
+  python3 tools/ci/autorebase.py push             # after a push to main: every open `auto-rebase` PR
+  python3 tools/ci/autorebase.py sync PR          # PR's branch moved, or the queue removed it: that PR alone
   python3 tools/ci/autorebase.py dequeue PR       # the merge queue removed PR: label it and say which job failed
 
-push, per pull request labelled `auto-rebase` (same-repository branches only):
-  - not behind main: nothing to do.
-  - `git rebase origin/main` is clean: `git push --force-with-lease` the branch, drop `needs-rebase`.
+push and sync, per pull request labelled `auto-rebase` (same-repository branches only):
+  - in the merge queue: left alone. A push to a queued branch takes it out of the queue.
+  - not behind main, or behind and merging cleanly: the branch is NOT pushed. The queue gates the merged
+    result, so a clean branch needs no rebase, and a push restarts its checks: rebasing every branch on
+    every push to main cancelled each run before it finished, and no pull request ever went green.
   - it conflicts only in the derived pins (tools/ci/pins.py: the census floors, the bench baseline and
     the pages generated from it): main's side wins, and the rebase goes on. In a rebase `--ours` is the
     branch being rebased onto (main) and `--theirs` is the pull request's own commit, so `--ours` is main.
+    The rebased branch is pushed with `git push --force-with-lease`.
   - any other conflict: `git rebase --abort`, label `needs-rebase`, and one comment naming the files
     (found again by its marker, so a later push to main never posts a second).
+  - a pull request that merges cleanly loses `needs-rebase`, and is re-armed (below).
+re-arm: the queue clears auto-merge when it removes a pull request, so nothing puts it back. A pull
+request that merges cleanly, is not a draft, is not queued and has no auto-merge gets auto-merge again
+(or is queued at once when its checks are already green), and loses `queue-ejected`, when its last
+removal was
+  - for a conflict with main (`merge_conflict`, `invalid_merge_commit`): always, the conflict is gone;
+  - for anything else (a failed gate, a person's dequeue): only once a person pushed to it afterwards.
+    A pull request nobody fixed, or that a person holds out of the queue, stays out.
+A pull request the queue never removed is never armed here: a person queues it the first time.
 dequeue: label `queue-ejected` and one comment (per failed run) naming the latest failed merge_group
 run's failing jobs.
 
@@ -28,6 +42,13 @@ from pins import ours  # noqa: E402
 
 LABEL = "auto-rebase"
 CONFLICT = "needs-rebase"
+BY_CONFLICT = ("merge_conflict", "invalid_merge_commit")  # removal reasons a clean merge cures
+STATE = """query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){
+id isDraft isInMergeQueue autoMergeRequest{enabledAt} commits(last:1){nodes{commit{committedDate}}}
+timelineItems(last:60,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT,HEAD_REF_FORCE_PUSHED_EVENT]){nodes{
+__typename ... on RemovedFromMergeQueueEvent{createdAt reason} ... on HeadRefForcePushedEvent{actor{__typename}}}}}}}"""
+ARM = "mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}"
+ENQUEUE = "mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){clientMutationId}}"
 EJECTED = "queue-ejected"
 M_CONFLICT = "<!-- autorebase:needs-rebase -->"
 M_EJECTED = "<!-- autorebase:queue-ejected:{run} -->"
@@ -104,14 +125,75 @@ def resolve_pins(r):
     return ["(rebase kept stopping after %d commits)" % MAX_STEPS]
 
 
+def pr_state(r, n):
+    """The pull request's queue state and its removals and pushes, oldest first. None when the query fails."""
+    owner, _, name = r.repo.partition("/")
+    data = gh_json(r, "api", "graphql", "-f", "query=" + STATE, "-F", f"owner={owner}", "-F", f"name={name}", "-F", f"n={n}")
+    try:
+        return data["data"]["repository"]["pullRequest"]
+    except (KeyError, TypeError):
+        return None
+
+
+def wants_rearm(st):
+    """True when the queue removed this pull request and nothing holds it out (the module text has the rule)."""
+    if not st or st.get("isDraft") or st.get("isInMergeQueue") or st.get("autoMergeRequest"):
+        return False
+    items = (st.get("timelineItems") or {}).get("nodes") or []
+    last = max((i for i, x in enumerate(items) if x.get("__typename") == "RemovedFromMergeQueueEvent"), default=None)
+    if last is None or items[last].get("reason") == "merged":
+        return False
+    if items[last].get("reason") in BY_CONFLICT:
+        return True
+    # A rebase this job pushed is no fix. A person's push after the removal counts: a force-push of
+    # theirs, or a head commit made after it with no force-push by a bot since.
+    pushers = [(x.get("actor") or {}).get("__typename") for x in items[last + 1:]]
+    if pushers:
+        return "User" in pushers
+    head = [c["commit"]["committedDate"] for c in (st.get("commits") or {}).get("nodes") or []]
+    return bool(head) and head[-1] > items[last].get("createdAt", "~")
+
+
+def rearm(r, pr, st):
+    """Gives a removed pull request auto-merge again, or queues it when it is already green. True when done."""
+    if not wants_rearm(st):
+        return False
+    n = pr["number"]
+    if r.gh("api", "graphql", "-f", "query=" + ARM, "-F", f"id={st['id']}")[0] != 0:
+        # Auto-merge is refused when every check has passed: there is nothing to wait for, so queue it.
+        if r.gh("api", "graphql", "-f", "query=" + ENQUEUE, "-F", f"id={st['id']}")[0] != 0:
+            print(f"autorebase: #{n} could not be re-armed")
+            return False
+    if EJECTED in [l["name"] for l in pr.get("labels", [])]:
+        label(r, n, remove=[EJECTED])
+    return True
+
+
+def settle(r, pr):
+    """One pull request, start to finish: rebase when main conflicts with it, then clear the stale label
+    and re-arm it when it merges cleanly. Returns rebase_one's word, with " rearmed" after it when re-armed."""
+    st = pr_state(r, pr["number"])
+    if st and st.get("isInMergeQueue"):
+        return "queued"
+    result = rebase_one(r, pr)
+    if result not in ("current", "clean", "pushed"):
+        return result
+    if CONFLICT in [l["name"] for l in pr.get("labels", [])]:
+        label(r, pr["number"], remove=[CONFLICT])
+    return result + (" rearmed" if rearm(r, pr, st) else "")
+
+
 def rebase_one(r, pr):
-    """Rebases one pull request. Returns "current", "pushed", "conflict" or "skipped"."""
+    """Rebases one pull request when main conflicts with it. Returns "current", "clean", "pushed",
+    "conflict" or "skipped"."""
     n, branch = pr["number"], pr["headRefName"]
     if pr.get("isCrossRepository") or branch.startswith("mergify/"):
         return "skipped"
     r.git("fetch", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
     if r.git("merge-base", "--is-ancestor", "origin/main", f"origin/{branch}")[0] == 0:
         return "current"
+    if r.git("merge-tree", "--write-tree", "origin/main", f"origin/{branch}")[0] == 0:
+        return "clean"
     rc, tip = r.git("rev-parse", f"origin/{branch}")
     tip = tip.strip()
     r.git("switch", "-q", "--detach", f"origin/{branch}")
@@ -132,8 +214,6 @@ def rebase_one(r, pr):
     rc, _ = r.git("push", "-q", f"--force-with-lease=refs/heads/{branch}:{tip}", "origin", f"HEAD:refs/heads/{branch}")
     if rc != 0:
         return "skipped"  # the branch moved under us; the next push to main tries again
-    if CONFLICT in [l["name"] for l in pr.get("labels", [])]:
-        label(r, n, remove=[CONFLICT])
     return "pushed"
 
 
@@ -143,10 +223,20 @@ def push(r):
     r.git("fetch", "-q", "origin", "main")
     tally = {}
     for pr in sorted(prs, key=lambda p: p["number"]):
-        result = rebase_one(r, pr)
+        result = settle(r, pr)
         tally[result] = tally.get(result, 0) + 1
         print(f"autorebase: #{pr['number']} {pr['headRefName']}: {result}")
     print("autorebase: " + (", ".join(f"{k} {v}" for k, v in sorted(tally.items())) or "no pull request is labelled " + LABEL))
+    return 0
+
+
+def sync(r, n):
+    pr = gh_json(r, "pr", "view", str(n), "-R", r.repo, "--json", "number,headRefName,isCrossRepository,labels,state")
+    if not pr or pr.get("state") != "OPEN" or LABEL not in [l["name"] for l in pr.get("labels", [])]:
+        print(f"autorebase: #{n} is not an open pull request labelled {LABEL}")
+        return 0
+    r.git("fetch", "-q", "origin", "main")
+    print(f"autorebase: #{n} {pr['headRefName']}: {settle(r, pr)}")
     return 0
 
 
@@ -173,11 +263,11 @@ def dequeue(r, pr):
 def main(argv=None):
     a = argv if argv is not None else sys.argv[1:]
     repo = os.environ.get("REPO", "")
-    if not repo or not a or (a[0] == "dequeue" and len(a) != 2) or a[0] not in ("push", "dequeue"):
+    if not repo or not a or a[0] not in ("push", "sync", "dequeue") or len(a) != (1 if a[0] == "push" else 2):
         print(__doc__)
         return 2
     r = Runner(repo)
-    return push(r) if a[0] == "push" else dequeue(r, int(a[1]))
+    return push(r) if a[0] == "push" else (sync if a[0] == "sync" else dequeue)(r, int(a[1]))
 
 
 if __name__ == "__main__":

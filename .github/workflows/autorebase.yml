@@ -1,10 +1,14 @@
-# Rebases the open pull requests labelled `auto-rebase` (every agent pull request has it) onto main
-# after each push to main, and labels the ones that cannot go on. tools/ci/autorebase.py holds the
-# logic and tools/ci/test_autorebase.py tests it.
-#   push       a clean rebase is force-pushed with lease; a conflict in the derived pins (tools/ci/pins.py)
-#              takes main's side; any other conflict labels `needs-rebase` and comments once.
-#   dequeued   the merge queue removed a pull request: label `queue-ejected`, comment once with the
-#              latest failed merge_group run's failing jobs.
+# Keeps the open pull requests labelled `auto-rebase` (every agent pull request has it) able to land.
+# tools/ci/autorebase.py holds the logic and tools/ci/test_autorebase.py tests it.
+#   push         after each push to main, per pull request: one that merges cleanly is left alone (a push
+#                restarts its checks, and the queue gates the merged result anyway); a conflict in the
+#                derived pins (tools/ci/pins.py) takes main's side and is force-pushed with lease; any
+#                other conflict labels `needs-rebase` and comments once. One the queue removed, and that
+#                merges cleanly again, gets auto-merge back and so re-enters the queue.
+#   dequeued     the merge queue removed a pull request: label `queue-ejected`, comment once with the
+#                latest failed merge_group run's failing jobs, then the same pass for that pull request.
+#   synchronize  a pull request's branch moved: the same pass for that pull request, so a rebase by hand
+#                re-enters the queue without waiting for the next push to main.
 # A push made with GITHUB_TOKEN starts no checks, so the job runs in the `pins` environment (main only)
 # and pushes with the pins App token, the same App the pins bot opens its pull request with.
 # pull_request_target runs this file from main and checks out main only: no pull request code runs.
@@ -14,7 +18,7 @@ on:
   push:
     branches: [main]
   pull_request_target:
-    types: [dequeued]
+    types: [dequeued, synchronize]
   workflow_dispatch:
 
 permissions:
@@ -54,8 +58,14 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 tools/ci/autorebase.py push
       - name: ejected
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request_target' && github.event.action == 'dequeued'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR: ${{ github.event.pull_request.number }}
         run: python3 tools/ci/autorebase.py dequeue "$PR"
+      - name: one pull request
+        if: github.event_name == 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 tools/ci/autorebase.py sync "$PR"
