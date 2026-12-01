@@ -11,8 +11,7 @@ def "Fresh Hold" battle
 
 [setup]
 card p1 battlefield "Spent Hold" as @s
-card p1 battlefield "Fresh Hold" as @f
-defense @f 2
+card p1 battlefield "Fresh Hold" as @f counter defense 2
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -24,5 +23,5 @@ p1 pass
 [expect]
 zone @s graveyard
 zone @f battlefield
-defense @f 2
+counter @f defense 2
 decision p2 priority main1

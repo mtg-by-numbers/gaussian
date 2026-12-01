@@ -325,3 +325,63 @@ fn unbuilt_paths_are_not_impl_or_unknown() {
     );
     assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
 }
+
+/// #851: `loyalty N` and `defense N` on `def` lines compile into
+/// `Program::has_entries` / `Program::entry`, so a planeswalker or battle cast
+/// from hand enters with its printed counters and survives SBAs (CR 306.5b, 310.4b).
+#[test]
+fn scenario_program_exposes_loyalty_and_defense_entries() {
+    let text = "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n\
+        def \"Ash Seer\" planeswalker cost {2} loyalty 4\n\
+        def \"Frontier Hold\" battle cost {2} defense 5\n\
+        [setup]\n\
+        card p1 hand \"Ash Seer\" as @seer\n\
+        card p1 hand \"Frontier Hold\" as @hold\n\
+        mana p1 {4}\n\
+        card p1 library \"Filler\" x 3\n\
+        card p2 library \"Filler\" x 3\n\
+        turn p1 main1\n\
+        priority p1\n\
+        [actions]\n\
+        p1 cast @seer\n\
+        p1 pass\n\
+        p2 pass\n\
+        p1 cast @hold\n\
+        p1 pass\n\
+        p2 pass\n\
+        [expect]\n\
+        zone @seer battlefield\n\
+        now-counter @seer loyalty 4\n\
+        zone @hold battlefield\n\
+        now-counter @hold defense 5\n";
+    let sc = dsl::parse(text).expect("parses");
+    assert_eq!(run::run(&sc, &pin(), &mut CoreEngine::new()), Outcome::Pass);
+}
+
+/// #852: `"defense"` in `Game::new` maps to `sba_cand::counter::DEFENSE`, so
+/// `counter defense N` in setup and expect talks to combat damage and SBA 704.5w.
+#[test]
+fn defense_counter_name_maps_to_sba_defense_id() {
+    let text = "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n\
+        def \"Stone Brute\" creature 3/3\n\
+        def \"Weak Hold\" battle\n\
+        def \"Firm Hold\" battle\n\
+        [setup]\n\
+        card p1 battlefield \"Stone Brute\" as @brute\n\
+        card p2 battlefield \"Weak Hold\" as @weak counter defense 3\n\
+        card p2 battlefield \"Firm Hold\" as @firm counter defense 4\n\
+        card p1 library \"Filler\" x 3\n\
+        card p2 library \"Filler\" x 3\n\
+        turn p1 main1\n\
+        priority p1\n\
+        [actions]\n\
+        p1 op DEAL_DAMAGE @brute @weak 3\n\
+        p1 op DEAL_DAMAGE @brute @firm 3\n\
+        p1 pass\n\
+        [expect]\n\
+        zone @weak graveyard\n\
+        zone @firm battlefield\n\
+        counter @firm defense 1\n";
+    let sc = dsl::parse(text).expect("parses");
+    assert_eq!(run::run(&sc, &pin(), &mut CoreEngine::new()), Outcome::Pass);
+}

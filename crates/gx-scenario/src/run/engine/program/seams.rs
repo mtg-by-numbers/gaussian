@@ -46,3 +46,27 @@ fn a_filled_row_is_what_the_program_reads() {
     assert!(p.cost_mods(8, 0).is_empty());
     assert_eq!(p.entry(8, 0), Entry::NONE);
 }
+
+#[test]
+fn loyalty_and_defense_defs_populate_program_entries() {
+    use gx_view::sba_cand::counter as obj;
+    let sc = crate::dsl::parse(
+        "scenario t\ncites 306.5b 310.4b\nsource cr-rule 306.5b\nseats 2\n\
+         def \"Ash Seer\" planeswalker cost {2} loyalty 4\n\
+         def \"Frontier Hold\" battle cost {2} defense 5\n\
+         def \"Hollow Seer\" planeswalker cost {1} loyalty 0\n\
+         def \"Field Hound\" creature 2/2 cost {1}\n\
+         [setup]\nturn p1 main1\n",
+    )
+    .expect("parses");
+    let defs: Vec<&Def> = sc.defs.iter().map(|d| &d.item).collect();
+    let mut p = ScenarioProgram::new(&defs, Mutation::None).expect("builds");
+    for (card, row) in [(1, 0), (2, 1), (3, 2), (4, 3)] {
+        p.bind(card, row).expect("binds");
+    }
+    assert!(p.has_entries());
+    assert_eq!(p.entry(1, 0).counters[0], (obj::LOYALTY, 4));
+    assert_eq!(p.entry(2, 0).counters[0], (obj::DEFENSE, 5));
+    assert_eq!(p.entry(3, 0), Entry::NONE);
+    assert_eq!(p.entry(4, 0), Entry::NONE);
+}

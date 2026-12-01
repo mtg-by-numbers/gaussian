@@ -11,8 +11,7 @@ def "Field Hound" creature 2/2
 
 [setup]
 card p1 battlefield "Field Hound" as @post
-card p1 battlefield "Frontier Hold" as @hold attached @post
-defense @hold 3
+card p1 battlefield "Frontier Hold" as @hold attached @post counter defense 3
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1

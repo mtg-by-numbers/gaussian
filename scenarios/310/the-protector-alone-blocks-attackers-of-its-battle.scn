@@ -12,8 +12,7 @@ def "Frontier Hold" battle
 
 [setup]
 card p1 battlefield "Stone Brute" as @brute
-card p2 battlefield "Frontier Hold" as @hold
-defense @hold 4
+card p2 battlefield "Frontier Hold" as @hold counter defense 4
 card p2 battlefield "Wall Guard" as @mine
 card p3 battlefield "Wall Guard" as @other
 card p1 library "Filler Card" x 5

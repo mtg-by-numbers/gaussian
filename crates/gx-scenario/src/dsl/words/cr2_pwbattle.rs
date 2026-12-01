@@ -1,15 +1,58 @@
-//! `gx-scenario::dsl::words::cr2_pwbattle`: the `pwbattle` lane's card-table words.
-//! Seams stub: no words yet. `Def::cr2_pwbattle` ([`Cr2PwbattleWords`]) holds what they
-//! fill; the engine reads it in `run::engine::program::cr2_pwbattle`.
+//! `gx-scenario::dsl::words::cr2_pwbattle`: the `pwbattle` lane's card-table
+//! words (CR 209.1, 210.1, 306.5b, 310.4b).
+//!
+//! - `loyalty N`: printed loyalty, entering with N loyalty counters (CR 209.1, 306.5b).
+//! - `defense N`: printed defense, entering with N defense counters (CR 210.1, 310.4b).
+//!
+//! `Def::cr2_pwbattle` ([`Cr2PwbattleWords`]) holds what they fill; the engine
+//! reads it in `run::engine::program::cr2_pwbattle`. Parsing is tooling: it
+//! allocates.
 
 use super::{Def, Problem, Word};
+use crate::dsl::Cur;
 
 /// What the `pwbattle` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct Cr2PwbattleWords {}
+pub struct Cr2PwbattleWords {
+    /// `loyalty N`: printed loyalty, entering with N loyalty counters (CR 209.1, 306.5b).
+    pub loyalty: Option<u8>,
+    /// `defense N`: printed defense, entering with N defense counters (CR 210.1, 310.4b).
+    pub defense: Option<u8>,
+}
+
+/// A non-negative counter count fitting in `u8` (`Entry::counters`).
+fn count(c: &mut Cur<'_>, what: &str) -> Result<u8, Problem> {
+    let line = c.line;
+    let n = c.uint(what)?;
+    u8::try_from(n).map_err(|_| Problem {
+        line,
+        msg: format!("{what} {n}: at most 255"),
+    })
+}
+
+fn loyalty(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_pwbattle.loyalty = Some(count(c, "a loyalty number")?);
+    Ok(())
+}
+
+fn defense(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_pwbattle.defense = Some(count(c, "a defense number")?);
+    Ok(())
+}
 
 /// The `pwbattle` lane's card-table words.
-pub const WORDS: &[Word] = &[];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "loyalty",
+        parse: loyalty,
+        help: "loyalty N: enters with N loyalty counters (CR 209.1, 306.5b)",
+    },
+    Word {
+        name: "defense",
+        parse: defense,
+        help: "defense N: enters with N defense counters (CR 210.1, 310.4b)",
+    },
+];
 
 /// Trigger event words (`triggered WORD ...`) the `pwbattle` lane adds; the
 /// engine maps each in `run::engine::program::cr2_pwbattle::TRIGGERS`.

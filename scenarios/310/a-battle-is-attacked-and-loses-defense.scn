@@ -11,8 +11,7 @@ def "Frontier Hold" battle
 
 [setup]
 card p1 battlefield "Stone Brute" as @brute
-card p2 battlefield "Frontier Hold" as @hold
-defense @hold 5
+card p2 battlefield "Frontier Hold" as @hold counter defense 5
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 begin-combat
@@ -23,7 +22,7 @@ p2 pass
 
 [expect]
 offered attack @brute @hold
-defense @hold 5
+counter @hold defense 5
 
 [actions]
 p1 attack @brute @hold
@@ -32,7 +31,7 @@ p2 pass
 p1 pass-to p1 main2
 
 [expect]
-defense @hold 2
+counter @hold defense 2
 damage @hold 0
 life p2 20
 zone @hold battlefield

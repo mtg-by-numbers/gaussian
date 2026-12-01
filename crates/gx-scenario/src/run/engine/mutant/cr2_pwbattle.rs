@@ -7,18 +7,18 @@ use super::hooks::Hooks;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
-use gx_view::ce::part::Face;
+use gx_state::event::{Event, EventKind};
+use gx_view::ce::part::{Face, attach};
 use gx_view::derive::Buffer;
+use gx_view::sba_cand::counter;
 use std::any::Any;
 
 /// Battle card-type bit (02-signature `types` bit 1).
 const BATTLE: u16 = 1 << 1;
+/// Instant card-type bit (02-signature `types` bit 6).
+const INSTANT: u16 = 1 << 6;
 /// Planeswalker card-type bit (02-signature `types` bit 11).
 const PLANESWALKER: u16 = 1 << 11;
-/// Equipment's attach kind (`ce::part::attach`).
-use gx_view::ce::part::attach;
-use gx_view::sba_cand::counter;
-use gx_state::event::{Event, EventKind};
 
 group! {
     Cr2Pwbattle;
@@ -39,6 +39,14 @@ group! {
     /// Loyalty counters vanish from a planeswalker: its loyalty is not its
     /// counters (CR 306.5c).
     LoyaltyNotCounters,
+    /// A planeswalker enters with no loyalty counters (CR 209.1, 306.5, 306.5b).
+    NoLoyaltyEntry,
+    /// A battle enters with no defense counters (CR 210.1, 310.4, 310.4b).
+    NoDefenseEntry,
+    /// A planeswalker spell resolves as an instant does: to the graveyard (CR 306.2).
+    PlaneswalkerSpellFizzles,
+    /// A battle spell resolves as an instant does: to the graveyard (CR 310.2).
+    BattleSpellFizzles,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -53,6 +61,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BattleStaysAttached, &["310.10"]),
     (M::DefenseNotCounters, &["310.4c"]),
     (M::LoyaltyNotCounters, &["306.5c"]),
+    (M::NoLoyaltyEntry, &["209.1", "306.5", "306.5b"]),
+    (M::NoDefenseEntry, &["210.1", "310.4", "310.4b"]),
+    (M::PlaneswalkerSpellFizzles, &["306.2"]),
+    (M::BattleSpellFizzles, &["310.2"]),
 ];
 
 impl Hooks for M {
@@ -63,6 +75,12 @@ impl Hooks for M {
             M::BattleStaysAttached if face.types & BATTLE != 0 => {
                 face.types &= !BATTLE;
                 face.attach = attach::EQUIPMENT;
+            }
+            M::PlaneswalkerSpellFizzles if face.types & PLANESWALKER != 0 => {
+                face.types = INSTANT;
+            }
+            M::BattleSpellFizzles if face.types & BATTLE != 0 => {
+                face.types = INSTANT;
             }
             _ => {}
         }
