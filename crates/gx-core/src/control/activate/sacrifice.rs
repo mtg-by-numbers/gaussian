@@ -16,45 +16,88 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Afford, Bar, Ctx, GameStore, ability_of, operand, potential::free, potential::merge_all,
+    Afford, Bar, Ctx, GameStore, ability_of, operand,
+    potential::{SlotPot, free, merge_all},
     potential_into_without, ready, ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
 
-/// Whether activating `ab` (of the permanent in `slot`) leaves `total`
-/// payable: the pool and its yield, plus every other source's potential.
-/// An ability that does not sacrifice its source is always fine (a tap, a
-/// life payment or a chosen sacrifice is no final loss of this source;
-/// CR 605.3a). The
-/// `reserved` source of an activation's own `{T}` is left out of the
-/// potential with the sacrificed one, as the listing and the window's `stuck`
-/// leave it out (CR 601.2h, 602.5a).
-fn keeps_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    bar: &Bar,
-    ab: &gx_prog::spell::Ability<'_>,
-    total: &[u8; 8],
-) -> bool {
-    if !super::costs::sacrifices_self(ab) {
-        return true;
+/// Lazily-built [`SlotPot`] with a one-slot cache so testing all abilities of
+/// one flexible sacrificing source computes "supply without `slot`" once in
+/// O(1) instead of rescanning the battlefield per candidate (issue #805).
+struct SacCache {
+    pot: SlotPot,
+    built: bool,
+    cached: Option<(u16, Supply)>,
+}
+
+impl SacCache {
+    const fn new() -> Self {
+        Self {
+            pot: SlotPot::empty(),
+            built: false,
+            cached: None,
+        }
     }
-    let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-    potential_into_without(
-        cx,
-        seat,
-        ([Some(slot), bar.reserved()], bar.lost.as_ref()),
-        &mut s,
-    );
-    merge_all(&mut s.cells, ab);
-    mana::pays(&s, total, 0)
+
+    /// Supply without `slot`, computed once per slot from `self.pot` (O(1) for
+    /// flex and single-ability fixed sacrificing sources; exact fallback to
+    /// `potential_into_without` otherwise).
+    fn without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        bar: &Bar,
+    ) -> Supply {
+        if let Some((s, sup)) = self.cached
+            && s == slot
+        {
+            return sup;
+        }
+        if !self.built {
+            self.pot.build(cx, seat, bar);
+            self.built = true;
+        }
+        let sup = match self.pot.without_slot(cx, slot) {
+            Some(s) => s,
+            None => {
+                let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+                potential_into_without(
+                    cx,
+                    seat,
+                    ([Some(slot), bar.reserved()], bar.lost.as_ref()),
+                    &mut s,
+                );
+                s
+            }
+        };
+        self.cached = Some((slot, sup));
+        sup
+    }
+
+    fn keeps_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+        bar: &Bar,
+        ab: &gx_prog::spell::Ability<'_>,
+        total: &[u8; 8],
+    ) -> bool {
+        if !super::costs::sacrifices_self(ab) {
+            return true;
+        }
+        let mut s = self.without(cx, seat, slot, bar);
+        merge_all(&mut s.cells, ab);
+        mana::pays(&s, total, 0)
+    }
 }
 
 /// [`super::list_paying_bar`] for a window whose locked total is
 /// `total`: a sacrificing mana ability is listed only when it
-/// [`keeps_payable`] (or the pool already pays).
+/// keeps `total` payable (or the pool already pays).
 pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -64,6 +107,7 @@ pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) {
     let pooled = mana::plan(&mana::pool(cx.g, seat), total, 0).is_some();
     let mut af = Afford::new();
+    let mut cache = SacCache::new();
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
             return true;
@@ -78,7 +122,7 @@ pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             if ab.mana
                 && !bar.bars(slot, &ab)
                 && ready_in(cx, seat, slot, &ab, false, &mut af)
-                && (pooled || keeps_payable(cx, seat, slot, &bar, &ab, total))
+                && (pooled || cache.keeps_payable(cx, seat, slot, &bar, &ab, total))
                 && !sink.push(code(class::MANA, operand(slot, i)))
             {
                 return false;
@@ -93,7 +137,7 @@ pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 /// mana ability with constant `ADD_MANA` ops only (the op check of
 /// `autopay::mechanical`), lowest slot and index first. One that makes the
 /// total payable with the pool and the sources that sacrifice nothing wins;
-/// else the first that [`keeps_payable`] and adds a type the remaining cost
+/// else the first that keeps `total` payable and adds a type the remaining cost
 /// needs. A source is never spent for a type the plan does not need.
 pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -105,6 +149,7 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     let all = [u32::MAX; super::SLOT_WORDS];
     let mut base = Supply::of([0; gx_state::event::mana::CELLS]);
     potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base);
+    let mut cache = SacCache::new();
     let (mut closes, mut needed) = (None, None);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
@@ -137,7 +182,7 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             }
             if needed.is_none()
                 && crate::control::cast::autopay::useful(&pool, total, mask)
-                && keeps_payable(cx, seat, slot, &bar, &ab, total)
+                && cache.keeps_payable(cx, seat, slot, &bar, &ab, total)
             {
                 needed = Some((slot, i));
             }
