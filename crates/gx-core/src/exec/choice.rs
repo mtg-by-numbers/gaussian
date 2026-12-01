@@ -217,12 +217,14 @@ fn flow_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    // A `HAND` choice with a `reg` is an each-player discard: every seat
+    // chooses in APNAP order from `seat` (CR 101.4).
     let spec = crate::control::choose::Spec {
         kind,
         seat,
         min,
         max,
-        apnap: false,
+        apnap: kind == crate::control::choose::kind::HAND && reg != 0,
         dest: f.at,
         reg,
     };

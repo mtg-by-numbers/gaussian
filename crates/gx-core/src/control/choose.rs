@@ -320,11 +320,18 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = byte(cx.g, at + SEAT);
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
-    let live = cx.live_mask();
+    let live = round_mask(cx, at);
     pull_chars(cx)?;
     let left = {
         let v = cx.d.view();
         any_left(cx.g, &v, at, ck & 0x0f, seat)
+    };
+    // CR 101.3: a seat of an each-player discard whose hand holds no more
+    // cards than it owes discards them all, with no choice to pose.
+    let picked = if ck & APNAP != 0 && ck & 0x0f == kind::HAND && has(live, seat) && left {
+        take_all(cx, at, seat, picked, max)?
+    } else {
+        picked
     };
     if has(live, seat) && picked < max && left {
         return Ok(Flow::Decide(Ask {
@@ -350,6 +357,59 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // (CR 514.1, 101.4; D4, W4-2).
     step::propose(cx, f.at, n)?;
     Ok(Flow::Continue)
+}
+
+/// The seats that choose in the frame at `at`: the live seats, less the
+/// seat an each-opponent discard excludes (its `reg` is `2 + seat`; `reg` 1
+/// is every player, 0 a single chooser).
+fn round_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+) -> u8 {
+    let live = cx.live_mask();
+    let (ck, reg) = (byte(cx.g, at + CKIND), byte(cx.g, at + REG));
+    match reg.checked_sub(2) {
+        Some(skip) if ck & APNAP != 0 && ck & 0x0f == kind::HAND && skip < 8 => {
+            live & !(1u8 << skip)
+        }
+        _ => live,
+    }
+}
+
+/// Picks every open candidate of `seat` at once when no more are owed than
+/// it holds; returns the seat's pick count after.
+fn take_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    seat: u8,
+    picked: u8,
+    max: u8,
+) -> Result<u8, StepError> {
+    let owed = usize::from(max.saturating_sub(picked));
+    let mut held = 0;
+    {
+        let v = cx.d.view();
+        for i in 0..slots(cx.g) {
+            if open(cx.g, &v, at, kind::HAND, seat, i) {
+                held += 1;
+            }
+        }
+    }
+    if held == 0 || held > owed {
+        return Ok(picked);
+    }
+    for i in 0..slots(cx.g) {
+        let take = {
+            let v = cx.d.view();
+            open(cx.g, &v, at, kind::HAND, seat, i)
+        };
+        if take {
+            let b = cx.read(at + SET + i / 8, 1) | 1 << (i % 8);
+            cx.set(at + SET + i / 8, 1, b)?;
+        }
+    }
+    cx.set(at + PICKED, 1, u64::from(max))?;
+    Ok(max)
 }
 
 /// Whether moving from `seat` to `next` passes the round's first seat. Every
@@ -391,7 +451,7 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
         let start = byte(cx.g, at + START);
-        let live = cx.live_mask();
+        let live = round_mask(cx, at);
         for s in priority::apnap(start, asked, n) {
             if !has(live, s) {
                 continue;
@@ -403,7 +463,7 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
     let mut rows = 0;
-    let live = cx.live_mask();
+    let live = round_mask(cx, at);
     pull_chars(cx)?;
     for i in 0..slots(cx.g) {
         if !picked_slot(cx.g, at, i) {
