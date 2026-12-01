@@ -1,0 +1,36 @@
+# "Whenever this creature deals combat damage to a player" triggers as the
+# damage is dealt and is put on the stack before the active player gets
+# priority (CR 510.3a), though no one could cast a spell or activate an
+# ability while the damage was being dealt (CR 603.2a). At four seats the
+# attacked seat, the third, takes the damage.
+scenario a-combat-damage-trigger-waits-after-the-damage
+cites 510.3a 603.2a
+source cr-rule 510.3a
+seats 4
+format duel
+tag combat trigger multiplayer
+def "Gem Thief" creature 2/2 triggered combat-damage this "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Gem Thief" as @thief
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @thief p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 damage
+
+[expect]
+life p3 18
+events TriggerPend 1

@@ -1,0 +1,45 @@
+# An attack trigger triggers at the point its creature is declared as an
+# attacker (CR 508.2a), once for each declaration: two attackers with the
+# ability trigger it twice, a third attacker without it adds nothing, and a
+# "this" ability does not answer another creature's declaration (CR 508.3a).
+scenario an-attack-trigger-fires-once-per-declared-attacker
+cites 508.2a 508.3a
+source cr-rule 508.2a
+seats 4
+format duel
+tag combat trigger multiplayer
+def "Drum Rider" creature 2/2 triggered attacks this "GAIN_LIFE ctx.controller, #2; RET"
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Drum Rider" as @r1
+card p1 battlefield "Drum Rider" as @r2
+card p1 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @r1 p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 attack @r2 p3
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 attack @bear p4
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order

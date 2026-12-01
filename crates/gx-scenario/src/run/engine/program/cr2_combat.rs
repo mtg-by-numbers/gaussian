@@ -7,9 +7,68 @@
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
+use gx_prog::spell::{On, seat};
+
+/// A damage row's `seat` byte for combat damage to any player (`dmgtrig::bits`).
+const COMBAT_DAMAGE: u8 = 1 << 4;
 
 /// The `combat` lane's `triggered` event words.
-pub(super) const TRIGGERS: &[TriggerWord] = &[];
+pub(super) const TRIGGERS: &[TriggerWord] = &[
+    // "Whenever a creature attacks" (CR 508.1m, 508.3a).
+    TriggerWord {
+        name: "attacks",
+        on: |m| {
+            let on = if m == Mutation::AttacksReadAsBlocks {
+                On::Blocks
+            } else {
+                On::Attacks
+            };
+            (on, seat::ANY)
+        },
+    },
+    // "Whenever a creature you control attacks" (CR 508.3c).
+    TriggerWord {
+        name: "attacks-you",
+        on: |m| {
+            let who = if m == Mutation::AttacksYouReadAsAny {
+                seat::ANY
+            } else {
+                seat::YOU
+            };
+            (On::Attacks, who)
+        },
+    },
+    // "Whenever a creature blocks" (CR 509.1i, 509.3a).
+    TriggerWord {
+        name: "blocks",
+        on: |m| {
+            let on = if m == Mutation::BlocksReadAsAttacks {
+                On::Attacks
+            } else {
+                On::Blocks
+            };
+            (on, seat::ANY)
+        },
+    },
+    // "Whenever a creature deals combat damage to a player" (CR 510.3a):
+    // `gx-core`'s damage row bits, combat only, a player the recipient.
+    TriggerWord {
+        name: "combat-damage",
+        on: |m| {
+            let on = if m == Mutation::DamageReadAsBlocks {
+                On::Blocks
+            } else {
+                On::Damage
+            };
+            (on, COMBAT_DAMAGE)
+        },
+    },
+    // "Whenever a creature you control blocks".
+    TriggerWord {
+        name: "blocks-you",
+        on: |_| (On::Blocks, seat::YOU),
+    },
+];
 
 /// The `combat` lane's part of def `i`'s row.
 pub(super) fn row(

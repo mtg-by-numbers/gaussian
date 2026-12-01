@@ -1,0 +1,35 @@
+# "Whenever a creature you control attacks" triggers for its controller's
+# declaration only (CR 508.3c): the first seat's watcher answers its own
+# creature's attack, the second seat's watcher of the same wording does not,
+# while a watcher of any creature's attack at the third seat does (CR 508.3a).
+scenario a-player-attacking-triggers-the-watchers-of-their-creatures
+cites 508.3 508.3a 508.3c
+source cr-rule 508.3c
+seats 4
+format duel
+tag combat trigger multiplayer
+def "Drum Rider" creature 2/2
+def "Own Watch" creature 1/1 triggered attacks-you "GAIN_LIFE ctx.controller, #1; RET"
+def "Any Watch" creature 1/1 triggered attacks "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Drum Rider" as @rider
+card p1 battlefield "Own Watch"
+card p2 battlefield "Own Watch"
+card p3 battlefield "Any Watch"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @rider p2
+p1 attack done
+
+[expect]
+events TriggerPend 2

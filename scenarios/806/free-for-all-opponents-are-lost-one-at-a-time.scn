@@ -1,0 +1,37 @@
+# In a Free-for-All game the players compete as individuals (CR 806.1): the
+# first seat takes the second and third seats to 0 life with two attackers,
+# both lose on their own, and the first and fourth seats play on.
+scenario free-for-all-opponents-are-lost-one-at-a-time
+cites 806.1
+source cr-rule 806.1
+seats 4
+format commander
+tag combat multiplayer commander
+
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Marsh Vole" as @a
+card p1 battlefield "Marsh Vole" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+life p2 2
+life p3 2
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p3
+p1 pass-to p1 end-combat
+
+[expect]
+lost p2
+lost p3
+alive p1
+alive p4

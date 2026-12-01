@@ -1,0 +1,51 @@
+# When more than one player is attacked, each defending player in turn order
+# from the attacking player declares blockers, one after the other (CR 802.4):
+# the first seat attacks the second and fourth seats, so the second declares
+# blocks, then the fourth; the third, not attacked, is never asked.
+scenario defending-seats-declare-blockers-in-turn-order
+cites 802.4
+source cr-rule 802.4
+seats 4
+format duel
+tag combat multiplayer
+
+def "Marsh Vole" creature 2/2
+def "Reed Bear" creature 2/2
+def "Silt Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Marsh Vole" as @a
+card p1 battlefield "Marsh Vole" as @b
+card p2 battlefield "Reed Bear" as @r2
+card p3 battlefield "Silt Bear" as @r3
+card p4 battlefield "Reed Bear" as @r4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 attack @b p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @r2 @a
+not-offered block @r2 @b
+
+[actions]
+p2 block @r2 @a
+
+[expect]
+decision p4 blockers blockers
+offered block @r4 @b
+not-offered block @r4 @a
