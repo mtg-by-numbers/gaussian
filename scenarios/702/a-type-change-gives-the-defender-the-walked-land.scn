@@ -1,0 +1,38 @@
+# Layer 4 land-type changes count for landwalk: a nonbasic land given the
+# Swamp subtype by a layer-4 static makes a swampwalker unblockable, while a
+# mountainwalker can still be blocked (CR 702.14c, 613.1d).
+scenario a-type-change-gives-the-defender-the-walked-land
+cites 702.14c 613.1d
+source cr-rule 702.14c
+seats 2
+format duel
+tag combat keyword layer subtype
+def "Fen Prowler" creature 2/2 landwalk Swamp
+def "Ridge Prowler" creature 2/2 landwalk Mountain
+def "Silt Basin" land
+def "Mire Veil" enchantment aura cost {B} target permanent static add-subtype Swamp attached
+def "Reed Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Fen Prowler" as @walker
+card p1 battlefield "Ridge Prowler" as @ridge
+card p2 battlefield "Silt Basin" as @land
+card p2 battlefield "Mire Veil" attached @land
+card p2 battlefield "Reed Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @walker p2
+p1 attack @ridge p2
+p1 pass
+p2 pass
+
+[expect]
+subtype @land Swamp
+decision p2 blockers blockers
+not-offered block @bear @walker
+offered block @bear @ridge
