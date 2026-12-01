@@ -52,9 +52,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::emit::DECISION_PENDING;
-use gx_state::event::verify::TAIL_OWED;
-use gx_state::event::{Event, EventKind};
+use gx_state::event::{Event, EventKind, emit::DECISION_PENDING, verify::TAIL_OWED};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -62,6 +60,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::{Ctx, GameStore, StepError};
 
+mod designations;
 mod withdraw;
 
 pub use withdraw::WITHDRAWN;
@@ -231,6 +230,7 @@ fn stage_steps<G: GameStore>(
 ) -> Result<bool, StepError> {
     pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
         .map_err(super::derive_error)?;
+    designations::handover(g, &lv, rows)?;
     let before = rows.n;
     lv.owned(g, rows, Place::Shared, usize::MAX)?;
     let shared = rows.n - before;

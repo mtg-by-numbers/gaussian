@@ -1,0 +1,44 @@
+//! A departing holder's designations pass on (CR 726.4, 727.4, 800.4a).
+//!
+//! The active seat takes the monarch and the initiative at the same time the
+//! holder leaves; when it is leaving, or there is no active seat, the next
+//! seat in turn order that stays does. When no seat stays, the designation
+//! ends with its holder.
+
+use gx_state::event::{Event, EventKind as K, designation};
+
+use super::{GameStore, Leavers, Rows, StepError, seat_in, tail_state};
+use crate::control::priority::apnap;
+use crate::control::step::active;
+
+/// Stages, after `SeatLeaves`, the `Undesignate` of each of `lv`'s
+/// designations of the monarch and the initiative and the `Designate` that
+/// hands it over (the same batch, so the same time).
+pub(super) fn handover<G: GameStore>(
+    g: &mut G,
+    lv: &Leavers<'_>,
+    rows: &mut Rows<'_>,
+) -> Result<(), StepError> {
+    let n = g.regions().n.min(8);
+    let (_, left) = tail_state(g);
+    let stays = (0..n as u8)
+        .filter(|&s| left & (1 << s) == 0 && !seat_in(lv.mask, s))
+        .fold(0u8, |m, s| m | 1 << s);
+    let heir = apnap(active(g), stays, n).next();
+    for id in [designation::MONARCH, designation::INITIATIVE] {
+        let holder = (0..n as u8).find(|&s| {
+            seat_in(lv.mask, s)
+                && g.regions()
+                    .seats
+                    .get(usize::from(s))
+                    .is_some_and(|x| x.designations & (1 << id) != 0)
+        });
+        let Some(holder) = holder else { continue };
+        let c = u32::from(id);
+        rows.push(Event::new(K::Undesignate, 0).with_seat(holder).with_c(c))?;
+        if let Some(h) = heir {
+            rows.push(Event::new(K::Designate, 0).with_seat(h).with_c(c))?;
+        }
+    }
+    Ok(())
+}

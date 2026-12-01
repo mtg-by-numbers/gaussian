@@ -196,9 +196,10 @@ fn designations_move_or_share() {
     assert!(t.holds(1, c) && t.holds(2, c));
     t.run(&format!("UNDESIGNATE r0, #{c}\nRET"), &[1]).unwrap();
     assert!(!t.holds(1, c) && t.holds(2, c));
-    // Re-taking a held designation is no new event: 2 + 2 + 2 takes, 1 loss
-    // each for the monarch and the initiative moves, 1 undesignate.
-    assert_eq!(t.log.0[K::Designate as usize], 6);
+    // Re-taking a held designation is no new event, except the initiative
+    // (CR 727.5): 2 + 3 + 2 takes, 1 loss each for the monarch and the
+    // initiative moves, 1 undesignate.
+    assert_eq!(t.log.0[K::Designate as usize], 7);
     assert_eq!(t.log.0[K::Undesignate as usize], 3);
 }
 

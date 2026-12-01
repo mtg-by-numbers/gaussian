@@ -78,16 +78,16 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 725.2g | Outside combat nothing happens | `END_COMBAT` checks the phase | `op` | follows |
 | 726 | Group title | none | `definition` | none |
 | 726.1 | The monarch designation | `gx-state::store` global `DESIGNATION` byte | `table` | follows |
-| 726.2 | Two inherent sourceless triggers of the monarch | `gx-prog::table` inherent triggered abilities, indexed by `trig_index` | `table` | not-impl: needs a seat-owned trigger hook in gx-core control |
+| 726.2 | Two inherent sourceless triggers of the monarch | `gx-prog::table` inherent triggered abilities, indexed by `trig_index` | `table` | follows: the end-step draw, a sourceless pending row (`gx-core::trigger::inherent`); the combat-damage trigger is not built |
 | 726.3 | Only one monarch | `gx-state::event` `Designate` replaces the holder | `event` | follows |
-| 726.4 | Monarch leaves: the active player becomes monarch | `gx-core::control::game` departure procedure | `frame` | not-impl: the departure hands nothing over |
+| 726.4 | Monarch leaves: the active player becomes monarch | `gx-core::control::game` departure procedure | `frame` | follows: handed over in the leaver's own batch (`control::leave::designations`) |
 | 726.5 | Monarch-dependent statics with no monarch | `gx-view::ce` condition evaluates false with no holder | `view` | not-impl: monarch-conditioned statics |
 | 727 | Group title | none | `definition` | none |
 | 727.1 | The initiative designation | `gx-state::store` global `DESIGNATION` byte | `table` | follows |
-| 727.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | not-impl: needs the trigger hook and venture |
+| 727.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | not-impl: the trigger hook is built (726.2), but venture into the Undercity has no dungeon machinery to run |
 | 727.3 | Only one player has the initiative | `gx-state::event` `Designate` replaces the holder | `event` | follows |
-| 727.4 | The holder leaves: the active player takes it | `gx-core::control::game` departure procedure | `frame` | not-impl: the departure hands nothing over |
-| 727.5 | Taking it again triggers the venture again | `gx-core::trigger` matches `Designate` even when the holder is unchanged | `index` | not-impl: a repeat take emits no event |
+| 727.4 | The holder leaves: the active player takes it | `gx-core::control::game` departure procedure | `frame` | follows: handed over in the leaver's own batch (`control::leave::designations`) |
+| 727.5 | Taking it again triggers the venture again | `gx-core::trigger` matches `Designate` even when the holder is unchanged | `index` | follows: a repeat take emits `Designate` again; the venture it triggers waits on 727.2 |
 | 728 | Group title | none | `definition` | none |
 | 728.1 | Restarting ends the game with no result | `gx-core::control::game` Restart stage, `Restart` event | `frame` | follows |
 | 728.1a | The restarter's controller starts | `gx-core::control::game` Start with fixed starting seat | `frame` | follows |

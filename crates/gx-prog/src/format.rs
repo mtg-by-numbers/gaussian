@@ -39,6 +39,8 @@ pub enum FormatId {
     Pioneer = 6,
     /// Standard (constructed).
     Standard = 7,
+    /// Limited (CR 100.2b): decks built from a sealed pool or draft.
+    Limited = 8,
 }
 
 /// When a seat's first mulligan is free (CR 103.5c, 800.6, 903.12g).
@@ -127,6 +129,8 @@ const CONSTRUCTED_CITES: &[&str] = &[
     "100.2a", "100.4a", "100.5", "119.1", "103.5", "800.6", "103.8a", "806.2",
 ];
 
+const LIMITED_CITES: &[&str] = &["100.2b", "100.4a", "100.5", "119.1", "103.5", "800.6"];
+
 const fn constructed(id: FormatId, name: &'static str, legality: LegalityField) -> Format {
     Format {
         id,
@@ -151,7 +155,7 @@ const fn constructed(id: FormatId, name: &'static str, legality: LegalityField) 
 }
 
 /// Every format row, in [`FormatId`] order, Commander first.
-pub const FORMATS: [Format; 8] = [
+pub const FORMATS: [Format; 9] = [
     Format {
         id: FormatId::Commander,
         name: "Commander",
@@ -210,6 +214,17 @@ pub const FORMATS: [Format; 8] = [
     constructed(FormatId::Modern, "Modern", LegalityField::Modern),
     constructed(FormatId::Pioneer, "Pioneer", LegalityField::Pioneer),
     constructed(FormatId::Standard, "Standard", LegalityField::Standard),
+    Format {
+        // CR 100.2b: at least 40 cards, and as many copies of a card as the
+        // product held. The row's copy limit is the column's largest value:
+        // the pool, not the format, bounds the copies. Cards come from the
+        // product, so the spare legality field is read by no card check.
+        deck_min: 40,
+        copies: u8::MAX,
+        sideboard: u8::MAX,
+        cites: LIMITED_CITES,
+        ..constructed(FormatId::Limited, "Limited", LegalityField::Spare)
+    },
 ];
 
 /// The row for a store header's `format` byte.
