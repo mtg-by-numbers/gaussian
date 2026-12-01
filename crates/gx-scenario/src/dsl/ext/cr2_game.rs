@@ -9,11 +9,27 @@ use crate::dsl::{Arg, Cur, Problem};
 pub(super) const EXPECTS: &[ExtWord] = &[];
 
 /// Setup words of the `game` lane.
-pub(super) const SETUPS: &[ExtWord] = &[ExtWord {
-    name: "shield",
-    parse: shield,
-    help: "shield SEAT all|N [once]: a prevention shield on a seat's damage, ending at its first use when once (CR 615.7, 615.8)",
-}];
+pub(super) const SETUPS: &[ExtWord] = &[
+    ExtWord {
+        name: "shield",
+        parse: shield,
+        help: "shield SEAT all|N [once]: a prevention shield on a seat's damage, ending at its first use when once (CR 615.7, 615.8)",
+    },
+    ExtWord {
+        name: "sideboard",
+        parse: sideboard,
+        help: "sideboard SEAT \"Name\" [N]: N copies (default 1) of a card in the seat's sideboard, read by the deck check only (CR 100.4, 903.5f)",
+    },
+];
+
+/// `SEAT "Name" [N]`: the seat, the card name and the copies.
+fn sideboard(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let mut args = vec![Arg::Seat(c.seat()?), Arg::Name(c.string("a card name")?)];
+    if !c.done() {
+        args.push(Arg::Int(i64::from(c.uint("a copy count")?)));
+    }
+    Ok(args)
+}
 
 /// `SEAT all|N [once]`: the seat, the amount (`all` is the word, N an int) and `once`.
 fn shield(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {

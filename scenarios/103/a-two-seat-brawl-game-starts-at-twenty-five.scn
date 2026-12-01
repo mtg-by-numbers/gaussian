@@ -1,0 +1,19 @@
+# In a two-player Brawl game each player starts at 25 life (CR 103.4d).
+scenario a-two-seat-brawl-game-starts-at-twenty-five
+cites 103.4d
+source cr-rule 103.4d
+seats 2
+format brawl
+tag game start
+def "Dawn Warden" legendary planeswalker colour W
+
+[setup]
+commander p1 "Dawn Warden"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+life p1 25
+life p2 25

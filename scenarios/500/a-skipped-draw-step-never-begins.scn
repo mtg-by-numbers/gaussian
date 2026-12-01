@@ -8,11 +8,8 @@ source cr-rule 500.11
 seats 4
 format commander
 tag turn skip multiplayer
-# Skip bit 2 is the draw step.
-def "Dull Hourglass" artifact activated {T} "SKIP_NEXT ctx.controller, #2; RET"
 
 [setup]
-card p2 battlefield "Dull Hourglass" as @relic
 card p1 library "Filler Card" x 8
 card p2 library "Filler Card" x 8
 card p3 library "Filler Card" x 8
@@ -21,11 +18,7 @@ turn p2 upkeep
 priority p2
 
 [actions]
-p2 activate @relic
-p2 pass
-p3 pass
-p4 pass
-p1 pass
+p2 op SKIP_NEXT p2 draw
 p2 pass
 p3 pass
 p4 pass

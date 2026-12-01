@@ -80,7 +80,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 103.2d-103.2e | Sticker sheets, conspiracies | `gx-core::control::game` start: sticker sheets, face-down conspiracies; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 103.3-103.3a | Shuffle decks and supplementary decks | `gx-state::zone` `Shuffle` in the `Game` frame | `event` | follows |
 | 103.4 | Starting life 20 | `gx-core::control::game` | `frame` | follows |
-| 103.4a-103.4e | Starting life by variant | `gx-core::control::game` life table by variant | `frame` | n/a except 103.4c (follows) |
+| 103.4a-103.4e | Starting life by variant | `gx-core::control::game` life table by variant | `frame` | n/a except 103.4c and 103.4d (follow) |
 | 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap; the bottoms wait until every live seat has kept, then go one `Choose` per seat in APNAP order from the starting seat |
 | 103.5a | Vanguard hand size | `gx-core::control::game` | `frame` | n/a |
 | 103.5b | Actions "any time you could mulligan" | `gx-core::control::game` mulligan decision lists them | `decision` | not-impl |

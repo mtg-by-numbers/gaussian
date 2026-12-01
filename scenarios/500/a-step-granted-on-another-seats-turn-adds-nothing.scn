@@ -7,11 +7,8 @@ source cr-rule 500.10a
 seats 4
 format commander
 tag turn extra multiplayer
-# 513 = step 1 (upkeep) added after step 2 (draw), 1 + 2 * 256.
-def "Hourglass Relic" artifact activated {T} "ADD_STEP #513, ctx.controller; RET"
 
 [setup]
-card p2 battlefield "Hourglass Relic" as @relic
 card p1 library "Filler Card" x 8
 card p2 library "Filler Card" x 8
 card p3 library "Filler Card" x 8
@@ -20,12 +17,8 @@ turn p1 draw
 priority p1
 
 [actions]
-p1 pass
-p2 activate @relic
-p2 pass
-p3 pass
-p4 pass
-p1 pass
+# 513 = step 1 (upkeep) added after step 2 (draw), 1 + 2 * 256.
+p2 op ADD_STEP 513 p2
 
 [expect]
 decision p1 priority draw
