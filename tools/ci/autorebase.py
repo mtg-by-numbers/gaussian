@@ -32,9 +32,12 @@ dequeue: label `queue-ejected` and one comment naming why it left: the failing j
 request's OWN merge-group run when that failed, else the queue's reason (a conflict with main, mostly).
 A pull request that left the queue because it merged gets neither.
 The latest failed run of the whole repository is never blamed: it is usually another pull request's.
+hold: while the repository variable GX_QUEUE_HOLD is set (`tools/ci/queue.sh hold "why"`; the workflow
+passes it in the environment), nothing is re-armed or queued, and dequeue labels and comments nothing:
+the hold took the pull request out, and `queue.sh release` puts it back. Rebases go on as usual.
 
 Only git and gh are called, through one runner, so the test (test_autorebase.py) swaps in a fake.
-Environment: REPO (owner/name), GH_TOKEN. No third-party packages.
+Environment: REPO (owner/name), GH_TOKEN, GX_QUEUE_HOLD (the hold's reason, or unset). No third-party packages.
 """
 import json
 import os
@@ -60,6 +63,12 @@ M_CONFLICT = "<!-- autorebase:needs-rebase -->"
 M_EJECTED = "<!-- autorebase:queue-ejected:{run} -->"
 GATE = "gate.yml"
 MAX_STEPS = 200  # commits a rebase may stop on for pins before giving up
+HOLD_VAR = "GX_QUEUE_HOLD"  # the repository variable `queue.sh hold` sets; its value is the reason
+
+
+def held():
+    """The reason the queue is held, or "" when it is not."""
+    return os.environ.get(HOLD_VAR, "").strip()
 
 
 class Runner:
@@ -172,6 +181,9 @@ def rearm(r, pr, st):
     if HOLD in [l["name"] for l in pr.get("labels", [])] or not wants_rearm(st):
         return False
     n = pr["number"]
+    if held():
+        print(f"autorebase: #{n} is not re-armed: the queue is held ({held()})")
+        return False
     if r.gh("api", "graphql", "-f", "query=" + ARM, "-F", f"id={st['id']}")[0] != 0:
         # Auto-merge is refused when every check has passed: there is nothing to wait for, so queue it.
         if r.gh("api", "graphql", "-f", "query=" + ENQUEUE, "-F", f"id={st['id']}")[0] != 0:
@@ -256,7 +268,10 @@ def sync(r, n):
 def dequeue(r, pr):
     """Labels the removed pull request and says why it left: its OWN merge-group run when that failed
     (the run on gh-readonly-queue/<base>/pr-<number>-<sha>), else the queue's reason. Another pull
-    request's failed run is never blamed on this one."""
+    request's failed run is never blamed on this one. A removal during a hold is the hold's own."""
+    if held():
+        print(f"autorebase: #{pr} left the queue during a hold ({held()}); not labelled")
+        return 0
     st = pr_state(r, pr) or {}
     reasons = [x.get("reason") for x in (st.get("timelineItems") or {}).get("nodes") or []
                if x.get("__typename") == "RemovedFromMergeQueueEvent"]

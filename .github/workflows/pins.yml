@@ -19,7 +19,9 @@
 #           patches to the same commit, and unless the bot's pull request is already in the merge
 #           queue (a push would take it out), force-pushes `bot/pins` and opens or refreshes one
 #           pull request on auto-merge. A pull request opened with the workflow's own token
-#           starts no checks, so the App's token pushes.
+#           starts no checks, so the App's token pushes. While the repository variable
+#           GX_QUEUE_HOLD is set (tools/ci/queue.sh hold) it still pushes and opens, but does not
+#           turn auto-merge on: the next run after the release does.
 #   The analytics page is measured when Pages publishes (pages.yml `measure`), never committed here:
 #   a committed snapshot chased main through the queue and left the site hours stale (12-01).
 # It runs after each push to main that touches code, every two hours as a backstop, and on
@@ -221,6 +223,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPO: ${{ github.repository }}
+          HOLD: ${{ vars.GX_QUEUE_HOLD }}
         run: |
           pr=$(gh pr list -R "$REPO" --head bot/pins --state open --json number --jq '.[0].number')
           if [ -n "$pr" ]; then
@@ -248,4 +251,5 @@ jobs:
           body="The pins workflow re-pinned $what to main at ${GITHUB_SHA}. Only this workflow writes them (tools/ci/pins.py)."
           if [ -n "$pr" ]; then gh pr edit "$pr" -R "$REPO" --title "$title" --body "$body"
           else pr=$(gh pr create -R "$REPO" --head bot/pins --base main --title "$title" --body "$body" | grep -o '[0-9]*$'); fi
+          if [ -n "$HOLD" ]; then echo "pins: the queue is held ($HOLD); #$pr is not put on auto-merge"; exit 0; fi
           gh pr merge "$pr" -R "$REPO" --auto

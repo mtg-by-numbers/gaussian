@@ -23,7 +23,7 @@ LIVE = os.path.join(ROOT, ".spike", "ruleset-live.json")
 # Throwaway state lives under the checkout's untracked .spike/, never in a shared temp dir.
 SCRATCH = os.path.join(ROOT, ".spike", "queue-test")
 ENV_ALLOW = ("PATH", "LANG", "LC_ALL")
-WRITE = re.compile(r"^gh (pr merge|variable set|api -X)")
+WRITE = re.compile(r"^gh (pr merge|variable set|variable delete|api -X|api graphql -f query=mutation)")
 COMMAND = "@mergifyio queue"
 
 FAKE_GH = r'''#!%(py)s
@@ -53,7 +53,9 @@ if a[:2] == ["pr", "list"]:
     if "--label" in a:
         print("\n".join(n for n, p in S["prs"].items() if opt("--label") in p["labels"] and p["state"] == "OPEN"))
     else:
-        print("\n".join(n for n, p in S["prs"].items() if p["auto"] and p["state"] == "OPEN"))
+        drafts = "isDraft" not in opt("--json")
+        print("\n".join(n for n, p in sorted(S["prs"].items(), key=lambda kv: int(kv[0]))
+                        if p["auto"] and p["state"] == "OPEN" and (drafts or not p["draft"])))
 elif a[:2] == ["pr", "view"]:
     p, field = pr(a[2]), opt("--json")
     if field == "state,isDraft":
@@ -98,6 +100,11 @@ elif a[:2] == ["variable", "set"]:
     if not S.get("var_noop"):
         S["vars"][a[2]] = opt("--body")
         save()
+elif a[:2] == ["variable", "delete"]:
+    if a[2] not in S["vars"]:
+        sys.exit(1)
+    del S["vars"][a[2]]
+    save()
 elif a[:3] == ["api", "-X", "PUT"]:
     body = json.load(open(opt("--input")))
     types = [r["type"] for r in body["rules"]]
@@ -109,14 +116,46 @@ elif a[:3] == ["api", "-X", "PUT"]:
                             for b in body["bypass_actors"])
     save()
 elif a[:2] == ["api", "graphql"]:
-    print(S["queue_count"])
+    q = opt("-f")
+    arg = dict(x.split("=", 1) for x in a if x.startswith(("n=", "id=")))
+    inq = sorted((p["queued"], n) for n, p in S["prs"].items() if p.get("queued"))
+    if "entries(first" in q:
+        print("\n".join("%%s\tqueue:%%d" %% (n, pos) for pos, n in inq))
+    elif "isInMergeQueue" in q:
+        p = pr(arg["n"])
+        print(" ".join(["PR_" + arg["n"], p["state"], str(p["draft"]).lower(), str(bool(p.get("queued"))).lower(),
+                        str(bool(p["auto"])).lower(), ",".join(p["labels"])]))
+    elif q.startswith("query=mutation"):
+        p = pr(arg["id"][3:])
+        if "dequeuePullRequest" in q:
+            p["queued"] = None
+        elif "disablePullRequestAutoMerge" in q:
+            p["auto"] = False
+        elif "enablePullRequestAutoMerge" in q:
+            if "mergeMethod" in q or p.get("green") or arg["id"] in S.get("refuse", []):
+                sys.exit(1)
+            p["auto"] = True
+        elif "enqueuePullRequest" in q:
+            if arg["id"] in S.get("refuse", []):
+                sys.exit(1)
+            p["queued"] = 1 + max([pos for pos, _ in inq] or [0])
+        else:
+            sys.exit(3)
+        save()
+    else:
+        print(S["queue_count"])
 elif a[:2] == ["api", "user"]:
     print(S["user"])
 elif a[0] == "api" and len(a) > 1 and a[1].endswith("/labels") and "/issues/" in a[1]:
     print("\n".join(pr(a[1].split("/")[-2])["labels"]))
 elif a[0] == "api":
     path = a[1].split("/", 3)[3]
-    if path == "rulesets":
+    if path.startswith("actions/variables/"):
+        if path.split("/")[2] not in S["vars"]:
+            print('{"message":"Not Found"}')
+            sys.exit(1)
+        print(S["vars"][path.split("/")[2]])
+    elif path == "rulesets":
         print("11\n28358698")
     elif path.startswith("rulesets/"):
         rid, jq = path.split("/")[1], opt("--jq")
@@ -366,6 +405,146 @@ class Hold(Sandbox):
         self.assertEqual(self.writes(), [])
 
 
+class NativeHold(Sandbox):
+    """hold and release while QUEUE_ENGINE is unset: the native queue and auto-merge, not the label."""
+
+    def setUp(self):
+        super().setUp()
+        self.put({
+            3: pull(queued=2, auto=True, labels=["auto-rebase"]),
+            4: pull(queued=1),                      # queued at once: in the queue with no auto-merge
+            5: pull(auto=True),                     # armed, still waiting for its checks
+            6: pull(auto=True, draft=True),         # a draft is not recorded
+            7: pull(),                              # neither queued nor armed
+            8: pull(queued=3, auto=True),
+            2: pull(auto=True),
+        }, vars={})
+
+    def mutations(self):
+        return [(m.group(1), m.group(2)) for m in
+                (re.match(r"gh api graphql -f query=mutation\(\$id:ID!\)\{(\w+)\(input:\{\w+:\$id\}\).* -F id=PR_(\d+)$", c)
+                 for c in self.calls()) if m]
+
+    def do_hold(self, why="main is red"):
+        r = self.run_queue("hold", why)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        open(os.path.join(self.tmp, "calls"), "w").close()
+        self.state = self.load()
+        return r
+
+    def test_hold_sets_the_variable_records_the_order_dequeues_and_disarms(self):
+        r = self.run_queue("hold", "main is red")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(read(self.hold).splitlines(), [
+            "reason\tmain is red", "engine\tnative",
+            "4\tqueue:1", "3\tqueue:2", "8\tqueue:3", "2\tauto", "5\tauto"])
+        s = self.load()
+        self.assertEqual(s["vars"], {"GX_QUEUE_HOLD": "main is red"})
+        for n in ("2", "3", "4", "5", "8"):
+            self.assertFalse(s["prs"][n].get("queued"), n)
+            self.assertFalse(s["prs"][n]["auto"], n)
+        self.assertTrue(s["prs"]["6"]["auto"], "a draft is left as it was")
+        self.assertEqual(self.mutations(), [
+            ("dequeuePullRequest", "4"), ("disablePullRequestAutoMerge", "4"),
+            ("dequeuePullRequest", "3"), ("disablePullRequestAutoMerge", "3"),
+            ("dequeuePullRequest", "8"), ("disablePullRequestAutoMerge", "8"),
+            ("disablePullRequestAutoMerge", "2"), ("disablePullRequestAutoMerge", "5")])
+        writes = self.writes()
+        self.assertEqual(writes[0], "gh variable set GX_QUEUE_HOLD --body main is red --repo owner/repo",
+                         "the variable is set before the first removal")
+        self.assertFalse(any("/labels" in c for c in writes), "the native hold never touches the queue label")
+        self.assertIn("held #4 (queue:1)", r.stdout)
+
+    def test_release_rearms_in_the_recorded_order_and_skips_needs_owner_drafts_and_closed(self):
+        self.do_hold()
+        self.state["prs"]["3"]["labels"].append("needs-owner")
+        self.state["prs"]["8"]["draft"] = True
+        self.state["prs"]["2"]["state"] = "MERGED"
+        self.save()
+        r = self.run_queue("release")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines(), [
+            "released #4", "skipped #3: labelled needs-owner", "skipped #8: draft", "skipped #2: MERGED",
+            "released #5", "release: done (GX_QUEUE_HOLD unset)"])
+        self.assertEqual(self.mutations(), [("enablePullRequestAutoMerge", "4"), ("enablePullRequestAutoMerge", "5")])
+        self.assertFalse(any("mergeMethod" in c for c in self.calls()), "the queue sets the merge method")
+        s = self.load()
+        self.assertEqual(s["vars"], {})
+        self.assertFalse(os.path.exists(self.hold))
+        self.assertEqual([n for n, p in sorted(s["prs"].items()) if p["auto"]], ["4", "5", "6"])
+
+    def test_release_queues_at_once_a_pull_request_whose_checks_are_all_green(self):
+        self.do_hold()
+        self.state["prs"]["4"]["green"] = True
+        self.save()
+        r = self.run_queue("release")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("released #4 (queued at once)", r.stdout)
+        self.assertEqual(self.mutations()[:3], [("enablePullRequestAutoMerge", "4"), ("enqueuePullRequest", "4"),
+                                                ("enablePullRequestAutoMerge", "3")])
+        self.assertEqual(self.load()["prs"]["4"]["queued"], 1)
+
+    def test_a_failed_rearm_keeps_the_hold_and_a_second_release_finishes_it(self):
+        self.do_hold()
+        self.state["refuse"] = ["PR_8"]
+        self.save()
+        r = self.run_queue("release")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("failed to re-arm #8", r.stdout)
+        self.assertTrue(os.path.exists(self.hold))
+        self.assertEqual(self.load()["vars"], {"GX_QUEUE_HOLD": "main is red"})
+        self.state = self.load()
+        self.state["refuse"] = []
+        self.save()
+        open(os.path.join(self.tmp, "calls"), "w").close()
+        r = self.run_queue("release")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("released #4 (already)", r.stdout)
+        self.assertEqual(self.mutations(), [("enablePullRequestAutoMerge", "8")])
+        self.assertEqual(self.load()["vars"], {})
+        self.assertFalse(os.path.exists(self.hold))
+
+    def test_hold_refuses_when_the_variable_is_set_or_a_hold_file_exists(self):
+        self.state["vars"] = {"GX_QUEUE_HOLD": "held elsewhere"}
+        self.save()
+        r = self.run_queue("hold", "second")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("already held (GX_QUEUE_HOLD: held elsewhere)", r.stderr)
+        self.assertEqual(self.writes(), [])
+        self.assertFalse(os.path.exists(self.hold))
+        self.state["vars"] = {}
+        self.save()
+        self.do_hold("first")
+        r = self.run_queue("hold", "second")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("a hold already exists", r.stderr)
+        self.assertEqual(self.writes(), [])
+
+    def test_an_empty_queue_still_sets_and_unsets_the_variable(self):
+        self.put({1: pull()}, vars={"QUEUE_ENGINE": "native"})
+        self.assertEqual(self.run_queue("hold", "gate decision").returncode, 0)
+        self.assertEqual(read(self.hold).splitlines(), ["reason\tgate decision", "engine\tnative"])
+        self.assertEqual(self.load()["vars"]["GX_QUEUE_HOLD"], "gate decision")
+        r = self.run_queue("status")
+        for want in ("GX_QUEUE_HOLD: gate decision", "  reason: gate decision", "  engine: native"):
+            self.assertIn(want, r.stdout)
+        self.assertEqual(self.run_queue("release").returncode, 0)
+        self.assertNotIn("GX_QUEUE_HOLD", self.load()["vars"])
+
+    def test_the_batch_engine_hold_touches_neither_the_variable_nor_auto_merge(self):
+        self.state["vars"] = {"QUEUE_ENGINE": "batch"}
+        self.state["prs"]["7"]["labels"] = ["queue"]
+        self.save()
+        self.assertEqual(self.run_queue("hold", "why").returncode, 0)
+        self.assertEqual(read(self.hold).splitlines()[1:], ["7\t2026-01-01T00:00:00Z"])
+        s = self.load()
+        self.assertEqual(s["vars"], {"QUEUE_ENGINE": "batch"})
+        self.assertTrue(s["prs"]["3"]["auto"] and s["prs"]["3"]["queued"])
+        self.assertEqual(self.mutations(), [])
+        self.assertEqual(self.run_queue("release").returncode, 0)
+        self.assertEqual(self.load()["prs"]["7"]["labels"], ["queue"])
+
+
 class Switch(Sandbox):
     def setUp(self):
         super().setUp()
@@ -415,6 +594,9 @@ class Switch(Sandbox):
         self.assertNotIn("variable set", tail)
         self.assertFalse(any("api -X PUT" in c for c in self.calls()))
         self.assertTrue(os.path.exists(self.hold))  # the hold ran; nothing released it
+        self.assertEqual(read(self.hold).splitlines()[1:], ["21\t2026-01-01T00:00:01Z", "22\t2026-01-01T00:00:02Z"],
+                         "the cutover holds the labelled pull requests, though the engine is still native")
+        self.assertNotIn("GX_QUEUE_HOLD", self.load()["vars"])
 
     def test_cutover_refuses_a_busy_native_queue(self):
         self.state["queue_count"] = 2

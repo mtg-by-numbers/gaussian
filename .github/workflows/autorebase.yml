@@ -12,6 +12,8 @@
 # A push made with GITHUB_TOKEN starts no checks, so the job runs in the `pins` environment (main only)
 # and pushes with the pins App token, the same App the pins bot opens its pull request with.
 # pull_request_target runs this file from main and checks out main only: no pull request code runs.
+# While the repository variable GX_QUEUE_HOLD is set (tools/ci/queue.sh hold), the script re-arms and
+# queues nothing and labels no removal; it still rebases.
 name: autorebase
 
 on:
@@ -37,6 +39,7 @@ jobs:
     environment: pins
     env:
       REPO: ${{ github.repository }}
+      GX_QUEUE_HOLD: ${{ vars.GX_QUEUE_HOLD }}
     steps:
       - name: app token
         id: app

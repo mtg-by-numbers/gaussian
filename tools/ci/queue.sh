@@ -5,8 +5,8 @@
 #   tools/ci/queue.sh status
 #   tools/ci/queue.sh add N...         label pull requests for the queue, refusing those not ready
 #   tools/ci/queue.sh remove N...      take the label off
-#   tools/ci/queue.sh hold "why"       record the labelled pull requests, unlabel them
-#   tools/ci/queue.sh release          label the recorded ones again, in the recorded order
+#   tools/ci/queue.sh hold "why"       record the queued pull requests in order, take them out
+#   tools/ci/queue.sh release          put the recorded ones back, in the recorded order
 #   tools/ci/queue.sh cutover [--apply]    native queue -> batches; prints the steps, runs none without --apply
 #   tools/ci/queue.sh rollback [--apply]   batches -> native queue; the reverse
 #   tools/ci/queue.sh --help
@@ -28,6 +28,22 @@
 # the order the label was added) and then removes the label; it refuses when the file exists.
 # release labels the recorded pull requests one second apart (GX_RELEASE_GAP), skips and names
 # any that is closed, merged or draft by then, and deletes the file.
+#
+# hold and release follow the engine. The paragraph above is the batch engine. While QUEUE_ENGINE is
+# not batch (unset means native), hold first sets the repository variable GX_QUEUE_HOLD to the reason:
+# the auto-rebase job re-arms nothing and labels no removal while it is set, and the pins workflow
+# pushes its branch but does not arm its pull request. hold then writes the state file (the reason
+# line, `engine<TAB>native`, then one `number<TAB>queue:POSITION` line per native queue entry in
+# position order, then one `number<TAB>auto` line per other open non-draft pull request with
+# auto-merge on), takes each out of the queue and turns its auto-merge off, and checks both. It
+# refuses when the file exists or the variable is already set. release follows the engine the file
+# records: for a native hold it gives each recorded pull request auto-merge again through GraphQL
+# `enablePullRequestAutoMerge` with no merge method (the queue sets it), or queues it at once when
+# auto-merge is refused because its checks are already green, GX_RELEASE_GAP apart. It skips and
+# names any that is closed, merged, draft or labelled needs-owner (GX_HOLD_LABEL), then unsets
+# GX_QUEUE_HOLD and deletes the file. When a step fails the variable and the file are kept, and a
+# second release passes over what is already armed or queued. A pull request that someone arms by
+# hand during a hold is not stopped; status shows the variable.
 #
 # add also refuses, while QUEUE_ENGINE is not batch (unset means native), a pull request whose base
 # is the default branch: `refused #N: the batch queue is not live on BRANCH (QUEUE_ENGINE is native)`.
@@ -64,7 +80,9 @@
 #   GX_OWNER_LABEL   the label that clears a protected path (default: owner-ok)
 #   GX_PR_CHECK      the pull request check add requires (default: pr)
 #   GX_BRANCH        the default branch (default: main)
-#   GX_RELEASE_GAP   seconds between the labels release adds (default: 1)
+#   GX_RELEASE_GAP   seconds between the pull requests release puts back (default: 1)
+#   GX_QUEUE_ENGINE  the engine hold acts for (default: the repository variable QUEUE_ENGINE)
+#   GX_HOLD_LABEL    the label a native release never re-arms (default: needs-owner)
 #
 # Exit status: 0 done; 1 refused or a step failed; 2 usage or environment.
 set -u
@@ -91,6 +109,7 @@ init() {
 	GX_PR_CHECK=${GX_PR_CHECK:-pr}
 	GX_BRANCH=${GX_BRANCH:-main}
 	GX_RELEASE_GAP=${GX_RELEASE_GAP:-1}
+	GX_HOLD_LABEL=${GX_HOLD_LABEL:-needs-owner}
 	export GX_REPO GX_QUEUE_COMMAND GX_QUEUE_LABEL GX_QUEUE_STATE GX_CODEOWNERS GX_OWNER_LABEL GX_PR_CHECK GX_BRANCH GX_RELEASE_GAP
 }
 
@@ -107,6 +126,21 @@ ruleset_id() {
 		[ -n "${GX_RULESET_ID:-}" ] || die "no ruleset on the default branch carries required_status_checks; set GX_RULESET_ID"
 	fi
 	export GX_RULESET_ID
+}
+
+# var_get NAME: prints a repository variable's value, or nothing when it is unset. The REST path
+# works on every gh; `gh variable get` is missing from older ones.
+var_get() {
+	local v
+	v=$(ghq api "repos/$GX_REPO/actions/variables/$1" --jq .value 2>/dev/null) || v=""
+	printf '%s\n' "$v"
+}
+
+# engine: prints batch or native; GX_QUEUE_ENGINE overrides the repository variable.
+engine() {
+	local e=${GX_QUEUE_ENGINE:-}
+	[ -n "$e" ] || e=$(var_get QUEUE_ENGINE)
+	if [ "$e" = batch ]; then echo batch; else echo native; fi
 }
 
 ruleset_jq() { ghq api "repos/$GX_REPO/rulesets/$GX_RULESET_ID" --jq "$1"; }
@@ -196,7 +230,7 @@ try_add() {
 		why="draft"
 	else
 		base=$(ghq pr view "$n" --repo "$GX_REPO" --json baseRefName --jq .baseRefName)
-		engine=$(ghq variable get QUEUE_ENGINE --repo "$GX_REPO" 2>/dev/null) || engine=""
+		engine=$(var_get QUEUE_ENGINE)
 		if [ "${engine:-native}" != batch ] && [ "$base" = "$GX_BRANCH" ]; then
 			why="the batch queue is not live on $GX_BRANCH (QUEUE_ENGINE is ${engine:-native})"
 		fi
@@ -242,6 +276,123 @@ cmd_remove() {
 	return "$rc"
 }
 
+# ---- the native queue: entries, one pull request's state, and the four mutations.
+
+# GraphQL text: its $names are GraphQL variables, never the shell's.
+# shellcheck disable=SC2016
+{
+	Q_ENTRIES='query($owner:String!,$name:String!,$branch:String!){repository(owner:$owner,name:$name){mergeQueue(branch:$branch){entries(first:100){nodes{position pullRequest{number}}}}}}'
+	Q_PR='query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){id state isDraft isInMergeQueue autoMergeRequest{enabledAt} labels(first:100){nodes{name}}}}}'
+	M_DEQUEUE='mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}'
+	M_DISARM='mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}'
+	M_ARM='mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}'
+	M_ENQUEUE='mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){clientMutationId}}'
+}
+
+# native_entries: the native queue's entries, "number<TAB>queue:POSITION", in position order.
+native_entries() {
+	ghq api graphql -f query="$Q_ENTRIES" -F owner="${GX_REPO%/*}" -F name="${GX_REPO#*/}" -F branch="$GX_BRANCH" --jq \
+		'(.data.repository.mergeQueue.entries.nodes // [])|sort_by(.position)[]|"\(.pullRequest.number)\tqueue:\(.position)"'
+}
+
+# native_armed: the open non-draft pull requests with auto-merge on, one number a line, ascending.
+native_armed() {
+	ghq pr list --repo "$GX_REPO" --state open --limit 200 --json number,isDraft,autoMergeRequest --jq \
+		'[.[]|select(.autoMergeRequest!=null and (.isDraft|not))|.number]|sort|.[]'
+}
+
+# native_pr N: prints "ID STATE isDraft isInMergeQueue hasAutoMerge LABEL,LABEL...".
+native_pr() {
+	ghq api graphql -f query="$Q_PR" -F owner="${GX_REPO%/*}" -F name="${GX_REPO#*/}" -F n="$1" --jq \
+		'.data.repository.pullRequest|[.id,.state,(.isDraft|tostring),(.isInMergeQueue|tostring),((.autoMergeRequest!=null)|tostring),([.labels.nodes[].name]|join(","))]|join(" ")'
+}
+
+mutate() { ghq api graphql -f query="$1" -F id="$2" >/dev/null 2>&1; }
+
+native_hold() { # native_hold REASON
+	local reason=$1 held entries armed rows n how id st dr inq auto labels rc=0
+	held=$(var_get GX_QUEUE_HOLD)
+	if [ -n "$held" ]; then
+		echo "queue: the queue is already held (GX_QUEUE_HOLD: $held) with no state file here; release it where it was held, or delete the variable" >&2
+		return 1
+	fi
+	entries=$(native_entries) || { echo "queue: cannot read the native queue; nothing changed" >&2; return 1; }
+	armed=$(native_armed) || { echo "queue: cannot list the pull requests; nothing changed" >&2; return 1; }
+	rows=$entries
+	for n in $armed; do
+		grep -q "^$n	" <<<"$entries" || rows="${rows:+$rows$'\n'}$n	auto"
+	done
+	# The variable first: the removals below start the auto-rebase job, which must already see it.
+	ghq variable set GX_QUEUE_HOLD --body "$reason" --repo "$GX_REPO" >/dev/null ||
+		{ echo "queue: cannot set GX_QUEUE_HOLD; nothing changed" >&2; return 1; }
+	mkdir -p "$(dirname "$GX_QUEUE_STATE")" || return 1
+	{
+		printf 'reason\t%s\n' "$reason"
+		printf 'engine\tnative\n'
+		[ -z "$rows" ] || printf '%s\n' "$rows"
+	} >"$GX_QUEUE_STATE" || return 1
+	while IFS=$'\t' read -r n how; do
+		[ -n "$n" ] || continue
+		read -r id st dr inq auto labels <<<"$(native_pr "$n")"
+		if [ -z "${id:-}" ]; then echo "failed to read #$n"; rc=1; continue; fi
+		# Out of the queue first, then auto-merge off; either may already be so, and the check decides.
+		[ "$inq" != true ] || mutate "$M_DEQUEUE" "$id"
+		mutate "$M_DISARM" "$id"
+		read -r id st dr inq auto labels <<<"$(native_pr "$n")"
+		if [ "${inq:-}" = false ] && [ "${auto:-}" = false ]; then
+			echo "held #$n ($how)"
+		else
+			echo "failed to hold #$n: in the queue ${inq:-unknown}, auto-merge ${auto:-unknown}"
+			rc=1
+		fi
+	done <<<"$rows"
+	echo "hold: $reason ($GX_QUEUE_STATE, GX_QUEUE_HOLD set)"
+	return "$rc"
+}
+
+native_release() {
+	local n how id st dr inq auto labels first=1 rc=0
+	while IFS=$'\t' read -r n how; do
+		[[ $n =~ ^[0-9]+$ ]] || continue
+		read -r id st dr inq auto labels <<<"$(native_pr "$n")"
+		if [ -z "${id:-}" ]; then
+			echo "failed to read #$n"
+			rc=1
+			continue
+		elif [ "$st" != OPEN ]; then
+			echo "skipped #$n: $st"
+			continue
+		elif [ "$dr" = true ]; then
+			echo "skipped #$n: draft"
+			continue
+		elif grep -qx "$GX_HOLD_LABEL" <<<"${labels//,/$'\n'}"; then
+			echo "skipped #$n: labelled $GX_HOLD_LABEL"
+			continue
+		elif [ "$inq" = true ] || [ "$auto" = true ]; then
+			echo "released #$n (already)"
+			continue
+		fi
+		[ "$first" = 1 ] || sleep "$GX_RELEASE_GAP"
+		first=0
+		# Auto-merge is refused when every check has passed: nothing to wait for, so queue it.
+		if mutate "$M_ARM" "$id"; then
+			echo "released #$n"
+		elif mutate "$M_ENQUEUE" "$id"; then
+			echo "released #$n (queued at once)"
+		else
+			echo "failed to re-arm #$n"
+			rc=1
+		fi
+	done <"$GX_QUEUE_STATE"
+	[ "$rc" = 0 ] || { echo "queue: some pull requests were not re-armed; the hold file and GX_QUEUE_HOLD are kept" >&2; return 1; }
+	if ! ghq variable delete GX_QUEUE_HOLD --repo "$GX_REPO" >/dev/null 2>&1 && [ -n "$(var_get GX_QUEUE_HOLD)" ]; then
+		echo "queue: cannot delete GX_QUEUE_HOLD; the hold file is kept" >&2
+		return 1
+	fi
+	rm -f "$GX_QUEUE_STATE"
+	echo "release: done (GX_QUEUE_HOLD unset)"
+}
+
 cmd_hold() {
 	[ $# -ge 1 ] && [ -n "$1" ] || die 'usage: queue.sh hold "why"'
 	if [ -e "$GX_QUEUE_STATE" ]; then
@@ -249,6 +400,10 @@ cmd_hold() {
 		return 1
 	fi
 	local reason=${*//[$'\t\n']/ } rows n rc=0
+	if [ "$(engine)" = native ]; then
+		native_hold "$reason"
+		return
+	fi
 	rows=$(queued) || return 1
 	mkdir -p "$(dirname "$GX_QUEUE_STATE")" || return 1
 	{
@@ -265,6 +420,11 @@ cmd_hold() {
 
 cmd_release() {
 	[ -e "$GX_QUEUE_STATE" ] || { echo "queue: no hold ($GX_QUEUE_STATE)" >&2; return 1; }
+	# The file says which engine held: a hold made under one engine is released the same way.
+	if grep -q "^engine	native$" "$GX_QUEUE_STATE"; then
+		native_release
+		return
+	fi
 	local n st dr first=1 rc=0
 	while IFS=$'\t' read -r n _; do
 		{ [ -n "$n" ] && [ "$n" != reason ]; } || continue
@@ -287,7 +447,7 @@ cmd_release() {
 
 cmd_status() {
 	local engine v n t key val
-	engine=$(ghq variable get QUEUE_ENGINE --repo "$GX_REPO" 2>/dev/null) || engine=""
+	engine=$(var_get QUEUE_ENGINE)
 	echo "engine: ${engine:-native}"
 	ruleset_id
 	echo "ruleset: $GX_RULESET_ID, merge_queue rule: $(has_merge_queue)"
@@ -301,13 +461,18 @@ cmd_status() {
 	if [ -e "$GX_QUEUE_STATE" ]; then
 		echo "hold: $GX_QUEUE_STATE"
 		while IFS=$'\t' read -r key val; do
-			if [ "$key" = reason ]; then echo "  reason: $val"; elif [ -n "$key" ]; then echo "  #$key  labelled $val"; fi
+			case "$key:$val" in
+			reason:* | engine:*) echo "  $key: $val" ;;
+			:*) ;;
+			*:queue:* | *:auto) echo "  #$key  $val" ;;
+			*) echo "  #$key  labelled $val" ;;
+			esac
 		done <"$GX_QUEUE_STATE"
 	else
 		echo "hold: none"
 	fi
-	for v in GX_BATCH_RUNS_ON GX_PR_RUNS_ON GX_TEST_SHARDS GX_BENCH_SHARDS; do
-		val=$(ghq variable get "$v" --repo "$GX_REPO" 2>/dev/null) || val=""
+	for v in GX_QUEUE_HOLD GX_BATCH_RUNS_ON GX_PR_RUNS_ON GX_TEST_SHARDS GX_BENCH_SHARDS; do
+		val=$(var_get "$v")
 		echo "$v: ${val:-(unset)}"
 	done
 }
@@ -369,9 +534,9 @@ plan_cutover() {
 	cfg="gh api repos/$GX_REPO/contents/.mergify.yml -H 'Accept: application/vnd.github.raw' | grep -Eq \"base(=|~=)[^#]*\\b$GX_BRANCH\\b\""
 	step "precondition, read-only: the native queue is empty; no hold exists; the queue configuration on $GX_BRANCH must already name base $GX_BRANCH (if not, land that change first)" \
 		"$nq && test ! -e \"$GX_QUEUE_STATE\" && $cfg" "true"
-	step "hold the queue" '@Q@ hold "cutover"' "test -e \"$GX_QUEUE_STATE\""
+	step "hold the queue (the labelled pull requests; the native queue is empty)" 'GX_QUEUE_ENGINE=batch @Q@ hold "cutover"' "test -e \"$GX_QUEUE_STATE\""
 	step "the batch engine" "gh variable set QUEUE_ENGINE --body batch --repo $GX_REPO" \
-		"test \"\$(gh variable get QUEUE_ENGINE --repo $GX_REPO)\" = batch"
+		"test \"\$(gh api repos/$GX_REPO/actions/variables/QUEUE_ENGINE --jq .value)\" = batch"
 	step "the ruleset: no merge_queue rule, updates of $GX_BRANCH only by the queue app, the required status pr" \
 		"gh api -X PUT repos/$GX_REPO/rulesets/$GX_RULESET_ID --input ops/queue/ruleset-batch.json" \
 		"$(rs_check false true pr)"
@@ -387,9 +552,9 @@ plan_rollback() {
 	local n rows
 	rows=$(queued | cut -f1)
 	step "refuse when a hold exists" "test ! -e \"$GX_QUEUE_STATE\"" "test ! -e \"$GX_QUEUE_STATE\""
-	step "hold the queue" '@Q@ hold "rollback"' "test -e \"$GX_QUEUE_STATE\""
+	step "hold the queue (the labelled pull requests)" 'GX_QUEUE_ENGINE=batch @Q@ hold "rollback"' "test -e \"$GX_QUEUE_STATE\""
 	step "the native engine" "gh variable set QUEUE_ENGINE --body native --repo $GX_REPO" \
-		"test \"\$(gh variable get QUEUE_ENGINE --repo $GX_REPO)\" = native"
+		"test \"\$(gh api repos/$GX_REPO/actions/variables/QUEUE_ENGINE --jq .value)\" = native"
 	step "the ruleset: the merge_queue rule back, no bypass, the required status gate" \
 		"gh api -X PUT repos/$GX_REPO/rulesets/$GX_RULESET_ID --input ops/queue/ruleset-native.json" \
 		"$(rs_check true false gate)"
