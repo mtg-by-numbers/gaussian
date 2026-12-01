@@ -1,0 +1,52 @@
+# A modal double-faced card whose back face is a land may be played with its
+# back face up (CR 712.9): it enters the battlefield showing its back face's
+# types, subtypes and abilities, and counts as the turn's land play. A
+# transforming double-faced card with a land back face cannot be played back
+# face up, and a second copy of the modal card may still be played as its
+# front spell face.
+scenario a-modal-card-is-played-as-its-back-land
+cites 712.9
+source cr-rule 712.9
+seats 2
+format duel
+tag faces play
+def "Hearth Chant" sorcery cost {R} does "GAIN_LIFE ctx.controller, #3; RET" back "Cinder Shelf" layout modal
+def "Cinder Shelf" land subtype Mountain activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Twig Runner" creature 1/1 back "Fern Shelf" layout transforming
+def "Fern Shelf" land subtype Forest
+
+[setup]
+card p1 hand "Hearth Chant" as @land
+card p1 hand "Hearth Chant" as @spell
+card p1 hand "Twig Runner" as @tf
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-playable @land
+playable @land face 1
+not-playable @tf face 1
+
+[actions]
+p1 play @land face 1
+
+[expect]
+zone @land battlefield
+back-face-up @land
+lands-played p1 1
+decision p1 priority main1
+new-object @land
+subtype @land Mountain
+
+[actions]
+p1 activate @land
+p1 play @spell
+p1 pass
+p2 pass
+
+[expect]
+tapped @land
+zone @spell graveyard
+life p1 23

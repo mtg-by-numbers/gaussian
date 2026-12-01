@@ -16,7 +16,17 @@ use gx_state::zone;
 /// `objects`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
     match (f.word, f.args.as_slice()) {
-        ("playable" | "not-playable", [Arg::Handle(h)]) => g.playable(h, f.word == "playable"),
+        ("playable" | "not-playable", [Arg::Handle(h)]) => {
+            g.playable(h, land::action::PLAY_LAND as u8, f.word == "playable")
+        }
+        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w), Arg::Int(n)])
+            if w == "face" =>
+        {
+            let Ok(face) = u8::try_from(*n) else {
+                return Observed::Differs(format!("face {n}"));
+            };
+            g.playable(h, face, f.word == "playable")
+        }
         ("lands-played", [Arg::Seat(s), Arg::Int(n)]) => {
             let got = g
                 .g
@@ -65,17 +75,15 @@ fn verdict(ok: bool, got: String) -> Observed {
 
 impl<G: Layout> Game<G> {
     /// `playable` or `not-playable`: whether the pending decision lists
-    /// playing the handle's card from hand as a land. Under
-    /// [`Mutation::PlayableAnyTime`] the list is the wrong engine's: any
-    /// land card in its owner's hand, whatever the timing, stack or count.
-    fn playable(&mut self, h: &str, want: bool) -> Observed {
+    /// playing the handle's card from hand as a land with `face` up (CR 305.1,
+    /// 712.9). Under [`Mutation::PlayableAnyTime`] the list is the wrong
+    /// engine's: any land card in its owner's hand, whatever the timing, stack
+    /// or count.
+    fn playable(&mut self, h: &str, face: u8, want: bool) -> Observed {
         let Some(si) = self.live_slot(h) else {
             return Observed::Differs("no live object".into());
         };
-        let mut listed = match self.listed(code(
-            class::SPECIAL,
-            land::operand(si as u16, land::action::PLAY_LAND as u8),
-        )) {
+        let mut listed = match self.listed(code(class::SPECIAL, land::operand(si as u16, face))) {
             Ok(l) => l,
             Err(_) => return Observed::Broken("playable: the list failed".into()),
         };
@@ -109,9 +117,9 @@ pub(in crate::run::engine) fn setup<G: Layout>(_g: &mut Game<G>, f: &ExtFact) ->
     Err(refused(format!("no objects setup word {:?} yet", f.word)))
 }
 
-/// The answers `objects` gives the verb `a`: `play @h` is playing a land
-/// from hand (CR 116.2a, 305.1) or casting the card as a spell (CR 701.18b),
-/// whichever the pending decision lists for it.
+/// The answers `objects` gives the verb `a`: `play @h [face N]` is playing a
+/// land from hand with that face up (CR 116.2a, 305.1, 712.9) or casting the
+/// card as a spell (CR 701.18b), whichever the pending decision lists for it.
 pub(in crate::run::engine) fn answers<G: Layout>(
     g: &mut Game<G>,
     a: &Action,
@@ -123,14 +131,18 @@ pub(in crate::run::engine) fn answers<G: Layout>(
 }
 
 fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> {
-    let [Arg::Handle(h)] = a.args.as_slice() else {
-        return Err(refused("play @h"));
+    let (h, face) = match a.args.as_slice() {
+        [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(0)] if w == "face" => {
+            (h, land::action::PLAY_LAND as u8)
+        }
+        [Arg::Handle(h), Arg::Word(w), Arg::Int(1)] if w == "face" => {
+            (h, land::action::PLAY_BACK as u8)
+        }
+        _ => return Err(refused("play @h [face 0|1]")),
     };
     let slot = g.live_slot(h).ok_or_else(|| refused(format!("@{h} is gone")))?;
-    let special = code(
-        class::SPECIAL,
-        land::operand(slot as u16, land::action::PLAY_LAND as u8),
-    );
+    let special = code(class::SPECIAL, land::operand(slot as u16, face));
     let as_land = g.mutation == Mutation::PlayAlwaysLand || g.listed(special)?;
     if !as_land {
         return g.cast_answers(&Action {

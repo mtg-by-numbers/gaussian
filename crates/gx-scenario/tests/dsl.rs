@@ -125,6 +125,13 @@ fn errors_carry_line_numbers() {
     assert_eq!(line_of(&format!("{base}card p1 nowhere \"Bear\"\n")), 7);
     assert_eq!(line_of(&format!("{base}[actions]\np1 fly\n")), 8);
     assert_eq!(line_of(&format!("{base}[actions]\np1 play\n")), 8);
+    assert_eq!(line_of(&format!("{base}[actions]\np1 play @a extra\n")), 8);
+    assert!(
+        dsl::parse(&format!(
+            "{base}[actions]\np1 play @a face 1\n[expect]\nplayable @a face 1\n"
+        ))
+        .is_ok()
+    );
     assert_eq!(line_of(&format!("{base}[actions]\ntape die 6 7\n")), 8);
     assert_eq!(
         line_of(&format!("{base}[actions]\ntape shuffle p1 1 1\n")),

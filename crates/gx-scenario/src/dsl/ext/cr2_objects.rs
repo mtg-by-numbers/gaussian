@@ -13,6 +13,16 @@
 use super::ExtWord;
 use crate::dsl::{Arg, Cur, Problem};
 
+fn playable_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let mut out = vec![Arg::Handle(c.handle()?)];
+    if c.peek_word() == Some("face") {
+        c.i += 1;
+        out.push(Arg::Word("face".into()));
+        out.push(Arg::Int(i64::from(c.uint("a face index")?)));
+    }
+    Ok(out)
+}
+
 fn handle(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Handle(c.handle()?)])
 }
@@ -36,13 +46,13 @@ fn counter(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
 pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
         name: "playable",
-        parse: handle,
-        help: "playable @h: the pending decision lists playing that land from hand",
+        parse: playable_args,
+        help: "playable @h [face N]: the pending decision lists playing that land face from hand",
     },
     ExtWord {
         name: "not-playable",
-        parse: handle,
-        help: "not-playable @h: the pending decision does not list playing it",
+        parse: playable_args,
+        help: "not-playable @h [face N]: the pending decision does not list playing that face",
     },
     ExtWord {
         name: "lands-played",

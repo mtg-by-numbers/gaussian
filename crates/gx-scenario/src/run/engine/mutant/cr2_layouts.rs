@@ -74,6 +74,12 @@ group! {
     /// The "transforms" trigger listens for a permanent becoming tapped, so
     /// a transform or convert never triggers it (CR 701.27f).
     TransformsReadAsTapped,
+    /// A modal double-faced card's land back face cannot be played as a land
+    /// (CR 712.9).
+    MdfcBackLandUnplayable,
+    /// A modal double-faced card played as its back land enters front face up
+    /// (CR 712.9).
+    MdfcBackLandEntersFront,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -105,6 +111,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PutTransformedIgnoresLayout, &["712.11a"]),
     (M::ConvertIgnoresCantTransform, &["701.28g"]),
     (M::TransformsReadAsTapped, &["701.27f"]),
+    (M::MdfcBackLandUnplayable, &["712.9"]),
+    (M::MdfcBackLandEntersFront, &["712.9"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -135,6 +143,9 @@ impl super::hooks::Hooks for M {
     ) -> Result<(), Refusal> {
         if self == M::ConvertIgnoresCantTransform {
             return convert_anyway(g, b);
+        }
+        if self == M::MdfcBackLandEntersFront {
+            return reset_modal_land_face(g, b);
         }
         if self != M::StaleTransformRuns {
             return Ok(());
@@ -220,6 +231,33 @@ fn convert_anyway<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal>
             .with_c(1)
             .with_cause(1);
         g.emit(ev)?;
+    }
+    Ok(())
+}
+
+/// The `MdfcBackLandEntersFront` fixture: any permanent that entered the
+/// battlefield back face up without `TRANSFORMED` (played as a modal back-face
+/// land, CR 712.9) is reset to its front face.
+fn reset_modal_land_face<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let bf = zone::battlefield(g.n());
+    let reset: Vec<usize> = {
+        let r = g.g.regions();
+        b.slots
+            .iter()
+            .enumerate()
+            .take(r.slots.len())
+            .filter_map(|(i, was)| {
+                let now = r.slots[i];
+                (was.zone != bf
+                    && now.zone == bf
+                    && now.face != 0
+                    && now.status & status::TRANSFORMED == 0)
+                    .then_some(i)
+            })
+            .collect()
+    };
+    for i in reset {
+        g.write_slot(i, |s| s.face = 0);
     }
     Ok(())
 }
