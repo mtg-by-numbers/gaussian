@@ -48,6 +48,7 @@ impl<G: Layout> Game<G> {
             dealing: false,
             prog,
             decks: Vec::new(),
+            may: None,
             abilities: sc.defs.iter().map(|d| d.item.ability.clone()).collect(),
         }
     }
@@ -84,6 +85,7 @@ impl<G: Layout> Game<G> {
         })?;
         let life = gx_prog::format::format(row).map_or(20, |f| i32::from(f.life(sc.seats)));
         let life = super::mutant::cr_8_903::start_life(mutation, row, sc.seats).unwrap_or(life);
+        let life = mutation.ext_start_life(row, sc.seats, life);
         gm.decks = deck::verdicts(sc, row, mutation);
         // A written position has no `GameSetup`: its header takes the seat
         // count and format row directly (13-seat-header bytes 0 and 6).
@@ -143,6 +145,9 @@ impl<G: Layout> Game<G> {
                 }
                 Setup::Tape(_) => Ok(()),
                 Setup::Mana(s, m) => self.add_mana(s.0, m),
+                // A sideboard card is outside the game (CR 100.4): only the
+                // deck check reads it (`deck::sideboard`).
+                Setup::Ext(f) if f.word == deck::SIDEBOARD => Ok(()),
                 Setup::Ext(f) => self.ext_setup(f),
             };
             r.map_err(at(st.line))?;

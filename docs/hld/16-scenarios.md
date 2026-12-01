@@ -638,6 +638,24 @@ shared files are small and mechanical: `dsl/words.rs` (one `WORD_GROUPS` line),
   `row` and `link`. In gx-core `exec/route.rs` sends the ops no `step` arm names to
   their family file.
 
+- **Round-2 hooks** (cr2-seams2). A lane's `row` fills five more `Row` fields,
+  which `ScenarioProgram` serves as `Program` facts set once when the table is
+  built: `additional` (`Spell::additional`, CR 118.8), `cost_mods`
+  (`has_cost_mods`, CR 601.2f), `casting` (`has_casting`, CR 601.2b), `entry`
+  (`has_entries`, loyalty and defense counters, CR 306.5b, 310.4b) and `rules`
+  (`has_rules`, also set by any layer-13 part, CR 613.11). `op NAME ... may`
+  runs, once a lane's `op_word` takes `may`, as `CHOOSE_MAY r7, ctx.controller;
+  JUMP_IF_NOT r7, #3; NAME; RET`: the engine holds the run at the choice
+  (`run/engine/may.rs`) until the chooser's `choose yes|no`, and reports it as
+  the open `choose` decision. `op` operands take a designation word (`monarch`,
+  `initiative`, `citys-blessing`), a step word (16 STEP) and an integer index.
+  `control::decide` asks `ext_answers` about `cast` and `activate` too, before
+  their own answers. The deck check reads a `sideboard SEAT "Name" [N]` setup
+  fact of any group as the seat's sideboard (CR 100.4), and the game skips it.
+  `Hooks::start_life` edits the starting life (CR 103.4). In gx-core the
+  `Priority` frame asks `control/turn_end.rs::ending` (turns lane; CR 725.1,
+  725.2) before its pass count; the stub answers false, at no cost.
+
 ```mermaid
 flowchart LR
   T["tests / scenarios"] --> S["dsl/stmt.rs"]

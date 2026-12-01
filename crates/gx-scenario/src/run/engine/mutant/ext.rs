@@ -43,6 +43,11 @@ macro_rules! ext_groups {
                 ext_match!(self, Mutation { $($var),* }, (), |h| h.deck_facts(facts))
             }
 
+            /// A seat's starting life as the active group reads it.
+            pub(in crate::run::engine) fn ext_start_life(self, row: u8, seats: u8, life: i32) -> i32 {
+                ext_match!(self, Mutation { $($var),* }, life, |h| h.start_life(row, seats, life))
+            }
+
             /// The answered legal index, if the active group overrides it.
             pub(in crate::run::engine) fn ext_choice(
                 self,

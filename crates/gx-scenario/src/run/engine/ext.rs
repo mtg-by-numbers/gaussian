@@ -13,6 +13,12 @@ use gx_prog::op::Opcode;
 
 use super::verbs::Answer;
 
+#[cfg(test)]
+thread_local! {
+    /// How many verbs `ext_answers` was asked about (the seams tests).
+    pub(super) static ASKED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 macro_rules! ext_lanes {
     ($($file:ident),* $(,)?) => {
         $(mod $file;)*
@@ -36,6 +42,8 @@ macro_rules! ext_lanes {
 
             /// The answers a lane gives a verb: `None` when no lane takes it.
             pub(super) fn ext_answers(&mut self, a: &Action) -> Option<Result<Vec<Answer>, Refusal>> {
+                #[cfg(test)]
+                ASKED.with(|c| c.set(c.get() + 1));
                 None$(.or_else(|| $file::answers(self, a)))*
             }
 

@@ -11,6 +11,22 @@ use gx_prog::op::{self as gop, Arg as OpArg, Instr, Opcode, Slot};
 use gx_state::event::{Event, EventKind};
 use gx_state::zone::Cause;
 
+/// A scenario integer as an immediate operand: refused past 16 bits.
+fn imm(v: i64, name: &str) -> Result<u16, Refusal> {
+    u16::try_from(v).map_err(|_| refused(format!("{name}: immediate {v} is past 16 bits")))
+}
+
+/// The id of a seat designation word (gx-state `event::designation`).
+fn designation(w: &str) -> Option<u8> {
+    use gx_state::event::designation as d;
+    Some(match w {
+        "monarch" => d::MONARCH,
+        "initiative" => d::INITIATIVE,
+        "citys-blessing" => d::CITYS_BLESSING,
+        _ => return None,
+    })
+}
+
 impl<G: Layout> Game<G> {
     /// `op NAME @a @b ...`: the op once per object, all in one event batch
     /// (03 "Event batches"); the batch-split mutation emits one per object.
@@ -41,7 +57,7 @@ impl<G: Layout> Game<G> {
                 verb: Verb::Op,
                 args: vec![Arg::Word(name.to_string()), h.clone()],
             };
-            let (r, mut o) = self.operands(&one, code)?;
+            let (r, mut o, _) = self.operands(&one, code)?;
             if o[1..].iter().any(|x| matches!(x, OpArg::Reg(_))) || o[0] != OpArg::Reg(0) {
                 return Err(not_impl(format!(
                     "{name} over several objects: one object operand only"
@@ -150,6 +166,30 @@ impl<G: Layout> Game<G> {
                 Some(Arg::Word(w)) => (OpArg::Imm(u16::from(self.counter_id(w)?)), None),
                 other => return Err(bad("counter", other)),
             },
+            // A small code (target index, face, flags, duration): an integer.
+            Slot::Index => match args.next() {
+                Some(Arg::Int(v)) => (OpArg::Imm(imm(*v, name)?), None),
+                other => return Err(bad("index", other)),
+            },
+            // A seat designation (CR 724.1, 726, 727, 702.131): its word or id.
+            Slot::Designation => match args.next() {
+                Some(Arg::Word(w)) => match designation(w) {
+                    Some(id) => (OpArg::Imm(u16::from(id)), None),
+                    None => return Err(bad("designation", Some(&Arg::Word(w.clone())))),
+                },
+                Some(Arg::Int(v)) => (OpArg::Imm(imm(*v, name)?), None),
+                other => return Err(bad("designation", other)),
+            },
+            // A step (CR 500.1): its `turn` word (16 STEP, ids in that order),
+            // or the packed integer the op reads.
+            Slot::Step => match args.next() {
+                Some(Arg::Word(w)) => match dsl::STEPS.iter().position(|s| s == w) {
+                    Some(id) => (OpArg::Imm(id as u16), None),
+                    None => return Err(bad("step", Some(&Arg::Word(w.clone())))),
+                },
+                Some(Arg::Int(v)) => (OpArg::Imm(imm(*v, name)?), None),
+                other => return Err(bad("step", other)),
+            },
             other => {
                 return Err(not_impl(format!(
                     "{name}: a {} operand needs a program table",
@@ -160,12 +200,13 @@ impl<G: Layout> Game<G> {
     }
 
     /// The registers and operands of an `op` action: values are loaded into
-    /// the register of their position, ids are immediates (16 "Rule-level actions").
+    /// the register of their position, ids are immediates (16 "Rule-level
+    /// actions"); and whether a trailing `may` a lane took makes it optional.
     pub(super) fn operands(
         &mut self,
         a: &Action,
         code: Opcode,
-    ) -> Result<([u32; 8], [OpArg; 3]), Refusal> {
+    ) -> Result<([u32; 8], [OpArg; 3], bool), Refusal> {
         let name = code.name();
         let mut regs = [0u32; 8];
         let mut ops = [OpArg::None; 3];
@@ -179,9 +220,9 @@ impl<G: Layout> Game<G> {
             }
         }
         match args.next() {
-            None => Ok((regs, ops)),
+            None => Ok((regs, ops, false)),
             Some(Arg::Word(w)) if w == "may" => match self.ext_op_word(code, w) {
-                Some(taken) => taken.map(|()| (regs, ops)),
+                Some(taken) => taken.map(|()| (regs, ops, true)),
                 None => Err(not_impl(format!(
                     "{name} ... may: an optional action needs gx-core::control::choose"
                 ))),

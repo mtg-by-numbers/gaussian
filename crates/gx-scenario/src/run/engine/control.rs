@@ -99,7 +99,9 @@ impl<G: Layout> Game<G> {
                         self.cmdr_handles.push(h.clone());
                     }
                 }
+                // A sideboard card is outside the game (CR 100.4, `deck`).
                 Setup::Tape(_) => {}
+                Setup::Ext(f) if f.word == super::deck::SIDEBOARD => {}
                 other => {
                     return Err(at(st.line)(not_impl(format!(
                         "start game with {other:?}: only library cards, commanders and tape"
@@ -200,6 +202,10 @@ impl<G: Layout> Game<G> {
     /// code (04 "Algorithms": `step`, `apply`). `cast` and `activate` then
     /// answer each decision their pairs name ([`super::verbs`]).
     pub(super) fn decide(&mut self, a: &Action) -> Result<u32, Refusal> {
+        // An optional `op` held at its choice takes the verb first (`may`).
+        if let Some(r) = self.may_answer(a) {
+            return r;
+        }
         if let Some(n) = self.mutate_decide(a.verb) {
             return Ok(n);
         }
@@ -212,21 +218,21 @@ impl<G: Layout> Game<G> {
         if a.verb == Verb::PassTo {
             return self.pass_to(a);
         }
-        let answers = match a.verb {
-            Verb::Cast => self.cast_answers(a)?,
-            Verb::Activate => self.activate_answers(a)?,
-            _ => match self.ext_answers(a) {
-                Some(answers) => answers?,
-                None => vec![Answer {
-                    want: self.code_for(a)?,
-                    alt: None,
-                    kind: match (a.verb, a.args.first()) {
-                        (Verb::Block, _) => Kind::Block,
-                        (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
-                        _ => Kind::Verb,
-                    },
-                }],
-            },
+        // A lane's verb, or its look at `cast` and `activate` first (a
+        // lane may answer them itself; cr2-seams2).
+        let answers = match (self.ext_answers(a), a.verb) {
+            (Some(answers), _) => answers?,
+            (None, Verb::Cast) => self.cast_answers(a)?,
+            (None, Verb::Activate) => self.activate_answers(a)?,
+            (None, _) => vec![Answer {
+                want: self.code_for(a)?,
+                alt: None,
+                kind: match (a.verb, a.args.first()) {
+                    (Verb::Block, _) => Kind::Block,
+                    (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
+                    _ => Kind::Verb,
+                },
+            }],
         };
         let pool = self.pool_cells(a.seat.0 as usize);
         let stack = [

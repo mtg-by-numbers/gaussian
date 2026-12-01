@@ -74,6 +74,12 @@ pub(in crate::run::engine) trait Hooks: Copy {
     /// A card's facts as the deck check reads them (CR 305.8, 903.5).
     fn deck_facts(self, _facts: &mut DeckFacts) {}
 
+    /// A seat's starting life as the wrong engine reads it, given format
+    /// row `row`, the seat count and the life the row gives (CR 103.4).
+    fn start_life(self, _row: u8, _seats: u8, life: i32) -> i32 {
+        life
+    }
+
     /// The store after `control::game` dealt (CR 103.x, 800.6, 800.7).
     fn dealt<G: Layout>(self, _g: &mut Game<G>) -> Result<(), Refusal> {
         Ok(())
