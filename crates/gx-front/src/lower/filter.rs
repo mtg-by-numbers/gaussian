@@ -150,7 +150,8 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
     match kind(v) {
         Some("One") => player_ref(args(v)).map(PlayerSet::One),
         Some("All") => Ok(PlayerSet::All),
-        Some("OpponentsOf") => player_ref(args(v)).map(PlayerSet::Opponents),
+        // CR 102.3: in a free-for-all game every player other than a player is an opponent.
+        Some("OpponentsOf") | Some("OthersThan") => player_ref(args(v)).map(PlayerSet::Opponents),
         Some("Targets") => args(v)
             .int()
             .and_then(|s| u8::try_from(s).ok())
