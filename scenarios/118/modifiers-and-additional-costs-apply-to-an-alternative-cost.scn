@@ -1,0 +1,30 @@
+# If an alternative cost is paid, additional costs, increases and
+# reductions that affect the spell apply to it (CR 118.9d): {R} for the
+# alternative cost, plus {1} additional and {2} increase, less {1}
+# reduction, is {2}{R}.
+scenario modifiers-and-additional-costs-apply-to-an-alternative-cost
+cites 118.9d 118.9
+source cr-rule 118.9d
+seats 4
+format commander
+tag cast cost alternative
+def "Shifting Lantern" artifact cost {1} cost-increase "{2}" you cost-reduce "{1}" you
+def "Echo Verse" sorcery cost {2}{R} alt-cost "{R}" additional "{1}"
+
+[setup]
+card p1 battlefield "Shifting Lantern" as @lantern
+card p1 graveyard "Echo Verse" as @verse
+mana p1 {R}{R}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse as flashback
+
+[expect]
+zone @verse stack
+pool p1 3

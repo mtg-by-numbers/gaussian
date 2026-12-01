@@ -1,0 +1,26 @@
+# Alternative costs are generally optional (CR 118.9b): a card that may be
+# cast from the graveyard for {R} is cast from hand for its mana cost.
+scenario an-alternative-cost-is-optional-where-the-card-is-cast-normally
+cites 118.9b
+source cr-rule 118.9b
+seats 4
+format commander
+tag cast cost alternative
+def "Echo Verse" sorcery cost {2}{R} alt-cost "{R}"
+
+[setup]
+card p1 hand "Echo Verse" as @verse
+mana p1 {C}{C}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse
+
+[expect]
+zone @verse stack
+pool p1 0

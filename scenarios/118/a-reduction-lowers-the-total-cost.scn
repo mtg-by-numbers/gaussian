@@ -1,0 +1,36 @@
+# An effect that reduces a cost changes what the player has to pay (CR 118.7):
+# with a permanent that makes the controller's spells cost {1} less, a spell
+# of {2}{R} is paid with {1}{R}, and one of {3}{R} is still out of reach of
+# the same pool.
+scenario a-reduction-lowers-the-total-cost
+cites 118.7
+source cr-rule 118.7
+seats 4
+format commander
+tag cast cost reduce
+def "Cost Lantern" artifact cost {1} cost-reduce "{1}" you
+def "Plain Mason" artifact cost {2}{R}
+def "Grand Mason" artifact cost {3}{R}
+
+[setup]
+card p1 battlefield "Cost Lantern" as @lantern
+card p1 hand "Plain Mason" as @plain
+card p1 hand "Grand Mason" as @grand
+mana p1 {C}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @plain
+not-castable @grand
+
+[actions]
+p1 cast @plain
+
+[expect]
+zone @plain stack
+pool p1 0

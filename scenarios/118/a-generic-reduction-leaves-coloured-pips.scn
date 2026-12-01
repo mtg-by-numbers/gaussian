@@ -1,0 +1,25 @@
+# A reduction by generic mana affects only the generic part of a cost; it
+# cannot touch the coloured part (CR 118.7a): a {R}{R} spell is as dear
+# under a {1} reduction as without one.
+scenario a-generic-reduction-leaves-coloured-pips
+cites 118.7a
+source cr-rule 118.7a
+seats 4
+format commander
+tag cast cost reduce
+def "Cost Lantern" artifact cost {1} cost-reduce "{1}" you
+def "Twin Red Mason" artifact cost {R}{R}
+
+[setup]
+card p1 battlefield "Cost Lantern" as @lantern
+card p1 hand "Twin Red Mason" as @twin
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @twin
