@@ -50,6 +50,7 @@ pub(super) mod candidates;
 mod costmods;
 mod faces;
 mod flex;
+mod kick;
 pub(crate) mod modes;
 pub(super) mod origin;
 mod targets;
@@ -86,6 +87,8 @@ const FACE: usize = offset_of!(CastFrame, face);
 const MAX_MODES: u32 = 32;
 /// The cost plan's `x` (05-cost-plan.toml: after the 14-byte pip vector).
 const X_AT: usize = PLAN + 14;
+/// The cost plan's `addl` (05-cost-plan.toml: optional additional costs, 601.2b).
+const ADDL_AT: usize = PLAN + 18;
 
 /// Stage numbers in the frame header's pc.
 pub mod stage {
@@ -471,6 +474,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::PROPOSE => propose(cx, f, o, &spell, seat),
         stage::ANNOUNCE => {
             if let Some(flow) = origin::announce(cx, f, o, &spell)? {
+                return Ok(flow);
+            }
+            if cx.read(at + PART, 1) == 0
+                && let Some(flow) = kick::advance(cx, f, o, &spell, seat)?
+            {
                 return Ok(flow);
             }
             let part = cx.read(at + PART, 1) as u8;

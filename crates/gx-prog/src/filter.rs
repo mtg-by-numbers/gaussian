@@ -467,6 +467,12 @@ pub mod prop {
     pub const OWNER: u8 = 5;
     /// A seat's life total (CR 119.1); the operand is a seat.
     pub const LIFE: u8 = 6;
+    /// Total times a spell (or permanent it became) was kicked (CR 702.33d, 702.33e).
+    pub const KICKS: u8 = 7;
+    /// 1 if kicked with its first kicker cost, else 0 (CR 702.33f).
+    pub const KICK_0: u8 = 8;
+    /// 1 if kicked with its second kicker cost, else 0 (CR 702.33f).
+    pub const KICK_1: u8 = 9;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

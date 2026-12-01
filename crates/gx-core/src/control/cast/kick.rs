@@ -1,0 +1,340 @@
+//! `gx-core::control::cast::kick`: optional additional kicker and multikicker
+//! costs announced at CR 601.2b, priced at 601.2f, and stored in `cast_flags`
+//! bits 0 to 9 (CR 702.33a-f, 118.8b).
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
+
+use gx_prog::casting::{self, Casting};
+use gx_prog::spell::{Pips, Spell};
+use gx_state::event::EmitStore;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::chars;
+use gx_view::derive::Program;
+
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::{ADDL_AT, CURSOR, FLAGS, PART, announce, ask, costmods, flag, origin, total};
+use crate::legal::{Sink, class, code};
+use crate::{cost, mana};
+
+/// Outcome of answering a stage-1 kick decision.
+pub(super) enum Answer {
+    /// Stage 1 is not currently asking a kicker cost.
+    NotKick,
+    /// The caster declined (chose 0); no `StackWord` change is needed.
+    Declined,
+    /// The caster paid a kicker or multikicker; write these bits via `StackWord`.
+    Paid(u16),
+}
+
+/// Whether the face of `slot` has any kicker or multikicker record.
+/// Fast path: one `has_casting` check when the program has no casting records.
+pub(super) fn has_kicker<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) -> bool {
+    if !prog.has_casting() {
+        return false;
+    }
+    let Some((card, face)) = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map(|s| (s.card, s.face))
+    else {
+        return false;
+    };
+    chars::casting_active(prog, card, face).any(|c| c.is_kick())
+}
+
+/// The `idx`-th kicker or multikicker record of `slot`'s face, if any.
+/// Single kicker costs occupy indices 0 and 1 (CR 702.33b).
+pub(super) fn at<G: EmitStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+    idx: usize,
+) -> Option<Casting> {
+    if !prog.has_casting() {
+        return None;
+    }
+    let (card, face) = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map(|s| (s.card, s.face))?;
+    let rec = chars::casting_active(prog, card, face)
+        .filter(|c| c.is_kick())
+        .nth(idx)?;
+    if rec.kicker() && idx >= 2 {
+        return None;
+    }
+    Some(*rec)
+}
+
+/// Sum of the kicker / multikicker pips chosen in `addl` (bits 0..=9).
+/// Zero immediately when `addl == 0` or the program has no casting records.
+pub(super) fn sum<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, addl: u16) -> Pips {
+    let mut out = [0u8; 8];
+    if addl == 0 || !prog.has_casting() {
+        return out;
+    }
+    let Some((card, face)) = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map(|s| (s.card, s.face))
+    else {
+        return out;
+    };
+    for (i, c) in chars::casting_active(prog, card, face)
+        .filter(|c| c.is_kick())
+        .enumerate()
+    {
+        if c.kicker() && i < 2 && addl & casting::kick::bit(i) != 0 {
+            add_pips(&mut out, &c.pips, 1);
+        } else if c.multikicker() {
+            let n = casting::kick::multi_count(addl);
+            if n > 0 {
+                add_pips(&mut out, &c.pips, n);
+            }
+        }
+    }
+    out
+}
+
+/// Advances stage `ANNOUNCE` through kicker records from `CURSOR`, skipping
+/// any unaffordable option (CR 601.2b, 601.2f). When an affordable option is
+/// found, poses a `Choose` decision; when none remain, sets `PART = 1` and
+/// resets `CURSOR = 0`.
+#[inline(never)]
+pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    seat: u8,
+) -> Result<Option<Flow>, StepError> {
+    let prog = cx.env.derive.prog;
+    if !has_kicker(cx.g, prog, o.slot) {
+        return Ok(None);
+    }
+    let at_off = f.at as usize;
+    let start = cx.read(at_off + CURSOR, 1) as usize;
+    let mut i = start;
+    let pay = Pay::build(cx, f, seat, spell, o)?;
+    while let Some(rec) = at(cx.g, prog, o.slot, i) {
+        let offer = match pay.as_ref() {
+            Some(p) if rec.multikicker() => p.max_multi(rec.pips) >= 1,
+            Some(p) => p.pays_extra(rec.pips),
+            None => false,
+        };
+        if offer {
+            if i != start {
+                cx.set(at_off + CURSOR, 1, i as u64)?;
+            }
+            return Ok(Some(ask(seat)));
+        }
+        i += 1;
+    }
+    cx.set(at_off + PART, 1, 1)?;
+    if start != 0 {
+        cx.set(at_off + CURSOR, 1, 0)?;
+    }
+    Ok(None)
+}
+
+/// Lists options for a pending kick decision (CR 601.2b, 702.33a-c).
+/// Returns `true` when stage 1 is currently asking a kicker cost.
+#[inline(never)]
+pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    sink: &mut Sink,
+) -> bool {
+    let at_off = f.at as usize;
+    if cx.read(at_off + PART, 1) != 0 {
+        return false;
+    }
+    let idx = cx.read(at_off + CURSOR, 1) as usize;
+    let Some(rec) = at(cx.g, cx.env.derive.prog, o.slot, idx) else {
+        return false;
+    };
+    let hi = match Pay::build(cx, f, seat, spell, o) {
+        Ok(Some(p)) if rec.multikicker() => u32::from(p.max_multi(rec.pips)),
+        Ok(Some(p)) => u32::from(p.pays_extra(rec.pips)),
+        _ => return true,
+    };
+    for v in 0..=hi.min(crate::legal::LIST as u32) {
+        if !sink.push(code(class::CHOOSE, v)) {
+            return true;
+        }
+    }
+    true
+}
+
+/// Validates and records the caster's answer to a pending kick decision.
+#[inline(never)]
+pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    v: u32,
+) -> Result<Answer, StepError> {
+    let at_off = f.at as usize;
+    if cx.read(at_off + PART, 1) != 0 {
+        return Ok(Answer::NotKick);
+    }
+    let idx = cx.read(at_off + CURSOR, 1) as usize;
+    let Some(rec) = at(cx.g, cx.env.derive.prog, o.slot, idx) else {
+        return Ok(Answer::NotKick);
+    };
+    let pay = Pay::build(cx, f, seat, spell, o)?.ok_or(StepError::OutOfRange)?;
+    let prev = cx.read(at_off + ADDL_AT, 2) as u16;
+    let next = if rec.multikicker() {
+        let max = u32::from(pay.max_multi(rec.pips));
+        if v > max {
+            return Err(StepError::OutOfRange);
+        }
+        casting::kick::with_multi(prev, v as u8)
+    } else {
+        if v > 1 || (v == 1 && !pay.pays_extra(rec.pips)) {
+            return Err(StepError::OutOfRange);
+        }
+        if v == 1 {
+            prev | casting::kick::bit(idx)
+        } else {
+            prev
+        }
+    };
+    cx.set(at_off + CURSOR, 1, (idx + 1) as u64)?;
+    if next != prev {
+        cx.set(at_off + ADDL_AT, 2, u64::from(next))?;
+        Ok(Answer::Paid(next))
+    } else {
+        Ok(Answer::Declined)
+    }
+}
+
+/// Read-only pricing context for kicker payability (CR 601.2f).
+struct Pay {
+    base: Pips,
+    additional: Pips,
+    prior: Pips,
+    inc: Pips,
+    red: Pips,
+    cells: mana::Supply,
+    admit: u64,
+}
+
+impl Pay {
+    fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+        seat: u8,
+        spell: &Spell<'_>,
+        o: ObjRef,
+    ) -> Result<Option<Self>, StepError> {
+        let at_off = f.at as usize;
+        let free = cx.read(at_off + FLAGS, 1) as u8 & flag::FREE != 0;
+        let base = if free {
+            [0; 8]
+        } else {
+            let Some(b) = origin::base(cx, o, spell) else {
+                return Ok(None);
+            };
+            b
+        };
+        let tax = announce::command_tax(cx, f, o);
+        let base = total::with_generic(base, tax);
+        let addl = cx.read(at_off + ADDL_AT, 2) as u16;
+        let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
+        let (inc, red) = costmods::at_total(cx, o)?;
+        let cells = super::super::activate::potential(cx, seat);
+        let admit = super::super::admit::admit(cx, f);
+        Ok(Some(Self {
+            base,
+            additional: spell.additional,
+            prior,
+            inc,
+            red,
+            cells,
+            admit,
+        }))
+    }
+
+    fn pays_extra(&self, extra: Pips) -> bool {
+        let Some(kicks) = checked_add_times(&self.prior, &extra, 1) else {
+            return false;
+        };
+        let t = cost::total(&self.base, &[self.additional, kicks], &self.inc, &self.red);
+        mana::pays(&self.cells, &t, self.admit)
+    }
+
+    fn pays_times(&self, step: Pips, n: u8) -> bool {
+        let Some(kicks) = checked_add_times(&self.prior, &step, n) else {
+            return false;
+        };
+        let t = cost::total(&self.base, &[self.additional, kicks], &self.inc, &self.red);
+        mana::pays(&self.cells, &t, self.admit)
+    }
+
+    fn max_multi(&self, step: Pips) -> u8 {
+        let per = step
+            .iter()
+            .fold(0u32, |a, &p| a.saturating_add(u32::from(p)));
+        let cap = lane_cap(&self.base, &self.additional, &self.prior, &step);
+        let removed = self
+            .red
+            .iter()
+            .fold(0u32, |a, &r| a.saturating_add(u32::from(r)));
+        let budget = self.cells.units().saturating_add(removed);
+        let mut hi = budget
+            .checked_div(per)
+            .map_or(cap, |q| q.min(u32::from(cap)) as u8);
+        let mut lo = 0u8;
+        while lo < hi {
+            let mid = lo + (hi - lo).div_ceil(2);
+            if self.pays_times(step, mid) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+}
+
+fn add_pips(dst: &mut Pips, src: &Pips, times: u8) {
+    for (d, &s) in dst.iter_mut().zip(src.iter()) {
+        *d = d.saturating_add(s.saturating_mul(times));
+    }
+}
+
+fn checked_add_times(base: &Pips, step: &Pips, times: u8) -> Option<Pips> {
+    let mut out = *base;
+    for (d, &s) in out.iter_mut().zip(step.iter()) {
+        let prod = s.checked_mul(times)?;
+        *d = d.checked_add(prod)?;
+    }
+    Some(out)
+}
+
+fn lane_cap(base: &Pips, add: &Pips, prior: &Pips, step: &Pips) -> u8 {
+    let mut cap = u8::MAX;
+    for (((&b, &a), &p), &s) in base
+        .iter()
+        .zip(add.iter())
+        .zip(prior.iter())
+        .zip(step.iter())
+    {
+        let used = b.saturating_add(a).saturating_add(p);
+        if let Some(q) = (u8::MAX - used).checked_div(s) {
+            cap = cap.min(q);
+        }
+    }
+    cap
+}

@@ -65,7 +65,7 @@ pub mod mana {
 pub mod stack_word {
     /// Pool bits 20 to 23: the targets pool.
     pub const TARGETS: u32 = 0;
-    pub use super::super::choice::{CHOICES, X, run_words, share_at};
+    pub use super::super::choice::{CHOICES, FLAGS, KICK_MASK, X, run_words, share_at};
     /// Bit 16: free the object's run (the object is leaving the stack).
     pub const RELEASE: u32 = 1 << 16;
     /// The `c` of a write of entry `index` of a run of `count` in `pool`.

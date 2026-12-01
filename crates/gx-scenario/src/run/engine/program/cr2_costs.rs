@@ -53,6 +53,18 @@ pub(super) fn row(
             pips: pips(m, false)?,
         });
     }
+    for m in &w.kickers {
+        row.casting.push(Casting {
+            flags: casting::flag::KICK,
+            pips: pips(m, false)?,
+        });
+    }
+    if let Some(m) = &w.multikicker {
+        row.casting.push(Casting {
+            flags: casting::flag::MULTI,
+            pips: pips(m, false)?,
+        });
+    }
     if let Mutation::Cr2Costs(m) = mutation {
         mutants(m, d, row)?;
     }
@@ -127,15 +139,22 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::AltCostIsManaValue
         | M::NoCostCastable
         | M::NoCostIncreaseCastable
-        | M::NoCostBlocksAlt => alt_and_no_cost_mutants(m, d, row),
-        M::ZeroCostCharged | M::XCountsOffStack | M::NoCostValueOne => {}
+        | M::NoCostBlocksAlt
+        | M::KickerCostFree => alt_and_no_cost_mutants(m, d, row),
+        M::ZeroCostCharged | M::XCountsOffStack | M::NoCostValueOne | M::KickerFlagLost => {}
     }
     Ok(())
 }
 
-/// Alternative-cost and no-mana-cost mutants (CR 118.6, 118.6a, 118.9).
+/// Alternative-cost, no-mana-cost, and kicker mutants (CR 118.6, 118.6a, 118.8b, 118.9, 702.33).
 fn alt_and_no_cost_mutants(m: M, d: &Def, row: &mut Row) {
     match m {
+        // CR 702.33a-c, 118.8b broken: kicker and multikicker charge zero mana.
+        M::KickerCostFree => {
+            for c in row.casting.iter_mut().filter(|c| c.is_kick()) {
+                c.pips = [0; 8];
+            }
+        }
         // CR 118.9 broken: the alternative cost is paid on top of the mana cost.
         M::AltCostAdded => {
             for c in row.casting.iter_mut().filter(|c| c.flashback()) {

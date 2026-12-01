@@ -1,0 +1,37 @@
+# Two kicker costs ("kicker A and/or B", CR 702.33b): each cost is offered in
+# card order and recorded in its own bit so abilities can distinguish which
+# kicker was paid (CR 702.33f).
+scenario kicker-two-costs-and-or
+cites 702.33b 702.33f
+source cr-rule 702.33b
+seats 2
+format duel
+tag cast kicker
+def "Twin Ember" instant cost {R} kicker "{1}" kicker "{G}" target player does "GET r1, ctx.self, #8; GET r2, ctx.self, #9; ADD r2, r2, r2; ADD r1, r1, r2; LOSE_LIFE r0, r1; RET"
+
+[setup]
+card p1 hand "Twin Ember" as @first
+card p1 hand "Twin Ember" as @second
+mana p1 {R}{R}{G}{G}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first kick 0 kick 1 target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+pool p1 3
+
+[actions]
+p1 cast @second kick 1 kick 1 target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 15
+pool p1 0

@@ -44,6 +44,10 @@ group! {
     NoCostIncreaseCastable,
     /// An alternative cost on a card with no mana cost stays unpayable (CR 118.6a).
     NoCostBlocksAlt,
+    /// Optional kicker and multikicker costs charge zero mana (CR 702.33a-c, 118.8b).
+    KickerCostFree,
+    /// Kicked status flags are cleared from spells before resolution (CR 702.33d-f).
+    KickerFlagLost,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -68,6 +72,24 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoCostCastable, &["118.6"]),
     (M::NoCostIncreaseCastable, &["118.6a"]),
     (M::NoCostBlocksAlt, &["118.6a"]),
+    (M::KickerCostFree, &["702.33a", "702.33b", "702.33c", "118.8b"]),
+    (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
 ];
 
-impl super::hooks::Hooks for M {}
+impl super::hooks::Hooks for M {
+    fn after<G: crate::run::engine::Layout>(
+        self,
+        g: &mut crate::run::engine::Game<G>,
+        _b: &super::Before,
+        _saved: Option<&dyn std::any::Any>,
+    ) -> Result<(), crate::run::Refusal> {
+        if self == M::KickerFlagLost {
+            for s in g.g.regions().slots.iter_mut() {
+                if s.stack_source == 0 {
+                    s.cast_flags &= !gx_prog::casting::kick::MASK;
+                }
+            }
+        }
+        Ok(())
+    }
+}

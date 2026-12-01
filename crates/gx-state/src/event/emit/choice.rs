@@ -17,6 +17,11 @@ use super::*;
 pub const CHOICES: u32 = 1;
 /// `StackWord` pool bits 20 to 23 that write the slot's `cast_x`.
 pub const X: u32 = 2;
+/// `StackWord` pool bits 20 to 23 that write the spell's kick bits in `cast_flags`.
+pub const FLAGS: u32 = 3;
+/// Bits 0 to 9 of a spell's `cast_flags`: bit 0 kicker 0 paid, bit 1 kicker 1
+/// paid, bits 2 to 9 multikicker count (CR 702.33a-f).
+pub const KICK_MASK: u16 = 0x03FF;
 
 /// The choice-pool word index (within a run) and half of share `i`.
 pub const fn share_at(i: usize) -> (usize, bool) {
@@ -48,6 +53,17 @@ impl<B: MarkOps> Regions<'_, B> {
             self.save_slot(si, slot_at::CAST_X, 2, ev.batch)?;
             if let Some(sl) = self.slots.get_mut(si) {
                 sl.cast_x = ev.b as u16;
+            }
+            return Ok(());
+        }
+        if pool == FLAGS {
+            let is_ability = self.slots.get(si).is_some_and(|sl| sl.stack_source != 0);
+            if release || is_ability || index != 0 || count != 1 || ev.b > u32::from(KICK_MASK) {
+                return Err(EmitError::BadOperand(k));
+            }
+            self.save_slot(si, slot_at::CAST_FLAGS, 2, ev.batch)?;
+            if let Some(sl) = self.slots.get_mut(si) {
+                sl.cast_flags = (sl.cast_flags & !KICK_MASK) | (ev.b as u16 & KICK_MASK);
             }
             return Ok(());
         }

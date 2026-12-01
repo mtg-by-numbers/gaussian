@@ -44,6 +44,10 @@ pub struct Cr2CostsWords {
     pub self_reduce: Option<String>,
     /// `alt-cost "{2}"`: a cost the card may be cast for from its owner's graveyard (CR 118.9).
     pub alt: Option<String>,
+    /// `kicker "{1}{R}"`: optional additional kicker costs in card order (CR 702.33a-b).
+    pub kickers: Vec<String>,
+    /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
+    pub multikicker: Option<String>,
 }
 
 /// A quoted mana string, checked.
@@ -68,6 +72,20 @@ fn self_reduce(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn alt_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_costs.alt = Some(mana(c, "an alternative mana cost")?);
+    Ok(())
+}
+
+fn kicker(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.cr2_costs.kickers.len() >= 2 {
+        return err(line, "a def has at most 2 kicker costs");
+    }
+    d.cr2_costs.kickers.push(mana(c, "a kicker mana cost")?);
+    Ok(())
+}
+
+fn multikicker(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.multikicker = Some(mana(c, "a multikicker mana cost")?);
     Ok(())
 }
 
@@ -142,6 +160,16 @@ pub const WORDS: &[Word] = &[
         parse: alt_cost,
         help: "alt-cost \"{2}\": cast from the graveyard for this cost (CR 118.9, 702.34a)",
     },
+    Word {
+        name: "kicker",
+        parse: kicker,
+        help: "kicker \"{1}{R}\": an optional additional kicker cost (CR 702.33a-b, 118.8b)",
+    },
+    Word {
+        name: "multikicker",
+        parse: multikicker,
+        help: "multikicker \"{1}\": an optional multikicker cost paid any number of times (CR 702.33c)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `costs` lane adds; the
@@ -149,6 +177,17 @@ pub const WORDS: &[Word] = &[
 pub const TRIGGERS: &[&str] = &[];
 
 /// The `costs` lane's check after the whole `def` line.
-pub(crate) fn check(_line: u32, _d: &Def) -> Result<(), Problem> {
+pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    let w = &d.cr2_costs;
+    if !w.kickers.is_empty() && w.multikicker.is_some() {
+        return err(line, "kicker and multikicker cannot both appear on one def");
+    }
+    let records = usize::from(w.self_reduce.is_some())
+        + usize::from(w.alt.is_some())
+        + w.kickers.len()
+        + usize::from(w.multikicker.is_some());
+    if records > gx_prog::casting::MAX_PER_FACE {
+        return err(line, "too many casting records on one def");
+    }
     Ok(())
 }

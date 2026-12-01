@@ -537,3 +537,24 @@ fn step_begin_writes_combat_only_when_it_clears_the_header() {
     assert_eq!(tries(ev, &[], &mut g, &mut d), 1);
     assert_eq!(gen_of(&mut d), quiet + 1, "the clear bumps COMBAT");
 }
+
+/// `StackWord` pool 3 (`FLAGS`) writes only `cast_flags` (`STACK` facet) of a
+/// stack spell and refuses a non-stack object.
+#[test]
+fn stack_word_flags_writes_only_stack_facet() {
+    use gx_state::event::stack_word;
+    let (mut g, mut d, objs) = board();
+    let ev = Event::new(K::StackWord, 1)
+        .with_a(objs[4])
+        .with_b(0b01)
+        .with_c(stack_word::c(stack_word::FLAGS, 0, 1));
+    assert_eq!(tries(ev, &[], &mut g, &mut d), 1);
+    em(&mut g, &mut d, ev, &[]).unwrap();
+    let slot = ObjRef::from_u32(objs[4]).slot as usize;
+    assert_eq!(g.slots[slot].cast_flags, 1);
+    let non_stack = Event::new(K::StackWord, 1)
+        .with_a(objs[0])
+        .with_b(0b01)
+        .with_c(stack_word::c(stack_word::FLAGS, 0, 1));
+    assert_eq!(tries(non_stack, &[], &mut g, &mut d), 0);
+}

@@ -182,6 +182,20 @@ impl Exec<'_> {
         if p == prop::OWNER {
             return g.regions().slots.get(si).map(|s| u32::from(s.owner()));
         }
+        if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
+            let sl = g.regions().slots.get(si)?;
+            let f = if sl.stack_source == 0 {
+                sl.cast_flags & gx_prog::casting::kick::MASK
+            } else {
+                0
+            };
+            return Some(match p {
+                prop::KICKS => u32::from(gx_prog::casting::kick::total(f)),
+                prop::KICK_0 => u32::from(f & 1),
+                prop::KICK_1 => u32::from((f >> 1) & 1),
+                _ => 0,
+            });
+        }
         let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
         let e = gx_view::chars::get(&d.view(), si);
         match p {

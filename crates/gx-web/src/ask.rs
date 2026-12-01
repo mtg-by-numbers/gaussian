@@ -181,6 +181,11 @@ fn ask_of(d: &Value, turn: i64) -> &str {
             _ => "cmdr_sba",
         };
     }
+    if d.get("ask").and_then(Value::str) == Some("kick")
+        && matches!(d.get("multi"), Some(Value::Bool(true)))
+    {
+        return "kick_multi";
+    }
     d.get("ask").and_then(Value::str).unwrap_or("")
 }
 
@@ -191,6 +196,8 @@ fn prompt(kind: &str, ask: &str, turn: i64) -> String {
     let what = match (kind, ask) {
         (_, "cmdr_sba" | "cmdr_repl") => "commander: move to the command zone?",
         (_, "pay") => "pay mana",
+        (_, "kick") => "pay kicker?",
+        (_, "kick_multi") => "pay multikicker?",
         (_, "x") => "announce X",
         (_, "share") => "divide",
         _ => prompt_of(kind),
@@ -248,6 +255,18 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             w.int("obj", cx.names.id(o.slot));
         }
     }
+    let kick_cost = if matches!(ask, "kick" | "kick_multi") {
+        let pips: Vec<i64> = d
+            .get("cost")
+            .and_then(Value::arr)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(Value::int)
+            .collect();
+        crate::board::cost_text(&pips)
+    } else {
+        String::new()
+    };
     w.arr_at("options");
     for o in opts {
         let Some(id) = o
@@ -262,7 +281,7 @@ pub fn pending(d: &Value, cx: &Cx<'_>, seq: i64, turn: i64) -> Pending {
             p.done = Some(id);
             continue;
         }
-        option(&mut w, cx, o, (act, ask), p.ids.len(), seat);
+        option(&mut w, cx, o, (act, ask, &kick_cost), p.ids.len(), seat);
         p.ids.push(id);
     }
     // The reference client concedes by answering a `concede` option; it
@@ -317,12 +336,19 @@ fn mana_payment(w: &mut W, cx: &Cx<'_>, pay: &Value) {
 
 /// Writes one reference `Option` (index `index`) for session option `o`
 /// of action `act`, in a decision that asks `ask`.
-fn option(w: &mut W, cx: &Cx<'_>, o: &Value, (act, ask): (&str, &str), index: usize, seat: u8) {
+fn option(
+    w: &mut W,
+    cx: &Cx<'_>,
+    o: &Value,
+    (act, ask, kick_cost): (&str, &str, &str),
+    index: usize,
+    seat: u8,
+) {
     let src = o.get("src").and_then(Obj::read);
     let name = cx.obj_name(src.as_ref());
     w.obj();
     w.int("index", index as i64);
-    let (kind, label) = label_of(cx, o, (act, ask), &name);
+    let (kind, label) = label_of(cx, o, (act, ask, kick_cost), &name);
     w.str("kind", kind).str("label", &label);
     if act == "cast" && from_command(o) {
         w.str("zone", "command");
@@ -332,7 +358,7 @@ fn option(w: &mut W, cx: &Cx<'_>, o: &Value, (act, ask): (&str, &str), index: us
         w.int("obj", cx.names.id(s.slot));
     }
     match act {
-        "choose" if matches!(ask, "x" | "share") => {
+        "choose" if matches!(ask, "x" | "share" | "kick_multi") => {
             w.int("amount", int(o, "n"));
         }
         "choose" if ask == "start" => {
@@ -361,7 +387,7 @@ fn option(w: &mut W, cx: &Cx<'_>, o: &Value, (act, ask): (&str, &str), index: us
 fn label_of(
     cx: &Cx<'_>,
     o: &Value,
-    (act, ask): (&str, &str),
+    (act, ask, kick_cost): (&str, &str, &str),
     name: &str,
 ) -> (&'static str, String) {
     match act {
@@ -378,6 +404,8 @@ fn label_of(
         "order" => ("trigger", format!("{name}: triggered ability")),
         "done" if ask == "pay" => ("done", "Pay".to_owned()),
         "done" => ("done", "Done".to_owned()),
+        "choose" if ask == "kick" => kick_label(kick_cost, int(o, "n"), false),
+        "choose" if ask == "kick_multi" => kick_label(kick_cost, int(o, "n"), true),
         "choose" if ask == "x" => ("x", format!("X = {}", int(o, "n"))),
         "choose" if ask == "mode" => ("mode", format!("Mode {}", int(o, "n") + 1)),
         "choose" if ask == "share" => ("choose", format!("{}", int(o, "n"))),
@@ -385,6 +413,16 @@ fn label_of(
         "choose" if matches!(ask, "cmdr_sba" | "cmdr_repl") => yes_no(ask, int(o, "n")),
         "choose" => choose_label(cx, o),
         other => ("choose", other.to_owned()),
+    }
+}
+
+fn kick_label(cost: &str, n: i64, multi: bool) -> (&'static str, String) {
+    if n == 0 {
+        ("choose", "Do not pay".to_owned())
+    } else if multi {
+        ("choose", format!("Pay kicker {cost} x {n}"))
+    } else {
+        ("choose", format!("Pay kicker {cost}"))
     }
 }
 

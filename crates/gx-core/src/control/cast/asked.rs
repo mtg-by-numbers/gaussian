@@ -9,6 +9,9 @@ pub enum Asked {
     /// The mana window (CR 601.2g): the spell, its caster and the locked
     /// total (601.2f) the window pays.
     Mana(ObjRef, u8, Pips),
+    /// An optional kicker or multikicker cost (CR 702.33a-c): the cost pips
+    /// and whether it is multikicker (a count) rather than yes/no.
+    Kick(Pips, bool),
     /// A mode (CR 700.2a).
     Mode,
     /// The value of X (CR 107.3a).
@@ -29,7 +32,7 @@ pub fn asked<G: EmitStore>(
     prog: &dyn gx_view::derive::Program,
     at: u16,
 ) -> Option<Asked> {
-    let (pc, o, seat, plan, part, window) = {
+    let (pc, o, seat, plan, part, cursor, window) = {
         let r = g.regions();
         let f = super::super::frame_at(r.frames, r.control.used, at)?;
         // An `Activate` frame asks only at its mana window (602.2b, 601.2g).
@@ -47,12 +50,14 @@ pub fn asked<G: EmitStore>(
         plan.copy_from_slice(bytes(PLAN, 8)?);
         let seat = *bytes(SEAT, 1)?.first()?;
         let part = *bytes(PART, 1)?.first()?;
+        let cursor = *bytes(CURSOR, 1)?.first()?;
         (
             f.pc,
             ObjRef::from_u32(u32::from_le_bytes(ob)),
             seat,
             plan,
             part,
+            cursor,
             window,
         )
     };
@@ -62,11 +67,19 @@ pub fn asked<G: EmitStore>(
     Some(match pc {
         stage::MANA => Asked::Mana(o, seat, plan),
         stage::DIVIDE => Asked::Share,
-        stage::ANNOUNCE => match spell_of(g, prog, o.slot).and_then(|s| announcing(&s, part)) {
-            Some(Announce::Mode) => Asked::Mode,
-            Some(Announce::X) => Asked::X,
-            None => Asked::Other,
-        },
+        stage::ANNOUNCE => {
+            if part == 0
+                && let Some(rec) = kick::at(g, prog, o.slot, usize::from(cursor))
+            {
+                Asked::Kick(rec.pips, rec.multikicker())
+            } else {
+                match spell_of(g, prog, o.slot).and_then(|s| announcing(&s, part)) {
+                    Some(Announce::Mode) => Asked::Mode,
+                    Some(Announce::X) => Asked::X,
+                    None => Asked::Other,
+                }
+            }
+        }
         _ => Asked::Other,
     })
 }

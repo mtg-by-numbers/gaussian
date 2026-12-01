@@ -61,6 +61,7 @@ struct Pairs {
     /// The face cast (bits 0 to 3) and its cast-as mode (4 to 7; 11
     /// "Choosing a face").
     face: u32,
+    kicks: Vec<u32>,
     mode: Option<u32>,
     x: Option<u32>,
     targets: Vec<u32>,
@@ -108,6 +109,7 @@ impl<G: Layout> Game<G> {
                 return Err(refused(format!("{:?}: a key word, not {k:?}", a.verb)));
             };
             match w.as_str() {
+                "kick" => p.kicks.push(int_of(it.next(), "kick")?),
                 "mode" => p.mode = Some(int_of(it.next(), "mode")?),
                 "x" => p.x = Some(int_of(it.next(), "x")?),
                 "face" => p.face |= int_of(it.next(), "face")? & 0xf,
@@ -163,6 +165,7 @@ impl<G: Layout> Game<G> {
         let (face, mode) = ((p.face & 0xf) as u8, (p.face >> 4) as u8);
         let cast = gx_core::control::cast::operand(slot as u16, face, mode);
         let mut out = vec![Answer::of(Kind::Verb, code(class::CAST, cast))];
+        out.extend(p.kicks.iter().map(|&v| choose(Kind::Announce, v)));
         out.extend(p.mode.map(|v| choose(Kind::Announce, v)));
         out.extend(p.x.map(|v| choose(Kind::Announce, v)));
         out.extend(p.targets.iter().map(|&v| choose(Kind::Target, v)));
