@@ -119,6 +119,13 @@ timeout fails it). Never a `gate: FAIL`, a second attempt or a run a newer push 
 (`tools/ci/retry_decide.py` decides and writes its reason to the job summary). Drain a runner
 before restarting it.
 
+A failed merge-group run reports itself (`.github/workflows/culprit.yml`, `tools/ci/culprit.py`):
+the failing tests from the job logs, one `ready` issue per distinct test (found again by a marker,
+so a repeat is a comment), and a comment on the pull request the group was built for. The queue's
+groups are cumulative, so the first group that fails with every group ahead green names its own
+pull request; the report says `culprit`, `behind` (a group ahead failed first) or `suspect` (a
+group ahead has no result). It only reads runs and writes issues: the queue removes the entry.
+
 ## Run
 
 ```sh

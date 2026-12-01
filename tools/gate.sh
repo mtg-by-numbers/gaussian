@@ -294,6 +294,8 @@ group_static() {
 	step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
 	# The re-run decision for a gate run killed without a verdict or timed out (.github/workflows/retry.yml).
 	step retry-tests python3 -m unittest tools/ci/test_retry.py
+	# The merge-group culprit report (.github/workflows/culprit.yml), on a fake gh.
+	step culprit-tests python3 -m unittest tools/ci/test_culprit.py
 	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
 	step issue-state-tests python3 -m unittest tools/ci/test_issue_state.py
 	step site-tests python3 -m unittest tools/site/test_nav.py
