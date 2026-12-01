@@ -279,10 +279,12 @@ fn castable_card<
     let cells = &memo.pot;
     // 601.2f: the spell's own "costs {N} less".
     let red = origin::self_reduction(prog, card, face);
+    // Single flag-gated admission mask read (returns 0 when no restricted mana
+    // is in the program) so the listing avoids splitting `mana::pays` (#791).
+    let admit = super::admit::listing(cx, seat, slot, None);
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
-        let admit = super::admit::listing(cx, seat, slot, None);
         let tax = super::commander::tax(cx.g, slot);
         return Ok(mana::pays(
             cells,
@@ -290,14 +292,7 @@ fn castable_card<
             admit,
         ));
     }
-    // With no restricted mana in the program the mask is the constant 0
-    // (one flag read in `Env`), so the matching is built without it.
-    let ok = if cx.env.restricted_mana {
-        let admit = super::admit::listing(cx, seat, slot, None);
-        mana::pays(cells, &locked_total(&spell, &red), admit)
-    } else {
-        mana::pays(cells, &locked_total(&spell, &red), 0)
-    };
+    let ok = mana::pays(cells, &locked_total(&spell, &red), admit);
     memo.paid = Some((card, face, ok));
     Ok(ok)
 }
