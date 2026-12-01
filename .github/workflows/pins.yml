@@ -1,0 +1,72 @@
+# The one writer of the derived pins (tools/ci/pins.py lists them; owner 12-01). Several pull
+# requests in the merge queue would each change them from their own base and conflict, so no
+# feature pull request may (the gate's `pins` step), and this workflow rewrites them on main:
+# it raises the census floors (GX_CENSUS_PIN=1) and, when anything changed, force-pushes the
+# `bot/pins` branch and opens or refreshes one pull request on auto-merge, which lands through
+# the merge queue like any other. It runs after each push to main that touches code, every two
+# hours as a backstop, and on demand; a newer run cancels an older one, so a burst of merges
+# makes one pull request. The GitHub App (secrets PINS_APP_ID, PINS_APP_KEY) pushes, because a
+# pull request opened with the workflow's own token starts no checks.
+# Next: the bench baseline and its pages, measured in shards (run.py --only) under the cap.
+name: pins
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "Cargo.lock"
+      - "tools/cards/**"
+  schedule:
+    - cron: "41 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pins
+  cancel-in-progress: true
+
+jobs:
+  census:
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: raise the census floors
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          GX_CENSUS_PIN=1 timeout --signal=TERM --kill-after=20 480 cargo test -q -p gx-compile --test census
+      - name: changed
+        id: d
+        run: |
+          git diff --stat
+          if git diff --quiet; then echo "pins: nothing to raise"; echo "changed=0" >> "$GITHUB_OUTPUT"; else echo "changed=1" >> "$GITHUB_OUTPUT"; fi
+      - name: app token
+        if: steps.d.outputs.changed == '1'
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.PINS_APP_ID }}
+          private-key: ${{ secrets.PINS_APP_KEY }}
+      - name: pull request
+        if: steps.d.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 tools/ci/pins.py --list >/dev/null
+          git -c user.name="gaussian-pins[bot]" -c user.email="gaussian-pins[bot]@users.noreply.github.com" \
+            commit -qam "census: raise the floors to main at ${GITHUB_SHA::10}"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" HEAD:refs/heads/bot/pins
+          body="The pins workflow raised the census floors to main at ${GITHUB_SHA}. Only this workflow writes them (tools/ci/pins.py)."
+          pr=$(gh pr list -R "$REPO" --head bot/pins --state open --json number --jq '.[0].number')
+          [ -n "$pr" ] || pr=$(gh pr create -R "$REPO" --head bot/pins --base main --title "census: raise the floors" --body "$body" | grep -o '[0-9]*$')
+          gh pr merge "$pr" -R "$REPO" --auto

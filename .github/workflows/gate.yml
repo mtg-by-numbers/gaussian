@@ -103,12 +103,18 @@ jobs:
       - name: card data
         run: |
           tools/cards/fetch.sh || echo "::error title=card data missing::tools/cards/fetch.sh failed (download or checksum). See the step log."
+      # The base commit: on a pull request, tools/ci/pins.py reads the diff since it.
+      - name: base commit
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+        run: git fetch -q --depth=1 origin "$BASE"
       - name: static
         id: g
         env:
           MODE: ${{ needs.plan.outputs.mode }}
+          BASE: ${{ needs.plan.outputs.base }}
         run: |
-          args=(--group static)
+          args=(--group static --base "$BASE")
           [ "$MODE" != pr ] || args+=(--pr)
           timeout --signal=TERM --kill-after=20 540 tools/gate.sh "${args[@]}"
 
