@@ -307,6 +307,7 @@ fn the_source_atom_reads_the_context() {
     let cx = FilterCx {
         controller: 0,
         source: 0x20_0001,
+        attached: 0,
     };
     assert!(!pf::test(&f, &c(0x20_0001), &cx));
     assert!(pf::test(&f, &c(0x20_0002), &cx));

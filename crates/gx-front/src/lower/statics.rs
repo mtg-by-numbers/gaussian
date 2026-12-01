@@ -18,18 +18,16 @@
 
 use super::filter::set;
 use super::{Refusal, args, kind, shape};
-use crate::census::Schema;
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::change::{Amount, Change};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope, StaticAbility};
-use std::collections::BTreeSet;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-/// `ObjectRef::AttachedTo` is intentionally omitted here and scoped in
-/// `lower::judge` via [`has_non_scope_attached`], so non-static uses of
-/// `ObjectRef::AttachedTo` are never dropped from the refusing census.
+/// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
+/// listed in `LOWERED`); `ObjectRef::AttachedToCurrentOrLastKnown` stays
+/// refused by name everywhere.
 pub const KINDS: [&str; 5] = [
     "Ability::Static",
     "StaticKind::Ordinary",
@@ -37,41 +35,6 @@ pub const KINDS: [&str; 5] = [
     "Change::Pump",
     "Change::GrantKeyword",
 ];
-
-/// Whether `affected` is the lowered static scope `Objects(One(AttachedTo(Source)))`.
-fn is_attached_source(affected: &Value) -> bool {
-    matches!(affected.obj(), Some([(k, objs)]) if k == "Objects"
-        && kind(objs) == Some("One")
-        && kind(args(objs)) == Some("AttachedTo")
-        && kind(args(args(objs))) == Some("Source"))
-}
-
-/// Whether any ability in `abilities` uses `ObjectRef::AttachedTo` outside the
-/// lowered `Ordinary` static scope `Objects(One(AttachedTo(Source)))`.
-pub(crate) fn has_non_scope_attached(schema: &Schema, abilities: Option<&Value>) -> bool {
-    let mut ab_kinds = BTreeSet::new();
-    for mut a in abilities.and_then(Value::arr).unwrap_or(&[]) {
-        ab_kinds.clear();
-        while kind(a) == Some("WithPresentation") {
-            a = args(a).get("ability").unwrap_or(&Value::Null);
-        }
-        let x = args(a);
-        if kind(a) == Some("Static")
-            && kind(x) == Some("Ordinary")
-            && is_attached_source(x.get("affected").unwrap_or(&Value::Null))
-        {
-            for c in x.get("changes").and_then(Value::arr).unwrap_or(&[]) {
-                schema.change(c, &mut ab_kinds);
-            }
-        } else {
-            schema.ability(a, &mut ab_kinds);
-        }
-        if ab_kinds.contains("ObjectRef::AttachedTo") {
-            return true;
-        }
-    }
-    false
-}
 
 fn tag(v: &Value) -> &str {
     v.obj()

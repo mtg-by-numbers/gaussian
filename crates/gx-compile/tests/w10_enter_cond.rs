@@ -73,6 +73,7 @@ fn passes(c: &Cond, k: &Candidate) -> bool {
         &FilterCx {
             controller: 1,
             source: 0,
+            attached: 0,
         },
     )
 }

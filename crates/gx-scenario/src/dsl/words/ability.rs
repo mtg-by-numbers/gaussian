@@ -169,6 +169,8 @@ fn where_of(
         ("opponent-controls", _) => Where::OpponentControls,
         ("you-own", _) => Where::YouOwn,
         ("another", _) => Where::Another,
+        ("attached", _) => Where::Attached,
+        ("not-attached", _) => Where::NotAttached,
         ("subtype", _) => Where::Subtype(next()?),
         ("not-subtype", _) => Where::NotSubtype(next()?),
         (_, Some(x)) => x,

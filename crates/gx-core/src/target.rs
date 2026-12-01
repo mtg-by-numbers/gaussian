@@ -155,6 +155,11 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fx = FilterCx {
         controller: by,
         source,
+        attached: if spec.filter.reads_attached() {
+            crate::trigger::attached_of(cx.g.regions().slots, source)
+        } else {
+            0
+        },
     };
     Ok(filter::test(&spec.filter, &c, &fx))
 }

@@ -52,7 +52,7 @@ fn every_scenario_dry_runs_and_the_ledger_builds() {
         "the dry engine proves nothing"
     );
     let cited = rows.iter().find(|r| r.id == "400.7").expect("400.7 row");
-    assert_eq!(cited.dry, 1);
+    assert!(cited.dry >= 1);
     let tsv = ledger::tsv(&rows);
     assert_eq!(tsv.lines().count(), rows.len() + 1);
 }

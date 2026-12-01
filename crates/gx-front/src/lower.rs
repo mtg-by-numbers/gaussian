@@ -139,6 +139,7 @@ pub const LOWERED: &[&str] = &[
     "PlayerSet::Targets",
     "ObjectRef::Source",
     "ObjectRef::Target",
+    "ObjectRef::AttachedTo",
     "ObjectSet::One",
     "ObjectSet::Targets",
     "ObjectSet::Zone",
@@ -683,14 +684,9 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), V
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
         schema.ability(a, &mut kinds);
     }
-    let attached_ok = !kinds.contains("ObjectRef::AttachedTo")
-        || !statics::has_non_scope_attached(schema, f.card.get("abilities"));
     let mut missing: Vec<Refusal> = kinds
         .iter()
-        .filter(|k| {
-            !(lowered(k) || (attached_ok && k.as_str() == "ObjectRef::AttachedTo"))
-                && !schema.is_vocabulary(k)
-        })
+        .filter(|k| !lowered(k) && !schema.is_vocabulary(k))
         .cloned()
         .collect();
     missing.extend(mech::missing(&kinds));

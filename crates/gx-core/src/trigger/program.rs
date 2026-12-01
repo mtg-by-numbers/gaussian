@@ -121,6 +121,11 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let cx = FilterCx {
             controller: ctl,
             source: e.source,
+            attached: if t.filter.reads_attached() {
+                super::attached_of(g.regions().slots, e.source)
+            } else {
+                0
+            },
         };
         pf::test(&t.filter, &c, &cx)
     }

@@ -105,6 +105,10 @@ pub mod atom {
     /// Has at least one card type in the 16-bit bitmask `value` (CR 205.2a,
     /// 110.4a): `EQ` has at least one (`(types & mask) != 0`), `NE` has none.
     pub const TYPE_ANY: u8 = 6;
+    /// Is the object the source is attached to now (`value` 1): `EQ` is
+    /// "enchanted/equipped" (CR 301.5, 303.4), `NE` is "other than the
+    /// attached object", read against [`FilterCx::attached`](super::FilterCx::attached).
+    pub const ATTACHED: u8 = 7;
 }
 
 /// Subtype id cells a face or a changed `chars` entry carries (CR 205.3):
@@ -204,6 +208,18 @@ impl Filter {
             .any(|a| a.kind == atom::SUBTYPE)
     }
 
+    /// Whether an atom tests the object the source is attached to now, so
+    /// [`FilterCx::attached`] must be filled (CR 301.5, 303.4): a filter
+    /// with no atom pays one compare, and a decoded filter answers too.
+    pub fn reads_attached(&self) -> bool {
+        self.atoms_n != 0
+            && self
+                .atoms
+                .iter()
+                .take(usize::from(self.atoms_n))
+                .any(|a| a.kind == atom::ATTACHED)
+    }
+
     /// The read-sets of the bits in `mask` and of the atoms, as 02
     /// "Read-sets and write-sets" lists them: the compiler calls it once.
     pub fn with_reads(mut self) -> Self {
@@ -247,6 +263,7 @@ impl Filter {
                 // The face's cells are read through the copy value.
                 atom::SUBTYPE => chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY,
                 atom::SOURCE => ctx |= f::ZONE,
+                atom::ATTACHED => ctx |= f::ATTACH,
                 atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
                 _ => chars |= cf::CHARS_PT,
             }
@@ -293,6 +310,9 @@ pub struct FilterCx {
     /// The ability's source as an object reference (CR 113.7), 0 for none:
     /// a filter with no [`atom::SOURCE`] atom never reads it.
     pub source: u32,
+    /// The object the ability's source is attached to now (CR 301.5, 303.4),
+    /// 0 for none: a filter with no [`atom::ATTACHED`] atom never reads it.
+    pub attached: u32,
 }
 
 const fn one_hot(seat: u8, at: u32) -> u128 {
@@ -334,6 +354,7 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             1,
         ),
         atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
+        atom::ATTACHED => (i16::from(cx.attached != 0 && c.obj == cx.attached), 1),
         atom::TYPE_ANY => (
             i16::from(((c.sig >> sig::TYPES) as u16 & (a.value as u16)) != 0),
             1,
@@ -477,6 +498,9 @@ pub mod prop {
     pub const KICK_0: u8 = 8;
     /// 1 if kicked with its second kicker cost, else 0 (CR 702.33f).
     pub const KICK_1: u8 = 9;
+    /// The object this permanent is attached to now (CR 301.5, 303.4): live
+    /// only, with no last-known fallback when unattached or departed.
+    pub const ATTACHED: u8 = 10;
 }
 
 /// `FOR_EACH_SEAT`'s `filter` codes: which seats the loop visits, in turn

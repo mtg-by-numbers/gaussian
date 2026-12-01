@@ -6,7 +6,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
 
-use super::{Compiled, Text, amount, obj};
+use super::{Compiled, Text, amount, resolve_obj};
 use crate::filter::Refusal;
 
 /// A dynamic `Filter::Compare` split out of a routine set filter when its
@@ -63,14 +63,20 @@ fn split_clauses(
             }
         }
         Filter::Not(inner) => match inner.as_ref() {
-            Filter::SameObject(o) => {
+            Filter::SameObject(o) if *o != ObjRef::AttachedToSource => {
                 if !excluded.contains(o) {
                     excluded.push(*o);
                 }
             }
-            Filter::AnyOf(v) if v.iter().any(|x| matches!(x, Filter::SameObject(_))) => {
+            Filter::AnyOf(v)
+                if v.iter().any(
+                    |x| matches!(x, Filter::SameObject(o) if *o != ObjRef::AttachedToSource),
+                ) =>
+            {
                 for x in v {
-                    if let Filter::SameObject(o) = x {
+                    if let Filter::SameObject(o) = x
+                        && *o != ObjRef::AttachedToSource
+                    {
                         if !excluded.contains(o) {
                             excluded.push(*o);
                         }
@@ -182,7 +188,11 @@ pub(crate) fn emit_guards(
         let k = t.reg()?;
         k_reg = Some(k);
         for &ex in excluded {
-            t.lines.push(format!("EQ r{k}, r{o}, {}", obj(ex)));
+            let ex_op = resolve_obj(ex, t)?;
+            if ex == ObjRef::AttachedToSource {
+                t.lines.push(format!("LOAD r{k}, #0"));
+            }
+            t.lines.push(format!("EQ r{k}, r{o}, {ex_op}"));
             let at = t.pc();
             t.lines.push(String::new());
             skips.push((k, at, true));

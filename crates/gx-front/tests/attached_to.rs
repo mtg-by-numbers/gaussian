@@ -218,11 +218,7 @@ fn face(card_json: &str) -> FaceRec {
 }
 
 #[test]
-fn statics_kinds_does_not_claim_attached_to_globally() {
-    assert!(
-        !statics::KINDS.contains(&"ObjectRef::AttachedTo"),
-        "ObjectRef::AttachedTo must be scoped to static abilities, not global statics::KINDS"
-    );
+fn statics_kinds_does_not_claim_lki_attached_reading() {
     assert!(
         !statics::KINDS.contains(&"ObjectRef::AttachedToCurrentOrLastKnown"),
         "ObjectRef::AttachedToCurrentOrLastKnown must not be in statics::KINDS"
@@ -230,11 +226,22 @@ fn statics_kinds_does_not_claim_attached_to_globally() {
 }
 
 #[test]
-fn obj_ref_refuses_both_attached_readings_distinctly() {
+fn obj_ref_lowers_current_attached_to_source_and_refuses_lki() {
     let cur = json::parse(br#"{"kind":"AttachedTo","args":{"kind":"Source"}}"#).expect("json");
+    let nested = json::parse(
+        br#"{"kind":"AttachedTo","args":{"kind":"Target","args":{"slot":0,"index":0}}}"#,
+    )
+    .expect("json");
     let lki = json::parse(br#"{"kind":"AttachedToCurrentOrLastKnown","args":{"kind":"Source"}}"#)
         .expect("json");
-    assert_eq!(filter::obj_ref(&cur), Err("ObjectRef::AttachedTo".into()));
+    assert_eq!(
+        filter::obj_ref(&cur),
+        Ok(gx_front::ir::filter::ObjRef::AttachedToSource)
+    );
+    assert_eq!(
+        filter::obj_ref(&nested),
+        Err("shape:attached to another object".into())
+    );
     assert_eq!(
         filter::obj_ref(&lki),
         Err("ObjectRef::AttachedToCurrentOrLastKnown".into())
@@ -323,12 +330,47 @@ fn static_scope_lowers_current_attached_to_and_refuses_lki() {
 }
 
 #[test]
-fn judge_counts_non_static_attached_to_alongside_other_missing_kinds() {
+fn judge_lowers_non_static_attached_to_and_reports_other_missing_kinds() {
     let raw = mini_schema();
     let schema = Schema::new(&raw).expect("schema");
 
-    // Issue #368: a card with a triggered ability using ObjectRef::AttachedTo AND
-    // another missing kind (Operation::Reveal) must report BOTH in missing.
+    // A triggered ability using ObjectRef::AttachedTo(Source) lowers when all
+    // other kinds lower.
+    let trig_ok = face(
+        r#"{
+            "characteristics": {
+                "card_types": ["Enchantment"],
+                "supertypes": [],
+                "subtypes": ["Aura"],
+                "mana_cost": [{"Color": "Blue"}]
+            },
+            "abilities": [{
+                "kind": "Triggered",
+                "args": {
+                    "event": {"Object": {
+                        "event": "Attacks",
+                        "objects": {"kind": "SameObject", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}
+                    }},
+                    "body": {"instructions": [{
+                        "kind": "Effect",
+                        "args": {"operation": {
+                            "kind": "Draw",
+                            "args": {
+                                "players": {"kind": "One", "args": {"kind": "AbilityController"}},
+                                "amount": {"kind": "Constant", "args": 1}
+                            }
+                        }}
+                    }]}
+                }
+            }]
+        }"#,
+    );
+    let (card, kinds) = lower::judge(&schema, &trig_ok).expect("attached-to trigger lowers");
+    assert!(kinds.contains("ObjectRef::AttachedTo"));
+    assert_eq!(card.abilities.len(), 1);
+
+    // Alongside an unlowered kind (Operation::Reveal), only Operation::Reveal
+    // is reported missing, not ObjectRef::AttachedTo.
     let trig_plus_reveal = face(
         r#"{
             "characteristics": {
@@ -359,71 +401,46 @@ fn judge_counts_non_static_attached_to_alongside_other_missing_kinds() {
     );
     let missing = lower::judge(&schema, &trig_plus_reveal).unwrap_err();
     assert!(
-        missing.contains(&"ObjectRef::AttachedTo".to_owned()),
-        "missing must include ObjectRef::AttachedTo: {missing:?}"
+        !missing.contains(&"ObjectRef::AttachedTo".to_owned()),
+        "lowered ObjectRef::AttachedTo must not be missing: {missing:?}"
     );
-    assert!(
-        missing.contains(&"Operation::Reveal".to_owned()),
-        "missing must include Operation::Reveal: {missing:?}"
-    );
+    assert_eq!(missing, vec!["Operation::Reveal".to_owned()]);
 
-    // Same when AttachedTo also appears in a static scope on the same card.
-    let both_static_and_trig = face(
+    // An activated ability acting on One(AttachedTo(Source)) lowers too.
+    let act_ok = face(
         r#"{
             "characteristics": {
                 "card_types": ["Enchantment"],
                 "supertypes": [],
                 "subtypes": ["Aura"],
-                "mana_cost": [{"Color": "Blue"}]
+                "mana_cost": [{"Color": "Black"}]
             },
-            "abilities": [
-                {
-                    "kind": "Static",
-                    "args": {
-                        "kind": "Ordinary",
-                        "affected": {"Objects": {"kind": "One", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}},
-                        "changes": [{"kind": "Pump", "args": {
-                            "power": {"kind": "Constant", "args": 1},
-                            "toughness": {"kind": "Constant", "args": 1}
-                        }}]
-                    }
-                },
-                {
-                    "kind": "Triggered",
-                    "args": {
-                        "event": {"Object": {
-                            "event": "Attacks",
-                            "objects": {"kind": "SameObject", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}
-                        }},
-                        "body": {"instructions": [{
-                            "kind": "Effect",
-                            "args": {"operation": {
-                                "kind": "Reveal",
-                                "args": {
-                                    "objects": {"kind": "One", "args": {"kind": "Source"}}
-                                }
-                            }}
-                        }]}
-                    }
+            "abilities": [{
+                "kind": "Activated",
+                "args": {
+                    "origin": "Ordinary",
+                    "cost": {"parts": ["TapSymbol"]},
+                    "limits": {"once": false},
+                    "body": {"instructions": [{
+                        "kind": "Effect",
+                        "args": {"operation": {
+                            "kind": "Destroy",
+                            "args": {"objects": {"kind": "One", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}}
+                        }}
+                    }]}
                 }
-            ]
+            }]
         }"#,
     );
-    let missing = lower::judge(&schema, &both_static_and_trig).unwrap_err();
-    assert!(
-        missing.contains(&"ObjectRef::AttachedTo".to_owned()),
-        "triggered AttachedTo must still be reported alongside static AttachedTo: {missing:?}"
-    );
-    assert!(missing.contains(&"Operation::Reveal".to_owned()));
+    let (card, _) = lower::judge(&schema, &act_ok).expect("attached-to activated lowers");
+    assert_eq!(card.abilities.len(), 1);
 }
 
 #[test]
-fn judge_counts_attached_to_in_static_changes_as_missing() {
+fn judge_still_refuses_lki_in_static_changes_while_allowing_live_attached_to() {
     let raw = mini_schema();
     let schema = Schema::new(&raw).expect("schema");
 
-    // Static affected is One(AttachedTo(Source)), but a change ALSO uses AttachedTo
-    // alongside another unlowered kind: ObjectRef::AttachedTo must still be reported.
     let in_change = face(
         r#"{
             "characteristics": {
@@ -456,10 +473,7 @@ fn judge_counts_attached_to_in_static_changes_as_missing() {
         }"#,
     );
     let missing = lower::judge(&schema, &in_change).unwrap_err();
-    assert!(
-        missing.contains(&"ObjectRef::AttachedTo".to_owned()),
-        "AttachedTo inside static changes must count as missing: {missing:?}"
-    );
+    assert!(!missing.contains(&"ObjectRef::AttachedTo".to_owned()));
     assert!(missing.contains(&"ObjectRef::AttachedToCurrentOrLastKnown".to_owned()));
 }
 
@@ -481,6 +495,7 @@ fn judge_refuses_attached_to_lki_in_activated_body() {
                 "args": {
                     "origin": "Ordinary",
                     "cost": {"parts": ["TapSymbol"]},
+                    "limits": {"once": false},
                     "body": {"instructions": [{
                         "kind": "Effect",
                         "args": {"operation": {

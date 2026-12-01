@@ -372,7 +372,7 @@ ops! {
     SetAdd = 0x1F "SET_ADD" Register [Set Obj Index] reads [] chars [] emits [FrameSet];
 
     Get = 0x20 "GET" Query [Dst Obj Prop]
-        reads [CHARS_BASE CONTROLLER LIFE]
+        reads [CHARS_BASE CONTROLLER LIFE ATTACH]
         chars [CHARS_COPY CHARS_TYPES CHARS_COLORS CHARS_PT CHARS_CONTROLLER] emits [];
     Count = 0x21 "COUNT" Query [Dst Filter None] reads [ZONE ORDER] chars [] emits [];
     CountCounters = 0x22 "COUNT_COUNTERS" Query [Dst Obj Counter] reads [COUNTERS SEAT_COUNTERS] chars [] emits [];

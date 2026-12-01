@@ -101,6 +101,16 @@ impl Walk<'_, '_> {
         let cx = FilterCx {
             controller: you,
             source: e.src,
+            attached: if f.reads_attached() {
+                self.f
+                    .resolve(e.src)
+                    .and_then(|si| self.f.slots.get(si))
+                    .map(|x| x.attached)
+                    .filter(|&a| a != 0 && self.f.resolve(a).is_some())
+                    .unwrap_or(0)
+            } else {
+                0
+            },
         };
         pf::test(f, &c, &cx)
     }

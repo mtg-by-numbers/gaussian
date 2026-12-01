@@ -18,8 +18,8 @@
 //! budget refuses `compile:registers`.
 
 use super::{
-    Compiled, Text, amount as operand, emit_guards, eval_guards, filter_ref, patch_guards, player,
-    set_filter_owner,
+    Compiled, Text, amount as operand, emit_guards, eval_guards, filter_ref,
+    owner_needs_live_guard, patch_guards, player, set_filter_owner,
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{Expr, Round};
@@ -98,6 +98,10 @@ fn fold(
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
     let zs = set_filter_owner(s)?;
+    let owner_guard = zs
+        .owner
+        .as_ref()
+        .is_some_and(|(who, _)| owner_needs_live_guard(who));
     let owner = match zs.owner {
         Some((who, want_eq)) => Some((player(&who, t)?, want_eq)),
         None => None,
@@ -111,6 +115,15 @@ fn fold(
     };
     let (acc, o, v) = (t.reg()?, t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
+    let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
+        t.lines.push(format!("LOAD r{o}, #0"));
+        t.lines.push(format!("EQ r{o}, {who}, {who}"));
+        let at = t.pc();
+        t.lines.push(String::new());
+        Some(at)
+    } else {
+        None
+    };
     let head = t.pc();
     t.lines.push(String::new());
     let skips = emit_guards(o, &zs.excluded, owner, &eval, t)?;
@@ -121,6 +134,11 @@ fn fold(
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
+    }
+    if let Some(at) = dead_skip
+        && let Some(l) = t.lines.get_mut(at)
+    {
+        *l = format!("JUMP_IF_NOT r{o}, #{end}");
     }
     patch_guards(&skips, next, t);
     Ok(format!("r{acc}"))

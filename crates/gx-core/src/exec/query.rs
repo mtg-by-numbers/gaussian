@@ -159,6 +159,12 @@ impl Exec<'_> {
         let Some(e) = self.query_entry(g, d, t) else {
             return false;
         };
+        let source = self
+            .ctx
+            .slots
+            .get(Ctx::Source as usize)
+            .copied()
+            .unwrap_or(0);
         let cx = FilterCx {
             controller: self
                 .ctx
@@ -166,12 +172,12 @@ impl Exec<'_> {
                 .get(Ctx::Controller as usize)
                 .copied()
                 .unwrap_or(0) as u8,
-            source: self
-                .ctx
-                .slots
-                .get(Ctx::Source as usize)
-                .copied()
-                .unwrap_or(0),
+            source,
+            attached: if f.reads_attached() {
+                crate::trigger::attached_of(g.regions().slots, source)
+            } else {
+                0
+            },
         };
         pf::test(
             f,

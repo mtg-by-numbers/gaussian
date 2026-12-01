@@ -34,6 +34,8 @@ pub mod bits {
     pub const ON_RECIPIENT: u8 = 1 << 5;
     /// The source must be the row's own source (with `ON_RECIPIENT`).
     pub const SRC_SELF: u8 = 1 << 6;
+    /// The source must be the object the row's source is attached to now (with `ON_RECIPIENT`).
+    pub const SRC_ATTACHED: u8 = 1 << 7;
 }
 
 /// The program event, the `seat` byte ([`bits`]) and the filter on the
@@ -43,6 +45,7 @@ pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
         return Err("engine:damage grouped by recipient".into());
     }
     let this = Filter::SameObject(ObjRef::Source);
+    let attached = Filter::SameObject(ObjRef::AttachedToSource);
     let (class, rel, rec) = match &x.recipients {
         Recipients::Players(p) => (bits::PLAYER, relation(p)?, None),
         Recipients::Either => (bits::EITHER, seat::ANY, None),
@@ -53,6 +56,7 @@ pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
         None => (0, &x.sources),
         Some(f) if x.sources == Filter::Any => (bits::ON_RECIPIENT, f),
         Some(f) if x.sources == this => (bits::ON_RECIPIENT | bits::SRC_SELF, f),
+        Some(f) if x.sources == attached => (bits::ON_RECIPIENT | bits::SRC_ATTACHED, f),
         Some(_) => return Err("engine:damage object tests".into()),
     };
     let combat = if x.combat_only { bits::COMBAT } else { 0 };

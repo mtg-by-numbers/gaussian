@@ -19,7 +19,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md) "Routine compile"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, amount, filter_ref, obj, set_filter};
+use super::{Compiled, Text, amount, filter_ref, resolve_obj, set_filter};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
@@ -180,8 +180,9 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         }
         C::Is(o, f) => {
             let f = filter_ref(c, f, t.st)?;
+            let o = resolve_obj(*o, t)?;
             let d = t.reg()?;
-            t.lines.push(format!("TEST r{d}, {f}, {}", obj(*o)));
+            t.lines.push(format!("TEST r{d}, {f}, {o}"));
             format!("r{d}")
         }
         C::Not(x) => {
@@ -217,6 +218,8 @@ enum Fold {
     Count(ObjSet, Cmp, i32),
     /// The source passes the filter.
     Source(Filter),
+    /// The object the source is attached to now passes the filter.
+    Attached(Filter),
 }
 
 /// `cmp` with its operands swapped (`a < b` is `b > a`).
@@ -266,26 +269,41 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
             Fold::Count((**s).clone(), swap(*op), *n)
         }
         C::Is(ObjRef::Source, f) => Fold::Source(f.clone()),
+        C::Is(ObjRef::AttachedToSource, f) => Fold::Attached(f.clone()),
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
+            Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
         },
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
                 return fold(one).or_else(|_| refuse(k));
             }
             let mut fs = Vec::with_capacity(v.len());
+            let mut attached = None;
             for x in v {
                 match fold(x) {
-                    Ok(Fold::Source(f)) => fs.push(f),
+                    Ok(Fold::Source(f)) if attached != Some(true) => {
+                        attached = Some(false);
+                        fs.push(f);
+                    }
+                    Ok(Fold::Attached(f)) if attached != Some(false) => {
+                        attached = Some(true);
+                        fs.push(f);
+                    }
                     _ => return refuse(k),
                 }
             }
-            Fold::Source(if matches!(k, C::All(_)) {
+            let combined = if matches!(k, C::All(_)) {
                 Filter::AllOf(fs)
             } else {
                 Filter::AnyOf(fs)
-            })
+            };
+            if attached == Some(true) {
+                Fold::Attached(combined)
+            } else {
+                Fold::Source(combined)
+            }
         }
         C::OnEvent(x) => fold(x)?,
         _ => return refuse(k),
@@ -337,6 +355,12 @@ pub(super) fn cond(b: &Body, st: &Subtypes) -> Result<Cond, Refusal> {
             kind: cond::SOURCE,
             filter: filter::compile(&f, Site::Other, st)?,
             ..Cond::default()
+        },
+        Fold::Attached(f) => Cond {
+            kind: cond::ATTACHED,
+            filter: filter::compile(&f, Site::Other, st)?,
+            cmp: 0,
+            value: 0,
         },
     })
 }

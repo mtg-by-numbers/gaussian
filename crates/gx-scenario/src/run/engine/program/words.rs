@@ -118,6 +118,19 @@ fn filter_in(
             Where::YouControl | Where::OpponentControls | Where::YouOwn => {}
             Where::PowerAtMost(n) => push_atom(&mut f, atom::POWER, cmp::LE, *n)?,
             Where::Another => push_atom(&mut f, atom::SOURCE, cmp::NE, 1)?,
+            Where::Attached | Where::NotAttached => {
+                let kind = if m == Mutation::AttachedFilterIgnored {
+                    atom::SOURCE
+                } else {
+                    atom::ATTACHED
+                };
+                let c = if matches!(w, Where::Attached) {
+                    cmp::EQ
+                } else {
+                    cmp::NE
+                };
+                push_atom(&mut f, kind, c, 1)?;
+            }
             Where::Subtype(s) | Where::NotSubtype(s) => {
                 let c = if matches!(w, Where::Subtype(_)) {
                     cmp::EQ
@@ -307,8 +320,27 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
 }
 
 /// A routine's text as the mutation reads it: under `OpponentsAreEveryone`
-/// a `FOR_EACH_SEAT` over the opponents (`seats` 1) walks every seat (0).
+/// a `FOR_EACH_SEAT` over the opponents (`seats` 1) walks every seat (0);
+/// under `AttachedFilterIgnored` a `GET` of `prop::ATTACHED` (`#10`) loads
+/// `ctx.self` instead.
 pub(super) fn text(t: &str, m: Mutation) -> String {
+    if m == Mutation::AttachedFilterIgnored {
+        let needle = format!(", ctx.self, #{}", gx_prog::filter::prop::ATTACHED);
+        return t
+            .split(';')
+            .map(|s| {
+                let trimmed = s.trim_start();
+                if let Some(rest) = trimmed.strip_prefix("GET ")
+                    && let Some(dst) = rest.trim_end().strip_suffix(&needle)
+                {
+                    format!("LOAD {dst}, ctx.self")
+                } else {
+                    s.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(";");
+    }
     if m != Mutation::OpponentsAreEveryone {
         return m.cr61_text(t);
     }

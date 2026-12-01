@@ -210,6 +210,10 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::SameObject(ObjRef::Source) => {
             Lit::Atom(atom::SOURCE, if neg { cmp::NE } else { cmp::EQ }, 1)
         }
+        // CR 301.5, 303.4: the object the source is attached to now (no LKI fallback).
+        Filter::SameObject(ObjRef::AttachedToSource) => {
+            Lit::Atom(atom::ATTACHED, if neg { cmp::NE } else { cmp::EQ }, 1)
+        }
         Filter::SameObject(_) => return Err("engine:filter same object".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());

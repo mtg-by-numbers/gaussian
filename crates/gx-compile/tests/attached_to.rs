@@ -103,3 +103,207 @@ fn non_attached_control_static_refuses_as_control_scope() {
         "engine:static amount"
     );
 }
+
+#[test]
+fn attached_to_trigger_and_routine_and_target_compile() {
+    // 1. Trigger subject filter: whenever enchanted creature attacks, draw a card.
+    let trig_aura = face(
+        r#"{
+            "characteristics": {
+                "card_types": ["Enchantment"],
+                "supertypes": [],
+                "subtypes": ["Aura"],
+                "mana_cost": [{"Color": "Blue"}]
+            },
+            "abilities": [
+                {"kind": "Enchant", "args": {"hosts": {"Permanents": {"kind": "CardType", "args": "Creature"}}}},
+                {
+                    "kind": "Triggered",
+                    "args": {
+                        "event": {"Object": {
+                            "event": "Attacks",
+                            "objects": {"kind": "SameObject", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}
+                        }},
+                        "body": {"instructions": [{
+                            "kind": "Effect",
+                            "args": {"operation": {
+                                "kind": "Draw",
+                                "args": {
+                                    "players": {"kind": "One", "args": {"kind": "AbilityController"}},
+                                    "amount": {"kind": "Constant", "args": 1}
+                                }
+                            }}
+                        }]}
+                    }
+                }
+            ]
+        }"#,
+    );
+    let card = lower::lower(&trig_aura).expect("attached trigger aura lowers");
+    let row = layout::compile(&card, &Subtypes::default()).expect("attached trigger aura compiles");
+    assert_eq!(row.triggers.len(), 1);
+    assert!(!row.triggers[0].filter.is_any());
+
+    // 2. Activated ability: destroy enchanted creature (routine GET #ATTACHED).
+    let act_aura = face(
+        r#"{
+            "characteristics": {
+                "card_types": ["Enchantment"],
+                "supertypes": [],
+                "subtypes": ["Aura"],
+                "mana_cost": [{"Color": "Black"}]
+            },
+            "abilities": [
+                {"kind": "Enchant", "args": {"hosts": {"Permanents": {"kind": "CardType", "args": "Creature"}}}},
+                {
+                    "kind": "Activated",
+                    "args": {
+                        "origin": "Ordinary",
+                        "cost": {"parts": ["TapSymbol"]},
+                        "limits": {"once": false},
+                        "body": {"instructions": [{
+                            "kind": "Effect",
+                            "args": {"operation": {
+                                "kind": "Destroy",
+                                "args": {"objects": {"kind": "One", "args": {"kind": "AttachedTo", "args": {"kind": "Source"}}}}
+                            }}
+                        }]}
+                    }
+                }
+            ]
+        }"#,
+    );
+    let card = lower::lower(&act_aura).expect("attached destroy aura lowers");
+    let row = layout::compile(&card, &Subtypes::default()).expect("attached destroy aura compiles");
+    assert_eq!(row.abilities.len(), 1);
+    assert!(row.abilities[0].ops.len() >= 3);
+}
+
+#[test]
+fn attached_to_filter_atom_damage_target_count_and_owner_loop_compile() {
+    use gx_compile::{dmgtrig, filter, routine};
+    use gx_ir::ability::TriggerEvent;
+    use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+    use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
+    use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+    use gx_ir::flow::Cond as IrCond;
+    use gx_ir::value::Value;
+    use gx_prog::filter::{Candidate, FilterCx, atom, cmp};
+    use gx_prog::spell::cond;
+
+    let st = Subtypes::default();
+
+    // Filter atom EQ / NE for SameObject(AttachedToSource).
+    let eq_f = filter::compile(
+        &Filter::SameObject(ObjRef::AttachedToSource),
+        filter::Site::Other,
+        &st,
+    )
+    .expect("attached EQ compiles");
+    assert!(eq_f.reads_attached());
+    assert_eq!(eq_f.atoms_n, 1);
+    assert_eq!(eq_f.atoms[0].kind, atom::ATTACHED);
+    assert_eq!(eq_f.atoms[0].cmp, cmp::EQ);
+
+    let ne_f = filter::compile(
+        &Filter::Not(Box::new(Filter::SameObject(ObjRef::AttachedToSource))),
+        filter::Site::Other,
+        &st,
+    )
+    .expect("attached NE compiles");
+    assert!(ne_f.reads_attached());
+    assert_eq!(ne_f.atoms[0].kind, atom::ATTACHED);
+    assert_eq!(ne_f.atoms[0].cmp, cmp::NE);
+
+    let host = Candidate {
+        obj: 0x0001_0005,
+        ..Candidate::default()
+    };
+    let other = Candidate {
+        obj: 0x0001_0006,
+        ..Candidate::default()
+    };
+    let cx_attached = FilterCx {
+        controller: 0,
+        source: 0x0001_0007,
+        attached: host.obj,
+    };
+    let cx_unattached = FilterCx {
+        controller: 0,
+        source: 0x0001_0007,
+        attached: 0,
+    };
+    assert!(gx_prog::filter::test(&eq_f, &host, &cx_attached));
+    assert!(!gx_prog::filter::test(&eq_f, &other, &cx_attached));
+    assert!(!gx_prog::filter::test(&eq_f, &host, &cx_unattached));
+    assert!(!gx_prog::filter::test(&ne_f, &host, &cx_attached));
+    assert!(gx_prog::filter::test(&ne_f, &other, &cx_attached));
+    assert!(gx_prog::filter::test(&ne_f, &host, &cx_unattached));
+
+    // Damage trigger: attached creature deals combat damage to a creature.
+    let dmg = DamageEvent {
+        combat_only: true,
+        sources: Filter::SameObject(ObjRef::AttachedToSource),
+        recipients: Recipients::Objects(Filter::Type(CardType::Creature)),
+        subject: Subject::Source,
+        per: Per::SourceRecipient,
+    };
+    let (_, seat_bits, obj_f) = dmgtrig::row(&dmg).expect("attached combat damage to creature");
+    assert_ne!(seat_bits & dmgtrig::bits::SRC_ATTACHED, 0);
+    assert_ne!(seat_bits & dmgtrig::bits::ON_RECIPIENT, 0);
+    assert_eq!(*obj_f, Filter::Type(CardType::Creature));
+
+    // Intervening-if condition on AttachedToSource.
+    let body = Body {
+        targets: vec![Target {
+            kind: TargetKind::Object(Zone::Battlefield),
+            players: Players::All,
+            filter: Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Not(Box::new(Filter::SameObject(ObjRef::AttachedToSource))),
+            ]),
+        }],
+        effects: vec![
+            Effect::Intervening(IrCond::Is(ObjRef::AttachedToSource, Filter::Tapped)),
+            Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
+        ],
+    };
+    let trig = layout::trigger_row(
+        &TriggerEvent::Attacks(Filter::SameObject(ObjRef::AttachedToSource)),
+        &body,
+        &st,
+    )
+    .expect("trigger with attached target + intervening-if compiles");
+    assert_eq!(trig.cond.kind, cond::ATTACHED);
+    assert!(trig.targets[0].filter.reads_attached());
+
+    // Routine: count creatures other than attached creature + exile attached controller's graveyard.
+    let count_and_gy = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::GainLife(
+                PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)),
+                Value::Count(Box::new(ObjSet::Zone {
+                    zone: Zone::Battlefield,
+                    players: None,
+                    filter: Filter::AllOf(vec![
+                        Filter::Type(CardType::Creature),
+                        Filter::Not(Box::new(Filter::SameObject(ObjRef::AttachedToSource))),
+                    ]),
+                })),
+            ),
+            Effect::Move(
+                ObjSet::Zone {
+                    zone: Zone::Graveyard,
+                    players: Some(PlayerSet::One(PlayerRef::ControllerOf(
+                        ObjRef::AttachedToSource,
+                    ))),
+                    filter: Filter::Card,
+                },
+                Destination::Exile,
+            ),
+        ],
+    };
+    let compiled = routine::compile(&count_and_gy, &st).expect("routine compiles");
+    assert!(!compiled.ops.is_empty());
+}

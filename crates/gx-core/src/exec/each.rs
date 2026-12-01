@@ -59,9 +59,15 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+        let source = self.ctx_of(Ctx::Source);
         let cx = FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
-            source: self.ctx_of(Ctx::Source),
+            source,
+            attached: if f.reads_attached() {
+                crate::trigger::attached_of(g.regions().slots, source)
+            } else {
+                0
+            },
         };
         let prog = self.work.derive.prog;
         let v = d.view();
@@ -136,6 +142,9 @@ impl Exec<'_> {
             }
             Opcode::Get => {
                 let Some(v) = self.val(routine, b, pc, op)? else {
+                    if let Arg::Reg(r) = a {
+                        self.regs.dead |= 1 << r;
+                    }
                     return Ok(());
                 };
                 match self.get(g, d, v, Self::imm(c) as u8) {
@@ -191,6 +200,14 @@ impl Exec<'_> {
         };
         if p == prop::OWNER {
             return g.regions().slots.get(si).map(|s| u32::from(s.owner()));
+        }
+        // CR 301.5, 303.4: live attachment link only, no LKI fallback.
+        if p == prop::ATTACHED {
+            let r = g.regions();
+            let host = r.slots.get(si)?.attached;
+            return (host != 0
+                && gx_state::store::resolve(r.slots, ObjRef::from_u32(host)).is_some())
+            .then_some(host);
         }
         if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
             let sl = g.regions().slots.get(si)?;

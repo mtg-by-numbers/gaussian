@@ -1067,7 +1067,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `LE` | 0x1D | `dst` | `val` | `val` | none | none | [02](#evaluation-model) | new |
 | `SET_OP` | 0x1E | `set` left, written | `set` right | `index` clear, copy, union, difference, intersection | none | `FrameSet` | [02](#set-registers) | new |
 | `SET_ADD` | 0x1F | `set` | `obj` | `index` add or remove | none | `FrameSet` | [02](#set-registers) | new |
-| `GET` | 0x20 | `dst` | `obj` | `prop` | `CHARS_BASE`, `CONTROLLER`, `LIFE`, `CHARS_COPY`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_PT`, `CHARS_CONTROLLER` | none | [02](#data) | new |
+| `GET` | 0x20 | `dst` | `obj` | `prop` | `CHARS_BASE`, `CONTROLLER`, `LIFE`, `ATTACH`, `CHARS_COPY`, `CHARS_TYPES`, `CHARS_COLORS`, `CHARS_PT`, `CHARS_CONTROLLER` | none | [02](#data) | new |
 | `COUNT` | 0x21 | `dst` | `filter` | - | `ZONE`, `ORDER` | none | [02](#evaluation-model) | [02](#algorithms) |
 | `COUNT_COUNTERS` | 0x22 | `dst` | `obj` | `counter` | `COUNTERS`, `SEAT_COUNTERS` | none | [122](../rules/122-123-counters-stickers.md) | new |
 | `HAS_SUBTYPE` | 0x23 | `dst` | `obj` | `subtype` | `CHARS_SUBTYPES` | none | [02](#data) | [02](#data) |

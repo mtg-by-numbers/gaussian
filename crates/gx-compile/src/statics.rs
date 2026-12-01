@@ -211,7 +211,7 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
             self_only: true,
             ..Scope::SET
         },
-        IrScope::Attached => Scope {
+        IrScope::Attached | IrScope::Objects(ObjSet::One(ObjRef::AttachedToSource)) => Scope {
             attached: true,
             ..Scope::SET
         },

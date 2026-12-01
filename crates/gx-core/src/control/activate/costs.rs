@@ -110,6 +110,11 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fx = FilterCx {
         controller: seat,
         source: src,
+        attached: if l.filter.reads_attached() {
+            crate::trigger::attached_of(cx.g.regions().slots, src)
+        } else {
+            0
+        },
     };
     pf::test(&l.filter, &c, &fx)
 }

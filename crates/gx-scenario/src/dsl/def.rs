@@ -77,6 +77,10 @@ pub enum Where {
     Subtype(String),
     /// Lacks that subtype: the `SUBTYPE` atom, `NE`.
     NotSubtype(String),
+    /// The object the source is attached to now (CR 301.5f, 303.4m): the `ATTACHED` atom, `EQ`.
+    Attached,
+    /// Not the object the source is attached to now: the `ATTACHED` atom, `NE`.
+    NotAttached,
 }
 
 /// One `def` line: an invented card's characteristics and abilities.

@@ -1,0 +1,61 @@
+# A target filter or COUNT filter excluding the currently attached host
+# (atom::ATTACHED NE; CR 301.5f, 303.4m) skips only the currently attached
+# permanent, and includes the former host once unattached (CR 400.7).
+scenario attached-to-target-and-count-filter
+cites 303.4b 301.5a 400.7
+source cr-rule 303.4b
+seats 2
+format duel
+tag activate target filter attach
+def "Field Hound" creature cost {0} 2/2
+def "Selective Lens" artifact equipment cost {0} activated {0} "DESTROY r0; RET" target creature where not-attached
+def "Census Halo" enchantment aura cost {0} target creature activated {0} "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "creature not-attached"
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Field Hound" as @other
+card p1 battlefield "Selective Lens" attached @host as @lens
+card p1 battlefield "Census Halo" attached @host as @halo
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @halo
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+
+[actions]
+p1 activate @lens target @other
+p1 pass
+p2 pass
+
+[expect]
+stale @other
+zone @other graveyard
+zone @host battlefield
+not-offered activate @lens 0
+
+[actions]
+p1 op UNATTACH @lens
+p1 activate @halo
+p1 pass
+p2 pass
+
+[expect]
+unattached @lens
+life p1 21
+offered activate @lens 0
+
+[actions]
+p1 activate @lens target @host
+p1 pass
+p2 pass
+
+[expect]
+stale @host
+zone @host graveyard

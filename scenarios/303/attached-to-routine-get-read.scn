@@ -1,0 +1,53 @@
+# A routine GET of prop::ATTACHED (#10) resolves the source permanent's live
+# attachment link (CR 301.5f, 303.4m) and leaves the destination register dead
+# when unattached or after leaving the battlefield (CR 400.7, no LKI fallback).
+scenario attached-to-routine-get-read
+cites 303.4b 301.5a 400.7
+source cr-rule 301.5a
+seats 2
+format duel
+tag activate attach
+def "Field Hound" creature cost {0} 2/2
+def "Severing Spur" artifact equipment cost {0} equip {1} activated {0} "GET r0, ctx.self, #10; DESTROY r0; RET"
+def "Severing Halo" enchantment aura cost {0} target creature activated {0} "GET r0, ctx.self, #10; DESTROY r0; RET"
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Field Hound" as @bystander
+card p1 battlefield "Severing Spur" attached @host as @spur
+card p1 battlefield "Severing Halo" attached @bystander as @halo
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spur
+p1 pass
+p2 pass
+
+[expect]
+stale @host
+zone @host graveyard
+unattached @spur
+zone @bystander battlefield
+
+[actions]
+p1 activate @spur
+p1 pass
+p2 pass
+
+[expect]
+zone @bystander battlefield
+zone @spur battlefield
+
+[actions]
+p1 activate @halo
+p1 op MOVE @halo graveyard
+p1 pass
+p2 pass
+
+[expect]
+stale @halo
+zone @halo graveyard
+zone @bystander battlefield

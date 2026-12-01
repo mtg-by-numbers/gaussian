@@ -156,9 +156,15 @@ impl Exec<'_> {
         }
         let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
         let slot = |k: Slot| self.ctx.slots.get(k as usize).copied().unwrap_or(0);
+        let source = slot(Slot::Source);
         let cx = FilterCx {
             controller: slot(Slot::Controller) as u8,
-            source: slot(Slot::Source),
+            source,
+            attached: if f.reads_attached() {
+                crate::trigger::attached_of(g.regions().slots, source)
+            } else {
+                0
+            },
         };
         let prog = self.work.derive.prog;
         let v = d.view();
@@ -350,6 +356,11 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let fcx = FilterCx {
             controller: ctl,
             source,
+            attached: if filter.reads_attached() {
+                crate::trigger::attached_of(cx.g.regions().slots, source)
+            } else {
+                0
+            },
         };
         crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx)?;
     } else {

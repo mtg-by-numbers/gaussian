@@ -43,6 +43,12 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellExiled, &["608.2n", "404.1"]),
 ];
 
+/// The module each declared wrong engine breaks (`Mutation::homes`).
+pub const HOMES: &[(M, &str)] = &[
+    // Zone moves keep the old incarnation (`keep_objects`).
+    (M::MoveKeepsObject, "gx-state::store"),
+];
+
 /// The kind and seat of a seat-owned zone (library, hand, graveyard).
 fn owned(z: u8, seats: usize) -> Option<(ZoneKind, usize)> {
     (0..seats).find_map(|s| {
