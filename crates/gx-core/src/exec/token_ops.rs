@@ -139,7 +139,7 @@ impl Exec<'_> {
         // (CR 400.7): the face-down row names that one.
         let after = ObjRef {
             slot: obj.slot,
-            incarnation: obj.incarnation.wrapping_add(1),
+            incarnation: zone::next_incarnation(obj.incarnation),
         };
         debug_assert!(live(g, obj.to_u32()).is_some());
         self.stage(

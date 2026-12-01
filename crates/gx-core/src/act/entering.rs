@@ -252,6 +252,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
     let live = |g: &mut G, v: u32| store::resolve(g.regions().slots, ObjRef::from_u32(v)).is_some();
     match ev.event_kind() {
         Some(K::Attach) => live(g, ev.b) && (live(g, ev.a) || made(g, rows, at, ev.a)),
+        Some(K::TurnFaceDown) => live(g, ev.a) || made(g, rows, at, ev.a),
         Some(K::AddCounters) if ev.seat() == SEAT_NONE => live(g, ev.a) || made(g, rows, at, ev.a),
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
@@ -266,6 +267,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
 pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize) -> bool {
     rows.get(at).is_some_and(|ev| {
         matches!(ev.event_kind(), Some(K::Attach))
+            || (ev.event_kind() == Some(K::TurnFaceDown) && made(g, rows, at, ev.a))
             || (ev.event_kind() == Some(K::AddCounters)
                 && ev.seat() == SEAT_NONE
                 && made(g, rows, at, ev.a))

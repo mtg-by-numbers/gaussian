@@ -54,6 +54,7 @@ pub use pips::pips;
 const OPS: usize = 32;
 
 const INSTANT: u16 = 1 << 6;
+const SORCERY: u16 = 1 << 13;
 const PLANESWALKER: u16 = 1 << 11;
 const CREATURE: u16 = 1 << 3;
 const LEGENDARY: u8 = 1 << 1;

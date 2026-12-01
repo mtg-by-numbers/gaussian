@@ -1,0 +1,57 @@
+# If a manifested permanent represented by a sorcery card would turn face up,
+# its controller reveals it and leaves it face down; abilities that trigger
+# whenever a permanent is turned face up do not trigger (CR 701.40g). Turning
+# a face-down creature face up does turn it up and triggers that watcher.
+scenario a-manifested-sorcery-cannot-turn-face-up
+cites 701.40g
+source cr-rule 701.40g
+seats 2
+format duel
+tag token faces triggers
+def "Unveil" sorcery cost {U} target creature does "TURN_FACE_UP r0; RET"
+def "Veiled Rite" sorcery
+def "Hidden Colossus" creature 5/6
+def "Watchful Lantern" creature 1/1 triggered turned-face-up "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Watchful Lantern" as @watch
+card p1 battlefield "Veiled Rite" as @rite face-down
+hide @rite
+card p1 battlefield "Hidden Colossus" as @colossus face-down
+card p1 hand "Unveil" as @unveil1
+card p1 hand "Unveil" as @unveil2
+mana p1 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+face-down @rite
+stats @rite 2 2
+hidden-from @rite p2
+
+[actions]
+p1 cast @unveil1 target @rite
+p1 pass
+p2 pass
+
+[expect]
+zone @rite battlefield
+face-down @rite
+stats @rite 2 2
+known-to @rite p2
+life p1 20
+decision p1 priority main1
+
+[actions]
+p1 cast @unveil2 target @colossus
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+face-up @colossus
+stats @colossus 5 6
+life p1 23

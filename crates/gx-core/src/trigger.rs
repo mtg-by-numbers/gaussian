@@ -256,6 +256,7 @@ fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
                 | K::DeclareBlocker
                 | K::CastCommitted
                 | K::SetFace
+                | K::TurnFaceUp
         )
     ) {
         return 0;

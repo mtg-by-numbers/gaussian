@@ -308,6 +308,9 @@ pub enum On {
     /// A permanent transforms or converts (CR 701.27f, 701.28a): a
     /// `SetFace` of change `TRANSFORM` or `CONVERT`. Appended.
     Transforms,
+    /// A permanent is turned face up (CR 701.40g, 708.8): a `TurnFaceUp`
+    /// event. Appended.
+    TurnedFaceUp,
 }
 
 impl On {

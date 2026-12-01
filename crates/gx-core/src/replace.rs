@@ -649,10 +649,11 @@ where
     G::Derived: Buffer,
 {
     let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
-    // An `Attach` or an object `AddCounters` row names the object a move
-    // makes; one whose move went elsewhere is dropped (CR 614.12, 122.6).
+    // An `Attach`, object `AddCounters`, or entering `TurnFaceDown` row
+    // names the object a move makes; one whose move was dropped or went
+    // elsewhere is dropped (CR 614.12, 122.6, 701.40f).
     let names_made = match ev.event_kind() {
-        Some(K::Attach) => true,
+        Some(K::Attach | K::TurnFaceDown) => true,
         Some(K::AddCounters) => ev.seat() == SEAT_NONE,
         _ => false,
     };

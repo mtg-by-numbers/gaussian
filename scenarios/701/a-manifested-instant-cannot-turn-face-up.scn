@@ -1,0 +1,43 @@
+# If a manifested permanent represented by an instant card would turn face up,
+# its controller reveals it and leaves it face down; abilities that trigger
+# whenever a permanent is turned face up do not trigger (CR 701.40g).
+scenario a-manifested-instant-cannot-turn-face-up
+cites 701.40g
+source cr-rule 701.40g
+seats 2
+format duel
+tag token faces triggers
+def "Unveil Omen" sorcery cost {B} does "MANIFEST r0, ctx.controller, #0; TURN_FACE_UP r0; RET"
+def "Veiled Spark" instant
+def "Watchful Lantern" creature 1/1 triggered turned-face-up "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Watchful Lantern" as @watch
+card p1 hand "Unveil Omen" as @omen
+mana p1 {B}
+card p1 library "Veiled Spark" as @spark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @omen
+p1 pass
+p2 pass
+
+[expect]
+zone @spark battlefield
+face-down @spark
+stats @spark 2 2
+known-to @spark p1
+known-to @spark p2
+life p1 20
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
