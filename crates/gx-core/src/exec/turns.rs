@@ -1,8 +1,6 @@
-//! `gx-core::exec` ADD_TURN, ADD_STEP, SKIP_NEXT, END_TURN, END_COMBAT, ENTER_ATTACKING, REMOVE_FROM_COMBAT (CR 500, 506, 614.10): the turns lane's family. Built here: `ADD_TURN`,
-//! `ADD_STEP`, `SKIP_NEXT`, `ENTER_ATTACKING` and `REMOVE_FROM_COMBAT`; the
-//! turn-ending ops (`END_TURN`, `END_COMBAT`) still end the routine
-//! [`ExecError::Unsupported`]. The router (`route.rs`) is seams-owned and
-//! never edited.
+//! `gx-core::exec` ADD_TURN, ADD_STEP, SKIP_NEXT, END_TURN, END_COMBAT,
+//! ENTER_ATTACKING, REMOVE_FROM_COMBAT (CR 500, 506, 614.10, 725): the turns
+//! lane's family. The router (`route.rs`) is seams-owned and never edited.
 //!
 //! - `ADD_TURN seat` queues an extra turn (CR 500.7; the plan keeps the newest
 //!   first).
@@ -10,6 +8,13 @@
 //!   step it follows, before) a plan entry (CR 500.8 to 500.10); when `seat` is
 //!   not the active seat nothing is added (CR 500.10a).
 //! - `SKIP_NEXT seat, #bit` sets the seat's skip bit (CR 500.11; `control::turn::skip`).
+//! - `END_TURN` drops pending triggers (725.1a), exiles the stack including the
+//!   resolving object (725.1b), and marks the turn plan for `control::turn_end`
+//!   to check SBAs (725.1c), leave combat and jump to cleanup (725.1d to 725.1f).
+//! - `END_COMBAT` does nothing outside combat (725.2g); inside combat it drops
+//!   pending triggers (725.2a), exiles the stack (725.2b), and marks the turn
+//!   plan for `control::turn_end` to check SBAs (725.2c), end combat and jump
+//!   to the next phase (725.2d to 725.2f).
 //! - `ENTER_ATTACKING creature, target` puts a creature onto the attack
 //!   without declaring it (CR 506.3, 508.4): an entered `DeclareAttacker` row
 //!   no attack trigger sees. A creature that cannot attack that target
@@ -19,14 +24,15 @@
 //! This file is declared by `route.rs` with `#[path]`, so `super` is
 //! `route` and `super::super` is `exec`.
 //!
-//! Cost: none; it runs only for these ops, and today that stops the routine.
+//! Cost: runs only when one of these ops executes; zero cost otherwise.
 
+use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, live, seats};
@@ -34,6 +40,7 @@ use super::At;
 use crate::control::combat::ty;
 use crate::control::step::{PHASE, id};
 use crate::control::turn::skip;
+use crate::control::turn_end;
 
 /// The seat header's `left` mask byte (13-seat-header.toml).
 const LEFT_AT: usize = 4;
@@ -72,26 +79,148 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        // `J` is the journal the lane's `emit` calls name.
-        let _ = (log, chance, core::marker::PhantomData::<J>);
+        let _ = chance;
         match at.ins.op {
             Opcode::AddTurn => self.add_turn(g, at),
             Opcode::AddStep => self.add_step(g, at),
             Opcode::SkipNext => self.skip_next(g, at),
             Opcode::RemoveFromCombat => self.remove_from_combat(g, at),
             Opcode::EnterAttacking => self.enter_attacking(g, d, at),
-            Opcode::EndCombat => {
-                // CR 725.2g: ending the combat phase at a time that is not a combat phase
-                // does nothing. The phase's own ending (725.2a to 725.2f) needs the
-                // `Priority` frame to pop, which `control::priority` does not offer yet.
-                let cursor = g.regions().turn_plan.cursor;
-                if (id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cursor) {
-                    return Err(ExecError::Unsupported(at.ins.op));
-                }
-                Ok(())
-            }
+            Opcode::EndTurn => self.end_turn_or_combat::<J, L, G>(g, d, log, at, true),
+            Opcode::EndCombat => self.end_turn_or_combat::<J, L, G>(g, d, log, at, false),
             op => Err(ExecError::Unsupported(op)),
         }
+    }
+
+    /// `END_TURN` (CR 725.1) or `END_COMBAT` (CR 725.2).
+    fn end_turn_or_combat<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        at: &At<'_, '_>,
+        end_turn: bool,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let pc = at.pc;
+        if !end_turn {
+            // CR 725.2g: ending the combat phase outside a combat phase does nothing.
+            let cursor = g.regions().turn_plan.cursor;
+            if !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cursor) {
+                return Ok(());
+            }
+        }
+        self.need_flush(pc)?;
+        // CR 725.1a, 725.2a: triggered abilities waiting to be put on the stack
+        // cease to exist. Flushed first so triggers from exiling the stack
+        // (725.1f, 725.2f) are not dropped.
+        self.drop_pending::<J, L, G>(g, d, log, pc)?;
+        // CR 725.1b, 725.2b: exile every object on the stack (including the
+        // resolving object) and mark the turn plan so priority skips to SBAs
+        // (725.1c, 725.2c) and then cleanup or the next phase (725.1d, 725.2d).
+        self.exile_stack::<J, L, G>(g, d, log, pc, end_turn)?;
+        // CR 725.1, 725.2: remaining instructions of the resolving spell or
+        // ability are not followed.
+        if let Some(ret) = at.routine.ops.iter().rposition(|&o| o == Op::ZERO) {
+            self.pc = ret as u16;
+        }
+        Ok(())
+    }
+
+    /// Drops every currently pending trigger (CR 725.1a, 725.2a).
+    fn drop_pending<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let (len, words) = {
+            let r = g.regions();
+            (r.pending.len(), r.pending_free.len())
+        };
+        for w in 0..words {
+            let mut used = !g.regions().pending_free.get(w).copied().unwrap_or(u32::MAX);
+            while used != 0 {
+                let row = 32 * w + used.trailing_zeros() as usize;
+                used &= used - 1;
+                if row >= len {
+                    break;
+                }
+                if self.staged == self.work.staged.len() {
+                    self.flush::<J, L, G>(g, d, log, pc)?;
+                }
+                let ev = Event::new(K::TriggerPut, 0)
+                    .with_c(row as u32)
+                    .with_cause(gx_state::event::emit::trig_put::DROP);
+                self.stage(ev, pc)?;
+            }
+        }
+        self.flush::<J, L, G>(g, d, log, pc)
+    }
+
+    /// Exiles every object on the stack (abilities cease via `PopStack`, spells
+    /// move to exile via `ZoneMove`, CR 725.1b, 725.2b) and sets the pending
+    /// end-turn or end-combat mark in `TurnPlan.skips`.
+    fn exile_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        pc: u16,
+        end_turn: bool,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let n = g.regions().n;
+        let stack = zone::stack(n);
+        let exile = pack_dest(zone::exile(n), Pos::Top);
+        let mut i = 0usize;
+        loop {
+            let item = {
+                let r = g.regions();
+                let seg = zone::segment(r.order, r.zones, r.index, stack);
+                seg.get(i).and_then(|&slot| {
+                    let s = r.slots.get(usize::from(slot))?;
+                    let obj = ObjRef {
+                        slot,
+                        incarnation: s.incarnation,
+                    };
+                    Some((obj.to_u32(), s.stack_source != 0))
+                })
+            };
+            let Some((obj, ability)) = item else {
+                break;
+            };
+            i += 1;
+            let ev = if ability {
+                Event::new(K::PopStack, 0)
+                    .with_a(obj)
+                    .with_cause(Cause::Cease as u8)
+            } else {
+                Event::zone_move(0, obj, exile, Cause::Exile)
+            };
+            self.stage(ev, pc)?;
+        }
+        let active = g.regions().turn_plan.active;
+        let kind = if end_turn {
+            turn_end::END_TURN
+        } else {
+            turn_end::END_COMBAT
+        };
+        self.stage(
+            Event::new(K::SkipNext, 0)
+                .with_seat(active)
+                .with_c(u32::from(kind)),
+            pc,
+        )?;
+        self.flush::<J, L, G>(g, d, log, pc)
     }
 
     /// `ADD_TURN seat` (CR 500.7).

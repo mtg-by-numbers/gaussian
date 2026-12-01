@@ -1,0 +1,40 @@
+# Ending the turn during combat removes all creatures from combat and skips
+# straight to the cleanup step (CR 725.1d); "at the beginning of the end step"
+# abilities do not trigger because the end step is skipped (CR 725.1e).
+scenario ending-the-turn-during-combat-removes-attackers-and-skips-end-step
+cites 725.1d 725.1e
+source cr-rule 725.1d
+seats 4
+format commander
+tag turn combat triggers multiplayer
+def "Vanguard Bear" creature 2/2
+def "Dusk Lamp" enchantment triggered end-step "GAIN_LIFE ctx.controller, #5; RET"
+def "Halt Charm" artifact activated {T} "END_TURN; RET"
+
+[setup]
+card p1 battlefield "Vanguard Bear" as @bear
+card p1 battlefield "Dusk Lamp" as @lamp
+card p1 battlefield "Halt Charm" as @charm
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 activate @charm
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+out-of-combat @bear
+life p1 40

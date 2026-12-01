@@ -39,7 +39,7 @@ pub mod commander;
 pub mod activate;
 mod pay;
 mod phasing;
-mod turn_end;
+pub(crate) mod turn_end;
 
 /// Playing a land, a special action (CR 116.2a, 305).
 pub mod land;

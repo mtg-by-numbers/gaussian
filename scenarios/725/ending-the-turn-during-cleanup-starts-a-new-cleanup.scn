@@ -1,0 +1,45 @@
+# If an effect ends the turn during the cleanup step, the stack is exiled and a
+# new cleanup step begins (CR 725.1d).
+scenario ending-the-turn-during-cleanup-starts-a-new-cleanup
+cites 725.1d
+source cr-rule 725.1d
+seats 4
+format commander
+tag turn multiplayer
+def "Grave Watcher" creature 2/2 triggered dies "GAIN_LIFE ctx.controller, #2; RET"
+def "Scorch Halt" instant target creature does "DEAL_DAMAGE ctx.self, r0, #2; END_TURN; RET"
+def "Halt Instant" instant does "END_TURN; RET"
+
+[setup]
+card p1 battlefield "Grave Watcher" as @watcher
+card p1 hand "Scorch Halt" as @scorch
+card p1 hand "Halt Instant" as @halt
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scorch target @watcher
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority cleanup
+count p1 stack 1
+
+[actions]
+p1 cast @halt
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+zone @halt exile
+life p1 40
