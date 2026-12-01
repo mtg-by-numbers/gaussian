@@ -108,27 +108,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let regs = load_regs(cx, at);
     let ctl = cx.read(at + CTL, 1) as u8;
     let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
-    let active = super::step::active(cx.g);
-    let mut ctx = Context::seats(ctl, active);
-    // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
-    // 608.2h; REVIEW-main F13), whose departure the ops see as a stale ref.
-    let source = si
-        .filter(|_| ability)
-        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_source))
-        .unwrap_or(o.to_u32());
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
-        *s = source;
-    }
-    // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on a spell or
-    // an activated ability; a triggered ability's `cast_x` holds its
-    // subject's LKI row (D17), never an X: 0 (REVIEW-main-f7b03ba F3).
-    let triggered = ability && !si.is_some_and(|si| activated(cx.g, si));
-    let x = si
-        .filter(|_| !triggered)
-        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.cast_x));
-    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
-        *s = u32::from(x.unwrap_or(0));
-    }
+    let (ctx, source, triggered) = resolve_ctx(cx.g, si, o, ability, ctl);
     let rt = Routine {
         ops: spell.ops,
         consts: spell.consts,
@@ -168,7 +148,8 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if ability && triggered && cx.env.derive.prog.has_cases() {
                 apply_case_solve(cx, si, source)?;
             }
-            finish(cx, f, o, spell.targets.len().min(8), false)
+            let n = cast::modes::count(cx.g, prog, &spell, o);
+            finish(cx, f, o, n, false)
         }
         Err(ExecError::Suspended { pc, .. }) => {
             suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])
@@ -190,6 +171,39 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             crate::exec::choice::resolve(cx, f, e, &regs, [u64::from(iter), u64::from(aux)], last)
         }
     }
+}
+
+/// Execution context for a resolving spell or ability: seats, `ctx.source`
+/// (CR 113.7a, 608.2h; REVIEW-main F13) and `ctx.x` (CR 107.3a, D17).
+#[inline]
+fn resolve_ctx<G: GameStore>(
+    g: &mut G,
+    si: Option<usize>,
+    o: ObjRef,
+    ability: bool,
+    ctl: u8,
+) -> (Context, u32, bool) {
+    let mut ctx = Context::seats(ctl, super::step::active(g));
+    // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
+    // 608.2h; REVIEW-main F13), whose departure the ops see as a stale ref.
+    let source = si
+        .filter(|_| ability)
+        .and_then(|si| g.regions().slots.get(si).map(|s| s.stack_source))
+        .unwrap_or(o.to_u32());
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
+        *s = source;
+    }
+    // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on a spell or
+    // an activated ability; a triggered ability's `cast_x` holds its
+    // subject's LKI row (D17), never an X: 0 (REVIEW-main-f7b03ba F3).
+    let triggered = ability && !si.is_some_and(|si| activated(g, si));
+    let x = si
+        .filter(|_| !triggered)
+        .and_then(|si| g.regions().slots.get(si).map(|s| s.cast_x));
+    if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
+        *s = u32::from(x.unwrap_or(0));
+    }
+    (ctx, source, triggered)
 }
 
 /// The routine a stack object resolves with, chosen by the object's kind
@@ -247,8 +261,10 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if triggered && !si.is_some_and(|si| crate::trigger::still_holds(&*cx.g, &*cx.d, si)) {
         return finish(cx, f, o, spell.targets.len().min(8), true).map(Some);
     }
-    let n = spell.targets.len().min(8);
-    let t = cast::targets_of(cx.g, o, n);
+    // CR 700.2c, 608.2b: a modal spell's chosen mode's targets alone.
+    let rg = cast::modes::range(cx.g, cx.env.derive.prog, spell, o);
+    let n = rg.len();
+    let t = cast::targets_of(cx.g, o, rg.end);
     let by = si
         .and_then(|si| {
             let s = cx.g.regions().slots.get(si)?;
@@ -258,7 +274,8 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 702.16b: an ability's colours are its source's (REVIEW F1).
     let colours = target::stack_colours(cx, o.to_u32())?;
     let (mut live, mut dead) = (0, 0u8);
-    for (i, (spec, v)) in spell.targets.iter().zip(t).enumerate() {
+    let each = spell.targets.iter().zip(t).enumerate();
+    for (i, (spec, v)) in each.take(rg.end).skip(rg.start) {
         let ok = target::legal(cx, spec, v, by, colours)?;
         live += usize::from(ok);
         dead |= u8::from(!ok) << i;

@@ -8,7 +8,9 @@ use gx_prog::spell::GENERIC;
 use super::*;
 
 /// Stage 1 and stage 3's lists: a mode index, a value of X (0 to
-/// [`x_max`]), or a share, as `CHOOSE` codes in ascending order.
+/// [`x_max`]), or a share, as `CHOOSE` codes in ascending order. Out of line:
+/// a priority listing inlines `cast::enumerate`, and this is a rare stage.
+#[inline(never)]
 pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -20,13 +22,17 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     };
     let at = f.at as usize;
     let seat = cx.read(at + SEAT, 1) as u8;
+    let mut modal = false;
     let (lo, hi) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
         let (lo, hi) = share_bounds(cx.g, o, &spell, i);
         (u32::from(lo), u32::from(hi))
     } else {
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
-            Some(Announce::Mode) => (0, u32::from(spell.modes).min(MAX_MODES) - 1),
+            Some(Announce::Mode) => {
+                modal = true;
+                (0, u32::from(spell.modes).min(MAX_MODES) - 1)
+            }
             Some(Announce::X) => match x_max(cx, f, seat, &spell, o) {
                 Ok(m) => (0, u32::from(m)),
                 // A stalled bound offers nothing, as a stalled listing does.
@@ -39,6 +45,10 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
     };
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
+        // 601.2b, 601.2c: only a mode whose targets can be chosen is listed.
+        if modal && !modes::feasible_mode(cx, prog, &spell, o.slot, seat, v).unwrap_or(false) {
+            continue;
+        }
         if !sink.push(code(class::CHOOSE, v)) {
             return;
         }
@@ -55,6 +65,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let prog = cx.env.derive.prog;
     let (spell, o) = frame_spell(cx, prog, f).ok_or(StepError::OutOfRange)?;
     let at = f.at as usize;
+    let seat = cx.read(at + SEAT, 1) as u8;
     let v = arg_of(action);
     if class_of(action) != class::CHOOSE {
         return Err(StepError::OutOfRange);
@@ -78,9 +89,14 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         (stack_word::CHOICES, w as u8, words, word)
     } else {
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
-            Some(Announce::Mode) if v < u32::from(spell.modes).min(MAX_MODES) => {
+            Some(Announce::Mode)
+                if v < u32::from(spell.modes).min(MAX_MODES)
+                    && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v)? =>
+            {
                 cx.set(at + MODES, 4, 1u64 << v)?;
                 cx.set(at + PART, 1, 1)?;
+                // 601.2c: the target stage starts at the mode's first target.
+                cx.set(at + CURSOR, 1, modes::start(prog, &spell, v) as u64)?;
                 (stack_word::CHOICES, 0, words, 1 << v)
             }
             Some(Announce::X) => {
@@ -234,4 +250,35 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         }
     }
     Ok(lo)
+}
+
+/// What stage 1 still announces (CR 601.2b: modes, then X), from the
+/// frame's `part` byte: 0 nothing yet, 1 the mode chosen, 2 done.
+pub(super) fn announcing(spell: &Spell<'_>, part: u8) -> Option<Announce> {
+    if spell.modes > 0 && part == 0 {
+        Some(Announce::Mode)
+    } else if spell.x && part < 2 {
+        Some(Announce::X)
+    } else {
+        None
+    }
+}
+
+/// A stage 1 choice.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Announce {
+    /// One of the spell's modes (CR 700.2a).
+    Mode,
+    /// The value of X (CR 107.3a).
+    X,
+}
+
+/// The frame's spell and stack object.
+fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &'p dyn gx_view::derive::Program,
+    f: FrameRef,
+) -> Option<(Spell<'p>, ObjRef)> {
+    let o = obj(cx, f);
+    spell_of(cx.g, prog, o.slot).map(|s| (s, o))
 }

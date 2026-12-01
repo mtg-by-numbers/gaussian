@@ -2,8 +2,9 @@
 //! offsets (CR 700.2a, 601.2c) as `Program::mode_targets` of
 //! [`super::RealBook`] reads them.
 //!
-//! An empty table until the modal family fills it from each row's modes:
-//! every spell answers no offsets (it is not modal).
+//! One list per card, from its row's `mode_targets`: the first target index
+//! of each mode, then one past the last. A spell that is not modal has an
+//! empty list.
 //!
 //! Cost: built once with the program; a read is one vector index, made
 //! only for a modal spell's mode and target stages.
@@ -17,11 +18,10 @@ pub struct Modes {
 }
 
 impl Modes {
-    /// The offsets of `rows` (card id = index + 1): none yet.
+    /// The offsets of `rows` (card id = index + 1).
     pub fn of(rows: &[Row]) -> Self {
-        let _ = rows;
         Self {
-            by_card: Vec::new(),
+            by_card: rows.iter().map(|r| r.mode_targets.clone()).collect(),
         }
     }
 

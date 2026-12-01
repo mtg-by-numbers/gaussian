@@ -17,9 +17,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 700 | Group title | none | `definition` | none |
 | 700.1 | Events, and several events at once as one event batch | `gx-state::event` event-batch id | `event` | follows |
 | 700.2 | Modal spells and abilities | `gx-ir::ability` modal carrier | `front` | follows |
-| 700.2a | Modes chosen while casting or activating | `gx-core::control::cast` mode stage (601.2b) | `frame` | partial: zero-mode repeatable charm |
+| 700.2a | Modes chosen while casting or activating | `gx-core::control::cast` mode stage (601.2b), listing only modes whose targets exist (`cast::modes`) | `frame` | partial: zero-mode repeatable charm |
 | 700.2b | Modes of a triggered ability chosen as it is put on the stack | `gx-core::control::trigger` mode stage | `frame` | follows |
-| 700.2c | Targets only for the chosen modes | `gx-core::control::cast` target stage reads chosen modes | `frame` | follows |
+| 700.2c | Targets only for the chosen modes | `gx-core::control::cast::modes` the chosen mode's range of the target list, read by the target stage, the recheck and a copy (`Program::mode_targets`) | `frame` | follows |
 | 700.2d | A mode chosen more than once is a separate instance | `gx-core::control::cast` mode list with repeats | `frame` | follows |
 | 700.2e | Another player chooses the mode | `gx-core::control::choose` chooser operand | `decision` | deviates: caster picks |
 | 700.2f | Modes have their own targeting requirements | `gx-compile::routine` per-mode target specs | `compile` | follows |

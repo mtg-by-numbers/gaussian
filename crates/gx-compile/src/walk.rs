@@ -33,8 +33,12 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             Effect::May(steps) => push(steps, out),
             // A for-each-player instruction's body, run once per seat.
             Effect::ForEachPlayer(x) => push(&x.body, out),
-            // A modal spell's modes: the modal family adds their effects
-            // here when `Modal` holds them.
+            // A modal spell's modes (CR 700.2a), in printed order.
+            Effect::Modal(m) => {
+                for (_, effects) in &m.modes {
+                    push(effects, out);
+                }
+            }
             _ => {}
         }
     }

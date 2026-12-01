@@ -50,11 +50,12 @@ pub(super) mod candidates;
 mod costmods;
 mod faces;
 mod flex;
+pub(crate) mod modes;
 pub(super) mod origin;
 mod targets;
 mod total;
 mod walk;
-use announce::{announce_answer, announce_list};
+use announce::{Announce, announce_answer, announce_list, announcing};
 pub use announce::{mode_of, share_of};
 pub use autopay::autopay_on;
 pub use faces::{arg as operand, split};
@@ -269,6 +270,8 @@ fn castable_card<
     {
         return Ok(false);
     }
+    // CR 700.2a: a modal spell whose every target is not to be had may still
+    // have a mode whose targets are.
     if !targets_feasible(cx, &spell, slot, seat)? {
         return Ok(false);
     }
@@ -484,7 +487,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::TARGETS => {
             let i = cx.read(at + CURSOR, 1) as usize;
-            if i >= spell.targets.len().min(8) {
+            if i >= modes::range(cx.g, prog, &spell, o).end {
                 // 601.2d follows the targets when the spell divides.
                 if spell.divide > 0 {
                     cx.set(at + CURSOR, 1, 0)?;
@@ -501,7 +504,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }))
         }
         stage::CHECK => {
-            if !targets_legal(cx, o, &spell)? {
+            if !modes::targets_legal(cx, o, &spell)? {
                 return abandon(cx, f);
             }
             if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
@@ -578,23 +581,6 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     cx.set_pc(f.at, next)?;
     Ok(Flow::Continue)
-}
-
-fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    o: ObjRef,
-    spell: &Spell<'_>,
-) -> Result<bool, StepError> {
-    let n = spell.targets.len().min(8);
-    let t = targets_of(cx.g, o, n);
-    let by = controller(cx.g, o);
-    let colours = target::source_colours(cx, o.to_u32())?;
-    for (spec, v) in spell.targets.iter().zip(t) {
-        if !target::legal(cx, spec, v, (by, o.to_u32()), colours)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 /// 601.2i: `CastCommitted` through `act`, so cast triggers and
@@ -752,35 +738,4 @@ fn ask(seat: u8) -> Flow {
         answerer: seat,
         kind: DecisionKind::Choose,
     })
-}
-
-/// What stage 1 still announces (CR 601.2b: modes, then X), from the
-/// frame's `part` byte: 0 nothing yet, 1 the mode chosen, 2 done.
-fn announcing(spell: &Spell<'_>, part: u8) -> Option<Announce> {
-    if spell.modes > 0 && part == 0 {
-        Some(Announce::Mode)
-    } else if spell.x && part < 2 {
-        Some(Announce::X)
-    } else {
-        None
-    }
-}
-
-/// A stage 1 choice.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Announce {
-    /// One of the spell's modes (CR 700.2a).
-    Mode,
-    /// The value of X (CR 107.3a).
-    X,
-}
-
-/// The frame's spell and stack object.
-fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    prog: &'p dyn gx_view::derive::Program,
-    f: FrameRef,
-) -> Option<(Spell<'p>, ObjRef)> {
-    let o = obj(cx, f);
-    spell_of(cx.g, prog, o.slot).map(|s| (s, o))
 }
