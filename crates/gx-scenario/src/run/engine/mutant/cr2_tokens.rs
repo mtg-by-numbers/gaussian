@@ -8,7 +8,12 @@ use super::super::{Game, Layout};
 use super::Before;
 use crate::dsl::{Action, Arg, Verb};
 use crate::run::Refusal;
-use gx_state::zone::{self, status};
+use gx_prog::op::Opcode;
+use gx_state::event::{Event, emit::CREATE_TOKEN};
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::Program;
+use gx_view::sba_cand::ty::PERMANENT;
 use std::any::Any;
 
 group! {
@@ -52,6 +57,18 @@ group! {
     /// A copy of a permanent spell enters the battlefield as a card, not a
     /// token (CR 111.13).
     CopyStaysCard,
+    /// A "can't enter" prohibition is ignored, so the token is still created
+    /// (CR 111.5).
+    CantEnterStillCreatesToken,
+    /// `CREATE_TOKEN_COPY` of an instant or sorcery card wrongly creates a
+    /// token on the battlefield (CR 111.5).
+    SpellCopyTokenCreates,
+    /// A token that left the battlefield returns to the battlefield instead
+    /// of staying in its zone and ceasing to exist (CR 111.8).
+    TokenReturnsAfterLeaving,
+    /// `CREATE_TOKEN_COPY` of a nonexistent (stale) object wrongly creates a
+    /// token (CR 111.12).
+    StaleTokenCopyCreates,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -81,9 +98,71 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LeavingStaysHidden, &["708.9"]),
     (M::TokenNotAffected, &["111.6"]),
     (M::CopyStaysCard, &["111.13"]),
+    (M::CantEnterStillCreatesToken, &["111.5"]),
+    (M::SpellCopyTokenCreates, &["111.5"]),
+    (M::TokenReturnsAfterLeaving, &["111.8"]),
+    (M::StaleTokenCopyCreates, &["111.12"]),
 ];
 
+/// Emits a token onto the battlefield for a wrong-engine mutant.
+fn spawn_token<G: Layout>(g: &mut Game<G>, card: u16, face: u8, owner: u8) -> Result<(), Refusal> {
+    let (slot, bf) = {
+        let r = g.g.regions();
+        let Some(slot) = (0..r.slots.len()).find(|&i| zone::bit(r.free, i)) else {
+            return Ok(());
+        };
+        (slot, zone::battlefield(r.n))
+    };
+    let ev = Event::zone_move(
+        0,
+        slot as u32 | u32::from(card) << 16,
+        pack_dest(bf, Pos::Top),
+        Cause::Create,
+    )
+    .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(owner) << 24)
+    .with_flags(CREATE_TOKEN);
+    g.emit(ev)?;
+    Ok(())
+}
+
 impl super::hooks::Hooks for M {
+    fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
+        if code != Opcode::CreateTokenCopy {
+            return None;
+        }
+        let src = ObjRef::from_u32(regs[1]);
+        let owner = regs[2] as u8;
+        match self {
+            M::StaleTokenCopyCreates => {
+                let card = {
+                    let r = g.g.regions();
+                    if store::resolve(r.slots, src).is_some() {
+                        return None;
+                    }
+                    r.slots
+                        .get(usize::from(src.slot))
+                        .map_or(0, |s| s.card)
+                };
+                let _ = spawn_token(g, card, 0, owner);
+                Some(1)
+            }
+            M::SpellCopyTokenCreates => {
+                let (card, face) = {
+                    let r = g.g.regions();
+                    let si = store::resolve(r.slots, src)?;
+                    let s = r.slots.get(usize::from(si))?;
+                    (s.card, s.face)
+                };
+                let types = g.prog.face(card, face).types;
+                if types == 0 || types & PERMANENT != 0 {
+                    return None;
+                }
+                let _ = spawn_token(g, card, face, owner);
+                Some(1)
+            }
+            _ => None,
+        }
+    }
     fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
         if self != M::TokenNotAffected || a.verb != Verb::Cast {
             return None;
@@ -178,6 +257,26 @@ impl super::hooks::Hooks for M {
             M::FaceDownKnownToAll => {
                 for si in fresh {
                     g.write_slot(si, |s| s.known = u8::MAX);
+                }
+            }
+            M::TokenReturnsAfterLeaving => {
+                let n = g.n();
+                let bf = zone::battlefield(n);
+                let ceased: Vec<(u16, u8, u8)> = {
+                    let now = g.g.regions().slots;
+                    b.slots
+                        .iter()
+                        .zip(now.iter())
+                        .filter(|(was, is)| {
+                            was.status & status::TOKEN != 0
+                                && was.zone == bf
+                                && is.zone == zone::NONE
+                        })
+                        .map(|(was, _)| (was.card, was.face, was.owner()))
+                        .collect()
+                };
+                for (card, face, owner) in ceased {
+                    spawn_token(g, card, face, owner)?;
                 }
             }
             _ => {}

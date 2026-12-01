@@ -1,0 +1,26 @@
+# Creating a token copy of an object that no longer exists creates no token
+# (CR 111.12): once the creature leaves the battlefield, its prior object
+# reference is gone and CREATE_TOKEN_COPY makes nothing.
+scenario a-token-copy-of-a-gone-object-creates-nothing
+cites 111.12
+source cr-rule 111.12
+seats 2
+format duel
+tag token copy
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXILE @vole
+p1 op CREATE_TOKEN_COPY @vole p1
+
+[expect]
+zone @vole exile
+tokens p1 0 creature
+count p1 battlefield 0
