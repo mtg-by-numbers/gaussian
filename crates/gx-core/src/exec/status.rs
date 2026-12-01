@@ -24,7 +24,7 @@
 //! Cost: none unless one of these ops runs; each is one pass over a
 //! battlefield or a seat row and one staged event per change.
 
-use gx_prog::op::Opcode;
+use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_state::event::emit::{act_kind, attached_to};
 use gx_state::event::{EmitStore, Event, EventKind as K, designation};
 use gx_state::journal::{FullLog, Journal};
@@ -67,11 +67,19 @@ impl Exec<'_> {
         match op {
             Opcode::PhaseOut => {
                 if let Some(si) = live(g, x) {
-                    self.phase_out(g, si, pc)?;
+                    self.phase_with_attached(g, si, true, pc)?;
                 }
                 Ok(())
             }
             Opcode::PhaseAll => {
+                if x >= SEAT_LIMIT || matches!(a, Arg::Ctx(Ctx::EventA)) {
+                    if x >= SEAT_LIMIT
+                        && let Some(si) = live(g, x)
+                    {
+                        self.phase_with_attached(g, si, false, pc)?;
+                    }
+                    return Ok(());
+                }
                 let s = Self::seat(g, x, pc, op)?;
                 self.phase_all(g, s, pc)
             }
@@ -114,12 +122,13 @@ impl Exec<'_> {
             .is_some_and(|rows| rows.iter().any(|e| e.kind == kind as u8 && e.a == obj))
     }
 
-    /// Stages `PhaseOut` for the object in slot `si` if it is a phased-in
-    /// permanent not yet staged. Returns whether it staged one.
+    /// Stages `PhaseOut` (`out == true`) or `PhaseIn` (`out == false`) for the
+    /// battlefield permanent in slot `si` when it is not already in that state.
     fn phase_one<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         si: usize,
+        out: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
         let r = g.regions();
@@ -127,7 +136,8 @@ impl Exec<'_> {
         let Some(s) = r.slots.get(si) else {
             return Ok(());
         };
-        if s.zone != zone::battlefield(n) || s.status & status::PHASED_OUT != 0 {
+        let is_out = s.status & status::PHASED_OUT != 0;
+        if s.zone != zone::battlefield(n) || is_out == out {
             return Ok(());
         }
         let obj = ObjRef {
@@ -135,20 +145,22 @@ impl Exec<'_> {
             incarnation: s.incarnation,
         }
         .to_u32();
-        if !self.staged_for(K::PhaseOut, obj) {
-            self.stage(Event::new(K::PhaseOut, 0).with_a(obj), pc)?;
+        let kind = if out { K::PhaseOut } else { K::PhaseIn };
+        if !self.staged_for(kind, obj) {
+            self.stage(Event::new(kind, 0).with_a(obj), pc)?;
         }
         Ok(())
     }
 
-    /// CR 702.26b, 702.26g: `si` phases out, and what is attached to it.
-    fn phase_out<G: EmitStore + ?Sized>(
+    /// CR 702.26b, 702.26g, 610.4: `si` phases out or in, with what is attached.
+    fn phase_with_attached<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         si: usize,
+        out: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
-        self.phase_one(g, si, pc)?;
+        self.phase_one(g, si, out, pc)?;
         let mut at = [0usize; 16];
         let mut k = 0;
         {
@@ -168,7 +180,7 @@ impl Exec<'_> {
             }
         }
         for x in at.iter().take(k) {
-            self.phase_one(g, *x, pc)?;
+            self.phase_one(g, *x, out, pc)?;
         }
         Ok(())
     }
@@ -197,7 +209,7 @@ impl Exec<'_> {
                 .get(si)
                 .is_some_and(|s| s.controller() == seat);
             if mine {
-                self.phase_out(g, si, pc)?;
+                self.phase_with_attached(g, si, true, pc)?;
             }
         }
         Ok(())

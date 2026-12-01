@@ -115,8 +115,12 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         if s.status & status::PHASED_OUT != 0 {
             // 702.26a: it phased out under this seat's control (the base
             // controller is unchanged while it is out, 702.26d); 702.26g: an
-            // indirectly phased-out permanent waits for its host.
-            if usize::from(s.base) != usize::from(a) || s.under_phased_host {
+            // indirectly phased-out permanent waits for its host; 610.4a: one
+            // phased out "until" an event waits for that event, not untap.
+            if usize::from(s.base) != usize::from(a)
+                || s.under_phased_host
+                || phased_until(cx.g, s.slot)
+            {
                 continue;
             }
             put(cx, &mut n, K::PhaseIn, s.slot)?;
@@ -141,4 +145,28 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     propose(cx, 0, n)?;
     Ok(())
+}
+
+/// Whether `slot` is named by a live "until" phase-out delayed record
+/// (CR 610.4a: does not phase in at its controller's untap step).
+fn phased_until<G: EmitStore>(g: &mut G, slot: u16) -> bool {
+    let r = g.regions();
+    if super::step::none_used(r.delayed_free, r.delayed.len()) {
+        return false;
+    }
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return false;
+    };
+    let obj = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    r.delayed.iter().enumerate().any(|(i, d)| {
+        r.delayed_free
+            .get(i / 32)
+            .is_some_and(|w| w & (1 << (i % 32)) == 0)
+            && d.flags & crate::trigger::link::PHASE_UNTIL != 0
+            && d.named == obj
+    })
 }

@@ -10,6 +10,7 @@
 //! "once", `gx-core::exec::delay`) or `REFLEX #routine`.
 
 mod lasting;
+mod until;
 
 use super::super::mutant::Mutation;
 use super::ability::{ABILITIES, TriggerRow};
@@ -73,6 +74,7 @@ pub(super) fn row(
     row: &mut Row,
 ) -> Result<(), String> {
     lasting::row(d, mutation, row)?;
+    until::row(d, i, mutation, row)?;
     let mut texts: Vec<(Owner, Vec<String>)> = Vec::new();
     let mut reflexes = 0;
     for (owner, when, does) in &d.cr2_delayed.later {

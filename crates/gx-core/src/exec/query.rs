@@ -199,9 +199,16 @@ impl Exec<'_> {
             return Ok(());
         };
         let ev = if op == Opcode::Link {
+            let src = self
+                .ctx
+                .slots
+                .get(Ctx::Source as usize)
+                .copied()
+                .unwrap_or(0);
+            let tag = crate::trigger::link::tag(src);
             Event::new(K::LinkSet, 0)
                 .with_a(o)
-                .with_b(u32::from(Self::imm(b)))
+                .with_b(u32::from(Self::imm(b)) | u32::from(tag) << 16)
         } else {
             let n = g.regions().n as u32;
             let m = self.val(routine, b, pc, op)?.ok_or(bad)?;

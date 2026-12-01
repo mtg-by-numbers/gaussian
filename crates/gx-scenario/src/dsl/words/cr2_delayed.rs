@@ -15,11 +15,13 @@
 //! the order written.
 
 mod lasting;
+mod until;
 
 use super::Word;
 use super::ability::Owner;
 use crate::dsl::{Cur, Def, Problem, err};
 pub use lasting::{Lasting, Until};
+pub use until::{UntilAction, UntilOneShot, UntilWhen};
 
 /// A delayed trigger's event word.
 pub const EVENTS: &[&str] = &["end", "your-end", "upkeep", "your-upkeep", "your-gain-life"];
@@ -33,6 +35,8 @@ pub struct Cr2DelayedWords {
     pub later: Vec<(Owner, Option<String>, String)>,
     /// Its `lasting` words, in order (CR 611.2b).
     pub lasting: Vec<Lasting>,
+    /// Its `until` one-shot words, in order (CR 610.3, 610.4).
+    pub until: Vec<UntilOneShot>,
 }
 
 fn delayed(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -67,6 +71,7 @@ pub const WORDS: &[Word] = &[
         help: "reflexive \"ASM\": the spell makes a reflexive trigger that runs ASM (CR 603.12)",
     },
     lasting::WORD,
+    until::WORD,
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `delayed` lane adds; the

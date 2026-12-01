@@ -8,6 +8,7 @@ use super::Before;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::op::Opcode;
+use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use std::any::Any;
@@ -48,6 +49,27 @@ group! {
     /// A value in a continuous effect is not fixed as the effect is made: the
     /// effect adds the register numbers it should have read (CR 611.2d).
     XNotFixed,
+    /// An "until" exile effect omits its link so the delayed routine never
+    /// names the exiled card (CR 610.3).
+    UntilNamedMissing,
+    /// An "until" exile effect exiles its target even when the source has
+    /// already left the battlefield (CR 610.3a).
+    UntilMovesWhenAlreadyLeft,
+    /// A card returned from exile by an "until" effect enters under seat 0's
+    /// control instead of its owner's (CR 610.3c).
+    UntilReturnsToController,
+    /// An "until" return follows a card's slot even after it changed zones
+    /// again and became a new object (CR 603.7c).
+    UntilFollowsStaleObject,
+    /// An "until" phase-out effect omits its link so the delayed routine never
+    /// phases the permanent back in (CR 610.4).
+    UntilPhaseNeverReturns,
+    /// A permanent phased out "until" an event lacks the until flag and
+    /// wrongly phases in during its controller's untap step (CR 610.4a).
+    UntilPhaseInAtUntap,
+    /// An "until" phase-out effect phases out its target even when the source
+    /// has already left the battlefield (CR 610.4b).
+    UntilPhaseWhenAlreadyLeft,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -65,6 +87,13 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StackNotApnap, &["603.3b"]),
     (M::DurationsNeverEnd, &["611.2b"]),
     (M::XNotFixed, &["611.2d"]),
+    (M::UntilNamedMissing, &["610.3"]),
+    (M::UntilMovesWhenAlreadyLeft, &["610.3a"]),
+    (M::UntilReturnsToController, &["610.3c"]),
+    (M::UntilFollowsStaleObject, &["603.7c"]),
+    (M::UntilPhaseNeverReturns, &["610.4"]),
+    (M::UntilPhaseInAtUntap, &["610.4a"]),
+    (M::UntilPhaseWhenAlreadyLeft, &["610.4b"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -74,17 +103,26 @@ impl super::hooks::Hooks for M {
         _code: Option<Opcode>,
         _regs: &[u32; 8],
     ) -> Option<Box<dyn Any>> {
-        if self == M::StackNotApnap {
-            active_on_top(g);
+        match self {
+            M::StackNotApnap => {
+                active_on_top(g);
+                None
+            }
+            M::UntilReturnsToController => {
+                let n = g.n();
+                let r = g.g.regions();
+                let ex = zone::segment(r.order, r.zones, r.index, zone::exile(n)).to_vec();
+                Some(Box::new(ex))
+            }
+            _ => None,
         }
-        None
     }
 
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
         _b: &Before,
-        _saved: Option<&dyn Any>,
+        saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         match self {
             M::DelayedControllerWrong => {
@@ -96,6 +134,53 @@ impl super::hooks::Hooks for M {
                         .is_some_and(|w| w & (1 << (i % 32)) == 0);
                     if live {
                         d.controller = 0;
+                    }
+                }
+            }
+            M::UntilPhaseInAtUntap => {
+                let r = g.g.regions();
+                for (i, d) in r.delayed.iter_mut().enumerate() {
+                    let live = r
+                        .delayed_free
+                        .get(i / 32)
+                        .is_some_and(|w| w & (1 << (i % 32)) == 0);
+                    if live {
+                        d.flags &= !2;
+                    }
+                }
+            }
+            M::UntilFollowsStaleObject => {
+                let r = g.g.regions();
+                for (i, rec) in r.links.iter_mut().enumerate() {
+                    let live = r
+                        .links_free
+                        .get(i / 32)
+                        .is_some_and(|w| w & (1 << (i % 32)) == 0);
+                    if live {
+                        let o = ObjRef::from_u32(rec.owner);
+                        if let Some(s) = r.slots.get(usize::from(o.slot)) {
+                            rec.owner = ObjRef {
+                                slot: o.slot,
+                                incarnation: s.incarnation,
+                            }
+                            .to_u32();
+                        }
+                    }
+                }
+            }
+            M::UntilReturnsToController => {
+                if let Some(ex) = saved.and_then(|s| s.downcast_ref::<Vec<u16>>()) {
+                    let bf = zone::battlefield(g.n());
+                    for &si in ex {
+                        let on_bf = g
+                            .g
+                            .regions()
+                            .slots
+                            .get(usize::from(si))
+                            .is_some_and(|s| s.zone == bf);
+                        if on_bf {
+                            g.write_slot(usize::from(si), |s| s.set_controller(0));
+                        }
                     }
                 }
             }

@@ -20,11 +20,13 @@ use gx_state::event::{EmitStore, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d08_triggers::Delayed;
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError};
 use super::At;
-use crate::trigger::{self, TrigError};
+use crate::trigger::{self, TrigError, link};
 
 /// Mask of the `routine` operand: below `trig_index::ABILITY_RECORD`.
 const ROUTINE: u16 = 0x7FFF;
@@ -76,9 +78,35 @@ impl Exec<'_> {
         let Some(key) = self.val(at.routine, c, pc, op)? else {
             return Ok(());
         };
+        let (named, phase_until) = {
+            let r = g.regions();
+            let named = if crate::control::step::none_used(r.links_free, r.links.len()) {
+                0
+            } else {
+                link::find_for_delay(
+                    r.links,
+                    r.links_free,
+                    r.delayed,
+                    r.delayed_free,
+                    routine,
+                    link::tag(source),
+                )
+            };
+            let phased = named != 0
+                && store::resolve(r.slots, ObjRef::from_u32(named))
+                    .and_then(|si| r.slots.get(usize::from(si)))
+                    .is_some_and(|s| {
+                        s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT != 0
+                    });
+            (named, phased)
+        };
+        let mut flags = ((key >> 7) & 1) as u8;
+        if phase_until {
+            flags |= link::PHASE_UNTIL;
+        }
         let rec = Delayed {
             source,
-            named: 0,
+            named,
             routine,
             subject_filter: u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?,
             named_lki: NO_LKI,
@@ -86,7 +114,7 @@ impl Exec<'_> {
             kind: (key & 0x7F) as u8,
             qualifier: ((key >> 8) & 0xFF) as u8,
             controller,
-            flags: ((key >> 7) & 1) as u8,
+            flags,
             reserve: 0,
         };
         let batch = next_batch(g).map_err(|err| ExecError::Emit { pc, row: 0, err })?;

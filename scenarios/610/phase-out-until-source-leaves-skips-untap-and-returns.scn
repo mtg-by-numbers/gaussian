@@ -1,0 +1,54 @@
+# A permanent phased out "until" an artifact leaves the battlefield does not
+# phase in during its controller's untap step, and phases back in once the
+# artifact leaves (CR 610.4, 610.4a).
+scenario phase-out-until-source-leaves-skips-untap-and-returns
+cites 610.4 610.4a
+source cr-rule 610.4
+seats 4
+format commander
+tag effect delayed phasing multiplayer
+def "Veil Lantern" artifact activated {0} "RET" target creature until leaves phase
+def "Unbind" instant cost {0} target permanent does "DESTROY r0; RET"
+def "Field Hound" creature 2/2 keywords defender
+
+[setup]
+card p1 battlefield "Veil Lantern" as @lantern
+card p2 battlefield "Field Hound" as @hound
+card p2 hand "Unbind" as @unbind
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lantern target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @hound
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+phased-out @hound
+
+[actions]
+p2 cast @unbind target @lantern
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @lantern graveyard
+phased-in @hound
