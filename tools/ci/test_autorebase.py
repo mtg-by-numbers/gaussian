@@ -221,6 +221,9 @@ class Rearm(unittest.TestCase):
                    state(auto_off("User"), removed("merge_conflict")), state(removed("merge_conflict"), auto_off("Bot"))]:
             self.assertEqual(self.armed(st)[1], ["enablePullRequestAutoMerge"])
 
+    def test_needs_owner_is_never_rearmed(self):
+        self.assertEqual(self.armed(state(removed("merge_conflict")), labels=("auto-rebase", "needs-owner"))[1], [])
+
     def test_sync_settles_the_one_pull_request(self):
         f = Fake(prs=[pr(1, "a", ["auto-rebase", "needs-rebase"])], state={1: state(removed("merge_conflict"))})
         ab.sync(f, 1)

@@ -26,7 +26,7 @@ removal was
   - for anything else (a failed gate, a person's dequeue): only once a person pushed to it afterwards.
     A pull request nobody fixed, or that a person holds out of the queue, stays out.
   - whatever the reason, a person who turned auto-merge off after the removal holds it out until
-    they force-push it.
+    they force-push it; a draft and a pull request labelled `needs-owner` are never re-armed.
 A pull request the queue never removed is never armed here: a person queues it the first time.
 dequeue: label `queue-ejected` and one comment naming why it left: the failing jobs of the pull
 request's OWN merge-group run when that failed, else the queue's reason (a conflict with main, mostly).
@@ -55,6 +55,7 @@ __typename ... on RemovedFromMergeQueueEvent{createdAt reason} ... on HeadRefFor
 ARM = "mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}"
 ENQUEUE = "mutation($id:ID!){enqueuePullRequest(input:{pullRequestId:$id}){clientMutationId}}"
 EJECTED = "queue-ejected"
+HOLD = "needs-owner"  # the owner has to sign off first: never re-armed
 M_CONFLICT = "<!-- autorebase:needs-rebase -->"
 M_EJECTED = "<!-- autorebase:queue-ejected:{run} -->"
 GATE = "gate.yml"
@@ -168,7 +169,7 @@ def wants_rearm(st):
 
 def rearm(r, pr, st):
     """Gives a removed pull request auto-merge again, or queues it when it is already green. True when done."""
-    if not wants_rearm(st):
+    if HOLD in [l["name"] for l in pr.get("labels", [])] or not wants_rearm(st):
         return False
     n = pr["number"]
     if r.gh("api", "graphql", "-f", "query=" + ARM, "-F", f"id={st['id']}")[0] != 0:
