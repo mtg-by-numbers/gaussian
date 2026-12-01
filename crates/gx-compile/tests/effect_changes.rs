@@ -159,3 +159,22 @@ fn five_creature_types_refuse() {
     let e = compile(&spell(vec![c]), &Subtypes::default()).expect_err("refuses");
     assert_eq!(e, "engine:effect creature types");
 }
+
+/// CR 205.3m, 702.73a: every creature type is one sentinel argument.
+#[test]
+fn all_creature_types() {
+    use gx_prog::filter::ALL_CREATURE_TYPES as ALL;
+    let all = |mode| CdaChange::CreatureTypes {
+        mode,
+        set: Types::All,
+    };
+    assert_eq!(ops(vec![all(Mode::Add)]), [Op::AddSubtypes(ALL)]);
+    assert_eq!(ops(vec![all(Mode::Set)]), [Op::SetCreatureTypes(ALL)]);
+}
+
+/// CR 613.4b: power and toughness are set one at a time.
+#[test]
+fn set_power_and_toughness() {
+    assert_eq!(ops(vec![CdaChange::SetPower(0)]), [Op::SetPower(0)]);
+    assert_eq!(ops(vec![CdaChange::SetToughness(9)]), [Op::SetToughness(9)]);
+}

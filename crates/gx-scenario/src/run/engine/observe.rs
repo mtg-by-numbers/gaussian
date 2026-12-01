@@ -152,13 +152,19 @@ impl<G: Layout> Game<G> {
         }
     }
 
-    /// The permanent's subtype ids after layer 4 (CR 205.3a, 613.1d).
-    fn subtypes(&mut self, si: usize) -> Option<gx_prog::filter::Subtypes> {
+    /// Whether the permanent has subtype `id` after layer 4 (CR 205.3a,
+    /// 613.1d, 205.3m), with its cells for the report.
+    fn has_subtype(
+        &mut self,
+        si: usize,
+        id: Option<u16>,
+    ) -> Option<(bool, gx_prog::filter::Subtypes)> {
         use gx_view::derive::Buffer;
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;
         let v = self.d.view();
         let e = gx_view::chars::get(&v, si)?;
-        Some(gx_view::chars::subtypes(&self.prog, &e))
+        let has = id.is_some_and(|i| gx_view::chars::has_subtype(&self.prog, &e, i));
+        Some((has, gx_view::chars::subtypes(&self.prog, &e)))
     }
 
     /// The slot of the live object the handle's card is attached to, wherever
@@ -224,11 +230,8 @@ impl<G: Layout> Game<G> {
             }
             Expect::Subtype(h, name, want) => {
                 let id = self.prog.subtype_id(name);
-                self.on_live(h, |g, si| match g.subtypes(si) {
-                    Some(st) => {
-                        let has = id.is_some_and(|i| st.contains(&i));
-                        check(has == *want, format!("subtype ids {st:?}"))
-                    }
+                self.on_live(h, |g, si| match g.has_subtype(si, id) {
+                    Some((has, st)) => check(has == *want, format!("subtype ids {st:?}")),
                     // As power and toughness (REVIEW-328 F6).
                     None => Observed::Broken("subtype: chars failed".into()),
                 })

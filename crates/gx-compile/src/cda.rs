@@ -20,6 +20,7 @@ use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::statics::{Op, PartRow, Scope};
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::filter::{CardType, Colour};
+use gx_prog::filter::ALL_CREATURE_TYPES;
 
 fn type_mask(v: &[CardType]) -> u16 {
     v.iter().fold(0, |m, t| m | 1u16 << type_bit(*t))
@@ -37,16 +38,18 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
         return Ok(None);
     }
     Ok(Some(match &x.change {
-        CdaChange::CreatureTypes {
-            mode,
-            set: Types::Listed(names),
-        } => {
-            let arg = pack(names, st)?;
+        CdaChange::CreatureTypes { mode, set } => {
+            let arg = match set {
+                Types::Listed(names) => pack(names, st)?,
+                Types::All => ALL_CREATURE_TYPES,
+            };
             match mode {
                 Mode::Add => Op::AddSubtypes(arg),
                 Mode::Set => Op::SetCreatureTypes(arg),
             }
         }
+        CdaChange::SetPower(p) => Op::SetPower(*p),
+        CdaChange::SetToughness(t) => Op::SetToughness(*t),
         CdaChange::AddTypes(v) => Op::AddTypes(type_mask(v)),
         CdaChange::SetTypes(v) => Op::SetTypes(type_mask(v)),
         CdaChange::Colors {
@@ -59,7 +62,6 @@ pub fn effect_op(x: &Cda, st: &Subtypes) -> Result<Option<Op>, Refusal> {
         } => Op::AddColors(colour_mask(colours)),
         CdaChange::SetBasePt(p, t) => Op::SetPt { p: *p, t: *t },
         CdaChange::LoseAllAbilities => Op::RemoveAll,
-        _ => return Ok(None),
     }))
 }
 

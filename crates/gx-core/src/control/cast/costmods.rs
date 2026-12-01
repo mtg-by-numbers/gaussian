@@ -152,7 +152,12 @@ impl Active {
 
     /// The (increase, reduction) pips of the modifiers whose filter the
     /// spell `c` passes (CR 601.2f, 118.7).
-    pub(super) fn apply(&self, prog: &dyn Program, c: &Candidate) -> (Pips, Pips) {
+    pub(super) fn apply(
+        &self,
+        prog: &dyn Program,
+        c: &Candidate,
+        entry: Option<&gx_state::store::d06_layers::ChEntry>,
+    ) -> (Pips, Pips) {
         let (mut inc, mut red): (Pips, Pips) = ([0; 8], [0; 8]);
         for r in self.rows.iter().take(self.n) {
             let Some(m) = prog
@@ -165,7 +170,12 @@ impl Active {
                 controller: r.ctl,
                 source: 0,
             };
-            if !pf::test(&m.filter, c, &fx) {
+            // CR 205.3m: with every creature type the filter's names fill the cells.
+            let mut own = *c;
+            if let Some(e) = entry.filter(|_| self.subtypes) {
+                own.subtypes = chars::cells_for(prog, e, &m.filter);
+            }
+            if !pf::test(&m.filter, &own, &fx) {
                 continue;
             }
             let to = if m.flags & flag::INCREASE != 0 {
@@ -226,14 +236,14 @@ impl Active {
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         o: ObjRef,
-    ) -> Result<Candidate, StepError> {
+    ) -> Result<(Candidate, Option<gx_state::store::d06_layers::ChEntry>), StepError> {
         cx.pull(ViewId::Chars)?;
         let prog = cx.env.derive.prog;
         let v = cx.d.view();
         let Some(e) = chars::get(&v, usize::from(o.slot)) else {
-            return Ok(Candidate::default());
+            return Ok((Candidate::default(), None));
         };
-        Ok(Candidate {
+        let cand = Candidate {
             sig: u128::from_le_bytes(e.signature),
             power: e.power,
             toughness: e.toughness,
@@ -244,7 +254,8 @@ impl Active {
                 [0; gx_prog::filter::SUBTYPE_CELLS]
             },
             obj: o.to_u32(),
-        })
+        };
+        Ok((cand, Some(e)))
     }
 }
 
@@ -288,8 +299,8 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if active.is_empty() {
         return Ok(([0; 8], [0; 8]));
     }
-    let c = active.object_candidate(cx, o)?;
-    Ok(active.apply(prog, &c))
+    let (c, e) = active.object_candidate(cx, o)?;
+    Ok(active.apply(prog, &c, e.as_ref()))
 }
 
 /// Whether `seat` can pay for the card in `slot` (card `card`, face
@@ -334,7 +345,7 @@ pub(super) fn pays<
         let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
             Some(active) => {
                 let c = active.face_candidate(prog, seat, (card, face));
-                let (inc, mut red) = active.apply(prog, &c);
+                let (inc, mut red) = active.apply(prog, &c, None);
                 for (r, p) in red.iter_mut().zip(own) {
                     *r = r.saturating_add(p);
                 }
@@ -360,7 +371,7 @@ pub(super) fn pays<
     let total = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {
             let c = active.face_candidate(prog, seat, (card, face));
-            let (inc, mut red) = active.apply(prog, &c);
+            let (inc, mut red) = active.apply(prog, &c, None);
             for (r, p) in red.iter_mut().zip(own) {
                 *r = r.saturating_add(p);
             }

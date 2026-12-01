@@ -1,4 +1,5 @@
-/// Every creature type (not built).
+/// Every creature type (CR 205.3m, 702.73a): a subtype filter atom naming a
+/// creature type holds, besides the cells ([`super::subtype::candidate`]).
 pub const ALL_CREATURE_TYPES: u8 = 1;
 /// Lost all abilities (layer 6).
 pub const LOST_ALL: u8 = 2;

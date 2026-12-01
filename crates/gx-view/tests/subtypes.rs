@@ -8,7 +8,7 @@
 gx_alloc::install!();
 
 use gx_prog::filter::{self as pf, Atom, Candidate, FilterCx, atom, cmp};
-use gx_state::event::{Event, emit};
+use gx_state::event::{Event, EventKind, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4 as lay;
@@ -16,6 +16,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
 use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError};
+use gx_view::sba_cand::counter;
 
 type St = lay::Store;
 type Dv = lay::Derived;
@@ -42,12 +43,18 @@ const S6: [Static; 1] = st(6);
 const S7: [Static; 1] = st(7);
 const S8: [Static; 1] = st(8);
 const S9: [Static; 1] = st(9);
+const S10: [Static; 1] = st(10);
+const S11: [Static; 1] = st(11);
+const S12: [Static; 2] = [st(12)[0], st(13)[0]];
+const S13: [Static; 2] = [st(14)[0], st(15)[0]];
 /// Test subtype ids by kind (what `Program::subtype_types` answers).
 const ELF_SUB: u16 = 20;
 const FIELD_SUB: u16 = 21;
 const WALKER_SUB: u16 = 22;
 /// An artifact type that is also a planar type.
 const SHIP_SUB: u16 = 23;
+/// A creature type no face names.
+const BEAST_SUB: u16 = 24;
 const S5: [Static; 1] = st(5);
 
 const fn part(op: Op, arg: u64, filter: Filter) -> Part {
@@ -96,12 +103,13 @@ impl Program for Prog {
             7 => [FIELD_SUB, 0, 0, 0],
             8 => [ELF_SUB, WALKER_SUB, SHIP_SUB, 0],
             9 => [ELF_SUB, FIELD_SUB, WALKER_SUB, SHIP_SUB],
+            10 | 12 | 13 => [FIELD_SUB, 0, 0, 0],
             _ => [0; 4],
         }
     }
     fn subtype_types(&self, id: u16) -> u16 {
         match id {
-            ELF_SUB => CREATURE | 1 << 7,
+            ELF_SUB | BEAST_SUB => CREATURE | 1 << 7,
             FIELD_SUB => LAND,
             WALKER_SUB => PLANESWALKER,
             SHIP_SUB => ARTIFACT | 1 << 10,
@@ -118,6 +126,10 @@ impl Program for Prog {
             7 => &S7,
             8 => &S8,
             9 => &S9,
+            10 => &S10,
+            11 => &S11,
+            12 => &S12,
+            13 => &S13,
             _ => &[],
         }
     }
@@ -136,6 +148,14 @@ impl Program for Prog {
             7 => part(Op::SetTypes, u64::from(ARTIFACT | CREATURE), Filter::SELF),
             8 => part(Op::SetTypes, u64::from(ARTIFACT | CREATURE), Filter::SELF),
             9 => part(Op::SetCreatureSubtypes, 5, Filter::SELF),
+            10 | 12 | 14 => part(Op::AddSubtypes, pf::ALL_CREATURE_TYPES, Filter::SELF),
+            11 => Part {
+                layer: layer::L7B,
+                p: 7,
+                ..part(Op::SetPower, 0, Filter::SELF)
+            },
+            13 => part(Op::RemoveSubtypes, u64::from(ELF_SUB), Filter::SELF),
+            15 => part(Op::SetTypes, u64::from(LAND), Filter::SELF),
             _ => return None,
         })
     }
@@ -305,4 +325,72 @@ fn set_creature_types_keeps_every_other_kind() {
     create(&mut g, &mut d, 0, 9, 0);
     chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
     assert_eq!(subtypes(&d, 0), [5, FIELD_SUB, WALKER_SUB, SHIP_SUB]);
+}
+
+/// Whether the entry in `slot` has subtype `id` by every reader's rule.
+fn has_sub(d: &Dv, slot: usize, id: u16) -> bool {
+    let e = chars::get(&d.view(), slot).expect("an entry");
+    chars::has_subtype(&Prog, &e, id)
+}
+
+/// CR 205.3m, 702.73a: with every creature type, the object has each one
+/// (the query, the filter candidate), and still only its own non-creature
+/// subtype; an object without the flag has neither.
+#[test]
+fn all_creature_types_answer_every_reader() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 10, 0);
+    create(&mut g, &mut d, 1, 6, 0);
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert!(has_sub(&d, 0, BEAST_SUB), "a creature type no cell holds");
+    assert!(has_sub(&d, 0, ELF_SUB));
+    assert!(has_sub(&d, 0, FIELD_SUB), "its own cell");
+    assert!(
+        !has_sub(&d, 0, WALKER_SUB),
+        "a planeswalker type is not a creature type"
+    );
+    assert!(!has_sub(&d, 1, BEAST_SUB));
+    let f = has(i16::try_from(ELF_SUB).expect("small"), cmp::EQ);
+    let c = chars::get(&d.view(), 0).expect("an entry");
+    assert!(pf::test(
+        &f,
+        &chars::candidate(&Prog, &c, 0, &f),
+        &FilterCx::default()
+    ));
+    let none = has(i16::try_from(WALKER_SUB).expect("small"), cmp::EQ);
+    assert!(!pf::test(
+        &none,
+        &chars::candidate(&Prog, &c, 0, &none),
+        &FilterCx::default()
+    ));
+}
+
+/// Losing one creature type leaves "every creature type" alone (CR 205.3m,
+/// 613.1d); becoming a non-creature ends it (CR 205.1b).
+#[test]
+fn all_creature_types_survive_a_remove_and_end_with_the_type() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 12, 0);
+    create(&mut g, &mut d, 1, 13, 0);
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert!(has_sub(&d, 0, ELF_SUB), "the removed one is still implied");
+    assert!(has_sub(&d, 0, BEAST_SUB));
+    assert!(!has_sub(&d, 1, ELF_SUB), "a land is no creature");
+    assert!(!has_sub(&d, 1, BEAST_SUB));
+}
+
+/// CR 613.4b, 613.4c: a layer-7b set of base power is read before the
+/// counters (7c) add to it: 7 base, two +1/+1 counters, 9 power, 3 toughness.
+#[test]
+fn set_power_comes_before_counters() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 11, 0);
+    let o = g.obj(0).expect("live").to_u32();
+    let ev = Event::new(EventKind::AddCounters, 1)
+        .with_a(o)
+        .with_c(u32::from(counter::PLUS_ONE) | 2 << 8);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).expect("counters");
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    let c = chars::get(&d.view(), 0).expect("an entry");
+    assert_eq!((c.power, c.toughness), (9, 3));
 }

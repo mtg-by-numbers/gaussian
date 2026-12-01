@@ -245,7 +245,7 @@ impl Exec<'_> {
                 let id = Self::imm(c);
                 let r = x
                     .and_then(|o| self.query_entry(g, d, o))
-                    .map(|e| gx_view::chars::subtypes(self.work.derive.prog, &e).contains(&id));
+                    .map(|e| gx_view::chars::has_subtype(self.work.derive.prog, &e, id));
                 self.query_set(a, r.map(|h| h && id != 0));
             }
             // CR 201.2a, 201.2c: shares a name / has a different one.

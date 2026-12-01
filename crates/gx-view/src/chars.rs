@@ -97,7 +97,7 @@ pub use colour::colour_byte;
 pub use keyword::{has, kw};
 use patch::{diff, patch_status};
 use seed::seed;
-pub use subtype::{candidate, of as subtypes};
+pub use subtype::{candidate, cells_for, has_subtype, of as subtypes};
 
 fn field(s: u128, at: u32, bits: u32) -> u64 {
     ((s >> at) & ((1u128 << bits) - 1)) as u64
@@ -423,6 +423,8 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
             x.flags |= ch_flag::LOST_ALL;
         }
         Op::SetPt => (x.power, x.toughness) = (pp, tt),
+        Op::SetPower => x.power = pp,
+        Op::SetToughness => x.toughness = tt,
         Op::ModPt => {
             x.power = x.power.saturating_add(pp);
             x.toughness = x.toughness.saturating_add(tt);

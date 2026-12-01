@@ -16,7 +16,7 @@
 use super::{ChEntry, ID, ch_flag};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
-use gx_prog::filter::{self as pf, Candidate, SUBTYPE_CELLS, Subtypes};
+use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, SUBTYPE_CELLS, Subtypes};
 use gx_prog::subtype_kinds::ty;
 
 const NONE: Subtypes = [0; SUBTYPE_CELLS];
@@ -73,7 +73,22 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
         }
         _ => of(prog, x),
     };
-    let ids = ids(p.arg);
+    // Every creature type is a flag, not cells (CR 205.3m, 702.73a): a set
+    // replaces it, a remove ends it only when it removes every one.
+    let all = p.arg == ALL_CREATURE_TYPES;
+    let ids = if all { [0; 4] } else { ids(p.arg) };
+    match p.op {
+        Op::AddSubtypes if all => x.flags |= ch_flag::ALL_CREATURE_TYPES,
+        Op::AddSubtypes => {}
+        Op::RemoveSubtypes if all => x.flags &= !ch_flag::ALL_CREATURE_TYPES,
+        Op::RemoveSubtypes => {}
+        _ => {
+            x.flags &= !ch_flag::ALL_CREATURE_TYPES;
+            if all {
+                x.flags |= ch_flag::ALL_CREATURE_TYPES;
+            }
+        }
+    }
     if p.op == Op::RemoveSubtypes {
         for c in cur.iter_mut() {
             if *c != 0 && ids.contains(c) {
@@ -103,7 +118,7 @@ pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> C
         toughness: e.toughness,
         mana_value: e.mana_value,
         subtypes: if f.reads_subtypes() {
-            of(prog, e)
+            with_all(prog, e, f)
         } else {
             NONE
         },
@@ -112,8 +127,13 @@ pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> C
 }
 
 /// After a layer-4 part set the card types to `types` (CR 205.1b, 205.3d):
-/// the subtypes that fit none of them go. A subtype no list names stays.
+/// the subtypes that fit none of them go, and so does "every creature
+/// type" once the object is no creature or kindred. A subtype no list names
+/// stays.
 pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
+    if types & (ty::CREATURE | ty::KINDRED) == 0 {
+        x.flags &= !ch_flag::ALL_CREATURE_TYPES;
+    }
     let mut cur = of(prog, x);
     let mut gone = false;
     for c in cur.iter_mut().filter(|c| **c != 0) {
@@ -127,4 +147,44 @@ pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
         x.subtypes = cur;
         x.flags |= ch_flag::SUBTYPES;
     }
+}
+
+/// Whether entry `e` has subtype `id` (CR 205.3): in its cells, or any
+/// creature type when it has every one (CR 205.3m, 702.73a). Every reader
+/// of a subtype answers through this or [`cells_for`], never the bare cells.
+pub fn has_subtype(prog: &dyn Program, e: &ChEntry, id: u16) -> bool {
+    id != 0
+        && (of(prog, e).contains(&id)
+            || (e.flags & ch_flag::ALL_CREATURE_TYPES != 0 && creature_type(prog, id)))
+}
+
+/// The cells of `e` for filter `f` (what [`candidate`] holds). With every
+/// creature type (CR 205.3m), the creature types the filter names fill the
+/// cells: the ones the object has by name are implied, so their cells make
+/// room.
+pub fn cells_for(prog: &dyn Program, e: &ChEntry, f: &pf::Filter) -> Subtypes {
+    with_all(prog, e, f)
+}
+
+fn with_all(prog: &dyn Program, e: &ChEntry, f: &pf::Filter) -> Subtypes {
+    let mut cells = of(prog, e);
+    if e.flags & ch_flag::ALL_CREATURE_TYPES == 0 {
+        return cells;
+    }
+    for c in cells.iter_mut().filter(|c| creature_type(prog, **c)) {
+        *c = 0;
+    }
+    let named = f
+        .atoms
+        .iter()
+        .take(usize::from(f.atoms_n))
+        .filter(|a| a.kind == pf::atom::SUBTYPE && a.value > 0)
+        .map(|a| a.value as u16)
+        .filter(|&id| creature_type(prog, id));
+    for id in named {
+        if let Some(c) = cells.iter_mut().find(|c| **c == 0) {
+            *c = id;
+        }
+    }
+    cells
 }

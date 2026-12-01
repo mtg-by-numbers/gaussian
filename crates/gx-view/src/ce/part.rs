@@ -58,6 +58,10 @@ pub enum Op {
     /// Layer 4: the creature types become the ids packed in `arg`; the
     /// other subtypes stay (CR 205.3m), told by [`Program::subtype_types`].
     SetCreatureSubtypes,
+    /// Layer 7b: base power becomes `p` (CR 613.4b).
+    SetPower,
+    /// Layer 7b: base toughness becomes `t` (CR 613.4b).
+    SetToughness,
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).
