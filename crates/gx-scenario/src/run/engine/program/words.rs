@@ -137,7 +137,12 @@ fn filter_in(
 }
 
 /// A [`FilterWords`] as a filter, with `zone` as its signature literal.
-fn words_filter(fw: &FilterWords, zone: u8, ids: &mut Ids, m: Mutation) -> Result<Filter, String> {
+pub(super) fn words_filter(
+    fw: &FilterWords,
+    zone: u8,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<Filter, String> {
     let ws: Vec<&Where> = fw.wheres.iter().collect();
     // A zone word of the filter overrides the routine's zone (CR 109.2a).
     let z = match fw.zone {

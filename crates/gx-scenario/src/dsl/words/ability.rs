@@ -66,7 +66,7 @@ pub enum LegWord {
     OncePerTurn,
 }
 
-/// One `triggered EVENT [this|another] "ASM"` ability (CR 603.1): a
+/// One `triggered EVENT [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a
 /// program row as the compiler writes one (`gx_prog::spell::Trigger`).
 /// EVENT is `enters`, `dies`, `upkeep`, `end`, `gain-life` or `draw`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -75,6 +75,8 @@ pub struct Triggered {
     pub on: String,
     /// The object relation: 0 any, 1 `this`, 2 `another` (`spell::this`).
     pub this: u8,
+    /// Optional subject/source filter (`from "FILTER"`).
+    pub filter: Option<FilterWords>,
     /// The effect, statements split by `;`.
     pub does: String,
     /// Its targets, `where` words and filters (CR 115.1d).
@@ -276,10 +278,17 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         _ => 0,
     };
     c.i += usize::from(this > 0);
+    let filter = if c.peek_word() == Some("from") {
+        c.i += 1;
+        Some(filter_words(line, &c.string("filter words")?)?)
+    } else {
+        None
+    };
     let does = c.string("op assembly")?;
     d.triggered.push(Triggered {
         on: on.to_string(),
         this,
+        filter,
         does,
         aim: Aim::default(),
     });
@@ -512,12 +521,14 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         .iter()
         .map(|a| &a.aim)
         .chain(d.triggered.iter().map(|t| &t.aim));
+    let mut trig_filters = d.triggered.iter().filter_map(|t| t.filter.as_ref());
     aim_fits(d.targets.len(), &d.wheres, &d.filters, 0)
         .and_then(|()| {
             aims.clone()
                 .try_for_each(|a| aim_fits(a.targets.len(), &a.wheres, &a.filters, 1))
         })
         .and_then(|()| legs.try_for_each(|f| fits(f.wheres.iter(), 0)))
+        .and_then(|()| trig_filters.try_for_each(|f| fits(f.wheres.iter(), 0)))
         .or_else(|e| err(line, e))
 }
 

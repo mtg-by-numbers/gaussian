@@ -9,7 +9,8 @@ use super::Before;
 use crate::run::Refusal;
 use gx_core::control::combat as cb;
 use gx_core::control::combat::require::GOAD;
-use gx_state::event::{Event, EventKind};
+use gx_state::event::{Event, EventKind, stack_word};
+use gx_state::zone;
 use gx_view::ce::part::{Op, Program};
 use std::any::Any;
 
@@ -54,6 +55,9 @@ group! {
     AttackCostDropped,
     /// Block costs are dropped from the card table (CR 509.1d-509.1f).
     BlockCostDropped,
+    /// An ability on the stack drops its source's LKI snapshot when the
+    /// source leaves its zone (CR 113.7a, 608.2h).
+    AbilitySourceLkiDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -77,6 +81,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlockReqDropped, &["509.1c"]),
     (M::AttackCostDropped, &["508.1g", "508.1h", "508.1i", "508.1j"]),
     (M::BlockCostDropped, &["509.1d", "509.1e", "509.1f"]),
+    (M::AbilitySourceLkiDropped, &["113.7a"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -96,6 +101,9 @@ impl super::hooks::Hooks for M {
         _b: &Before,
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
+        if self == M::AbilitySourceLkiDropped {
+            return drop_ability_source_lki(g);
+        }
         if self != M::RepeatGoadAddsRequirement {
             return Ok(());
         }
@@ -108,6 +116,36 @@ impl super::hooks::Hooks for M {
         }
         Ok(())
     }
+}
+
+/// Drops snapshotted source LKI runs held in `choices` on stack abilities
+/// (CR 113.7a, 608.2h broken).
+pub(super) fn drop_ability_source_lki<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
+    let mut to_drop: Vec<(u32, u8)> = Vec::new();
+    {
+        let r = g.g.regions();
+        let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+        for &slot in stack {
+            let Some(s) = r.slots.get(usize::from(slot)) else {
+                continue;
+            };
+            if s.stack_source != 0
+                && let Some((_, count)) = stack_word::run(s.choice_at)
+            {
+                let obj = gx_state::store::ObjRef {
+                    slot,
+                    incarnation: s.incarnation,
+                }
+                .to_u32();
+                to_drop.push((obj, count as u8));
+            }
+        }
+    }
+    for (obj, count) in to_drop {
+        let c = stack_word::c(stack_word::CHOICES, 0, count) | stack_word::RELEASE;
+        g.emit(Event::new(EventKind::StackWord, 0).with_a(obj).with_c(c))?;
+    }
+    Ok(())
 }
 
 /// Indices of goad records strictly outweighed by another seat's repeat goad

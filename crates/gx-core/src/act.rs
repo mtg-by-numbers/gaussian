@@ -87,7 +87,10 @@ impl From<ReplError> for ActError {
 
 pub(crate) mod entering;
 mod listen;
+mod lki;
 pub mod observe;
+
+pub(crate) use lki::{ability_source_lki, held_source_lki};
 
 /// One proposed batch: its events, the proposing effect's self-replacements
 /// (CR 614.15), and the Scratch staging that `Shuffle` rows index (phase 3).
@@ -420,6 +423,27 @@ where
     if rows.is_empty() {
         return empty_batch::<J, L, G>((g, d, log), batch);
     }
+    if lki::watching(g, rows) {
+        return lki::with_snapshots(g, d, pcx, rows, |g, d, pcx, snaps| {
+            commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps))
+        });
+    }
+    commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &[]))
+}
+
+fn commit_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &[Event],
+    batch: u16,
+    (run, combat, snaps): (Run<'_, O>, bool, &[lki::Snap]),
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
     let stamped = |ev: &Event| Event { batch, ..*ev };
     for i in 0..rows.len() {
         let ev = resolved(g, rows, i, batch);
@@ -428,7 +452,8 @@ where
     }
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
         && crate::trigger::inherent::has_combat_damage(g, rows);
-    if !combat && !inherent_dmg && listen::unheard(&*g, &mut *d, pcx.prog, rows) {
+    if !combat && !inherent_dmg && snaps.is_empty() && listen::unheard(&*g, &mut *d, pcx.prog, rows)
+    {
         quiet::<J, L, G>(g, d, log, rows, batch, run.payload)?;
         for ev in rows {
             run.obs.after_write(&stamped(ev));
@@ -443,26 +468,43 @@ where
     // Under an open mark the guard is a savepoint and takes no mark level
     // (03 "Savepoints"; F5B1 item 12).
     let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
-    let res = emit_rows::<J, L, G>(g, d, log, rows, batch, run.payload).and_then(|()| {
-        crate::trigger::pend::<J, L, G>(g, d, log, rows, batch, &matches)
-            .and_then(|()| {
-                crate::trigger::after_write::<J, L, G>(g, d, log, pcx, rows, batch, &mut matches)
-            })
-            .and_then(|()| {
-                if !inherent_dmg {
-                    return Ok(());
-                }
-                crate::trigger::inherent::combat_damage::<J, L, G>(g, d, log, pcx.prog, rows, batch)
-            })
-            .map_err(ActError::Trigger)
-            .and_then(|()| {
-                if !combat {
-                    return Ok(());
-                }
-                let at = (batch, run.payload);
-                leave_combat::<J, L, G>(g, d, log, pcx, at, &mut matches)
-            })
-    });
+    let snap_res = if snaps.is_empty() {
+        Ok(())
+    } else {
+        take_batch(g, batch).and_then(|()| lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch))
+    };
+    let res = snap_res
+        .and_then(|()| emit_rows::<J, L, G>(g, d, log, rows, batch, run.payload))
+        .and_then(|()| {
+            crate::trigger::pend::<J, L, G>(g, d, log, rows, batch, &matches)
+                .and_then(|()| {
+                    crate::trigger::after_write::<J, L, G>(
+                        g,
+                        d,
+                        log,
+                        pcx,
+                        rows,
+                        batch,
+                        &mut matches,
+                    )
+                })
+                .and_then(|()| {
+                    if !inherent_dmg {
+                        return Ok(());
+                    }
+                    crate::trigger::inherent::combat_damage::<J, L, G>(
+                        g, d, log, pcx.prog, rows, batch,
+                    )
+                })
+                .map_err(ActError::Trigger)
+                .and_then(|()| {
+                    if !combat {
+                        return Ok(());
+                    }
+                    let at = (batch, run.payload);
+                    leave_combat::<J, L, G>(g, d, log, pcx, at, &mut matches)
+                })
+        });
     if let Err(err) = res {
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
@@ -542,28 +584,8 @@ const BATTLE: u16 = 1 << 1;
 /// to a creature; deathtouch flags the marked damage (`DEATHTOUCHED`, 702.2b,
 /// 704.5h); lifelink adds a `GainLife` for the source's controller in the
 /// same batch (120.3f, 702.15b). `chars` is the pre-batch view: the batch's
-/// damage is simultaneous. A source that has left reads no keywords (its LKI
-/// is not consulted yet).
-/// The characteristics of departed source `src` as the resolving stack
-/// object holds them (the top of the stack; a triggered ability's source
-/// LKI row, 08 "Lifetimes"), if it names `src`. Runs only when `src` no
-/// longer resolves: one stack read and one LKI row, never a scan.
-pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(
-    g: &mut G,
-    src: u32,
-) -> Option<gx_state::store::d06_layers::ChEntry> {
-    use gx_state::event::push_ability::{ACTIVATED, LKI_MASK};
-    let r = g.regions();
-    let top = *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
-    let obj = r.slots.get(usize::from(top))?;
-    if obj.cast_flags & ACTIVATED != 0 || obj.stack_source != src {
-        return None;
-    }
-    let row = (obj.cast_flags & LKI_MASK).checked_sub(1)?;
-    let l = r.lki.get(usize::from(row)).filter(|l| l.old == src)?;
-    Some(chars::from_bytes(&l.chars_copy))
-}
-
+/// damage is simultaneous. A departed source reads its last known
+/// information held by the resolving stack ability (CR 113.7a, 608.2h).
 pub(crate) fn damage_results<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,

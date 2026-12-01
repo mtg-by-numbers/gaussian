@@ -468,7 +468,7 @@ impl ScenarioProgram {
             on: t.on,
             seat: t.seat,
             this: t.this,
-            filter: gx_prog::filter::Filter::ANY,
+            filter: t.filter,
             effect: Spell {
                 ops: &t.ops,
                 targets: &t.targets,

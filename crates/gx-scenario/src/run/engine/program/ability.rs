@@ -10,8 +10,10 @@
 use super::super::mutant::Mutation;
 use super::{Ids, pips, regs_of, routine, words};
 use crate::dsl::{Activated, LegWord, Triggered};
+use gx_prog::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Leg, On, Pips, Target, Timing, mana_bit, seat, this};
+use gx_view::ce::part::zone_bit;
 
 /// One triggered ability of a row: event, player relation, object
 /// relation and routine, as `gx-compile::layout::TriggerRow`.
@@ -19,6 +21,7 @@ pub(super) struct TriggerRow {
     pub(super) on: On,
     pub(super) seat: u8,
     pub(super) this: u8,
+    pub(super) filter: Filter,
     pub(super) ops: Vec<Op>,
     /// Its targets (CR 115.1d, 603.3d) and constant pool.
     pub(super) targets: Vec<Target>,
@@ -60,10 +63,15 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     } else {
         words::ability_targets(&t.aim, ids, mutation)?
     };
+    let filter = match &t.filter {
+        Some(fw) => words::words_filter(fw, zone_bit::BATTLEFIELD, ids, mutation)?,
+        None => Filter::ANY,
+    };
     Ok(TriggerRow {
         on,
         seat,
         this,
+        filter,
         ops: routine(Some(&words::text(&t.does, mutation)))?,
         regs: regs_of(Some(&t.does)),
         consts: words::pool(Vec::new(), &t.aim.filters, ids, mutation)?,

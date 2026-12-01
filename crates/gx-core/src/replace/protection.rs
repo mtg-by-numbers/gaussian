@@ -22,22 +22,29 @@ use gx_view::derive::View;
 const COLOURS: u8 = 0x1f;
 
 /// Whether protection prevents all of `ev` (CR 702.16e): a `DamageDealt`
-/// to a live permanent protected from one of its live source's colours.
-/// A departed source's colours are not kept (its last known information
-/// is not read yet), so its damage is not prevented.
+/// to a live permanent protected from one of its source's colours, reading
+/// last known information held by the resolving stack ability when the
+/// source has left its zone (CR 113.7a, 608.2h).
 pub(super) fn prevents<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Event) -> bool {
     if ev.event_kind() != Some(K::DamageDealt) || ev.b < crate::exec::SEAT_LIMIT {
         return false;
     }
-    let slots = g.regions().slots;
-    let Some(to) = store::resolve(slots, ObjRef::from_u32(ev.b)) else {
+    let (to, src_slot) = {
+        let slots = g.regions().slots;
+        (
+            store::resolve(slots, ObjRef::from_u32(ev.b)),
+            store::resolve(slots, ObjRef::from_u32(ev.a)),
+        )
+    };
+    let Some(to) = to else {
         return false;
     };
     let p = chars::get(ch, usize::from(to)).map_or(0, |e| chars::protection(&e)) & COLOURS;
     if p == 0 {
         return false;
     }
-    store::resolve(slots, ObjRef::from_u32(ev.a))
+    src_slot
         .and_then(|s| chars::get(ch, usize::from(s)))
+        .or_else(|| crate::act::held_source_lki(g, ev.a))
         .is_some_and(|e| chars::colours(&e) & p != 0)
 }

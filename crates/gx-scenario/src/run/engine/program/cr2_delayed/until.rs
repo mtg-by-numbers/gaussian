@@ -33,6 +33,7 @@ pub(super) fn row(d: &Def, i: usize, mutation: Mutation, row: &mut Row) -> Resul
             on: On::Step(NEVER),
             seat: seat::ANY,
             this: this::ANY,
+            filter: gx_prog::filter::Filter::ANY,
             ops: routine(Some(ret_asm))?,
             targets: Vec::new(),
             consts: Vec::new(),

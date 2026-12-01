@@ -178,7 +178,17 @@ impl Exec<'_> {
         if p == prop::LIFE {
             return Self::life_of(g, v);
         }
-        let si = live(g, v)?;
+        let Some(si) = live(g, v) else {
+            // CR 113.7a, 608.2h: a departed ability source reads its held LKI.
+            let e = crate::act::held_source_lki(g, v)?;
+            return match p {
+                prop::CONTROLLER => Some(u32::from(e.controller())),
+                prop::POWER => Some(e.power as i32 as u32),
+                prop::TOUGHNESS => Some(e.toughness as i32 as u32),
+                prop::MANA_VALUE => Some(u32::from(e.mana_value)),
+                _ => None,
+            };
+        };
         if p == prop::OWNER {
             return g.regions().slots.get(si).map(|s| u32::from(s.owner()));
         }
