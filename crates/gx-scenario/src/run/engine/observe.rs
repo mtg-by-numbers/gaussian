@@ -152,18 +152,27 @@ impl<G: Layout> Game<G> {
         }
     }
 
-    /// Whether slot `si` has subtype `id` after layer 4 (CR 205.3a, 613.1d, 702.73a).
+    /// Whether slot `si` has subtype `name` (id `id`) after layer 4
+    /// (CR 205.3a, 613.1d, 205.3m, 702.73a), with its cells for the report.
     fn has_subtype_entry(
         &mut self,
         si: usize,
+        name: &str,
         id: Option<u16>,
     ) -> Option<(bool, gx_prog::filter::Subtypes)> {
+        use gx_prog::subtype_kinds::{kind_of, ty};
         use gx_view::derive::Buffer;
         gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok()?;
         let v = self.d.view();
         let e = gx_view::chars::get(&v, si)?;
         let st = gx_view::chars::subtypes(&self.prog, &e);
-        let has = id.is_some_and(|i| gx_view::chars::has_subtype(&self.prog, &e, i));
+        let has = match id {
+            Some(i) => gx_view::chars::has_subtype(&self.prog, &e, i),
+            None => {
+                e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0
+                    && kind_of(name) & (ty::CREATURE | ty::KINDRED) != 0
+            }
+        };
         Some((has, st))
     }
 
@@ -230,7 +239,7 @@ impl<G: Layout> Game<G> {
             }
             Expect::Subtype(h, name, want) => {
                 let id = self.prog.subtype_id(name);
-                self.on_live(h, |g, si| match g.has_subtype_entry(si, id) {
+                self.on_live(h, |g, si| match g.has_subtype_entry(si, name, id) {
                     Some((has, st)) => check(has == *want, format!("subtype ids {st:?}")),
                     // As power and toughness (REVIEW-328 F6).
                     None => Observed::Broken("subtype: chars failed".into()),

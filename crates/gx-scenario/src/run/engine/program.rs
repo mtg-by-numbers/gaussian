@@ -526,6 +526,11 @@ impl Program for ScenarioProgram {
             .and_then(|r| self.rows.get(r))
             .map_or([0; gx_prog::filter::SUBTYPE_CELLS], |r| r.subtypes)
     }
+    fn subtype_types(&self, id: u16) -> u16 {
+        self.ids
+            .name_of(id)
+            .map_or(0, gx_prog::subtype_kinds::kind_of)
+    }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))

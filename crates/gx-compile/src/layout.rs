@@ -628,7 +628,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         },
         regs: 1,
         tokens: crate::tokens::rows(c, st)?,
-        effects: crate::effects::rows(c)?,
+        effects: crate::effects::rows(c, st)?,
         identity: crate::cmdr::identity(c),
         ..Row::default()
     };

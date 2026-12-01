@@ -215,6 +215,7 @@ fn minimal_program_uses_neutral_defaults() {
     let m = Minimal;
     let r: &dyn Program = &m;
     for p in [&m as &dyn Program, &r] {
+        assert_eq!(p.subtype_types(1), 0);
         assert!(p.statics(1, 0).is_empty());
         assert!(p.part(1, 0).is_none());
     }
@@ -262,6 +263,9 @@ impl Program for NonDefault {
     }
     fn subtypes(&self, _: u16, _: u8) -> gx_prog::filter::Subtypes {
         [1, 2, 3, 4]
+    }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0b1000
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &SAMPLE_STATICS
@@ -374,6 +378,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.face(5, 0).name, 6);
     assert_eq!(p.face_down(0).power, 9);
     assert_eq!(p.subtypes(1, 0), [1, 2, 3, 4]);
+    assert_eq!(p.subtype_types(1), 0b1000);
     assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
     assert_eq!(p.layout(1), layout::SPLIT);
     assert!(p.has_faces());

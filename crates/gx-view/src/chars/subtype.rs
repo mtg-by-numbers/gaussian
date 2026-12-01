@@ -16,7 +16,8 @@
 use super::{ChEntry, ID, ch_flag};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
-use gx_prog::filter::{self as pf, Candidate, SUBTYPE_CELLS, Subtypes};
+use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, SUBTYPE_CELLS, Subtypes};
+use gx_prog::subtype_kinds::ty;
 
 const NONE: Subtypes = [0; SUBTYPE_CELLS];
 
@@ -31,6 +32,20 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> Subtypes {
         return NONE;
     }
     prog.subtypes(copy_val::card(e.copy), face)
+}
+
+/// Whether subtype id `id` is a creature type (CR 205.3m): a list names
+/// it for creatures or kindred.
+pub fn creature_type(prog: &dyn Program, id: u16) -> bool {
+    prog.subtype_types(id) & (ty::CREATURE | ty::KINDRED) != 0
+}
+
+/// Whether `op` is a layer-4 subtype op, which reads the program.
+pub(super) fn is_op(op: Op) -> bool {
+    matches!(
+        op,
+        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes
+    )
 }
 
 /// The ids packed in a part's `arg`, 16 bits each.
@@ -85,15 +100,35 @@ pub fn filter_subtypes(
 /// Applies a layer-4 subtype part to `x` (CR 613.1d). More ids than the
 /// cells hold is a capacity stall (the spill pool is not built; 02 "Limits").
 pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
-    let mut cur = if p.op == Op::SetSubtypes {
-        // CR 205.1a: setting subtypes replaces all prior creature types,
-        // overriding layer-4 changeling CDA.
-        x.flags &= !ch_flag::ALL_CREATURE_TYPES;
-        NONE
-    } else {
-        of(prog, x)
+    let mut cur = match p.op {
+        Op::SetSubtypes => NONE,
+        // CR 205.3m: only the creature types go.
+        Op::SetCreatureSubtypes => {
+            let mut c = of(prog, x);
+            for id in c.iter_mut().filter(|id| creature_type(prog, **id)) {
+                *id = 0;
+            }
+            c
+        }
+        _ => of(prog, x),
     };
-    let ids = ids(p.arg);
+    // Every creature type is a flag, not cells (CR 205.3m, 702.73a): a set
+    // replaces it (overriding a layer-4 changeling CDA too), a remove ends it
+    // only when it removes every one.
+    let all = p.arg == ALL_CREATURE_TYPES;
+    let ids = if all { [0; 4] } else { ids(p.arg) };
+    match p.op {
+        Op::AddSubtypes if all => x.flags |= ch_flag::ALL_CREATURE_TYPES,
+        Op::AddSubtypes => {}
+        Op::RemoveSubtypes if all => x.flags &= !ch_flag::ALL_CREATURE_TYPES,
+        Op::RemoveSubtypes => {}
+        _ => {
+            x.flags &= !ch_flag::ALL_CREATURE_TYPES;
+            if all {
+                x.flags |= ch_flag::ALL_CREATURE_TYPES;
+            }
+        }
+    }
     if p.op == Op::RemoveSubtypes {
         for c in cur.iter_mut() {
             if *c != 0 && ids.contains(c) {
@@ -133,5 +168,28 @@ pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> C
             NONE
         },
         obj,
+    }
+}
+
+/// After a layer-4 part set or removed card types, leaving `types` (CR 205.1a,
+/// 205.1b, 205.3d): the subtypes that fit none of them go, and so does "every
+/// creature type" once the object is no creature or kindred. A subtype no list
+/// names stays.
+pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
+    if types & (ty::CREATURE | ty::KINDRED) == 0 {
+        x.flags &= !ch_flag::ALL_CREATURE_TYPES;
+    }
+    let mut cur = of(prog, x);
+    let mut gone = false;
+    for c in cur.iter_mut().filter(|c| **c != 0) {
+        let kind = prog.subtype_types(*c);
+        if kind != 0 && kind & types == 0 {
+            *c = 0;
+            gone = true;
+        }
+    }
+    if gone {
+        x.subtypes = cur;
+        x.flags |= ch_flag::SUBTYPES;
     }
 }
