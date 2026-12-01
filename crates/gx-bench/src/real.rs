@@ -20,6 +20,8 @@ pub mod costred;
 pub mod cycling;
 pub mod effects;
 pub mod enter;
+pub mod legality;
+pub use legality::legality_of;
 pub mod mana;
 pub mod mech;
 pub mod modal;
@@ -624,25 +626,12 @@ fn faces(rows: &[Row], tokens: &[u32]) -> Vec<Face> {
                         .and_then(|k| tokens.get(k).copied())
                         .unwrap_or(i as u32 + 1),
                     mana_value: r.mana_value,
+                    no_cost: r.no_cost,
                     ..Face::default()
                 },
             )
         })
         .collect()
-}
-
-/// A card's legality word from the release's status codes
-/// ([`ogram::Release::legalities`], field order), [`Legality::NONE`] for a
-/// card the release does not list (15 "Legality word").
-///
-/// [`Legality::NONE`]: gx_prog::format::Legality::NONE
-pub fn legality_of(codes: Option<&[u8; 7]>) -> gx_prog::format::Legality {
-    use gx_prog::format::{FIELDS, Legality, Status};
-    let mut w = Legality::NONE;
-    for ((field, _), &c) in FIELDS.iter().zip(codes.into_iter().flatten()) {
-        w = w.with(*field, Status::from_bits(u16::from(c)));
-    }
-    w
 }
 
 /// The release's legality status codes by Oracle id
