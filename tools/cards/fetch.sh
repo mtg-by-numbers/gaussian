@@ -16,10 +16,11 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OGRAM=$ROOT/crates/gx-front/src/ogram.rs
 TAG=$(sed -n 's/^pub const TAG: &str = "\(.*\)";/\1/p' "$OGRAM")
+SCHEMA_VERSION=$(sed -n 's/^pub const SCHEMA_VERSION: i64 = \([0-9]*\);/\1/p' "$OGRAM")
 SCHEMA_SHA=$(sed -n 's/^pub const SCHEMA_SHA256: &str = "\(.*\)";/\1/p' "$OGRAM")
 SCHEMA_FILE=$(sed -n 's/^pub const SCHEMA_FILE: &str = "\(.*\)";/\1/p' "$OGRAM")
 PIN=$(sed -n '/^\[oracle_grammar\]/,/^\[/{s/^sha = "\(.*\)"/\1/p}' "$ROOT/tools/spike/pins.toml")
-[ -n "$TAG" ] && [ -n "$SCHEMA_SHA" ] && [ -n "$PIN" ] || { echo "card data: cannot read the pin from $OGRAM or pins.toml" >&2; exit 1; }
+[ -n "$TAG" ] && [ -n "$SCHEMA_VERSION" ] && [ -n "$SCHEMA_SHA" ] && [ -n "$SCHEMA_FILE" ] && [ -n "$PIN" ] || { echo "card data: cannot read the pin from $OGRAM or pins.toml" >&2; exit 1; }
 REPO=https://github.com/vishvananda/oracle-grammar
 ASSETS="SHA256SUMS manifest.json faces.jsonl.gz oracle-source.jsonl.gz"
 DEST=${GX_CARD_DATA:-$HOME/.cache/gaussian/oracle-grammar/$TAG}
@@ -34,8 +35,13 @@ if ! have "$DEST"; then
     echo "card data: downloading $f" >&2
     curl -fsSL --retry 3 -o "$TMP/$f" "$REPO/releases/download/$TAG/$f" || { echo "card data: download of $f failed ($TAG)" >&2; exit 1; }
   done
-  curl -fsSL --retry 3 -o "$TMP/$SCHEMA_FILE" "https://raw.githubusercontent.com/vishvananda/oracle-grammar/$PIN/crates/oracle-ir/schema/229.json" \
-    || { echo "card data: download of $SCHEMA_FILE failed" >&2; exit 1; }
+  echo "card data: rebuilding $SCHEMA_FILE from history deltas (180..$SCHEMA_VERSION)" >&2
+  python3 -I "$ROOT/tools/cards/schema.py" \
+    --url-base "https://raw.githubusercontent.com/vishvananda/oracle-grammar/$PIN/crates/oracle-ir/schema/history" \
+    --start 180 --target "$SCHEMA_VERSION" \
+    --out "$TMP/$SCHEMA_FILE" \
+    --sha256 "$SCHEMA_SHA" \
+    || { echo "card data: rebuild of $SCHEMA_FILE failed" >&2; exit 1; }
   (cd "$TMP" && grep -E ' (manifest\.json|faces\.jsonl\.gz|oracle-source\.jsonl\.gz)$' SHA256SUMS | sha256sum -c --quiet) \
     || { echo "card data: checksum mismatch against the release's SHA256SUMS" >&2; exit 1; }
   [ "$(sha256sum "$TMP/$SCHEMA_FILE" | cut -c1-64)" = "$SCHEMA_SHA" ] || { echo "card data: $SCHEMA_FILE does not match the pin" >&2; exit 1; }

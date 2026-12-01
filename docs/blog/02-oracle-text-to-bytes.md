@@ -55,17 +55,17 @@ own `gx-ir` rather than reading it directly.
 | Question | `oracle-ir` | `gx-ir` |
 |---|---|---|
 | Serves | printing and round trips back to text | execution |
-| Keeps | receipts, spellings, `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir/cards.rs#L36)) | only what changes the game |
-| Schema churn | version 229, with 50 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/crates/oracle-ir/src/ir.rs#L9)) | one version constant; enums are protected paths |
+| Keeps | receipts, spellings, `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/crates/oracle-ir/src/ir/cards.rs#L40)) | only what changes the game |
+| Schema churn | version 235, with 56 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/crates/oracle-ir/src/ir.rs#L9)) | one version constant; enums are protected paths |
 | Who absorbs a schema change | every reader | one module, `gx-front::ogram` |
-| One-shot effect kinds | 161 `Operation` variants | lowered to 109 ops ([What it lowers to](03-what-it-lowers-to.md)) |
+| One-shot effect kinds | 164 `Operation` variants | lowered to 109 ops ([What it lowers to](03-what-it-lowers-to.md)) |
 
 ```mermaid
 xychart-beta
   title "One-shot effect kinds per front end"
   x-axis ["gorge APICode", "oracle-ir", "Forge ApiType", "phase.rs Effect", "gaussian ops"]
   y-axis "kinds" 0 --> 250
-  bar [84, 161, 204, 239, 109]
+  bar [84, 164, 204, 239, 109]
 ```
 
 Counts are enum variants at the pins listed in 02's
@@ -86,13 +86,13 @@ flowchart LR
 gaussian reads a pinned **face release**, `faces-oracle-<snapshot>-s<schema>-g<version>`,
 plus its frozen JSON schema, and never builds the grammar in its own tree.
 Release tags are immutable and carry asset hashes
-([`releases.md`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/docs/releases.md)).
+([`releases.md`](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/docs/releases.md)).
 `ogram` lowers exactly one schema version; any other fails the build (02, Failure modes).
 
 ## Readings and selections
 
 oracle-grammar returns every distinct reading of a card and never ranks them
-([SPEC](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/SPEC.md#L56)).
+([SPEC](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/SPEC.md#L65)).
 gaussian lowers all of them and lets the IR decide which differences matter.
 
 ```mermaid
@@ -117,7 +117,7 @@ A card with no acceptable reading is not in the pool. It is a row in
 
 | Refusal kind | Raised by | Cause |
 |---|---|---|
-| lexical, limit, no parse, binding | oracle-grammar ([`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/727c7c64b2752e993db0732716b2c7beeebfe95c/src/engine.rs#L152)) | the text has no parse |
+| lexical, limit, no parse, binding | oracle-grammar ([`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/0be70210a5ce6334954689406e8d6ba4925031fe/src/engine.rs#L154)) | the text has no parse |
 | `unreduced` | `gx-front::ogram` | the IR holds an upstream `Named` form |
 | `ambiguous` | `gx-front::readings` | several readings differ in `gx-ir`, no selection entry |
 | `no-lowering` | `gx-compile` | an IR construct has no op pattern; the row names the variant |

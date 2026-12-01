@@ -30,14 +30,15 @@ fn konst(n: i64) -> String {
 }
 
 #[test]
-fn registered_at_version_one() {
-    assert_eq!(cda::VERSION, "cda/1");
+fn registered_at_version_two() {
+    assert_eq!(cda::VERSION, "cda/2");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "cda")
         .expect("registered");
     assert_eq!(f.kinds, cda::KINDS);
     assert!(families::lowered("Change::Colors"));
+    assert!(families::lowered("Change::ReplaceCardTypes"));
     assert!(families::lowered("CreatureTypeSet::All"));
 }
 
@@ -53,6 +54,10 @@ fn types_lower_to_layer_four_changes() {
             CardType::Artifact,
             CardType::Creature
         ]))
+    );
+    assert_eq!(
+        lower(&k("ReplaceCardTypes", r#"["Enchantment"]"#)),
+        Ok(CdaChange::SetTypes(vec![CardType::Enchantment]))
     );
     assert_eq!(
         lower(&k("AddCardType", r#""Nope""#)),

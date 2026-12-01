@@ -197,8 +197,9 @@ pub const LOWERED: &[&str] = &[
     "MovementDestination::Library",
 ];
 
-/// Prefixes of kinds that are always table entries.
-const LOWERED_PREFIX: [&str; 12] = [
+/// Prefixes of kinds that are always table entries (excluding `::Custom`
+/// escape variants, which carry a structured payload and are refused).
+const LOWERED_PREFIX: [&str; 13] = [
     "ManaColor::",
     "CardType::",
     "SuperType::",
@@ -209,6 +210,7 @@ const LOWERED_PREFIX: [&str; 12] = [
     "MovementOrder::",
     "ExileVisibility::",
     "SubType::",
+    "CreatureType::",
     "Supertype::",
     "Color::",
 ];
@@ -219,6 +221,9 @@ const LOWERED_PREFIX: [&str; 12] = [
 const SOURCE: &str = include_str!("lower.rs");
 
 fn lowered(kind: &str) -> bool {
+    if kind.ends_with("::Custom") {
+        return false;
+    }
     LOWERED.contains(&kind)
         || statics::KINDS.contains(&kind)
         || tokens::KINDS.contains(&kind)
@@ -544,5 +549,19 @@ mod key_tests {
     fn a_lowering_source_change_changes_the_cache_key() {
         assert_eq!(cache_key(SOURCE), cache_key(SOURCE));
         assert_ne!(cache_key(SOURCE), cache_key(&format!("{SOURCE}\n// edit")));
+    }
+
+    #[test]
+    fn creature_types_lower_but_custom_variants_refuse() {
+        assert!(lowered("CreatureType::Stub"));
+        assert!(lowered("SubType::Stub"));
+        assert!(!lowered("CreatureType::Custom"));
+        assert!(!lowered("SubType::Custom"));
+        assert!(!lowered("CounterName::Custom"));
+        let custom = crate::json::parse(
+            br#"{"kind":"Subtype","args":{"Custom":{"domain":"Creature","name":"Stub"}}}"#,
+        )
+        .expect("json");
+        assert_eq!(filter::filter(&custom), Err("SubType::Custom".into()));
     }
 }
