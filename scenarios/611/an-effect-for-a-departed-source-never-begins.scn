@@ -1,0 +1,33 @@
+# "For as long as" the source stays on the battlefield: when the source is
+# sacrificed to activate the ability, it is gone before the effect is made,
+# so the duration never begins and the creature is not changed (611.2b).
+scenario an-effect-for-a-departed-source-never-begins
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect duration multiplayer
+def "Brittle Idol" artifact activated {0} "RET" cost sacrifice this target creature lasting while-here pump +2/+2
+def "Field Hound" creature 2/2 keywords defender
+
+[setup]
+card p1 battlefield "Brittle Idol" as @idol
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @idol target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @idol graveyard
+power @hound 2
+toughness @hound 2

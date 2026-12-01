@@ -6,10 +6,20 @@
 
 group! {
     Cr2Delayed;
+    /// An effect that lasts until its controller's next turn, or while its
+    /// source stays on the battlefield, never ends; one whose source is
+    /// already gone is made (CR 611.2b).
+    DurationsNeverEnd,
+    /// A value in a continuous effect is not fixed as the effect is made: the
+    /// effect adds the register numbers it should have read (CR 611.2d).
+    XNotFixed,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::DurationsNeverEnd, &["611.2b"]),
+    (M::XNotFixed, &["611.2d"]),
+];
 
 impl super::hooks::Hooks for M {}

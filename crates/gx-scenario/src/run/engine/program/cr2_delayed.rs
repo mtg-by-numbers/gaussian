@@ -4,6 +4,8 @@
 //! `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_delayed::TRIGGERS`).
 
+mod lasting;
+
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
@@ -13,21 +15,21 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[];
 
 /// The `delayed` lane's part of def `i`'s row.
 pub(super) fn row(
-    _d: &Def,
+    d: &Def,
     _i: usize,
     _ids: &mut Ids,
-    _mutation: Mutation,
-    _row: &mut Row,
+    mutation: Mutation,
+    row: &mut Row,
 ) -> Result<(), String> {
-    Ok(())
+    lasting::row(d, mutation, row)
 }
 
 /// The `delayed` lane's links between rows, after every row is built.
 pub(super) fn link(
-    _p: &mut ScenarioProgram,
-    _defs: &[&Def],
-    _ids: &mut Ids,
-    _mutation: Mutation,
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    ids: &mut Ids,
+    mutation: Mutation,
 ) -> Result<(), (usize, String)> {
-    Ok(())
+    lasting::link(p, defs, ids, mutation)
 }
