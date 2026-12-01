@@ -321,7 +321,14 @@ event emits nothing.
   `PushSpell`'s `c` writes them on the stack object. `Program::layout`
   (02-card-def `layout`) says which faces a card offers: modal both
   (712.8b), split each half (709.3), Adventurer the creature or the inset
-  (716.3); a normal card lists one action, face 0 and mode 0.
+  (716.3), Prototype normal or prototyped (719.3a); a normal card lists one
+  action, face 0 and mode 0.
+- **Prototype through resolution** (719.2, 719.3b, 719.3d): a Prototype cast
+  as its inset moves to the stack with `face = 1` and `cast_as = PROTOTYPE`.
+  `ZoneMove` from the stack to the battlefield keeps both `face = 1` and
+  `cast_as = PROTOTYPE`, so layer 0 selects the prototyped characteristics on
+  the stack and battlefield (and copy effects copy face 1); any other zone
+  move resets both to 0 (400.7).
 - **An Adventure resolves into exile** (716.3d): `destination` sends an
   `INSET` spell to exile, and the `ZoneMove` fold (cause `Resolve`) marks
   it `cast_as = ON_ADVENTURE`, which any later move clears. The permission

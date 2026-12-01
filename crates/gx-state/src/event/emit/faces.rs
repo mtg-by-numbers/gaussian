@@ -152,6 +152,8 @@ pub(super) struct FaceCarry {
     reveal: bool,
     /// CR 716.3d: a resolved Adventure goes on an adventure in exile.
     adventure: bool,
+    /// CR 719.3b: a prototyped spell enters the battlefield as its prototype.
+    prototype: bool,
     /// The seat whose `adventures` count changes, the controller (716.3d):
     /// up for `adventure`, which also keeps it as the slot's controller in
     /// exile; down for a card leaving its adventure.
@@ -191,6 +193,7 @@ impl<B: MarkOps> Regions<'_, B> {
             && from == stack
             && to == zone::exile(self.n)
             && s.cast_as == cast_as::INSET;
+        let prototype = resolves && s.cast_as == cast_as::PROTOTYPE;
         let leaves = from == zone::exile(self.n) && s.cast_as == cast_as::ON_ADVENTURE;
         // CR 716.3d: the spell's controller as it resolves, or the seat a
         // card on an adventure was kept for; not its owner.
@@ -203,6 +206,7 @@ impl<B: MarkOps> Regions<'_, B> {
             down: (resolves && down).then_some(s.down),
             reveal: down && !resolves && (from == stack || from == bf),
             adventure,
+            prototype,
         }
     }
 
@@ -225,6 +229,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if c.reveal {
             s.known = all;
+        }
+        if c.prototype {
+            s.cast_as = cast_as::PROTOTYPE;
         }
         if c.adventure {
             s.cast_as = cast_as::ON_ADVENTURE;

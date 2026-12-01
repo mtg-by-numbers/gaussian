@@ -250,6 +250,20 @@ pub mod layout {
     pub const MELD: u8 = 5;
     /// An Adventurer card (CR 716.1): face 0 the creature, face 1 the inset.
     pub const ADVENTURE: u8 = 6;
+    /// A Prototype card (CR 719.1): face 0 normal, face 1 prototyped inset.
+    pub const PROTOTYPE: u8 = 7;
+    /// A Class enchantment (CR 717.1).
+    pub const CLASS: u8 = 8;
+    /// A Case enchantment (CR 720.1).
+    pub const CASE: u8 = 9;
+    /// An Omen card (CR 721.1).
+    pub const OMEN: u8 = 10;
+    /// A Station card (CR 722.1).
+    pub const STATION: u8 = 11;
+    /// A Prepare card (CR 723.1).
+    pub const PREPARE: u8 = 12;
+    /// A Room split enchantment (CR 709.5).
+    pub const ROOM: u8 = 13;
 }
 
 /// [`Face::attach`] codes.
