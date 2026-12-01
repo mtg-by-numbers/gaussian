@@ -1,0 +1,35 @@
+# An instant can't enter the battlefield (CR 304.4): creating a token copy
+# of an instant card creates no token, whereas copying a creature card the
+# same way creates a creature token.
+scenario an-instant-cannot-enter-the-battlefield
+cites 304.4
+source cr-rule 304.4
+seats 2
+format duel
+tag token
+def "Ember Bolt" instant cost {R} does "RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 graveyard "Ember Bolt" as @bolt
+card p1 graveyard "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @bolt p1
+
+[expect]
+tokens p1 0
+count p1 battlefield 0
+zone @bolt graveyard
+
+[actions]
+p1 op CREATE_TOKEN_COPY @vole p1
+
+[expect]
+tokens p1 1 creature
+count p1 battlefield 1
+zone @vole graveyard
