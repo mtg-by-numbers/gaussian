@@ -17,10 +17,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{card_type, colour, number, player_ref, supertype};
+use super::filter::{card_type, colour, number, player_set, supertype};
 use super::{Refusal, args, empty, kind, null};
 use crate::json::Value;
 use gx_ir::effect::Effect;
+use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::players::{ForEach, Seats};
 use gx_ir::tokens::{CreateTokens, TokenFace};
 use std::collections::BTreeMap;
 
@@ -116,29 +118,62 @@ fn face(d: &Value) -> Result<TokenFace, Refusal> {
     Ok(f)
 }
 
-/// The arguments of one `CreateTokens` operation.
-pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+/// Binding id reserved for synthetic `ForEachPlayer` loops around multi-player
+/// `CreateTokens` operations so it never shadows parser-emitted bindings (0..).
+const SYNTHETIC_BINDING: u8 = u8::MAX;
+
+/// The arguments of one `CreateTokens` operation as one or more effects:
+/// multiple recipes emit sequential `CreateTokens` effects (CR 111.1, 701.7a),
+/// and multi-player sets (`All`, `Opponents(You)`) wrap them in a
+/// `ForEachPlayer` loop (CR 101.4, 111.2, 608.2c).
+pub fn effects(a: &Value) -> Result<Vec<Effect>, Refusal> {
     entry(field(a, "entry"))?;
-    let players = field(a, "players");
-    if kind(players) != Some("One") {
-        return Err("engine:token controller".into());
-    }
-    let who = player_ref(args(players))?;
-    let [t] = field(a, "tokens").arr().unwrap_or(&[]) else {
+    let (who, seats) = match player_set(field(a, "players"))? {
+        PlayerSet::One(p) => (p, None),
+        PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
+        PlayerSet::Opponents(PlayerRef::You) => {
+            (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::Opponents))
+        }
+        _ => return Err("engine:token controller".into()),
+    };
+    let list = field(a, "tokens").arr().unwrap_or(&[]);
+    if list.is_empty() {
         return Err("engine:token several".into());
-    };
-    let Some(d) = field(t, "recipe").get("Defined") else {
-        let k = field(t, "recipe")
-            .obj()
-            .and_then(|m| m.first())
-            .map_or("?", |(k, _)| k.as_str());
-        return Err(format!("TokenRecipe::{k}"));
-    };
-    Ok(Effect::CreateTokens(Box::new(CreateTokens {
-        count: number(field(t, "amount"))?,
-        who,
-        face: face(d)?,
-    })))
+    }
+    let mut out = Vec::with_capacity(list.len());
+    for t in list {
+        let Some(d) = field(t, "recipe").get("Defined") else {
+            let k = field(t, "recipe")
+                .obj()
+                .and_then(|m| m.first())
+                .map_or("?", |(k, _)| k.as_str());
+            return Err(format!("TokenRecipe::{k}"));
+        };
+        out.push(Effect::CreateTokens(Box::new(CreateTokens {
+            count: number(field(t, "amount"))?,
+            who,
+            face: face(d)?,
+        })));
+    }
+    if let Some(seats) = seats {
+        Ok(vec![Effect::ForEachPlayer(Box::new(ForEach {
+            binding: SYNTHETIC_BINDING,
+            seats,
+            body: out,
+        }))])
+    } else {
+        Ok(out)
+    }
+}
+
+/// The arguments of one single-effect `CreateTokens` operation.
+pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    let mut list = effects(a)?;
+    if list.len() == 1 {
+        Ok(list.remove(0))
+    } else {
+        Err("engine:token several".into())
+    }
 }
 
 /// Every `CreateTokens` operation under a value.

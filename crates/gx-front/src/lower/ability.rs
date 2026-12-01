@@ -388,6 +388,16 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     })
 }
 
+/// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`
+/// expands into one effect per recipe).
+pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
+    if kind(op) == Some("CreateTokens") {
+        super::tokens::effects(args(op))
+    } else {
+        Ok(vec![effect(op)?])
+    }
+}
+
 /// A `Program` of effect instructions.
 pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     let ins = b
@@ -399,17 +409,17 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     }
     let mut effects = Vec::new();
     for i in ins {
-        let e = if kind(i) == Some("Effect") {
-            effect(field(args(i), "operation"))?
+        if kind(i) == Some("Effect") {
+            effects.extend(effects_of(field(args(i), "operation"))?);
         } else {
             // A conditional or a choice (CR 608.2c, 608.2d): the flow
             // family, else today's refusal by the instruction's kind.
-            match super::flow::instruction(i) {
+            let e = match super::flow::instruction(i) {
                 Some(r) => r?,
                 None => return Err(format!("Instruction::{}", kind(i).unwrap_or("?"))),
-            }
-        };
-        effects.push(e);
+            };
+            effects.push(e);
+        }
     }
     Ok(Body { targets, effects })
 }
