@@ -1,0 +1,59 @@
+# "Each opponent faces a villainous choice: lose 3 life, or lose 1 life":
+# each opponent in turn order chooses option A (yes) or option B (no), and
+# the chosen option is performed before the next opponent chooses.
+scenario a-villainous-choice-is-faced-one-seat-at-a-time
+cites 701.55 701.55a
+source cr-rule 701.55a
+seats 4
+format commander
+tag multiplayer decision
+
+def "Cruel Offer" sorcery cost {R} does "FOR_EACH_SEAT r0, #1, #7; CHOOSE_MAY r1, r0; JUMP_IF_NOT r1, #5; LOSE_LIFE r0, #3; JUMP #6; LOSE_LIFE r0, #1; NEXT #0; RET"
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 hand "Cruel Offer" as @spell
+mana p1 {R}
+card p1 library "Moss Plot" x 5
+card p2 library "Moss Plot" x 5
+card p3 library "Moss Plot" x 5
+card p4 library "Moss Plot" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+life p2 40
+
+[actions]
+p2 choose yes
+
+[expect]
+life p2 37
+life p3 40
+decision p3 choose
+
+[actions]
+p3 choose no
+
+[expect]
+life p3 39
+decision p4 choose
+
+[actions]
+p4 choose yes
+
+[expect]
+life p4 37
+life p1 40
+zone @spell graveyard

@@ -159,12 +159,12 @@ fn exchange_ops_are_unsupported() {
     all_unsupported(&[Opcode::ExchangeControl]);
 }
 
-/// `exec/choice.rs`: its ops are not built yet.
+/// `exec/choice.rs`: the ops it has not built yet (`CHOOSE_OBJ` is built:
+/// the 101 scenarios run it).
 #[test]
 fn choice_ops_are_unsupported() {
     all_unsupported(&[
         Opcode::Target,
-        Opcode::ChooseObj,
         Opcode::ChooseSeat,
         Opcode::ChooseNumber,
         Opcode::ChooseValue,

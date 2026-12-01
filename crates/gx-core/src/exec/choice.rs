@@ -36,11 +36,11 @@ use gx_state::zone::status;
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, Regs, Routine, live};
-use crate::control::choose::kind;
+use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 impl Exec<'_> {
-    /// Runs `TEST` or `CHOOSE_MAY`.
+    /// Runs `TEST`, `CHOOSE_MAY` or `CHOOSE_OBJ`.
     pub(super) fn choice_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -66,6 +66,42 @@ impl Exec<'_> {
                 let o = self.val(routine, c, pc, op)?.unwrap_or(0);
                 let yes = self.passes(g, d, &f, o);
                 self.set(a, u32::from(yes));
+            }
+            Opcode::ChooseObj => {
+                let Arg::Reg(reg) = a else {
+                    return Err(ExecError::Operand { pc, op });
+                };
+                // A suspension inside an open batch would split it (D4).
+                if self.open {
+                    return Err(ExecError::BatchNested(pc));
+                }
+                let s = self
+                    .val(routine, c, pc, op)?
+                    .ok_or(ExecError::Operand { pc, op })?;
+                // `ALL_SEATS`: every live seat chooses, the active seat
+                // first (CR 101.4); else the one seat named.
+                let all = s == ALL_SEATS;
+                let seat = if all {
+                    {
+                        let active = self
+                            .ctx
+                            .slots
+                            .get(Slot::Active as usize)
+                            .copied()
+                            .unwrap_or(0);
+                        Self::seat(g, active, pc, op)?
+                    }
+                } else {
+                    Self::seat(g, s, pc, op)?
+                };
+                return Err(ExecError::Choose {
+                    pc: pc.wrapping_add(1),
+                    kind: kind::OBJECT | if all { APNAP } else { 0 },
+                    seat,
+                    min: 1,
+                    max: 1,
+                    reg,
+                });
             }
             Opcode::ChooseMay => {
                 let Arg::Reg(reg) = a else {
@@ -157,6 +193,9 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose {
             kind: kind::MODAL, ..
         } => modal_resolve(cx, f, e, regs, kept, last),
+        ExecError::Choose { kind: k, .. } if k & 0x0f == kind::OBJECT => {
+            object_resolve(cx, f, e, regs, kept, last)
+        }
         ExecError::Choose {
             kind: kind::PAY, ..
         } => super::pay::pay_resolve(cx, f, e, regs, kept, last),
@@ -258,7 +297,6 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     kept: [u64; 2],
     last: u16,
 ) -> Result<Flow, StepError> {
-    use gx_state::store::d04_control_stack::FrameResolve;
     let ExecError::Choose {
         pc,
         kind,
@@ -270,39 +308,9 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     else {
         return Err(exec_error(e, last));
     };
-    let at = usize::from(f.at);
-    let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
-    let ctl = cx.read(at + core::mem::offset_of!(FrameResolve, ctl), 1) as u8;
-    let prog = cx.env.derive.prog;
-    let found = {
-        let r = cx.g.regions();
-        gx_state::store::resolve(r.slots, o)
-            .and_then(|si| r.slots.get(usize::from(si)))
-            .map(|s| (crate::control::resolve::effect_of(prog, s), s.stack_source))
-    };
-    let Some((Some(spell), src)) = found else {
+    let Some((filter, source, ctl)) = posed_filter(cx, f, last, Opcode::Search) else {
         return Err(exec_error(e, last));
     };
-    let ins = spell
-        .ops
-        .get(usize::from(last))
-        .and_then(|op| gx_prog::op::Instr::decode(*op).ok());
-    let Some(Instr {
-        op: Opcode::Search,
-        args: [_, Arg::Imm(k), _],
-    }) = ins
-    else {
-        return Err(exec_error(e, last));
-    };
-    let Some(filter) = spell
-        .consts
-        .get(usize::from(k)..)
-        .and_then(pf::Filter::decode)
-    else {
-        return Err(exec_error(e, last));
-    };
-    // A spell is its own source; an ability's is its source (CR 113.7a).
-    let source = if src != 0 { src } else { o.to_u32() };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let spec = crate::control::choose::Spec {
         kind,
@@ -320,6 +328,97 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         source,
     };
     crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx)?;
+    Ok(Flow::Continue)
+}
+
+/// The filter the instruction `op` at `last` of the `Resolve` frame `f`'s
+/// routine names, with the ability's source (a spell is its own source, an
+/// ability's is its source: CR 113.7a) and controller.
+fn posed_filter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+    op: Opcode,
+) -> Option<(pf::Filter, u32, u8)> {
+    use gx_state::store::d04_control_stack::FrameResolve;
+    let at = usize::from(f.at);
+    let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
+    let ctl = cx.read(at + core::mem::offset_of!(FrameResolve, ctl), 1) as u8;
+    let prog = cx.env.derive.prog;
+    let found = {
+        let r = cx.g.regions();
+        gx_state::store::resolve(r.slots, o)
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .map(|s| (crate::control::resolve::effect_of(prog, s), s.stack_source))
+    };
+    let (Some(spell), src) = found? else {
+        return None;
+    };
+    let ins = spell
+        .ops
+        .get(usize::from(last))
+        .and_then(|x| gx_prog::op::Instr::decode(*x).ok());
+    let Some(Instr {
+        op: found_op,
+        args: [_, Arg::Imm(k), _],
+    }) = ins
+    else {
+        return None;
+    };
+    if found_op != op {
+        return None;
+    }
+    let filter = spell
+        .consts
+        .get(usize::from(k)..)
+        .and_then(pf::Filter::decode)?;
+    let source = if src != 0 { src } else { o.to_u32() };
+    Some((filter, source, ctl))
+}
+
+// ---------------------------------------------------------------- object
+
+/// The object family's choice in a resolution (`CHOOSE_OBJ`, CR 101.4,
+/// 701.21): the `Resolve` frame suspends at the op after it, the set
+/// register `reg` is emptied, and an `OBJECT` `Choose` frame above it asks
+/// the seat (every live seat in APNAP order when the op named all seats) to
+/// pick one permanent it controls among those that pass the op's filter
+/// (`choose::object::begin`). The picks go into set register `reg`.
+fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    e: ExecError,
+    regs: &Regs,
+    kept: [u64; 2],
+    last: u16,
+) -> Result<Flow, StepError> {
+    let ExecError::Choose {
+        pc,
+        kind,
+        seat,
+        min,
+        max,
+        reg,
+    } = e
+    else {
+        return Err(exec_error(e, last));
+    };
+    let Some((filter, source, _)) = posed_filter(cx, f, last, Opcode::ChooseObj) else {
+        return Err(exec_error(e, last));
+    };
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    let spec = crate::control::choose::Spec {
+        kind: kind & !crate::control::choose::APNAP,
+        seat,
+        min,
+        max,
+        apnap: kind & crate::control::choose::APNAP != 0,
+        dest: f.at,
+        reg,
+    };
+    let frame = crate::control::choose::push(cx, &spec)?;
+    crate::control::resolve::put_set(cx, f.at, reg, None)?;
+    crate::control::choose::object::begin(cx, frame, &filter, source)?;
     Ok(Flow::Continue)
 }
 

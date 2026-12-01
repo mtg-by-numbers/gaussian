@@ -1,0 +1,137 @@
+//! `gx-core::control::choose::object`: the object family's `Choose` kind
+//! ([`super::kind::OBJECT`]): the permanent a seat picks for `CHOOSE_OBJ`
+//! (CR 701.21, 101.4).
+//!
+//! `CHOOSE_OBJ` (`exec::choice`) suspends the `Resolve` frame and
+//! `exec::choice::object_resolve` pushes a frame of this kind above it. Like
+//! the library kind it keeps a second slot bitset after the pick set, the
+//! **candidates**, which [`begin`] marks once, when the choice is posed:
+//! every battlefield permanent that passes the filter tested for its own
+//! controller (so "creature you control" marks each seat's creatures). A
+//! seat then picks among the marked permanents it controls, phased in.
+//!
+//! With the frame's APNAP bit every live seat chooses, the active seat
+//! first (CR 101.4); the picks are held and delivered once, whole, into set
+//! register `reg` of the destination `Resolve` frame ([`deliver_picks`]),
+//! so a following batch moves them together. A seat that left delivers no
+//! pick (CR 800.4a); a seat with no candidate picks nothing.
+//!
+//! Cost: one `pf::test` per battlefield slot when the choice is posed.
+
+use gx_prog::filter::{self as pf, FilterCx};
+use gx_state::event::{EmitStore, Event};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+use gx_view::chars;
+use gx_view::derive::{Buffer, View, ViewId};
+
+use super::{DEST, Pick, REG, SET, byte, set_bytes};
+use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+
+/// The kind's picks are objects, not answers.
+pub(super) const ANSWERS: bool = false;
+
+/// Unused: the table's slot test has no frame. `choose::open_marked` asks
+/// [`member`] for this kind instead.
+pub(super) fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, seat: u8, i: usize) -> bool {
+    let _ = (g, v, seat, i);
+    false
+}
+
+/// Whether slot `i` is a candidate of the frame at `at` for `seat`: marked
+/// by [`begin`], on the battlefield, phased in (CR 702.26b) and controlled
+/// by `seat` (layer 2's controller from `v`, CR 613.1b).
+pub(super) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8, i: usize) -> bool {
+    let s = g.regions().slots.len();
+    let marked = byte(g, at + SET + set_bytes(s) + i / 8) & (1 << (i % 8)) != 0;
+    let r = g.regions();
+    marked
+        && r.slots.get(i).is_some_and(|sl| {
+            sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0
+        })
+        && chars::get(v, i).is_some_and(|e| e.controller() == seat)
+}
+
+/// The row an object pick of `seat` becomes at a destination of kind
+/// `dest`: none, an object pick is delivered whole ([`deliver_picks`]).
+pub(super) fn pick_row(dest: FrameKind, seat: u8, o: ObjRef) -> Result<Event, StepError> {
+    let _ = (seat, o);
+    Err(StepError::Unbuilt(dest))
+}
+
+/// Hands `seat`'s answer to the destination: none, the picks are objects.
+pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dest: u16,
+    seat: u8,
+    reg: u8,
+    pick: Pick,
+) -> Result<(), StepError> {
+    let _ = (seat, reg, pick);
+    let d = cx.frame(dest).ok_or(StepError::BadFrame(dest))?;
+    Err(StepError::Unbuilt(d.kind))
+}
+
+/// Marks the candidates of the frame at `at`: the battlefield permanents
+/// that pass `f`, tested for their own controller as `controller` and for
+/// `source` (CR 109.4: "you" is the permanent's controller).
+pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    f: &pf::Filter,
+    source: u32,
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars)?;
+    let s = cx.g.regions().slots.len();
+    let base = usize::from(at) + SET + set_bytes(s);
+    let prog = cx.env.derive.prog;
+    let bf = zone::battlefield(cx.g.regions().n);
+    let mut word = 0u64;
+    for i in 0..s {
+        let hit = {
+            let v = cx.d.view();
+            cx.g.regions().slots.get(i).is_some_and(|sl| {
+                let o = ObjRef {
+                    slot: i as u16,
+                    incarnation: sl.incarnation,
+                };
+                sl.zone == bf
+                    && chars::get(&v, i).is_some_and(|e| {
+                        let fcx = FilterCx {
+                            controller: e.controller(),
+                            source,
+                        };
+                        pf::test(f, &chars::candidate(prog, &e, o.to_u32(), f), &fcx)
+                    })
+            })
+        };
+        word |= u64::from(hit) << (i % 64);
+        if i % 64 == 63 || i + 1 == s {
+            if word != 0 {
+                cx.set(base + i / 64 * 8, 8, word)?;
+            }
+            word = 0;
+        }
+    }
+    Ok(())
+}
+
+/// Delivers every seat's picks at once into set register `reg` of the
+/// destination `Resolve` frame; any other destination is `Unbuilt`. A pick
+/// of a seat that left since (CR 800.4a) was never a permanent of a live
+/// seat: its cards left with it.
+pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    let at = f.at as usize;
+    let dest = cx.read(at + DEST, 2) as u16;
+    let reg = byte(cx.g, at + REG);
+    let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
+    if kind != FrameKind::Resolve {
+        return Err(StepError::Unbuilt(kind));
+    }
+    crate::control::resolve::put_set(cx, dest, reg, Some(at + SET))
+}
