@@ -1,0 +1,105 @@
+{
+ "schema": 1,
+ "mode": "report",
+ "commit": "9048448f5d1a81165c65ccb85c60a5f79a0c4c57",
+ "rows": [
+  {
+   "op": "legal",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "baseline": 0.0,
+   "ceiling": 2.0
+  },
+  {
+   "op": "legal",
+   "axis": "effects",
+   "from": 0,
+   "to": 64,
+   "baseline": 0.0,
+   "ceiling": 2.0
+  },
+  {
+   "op": "legal",
+   "axis": "triggers",
+   "from": 0,
+   "to": 64,
+   "baseline": 0.0,
+   "ceiling": 2.0
+  },
+  {
+   "op": "legal",
+   "axis": "replacements",
+   "from": 0,
+   "to": 16,
+   "baseline": 0.0,
+   "ceiling": 2.0
+  },
+  {
+   "op": "legal",
+   "axis": "yard",
+   "from": 0,
+   "to": 200,
+   "baseline": 0.0,
+   "ceiling": 2.0
+  },
+  {
+   "op": "turn",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "baseline": 37.6,
+   "ceiling": 47.0
+  },
+  {
+   "op": "turn",
+   "axis": "effects",
+   "from": 0,
+   "to": 64,
+   "baseline": 156.5,
+   "ceiling": 195.6
+  },
+  {
+   "op": "turn",
+   "axis": "triggers",
+   "from": 0,
+   "to": 64,
+   "baseline": 27.6,
+   "ceiling": 34.5
+  },
+  {
+   "op": "turn",
+   "axis": "replacements",
+   "from": 0,
+   "to": 16,
+   "baseline": 27.8,
+   "ceiling": 34.8
+  },
+  {
+   "op": "turn",
+   "axis": "yard",
+   "from": 0,
+   "to": 200,
+   "baseline": 0.2,
+   "ceiling": 2.2
+  },
+  {
+   "op": "pass",
+   "axis": "perms",
+   "from": 5,
+   "to": 40,
+   "baseline": 396.7,
+   "ceiling": 436.4,
+   "note": "known, recover"
+  },
+  {
+   "op": "pass",
+   "axis": "yard",
+   "from": 0,
+   "to": 200,
+   "baseline": 252.8,
+   "ceiling": 278.1,
+   "note": "known, recover"
+  }
+ ]
+}
