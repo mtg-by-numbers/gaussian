@@ -87,14 +87,41 @@ where
         .map_err(|e| crate::act::ActError::Trigger(TrigError::Derive(e)))?;
     let holds = still_holds(&*g, &*d, si);
     if holds {
-        let mut ev = [Event::ZERO; 8];
-        let n = effect(g, si, &mut ev);
-        let rows = ev.get(..n).unwrap_or(&[]);
-        if !rows.is_empty()
-            && let crate::act::Acted::Suspended { .. } =
-                crate::act::act::<J, L, G>(g, d, log, pcx, rows, &[], &[])?
-        {
-            return Ok(Resolved::Suspended);
+        // CR 701.54c (level 3): schedule the once-only end-of-combat sacrifice
+        // delayed trigger for the blocking creature (`stack_source`).
+        let ring_sac = g
+            .regions()
+            .slots
+            .get(si)
+            .filter(|s| s.stack_ability == inherent::RING_BLOCKED_SAC)
+            .map(|s| (s.stack_source, s.controller()));
+        if let Some((blocker, ctl)) = ring_sac {
+            let rec = Delayed {
+                source: blocker,
+                named: 0,
+                routine: inherent::RING_EOC_SAC,
+                subject_filter: 0,
+                named_lki: NO_LKI,
+                expires: u16::MAX,
+                kind: K::StepBegin as u8,
+                qualifier: crate::control::step::id::END_COMBAT + 1,
+                controller: ctl,
+                flags: 1,
+                reserve: 0,
+            };
+            let batch =
+                next_batch(g).map_err(|e| crate::act::ActError::Trigger(TrigError::Emit(e)))?;
+            delay::<J, L, G>(g, d, log, &rec, batch).map_err(crate::act::ActError::Trigger)?;
+        } else {
+            let mut ev = [Event::ZERO; 8];
+            let n = effect(g, si, &mut ev);
+            let rows = ev.get(..n).unwrap_or(&[]);
+            if !rows.is_empty()
+                && let crate::act::Acted::Suspended { .. } =
+                    crate::act::act::<J, L, G>(g, d, log, pcx, rows, &[], &[])?
+            {
+                return Ok(Resolved::Suspended);
+            }
         }
     }
     let pop = Event::new(K::PopStack, 0)
@@ -142,10 +169,12 @@ fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usi
             k += 1;
         }
     };
-    // A sourceless inherent ability (CR 726.2, 727.2): monarch draw or steal,
-    // or initiative steal.
-    if obj.stack_source == gx_state::event::emit::SOURCELESS {
-        return inherent::resolve_effect(r.seats, n, left, ctl, obj.stack_ability, out);
+    // An inherent triggered ability (CR 726.2, 727.2, 701.54c): monarch draw
+    // or steal, initiative steal, or Ring level 3/4 effects.
+    if obj.stack_source == gx_state::event::emit::SOURCELESS
+        || inherent::is_inherent(obj.stack_ability)
+    {
+        return inherent::resolve_effect(r.slots, r.seats, n, left, &obj, out);
     }
     match code {
         fx::DRAIN_1 => {

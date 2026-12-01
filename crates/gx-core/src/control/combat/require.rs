@@ -37,6 +37,87 @@ use crate::control::{Ctx, GameStore};
 
 /// A rule part's `p` that marks a goad (CR 701.15).
 pub const GOAD: i16 = 1;
+/// A part's `p` that marks a suspect designation (CR 701.60).
+pub const SUSPECT: i16 = 2;
+/// A part's `p` that marks a Ring-bearer designation (CR 701.54).
+pub const RING_BEARER: i16 = 3;
+/// `UNDESIGNATE` object id that ends suspect (CR 701.60a).
+pub const OBJ_SUSPECT: u8 = 11;
+/// `DESIGNATE` seat id that grants or advances The Ring emblem (CR 701.54a, 701.54c).
+pub const RING_TEMPT_STEP: u8 = 12;
+/// `DESIGNATE` seat id that emits `Act(RING_TEMPTS)` (CR 701.54d).
+pub const RING_TEMPT_ACT: u8 = 13;
+/// `LinkSet` link id on a seat's Ring emblem holding its tempt count (CR 701.54c).
+pub const RING_LEVEL_LINK: u16 = 0x7F54;
+
+/// Whether `p` is part of a suspect designation (CR 701.60).
+#[inline]
+pub const fn is_suspect(p: &gx_view::ce::part::Part) -> bool {
+    p.p == SUSPECT && matches!(p.op, Op::AddKeywords | Op::Rule)
+}
+
+/// Whether `p` is part of a Ring-bearer designation (CR 701.54).
+#[inline]
+pub const fn is_ring_bearer(p: &gx_view::ce::part::Part) -> bool {
+    p.p == RING_BEARER && matches!(p.op, Op::AddTypes | Op::Rule)
+}
+
+/// How many times the Ring has tempted `seat` (CR 701.54c), read from its
+/// Ring emblem's link record. Returns 0 in O(1) when no link records are live.
+#[inline]
+pub fn ring_level<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8) -> u16 {
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return 0;
+    }
+    let cmd = gx_state::zone::command(r.n);
+    for (i, rec) in r.links.iter().enumerate() {
+        let free = r
+            .links_free
+            .get(i / 32)
+            .is_some_and(|w| w & (1 << (i % 32)) != 0);
+        if free || rec.link != RING_LEVEL_LINK {
+            continue;
+        }
+        let owner = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(rec.owner));
+        if let Some(si) = owner
+            && r.slots
+                .get(usize::from(si))
+                .is_some_and(|s| s.zone == cmd && s.owner() == seat)
+        {
+            return rec.value;
+        }
+    }
+    0
+}
+
+/// Whether `obj` has a live Ring-bearer record (CR 701.54b), optionally
+/// restricted to `seat` as the tempting player (CR 701.54e). Returns `false`
+/// in O(1) when no `CeRecord` is live.
+#[inline]
+pub fn is_ring_bearer_obj<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    obj: u32,
+    seat: Option<u8>,
+) -> bool {
+    let r = g.regions();
+    if crate::control::step::none_used(r.ce_free, r.ce.len()) {
+        return false;
+    }
+    r.ce.iter().enumerate().any(|(k, rec)| {
+        let free = r
+            .ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0);
+        !free
+            && rec.scope == obj
+            && seat.is_none_or(|s| rec.controller() == s)
+            && prog
+                .part(rec.routine, rec.part)
+                .is_some_and(|p| is_ring_bearer(&p))
+    })
+}
 
 /// Seats a goad can name.
 const SEATS: usize = 8;

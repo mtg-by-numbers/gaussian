@@ -1,0 +1,156 @@
+# The Ring emblem gains four cumulative abilities as it tempts you (CR 701.54c):
+# 1) legendary and cannot be blocked by creatures with greater power;
+# 2) attacks -> draw a card, then discard a card;
+# 3) becomes blocked by a creature -> that creature's controller sacrifices it
+#    at end of combat;
+# 4) deals combat damage to a player -> each opponent loses 3 life. Four seats.
+scenario the-ring-emblem-gains-all-four-abilities
+cites 701.54c
+source cr-rule 701.54c
+seats 4
+format duel
+tag combat designation multiplayer
+def "Ring Call" sorcery cost {0} ring-tempts
+def "Hall Scout" creature 2/3 keywords vigilance
+def "Tall Brute" creature 3/3 keywords defender
+def "Equal Guard" creature 2/3 keywords defender
+def "Spare Scroll" creature 1/1
+
+[setup]
+card p1 battlefield "Hall Scout" as @scout
+card p2 battlefield "Tall Brute" as @brute
+card p2 battlefield "Equal Guard" as @guard
+card p1 hand "Ring Call" as @t1
+card p1 hand "Ring Call" as @t2
+card p1 hand "Ring Call" as @t3
+card p1 hand "Ring Call" as @t4
+card p1 hand "Spare Scroll" as @discard1
+card p1 hand "Spare Scroll" as @discard2
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+# Tempt 1: legendary + cannot be blocked by greater power (3/3 brute cannot
+# block 2/3 scout, 2/3 guard can).
+p1 cast @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scout
+
+[expect]
+ring-level p1 1
+ring-bearer @scout
+is-legendary @scout
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @brute @scout
+offered block @guard @scout
+
+[actions]
+# Finish combat without blocking, then tempt 2 and 3 in main2 -> next combat
+# tests level 2 (attack loot) and level 3 (blocker sacrificed at end of combat).
+p2 block done
+p1 pass-to p1 main2
+p1 cast @t2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scout
+p1 cast @t3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scout
+
+[expect]
+ring-level p1 3
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+# Level 2 attack trigger resolves: draw 1, discard @discard1.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @discard1
+
+[expect]
+zone @discard1 graveyard
+
+[actions]
+# Advance to blockers; @guard (2/3) blocks @scout (2/3). Level 3 trigger
+# schedules a delayed sacrifice at end of combat; combat damage leaves both
+# alive, then at end of combat @guard is sacrificed.
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @guard @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+zone @guard graveyard
+zone @scout battlefield
+
+[actions]
+# Tempt 4 in main2 -> next turn @scout attacks p2 unblocked (only @brute 3/3
+# remains and cannot block @scout); deals 2 combat damage to p2 and level 4
+# makes every opponent (p2, p3, p4) lose 3 life.
+p1 cast @t4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scout
+
+[expect]
+ring-level p1 4
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @discard2
+p1 pass-to p1 main2
+
+[expect]
+life p2 13
+life p3 17
+life p4 17

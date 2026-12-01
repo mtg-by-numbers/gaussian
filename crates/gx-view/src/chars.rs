@@ -408,7 +408,10 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
             x.set_controller(seat);
             set_field(&mut s, sig::CTL, 8, seat_bit(seat as usize) as u64);
         }
-        Op::AddTypes => set_field(&mut s, sig::TYPES, 16, types | p.arg),
+        Op::AddTypes => {
+            let t = field(s, sig::TYPES, 24) | p.arg;
+            set_field(&mut s, sig::TYPES, 24, t);
+        }
         Op::SetTypes => set_field(&mut s, sig::TYPES, 16, p.arg),
         Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
         Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),

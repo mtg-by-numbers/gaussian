@@ -207,6 +207,10 @@ pub fn effect_of<'p>(
     let r = s.stack_ability;
     if s.stack_source == 0 {
         prog.spell_by_routine(r)
+    } else if s.stack_source == gx_state::event::emit::SOURCELESS
+        && r == crate::trigger::inherent::RING_ATTACK_LOOT
+    {
+        Some(crate::trigger::inherent::ring_loot_spell())
     } else if s.cast_flags & ACTIVATED != 0 {
         prog.ability_by_routine(r).map(|a| a.effect)
     } else if s.cast_flags & PROGRAM != 0 && r & gx_view::trig_index::ABILITY_RECORD == 0 {

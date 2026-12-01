@@ -15,6 +15,10 @@
 //! (CR 309, 701.49), which does not exist yet.
 
 use super::*;
+use crate::control::combat::require::{is_ring_bearer_obj, ring_level};
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Ctx, Mode, Opcode};
+use gx_prog::spell::{Spell, Timing};
 use gx_state::event::designation;
 
 /// The `ability` word of the monarch's end-step draw: a stub index no card
@@ -32,8 +36,83 @@ pub const INITIATIVE_STEAL_BASE: u16 = 0x7F20;
 /// Mask for matching `MONARCH_STEAL_BASE` / `INITIATIVE_STEAL_BASE`.
 pub const STEAL_MASK: u16 = 0xFFF8;
 
+/// Ring level 2 (CR 701.54c): "Whenever your Ring-bearer attacks, draw a card,
+/// then discard a card."
+pub const RING_ATTACK_LOOT: u16 = 0x7F30;
+
+/// Ring level 4 (CR 701.54c): "Whenever your Ring-bearer deals combat damage
+/// to a player, each opponent loses 3 life."
+pub const RING_DAMAGE_LOSE3: u16 = 0x7F31;
+
+/// Ring level 3 (CR 701.54c): "Whenever your Ring-bearer becomes blocked by a
+/// creature, that creature's controller sacrifices it at end of combat."
+/// `stack_source` carries the blocker's exact `ObjRef`.
+pub const RING_BLOCKED_SAC: u16 = 0x7F32;
+
+/// Delayed end-of-combat sacrifice trigger created by [`RING_BLOCKED_SAC`]
+/// (CR 701.54c). `stack_source` carries the blocker's exact `ObjRef`.
+pub const RING_EOC_SAC: u16 = 0x7F33;
+
+/// Whether `ability` is one of this module's inherent ability codes.
+#[inline]
+pub const fn is_inherent(ability: u16) -> bool {
+    matches!(
+        ability,
+        MONARCH_DRAW | RING_ATTACK_LOOT | RING_DAMAGE_LOSE3 | RING_BLOCKED_SAC | RING_EOC_SAC
+    ) || matches!(
+        ability & STEAL_MASK,
+        MONARCH_STEAL_BASE | INITIATIVE_STEAL_BASE
+    )
+}
+
+/// Built-in 3-op routine for [`RING_ATTACK_LOOT`] (`DRAW ctx.controller, #1;
+/// DISCARD ctx.controller, #1, #0; RET`, CR 701.54c).
+const RING_LOOT_OPS: [Op; 3] = [
+    Op {
+        opcode: Opcode::Draw as u8,
+        modes: (Mode::Ctx as u8) | ((Mode::Imm as u8) << 2),
+        a: Ctx::Controller as u16,
+        b: 1,
+        c: 0,
+    },
+    Op {
+        opcode: Opcode::Discard as u8,
+        modes: (Mode::Ctx as u8) | ((Mode::Imm as u8) << 2) | ((Mode::Imm as u8) << 4),
+        a: Ctx::Controller as u16,
+        b: 1,
+        c: 0,
+    },
+    Op {
+        opcode: Opcode::Ret as u8,
+        modes: 0,
+        a: 0,
+        b: 0,
+        c: 0,
+    },
+];
+
+/// The `Spell` view for [`RING_ATTACK_LOOT`], resolved through `control::resolve`.
+pub fn ring_loot_spell() -> Spell<'static> {
+    Spell {
+        cost: [0; 8],
+        additional: [0; 8],
+        targets: &[],
+        ops: &RING_LOOT_OPS,
+        consts: &[],
+        regs: 0,
+        timing: Timing::Instant,
+        routine: RING_ATTACK_LOOT,
+        modes: 0,
+        x: false,
+        divide: 0,
+    }
+}
+
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
 const COMBAT_FLAG: u8 = 1;
+
+/// `DeclareAttacker`/`DeclareBlocker` `flags` bit 0: entered attacking/blocking.
+const ENTERED_FLAG: u8 = 1;
 
 /// Bit mask of designations with an inherent combat-damage trigger.
 const COMBAT_MASK: u8 = (1 << designation::MONARCH) | (1 << designation::INITIATIVE);
@@ -46,17 +125,18 @@ fn holds<G: EmitStore + ?Sized>(g: &mut G, seat: u8, id: u8) -> bool {
         .is_some_and(|s| s.designations & (1 << id) != 0)
 }
 
-/// Emits one sourceless pending trigger for `controller` with `ability` in `batch`.
+/// Emits one pending inherent trigger for `controller` with `source` and `ability` in `batch`.
 fn pend_inherent<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
     controller: u8,
+    source: u32,
     ability: u16,
     batch: u16,
 ) -> Result<(), TrigError> {
     let p = Pending {
-        source: 0,
+        source,
         subject: 0,
         ability,
         amount: 0,
@@ -86,41 +166,50 @@ pub fn monarch_end_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         return Ok(false);
     }
     let batch = next_batch(g)?;
-    pend_inherent::<J, L, G>(g, d, log, seat, MONARCH_DRAW, batch)?;
+    pend_inherent::<J, L, G>(g, d, log, seat, 0, MONARCH_DRAW, batch)?;
     Ok(true)
 }
 
-/// Whether `rows` holds combat damage dealt to a seat holding the monarch or
-/// the initiative (CR 726.2, 727.2). Called only for batches that went through
-/// phase 1, so it adds zero work to non-damage fast paths and reads a seat
-/// byte only when combat damage hits a player.
+/// Whether any Ring emblem and CE record are live, gating Ring combat
+/// trigger checks on the fast path in O(1).
+#[inline]
+pub fn ring_active<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    let r = g.regions();
+    !crate::control::step::none_used(r.ce_free, r.ce.len())
+        && !crate::control::step::none_used(r.links_free, r.links.len())
+}
+
+/// Whether `rows` holds combat events that may fire a monarch, initiative or
+/// Ring-bearer inherent trigger (CR 726.2, 727.2, 701.54c).
 pub fn has_combat_damage<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
+    let has_ring = ring_active(g);
     let seats = g.regions().seats;
-    rows.iter().any(|ev| {
-        ev.event_kind() == Some(K::DamageDealt)
-            && ev.flags() & COMBAT_FLAG != 0
-            && ev.c() > 0
-            && ev.b < crate::exec::SEAT_LIMIT
-            && seats
-                .get(ev.b as usize)
-                .is_some_and(|s| s.designations & COMBAT_MASK != 0)
+    rows.iter().any(|ev| match ev.event_kind() {
+        Some(K::DamageDealt)
+            if ev.flags() & COMBAT_FLAG != 0 && ev.c() > 0 && ev.b < crate::exec::SEAT_LIMIT =>
+        {
+            has_ring
+                || seats
+                    .get(ev.b as usize)
+                    .is_some_and(|s| s.designations & COMBAT_MASK != 0)
+        }
+        Some(K::DeclareAttacker | K::DeclareBlocker)
+            if has_ring && ev.flags() & ENTERED_FLAG == 0 =>
+        {
+            true
+        }
+        _ => false,
     })
 }
 
-/// Observes combat damage in `rows` for the monarch's and initiative's inherent
-/// triggered abilities (CR 726.2, 727.2). Assumes `d` holds fresh `chars`
-/// (pulled by phase 4's `after_write`).
-///
-/// - Monarch (726.2): "Whenever a creature deals combat damage to the monarch,
-///   its controller becomes the monarch" — one trigger per creature.
-/// - Initiative (727.2): "Whenever one or more creatures a player controls deal
-///   combat damage to the player who has the initiative, the controller of
-///   those creatures takes the initiative" — one trigger per attacking
-///   controller per batch.
+/// Observes combat events in `rows` for the monarch, initiative and Ring
+/// emblem inherent triggered abilities (CR 726.2, 727.2, 701.54c). Assumes `d`
+/// holds fresh `chars` (pulled by phase 4's `after_write`).
 pub fn combat_damage<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
+    prog: &dyn Program,
     rows: &[Event],
     batch: u16,
 ) -> Result<(), TrigError>
@@ -129,70 +218,109 @@ where
 {
     let mut init_seen: u8 = 0;
     for ev in rows {
-        if ev.event_kind() != Some(K::DamageDealt)
-            || ev.flags() & COMBAT_FLAG == 0
-            || ev.c() == 0
-            || ev.b >= crate::exec::SEAT_LIMIT
-        {
-            continue;
-        }
-        let victim = ev.b as u8;
-        let desig = g
-            .regions()
-            .seats
-            .get(usize::from(victim))
-            .map_or(0, |s| s.designations);
-        if desig & COMBAT_MASK == 0 {
-            continue;
-        }
-        let attacker_ctl = {
-            let v = d.view();
-            let ch = slot_of(g, ev.a)
-                .and_then(|si| chars::get(&v, si))
-                .or_else(|| crate::act::held_source_lki(g, ev.a));
-            match ch {
-                Some(c) if chars::types(&c) & trig_index::TYPE_CREATURE != 0 => c.controller(),
-                _ => continue,
+        match ev.event_kind() {
+            Some(K::DeclareAttacker) if ev.flags() & ENTERED_FLAG == 0 => {
+                // CR 701.54c (level 2): Ring-bearer attacks -> loot.
+                let ctl = ev.seat();
+                if ctl < 8
+                    && is_ring_bearer_obj(g, prog, ev.a, Some(ctl))
+                    && ring_level(g, ctl) >= 2
+                {
+                    pend_inherent::<J, L, G>(g, d, log, ctl, 0, RING_ATTACK_LOOT, batch)?;
+                }
             }
-        };
-        if attacker_ctl >= 8 {
-            continue;
-        }
-        if desig & (1 << designation::MONARCH) != 0 {
-            pend_inherent::<J, L, G>(
-                g,
-                d,
-                log,
-                victim,
-                MONARCH_STEAL_BASE | u16::from(attacker_ctl),
-                batch,
-            )?;
-        }
-        if desig & (1 << designation::INITIATIVE) != 0 && init_seen & (1 << attacker_ctl) == 0 {
-            init_seen |= 1 << attacker_ctl;
-            pend_inherent::<J, L, G>(
-                g,
-                d,
-                log,
-                victim,
-                INITIATIVE_STEAL_BASE | u16::from(attacker_ctl),
-                batch,
-            )?;
+            Some(K::DeclareBlocker) if ev.flags() & ENTERED_FLAG == 0 => {
+                // CR 701.54c (level 3): Ring-bearer becomes blocked -> sacrifice blocker at EOC.
+                let attacker_ctl = {
+                    let v = d.view();
+                    slot_of(g, ev.b)
+                        .and_then(|si| chars::get(&v, si))
+                        .map(|c| c.controller())
+                };
+                if let Some(ctl) = attacker_ctl
+                    && ctl < 8
+                    && is_ring_bearer_obj(g, prog, ev.b, Some(ctl))
+                    && ring_level(g, ctl) >= 3
+                {
+                    pend_inherent::<J, L, G>(g, d, log, ctl, ev.a, RING_BLOCKED_SAC, batch)?;
+                }
+            }
+            Some(K::DamageDealt)
+                if ev.flags() & COMBAT_FLAG != 0
+                    && ev.c() > 0
+                    && ev.b < crate::exec::SEAT_LIMIT =>
+            {
+                let victim = ev.b as u8;
+                let desig = g
+                    .regions()
+                    .seats
+                    .get(usize::from(victim))
+                    .map_or(0, |s| s.designations);
+                let attacker_ctl = {
+                    let v = d.view();
+                    let ch = slot_of(g, ev.a)
+                        .and_then(|si| chars::get(&v, si))
+                        .or_else(|| crate::act::held_source_lki(g, ev.a));
+                    match ch {
+                        Some(c) if chars::types(&c) & trig_index::TYPE_CREATURE != 0 => {
+                            c.controller()
+                        }
+                        _ => continue,
+                    }
+                };
+                if attacker_ctl >= 8 {
+                    continue;
+                }
+                if desig & (1 << designation::MONARCH) != 0 {
+                    pend_inherent::<J, L, G>(
+                        g,
+                        d,
+                        log,
+                        victim,
+                        0,
+                        MONARCH_STEAL_BASE | u16::from(attacker_ctl),
+                        batch,
+                    )?;
+                }
+                if desig & (1 << designation::INITIATIVE) != 0
+                    && init_seen & (1 << attacker_ctl) == 0
+                {
+                    init_seen |= 1 << attacker_ctl;
+                    pend_inherent::<J, L, G>(
+                        g,
+                        d,
+                        log,
+                        victim,
+                        0,
+                        INITIATIVE_STEAL_BASE | u16::from(attacker_ctl),
+                        batch,
+                    )?;
+                }
+                // CR 701.54c (level 4): Ring-bearer deals combat damage to a
+                // player -> each opponent loses 3 life.
+                if is_ring_bearer_obj(g, prog, ev.a, Some(attacker_ctl))
+                    && ring_level(g, attacker_ctl) >= 4
+                {
+                    pend_inherent::<J, L, G>(g, d, log, attacker_ctl, 0, RING_DAMAGE_LOSE3, batch)?;
+                }
+            }
+            _ => {}
         }
     }
     Ok(())
 }
 
-/// Stages the proposed events of a sourceless inherent triggered ability on
-/// the stack (CR 726.2, 727.2), returning how many events were written to `out`.
+/// Stages the proposed events of an inherent triggered ability on the stack
+/// (CR 726.2, 727.2, 701.54c), returning how many events were written to `out`.
 pub(super) fn resolve_effect(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
     seats: &[gx_state::store::d01_store_identity_zones::Seat],
     n: usize,
     left: u8,
-    ctl: u8,
-    ability: u16,
+    obj: &gx_state::store::d01_store_identity_zones::Slot,
     out: &mut [Event],
 ) -> usize {
+    let (ctl, source, ability) = (obj.controller(), obj.stack_source, obj.stack_ability);
     let mut k = 0;
     let mut put = |e: Event| {
         if let Some(x) = out.get_mut(k) {
@@ -202,6 +330,27 @@ pub(super) fn resolve_effect(
     };
     if ability == MONARCH_DRAW {
         put(Event::new(K::Draw, 0).with_seat(ctl));
+        return k;
+    }
+    if ability == RING_DAMAGE_LOSE3 {
+        for s in (0..n as u8).filter(|&s| s != ctl && left & (1 << (s & 7)) == 0) {
+            put(Event::new(K::LoseLife, 0).with_seat(s).with_b(3));
+        }
+        return k;
+    }
+    if ability == RING_EOC_SAC {
+        if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source))
+            && let Some(s) = slots.get(usize::from(si))
+            && s.zone == zone::battlefield(n)
+        {
+            let gy = zone::graveyard(usize::from(s.owner()));
+            put(Event::zone_move(
+                0,
+                source,
+                zone::pack_dest(gy, zone::Pos::Top),
+                Cause::Sacrifice,
+            ));
+        }
         return k;
     }
     let id = match ability & STEAL_MASK {

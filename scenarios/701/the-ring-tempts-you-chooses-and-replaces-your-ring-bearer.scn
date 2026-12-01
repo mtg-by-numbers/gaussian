@@ -1,0 +1,57 @@
+# When the Ring tempts you, you choose a creature you control to become your
+# Ring-bearer until another creature becomes your Ring-bearer or another
+# player gains control of it (CR 701.54, 701.54a).
+scenario the-ring-tempts-you-chooses-and-replaces-your-ring-bearer
+cites 701.54 701.54a
+source cr-rule 701.54a
+seats 2
+format duel
+tag designation control
+def "Ring Call" sorcery cost {0} ring-tempts
+def "Mind Tether" enchantment aura cost {0} target creature control-enchanted
+def "First Scout" creature 2/2
+def "Second Scout" creature 2/2
+
+[setup]
+card p1 battlefield "First Scout" as @a
+card p1 battlefield "Second Scout" as @b
+card p1 hand "Ring Call" as @t1
+card p1 hand "Ring Call" as @t2
+card p2 hand "Mind Tether" as @steal
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+[actions]
+p1 cast @t1
+p1 pass
+p2 pass
+p1 choose @a
+
+[expect]
+ring-level p1 1
+ring-bearer @a
+not-ring-bearer @b
+
+[actions]
+p1 cast @t2
+p1 pass
+p2 pass
+p1 choose @b
+
+[expect]
+ring-level p1 2
+not-ring-bearer @a
+ring-bearer @b
+
+[actions]
+# Another player gaining control of your Ring-bearer ends the designation.
+p1 pass-to p2 main1
+p2 cast @steal target @b
+p2 pass
+p1 pass
+
+[expect]
+controller @b p2
+not-ring-bearer @b

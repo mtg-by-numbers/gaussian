@@ -5,7 +5,13 @@
 //! while one of its mutations is active.
 
 use super::super::{Game, Layout};
+use super::Before;
+use crate::run::Refusal;
 use gx_core::control::combat as cb;
+use gx_core::control::combat::require::GOAD;
+use gx_state::event::{Event, EventKind};
+use gx_view::ce::part::{Op, Program};
+use std::any::Any;
 
 group! {
     Cr2Combat;
@@ -38,6 +44,9 @@ group! {
     /// A goad requires nothing: the creature need not attack at all
     /// (CR 701.15b).
     GoadRequiresNothing,
+    /// A second goad by the same player adds another combat requirement
+    /// instead of having no effect (CR 701.15d).
+    RepeatGoadAddsRequirement,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -57,6 +66,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::GoadAvoidsNoOne, &["701.15c"]),
     (M::GoadNeverEnds, &["701.15", "701.15a"]),
     (M::GoadRequiresNothing, &["701.15b"]),
+    (M::RepeatGoadAddsRequirement, &["701.15d"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -69,4 +79,64 @@ impl super::hooks::Hooks for M {
             _ => (slot, t),
         }
     }
+
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        _b: &Before,
+        _saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        if self != M::RepeatGoadAddsRequirement {
+            return Ok(());
+        }
+        // When a seat has goaded a creature two or more times, a broken engine
+        // that counts duplicate goads lets that seat strictly outweigh any
+        // goader with fewer goads on the same creature (CR 701.15d broken).
+        let drop_ids = repeat_goad_outweighed(g);
+        for k in drop_ids {
+            g.emit(Event::new(EventKind::CeEnd, 0).with_c(k as u32))?;
+        }
+        Ok(())
+    }
+}
+
+/// Indices of goad records strictly outweighed by another seat's repeat goad
+/// on the same creature.
+fn repeat_goad_outweighed<G: Layout>(g: &mut Game<G>) -> Vec<usize> {
+    let mut active: Vec<(usize, u32, usize)> = Vec::new();
+    {
+        let r = g.g.regions();
+        for (k, rec) in r.ce.iter().enumerate() {
+            let free = r
+                .ce_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0);
+            if free || rec.scope == 0 {
+                continue;
+            }
+            let is_goad = g
+                .prog
+                .part(rec.routine, rec.part)
+                .is_some_and(|x| x.op == Op::Rule && x.p == GOAD);
+            if is_goad {
+                active.push((k, rec.scope, usize::from(rec.controller())));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for &(k, scope, ctl) in &active {
+        let mut counts = [0u8; 8];
+        for &(_, s, c) in &active {
+            if s == scope
+                && let Some(slot) = counts.get_mut(c)
+            {
+                *slot = slot.saturating_add(1);
+            }
+        }
+        let max = counts.iter().copied().max().unwrap_or(0);
+        if max >= 2 && counts.get(ctl).copied().unwrap_or(0) < max {
+            out.push(k);
+        }
+    }
+    out
 }

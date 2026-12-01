@@ -426,7 +426,8 @@ where
         let lki = lki_of(g, &ev);
         run.obs.look_back(&ev, lki.as_ref());
     }
-    let inherent_dmg = run.phase1 && crate::trigger::inherent::has_combat_damage(g, rows);
+    let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
+        && crate::trigger::inherent::has_combat_damage(g, rows);
     if !combat && !inherent_dmg && listen::unheard(&*g, &mut *d, pcx.prog, rows) {
         quiet::<J, L, G>(g, d, log, rows, batch, run.payload)?;
         for ev in rows {
@@ -451,7 +452,7 @@ where
                 if !inherent_dmg {
                     return Ok(());
                 }
-                crate::trigger::inherent::combat_damage::<J, L, G>(g, d, log, rows, batch)
+                crate::trigger::inherent::combat_damage::<J, L, G>(g, d, log, pcx.prog, rows, batch)
             })
             .map_err(ActError::Trigger)
             .and_then(|()| {
