@@ -12,7 +12,7 @@ pub mod engine;
 mod files;
 
 pub use engine::CoreEngine;
-pub use files::{RunResult, files, prove, run_file};
+pub use files::{RunResult, files, prove, prove_by, run_file, run_file_traced};
 
 use crate::dsl::{self, Arg, Expect, Lined, Problem, Scenario, Setup, Step, Verb};
 use crate::ledger::Pin;
@@ -105,6 +105,43 @@ pub enum Outcome {
     /// Well formed, but the engine cannot run a statement yet (the reason
     /// at its line). Like `Dry`, it proves nothing; the ledger counts it as `dry`.
     NotImpl(Vec<Problem>),
+}
+
+/// Why a run failed. Only [`Failure::Expectation`] lets a mutant's kill
+/// credit an id (#807): a refusal, a spent budget, an observation error, an
+/// open decision or a panic shows that the wrong engine went somewhere else,
+/// not that a fact the cited rule fixes came out wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Failure {
+    /// An `[expect]` fact differed. Wins over every other cause in one run.
+    Expectation,
+    /// The engine failed while observing a fact ([`Observed::Broken`]).
+    Broken,
+    /// The engine refused a setup statement or the header.
+    Setup,
+    /// The engine refused an action or a tape result.
+    Refused,
+    /// The run spent more transitions than its `budget`.
+    Budget,
+    /// A decision other than priority was left open and not asserted.
+    OpenDecision,
+    /// The engine panicked (caught by the mutation check, never by [`run`]).
+    Panic,
+}
+
+impl Failure {
+    /// The cause as one word, for reports.
+    pub fn word(self) -> &'static str {
+        match self {
+            Failure::Expectation => "expectation",
+            Failure::Broken => "observe-error",
+            Failure::Setup => "setup",
+            Failure::Refused => "refused",
+            Failure::Budget => "budget",
+            Failure::OpenDecision => "open-decision",
+            Failure::Panic => "panic",
+        }
+    }
 }
 
 impl Outcome {
@@ -407,24 +444,38 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
 
 /// Runs a parsed scenario: static checks, then setup, then the steps in order.
 pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
+    run_traced(sc, pin, engine).0
+}
+
+/// [`run`], with the cause when the outcome is [`Outcome::Fail`] (`None`
+/// otherwise). An `[expect]` fact that differed is the cause even when a
+/// refusal or the budget stopped the run later.
+pub fn run_traced<E: Engine>(
+    sc: &Scenario,
+    pin: &Pin,
+    engine: &mut E,
+) -> (Outcome, Option<Failure>) {
     let problems = check(sc, pin);
     if !problems.is_empty() {
-        return Outcome::Invalid(problems);
+        return (Outcome::Invalid(problems), None);
     }
     // `[setup]` tape results are `Setup::Tape` items: the engine's setup
     // queues them before it builds the state, so a start game's shuffles and
     // seating read them (16 "Grammar"; REVIEW-neon F4).
     if let Err(Lined { line, item }) = engine.setup(sc) {
-        return stopped(Vec::new(), line, "setup", item);
+        return stopped(Vec::new(), None, line, "setup", item);
     }
     let mut spent: u32 = 0;
     let mut fails = Vec::new();
+    // The first cause seen among the facts: a differing fact outranks an
+    // observation error.
+    let mut cause: Option<Failure> = None;
     let mut unknown = false;
     for Lined { line, item } in &sc.steps {
         match item {
             Step::Tape(t) => {
                 if let Err(e) = engine.tape(t) {
-                    return stopped(fails, *line, "tape", e);
+                    return stopped(fails, cause, *line, "tape", e);
                 }
             }
             Step::Act(a) => match engine.apply(a) {
@@ -435,22 +486,28 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
                             line: *line,
                             msg: format!("over budget: {spent} transitions, budget {}", sc.budget),
                         });
-                        return Outcome::Fail(fails);
+                        return (Outcome::Fail(fails), Some(cause.unwrap_or(Failure::Budget)));
                     }
                 }
-                Err(e) => return stopped(fails, *line, "action", e),
+                Err(e) => return stopped(fails, cause, *line, "action", e),
             },
             Step::Expect(e) => match engine.observe(e) {
                 Observed::Holds => {}
-                Observed::Differs(got) => fails.push(Problem {
-                    line: *line,
-                    msg: format!("expected {e:?}, engine has {got}"),
-                }),
+                Observed::Differs(got) => {
+                    cause = Some(Failure::Expectation);
+                    fails.push(Problem {
+                        line: *line,
+                        msg: format!("expected {e:?}, engine has {got}"),
+                    });
+                }
                 Observed::Unknown => unknown = true,
-                Observed::Broken(why) => fails.push(Problem {
-                    line: *line,
-                    msg: format!("expected {e:?}, engine error: {why}"),
-                }),
+                Observed::Broken(why) => {
+                    cause = cause.or(Some(Failure::Broken));
+                    fails.push(Problem {
+                        line: *line,
+                        msg: format!("expected {e:?}, engine error: {why}"),
+                    });
+                }
             },
         }
     }
@@ -471,32 +528,45 @@ pub fn run<E: Engine>(sc: &Scenario, pin: &Pin, engine: &mut E) -> Outcome {
         && !asserted
         && let Some(open) = engine.open_decision()
     {
+        cause = Some(Failure::OpenDecision);
         fails.push(Problem {
             line: 0,
             msg: format!("ends with an open {open} decision no `decision` expectation asserts"),
         });
     }
     if !fails.is_empty() {
-        Outcome::Fail(fails)
+        (Outcome::Fail(fails), cause)
     } else if unknown {
-        Outcome::Dry
+        (Outcome::Dry, None)
     } else {
-        Outcome::Pass
+        (Outcome::Pass, None)
     }
 }
 
 /// The outcome of a run the engine stopped at `line`. Facts that already
-/// differed still fail the scenario: a later not-impl never hides them.
-fn stopped(mut fails: Vec<Problem>, line: u32, what: &str, e: Refusal) -> Outcome {
+/// differed still fail the scenario: a later not-impl never hides them, and
+/// they stay the cause (`cause`).
+fn stopped(
+    mut fails: Vec<Problem>,
+    cause: Option<Failure>,
+    line: u32,
+    what: &str,
+    e: Refusal,
+) -> (Outcome, Option<Failure>) {
     match e {
         Refusal::Refused(m) => {
             fails.push(Problem {
                 line,
                 msg: format!("{what} refused: {m}"),
             });
-            Outcome::Fail(fails)
+            let own = if what == "setup" {
+                Failure::Setup
+            } else {
+                Failure::Refused
+            };
+            (Outcome::Fail(fails), Some(cause.unwrap_or(own)))
         }
-        Refusal::NotImpl(_) if !fails.is_empty() => Outcome::Fail(fails),
-        Refusal::NotImpl(msg) => Outcome::NotImpl(vec![Problem { line, msg }]),
+        Refusal::NotImpl(_) if !fails.is_empty() => (Outcome::Fail(fails), cause),
+        Refusal::NotImpl(msg) => (Outcome::NotImpl(vec![Problem { line, msg }]), None),
     }
 }

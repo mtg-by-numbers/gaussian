@@ -1,8 +1,9 @@
 # A copy of a permanent spell becomes a token as it resolves (608.3f): the
 # creature spell and its copy both end on the battlefield, one of them a
-# token that is a copy of the card.
+# token that is a copy of the card. No fact here checks the token, so it
+# cites the copy on the stack (707.10), not 608.3f (#807).
 scenario a-copy-of-a-permanent-spell-enters-as-a-token
-cites 608.3f 608.3
+cites 608.3 707.10
 source cr-rule 608.3f
 seats 4
 format duel

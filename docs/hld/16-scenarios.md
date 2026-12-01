@@ -551,6 +551,17 @@ lands in [15](15-everything-in.md) flips twice: the landing edits its row from
 A passing scenario outranks `deferred` too, so the order of the two never
 changes the result.
 
+A pass is proven (#807) only when a mutant whose `ALL` row names the id makes
+that scenario fail on an `[expect]` fact (`run::Failure::Expectation`). A
+refusal, a setup refusal, a spent budget, an observation error, an open
+decision or a panic is a kill that proves nothing, and `bin/ledger` lists such
+kills by cause beside the unproven ids. Two rules follow the diagram: an id in
+`scenarios/unobservable.txt` (one id and its reason per line, such as
+redundant keyword instances, which the OR'd keyword bits make invisible) reads
+`n/a` whatever cites it, and a bare title id (one with lettered subrules) that
+would read `follows` reads `partial` while any subrule that is not `n/a` or
+`deferred` does not follow.
+
 **Affected scenarios.** A changed path `crates/<crate>/src/<module>...` becomes
 `<crate>::<module>` (a `lib.rs` change becomes the whole crate); an id is hit
 when its home module equals it or sits below it; a scenario is affected when it

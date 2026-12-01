@@ -27,7 +27,8 @@ group! {
     DrawsOnlyOne,
     /// A draw from an empty library is forgotten at once (CR 121.4).
     EmptyDrawForgotten,
-    /// A gain of 0 life is a gain of 1 (CR 119.9, 119.10).
+    /// A gain of 0 life is a gain of 1 (CR 119.9). It makes a gain event,
+    /// so it breaks 119.9, never 119.10's replacement (#807).
     ZeroGainIsGain,
     /// A payment of 0 life is one that cannot be made (CR 119.4b).
     ZeroLifeUnpayable,
@@ -71,7 +72,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DamageClearedEarly, &["120.6"]),
     (M::DrawsOnlyOne, &["121.2"]),
     (M::EmptyDrawForgotten, &["121.4"]),
-    (M::ZeroGainIsGain, &["119.9", "119.10"]),
+    (M::ZeroGainIsGain, &["119.9"]),
     (M::ZeroLifeUnpayable, &["119.4b"]),
     (M::ZeroDamageIsDealt, &["120.8"]),
     (M::NoncreatureSourceHarmless, &["120.2", "120.2b"]),
