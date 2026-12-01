@@ -69,11 +69,10 @@ fn corpus_on(engine: impl Fn() -> run::CoreEngine) -> (ledger::Inputs, Vec<run::
 /// yet (not-impl), never fails; every id a passing scenario proves (a
 /// mutation naming it makes the scenario fail on an `[expect]` fact,
 /// REVIEW-228 F4, #807) follows, unless it is multiplayer and no four-seat
-/// scenario passes it, its rule-map row declares `partial` or `not-impl`,
-/// it is unobservable (`scenarios/unobservable.txt`), or it is a bare title
-/// with a subrule that is not `follows`, `n/a` or `deferred`; and no other
-/// id follows. The expected outcomes come from the scenarios themselves
-/// (REVIEW-219 F23).
+/// scenario passes it, it is unobservable (`scenarios/unobservable.txt`),
+/// or it is a bare title with a subrule that is not `follows`, `n/a` or
+/// `deferred`; and no other id follows. The expected outcomes come from
+/// the scenarios themselves (REVIEW-219 F23).
 #[test]
 fn the_corpus_runs_on_the_core_engine() {
     let (inputs, raw) = corpus_on(run::CoreEngine::new);
@@ -148,12 +147,6 @@ fn the_corpus_runs_on_the_core_engine() {
             !inputs.multi.covers(id) || proven.iter().any(|(j, s)| j == id && *s >= 4)
         })
         .filter(|(id, _)| inputs.unobservable.reason(id).is_none())
-        .filter(|(id, _)| {
-            !inputs
-                .homes
-                .get(id.as_str())
-                .is_some_and(ledger::Home::caps_follows)
-        })
         .map(|(id, _)| id.as_str())
         .collect();
     want.sort_unstable();

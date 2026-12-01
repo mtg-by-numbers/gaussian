@@ -709,8 +709,9 @@ implements the trait; today `DryEngine` allocates nothing.
 - **Determinism.** The same files give the same report byte for byte: inputs are
   read in sorted path order, maps are `BTreeMap`, and nothing reads a clock or a
   random source.
-- **One status source.** No rules doc writes a ledger status; the gorge column of
-  a rule map is evidence about gorge, never gaussian's status.
+- **One status source.** No rules doc writes a ledger status; the `Reference status`
+  column of a rule map is informational evidence about the reference engine only,
+  never an input to gaussian's ledger status.
 - **Dry proves nothing.** `dry`, `not-impl` included, never contributes to `follows` or `partial`.
 - **Every id has a row.** The ledger has exactly one row per id at the pin; an id
   with no rule-map home is `not-impl` with home `unhomed`, and `check.py` fails it.
