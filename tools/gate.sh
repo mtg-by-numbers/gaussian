@@ -287,12 +287,15 @@ group_static() {
 	step gen-tests python3 -m unittest tools/gen/test_gen.py
 	# The landing helpers (tools/orch) and the report script, on fixtures with stubbed git, gh and cargo (no network).
 	step orch-tests python3 -m unittest tools/orch/tests/test_orch.py
+	step handoff-issue-tests python3 -m unittest tools/orch/tests/test_handoff_issues.py
 	step report-tests python3 -m unittest tools/static/test_report.py
 	# The CI worker script (ops/runner), on a fake box with faked gh and ssh.
 	step runner-tests python3 -m unittest ops/runner/test_worker.py
 	step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
 	# The re-run decision for a gate run killed without a verdict or timed out (.github/workflows/retry.yml).
 	step retry-tests python3 -m unittest tools/ci/test_retry.py
+	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
+	step issue-state-tests python3 -m unittest tools/ci/test_issue_state.py
 	step site-tests python3 -m unittest tools/site/test_nav.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
