@@ -1,33 +1,192 @@
 //! `gx-scenario::run::engine::program::cr2_status`: the `status` lane's card-table
-//! words compiled for the engine. Seams stub: nothing yet. `row` runs for
-//! every def after the base row is built; `link` once after the base links;
-//! `TRIGGERS` maps the lane's `triggered` event words
-//! (`dsl::words::cr2_status::TRIGGERS`).
+//! words compiled for the engine (suspect, CR 701.60; the Ring tempts you,
+//! CR 701.54). `row` runs for every def after the base row is built; `link`
+//! once after the base links; `TRIGGERS` maps the lane's `triggered` event
+//! words (`dsl::words::cr2_status::TRIGGERS`).
 
-use super::{Ids, Row, ScenarioProgram, TriggerWord};
-use crate::dsl::Def;
+use super::{ABILITIES, Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, routine, words};
+use crate::dsl::{Def, LayerScope};
 use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr2_status::M;
+use gx_core::control::combat::require::{
+    OBJ_SUSPECT, RING_BEARER, RING_TEMPT_ACT, RING_TEMPT_STEP, SUSPECT,
+};
+use gx_prog::filter::MAX_WORDS;
+use gx_prog::spell::{Cond, On, cond, seat};
+use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
+use gx_view::chars::{ch_flag, kw};
+use gx_view::sba_cand::ty;
+
+/// Card type bit of a creature.
+const CREATURE: u16 = 1 << 3;
 
 /// The `status` lane's `triggered` event words.
-pub(super) const TRIGGERS: &[TriggerWord] = &[];
+pub(super) const TRIGGERS: &[TriggerWord] = &[TriggerWord {
+    name: "ring-tempts",
+    on: |_| (On::RingTempts, seat::YOU),
+}];
 
 /// The `status` lane's part of def `i`'s row.
 pub(super) fn row(
-    _d: &Def,
+    d: &Def,
     _i: usize,
-    _ids: &mut Ids,
-    _mutation: Mutation,
-    _row: &mut Row,
+    ids: &mut Ids,
+    mutation: Mutation,
+    row: &mut Row,
 ) -> Result<(), String> {
+    row.rules |= d.cr2_status.suspect || d.cr2_status.ring_tempts;
+    if d.cr2_status.suspect && d.effects.list.is_empty() && d.does.is_none() {
+        // Duration code 3 (`WHILE_ON_BATTLEFIELD`, CR 701.60a); mutant ends at cleanup (1).
+        let until = if mutation == Mutation::Cr2Status(M::SuspectEndsAtEot) {
+            1
+        } else {
+            3
+        };
+        row.ops = routine(Some(&format!("ADD_EFFECT #0, r0, #{until}; RET")))?;
+    } else if d.cr2_status.unsuspect && d.effects.list.is_empty() && d.does.is_none() {
+        if mutation == Mutation::Cr2Status(M::UnsuspectIgnored) {
+            row.ops = routine(Some("RET"))?;
+        } else {
+            row.ops = routine(Some(&format!("UNDESIGNATE r0, #{OBJ_SUSPECT}; RET")))?;
+        }
+    } else if d.cr2_status.ring_tempts && d.effects.list.is_empty() && d.does.is_none() {
+        // CR 701.54a, 701.54c, 701.54d: advance Ring emblem, choose a creature
+        // you control as Ring-bearer (if any), then emit Act(RING_TEMPTS).
+        // `RingTemptNeedsCreature` jumps past Act(RING_TEMPTS) when s0 is empty.
+        let empty_pc = if mutation == Mutation::Cr2Status(M::RingTemptNeedsCreature) {
+            6
+        } else {
+            5
+        };
+        let f = words::filter(CREATURE, &[], 0, ids, Mutation::None)?;
+        let at = row.consts.len();
+        row.consts.resize(at + MAX_WORDS, 0);
+        if let Some(tail) = row.consts.get_mut(at..) {
+            f.encode(tail);
+        }
+        row.regs = (1 << 4) | 2;
+        row.ops = routine(Some(&format!(
+            "DESIGNATE ctx.controller, #{RING_TEMPT_STEP}, #0; \
+             CHOOSE_OBJ r0, #{at}, ctx.controller; \
+             FOR_EACH_IN r1, s0, #{empty_pc}; \
+             ADD_EFFECT #0, r1, #4; \
+             NEXT #2; \
+             DESIGNATE ctx.controller, #{RING_TEMPT_ACT}, #0; \
+             RET"
+        )))?;
+    }
     Ok(())
 }
 
 /// The `status` lane's links between rows, after every row is built.
 pub(super) fn link(
-    _p: &mut ScenarioProgram,
-    _defs: &[&Def],
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
     _ids: &mut Ids,
-    _mutation: Mutation,
+    mutation: Mutation,
 ) -> Result<(), (usize, String)> {
+    let any_filter = Filter {
+        self_only: false,
+        types_any: 0,
+        ctl: Rel::Any,
+        other: false,
+        attached: false,
+    };
+    for (i, d) in defs.iter().enumerate() {
+        let rid = u16::try_from(i + 1).unwrap_or(u16::MAX);
+        if d.cr2_status.if_ring_bearer && mutation != Mutation::Cr2Status(M::RingBearerCondIgnored)
+        {
+            for k in 0..d.triggered.len() {
+                let trig_rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
+                p.conds.insert(
+                    trig_rid,
+                    Cond {
+                        kind: cond::RING_BEARER,
+                        ..Cond::NONE
+                    },
+                );
+            }
+        }
+        if d.cr2_status.ring_tempts {
+            // Part 0 (layer 4): Ring-bearer is legendary (CR 701.54c level 1).
+            p.effects.insert(
+                (rid, 0),
+                Part {
+                    layer: layer::L4,
+                    op: Op::AddTypes,
+                    arg: if mutation == Mutation::Cr2Status(M::RingNoLegendary) {
+                        0
+                    } else {
+                        u64::from(ty::LEGENDARY) << 16
+                    },
+                    p: RING_BEARER,
+                    t: 0,
+                    from_regs: false,
+                    cda: false,
+                    filter: any_filter,
+                },
+            );
+            // Part 1 (rules): marks the Ring-bearer for combat blockability (CR 701.54c).
+            p.effects.insert(
+                (rid, 1),
+                Part {
+                    layer: layer::RULES,
+                    op: Op::Rule,
+                    arg: 0,
+                    p: RING_BEARER,
+                    t: 0,
+                    from_regs: false,
+                    cda: false,
+                    filter: any_filter,
+                },
+            );
+        }
+        if !d.cr2_status.suspect {
+            continue;
+        }
+        let at = d.effects.list.len()
+            + d.cr2_layers
+                .list
+                .iter()
+                .filter(|l| matches!(l.scope, LayerScope::Effect(_)))
+                .count();
+        let at = u8::try_from(at).map_err(|_| (i, "too many effect parts".to_string()))?;
+        // Part 0 (layer 6): menace (CR 701.60c).
+        p.effects.insert(
+            (rid, at),
+            Part {
+                layer: layer::L6,
+                op: Op::AddKeywords,
+                arg: if mutation == Mutation::Cr2Status(M::SuspectNoMenace) {
+                    0
+                } else {
+                    kw::MENACE
+                },
+                p: SUSPECT,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: any_filter,
+            },
+        );
+        // Part 1 (rules): can't block (CR 701.60c).
+        p.effects.insert(
+            (rid, at + 1),
+            Part {
+                layer: layer::RULES,
+                op: Op::Rule,
+                arg: if mutation == Mutation::Cr2Status(M::SuspectCanBlock) {
+                    0
+                } else {
+                    u64::from(ch_flag::CANT_BLOCK >> ch_flag::RULE_SHIFT)
+                },
+                p: SUSPECT,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: any_filter,
+            },
+        );
+    }
     Ok(())
 }

@@ -25,16 +25,19 @@
 //! battlefield or a seat row and one staged event per change.
 
 use gx_prog::op::Opcode;
-use gx_state::event::emit::attached_to;
+use gx_state::event::emit::{act_kind, attached_to};
 use gx_state::event::{EmitStore, Event, EventKind as K, designation};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::ObjRef;
-use gx_state::zone::{self, status};
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, live};
 use super::At;
+use crate::control::combat::require::{
+    OBJ_SUSPECT, RING_LEVEL_LINK, RING_TEMPT_ACT, RING_TEMPT_STEP,
+};
 
 impl Exec<'_> {
     /// Runs one of PHASE_OUT, PHASE_ALL, DESIGNATE, UNDESIGNATE (CR 702.26, 726, 727).
@@ -54,8 +57,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        // `J` is the journal the lane's `emit` calls name.
-        let _ = (d, log, chance, core::marker::PhantomData::<J>);
+        let _ = chance;
         let (op, pc) = (at.ins.op, at.pc);
         let [a, b, c] = at.ins.args;
         // A dead operand skips the op (CR 608.2b).
@@ -82,9 +84,23 @@ impl Exec<'_> {
                     return Err(ExecError::Operand { pc, op });
                 }
                 if x >= SEAT_LIMIT {
+                    if op == Opcode::Undesignate && id as u8 == OBJ_SUSPECT {
+                        return self.unsuspect(g, x, pc);
+                    }
                     return Err(ExecError::Unsupported(op));
                 }
                 let s = Self::seat(g, x, pc, op)?;
+                if op == Opcode::Designate && id as u8 == RING_TEMPT_STEP {
+                    return self.ring_tempt_level::<J, L, G>(g, d, log, s, v as u16, pc);
+                }
+                if op == Opcode::Designate && id as u8 == RING_TEMPT_ACT {
+                    return self.stage(
+                        Event::new(K::Act, 0)
+                            .with_seat(s)
+                            .with_cause(act_kind::RING_TEMPTS),
+                        pc,
+                    );
+                }
                 self.designate(g, s, id as u8, v, op == Opcode::Designate, pc)
             }
         }
@@ -231,5 +247,129 @@ impl Exec<'_> {
             }
         }
         self.stage(Event::new(kind, 0).with_seat(seat).with_c(word), pc)
+    }
+
+    /// `UNDESIGNATE obj, OBJ_SUSPECT, #0` (CR 701.60a): ends every live
+    /// suspect record on `obj`. Does nothing if `obj` is gone or not suspected.
+    fn unsuspect<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let Some(si) = live(g, obj) else {
+            return Ok(());
+        };
+        let target = {
+            let r = g.regions();
+            let Some(s) = r.slots.get(si) else {
+                return Ok(());
+            };
+            ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        };
+        let prog = self.work.derive.prog;
+        let mut ends = [0u16; 8];
+        let mut n = 0;
+        {
+            let r = g.regions();
+            for (k, rec) in r.ce.iter().enumerate() {
+                let free = r
+                    .ce_free
+                    .get(k / 32)
+                    .is_some_and(|w| w & (1 << (k % 32)) != 0);
+                if free || rec.scope != target {
+                    continue;
+                }
+                let suspect = prog
+                    .part(rec.routine, rec.part)
+                    .is_some_and(|p| crate::control::combat::require::is_suspect(&p));
+                if suspect && let Some(slot) = ends.get_mut(n) {
+                    *slot = k as u16;
+                    n += 1;
+                }
+            }
+        }
+        for &k in ends.iter().take(n) {
+            let dup = self.work.staged.get(..self.staged).is_some_and(|rows| {
+                rows.iter()
+                    .any(|e| e.kind == K::CeEnd as u8 && e.c() == u32::from(k))
+            });
+            if !dup {
+                self.stage(Event::new(K::CeEnd, 0).with_c(u32::from(k)), pc)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `DESIGNATE seat, RING_TEMPT_STEP, emblem_card` (CR 701.54a, 701.54c):
+    /// creates The Ring emblem in the command zone if `seat` lacks one, then
+    /// increments its Ring tempt count via `LinkSet`.
+    fn ring_tempt_level<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        seat: u8,
+        emblem_card: u16,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.need_flush(pc)?;
+        let existing = {
+            let r = g.regions();
+            let cmd = zone::command(r.n);
+            r.links.iter().enumerate().find_map(|(i, rec)| {
+                let free = r
+                    .links_free
+                    .get(i / 32)
+                    .is_some_and(|w| w & (1 << (i % 32)) != 0);
+                if free || rec.link != RING_LEVEL_LINK {
+                    return None;
+                }
+                let si = store::resolve(r.slots, ObjRef::from_u32(rec.owner))?;
+                r.slots
+                    .get(usize::from(si))
+                    .filter(|s| s.zone == cmd && s.owner() == seat)
+                    .map(|_| (rec.owner, rec.value))
+            })
+        };
+        let (emblem, next) = match existing {
+            Some((owner, val)) => (owner, val.saturating_add(1)),
+            None => {
+                let (slot, cmd) = {
+                    let r = g.regions();
+                    let slot = (0..r.slots.len())
+                        .find(|&i| zone::bit(r.free, i))
+                        .ok_or(ExecError::Staging(pc))?;
+                    (slot, zone::command(r.n))
+                };
+                let ev = Event::zone_move(
+                    0,
+                    slot as u32 | u32::from(emblem_card) << 16,
+                    pack_dest(cmd, Pos::Top),
+                    Cause::Create,
+                )
+                .with_b(u32::from(emblem_card) | u32::from(seat) << 24);
+                self.stage(ev, pc)?;
+                self.flush::<J, L, G>(g, d, log, pc)?;
+                let inc = g.regions().slots.get(slot).map_or(0, |s| s.incarnation);
+                let o = ObjRef {
+                    slot: slot as u16,
+                    incarnation: inc,
+                }
+                .to_u32();
+                (o, 1)
+            }
+        };
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(emblem)
+            .with_b(u32::from(RING_LEVEL_LINK) | u32::from(next) << 16);
+        self.stage(ev, pc)
     }
 }

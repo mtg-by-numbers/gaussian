@@ -86,6 +86,19 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                     pf::test(&c.filter, &k, &cx)
                 })
         }
+        cond::RING_BEARER => {
+            let r = g.regions();
+            let bf = zone::battlefield(r.n);
+            let ok = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
+                .and_then(|si| {
+                    let s = r.slots.get(usize::from(si))?;
+                    (s.zone == bf && s.status & status::PHASED_OUT == 0)
+                        .then(|| chars::get(&v, usize::from(si)))
+                        .flatten()
+                })
+                .is_some_and(|e| e.controller() == ctl);
+            ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
+        }
         _ => false,
     }
 }

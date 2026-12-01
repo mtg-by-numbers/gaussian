@@ -55,13 +55,20 @@ pub(super) fn may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     !has(cx, u, ch_flag::CANT_BLOCK)
 }
 
-/// Whether attacker `a` may be blocked by `b` (CR 509.1b).
+/// Whether attacker `a` may be blocked by `b` (CR 509.1b, 701.54c).
 #[inline]
 pub(super) fn blockable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
     b: &Unit,
 ) -> bool {
-    let _ = b;
-    !has(cx, a, ch_flag::CANT_BE_BLOCKED)
+    if !cx.env.derive.prog.has_rules() {
+        return true;
+    }
+    if has(cx, a, ch_flag::CANT_BE_BLOCKED) {
+        return false;
+    }
+    // CR 701.54c (level 1): a Ring-bearer can't be blocked by creatures with greater power.
+    !(b.power > a.power
+        && super::require::is_ring_bearer_obj(cx.g, cx.env.derive.prog, a.obj.to_u32(), None))
 }

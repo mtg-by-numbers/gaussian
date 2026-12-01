@@ -1,0 +1,40 @@
+# Ring-bearer is a designation a permanent can have, not a copiable value
+# (CR 701.54b): a token copy of a Ring-bearer is not a Ring-bearer.
+scenario ring-bearer-is-not-a-copiable-value
+cites 701.54b
+source cr-rule 701.54b
+seats 2
+format duel
+tag copy designation token
+def "Ring Call" sorcery cost {0} ring-tempts
+def "Grave Muster" sorcery cost {0} token 1 "Shambler Piece"
+def "Shambler Piece" token-kind Walker
+def "Rally the Dead" sorcery cost {0} populate
+
+[setup]
+card p1 hand "Grave Muster" as @muster
+card p1 hand "Ring Call" as @tempt
+card p1 hand "Rally the Dead" as @rally
+await @first "Shambler Piece"
+await-copy @second @first
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+p1 cast @tempt
+p1 pass
+p2 pass
+p1 choose @first
+p1 cast @rally target @first
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+ring-bearer @first
+not-ring-bearer @second

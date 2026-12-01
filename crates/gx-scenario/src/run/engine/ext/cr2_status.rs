@@ -6,9 +6,15 @@ use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, ExtFact};
 use crate::run::Refusal;
+use gx_core::control::combat::require::{is_ring_bearer_obj, is_suspect, ring_level};
 use gx_prog::op::Opcode;
 use gx_state::event::{Event, EventKind, designation};
-use gx_state::zone::status;
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+use gx_view::ce::part::Program;
+use gx_view::chars;
+use gx_view::derive::Buffer;
+use gx_view::sba_cand::{supertypes, ty};
 
 /// The designation id of a name the DSL word accepted.
 fn id_of(name: &str) -> Option<u8> {
@@ -36,6 +42,33 @@ fn holds<G: Layout>(g: &mut Game<G>, seat: u8, id: u8) -> bool {
         .is_some_and(|s| s.designations & (1 << id) != 0)
 }
 
+/// Whether battlefield slot `si` has a live suspect record (CR 701.60b).
+fn is_suspected<G: Layout>(g: &mut Game<G>, si: usize) -> bool {
+    let r = g.g.regions();
+    let Some(s) = r.slots.get(si) else {
+        return false;
+    };
+    if s.zone != zone::battlefield(r.n) {
+        return false;
+    }
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    r.ce.iter().enumerate().any(|(k, rec)| {
+        let free = r
+            .ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0);
+        !free
+            && rec.scope == obj
+            && g.prog
+                .part(rec.routine, rec.part)
+                .is_some_and(|p| is_suspect(&p))
+    })
+}
+
 /// `status`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
     match (f.word, f.args.as_slice()) {
@@ -44,6 +77,51 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
             Some(si) => {
                 let out = g.g.regions().slots[si].status & status::PHASED_OUT != 0;
                 check(out == (f.word == "phased-out"), format!("phased out {out}"))
+            }
+        },
+        ("suspected" | "not-suspected", [Arg::Handle(h)]) => match g.live_slot(h) {
+            None => Observed::Differs("no live object".into()),
+            Some(si) => {
+                let has = is_suspected(g, si);
+                check(has == (f.word == "suspected"), format!("suspected {has}"))
+            }
+        },
+        ("ring-bearer" | "not-ring-bearer", [Arg::Handle(h)]) => match g.live_slot(h) {
+            None => Observed::Differs("no live object".into()),
+            Some(si) => {
+                let obj = {
+                    let r = g.g.regions();
+                    r.slots
+                        .get(si)
+                        .filter(|s| s.zone == zone::battlefield(r.n))
+                        .map(|s| {
+                            ObjRef {
+                                slot: si as u16,
+                                incarnation: s.incarnation,
+                            }
+                            .to_u32()
+                        })
+                };
+                let has = obj.is_some_and(|o| is_ring_bearer_obj(&mut *g.g, &g.prog, o, None));
+                check(
+                    has == (f.word == "ring-bearer"),
+                    format!("ring-bearer {has}"),
+                )
+            }
+        },
+        ("ring-level", [Arg::Seat(s), Arg::Int(n)]) => {
+            let got = ring_level(&mut *g.g, s.0);
+            check(i64::from(got) == *n, format!("ring-level {got}"))
+        }
+        ("is-legendary", [Arg::Handle(h)]) => match g.live_slot(h) {
+            None => Observed::Differs("no live object".into()),
+            Some(si) => {
+                if chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk).is_err() {
+                    return Observed::Broken("chars failed".into());
+                }
+                let v = g.d.view();
+                let leg = chars::get(&v, si).is_some_and(|e| supertypes(&e) & ty::LEGENDARY != 0);
+                check(leg, format!("legendary {leg}"))
             }
         },
         ("monarch", [Arg::Seat(s)]) => {

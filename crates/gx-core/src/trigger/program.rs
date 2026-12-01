@@ -88,9 +88,15 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,
-        // CR 701.62b: "whenever a player manifests dread".
+        // CR 701.62b ("whenever a player manifests dread") and CR 701.54d
+        // ("whenever the Ring tempts you").
         Some(K::Act) => {
-            return ev.cause == act_kind::MANIFEST_DREAD && seat_ok(t.seat, event_seat(g, ev), ctl);
+            let want = match t.on {
+                gx_prog::spell::On::ManifestDread => act_kind::MANIFEST_DREAD,
+                gx_prog::spell::On::RingTempts => act_kind::RING_TEMPTS,
+                _ => return false,
+            };
+            return ev.cause == want && seat_ok(t.seat, event_seat(g, ev), ctl);
         }
         // CR 603.2, 120.1: damage dealt is the dmgtrig family's.
         Some(K::DamageDealt) => return super::dmgtrig::matches(g, d, prog, t, e, at, ctl),

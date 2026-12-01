@@ -218,8 +218,12 @@ impl<G: Layout> Game<G> {
     }
 
     pub(super) fn emit(&mut self, ev: Event) -> Result<ObjRef, Refusal> {
+        self.emit_with(ev, &[])
+    }
+
+    pub(super) fn emit_with(&mut self, ev: Event, payload: &[u16]) -> Result<ObjRef, Refusal> {
         let armed = gx_alloc::check::arm();
-        let r = emit::<Full, Counts, G>(&mut self.g, &mut self.d, &mut self.log, &ev, &[]);
+        let r = emit::<Full, Counts, G>(&mut self.g, &mut self.d, &mut self.log, &ev, payload);
         let allocs = armed.disarm();
         if allocs != 0 {
             return Err(refused(format!("emit allocated {allocs} times")));

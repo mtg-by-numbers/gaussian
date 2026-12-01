@@ -32,6 +32,13 @@ fn seat_name(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![Arg::Seat(s), Arg::Word(n.to_string())])
 }
 
+/// `SEAT N`.
+fn seat_num(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    let s = c.seat()?;
+    let n = c.int("a ring level")?;
+    Ok(vec![Arg::Seat(s), Arg::Int(n)])
+}
+
 /// Expectation words of the `status` lane.
 pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
@@ -58,6 +65,36 @@ pub(super) const EXPECTS: &[ExtWord] = &[
         name: "not-designated",
         parse: seat_name,
         help: "not-designated SEAT NAME: the seat lacks the designation",
+    },
+    ExtWord {
+        name: "suspected",
+        parse: handle,
+        help: "suspected @h: the permanent has the suspected designation (CR 701.60b)",
+    },
+    ExtWord {
+        name: "not-suspected",
+        parse: handle,
+        help: "not-suspected @h: the permanent does not have the suspected designation (CR 701.60a)",
+    },
+    ExtWord {
+        name: "ring-bearer",
+        parse: handle,
+        help: "ring-bearer @h: the permanent has the Ring-bearer designation (CR 701.54a)",
+    },
+    ExtWord {
+        name: "not-ring-bearer",
+        parse: handle,
+        help: "not-ring-bearer @h: the permanent does not have the Ring-bearer designation (CR 701.54b)",
+    },
+    ExtWord {
+        name: "ring-level",
+        parse: seat_num,
+        help: "ring-level SEAT N: the Ring has tempted SEAT N times (CR 701.54c)",
+    },
+    ExtWord {
+        name: "is-legendary",
+        parse: handle,
+        help: "is-legendary @h: the permanent has the legendary supertype in chars (CR 701.54c)",
     },
 ];
 

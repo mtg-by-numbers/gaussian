@@ -7,10 +7,14 @@
 use super::super::{Game, Layout};
 use super::Before;
 use crate::run::Refusal;
-use gx_state::event::{Event, designation};
+use gx_core::control::combat::require::{RING_LEVEL_LINK, is_ring_bearer, is_suspect};
+use gx_state::event::emit::{RECORD_WORDS, record_to_words};
+use gx_state::event::{Event, EventKind, designation};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::zone::status;
+use gx_state::store::d06_layers::CeRecord;
+use gx_state::zone::{self, status};
+use gx_view::ce::part::Program;
 use std::any::Any;
 
 group! {
@@ -64,6 +68,38 @@ group! {
     InitiativeNotHandedOver,
     /// Taking the initiative again emits no event (CR 727.5).
     InitiativeRepeatSilent,
+    /// Suspecting wears off at cleanup instead of lasting until the permanent
+    /// leaves or is unsuspected (CR 701.60, 701.60a).
+    SuspectEndsAtEot,
+    /// Unsuspecting a suspected permanent does nothing (CR 701.60a).
+    UnsuspectIgnored,
+    /// Suspected is treated as a copiable value when a copy enters (CR 701.60b).
+    SuspectCopied,
+    /// A suspected permanent does not gain menace (CR 701.60c).
+    SuspectNoMenace,
+    /// A suspected permanent can still block (CR 701.60c).
+    SuspectCanBlock,
+    /// Suspecting an already-suspected permanent reapplies it with a fresh
+    /// timestamp (CR 701.60d).
+    RepeatSuspectReapplies,
+    /// Choosing a new Ring-bearer keeps the old Ring-bearer designated too
+    /// (CR 701.54, 701.54a).
+    RingKeepsOldBearer,
+    /// Ring-bearer is copied onto a newly created copy of the bearer
+    /// (CR 701.54b).
+    RingBearerCopied,
+    /// The Ring's first ability does not make the Ring-bearer legendary
+    /// (CR 701.54c).
+    RingNoLegendary,
+    /// The Ring's tempt count stays stuck at 1, never unlocking levels 2-4
+    /// (CR 701.54c).
+    RingStuckAtOne,
+    /// "Whenever the Ring tempts you" fails to trigger when no creature was
+    /// chosen as Ring-bearer (CR 701.54d).
+    RingTemptNeedsCreature,
+    /// An "if this creature is your Ring-bearer" condition is ignored
+    /// (CR 701.54e).
+    RingBearerCondIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -92,10 +128,27 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::InitiativeNoCombatSteal, &["727.2"]),
     (M::InitiativeNotHandedOver, &["727.4"]),
     (M::InitiativeRepeatSilent, &["727.5"]),
+    (M::SuspectEndsAtEot, &["701.60", "701.60a"]),
+    (M::UnsuspectIgnored, &["701.60a"]),
+    (M::SuspectCopied, &["701.60b"]),
+    (M::SuspectNoMenace, &["701.60c"]),
+    (M::SuspectCanBlock, &["701.60c"]),
+    (M::RepeatSuspectReapplies, &["701.60d"]),
+    (M::RingKeepsOldBearer, &["701.54", "701.54a"]),
+    (M::RingBearerCopied, &["701.54b"]),
+    (M::RingNoLegendary, &["701.54c"]),
+    (M::RingStuckAtOne, &["701.54c"]),
+    (M::RingTemptNeedsCreature, &["701.54d"]),
+    (M::RingBearerCondIgnored, &["701.54e"]),
 ];
 
-/// The seats' `designations` bytes, as `before` saw them.
-struct Held(Vec<u8>);
+/// Saved state from `before`: seat designations, any repeat-suspect spell on
+/// the stack, and any live Ring-bearer records before the action.
+struct Held {
+    seats: Vec<u8>,
+    repeat_suspect: Option<(u32, usize, CeRecord)>,
+    ring_bearers: Vec<CeRecord>,
+}
 
 /// The designation bit hidden during an action to suppress inherent triggers.
 fn hidden_mask(m: M) -> Option<u8> {
@@ -171,13 +224,27 @@ impl super::hooks::Hooks for M {
         _code: Option<gx_prog::op::Opcode>,
         _regs: &[u32; 8],
     ) -> Option<Box<dyn Any>> {
+        let repeat_suspect = if self == M::RepeatSuspectReapplies {
+            pending_repeat_suspect(g)
+        } else {
+            None
+        };
+        let ring_bearers = if self == M::RingKeepsOldBearer {
+            live_ring_bearers(g)
+        } else {
+            Vec::new()
+        };
         let r = g.g.regions();
-        let held = r.seats.iter().map(|s| s.designations).collect();
+        let seats = r.seats.iter().map(|s| s.designations).collect();
         // Suppress inherent triggers: hide the designation while the action runs.
         if let Some(mask) = hidden_mask(self) {
             r.seats.iter_mut().for_each(|s| s.designations &= !mask);
         }
-        Some(Box::new(Held(held)))
+        Some(Box::new(Held {
+            seats,
+            repeat_suspect,
+            ring_bearers,
+        }))
     }
 
     fn after<G: Layout>(
@@ -189,7 +256,7 @@ impl super::hooks::Hooks for M {
         if let Some(mask) = hidden_mask(self) {
             let held = saved.and_then(|s| s.downcast_ref::<Held>());
             let r = g.g.regions();
-            for (s, was) in r.seats.iter_mut().zip(held.map_or(&[][..], |h| &h.0)) {
+            for (s, was) in r.seats.iter_mut().zip(held.map_or(&[][..], |h| &h.seats)) {
                 s.designations |= was & mask;
             }
             return Ok(());
@@ -199,6 +266,31 @@ impl super::hooks::Hooks for M {
                 return Ok(());
             };
             designations(g, self, bit, held);
+            return Ok(());
+        }
+        if self == M::SuspectCopied {
+            return copy_ce(g, b, is_suspect);
+        }
+        if self == M::RingBearerCopied {
+            return copy_ce(g, b, is_ring_bearer);
+        }
+        if self == M::RingKeepsOldBearer {
+            if let Some(held) = saved.and_then(|s| s.downcast_ref::<Held>()) {
+                restore_old_ring_bearers(g, &held.ring_bearers)?;
+            }
+            return Ok(());
+        }
+        if self == M::RingStuckAtOne {
+            clamp_ring_level(g)?;
+            return Ok(());
+        }
+        if self == M::RepeatSuspectReapplies {
+            if let Some((spell, k, rec)) = saved
+                .and_then(|s| s.downcast_ref::<Held>())
+                .and_then(|h| h.repeat_suspect)
+            {
+                reapply_suspect(g, spell, k, rec)?;
+            }
             return Ok(());
         }
         let bf_slots = b.slots.len();
@@ -263,13 +355,13 @@ fn designations<G: Layout>(g: &mut Game<G>, m: M, bit: u8, held: &Held) {
     match m {
         // The designation never changes hands.
         M::MonarchNeverSet | M::InitiativeNeverSet => {
-            for (s, was) in r.seats.iter_mut().zip(&held.0) {
+            for (s, was) in r.seats.iter_mut().zip(&held.seats) {
                 s.designations = s.designations & !mask | was & mask;
             }
         }
         // A seat that held it keeps it.
         M::TwoMonarchs | M::TwoInitiatives => {
-            for (s, was) in r.seats.iter_mut().zip(&held.0) {
+            for (s, was) in r.seats.iter_mut().zip(&held.seats) {
                 s.designations |= was & mask;
             }
         }
@@ -318,4 +410,212 @@ fn revive<G: Layout>(g: &mut Game<G>, was: &[Slot]) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// Copies a live suspect or Ring-bearer record onto any newly created
+/// battlefield token with the same card id (CR 701.60b, 701.54b broken).
+fn copy_ce<G: Layout>(
+    g: &mut Game<G>,
+    b: &Before,
+    pred: fn(&gx_view::ce::part::Part) -> bool,
+) -> Result<(), Refusal> {
+    let mut add: Vec<(u32, CeRecord)> = Vec::new();
+    {
+        let r = g.g.regions();
+        let bf = zone::battlefield(r.n);
+        let mut marked: Vec<(u16, CeRecord)> = Vec::new();
+        for (k, rec) in r.ce.iter().enumerate() {
+            let free = r
+                .ce_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0);
+            if free
+                || !g
+                    .prog
+                    .part(rec.routine, rec.part)
+                    .is_some_and(|p| pred(&p))
+            {
+                continue;
+            }
+            if let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.scope))
+                && let Some(s) = r.slots.get(usize::from(si))
+                && s.zone == bf
+            {
+                marked.push((s.card, *rec));
+            }
+        }
+        for (i, s) in r.slots.iter().enumerate() {
+            let was_bf = b
+                .slots
+                .get(i)
+                .is_some_and(|o| o.zone == bf && o.incarnation == s.incarnation);
+            if s.zone != bf || was_bf || s.status & status::TOKEN == 0 {
+                continue;
+            }
+            if let Some((_, rec)) = marked.iter().find(|(card, _)| *card == s.card) {
+                let obj = ObjRef {
+                    slot: i as u16,
+                    incarnation: s.incarnation,
+                }
+                .to_u32();
+                add.push((obj, *rec));
+            }
+        }
+    }
+    for (obj, mut rec) in add {
+        rec.scope = obj;
+        rec.until = obj;
+        emit_ce_add(g, &rec)?;
+    }
+    Ok(())
+}
+
+/// Every live Ring-bearer `CeRecord` currently in the store.
+fn live_ring_bearers<G: Layout>(g: &mut Game<G>) -> Vec<CeRecord> {
+    let r = g.g.regions();
+    r.ce.iter()
+        .enumerate()
+        .filter_map(|(k, rec)| {
+            let free = r
+                .ce_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0);
+            (!free
+                && g.prog
+                    .part(rec.routine, rec.part)
+                    .is_some_and(|p| is_ring_bearer(&p)))
+            .then_some(*rec)
+        })
+        .collect()
+}
+
+/// Re-adds any previously live Ring-bearer record that was dropped while its
+/// bearer is still on the battlefield (CR 701.54a broken).
+fn restore_old_ring_bearers<G: Layout>(
+    g: &mut Game<G>,
+    was: &[CeRecord],
+) -> Result<(), Refusal> {
+    let now = live_ring_bearers(g);
+    let mut restore = Vec::new();
+    {
+        let r = g.g.regions();
+        let bf = zone::battlefield(r.n);
+        for rec in was {
+            let still_has = now.iter().any(|x| x.scope == rec.scope);
+            let on_bf = gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.scope))
+                .and_then(|si| r.slots.get(usize::from(si)))
+                .is_some_and(|s| s.zone == bf);
+            if !still_has && on_bf {
+                restore.push(*rec);
+            }
+        }
+    }
+    for rec in restore {
+        emit_ce_add(g, &rec)?;
+    }
+    Ok(())
+}
+
+/// Clamps every Ring emblem's tempt count link to 1 (CR 701.54c broken).
+fn clamp_ring_level<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
+    let mut clamp = Vec::new();
+    {
+        let r = g.g.regions();
+        for (i, rec) in r.links.iter().enumerate() {
+            let free = r
+                .links_free
+                .get(i / 32)
+                .is_some_and(|w| w & (1 << (i % 32)) != 0);
+            if !free && rec.link == RING_LEVEL_LINK && rec.value > 1 {
+                clamp.push(rec.owner);
+            }
+        }
+    }
+    for owner in clamp {
+        g.emit(
+            Event::new(EventKind::LinkSet, 0)
+                .with_a(owner)
+                .with_b(u32::from(RING_LEVEL_LINK) | 1u32 << 16),
+        )?;
+    }
+    Ok(())
+}
+
+/// If the top of the stack is a suspect spell targeting an already-suspected
+/// permanent, returns `(spell_obj, ce_index, record)`.
+fn pending_repeat_suspect<G: Layout>(g: &mut Game<G>) -> Option<(u32, usize, CeRecord)> {
+    let r = g.g.regions();
+    let stack = zone::stack(r.n);
+    let &top_si = zone::segment(r.order, r.zones, r.index, stack).last()?;
+    let s = r.slots.get(usize::from(top_si))?;
+    if !g.prog.part(s.stack_ability, 0).is_some_and(|p| is_suspect(&p)) {
+        return None;
+    }
+    let at = usize::from(s.targets_at & 0x7FF).checked_sub(1)?;
+    let target = r.targets.get(at)?.to_u32();
+    let spell = ObjRef {
+        slot: top_si,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    for (k, rec) in r.ce.iter().enumerate() {
+        let free = r
+            .ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0);
+        if !free
+            && rec.scope == target
+            && g.prog
+                .part(rec.routine, rec.part)
+                .is_some_and(|p| is_suspect(&p))
+        {
+            return Some((spell, k, *rec));
+        }
+    }
+    None
+}
+
+/// When a repeat-suspect spell resolved, replaces the target's suspect record
+/// with a freshly timestamped one (CR 701.60d broken).
+fn reapply_suspect<G: Layout>(
+    g: &mut Game<G>,
+    spell: u32,
+    k: usize,
+    rec: CeRecord,
+) -> Result<(), Refusal> {
+    let resolved = {
+        let r = g.g.regions();
+        let on_stack = gx_state::store::resolve(r.slots, ObjRef::from_u32(spell))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .is_some_and(|s| s.zone == zone::stack(r.n));
+        let still_live = r
+            .ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) == 0);
+        !on_stack && still_live
+    };
+    if !resolved {
+        return Ok(());
+    }
+    g.emit(Event::new(EventKind::CeEnd, 0).with_c(k as u32))?;
+    emit_ce_add(g, &rec)
+}
+
+/// Emits `CeAdd` for `rec` into the first free CE record slot.
+fn emit_ce_add<G: Layout>(g: &mut Game<G>, rec: &CeRecord) -> Result<(), Refusal> {
+    let k = {
+        let r = g.g.regions();
+        (0..r.ce.len()).find(|&k| {
+            r.ce_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0)
+        })
+    };
+    let Some(k) = k else {
+        return Ok(());
+    };
+    let mut words = [0u16; RECORD_WORDS];
+    record_to_words(rec, &mut words);
+    g.emit_with(Event::new(EventKind::CeAdd, 0).with_c(k as u32), &words)
+        .map(|_| ())
 }

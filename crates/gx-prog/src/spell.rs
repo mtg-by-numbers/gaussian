@@ -314,6 +314,9 @@ pub enum On {
     /// A player manifests dread (CR 701.62b): an `Act` event of action
     /// `MANIFEST_DREAD`. Appended.
     ManifestDread,
+    /// The Ring tempts a player (CR 701.54d): an `Act` event of action
+    /// `RING_TEMPTS`. Appended.
+    RingTempts,
 }
 
 impl On {
@@ -385,6 +388,9 @@ pub mod cond {
     pub const COUNT: u8 = 1;
     /// The source passes the filter.
     pub const SOURCE: u8 = 2;
+    /// The source is on the battlefield under the controller's control and has
+    /// the Ring-bearer designation (CR 701.54e).
+    pub const RING_BEARER: u8 = 3;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

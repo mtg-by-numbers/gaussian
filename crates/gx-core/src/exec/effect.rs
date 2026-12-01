@@ -52,7 +52,84 @@ fn free(words: &[u32], i: usize) -> bool {
     words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
 }
 
+/// Whether `obj` is a live permanent on the battlefield.
+fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+    let n = g.regions().n;
+    live(g, obj)
+        .and_then(|si| g.regions().slots.get(si))
+        .is_some_and(|s| s.zone == zone::battlefield(n))
+}
+
 impl Exec<'_> {
+    /// Whether `scope` already holds a live or staged suspect record (CR 701.60d).
+    fn already_suspected<G: EmitStore + ?Sized>(&self, g: &mut G, scope: u32) -> bool {
+        let prog = self.work.derive.prog;
+        let r = g.regions();
+        let in_store = r.ce.iter().enumerate().any(|(k, rec)| {
+            !free(r.ce_free, k)
+                && rec.scope == scope
+                && prog
+                    .part(rec.routine, rec.part)
+                    .is_some_and(|p| crate::control::combat::require::is_suspect(&p))
+        });
+        if in_store {
+            return true;
+        }
+        self.work.staged.iter().take(self.staged).any(|ev| {
+            ev.event_kind() == Some(K::CeAdd)
+                && self
+                    .work
+                    .payload
+                    .get(ev.a as usize..)
+                    .and_then(gx_state::event::emit::record_from_words)
+                    .is_some_and(|rec| {
+                        rec.scope == scope
+                            && prog
+                                .part(rec.routine, rec.part)
+                                .is_some_and(|p| crate::control::combat::require::is_suspect(&p))
+                    })
+        })
+    }
+
+    /// Ends any prior Ring-bearer record controlled by `ctl` if its scope is
+    /// not `scope` (CR 701.54a). Returns `true` when `scope` is already `ctl`'s
+    /// Ring-bearer so no new record is needed.
+    fn replace_ring_bearer<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        ctl: u8,
+        scope: u32,
+        pc: u16,
+    ) -> Result<bool, ExecError> {
+        let prog = self.work.derive.prog;
+        let mut same = false;
+        let mut ends = [0u16; 4];
+        let mut n = 0;
+        {
+            let r = g.regions();
+            for (k, rec) in r.ce.iter().enumerate() {
+                if free(r.ce_free, k) || rec.controller() != ctl {
+                    continue;
+                }
+                let is_rb = prog
+                    .part(rec.routine, rec.part)
+                    .is_some_and(|p| crate::control::combat::require::is_ring_bearer(&p));
+                if !is_rb {
+                    continue;
+                }
+                if rec.scope == scope {
+                    same = true;
+                } else if let Some(slot) = ends.get_mut(n) {
+                    *slot = k as u16;
+                    n += 1;
+                }
+            }
+        }
+        for &k in ends.iter().take(n) {
+            self.stage(Event::new(K::CeEnd, 0).with_c(u32::from(k)), pc)?;
+        }
+        Ok(same)
+    }
     /// Indices the open batch's staged `CeAdd` rows already claim: records
     /// in the low word, locked sets in the high word, as bit masks of the
     /// first 32 records (enough: a batch holds few effects).
@@ -154,7 +231,8 @@ impl Exec<'_> {
                 | dur::END_OF_TURN
                 | dur::END_OF_COMBAT
                 | dur::UNTIL_YOUR_NEXT_TURN
-                | dur::WHILE_ON_BATTLEFIELD),
+                | dur::WHILE_ON_BATTLEFIELD
+                | dur::WHILE_CONTROLLED),
             ) => d,
             _ => return Err(bad),
         };
@@ -194,14 +272,36 @@ impl Exec<'_> {
             .get(Ctx::Source as usize)
             .copied()
             .unwrap_or(0);
-        // CR 611.2b: "for as long as" the source stays on the battlefield; when
-        // it is already gone the duration never begins and nothing is made.
-        let until = if dur_kind == dur::WHILE_ON_BATTLEFIELD {
-            let n = g.regions().n;
-            let on_bf = live(g, src)
-                .and_then(|si| g.regions().slots.get(si))
-                .is_some_and(|s| s.zone == zone::battlefield(n));
-            if !on_bf {
+        // CR 701.60: a suspect record targets a battlefield permanent (701.60b),
+        // lasts until that permanent leaves (701.60a), and does nothing if the
+        // permanent is already suspected (701.60d).
+        // CR 701.54a: a Ring-bearer record targets a battlefield creature,
+        // replaces any previous Ring-bearer of the same seat, and lasts while
+        // that seat controls it (`WHILE_CONTROLLED`).
+        let suspect = crate::control::combat::require::is_suspect(&first);
+        let ring = crate::control::combat::require::is_ring_bearer(&first);
+        let until = if suspect {
+            if set != 0 || !on_battlefield(g, scope) || self.already_suspected(g, scope) {
+                return Ok(());
+            }
+            scope
+        } else if ring {
+            if set != 0 || !on_battlefield(g, scope) {
+                return Ok(());
+            }
+            let ctl = self
+                .ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .map_or(0, |&s| s as u8);
+            if self.replace_ring_bearer(g, ctl, scope, pc)? {
+                return Ok(());
+            }
+            scope
+        } else if dur_kind == dur::WHILE_ON_BATTLEFIELD {
+            // CR 611.2b: "for as long as" the source stays on the battlefield; when
+            // it is already gone the duration never begins and nothing is made.
+            if !on_battlefield(g, src) {
                 return Ok(());
             }
             src

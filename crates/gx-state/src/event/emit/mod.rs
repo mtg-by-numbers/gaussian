@@ -92,6 +92,8 @@ pub use triggers::{
 pub mod act_kind {
     /// A player manifested dread (CR 701.62b).
     pub const MANIFEST_DREAD: u8 = 1;
+    /// The Ring tempted a player (CR 701.54d).
+    pub const RING_TEMPTS: u8 = 2;
 }
 
 // ---------------------------------------------------------------- errors

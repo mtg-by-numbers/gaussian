@@ -1,0 +1,46 @@
+# Suspected is a designation a permanent can have, neither an ability nor part
+# of its copiable values (CR 701.60b): a copy of a suspected token is not
+# suspected, and losing all abilities does not remove the designation from the
+# original.
+scenario suspected-is-neither-an-ability-nor-copiable
+cites 701.60b
+source cr-rule 701.60b
+seats 2
+format duel
+tag copy designation token
+def "Accuse" sorcery cost {B} target creature suspect
+def "Grave Muster" sorcery cost {B} token 1 "Shambler Piece"
+def "Shambler Piece" token-kind Walker
+def "Rally the Dead" sorcery cost {B} populate
+def "Dull Gem" enchantment cost {W} lose-abilities your-creatures
+
+[setup]
+card p1 hand "Grave Muster" as @muster
+card p1 hand "Accuse" as @accuse
+card p1 hand "Rally the Dead" as @rally
+card p1 hand "Dull Gem" as @gem
+mana p1 {B}{B}{B}{W}
+await @first "Shambler Piece"
+await-copy @second @first
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+p1 cast @accuse target @first
+p1 pass
+p2 pass
+p1 cast @rally target @first
+p1 pass
+p2 pass
+p1 cast @gem
+p1 pass
+p2 pass
+
+[expect]
+suspected @first
+not-suspected @second

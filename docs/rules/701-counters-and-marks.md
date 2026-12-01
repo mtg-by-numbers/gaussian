@@ -57,7 +57,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.12-701.12c | Exchange: all or nothing, control, life totals | `ControlChange` pair, or `GainLife` and `LoseLife` pair, after an all-or-nothing check in the op | `event` | deviates: one prevented side still lets the other apply |
 | 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `ZoneMove` pairs for zones, `CeAdd` for values, text (layer 3) and abilities (layer 6) | `event` | not-impl 3, partial 2 |
 | 701.14-701.14d | Fight: each deals damage equal to its power to the other | `gx-core::exec` two `DEAL_DAMAGE` in one event batch | `op` | follows |
-| 701.15-701.15d | Goad: must attack, not the goading player if able | a rule part (`p == GOAD`) in an effect record lasting until the goader's next turn, one per goader; `combat::require` makes the goaded creature attack, and a player other than each goader if able | `event` | partial: 701.15d (a repeat goad adds nothing) has no mutant; no compiled card makes the record yet |
+| 701.15-701.15d | Goad: must attack, not the goading player if able | a rule part (`p == GOAD`) in an effect record lasting until the goader's next turn, one per goader; `combat::require` makes the goaded creature attack, and a player other than each goader if able | `event` | follows |
 | 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap` | `event` | follows |
 | 701.34-701.34b | Proliferate: one more of each kind already there | `gx-compile::keyword` routine: `control::choose` any number, then `AddCounters` | `compile` | follows |
 | 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl |
@@ -67,8 +67,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.43-701.43d | Exert: does not untap during your next untap step | `Designate` exerted; `control::step` untap reads it | `event` | follows |
 | 701.46-701.46a | Adapt: counters if it has none | `gx-compile::keyword` routine with a condition | `compile` | follows |
 | 701.47-701.47d | Amass: counters on an Army, creating one if needed | `gx-compile::keyword` routine with `ZoneMove` cause Create, `AddCounters` | `compile` | follows 2, partial 1, deviates 1: no Army choice |
-| 701.54-701.54e | The Ring tempts you: choose a Ring-bearer, level the emblem | `Designate` ring-bearer; `Tally` for the Ring level | `event` | follows |
-| 701.60-701.60d | Suspect: menace and cannot block, until it leaves | `Designate` suspected; `ce` grant read by `chars` | `event` | follows |
+| 701.54-701.54e | The Ring tempts you: choose a Ring-bearer, level the emblem | command-zone Ring emblem with `LinkSet` tempt count, two-part Ring-bearer effect record (`p == RING_BEARER`, `WHILE_CONTROLLED`, layer-4 legendary and combat blockability), inherent triggers for levels 2-4, `Act(RING_TEMPTS)` and `cond::RING_BEARER` | `event` | follows |
+| 701.60-701.60d | Suspect: menace and cannot block, until it leaves | two-part effect record (`p == SUSPECT`, `WHILE_ON_BATTLEFIELD`) granting menace (layer 6) and `CANT_BLOCK` (rules); `UNDESIGNATE` ends it | `event` | follows |
 | 701.63-701.63b | Endure: counters or an N/N Spirit token | `gx-compile::keyword` routine with a choice | `compile` | partial: Spirit 0/0 plus rider |
 | 701.64-701.64b | Harness: becomes harnessed | `Designate` harnessed | `event` | follows |
 | 701.66-701.66b | Earthbend: land becomes a 0/0 creature with counters and a return trigger | `gx-compile::keyword` routine: `CeAdd`, `AddCounters`, `DelayedAdd` | `compile` | deviates: returns under owner, not the earthbender |
