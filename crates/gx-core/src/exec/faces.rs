@@ -16,7 +16,7 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, live};
 
-/// Card types a face change may not turn to (CR 701.27e, 701.28e):
+/// Card types a face change may not turn to (CR 701.27e, 701.28e, 701.40g):
 /// instant (02-signature bit 6) and sorcery (bit 13; REVIEW-main-c078104
 /// F12, it named phenomenon's bit 9).
 pub(super) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
@@ -73,22 +73,7 @@ impl Exec<'_> {
                 let Some(si) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
                     return Ok(());
                 };
-                let Some((inc, st, zn)) = g
-                    .regions()
-                    .slots
-                    .get(si)
-                    .map(|s| (s.incarnation, s.status, s.zone))
-                else {
-                    return Ok(());
-                };
-                if st & status::FACE_DOWN == 0 || zn != zone::battlefield(g.regions().n) {
-                    return Ok(());
-                }
-                let o = ObjRef {
-                    slot: si as u16,
-                    incarnation: inc,
-                };
-                self.stage(Event::new(K::TurnFaceUp, 0).with_a(o.to_u32()), pc)
+                self.turn_face_up(g, si, pc)
             }
             Opcode::SetFace => {
                 let Some(si) = self.val(routine, a, pc, op)?.and_then(|v| live(g, v)) else {
@@ -182,6 +167,42 @@ impl Exec<'_> {
             });
         }
         Ok(())
+    }
+
+    /// Turns face-down battlefield permanent `si` face up (CR 708.8), or if
+    /// its revealed face is an instant or sorcery card, reveals it to all
+    /// players and leaves it face down without emitting `TurnFaceUp`
+    /// (CR 701.40g, 701.58g).
+    fn turn_face_up<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        si: usize,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (n, slot) = {
+            let r = g.regions();
+            let Some(s) = r.slots.get(si).copied() else {
+                return Ok(());
+            };
+            (r.n, s)
+        };
+        if slot.status & status::FACE_DOWN == 0 || slot.zone != zone::battlefield(n) {
+            return Ok(());
+        }
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation: slot.incarnation,
+        };
+        let face = if slot.status & (status::TOKEN | status::COPY | status::FLIPPED) == 0 {
+            0
+        } else {
+            slot.face
+        };
+        if self.prog_face(slot.card, face).types & SPELL_TYPES != 0 {
+            let all = (1u32 << n) - 1;
+            return self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc);
+        }
+        self.stage(Event::new(K::TurnFaceUp, 0).with_a(o.to_u32()), pc)
     }
 
     /// The object and face a face change turns `si` to, or none when 11's

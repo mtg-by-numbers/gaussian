@@ -642,6 +642,36 @@ fn manifest_turns_the_top_card_face_down() {
     );
 }
 
+/// CR 701.40f: when a rule or effect prohibits the face-down object from
+/// entering the battlefield, `MANIFEST` drops both the move and its paired
+/// `TurnFaceDown`; the card stays in the library, face up and unmodified.
+#[test]
+fn manifest_stops_when_entering_is_prohibited() {
+    let mut t = Game::new();
+    let slot = t.next;
+    t.next += 1;
+    let put = Event::zone_move(
+        0,
+        slot as u32,
+        pack_dest(zone::battlefield(4), Pos::Bottom),
+        Cause::Create,
+    )
+    .with_b(u32::from(gx_view::repl_index::stub::CANT_ENTER));
+    emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &put, &[]).unwrap();
+    t.library(1, 2);
+    let top = t.g.zone_slots(zone::library(1))[0];
+    let inc = t.g.slots[top as usize].incarnation;
+    let (_, regs) = t.run("MANIFEST r0, r1, #0\nRET", &[0, 1]).unwrap();
+    assert_eq!(regs[0], 0, "register unchanged when move dropped");
+    assert_eq!(t.g.zone_slots(zone::library(1)).len(), 2);
+    let s = t.g.slots[top as usize];
+    assert_eq!(s.zone, zone::library(1));
+    assert_eq!(s.incarnation, inc);
+    assert_eq!(s.status & status::FACE_DOWN, 0);
+    assert_eq!(t.log.of(K::ZoneMove), 0);
+    assert_eq!(t.log.of(K::TurnFaceDown), 0);
+}
+
 /// CR 114.1, 114.2: `CREATE_EMBLEM` puts a new object of the named face
 /// into the command zone under the named seat; it is no token.
 #[test]

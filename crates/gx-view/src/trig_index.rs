@@ -312,6 +312,7 @@ pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         On::Damage => (EventKind::DamageDealt, 0),
         On::Discard => (EventKind::ZoneMove, 0),
         On::Transforms => (EventKind::SetFace, 0),
+        On::TurnedFaceUp => (EventKind::TurnFaceUp, 0),
     };
     let e = TrigEntry {
         source,

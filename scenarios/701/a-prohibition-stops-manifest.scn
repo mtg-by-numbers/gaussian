@@ -1,0 +1,35 @@
+# If a rule or effect prohibits the face-down object from entering the
+# battlefield, manifest does not manifest that card: its characteristics
+# remain unmodified, it stays in its previous zone, and it stays face up
+# (CR 701.40f).
+scenario a-prohibition-stops-manifest
+cites 701.40f
+source cr-rule 701.40f
+seats 2
+format duel
+tag token faces replace
+def "Veiled Omen" sorcery cost {B} does "MANIFEST r0, ctx.controller, #0; RET"
+def "Hidden Colossus" creature 5/6
+
+[setup]
+card p1 battlefield "Stub Cant Enter"
+card p1 hand "Veiled Omen" as @omen
+mana p1 {B}
+card p1 library "Hidden Colossus" as @top
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @omen
+p1 pass
+p2 pass
+
+[expect]
+zone @omen graveyard
+zone @top library
+face-up @top
+stats @top 5 6
+count p1 battlefield 1
+decision p1 priority main1

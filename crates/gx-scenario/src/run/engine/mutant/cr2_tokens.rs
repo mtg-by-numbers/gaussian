@@ -69,6 +69,12 @@ group! {
     /// `CREATE_TOKEN_COPY` of a nonexistent (stale) object wrongly creates a
     /// token (CR 111.12).
     StaleTokenCopyCreates,
+    /// Manifest ignores a prohibition on entering the battlefield and still
+    /// puts the top card onto the battlefield face down (CR 701.40f).
+    ManifestIgnoresCantEnter,
+    /// A manifested instant or sorcery card turns face up instead of being
+    /// revealed and left face down (CR 701.40g).
+    SpellTurnsFaceUp,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -102,6 +108,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellCopyTokenCreates, &["111.5"]),
     (M::TokenReturnsAfterLeaving, &["111.8"]),
     (M::StaleTokenCopyCreates, &["111.12"]),
+    (M::ManifestIgnoresCantEnter, &["701.40f"]),
+    (M::SpellTurnsFaceUp, &["701.40g"]),
 ];
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.
@@ -164,6 +172,15 @@ impl super::hooks::Hooks for M {
         }
     }
     fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
+        if self == M::ManifestIgnoresCantEnter {
+            let n = g.g.regions().slots.len();
+            for si in 0..n {
+                if g.g.regions().slots[si].card == gx_view::repl_index::stub::CANT_ENTER {
+                    g.write_slot(si, |s| s.card = gx_view::trig_index::stub::VANILLA);
+                }
+            }
+            return None;
+        }
         if self != M::TokenNotAffected || a.verb != Verb::Cast {
             return None;
         }

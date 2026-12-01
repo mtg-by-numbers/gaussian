@@ -9,6 +9,7 @@ use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_tokens::M;
 use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{On, seat};
 
 impl ScenarioProgram {
     /// The card id of the token face def `name` is (CR 111.3), as the
@@ -20,7 +21,13 @@ impl ScenarioProgram {
 }
 
 /// The `tokens` lane's `triggered` event words.
-pub(super) const TRIGGERS: &[TriggerWord] = &[];
+pub(super) const TRIGGERS: &[TriggerWord] = &[
+    // "Whenever a permanent is turned face up" (CR 701.40g, 708.8).
+    TriggerWord {
+        name: "turned-face-up",
+        on: |_| (On::TurnedFaceUp, seat::ANY),
+    },
+];
 
 /// The `tokens` lane's part of def `i`'s row.
 pub(super) fn row(
@@ -56,6 +63,14 @@ pub(super) fn row(
             Mutation::Cr2Tokens(M::KindTypesLost) => row.face.types = 0,
             _ => {}
         }
+    }
+    // CR 701.40g broken: an instant or sorcery card with no spell routine
+    // reads as a creature in the card table so TURN_FACE_UP turns it face up.
+    if mutation == Mutation::Cr2Tokens(M::SpellTurnsFaceUp)
+        && d.does.is_none()
+        && row.face.types & (super::INSTANT | super::SORCERY) != 0
+    {
+        row.face.types = super::CREATURE;
     }
     Ok(())
 }

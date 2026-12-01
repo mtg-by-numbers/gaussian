@@ -5,6 +5,7 @@
 
 gx_alloc::install!();
 
+use gx_compile::layout::types::{INSTANT, SORCERY};
 use gx_core::exec::{Context, Done, Exec, ExecError, Routine, Work};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -40,6 +41,8 @@ impl Program for Faces {
             (9, 1) => c(0, 0, 1 << 13),
             (10, 0) => c(2, 2, 1 << 3),
             (10, 1) => c(0, 0, 1 << 3 | 1 << 9),
+            (11, 0) => c(0, 0, INSTANT),
+            (12, 0) => c(0, 0, SORCERY),
             _ => Face::default(),
         }
     }
@@ -354,4 +357,33 @@ fn only_instant_and_sorcery_faces_refuse_a_transform() {
     let a = t.bf(0);
     t.run("SET_FACE r0, #0, #0", &[a.to_u32()]).unwrap();
     assert_eq!(t.g.slots[a.slot as usize].face, 1);
+}
+
+/// CR 701.40g: if a face-down permanent represented by an instant or sorcery
+/// card would turn face up, it is revealed to all players and left face down,
+/// emitting `Reveal` and no `TurnFaceUp`.
+#[test]
+fn turn_face_up_reveals_and_leaves_instant_or_sorcery_face_down() {
+    for card in [11, 12] {
+        let mut t = Game::new();
+        t.card_id = card;
+        let a = t.bf(0);
+        let down = Event::new(K::TurnFaceDown, 0).with_a(a.to_u32());
+        emit::<Full, Count, St>(&mut t.g, &mut t.d, &mut Count::new(), &down, &[]).unwrap();
+        assert_eq!(t.g.slots[a.slot as usize].known, 1 << 0);
+        t.run("TURN_FACE_UP r0", &[a.to_u32()]).unwrap();
+        let s = t.g.slots[a.slot as usize];
+        assert_ne!(
+            s.status & status::FACE_DOWN,
+            0,
+            "card {card} stays face down"
+        );
+        assert_eq!(s.known, (1 << 4) - 1, "card {card} revealed to all seats");
+        assert_eq!(t.log.of(K::Reveal), 1, "card {card} emits Reveal");
+        assert_eq!(
+            t.log.of(K::TurnFaceUp),
+            0,
+            "card {card} emits no TurnFaceUp"
+        );
+    }
 }

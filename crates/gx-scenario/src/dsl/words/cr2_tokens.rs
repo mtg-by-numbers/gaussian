@@ -229,7 +229,7 @@ pub const WORDS: &[Word] = &[
 
 /// Trigger event words (`triggered WORD ...`) the `tokens` lane adds; the
 /// engine maps each in `run::engine::program::cr2_tokens::TRIGGERS`.
-pub const TRIGGERS: &[&str] = &[];
+pub const TRIGGERS: &[&str] = &["turned-face-up"];
 
 /// The `tokens` lane's check after the whole `def` line.
 pub(crate) fn check(_line: u32, _d: &Def) -> Result<(), Problem> {
