@@ -13,10 +13,11 @@
 //! (508.1f) and pops.
 //!
 //! **Requirements and restrictions** (508.1c, 508.1d): a restriction is a
-//! `chars` rule bit ([`super::rule`]); a requirement is one too, read by
-//! [`super::require`], which makes the list hold only the options that reach
-//! the requirement maximum and withholds `DONE` while a creature able to
-//! obey its requirement has not attacked. The general solver hook is [`super::solver::attack_extendable`]. Attack costs
+//! `chars` rule bit ([`super::rule`]); a requirement is one too, with goad's
+//! per-goader targets read by [`super::require`], which makes the list hold
+//! only the options that reach the requirement maximum and withholds `DONE`
+//! while a creature able to obey its requirement has not attacked. The
+//! general solver hook is [`super::solver::attack_extendable`]. Attack costs
 //! (508.1g to 508.1j) are not built, so the 508.1a undo mark is not opened.
 
 use core::mem::offset_of;
@@ -130,7 +131,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !candidate(cx, &u, seat) {
             continue;
         }
-        if !targets(cx, seat, u.obj.slot, &walkers, sink) {
+        if !targets(cx, seat, &u, &walkers, sink) {
             return false;
         }
     }
@@ -202,15 +203,20 @@ fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
+    u: &Unit,
     walkers: &SlotSet,
     sink: &mut Sink,
 ) -> bool {
+    let slot = u.obj.slot;
     let live = cx.live_mask();
     let n = cx.seats();
+    // CR 508.1d, 701.15b: a required attacker goes where it obeys the most.
+    let pref = super::require::must_attack(cx, u).then(|| super::require::pref(cx, u, seat));
+    let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
     for s in 0..n as u8 {
         if s != seat
             && live & (1 << s) != 0
+            && ok(s as u32)
             && super::solver::attack_extendable(slot, s as u32)
             && !sink.push(code(class::ATTACK, operand(slot, s as u32)))
         {
@@ -220,7 +226,8 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for p in super::members(walkers, 0) {
         let t = TARGET_OBJ + p as u32;
         // The planeswalker targets ask the solver too (CR 508.1c; F30).
-        if super::solver::attack_extendable(slot, t)
+        if ok(t)
+            && super::solver::attack_extendable(slot, t)
             && !sink.push(code(class::ATTACK, operand(slot, t)))
         {
             return false;
@@ -241,14 +248,19 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
     super::pull(cx);
     let live = cx.live_mask();
-    if (slot as usize) < from
-        || !super::unit(cx, slot as usize).is_some_and(|u| candidate(cx, &u, seat))
-    {
+    let Some(u) = super::unit(cx, slot as usize).filter(|u| candidate(cx, u, seat)) else {
+        return false;
+    };
+    if (slot as usize) < from {
         return false;
     }
-    // CR 508.1d: not past a required attacker.
+    // CR 508.1d, 701.15b: not past a required attacker, and the targets that
+    // obey the most of its goads only.
     let field = super::field(cx);
     if required(cx, &field, from, seat).is_some_and(|o| slot as usize > o) {
+        return false;
+    }
+    if super::require::must_attack(cx, &u) && !super::require::pref(cx, &u, seat).allows(t) {
         return false;
     }
     if t < TARGET_OBJ {

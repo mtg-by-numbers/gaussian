@@ -4,10 +4,11 @@
 //! `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_combat::TRIGGERS`).
 
-use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord};
-use crate::dsl::{Def, Restriction, Scope};
+use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, routine};
+use crate::dsl::{Def, LayerScope, Restriction, Scope};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_combat::M;
+use gx_core::control::combat::require::GOAD;
 use gx_prog::spell::{On, seat};
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer};
 use gx_view::chars::ch_flag;
@@ -81,11 +82,21 @@ pub(super) fn row(
     d: &Def,
     _i: usize,
     _ids: &mut Ids,
-    _mutation: Mutation,
+    mutation: Mutation,
     row: &mut Row,
 ) -> Result<(), String> {
     // A rules effect (CR 613.11): the program must sweep for rule parts.
-    row.rules |= !d.cr2_combat.cant.is_empty();
+    row.rules |= !d.cr2_combat.cant.is_empty() || d.cr2_combat.goad;
+    // `goad`: the spell's one effect on its target until its controller's
+    // next turn (duration code 5, CR 701.15a, 611.2b).
+    if d.cr2_combat.goad && d.effects.list.is_empty() && d.does.is_none() {
+        let until = if mutation == Mutation::Cr2Combat(M::GoadNeverEnds) {
+            0
+        } else {
+            5
+        };
+        row.ops = routine(Some(&format!("ADD_EFFECT #0, r0, #{until}; RET")))?;
+    }
     Ok(())
 }
 
@@ -164,6 +175,45 @@ pub(super) fn link(
                 },
             );
         }
+    }
+    for (i, d) in defs.iter().enumerate() {
+        if !d.cr2_combat.goad {
+            continue;
+        }
+        // The goad part follows the spell's other effect parts (CR 701.15b).
+        let at = d.effects.list.len()
+            + d.cr2_layers
+                .list
+                .iter()
+                .filter(|l| matches!(l.scope, LayerScope::Effect(_)))
+                .count();
+        let at = u8::try_from(at).map_err(|_| (i, "too many effect parts".to_string()))?;
+        let key = (u16::try_from(i + 1).unwrap_or(u16::MAX), at);
+        p.effects.insert(
+            key,
+            Part {
+                layer: layer::RULES,
+                op: Op::Rule,
+                arg: u64::from(ch_flag::MUST_ATTACK >> ch_flag::RULE_SHIFT),
+                // `p == GOAD` makes the requirement a goad: attack a player
+                // other than the record's controller (CR 701.15b).
+                p: if mutation == Mutation::Cr2Combat(M::GoadAvoidsNoOne) {
+                    0
+                } else {
+                    GOAD
+                },
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter {
+                    self_only: false,
+                    types_any: 0,
+                    ctl: Rel::Any,
+                    other: false,
+                    attached: false,
+                },
+            },
+        );
     }
     Ok(())
 }

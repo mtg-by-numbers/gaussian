@@ -29,6 +29,12 @@ group! {
     MustAttackDropped,
     /// "Attacks each combat if able" reads as "can't attack" (CR 508.1d, 508.1c).
     MustAttackAsCant,
+    /// A goad requires the creature to attack but not to avoid its goader
+    /// (CR 701.15b).
+    GoadAvoidsNoOne,
+    /// A goad never ends: it is indefinite, not until its controller's
+    /// next turn (CR 701.15a).
+    GoadNeverEnds,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -42,6 +48,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RulesAppliedEarly, &["613.11"]),
     (M::MustAttackDropped, &["508.1d"]),
     (M::MustAttackAsCant, &["508.1d"]),
+    (M::GoadAvoidsNoOne, &["701.15", "701.15b", "701.15c"]),
+    (M::GoadNeverEnds, &["701.15", "701.15a", "701.15b"]),
 ];
 
 impl super::hooks::Hooks for M {
