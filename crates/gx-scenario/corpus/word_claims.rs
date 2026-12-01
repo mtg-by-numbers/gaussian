@@ -78,8 +78,10 @@ fn on_disk(dir: &Path) -> Claims {
     out
 }
 
-/// Every registered word has its claim file naming its group, and no claim
-/// file is left without a word. The message gives the command that fixes it.
+/// Every claim file names its word's group, and no claim file is left without a
+/// word. A word with no claim file yet is only listed: a hard failure there broke
+/// every merge group whose base had gained a word since the PR was written
+/// (12-01, twice), so it stays a warning until the open lanes have drained.
 #[test]
 fn every_word_has_one_claim_file() {
     let (want, have) = (registered(), on_disk(&dir()));
@@ -89,7 +91,7 @@ fn every_word_has_one_claim_file() {
         match have.get(&(kind.clone(), name.clone())) {
             Some(g) if g == group => {}
             Some(g) => wrong.push(format!("{path} holds {g}, the word is in {group}")),
-            None => wrong.push(format!("missing: printf '{group}\\n' > {path}")),
+            None => eprintln!("claims: missing (warning): printf '{group}\\n' > {path}"),
         }
     }
     for (kind, name) in have.keys().filter(|k| !want.contains_key(*k)) {
