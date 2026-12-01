@@ -426,6 +426,15 @@ fails like a missing valgrind, and the step prints what the runner needs (the wo
 `gate` object and each tolerance, and prints the before/after table for the pull
 request body.
 
+### Scaling-slope gate
+
+`bench-regress` holds fixed-board counts steady, so a new loop over live slots can slip past it on a path whose board shape stays small. `tools/bench/slope.py` closes that gap for invariant 2 ([00-invariants](00-invariants.md#invariants)) without adding a hot-path counter: for each `(op, axis)` pair in `tools/bench/gate-slopes.json`, it measures the scaling sweep's low and high points (`tools/bench/scale.py`, differenced Callgrind `Ir` at two counts, subtracting `restore` for restoring ops) and compares the two-point slope against the pair's ceiling.
+
+- **One-sided.** A smaller slope passes with no file edit; a pair over its ceiling, missing, or errored fails when `mode` is `enforce` and prints and passes when `mode` is `report` (or under `--report`).
+- **Known slopes.** Existing non-zero slopes that still need structural recovery (such as `pass` on `perms` and `yard`) carry a ceiling at today's slope marked `known, recover` so they cannot grow further silently while their recovery issue is open.
+- **New scan paths.** A change that adds a path with its own board or slot scan (such as a combat check, optional cost, or state trigger) not exercised by the sweep's existing board adds a matching `(op, axis)` pair and ceiling row in `tools/bench/gate-slopes.json` (and the op or board shape needed to exercise it).
+- **Refresh.** `python3 tools/bench/slope.py --refresh` updates baselines from a fresh measurement and refuses when any gated pair exceeds its ceiling unless the owner passes `--force`. Without `valgrind`, `slope.py` prints a skip locally and fails under `CI=true`.
+
 ## How the reference engines do it
 
 dirac's and gorge's instructions per transition, per fork and per search action,
