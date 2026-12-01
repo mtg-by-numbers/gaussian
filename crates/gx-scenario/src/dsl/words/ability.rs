@@ -40,6 +40,11 @@ pub struct FilterWords {
     /// Card type bits (02-signature order), all required.
     pub types: u16,
     pub wheres: Vec<Where>,
+    /// `in-hand`, `in-graveyard`, `in-exile`: the zone literal of the
+    /// signature (`zone_bit`), 0 for the routine's own zone (CR 109.2a).
+    pub zone: u8,
+    /// `tapped` (`Some(true)`) or `untapped` (`Some(false)`): the status literal (CR 110.5).
+    pub tapped: Option<bool>,
 }
 
 /// One cost part past mana and `{T}` (CR 118.3, 602.2b): `gx_prog::spell::Leg`.
@@ -170,13 +175,24 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
             f.types |= 1 << i;
             continue;
         }
-        let x = where_of(line, w, || {
-            it.next().map(str::to_string).ok_or_else(|| Problem {
-                line,
-                msg: format!("filter {s:?}: {w} needs a name"),
-            })
-        })?;
-        f.wheres.push(x);
+        match w {
+            "in-hand" => f.zone = 2,
+            "in-graveyard" => f.zone = 8,
+            "in-exile" => f.zone = 32,
+            "in-stack" => f.zone = 16,
+            "tapped" => f.tapped = Some(true),
+            "untapped" => f.tapped = Some(false),
+            _ => {
+                let x = where_of(line, w, || {
+                    it.next().map(str::to_string).ok_or_else(|| Problem {
+                        line,
+                        msg: format!("filter {s:?}: {w} needs a name"),
+                    })
+                })?;
+                f.wheres.push(x);
+                continue;
+            }
+        }
     }
     Ok(f)
 }

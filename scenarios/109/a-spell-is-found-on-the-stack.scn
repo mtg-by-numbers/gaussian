@@ -1,0 +1,33 @@
+# A description that includes the word spell means a spell on the stack: an
+# effect on each other spell reaches the spell beneath it and no permanent.
+scenario a-spell-is-found-on-the-stack
+cites 109.2b
+source cr-rule 109.2b
+seats 2
+format duel
+tag filter zone
+def "Stack Sweep" instant cost {U} does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #16; EXILE r0; NEXT #1; BATCH_CLOSE; RET" filter "in-stack another"
+def "Quiet Prayer" instant cost {W}
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Quiet Prayer" as @prayer
+card p2 hand "Stack Sweep" as @sweep
+card p2 battlefield "Field Hound" as @hound
+mana p1 {W}
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @prayer
+p1 pass
+p2 cast @sweep
+p2 pass
+p1 pass
+
+[expect]
+zone @prayer exile
+zone @hound battlefield

@@ -318,8 +318,9 @@ fn unbuilt_paths_are_not_impl_or_unknown() {
     assert_eq!(o, Outcome::Pass);
     let (o, _) = go(
         &format!("card p1 battlefield \"Bear\" as @b\n{TURN}"),
-        "[actions]\np1 play @b\n[expect]\nlife p1 20\n",
+        "[actions]\np1 order @b\n[expect]\nlife p1 20\n",
     );
-    // `attack` runs through the combat frames now (10); `play` has no frame.
+    // `attack` runs through the combat frames now (10), `play` through the
+    // land special action (116.2a); `order` has no frame.
     assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
 }

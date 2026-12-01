@@ -1,0 +1,54 @@
+# The initiative is a designation a seat can have; there is none until an
+# effect makes a seat take it. Only one seat has it at a time: as another
+# seat takes the initiative, the current holder ceases to have it.
+scenario taking-the-initiative-takes-it-from-its-holder
+cites 727.1 727.3
+source cr-rule 727.3
+seats 4
+format duel
+tag status multiplayer
+def "Seize Hold" instant cost {R} does "DESIGNATE ctx.controller, #1, #0; RET"
+
+[setup]
+card p2 hand "Seize Hold" as @first
+card p3 hand "Seize Hold" as @second
+mana p2 {R}
+mana p3 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+not-designated p1 initiative
+not-designated p2 initiative
+not-designated p3 initiative
+not-designated p4 initiative
+
+[actions]
+p2 cast @first
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+designated p2 initiative
+not-designated p3 initiative
+events Designate 1
+
+[actions]
+p2 pass
+p3 cast @second
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+designated p3 initiative
+not-designated p2 initiative
+events Designate 2
+events Undesignate 1

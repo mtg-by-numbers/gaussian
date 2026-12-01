@@ -1,0 +1,45 @@
+# A spell can affect objects and players it does not target (CR 115.10). A
+# sweeper that never says "target" destroys a creature with shroud, which no
+# spell could target (115.10a); a spell that only says "you" is cast with no
+# target at all, though every creature on the table has shroud (115.10b).
+scenario an-untargeted-spell-affects-a-shroud-creature
+cites 115.10 115.10a 115.10b
+source cr-rule 115.10a
+seats 2
+format duel
+tag target keyword
+def "Sweeping Dusk" sorcery cost {B} filter "creature" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+def "Quiet Mend" instant cost {W} does "GAIN_LIFE ctx.controller, #3; RET"
+def "Mist Lynx" creature 2/2 keywords shroud
+
+[setup]
+card p1 hand "Sweeping Dusk" as @dusk
+card p1 hand "Quiet Mend" as @mend
+card p2 battlefield "Mist Lynx" as @lynx
+mana p1 {W}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @mend
+castable @dusk
+
+[actions]
+p1 cast @mend
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+zone @mend graveyard
+
+[actions]
+p1 cast @dusk
+p1 pass
+p2 pass
+
+[expect]
+zone @lynx graveyard
+zone @dusk graveyard

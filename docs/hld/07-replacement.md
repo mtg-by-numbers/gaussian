@@ -259,7 +259,9 @@ flowchart TB
 
 "Can't" wins over every replacement (CR 614.17c). The classes after it are
 control, copy, back face and other (CR 616.1b to 616.1e). A prevented event
-still runs its riders (CR 615.5).
+still runs its riders (CR 615.5). A `Replace` frame holds staged rows and no
+set tail, so when replacement routines are compiled, a replacement that needs a
+set register must refuse `engine:set in a replacement`.
 
 **Decider** (CR 616.1):
 

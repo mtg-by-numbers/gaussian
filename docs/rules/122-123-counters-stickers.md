@@ -59,7 +59,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality entry | `index` | follows |
 | 122.1i | Rad counters trigger at the precombat main phase | `gx-view::trig_index` rule-defined rad trigger | `index` | follows |
 | 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::chars` layer 7c via `attached` | `view` | follows |
-| 122.2 | Counters are not kept across zone moves | `gx-state::zone` `ZoneMove` resets the cells | `event` | unknown: not line-checked |
+| 122.2 | Counters are not kept across zone moves | `gx-state::zone` `ZoneMove` resets the cells | `event` | follows: `scenarios/122/counters-are-not-kept-through-a-move.scn` |
 | 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |
 | 122.4 | "Can't have more than N" counters: the excess is removed | `gx-core::control::sba` (704.5r) | `check` | not-impl |
 | 122.5 | Moving a counter | `gx-core::exec` `MOVE_COUNTERS` op (remove then put, one event each) | `op` | partial: exotic shapes |

@@ -1,0 +1,44 @@
+# A static ability's effect has its object's timestamp and a spell's effect
+# the moment it was created, so the newer of two that set the same number
+# wins. A gem that sets 1/1 is older than the spell that sets 5/5 until end
+# of turn; a second gem that enters later sets 2/2 over it.
+scenario a-static-and-an-effect-order-by-timestamp
+cites 613.7a 613.7b
+source cr-rule 613.7b
+seats 2
+format duel
+tag layer timestamp
+def "Marsh Vole" creature 2/2
+def "Dull Gem" enchantment set-pt 1/1 your-creatures
+def "Late Gem" enchantment set-pt 2/2 your-creatures
+def "Sudden Might" instant cost {G} target creature set-pt 5/5 target eot
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole
+card p1 battlefield "Dull Gem"
+card p1 hand "Sudden Might" as @might
+card p1 hand "Late Gem" as @late
+mana p1 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @vole 1
+
+[actions]
+p1 cast @might target @vole
+p1 pass
+p2 pass
+
+[expect]
+power @vole 5
+toughness @vole 5
+
+[actions]
+p1 op MOVE @late battlefield
+
+[expect]
+power @vole 2
+toughness @vole 2

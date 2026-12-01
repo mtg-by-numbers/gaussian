@@ -1,0 +1,32 @@
+# A noncreature permanent has no power or toughness even with a printed one,
+# but an effect that sets or modifies it is created all the same, and takes
+# hold the moment the permanent becomes a creature.
+scenario a-noncreature-has-no-size-until-it-is-a-creature
+cites 208.3 208.3a
+source cr-rule 208.3a
+seats 2
+format duel
+tag size layer
+def "Rolling Cart" artifact 3/3
+def "Rally Banner" enchantment static pump +1/+1 your-creatures
+def "Spark Gem" enchantment add-type creature your-permanents
+
+[setup]
+card p1 battlefield "Rolling Cart" as @cart
+card p1 hand "Spark Gem" as @gem
+card p1 battlefield "Rally Banner"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @cart 0
+toughness @cart 0
+
+[actions]
+p1 op MOVE @gem battlefield
+
+[expect]
+power @cart 4
+toughness @cart 4

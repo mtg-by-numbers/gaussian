@@ -1,0 +1,65 @@
+# A vote: each player, starting with the spell's controller (the active
+# seat) and proceeding in turn order, chooses one of the options. Here each
+# seat votes yes or no and the controller gains 1 life per yes. Each seat
+# is asked in turn, and the answer of an earlier seat is already counted
+# when the next is asked.
+scenario a-vote-goes-round-in-turn-order
+cites 701.38 701.38a
+source cr-rule 701.38a
+seats 4
+format commander
+tag multiplayer vote decision
+
+def "Show Of Hands" sorcery cost {R} does "LOAD r2, #0; FOR_EACH_SEAT r0, #0, #5; CHOOSE_MAY r1, r0; ADD r2, r2, r1; NEXT #1; GAIN_LIFE ctx.controller, r2; RET"
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p2 hand "Show Of Hands" as @spell
+mana p2 {R}
+card p1 library "Moss Plot" x 5
+card p2 library "Moss Plot" x 5
+card p3 library "Moss Plot" x 5
+card p4 library "Moss Plot" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose no
+
+[expect]
+decision p4 choose
+
+[actions]
+p4 choose yes
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p2 43
+life p1 40
+life p3 40
+life p4 40
+zone @spell graveyard

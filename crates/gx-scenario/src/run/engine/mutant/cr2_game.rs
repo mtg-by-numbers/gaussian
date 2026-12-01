@@ -1,15 +1,223 @@
 //! `gx-scenario::run::engine::mutant::cr2_game`: the wrong engines of the
-//! wave-2 `game` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
-//! while one of its mutations is active.
+//! wave-2 `game` lane: an effect that ends the game (CR 104.2b, 104.3f,
+//! 104.4c). Only this group's hooks run while one of its mutations is
+//! active.
+
+use super::hooks::Hooks;
+use crate::run::Refusal;
+use crate::run::engine::{Game, Layout};
+use gx_prog::card::{DeckFacts, Identity, Kinds};
+use gx_prog::format::Format;
+use gx_prog::op::Opcode;
+use gx_state::zone;
+use std::any::Any;
 
 group! {
     Cr2Game;
+    /// WIN_GAME does nothing: the game does not end (CR 104.2b broken).
+    WinGameIgnored,
+    /// DRAW_GAME does nothing: the game goes on (CR 104.4c broken).
+    DrawGameIgnored,
+    /// WIN_GAME names a seat that has already lost the winner anyway
+    /// (CR 104.3f broken).
+    LostSeatWins,
+    /// EXCHANGE_LIFE swaps the totals whatever "can't gain" or "can't lose"
+    /// says (CR 119.7, 119.8 broken).
+    ExchangeIgnoresCant,
+    /// A constructed deck has no minimum size (CR 100.2a broken).
+    ConstructedSizeIgnored,
+    /// A constructed deck has no copy limit (CR 100.2a broken).
+    ConstructedCopiesIgnored,
+    /// A Commander deck is held to the constructed numbers only (CR 100.2c).
+    CommanderAsConstructed,
+    /// A deck check reads no colour identity (CR 903.4 broken).
+    IdentityNotRead,
+    /// A basic land is not basic and any other land is (CR 205.4c, 305.8).
+    BasicSupertypeInverted,
+    /// Commanders stay in the library at the deal (CR 103.2c broken).
+    CommanderStaysInDeck,
+    /// A multiplayer game's first mulligan counts toward the bottoming
+    /// (CR 800.6, 903.12g broken).
+    FirstMulliganCounted,
+    /// A multiplayer game's starting seat skips its first draw (CR 800.7).
+    StartingSeatSkipsDraw,
+    /// The first turn goes to the seat after the starting seat (CR 103.8).
+    FirstTurnPassedOn,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::WinGameIgnored, &["104.2", "104.2b"]),
+    (M::DrawGameIgnored, &["104.4", "104.4c"]),
+    (M::LostSeatWins, &["104.3f"]),
+    (M::ExchangeIgnoresCant, &["119.7", "119.8"]),
+    (M::ConstructedSizeIgnored, &["100.2", "100.2a"]),
+    (M::ConstructedCopiesIgnored, &["100.2", "100.2a"]),
+    (M::CommanderAsConstructed, &["100.2c"]),
+    (M::IdentityNotRead, &["903.4"]),
+    (M::BasicSupertypeInverted, &["205.4c", "305.8"]),
+    (M::CommanderStaysInDeck, &["103.2", "103.2c"]),
+    (M::FirstMulliganCounted, &["800.6", "903.12g"]),
+    (M::StartingSeatSkipsDraw, &["800.7"]),
+    (M::FirstTurnPassedOn, &["103.8"]),
+];
 
-impl super::hooks::Hooks for M {}
+/// The turn-begin event's ordinal, to find the first turn.
+const TURN_BEGIN: u8 = gx_state::event::EventKind::TurnBegin as u8;
+
+impl Hooks for M {
+    fn deck_format(self, f: &mut Format) {
+        match self {
+            M::ConstructedSizeIgnored => (f.deck_min, f.deck_max) = (0, None),
+            M::ConstructedCopiesIgnored => f.copies = u8::MAX,
+            M::CommanderAsConstructed => {
+                (f.deck_min, f.deck_max, f.copies) = (60, None, 4);
+            }
+            _ => {}
+        }
+    }
+
+    fn deck_facts(self, f: &mut DeckFacts) {
+        match self {
+            M::IdentityNotRead => f.identity = Identity::NONE,
+            M::BasicSupertypeInverted => {
+                f.kinds = if f.kinds.has(Kinds::BASIC) {
+                    Kinds(f.kinds.0 & !Kinds::BASIC.0)
+                } else {
+                    f.kinds.or(Kinds::BASIC)
+                };
+            }
+            _ => {}
+        }
+    }
+
+    fn dealt<G: Layout>(self, g: &mut Game<G>) -> Result<(), Refusal> {
+        if self != M::CommanderStaysInDeck {
+            return Ok(());
+        }
+        let n = g.n();
+        let moves: Vec<(u16, usize)> = {
+            let r = g.g.regions();
+            zone::segment(r.order, r.zones, r.index, zone::command(n))
+                .iter()
+                .filter_map(|&s| r.slots.get(s as usize).map(|x| (s, x.owner() as usize)))
+                .collect()
+        };
+        for (slot, owner) in moves {
+            let mut r = g.g.regions();
+            let _ = r.parts().move_slot(
+                slot,
+                zone::command(n),
+                zone::library(owner),
+                zone::Pos::Bottom,
+            );
+        }
+        Ok(())
+    }
+
+    fn op<G: Layout>(self, _g: &mut Game<G>, code: Opcode, _regs: &[u32; 8]) -> Option<u32> {
+        match (self, code) {
+            (M::WinGameIgnored, Opcode::WinGame) | (M::DrawGameIgnored, Opcode::DrawGame) => {
+                Some(1)
+            }
+            _ => None,
+        }
+    }
+
+    fn before<G: Layout>(
+        self,
+        _g: &mut Game<G>,
+        code: Option<Opcode>,
+        regs: &[u32; 8],
+    ) -> Option<Box<dyn Any>> {
+        // The seat WIN_GAME names, or the two seats EXCHANGE_LIFE names,
+        // read before the action.
+        match (self, code) {
+            (M::LostSeatWins, Some(Opcode::WinGame)) => Some(Box::new([regs[0], 0])),
+            (M::ExchangeIgnoresCant, Some(Opcode::ExchangeLife)) => {
+                Some(Box::new([regs[0], regs[1]]))
+            }
+            _ => None,
+        }
+    }
+
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        b: &super::Before,
+        saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        if b.decided && g.log.of(TURN_BEGIN) == 1 {
+            match self {
+                M::FirstMulliganCounted if b.turns == 0 && g.seats > 2 => {
+                    return move_one(g, 0, true);
+                }
+                M::StartingSeatSkipsDraw if g.g.regions().turn_plan.cursor >= MAIN1 => {
+                    let a = usize::from(g.g.regions().turn_plan.active);
+                    return move_one(g, a, false);
+                }
+                M::FirstTurnPassedOn if g.g.regions().turn_plan.cursor >= MAIN1 => {
+                    let n = g.seats;
+                    let a = g.g.regions().turn_plan.active;
+                    if a == 2 {
+                        g.g.regions().turn_plan.active = (a + 1) % n;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(&[seat, other]) = saved.and_then(|s| s.downcast_ref::<[u32; 2]>()) else {
+            return Ok(());
+        };
+        if self == M::ExchangeIgnoresCant {
+            let (x, y) = (seat as usize, other as usize);
+            let (lx, ly) = (b.lives.get(x).copied(), b.lives.get(y).copied());
+            if let (Some(lx), Some(ly)) = (lx, ly) {
+                let seats = &mut g.g.regions().seats;
+                if let Some(s) = seats.get_mut(x) {
+                    s.life = ly;
+                }
+                if let Some(s) = seats.get_mut(y) {
+                    s.life = lx;
+                }
+            }
+            return Ok(());
+        }
+        use gx_state::store::d13_multiplayer::SeatHeader;
+        let (flags, winners) = (
+            core::mem::offset_of!(SeatHeader, flags),
+            core::mem::offset_of!(SeatHeader, winners),
+        );
+        let f = &mut g.g.regions().seat_fields;
+        if let (Some(over), true) = (f.get(flags).copied(), seat < 8)
+            && over & gx_state::event::verify::GAME_OVER == 0
+        {
+            f[winners] = 1 << seat;
+            f[flags] = over | gx_state::event::verify::GAME_OVER;
+        }
+        Ok(())
+    }
+}
+
+/// The main phase's index in `dsl::STEPS`.
+const MAIN1: u8 = 3;
+
+/// A card of seat `s` moves: its last hand card to the bottom of its
+/// library (`down`), or its top library card into its hand's place when
+/// the hand already holds eight (the draw undone).
+fn move_one<G: Layout>(g: &mut Game<G>, s: usize, down: bool) -> Result<(), Refusal> {
+    let mut r = g.g.regions();
+    let (hand, lib) = (zone::hand(s), zone::library(s));
+    let seg = zone::segment(r.order, r.zones, r.index, hand);
+    if !down && seg.len() != 8 {
+        return Ok(());
+    }
+    let Some(&slot) = seg.last() else {
+        return Ok(());
+    };
+    r.parts()
+        .move_slot(slot, hand, lib, zone::Pos::Bottom)
+        .map(|_| ())
+        .map_err(|e| crate::run::engine::refused(format!("{e:?}")))
+}

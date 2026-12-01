@@ -49,15 +49,15 @@ fn effects(b: &Value) -> Result<Vec<Effect>, Refusal> {
     let ins = field(b, "instructions").arr().unwrap_or(&[]);
     let mut out = Vec::with_capacity(ins.len());
     for i in ins {
-        let e = if kind(i) == Some("Effect") {
-            super::ability::effect(field(args(i), "operation"))?
+        if kind(i) == Some("Effect") {
+            out.extend(super::ability::effects_of(field(args(i), "operation"))?);
         } else {
-            match instruction(i) {
+            let e = match instruction(i) {
                 Some(r) => r?,
                 None => return Err(format!("Instruction::{}", kind(i).unwrap_or("?"))),
-            }
-        };
-        out.push(e);
+            };
+            out.push(e);
+        }
     }
     Ok(out)
 }

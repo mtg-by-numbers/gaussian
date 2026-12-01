@@ -1,15 +1,242 @@
 //! `gx-scenario::run::engine::mutant::cr2_status`: the wrong engines of the
-//! wave-2 `status` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
-//! while one of its mutations is active.
+//! wave-2 `status` lane: phasing (CR 502.1, 702.26) and the seat
+//! designations (CR 726, 727, 702.131). Each edits the store after an
+//! action, outside `emit` (a fixture, never a game), and only while one of
+//! this group's mutations is active.
+
+use super::super::{Game, Layout};
+use super::Before;
+use crate::run::Refusal;
+use gx_state::event::{Event, designation};
+use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::zone::status;
+use std::any::Any;
 
 group! {
     Cr2Status;
+    /// A phased-out permanent is read as phased in: the status never stays
+    /// (CR 702.26b).
+    PhasedOutStaysIn,
+    /// A permanent that phased in is phased out again: it never comes back
+    /// (CR 702.26c).
+    PhasedInNever,
+    /// A decision (the untap step's phasing) leaves the permanent phased
+    /// in, as if each phasing instance toggled it: out, then in (CR 702.26p).
+    PhasingPerInstance,
+    /// Phasing in draws the controller a card, as an enters trigger would
+    /// (CR 702.26d).
+    PhaseInIsAnEntry,
+    /// An Equipment that phased out with its host phases in again at once
+    /// (CR 702.26g).
+    AttachmentStaysIn,
+    /// An Equipment that phased out indirectly phases in on its own
+    /// controller's untap step, not with its host (CR 702.26h).
+    IndirectIsDirect,
+    /// A phased-out permanent stays in the game when its owner leaves it
+    /// (CR 702.26k).
+    PhasedOutStaysOnLeaving,
+    /// An Equipment that phased in comes back unattached (CR 702.26i).
+    PhasedInUnattached,
+    /// Taking the monarch designation changes nothing (CR 726.1).
+    MonarchNeverSet,
+    /// The old monarch keeps the designation as another takes it (CR 726.3).
+    TwoMonarchs,
+    /// Taking the initiative changes nothing (CR 727.1).
+    InitiativeNeverSet,
+    /// The old holder keeps the initiative as another takes it (CR 727.3).
+    TwoInitiatives,
+    /// A seat with nine permanents has the city's blessing too (CR 702.131a).
+    AscendAtNine,
+    /// Only the first seat to get the city's blessing keeps it (CR 702.131c).
+    BlessingOneSeat,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (
+        M::PhasedOutStaysIn,
+        &["502.1", "702.26", "702.26a", "702.26b", "702.26d", "702.26g", "702.26i", "702.26p"],
+    ),
+    (M::PhasedInNever, &["702.26c"]),
+    (M::PhasingPerInstance, &["702.26p"]),
+    (M::PhaseInIsAnEntry, &["702.26d"]),
+    (M::AttachmentStaysIn, &["702.26g"]),
+    (M::IndirectIsDirect, &["702.26h"]),
+    (M::PhasedOutStaysOnLeaving, &["702.26k"]),
+    (M::PhasedInUnattached, &["702.26i"]),
+    (M::MonarchNeverSet, &["726.1"]),
+    (M::TwoMonarchs, &["726.3"]),
+    (M::InitiativeNeverSet, &["727.1"]),
+    (M::TwoInitiatives, &["727.3"]),
+    (M::AscendAtNine, &["702.131", "702.131a"]),
+    (M::BlessingOneSeat, &["702.131c"]),
+];
 
-impl super::hooks::Hooks for M {}
+/// The seats' `designations` bytes, as `before` saw them.
+struct Held(Vec<u8>);
+
+/// The designation bit a variant is about.
+fn bit_of(m: M) -> Option<u8> {
+    Some(match m {
+        M::MonarchNeverSet | M::TwoMonarchs => designation::MONARCH,
+        M::InitiativeNeverSet | M::TwoInitiatives => designation::INITIATIVE,
+        M::BlessingOneSeat | M::AscendAtNine => designation::CITYS_BLESSING,
+        _ => return None,
+    })
+}
+
+impl super::hooks::Hooks for M {
+    fn concede<G: Layout>(self, g: &mut Game<G>, seat: u8) -> Option<u32> {
+        if self != M::PhasedOutStaysOnLeaving {
+            return None;
+        }
+        // The seat leaves, then what it had phased out is put back.
+        let slots = g.g.regions().slots.to_vec();
+        g.leave_seats(1 << seat).ok()?;
+        revive(g, &slots).ok()?;
+        Some(1)
+    }
+
+    fn before<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        _code: Option<gx_prog::op::Opcode>,
+        _regs: &[u32; 8],
+    ) -> Option<Box<dyn Any>> {
+        let held = g.g.regions().seats.iter().map(|s| s.designations).collect();
+        Some(Box::new(Held(held)))
+    }
+
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        b: &Before,
+        saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        if let Some(bit) = bit_of(self) {
+            let Some(held) = saved.and_then(|s| s.downcast_ref::<Held>()) else {
+                return Ok(());
+            };
+            designations(g, self, bit, held);
+            return Ok(());
+        }
+        let bf_slots = b.slots.len();
+        let mut drawn = Vec::new();
+        {
+            let r = g.g.regions();
+            for i in 0..bf_slots.min(r.slots.len()) {
+                let old = b.slots[i].status;
+                let new = r.slots[i].status;
+                let out_now = new & status::PHASED_OUT != 0;
+                let out_was = old & status::PHASED_OUT != 0;
+                match self {
+                    M::PhasedOutStaysIn => r.slots[i].status = new & !status::PHASED_OUT,
+                    M::PhasingPerInstance if b.decided && out_now && !out_was => {
+                        r.slots[i].status = new & !status::PHASED_OUT;
+                    }
+                    M::PhasedInNever if out_was && !out_now => {
+                        r.slots[i].status = new | status::PHASED_OUT;
+                    }
+                    M::PhaseInIsAnEntry if out_was && !out_now => drawn.push(r.slots[i].controller()),
+                    M::AttachmentStaysIn if out_now && !out_was => {
+                        let host = gx_state::store::resolve(
+                            r.slots,
+                            ObjRef::from_u32(r.slots[i].attached),
+                        );
+                        if host.is_some_and(|h| r.slots[usize::from(h)].status & status::PHASED_OUT != 0)
+                        {
+                            r.slots[i].status = new & !status::PHASED_OUT;
+                        }
+                    }
+                    M::IndirectIsDirect if b.decided && out_now && out_was => {
+                        let host = gx_state::store::resolve(
+                            r.slots,
+                            ObjRef::from_u32(r.slots[i].attached),
+                        );
+                        let mine = r.slots[i].controller() == r.turn_plan.active;
+                        if mine
+                            && host.is_some_and(|h| r.slots[usize::from(h)].status & status::PHASED_OUT != 0)
+                        {
+                            r.slots[i].status = new & !status::PHASED_OUT;
+                        }
+                    }
+                    M::PhasedInUnattached if out_was && !out_now => {
+                        r.slots[i].attached = ObjRef::NONE.to_u32();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for seat in drawn {
+            g.emit(Event::draw(0, seat, 0))?;
+        }
+        Ok(())
+    }
+}
+
+/// The designation mutants: `held` is what each seat had before the action.
+fn designations<G: Layout>(g: &mut Game<G>, m: M, bit: u8, held: &Held) {
+    let mask = 1u8 << bit;
+    let r = g.g.regions();
+    let bf = gx_state::zone::battlefield(r.n);
+    match m {
+        // The designation never changes hands.
+        M::MonarchNeverSet | M::InitiativeNeverSet => {
+            for (s, was) in r.seats.iter_mut().zip(&held.0) {
+                s.designations = s.designations & !mask | was & mask;
+            }
+        }
+        // A seat that held it keeps it.
+        M::TwoMonarchs | M::TwoInitiatives => {
+            for (s, was) in r.seats.iter_mut().zip(&held.0) {
+                s.designations |= was & mask;
+            }
+        }
+        // Nine permanents are enough.
+        M::AscendAtNine => {
+            for (i, s) in r.seats.iter_mut().enumerate() {
+                let owned = r
+                    .slots
+                    .iter()
+                    .filter(|x| x.zone == bf && usize::from(x.controller()) == i)
+                    .count();
+                if owned >= 9 {
+                    s.designations |= mask;
+                }
+            }
+        }
+        // Past the first holder, nobody else keeps it.
+        M::BlessingOneSeat => {
+            let first = r.seats.iter().position(|s| s.designations & mask != 0);
+            for (i, s) in r.seats.iter_mut().enumerate() {
+                if Some(i) != first {
+                    s.designations &= !mask;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Puts back, as a fresh object, each phased-out permanent the action
+/// removed from the game.
+fn revive<G: Layout>(g: &mut Game<G>, was: &[Slot]) -> Result<(), Refusal> {
+    let bf = gx_state::zone::battlefield(g.g.regions().n);
+    for (i, old) in was.iter().enumerate() {
+        let gone = {
+            let r = g.g.regions();
+            old.zone == bf
+                && old.status & status::PHASED_OUT != 0
+                && gx_state::zone::bit(r.free, i)
+        };
+        if gone {
+            let to = gx_state::zone::pack_dest(bf, gx_state::zone::Pos::Bottom);
+            let ev = Event::zone_move(0, i as u32, to, gx_state::zone::Cause::Create)
+                .with_b(u32::from(old.card) | u32::from(old.owner()) << 24);
+            g.emit(ev)?;
+        }
+    }
+    Ok(())
+}

@@ -32,13 +32,10 @@
 //! | 8 | activated: close the mark, priority to the activator | 602.2b, 601.2i, 117.3c |
 //!
 //! A mana ability starts at stage 5 and runs its effect at stage 8 through
-//! `exec`; a suspension keeps the op's pc in `cursor` and its batch count in
-//! `part`, so the op restarts past them (W4-7). An ability with targets
-//! chooses them at stage 2 after `PushAbility` ([`targets`]); one whose
-//! effect has sorcery timing (equip, 702.6a) is listed only when its
-//! controller could cast a sorcery (602.5d). Not built yet: loyalty (606),
-//! other activation restrictions (602.5). A listed ability is one the pool or
-//! the seat's potential pays ([`afford`]).
+//! `exec`; a suspension keeps pc in `cursor` and batch count in `part` (W4-7).
+//! Targeted abilities choose at stage 2 ([`targets`]); sorcery-only ones
+//! (equip, 702.6a; Class level bars, 717.2a) list only at sorcery speed
+//! (602.5d). Listed abilities are those pool or potential pays ([`afford`]).
 
 use core::mem::offset_of;
 
@@ -62,6 +59,7 @@ use gx_view::derive::{Buffer, ViewId};
 
 mod afford;
 mod bar;
+mod class;
 mod consts;
 mod cost_only;
 mod costs;
@@ -251,12 +249,13 @@ fn ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if paying && !ab.mana {
         return false;
     }
-    // CR 903.4, 903.4f: a mana ability limited to the commander's identity.
+    if !class::ready(cx, seat, slot, ab.effect.routine) {
+        return false;
+    }
     if !identity::identity_ok(cx.g, seat, ab.identity) {
         return false;
     }
-    // CR 602.5d, 702.6a: timing; CR 601.2c through 602.2b: a candidate
-    // for every target.
+    // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
         && !targets::ready(cx, seat, slot, ab)
     {

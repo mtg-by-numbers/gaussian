@@ -91,7 +91,12 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return true;
     }
     let v = d.view();
-    let Some(ch) = slot_of(g, obj).and_then(|si| chars::get(&v, si)) else {
+    // CR 113.7a, 608.2h: a source that has left its zone still dealt the damage, and is
+    // tested by its last known information: the LKI row the resolving stack object holds.
+    let Some(ch) = slot_of(g, obj)
+        .and_then(|si| chars::get(&v, si))
+        .or_else(|| crate::act::held_source_lki(g, obj))
+    else {
         return false;
     };
     let c = chars::candidate(prog, &ch, obj, &t.filter);

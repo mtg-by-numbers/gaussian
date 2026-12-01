@@ -1,0 +1,48 @@
+# CR ids no engine can be seen to break, each with its reason (#807,
+# docs/hld/16-scenarios.md "Ledger derivation"). The ledger reads each one `n/a`
+# whatever cites it: a scenario that passes on one proves nothing. One id, then
+# its reason. Remove a line when its reason stops holding.
+
+# Redundant instances (CR 702.xc..): a face holds one bit per keyword, and the
+# card table ORs the bits (`d.face.keywords |= m`, dsl/words/face.rs), so a
+# keyword printed twice builds the same face as once. No engine with a keyword
+# bitset can break "multiple instances are redundant" (review cr-1201 C1).
+702.2f redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.3c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.4e redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.7d redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.8b redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.9c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.10d redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.11h redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.12c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.13c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.14e redundant instances: one bit per landwalk kind, OR'd, one copy and two build the same face
+702.15f redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.16m redundant instances: protection colours are an OR'd mask, a repeated quality builds the same face
+702.17c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.18b redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.19g redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.20c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.22m redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.26p redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.28c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.31c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.36c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.80d redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.90f redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.111c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.118c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.126c redundant instances: keyword bits are OR'd, one copy and two build the same face
+702.155c redundant instances: keyword bits are OR'd, one copy and two build the same face
+
+# "X is a static ability" (review cr-1201 L3): a classification with no
+# behaviour of its own; its sibling subrules carry the behaviour, and a mutant
+# that drops the keyword breaks those, not this sentence.
+702.2a classification: names the keyword a static ability, no behaviour beyond its siblings
+702.3a classification: names the keyword a static ability, no behaviour beyond its siblings
+702.10a classification: names the keyword a static ability, no behaviour beyond its siblings
+702.11a classification: names the keyword a static ability, no behaviour beyond its siblings
+702.15a classification: names the keyword a static ability, no behaviour beyond its siblings
+702.17a classification: names the keyword a static ability, no behaviour beyond its siblings
+702.90a classification: names the keyword a static ability, no behaviour beyond its siblings

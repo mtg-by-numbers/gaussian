@@ -2,6 +2,7 @@
 
     python3 tools/ci/shard.py test I/K [--only PATTERNFILE]   Bazel patterns of test shard I of K
     python3 tools/ci/shard.py bench J/B                       gated bench rows of shard J, comma-separated
+    python3 tools/ci/shard.py bench-all J/B                   every baseline row of shard J, comma-separated
 
 `test`: a crate with a `tests/` directory or a BUILD.bazel is weighed by its count of `tests/*.rs`
 files, sorted heaviest first (name breaks ties) and dealt round-robin over K shards. Shards 2..K
@@ -13,6 +14,9 @@ is `//...` by construction. K=1 prints `//...` alone.
 shard that is left with nothing prints nothing. A pattern that names no crate here goes to shard 1.
 
 `bench`: the gated rows in the order tools/bench/regress.py reads them, dealt round-robin.
+
+`bench-all`: every row of the baseline's results (the pins workflow measures them all, to rewrite the
+baseline), dealt the same way, with any gated row the baseline lacks last.
 """
 import argparse
 import json
@@ -84,6 +88,20 @@ def bench_rows(j, b):
     return deal_rows(rows, j, b)
 
 
+def all_rows(doc, extra=()):
+    """Every `bench@seats` of a baseline's results in order, then the gated rows (`extra` too) it lacks."""
+    import regress  # noqa: E402  (tools/bench)
+    rows = [f"{r['bench']}@{r['seats']}" for r in doc.get("results", [])]
+    return rows + [k for k in regress.gate_config(doc, extra)[2] if k not in rows]
+
+
+def bench_all_rows(j, b):
+    import regress  # noqa: E402  (tools/bench)
+    with open(regress.BASELINE) as fh:
+        rows = all_rows(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))
+    return deal_rows(rows, j, b)
+
+
 def deal_rows(rows, j, b):
     return [r for n, r in enumerate(rows) if n % b == j - 1]
 
@@ -97,6 +115,8 @@ def main(argv=None):
     t.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
     bn = sub.add_parser("bench")
     bn.add_argument("shard", help="J/B")
+    ba = sub.add_parser("bench-all")
+    ba.add_argument("shard", help="J/B")
     a = ap.parse_args(argv)
     try:
         i, k = parse_spec(a.shard)
@@ -109,6 +129,8 @@ def main(argv=None):
                 only = {ln.strip() for ln in fh if ln.strip()}
         for ln in test_patterns(crate_weights(a.root), i, k, only):
             print(ln)
+    elif a.group == "bench-all":
+        print(",".join(bench_all_rows(i, k)))
     else:
         print(",".join(bench_rows(i, k)))
     return 0

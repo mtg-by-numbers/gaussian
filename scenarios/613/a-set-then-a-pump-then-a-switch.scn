@@ -1,0 +1,43 @@
+# Within layer 7 the sublayers apply in order whatever the timestamps: an
+# effect that sets power and toughness to specific numbers (7b) comes before
+# the one that modifies them (7c), and the one that switches them (7d) comes
+# last. The pump entered first, the set came later, and the creature is still
+# 0/1 plus one, not 0/1 alone: the set gives the base the pump modifies.
+scenario a-set-then-a-pump-then-a-switch
+cites 613.4 613.4b 613.4d 208.4 208.4a
+source cr-rule 613.4b
+seats 2
+format duel
+tag layer
+def "Marsh Vole" creature 2/2
+def "Rally Banner" enchantment static pump +1/+1 your-creatures
+def "Hex Gem" enchantment set-pt 0/1 your-creatures
+def "Twist Gem" enchantment switch-pt your-creatures
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole
+card p1 battlefield "Rally Banner"
+card p1 hand "Hex Gem" as @hex
+card p1 hand "Twist Gem" as @twist
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @vole 3
+toughness @vole 3
+
+[actions]
+p1 op MOVE @hex battlefield
+
+[expect]
+power @vole 1
+toughness @vole 2
+
+[actions]
+p1 op MOVE @twist battlefield
+
+[expect]
+power @vole 2
+toughness @vole 1

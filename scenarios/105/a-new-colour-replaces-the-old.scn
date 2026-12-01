@@ -1,0 +1,35 @@
+# An effect that gives an object a new colour replaces the colours it had;
+# one that says it becomes that colour in addition keeps them.
+scenario a-new-colour-replaces-the-old
+cites 105.3 613.1e
+source cr-rule 105.3
+seats 2
+format duel
+tag colour layer
+def "Ember Imp" creature 1/1 colour R
+def "Blue Wash" enchantment colour-set U your-creatures
+def "Green Wash" enchantment colour-add G your-creatures
+
+[setup]
+card p1 battlefield "Ember Imp" as @imp
+card p1 hand "Blue Wash" as @blue
+card p1 hand "Green Wash" as @green
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @imp R
+
+[actions]
+p1 op MOVE @blue battlefield
+
+[expect]
+colour @imp U
+
+[actions]
+p1 op MOVE @green battlefield
+
+[expect]
+colour @imp U G

@@ -1,0 +1,45 @@
+# An Equipment seat two controls, with phasing, is attached to a creature of
+# seat one's with phasing. At seat one's untap step both would phase out; the
+# Equipment phases out indirectly only, so it does not phase in at seat two's
+# untap step by itself: it waits for its host.
+scenario an-attachment-that-phases-out-both-ways-phases-out-indirectly
+cites 702.26h
+source cr-rule 702.26h
+seats 2
+format duel
+tag status
+def "Drift Wisp" creature 2/2 keywords phasing
+def "Veil Spur" artifact equipment equip {1} keywords phasing
+
+[setup]
+card p1 battlefield "Drift Wisp" as @wisp
+card p2 battlefield "Veil Spur" as @spur attached @wisp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+phased-out @wisp
+phased-out @spur
+events PhaseOut 2
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+phased-out @spur
+phased-out @wisp
+events PhaseIn 0
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+phased-in @wisp
+phased-in @spur
+attached @spur @wisp

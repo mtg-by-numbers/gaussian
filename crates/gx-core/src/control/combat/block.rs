@@ -190,7 +190,8 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     for slot in super::members(mine, 0) {
         if slot != u.obj.slot as usize
-            && super::unit(cx, slot).is_some_and(|b| evasion_allows(&a, &b))
+            && super::unit(cx, slot)
+                .is_some_and(|b| evasion_allows(&a, &b) && super::rule::may_block(cx, &b, seat))
         {
             return true;
         }

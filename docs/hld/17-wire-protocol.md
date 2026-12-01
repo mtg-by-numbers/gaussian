@@ -350,13 +350,14 @@ unsigned. Each
 library lists a seat's cards top first and must be that seat's deck less its
 commanders as a multiset (CR 103.3, 103.5); otherwise the `create` is
 refused naming the seat and the first card that does not match, and a bot
-seat is checked at once, a person's deck when the table starts. `toss` is
-the seat that wins the random result (CR 103.1). A dealt table runs every
-transition with a recorded chance source: the toss, each seat's first
-shuffle (the permutation that makes the named library) and every later
-result (from `seed`) are stored in their events, so a replay never reads a
-generator ([`deal.rs`](../../crates/gx-server/src/deal.rs); tested in
-[`w11_deal.rs`](../../crates/gx-server/tests/w11_deal.rs)). `start_choice`
+seat is checked at once, a person's deck when the table starts. `toss` is the seat that wins the random result (CR 103.1). A dealt table runs every
+transition with a recorded chance source: the toss, each live seat's opening
+shuffle (the permutation that makes its named library; a seat that leaves before
+the deal is skipped) and every later result (mulligans and later shuffles draw
+from `seed`) are stored in their events, so a replay never reads a generator
+([`deal.rs`](../../crates/gx-server/src/deal.rs); tested in
+[`w11_deal.rs`](../../crates/gx-server/tests/w11_deal.rs) and
+[`deal_concede.rs`](../../crates/gx-server/tests/deal_concede.rs)). `start_choice`
 (default true) makes the toss winner choose the starting seat through one
 `choose` listing the four seats (CR 103.1) before any hand is dealt; `false`
 makes the toss winner start. Both are part of the setup the record and the

@@ -1,0 +1,26 @@
+# A creature card has a printed power and toughness; with no value for
+# either, a creature's is 0.
+scenario a-creature-has-printed-power-and-toughness
+cites 208.1 208.5
+source cr-rule 208.1
+seats 2
+format duel
+tag size
+def "Marsh Vole" creature 2/3
+def "Blank Husk" creature
+def "Soft Mat" enchantment static pump +0/+1 your-creatures
+
+[setup]
+card p1 battlefield "Marsh Vole" as @vole
+card p1 battlefield "Blank Husk" as @husk
+card p1 battlefield "Soft Mat"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @vole 2
+toughness @vole 4
+power @husk 0
+toughness @husk 1

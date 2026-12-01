@@ -1,0 +1,26 @@
+# A source with lifelink deals damage from a graveyard (it left the
+# battlefield first): the lifelink rules still function there, so its
+# controller gains that much life (CR 702.15d, 702.15b).
+scenario lifelink-source-in-any-zone-gains
+cites 702.15d 702.15b
+source cr-rule 702.15d
+seats 4
+format duel
+tag keyword damage
+def "Blood Leech" creature 2/2 keywords lifelink
+
+[setup]
+card p1 graveyard "Blood Leech" as @leech
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @leech p2 2
+
+[expect]
+life p2 18
+life p1 22

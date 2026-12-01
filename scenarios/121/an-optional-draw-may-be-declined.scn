@@ -1,0 +1,47 @@
+# An optional draw ("you may draw a card") is the controller's choice as the
+# spell resolves: yes draws the top card, no draws nothing, and the seat
+# keeps its library.
+scenario an-optional-draw-may-be-declined
+cites 121.3
+source cr-rule 121.3
+seats 2
+format duel
+tag resolve flow decision
+
+def "Idle Sketch" instant cost {R} may does "DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Idle Sketch" as @yes
+card p1 hand "Idle Sketch" as @no
+mana p1 {R}{R}
+card p1 library "Moss Plot" x 5
+card p2 library "Moss Plot" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @no
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 library 5
+count p1 hand 1
+zone @no graveyard
+
+[actions]
+p1 cast @yes
+p1 pass
+p2 pass
+p1 choose yes
+
+[expect]
+count p1 library 4
+count p1 hand 1
+zone @yes graveyard

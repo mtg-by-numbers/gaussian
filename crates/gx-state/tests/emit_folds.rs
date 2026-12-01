@@ -295,17 +295,36 @@ fn chance_and_shuffle_write_the_generator_back() {
     );
 }
 
-/// The phasing kinds are routed to their own fold (cr2-seams), which for
-/// now answers as an unfolded kind does and changes nothing.
+/// `PhaseOut` sets and `PhaseIn` clears the phased-out bit; the object stays
+/// the same object in the same zone (CR 702.26d), and nothing else changes.
 #[test]
-fn phase_kinds_are_unsupported_until_the_status_lane_folds_them() {
+fn phasing_toggles_the_phased_out_bit_and_keeps_the_object() {
     let (mut g, mut d) = game();
-    for k in [EventKind::PhaseOut, EventKind::PhaseIn] {
-        assert_eq!(event::FOLDED & k.mask(), 0, "{k:?}");
-        let a = obj(&g, 48);
-        let r = checked(&mut g, &mut d, Event::new(k, 1).with_a(a), &[]);
-        assert_eq!(r, Err(event::EmitError::Unsupported(k)), "{k:?}");
+    let a = obj(&g, 48);
+    let zone_before = g.slots[48].zone;
+    for (k, out) in [(EventKind::PhaseOut, true), (EventKind::PhaseIn, false)] {
+        assert_ne!(event::FOLDED & k.mask(), 0, "{k:?}");
+        let r = checked(&mut g, &mut d, Event::new(k, 1).with_a(a), &[]).unwrap();
+        assert_eq!(r, ObjRef::NONE);
+        assert_eq!(g.slots[48].status & status::PHASED_OUT != 0, out, "{k:?}");
+        assert_eq!(g.slots[48].zone, zone_before);
+        assert_eq!(obj(&g, 48), a, "the same incarnation");
     }
+    // A stale reference is refused and changes nothing.
+    let stale = ObjRef {
+        slot: 48,
+        incarnation: g.obj(48).unwrap().incarnation.wrapping_add(1),
+    }
+    .to_u32();
+    assert!(
+        checked(
+            &mut g,
+            &mut d,
+            Event::new(EventKind::PhaseOut, 1).with_a(stale),
+            &[]
+        )
+        .is_err()
+    );
 }
 
 /// Kinds with no fold yet, and undefined kind bytes, are errors that change nothing.

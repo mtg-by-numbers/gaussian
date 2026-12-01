@@ -36,7 +36,7 @@ pub mod commander;
 mod control;
 mod counters;
 mod faces;
-pub use faces::{cast_as, face_change};
+pub use faces::{cast_as, class_level, face_change, with_class_level};
 mod copies;
 mod derived;
 mod game;
@@ -582,10 +582,10 @@ impl<'a, B: MarkOps> Regions<'a, B> {
 /// The kinds `emit` folds today; every other defined kind is
 /// [`EmitError::Unsupported`].
 pub const FOLDED: u128 = K::ZoneMove.mask()
+    | K::PhaseOut.mask()
+    | K::PhaseIn.mask()
     | K::EmptyBatch.mask()
-    | K::TurnFaceUp.mask()
-    | K::TurnFaceDown.mask()
-    | K::SetFace.mask()
+    | crate::event::kinds::K_FACE
     | K::CopyStack.mask()
     | K::Draw.mask()
     | K::PushSpell.mask()

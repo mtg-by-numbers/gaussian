@@ -30,6 +30,34 @@ class Problems(unittest.TestCase):
         self.assertEqual(pins.problems([]), [])
 
 
+class CombinedPatch(unittest.TestCase):
+    """The bot's one pull request: census, baseline and every page the bench tools write."""
+    PATCH = [CENSUS, "crates/gx-compile/tests/census.counts", BASELINE,
+             "docs/hld/spec/bench-manifest.json", "docs/bench/README.md", "docs/bench/methods.md",
+             "docs/bench/img/transition.svg", "docs/blog/09-search-copy-undo-playout.md",
+             "docs/blog/11-anatomy-of-a-reference-server.md", "docs/blog/img/09-depth.svg"]
+
+    def test_is_pins_only(self):
+        self.assertEqual(pins.problems(self.PATCH), [])
+        self.assertEqual(pins.strays(self.PATCH), [])
+
+    def test_every_path_is_ours(self):
+        self.assertTrue(all(pins.ours(p) for p in self.PATCH))
+
+    def test_a_stray_path_is_named(self):
+        self.assertEqual(pins.strays(self.PATCH + ["tools/bench/run.py", ""]), ["tools/bench/run.py"])
+        self.assertEqual(pins.problems(self.PATCH + ["tools/bench/run.py"]),
+                         sorted(p for p in self.PATCH if pins.pinned(p)))
+
+    def test_only_ours_reads_stdin(self):
+        run = lambda text: subprocess.run([sys.executable, os.path.abspath(pins.__file__), "--only-ours"],  # noqa: E731
+                                          input=text, capture_output=True, text=True)
+        self.assertEqual(run("\n".join(self.PATCH) + "\n").returncode, 0)
+        bad = run(BASELINE + "\ncrates/gx-core/src/lib.rs\n")
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("crates/gx-core/src/lib.rs", bad.stdout)
+
+
 class Cli(unittest.TestCase):
     def run_in(self, repo, *args):
         return subprocess.run([sys.executable, os.path.abspath(pins.__file__), *args],

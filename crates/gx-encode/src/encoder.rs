@@ -102,7 +102,7 @@ impl Out<'_> {
         let held = usize::from(*count).min(max);
         *count = n as u16;
         if held > n {
-            let w = usize::from(b.width);
+            let w = b.width();
             let at = s.offset(i);
             let have = self.cells.len();
             self.cells

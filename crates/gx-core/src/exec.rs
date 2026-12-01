@@ -813,11 +813,7 @@ impl<'w> Exec<'w> {
             Opcode::Discard if matches!(v(a), Ok(Some(x)) if x < SEAT_LIMIT) => {
                 self.discard_step(g, d, routine, ins, pc)?
             }
-            Opcode::Destroy
-            | Opcode::Sacrifice
-            | Opcode::Exile
-            | Opcode::Discard
-            | Opcode::Counter => {
+            Opcode::Destroy | Opcode::Sacrifice | Opcode::Exile | Opcode::Discard => {
                 let Some(si) = live(g, get!(a)) else {
                     return Ok(None);
                 };
@@ -863,11 +859,6 @@ impl<'w> Exec<'w> {
                         zone::graveyard(owner),
                         Cause::Discard,
                     ),
-                    // CR 701.6a: a countered spell leaves the stack for its
-                    // owner's graveyard.
-                    Opcode::Counter => {
-                        (zn == zone::stack(n), zone::graveyard(owner), Cause::Counter)
-                    }
                     _ => (zn != zone::exile(n), zone::exile(n), Cause::Exile),
                 };
                 // CR 702.12b: an indestructible permanent is not destroyed.
@@ -882,6 +873,50 @@ impl<'w> Exec<'w> {
                         pc,
                     )?;
                     self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
+                }
+            }
+            // CR 701.6a, 113.7: a countered spell goes to its owner's
+            // graveyard; a countered ability leaves the stack and ceases to
+            // exist.
+            Opcode::Counter => {
+                let Some(si) = live(g, get!(a)) else {
+                    return Ok(None);
+                };
+                let n = g.regions().n;
+                let Some((inc, zn, owner, ability)) = g.regions().slots.get(si).map(|s| {
+                    (
+                        s.incarnation,
+                        s.zone,
+                        s.owner() as usize,
+                        s.stack_source != 0,
+                    )
+                }) else {
+                    return Ok(None);
+                };
+                if zn == zone::stack(n) {
+                    let obj = ObjRef {
+                        slot: si as u16,
+                        incarnation: inc,
+                    };
+                    if ability {
+                        self.stage(
+                            Event::new(K::PopStack, 0)
+                                .with_a(obj.to_u32())
+                                .with_cause(Cause::Counter as u8),
+                            pc,
+                        )?;
+                    } else {
+                        self.stage(
+                            Event::zone_move(
+                                0,
+                                obj.to_u32(),
+                                pack_dest(zone::graveyard(owner), Pos::Top),
+                                Cause::Counter,
+                            ),
+                            pc,
+                        )?;
+                        self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
+                    }
                 }
             }
             Opcode::Mill => {
@@ -1060,21 +1095,12 @@ impl<'w> Exec<'w> {
                 }
             }
             Opcode::ExchangeLife => {
-                // CR 701.12a with 119.5: the lower total gains, the higher loses, at once.
+                // CR 701.12a with 119.5, 119.7, 119.8 (`exec/game_end.rs`).
                 let (x, y) = (
                     Self::seat(g, get!(a), pc, op)?,
                     Self::seat(g, get!(b), pc, op)?,
                 );
-                let (lx, ly) = {
-                    let r = g.regions();
-                    (r.seats[x as usize].life, r.seats[y as usize].life)
-                };
-                if lx != ly {
-                    let (lo, hi) = if lx < ly { (x, y) } else { (y, x) };
-                    let d = ly.abs_diff(lx);
-                    self.stage(Event::gain_life(0, lo, d, source), pc)?;
-                    self.stage(Event::lose_life(0, hi, d, source), pc)?;
-                }
+                self.exchange_life(g, d, [x, y], source, pc)?;
             }
             // ---------------- damage marking (CR 120.3)
             Opcode::DealDamage => {

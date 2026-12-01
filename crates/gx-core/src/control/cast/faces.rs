@@ -71,6 +71,7 @@ fn options(lay: u8) -> [Option<(u8, u8)>; 2] {
         layout::MODAL => [Some((0, cast_as::NORMAL)), Some((1, cast_as::NORMAL))],
         layout::SPLIT => [Some((1, cast_as::HALF)), Some((2, cast_as::HALF))],
         layout::ADVENTURE => [Some((0, cast_as::NORMAL)), Some((1, cast_as::INSET))],
+        layout::PROTOTYPE => [Some((0, cast_as::NORMAL)), Some((1, cast_as::PROTOTYPE))],
         _ => [Some((0, cast_as::NORMAL)), None],
     }
 }

@@ -1,0 +1,33 @@
+# Whenever a permanent enters the battlefield it becomes a new object with no
+# relationship to any previous permanent the same card represented: after a
+# round trip through the graveyard, the old reference no longer resolves.
+scenario a-moved-card-is-a-new-object
+cites 403.4
+source cr-rule 403.4
+seats 2
+format duel
+tag zone identity
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+live @hound
+
+[actions]
+p1 op MOVE @hound graveyard
+
+[expect]
+stale @hound
+new-object @hound
+
+[actions]
+p1 op MOVE @hound battlefield
+
+[expect]
+stale @hound

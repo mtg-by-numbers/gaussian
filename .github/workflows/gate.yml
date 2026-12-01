@@ -24,9 +24,12 @@ on:
 permissions:
   contents: read
 
+# Merge groups share one concurrency group: the merge queue is HEADGREEN (owner 12-01), so only the
+# newest (largest) group must pass for the whole batch to merge, and a newer group run cancels an
+# older one instead of queueing behind it for the same four runners.
 concurrency:
-  group: gate-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/') }}
+  group: ${{ github.event_name == 'merge_group' && 'gate-merge-group' || format('gate-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/')) }}
 
 jobs:
   plan:

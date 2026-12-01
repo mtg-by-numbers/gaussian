@@ -63,10 +63,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 115.7e | Only the final set of targets is checked | `gx-core::target` legality over the final set | `check` | partial: as 115.7 |
 | 115.7f | Divided or distributed effects keep their division when retargeted | `gx-core::control::choose` keeps the division array | `decision` | partial: as 115.7 |
 | 115.8 | Modal spells: each mode's targets; retargeting keeps the mode | `gx-core::control::choose` over the chosen modes' slots | `decision` | unknown: not reached |
-| 115.9 | Objects that check what another spell targets | `gx-compile::filter` residual atoms over `STACK` targets | `filter` | unknown: not reached |
-| 115.9a | "With N targets" counts every choice | residual atom `TARGET_COUNT` | `filter` | unknown: not reached |
-| 115.9b | "That targets X" checks the targets' current state | residual atom `TARGETS_ANY` with a filter on resolved ObjRefs | `filter` | unknown: not reached |
-| 115.9c | "That targets only X" checks distinct targets | residual atom `TARGETS_ONLY` | `filter` | unknown: not reached |
+| 115.9 | Objects that check what another spell targets | `gx-compile::filter` residual atoms over `STACK` targets | `filter` | follows: the query op runs (`exec/query.rs`) |
+| 115.9a | "With N targets" counts every choice | residual atom `TARGET_COUNT` | `filter` | follows: the query op runs (`exec/query.rs`) |
+| 115.9b | "That targets X" checks the targets' current state | residual atom `TARGETS_ANY` with a filter on resolved ObjRefs | `filter` | follows: the query op runs (`exec/query.rs`) |
+| 115.9c | "That targets only X" checks distinct targets | residual atom `TARGETS_ONLY` | `filter` | follows: the query op runs (`exec/query.rs`) |
 | 115.10 | Affecting without targeting; untargeted choices happen at resolution | `gx-core::control::resolve` choices inside the routine | `frame` | follows: affect without targeting |
 | 115.10a | Being affected is not being targeted | `gx-ir::effect` keeps targeted and untargeted references as different nodes | `front` | follows |
 | 115.10b | "You" is not a target | `gx-ir::value` controller reference | `front` | follows |

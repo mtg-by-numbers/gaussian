@@ -1,0 +1,43 @@
+# "Whenever this creature blocks" triggers as the blockers are declared
+# (CR 509.1i) and goes on the stack before the active player gets priority
+# (CR 509.2a); it is a block trigger of that creature (CR 509.3a). The
+# blocker's other seat-mates are unaffected, at four seats.
+scenario a-block-trigger-waits-for-the-declaration
+cites 509.1i 509.2a 509.3 509.3a
+source cr-rule 509.1i
+seats 4
+format duel
+tag combat trigger multiplayer
+def "Filler Bear" creature 2/2
+def "Gate Guard" creature 2/3 triggered blocks this "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p2 battlefield "Gate Guard" as @guard
+card p3 battlefield "Gate Guard" as @idle
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @guard @bear
+
+[expect]
+blocking @guard
+events TriggerPend 1

@@ -16,14 +16,19 @@
 //!   choice; the picks are delivered as one batch of `Discard` moves
 //!   (`control::choose`, `pick_row`), and the routine runs on.
 //!
-//! Flag bits (`c`): none yet; a nonzero flag is an operand error (the random
-//! discard of CR 701.9b is not built: it needs the chance source at this op).
+//! Flag (`c`): 0 one seat; 1 every player, 2 every opponent of the controller.
+//! A flag poses one APNAP `Choose` for all seats (the seat operand is
+//! unused): each seat chooses without seeing a later seat's pick, then every
+//! card goes in one batch (CR 101.4, 101.4a); a seat holding no more than `n`
+//! cards discards them all without a choice. Any other flag is an operand
+//! error (the random discard of CR 701.9b is not built: it needs the chance
+//! source at this op).
 //! `DISCARD` of an object keeps its path in `exec.rs`.
 //!
 //! Cost: none when absent; present, one pass over the discarding hand, and a
 //! `Choose` frame when the player must pick.
 
-use gx_prog::op::Instr;
+use gx_prog::op::{Ctx, Instr};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
@@ -49,7 +54,8 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
-        if Self::imm(c) != 0 {
+        let mode = Self::imm(c);
+        if mode > 2 {
             return Err(bad);
         }
         let Some(s) = self.val(routine, a, pc, op)? else {
@@ -61,6 +67,30 @@ impl Exec<'_> {
             Some(n) if (n as i32) > 0 => n as usize,
             _ => return Ok(()),
         };
+        if mode != 0 {
+            // Each player (1) or each opponent (2): every seat chooses in
+            // APNAP order from the active seat, then all discard at once
+            // (CR 101.4). A seat holding no more than `n` cards discards
+            // them all without a choice. `reg` tells the `Resolve` frame
+            // which: 1, or 2 plus the controller (who is left out).
+            if self.open {
+                return Err(ExecError::BatchNested(pc));
+            }
+            let k = u8::try_from(n.min(255)).map_err(|_| bad)?;
+            let reg = if mode == 1 {
+                1
+            } else {
+                2 + self.ctx_of(Ctx::Controller) as u8
+            };
+            return Err(ExecError::Choose {
+                pc: pc.wrapping_add(1),
+                kind: kind::HAND,
+                seat: self.ctx_of(Ctx::Active) as u8,
+                min: k,
+                max: k,
+                reg,
+            });
+        }
         let hand = zone::hand(usize::from(seat));
         let h = {
             let r = g.regions();

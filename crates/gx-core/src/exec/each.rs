@@ -27,7 +27,7 @@ use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, live, seats};
 
 impl Exec<'_> {
     /// Context slot `c`.
-    fn ctx_of(&self, c: Ctx) -> u32 {
+    pub(super) fn ctx_of(&self, c: Ctx) -> u32 {
         self.ctx.slots.get(c as usize).copied().unwrap_or(0)
     }
 

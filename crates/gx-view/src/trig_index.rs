@@ -680,6 +680,35 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     Ok(n)
 }
 
+fn add_program_triggers(
+    b: &mut Build<'_>,
+    prog: &dyn Program,
+    ctl_base: u8,
+    (card, face): (u16, u8),
+    src: u32,
+    si: usize,
+) -> Result<(), DeriveError> {
+    if !prog.has_triggers() {
+        return Ok(());
+    }
+    let level = if prog.has_class_levels() {
+        gx_state::event::emit::class_level(ctl_base)
+    } else {
+        0
+    };
+    for k in 0..MAX_TRIGGERS {
+        let Some(t) = prog.trigger(card, face, k) else {
+            break;
+        };
+        if level != 0 && level < prog.trigger_min_level(card, face, k) {
+            continue;
+        }
+        let (e, zq) = program_entry(&t, src);
+        b.add(&e, zq, Some(si))?;
+    }
+    Ok(())
+}
+
 fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
     let (facts, prog) = (r.facts, r.prog);
     let s = facts.slots.len();
@@ -726,12 +755,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError>
         for (k, def) in stub::defs(card).iter().enumerate() {
             b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
         }
-        if prog.has_triggers() {
-            for t in (0..MAX_TRIGGERS).map_while(|k| prog.trigger(card, face, k)) {
-                let (e, zq) = program_entry(&t, src);
-                b.add(&e, zq, Some(si))?;
-            }
-        }
+        add_program_triggers(&mut b, prog, slot.ctl_base, (card, face), src, si)?;
     }
     for (row, rec) in facts.delayed.iter().enumerate() {
         if derive::has(facts.delayed_free, row) {

@@ -1,0 +1,36 @@
+# Effects that add and remove the same ability: in general the most recent
+# one prevails. An effect that removes abilities removes every instance of
+# them, and a grant that comes after it gives one back.
+scenario an-effect-removes-the-abilities-a-later-one-grants
+cites 113.10 113.10b 113.10c
+source cr-rule 113.10c
+seats 2
+format duel
+tag layer ability
+def "Quick Fox" creature 2/1 keywords first-strike
+def "Dull Gem" enchantment lose-abilities your-creatures
+def "Spark Gem" enchantment static grant first-strike your-creatures
+
+[setup]
+card p1 battlefield "Quick Fox" as @fox
+card p1 hand "Dull Gem" as @dull
+card p1 hand "Spark Gem" as @spark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+has-keyword @fox first-strike
+
+[actions]
+p1 op MOVE @dull battlefield
+
+[expect]
+not-keyword @fox first-strike
+
+[actions]
+p1 op MOVE @spark battlefield
+
+[expect]
+has-keyword @fox first-strike

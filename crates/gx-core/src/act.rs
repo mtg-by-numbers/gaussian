@@ -640,7 +640,7 @@ const BATTLE: u16 = 1 << 1;
 /// object holds them (the top of the stack; a triggered ability's source
 /// LKI row, 08 "Lifetimes"), if it names `src`. Runs only when `src` no
 /// longer resolves: one stack read and one LKI row, never a scan.
-fn held_source_lki<G: EmitStore + ?Sized>(
+pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(
     g: &mut G,
     src: u32,
 ) -> Option<gx_state::store::d06_layers::ChEntry> {

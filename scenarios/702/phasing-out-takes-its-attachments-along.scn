@@ -1,0 +1,39 @@
+# When a permanent phases out, the Equipment attached to it phases out at
+# the same time, indirectly. It does not phase in by itself: it phases in
+# with its host at the next untap step, still attached.
+scenario phasing-out-takes-its-attachments-along
+cites 702.26g
+source cr-rule 702.26g
+seats 2
+format duel
+tag status
+def "Iron Spur" artifact equipment equip {1}
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Iron Spur" as @spur attached @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PHASE_OUT @hound
+
+[expect]
+phased-out @hound
+phased-out @spur
+events PhaseOut 2
+attached @spur @hound
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+phased-in @hound
+phased-in @spur
+attached @spur @hound
+events PhaseIn 2

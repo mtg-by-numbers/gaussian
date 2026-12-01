@@ -1,0 +1,24 @@
+# Four seats: an effect states that the game is a draw. The game ends at
+# once with no winner (CR 104.4c).
+scenario an-effect-makes-the-game-a-draw
+cites 104.4 104.4c
+source cr-rule 104.4c
+seats 4
+format duel
+tag game multiplayer game-end
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW_GAME
+
+[expect]
+winner none
+events GameOver 1
+decision none

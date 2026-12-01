@@ -449,6 +449,18 @@ pub fn plan(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16;
     if *pips == [0; 8] {
         return Some([0; mana::CELLS]);
     }
+    // Specialise the common unrestricted case (`admit == 0`) so LLVM folds
+    // the constant mask and packs the 12 cell-key loads/stores instead of
+    // spilling them one by one (#791).
+    if admit == 0 {
+        plan_with(cells, pips, 0)
+    } else {
+        plan_with(cells, pips, admit)
+    }
+}
+
+#[inline(always)]
+fn plan_with(cells: &[u32; mana::CELLS], pips: &Pips, admit: u64) -> Option<[u16; mana::CELLS]> {
     let mut m = Match::of(cells, admit);
     m.fill(pips).then(|| m.spent())
 }

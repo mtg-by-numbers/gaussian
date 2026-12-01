@@ -208,7 +208,7 @@ const LOWERED_PREFIX: [&str; 12] = [
 ];
 
 /// Bumped whenever the lowering changes, so a stale cache is never read.
-const VERSION: &str = "w7-attached/1";
+const VERSION: &str = "tokens-multi/1";
 
 fn lowered(kind: &str) -> bool {
     LOWERED.contains(&kind)

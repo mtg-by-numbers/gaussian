@@ -1,6 +1,6 @@
 //! `gx-core::exec::route` (cr2-seams): every op the router sends to a family
 //! file still ends the routine `Unsupported`, one test per family file
-//! (`exec/{game_end,turns,status,delay,query,token_ops,exchange}.rs` and the
+//! (`exec/{game_end,turns,delay,query,token_ops,exchange}.rs` and the
 //! Choose ops through `exec/choice.rs`). A lane that builds an op removes
 //! it from its family's list here in the same change.
 
@@ -89,10 +89,10 @@ fn all_unsupported(ops: &[Opcode]) {
     }
 }
 
-/// `exec/game_end.rs`: its ops are not built yet.
+/// `exec/game_end.rs`: a restart is not built yet (CR 728).
 #[test]
 fn game_end_ops_are_unsupported() {
-    all_unsupported(&[Opcode::WinGame, Opcode::DrawGame, Opcode::Restart]);
+    all_unsupported(&[Opcode::Restart]);
 }
 
 /// `exec/turns.rs`: `END_TURN` is not built yet (the others are, see `exec_turns.rs`).
@@ -101,36 +101,19 @@ fn turns_ops_are_unsupported() {
     all_unsupported(&[Opcode::EndTurn]);
 }
 
-/// `exec/status.rs`: its ops are not built yet.
-#[test]
-fn status_ops_are_unsupported() {
-    all_unsupported(&[
-        Opcode::PhaseOut,
-        Opcode::PhaseAll,
-        Opcode::Designate,
-        Opcode::Undesignate,
-    ]);
-}
-
 /// `exec/delay.rs`: its ops are not built yet.
 #[test]
 fn delay_ops_are_unsupported() {
     all_unsupported(&[Opcode::Delay, Opcode::Reflex]);
 }
 
-/// `exec/query.rs`: its ops are not built yet.
+/// `exec/query.rs`: the ops it has not built yet (the name, subtype, base
+/// power and toughness and target queries run; the scenario corpus covers
+/// them).
 #[test]
 fn query_ops_are_unsupported() {
     all_unsupported(&[
-        Opcode::HasSubtype,
-        Opcode::NameShares,
-        Opcode::NameDiffers,
-        Opcode::NamesDistinct,
-        Opcode::BasePt,
         Opcode::WasSorceryTiming,
-        Opcode::TargetCount,
-        Opcode::TargetsAny,
-        Opcode::TargetsOnly,
         Opcode::Follow,
         Opcode::Link,
         Opcode::Note,
@@ -139,11 +122,7 @@ fn query_ops_are_unsupported() {
     ]);
 }
 
-/// `exec/token_ops.rs`: its ops are not built yet.
-#[test]
-fn token_ops_ops_are_unsupported() {
-    all_unsupported(&[Opcode::CreateEmblem, Opcode::Manifest]);
-}
+// `exec/token_ops.rs` builds CREATE_EMBLEM and MANIFEST: `tests/exec_ops.rs`.
 
 /// `exec/exchange.rs`: its ops are not built yet.
 #[test]
@@ -151,12 +130,12 @@ fn exchange_ops_are_unsupported() {
     all_unsupported(&[Opcode::ExchangeControl]);
 }
 
-/// `exec/choice.rs`: its ops are not built yet.
+/// `exec/choice.rs`: the ops it has not built yet (`CHOOSE_OBJ` is built:
+/// the 101 scenarios run it).
 #[test]
 fn choice_ops_are_unsupported() {
     all_unsupported(&[
         Opcode::Target,
-        Opcode::ChooseObj,
         Opcode::ChooseSeat,
         Opcode::ChooseNumber,
         Opcode::ChooseValue,

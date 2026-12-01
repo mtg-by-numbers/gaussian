@@ -1,0 +1,33 @@
+# An effect that puts a land onto the battlefield is not playing a land: it
+# doesn't count as a land played this turn, and the turn's land is still there.
+scenario a-land-put-onto-the-battlefield-is-not-played
+cites 305.4
+source cr-rule 305.4
+seats 2
+format duel
+tag play limit
+def "Moss Plot" land
+def "Rock Shelf" land
+
+[setup]
+card p1 hand "Moss Plot" as @put
+card p1 hand "Rock Shelf" as @held
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @put battlefield
+
+[expect]
+zone @put battlefield
+lands-played p1 0
+playable @held
+
+[actions]
+p1 play @held
+
+[expect]
+zone @held battlefield
+lands-played p1 1

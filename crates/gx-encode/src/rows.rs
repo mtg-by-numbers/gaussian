@@ -25,37 +25,104 @@
 //! zeroed only when the count shrank since the buffer's last encode.
 
 use crate::encoder::{EncodeError, Out, SeatEncoder, check_options};
-use crate::schema::{Block, Elem, Rows, Schema};
+use crate::schema::{Block, Col, Elem, Rows, Schema};
 use crate::view::{Named, Pending, SeatView};
 
+const GAME_COLS: [Col; 7] = [
+    Col::new("turn", Elem::Num),
+    Col::new("step", Elem::Id),
+    Col::new("active", Elem::Id),
+    Col::new("priority", Elem::Id),
+    Col::new("seats", Elem::Num),
+    Col::new("stack", Elem::Num),
+    Col::new("objects", Elem::Num),
+];
+
+const SEAT_COLS: [Col; 19] = [
+    Col::new("seat", Elem::Id),
+    Col::new("left", Elem::Bits),
+    Col::new("life", Elem::Num),
+    Col::new("poison", Elem::Num),
+    Col::new("rad", Elem::Num),
+    Col::new("energy", Elem::Num),
+    Col::new("designations", Elem::Bits),
+    Col::new("lands_played", Elem::Num),
+    Col::new("hand", Elem::Num),
+    Col::new("library", Elem::Num),
+    Col::new("graveyard", Elem::Num),
+    Col::new("mana_w", Elem::Num),
+    Col::new("mana_u", Elem::Num),
+    Col::new("mana_b", Elem::Num),
+    Col::new("mana_r", Elem::Num),
+    Col::new("mana_g", Elem::Num),
+    Col::new("mana_c", Elem::Num),
+    Col::new("mana_other", Elem::Num),
+    Col::new("commander_damage", Elem::Num),
+];
+
+const OBJECT_COLS: [Col; 21] = [
+    Col::new("place", Elem::Id),
+    Col::new("zone_seat", Elem::Id),
+    Col::new("card", Elem::Id),
+    Col::new("known", Elem::Bits),
+    Col::new("owner", Elem::Id),
+    Col::new("controller", Elem::Id),
+    Col::new("status", Elem::Bits),
+    Col::new("damage", Elem::Num),
+    Col::new("types", Elem::Bits),
+    Col::new("power", Elem::Num),
+    Col::new("toughness", Elem::Num),
+    Col::new("mana_value", Elem::Num),
+    Col::new("commander", Elem::Bits),
+    Col::new("counter0_kind", Elem::Id),
+    Col::new("counter0_count", Elem::Num),
+    Col::new("counter1_kind", Elem::Id),
+    Col::new("counter1_count", Elem::Num),
+    Col::new("counter2_kind", Elem::Id),
+    Col::new("counter2_count", Elem::Num),
+    Col::new("more_counters", Elem::Num),
+    Col::new("attached", Elem::Row),
+];
+
+const OPTION_COLS: [Col; 11] = [
+    Col::new("class", Elem::Id),
+    Col::new("subject_kind", Elem::Id),
+    Col::new("subject", Elem::Row),
+    Col::new("target_kind", Elem::Id),
+    Col::new("target", Elem::Row),
+    Col::new("ability", Elem::Id),
+    Col::new("face", Elem::Id),
+    Col::new("mode", Elem::Id),
+    Col::new("value", Elem::Num),
+    Col::new("topic", Elem::Id),
+    Col::new("decision_kind", Elem::Id),
+];
+
 /// Columns of `game`.
-pub const GAME_W: u16 = 7;
+pub const GAME_W: u16 = GAME_COLS.len() as u16;
 /// Columns of `seats`.
-pub const SEAT_W: u16 = 19;
+pub const SEAT_W: u16 = SEAT_COLS.len() as u16;
 /// Columns of `objects`.
-pub const OBJECT_W: u16 = 21;
+pub const OBJECT_W: u16 = OBJECT_COLS.len() as u16;
 /// Columns of an option row.
-pub const OPTION_W: u16 = 11;
+pub const OPTION_W: u16 = OPTION_COLS.len() as u16;
 /// The most objects `rows/1` lists; more is [`EncodeError::Capacity`].
 pub const MAX_OBJECTS: u16 = 512;
 
 const BLOCKS: [Block; 3] = [
     Block {
         name: "game",
-        elem: Elem::Num,
-        width: GAME_W,
+        cols: &GAME_COLS,
         rows: Rows::Fixed(1),
     },
     Block {
         name: "seats",
-        elem: Elem::Num,
-        width: SEAT_W,
+        cols: &SEAT_COLS,
         rows: Rows::Max(crate::view::MAX_SEATS as u16),
     },
     Block {
         name: "objects",
-        elem: Elem::Num,
-        width: OBJECT_W,
+        cols: &OBJECT_COLS,
         rows: Rows::Max(MAX_OBJECTS),
     },
 ];
@@ -63,12 +130,11 @@ const BLOCKS: [Block; 3] = [
 /// `rows/1`'s schema.
 pub const ROWS_1: Schema = Schema {
     name: "rows/1",
-    version: 2,
+    version: 3,
     blocks: &BLOCKS,
     options: Block {
         name: "options",
-        elem: Elem::Id,
-        width: OPTION_W,
+        cols: &OPTION_COLS,
         rows: Rows::Max(gx_core::legal::LIST as u16),
     },
     hidden: false,

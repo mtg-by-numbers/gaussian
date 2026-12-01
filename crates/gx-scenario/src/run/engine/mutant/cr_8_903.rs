@@ -40,9 +40,6 @@ group! {
     /// A creature attacks the next opponent of the one chosen: its defending
     /// player is another seat (CR 802.2a, 802.4a, 802.4b).
     AttackShifted,
-    /// A seat that concedes while it chooses keeps its place: the choice is
-    /// not passed to the next seat in turn order (CR 800.4h).
-    ChoiceConcedeDeferred,
     /// A seat that concedes while it orders triggers keeps them: they are
     /// still put on the stack (CR 800.4d).
     OrderConcedeDeferred,
@@ -65,7 +62,6 @@ pub const ALL: &[(M, &[&str])] = &[
     ),
     (M::AttackNeighboursOnly, &["806.2a"]),
     (M::AttackShifted, &["802.2a", "802.4a", "802.4b"]),
-    (M::ChoiceConcedeDeferred, &["800.4h"]),
     (M::OrderConcedeDeferred, &["800.4d"]),
 ];
 
@@ -144,8 +140,10 @@ impl<G: Layout> Game<G> {
         mask: u8,
     ) -> Result<bool, crate::run::Refusal> {
         use gx_core::control::DecisionKind;
+        // 800.4h's mutant (a concession deferred while the seat chooses) is
+        // gone: its scenarios die on `lost p2` (104.3a), and none reaches a
+        // choice that outlives its chooser (#807, review cr-1201 H2).
         let kind = match self.mutation {
-            Mutation::ChoiceConcedeDeferred => DecisionKind::Choose,
             Mutation::OrderConcedeDeferred => DecisionKind::TriggerOrder,
             _ => return Ok(false),
         };

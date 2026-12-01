@@ -1,0 +1,28 @@
+# To play a card is to play it as a land or to cast it as a spell, whichever
+# is appropriate: one verb plays the land and casts the spell.
+scenario play-a-card-as-a-land-or-a-spell
+cites 701.18b 701.18a
+source cr-rule 701.18b
+seats 2
+format duel
+tag play cast
+def "Moss Plot" land
+def "Brass Idol" artifact cost {1}
+
+[setup]
+card p1 hand "Moss Plot" as @land
+card p1 hand "Brass Idol" as @idol
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @land
+p1 play @idol
+
+[expect]
+zone @land battlefield
+zone @idol stack
+lands-played p1 1

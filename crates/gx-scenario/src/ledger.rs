@@ -189,6 +189,44 @@ impl Multiplayer {
     }
 }
 
+/// Ids no engine can be seen to break, each with its stated reason
+/// (`scenarios/unobservable.txt`, #807). They read `n/a` whatever cites them:
+/// a pass of such an id proves nothing.
+#[derive(Clone, Debug, Default)]
+pub struct Unobservable {
+    reasons: BTreeMap<String, String>,
+}
+
+impl Unobservable {
+    /// One `ID REASON` per line, `#` comments. An id not at the pin, an id
+    /// with no reason and an id listed twice are problems.
+    pub fn parse(text: &str, pin: &Pin) -> (Unobservable, Vec<String>) {
+        let mut u = Unobservable::default();
+        let mut problems = Vec::new();
+        for (n, l) in text.lines().enumerate() {
+            let l = l.trim();
+            if l.is_empty() || l.starts_with('#') {
+                continue;
+            }
+            let (id, reason) = l.split_once(char::is_whitespace).unwrap_or((l, ""));
+            let reason = reason.trim();
+            let at = format!("scenarios/unobservable.txt:{}", n + 1);
+            if !pin.has(id) {
+                problems.push(format!("{at}: not a CR id at the pin: {id:?}"));
+            } else if reason.is_empty() {
+                problems.push(format!("{at}: {id} needs a reason"));
+            } else if u.reasons.insert(id.into(), reason.into()).is_some() {
+                problems.push(format!("{at}: {id} listed twice"));
+            }
+        }
+        (u, problems)
+    }
+    /// Why `id` cannot be observed, when it is listed.
+    pub fn reason(&self, id: &str) -> Option<&str> {
+        self.reasons.get(id).map(String::as_str)
+    }
+}
+
 /// A ledger status (D23: never `out-of-scope`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Status {
@@ -237,8 +275,71 @@ pub struct Row {
     pub scenarios: Vec<String>,
 }
 
-/// Derives every row, in CR order. See 16's ledger derivation diagram.
+/// Derives every row, in CR order, with no unobservable list. See
+/// [`derive_with`].
 pub fn derive(
+    pin: &Pin,
+    homes: &BTreeMap<String, Home>,
+    multi: &Multiplayer,
+    results: &[RunResult],
+) -> Vec<Row> {
+    derive_with(pin, homes, multi, &Unobservable::default(), results)
+}
+
+/// The lettered subrules of `id` at the pin (`702.15` has `702.15a`..),
+/// empty for an id that is not a bare title.
+pub fn subrules<'a>(pin: &'a Pin, id: &str) -> Vec<&'a str> {
+    pin.pos
+        .range::<str, _>((std::ops::Bound::Excluded(id), std::ops::Bound::Unbounded))
+        .map(|(k, _)| k.as_str())
+        .take_while(|k| k.starts_with(id))
+        .filter(|k| {
+            let rest = &k[id.len()..];
+            !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_lowercase())
+        })
+        .collect()
+}
+
+/// Derives every row, in CR order. See 16's ledger derivation diagram. Two
+/// rules follow it (#807): an id in `unobservable` reads `n/a` whatever cites
+/// it, and a bare title id (one with lettered subrules) that would follow
+/// reads `partial` unless every subrule that is not `n/a` or `deferred`
+/// follows.
+pub fn derive_with(
+    pin: &Pin,
+    homes: &BTreeMap<String, Home>,
+    multi: &Multiplayer,
+    unobservable: &Unobservable,
+    results: &[RunResult],
+) -> Vec<Row> {
+    let mut rows = derive_base(pin, homes, multi, results);
+    for r in &mut rows {
+        if unobservable.reason(&r.id).is_some() {
+            r.status = Status::NA;
+        }
+    }
+    let status: BTreeMap<&str, Status> = rows.iter().map(|r| (r.id.as_str(), r.status)).collect();
+    let demote: Vec<bool> = rows
+        .iter()
+        .map(|r| {
+            r.status == Status::Follows
+                && subrules(pin, &r.id).iter().any(|c| {
+                    !matches!(
+                        status.get(c),
+                        Some(Status::Follows | Status::NA | Status::Deferred)
+                    )
+                })
+        })
+        .collect();
+    for (r, d) in rows.iter_mut().zip(demote) {
+        if d {
+            r.status = Status::Partial;
+        }
+    }
+    rows
+}
+
+fn derive_base(
     pin: &Pin,
     homes: &BTreeMap<String, Home>,
     multi: &Multiplayer,
@@ -488,7 +589,10 @@ pub struct Inputs {
     pub pin: Pin,
     pub homes: BTreeMap<String, Home>,
     pub multi: Multiplayer,
-    /// Rule-map problems (bad ids, ids homed twice); `check.py` reports the same.
+    /// Ids that read `n/a` with a reason (`scenarios/unobservable.txt`).
+    pub unobservable: Unobservable,
+    /// Rule-map problems (bad ids, ids homed twice) and unobservable-list
+    /// problems; `check.py` reports the rule-map ones too.
     pub problems: Vec<String>,
 }
 
@@ -523,10 +627,15 @@ pub fn inputs(root: &Path) -> std::io::Result<Inputs> {
     let multi = std::fs::read_to_string(root.join("scenarios/multiplayer.txt"))
         .map(|t| Multiplayer::parse(&t))
         .unwrap_or_default();
+    let (unobservable, p) = std::fs::read_to_string(root.join("scenarios/unobservable.txt"))
+        .map(|t| Unobservable::parse(&t, &pin))
+        .unwrap_or_default();
+    problems.extend(p);
     Ok(Inputs {
         pin,
         homes,
         multi,
+        unobservable,
         problems,
     })
 }

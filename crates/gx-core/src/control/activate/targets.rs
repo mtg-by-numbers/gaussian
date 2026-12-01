@@ -40,7 +40,7 @@ const SLOT_BASE: u32 = 16;
 
 /// Whether `seat` may act at sorcery speed now (CR 307.5, 602.5d): its
 /// own turn, a main phase and an empty stack.
-fn sorcery_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
+pub(super) fn sorcery_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
     let r = g.regions();
     let active = r
         .seat_fields

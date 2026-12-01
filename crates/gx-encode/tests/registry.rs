@@ -6,7 +6,7 @@
 gx_alloc::install!();
 
 use gx_encode::rows::{ROWS_1, Rows1};
-use gx_encode::schema::{Block, Elem, Rows, Schema};
+use gx_encode::schema::{Block, Col, Elem, Rows, Schema};
 use gx_encode::view::{Board, Pending, SeatView};
 use gx_encode::{
     EncodeError, HiddenEncoder, Out, RegisterError, Registry, ResolveError, Resolved, SeatEncoder,
@@ -52,10 +52,12 @@ impl HiddenEncoder for Hidden {
     }
 }
 
+const ONE_COL: [Col; 1] = [Col::new("v", Elem::Num)];
+const OPT_COL: [Col; 1] = [Col::new("c", Elem::Id)];
+
 const ONE: [Block; 1] = [Block {
     name: "x",
-    elem: Elem::Num,
-    width: 1,
+    cols: &ONE_COL,
     rows: Rows::Fixed(1),
 }];
 
@@ -66,8 +68,7 @@ const fn schema(name: &'static str, hidden: bool) -> Schema {
         blocks: &ONE,
         options: Block {
             name: "o",
-            elem: Elem::Id,
-            width: 1,
+            cols: &OPT_COL,
             rows: Rows::Max(8),
         },
         hidden,
@@ -111,7 +112,10 @@ fn register_refuses_with_errors() {
         r.register_hidden(Box::new(Hidden(schema("c", false)))),
         Err(RegisterError::HiddenFlag("c"))
     );
-    static BAD: [Block; 1] = [Block { width: 0, ..ONE[0] }];
+    static BAD: [Block; 1] = [Block {
+        cols: &[],
+        ..ONE[0]
+    }];
     let bad = Schema {
         blocks: &BAD,
         ..schema("d", false)

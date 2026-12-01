@@ -228,10 +228,13 @@ fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refu
             ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
         },
         TargetKind::Player => return Err("compile:player target filter".into()),
-        TargetKind::Object(z) => spell::Target {
-            filter: filter::compile(&t.filter, site, st)?,
-            ..spell::Target::plain(1 << zone_code(z), 0, false)
-        },
+        TargetKind::Object(z) => {
+            let (types, rem) = filter::peel_types(&t.filter);
+            spell::Target {
+                filter: filter::compile(&rem, site, st)?,
+                ..spell::Target::plain(1 << zone_code(z), types, false)
+            }
+        }
     })
 }
 
@@ -356,6 +359,10 @@ fn ability_row(
             .any(|e| matches!(e, gx_ir::effect::Effect::May(_)))
     {
         return Err("engine:may in a mana ability".into());
+    }
+    // A mana ability runs in `Activate` with no set tail (CR 605.3a, 605.3b; D6).
+    if mana && c.regs >> 4 != 0 {
+        return Err("engine:set in a mana ability".into());
     }
     Ok(AbilityRow {
         cost: p,

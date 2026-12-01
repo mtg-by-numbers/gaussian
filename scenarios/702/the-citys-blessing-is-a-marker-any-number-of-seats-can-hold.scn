@@ -1,0 +1,42 @@
+# The city's blessing is a designation with no rules meaning of its own, and
+# any number of seats can have it at once: two seats each get it and both
+# keep it.
+scenario the-citys-blessing-is-a-marker-any-number-of-seats-can-hold
+cites 702.131c
+source cr-rule 702.131c
+seats 4
+format duel
+tag status multiplayer
+def "Rise Over" instant cost {W} does "DESIGNATE ctx.controller, #2, #0; RET"
+
+[setup]
+card p2 hand "Rise Over" as @first
+card p3 hand "Rise Over" as @second
+mana p2 {W}
+mana p3 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @first
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @second
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+designated p2 citys-blessing
+designated p3 citys-blessing
+not-designated p1 citys-blessing
+not-designated p4 citys-blessing
+not-designated p2 monarch

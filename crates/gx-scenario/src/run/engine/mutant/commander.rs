@@ -49,7 +49,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CommanderReturnLost, &["903.9a", "704.6d"]),
     (M::CommanderReturnRearmed, &["903.9a"]),
     (M::CommanderReplacementIgnored, &["903.9b"]),
-    (M::CommanderDamageIgnored, &["903.10a", "704.6c"]),
+    (M::CommanderDamageIgnored, &["903.10a", "704.6c", "104.3j"]),
     (M::CommanderDamageSummed, &["903.10a"]),
     (M::CommanderLifeTwenty, &["903.7"]),
     (M::CommanderInLibrary, &["903.6", "408.1", "408.3"]),

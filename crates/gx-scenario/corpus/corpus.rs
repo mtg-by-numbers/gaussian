@@ -67,10 +67,12 @@ fn corpus_on(engine: impl Fn() -> run::CoreEngine) -> (ledger::Inputs, Vec<run::
 
 /// Every scenario passes on gaussian or stops at a statement it cannot run
 /// yet (not-impl), never fails; every id a passing scenario proves (a
-/// mutation naming it makes the scenario fail, REVIEW-228 F4) follows,
-/// unless it is multiplayer and no four-seat scenario passes it, and no other
-/// id follows. The expected outcomes come from the scenarios themselves
-/// (REVIEW-219 F23).
+/// mutation naming it makes the scenario fail on an `[expect]` fact,
+/// REVIEW-228 F4, #807) follows, unless it is multiplayer and no four-seat
+/// scenario passes it, it is unobservable (`scenarios/unobservable.txt`), or
+/// it is a bare title with a subrule that is not `follows`, `n/a` or
+/// `deferred`; and no other id follows. The expected outcomes come from the
+/// scenarios themselves (REVIEW-219 F23).
 #[test]
 fn the_corpus_runs_on_the_core_engine() {
     let (inputs, raw) = corpus_on(run::CoreEngine::new);
@@ -96,7 +98,13 @@ fn the_corpus_runs_on_the_core_engine() {
         results.iter().any(|r| r.outcome == run::Outcome::Pass),
         "no scenario passes on gaussian"
     );
-    let rows = ledger::derive(&inputs.pin, &inputs.homes, &inputs.multi, &results);
+    let rows = ledger::derive_with(
+        &inputs.pin,
+        &inputs.homes,
+        &inputs.multi,
+        &inputs.unobservable,
+        &results,
+    );
     // The follows set, computed here from the raw results and the mutants
     // directly, never from `prove`'s split (F36: the old check read back
     // what `prove` wrote, so an unproven citation could never fail it).
@@ -111,13 +119,13 @@ fn the_corpus_runs_on_the_core_engine() {
             if hit.is_empty() {
                 continue;
             }
-            let bad = run::run_file(
+            let (_, why) = run::run_file_traced(
                 &root,
                 &root.join(&r.path),
                 &inputs.pin,
                 &mut run::CoreEngine::mutant(m),
             );
-            if matches!(bad.outcome, run::Outcome::Fail(_)) {
+            if why == Some(run::Failure::Expectation) {
                 proven.extend(hit.into_iter().map(|c| (c.clone(), r.seats)));
             }
         }
@@ -138,10 +146,23 @@ fn the_corpus_runs_on_the_core_engine() {
         .filter(|(id, _)| {
             !inputs.multi.covers(id) || proven.iter().any(|(j, s)| j == id && *s >= 4)
         })
+        .filter(|(id, _)| inputs.unobservable.reason(id).is_none())
         .map(|(id, _)| id.as_str())
         .collect();
     want.sort_unstable();
     want.dedup();
+    // A bare title keeps `follows` only when each subrule follows or reads
+    // `n/a` or `deferred` (#807).
+    let quiet = |c: &str| {
+        rows.iter()
+            .any(|r| r.id == c && matches!(r.status, ledger::Status::NA | ledger::Status::Deferred))
+    };
+    let whole = want.clone();
+    want.retain(|id| {
+        ledger::subrules(&inputs.pin, id)
+            .iter()
+            .all(|c| whole.contains(c) || quiet(c))
+    });
     let mut got: Vec<&str> = rows
         .iter()
         .filter(|r| r.status == ledger::Status::Follows)

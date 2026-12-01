@@ -1,0 +1,24 @@
+# Four seats: an effect states that p2 wins the game. The game ends at
+# once with p2 the winner and no decision is posed (CR 104.2b).
+scenario an-effect-makes-a-seat-win
+cites 104.2 104.2b
+source cr-rule 104.2b
+seats 4
+format duel
+tag game multiplayer game-end
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op WIN_GAME p2
+
+[expect]
+winner p2
+events GameOver 1
+decision none

@@ -1,0 +1,38 @@
+# A card put onto the battlefield face down is turned face down before it
+# enters, so its enters-the-battlefield ability does not trigger (CR
+# 708.3): the 4/4 with a life-gaining ability enters as a bare 2/2.
+scenario a-manifested-card-triggers-nothing-as-it-enters
+cites 708.3
+source cr-rule 708.3
+seats 2
+format duel
+tag token faces
+def "Veiled Omen" sorcery cost {B} does "MANIFEST r0, ctx.controller, #0; RET"
+def "Hearth Keeper" creature 4/4 triggered enters this "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 hand "Veiled Omen" as @omen
+mana p1 {B}
+card p1 library "Hearth Keeper" as @keeper
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @omen
+p1 pass
+p2 pass
+
+[expect]
+zone @keeper battlefield
+face-down @keeper
+stats @keeper 2 2
+life p1 20
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 20

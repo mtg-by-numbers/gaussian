@@ -5,12 +5,62 @@
 use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
 use gx_prog::op::Opcode;
-use crate::dsl::{Action, ExtFact};
+use crate::dsl::{Action, Arg, ExtFact};
 use crate::run::Refusal;
 
-/// `layers`'s expectation `f`, read from the game.
-pub(in crate::run::engine) fn observe<G: Layout>(_g: &mut Game<G>, _f: &ExtFact) -> Observed {
-    Observed::Unknown
+/// `layers`'s expectation `f`, read from the game: the object's colours,
+/// card types and keywords after the layer walk (CR 613.1).
+pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
+    use gx_view::derive::Buffer;
+    let Some(Arg::Handle(h)) = f.args.first() else {
+        return Observed::Unknown;
+    };
+    let Some(si) = g.follow(h) else {
+        return Observed::Differs("no such card".into());
+    };
+    if gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk).is_err() {
+        return Observed::Broken("chars failed".into());
+    }
+    let v = g.d.view();
+    let Some(e) = gx_view::chars::get(&v, si) else {
+        return Observed::Broken("chars has no entry".into());
+    };
+    let word = |i: usize| match f.args.get(i) {
+        Some(Arg::Word(w)) => Some(w.as_str()),
+        _ => None,
+    };
+    let (ok, got) = match f.word {
+        "colour" => {
+            let want = (1..f.args.len())
+                .filter_map(word)
+                .filter_map(|w| ["W", "U", "B", "R", "G"].iter().position(|k| *k == w))
+                .fold(0u8, |m, i| m | 1 << i);
+            let have = gx_view::chars::colours(&e);
+            // The signature's own classes agree: bit 5 iff none, bit 6 iff two or more.
+            let classes = u8::from(want == 0) << 5 | u8::from(want.count_ones() > 1) << 6;
+            (have == want | classes, format!("colour bits {have:#09b}"))
+        }
+        "colourless" => {
+            let have = gx_view::chars::colours(&e);
+            (have == 1 << 5, format!("colour bits {have:#09b}"))
+        }
+        "has-type" | "not-type" => {
+            let bit = word(1)
+                .and_then(|w| crate::dsl::TYPES.iter().position(|t| *t == w))
+                .map_or(0, |i| 1u16 << i);
+            let has = gx_view::chars::types(&e) & bit != 0;
+            (has == (f.word == "has-type"), format!("has type {has}"))
+        }
+        "has-keyword" | "not-keyword" => {
+            let bit = word(1)
+                .and_then(|w| gx_view::chars::kw::NAMES.iter().position(|n| n.replace('_', "-") == w))
+                .map_or(0, |i| 1u64 << i);
+            let has = bit != 0 && gx_view::chars::keywords(&e) & bit == bit;
+            (has == (f.word == "has-keyword"), format!("has keyword {has}"))
+        }
+        _ => return Observed::Unknown,
+    };
+    if ok { Observed::Holds } else { Observed::Differs(got) }
 }
 
 /// `layers`'s setup word `f`, applied to the game.
