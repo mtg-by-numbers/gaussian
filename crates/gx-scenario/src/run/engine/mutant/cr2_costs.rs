@@ -16,6 +16,24 @@ group! {
     NoCostValueOne,
     /// Every mana value reads 0 (CR 202.3).
     ManaValueZero,
+    /// No cost reduction or increase applies to a spell (CR 118.7).
+    ModsDropped,
+    /// A reduction by generic mana takes a coloured pip first (CR 118.7a).
+    GenericReducesColour,
+    /// A coloured reduction applies only where the cost has that colour (CR 118.7b).
+    ColouredReductionLost,
+    /// A coloured reduction takes one pip of its colour at most and its surplus is lost (CR 118.7c).
+    ColouredSurplusLost,
+    /// An additional cost is not paid (CR 118.8).
+    AdditionalDropped,
+    /// An additional cost counts in the spell's mana value (CR 118.8d).
+    AdditionalInManaValue,
+    /// An alternative cost is paid on top of the mana cost (CR 118.9).
+    AltCostAdded,
+    /// An alternative cost replaces the mana cost in every zone (CR 118.9b).
+    AltCostCompulsory,
+    /// An alternative cost is the spell's mana value (CR 118.9c).
+    AltCostIsManaValue,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -26,6 +44,15 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CostPartDropped, &["118.1"]),
     (M::NoCostValueOne, &["202.3a"]),
     (M::ManaValueZero, &["202.3"]),
+    (M::ModsDropped, &["118.7", "118.9d"]),
+    (M::GenericReducesColour, &["118.7a"]),
+    (M::ColouredReductionLost, &["118.7b"]),
+    (M::ColouredSurplusLost, &["118.7c"]),
+    (M::AdditionalDropped, &["118.8", "118.9d"]),
+    (M::AdditionalInManaValue, &["118.8d"]),
+    (M::AltCostAdded, &["118.9", "118.9a"]),
+    (M::AltCostCompulsory, &["118.9b"]),
+    (M::AltCostIsManaValue, &["118.9c"]),
 ];
 
 impl super::hooks::Hooks for M {}

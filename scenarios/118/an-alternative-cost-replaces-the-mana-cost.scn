@@ -1,0 +1,28 @@
+# An alternative cost is paid rather than the mana cost (CR 118.9), and only
+# one applies to a spell (CR 118.9a); it does not change the mana value
+# (CR 118.9c). From the graveyard, {2}{R} is cast for {R}.
+scenario an-alternative-cost-replaces-the-mana-cost
+cites 118.9 118.9a 118.9c
+source cr-rule 118.9
+seats 4
+format commander
+tag cast cost alternative
+def "Echo Verse" sorcery cost {2}{R} alt-cost "{R}"
+
+[setup]
+card p1 graveyard "Echo Verse" as @verse
+mana p1 {R}{R}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse as flashback
+
+[expect]
+zone @verse stack
+pool p1 3
+mana-value @verse 3

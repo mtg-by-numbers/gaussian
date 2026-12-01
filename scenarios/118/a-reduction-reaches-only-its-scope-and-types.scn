@@ -1,0 +1,35 @@
+# A reduction that names opponents and creature spells changes only those
+# spells (CR 118.7, 601.2f): on another seat's turn its creature spell is
+# cheaper, and its noncreature spell is not.
+scenario a-reduction-reaches-only-its-scope-and-types
+cites 118.7
+source cr-rule 118.7
+seats 4
+format commander
+tag cast cost reduce
+def "Tax Lantern" artifact cost {1} cost-reduce "{1}" opponents "creature"
+def "Pale Beast" creature 2/2 cost {1}{R}
+def "Pale Relic" artifact cost {1}{R}
+
+[setup]
+card p1 battlefield "Tax Lantern" as @lantern
+card p2 hand "Pale Beast" as @beast
+card p2 hand "Pale Relic" as @relic
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+castable @beast
+not-castable @relic
+
+[actions]
+p2 cast @beast
+
+[expect]
+zone @beast stack
+pool p2 0

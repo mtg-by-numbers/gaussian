@@ -4,10 +4,14 @@
 //! `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_costs::TRIGGERS`).
 
-use super::{Ids, Row, ScenarioProgram, TriggerWord};
+use super::pips::pips;
+use super::{Ids, Row, ScenarioProgram, TriggerWord, words};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
+use gx_prog::casting::{self, Casting};
+use gx_prog::costmod::{self, CostMod};
+use gx_prog::spell::GENERIC;
 
 /// The `costs` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -16,12 +20,41 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[];
 pub(super) fn row(
     d: &Def,
     _i: usize,
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
     row: &mut Row,
 ) -> Result<(), String> {
+    let w = &d.cr2_costs;
+    if let Some(m) = &w.additional {
+        row.additional = pips(m, false)?;
+    }
+    for x in &w.mods {
+        let flags = x.scope
+            | if x.increase {
+                costmod::flag::INCREASE
+            } else {
+                0
+            };
+        row.cost_mods.push(CostMod {
+            flags,
+            pips: pips(&x.pips, false)?,
+            filter: words::filter(x.types, &[], 0, ids, mutation)?,
+        });
+    }
+    if let Some(m) = &w.self_reduce {
+        row.casting.push(Casting {
+            flags: casting::flag::REDUCE,
+            pips: pips(m, false)?,
+        });
+    }
+    if let Some(m) = &w.alt {
+        row.casting.push(Casting {
+            flags: casting::flag::FLASHBACK,
+            pips: pips(m, false)?,
+        });
+    }
     if let Mutation::Cr2Costs(m) = mutation {
-        mutants(m, d, row);
+        mutants(m, d, row)?;
     }
     Ok(())
 }
@@ -37,7 +70,7 @@ pub(super) fn link(
 }
 
 /// The wrong card tables of the lane's mutant group.
-fn mutants(m: M, d: &Def, row: &mut Row) {
+fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
     match m {
         // CR 107.4d broken: {0} is one generic mana.
         M::ZeroCostCharged if d.cost.as_deref() == Some("{0}") => {
@@ -51,6 +84,70 @@ fn mutants(m: M, d: &Def, row: &mut Row) {
         M::NoCostValueOne if d.cost.is_none() => row.face.mana_value = 1,
         // CR 202.3 broken: the cost's amount of mana is not counted.
         M::ManaValueZero => row.face.mana_value = 0,
+        // CR 118.7 broken: no reduction or increase of a cost applies.
+        M::ModsDropped => {
+            row.cost_mods.clear();
+            row.casting.retain(|c| !c.reduces());
+        }
+        // CR 118.7a broken: a generic reduction takes from the first coloured pip.
+        M::GenericReducesColour => {
+            for c in row
+                .cost_mods
+                .iter_mut()
+                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
+            {
+                c.pips[3] = c.pips[3].saturating_add(c.pips[GENERIC]);
+                c.pips[GENERIC] = 0;
+            }
+        }
+        // CR 118.7b broken: a coloured reduction the cost has no pip for is lost.
+        M::ColouredReductionLost => {
+            for c in row
+                .cost_mods
+                .iter_mut()
+                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
+            {
+                c.pips[..5].fill(0);
+            }
+        }
+        // CR 118.7c broken: a coloured reduction takes at most one pip of its colour.
+        M::ColouredSurplusLost => {
+            for c in row
+                .cost_mods
+                .iter_mut()
+                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
+            {
+                c.pips[..5].iter_mut().for_each(|p| *p = (*p).min(1));
+            }
+        }
+        // CR 118.8 broken: an additional cost is not paid.
+        M::AdditionalDropped => row.additional = [0; 8],
+        // CR 118.8d broken: an additional cost counts in the mana value.
+        M::AdditionalInManaValue => {
+            let n = row.additional.iter().fold(0u8, |a, &p| a.saturating_add(p));
+            row.face.mana_value = row.face.mana_value.saturating_add(n);
+        }
+        // CR 118.9 broken: the alternative cost is paid on top of the mana cost.
+        M::AltCostAdded => {
+            for c in row.casting.iter_mut().filter(|c| c.flashback()) {
+                for (p, b) in c.pips.iter_mut().zip(row.cost) {
+                    *p = p.saturating_add(b);
+                }
+            }
+        }
+        // CR 118.9b broken: the alternative cost is compulsory, in every zone.
+        M::AltCostCompulsory => {
+            if let Some(c) = row.casting.iter().find(|c| c.flashback()) {
+                row.cost = c.pips;
+            }
+        }
+        // CR 118.9c broken: the alternative cost is the mana value.
+        M::AltCostIsManaValue => {
+            if let Some(c) = row.casting.iter().find(|c| c.flashback()) {
+                row.face.mana_value = c.pips.iter().fold(0u8, |a, &p| a.saturating_add(p));
+            }
+        }
         M::ZeroCostCharged | M::XCountsOffStack | M::NoCostValueOne => {}
     }
+    Ok(())
 }

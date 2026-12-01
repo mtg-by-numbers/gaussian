@@ -1,0 +1,32 @@
+# The total cost is the mana cost, plus additional costs and cost increases,
+# minus cost reductions (CR 601.2f): {1}{R} plus an additional {1} and an
+# increase of {1}, less a reduction of {2}, is {1}{R}.
+scenario the-total-is-base-plus-additional-and-increases-less-reductions
+cites 118.7 118.8
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce
+def "Shifting Lantern" artifact cost {1} cost-increase "{1}" you cost-reduce "{2}" you
+def "Extra Mason" artifact cost {1}{R} additional "{1}"
+
+[setup]
+card p1 battlefield "Shifting Lantern" as @lantern
+card p1 hand "Extra Mason" as @mason
+mana p1 {C}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @mason
+
+[actions]
+p1 cast @mason
+
+[expect]
+zone @mason stack
+pool p1 0

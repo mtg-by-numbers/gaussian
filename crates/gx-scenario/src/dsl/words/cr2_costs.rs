@@ -1,15 +1,148 @@
-//! `gx-scenario::dsl::words::cr2_costs`: the `costs` lane's card-table words.
-//! Seams stub: no words yet. `Def::cr2_costs` ([`Cr2CostsWords`]) holds what they
-//! fill; the engine reads it in `run::engine::program::cr2_costs`.
+//! `gx-scenario::dsl::words::cr2_costs`: the `costs` lane's card-table words
+//! (CR 118.7, 118.8, 118.9, 601.2f).
+//!
+//! - `additional "{1}"`: the spell has an additional mana cost (CR 118.8).
+//! - `cost-reduce "{1}" SCOPE ["TYPES"]` and `cost-increase "{1}" SCOPE ["TYPES"]`:
+//!   a static that takes from or adds to the cost of the spells of `SCOPE`
+//!   (`you`, `opponents` or `all`) that have every card type in `TYPES`
+//!   (CR 118.7, 601.2f).
+//! - `self-reduce "{1}"`: "this spell costs {1} less to cast" (CR 118.7).
+//! - `alt-cost "{2}"`: the card may be cast from its owner's graveyard for
+//!   that cost instead of its mana cost, as a spell cast with an alternative
+//!   cost (CR 118.9, 702.34a). The cast verb is `cast @h as flashback`.
+//!
+//! `Def::cr2_costs` ([`Cr2CostsWords`]) holds what they fill; the engine
+//! reads it in `run::engine::program::cr2_costs`. Parsing is tooling: it
+//! allocates.
 
 use super::{Def, Problem, Word};
+use crate::dsl::def::TYPES;
+use crate::dsl::{Cur, Tok, err, is_mana};
+
+/// One `cost-reduce` or `cost-increase` word.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CostModWord {
+    /// `cost-increase` (CR 118.7: adds instead of taking).
+    pub increase: bool,
+    /// Whose spells it changes: 1 `you`, 2 `opponents`, 3 `all`
+    /// (`gx_prog::costmod::flag`).
+    pub scope: u8,
+    /// The pips it moves, as a mana string.
+    pub pips: String,
+    /// Card type bits (02-signature order) a spell must all have.
+    pub types: u16,
+}
 
 /// What the `costs` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct Cr2CostsWords {}
+pub struct Cr2CostsWords {
+    /// `additional "{1}"`: an additional mana cost (CR 118.8).
+    pub additional: Option<String>,
+    /// `cost-reduce` and `cost-increase`, in the order written.
+    pub mods: Vec<CostModWord>,
+    /// `self-reduce "{1}"`: the spell's own reduction (CR 118.7).
+    pub self_reduce: Option<String>,
+    /// `alt-cost "{2}"`: a cost the card may be cast for from its owner's graveyard (CR 118.9).
+    pub alt: Option<String>,
+}
+
+/// A quoted mana string, checked.
+fn mana(c: &mut Cur<'_>, what: &str) -> Result<String, Problem> {
+    let line = c.line;
+    let m = c.string(what)?;
+    if !is_mana(&m) {
+        return err(line, format!("{what}: bad mana {m:?}"));
+    }
+    Ok(m)
+}
+
+fn additional(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.additional = Some(mana(c, "an additional mana cost")?);
+    Ok(())
+}
+
+fn self_reduce(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.self_reduce = Some(mana(c, "a mana reduction")?);
+    Ok(())
+}
+
+fn alt_cost(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.alt = Some(mana(c, "an alternative mana cost")?);
+    Ok(())
+}
+
+/// `MANA SCOPE ["TYPES"]` after `cost-reduce` or `cost-increase`.
+fn modifier(c: &mut Cur<'_>, d: &mut Def, increase: bool) -> Result<(), Problem> {
+    let line = c.line;
+    let pips = mana(c, "a mana amount")?;
+    let scope = match c.word("you, opponents or all")? {
+        "you" => 1,
+        "opponents" => 2,
+        "all" => 3,
+        w => {
+            return err(
+                line,
+                format!("cost modifier scope {w:?}: you, opponents or all"),
+            );
+        }
+    };
+    let mut types = 0u16;
+    if matches!(c.toks.get(c.i), Some(Tok::Str(_))) {
+        for w in c.string("card types")?.split_whitespace() {
+            let Some(i) = TYPES.iter().position(|t| *t == w) else {
+                return err(line, format!("cost modifier type {w:?}"));
+            };
+            types |= 1 << i;
+        }
+    }
+    if d.cr2_costs.mods.len() >= gx_prog::costmod::MAX_PER_FACE {
+        return err(line, "a def has at most 2 cost modifiers");
+    }
+    d.cr2_costs.mods.push(CostModWord {
+        increase,
+        scope,
+        pips,
+        types,
+    });
+    Ok(())
+}
+
+fn cost_reduce(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    modifier(c, d, false)
+}
+
+fn cost_increase(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    modifier(c, d, true)
+}
 
 /// The `costs` lane's card-table words.
-pub const WORDS: &[Word] = &[];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "additional",
+        parse: additional,
+        help: "additional \"{1}\": an additional mana cost of the spell (CR 118.8)",
+    },
+    Word {
+        name: "cost-reduce",
+        parse: cost_reduce,
+        help: "cost-reduce \"{1}\" you|opponents|all [\"TYPES\"]: spells cost less (CR 118.7)",
+    },
+    Word {
+        name: "cost-increase",
+        parse: cost_increase,
+        help: "cost-increase \"{1}\" you|opponents|all [\"TYPES\"]: spells cost more (CR 118.7)",
+    },
+    Word {
+        name: "self-reduce",
+        parse: self_reduce,
+        help: "self-reduce \"{1}\": this spell costs less to cast (CR 118.7)",
+    },
+    Word {
+        name: "alt-cost",
+        parse: alt_cost,
+        help: "alt-cost \"{2}\": cast from the graveyard for this cost (CR 118.9, 702.34a)",
+    },
+];
 
 /// Trigger event words (`triggered WORD ...`) the `costs` lane adds; the
 /// engine maps each in `run::engine::program::cr2_costs::TRIGGERS`.
