@@ -4,13 +4,22 @@
 
 use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
+use gx_core::legal::{class, code};
 use gx_prog::op::Opcode;
 use crate::dsl::{Action, ExtFact};
 use crate::run::Refusal;
 
 /// `combat`'s expectation `f`, read from the game.
-pub(in crate::run::engine) fn observe<G: Layout>(_g: &mut Game<G>, _f: &ExtFact) -> Observed {
-    Observed::Unknown
+pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
+    match f.word {
+        // `DONE` is in the pending declaration's legal list (CR 508.1d).
+        "done-offered" | "done-not-offered" => match g.listed(code(class::DONE, 0)) {
+            Ok(has) if has == (f.word == "done-offered") => Observed::Holds,
+            Ok(has) => Observed::Differs(format!("done offered {has}")),
+            Err(e) => Observed::Broken(format!("{}: the engine failed while observing: {e}", f.word)),
+        },
+        _ => Observed::Unknown,
+    }
 }
 
 /// `combat`'s setup word `f`, applied to the game.

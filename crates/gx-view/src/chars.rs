@@ -510,15 +510,12 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
         }
         Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
         // Rules effects: the object's rule bits (CR 613.11).
-        Op::Rule => x.flags |= ((p.arg as u8) << ch_flag::RULE_SHIFT) & RULE_BITS,
+        Op::Rule => x.flags |= ((p.arg as u8) << ch_flag::RULE_SHIFT) & ch_flag::RULE_BITS,
         // Sublayer 1a and the subtype parts read the program; never here.
         Op::Copy | Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes => {}
     }
     x.signature = s.to_le_bytes();
 }
-
-/// The `ChEntry.flags` bits an [`Op::Rule`] part sets.
-const RULE_BITS: u8 = ch_flag::CANT_ATTACK | ch_flag::CANT_BLOCK | ch_flag::CANT_BE_BLOCKED;
 
 /// Where an [`Op::AddKeywords`] part that grants protection holds its
 /// quality: `arg` bits 48 to 55, a colours mask (CR 702.16a).

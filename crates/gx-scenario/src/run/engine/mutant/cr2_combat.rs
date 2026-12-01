@@ -25,6 +25,10 @@ group! {
     /// has changed what its objects are, not after every other effect
     /// (CR 613.11).
     RulesAppliedEarly,
+    /// "Attacks each combat if able" is never made a requirement (CR 508.1d).
+    MustAttackDropped,
+    /// "Attacks each combat if able" reads as "can't attack" (CR 508.1d, 508.1c).
+    MustAttackAsCant,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -36,6 +40,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::OnlyFirstOpponentDefends, &["506.2", "506.2a", "802.4", "806.1"]),
     (M::DamageReadAsBlocks, &["510.3a", "603.2a"]),
     (M::RulesAppliedEarly, &["613.11"]),
+    (M::MustAttackDropped, &["508.1d"]),
+    (M::MustAttackAsCant, &["508.1d"]),
 ];
 
 impl super::hooks::Hooks for M {

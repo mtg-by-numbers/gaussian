@@ -57,7 +57,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 508.1a | Choose attackers: untapped, not battles, haste or continuous control | `DeclareAttackers` candidate filter: signature mask plus `CONTROL_SINCE` | `filter` | follows |
 | 508.1b | Announce the player, planeswalker or battle each attacks | per-creature `Choose` options, one per legal target | `decision` | follows |
 | 508.1c | Restrictions must be obeyed | `AttackForbid`, `CountBound`, `Alone` checks in the solver; "can't attack" is a `chars` rule bit (w11-rule) | `check` | partial: per-source "can't attack a player it already attacked this turn"... |
-| 508.1d | Obey the maximum number of requirements without paying costs | solver requirement maximum M; extendable options only | `check` | partial: RequiredQuota counts creatures, not requirements |
+| 508.1d | Obey the maximum number of requirements without paying costs | `combat::require`: a `chars` rule bit per "attacks if able" requirement; the list holds only the options that reach the maximum, `DONE` waits for it | `check` | follows |
 | 508.1e | Announce bands | `Choose` after targets when any chosen creature has banding (702.22c) | `decision` | not-impl: LOUD: banding unregistered |
 | 508.1f | Tap the chosen creatures (not a cost) | `DeclareAttackers` emits `Tap` for creatures without vigilance | `event` | follows |
 | 508.1g | Choose optional attack costs | `Choose` over optional `AttackCost` checks | `decision` | follows |

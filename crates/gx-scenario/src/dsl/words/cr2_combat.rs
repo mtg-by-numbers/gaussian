@@ -12,6 +12,8 @@ pub enum Restriction {
     Attack,
     /// `cant-block`: can't block (CR 509.1b).
     Block,
+    /// `must-attack`: attacks each combat if able (CR 508.1d).
+    MustAttack,
 }
 
 /// One `cant-attack SCOPE` or `cant-block SCOPE` static.
@@ -63,8 +65,22 @@ fn cant_block(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn must_attack(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let scope = scope(c)?;
+    d.cr2_combat.cant.push(Cant {
+        what: Restriction::MustAttack,
+        scope,
+    });
+    Ok(())
+}
+
 /// The `combat` lane's card-table words.
 pub const WORDS: &[Word] = &[
+    Word {
+        name: "must-attack",
+        parse: must_attack,
+        help: "must-attack SCOPE: creatures in scope attack each combat if able (CR 508.1d, 613.11)",
+    },
     Word {
         name: "cant-attack",
         parse: cant_attack,

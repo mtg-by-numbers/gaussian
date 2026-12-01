@@ -134,6 +134,15 @@ pub(super) fn link(
             let bit = match c.what {
                 Restriction::Attack => ch_flag::CANT_ATTACK,
                 Restriction::Block => ch_flag::CANT_BLOCK,
+                Restriction::MustAttack
+                    if mutation == Mutation::Cr2Combat(M::MustAttackDropped) =>
+                {
+                    continue;
+                }
+                Restriction::MustAttack if mutation == Mutation::Cr2Combat(M::MustAttackAsCant) => {
+                    ch_flag::CANT_ATTACK
+                }
+                Restriction::MustAttack => ch_flag::MUST_ATTACK,
             };
             p.parts.insert(
                 r,
