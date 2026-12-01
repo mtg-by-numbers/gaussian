@@ -294,9 +294,10 @@ pub(super) fn pays<
     G: GameStore,
     C: ChanceSource,
     const MODS: bool,
+    const FLEX: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    memo: &mut Listing<MODS>,
+    memo: &mut Listing<MODS, FLEX>,
     seat: u8,
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
@@ -318,6 +319,33 @@ pub(super) fn pays<
     let base = super::total::with_generic(spell.cost, tax);
     // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
     let own = super::origin::self_reduction(prog, card, face);
+    if FLEX {
+        let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
+            Some(active) => {
+                let c = active.face_candidate(prog, seat, (card, face));
+                let (inc, mut red) = active.apply(prog, &c);
+                for (r, p) in red.iter_mut().zip(own) {
+                    *r = r.saturating_add(p);
+                }
+                (inc, red)
+            }
+            None => ([0; 8], own),
+        };
+        if let Some(ok) = super::flex::listing_pays(
+            cx,
+            seat,
+            (slot, card, face),
+            spell,
+            &memo.pot,
+            (&inc, &red),
+            command,
+        ) {
+            if !command {
+                memo.paid = Some((card, face, ok));
+            }
+            return Ok(ok);
+        }
+    }
     let total = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {
             let c = active.face_candidate(prog, seat, (card, face));

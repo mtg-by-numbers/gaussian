@@ -13,11 +13,11 @@ use super::filter::{filter, number, obj_ref, player_set, set, zone};
 use super::{Refusal, args, empty, is_false, kind, null, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
-use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::{
     Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
 };
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 
 fn null_v() -> &'static Value {
@@ -43,6 +43,16 @@ pub fn mana(n: Option<&str>) -> Option<Mana> {
 
 /// A list of mana symbols (a mana cost or a cost's mana part, CR 107.4).
 pub fn mana_cost(syms: &Value) -> Result<ManaCost, Refusal> {
+    let colour = |s: Option<&str>| -> Option<Colour> {
+        Some(match s? {
+            "White" => Colour::W,
+            "Blue" => Colour::U,
+            "Black" => Colour::B,
+            "Red" => Colour::R,
+            "Green" => Colour::G,
+            _ => return None,
+        })
+    };
     let mut k = ManaCost::default();
     for sym in syms.arr().unwrap_or(&[]) {
         if let Some(n) = sym.get("Generic").and_then(Value::int) {
@@ -54,6 +64,34 @@ pub fn mana_cost(syms: &Value) -> Result<ManaCost, Refusal> {
             }
         } else if sym.str() == Some("X") {
             k.x = k.x.saturating_add(1);
+        } else if let Some([a, b]) = sym.get("Hybrid").and_then(Value::arr)
+            && let (Some(a), Some(b)) = (colour(a.str()), colour(b.str()))
+        {
+            if !k.flex.push(FlexPip::Hybrid(a, b)) {
+                return Err(shape("flex pips"));
+            }
+        } else if let Some(c) = sym
+            .get("MonocoloredHybrid")
+            .and_then(Value::str)
+            .and_then(|s| colour(Some(s)))
+        {
+            if !k.flex.push(FlexPip::TwoGeneric(c)) {
+                return Err(shape("flex pips"));
+            }
+        } else if let Some(arr) = sym.get("Phyrexian").and_then(Value::arr) {
+            let pip = match arr {
+                [c] => colour(c.str()).map(FlexPip::Phyrexian),
+                [a, b] => colour(a.str())
+                    .zip(colour(b.str()))
+                    .map(|(a, b)| FlexPip::HybridPhyrexian(a, b)),
+                _ => None,
+            };
+            let Some(pip) = pip else {
+                return Err("ManaSymbol::Phyrexian".into());
+            };
+            if !k.flex.push(pip) {
+                return Err(shape("flex pips"));
+            }
         } else {
             let name = match sym {
                 Value::Str(s) => s.clone(),

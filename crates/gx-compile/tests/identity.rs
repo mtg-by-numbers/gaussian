@@ -35,7 +35,7 @@ fn card(types: Vec<CardType>, pips: [u8; 6], adds: Vec<Mana>) -> Card {
         cost: Some(ManaCost {
             pips,
             generic: 1,
-            x: 0,
+            ..ManaCost::default()
         }),
         pt: Some((1, 1)),
         abilities,
@@ -66,7 +66,7 @@ fn rules_text_mana_symbols_count() {
             parts: vec![CostPart::Mana(ManaCost {
                 pips: [0, 1, 0, 0, 0, 0],
                 generic: 2,
-                x: 0,
+                ..ManaCost::default()
             })],
         },
         limits: Limits::default(),

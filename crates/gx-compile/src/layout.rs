@@ -142,6 +142,8 @@ pub struct Row {
     pub cost: Pips,
     /// No mana cost (CR 118.6, 202.1b): unpayable, unlike `{0}`.
     pub no_cost: bool,
+    /// Optional hybrid and Phyrexian pip side-list (CR 107.4e, 107.4f; empty for ordinary cards).
+    pub flex: Vec<spell::FlexPip>,
     /// Its cost has `{X}` (CR 107.3).
     pub x: bool,
     /// Instant or sorcery speed.
@@ -325,6 +327,9 @@ fn ability_row(
     for part in &cost.parts {
         match part {
             CostPart::Mana(m) if m.x > 0 => return Err("engine:activated X".into()),
+            CostPart::Mana(m) if !m.flex.is_empty() => {
+                return Err("engine:flex pip in ability cost".into());
+            }
             CostPart::Mana(m) => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);
@@ -613,12 +618,11 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         .iter()
         .fold(0u8, |m, &s| m | 1 << (s as u32).min(7));
     let cost = c.cost.as_ref().map_or([0; 8], pips);
-    let mut colours = 0u8;
-    for (i, &p) in cost.iter().take(5).enumerate() {
-        if p > 0 {
-            colours |= 1 << i;
-        }
-    }
+    let flex = c
+        .cost
+        .as_ref()
+        .map_or_else(Vec::new, crate::mech::flex_pips);
+    let mut colours = c.cost.as_ref().map_or(0, cost_colours);
     if colours.count_ones() > 1 {
         colours |= 1 << 6;
     }
@@ -633,6 +637,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         subtypes,
         cost,
         no_cost: c.cost.is_none(),
+        flex,
         x: c.cost.is_some_and(|m| m.x > 0),
         timing: if t & types::INSTANT != 0 {
             Timing::Instant
@@ -677,14 +682,9 @@ fn land_types(c: &Card) -> u8 {
         .fold(0, |m, (i, _)| m | 1 << i)
 }
 
-/// The WUBRG bits of a mana cost's coloured symbols.
+/// The WUBRG bits of a mana cost's coloured symbols (fixed pips + side-list).
 fn cost_colours(m: &gx_ir::cost::ManaCost) -> u8 {
-    m.pips
-        .iter()
-        .take(5)
-        .enumerate()
-        .filter(|(_, p)| **p > 0)
-        .fold(0, |b, (i, _)| b | 1 << i)
+    m.colour_mask()
 }
 
 /// Whether ability `a` is the intrinsic mana ability of one of the basic

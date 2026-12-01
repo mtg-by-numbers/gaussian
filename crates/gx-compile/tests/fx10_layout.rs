@@ -24,7 +24,7 @@ fn mana_cost(pips: [u8; 6], generic: u8) -> ManaCost {
     ManaCost {
         pips,
         generic,
-        x: 0,
+        ..ManaCost::default()
     }
 }
 

@@ -117,6 +117,9 @@ pub const LOWERED: &[&str] = &[
     "ManaSymbol::Generic",
     "ManaSymbol::Color",
     "ManaSymbol::X",
+    "ManaSymbol::Hybrid",
+    "ManaSymbol::MonocoloredHybrid",
+    "ManaSymbol::Phyrexian",
     // Numbers (CR 107).
     "Expr::Constant",
     "Expr::AnnouncedX",

@@ -32,7 +32,10 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 // A stalled bound offers nothing, as a stalled listing does.
                 Err(_) => return,
             },
-            None => return,
+            None => {
+                flex::list(cx, f, seat, o, sink);
+                return;
+            }
         }
     };
     for v in lo..=hi.min(lo + crate::legal::LIST as u32) {
@@ -89,7 +92,11 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 cx.set(at + PART, 1, 2)?;
                 (stack_word::X, 0, 1, v)
             }
-            _ => return Err(StepError::OutOfRange),
+            None => {
+                let seat = cx.read(at + SEAT, 1) as u8;
+                return flex::answer(cx, f, seat, o, action);
+            }
+            Some(Announce::Mode) => return Err(StepError::OutOfRange),
         }
     };
     let bt = cx.batch()?;

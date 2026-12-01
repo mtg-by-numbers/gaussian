@@ -7,11 +7,100 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::effect::Counter;
-use crate::filter::{Filter, ObjRef, ObjSet};
+use crate::filter::{Colour, Filter, ObjRef, ObjSet};
 use crate::value::Value;
 
+/// Maximum hybrid/Phyrexian symbols in one [`ManaCost`]'s side-list.
+pub const MAX_FLEX: usize = 8;
+
+/// One hybrid or Phyrexian mana symbol in a mana cost's optional side-list
+/// (CR 107.4e, 107.4f, 202.3f, 202.3g).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FlexPip {
+    /// Two-colour hybrid `{a/b}` (CR 107.4e): 1 mana of either colour; MV 1.
+    Hybrid(Colour, Colour),
+    /// Monocoloured-two-generic hybrid `{2/c}` (CR 107.4e, 202.3f): `{2}` or 1 mana of `c`; MV 2.
+    TwoGeneric(Colour),
+    /// Single-colour Phyrexian `{c/P}` (CR 107.4f, 202.3g): 1 mana of `c` or 2 life; MV 1.
+    Phyrexian(Colour),
+    /// Hybrid Phyrexian `{a/b/P}` (CR 107.4f, 202.3g): 1 mana of `a`, `b`, or 2 life; MV 1.
+    HybridPhyrexian(Colour, Colour),
+}
+
+impl FlexPip {
+    /// Its mana value contribution (CR 202.3f, 202.3g).
+    pub const fn mana_value(self) -> u8 {
+        match self {
+            Self::TwoGeneric(_) => 2,
+            Self::Hybrid(..) | Self::Phyrexian(_) | Self::HybridPhyrexian(..) => 1,
+        }
+    }
+
+    /// WUBRG colour bits this symbol contributes (CR 202.2, 105.2).
+    pub const fn colour_mask(self) -> u8 {
+        match self {
+            Self::Hybrid(a, b) | Self::HybridPhyrexian(a, b) => (1 << a as u8) | (1 << b as u8),
+            Self::TwoGeneric(c) | Self::Phyrexian(c) => 1 << c as u8,
+        }
+    }
+}
+
+/// Optional side-list of hybrid and Phyrexian mana symbols (`Copy`, empty for
+/// ordinary costs; CR 107.4e, 107.4f).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FlexList {
+    items: [Option<FlexPip>; MAX_FLEX],
+    len: u8,
+}
+
+impl FlexList {
+    /// An empty side-list (ordinary cards).
+    pub const EMPTY: Self = Self {
+        items: [None; MAX_FLEX],
+        len: 0,
+    };
+
+    /// Whether no hybrid or Phyrexian symbols are present.
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Number of symbols in the side-list.
+    pub const fn len(&self) -> usize {
+        self.len as usize
+    }
+
+    /// Appends one symbol; returns `false` when full.
+    pub fn push(&mut self, pip: FlexPip) -> bool {
+        let i = self.len as usize;
+        let Some(slot) = self.items.get_mut(i) else {
+            return false;
+        };
+        *slot = Some(pip);
+        self.len += 1;
+        true
+    }
+
+    /// Iterates over the present symbols in printed order.
+    pub fn iter(&self) -> impl Iterator<Item = FlexPip> + '_ {
+        self.items.iter().take(self.len as usize).flatten().copied()
+    }
+
+    /// Total mana value contributed by the side-list (CR 202.3f, 202.3g).
+    pub fn mana_value(&self) -> u8 {
+        self.iter()
+            .fold(0u8, |a, p| a.saturating_add(p.mana_value()))
+    }
+
+    /// Combined WUBRG colour bits of the side-list (CR 202.2).
+    pub fn colour_mask(&self) -> u8 {
+        self.iter().fold(0u8, |m, p| m | p.colour_mask())
+    }
+}
+
 /// A mana cost: one count per colour (WUBRG), colourless `{C}`, generic,
-/// and `{X}` symbols (CR 107.3, 107.4).
+/// `{X}` symbols, and an optional side-list of hybrid/Phyrexian pips
+/// (CR 107.3, 107.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ManaCost {
     /// Pips per type: W, U, B, R, G, then colourless `{C}`.
@@ -20,14 +109,29 @@ pub struct ManaCost {
     pub generic: u8,
     /// `{X}` symbols.
     pub x: u8,
+    /// Optional hybrid and Phyrexian symbols (empty for ordinary costs).
+    pub flex: FlexList,
 }
 
 impl ManaCost {
-    /// Its mana value with X as 0 (CR 202.3, 107.3).
+    /// Its mana value with X as 0 (CR 202.3, 107.3, 202.3f, 202.3g).
     pub fn value(&self) -> u8 {
         self.pips
             .iter()
             .fold(self.generic, |a, &p| a.saturating_add(p))
+            .saturating_add(self.flex.mana_value())
+    }
+
+    /// Combined WUBRG colour bits of fixed pips and side-list (CR 202.2).
+    pub fn colour_mask(&self) -> u8 {
+        let fixed = self
+            .pips
+            .iter()
+            .take(5)
+            .enumerate()
+            .filter(|(_, p)| **p > 0)
+            .fold(0u8, |m, (i, _)| m | 1 << i);
+        fixed | self.flex.colour_mask()
     }
 }
 
