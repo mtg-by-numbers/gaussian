@@ -37,7 +37,7 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-12-01 02:21 UTC.
+As of 2026-12-01 18:56 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
@@ -47,12 +47,16 @@ As of 2026-12-01 02:21 UTC.
 | Foundation | Derived pins: one writer, the pins workflow | done | Dec 01 01:00 | Dec 01 02:03 | pins workflow finds cargo |
 | Foundation | Store, events, journal, program | done | Nov 29 05:37 | Nov 29 07:12 | waves 1 and 2 |
 | Foundation | Control stack and turn structure | done | Nov 29 07:30 | Nov 29 08:20 | wave 3 |
+| Foundation | Subgames: Nest layout (gx-state) | planned | Dec 15 | Dec 31 and on | gx-state::nest stub |
 | Rules machinery | Replacement, layers, triggers, SBA, casting | done | Nov 29 08:30 | Nov 29 11:25 | fixes in review round |
 | Rules machinery | Combat, keywords, players leaving | done | Nov 29 10:56 | Nov 29 11:45 | 48 keyword bits |
 | Rules machinery | Leaving the game, deathtouch mark | done | Nov 29 23:31 | Nov 30 08:49 | 800.4a batches, 704.5h mark |
 | Rules machinery | Commander | in work | Nov 29 12:02 | Dec 03 | identity, mana, 103.1, stand-ins |
 | Rules machinery | Attachments, control change, protection | done | Nov 29 13:40 | Nov 29 21:56 | attach, protect, control change in |
 | Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | parts 1 to 3, trample b and d |
+| Rules machinery | Class, Case and Prototype layouts | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
+| Rules machinery | Monarch and initiative designations | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
+| Rules machinery | MDFC lands and DFC transform | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
 | Cards | Front end: proof of concept | done | Nov 29 11:30 | Nov 29 12:21 | parser release read |
 | Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 6,897 of 31,593 cards compile |
 | Cards | Triggered abilities from real cards | done | Nov 29 14:29 | Nov 29 15:01 | through the trigger path |
@@ -65,29 +69,33 @@ As of 2026-12-01 02:21 UTC.
 | Cards | Wave 11 phase 0: pay from the pool, fixes | done | Nov 30 05:49 | Nov 30 21:38 | nine items in, refs designed; real lists with stand-ins |
 | Wave 11 and 12 | Seams: nine families in their own files | done | Nov 30 20:00 | Nov 30 21:59 | nine files, no behaviour change |
 | Wave 11 and 12 | Cycling: abilities from a hand | done | Nov 30 20:00 | Dec 01 01:17 | cycling and hand abilities in |
-| Wave 11 and 12 | Characteristic-defining and type-changing | done | Nov 30 20:00 | Nov 30 22:59 | type, colour, size, ability changes |
-| Wave 11 and 12 | Optional payments | done | Nov 30 20:00 | Nov 30 23:33 | you may pay; if you do |
+| Wave 11 and 12 | Characteristic-defining and type-changing | in work | Nov 30 20:00 | Dec 09 | lowered; gx-compile cda.rs refuses |
+| Wave 11 and 12 | Optional payments | in work | Nov 30 20:00 | Dec 09 | routine ops in; card pay.rs stub |
 | Wave 11 and 12 | Casting from other zones, flashback | done | Nov 30 20:00 | Nov 30 23:02 | flashback, own reductions |
 | Wave 11 and 12 | For each player | done | Nov 30 20:00 | Nov 30 23:04 | each player, each opponent |
 | Wave 11 and 12 | More mana, restricted mana | done | Nov 30 20:00 | Dec 01 01:17 | chosen type, restricted mana |
 | Wave 11 and 12 | Damage triggers | done | Nov 30 23:00 | Nov 30 23:52 | combat damage as a trigger |
-| Wave 11 and 12 | Discard | done | Nov 30 23:00 | Nov 30 23:49 | discard N, discarder chooses |
+| Wave 11 and 12 | Discard | in work | Nov 30 23:00 | Dec 09 | routine ops in; discard trigger stub |
 | Wave 11 and 12 | Rule-changing statics | done | Nov 30 23:00 | Dec 01 00:25 | can't attack, block, be blocked |
 | Wave 11 and 12 | Event references | planned | Dec 01 | Dec 09 | design in; 1,028 cards |
 | Wave 11 and 12 | Object properties | planned | Dec 01 | Dec 09 | design in; 556 cards |
 | Wave 11 and 12 | Target opponent | done | Nov 30 23:00 | Dec 01 02:21 | opponent and planeswalker targets |
+| Wave 11 and 12 | Modal spells | planned | Dec 01 | Dec 09 | seams in; choose, lower, compile stubs |
 | Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 600 of 3,329 rule ids |
 | Proof | CR compliance wave 1: twelve lanes | done | Nov 30 23:00 | Dec 01 01:59 | 273 more rule ids follow |
 | Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | seams in; lanes in work |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review and audit fixes |
 | Proof | Cross-engine state comparison | in work | Nov 29 22:16 | Dec 17 | canonical order, facet diff |
+| Proof | Cross-engine harness (gx-oracle) | planned | Dec 05 | Dec 17 | six module stubs; no exporters yet |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | tiles per measure, keyed rows |
 | Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 10,583 instr. per decision |
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
 | Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
-| Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 30 20:34 | 17 rows, Ir only, in queue |
+| Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 30 20:34 | 14 rows, Ir only, in queue |
 | Speed | Bench baseline over the wave-11 families | done | Nov 30 23:53 | Dec 01 02:14 | new baseline; one row report-only |
+| Speed | Search tree and determinisation (gx-search) | planned | Dec 05 | Dec 31 and on | determinise, fork, tree stubs |
 | Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | lobby, art, toss, fixed deal |
+| Play | Browser WASM client (gx-client) | planned | Dec 05 | Dec 31 and on | term.rs built; wasm.rs stub |
 | Play | Four-seat Commander games, real decks | in work | Nov 29 18:22 | Dec 31 | stand-ins, bench game, browser |
 
 Measures filled from the data: bench counts at `921ff6e8f4`; ledger and census counts at `56138f5e70` ([manifest](hld/spec/bench-manifest.json)).
