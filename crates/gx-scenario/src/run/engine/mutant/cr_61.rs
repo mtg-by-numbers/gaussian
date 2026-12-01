@@ -33,8 +33,8 @@ group! {
     ResolvesOnFirstPass,
     /// A spell's statements run last to first, `RET` kept at the end (CR 608.2).
     StatementsReversed,
-    /// A spell's copy is never made, so a copy of a permanent spell never
-    /// enters as a token (CR 608.3f, 707.10).
+    /// A spell's copy is never made (CR 707.10). Nothing checks that a copy
+    /// enters as a token, so it proves nothing of 608.3f (#807).
     PermanentCopyLost,
     /// "Attached" in a static reads as the source itself (CR 604.4).
     AttachedStaticOnSource,
@@ -55,7 +55,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CountsEveryZone, &["609.2"]),
     (M::ResolvesOnFirstPass, &["608.1"]),
     (M::StatementsReversed, &["608.2"]),
-    (M::PermanentCopyLost, &["608.3f"]),
+    (M::PermanentCopyLost, &["707.10"]),
     (M::AttachedStaticOnSource, &["604.4"]),
     (M::StateTriggersIgnored, &["603.8"]),
     (M::NothingTriggers, &["603.3"]),

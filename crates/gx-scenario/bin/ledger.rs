@@ -139,7 +139,8 @@ fn main() -> ExitCode {
         .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new()))
         .collect();
     let bad = inputs.problems.len() + report(&results);
-    // Only the ids a mutation proves count toward `follows` (REVIEW-228 F4).
+    // Only the ids a mutation proves on an expectation count toward
+    // `follows` (REVIEW-228 F4, #807).
     let proved = run::prove(&root, &inputs.pin, results.clone());
     report(
         &proved
@@ -148,7 +149,13 @@ fn main() -> ExitCode {
             .cloned()
             .collect::<Vec<_>>(),
     );
-    let rows = ledger::derive(&inputs.pin, &inputs.homes, &inputs.multi, &proved);
+    let rows = ledger::derive_with(
+        &inputs.pin,
+        &inputs.homes,
+        &inputs.multi,
+        &inputs.unobservable,
+        &proved,
+    );
     let out = args.out.unwrap_or_else(|| root.join(".spike/ledger.tsv"));
     if let Err(e) = write(&out, args.tickets.as_deref(), &rows) {
         eprintln!("gx-ledger: {e}");

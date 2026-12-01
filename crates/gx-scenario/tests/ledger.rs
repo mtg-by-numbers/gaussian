@@ -184,3 +184,143 @@ fn dry_run_checks_ids_seats_and_handles() {
     let lines: Vec<u32> = ps.iter().map(|p| p.line).collect();
     assert_eq!(lines, vec![2, 6, 7, 7, 10, 12], "{ps:?}");
 }
+
+/// #807: a mutant credits only the ids it breaks. `A` names 119.5 and
+/// 119.3 and fails the 119.5 scenario on a fact, so 119.5 is proven; the
+/// 119.3 scenario survives it, so its listing of 119.3 credits nothing. `B`
+/// names 400.7a and kills its scenario only by a refused action, and `C`
+/// names 101.4 and kills by a spent budget: neither credits anything.
+#[test]
+fn a_mutant_gets_no_credit_for_an_id_it_does_not_break() {
+    use run::Failure;
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum M {
+        A,
+        B,
+        C,
+    }
+    let good = vec![
+        result("scenarios/119/a.scn", &["119.5"], 2, Outcome::Pass),
+        result("scenarios/119/b.scn", &["119.3"], 2, Outcome::Pass),
+        result("scenarios/400/e.scn", &["400.7a"], 2, Outcome::Pass),
+        result("scenarios/101/c.scn", &["101.4"], 4, Outcome::Pass),
+    ];
+    let mutants: [(M, &[&str]); 3] = [
+        (M::A, &["119.5", "119.3"]),
+        (M::B, &["400.7a"]),
+        (M::C, &["101.4"]),
+    ];
+    let out = run::prove_by(good, &mutants, |m, r| match (m, r.path.as_str()) {
+        (M::A, "scenarios/119/a.scn") => Some(Failure::Expectation),
+        (M::A, _) => None,
+        (M::B, _) => Some(Failure::Refused),
+        (M::C, _) => Some(Failure::Budget),
+    });
+    let proven: Vec<&str> = out
+        .iter()
+        .filter(|r| r.outcome == Outcome::Pass)
+        .flat_map(|r| r.cites.iter().map(String::as_str))
+        .collect();
+    assert_eq!(proven, vec!["119.5"]);
+    let why = |path: &str| {
+        out.iter()
+            .find(|r| r.path == path)
+            .map(|r| format!("{:?}", r.outcome))
+            .unwrap_or_default()
+    };
+    assert!(why("scenarios/119/b.scn").starts_with("NotImpl"));
+    assert!(why("scenarios/400/e.scn").contains("B: refused"));
+    assert!(why("scenarios/101/c.scn").contains("C: budget"));
+    let pin = Pin::parse(PIN);
+    let (homes, _) = ledger::rule_maps("docs/rules/x.md", DOC, &pin);
+    let rows = ledger::derive(&pin, &homes, &Multiplayer::parse("101.4\n"), &out);
+    let st = |id: &str| rows.iter().find(|r| r.id == id).map(|r| r.status);
+    assert_eq!(st("119.5"), Some(Status::Follows));
+    assert_eq!(st("119.3"), Some(Status::NotImpl));
+    assert_eq!(st("400.7a"), Some(Status::NotImpl));
+    assert_eq!(st("101.4"), Some(Status::NotImpl));
+}
+
+/// #807: the runner names why a run failed; a differing fact is the cause
+/// even when a refusal stops the run after it.
+#[test]
+fn a_failure_names_its_cause() {
+    use gx_scenario::dsl::{self, Action, Expect, Lined, Scenario, TapeEntry};
+    use run::{Engine, Failure, Observed, Refusal};
+    struct E {
+        differs: bool,
+        refuse: bool,
+        cost: u32,
+    }
+    impl Engine for E {
+        fn setup(&mut self, _sc: &Scenario) -> Result<(), Lined<Refusal>> {
+            Ok(())
+        }
+        fn tape(&mut self, _t: &TapeEntry) -> Result<(), Refusal> {
+            Ok(())
+        }
+        fn apply(&mut self, _a: &Action) -> Result<u32, Refusal> {
+            if self.refuse {
+                Err(Refusal::Refused("no".into()))
+            } else {
+                Ok(self.cost)
+            }
+        }
+        fn observe(&mut self, _e: &Expect) -> Observed {
+            if self.differs {
+                Observed::Differs("1".into())
+            } else {
+                Observed::Holds
+            }
+        }
+    }
+    let text = "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n[setup]\nturn p1 main1\n[expect]\nlife p1 20\n[actions]\np1 pass\n[expect]\nlife p1 20\n";
+    let sc = dsl::parse(text).expect("parses");
+    let pin = Pin::parse("119.5\n");
+    let cause = |differs, refuse, cost| {
+        let mut e = E {
+            differs,
+            refuse,
+            cost,
+        };
+        run::run_traced(&sc, &pin, &mut e).1
+    };
+    assert_eq!(cause(false, false, 1), None);
+    assert_eq!(cause(true, false, 1), Some(Failure::Expectation));
+    assert_eq!(cause(false, true, 1), Some(Failure::Refused));
+    assert_eq!(cause(true, true, 1), Some(Failure::Expectation));
+    assert_eq!(cause(false, false, u32::MAX), Some(Failure::Budget));
+}
+
+/// #807: an unobservable id reads `n/a` though a pass proves it, and a bare
+/// title that would follow reads `partial` while a subrule that is not
+/// `n/a` or `deferred` does not follow.
+#[test]
+fn titles_follow_their_subrules_and_unobservable_ids_are_na() {
+    let pin = Pin::parse(PIN);
+    let (homes, _) = ledger::rule_maps("docs/rules/x.md", DOC, &pin);
+    assert_eq!(
+        ledger::subrules(&pin, "400.7"),
+        ["400.7a", "400.7b", "400.7c"]
+    );
+    assert_eq!(ledger::subrules(&pin, "119.1"), ["119.1a"]);
+    assert!(ledger::subrules(&pin, "119.5").is_empty());
+    let (un, problems) =
+        ledger::Unobservable::parse("# why\n400.7c bits are OR'd\n999.1 x\n119.3\n", &pin);
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    let multi = Multiplayer::default();
+    let pass = |cites: &[&str]| result("scenarios/400/p.scn", cites, 2, Outcome::Pass);
+    let st = |results: &[RunResult], id: &str| {
+        ledger::derive_with(&pin, &homes, &multi, &un, results)
+            .into_iter()
+            .find(|r| r.id == id)
+            .map(|r| r.status)
+    };
+    let some = [pass(&["400.7", "400.7a", "400.7c"])];
+    assert_eq!(st(&some, "400.7c"), Some(Status::NA));
+    assert_eq!(st(&some, "400.7"), Some(Status::Partial)); // 400.7b does not follow
+    let all = [pass(&["400.7", "400.7a", "400.7b"])];
+    assert_eq!(st(&all, "400.7"), Some(Status::Follows)); // 400.7c is n/a
+    let deferred = [pass(&["119.1"])];
+    assert_eq!(st(&deferred, "119.1"), Some(Status::Follows)); // 119.1a is deferred
+}
