@@ -298,7 +298,7 @@ group_static() {
 	step culprit-tests python3 -m unittest tools/ci/test_culprit.py
 	# The issue lifecycle script (.github/workflows/issues.yml), on fake events and a fake API.
 	step issue-state-tests python3 -m unittest tools/ci/test_issue_state.py
-	step site-tests python3 -m unittest tools/site/test_nav.py
+	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
 	step pins-tests python3 -m unittest tools/ci/test_pins.py

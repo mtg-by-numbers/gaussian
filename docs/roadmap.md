@@ -6,6 +6,10 @@ date is in [everything in](hld/15-everything-in.md).
 
 ![Buildout: what is done, what is in work, what is planned](img/roadmap.svg)
 
+## Waves
+
+<!-- waves -->
+
 ## How to read it
 
 <details>
