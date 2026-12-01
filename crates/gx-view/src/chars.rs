@@ -542,7 +542,9 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     // R empty: a status-only change, or an entry added with nothing to reach.
     if seeded.nonempty {
         count += seed_walk(r, n_entries, words);
-        r.work.started.fill(0);
+        if n_entries != 0 {
+            r.work.started.fill(0);
+        }
         let list = seeded.list.get(..seeded.listed).unwrap_or(&[]);
         walk_layers(r, n_entries, words, list)?;
     }

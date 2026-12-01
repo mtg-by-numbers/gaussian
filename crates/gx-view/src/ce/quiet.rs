@@ -75,6 +75,14 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
         return false;
     }
     let here = zone_bit_of(slot.zone, f.n);
+    if here == 0 {
+        return false;
+    }
+    let face = crate::chars::printed_face(prog, slot.card, slot.face);
+    let statics = prog.statics(slot.card, face);
+    if statics.is_empty() {
+        return false;
+    }
     let level = if prog.has_class_levels() {
         gx_state::event::emit::class_level(slot.ctl_base)
     } else {
@@ -82,19 +90,13 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     };
     let cases = prog.has_cases();
     let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
-    let face = crate::chars::printed_face(prog, slot.card, slot.face);
-    here != 0
-        && prog
-            .statics(slot.card, face)
-            .iter()
-            .enumerate()
-            .any(|(idx, st)| {
-                if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
-                    return false;
-                }
-                if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
-                    return false;
-                }
-                crate::emblem::static_zones(st.zones, slot, prog, f.n) & here != 0
-            })
+    statics.iter().enumerate().any(|(idx, st)| {
+        if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
+            return false;
+        }
+        if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
+            return false;
+        }
+        crate::emblem::static_zones(st.zones, slot, prog, f.n) & here != 0
+    })
 }

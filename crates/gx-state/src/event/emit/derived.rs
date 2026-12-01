@@ -513,12 +513,18 @@ impl DerivedRegions<'_> {
     /// facet a view reads; 03 "Incremental behaviour").
     #[inline]
     pub fn take_slots(&mut self, f: FacetSet) {
+        if f == 0 {
+            return;
+        }
+        let fresh = self.fresh();
         for k in 0..self.slot_words() {
             let sw = self.summary_word(k);
+            if sw == 0 {
+                continue;
+            }
             let (mut m, mut keep) = (sw, sw);
             // The slots of this word owed to each owed view, written once.
             let mut owed = [0u64; OWED_VIEWS];
-            let fresh = self.fresh();
             while m != 0 {
                 let b = m.trailing_zeros();
                 m &= m - 1;

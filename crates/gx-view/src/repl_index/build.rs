@@ -50,6 +50,7 @@ const fn counts_at(lay: &Layout) -> usize {
 /// derive's refresh. Returns the slots a rebuild re-tests (S, whatever
 /// its form: the count owed-set readers tell a rebuild by) or 0 for a
 /// quiet refresh; a region of the wrong length is [`DeriveError::Mismatch`] (F4).
+#[inline(never)]
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let s = r.facts.slots.len();
     let lay = Layout::of(r.parts.repl_index.len(), s).ok_or(DeriveError::Mismatch)?;
