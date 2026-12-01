@@ -27,12 +27,13 @@ pub const KINDS: &[&str] = &[
     "Change::Rule",
     "RuleChange::Prohibit",
     "ObjectAction::Attack",
+    "AttackDefenders::Any",
     "ObjectAction::Block",
     "ObjectAction::BeBlocked",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/1";
+pub const VERSION: &str = "rule/2";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
