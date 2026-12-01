@@ -205,7 +205,121 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
     })
 }
 
-const MAX_WORK: usize = 16;
+const MAX_WORK: usize = 32;
+
+/// Card-type bitmask of a pure card-type disjunction (`Type` or nested `AnyOf`
+/// of types), `None` if any branch names anything else.
+fn type_mask(f: &Filter) -> Option<u16> {
+    match f {
+        Filter::Type(t) => Some(1u16 << type_bit(*t)),
+        Filter::AnyOf(v) if !v.is_empty() => v
+            .iter()
+            .try_fold(0u16, |acc, x| type_mask(x).map(|m| acc | m)),
+        _ => None,
+    }
+}
+
+/// Peels one multi-type card-type disjunction out of `f` into a `Target.types`
+/// bitmask (CR 115.1), returning `(types_mask, remainder)`. Single-type filters
+/// stay in the filter so existing layouts are unchanged.
+pub fn peel_types(f: &Filter) -> (u16, Filter) {
+    if let Some(m) = type_mask(f).filter(|m| m.count_ones() > 1) {
+        return (m, Filter::Any);
+    }
+    let Filter::AllOf(v) = f else {
+        return (0, f.clone());
+    };
+    let best = v
+        .iter()
+        .enumerate()
+        .filter_map(|(i, x)| type_mask(x).filter(|m| m.count_ones() > 1).map(|m| (i, m)))
+        .max_by_key(|&(_, m)| m.count_ones());
+    let Some((idx, mask)) = best else {
+        return (0, f.clone());
+    };
+    let rest: Vec<Filter> = v
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != idx)
+        .map(|(_, x)| x.clone())
+        .collect();
+    let rem = match rest.len() {
+        0 => Filter::Any,
+        1 => rest.into_iter().next().unwrap_or(Filter::Any),
+        _ => Filter::AllOf(rest),
+    };
+    (mask, rem)
+}
+
+/// The six permanent card types (CR 110.4a).
+const PERM_TYPES: u16 = (1 << type_bit(CardType::Artifact))
+    | (1 << type_bit(CardType::Battle))
+    | (1 << type_bit(CardType::Creature))
+    | (1 << type_bit(CardType::Enchantment))
+    | (1 << type_bit(CardType::Land))
+    | (1 << type_bit(CardType::Planeswalker));
+
+/// Non-permanent card types whose absence identifies a permanent card in any
+/// zone (CR 110.4a, 300.2, 308.2: every printed card has a traditional type,
+/// and no card is both a permanent type and an instant or sorcery).
+const NON_PERM_TYPES: [CardType; 8] = [
+    CardType::Instant,
+    CardType::Sorcery,
+    CardType::Conspiracy,
+    CardType::Dungeon,
+    CardType::Phenomenon,
+    CardType::Plane,
+    CardType::Scheme,
+    CardType::Vanguard,
+];
+
+/// Whether `v` (an `AnyOf` list) contains all six permanent card types
+/// (CR 110.4a), folding those six branches into one conjunction of negated
+/// non-permanent types alongside any extra branches.
+fn six_permanent_types(v: &[Filter]) -> Option<Vec<Filter>> {
+    let mut seen = 0u16;
+    let mut other = Vec::new();
+    for x in v {
+        if let Filter::Type(t) = *x
+            && (1u16 << type_bit(t)) & PERM_TYPES != 0
+        {
+            seen |= 1u16 << type_bit(t);
+        } else {
+            other.push(x.clone());
+        }
+    }
+    if seen == PERM_TYPES {
+        other.push(Filter::AllOf(
+            NON_PERM_TYPES
+                .iter()
+                .map(|&t| Filter::Not(Box::new(Filter::Type(t))))
+                .collect(),
+        ));
+        Some(other)
+    } else {
+        None
+    }
+}
+
+/// Whether `v` (an `AnyOf` list) contains all five colours W, U, B, R, G
+/// (CR 105.2: equivalent to `!Colourless` alongside any extra branches).
+fn five_colours(v: &[Filter]) -> Option<Vec<Filter>> {
+    let mut seen = 0u8;
+    let mut other = Vec::new();
+    for x in v {
+        if let Filter::Colour(c) = *x {
+            seen |= 1u8 << (c as u8);
+        } else {
+            other.push(x.clone());
+        }
+    }
+    if seen == 0x1f {
+        other.push(Filter::Not(Box::new(Filter::Colourless)));
+        Some(other)
+    } else {
+        None
+    }
+}
 
 fn product(a: Dnf, b: Dnf) -> Result<Dnf, Refusal> {
     let mut out = Vec::new();
@@ -213,6 +327,9 @@ fn product(a: Dnf, b: Dnf) -> Result<Dnf, Refusal> {
         for y in &b {
             let mut c = x.clone();
             c.extend_from_slice(y);
+            if clause(&c)?.is_none() {
+                continue;
+            }
             out.push(c);
             if out.len() > MAX_WORK {
                 return Err("compile:filter clauses".into());
@@ -231,6 +348,13 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes) -> Result<Dnf, Refusal>
         Ok(acc)
     };
     let disj = |v: &[Filter]| -> Result<Dnf, Refusal> {
+        if !neg && let Some(folded) = five_colours(v).or_else(|| six_permanent_types(v)) {
+            let mut acc = Vec::new();
+            for x in &folded {
+                acc.extend(dnf(x, false, site, st)?);
+            }
+            return Ok(acc);
+        }
         let mut acc: Dnf = Vec::new();
         for x in v {
             acc.extend(dnf(x, neg, site, st)?);
@@ -247,6 +371,57 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes) -> Result<Dnf, Refusal>
         Filter::AnyOf(v) => disj(v)?,
         other => vec![vec![literal(other, neg, site, st)?]],
     })
+}
+
+/// Whether conjunction `a` subsumes `b` (every object matching `b` matches `a`).
+fn subsumes(a: &Conj, b: &Conj) -> bool {
+    let (ca, aa) = a;
+    let (cb, ab) = b;
+    (ca.patch == patch::NONE || ca.patch == cb.patch)
+        && (ca.mask & !cb.mask) == 0
+        && (cb.want & ca.mask) == ca.want
+        && aa.iter().all(|x| ab.contains(x))
+}
+
+/// Simplifies DNF conjunctions by deduplicating atoms, merging 1-bit
+/// complementary clauses and dropping subsumed clauses.
+fn simplify(mut list: Vec<Conj>) -> Vec<Conj> {
+    for (_, a) in &mut list {
+        a.sort_unstable();
+        a.dedup();
+    }
+    loop {
+        let mut merged = false;
+        'outer: for i in 0..list.len() {
+            for j in i + 1..list.len() {
+                if list[i].0.patch == list[j].0.patch
+                    && list[i].0.mask == list[j].0.mask
+                    && list[i].1 == list[j].1
+                {
+                    let diff = list[i].0.want ^ list[j].0.want;
+                    if diff.count_ones() == 1 {
+                        list[i].0.mask &= !diff;
+                        list[i].0.want &= !diff;
+                        list.remove(j);
+                        merged = true;
+                        break 'outer;
+                    }
+                }
+            }
+        }
+        if !merged {
+            break;
+        }
+    }
+    let mut keep: Vec<Conj> = Vec::with_capacity(list.len());
+    for c in list {
+        if keep.iter().any(|k| subsumes(k, &c)) {
+            continue;
+        }
+        keep.retain(|k| !subsumes(&c, k));
+        keep.push(c);
+    }
+    keep
 }
 
 /// One conjunction as a clause and its atoms, None when contradictory.
@@ -290,17 +465,22 @@ fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
 
 /// Compiles one filter for `site`, numbering subtypes in `st`.
 pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refusal> {
+    let mut raw = Vec::new();
+    for lits in dnf(f, false, site, st)? {
+        if let Some(conj) = clause(&lits)? {
+            if conj.0.mask == 0 && conj.0.patch == patch::NONE && conj.1.is_empty() {
+                return Ok(pf::Filter::ANY);
+            }
+            raw.push(conj);
+        }
+    }
+    let simplified = simplify(raw);
     let mut out = pf::Filter::ANY;
     let mut atoms: Vec<Atom> = Vec::new();
     let mut n = 0usize;
-    let mut always = false;
-    for lits in dnf(f, false, site, st)? {
-        let Some((c, a)) = clause(&lits)? else {
-            continue;
-        };
+    for (c, a) in simplified {
         if c.mask == 0 && c.patch == patch::NONE && a.is_empty() {
-            always = true;
-            break;
+            return Ok(pf::Filter::ANY);
         }
         let slot = out
             .clauses
@@ -323,9 +503,6 @@ pub fn compile(f: &Filter, site: Site, st: &Subtypes) -> Result<pf::Filter, Refu
             }
         }
         n += 1;
-    }
-    if always {
-        return Ok(pf::Filter::ANY);
     }
     if n == 0 {
         return Err("compile:filter matches nothing".into());
