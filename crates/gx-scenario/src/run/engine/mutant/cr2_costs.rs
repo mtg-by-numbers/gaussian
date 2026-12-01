@@ -24,6 +24,10 @@ group! {
     ColouredReductionLost,
     /// A coloured reduction takes one pip of its colour at most and its surplus is lost (CR 118.7c).
     ColouredSurplusLost,
+    /// A colourless reduction takes one {C} pip at most and its surplus is lost (CR 118.7d).
+    ColourlessSurplusLost,
+    /// A snow reduction reduces nothing (CR 118.7g).
+    SnowReductionLost,
     /// An additional cost is not paid (CR 118.8).
     AdditionalDropped,
     /// An additional cost counts in the spell's mana value (CR 118.8d).
@@ -48,6 +52,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::GenericReducesColour, &["118.7a"]),
     (M::ColouredReductionLost, &["118.7b"]),
     (M::ColouredSurplusLost, &["118.7c"]),
+    (M::ColourlessSurplusLost, &["118.7d"]),
+    (M::SnowReductionLost, &["118.7g"]),
     (M::AdditionalDropped, &["118.8", "118.9d"]),
     (M::AdditionalInManaValue, &["118.8d"]),
     (M::AltCostAdded, &["118.9", "118.9a"]),
