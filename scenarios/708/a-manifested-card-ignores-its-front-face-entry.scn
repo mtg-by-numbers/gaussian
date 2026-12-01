@@ -1,0 +1,33 @@
+# A card put onto the battlefield face down is turned face down before it
+# enters, so its hidden front face's own entry replacement (such as a
+# planeswalker's printed loyalty counters) does not apply (CR 708.3, 701.40a,
+# 614.12).
+scenario a-manifested-card-ignores-its-front-face-entry
+cites 708.3 701.40a 614.12
+source cr-rule 708.3
+seats 2
+format duel
+tag token faces entry
+def "Veiled Omen" sorcery cost {B} does "MANIFEST r0, ctx.controller, #0; RET"
+def "Ash Seer" planeswalker cost {2} loyalty 4
+
+[setup]
+card p1 hand "Veiled Omen" as @omen
+mana p1 {B}
+card p1 library "Ash Seer" as @seer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @omen
+p1 pass
+p2 pass
+
+[expect]
+zone @seer battlefield
+face-down @seer
+stats @seer 2 2
+now-counter @seer loyalty 0
+count p1 battlefield 1

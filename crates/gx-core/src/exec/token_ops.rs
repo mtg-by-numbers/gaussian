@@ -39,23 +39,42 @@ use super::At;
 use crate::control::choose::kind as choose_kind;
 
 /// Manifest dread progress stored in [`Exec::aux`] across suspensions.
+///
+/// Layout (32 bits):
+/// - bits `0..3`: phase (`START`, `CHOSEN`, `GRAVEYARD`, `NOTIFY`, `DONE`)
+/// - bits `3..15`: unchosen (`other`) slot index (`NO_SLOT = 0x0FFF`)
+/// - bits `15..27`: chosen slot index to follow into `a` (`NO_SLOT = 0x0FFF`)
+/// - bits `27..32`: low 5 bits of `chosen`'s pre-move incarnation
 mod dread {
     pub const START: u8 = 0;
     pub const CHOSEN: u8 = 1;
     pub const GRAVEYARD: u8 = 2;
     pub const NOTIFY: u8 = 3;
-    pub const NO_SLOT: u16 = u16::MAX;
+    pub const DONE: u8 = 4;
+    pub const NO_SLOT: u16 = 0x0fff;
+    const SLOT_MASK: u32 = 0x0fff;
 
-    pub const fn pack(phase: u8, slot: u16) -> u32 {
-        phase as u32 | (slot as u32) << 8
+    pub const fn pack(phase: u8, other: u16, chosen: u16, inc: u16) -> u32 {
+        (phase as u32 & 0x7)
+            | ((other as u32 & SLOT_MASK) << 3)
+            | ((chosen as u32 & SLOT_MASK) << 15)
+            | (((inc & 0x1f) as u32) << 27)
     }
 
     pub const fn phase(w: u32) -> u8 {
-        (w & 0xff) as u8
+        (w & 0x7) as u8
     }
 
-    pub const fn slot(w: u32) -> u16 {
-        (w >> 8) as u16
+    pub const fn other(w: u32) -> u16 {
+        ((w >> 3) & SLOT_MASK) as u16
+    }
+
+    pub const fn chosen(w: u32) -> u16 {
+        ((w >> 15) & SLOT_MASK) as u16
+    }
+
+    pub const fn inc5(w: u32) -> u16 {
+        (w >> 27) as u16
     }
 }
 
@@ -150,16 +169,49 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        // Resuming after a replacement suspension: follow the entered object
+        // into `a` (CR 400.7) without manifesting a second card.
+        if self.iter > 0 {
+            let was = self.aux;
+            self.aux = 0;
+            self.iter = 0;
+            if was != 0 {
+                self.follow(g, a, was);
+            }
+            return Ok(());
+        }
         let top = {
             let r = g.regions();
-            zone::segment(r.order, r.zones, r.index, zone::library(seat as usize))
-                .first()
-                .copied()
+            let lib = zone::segment(r.order, r.zones, r.index, zone::library(seat as usize));
+            if self.open {
+                let rows = self.work.staged.get(..self.staged).unwrap_or(&[]);
+                lib.iter().copied().find(|&si| {
+                    !rows.iter().any(|e| {
+                        e.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(e.a).slot == si
+                    })
+                })
+            } else {
+                lib.first().copied()
+            }
         };
         let Some(slot) = top else {
             return Ok(());
         };
-        self.manifest_slot::<J, L, G>(g, d, log, a, (slot, profile), pc)
+        let prev = if !self.open && matches!(a, Arg::Reg(_)) {
+            g.regions().slots.get(usize::from(slot)).map_or(0, |s| {
+                ObjRef {
+                    slot,
+                    incarnation: s.incarnation,
+                }
+                .to_u32()
+            })
+        } else {
+            0
+        };
+        self.aux = prev;
+        self.manifest_slot::<J, L, G>(g, d, log, a, (slot, profile), pc)?;
+        self.aux = 0;
+        Ok(())
     }
 
     /// Puts `slot` onto the battlefield face down with `profile` in one batch
@@ -228,16 +280,57 @@ impl Exec<'_> {
         if self.open {
             return Err(ExecError::BatchNested(pc));
         }
+        self.iter = 0;
         match dread::phase(self.aux) {
             dread::START => self.dread_start::<J, L, G>(g, d, log, a, seat, pc),
             dread::CHOSEN => self.dread_chosen::<J, L, G>(g, d, log, a, seat, pc),
             dread::GRAVEYARD => {
-                let other = dread::slot(self.aux);
+                let other = dread::other(self.aux);
+                self.follow_dread(g, a);
                 self.dread_graveyard::<J, L, G>(g, d, log, seat, other, pc)?;
-                self.dread_notify(seat, pc)
+                self.dread_notify::<J, L, G>(g, d, log, seat, pc)
             }
-            _ => self.dread_notify(seat, pc),
+            dread::NOTIFY => {
+                self.follow_dread(g, a);
+                self.dread_notify::<J, L, G>(g, d, log, seat, pc)
+            }
+            _ => {
+                self.aux = 0;
+                Ok(())
+            }
         }
+    }
+
+    /// Updates register `a` after a suspended manifest-dread entry (CR 400.7),
+    /// using the chosen slot and pre-move incarnation packed in [`Exec::aux`].
+    fn follow_dread<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg) {
+        let slot = dread::chosen(self.aux);
+        if slot == dread::NO_SLOT || !matches!(a, Arg::Reg(_)) {
+            return;
+        }
+        let prev = dread::inc5(self.aux);
+        let now = g
+            .regions()
+            .slots
+            .get(usize::from(slot))
+            .filter(|s| s.zone != zone::NONE && (s.incarnation & 0x1f) != prev)
+            .map(|s| s.incarnation);
+        if let Some(incarnation) = now {
+            self.set(a, ObjRef { slot, incarnation }.to_u32());
+        }
+    }
+
+    /// Packs the `(slot, incarnation)` to follow into `a` across a suspension.
+    fn dread_follow_args<G: EmitStore + ?Sized>(g: &mut G, a: Arg, slot: u16) -> (u16, u16) {
+        if !matches!(a, Arg::Reg(_)) {
+            return (dread::NO_SLOT, 0);
+        }
+        let inc = g
+            .regions()
+            .slots
+            .get(usize::from(slot))
+            .map_or(0, |s| s.incarnation);
+        (slot, inc)
     }
 
     /// Phase 0 of manifest dread: inspect top up to two cards.
@@ -256,16 +349,17 @@ impl Exec<'_> {
         let (top, len) = Self::top2(g, seat);
         let [first, _] = top;
         if len == 0 {
-            return self.dread_notify(seat, pc);
+            return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         self.look_at_slots::<J, L, G>(g, d, log, seat, top.get(..len).unwrap_or(&[]), pc)?;
         if len == 1 {
-            self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT);
+            let (follow, inc) = Self::dread_follow_args(g, a, first);
+            self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, follow, inc);
             self.manifest_slot::<J, L, G>(g, d, log, a, (first, face_down::PLAIN), pc)?;
             if !matches!(a, Arg::Reg(_)) {
                 self.flush::<J, L, G>(g, d, log, pc)?;
             }
-            return self.dread_notify(seat, pc);
+            return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         let bad = ExecError::Operand {
             pc,
@@ -279,7 +373,7 @@ impl Exec<'_> {
         {
             return Err(bad);
         }
-        self.aux = dread::pack(dread::CHOSEN, dread::NO_SLOT);
+        self.aux = dread::pack(dread::CHOSEN, dread::NO_SLOT, dread::NO_SLOT, 0);
         self.iter = 0;
         Err(ExecError::Choose {
             pc,
@@ -307,7 +401,7 @@ impl Exec<'_> {
     {
         let ([first, second], len) = Self::top2(g, seat);
         if len == 0 {
-            return self.dread_notify(seat, pc);
+            return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         let pick_second = len == 2 && self.in_s0(g, second);
         let (chosen, other) = if len == 2 {
@@ -319,13 +413,14 @@ impl Exec<'_> {
         } else {
             (first, dread::NO_SLOT)
         };
-        self.aux = dread::pack(dread::GRAVEYARD, other);
+        let (follow, inc) = Self::dread_follow_args(g, a, chosen);
+        self.aux = dread::pack(dread::GRAVEYARD, other, follow, inc);
         self.manifest_slot::<J, L, G>(g, d, log, a, (chosen, face_down::PLAIN), pc)?;
         if !matches!(a, Arg::Reg(_)) {
             self.flush::<J, L, G>(g, d, log, pc)?;
         }
         self.dread_graveyard::<J, L, G>(g, d, log, seat, other, pc)?;
-        self.dread_notify(seat, pc)
+        self.dread_notify::<J, L, G>(g, d, log, seat, pc)
     }
 
     /// Phase 2 of manifest dread: put the looked-at card that was not
@@ -342,7 +437,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT);
+        self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, dread::NO_SLOT, 0);
         if other == dread::NO_SLOT {
             return Ok(());
         }
@@ -368,17 +463,30 @@ impl Exec<'_> {
         self.flush::<J, L, G>(g, d, log, pc)
     }
 
-    /// Phase 3 of manifest dread: clear `aux` and stage the completion event
-    /// so "whenever a player manifests dread" triggers fire after the process
-    /// completes (CR 701.62b).
-    fn dread_notify(&mut self, seat: u8, pc: u16) -> Result<(), ExecError> {
-        self.aux = 0;
+    /// Phase 3 of manifest dread: stage and flush the completion event so
+    /// "whenever a player manifests dread" triggers fire after the process
+    /// completes (CR 701.62b), clearing `aux` on completion.
+    fn dread_notify<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        seat: u8,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.aux = dread::pack(dread::DONE, dread::NO_SLOT, dread::NO_SLOT, 0);
         self.stage(
             Event::new(K::Act, 0)
                 .with_seat(seat)
                 .with_cause(act_kind::MANIFEST_DREAD),
             pc,
-        )
+        )?;
+        self.flush::<J, L, G>(g, d, log, pc)?;
+        self.aux = 0;
+        Ok(())
     }
 
     /// Emits `LookAt` for `seat` on each slot in `slots` and flushes.

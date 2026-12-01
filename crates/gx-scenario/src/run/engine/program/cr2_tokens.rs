@@ -63,12 +63,22 @@ pub(super) fn row(
     if w.populate && mutation == Mutation::Cr2Tokens(M::PopulateNone) {
         row.ops = super::routine(Some("RET"))?;
     }
-    // CR 701.58e: cloaking multiple cards cloaks them one at a time; drop the second.
+    // CR 701.58e: cloaking multiple cards cloaks them one at a time; drop the second
+    // or wrap both in one simultaneous batch.
     if mutation == Mutation::Cr2Tokens(M::CloakOnlyOnce)
         && let Some(t) = d.does.as_deref()
         && t.contains("MANIFEST r1, ctx.controller, #1")
     {
         row.ops = super::routine(Some(&t.replace("MANIFEST r1, ctx.controller, #1;", "")))?;
+    }
+    if mutation == Mutation::Cr2Tokens(M::CloakSimultaneous)
+        && let Some(t) = d.does.as_deref()
+        && t.contains("MANIFEST r0, ctx.controller, #1; MANIFEST r1, ctx.controller, #1;")
+    {
+        row.ops = super::routine(Some(&t.replace(
+            "MANIFEST r0, ctx.controller, #1; MANIFEST r1, ctx.controller, #1;",
+            "BATCH_OPEN; MANIFEST r0, ctx.controller, #1; MANIFEST r1, ctx.controller, #1; BATCH_CLOSE;",
+        )))?;
     }
     if w.kind.is_some() {
         match mutation {

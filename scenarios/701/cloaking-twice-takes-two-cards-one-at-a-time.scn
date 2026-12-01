@@ -1,5 +1,8 @@
 # Cloaking two cards from a single library cloaks them one at a time (CR
-# 701.58e): the top card, then the next, each a face-down 2/2 with ward.
+# 701.58e): the top card, then the next, each in its own event batch as a
+# face-down 2/2 with ward. A "whenever one or more creatures enter" observer
+# triggers twice (once per batch), whereas simultaneous entry would trigger it
+# only once.
 scenario cloaking-twice-takes-two-cards-one-at-a-time
 cites 701.58e
 source cr-rule 701.58e
@@ -12,6 +15,7 @@ def "Hidden Drake" creature 3/3
 
 [setup]
 card p1 hand "Twin Veil" as @veil
+card p1 battlefield "Stub Batch Enter Watch" as @watch
 mana p1 {U}
 card p1 library "Hidden Colossus" as @first
 card p1 library "Hidden Drake" as @second
@@ -36,4 +40,20 @@ stats @first 2 2
 stats @second 2 2
 has-keyword @first ward
 has-keyword @second ward
-count p1 battlefield 2
+count p1 battlefield 3
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 22

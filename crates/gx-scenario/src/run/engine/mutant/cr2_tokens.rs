@@ -80,6 +80,9 @@ group! {
     CloakNoWard,
     /// Cloaking two cards from a library cloaks only the first (CR 701.58e).
     CloakOnlyOnce,
+    /// Cloaking two cards from a library cloaks both in one simultaneous batch
+    /// instead of one at a time (CR 701.58e).
+    CloakSimultaneous,
     /// A prohibited cloak still puts the card onto the battlefield face down
     /// (CR 701.58f).
     ProhibitedCloakStillEnters,
@@ -129,6 +132,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellTurnsFaceUp, &["701.40g"]),
     (M::CloakNoWard, &["701.58a"]),
     (M::CloakOnlyOnce, &["701.58e"]),
+    (M::CloakSimultaneous, &["701.58e"]),
     (M::ProhibitedCloakStillEnters, &["701.58f"]),
     (M::TurnUpAllowsSpell, &["701.58g"]),
     (M::DreadNoGraveyard, &["701.62", "701.62a"]),

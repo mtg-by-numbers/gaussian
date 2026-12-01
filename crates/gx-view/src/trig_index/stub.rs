@@ -168,6 +168,12 @@ stubs! {
     }];
     /// A vanilla creature (no triggered ability), for boards.
     VANILLA = 0xFE07, "Stub Vanilla" => [];
+    /// "Whenever one or more creatures enter, you gain 1 life." (CR 603.2c, 701.58e).
+    BATCH_ENTER_WATCH = 0xF780, "Stub Batch Enter Watch" => [TrigDef {
+        zq: 1 << ZoneClass::Enter as u16,
+        flags: flags::BATCH,
+        ..on(K::ZoneMove, filter::CREATURE, effect::GAIN_1)
+    }];
 }
 
 /// Ability `ability` of card `card`.
