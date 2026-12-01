@@ -75,13 +75,25 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
         return false;
     }
     let here = zone_bit_of(slot.zone, f.n);
+    let level = if prog.has_class_levels() {
+        gx_state::event::emit::class_level(slot.ctl_base)
+    } else {
+        0
+    };
     here != 0
-        && prog.statics(slot.card, slot.face).iter().any(|st| {
-            let zones = if st.zones == 0 {
-                zone_bit::BATTLEFIELD
-            } else {
-                st.zones
-            };
-            zones & here != 0
-        })
+        && prog
+            .statics(slot.card, slot.face)
+            .iter()
+            .enumerate()
+            .any(|(idx, st)| {
+                if level != 0 && level < prog.static_min_level(slot.card, slot.face, idx as u8) {
+                    return false;
+                }
+                let zones = if st.zones == 0 {
+                    zone_bit::BATTLEFIELD
+                } else {
+                    st.zones
+                };
+                zones & here != 0
+            })
 }

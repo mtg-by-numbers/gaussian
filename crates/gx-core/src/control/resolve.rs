@@ -158,7 +158,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = ex.run::<J, L, G, C>(cx.g, cx.d, cx.log, &mut *env.chance, &rt, BUDGET);
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
-        Ok(_) => finish(cx, f, o, spell.targets.len().min(8), false),
+        Ok(_) => {
+            if ability && !triggered && cx.env.derive.prog.has_class_levels() {
+                apply_class_level(cx, si, source)?;
+            }
+            finish(cx, f, o, spell.targets.len().min(8), false)
+        }
         Err(ExecError::Suspended { pc, .. }) => {
             suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])
         }
@@ -592,6 +597,40 @@ fn init_tail<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let k = usize::from(regs >> 4).min(MAX_SETS);
     cx.set(t + set_tail::K, 1, k as u64)?;
     cx.set(t + set_tail::COLLECT, 1, u64::from(COLLECT_NONE))
+}
+
+/// CR 717.2a, 717.2b: if the resolving activated ability is a Class level bar
+/// (`up_to >= 2`) and its source permanent is still phased in on the
+/// battlefield, raises the source's Class level designation to `up_to`.
+fn apply_class_level<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: Option<usize>,
+    source: u32,
+) -> Result<(), StepError> {
+    let routine = si
+        .and_then(|si| cx.g.regions().slots.get(si).map(|s| s.stack_ability))
+        .unwrap_or(0);
+    let (_, up_to) = cx.env.derive.prog.ability_level_req(routine);
+    if up_to < 2 {
+        return Ok(());
+    }
+    let src_ref = ObjRef::from_u32(source);
+    let bf = zone::battlefield(cx.layout_seats());
+    let on_bf = {
+        let r = cx.g.regions();
+        gx_state::store::resolve(r.slots, src_ref)
+            .and_then(|i| r.slots.get(i as usize))
+            .is_some_and(|s| s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
+    };
+    if on_bf {
+        let b = cx.batch()?;
+        let ev = Event::new(K::SetFace, b)
+            .with_a(source)
+            .with_c(u32::from(up_to))
+            .with_cause(gx_state::event::emit::face_change::CLASS_LEVEL);
+        cx.emit_with(&ev, &[])?;
+    }
+    Ok(())
 }
 
 /// Whether the frame holds a set tail (k > 0): its bytes beyond 56.

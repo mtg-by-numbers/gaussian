@@ -552,6 +552,42 @@ pub trait Program {
     fn has_rules(&self) -> bool {
         false
     }
+    /// Whether any face has Class level-gated abilities or level-up bars
+    /// (CR 717.2a): a fact of the program, so `ce`, `trig_index` and
+    /// `activate` skip level checks when false. False by default.
+    fn has_class_levels(&self) -> bool {
+        false
+    }
+    /// Minimum Class level for static ability `i` of `(card, face)` to
+    /// function (CR 717.2a, 717.3): `0` or `1` means always active; `N >= 2`
+    /// means active only while the permanent's level is at least `N`. `0` by
+    /// default.
+    fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
+        let _ = (card, face, i);
+        0
+    }
+    /// Minimum Class level for triggered ability `i` of `(card, face)` to
+    /// function (CR 717.2a, 717.3): `0` or `1` means always active; `N >= 2`
+    /// means active only while the permanent's level is at least `N`. `0` by
+    /// default.
+    fn trigger_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
+        let _ = (card, face, i);
+        0
+    }
+    /// Class level requirement of the activated ability whose routine is
+    /// `routine` (CR 717.2a): `(min_level, up_to)`.
+    /// - `(0, 0)` or `(1, 0)`: an ordinary ability (always available).
+    /// - `(N, 0)` with `N >= 2`: an ability granted at level `N` (usable
+    ///   only while the permanent's level is `>= N`).
+    /// - `(_, L)` with `L >= 2`: a "Level L" class level bar (usable only
+    ///   while the permanent's level is `L - 1`, and only as a sorcery;
+    ///   resolving it sets the permanent's level to `L`).
+    ///
+    /// `(0, 0)` by default.
+    fn ability_level_req(&self, routine: u16) -> (u8, u8) {
+        let _ = routine;
+        (0, 0)
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a
@@ -674,6 +710,18 @@ macro_rules! forward_program {
         }
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
+        }
+        fn has_class_levels(&$s) -> bool {
+            $inner.has_class_levels()
+        }
+        fn static_min_level(&$s, card: u16, face: u8, i: u8) -> u8 {
+            $inner.static_min_level(card, face, i)
+        }
+        fn trigger_min_level(&$s, card: u16, face: u8, i: u8) -> u8 {
+            $inner.trigger_min_level(card, face, i)
+        }
+        fn ability_level_req(&$s, routine: u16) -> (u8, u8) {
+            $inner.ability_level_req(routine)
         }
     };
 }
