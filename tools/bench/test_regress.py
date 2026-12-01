@@ -372,5 +372,53 @@ class Refresh(unittest.TestCase):
         self.assertEqual(doc["fallback"], {"backend": "new"})
 
 
+class RefreshGuard(unittest.TestCase):
+    """`--refresh --from`: a regression is never written as the baseline."""
+
+    def run_refresh(self, t, legal=200.0, force=False, gate_rows=None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d = tmp.name
+        bp, fp = os.path.join(d, "baseline.json"), os.path.join(d, "fresh.json")
+        json.dump(base(), open(bp, "w"))
+        fresh = {"schema": 1, "commit": "def", "backend": "callgrind",
+                 "results": [{"bench": "transition", "seats": 4, "instructions": t},
+                             {"bench": "legal", "seats": 4, "instructions": legal}]}
+        json.dump(fresh, open(fp, "w"))
+        argv = ["--refresh", "--baseline", bp, "--from", fp, "--gate-rows", os.path.join(d, "none.json")]
+        if force:
+            argv.append("--force")
+        out = io.StringIO()
+        env = {"GITHUB_STEP_SUMMARY": os.path.join(d, "summary.md")}
+        with unittest.mock.patch.dict(os.environ, env), \
+                unittest.mock.patch.object(r.subprocess, "run", return_value=unittest.mock.Mock(returncode=0)), \
+                redirect_stdout(out):
+            rc = r.main(argv)
+        written = json.load(open(bp))["commit"]
+        summary = open(env["GITHUB_STEP_SUMMARY"]).read() if os.path.exists(env["GITHUB_STEP_SUMMARY"]) else ""
+        return rc, written, summary, out.getvalue()
+
+    def test_regression_is_refused_and_summarised(self):
+        rc, written, summary, out = self.run_refresh(1100.0)
+        self.assertEqual(rc, 3)
+        self.assertEqual(written, "abc")
+        self.assertIn("REGRESSED", summary)
+        self.assertIn("transition@4", summary)
+        self.assertIn("REFUSED", out)
+
+    def test_within_tolerance_and_better_are_written(self):
+        rc, written, summary, _ = self.run_refresh(1010.0, legal=150.0)
+        self.assertEqual((rc, written, summary), (0, "def", ""))
+
+    def test_force_writes_a_regression(self):
+        rc, written, _, _ = self.run_refresh(1100.0, force=True)
+        self.assertEqual((rc, written), (0, "def"))
+
+    def test_refusals_ignore_a_row_with_no_baseline(self):
+        vs = r.compare(base(), {"transition@4": {"instructions": 1000.0}, "legal@4": {"instructions": 200.0},
+                                "new@4": {"instructions": 5.0}}, ["transition@4", "new@4"])
+        self.assertEqual(r.refusals(vs), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -281,7 +281,7 @@ group_static() {
 	# Generated bench pages and article figures match their JSON (the site build refuses otherwise).
 	step bench-pages python3 tools/bench/page.py --check
 	# The bench regression gate's comparison logic, on fixture JSON (no valgrind, no cargo).
-	step bench-regress-tests python3 -m unittest tools/bench/test_regress.py
+	step bench-regress-tests python3 -m unittest tools/bench/test_regress.py tools/bench/test_merge.py tools/bench/test_due.py
 	# The chart code that draws every bench, blog and analytics figure (a 0 label, label spacing, colours, view box, tick order).
 	step chart-tests python3 -m unittest tools/bench/test_charts.py
 	step gen-tests python3 -m unittest tools/gen/test_gen.py
