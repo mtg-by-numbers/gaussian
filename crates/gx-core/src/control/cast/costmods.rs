@@ -318,19 +318,33 @@ pub(super) fn pays<
     let base = super::total::with_generic(spell.cost, tax);
     // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
     let own = super::origin::self_reduction(prog, card, face);
-    let total = match memo.active.as_ref().filter(|a| !a.is_empty()) {
+    let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
         Some(active) => {
             let c = active.face_candidate(prog, seat, (card, face));
             let (inc, mut red) = active.apply(prog, &c);
             for (r, p) in red.iter_mut().zip(own) {
                 *r = r.saturating_add(p);
             }
-            crate::cost::total(&base, &[spell.additional], &inc, &red)
+            (inc, red)
         }
-        None => crate::cost::total(&base, &[spell.additional], &[0; 8], &own),
+        None => ([0; 8], own),
     };
-    let admit = super::super::admit::listing(cx, seat, slot, None);
-    let ok = mana::pays(&memo.pot, &total, admit);
+    let ok = match super::flex::listing_pays(
+        cx,
+        seat,
+        (slot, card, face),
+        spell,
+        &memo.pot,
+        (&inc, &red),
+        command,
+    ) {
+        Some(ok) => ok,
+        None => {
+            let total = crate::cost::total(&base, &[spell.additional], &inc, &red);
+            let admit = super::super::admit::listing(cx, seat, slot, None);
+            mana::pays(&memo.pot, &total, admit)
+        }
+    };
     if !command {
         memo.paid = Some((card, face, ok));
     }

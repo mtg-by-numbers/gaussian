@@ -1,0 +1,307 @@
+//! `gx-core::control::cast::flex`: hybrid and Phyrexian mana pip side-list
+//! choices and payment during casting (CR 107.4e, 107.4f, 118.3, 118.7e,
+//! 118.7f, 118.13, 601.2b, 601.2f, 601.2h; issue #835).
+//!
+//! Ordinary spells have an empty side-list (`Program::has_flex_pips() == false`
+//! or `flex_pips(card, face).is_empty()`) and never enter this path.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
+
+use gx_prog::spell::{FlexPip, Pips, Spell};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::zone::Cause;
+use gx_view::derive::Program;
+
+use super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::{FLAGS, PLAN, flag, total};
+use crate::legal::{Sink, arg_of, class, class_of, code};
+use crate::{cost, mana};
+
+/// `CostPlan.life` (05-cost-plan.toml, offset 16): locked life payment (CR 119.4).
+pub(super) const LIFE_AT: usize = PLAN + 16;
+/// Packed 2-bit payment choices for up to 8 flex pips (`CostPlan.legs[0..2]`).
+const CHOICES_AT: usize = PLAN + 22;
+/// Cursor of flex pips already announced in `stage::ANNOUNCE` (`CostPlan.legs[2]`).
+const IDX_AT: usize = PLAN + 24;
+/// Maximum flex pips tracked in one `Cast` frame (8 x 2 bits = 16 bits).
+const MAX_FLEX: usize = 8;
+
+/// Optional side-list for the object currently in `slot` (empty for ordinary cards).
+pub(super) fn slice<'p, G: EmitStore>(
+    g: &mut G,
+    prog: &'p dyn Program,
+    slot: u16,
+) -> &'p [FlexPip] {
+    if !prog.has_flex_pips() {
+        return &[];
+    }
+    let Some((card, face)) = g
+        .regions()
+        .slots
+        .get(usize::from(slot))
+        .map(|s| (s.card, s.face))
+    else {
+        return &[];
+    };
+    prog.flex_pips(card, face)
+}
+
+/// Whether `stage::PROPOSE` must enter `stage::ANNOUNCE` for hybrid/Phyrexian
+/// choices (CR 118.13, 601.2b). False for free casts (CR 118.9) and ordinary cards.
+pub(super) fn wants_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    if !prog.has_flex_pips() || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
+        return false;
+    }
+    !slice(cx.g, prog, o.slot).is_empty()
+}
+
+/// Index of the next unchosen flex pip during `stage::ANNOUNCE`, if any.
+pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Option<usize> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_flex_pips() || cx.read(f.at as usize + FLAGS, 1) as u8 & flag::FREE != 0 {
+        return None;
+    }
+    let n = slice(cx.g, prog, o.slot).len().min(MAX_FLEX);
+    let idx = cx.read(f.at as usize + IDX_AT, 1) as usize;
+    (idx < n).then_some(idx)
+}
+
+fn seat_life<G: EmitStore>(g: &mut G, seat: u8) -> i32 {
+    g.regions()
+        .seats
+        .get(usize::from(seat))
+        .map_or(0, |s| s.life)
+}
+
+/// Lists the legal payment options for the pending flex pip (CR 118.13, 118.3).
+pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    o: ObjRef,
+    sink: &mut Sink,
+) {
+    let Some(idx) = pending(cx, f, o) else {
+        return;
+    };
+    let prog = cx.env.derive.prog;
+    let Some(&pip) = slice(cx.g, prog, o.slot).get(idx) else {
+        return;
+    };
+    let committed_life = i32::from(cx.read(f.at as usize + LIFE_AT, 2) as u16);
+    let life = seat_life(cx.g, seat);
+    for opt in 0..pip.options() {
+        // CR 118.3, 107.4f: cannot pay 2 life with fewer than 2 remaining life.
+        if pip.is_life(opt) && life < committed_life + 2 {
+            continue;
+        }
+        if !sink.push(code(class::CHOOSE, u32::from(opt))) {
+            return;
+        }
+    }
+}
+
+/// Records the chosen option for the pending flex pip (CR 118.13).
+pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+    o: ObjRef,
+    action: u32,
+) -> Result<(), StepError> {
+    if class_of(action) != class::CHOOSE {
+        return Err(StepError::OutOfRange);
+    }
+    let idx = pending(cx, f, o).ok_or(StepError::OutOfRange)?;
+    let prog = cx.env.derive.prog;
+    let pip = *slice(cx.g, prog, o.slot)
+        .get(idx)
+        .ok_or(StepError::OutOfRange)?;
+    let opt = u8::try_from(arg_of(action)).map_err(|_| StepError::OutOfRange)?;
+    if opt >= pip.options() {
+        return Err(StepError::OutOfRange);
+    }
+    let at = f.at as usize;
+    let committed_life = cx.read(at + LIFE_AT, 2) as u16;
+    if pip.is_life(opt) {
+        if seat_life(cx.g, seat) < i32::from(committed_life) + 2 {
+            return Err(StepError::OutOfRange);
+        }
+        cx.set(at + LIFE_AT, 2, u64::from(committed_life.saturating_add(2)))?;
+    }
+    let shift = 2 * idx;
+    let prev = cx.read(at + CHOICES_AT, 2) as u16;
+    let next = (prev & !(3u16 << shift)) | (u16::from(opt) << shift);
+    cx.set(at + CHOICES_AT, 2, u64::from(next))?;
+    cx.set(at + IDX_AT, 1, (idx + 1) as u64)
+}
+
+/// Expands the chosen flex pips into `base` and locks `LIFE_AT` at stage
+/// `TOTAL` (CR 601.2f, 118.7e, 118.7f) before increases and reductions apply.
+pub(super) fn apply_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    base: &mut Pips,
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_flex_pips() {
+        return Ok(());
+    }
+    let flex = slice(cx.g, prog, o.slot);
+    if flex.is_empty() {
+        return Ok(());
+    }
+    let at = f.at as usize;
+    let choices = cx.read(at + CHOICES_AT, 2) as u16;
+    let mut life = 0u16;
+    for (i, &pip) in flex.iter().take(MAX_FLEX).enumerate() {
+        let opt = ((choices >> (2 * i)) & 3) as u8;
+        pip.apply(opt, base, &mut life);
+    }
+    cx.set(at + LIFE_AT, 2, u64::from(life))
+}
+
+/// Pays the locked Phyrexian life cost at stage `PAY` (CR 601.2h, 118.3,
+/// 119.4). Returns `Ok(true)` immediately for ordinary cards (`life == 0`).
+pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    seat: u8,
+) -> Result<bool, StepError> {
+    let life = cx.read(f.at as usize + LIFE_AT, 2) as u16;
+    if life == 0 {
+        return Ok(true);
+    }
+    if seat_life(cx.g, seat) < i32::from(life) {
+        return Ok(false);
+    }
+    let b = cx.batch()?;
+    let ev = Event::new(K::LoseLife, b)
+        .with_seat(seat)
+        .with_b(u32::from(life))
+        .with_cause(Cause::Cost as u8);
+    cx.emit_with(&ev, &[])?;
+    Ok(true)
+}
+
+/// Shared read-only context for the bounded flex-pip payability search.
+struct PayCx<'a> {
+    cells: &'a mana::Supply,
+    additional: &'a Pips,
+    inc: &'a Pips,
+    red: &'a Pips,
+    admit: u64,
+}
+
+impl PayCx<'_> {
+    /// Whether at least one legal assignment of `rest` (respecting `life`,
+    /// CR 118.3) yields a total cost payable from `self.cells` (CR 107.4e,
+    /// 107.4f, 118.7e, 118.7f). Zero allocations; callers cap at [`MAX_FLEX`].
+    fn search(&self, base: &Pips, rest: &[FlexPip], life: i32) -> bool {
+        let Some((&pip, tail)) = rest.split_first() else {
+            let t = cost::total(base, &[*self.additional], self.inc, self.red);
+            return mana::pays(self.cells, &t, self.admit);
+        };
+        for opt in 0..pip.options() {
+            if pip.is_life(opt) && life < 2 {
+                continue;
+            }
+            let mut next_base = *base;
+            let mut paid = 0u16;
+            pip.apply(opt, &mut next_base, &mut paid);
+            if self.search(&next_base, tail, life - i32::from(paid)) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Whether `propose` must enter `ANNOUNCE` for modes, X, casting origin, or
+/// flex pips (CR 601.2b, 107.4e, 107.4f).
+pub(super) fn needs_announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+) -> bool {
+    spell.modes > 0 || spell.x || super::origin::wants_announce(cx, o) || wants_announce(cx, f, o)
+}
+
+/// Listing payability check when `prog.has_flex_pips()` is true (ordinary
+/// spells return `None` so callers keep the fast path unchanged).
+pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card, face): (u16, u16, u8),
+    spell: &Spell<'_>,
+    cells: &mana::Supply,
+    (inc, red): (&Pips, &Pips),
+    command: bool,
+) -> Option<bool> {
+    let prog = cx.env.derive.prog;
+    if !prog.has_flex_pips() {
+        return None;
+    }
+    let flex = prog.flex_pips(card, face);
+    if flex.is_empty() {
+        return None;
+    }
+    let tax = if command {
+        super::super::commander::tax(cx.g, slot)
+    } else {
+        0
+    };
+    let base = total::with_generic(spell.cost, tax);
+    let admit = if command || cx.env.restricted_mana {
+        super::super::admit::listing(cx, seat, slot, None)
+    } else {
+        0
+    };
+    let life = seat_life(cx.g, seat);
+    let pay = PayCx {
+        cells,
+        additional: &spell.additional,
+        inc,
+        red,
+        admit,
+    };
+    let cap = flex.len().min(MAX_FLEX);
+    Some(pay.search(&base, flex.get(..cap).unwrap_or(flex), life))
+}
+
+/// Plain-path wrapper around [`listing_pays`] that also updates `memo.paid`.
+pub(super) fn listing_plain<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    memo: &mut super::Listing<MODS>,
+    seat: u8,
+    id: (u16, u16, u8),
+    spell: &Spell<'_>,
+    red: &Pips,
+    command: bool,
+) -> Option<bool> {
+    let ok = listing_pays(cx, seat, id, spell, &memo.pot, (&[0; 8], red), command)?;
+    if !command {
+        memo.paid = Some((id.1, id.2, ok));
+    }
+    Some(ok)
+}

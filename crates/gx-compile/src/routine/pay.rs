@@ -113,6 +113,9 @@ fn entry(x: &Pay, st: &Subtypes) -> Result<Vec<u32>, Refusal> {
     for part in &x.cost.parts {
         match part {
             CostPart::Mana(m) if m.x > 0 => return Err("engine:pay X".into()),
+            CostPart::Mana(m) if !m.flex.is_empty() => {
+                return Err("engine:flex pip in ability cost".into());
+            }
             CostPart::Mana(m) => {
                 for (d, s) in p.iter_mut().zip(pips(m)) {
                     *d = d.saturating_add(s);

@@ -383,6 +383,18 @@ pub trait Program {
         let _ = card;
         0
     }
+    /// Whether any card of the program has hybrid or Phyrexian pips in its
+    /// optional side-list (CR 107.4e, 107.4f). False by default, so ordinary
+    /// programs never read [`flex_pips`](Self::flex_pips).
+    fn has_flex_pips(&self) -> bool {
+        false
+    }
+    /// Optional side-list of hybrid and Phyrexian mana symbols for face `face`
+    /// of card `card` (CR 107.4e, 107.4f, 118.13). Empty for ordinary cards.
+    fn flex_pips(&self, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
+        let _ = (card, face);
+        &[]
+    }
     /// Whether some face changes what spells cost
     /// ([`cost_mods`](Self::cost_mods)): a fact of the program, so casting
     /// reads no modifier when false (the w10-costred brief fills it; CR
@@ -608,6 +620,12 @@ macro_rules! forward_program {
         }
         fn identity(&$s, card: u16) -> u8 {
             $inner.identity(card)
+        }
+        fn has_flex_pips(&$s) -> bool {
+            $inner.has_flex_pips()
+        }
+        fn flex_pips(&$s, card: u16, face: u8) -> &[gx_prog::spell::FlexPip] {
+            $inner.flex_pips(card, face)
         }
         fn has_cost_mods(&$s) -> bool {
             $inner.has_cost_mods()

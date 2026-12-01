@@ -534,6 +534,16 @@ reductions touch only generic and never `{S}` (107.4h), coloured reductions
 beyond the coloured part reduce generic (118.7c), and so on. One routine, run
 once, locked.
 
+Hybrid (`{a/b}`, `{2/c}`, CR 107.4e, 202.3f) and Phyrexian (`{c/P}`, `{a/b/P}`,
+CR 107.4f, 202.3g) mana symbols sit in an optional side-list (`Program::flex_pips`)
+beside the fixed 8-lane `Pips` vector (`Program::has_flex_pips` guards it, so
+ordinary cards pay nothing). When present, stage 1 (`cast::flex`, CR 118.13,
+601.2b) poses one `Choose` decision per symbol (omitting the 2-life option when
+the caster has fewer than 2 remaining life, CR 118.3), stage 5 expands the
+chosen halves into the base `Pips` and `CostPlan.life` before increases and
+reductions apply (CR 118.7e, 118.7f), and stage 7 pays any locked life via
+`LoseLife`.
+
 A spell cast with flashback (CR 702.34a) has the flashback cost as its base in
 place of the mana cost (CR 118.9); additional costs, increases and reductions
 apply on top as for any other spell. The base is `cast::origin::base`, read

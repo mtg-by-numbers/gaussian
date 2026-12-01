@@ -83,9 +83,27 @@ fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
     p
 }
 
+/// Converts a mana cost's optional flex-pip side-list into program [`spell::FlexPip`]s
+/// (CR 107.4e, 107.4f). Empty for ordinary cards.
+pub(crate) fn flex_pips(m: &gx_ir::cost::ManaCost) -> Vec<spell::FlexPip> {
+    use gx_ir::cost::FlexPip as Ir;
+    m.flex
+        .iter()
+        .map(|p| match p {
+            Ir::Hybrid(a, b) => spell::FlexPip::hybrid(a as u8, b as u8),
+            Ir::TwoGeneric(c) => spell::FlexPip::two_generic(c as u8),
+            Ir::Phyrexian(c) => spell::FlexPip::phyrexian(c as u8),
+            Ir::HybridPhyrexian(a, b) => spell::FlexPip::hybrid_phyrexian(a as u8, b as u8),
+        })
+        .collect()
+}
+
 /// The equip or fortify ability (CR 702.6a, 702.67a): sorcery speed, one
 /// target of `host` types its controller controls, attach the source.
 fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusal> {
+    if !m.flex.is_empty() {
+        return Err("engine:flex pip in ability cost".into());
+    }
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
     Ok(AbilityRow {
         cost: pips(m),

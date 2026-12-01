@@ -49,6 +49,7 @@ pub mod autopay;
 pub(super) mod candidates;
 mod costmods;
 mod faces;
+mod flex;
 pub(super) mod origin;
 mod targets;
 mod total;
@@ -276,12 +277,15 @@ fn castable_card<
         super::activate::potential_into(cx, seat, &mut memo.pot);
         memo.has_pot = true;
     }
-    let cells = &memo.pot;
-    // 601.2f: the spell's own "costs {N} less".
     let red = origin::self_reduction(prog, card, face);
+    if let Some(ok) = flex::listing_plain(cx, memo, seat, (slot, card, face), &spell, &red, command)
+    {
+        return Ok(ok);
+    }
     // Single flag-gated admission mask read (returns 0 when no restricted mana
     // is in the program) so the listing avoids splitting `mana::pays` (#791).
     let admit = super::admit::listing(cx, seat, slot, None);
+    let cells = &memo.pot;
     // 903.8: a commander cast from the command zone pays its tax, so its
     // answer is its own and is never shared with a copy in hand.
     if command {
@@ -473,7 +477,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Ok(flow);
             }
             let part = cx.read(at + PART, 1) as u8;
-            if announcing(&spell, part).is_some() {
+            if announcing(&spell, part).is_some() || flex::pending(cx, f, o).is_some() {
                 return Ok(ask(seat));
             }
             cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)
@@ -516,7 +520,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::PAY => {
             let t = cx.read(at + PLAN, 8).to_le_bytes();
             let admit = super::admit::admit(cx, f);
-            if !mana::pay(cx, seat, &t, admit)? {
+            if !mana::pay(cx, seat, &t, admit)? || !flex::pay_life(cx, f, seat)? {
                 return abandon(cx, f);
             }
             cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)
@@ -573,7 +577,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
     cx.set(at + N_TGT, 1, spell.targets.len().min(8) as u64)?;
-    let next = if spell.modes > 0 || spell.x || origin::wants_announce(cx, o) {
+    let next = if flex::needs_announce(cx, f, o, spell) {
         stage::ANNOUNCE
     } else {
         stage::TARGETS
