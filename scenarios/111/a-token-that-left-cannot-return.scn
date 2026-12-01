@@ -1,0 +1,57 @@
+# A token that has left the battlefield cannot move to another zone or
+# return to the battlefield (CR 111.8): exiling a token and returning it in
+# one resolution leaves it in exile until state-based actions cease it,
+# while the same spell returns a nontoken creature card to the battlefield.
+scenario a-token-that-left-cannot-return
+cites 111.8
+source cr-rule 111.8
+seats 2
+format duel
+tag token sba
+def "Hollow Summons" sorcery cost {B} token 1 "Hollow Shade"
+def "Hollow Shade" creature 1/1 subtype Shade
+def "Marsh Vole" creature 2/2
+def "Mist Flicker" instant cost {W} target creature does "EXILE r0; MOVE r0, #2, #0; RET"
+
+[setup]
+card p1 hand "Hollow Summons" as @summons
+card p1 hand "Mist Flicker" as @flicker1
+card p1 hand "Mist Flicker" as @flicker2
+card p1 battlefield "Marsh Vole" as @vole
+await @shade "Hollow Shade"
+mana p1 {B}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @summons
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+count p1 battlefield 2
+
+[actions]
+p1 cast @flicker1 target @shade
+p1 pass
+p2 pass
+
+[expect]
+zone @flicker1 graveyard
+tokens p1 0 creature
+count p1 battlefield 1
+count p1 exile 0
+
+[actions]
+p1 cast @flicker2 target @vole
+p1 pass
+p2 pass
+
+[expect]
+zone @flicker2 graveyard
+zone @vole battlefield
+count p1 battlefield 1
+tokens p1 0 creature

@@ -74,10 +74,33 @@ fn entry_of<G: EmitStore + ?Sized>(
     (e.any() && !gated).then_some((si, e))
 }
 
-/// Whether the batch `events` must be staged for its entries: the program
-/// has entries (read once) and some row moves a card with one.
+/// Whether `ev` would move a token that has already left the battlefield
+/// (CR 111.8): such a token cannot move to another zone or return to the
+/// battlefield and stays in its current zone until SBA 704.5d ceases it
+/// (`Cause::Cease`).
+#[inline]
+fn stranded_token<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+    if ev.event_kind() != Some(K::ZoneMove)
+        || ev.cause == Cause::Cease as u8
+        || ev.cause == Cause::Create as u8
+    {
+        return false;
+    }
+    let r = g.regions();
+    let Some(si) = store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
+        return false;
+    };
+    r.slots
+        .get(usize::from(si))
+        .is_some_and(|s| s.status & zone::status::TOKEN != 0 && s.zone != zone::battlefield(r.n))
+}
+
+/// Whether the batch `events` must be staged: either the program has entries
+/// and some row moves a card with one (CR 614.12), or some row would move a
+/// token that has already left the battlefield (CR 111.8).
 pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> bool {
-    prog.has_entries() && events.iter().any(|e| entry_of(g, prog, e).is_some())
+    (prog.has_entries() && events.iter().any(|e| entry_of(g, prog, e).is_some()))
+        || events.iter().any(|e| stranded_token(g, e))
 }
 
 /// Inserts `ev` at row `at` with an empty applied set.
@@ -93,8 +116,10 @@ fn insert(rows: &mut Rows, at: usize, ev: Event) -> Result<(), ReplError> {
     Ok(())
 }
 
-/// Stages `events` into `rows`, each stamped with `batch`, then rewrites
-/// every move whose card has an entry ([`apply`]); `on` is [`any`]'s answer.
+/// Stages `events` into `rows`, each stamped with `batch`, dropping any
+/// move of a token that has already left the battlefield (CR 111.8), then
+/// rewrites every move whose card has an entry ([`apply`]); `on` is [`any`]'s
+/// answer.
 pub(crate) fn stage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -107,9 +132,13 @@ where
     G::Derived: Buffer,
 {
     for ev in events {
+        if stranded_token(g, ev) {
+            rows.result |= crate::replace::result::SKIPPED;
+            continue;
+        }
         rows.push(Event { batch, ..*ev })?;
     }
-    if on {
+    if on && pcx.prog.has_entries() {
         apply(g, d, pcx, rows)?;
     }
     Ok(())

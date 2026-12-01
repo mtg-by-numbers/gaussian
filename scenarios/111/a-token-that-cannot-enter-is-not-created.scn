@@ -1,0 +1,41 @@
+# If an effect prohibits a permanent from entering the battlefield, a token
+# that would be created is not created at all; likewise, creating a token
+# copy of an instant or sorcery card creates no token (CR 111.5).
+scenario a-token-that-cannot-enter-is-not-created
+cites 111.5
+source cr-rule 111.5
+seats 2
+format duel
+tag token replace
+def "Hollow Summons" sorcery cost {B} token 1 "Hollow Shade"
+def "Hollow Shade" creature 1/1 subtype Shade
+def "Ember Bolt" instant cost {R} does "RET"
+
+[setup]
+card p2 battlefield "Stub Cant Enter" as @ward
+card p1 hand "Hollow Summons" as @summons
+card p1 graveyard "Ember Bolt" as @bolt
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @summons
+p1 pass
+p2 pass
+
+[expect]
+zone @summons graveyard
+tokens p1 0 creature
+count p1 battlefield 0
+
+[actions]
+p1 op EXILE @ward
+p1 op CREATE_TOKEN_COPY @bolt p1
+
+[expect]
+zone @ward exile
+tokens p1 0
+count p1 battlefield 0

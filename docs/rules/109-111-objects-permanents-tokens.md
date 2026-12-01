@@ -38,14 +38,14 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 111.1 | Effects create tokens | `gx-state::zone` `ZoneMove{cause Create}` from zone `NONE` | `event` | follows |
 | 111.2 | The creator owns the token; it enters under the creator's control | `gx-state::zone` `ZoneMove{cause Create}` owner and controller | `event` | follows |
 | 111.3-111.4 | The effect sets the token's characteristics, name and subtypes | `gx-compile::routine` token definitions in the program | `compile` | follows |
-| 111.5 | A token that can't be created isn't | `gx-core::replace` probe on `ZoneMove{cause Create}` | `index` | follows |
+| 111.5 | A token that can't enter (or copies an instant or sorcery) isn't created | `gx-core::replace` probe on `ZoneMove{cause Create}`; `gx-core::exec` spell-type check | `index` | follows |
 | 111.6 | Tokens are permanents for every effect | `gx-view::chars` (no token special case) | `view` | follows |
 | 111.7 | A token outside the battlefield ceases to exist | `gx-core::control::sba` `ZoneMove{cause Cease}` to zone `NONE` | `check` | follows |
-| 111.8 | A token that left the battlefield can't move or return | `gx-state::zone` `ZoneMove` eligibility | `check` | follows |
+| 111.8 | A token that left the battlefield can't move or return | `gx-core::act` `ZoneMove` guard dropping moves of off-battlefield tokens | `check` | follows |
 | 111.9 | Legendary tokens | `gx-compile::routine` token definition supertype | `compile` | unknown: not reached |
 | 111.10-111.10x | Predefined tokens (Treasure, Food, Clue, Roles and the rest) | `gx-prog::table` predefined token definitions | `table` | unknown: not reached |
 | 111.11 | A token created by name only | `gx-prog::table` token-by-name lookup | `table` | unknown: not reached |
-| 111.12 | A token copy of a nonexistent object uses its LKI | `gx-core::exec` `CREATE_TOKEN_COPY` op reading the LKI record | `op` | unknown: not reached |
+| 111.12 | A token copy of a nonexistent object creates nothing (unless using LKI) | `gx-core::exec` `CREATE_TOKEN_COPY` op skipping a nonexistent object | `op` | unknown: not reached |
 | 111.13 | A copy of a permanent spell becomes a token on resolution | `gx-core::control::resolve` | `frame` | unknown: not reached |
 
 ## How the reference engines do it

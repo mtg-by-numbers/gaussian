@@ -73,6 +73,10 @@ pub const OPPONENTS_CANT_LOSE: u16 = 0xFF14;
 /// 701.28g; test card set only: it drops every face change).
 pub const CANT_TRANSFORM: u16 = 0xFF15;
 
+/// "Permanents can't enter the battlefield" (a `ZoneMove` `CANT` drop on
+/// `ZoneClass::Enter`, CR 111.5, 614.17c; test card set and scenarios).
+pub const CANT_ENTER: u16 = 0xFF16;
+
 /// "If a creature would die, return it to its owner's hand instead"
 /// (test card set only).
 pub const DIE_TO_HAND: u16 = 0xFF13;
@@ -182,6 +186,12 @@ const MAY_EXILE_ENTERING_DEFS: [ReplDef; 2] = [
     },
 ];
 
+const CANT_ENTER_DEFS: [ReplDef; 1] = [ReplDef {
+    zq: 1 << ZoneClass::Enter as u16,
+    class: class::CANT,
+    ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
+}];
+
 const CANT_TRANSFORM_DEFS: [ReplDef; 1] = [ReplDef {
     class: class::CANT,
     ..def(K::SetFace, routine::code(routine::DROP, 0), filter::ANY)
@@ -259,6 +269,7 @@ pub fn by_name(name: &str) -> Option<u16> {
         "Stub May Exile Entering" => MAY_EXILE_ENTERING,
         "Stub Die To Hand" => DIE_TO_HAND,
         "Stub Cant Transform" => CANT_TRANSFORM,
+        "Stub Cant Enter" => CANT_ENTER,
         // Triggered-ability stubs (08) share the scenario name table.
         _ => return crate::trig_index::stub::by_name(name),
     })
@@ -289,6 +300,7 @@ pub fn defs(card: u16) -> &'static [ReplDef] {
         MAY_EXILE_ENTERING => &MAY_EXILE_ENTERING_DEFS,
         DIE_TO_HAND => &DIE_TO_HAND_DEFS,
         CANT_TRANSFORM => &CANT_TRANSFORM_DEFS,
+        CANT_ENTER => &CANT_ENTER_DEFS,
         _ => &[],
     }
 }

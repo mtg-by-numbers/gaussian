@@ -260,6 +260,13 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        let card = copy_val::card(v);
+        let face = copy_val::face(v);
+        // CR 111.5, 304.4, 307.4: an instant or sorcery can't enter the
+        // battlefield, so a token copy of one is not created.
+        if self.prog_face(card, face).types & SPELL_TYPES != 0 {
+            return Ok(());
+        }
         // CR 111.1: each token is a new object. In an open batch the
         // slots its earlier creations staged are still free in the store,
         // so the search starts past them (REVIEW-main-f7b03ba F7).
@@ -272,8 +279,6 @@ impl Exec<'_> {
             let inc = r.slots.get(slot).map_or(0, |s| s.incarnation);
             (slot, inc, zone::battlefield(r.n))
         };
-        let card = copy_val::card(v);
-        let face = copy_val::face(v);
         let ev = Event::zone_move(
             0,
             slot as u32 | u32::from(card) << 16,
