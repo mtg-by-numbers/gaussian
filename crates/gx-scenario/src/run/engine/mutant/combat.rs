@@ -29,12 +29,12 @@ group! {
     BlockedFlagCleared,
     /// A permanent that leaves the battlefield keeps its combat role (CR 506.4).
     LeaverStaysInCombat,
-    /// Combat damage to a seat changes no life total (CR 510.1a).
+    /// Combat damage to a seat changes no life total (CR 510.1a, 120.2a).
     UnblockedDealsNothing,
     /// A blocked attacker with no blocker left deals its damage to the seat
     /// it attacks (CR 510.1c).
     NoBlockerHitsPlayer,
-    /// Blockers deal no combat damage to the attacker they block (CR 510.1d).
+    /// Blockers deal no combat damage to the attacker they block (CR 510.1d, 120.2a).
     BlockersDealNothing,
     /// Combat damage is dealt one creature at a time: a blocker dealt lethal
     /// damage is gone before it deals its own (CR 510.2).
@@ -57,9 +57,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlockChoiceIgnored, &["509.1a"]),
     (M::BlockedFlagCleared, &["509.1h"]),
     (M::LeaverStaysInCombat, &["506.4"]),
-    (M::UnblockedDealsNothing, &["510.1a"]),
+    (M::UnblockedDealsNothing, &["510.1a", "120.2a"]),
     (M::NoBlockerHitsPlayer, &["510.1c"]),
-    (M::BlockersDealNothing, &["510.1d"]),
+    (M::BlockersDealNothing, &["510.1d", "120.2a"]),
     (M::DamageOneAtATime, &["510.2"]),
     (M::CombatNeverEnds, &["511.3"]),
     (M::DamageAutoDivided, &["702.19b"]),
