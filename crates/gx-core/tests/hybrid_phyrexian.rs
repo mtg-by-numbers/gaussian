@@ -4,6 +4,7 @@
 
 gx_alloc::install!();
 
+use gx_compile::layout::types::{CREATURE, LAND};
 use gx_core::control::cast;
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::step::id;
@@ -42,9 +43,6 @@ const PHY_W: u16 = 23;
 const RED_W: u16 = 30;
 /// Static cost reducer: your spells cost `{2}` less (CR 118.7e).
 const RED_2: u16 = 31;
-
-const CREATURE: u16 = 1 << 3;
-const LAND: u16 = 1 << 8;
 
 const DECK: [u16; 30] = [FILL; 30];
 
