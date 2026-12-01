@@ -50,7 +50,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.7m | Simultaneous stamps: APNAP, each player choosing their own order | `gx-core::control::choose` stamp order decision, then `gx-state::event` | `decision` | unknown |
 | 613.7n | An object's own statics are stamped before a simultaneous resolution effect on it | `gx-state::event` stamp assignment order | `event` | unknown |
 | 613.8 | Dependency can override timestamp order | `gx-view::ce` dependency graph per layer | `view` | partial |
-| 613.8a | What "depends on" means | `gx-view::ce` candidate mask from program read-sets and write-sets, confirmed by trial | `view` | partial |
+| 613.8a | What "depends on" means | `gx-view::ce` candidate mask from program read-sets and write-sets, confirmed by trial | `view` | partial: layer-2 control dependency not ordered (deferred scenario `a-later-control-effect-moves-an-earlier-control-aura`: seat 2's control Aura on seat 1's creature, then seat 3's control Aura on seat 2's Aura expects `controller @hound p3`; not added to corpus because the scenario DSL has no known-failing/partial status) |
 | 613.8b | Dependents wait for their providers; loops fall back to timestamp | `gx-view::ce` Tarjan SCC over the layer's dependency graph | `view` | partial: loops fall back to timestamp |
 | 613.8c | Re-evaluate after each application | `gx-view::derive` re-trial of candidate pairs after each pick | `view` | partial: layer 6 graph not re-evaluated |
 | 613.9 | One effect can override another by its result | `gx-view::derive` later application wins in the working values | `view` | follows |
@@ -77,11 +77,12 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 9 rows</summary>
+<summary>Full numbers: scenarios, 10 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | A land-animating effect and a later "all lands are Forests"-style type change: dependency orders them | 613.8a, 613.8b |
+| A later layer-2 control Aura steals an earlier control Aura from seat 2 for seat 3: dependency orders them so seat 3 controls the enchanted creature (deferred `a-later-control-effect-moves-an-earlier-control-aura`, blocked on 613.8 dependency ordering) | 613.8a, 613.1b, 613.7 |
 | Three-effect dependency loop in layer 4 | 613.8b |
 | An effect that becomes independent after another applies changes the order mid-layer | 613.8c |
 | Switch P/T after +1/+1 counters and a pump | 613.4c, 613.4d |

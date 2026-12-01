@@ -1,8 +1,8 @@
 # Continuous effects and layers
 
-`chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers, in dependency order. A transition that writes nothing a layer reads costs one AND.
+`chars` is refreshed, never rebuilt: only the re-derive set is walked through the CR 613 layers (target: dependency order; see [Approximations](#approximations)). A transition that writes nothing a layer reads costs one AND.
 
-<div class="stats"><div class="stat"><span class="stat-q">Cost when nothing moved</span><span class="stat-v">1</span><span class="stat-u">64-bit AND</span></div><div class="stat"><span class="stat-q">Entries</span><span class="stat-v">1</span><span class="stat-u">per slot, with a signature</span></div><div class="stat"><span class="stat-q">Refresh order</span><span class="stat-v">3</span><span class="stat-u">ce, then chars, then indexes</span></div><div class="stat"><span class="stat-q">Dependency graph</span><span class="stat-v">613.8</span><span class="stat-u">built per layer</span></div></div>
+<div class="stats"><div class="stat"><span class="stat-q">Cost when nothing moved</span><span class="stat-v">1</span><span class="stat-u">64-bit AND</span></div><div class="stat"><span class="stat-q">Entries</span><span class="stat-v">1</span><span class="stat-u">per slot, with a signature</span></div><div class="stat"><span class="stat-q">Refresh order</span><span class="stat-v">3</span><span class="stat-u">ce, then chars, then indexes</span></div><div class="stat"><span class="stat-q">Dependency graph</span><span class="stat-v">613.8</span><span class="stat-u">target: per layer</span></div></div>
 
 `chars` is never rebuilt from nothing during play. `chars` has one entry per
 slot and a signature for every slot (D9). `derive` is pull-based (D4): a read of
@@ -12,10 +12,12 @@ then `chars`, then the indexes.
 The refresh runs the CR 613 layer walk only over a **re-derive set**: the
 objects whose layer inputs were written, closed under the `ce` entries that
 reach them, and re-walked until the set stops growing. A transition that writes
-no facet any `ce` entry or layer reads costs one 64-bit AND. The dependency
-graph of CR 613.8 is built per layer from a compile-time candidate test
-(write-set of one effect meets read-set of another), confirmed by trial
-application, and re-checked after each application only for candidate pairs.
+no facet any `ce` entry or layer reads costs one 64-bit AND. The target design
+builds the dependency graph of CR 613.8 per layer from a compile-time candidate
+test (write-set of one effect meets read-set of another), confirmed by trial
+application, and re-checked after each application only for candidate pairs;
+until that graph is built, each layer applies in CDA-then-timestamp order
+(CR 613.3, 613.7; see [Approximations](#approximations)).
 Terms: [glossary](../glossary.md).
 
 ## Rules designed here
@@ -350,7 +352,7 @@ separate records ends each run at a non-layer part.
 objects out of its members. An ObjRef or locked scope still applies to a
 phased-out object, which is the same object when it phases in.
 
-**Dependency candidates and the order of one layer.**
+**Dependency candidates and the order of one layer (target design).**
 
 ```mermaid
 flowchart TB
@@ -368,13 +370,16 @@ flowchart TB
   R2 --> K
 ```
 
-A pair is a candidate only when both or neither are CDAs (613.8a) and B's write
-facets meet A's self, context or board reads, or B removes or rewrites A's
-ability. The trial applies B to the layer input of A's scope and asks whether
-A's members, text, existence or output changed (613.8a); if so A waits for B.
-Edges inside a strongly connected component are dropped (613.8b); the pick is
-the earliest-timestamp entry with no unapplied provider, and after each
-application the remaining candidate pairs are re-tried (613.8c).
+This is the target CR 613.8 dependency-ordering design (not yet built; today
+every layer applies in CDA-then-timestamp order — see
+[Approximations](#approximations)). A pair is a candidate only when both or
+neither are CDAs (613.8a) and B's write facets meet A's self, context or board
+reads, or B removes or rewrites A's ability. The trial applies B to the layer
+input of A's scope and asks whether A's members, text, existence or output
+changed (613.8a); if so A waits for B. Edges inside a strongly connected
+component are dropped (613.8b); the pick is the earliest-timestamp entry with
+no unapplied provider, and after each application the remaining candidate pairs
+are re-tried (613.8c).
 
 The candidate test reads only the program (write-set of B's routine part, the
 read-sets of A's filter and value, A's ability id) plus the layer. `ce` keeps
@@ -546,16 +551,19 @@ ever dirty), and a refresh that only patches status bits commits nothing, so a
 one-slot refresh costs the slots in use, not S.
 
 **Layer 2's "you".** A control effect's controller (the "you" of "you
-control enchanted creature", CR 613.1b) is its source's controller *as the
-layers stand when the effect applies*: an effect later in layer 2 that changes
-the source's own controller does not reach back (613.7 timestamp order; 613.8
-dependencies, which could order such a pair otherwise, are not built). Both
-walks read it the same way, from the source's walked entry. A walk over R with
-any member puts the source of every layer-2 entry in R only when the header's
-`CONTROL_REACHED` bit is set (see "Header bits" below): a source that no other
-control entry can reach keeps the controller it was committed with, so one
-control effect adds nothing. `ce` decides the bit at build, from layers 1 and 2
-only, so it costs nothing when no control effect is in play.
+control enchanted creature", CR 613.1b) is read from its source's walked entry
+*as layer 2 stands when the effect applies*. Under CR 613.8a, a control Aura's
+effect depends on a later layer-2 effect that changes the Aura's own
+controller, so the target dependency graph would order the later effect first
+and give the enchanted permanent to the Aura's new controller. While that graph
+is not yet built (see [Approximations](#approximations)), layer 2 walks in
+timestamp order (CR 613.7), so an effect later in layer 2 does not reach back;
+both walks read it the same way, from the source's walked entry. A walk over R
+with any member puts the source of every layer-2 entry in R only when the
+header's `CONTROL_REACHED` bit is set (see "Header bits" below): a source that
+no other control entry can reach keeps the controller it was committed with, so
+one control effect adds nothing. `ce` decides the bit at build, from layers 1
+and 2 only, so it costs nothing when no control effect is in play.
 
 **Rollback.** A rollback sets dirty what the forward event set dirty, from the
 restored bytes: a restored `attached` link sets the host it names before and
@@ -764,6 +772,21 @@ within one store.
 | Pool exhausted (entries, member sets, locked sets, spill) | none | capacity stall, named and counted |
 
 </details>
+
+### Approximations
+
+- **Layer-2 control dependency not ordered (CR 613.8a, 613.1b, 613.7).** The
+  CR 613.8 dependency graph described above is the target design and is not yet
+  built; every layer currently walks in CDA-then-timestamp order (CR 613.3,
+  613.7). When a later layer-2 control effect changes an earlier control Aura's
+  controller, the Aura's static still applies first in timestamp order and reads
+  its pre-change controller ("you") instead of waiting for the effect it depends
+  on under CR 613.8a. `crates/gx-view/tests/views_rebuild_w6.rs` pins that the
+  full walk and the incremental walk over R agree under this approximation.
+- **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
+  filters that depend on same-layer writes — layer-7 P/T compares and layer-6
+  keyword filters on keyword grants (see [Static scopes](#static-scopes)) —
+  remain refused at compile time until the dependency graph is built.
 
 ## How the reference engines do it
 

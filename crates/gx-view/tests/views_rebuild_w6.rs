@@ -1,6 +1,7 @@
 //! Two cases where the incrementally pulled views differed from a rebuild
-//! (AUDIT-w6 W6-1, W6-2; 03 "Undo marks", 06 "The walk over R" and
-//! "Incremental behaviour"; D4, D6; CR 613.1b, 613.7e, 701.3, 734.1).
+//! (AUDIT-w6 W6-1, W6-2; 03 "Undo marks", 06 "The walk over R",
+//! "Incremental behaviour" and "Approximations"; D4, D6; CR 613.1b, 613.7e,
+//! 613.8a, 701.3, 734.1).
 //!
 //! W6-1: a host with two Equipment; the one that is not its chain's head is
 //! unattached (or moved to another creature) under an undo mark, the views
@@ -9,11 +10,16 @@
 //! restored link (`hosts_moved`), or the host keeps the characteristics it
 //! had without the Equipment.
 //!
-//! W6-2: a control Aura of seat 1 on a creature of seat 0, and a later
-//! control record on the Aura that gives it to seat 2. The Aura's effect
-//! applies first (613.7) with its controller as the layers stand then:
-//! seat 1. A change that re-walks the creature alone must read the Aura's
-//! controller the same way, not from its committed entry (seat 2).
+//! W6-2: documents the current timestamp-order approximation of CR 613.8a
+//! (06 "Approximations"): a control Aura of seat 1 on a creature of seat 0,
+//! and a later control record on the Aura that gives it to seat 2. Under
+//! CR 613.8a, the Aura's control effect depends on the later effect that
+//! changes its controller, so seat 2 should control the creature once
+//! layer-2 dependency ordering is built. While layer 2 walks in timestamp
+//! order (CR 613.7), the Aura's effect applies first with its controller as
+//! the layers stand then (seat 1); a change that re-walks the creature alone
+//! must read the Aura's controller the same way, not from its committed
+//! entry (seat 2).
 
 gx_alloc::install!();
 
@@ -212,9 +218,12 @@ fn rollback_of_an_attachment_edit_sets_the_host_dirty() {
     }
 }
 
-/// W6-2: the creature re-walked alone (a counter on it) is controlled by
-/// the seat the full walk gives it: the Aura's controller as layer 2 stood
-/// when the Aura's effect applied (seat 1), not its final one (seat 2).
+/// W6-2: documents the timestamp-order approximation of CR 613.8a (06
+/// "Approximations"). Under CR 613.8a seat 2 would control the creature;
+/// until layer-2 dependency ordering is built, the creature re-walked alone
+/// (a counter on it) must stay controlled by the seat the full walk gives it:
+/// the Aura's controller as layer 2 stood when the Aura's effect applied
+/// (seat 1), not its final one (seat 2).
 #[test]
 fn a_control_aura_reads_its_controller_as_the_layers_stand_in_both_walks() {
     let mut g = Box::new(St::EMPTY);
