@@ -20,9 +20,8 @@ use gx_ir::value::Value;
 
 fn mana(generic: u8) -> CostPart {
     CostPart::Mana(ManaCost {
-        pips: [0; 6],
         generic,
-        x: 0,
+        ..ManaCost::default()
     })
 }
 
