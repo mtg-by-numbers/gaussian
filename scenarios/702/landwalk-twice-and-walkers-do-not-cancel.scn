@@ -1,0 +1,41 @@
+# Landwalk is an evasion ability. Two instances of one kind are redundant,
+# and a defending creature with the same landwalk doesn't cancel it: the
+# walker is still unblockable (CR 702.14a, 702.14b, 702.14d, 702.14e).
+scenario landwalk-twice-and-walkers-do-not-cancel
+cites 702.14a 702.14b 702.14d 702.14e 702.14
+source cr-rule 702.14d
+seats 4
+format duel
+tag combat keyword
+def "Fen Prowler" creature 2/2 landwalk Swamp landwalk Swamp
+def "Murk Flat" land subtype Swamp
+def "Field Ox" creature 2/2
+def "Reed Stalker" creature 2/2 landwalk Swamp
+
+[setup]
+card p1 battlefield "Fen Prowler" as @walker
+card p1 battlefield "Field Ox" as @ox
+card p2 battlefield "Murk Flat"
+card p2 battlefield "Reed Stalker" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @walker p2
+p1 attack @ox p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @other @walker
+offered block @other @ox

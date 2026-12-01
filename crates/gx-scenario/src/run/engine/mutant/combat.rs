@@ -96,6 +96,7 @@ impl<G: Layout> Game<G> {
                     .unwrap_or(t);
                 (slot, next)
             }
+            _ if t < cb::TARGET_OBJ => (slot, self.cr_8_903_attack(seat, t)),
             _ => (slot, t),
         }
     }

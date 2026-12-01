@@ -1,0 +1,41 @@
+# To cast a spell is to take the card from the zone it is in, put it on the
+# stack and pay its costs; casting a card casts it as a spell. It resolves
+# when every seat passes in turn.
+scenario cast-takes-a-card-to-the-stack-and-pays
+cites 701.5 701.5a 701.5b
+source cr-rule 701.5a
+seats 4
+format commander
+tag cast
+def "Field Hound" creature 2/2 cost {1}{G}
+
+[setup]
+card p1 hand "Field Hound" as @hound
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+zone @hound hand
+pool p1 2
+
+[actions]
+p1 cast @hound
+
+[expect]
+zone @hound stack
+count p1 hand 0
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hound battlefield

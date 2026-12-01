@@ -1,0 +1,27 @@
+# The draw step's turn-based action: the active seat draws a card as the
+# step begins (703.4d). It uses no stack, so the next decision is priority
+# in the draw step, with the card already in hand.
+scenario the-draw-step-draws-for-the-active-seat
+cites 703.4d
+source cr-rule 703.4d
+seats 2
+format duel
+tag turn
+
+[setup]
+card p1 library "Mossbank Glade" x 3
+card p2 library "Mossbank Glade" x 3
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+
+[expect]
+events Draw 1
+count p1 hand 1
+count p1 library 2
+decision p1 priority draw

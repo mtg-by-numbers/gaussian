@@ -1,0 +1,30 @@
+# Each deck is led by a legendary card that is a creature (CR 903.1,
+# 903.3): a legendary creature is a legal commander; a creature that is not
+# legendary, a legendary enchantment and a deck with no commander are not.
+scenario a-commander-is-a-legendary-creature
+cites 903.1 903.3
+source cr-rule 903.3
+seats 4
+format commander
+tag commander deck
+def "Dawn Regent" legendary creature 2/2 colour W
+def "Plain Squire" creature 1/1 colour W
+def "Hall Of Dawn" legendary enchantment colour W
+def "Wide Field" basic land
+
+[setup]
+commander p1 "Dawn Regent"
+card p1 library "Wide Field" x 99
+commander p2 "Plain Squire"
+card p2 library "Wide Field" x 99
+commander p3 "Hall Of Dawn"
+card p3 library "Wide Field" x 99
+card p4 library "Wide Field" x 100
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 commander
+deck p3 commander
+deck p4 commander

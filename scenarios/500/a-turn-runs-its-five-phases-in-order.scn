@@ -1,0 +1,80 @@
+# A four-seat turn runs every step in order: upkeep, draw (the active seat
+# draws, then has priority), the first main phase, beginning of combat, end
+# of combat (no creature attacks, so declare blockers and combat damage are
+# skipped), the second main phase, the end step; cleanup gives no priority
+# and the next seat's turn begins. Each step ends only when all four seats
+# pass in succession.
+scenario a-turn-runs-its-five-phases-in-order
+cites 500.1 500.2 501.1 504.1 504.2 505.1 505.6 506.1 512.1
+source cr-rule 500.1
+seats 4
+format commander
+tag turn step
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+decision p4 priority upkeep
+count p1 hand 0
+
+[actions]
+p4 pass
+
+[expect]
+decision p1 priority draw
+count p1 hand 1
+events Draw 1
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+count p1 hand 1
+
+[actions]
+p1 pass-to p1 begin-combat
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+decision p1 priority end-combat
+events StepBegin 5
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+decision p1 priority main2
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+decision p1 priority end
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 priority upkeep
+events TurnBegin 1
+count p2 hand 0

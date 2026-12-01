@@ -24,7 +24,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::EffectNeverEnds, &["611.2a"]),
+    (M::EffectNeverEnds, &["611.2a", "500.5b"]),
     (M::EffectSetNotLocked, &["611.2c"]),
     (M::PumpIgnored, &["611.2"]),
 ];

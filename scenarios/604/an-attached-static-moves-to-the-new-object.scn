@@ -1,0 +1,45 @@
+# An Equipment's static modifies the object it is attached to without
+# targeting it, and when the Equipment is moved the ability stops applying
+# to the first creature and starts on the second (604.4).
+scenario an-attached-static-moves-to-the-new-object
+cites 604.4
+source cr-rule 604.4
+seats 4
+format duel
+tag static layers attach
+def "Iron Mace" artifact equipment equip {1} static pump +3/+1 attached
+def "Field Hound" creature 2/2
+
+[setup]
+card p3 battlefield "Field Hound" as @first
+card p3 battlefield "Field Hound" as @second
+card p4 battlefield "Field Hound" as @other
+card p3 battlefield "Iron Mace" attached @first as @mace
+mana p3 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[expect]
+power @first 5
+toughness @first 3
+power @second 2
+power @other 2
+
+[actions]
+p3 activate @mace target @second
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+attached @mace @second
+power @first 2
+toughness @first 2
+power @second 5
+toughness @second 3
+power @other 2

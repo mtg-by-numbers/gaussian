@@ -1,0 +1,30 @@
+# Turn-based actions happen as a step begins, with no stack and no choice:
+# the untap step untaps the new active seat's permanents (703.4c, 703.1) and no one else's. Three seats; the seat after the active one
+# begins its turn, and the one after that stays tapped.
+scenario the-untap-step-untaps-the-active-seats-permanents
+cites 703.1 703.4c
+source cr-rule 703.4c
+seats 3
+format duel
+tag turn
+
+[setup]
+card p2 battlefield "Mossbank Glade" as @active tapped
+card p3 battlefield "Mossbank Glade" as @idle tapped
+card p1 library "Mossbank Glade" x 3
+card p2 library "Mossbank Glade" x 3
+card p3 library "Mossbank Glade" x 3
+turn p1 end
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+untapped @active
+tapped @idle
+events Untap 1
+events TurnBegin 1
+decision p2 priority upkeep

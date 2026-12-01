@@ -1,0 +1,38 @@
+# Skulk is an evasion ability, and a second instance is redundant: of the
+# attacked seat's creatures only the one without greater power is offered a
+# block (CR 702.118a, 702.118c).
+scenario skulk-is-an-evasion-ability
+cites 702.118 702.118a 702.118c
+source cr-rule 702.118a
+seats 4
+format duel
+tag combat keyword
+def "Alley Rat" creature 2/2 keywords skulk skulk
+def "Filler Bear" creature 2/2
+def "Big Bear" creature 3/3
+
+[setup]
+card p1 battlefield "Alley Rat" as @a
+card p2 battlefield "Filler Bear" as @ok
+card p2 battlefield "Big Bear" as @no
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @a p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @ok @a
+not-offered block @no @a

@@ -1,0 +1,29 @@
+# Double strike is a static ability; two instances are redundant, so the
+# creature still deals combat damage in two steps, not four (CR 702.4a, 702.4e).
+scenario double-strike-twice-strikes-twice
+cites 702.4a 702.4e 702.4
+source cr-rule 702.4e
+seats 4
+format duel
+tag combat keyword
+def "Twin Blade" creature 2/2 keywords double-strike double-strike
+
+[setup]
+card p1 battlefield "Twin Blade" as @blade
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @blade p3
+p1 pass-to p1 main2
+
+[expect]
+life p3 16
+events DamageDealt 2

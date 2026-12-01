@@ -1,0 +1,28 @@
+# An activated ability may be activated whenever its controller has priority,
+# in the upkeep as in a main phase, unless it says otherwise (CR 117.1b).
+scenario an-ability-is-activated-any-time-with-priority
+cites 117.1b
+source cr-rule 117.1b
+seats 2
+format duel
+tag activate timing
+def "Sundial Rod" artifact activated {1} "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Sundial Rod" as @rod
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+offered activate @rod
+
+[actions]
+p1 activate @rod
+p1 pass
+p2 pass
+
+[expect]
+life p1 21

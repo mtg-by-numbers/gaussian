@@ -1,0 +1,32 @@
+# To move counters is to remove them from one object and put them on a second;
+# the first has none left. Moving them onto the same object does nothing
+# (CR 122.5).
+scenario moving-a-counter-removes-it-from-the-first
+cites 122.5
+source cr-rule 122.5
+seats 2
+format duel
+tag counters
+def "Oak Vole" creature 2/3
+def "Elm Hare" creature 1/1
+
+[setup]
+card p1 battlefield "Oak Vole" as @oak counter +1/+1 3
+card p1 battlefield "Elm Hare" as @hare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE_COUNTERS @oak @oak +1/+1
+
+[expect]
+counter @oak +1/+1 3
+
+[actions]
+p1 op MOVE_COUNTERS @oak @hare +1/+1
+
+[expect]
+counter @oak +1/+1 0
+counter @hare +1/+1 3

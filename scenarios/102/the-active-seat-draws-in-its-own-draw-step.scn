@@ -1,0 +1,26 @@
+# Four seats: the active player is the seat whose turn it is, and the
+# nonactive players are the rest (CR 102.1). On p3's turn the draw step
+# draws for p3 alone.
+scenario the-active-seat-draws-in-its-own-draw-step
+cites 102.1
+source cr-rule 102.1
+seats 4
+format duel
+tag turn multiplayer
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 upkeep number 3
+priority p3
+
+[actions]
+p3 pass-to p3 main1
+
+[expect]
+count p3 hand 1
+count p1 hand 0
+count p2 hand 0
+count p4 hand 0

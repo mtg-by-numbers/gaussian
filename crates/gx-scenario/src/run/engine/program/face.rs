@@ -9,7 +9,12 @@ use gx_view::ce::part::Face;
 /// Writes the face's keywords, colours, protection and landwalk.
 pub(super) fn build(face: &mut Face, w: &FaceWords, mutation: Mutation) {
     face.keywords = w.keywords & !mutation.dropped_keywords();
-    face.colours = w.colours;
+    // Devoid is a characteristic-defining ability: colourless (CR 702.114a, 604.3).
+    face.colours = if face.keywords & gx_view::chars::kw::DEVOID != 0 {
+        0
+    } else {
+        w.colours
+    };
     face.protection = w.protection;
     face.landwalk = if mutation == Mutation::LandwalkIgnored {
         0

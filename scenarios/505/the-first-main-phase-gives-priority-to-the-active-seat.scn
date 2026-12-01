@@ -1,0 +1,38 @@
+# The active seat gets priority first in the precombat main phase, and the
+# phase ends only when the stack is empty and every seat passes in succession.
+scenario the-first-main-phase-gives-priority-to-the-active-seat
+cites 505.2 505.6 500.2
+source cr-rule 505.2
+seats 2
+format duel
+tag turn step
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 draw
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority draw
+
+[actions]
+p2 pass
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+
+[actions]
+p2 pass
+
+[expect]
+decision p1 priority begin-combat

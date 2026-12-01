@@ -53,7 +53,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 311.7 | Chaos abilities trigger when chaos ensues | `gx-core::trigger` on `Act{ChaosEnsues}`, which the planar die's chaos face and "chaos ensues" effects emit ([15](../hld/15-everything-in.md)) | `index` | partial: engine-only planar decks |
 | 312 | Group title | none | `definition` | none |
 | 312.1 | Phenomenon is a Planechase card type | `gx-prog::table` card type | `table` | not-impl |
-| 312.2 | Phenomena stay in the command zone; not permanents | `gx-view::cast_cand` exclusion | `check` | not-impl |
+| 312.2 | Phenomena stay in the command zone; not permanents | `gx-view::cast_cand` exclusion | `check` | partial: the cast exclusion only |
 | 312.3 | No subtypes | `gx-prog::table` | `table` | not-impl |
 | 312.4 | The planar controller controls face-up phenomena | `gx-core::control::game` planar controller seat | `frame` | not-impl |
 | 312.5 | "When you encounter" triggers | `gx-core::trigger` on `Act{PhenomenonEncountered}` ([03](../hld/03-events-journal.md)) | `index` | not-impl |
@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 312.7 | A face-up phenomenon with no pending trigger: planeswalk away (a state-based action) | `gx-core::control::sba` (704.6f) | `check` | not-impl |
 | 313 | Group title | none | `definition` | none |
 | 313.1 | Vanguard is a Vanguard-variant card type | `gx-prog::table` card type | `table` | n/a |
-| 313.2 | Vanguards stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | n/a |
+| 313.2 | Vanguards stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | partial: the cast exclusion only |
 | 313.3 | No subtypes | `gx-prog::table` | `table` | n/a |
 | 313.4 | Vanguard abilities function in the command zone | `gx-compile::layout` zone mask command | `compile` | n/a |
 | 313.5 | Owner and controller of a vanguard | `gx-core::control::game` sets the owner in `CHARS_BASE` and `CONTROLLER` at start | `frame` | n/a |
@@ -69,7 +69,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 313.7 | Life modifier changes starting life | `gx-core::control::game` start of game | `frame` | n/a |
 | 314 | Group title | none | `definition` | none |
 | 314.1 | Scheme is an Archenemy card type | `gx-prog::table` card type | `table` | n/a |
-| 314.2 | Schemes stay in the command zone; not permanents | `gx-view::cast_cand` exclusion | `check` | n/a |
+| 314.2 | Schemes stay in the command zone; not permanents | `gx-view::cast_cand` exclusion | `check` | partial: the cast exclusion only |
 | 314.3 | No subtypes | `gx-prog::table` | `table` | n/a |
 | 314.4 | Scheme abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | n/a |
 | 314.5 | Owner and controller of a scheme | `gx-core::control::game` | `frame` | n/a |
@@ -78,7 +78,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 315 | Group title | none | `definition` | none |
 | 315.1 | Conspiracies are for limited play only | `gx-prog::format` limited deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 315.2 | Put conspiracies into the command zone at the start of the game | `gx-core::control::game` start-of-game choice | `decision` | n/a |
-| 315.3 | Conspiracies stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | n/a |
+| 315.3 | Conspiracies stay in the command zone; not permanents | `gx-view::cast_cand` exclusion; `gx-core::exec` move op refuses | `check` | partial: the cast exclusion only |
 | 315.4 | No subtypes | `gx-prog::table` | `table` | n/a |
 | 315.5 | Conspiracy abilities function while face up in the command zone | `gx-compile::layout` zone mask command and face up | `compile` | n/a |
 | 315.5a | Abilities may change the start-of-game procedure | `gx-core::control::game` start hooks | `frame` | n/a |

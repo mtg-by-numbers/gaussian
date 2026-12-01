@@ -1,0 +1,24 @@
+# Hexproof is a static ability; two instances are redundant, and an
+# opponent's spell still can't target the creature (CR 702.11a, 702.11h).
+scenario hexproof-twice-is-not-targeted-by-opponents
+cites 702.11a 702.11h 702.11
+source cr-rule 702.11h
+seats 4
+format duel
+tag target keyword
+def "Spark Dart" instant cost {R} target creature does "RET"
+def "Twin Lynx" creature 2/2 keywords hexproof hexproof
+
+[setup]
+card p1 hand "Spark Dart" as @dart
+card p2 battlefield "Twin Lynx" as @lynx
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {R}
+
+[expect]
+not-castable @dart

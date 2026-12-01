@@ -1,0 +1,30 @@
+# A permanent's status is its physical state: a permanent that was tapped, or
+# is tapped by an effect, keeps that status through the passes of the turn,
+# even if the status is not relevant to it, until something changes it
+# (CR 110.5, 110.5c).
+scenario a-tapped-permanent-stays-tapped
+cites 110.5 110.5c
+source cr-rule 110.5c
+seats 2
+format duel
+tag status
+def "Brass Idol" artifact
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Brass Idol" as @idol tapped
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op TAP @hound
+p1 pass
+p2 pass
+
+[expect]
+tapped @idol
+tapped @hound
+decision p1 priority begin-combat

@@ -61,7 +61,7 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::SicknessIgnored, &["302.6"]),
     (M::NoHaste, &["702.10b"]),
-    (M::NoDefender, &["702.3b"]),
+    (M::NoDefender, &["702.3b", "508.1c"]),
     (M::NoVigilance, &["702.20b"]),
     (M::NoFlying, &["702.9b"]),
     (M::NoReach, &["702.17b"]),
@@ -102,7 +102,7 @@ impl Mutation {
             // A menace attacker is blocked by one creature as by any other
             // (CR 509.1c, 702.111b).
             Mutation::MenaceLoneBlock => kw::MENACE,
-            _ => self.owed_keywords(),
+            _ => self.owed_keywords() | self.cr_702a_keywords() | self.cr702b_keywords(),
         }
     }
 }

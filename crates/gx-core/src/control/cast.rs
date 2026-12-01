@@ -204,6 +204,10 @@ fn castable_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, c
     castable_card(cx, seat, slot, (card, in_hand), face, memo)
 }
 
+/// Card types that are never cast (02 type bits): conspiracy, land, phenomenon,
+/// plane, scheme, vanguard (CR 305.9, 311.2, 312.2, 313.2, 314.2, 315.3).
+const UNCASTABLE: u16 = 1 << 2 | 1 << 8 | 1 << 9 | 1 << 10 | 1 << 12 | 1 << 14;
+
 /// [`castable_in`] for a card already read: `at` is its card id and whether
 /// its seat may cast it from where it is (a hand, or an adventure in exile,
 /// CR 716.3d), so a listing reads the slot once per card.
@@ -233,7 +237,13 @@ fn castable_card<
     // main phase (audit W4B-2, REVIEW-main F11).
     // 702.8a: flash, read from the printed face (a card in hand or in the
     // command zone), lets it be cast any time an instant could.
-    let flash = prog.face(card, face).keywords & gx_view::chars::kw::FLASH != 0;
+    let printed = prog.face(card, face);
+    let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
+    // 305.9, 311.2, 312.2, 313.2, 314.2, 315.3: a land (played, not cast) and
+    // the command-zone types are never cast, whatever else the card is.
+    if printed.types & UNCASTABLE != 0 {
+        return Ok(false);
+    }
     if spell.timing == Timing::Sorcery
         && !flash
         && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat

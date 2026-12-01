@@ -1,0 +1,40 @@
+# Damage marked on a creature is still there at each later step of the turn
+# and goes at cleanup; a creature that survived it is whole again next turn
+# (CR 120.6).
+scenario marked-damage-stays-until-cleanup
+cites 120.6
+source cr-rule 120.6
+seats 2
+format duel
+tag damage
+def "Brass Urn" artifact
+def "Stone Bear" creature 2/4
+
+[setup]
+card p1 battlefield "Brass Urn" as @src
+card p2 battlefield "Stone Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src @bear 2
+p1 pass-to p1 main2
+
+[expect]
+damage @bear 2
+zone @bear battlefield
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+damage @bear 2
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+damage @bear 0
+zone @bear battlefield

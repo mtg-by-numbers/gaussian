@@ -1,0 +1,49 @@
+# Four seats: two of the second seat's triggers wait for it to order them,
+# and it concedes. The order decision is withdrawn and the triggers it would
+# have controlled are not put on the stack (CR 800.4d): the first seat
+# receives priority with an empty stack, and nothing resolves later.
+scenario a-departed-seats-triggers-are-dropped
+cites 800.4d 104.3a
+source cr-rule 800.4d
+seats 4
+format duel
+tag multiplayer leave trigger
+
+def "Grave Lantern" enchantment ability "Stub Death Watch"
+def "Marsh Vole" creature 2/2 ability "Stub Vanilla"
+
+[setup]
+card p2 battlefield "Grave Lantern"
+card p2 battlefield "Grave Lantern"
+card p1 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @vole
+
+[expect]
+decision p2 trigger-order
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+count p1 stack 0
+decision p1 priority main1
+
+[actions]
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 20
+life p3 20
+life p4 20
+decision p1 priority begin-combat

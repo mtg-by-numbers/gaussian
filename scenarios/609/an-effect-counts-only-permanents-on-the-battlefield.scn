@@ -1,0 +1,36 @@
+# An effect that refers to "creatures" refers to those on the battlefield
+# unless it says another zone (609.2): with one creature on the battlefield
+# and one in the graveyard, "if you own two or more creatures, draw a card"
+# is false and nothing is drawn.
+scenario an-effect-counts-only-permanents-on-the-battlefield
+cites 609.2
+source cr-rule 609.2
+seats 4
+format duel
+tag resolve flow
+def "Herd Call" sorcery cost {G} if count "creature you-own" ge 2 does "DRAW ctx.controller, #1; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p3 hand "Herd Call" as @call
+card p3 battlefield "Marsh Vole"
+card p3 graveyard "Marsh Vole"
+mana p3 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @call
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @call graveyard
+count p3 hand 0
+count p3 library 5

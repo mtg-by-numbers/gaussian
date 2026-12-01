@@ -1,0 +1,30 @@
+# State-based actions are performed before a seat would receive priority: a
+# seat reduced to 0 life during a pass has lost before the next seat gets
+# priority, and is skipped in turn (CR 117.2d, 117.5).
+scenario state-based-actions-come-before-priority
+cites 117.2d 117.5
+source cr-rule 117.2d
+seats 4
+format duel
+tag sba priority
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p3 20
+p1 pass
+
+[expect]
+lost p3
+decision p2 priority main1
+
+[actions]
+p2 pass
+
+[expect]
+decision p4 priority main1

@@ -1,0 +1,47 @@
+# The declare attackers and declare blockers steps open with turn-based
+# actions: the active seat declares attackers, then the defending seat
+# declares blockers (703.4i, 703.4j). No stack is used: each declaration
+# is a decision of the step before anyone gets priority in it.
+scenario attackers-and-blockers-are-declared-as-the-steps-begin
+cites 703.4i 703.4j
+source cr-rule 703.4i
+seats 2
+format duel
+tag combat turn
+def "Filler Bear" creature 2/2
+def "Filler Ox" creature 3/3
+
+[setup]
+card p1 battlefield "Filler Ox" as @ox
+card p2 battlefield "Filler Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers attackers
+
+[actions]
+p1 attack @ox p2
+
+[expect]
+attacking @ox
+decision p1 priority attackers
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @bear @ox
+
+[expect]
+blocking @bear
+blocked @ox

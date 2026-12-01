@@ -214,7 +214,10 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
     }
     a.costs
         .iter()
-        .filter(|l| !(m == Mutation::LifeFree && matches!(l, LegWord::Life(_))))
+        .filter(|l| {
+            !(matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
+                && matches!(l, LegWord::Life(_)))
+        })
         .map(|l| match l {
             LegWord::SacrificeThis => Ok(Leg {
                 kind: leg::SACRIFICE_SELF,
@@ -243,7 +246,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
 /// a `FOR_EACH_SEAT` over the opponents (`seats` 1) walks every seat (0).
 pub(super) fn text(t: &str, m: Mutation) -> String {
     if m != Mutation::OpponentsAreEveryone {
-        return t.to_string();
+        return m.cr61_text(t);
     }
     t.split(';')
         .map(|s| {

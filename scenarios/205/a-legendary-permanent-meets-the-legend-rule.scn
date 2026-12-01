@@ -1,0 +1,32 @@
+# A permanent with the legendary supertype is subject to the legend rule;
+# a same-named permanent without it is not.
+scenario a-legendary-permanent-meets-the-legend-rule
+cites 205.4d
+source cr-rule 205.4d
+seats 2
+format duel
+tag supertype sba
+def "Old King Marrow" legendary creature 3/3
+def "Plain Marrow" creature 1/1
+
+[setup]
+card p1 battlefield "Old King Marrow" as @a
+card p1 battlefield "Old King Marrow" as @b
+card p1 battlefield "Plain Marrow" as @c
+card p1 battlefield "Plain Marrow" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @a battlefield
+zone @b graveyard
+zone @c battlefield
+zone @d battlefield

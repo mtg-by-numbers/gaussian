@@ -1,0 +1,29 @@
+# A card with a basic land type is legal only when each colour of mana it
+# could produce is in the commander's colour identity (CR 903.5d): a Plains
+# under a white commander is legal, a Swamp is not.
+scenario a-land-type-bars-a-colour-outside-the-identity
+cites 903.5d
+source cr-rule 903.5d
+seats 4
+format commander
+tag commander deck
+def "Dawn Regent" legendary creature 2/2 colour W
+def "Pale Steppe" land subtype Plains
+def "Murk Flat" land subtype Swamp
+def "Wide Field" basic land
+
+[setup]
+commander p1 "Dawn Regent"
+card p1 library "Wide Field" x 98
+card p1 library "Pale Steppe"
+commander p2 "Dawn Regent"
+card p2 library "Wide Field" x 98
+card p2 library "Murk Flat"
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 land-identity

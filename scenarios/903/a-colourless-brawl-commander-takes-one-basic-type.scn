@@ -1,0 +1,27 @@
+# A Brawl commander with no colours in its identity allows any number of
+# basic lands of one basic land type of its owner's choice (CR 903.12e): 59
+# Plains are legal, a Plains and a Swamp together are not.
+scenario a-colourless-brawl-commander-takes-one-basic-type
+cites 903.12e
+source cr-rule 903.12e
+seats 4
+format brawl
+tag commander deck brawl
+def "Grey Warden" legendary creature 2/2
+def "Pale Steppe" basic land subtype Plains
+def "Murk Flat" basic land subtype Swamp
+
+[setup]
+commander p1 "Grey Warden"
+card p1 library "Pale Steppe" x 59
+commander p2 "Grey Warden"
+card p2 library "Pale Steppe" x 58
+card p2 library "Murk Flat"
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 land-identity

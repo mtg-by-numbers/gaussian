@@ -1,0 +1,30 @@
+# "Prevent all damage opponents' sources would deal to creatures you
+# control": damage from an opponent's source is prevented, damage from the
+# controller's own source is not. The filter reads the source (CR 615.2,
+# 614.2) and the shield exists before the damage event (CR 615.4).
+scenario prevention-from-opponent-sources-only
+cites 615.2 614.2
+source cr-rule 615.2
+seats 4
+format commander
+tag replace damage
+
+[setup]
+card p1 battlefield "Stub Prevent From Opponents"
+card p1 battlefield "Test Creature" as @mine
+card p1 battlefield "Test Creature" as @friend
+card p3 battlefield "Test Creature" as @foe
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @foe @mine 2
+p1 op DEAL_DAMAGE @friend @mine 2
+
+[expect]
+damage @mine 2
+events DamageDealt 1

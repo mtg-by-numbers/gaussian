@@ -134,6 +134,8 @@ impl<G: Layout> Game<G> {
             {
                 Some(trig::ENTER_WATCH)
             }
+            Mutation::NothingTriggers => None,
+            Mutation::StateTriggersIgnored if id == trig::NO_CREATURES => None,
             Mutation::BatchTriggerPerObject if id == trig::BATCH_DEATH_WATCH => {
                 Some(trig::DEATH_WATCH)
             }

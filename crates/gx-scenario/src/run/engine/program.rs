@@ -19,7 +19,7 @@ mod statics;
 mod tokens;
 mod words;
 
-use super::mutant::Mutation;
+use super::mutant::{self, Mutation};
 use crate::dsl::{Def, Where};
 use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTINES, TriggerRow};
 use gx_prog::op::assemble;
@@ -35,6 +35,7 @@ const OPS: usize = 32;
 
 const INSTANT: u16 = 1 << 6;
 const PLANESWALKER: u16 = 1 << 11;
+const CREATURE: u16 = 1 << 3;
 const LEGENDARY: u8 = 1 << 1;
 
 struct Row {
@@ -208,9 +209,16 @@ impl ScenarioProgram {
             Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
             Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
             Mutation::ToughnessFloor => face.toughness = face.toughness.max(1),
+            Mutation::NoncreaturesAttack => face.types |= CREATURE,
             _ => {}
         }
-        let cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
+        let mut cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
+        if matches!(
+            mutation,
+            Mutation::ManaCostFree | Mutation::SpellCostDropped
+        ) {
+            cost = [0; 8];
+        }
         face.mana_value = cost.iter().sum();
         let choices = d.mana.choice.count_ones() as usize;
         if d.activated.len() + usize::from(d.attach.equip.is_some()) + choices > ABILITIES {
@@ -223,17 +231,31 @@ impl ScenarioProgram {
             .map(|i| filtered(d, i, ids, mutation))
             .collect::<Result<_, _>>()?;
         attach::face(&mut face, &d.attach, &targets, mutation);
+        mutant::cr_2_3::face(&mut face, mutation);
         Ok(Row {
             statics: attach::statics(&d.attach, i)?,
             triggers: ability::triggered(&d.triggered, ids, mutation)?,
             face,
-            timing: if d.types & INSTANT != 0 || mutation == Mutation::SorceryAnyTime {
-                Timing::Instant
-            } else {
-                Timing::Sorcery
-            },
+            timing: mutant::cr_2_3::timing(
+                if d.types & INSTANT != 0
+                    || matches!(
+                        mutation,
+                        Mutation::SorceryAnyTime
+                            | Mutation::NonInstantAnyTime
+                            | Mutation::CastRestrictionDropped
+                    )
+                {
+                    Timing::Instant
+                } else {
+                    Timing::Sorcery
+                },
+                d.types,
+                mutation,
+            ),
             cost,
-            targets: if mutation == Mutation::AuraUntargeted && d.attach.kind == 1 {
+            targets: if mutation == Mutation::SpellTargetsDropped
+                || (mutation == Mutation::AuraUntargeted && d.attach.kind == 1)
+            {
                 Vec::new()
             } else {
                 targets

@@ -1,0 +1,40 @@
+# A flip is a two-sided random result, and an effect that cares only
+# about heads or tails branches on it: heads gains life, tails loses it
+# (CR 705.1, 705.2). Two flips, one of each result, read in order.
+scenario a-coin-flip-reads-heads-or-tails
+cites 705.1 705.2
+source cr-rule 705.1
+seats 2
+format duel
+tag coin
+def "Fate Toss" sorcery cost {R} does "FLIP r1, ctx.controller; JUMP_IF r1, #4; GAIN_LIFE ctx.controller, #3; RET; LOSE_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Fate Toss" as @a
+card p1 hand "Fate Toss" as @b
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+tape coin heads
+tape coin tails
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @a
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+events Chance 1
+
+[actions]
+p1 cast @b
+p1 pass
+p2 pass
+
+[expect]
+life p1 20
+events Chance 2
+tape-empty

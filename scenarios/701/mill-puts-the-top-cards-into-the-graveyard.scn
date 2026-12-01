@@ -1,0 +1,36 @@
+# Milling puts that many cards from the top of the library into the
+# graveyard; asked for more cards than the library holds, a seat mills
+# as many as possible.
+scenario mill-puts-the-top-cards-into-the-graveyard
+cites 701.17 701.17a 701.17b
+source cr-rule 701.17a
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 2
+card p2 library "Field Hound" as @third
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op MILL p2 2
+
+[expect]
+count p2 graveyard 2
+count p2 library 1
+library p2 @third
+count p1 graveyard 0
+count p3 graveyard 0
+
+[actions]
+p2 op MILL p2 5
+
+[expect]
+count p2 graveyard 3
+count p2 library 0

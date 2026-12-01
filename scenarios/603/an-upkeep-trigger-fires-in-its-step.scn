@@ -1,0 +1,42 @@
+# "At the beginning of your upkeep" triggers as that step begins and only at
+# its controller's upkeep: nothing triggers when p2's upkeep opens, and one
+# trigger is waiting when p1's upkeep opens, three turns on (603.2b).
+scenario an-upkeep-trigger-fires-in-its-step
+cites 603.2b 603.1
+source cr-rule 603.2b
+seats 4
+format duel
+tag trigger step
+def "Dawn Keeper" creature 1/1 triggered upkeep "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Dawn Keeper"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+[expect]
+events TriggerPend 0
+decision p2 priority upkeep
+
+[actions]
+p2 pass-to p1 upkeep
+
+[expect]
+events TriggerPend 1
+decision p1 priority upkeep
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 22

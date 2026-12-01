@@ -1,0 +1,36 @@
+# Indestructible is a static ability; two instances are redundant and the
+# creature still survives lethal damage (CR 702.12c).
+scenario indestructible-twice-survives-lethal-damage
+cites 702.12c 702.12
+source cr-rule 702.12c
+seats 4
+format duel
+tag combat keyword sba
+def "Filler Giant" creature 3/3
+def "Twin Post" creature 1/2 keywords indestructible indestructible
+
+[setup]
+card p1 battlefield "Filler Giant" as @giant
+card p2 battlefield "Twin Post" as @post
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @giant p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @post @giant
+p1 pass-to p1 main2
+
+[expect]
+zone @post battlefield
+damage @post 3

@@ -1,0 +1,28 @@
+# A permanent with protection can't be equipped by Equipment with the stated
+# quality; the white Equipment attached to it becomes unattached as a
+# state-based action and stays on the battlefield (CR 702.16d, 704.5n).
+scenario protection-unattaches-equipment
+cites 702.16d 704.5n
+source cr-rule 702.16d
+seats 4
+format duel
+tag keyword attach sba
+def "Pale Mace" artifact equipment colour W equip {1} static pump +2/+0 attached
+def "Ash Knight" creature 2/2 protection W
+
+[setup]
+card p1 battlefield "Ash Knight" as @knight
+card p1 battlefield "Pale Mace" attached @knight as @mace
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @mace battlefield
+unattached @mace

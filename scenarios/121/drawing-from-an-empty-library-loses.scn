@@ -1,0 +1,25 @@
+# A seat that tries to draw from an empty library loses at the next state-based
+# check; a seat with a card to draw does not (CR 121.4).
+scenario drawing-from-an-empty-library-loses
+cites 121.4
+source cr-rule 121.4
+seats 3
+format duel
+tag draw sba
+
+[setup]
+card p2 library "Moss Plot" x 3
+card p3 library "Moss Plot" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1
+p1 op DRAW p2 1
+p2 pass
+
+[expect]
+lost p1
+alive p2
+alive p3
+count p2 hand 1

@@ -1,0 +1,26 @@
+# The {T} symbol in an activation cost means tap this permanent, and a
+# permanent that is already tapped cannot be tapped again to pay it
+# (CR 107.5): the tapped stone cannot be activated, the untapped one can.
+scenario a-tapped-permanent-cannot-pay-tap
+cites 107.5
+source cr-rule 107.5
+seats 2
+format duel
+tag cost activate
+def "Ember Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 battlefield "Ember Stone" tapped as @spent
+card p1 battlefield "Ember Stone" as @ready
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p1 20
+
+[expect]
+not-offered activate @spent
+offered activate @ready
+tapped @spent

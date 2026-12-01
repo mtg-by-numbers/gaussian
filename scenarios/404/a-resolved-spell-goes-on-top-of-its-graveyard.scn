@@ -1,0 +1,52 @@
+# Two spells on the stack resolve last in, first out (CR 405.2, 405.5): the
+# response resolves first (p2 loses 3, then the first spell sets p2's life
+# to 5). Each instant, finished resolving, is put into its owner's graveyard
+# (CR 404.1), and with the stack empty and all seats passed the main phase
+# goes on.
+scenario a-resolved-spell-goes-on-top-of-its-graveyard
+cites 404.1 405.1 405.2 405.5
+source cr-rule 404.1
+seats 2
+format duel
+tag stack zone
+def "Reset Chant" instant cost {R} target player does "SET_LIFE r0, #5; RET"
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Reset Chant" as @first
+card p2 hand "Spark Jab" as @second
+mana p1 {R}
+mana p2 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @first target p2
+p1 pass
+p2 cast @second target p2
+
+[expect]
+zone @first stack
+zone @second stack
+count p1 stack 1
+count p2 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+life p2 17
+zone @second graveyard
+zone @first stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 5
+zone @first graveyard
+count p1 stack 0

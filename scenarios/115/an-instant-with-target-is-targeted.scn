@@ -1,0 +1,31 @@
+# An instant whose spell ability says "target player" is targeted: the caster
+# chooses the player as the spell is cast, and that player alone is affected
+# (CR 115.1a). A three-seat game, so the choice matters.
+scenario an-instant-with-target-is-targeted
+cites 115.1a
+source cr-rule 115.1a
+seats 3
+format duel
+tag cast target
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Spark Jab" as @jab
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jab target p3
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+life p3 17
+life p2 20
+life p1 20
+zone @jab graveyard

@@ -1,0 +1,31 @@
+# A numerical symbol in a cost is generic mana, paid with mana of any type
+# (CR 107.4b): one red and one green mana pay {2}, both are spent.
+scenario a-generic-symbol-takes-any-mana
+cites 107.4b
+source cr-rule 107.4b
+seats 2
+format duel
+tag mana cast
+def "Twin Jab" instant cost {2} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 hand "Twin Jab" as @twin
+mana p1 {R}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op SET_LIFE p1 20
+
+[expect]
+castable @twin
+pool p1 2
+
+[actions]
+p1 cast @twin target p2
+
+[expect]
+pool p1 0
+zone @twin stack

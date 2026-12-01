@@ -84,7 +84,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap; the bottoms wait until every live seat has kept, then go one `Choose` per seat in APNAP order from the starting seat |
 | 103.5a | Vanguard hand size | `gx-core::control::game` | `frame` | n/a |
 | 103.5b | Actions "any time you could mulligan" | `gx-core::control::game` mulligan decision lists them | `decision` | not-impl |
-| 103.5c | Free first mulligan in multiplayer and Brawl | `gx-core::control::game` | `frame` | deviates: counts toward the allowance |
+| 103.5c | Free first mulligan in multiplayer and Brawl | `gx-core::control::game` | `frame` | follows |
 | 103.5d | Mulligans with shared team turns | `gx-core::control::game` | `frame` | n/a |
 | 103.6-103.6c | Opening-hand actions | `gx-core::control::game` | `frame` | follows |
 | 103.7 | Planechase: starting plane | `gx-core::control::game` | `frame` | deviates: every seat reveals a plane |

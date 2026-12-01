@@ -61,7 +61,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StepPassesPriority, &["117.3a"]),
     (M::PassSkipsSeat, &["117.3d"]),
     (M::OnePassEndsStep, &["500.2"]),
-    (M::SorceryAnyTime, &["307.1"]),
+    (M::SorceryAnyTime, &["307.1", "505.6a"]),
     (M::AnnounceIgnored, &["107.3a"]),
 ];
 

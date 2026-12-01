@@ -1,0 +1,33 @@
+# Four seats: effects make p2, p3 and p4 lose one after another. The game
+# goes on while two seats remain; the moment the last opponent leaves it ends,
+# with no decision left to make (CR 104.1) and p1 the winner.
+scenario the-game-ends-the-moment-one-seat-is-left
+cites 104.1
+source cr-rule 104.1
+seats 4
+format duel
+tag game multiplayer
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_GAME p2
+p1 op LOSE_GAME p3
+
+[expect]
+decision p1 priority main1
+alive p1
+alive p4
+
+[actions]
+p1 op LOSE_GAME p4
+
+[expect]
+decision none
+winner p1

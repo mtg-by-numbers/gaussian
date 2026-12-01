@@ -135,6 +135,9 @@ impl<G: Layout> Game<G> {
     /// The stub id a card name keeps, as the mutation allows (07's stubs).
     pub(in crate::run::engine) fn stub_id(&mut self, name: &str) -> Option<u16> {
         let id = self.trig_stub(stub::by_name(name)?)?;
+        if self.cr613_hides(name) {
+            return None;
+        }
         let names: &[&str] = match self.mutation {
             Mutation::ModifyIgnored => &["Stub Gain Plus One", "Stub Double Counters"],
             Mutation::InsteadIgnored => &[

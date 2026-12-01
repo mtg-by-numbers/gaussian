@@ -1,0 +1,22 @@
+# Flash is a static ability; two instances are redundant, and the card may
+# still be cast whenever its owner could cast an instant (CR 702.8a, 702.8b).
+scenario flash-twice-casts-at-instant-speed
+cites 702.8a 702.8b 702.8
+source cr-rule 702.8b
+seats 4
+format duel
+tag cast keyword
+def "Twin Elk" creature 2/2 cost {G} keywords flash flash
+
+[setup]
+card p1 hand "Twin Elk" as @elk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p1
+mana p1 {G}
+
+[expect]
+castable @elk

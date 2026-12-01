@@ -1,0 +1,33 @@
+# An ability that has a target is not a mana ability even though it adds
+# mana: it goes on the stack, and the mana arrives only when it resolves.
+scenario an-ability-with-a-target-is-not-a-mana-ability
+cites 605.5 605.5a
+source cr-rule 605.5a
+seats 2
+format duel
+tag activate mana target
+def "Barbed Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; LOSE_LIFE r0, #1; RET" target player adds {R}
+
+[setup]
+card p1 battlefield "Barbed Stone" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @stone target p2
+
+[expect]
+tapped @stone
+pool p1 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+pool p1 1
+life p2 19
+count p1 stack 0

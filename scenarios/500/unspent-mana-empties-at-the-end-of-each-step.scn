@@ -1,0 +1,27 @@
+# Unspent mana empties as a step ends (CR 500.5): mana floated in the first
+# main phase is gone when the beginning of combat step has begun.
+scenario unspent-mana-empties-at-the-end-of-each-step
+cites 500.5
+source cr-rule 500.5
+seats 2
+format duel
+tag turn mana
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {G}{G}
+turn p1 main1
+priority p1
+
+[expect]
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority begin-combat
+pool p1 0
+events EmptyPool 1

@@ -1,0 +1,32 @@
+# Protection is a static ability and "protection from white and from blue"
+# is two separate protection abilities; a repeated quality is redundant.
+# Neither a white nor a blue spell can target the creature, a red spell can
+# (CR 702.16a, 702.16g, 702.16m).
+scenario protection-from-two-colours-twice
+cites 702.16a 702.16g 702.16m 702.16
+source cr-rule 702.16g
+seats 4
+format duel
+tag target keyword
+def "Pale Dart" instant colour W cost {W} target creature does "RET"
+def "Tide Dart" instant colour U cost {U} target creature does "RET"
+def "Ember Dart" instant colour R cost {R} target creature does "RET"
+def "Ash Knight" creature 2/2 protection W U W
+
+[setup]
+card p1 hand "Pale Dart" as @white
+card p1 hand "Tide Dart" as @blue
+card p1 hand "Ember Dart" as @red
+card p2 battlefield "Ash Knight" as @knight
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {W}{U}{R}
+
+[expect]
+not-castable @white
+not-castable @blue
+castable @red

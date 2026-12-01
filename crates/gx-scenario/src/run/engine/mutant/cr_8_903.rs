@@ -1,0 +1,157 @@
+//! `gx-scenario::run::engine::mutant::cr_8_903`: mutations for CR 800 to 811
+//! and 903 (multiplayer, Free-for-All attacks, Commander and Brawl deck and
+//! start rules). Each reads a rule wrongly where the scenario meets it: the
+//! deck check's facts or format row, the starting life or the stored format
+//! row, an attack's target as declared, or a concession at one decision
+//! kind. A fixture, never a game.
+
+use super::super::{Game, Layout};
+use super::Mutation;
+use gx_prog::card::{DeckFacts, Kinds, LandTypes};
+use gx_prog::format::Format;
+
+group! {
+    Cr8903;
+    /// Any card may be a commander: every card reads as a legendary creature
+    /// (CR 903.1, 903.3).
+    CommanderKindIgnored,
+    /// A card's basic land types add no mana to its identity check (CR 903.5d).
+    LandIdentityIgnored,
+    /// A planeswalker may not be a Brawl commander (CR 903.12c).
+    BrawlNoPlaneswalker,
+    /// Brawl has no commanders at all (CR 903.12a).
+    BrawlNoCommanderRule,
+    /// A Brawl deck is the Commander size, 100 cards (CR 903.12d).
+    BrawlSizeAsCommander,
+    /// A colourless Brawl commander's basic lands are checked as any other
+    /// card's (CR 903.12e).
+    BrawlBasicsNotExempt,
+    /// A Brawl game starts at the Commander life total (CR 903.12f).
+    BrawlLifeAsCommander,
+    /// A Brawl game keeps the Commander damage rule: the store names the
+    /// Commander row (CR 903.12h).
+    BrawlDamageLoses,
+    /// An attacking seat's creatures all attack one opponent, the next seat
+    /// (CR 802.1, 802.2, 806.2b, 903.2).
+    AttackSingleDefender,
+    /// A seat attacks only its neighbours, a limited range of influence
+    /// (CR 806.2a).
+    AttackNeighboursOnly,
+    /// A creature attacks the next opponent of the one chosen: its defending
+    /// player is another seat (CR 802.2a, 802.4a, 802.4b).
+    AttackShifted,
+    /// A seat that concedes while it chooses keeps its place: the choice is
+    /// not passed to the next seat in turn order (CR 800.4h).
+    ChoiceConcedeDeferred,
+    /// A seat that concedes while it orders triggers keeps them: they are
+    /// still put on the stack (CR 800.4d).
+    OrderConcedeDeferred,
+}
+
+/// This group's wrong engines, each with the CR ids whose scenarios must
+/// fail on it.
+pub const ALL: &[(M, &[&str])] = &[
+    (M::CommanderKindIgnored, &["903.1", "903.3"]),
+    (M::LandIdentityIgnored, &["903.5d"]),
+    (M::BrawlNoPlaneswalker, &["903.12c"]),
+    (M::BrawlNoCommanderRule, &["903.12a"]),
+    (M::BrawlSizeAsCommander, &["903.12d"]),
+    (M::BrawlBasicsNotExempt, &["903.12e"]),
+    (M::BrawlLifeAsCommander, &["903.12f"]),
+    (M::BrawlDamageLoses, &["903.12h"]),
+    (
+        M::AttackSingleDefender,
+        &["802.1", "802.2", "806.2", "806.2b", "903.2"],
+    ),
+    (M::AttackNeighboursOnly, &["806.2a"]),
+    (M::AttackShifted, &["802.2a", "802.4a", "802.4b"]),
+    (M::ChoiceConcedeDeferred, &["800.4h"]),
+    (M::OrderConcedeDeferred, &["800.4d"]),
+];
+
+/// The Commander row of `gx_prog::format::FORMATS`.
+const COMMANDER_ROW: u8 = 0;
+
+/// The format row as the deck check reads it.
+pub(in crate::run::engine) fn deck_format(m: Mutation, f: &mut Format) {
+    match m {
+        Mutation::BrawlSizeAsCommander => (f.deck_min, f.deck_max) = (100, Some(100)),
+        Mutation::BrawlNoCommanderRule => f.commander = None,
+        Mutation::BrawlNoPlaneswalker => {
+            if let Some(c) = f.commander.as_mut() {
+                c.planeswalker = false;
+            }
+        }
+        Mutation::BrawlBasicsNotExempt => {
+            if let Some(c) = f.commander.as_mut() {
+                c.colourless_basics = false;
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A card's facts as the deck check reads them.
+pub(in crate::run::engine) fn deck_facts(m: Mutation, f: &mut DeckFacts) {
+    match m {
+        Mutation::CommanderKindIgnored => {
+            f.kinds = f.kinds.or(Kinds::LEGENDARY).or(Kinds::CREATURE);
+        }
+        Mutation::LandIdentityIgnored => f.land_types = LandTypes::NONE,
+        _ => {}
+    }
+}
+
+/// The starting life the mutation gives format row `row` at `seats`.
+pub(in crate::run::engine) fn start_life(m: Mutation, row: u8, seats: u8) -> Option<i32> {
+    if m != Mutation::BrawlLifeAsCommander {
+        return None;
+    }
+    let _ = row;
+    gx_prog::format::format(COMMANDER_ROW).map(|f| i32::from(f.life(seats)))
+}
+
+/// The format row the store's seat header holds for row `row`.
+pub(in crate::run::engine) fn store_row(m: Mutation, row: u8) -> u8 {
+    if m == Mutation::BrawlDamageLoses {
+        COMMANDER_ROW
+    } else {
+        row
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// An attack at seat `t` by `seat` as the mutation reads it.
+    pub(in crate::run::engine) fn cr_8_903_attack(&self, seat: u8, t: u32) -> u32 {
+        let n = u32::from(self.seats);
+        let me = u32::from(seat);
+        let next = (me + 1) % n;
+        match self.mutation {
+            Mutation::AttackSingleDefender => next,
+            Mutation::AttackNeighboursOnly if t != next && t != (me + n - 1) % n => next,
+            Mutation::AttackShifted => (1..n)
+                .map(|k| (t + k) % n)
+                .find(|&s| s != me)
+                .unwrap_or(t),
+            _ => t,
+        }
+    }
+
+    /// A concession the mutation leaves unanswered: the seats of `mask`
+    /// concede while one of them holds a decision of the kind it breaks.
+    pub(in crate::run::engine) fn cr_8_903_defers(
+        &mut self,
+        mask: u8,
+    ) -> Result<bool, crate::run::Refusal> {
+        use gx_core::control::DecisionKind;
+        let kind = match self.mutation {
+            Mutation::ChoiceConcedeDeferred => DecisionKind::Choose,
+            Mutation::OrderConcedeDeferred => DecisionKind::TriggerOrder,
+            _ => return Ok(false),
+        };
+        let held = self
+            .pending()?
+            .is_some_and(|d| d.kind == kind && mask & (1 << d.answerer) != 0);
+        Ok(held)
+    }
+}

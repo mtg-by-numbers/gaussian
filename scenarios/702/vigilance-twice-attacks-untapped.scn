@@ -1,0 +1,28 @@
+# Vigilance is a static ability; two instances are redundant and the creature
+# still does not tap to attack (CR 702.20a, 702.20c).
+scenario vigilance-twice-attacks-untapped
+cites 702.20a 702.20c 702.20
+source cr-rule 702.20c
+seats 4
+format duel
+tag combat keyword
+def "Twin Hound" creature 2/2 keywords vigilance vigilance
+
+[setup]
+card p1 battlefield "Twin Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+
+[expect]
+attacking @hound
+untapped @hound

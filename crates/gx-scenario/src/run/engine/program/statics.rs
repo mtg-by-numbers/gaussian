@@ -16,7 +16,7 @@ pub(super) const STATIC_ROUTINES: u16 = 0x5000;
 /// A def's face subtypes, as the mutation reads them.
 pub(super) fn face_subtypes(d: &StaticWords, ids: &mut Ids, m: Mutation) -> Subtypes {
     let mut out: Subtypes = [0; gx_prog::filter::SUBTYPE_CELLS];
-    if m == Mutation::FaceSubtypesDropped {
+    if m == Mutation::FaceSubtypesDropped || m == Mutation::SpellTypesDropped {
         return out;
     }
     for (cell, s) in out.iter_mut().zip(&d.subtypes) {
@@ -30,6 +30,7 @@ fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
     match s {
         Scope::This => part::Filter::SELF,
         Scope::Attached if m == Mutation::AttachedBonusOnSource => part::Filter::SELF,
+        Scope::Attached if m == Mutation::AttachedStaticOnSource => part::Filter::SELF,
         Scope::Attached => part::Filter::ATTACHED,
         _ => part::Filter {
             self_only: false,
@@ -91,7 +92,7 @@ pub(super) fn statics(
         st.push(Static {
             routine,
             parts: 1,
-            zones: 0,
+            zones: m.cr61_zones(),
         });
         parts.push((
             routine,
@@ -100,9 +101,13 @@ pub(super) fn statics(
                 op,
                 arg,
                 p,
-                t,
+                t: if m == Mutation::PumpToughnessDropped {
+                    0
+                } else {
+                    t
+                },
                 from_regs: false,
-                cda: false,
+                cda: m == Mutation::SetStaticFirst && matches!(s.op, SubOp::Set),
                 filter: scope_filter(s.scope, m),
             },
         ));

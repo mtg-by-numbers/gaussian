@@ -1,0 +1,34 @@
+# Brawl games do not use the state-based action that makes a player lose
+# for 21 or more combat damage from one commander (CR 903.12h): a commander
+# deals 25 to a seat with 30 life, then 21 of it again; the seat lives.
+scenario brawl-has-no-commander-damage-loss
+cites 903.12h
+source cr-rule 903.12h
+seats 4
+format brawl
+tag commander combat sba brawl
+
+def "Iron Marshal" legendary creature 25/25
+
+[setup]
+commander p2 "Iron Marshal" battlefield as @marshal
+life p1 40
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @marshal p1
+p2 pass-to p2 end-combat
+
+[expect]
+life p1 15
+alive p1
+cmd-damage p1 @marshal 25

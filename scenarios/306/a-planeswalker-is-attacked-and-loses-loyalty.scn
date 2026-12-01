@@ -1,0 +1,34 @@
+# A planeswalker can be attacked; combat damage to it removes that many
+# loyalty counters.
+scenario a-planeswalker-is-attacked-and-loses-loyalty
+cites 306.6 306.8
+source cr-rule 306.8
+seats 2
+format duel
+tag combat
+def "Stone Brute" creature 3/3
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Stone Brute" as @brute
+card p2 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered attack @brute @seer
+
+[actions]
+p1 attack @brute @seer
+p1 pass
+p2 pass
+p1 pass-to p1 main2
+
+[expect]
+counter @seer loyalty 2
+life p2 20

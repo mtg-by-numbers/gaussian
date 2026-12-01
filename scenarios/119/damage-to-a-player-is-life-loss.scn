@@ -1,0 +1,25 @@
+# Damage a source deals to a player takes that much life from the player, as
+# one loss of life that a loss listener sees (CR 119.2, 120.3a).
+scenario damage-to-a-player-is-life-loss
+cites 119.2
+source cr-rule 119.2
+seats 2
+format duel
+tag damage life
+def "Ember Imp" creature 1/1
+
+[setup]
+card p1 battlefield "Ember Imp" as @src
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src p2 4
+
+[expect]
+life p2 16
+life p1 20
+events LoseLife 1
+events GainLife 0

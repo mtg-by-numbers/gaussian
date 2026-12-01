@@ -1,0 +1,35 @@
+# "When you control no creatures, draw a card" triggers as soon as the game
+# state matches, goes on the stack at the next opportunity and, while it is
+# there, does not trigger again however many seats pass (603.8).
+scenario a-state-trigger-waits-once-on-the-stack
+cites 603.8
+source cr-rule 603.8
+seats 4
+format duel
+tag trigger state
+def "Lone Shrine" enchantment ability "Stub No Creatures"
+
+[setup]
+card p2 battlefield "Lone Shrine"
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p2 main1
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+count p2 hand 0
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+count p2 hand 1

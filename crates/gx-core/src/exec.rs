@@ -812,7 +812,11 @@ impl<'w> Exec<'w> {
             Opcode::Discard if matches!(v(a), Ok(Some(x)) if x < SEAT_LIMIT) => {
                 self.discard_step(g, d, routine, ins, pc)?
             }
-            Opcode::Destroy | Opcode::Sacrifice | Opcode::Exile | Opcode::Discard => {
+            Opcode::Destroy
+            | Opcode::Sacrifice
+            | Opcode::Exile
+            | Opcode::Discard
+            | Opcode::Counter => {
                 let Some(si) = live(g, get!(a)) else {
                     return Ok(None);
                 };
@@ -858,6 +862,11 @@ impl<'w> Exec<'w> {
                         zone::graveyard(owner),
                         Cause::Discard,
                     ),
+                    // CR 701.6a: a countered spell leaves the stack for its
+                    // owner's graveyard.
+                    Opcode::Counter => {
+                        (zn == zone::stack(n), zone::graveyard(owner), Cause::Counter)
+                    }
                     _ => (zn != zone::exile(n), zone::exile(n), Cause::Exile),
                 };
                 // CR 702.12b: an indestructible permanent is not destroyed.
@@ -1183,7 +1192,8 @@ impl<'w> Exec<'w> {
             | Opcode::Destroy
             | Opcode::Sacrifice
             | Opcode::Exile
-            | Opcode::Discard => {
+            | Opcode::Discard
+            | Opcode::Counter => {
                 if let (Arg::Reg(_), Some(v)) = (a, self.val(routine, a, pc, ins.op)?) {
                     self.follow(g, a, v);
                 }

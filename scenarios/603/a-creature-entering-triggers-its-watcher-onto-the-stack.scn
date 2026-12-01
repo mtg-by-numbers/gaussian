@@ -1,0 +1,36 @@
+# "When this creature enters, you gain 2 life": the move writes a pending
+# trigger (603.1); it is put on the stack when a player would get priority
+# and resolves only after every seat passes (603.3).
+scenario a-creature-entering-triggers-its-watcher-onto-the-stack
+cites 603.3 603.1 603.6
+source cr-rule 603.3
+seats 4
+format duel
+tag trigger zone
+def "Dawn Herald" creature 1/1 triggered enters this "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p3 hand "Dawn Herald" as @herald
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 op MOVE @herald battlefield
+
+[expect]
+events TriggerPend 1
+life p3 20
+decision p3 priority main1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+life p3 22

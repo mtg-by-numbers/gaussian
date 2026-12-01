@@ -1,0 +1,42 @@
+# To activate an ability is to put it on the stack and pay its costs; only
+# the permanent's controller may, so no other seat is offered it.
+scenario activate-puts-the-ability-on-the-stack-and-pays
+cites 701.2 701.2a
+source cr-rule 701.2a
+seats 4
+format commander
+tag activate
+def "Seeker Idol" artifact activated {T} "ADD_MANA ctx.controller, k0; DRAW ctx.controller, #1; RET" adds {R}
+
+[setup]
+card p1 battlefield "Seeker Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @idol
+untapped @idol
+count p1 stack 0
+
+[actions]
+p1 activate @idol
+
+[expect]
+tapped @idol
+count p1 stack 1
+count p1 hand 0
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 1

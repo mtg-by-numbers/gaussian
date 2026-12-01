@@ -1,0 +1,32 @@
+# The cleanup step's second turn-based action: all damage marked on
+# permanents is removed (703.4p).
+scenario cleanup-removes-marked-damage
+cites 703.4p
+source cr-rule 703.4p
+seats 2
+format duel
+tag turn damage
+
+[setup]
+card p1 battlefield "Bramblehide Cub" as @cub
+card p2 battlefield "Bramblehide Cub" as @theirs
+card p1 library "Mossbank Glade" x 2
+card p2 library "Mossbank Glade" x 2
+turn p1 end
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @cub @cub 1
+p1 op DEAL_DAMAGE @theirs @theirs 1
+
+[expect]
+damage @cub 1
+damage @theirs 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+damage @cub 0
+damage @theirs 0
