@@ -5,8 +5,6 @@
 
 gx_alloc::install!();
 
-use std::sync::LazyLock;
-
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, cast, frame_at, step,
@@ -24,10 +22,9 @@ use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::stub;
-
+use std::sync::LazyLock;
 type St = n4::Store;
 type Dv = n4::Derived;
-
 const ROUTINE: u16 = 9;
 const CARD: u16 = 301;
 /// A commander whose spell costs `{X}` and nothing else (CR 107.3).

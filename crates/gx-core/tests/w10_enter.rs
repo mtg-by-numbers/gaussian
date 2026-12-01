@@ -5,8 +5,6 @@
 //! naming the new object. Four seats; every engine call runs armed and allocates nothing.
 gx_alloc::install!();
 
-use std::sync::LazyLock;
-
 use gx_core::act::{self, Acted};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
@@ -31,7 +29,7 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, PullCx, ViewId};
 use gx_view::repl_index::stub;
 use gx_view::sba_cand::counter;
-
+use std::sync::LazyLock;
 type St = n4::Store;
 type Dv = n4::Derived;
 

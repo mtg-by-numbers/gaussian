@@ -2,17 +2,14 @@
 //! 09-sba.md "704.6d is edge-triggered"; CR 903.8, 903.9a, 903.10a, 704.6c,
 //! 704.6d, 601.2f). Invented cards: every card is a 2/2 creature spell with a
 //! mana cost of `{2}`. Every engine call runs armed with zero allocations.
-
 gx_alloc::install!();
-
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, cast, frame_at, step,
 };
 use gx_core::legal::{self, class, code};
 use gx_prog::spell::{GENERIC, Spell, Timing};
-use gx_state::event::emit::DEALT_COMBAT;
-use gx_state::event::emit::commander as cmdr;
+use gx_state::event::emit::{DEALT_COMBAT, commander as cmdr};
 use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;

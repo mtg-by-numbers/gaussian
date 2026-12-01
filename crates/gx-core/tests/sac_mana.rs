@@ -24,11 +24,9 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Part, Program, Static};
-
 type St = n4::Store;
 type Dv = n4::Derived;
 type J = Undo;
-
 const SPELL: u16 = 7;
 const GEM: u16 = 2;
 const PAIR: u16 = 3;
@@ -39,7 +37,6 @@ const RELAY: u16 = 8;
 const MULTI: u16 = 9;
 const SELFSAC: u16 = 10;
 const ROUTINES: u16 = 100;
-
 const fn word(ty: u8) -> u32 {
     mana::word(mana::key(0, ty, mana::GENERIC), 1)
 }

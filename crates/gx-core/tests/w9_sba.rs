@@ -17,9 +17,7 @@
 //!   the emptied pass and the active seat receives priority (#503).
 //! - The pass's set walk yields no bit at or past the slot high-water mark,
 //!   also inside the last word it reads (#535).
-
 gx_alloc::install!();
-
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
@@ -35,7 +33,6 @@ use gx_state::store::d09_sba::SbaFrame;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer};
 use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, counter, obj};
-
 const BEAR: u16 = 101;
 const ZERO: u16 = 102;
 const LEGEND: u16 = 103;
