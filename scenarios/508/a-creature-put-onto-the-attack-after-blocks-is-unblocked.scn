@@ -1,0 +1,62 @@
+# A creature put onto the attack during the declare blockers step enters as an
+# unblocked creature (CR 506.3d, 508.4d). p1 attacks p2, p2 blocks; then a
+# relic puts a second creature onto the attack at p3. Nobody can block it, so
+# it deals combat damage to p3.
+scenario a-creature-put-onto-the-attack-after-blocks-is-unblocked
+cites 508.4d 506.3d
+source cr-rule 508.4d
+seats 4
+format commander
+tag combat attack multiplayer
+def "Field Hound" creature 2/2
+def "Brush Bear" creature 3/3
+def "Muster Horn" artifact activated {T} "LOAD r1, #2; ENTER_ATTACKING r0, r1; RET" target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Brush Bear" as @bear tapped
+card p1 battlefield "Muster Horn" as @horn
+card p2 battlefield "Brush Bear" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @wall @hound
+
+[expect]
+blocking @wall
+decision p1 priority blockers
+
+[actions]
+p1 activate @horn target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @bear
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p3 37
+life p2 40

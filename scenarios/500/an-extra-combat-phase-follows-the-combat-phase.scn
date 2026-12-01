@@ -1,0 +1,50 @@
+# Some effects add a phase directly after a named phase (CR 500.8): here a
+# second combat phase follows the first. It has all of the combat steps, each
+# with its own priority round, so the beginning of combat step comes twice.
+scenario an-extra-combat-phase-follows-the-combat-phase
+cites 500.8
+source cr-rule 500.8
+seats 4
+format commander
+tag turn extra multiplayer
+# 33410 = the combat phase (0x82) added after the combat phase (0x82).
+def "Second Dawn" artifact activated {T} "ADD_STEP #33410, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Second Dawn" as @relic
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 end-combat
+
+[expect]
+decision p1 priority end-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority begin-combat
+
+[actions]
+p1 pass-to p1 end-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2

@@ -245,6 +245,13 @@ fn skip_bit(s: u8, p: &Plan) -> Option<u8> {
     (p.skips & (1 << bit) != 0).then_some(bit)
 }
 
+/// The step an inserted entry runs as (CR 505.1a): only the turn's first
+/// main phase is precombat, so an added main phase, wherever it sits, runs as
+/// a postcombat one.
+fn postcombat(s: u8) -> u8 {
+    if s == id::MAIN1 { id::MAIN2 } else { s }
+}
+
 /// Steps through the phase entry in progress: `Some` when it yields a step
 /// or uses a skip bit, `None` when the phase is over (the walk then stands
 /// at `ENTRY | e`).
@@ -266,7 +273,7 @@ fn phase_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
         }
         if p.attackers || !matches!(s, id::BLOCKERS | id::DAMAGE) {
             pos.last = PSTEP | e << 4 | s;
-            return Some(Next::Push(s));
+            return Some(Next::Push(postcombat(s)));
         }
     }
 }
@@ -293,7 +300,7 @@ fn take(pos: &mut Pos, p: &Plan, e: u8) -> Option<Next> {
         return None;
     }
     pos.last = ENTRY | e;
-    Some(Next::Push(entry))
+    Some(Next::Push(postcombat(entry)))
 }
 
 /// The next base step: pushed, or skipped or dropped with the position's

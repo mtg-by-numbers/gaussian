@@ -1,0 +1,46 @@
+# If a creature is attacking a planeswalker, removing that planeswalker from
+# combat does not remove the creature (CR 506.4c): it keeps attacking, though
+# not any player, planeswalker or battle, and as an unblocked attacker it
+# deals no combat damage.
+scenario removing-an-attacked-planeswalker-leaves-its-attacker-in-combat
+cites 506.4c
+source cr-rule 506.4c
+seats 4
+format commander
+tag combat attack multiplayer
+def "Field Hound" creature 2/2
+def "Ash Seer" planeswalker
+def "Recall Charm" artifact activated {T} "REMOVE_FROM_COMBAT r0; RET" target permanent
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Recall Charm" as @charm
+card p2 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound @seer
+p1 activate @charm target @seer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @hound
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+counter @seer loyalty 5
+life p2 40

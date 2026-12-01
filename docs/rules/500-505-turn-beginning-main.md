@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 500.8 | Extra phases go directly after; the newest first | `gx-core::control::turn` plan insertion | `frame` | partial: same-step grant order |
 | 500.9 | Extra steps go directly after or before a step | `gx-core::control::turn` plan insertion | `frame` | follows |
 | 500.10 | A step added after a phase creates that phase first | `gx-core::control::turn` plan insertion of phase and step | `frame` | follows |
-| 500.10a | "You get" an extra step on another player's turn adds nothing | `gx-core::exec` `ADD_STEP` op checks the active seat | `op` | not-impl: grant taken on another seat's turn |
+| 500.10a | "You get" an extra step on another player's turn adds nothing | `gx-core::exec` `ADD_STEP` op checks the active seat | `op` | follows |
 | 500.11 | Skipping proceeds as though the step, phase or turn did not exist | `gx-core::control::turn` skip mask | `frame` | follows |
 | 500.12 | No game events between steps, phases or turns | `gx-core::control::step` emits `StepEnd` and `StepBegin` back to back | `frame` | follows |
 | 501 | Group title | none | `definition` | none |
@@ -94,7 +94,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 504.2 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows |
 | 505 | Group title | none | `definition` | none |
 | 505.1 | Two main phases, precombat and postcombat | `gx-prog::table` base turn plan | `table` | follows |
-| 505.1a | Only the first main phase is precombat | `gx-core::control::turn` main-phase count in `TURN` | `frame` | follows |
+| 505.1a | Only the first main phase is precombat | `gx-core::control::turn` an added main phase runs as the postcombat step | `frame` | follows |
 | 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached |
 | 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows |
 | 505.3 | Archenemy scheme set in motion | `gx-core::control::step` precombat main: scheme set in motion; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |

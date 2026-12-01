@@ -1,0 +1,41 @@
+# If an effect would put a creature onto the attack at a permanent that is
+# neither a planeswalker nor a battle, the creature stays on the battlefield
+# but is never considered attacking (CR 506.3c).
+scenario a-creature-put-onto-the-attack-at-a-permanent-that-is-not-attackable
+cites 506.3c 508.4a
+source cr-rule 506.3c
+seats 4
+format commander
+tag combat attack multiplayer
+def "Field Hound" creature 2/2
+def "Brush Bear" creature 2/2
+def "Plain Idol" artifact
+def "Muster Horn" artifact activated {T} "ENTER_ATTACKING r0, r1; RET" target creature target permanent
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Brush Bear" as @bear tapped
+card p1 battlefield "Muster Horn" as @horn
+card p2 battlefield "Plain Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 activate @horn target @bear target @idol
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @hound
+out-of-combat @bear

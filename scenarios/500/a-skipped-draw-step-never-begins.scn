@@ -1,0 +1,49 @@
+# To skip a step is to proceed past it as though it did not exist (CR 500.11):
+# p2 sets its next draw step to be skipped during its upkeep, so the turn goes
+# from upkeep straight to the first main phase and p2 draws nothing. Only p2's
+# own draw step is affected: the seat after it draws as usual.
+scenario a-skipped-draw-step-never-begins
+cites 500.11
+source cr-rule 500.11
+seats 4
+format commander
+tag turn skip multiplayer
+# Skip bit 2 is the draw step.
+def "Dull Hourglass" artifact activated {T} "SKIP_NEXT ctx.controller, #2; RET"
+
+[setup]
+card p2 battlefield "Dull Hourglass" as @relic
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 activate @relic
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 priority main1
+count p2 hand 0
+events Draw 0
+
+[actions]
+p2 pass-to p2 end
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p3 pass-to p3 draw
+
+[expect]
+decision p3 priority draw
+count p3 hand 1

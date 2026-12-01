@@ -1,0 +1,49 @@
+# Anything scheduled for a skipped step, phase or turn will not happen
+# (CR 614.10a). p1 skips its combat phase, and an extra upkeep step is queued
+# to follow the beginning of combat step: with that step skipped, the extra
+# upkeep never runs and the turn goes from the first main phase to the second.
+scenario a-step-queued-after-a-skipped-step-never-happens
+cites 614.10a 500.11
+source cr-rule 614.10a
+seats 4
+format commander
+tag turn skip multiplayer
+# Skip bit 3 is the combat phase.
+def "Calm Hourglass" artifact activated {T} "SKIP_NEXT ctx.controller, #3; RET"
+# 1025 = step 1 (upkeep) added after step 4 (beginning of combat), 1 + 4 * 256.
+def "Late Hourglass" artifact activated {T} "ADD_STEP #1025, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Calm Hourglass" as @calm
+card p1 battlefield "Late Hourglass" as @late
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @calm
+p1 activate @late
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 stack 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
