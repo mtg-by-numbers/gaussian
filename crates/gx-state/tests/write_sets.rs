@@ -385,6 +385,8 @@ const UNREACHED: &[(K, &[&str])] = &[
         ],
     ),
     (K::Shuffle, &["ORDER", "KNOWN", "DESIGNATION"]),
+    // The order only: a reorder changes no card's `known` mask.
+    (K::LibraryOrder, &["KNOWN"]),
     (K::TurnFaceUp, &["KNOWN", "CHARS_BASE"]),
     (K::TurnFaceDown, &["CHARS_BASE"]),
     (K::SetFace, &["DESIGNATION", "PILE"]),

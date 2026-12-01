@@ -150,6 +150,7 @@ fn named(n: Named) -> (i32, i32) {
         Named::Seat(s) => (1, i32::from(s)),
         Named::Object(i) => (2, i32::from(i)),
         Named::Unlisted => (3, -1),
+        Named::Card { card, nth } => (4, i32::from(card) | i32::from(nth) << 16),
     }
 }
 

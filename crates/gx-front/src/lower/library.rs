@@ -4,11 +4,13 @@
 //! |---|---|
 //! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
+//! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
 //! | `Move` of `Selected(0)` onto the battlefield (tapped or not, under your control), or to your hand or graveyard | `Library::Put` |
 //! | `Move` of an object set onto the battlefield (tapped or not, plain arrival) | `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }` |
 //!
-//! `Scry` and `Surveil` are not lowered: the engine does not fold the library
-//! order they write (`gx-core::exec::library`), so they keep today's refusal.
+//! A `Scry` or `Surveil` of anything but a constant amount of 0 to 6 (the most
+//! the engine's state word holds, `gx-core::exec::library`) for the ability's
+//! controller is not taken: it keeps today's refusal.
 //! The grammar numbers each instruction's result; the lowering sees one
 //! operation, not its result, so a search keeps its cards in result 0 and a
 //! `Selected` of any other result refuses `shape:selected`. A body with two
@@ -31,11 +33,14 @@ use crate::json::Value;
 use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::value::Value as Amount;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
     "Operation::Search",
     "Operation::Shuffle",
+    "Operation::Scry",
+    "Operation::Surveil",
     "MovementDestination::Battlefield",
     "EntryController::Player",
     "EntryController::Owner",
@@ -71,6 +76,7 @@ fn selected(a: &Value) -> Option<Option<u8>> {
 pub fn takes(kind: &str, a: &Value) -> bool {
     match kind {
         "Search" | "Shuffle" => true,
+        "Scry" | "Surveil" => look(a).is_some(),
         "Move" => empty(a.get("qualifiers")) && (battlefield(a) || selected(a).is_some()),
         _ => false,
     }
@@ -87,9 +93,32 @@ pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
     match kind {
         "Search" => Some(search(a)),
         "Shuffle" => Some(shuffle(a)),
+        "Scry" | "Surveil" => look(a).map(|n| {
+            Ok(if kind == "Scry" {
+                Library::Scry(PlayerRef::You, Amount::Fixed(n))
+            } else {
+                Library::Surveil(PlayerRef::You, Amount::Fixed(n))
+            })
+        }),
         _ => put(a),
     }
     .map(|r| r.map(|l| Effect::Library(Box::new(l))))
+}
+
+/// The most cards one scry or surveil looks at (`gx-core::exec::library`).
+const LOOK_MAX: i32 = 6;
+
+/// A scry's or surveil's constant amount, when the player is the ability's
+/// controller and the amount is 0 to [`LOOK_MAX`] (CR 701.22, 701.25).
+fn look(a: &Value) -> Option<i32> {
+    let who = field(a, "players");
+    let you = kind(who) == Some("One") && kind(args(who)) == Some("AbilityController");
+    let amount = field(a, "amount");
+    let n = (kind(amount) == Some("Constant"))
+        .then(|| args(amount).int())
+        .flatten()
+        .and_then(|n| i32::try_from(n).ok())?;
+    (you && (0..=LOOK_MAX).contains(&n)).then_some(n)
 }
 
 /// A count of cards: `UpTo` or `Exactly` of a constant that fits a byte.

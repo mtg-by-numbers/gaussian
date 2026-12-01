@@ -44,7 +44,7 @@ use std::string::String;
 use std::vec;
 use std::vec::Vec;
 
-use gx_core::legal::operand::{self, Action, Ref};
+use gx_core::legal::operand::{self, Action};
 use gx_state::event::EmitStore;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, ZoneKind};
@@ -52,6 +52,7 @@ use gx_view::derive::Buffer;
 use gx_view::seat_view;
 
 use crate::encoder::{EncodeError, HiddenEncoder, Out, SeatEncoder};
+use crate::kit_library::{self, expect, refs_of};
 use crate::schema::{Rows, Schema};
 use crate::view::{Board, Named, Operand, Pending, SeatView};
 
@@ -76,7 +77,7 @@ pub struct Report {
     /// Option lists refused to a seat that does not answer them.
     pub refusals: u32,
     /// Option lists checked, by `Topic` value.
-    pub topics: [u32; 9],
+    pub topics: [u32; 10],
     /// Permutations applied.
     pub permutations: u32,
     /// Hidden cards whose identity a permutation moved, summed.
@@ -441,40 +442,6 @@ fn listed_slots<G: EmitStore + ?Sized>(g: &mut G, viewer: u8) -> Vec<u16> {
         .collect()
 }
 
-/// What `want` (an engine reference) is as the viewer names it.
-fn expect(r: Option<Ref>, list: &[u16], viewer: u8, k: usize) -> Named {
-    match r {
-        None => Named::None,
-        Some(Ref::Seat(s)) => {
-            Named::Seat(((usize::from(s) + k - usize::from(viewer) % k) % k) as u8)
-        }
-        Some(Ref::Object(slot)) => list
-            .iter()
-            .position(|&x| x == slot)
-            .map_or(Named::Unlisted, |i| Named::Object(i as u16)),
-    }
-}
-
-/// The subject and target code `c` names, read by the engine's decoder;
-/// `CHOOSE` by operand `op`.
-fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
-    match operand::decode(c) {
-        Action::PlayLand { slot, .. }
-        | Action::Cast { slot, .. }
-        | Action::Mana { slot, .. }
-        | Action::Activate { slot, .. }
-        | Action::Block { slot, .. } => (Some(Ref::Object(slot)), None),
-        Action::Attack { slot, target } => (Some(Ref::Object(slot)), Some(target)),
-        Action::Choose { n } => match op {
-            Operand::Target => (None, Some(operand::target(n))),
-            Operand::Object { base } => (n.checked_sub(base).map(|s| Ref::Object(s as u16)), None),
-            Operand::Seat if (n as usize) < k => (Some(Ref::Seat(n as u8)), None),
-            _ => (None, None),
-        },
-        _ => (None, None),
-    }
-}
-
 /// The answering seat's view decodes every action of `p` to what its code
 /// names: an object's list position is its slot's place in the kit's own
 /// list (or `Unlisted`), a seat is relative, and an object choice names an
@@ -487,15 +454,21 @@ fn decodes<G: EmitStore + ?Sized>(
 ) -> Result<(), Failure> {
     let list = listed_slots(g, cx.seat);
     let k = seats_of(g);
+    let libs: Vec<Option<Named>> = p
+        .codes
+        .iter()
+        .map(|&c| kit_library::named(g, c, cx.seat))
+        .collect();
     let v = SeatView::new(Board::new(g, None), cx.seat);
     let o = v
         .options(p)
         .map_err(|err| cx.fail(format!("the answering seat was refused: {err:?}")))?;
     let op = o.operand();
-    for (&c, a) in p.codes.iter().zip(o.iter()) {
+    for ((&c, a), lib) in p.codes.iter().zip(o.iter()).zip(libs) {
         let (subject, target) = refs_of(c, op, k);
         let want = (
-            expect(subject, &list, cx.seat, k),
+            lib.filter(|_| op == Operand::Library)
+                .unwrap_or_else(|| expect(subject, &list, cx.seat, k)),
             expect(target, &list, cx.seat, k),
         );
         if (a.subject, a.target) != want {

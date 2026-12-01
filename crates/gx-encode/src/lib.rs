@@ -16,6 +16,7 @@
 
 pub mod encoder;
 pub mod kit;
+mod kit_library;
 pub mod registry;
 pub mod rows;
 pub mod schema;

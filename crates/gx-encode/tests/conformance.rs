@@ -356,7 +356,7 @@ struct Seen {
     /// Activation cost choices sampled (`Operand::Object { base: 16 }`).
     cost_lists: u32,
     /// Every decision played from turn 2, by topic; activations chosen.
-    all_topics: [u32; 9],
+    all_topics: [u32; 10],
     activations: u32,
 }
 
@@ -419,6 +419,7 @@ fn rows1_options_match(w: &mut Game<'_>, p: &Pending<'_>) {
         Named::Seat(s) => [1, i32::from(s)],
         Named::Object(i) => [2, i32::from(i)],
         Named::Unlisted => [3, -1],
+        Named::Card { card, nth } => [4, i32::from(card) | i32::from(nth) << 16],
     };
     for (a, row) in o
         .iter()
@@ -507,7 +508,7 @@ fn play(c: &RealCmdr, reg: &Registry) -> ([Report; 3], Seen, u64) {
         let (mut w, mut d) = Game::start(c, seed);
         let mut decisions = 0u64;
         let mut samples = 0;
-        let mut topics = [false; 9];
+        let mut topics = [false; 10];
         while samples < SAMPLES && w.turn() <= TURNS {
             let codes = w.codes(&d);
             let other = d.kind != DecisionKind::Priority && decisions.is_multiple_of(5);

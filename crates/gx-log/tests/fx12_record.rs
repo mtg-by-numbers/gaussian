@@ -204,3 +204,34 @@ fn into_body() {
         "the wrapper's store is the buffer's"
     );
 }
+
+/// A `LibraryOrder` reaches the body words once, whichever path records it:
+/// the game's `Full` log (`stage` from `emit`, which reads the words at `c`)
+/// and the caller's `record_with` give the same words and hash, and both
+/// replay to the live store.
+#[test]
+fn a_library_order_is_recorded_once_on_either_path() {
+    use gx_state::event::emit::library_order::order_head;
+    big(|| {
+        let mut live = start();
+        let mut d = Box::new(n4::Derived::ZERO);
+        let mut game = Box::new(Record::new(live));
+        let mut hand = Box::new(Record::new(live));
+        let mut lib = [0u16; 8];
+        lib.copy_from_slice(live.zone_slots(zone::library(0)));
+        let b = next_batch(&mut live).unwrap();
+        let words = [9u16, order_head(2, true), lib[1], lib[0]];
+        let ev = Event::new(EventKind::LibraryOrder, b)
+            .with_seat(0)
+            .with_c(1);
+        emit::<Full, Record<St>, St>(&mut live, &mut d, &mut *game, &ev, &words).unwrap();
+        hand.record_with(&ev, &words).unwrap();
+        assert_eq!(game.bodies(), &words[1..]);
+        assert_eq!(game.bodies(), hand.bodies());
+        assert_eq!(game.log.hash(), hand.log.hash());
+        for rec in [&game, &hand] {
+            assert!(!rec.is_lost());
+            assert_eq!(verify(rec, &live).expect("replays").events, 1);
+        }
+    });
+}

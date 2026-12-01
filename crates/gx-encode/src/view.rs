@@ -49,6 +49,10 @@ use gx_view::seat_view;
 
 use crate::encoder::EncodeError;
 
+mod library;
+mod options;
+pub use options::Options;
+
 /// The most seats a view names (the eight-seat layout).
 pub const MAX_SEATS: usize = 8;
 
@@ -280,6 +284,11 @@ pub enum Operand {
         /// What the engine adds to the slot.
         base: u32,
     },
+    /// A card of a library, by its slot (`Topic::Library` of a `Choose`
+    /// frame, `control/choose/library.rs`: a search's finds, a scry's or
+    /// surveil's cards; CR 701.23a, 701.22a). No library is a listed zone:
+    /// the action names the card the viewer knows ([`Named::Card`]) or `Unlisted`.
+    Library,
     /// A seat by its absolute number: the starting-seat choice of the
     /// `Game` frame (`control/game.rs`, CR 103.1).
     Seat,
@@ -306,6 +315,14 @@ pub enum Named {
     Object(u16),
     /// An object the viewer does not list (none of its facts are given).
     Unlisted,
+    /// A library card the viewer knows (CR 701.23a, 401.2): its card id
+    /// and `nth`, its place among the known copies, so no slot number leaves.
+    Card {
+        /// The program card id.
+        card: u16,
+        /// Which known copy of it.
+        nth: u8,
+    },
 }
 
 /// One legal action of a pending decision, decoded for the viewer.
@@ -630,6 +647,7 @@ impl<'a> SeatView<'a> {
         };
         match (p.topic, f.kind) {
             (Topic::Hand | Topic::Permanent, FrameKind::Choose) => Operand::Object { base: 0 },
+            (Topic::Library, FrameKind::Choose) => Operand::Library,
             (Topic::Permanent, FrameKind::Activate) if f.pc == activate::stage::COSTS => {
                 Operand::Object { base: COST_BASE }
             }
@@ -702,6 +720,9 @@ impl<'a> SeatView<'a> {
                         .and_then(|s| u16::try_from(s).ok())
                         .map_or(Named::Unlisted, |s| self.named_slot(s));
                 }
+                Operand::Library => {
+                    a.subject = u16::try_from(n).map_or(Named::Unlisted, |s| self.library_card(s));
+                }
                 Operand::Seat => {
                     a.subject = match u8::try_from(n) {
                         Ok(s) if usize::from(s) < self.seats() => Named::Seat(self.rel(s)),
@@ -719,40 +740,5 @@ impl<'a> SeatView<'a> {
             a.value = 0;
         }
         a
-    }
-}
-
-/// A decision's actions as one seat may read them: what
-/// [`SeatView::options`] hands out, so no encoder decodes a code itself.
-pub struct Options<'v, 'a> {
-    v: &'v SeatView<'a>,
-    codes: &'v [u32],
-    operand: Operand,
-}
-
-impl Options<'_, '_> {
-    /// The number of legal actions.
-    pub fn len(&self) -> usize {
-        self.codes.len()
-    }
-
-    /// Whether there are none.
-    pub fn is_empty(&self) -> bool {
-        self.codes.is_empty()
-    }
-
-    /// What this decision's `CHOOSE` operands are.
-    pub fn operand(&self) -> Operand {
-        self.operand
-    }
-
-    /// Action `i`, decoded.
-    pub fn get(&self, i: usize) -> Option<Act> {
-        self.codes.get(i).map(|&c| self.v.act(c, self.operand))
-    }
-
-    /// Every action, decoded, in list order.
-    pub fn iter(&self) -> impl Iterator<Item = Act> + '_ {
-        self.codes.iter().map(move |&c| self.v.act(c, self.operand))
     }
 }

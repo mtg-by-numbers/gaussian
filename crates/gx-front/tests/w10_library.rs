@@ -1,8 +1,8 @@
 //! The library family (`gx_front::lower::library`): a search of your own
 //! library, a shuffle, and a put of the cards a search found lower to
-//! `Effect::Library` (CR 701.23, 701.24, 400.6, 614.1d); `Scry` and
-//! `Surveil` keep today's refusals (the engine does not fold the order they
-//! write). Every other shape refuses by name. The library family edits this
+//! `Effect::Library` (CR 701.23, 701.24, 400.6, 614.1d); so do a scry and a
+//! surveil of a constant amount for you (CR 701.22, 701.25). Every other
+//! shape refuses by name. The library family edits this
 //! file alone.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
@@ -52,6 +52,13 @@ fn put(destination: &str, selected: u8) -> Value {
 const BATTLEFIELD_TAPPED: &str = r#"{"Battlefield":{"arrival":{"controller":null,"counters":[],
     "states":[],"tapped":true},"controller":{"Player":{"kind":"AbilityController"}}}}"#;
 
+/// A `Scry` or `Surveil` of `amount` for `who`, as the parser writes it.
+fn look(k: &str, amount: &str, who: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"{k}","args":{{"amount":{amount},"players":{{"kind":"One","args":{who}}}}}}}"#
+    ))
+}
+
 fn lowered(op: &Value) -> Library {
     match ability::effect(op) {
         Ok(Effect::Library(l)) => *l,
@@ -64,6 +71,8 @@ fn library_registers_its_kinds() {
     for k in [
         "Operation::Search",
         "Operation::Shuffle",
+        "Operation::Scry",
+        "Operation::Surveil",
         "MovementDestination::Battlefield",
         "EntryController::Player",
         "EntryController::Owner",
@@ -72,7 +81,6 @@ fn library_registers_its_kinds() {
     ] {
         assert!(library::KINDS.contains(&k), "{k}");
     }
-    assert!(!library::KINDS.contains(&"Operation::Scry"));
     assert_eq!(library::VERSION, "library/2");
 }
 
@@ -220,16 +228,28 @@ fn the_shapes_it_leaves_refuse_by_name() {
     assert_eq!(r(put(&theirs, 0)), "shape:arrival");
 }
 
-/// The ops it does not take keep today's refusals: scry and surveil, and a
-/// move of selected objects to a zone the family does not put into.
-/// A move of a non-selected object set onto the battlefield now lowers to
-/// `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }`.
+/// The ops it does not take keep today's refusals: a scry or surveil that
+/// is not a constant 0 to 6 for you, and a move of selected objects to a zone the
+/// family does not put into. A move of a non-selected object set onto the
+/// battlefield lowers to `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }`.
 #[test]
 fn what_it_does_not_take_keeps_todays_refusal() {
     for k in ["Scry", "Surveil"] {
         let e = json(&format!(r#"{{"kind":"{k}","args":{{}}}}"#));
         assert!(library::effect(k, &e).is_none(), "{k}");
         assert_eq!(refusal(ability::effect(&e)), format!("Operation::{k}"));
+        // A variable amount, a seventh card, another player: not taken.
+        for (n, who) in [
+            (r#"{"kind":"AnnouncedX"}"#, YOU),
+            (r#"{"kind":"Constant","args":7}"#, YOU),
+            (r#"{"kind":"Constant","args":-1}"#, YOU),
+            (r#"{"kind":"Constant","args":1}"#, r#"{"kind":"Acting"}"#),
+        ] {
+            let e = look(k, n, who);
+            let a = e.get("args").unwrap();
+            assert!(library::effect(k, a).is_none(), "{k} {n} {who}");
+            assert_eq!(refusal(ability::effect(&e)), format!("Operation::{k}"));
+        }
     }
     let exile = r#"{"Exile":{"visibility":"FaceUp"}}"#;
     assert_eq!(
@@ -251,4 +271,22 @@ fn what_it_does_not_take_keeps_todays_refusal() {
             controller: PlayerRef::You,
         }
     );
+}
+
+/// CR 701.22a, 701.25a: a scry or surveil of a constant amount for you
+/// lowers to `Library::Scry` or `Library::Surveil`, from 0 up to six.
+#[test]
+fn a_scry_and_a_surveil_of_a_constant_lower() {
+    use gx_front::ir::value::Value as Amount;
+    for n in 0..=6 {
+        let c = format!(r#"{{"kind":"Constant","args":{n}}}"#);
+        assert_eq!(
+            lowered(&look("Scry", &c, YOU)),
+            Library::Scry(PlayerRef::You, Amount::Fixed(n))
+        );
+        assert_eq!(
+            lowered(&look("Surveil", &c, YOU)),
+            Library::Surveil(PlayerRef::You, Amount::Fixed(n))
+        );
+    }
 }

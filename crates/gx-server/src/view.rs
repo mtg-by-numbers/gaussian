@@ -315,6 +315,7 @@ pub fn write_ask(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, p: &Posed) {
         Topic::YesNo => "yes_no",
         Topic::Replacement => "replacement",
         Topic::StateBased => "state_based",
+        Topic::Library => "library",
     };
     o.str("topic", name);
     // CR 903.9a, 903.9b: a commander's move offer, named so a client can

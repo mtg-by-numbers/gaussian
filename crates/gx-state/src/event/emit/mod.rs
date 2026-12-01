@@ -41,6 +41,7 @@ mod copies;
 mod derived;
 mod game;
 mod known;
+pub mod library_order;
 mod link;
 mod marks;
 mod moves;
@@ -55,7 +56,6 @@ mod sets;
 mod shields;
 mod staged;
 mod triggers;
-
 pub use attach::{attached_to, chain_of};
 pub use cast::{mana, stack_word};
 pub use ce::{
@@ -322,11 +322,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
 
     fn seat(&self, ev: &Event, k: K) -> Result<usize, EmitError> {
         let s = ev.seat() as usize;
-        if s < self.n && s < self.seats.len() {
-            Ok(s)
-        } else {
-            Err(EmitError::BadOperand(k))
-        }
+        (s < self.n && s < self.seats.len())
+            .then_some(s)
+            .ok_or(EmitError::BadOperand(k))
     }
 
     fn fold(
@@ -368,6 +366,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Chance => self.fold_chance(ev),
             K::Shuffle => self.fold_shuffle(ev, payload),
             K::Designate | K::Undesignate => self.fold_designate(ev, kind == K::Designate),
+            K::LibraryOrder => self.fold_library_order(ev, payload),
             K::SeatLeaves => self.fold_seat_leaves(ev),
             K::TailOwed => self.fold_tail_owed(ev),
             K::DamageDealt => self.fold_damage_dealt(ev),
@@ -452,6 +451,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::RemoveCounters.mask()
     | K::Chance.mask()
     | K::Shuffle.mask()
+    | library_order::FOLDS
     | K::Designate.mask()
     | K::Undesignate.mask()
     | K::SeatLeaves.mask()

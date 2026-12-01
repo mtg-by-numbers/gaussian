@@ -292,7 +292,12 @@ impl Exec<'_> {
         // token in register `a` whatever the slot's incarnation (F7,
         // REVIEW-338 F2). Slots fit u16, so `slot + 1` fits the u32 word.
         self.aux = u32::from(o.slot) + 1;
-        self.moved::<J, L, G>(g, d, log, a, o, pc)
+        self.moved::<J, L, G>(g, d, log, a, o, pc)?;
+        // The creation did not suspend (an `Err` above leaves `aux` for the
+        // restart): the slot is consumed, so a later op that keeps its own
+        // state in `aux` (`SCRY`, `SURVEIL`) starts clean.
+        self.aux = 0;
+        Ok(())
     }
 
     /// The first slot past every `Cause::Create` zone move staged in the

@@ -8,8 +8,7 @@
 //! ops `gx-compile`'s library shapes emit. Four seats; every engine call runs
 //! armed, allocating nothing. Invented card names only.
 //!
-//! `SCRY` and `SURVEIL` are not built (they need `emit` to fold
-//! `LibraryOrder`): a routine that names one stops as `Unsupported`.
+//! `SCRY` and `SURVEIL` are in `w10_library2.rs`.
 
 gx_alloc::install!();
 
@@ -453,6 +452,16 @@ fn a_search_puts_the_found_land_onto_the_battlefield_tapped_and_shuffles() {
     want.sort_unstable();
     assert_eq!(offered, want, "its own library's lands, by slot");
     assert!(done, "a search for a quality may find nothing (701.23b)");
+    // CR 701.23a, 401.2: the searcher looks at the cards it may find, and
+    // no other seat does; a card it may not find stays hidden.
+    for &s in &offered {
+        assert_eq!(w.g.slots[usize::from(s)].known, 1 << me, "slot {s}");
+    }
+    for s in w.library(me) {
+        if !offered.contains(&s) {
+            assert_eq!(w.g.slots[usize::from(s)].known, 0, "slot {s}");
+        }
+    }
     // Pick the first land offered: entry 0.
     let found = offered[0];
     let o = w.apply(&q, 0);
@@ -585,44 +594,6 @@ fn rollback_across_the_resolution_restores_the_library_order() {
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.library(me), order, "the order is back");
     assert_eq!(w.g.slots.to_vec(), slots, "every slot is back");
-}
-
-/// `SCRY` and `SURVEIL` are not built: a routine naming one stops as
-/// `Unsupported`, as before this family.
-#[test]
-fn scry_and_surveil_are_not_built() {
-    use gx_core::exec::{Context, Exec, ExecError, Routine, Work};
-    use gx_view::derive::PullCx;
-    for text in [
-        "SCRY ctx.controller, #1, ctx.controller\nRET",
-        "SURVEIL ctx.controller, #1\nRET",
-    ] {
-        let (mut w, _) = W::new(12);
-        let code = ops(text);
-        let routine = Routine {
-            ops: &code,
-            consts: &[],
-        };
-        let mut staged = [Event::ZERO; 8];
-        let mut payload = [0u16; 8];
-        let mut ex = Exec::new(
-            Context::seats(1, 1),
-            Work {
-                staged: &mut staged,
-                payload: &mut payload,
-                derive: PullCx::new(&*BOOK, &mut *w.x),
-            },
-        );
-        let r = ex.run::<Full, Log, St, _>(
-            &mut w.g,
-            &mut w.d,
-            &mut w.log,
-            &mut StoreRng,
-            &routine,
-            100,
-        );
-        assert!(matches!(r, Err(ExecError::Unsupported(_))), "{text}: {r:?}");
-    }
 }
 
 /// The exec of `PUT_ONTO_BATTLEFIELD` alone: a card of the owner's goes

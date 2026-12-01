@@ -202,7 +202,8 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 | Sets a routine builds (planned) | a set tail inside the `Resolve` frame, k x S/8 bytes, sized at push from the routine | a store pool of ObjRef lists; one fixed tail of 6 sets in every `Resolve` | no new store bytes ([D17](00-decisions.md)); 93% of abilities have no set and keep 56 bytes ([02](02-ir-program-filters.md#set-registers)). CR 608.2c |
 | Cast during resolution (planned) | the `CAST` op pushes a `Cast` frame above `Resolve`; `CastCommitted` pops back to `Resolve` with no priority | resolve first, then cast at the next priority | CR 608.2g: the spell is cast mid-resolution and the resolution continues; the `Cast` frame reads `below` to know it. |
 | Vote (planned) | the `VOTE` op pushes `Choose` of kind vote, one decision per vote, into a tally register | a vote frame kind of its own | the `Choose` frame already walks seats in turn and delivers each answer; CR 701.38a, 701.38d |
-| A search's finds | one `Choose` kind, `LIBRARY`: the frame holds a second slot bitset after the pick set, the **candidates**, marked once when the choice is posed (each card of the searcher's library through `pf::test`); the picks are delivered whole into set register `s0` of the `Resolve` frame (`resolve::put_set`) | one kind per question ("find", "top N"); a pool of `ObjRef` lists; a filter kept in the frame and re-run for every legal list | a search may find fewer, or none (CR 701.23b), so `min` is 0 unless the search names no quality and an exact count; the legal list is the candidates and `DONE`, no card twice; a seat that left delivers nothing (CR 800.4a). The scry and surveil split would be a second use of the same kind once `emit` folds `LibraryOrder` (not built). CR 701.23, 608.2c |
+| A search's finds | one `Choose` kind, `LIBRARY`: the frame holds a second slot bitset after the pick set, the **candidates**, marked once when the choice is posed (each card of the searcher's library through `pf::test`); the picks are delivered whole into set register `s0` of the `Resolve` frame (`resolve::put_set`) | one kind per question ("find", "top N"); a pool of `ObjRef` lists; a filter kept in the frame and re-run for every legal list | a search may find fewer, or none (CR 701.23b), so `min` is 0 unless the search names no quality and an exact count; the legal list is the candidates and `DONE`, no card twice; a seat that left delivers nothing (CR 800.4a); the searcher looks at the cards it may find (one `LookAt` row each, posed with the choice, shown to it alone). The scry and surveil split is a second use of the same kind (below). CR 701.23, 608.2c |
+| A scry's or surveil's cards | the same `LIBRARY` kind; the op keeps its own state in the `Resolve` frame's `aux` word and restarts at itself after each answer; the frame's candidates are the top cards at the positions the op names (`begin_top`); every answer lands in `s0` and is read back as a position | a second kind (`LIBRARY_TOP`) with its own table row and file; the order held in the frame; one `LibraryOrder` row per pick | no new kind and no new frame bytes: the first answer (any number of the top `n`: min 0, max `n`) names the cards that go to the bottom (scry) or the graveyard (surveil); each end of two or more cards is then ordered by one pick per position (min = max = 1, the last card of an end no choice); one `LibraryOrder` row per end that moves, then, for surveil, a `ZoneMove` per card put into the graveyard. `n` is at most 6 (the state word holds five order picks); the compiled routine asks for `s0` through a `SET_OP s0, s0, #0` clear after the op. CR 701.22a, 701.25a |
 
 </details>
 
@@ -219,6 +220,20 @@ flowchart TB
   D -->|"picks, whole"| T[("Resolve s0<br/>put_set")]:::key
   T --> F["FOR_EACH_IN s0:<br/>PUT_ONTO_BATTLEFIELD<br/>tapped, one batch"]
   F --> H["SHUFFLE:<br/>always, even with nothing found"]:::key
+```
+
+**A scry inside a resolution** (CR 701.22a, 701.25a): `SCRY` or `SURVEIL` looks at the top cards
+(`LookAt`, for the scrying seat only), then asks again and again through the same `LIBRARY` kind, restarting
+at itself each time with its state in the frame's `aux` word, until every end is ordered; one batch then
+writes the order, and for a surveil moves the picked cards to the graveyard.
+
+```mermaid
+flowchart TB
+  O["SCRY n or SURVEIL n"] --> L["LookAt the top n:<br/>one row a card,<br/>this seat only"]
+  L --> Q1{"any number of the n:<br/>to the bottom or<br/>the graveyard"}
+  Q1 -->|"picks in s0"| Q2{"an end of two or more:<br/>one pick a position"}
+  Q2 -->|"each pick in s0,<br/>kept in aux"| Q2
+  Q2 -->|"every end ordered"| B["one batch:<br/>LibraryOrder a end,<br/>ZoneMove a surveilled card"]:::key
 ```
 
 ## LLD

@@ -118,6 +118,9 @@ pub enum Topic {
     /// A state-based choice: the legend rule or a commander's return (CR
     /// 704.5j, 903.9a).
     StateBased = 8,
+    /// Cards of a library (CR 701.23a, 701.22a): a search's finds, a scry's
+    /// or surveil's cards; an object pick by slot, as a hand pick is.
+    Library = 9,
 }
 
 /// The [`Topic`] of a decision posed by a frame of `kind` at stage `pc`;
@@ -135,6 +138,7 @@ pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
         FrameKind::Choose => match ckind & 0x0f {
             ck::HAND => Topic::Hand,
             ck::PERMANENT => Topic::Permanent,
+            ck::LIBRARY => Topic::Library,
             ck::YES_NO | ck::FLOW | ck::PAY => Topic::YesNo,
             _ => Topic::Plain,
         },
