@@ -1,9 +1,11 @@
 //! Characteristic-defining abilities in the layer walk (CR 604.3, 613.3).
 //!
 //! A stub: [`apply`] changes nothing. The w11-cda brief fills it: it reads
-//! `Program::cda` (when `Program::has_cda`) for the members of the walk's
-//! set and writes their types (layer 4), colours (layer 5) or power and
-//! toughness (layer 7a) before the layer's other entries.
+//! `Program::cda` (when `Program::has_cda`) through [`super::cda_active`],
+//! which keeps the records a Class level leaves functioning (CR 717.2a), for
+//! the members of the walk's set and writes their types (layer 4), colours
+//! (layer 5) or power and toughness (layer 7a) before the layer's other
+//! entries.
 //!
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 

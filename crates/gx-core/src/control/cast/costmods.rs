@@ -24,6 +24,7 @@ use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::level_src;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
@@ -111,8 +112,18 @@ impl Active {
             } else {
                 flag::OPPONENTS
             };
+            let level = chars::level_of(prog, s.ctl_base);
             for (at, m) in mods.iter().enumerate() {
-                if m.flags & mine == 0 {
+                // CR 717.2a: a Class level gates each modifier.
+                if m.flags & mine == 0
+                    || !chars::record_active(
+                        prog,
+                        level,
+                        (card, face),
+                        level_src::COST_MOD,
+                        at as u8,
+                    )
+                {
                     continue;
                 }
                 let Some(slot) = a.rows.get_mut(a.n) else {

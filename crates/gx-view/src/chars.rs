@@ -85,6 +85,8 @@ mod cda;
 mod copy;
 pub use copy::{ability_face, copies, face_of, printed_face};
 mod keyword;
+mod level;
+pub use level::{casting_active, cda_active, level_of, record_active};
 mod patch;
 mod scope;
 mod seed;

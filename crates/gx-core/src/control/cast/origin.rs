@@ -39,6 +39,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::layout;
+use gx_view::chars;
 
 use super::candidates::targets_feasible;
 use super::{
@@ -107,7 +108,7 @@ fn flashbacks<
         ) {
             let record = r.slots.get(usize::from(s)).is_some_and(|x| {
                 x.status & (status::TOKEN | status::COPY) == 0
-                    && prog.casting(x.card, 0).iter().any(|c| c.flashback())
+                    && chars::casting_active(prog, x.card, 0).any(|c| c.flashback())
             });
             if record {
                 walk.insert(s);
@@ -153,7 +154,7 @@ fn flashback_castable<
     let Some(mut spell) = prog.spell(card, 0) else {
         return Ok(false);
     };
-    let Some(record) = prog.casting(card, 0).iter().find(|c| c.flashback()) else {
+    let Some(record) = chars::casting_active(prog, card, 0).find(|c| c.flashback()) else {
         return Ok(false);
     };
     let printed = prog.face(card, 0);
@@ -192,7 +193,7 @@ fn flashback_castable<
 pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> Pips {
     let mut red: Pips = [0; 8];
     if prog.has_casting() {
-        for c in prog.casting(card, face).iter().filter(|c| c.reduces()) {
+        for c in chars::casting_active(prog, card, face).filter(|c| c.reduces()) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
             }
@@ -222,7 +223,7 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let no_cost = prog.face(card, face).no_cost;
     if as_ == FLASHBACK
-        && let Some(c) = prog.casting(card, face).iter().find(|c| c.flashback())
+        && let Some(c) = chars::casting_active(prog, card, face).find(|c| c.flashback())
     {
         return (!(no_cost && c.flags & gx_prog::casting::flag::PRINTED != 0))
             .then(|| c.cost(spell.cost));
