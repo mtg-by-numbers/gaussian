@@ -34,10 +34,10 @@ group! {
     /// A battle reads as an Equipment: it stays attached to its host (CR 310.10).
     BattleStaysAttached,
     /// Defense counters vanish from a battle the moment they are put there:
-    /// its defense is not its counters (CR 310.4c).
+    /// its defense is not its counters (CR 310.4c, 122.1g).
     DefenseNotCounters,
     /// Loyalty counters vanish from a planeswalker: its loyalty is not its
-    /// counters (CR 306.5c).
+    /// counters (CR 306.5c, 122.1e).
     LoyaltyNotCounters,
     /// A planeswalker enters with no loyalty counters (CR 209.1, 306.5, 306.5b).
     NoLoyaltyEntry,
@@ -69,8 +69,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ProtectorMoved, &["310.9b", "310.9c"]),
     (M::BattlesAtInstantSpeed, &["310.1"]),
     (M::BattleStaysAttached, &["310.10"]),
-    (M::DefenseNotCounters, &["310.4c"]),
-    (M::LoyaltyNotCounters, &["306.5c"]),
+    (M::DefenseNotCounters, &["310.4c", "122.1g"]),
+    (M::LoyaltyNotCounters, &["306.5c", "122.1e"]),
     (M::NoLoyaltyEntry, &["209.1", "306.5", "306.5b"]),
     (M::NoDefenseEntry, &["210.1", "310.4", "310.4b"]),
     (M::PlaneswalkerSpellFizzles, &["306.2"]),
