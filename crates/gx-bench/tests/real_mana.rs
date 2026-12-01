@@ -76,17 +76,14 @@ fn a_real_choice_land_pays_either_colour() {
         println!("real_mana: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let lands: Vec<&Lowered> = pool.iter().filter(|l| choice_land(l).is_some()).collect();
-    println!(
-        "real_mana: two-colour choice lands in the pool: {}",
-        lands.len()
-    );
-    let land = *lands
+    const LAND: &str = "02e81bb8-ba80-4483-9b9f-973dcae0fc9d";
+    let land = pool
         .iter()
-        .find(|l| gx_compile::layout::compile(&l.card, &Default::default()).is_ok())
-        .expect("a choice land compiles");
-    let [a, b] = choice_land(land).unwrap();
-    let row = gx_compile::layout::compile(&land.card, &Default::default()).unwrap();
+        .find(|l| l.oracle_id == LAND)
+        .expect("pinned choice land lowers");
+    let [a, b] = choice_land(land).expect("pinned choice land shape");
+    let row = gx_compile::layout::compile(&land.card, &Default::default())
+        .expect("pinned choice land compiles");
     for m in [a, b] {
         let one = row
             .abilities

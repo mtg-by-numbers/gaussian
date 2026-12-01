@@ -293,23 +293,28 @@ fn token_id(w: &World) -> u16 {
     }
 }
 
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
 /// CR 111.1, 111.2, 111.3, 701.7a, 302.6: two tokens, two slots, the
 /// caster's, with the recipe's characteristics, summoning sick; then one
 /// leaves the battlefield and ceases to exist (CR 111.7, 704.5d).
 #[test]
 fn a_spell_makes_two_creature_tokens_that_cease_when_they_leave() {
+    const SPELL: &str = "0c8ab7bf-7b6a-4a34-b988-9f3f4d84a9ea";
     let Some(pool) = pool() else {
         println!("real_tokens: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let (spell, k) = pool
-        .iter()
-        .find_map(|l| {
-            token_spell(l)
-                .filter(|k| k.count == Value::Fixed(2) && !l.card.cost.is_some_and(|c| c.x > 0))
-                .map(|k| (l, k))
-        })
-        .expect("a spell that makes two creature tokens");
+    let spell = by_id(&pool, SPELL);
+    let k = token_spell(spell).expect("pinned two-token spell compiles");
+    assert!(
+        k.count == Value::Fixed(2) && !spell.card.cost.is_some_and(|c| c.x > 0),
+        "pinned two-token spell shape"
+    );
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell])).unwrap());
     let id = token_id(&w);
     assert!(usize::from(id) > w.book.len(), "a token face is not a card");
@@ -363,18 +368,14 @@ fn a_spell_makes_two_creature_tokens_that_cease_when_they_leave() {
 /// the X announced, in one batch.
 #[test]
 fn a_spell_makes_x_tokens() {
+    const SPELL: &str = "25cb5c86-83cd-4a06-b0d1-a0f6fc9158a6";
     let Some(pool) = pool() else {
         println!("real_tokens: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let (spell, k) = pool
-        .iter()
-        .find_map(|l| {
-            token_spell(l)
-                .filter(|k| k.count == Value::X)
-                .map(|k| (l, k))
-        })
-        .expect("a spell that makes X creature tokens");
+    let spell = by_id(&pool, SPELL);
+    let k = token_spell(spell).expect("pinned X-token spell compiles");
+    assert_eq!(k.count, Value::X, "pinned X-token spell shape");
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[spell])).unwrap());
     let id = token_id(&w);
     let armed = gx_alloc::check::arm();
@@ -411,20 +412,21 @@ fn a_spell_makes_x_tokens() {
 /// share its card id.
 #[test]
 fn token_faces_are_deduplicated_per_program() {
+    const A: &str = "7df3e379-c217-416e-a1c8-46338608c49e";
+    const B: &str = "a2373025-20c1-4416-91f7-e51f68dbd146";
     let Some(pool) = pool() else {
         println!("real_tokens: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let mut by_face: std::collections::BTreeMap<&TokenFace, Vec<&Lowered>> = Default::default();
-    for l in &pool {
-        if let Some(k) = token_spell(l) {
-            by_face.entry(&k.face).or_default().push(l);
-        }
-    }
-    let (face, cards) = by_face
-        .iter()
-        .find(|(_, v)| v.len() >= 2)
-        .expect("two spells making the same token");
+    let cards = [by_id(&pool, A), by_id(&pool, B)];
+    let fa = &token_spell(cards[0])
+        .expect("pinned token spell A compiles")
+        .face;
+    let fb = &token_spell(cards[1])
+        .expect("pinned token spell B compiles")
+        .face;
+    assert_eq!(fa, fb, "both pinned spells make the same token");
+    let face = fa;
     let book = RealBook::of(&[cards[0], cards[1]]).unwrap();
     assert_eq!(book.len(), 2, "two cards");
     let ids: Vec<u16> = [1u16, 2]

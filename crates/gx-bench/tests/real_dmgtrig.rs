@@ -163,31 +163,36 @@ fn is_raider(e: &TriggerEvent) -> bool {
             && d.subject == Subject::Source)
 }
 
-/// A creature with one such trigger whose body is only "draw n cards" with no
-/// target, and no other ability but keywords, that compiles.
-fn find(pool: &[Lowered]) -> Option<(&Lowered, i32)> {
-    pool.iter().find_map(|l| {
-        let mut trig = Vec::new();
-        for a in &l.card.abilities {
-            match a {
-                Ability::Triggered { event, body } => trig.push((event, body)),
-                Ability::Keyword(_) => {}
-                _ => return None,
-            }
+/// The pinned creature with one such trigger whose body is only "draw n cards"
+/// with no target, and no other ability but keywords, that compiles.
+fn pinned<'a>(pool: &'a [Lowered], id: &str) -> (&'a Lowered, i32) {
+    let l = pool
+        .iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"));
+    let mut trig = Vec::new();
+    for a in &l.card.abilities {
+        match a {
+            Ability::Triggered { event, body } => trig.push((event, body)),
+            Ability::Keyword(_) => {}
+            _ => panic!("pinned card {id} has unexpected ability"),
         }
-        let [(e, b)] = trig.as_slice() else {
-            return None;
-        };
-        let [Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(n))] = b.effects.as_slice()
-        else {
-            return None;
-        };
-        let ok = is_raider(e)
+    }
+    let [(e, b)] = trig.as_slice() else {
+        panic!("pinned card {id} does not have one trigger");
+    };
+    let [Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(n))] = b.effects.as_slice()
+    else {
+        panic!("pinned card {id} draw effect");
+    };
+    assert!(
+        is_raider(e)
             && b.targets.is_empty()
             && l.card.is(CardType::Creature)
-            && compile(&l.card, &gx_compile::filter::Subtypes::default()).is_ok();
-        ok.then_some((l, *n))
-    })
+            && compile(&l.card, &gx_compile::filter::Subtypes::default()).is_ok(),
+        "pinned card {id} compiles with the combat-damage-draw shape"
+    );
+    (l, *n)
 }
 
 /// The five basic lands (CR 305.6).
@@ -215,7 +220,8 @@ fn hand(w: &W, s: u8) -> u16 {
 #[test]
 fn combat_damage_to_a_player_draws_once() {
     let Some(pool) = pool() else { return };
-    let (card, n) = find(&pool).expect("a combat-damage-draw creature");
+    const CARD: &str = "51f4eb1f-abf2-425a-b78e-cafac177da89";
+    let (card, n) = pinned(&pool, CARD);
     let mut cards = vec![card];
     cards.extend(basics(&pool));
     let mut w = W::new(RealBook::of(&cards).expect("the cards compile"));

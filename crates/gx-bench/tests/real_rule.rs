@@ -214,28 +214,38 @@ fn pool() -> Option<(std::path::PathBuf, Vec<Lowered>)> {
     Some((dir, cards))
 }
 
-/// A vanilla creature with positive toughness.
-fn vanilla(pool: &[Lowered]) -> &Lowered {
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
     pool.iter()
-        .find(|l| {
-            l.card.is(CardType::Creature)
-                && l.card.types.len() == 1
-                && l.card.abilities.is_empty()
-                && l.card.pt.is_some_and(|p| p.0 > 0 && p.1 > 0)
-                && compiled(l).is_some()
-        })
-        .expect("a vanilla creature")
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
 }
 
-/// The one static of a compiled card, when every one of its parts is a rule
-/// part of `bits` whose scope passes `ok`.
-fn rule_card(
-    pool: &[Lowered],
+/// The pinned vanilla creature with positive toughness.
+fn vanilla(pool: &[Lowered]) -> &Lowered {
+    const ID: &str = "0056e07b-416b-487e-9e6c-3697db402dd4";
+    let l = by_id(pool, ID);
+    assert!(
+        l.card.is(CardType::Creature)
+            && l.card.types.len() == 1
+            && l.card.abilities.is_empty()
+            && l.card.pt.is_some_and(|p| p.0 > 0 && p.1 > 0)
+            && compiled(l).is_some(),
+        "pinned vanilla creature {ID} compiles"
+    );
+    l
+}
+
+/// The pinned card whose one static has only rule parts of `bits` whose
+/// scope passes `ok`.
+fn rule_card<'a>(
+    pool: &'a [Lowered],
+    id: &str,
     creature: bool,
     bits: u8,
     ok: impl Fn(&gx_compile::statics::Scope) -> bool,
-) -> Option<&Lowered> {
-    pool.iter().find(|l| {
+) -> &'a Lowered {
+    let l = by_id(pool, id);
+    assert!(
         (!creature || l.card.is(CardType::Creature))
             && compiled(l).is_some_and(|r| {
                 r.statics.len() == 1
@@ -243,8 +253,10 @@ fn rule_card(
                         .parts
                         .iter()
                         .all(|p| p.op == Op::Rule(bits) && ok(&p.scope))
-            })
-    })
+            }),
+        "pinned rule card {id} compiles with expected shape"
+    );
+    l
 }
 
 /// The rule bits the compile gives are the view's, shifted down by four.
@@ -265,8 +277,9 @@ fn a_real_creature_that_cant_block_is_never_a_block_candidate() {
         println!("real_rule: SKIP: {}", ogram::ABSENT);
         return;
     };
+    const WALL: &str = "04936918-7ef3-42fa-b0cd-87d18cb69d2c";
     let me = |s: &gx_compile::statics::Scope| s.self_only;
-    let wall = rule_card(&pool, true, CANT_BLOCK, me).expect("a card of this shape");
+    let wall = rule_card(&pool, WALL, true, CANT_BLOCK, me);
     let plain = vanilla(&pool);
     let book = RealBook::of(&[wall, plain]).expect("the cards compile");
     assert!(book.has_rules());
@@ -352,8 +365,9 @@ fn a_real_unblockable_attacker_is_never_blocked() {
         println!("real_rule: SKIP: {}", ogram::ABSENT);
         return;
     };
+    const SNEAK: &str = "104a8f76-d178-4a33-bb59-e8767da3d982";
     let me = |s: &gx_compile::statics::Scope| s.self_only;
-    let sneak = rule_card(&pool, true, CANT_BE_BLOCKED, me).expect("a card of this shape");
+    let sneak = rule_card(&pool, SNEAK, true, CANT_BE_BLOCKED, me);
     let plain = vanilla(&pool);
     let book = RealBook::of(&[sneak, plain]).expect("the cards compile");
     let mut w = W::new(book);

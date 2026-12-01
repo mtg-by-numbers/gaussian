@@ -199,17 +199,25 @@ fn pool() -> Option<(std::path::PathBuf, Vec<Lowered>)> {
     Some((dir, cards))
 }
 
-/// A vanilla creature with positive toughness.
-fn vanilla(pool: &[Lowered]) -> &Lowered {
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
     pool.iter()
-        .find(|l| {
-            l.card.is(CardType::Creature)
-                && l.card.types.len() == 1
-                && l.card.abilities.is_empty()
-                && l.card.pt.is_some_and(|p| p.0 > 0 && p.1 > 0)
-                && compiled(l).is_some()
-        })
-        .expect("a vanilla creature")
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
+/// The pinned vanilla creature with positive toughness.
+fn vanilla(pool: &[Lowered]) -> &Lowered {
+    const ID: &str = "0056e07b-416b-487e-9e6c-3697db402dd4";
+    let l = by_id(pool, ID);
+    assert!(
+        l.card.is(CardType::Creature)
+            && l.card.types.len() == 1
+            && l.card.abilities.is_empty()
+            && l.card.pt.is_some_and(|p| p.0 > 0 && p.1 > 0)
+            && compiled(l).is_some(),
+        "pinned vanilla creature {ID} compiles"
+    );
+    l
 }
 
 /// The one static of a compiled card whose every other ability is a keyword.
@@ -230,43 +238,43 @@ fn yours(s: &Scope, other: bool) -> bool {
         && !s.attached
 }
 
-/// A card whose one static pumps the creatures its controller controls,
-/// "other" or not, a creature if the pool has one (a lord); its total pump
-/// (power, toughness).
-fn lord(pool: &[Lowered], other: bool) -> Option<(&Lowered, (i16, i16))> {
-    let shape = |l: &&Lowered| {
-        let r = compiled(l)?;
-        if !only_static(l, &r) {
-            return None;
-        }
-        let mut pump = (0, 0);
-        for p in &r.statics[0].parts {
-            match p.op {
-                Op::ModPt { p: dp, t: dt } if yours(&p.scope, other) => {
-                    pump = (pump.0 + dp, pump.1 + dt);
-                }
-                _ => return None,
+/// The pinned card whose one static pumps the creatures its controller
+/// controls, "other" or not; its total pump (power, toughness).
+fn lord<'a>(pool: &'a [Lowered], id: &str, other: bool) -> (&'a Lowered, (i16, i16)) {
+    let l = by_id(pool, id);
+    let r = compiled(l).unwrap_or_else(|| panic!("pinned lord {id} compiles"));
+    assert!(only_static(l, &r), "pinned lord {id} static shape");
+    let mut pump = (0, 0);
+    for p in &r.statics[0].parts {
+        match p.op {
+            Op::ModPt { p: dp, t: dt } if yours(&p.scope, other) => {
+                pump = (pump.0 + dp, pump.1 + dt);
             }
+            _ => panic!("pinned lord {id} op"),
         }
-        (pump.0 > 0 && pump.1 >= 0).then_some(pump)
-    };
-    let creature = |l: &&Lowered| l.card.is(CardType::Creature);
-    let pick = |want: bool| {
-        pool.iter()
-            .filter(|l| creature(l) == want)
-            .find_map(|l| shape(&l).map(|p| (l, p)))
-    };
-    pick(true).or_else(|| pick(false))
+    }
+    assert!(pump.0 > 0 && pump.1 >= 0, "pinned lord {id} positive pump");
+    (l, pump)
 }
 
-/// A real Aura or Equipment face (subtype `sub`) whose only static pumps
-/// the object it is attached to, lowered from its text with only that
+/// The pinned Aura or Equipment face `id` (subtype `sub`) whose only static
+/// pumps the object it is attached to, lowered from its text with only that
 /// static (its enchant or equip ability is another family).
-fn attachment(dir: &std::path::Path, sub: &str, ty: CardType) -> Option<(Lowered, (i16, i16))> {
+fn attachment(
+    dir: &std::path::Path,
+    id: &str,
+    sub: &str,
+    ty: CardType,
+) -> Option<(Lowered, (i16, i16))> {
     let rel = ogram::Release::open(dir).expect("the pinned release checks");
     let mut found = None;
     rel.faces(|f, _| {
-        if found.is_some() || !f.pool || f.layout != "normal" || f.status != "unique" {
+        if found.is_some()
+            || f.oracle_id != id
+            || !f.pool
+            || f.layout != "normal"
+            || f.status != "unique"
+        {
             return;
         }
         let ch = f.card.get("characteristics");
@@ -335,13 +343,13 @@ fn an_anthem_pumps_its_controllers_creatures_only() {
         println!("real_statics: SKIP: {}", ogram::ABSENT);
         return;
     };
+    const LORDS: &[(bool, &str)] = &[
+        (false, "3754dce0-3e97-406f-8807-a4942a222c41"),
+        (true, "21e9e1a9-5d6d-473e-adab-6a1e8e2b0ebd"),
+    ];
     let plain = vanilla(&pool);
-    let mut ran = 0;
-    for other in [false, true] {
-        let Some((lord, pump)) = lord(&pool, other) else {
-            println!("real_statics: no lord with other={other} in the pool");
-            continue;
-        };
+    for &(other, id) in LORDS {
+        let (lord, pump) = lord(&pool, id, other);
         let book = RealBook::of(&[lord, plain]).expect("the cards compile");
         let mut w = W::new(book);
         let armed = gx_alloc::check::arm();
@@ -372,10 +380,8 @@ fn an_anthem_pumps_its_controllers_creatures_only() {
             "its controller's creature"
         );
         assert_eq!((got.2.0, got.2.1), base(plain), "an opponent's creature");
-        ran += 1;
     }
-    assert!(ran > 0, "a lord of either shape is in the pool");
-    println!("real_statics: lords proved {ran}");
+    println!("real_statics: lords proved {}", LORDS.len());
 }
 
 /// CR 303.4m, 604.1: an Aura's static pumps the enchanted creature and
@@ -386,7 +392,9 @@ fn an_auras_bonus_is_on_the_enchanted_creature_until_it_leaves() {
         println!("real_statics: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let (aura, pump) = attachment(&dir, "Aura", CardType::Enchantment).expect("an Aura that pumps");
+    const AURA: &str = "00cb93a8-5d33-4c6a-9e2a-4b3560f76f3f";
+    let (aura, pump) =
+        attachment(&dir, AURA, "Aura", CardType::Enchantment).expect("pinned Aura compiles");
     let plain = vanilla(&pool);
     let book = RealBook::of(&[&aura, plain]).expect("the cards compile");
     let mut w = W::new(book);
@@ -417,8 +425,9 @@ fn an_equipments_bonus_follows_it_to_a_new_creature() {
         println!("real_statics: SKIP: {}", ogram::ABSENT);
         return;
     };
+    const EQ: &str = "01ab7724-1967-4da6-aebd-3729983d6a0e";
     let (eq, pump) =
-        attachment(&dir, "Equipment", CardType::Artifact).expect("an Equipment that pumps");
+        attachment(&dir, EQ, "Equipment", CardType::Artifact).expect("pinned Equipment compiles");
     let plain = vanilla(&pool);
     let book = RealBook::of(&[&eq, plain]).expect("the cards compile");
     let mut w = W::new(book);
@@ -452,28 +461,28 @@ fn a_keyword_grant_changes_who_can_block() {
         println!("real_statics: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let granter = pool
-        .iter()
-        .find(|l| {
-            compiled(l).is_some_and(|r| {
-                only_static(l, &r)
-                    && r.statics[0].parts.iter().all(|p| match p.op {
-                        Op::AddKeywords(k) => {
-                            k == kw::FLYING
-                                && p.scope.ctl == Rel::You
-                                && !p.scope.self_only
-                                && !p.scope.attached
-                                && p.scope.types_any & types::CREATURE != 0
-                        }
-                        _ => true,
-                    })
-                    && r.statics[0]
-                        .parts
-                        .iter()
-                        .any(|p| p.op == Op::AddKeywords(kw::FLYING))
-            })
-        })
-        .expect("a static that grants flying to its controller's creatures");
+    const GRANTER: &str = "94b703c4-5584-4913-8365-7e9f2f535c2d";
+    let granter = by_id(&pool, GRANTER);
+    assert!(
+        compiled(granter).is_some_and(|r| {
+            only_static(granter, &r)
+                && r.statics[0].parts.iter().all(|p| match p.op {
+                    Op::AddKeywords(k) => {
+                        k == kw::FLYING
+                            && p.scope.ctl == Rel::You
+                            && !p.scope.self_only
+                            && !p.scope.attached
+                            && p.scope.types_any & types::CREATURE != 0
+                    }
+                    _ => true,
+                })
+                && r.statics[0]
+                    .parts
+                    .iter()
+                    .any(|p| p.op == Op::AddKeywords(kw::FLYING))
+        }),
+        "pinned flying granter {GRANTER} compiles"
+    );
     let plain = vanilla(&pool);
     // Blocks offered to the defender's ground creature, with and without
     // the granting permanent on the attacker's side.

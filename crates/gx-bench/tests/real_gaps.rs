@@ -255,8 +255,23 @@ fn vanilla(l: &Lowered) -> bool {
         && l.card.types.len() == 1
 }
 
-fn find(pool: &[Lowered], f: impl Fn(&Lowered, &Row) -> bool) -> Option<&Lowered> {
-    pool.iter().find(|l| compiled(l).is_some_and(|r| f(l, &r)))
+const CREATURE: &str = "0056e07b-416b-487e-9e6c-3697db402dd4";
+
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
+fn pinned<'a>(pool: &'a [Lowered], id: &str, f: impl Fn(&Lowered, &Row) -> bool) -> &'a Lowered {
+    let l = by_id(pool, id);
+    let r = compiled(l).unwrap_or_else(|| panic!("pinned card {id} compiles"));
+    assert!(f(l, &r), "pinned card {id} keeps its shape");
+    l
+}
+
+fn pinned_vanilla(pool: &[Lowered]) -> &Lowered {
+    pinned(pool, CREATURE, |l, _| vanilla(l))
 }
 
 /// What the simple effects do to (target seat's life, caster's life,
@@ -309,8 +324,8 @@ fn an_activated_ability_with_a_target_resolves() {
         println!("real_gaps: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let src = find(&pool, |l, r| {
+    let creature = pinned_vanilla(&pool);
+    let src = pinned(&pool, "75a7fdd4-046a-433b-b16f-a0424a05c904", |l, r| {
         let [Ability::Activated { cost, body, limits }] = l.card.abilities.as_slice() else {
             return false;
         };
@@ -331,8 +346,7 @@ fn an_activated_ability_with_a_target_resolves() {
                 body.targets.as_slice(),
                 [t] if t.kind == TargetKind::Object(Zone::Battlefield)
             )
-    })
-    .expect("an artifact with a targeted removal ability");
+    });
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[creature, src])).unwrap());
     let armed = gx_alloc::check::arm();
     let (d, l, ln) = w.until(class::ACTIVATE, |w| {
@@ -367,24 +381,19 @@ fn a_trigger_chooses_its_target_as_it_is_put() {
         println!("real_gaps: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let (trig, a) = pool
-        .iter()
-        .find_map(|l| {
-            let [Ability::Triggered { event, body }] = l.card.abilities.as_slice() else {
-                return None;
-            };
-            let enters = *event
-                == TriggerEvent::ZoneChange {
-                    from: None,
-                    to: Zone::Battlefield,
-                    objects: Filter::SameObject(ObjRef::Source),
-                };
-            (enters && l.card.types == [CardType::Creature] && compiled(l).is_some())
-                .then(|| hurts_target(body).map(|a| (l, a)))
-                .flatten()
-        })
-        .expect("an enters trigger with a target");
+    let creature = pinned_vanilla(&pool);
+    let trig = by_id(&pool, "3792763c-7aa0-4055-b8a1-3257e0443ef1");
+    let [Ability::Triggered { event, body }] = trig.card.abilities.as_slice() else {
+        panic!("pinned trigger shape");
+    };
+    let enters = *event
+        == TriggerEvent::ZoneChange {
+            from: None,
+            to: Zone::Battlefield,
+            objects: Filter::SameObject(ObjRef::Source),
+        };
+    assert!(enters && trig.card.types == [CardType::Creature] && compiled(trig).is_some());
+    let a = hurts_target(body).expect("pinned trigger hurts target");
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[trig, creature])).unwrap());
     let armed = gx_alloc::check::arm();
     let (d, l, ln) = w.until(class::CAST, |w| {
@@ -415,8 +424,8 @@ fn a_spell_destroys_each_creature() {
         println!("real_gaps: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let wrath = find(&pool, |l, _| {
+    let creature = pinned_vanilla(&pool);
+    let wrath = pinned(&pool, "34515b16-c9a4-4f98-8c77-416a7a523407", |l, _| {
         let all = Effect::Destroy(ObjSet::Zone {
             zone: Zone::Battlefield,
             players: None,
@@ -424,8 +433,7 @@ fn a_spell_destroys_each_creature() {
         });
         l.card.abilities.len() == 1
             && spell_of(&l.card).is_some_and(|b| b.targets.is_empty() && b.effects == [all.clone()])
-    })
-    .expect("a spell that destroys each creature");
+    });
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[wrath, creature])).unwrap());
     let armed = gx_alloc::check::arm();
     let mut bodies = [Ref::from_u32(0); 4];
@@ -458,24 +466,20 @@ fn a_spell_hurts_each_opponent() {
         println!("real_gaps: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let (drain, n) = pool
-        .iter()
-        .find_map(|l| {
-            let b = spell_of(&l.card)?;
-            let [
-                Effect::Damage {
-                    to: Recipient::Players(PlayerSet::Opponents(PlayerRef::You)),
-                    amount: Value::Fixed(n),
-                },
-            ] = b.effects.as_slice()
-            else {
-                return None;
-            };
-            (b.targets.is_empty() && l.card.abilities.len() == 1 && compiled(l).is_some())
-                .then_some((l, *n))
-        })
-        .expect("a spell where each opponent loses life");
+    let creature = pinned_vanilla(&pool);
+    let drain = by_id(&pool, "81e6ade9-a38f-4655-b09c-9ca41a11face");
+    let b = spell_of(&drain.card).expect("pinned spell");
+    let [
+        Effect::Damage {
+            to: Recipient::Players(PlayerSet::Opponents(PlayerRef::You)),
+            amount: Value::Fixed(n),
+        },
+    ] = b.effects.as_slice()
+    else {
+        panic!("pinned drain shape");
+    };
+    let n = *n;
+    assert!(b.targets.is_empty() && drain.card.abilities.len() == 1 && compiled(drain).is_some());
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[drain, creature])).unwrap());
     let armed = gx_alloc::check::arm();
     let (d, l, ln) = w.until(class::CAST, |w| {
@@ -510,38 +514,38 @@ fn a_sacrifice_cost_is_paid_and_the_ability_resolves() {
         println!("real_gaps: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let (art, i, dc, dh) = pool
+    let creature = pinned_vanilla(&pool);
+    let art = by_id(&pool, "014c94d8-2c39-4d33-902b-fa2398406fd5");
+    let r = compiled(art).expect("pinned artifact compiles");
+    assert!(r.types == types::ARTIFACT && r.triggers.is_empty());
+    let (i, dc, dh) = art
+        .card
+        .abilities
         .iter()
-        .find_map(|l| {
-            let r = compiled(l)?;
-            if r.types != types::ARTIFACT || !r.triggers.is_empty() {
-                return None;
-            }
-            let acts = l.card.abilities.iter().filter_map(|a| match a {
-                Ability::Activated { cost, body, .. } => Some((cost, body)),
-                _ => None,
-            });
-            acts.enumerate().find_map(|(i, (cost, body))| {
-                let sac = cost.parts.iter().any(|p| {
-                    matches!(
-                        p,
-                        CostPart::Sacrifice {
-                            set: ObjSet::One(ObjRef::Source),
-                            ..
-                        }
-                    )
-                });
-                let other = cost
-                    .parts
-                    .iter()
-                    .all(|p| matches!(p, CostPart::Mana(_) | CostPart::Sacrifice { .. }));
-                let (a, dc, dh) = expected(&body.effects)?;
-                (sac && other && body.targets.is_empty() && a == 0 && (dc, dh) != (0, 0))
-                    .then_some((l, i as u32, dc, dh))
-            })
+        .filter_map(|a| match a {
+            Ability::Activated { cost, body, .. } => Some((cost, body)),
+            _ => None,
         })
-        .expect("an artifact that sacrifices itself");
+        .enumerate()
+        .find_map(|(i, (cost, body))| {
+            let sac = cost.parts.iter().any(|p| {
+                matches!(
+                    p,
+                    CostPart::Sacrifice {
+                        set: ObjSet::One(ObjRef::Source),
+                        ..
+                    }
+                )
+            });
+            let other = cost
+                .parts
+                .iter()
+                .all(|p| matches!(p, CostPart::Mana(_) | CostPart::Sacrifice { .. }));
+            let (a, dc, dh) = expected(&body.effects)?;
+            (sac && other && body.targets.is_empty() && a == 0 && (dc, dh) != (0, 0))
+                .then_some((i as u32, dc, dh))
+        })
+        .expect("pinned artifact sacrifices itself");
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[creature, art])).unwrap());
     let armed = gx_alloc::check::arm();
     let (d, l, ln) = w.until(class::ACTIVATE, |w| {
@@ -630,22 +634,27 @@ fn a_subtype_filter_tests_the_face() {
             x => one(x)?,
         }
     };
-    let (card, k, s) = pool
+    const CARD: &str = "06e18c42-d158-494d-979c-c2ac074a8ee3";
+    const YES: &str = "0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb";
+    let card = by_id(&pool, CARD);
+    let (ts, r) = (ir_targets(&card.card), compiled(card).expect("compiles"));
+    assert_eq!(ts.len(), specs(&r).len());
+    let (k, s) = ts
         .iter()
-        .find_map(|l| {
-            let ts = ir_targets(&l.card);
-            let r = compiled(l)?;
-            (ts.len() == specs(&r).len()).then_some(())?;
-            ts.iter().enumerate().find_map(|(k, t)| {
-                (t.kind == TargetKind::Object(Zone::Battlefield))
-                    .then(|| plain(&t.filter))
-                    .flatten()
-                    .map(|s| (l, k, s))
-            })
+        .enumerate()
+        .find_map(|(k, t)| {
+            (t.kind == TargetKind::Object(Zone::Battlefield))
+                .then(|| plain(&t.filter))
+                .flatten()
+                .map(|s| (k, s))
         })
-        .expect("a target filter on a subtype");
-    let yes = find(&pool, |l, _| vanilla(l) && l.card.subtypes.contains(&s)).expect("one with it");
-    let no = find(&pool, |l, _| vanilla(l) && !l.card.subtypes.contains(&s)).expect("one without");
+        .expect("pinned subtype target");
+    let yes = pinned(&pool, YES, |l, _| {
+        vanilla(l) && l.card.subtypes.contains(&s)
+    });
+    let no = pinned(&pool, CREATURE, |l, _| {
+        vanilla(l) && !l.card.subtypes.contains(&s)
+    });
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[card, yes, no])).unwrap());
     let spec = specs(w.book.row(1).unwrap())[k];
     let (a, b) = (
@@ -685,19 +694,15 @@ fn another_target_excludes_the_source() {
         }
         _ => false,
     };
-    let (card, k) = pool
+    let card = by_id(&pool, "062c8e40-dea7-4df7-bcaa-f1d696fe61c3");
+    let (ts, r) = (ir_targets(&card.card), compiled(card).expect("compiles"));
+    assert_eq!(ts.len(), specs(&r).len());
+    let k = ts
         .iter()
-        .find_map(|l| {
-            let ts = ir_targets(&l.card);
-            let r = compiled(l)?;
-            (ts.len() == specs(&r).len()).then_some(())?;
-            ts.iter()
-                .position(|t| {
-                    t.kind == TargetKind::Object(Zone::Battlefield) && types(&t.filter, &l.card)
-                })
-                .map(|k| (l, k))
+        .position(|t| {
+            t.kind == TargetKind::Object(Zone::Battlefield) && types(&t.filter, &card.card)
         })
-        .expect("an ability with another target");
+        .expect("pinned another target");
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[card])).unwrap());
     let spec = specs(w.book.row(1).unwrap())[k];
     let (src, two) = (
@@ -725,20 +730,14 @@ fn a_player_or_planeswalker_target() {
         println!("real_gaps: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let creature = find(&pool, |l, _| vanilla(l)).expect("a vanilla creature");
-    let (card, k) = pool
+    let creature = pinned_vanilla(&pool);
+    let card = by_id(&pool, "02e2dbde-2373-4f29-bd9d-787f1805b061");
+    let (ts, r) = (ir_targets(&card.card), compiled(card).expect("compiles"));
+    assert_eq!(ts.len(), specs(&r).len());
+    let k = ts
         .iter()
-        .find_map(|l| {
-            let ts = ir_targets(&l.card);
-            let r = compiled(l)?;
-            (ts.len() == specs(&r).len()).then_some(())?;
-            ts.iter()
-                .position(|t| {
-                    t.kind == TargetKind::Any && t.filter == Filter::Type(CardType::Planeswalker)
-                })
-                .map(|k| (l, k))
-        })
-        .expect("a player or planeswalker target");
+        .position(|t| t.kind == TargetKind::Any && t.filter == Filter::Type(CardType::Planeswalker))
+        .expect("pinned player or planeswalker target");
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[card, creature])).unwrap());
     let spec = specs(w.book.row(1).unwrap())[k];
     let c = w.put(1, 2, zone::battlefield(4));

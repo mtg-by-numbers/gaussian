@@ -367,17 +367,25 @@ fn book<'a>(pool: &'a [Lowered], cards: &[&'a Lowered]) -> (RealBook, u16) {
     (RealBook::of(&v).expect("the cards compile"), land)
 }
 
-/// A creature with no abilities, toughness 2 or more, one card type.
-fn vanilla(pool: &[Lowered]) -> &Lowered {
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
     pool.iter()
-        .find(|l| {
-            l.card.is(CardType::Creature)
-                && l.card.types.len() == 1
-                && l.card.abilities.is_empty()
-                && l.card.pt.is_some_and(|p| p.1 >= 2)
-                && compiled(l).is_some_and(|r| r.mana_value <= 3)
-        })
-        .expect("a vanilla creature")
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
+/// The pinned creature with no abilities, toughness 2 or more, one card type.
+fn vanilla(pool: &[Lowered]) -> &Lowered {
+    const ID: &str = "03ce2235-50d9-4f67-b588-166b9b37c664";
+    let l = by_id(pool, ID);
+    assert!(
+        l.card.is(CardType::Creature)
+            && l.card.types.len() == 1
+            && l.card.abilities.is_empty()
+            && l.card.pt.is_some_and(|p| p.1 >= 2)
+            && compiled(l).is_some_and(|r| r.mana_value <= 3),
+        "pinned vanilla creature {ID} compiles"
+    );
+    l
 }
 
 /// The fixed pump of an "attached" static, if that is all it is.
@@ -396,17 +404,19 @@ fn pump(s: &StaticAbility) -> Option<(i16, i16)> {
     }
 }
 
-/// An Aura whose abilities are enchant creature and one static that `st`
-/// accepts, mono-coloured `colour` (any when None), mana value at most 4.
-fn aura(
-    pool: &[Lowered],
+/// A pinned Aura whose abilities are enchant creature and one static that
+/// `st` accepts, mono-coloured `colour` (any when None), mana value at most 4.
+fn aura<'a>(
+    pool: &'a [Lowered],
+    id: &str,
     colour: Option<u8>,
     st: impl Fn(&StaticAbility) -> bool,
-) -> Option<&Lowered> {
-    pool.iter().find(|l| {
-        let shape = matches!(l.card.abilities.as_slice(),
-            [Ability::Keyword(Keyword::Enchant(_)), Ability::Static(s)]
-            | [Ability::Static(s), Ability::Keyword(Keyword::Enchant(_))] if st(s));
+) -> &'a Lowered {
+    let l = by_id(pool, id);
+    let shape = matches!(l.card.abilities.as_slice(),
+        [Ability::Keyword(Keyword::Enchant(_)), Ability::Static(s)]
+        | [Ability::Static(s), Ability::Keyword(Keyword::Enchant(_))] if st(s));
+    assert!(
         shape
             && compiled(l).is_some_and(|r| {
                 r.mech.attach == attach::AURA
@@ -414,37 +424,41 @@ fn aura(
                     && r.mana_value <= 4
                     && r.colours.count_ones() == 1
                     && colour.is_none_or(|c| r.colours == c)
-            })
-    })
+            }),
+        "pinned Aura {id} compiles with expected shape"
+    );
+    l
 }
 
-/// An Equipment whose abilities are equip and one pump on the equipped
-/// creature, castable and equipped twice from fifteen lands.
+/// The pinned Equipment whose abilities are equip and one pump on the
+/// equipped creature, castable and equipped twice from fifteen lands.
 fn equipment(pool: &[Lowered]) -> (&Lowered, (i16, i16)) {
-    pool.iter()
-        .find_map(|l| {
-            let (s, cost) = match l.card.abilities.as_slice() {
-                [Ability::Static(s), Ability::Keyword(Keyword::Equip(m))]
-                | [Ability::Keyword(Keyword::Equip(m)), Ability::Static(s)] => (s, m),
-                _ => return None,
-            };
-            let pt = pump(s)?;
-            let r = compiled(l)?;
-            let equip = cost.generic;
-            (r.mech.attach == attach::EQUIPMENT
-                && r.mana_value <= 4
-                && equip <= 4
-                && u32::from(r.mana_value) + 2 * u32::from(equip) <= 10)
-                .then_some((l, pt))
-        })
-        .expect("an Equipment with equip and a pump")
+    const ID: &str = "07fdc0b0-7131-411d-b0a8-f667165a64b8";
+    let l = by_id(pool, ID);
+    let (s, cost) = match l.card.abilities.as_slice() {
+        [Ability::Static(s), Ability::Keyword(Keyword::Equip(m))]
+        | [Ability::Keyword(Keyword::Equip(m)), Ability::Static(s)] => (s, m),
+        _ => panic!("pinned Equipment {ID} shape"),
+    };
+    let pt = pump(s).expect("pump");
+    let r = compiled(l).expect("pinned Equipment compiles");
+    let equip = cost.generic;
+    assert!(
+        r.mech.attach == attach::EQUIPMENT
+            && r.mana_value <= 4
+            && equip <= 4
+            && u32::from(r.mana_value) + 2 * u32::from(equip) <= 10,
+        "pinned Equipment {ID} cost and attach"
+    );
+    (l, pt)
 }
 
 /// CR 303.4a, 303.4m, 303.4f, 608.3c, 704.5m: a real pump Aura.
 #[test]
 fn a_real_aura_resolves_attached_pumps_its_host_and_dies_with_it() {
+    const AURA: &str = "090d88a9-7f2d-4bd1-a30a-7c48d05068be";
     let Some(pool) = pool() else { return };
-    let a = aura(&pool, None, |s| pump(s).is_some()).expect("a pump Aura");
+    let a = aura(&pool, AURA, None, |s| pump(s).is_some());
     let Some(Ability::Static(s)) = a
         .card
         .abilities
@@ -568,11 +582,11 @@ fn a_real_equipment_is_equipped_moves_and_stays_when_its_host_leaves() {
 /// CR 613.1b, 611.3a: a real control Aura.
 #[test]
 fn a_real_control_aura_takes_its_host_and_gives_it_back() {
+    const CTRL_AURA: &str = "cd0d7141-46d2-4aa3-bc77-6b3b4513803e";
     let Some(pool) = pool() else { return };
-    let a = aura(&pool, None, |s| {
+    let a = aura(&pool, CTRL_AURA, None, |s| {
         s.scope == Scope::Attached && s.changes == [Change::Control]
-    })
-    .expect("a control Aura lowers and compiles");
+    });
     let bear = vanilla(&pool);
     let (b, land) = book(&pool, &[a, bear]);
     let mut w = World::new(b, land);
@@ -607,19 +621,18 @@ fn a_real_control_aura_takes_its_host_and_gives_it_back() {
 /// of that colour.
 #[test]
 fn a_real_protection_creature_cannot_be_enchanted_by_its_colour() {
+    const PROT: &str = "01d70534-7c26-4a54-9eca-d0ebbefc2159";
+    const AURA: &str = "090d88a9-7f2d-4bd1-a30a-7c48d05068be";
     let Some(pool) = pool() else { return };
-    let (prot, a) = pool
-        .iter()
-        .find_map(|l| {
-            let [Ability::Keyword(Keyword::Protection(m))] = l.card.abilities.as_slice() else {
-                return None;
-            };
-            if !l.card.is(CardType::Creature) || m.count_ones() != 1 || compiled(l).is_none() {
-                return None;
-            }
-            Some((l, aura(&pool, Some(*m), |s| pump(s).is_some())?))
-        })
-        .expect("a protection creature and a pump Aura of that colour");
+    let prot = by_id(&pool, PROT);
+    let [Ability::Keyword(Keyword::Protection(m))] = prot.card.abilities.as_slice() else {
+        panic!("pinned protection creature {PROT} shape");
+    };
+    assert!(
+        prot.card.is(CardType::Creature) && m.count_ones() == 1 && compiled(prot).is_some(),
+        "pinned protection creature {PROT} compiles"
+    );
+    let a = aura(&pool, AURA, Some(*m), |s| pump(s).is_some());
     let bear = vanilla(&pool);
     // Ids: 1 Aura, 2 creature, 3 protection creature, lands from 4.
     let (b, land) = book(&pool, &[a, bear, prot]);

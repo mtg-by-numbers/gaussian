@@ -174,10 +174,10 @@ fn life_of(effects: &[Effect]) -> Option<i32> {
     (sum != 0).then_some(sum)
 }
 
-/// A creature with one "this enters" and one "this attacks" trigger of one
-/// body that has no target and changes its controller's life, and no
+/// The pinned creature with one "this enters" and one "this attacks" trigger
+/// of one body that has no target and changes its controller's life, and no
 /// other ability but keywords.
-fn find(pool: &[Lowered], castable: bool) -> Option<(&Lowered, i32)> {
+fn pinned<'a>(pool: &'a [Lowered], id: &str, castable: bool) -> (&'a Lowered, i32) {
     let me = Filter::SameObject(IrRef::Source);
     let enters = TriggerEvent::ZoneChange {
         from: None,
@@ -185,27 +185,31 @@ fn find(pool: &[Lowered], castable: bool) -> Option<(&Lowered, i32)> {
         objects: me.clone(),
     };
     let attacks = TriggerEvent::Attacks(me);
-    pool.iter().find_map(|l| {
-        let mut trig = Vec::new();
-        for a in &l.card.abilities {
-            match a {
-                Ability::Triggered { event, body } => trig.push((event, body)),
-                Ability::Keyword(_) => {}
-                _ => return None,
-            }
+    let l = pool
+        .iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"));
+    let mut trig = Vec::new();
+    for a in &l.card.abilities {
+        match a {
+            Ability::Triggered { event, body } => trig.push((event, body)),
+            Ability::Keyword(_) => {}
+            _ => panic!("pinned card {id} has an unexpected ability"),
         }
-        let [(e0, b0), (e1, b1)] = trig.as_slice() else {
-            return None;
-        };
-        let pair = (**e0 == enters && **e1 == attacks) || (**e0 == attacks && **e1 == enters);
-        let ok = pair
-            && b0 == b1
+    }
+    let [(e0, b0), (e1, b1)] = trig.as_slice() else {
+        panic!("pinned card {id} does not have two triggers");
+    };
+    let pair = (**e0 == enters && **e1 == attacks) || (**e0 == attacks && **e1 == enters);
+    assert!(
+        pair && b0 == b1
             && b0.targets.is_empty()
             && l.card.is(CardType::Creature)
             && (!castable || cheap(l))
-            && compile(&l.card, &gx_compile::filter::Subtypes::default()).is_ok();
-        ok.then(|| life_of(&b0.effects).map(|n| (l, n))).flatten()
-    })
+            && compile(&l.card, &gx_compile::filter::Subtypes::default()).is_ok(),
+        "pinned card {id} compiles with the enters-or-attacks shape"
+    );
+    (l, life_of(&b0.effects).expect("life change"))
 }
 
 /// A cost the ten basic lands (two of each type) pay: no X, no colourless.
@@ -244,7 +248,8 @@ fn world(pool: &[Lowered], card: &Lowered) -> W {
 #[test]
 fn the_enters_event_triggers_once() {
     let Some(pool) = pool() else { return };
-    let (card, gain) = find(&pool, true).expect("an enters-or-attacks creature");
+    const CARD: &str = "36415fe3-6bf3-4fec-909c-6c16584c44eb";
+    let (card, gain) = pinned(&pool, CARD, true);
     let mut w = world(&pool, card);
     let seat = gx_core::control::step::active(&mut *w.g);
     let life = |w: &W| w.g.seats[usize::from(seat)].life;
@@ -293,7 +298,8 @@ fn the_enters_event_triggers_once() {
 #[test]
 fn the_attack_event_triggers_once() {
     let Some(pool) = pool() else { return };
-    let (card, gain) = find(&pool, false).expect("an enters-or-attacks creature");
+    const CARD: &str = "36415fe3-6bf3-4fec-909c-6c16584c44eb";
+    let (card, gain) = pinned(&pool, CARD, false);
     let mut w = world(&pool, card);
     let seat = gx_core::control::step::active(&mut *w.g);
     let life = |w: &W| w.g.seats[usize::from(seat)].life;

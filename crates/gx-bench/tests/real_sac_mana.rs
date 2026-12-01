@@ -52,12 +52,15 @@ fn a_real_any_colour_sacrifice_source_pays_a_coloured_cost() {
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let pool = lower::cached(&rel).expect("the faces decode");
-    let cards: Vec<&Lowered> = pool.iter().filter(|l| any_colour_sac(l)).collect();
-    println!(
-        "real_sac_mana: any-colour sacrifice sources: {}",
-        cards.len()
+    const CARD: &str = "b5eb72bb-897f-4911-a797-3153c31df3e0";
+    let card = pool
+        .iter()
+        .find(|l| l.oracle_id == CARD)
+        .expect("pinned sacrifice mana source lowers");
+    assert!(
+        any_colour_sac(card),
+        "pinned sacrifice mana source compiles"
     );
-    let card = *cards.first().expect("one in the pool");
     let book = RealBook::of(&[card]).expect("the card's program");
     // The flag counts cost-free abilities only: false for this card.
     assert!(!book.has_flex_mana());

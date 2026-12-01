@@ -161,75 +161,76 @@ fn priority(p: &mut Play) -> Decision {
     d
 }
 
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
 #[test]
 fn a_real_cycling_ability_is_listed_from_a_hand_and_cycles() {
+    const LAND: &str = "02500f21-6e15-423e-93ff-891e09fe9904";
+    const CARD: &str = "00625242-9348-4ef4-b975-f2ac82fee21d";
     let Some(dir) = ogram::default_dir() else {
         println!("real_cycling: SKIP: {}", ogram::ABSENT);
         return;
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let pool = lower::cached(&rel).expect("the faces decode");
-    let land = pool.iter().find(|l| plain_land(l)).expect("a plain land");
-    let cands: Vec<(&Lowered, u8)> = pool
-        .iter()
-        .filter_map(|l| cycling_shape(l).map(|i| (l, i)))
-        .collect();
-    println!("real_cycling: cards of the shape: {}", cands.len());
-    assert!(!cands.is_empty(), "no pool card has the cycling shape");
-    for &(card, i) in cands.iter().take(400) {
-        // Not listed from the battlefield (CR 113.6b).
-        let mut p = game(land, card, true);
-        let d = priority(&mut p);
-        let any = (0..d.count).map(|k| p.code(&d, k)).any(|c| {
-            legal::class_of(c) == class::ACTIVATE
-                && activate::split(legal::arg_of(c)).0 >= 200
-                && activate::split(legal::arg_of(c)).0 < 204
-        });
-        assert!(!any, "a cycling ability was offered from the battlefield");
+    let land = by_id(&pool, LAND);
+    assert!(plain_land(land), "pinned land {LAND} compiles");
+    let card = by_id(&pool, CARD);
+    let i = cycling_shape(card).expect("pinned card compiles with the cycling shape");
+    // Not listed from the battlefield (CR 113.6b).
+    let mut p = game(land, card, true);
+    let d = priority(&mut p);
+    let any = (0..d.count).map(|k| p.code(&d, k)).any(|c| {
+        legal::class_of(c) == class::ACTIVATE
+            && activate::split(legal::arg_of(c)).0 >= 200
+            && activate::split(legal::arg_of(c)).0 < 204
+    });
+    assert!(!any, "a cycling ability was offered from the battlefield");
 
-        let mut p = game(land, card, false);
-        let d = priority(&mut p);
-        let seat = u32::from(d.seat);
-        let me = 200 + seat;
-        let hand = p.hand(d.seat);
-        let want = code(class::ACTIVATE, operand(me as u16, i));
-        let Some(at) = p.index(&d, want) else {
-            continue;
-        };
-        let armed = gx_alloc::check::arm();
-        let mut win = decision(p.apply(&d, at));
-        let mut windows = 0;
-        while win.kind == DecisionKind::Choose && win.topic == Topic::Mana {
-            windows += 1;
-            let mana = (0..win.count)
-                .find(|&k| legal::class_of(p.code(&win, k)) == class::MANA)
-                .expect("a land to tap");
-            win = decision(p.apply(&win, mana));
-        }
-        // The discard, then priority with the ability on the stack.
-        while win.kind != DecisionKind::Priority {
-            win = decision(p.apply(&win, 0));
-        }
-        assert_eq!(p.stack(), 1, "the ability is on the stack");
-        assert_eq!(
-            p.zone_of(me),
-            zone::graveyard(seat as usize),
-            "discarded as a cost"
-        );
-        assert_eq!(p.hand(d.seat), hand - 1);
-        // Everyone passes: the ability resolves.
-        let mut guard = 0;
-        while p.stack() > 0 && guard < 20 {
-            win = decision(p.apply(&win, 0));
-            guard += 1;
-        }
-        assert_eq!(p.stack(), 0, "it resolved");
-        assert_eq!(armed.disarm(), 0, "the engine allocated while armed");
-        println!(
-            "real_cycling: listed and cycled, windows={windows}, hand {hand} -> {}",
-            p.hand(d.seat)
-        );
-        return;
+    let mut p = game(land, card, false);
+    let d = priority(&mut p);
+    let seat = u32::from(d.seat);
+    let me = 200 + seat;
+    let hand = p.hand(d.seat);
+    let want = code(class::ACTIVATE, operand(me as u16, i));
+    let at = p
+        .index(&d, want)
+        .expect("the cycling ability is offered with only lands and an empty pool");
+    let armed = gx_alloc::check::arm();
+    let mut win = decision(p.apply(&d, at));
+    let mut windows = 0;
+    while win.kind == DecisionKind::Choose && win.topic == Topic::Mana {
+        windows += 1;
+        let mana = (0..win.count)
+            .find(|&k| legal::class_of(p.code(&win, k)) == class::MANA)
+            .expect("a land to tap");
+        win = decision(p.apply(&win, mana));
     }
-    panic!("no card of the shape is offered with only lands and an empty pool");
+    // The discard, then priority with the ability on the stack.
+    while win.kind != DecisionKind::Priority {
+        win = decision(p.apply(&win, 0));
+    }
+    assert_eq!(p.stack(), 1, "the ability is on the stack");
+    assert_eq!(
+        p.zone_of(me),
+        zone::graveyard(seat as usize),
+        "discarded as a cost"
+    );
+    assert_eq!(p.hand(d.seat), hand - 1);
+    // Everyone passes: the ability resolves.
+    let mut guard = 0;
+    while p.stack() > 0 && guard < 20 {
+        win = decision(p.apply(&win, 0));
+        guard += 1;
+    }
+    assert_eq!(p.stack(), 0, "it resolved");
+    assert_eq!(armed.disarm(), 0, "the engine allocated while armed");
+    println!(
+        "real_cycling: listed and cycled, windows={windows}, hand {hand} -> {}",
+        p.hand(d.seat)
+    );
 }

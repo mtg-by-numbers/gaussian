@@ -444,10 +444,12 @@ fn a_real_half_life_ability_reads_each_seat() {
         println!("real_players: SKIP: {}", ogram::ABSENT);
         return;
     };
+    const CARD: &str = "b68e965a-96f4-447a-99be-35dbd27846e9";
     let card = pool
         .iter()
-        .find(|l| half_life(l))
-        .expect("a creature whose ability halves every player's life");
+        .find(|l| l.oracle_id == CARD)
+        .expect("pinned half-life creature lowers");
+    assert!(half_life(card), "pinned half-life creature compiles");
     let mut w = World::new(RealBook::of(&with_lands(&pool, &[card])).unwrap());
     let armed = gx_alloc::check::arm();
     let d = w.first_priority();

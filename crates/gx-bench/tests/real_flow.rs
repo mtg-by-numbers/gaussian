@@ -338,18 +338,23 @@ fn play_may(pool: &[Lowered], card: &Lowered, yes: bool) -> ((i32, i32, i32), u3
     (end, asked)
 }
 
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
 /// CR 608.2d, 603.6a: an enters trigger's "you may" is asked of its
 /// controller as it resolves; yes performs the step, no skips it.
 #[test]
 fn an_enters_trigger_asks_its_controller() {
+    const CARD: &str = "43ccc568-2509-49b6-99d7-c56900d1565a";
     let Some(pool) = pool() else {
         println!("real_flow: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let (card, delta) = pool
-        .iter()
-        .find_map(|l| enters_may(l).map(|d| (l, d)))
-        .expect("a creature with an enters \"you may\"");
+    let card = by_id(&pool, CARD);
+    let delta = enters_may(card).expect("pinned enters-may creature compiles");
     let (yes, asked) = play_may(&pool, card, true);
     assert_eq!(asked, 1, "one question");
     assert_eq!(yes, delta, "yes: the step");
@@ -422,18 +427,16 @@ fn vanilla(l: &Lowered, k: i16) -> bool {
 /// only lands, the `otherwise` branch; with a big enough creature, `then`.
 #[test]
 fn a_spell_with_a_count_if_takes_each_branch() {
+    const SPELL: &str = "f70f1f2e-7277-4bc9-b0bb-b44a1da2c62f";
+    const BIG: &str = "009a8e38-74d0-4b4a-b8ca-62c9f3183531";
     let Some(pool) = pool() else {
         println!("real_flow: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let (spell, (k, a, b)) = pool
-        .iter()
-        .find_map(|l| power_if(l).map(|x| (l, x)))
-        .expect("a spell with a creature-count if");
-    let big = pool
-        .iter()
-        .find(|l| vanilla(l, k))
-        .expect("a vanilla creature big enough");
+    let spell = by_id(&pool, SPELL);
+    let (k, a, b) = power_if(spell).expect("pinned count-if spell compiles");
+    let big = by_id(&pool, BIG);
+    assert!(vanilla(big, k), "pinned vanilla creature compiles");
     for with_big in [false, true] {
         let mut cards = with_lands(&pool, &[spell]);
         cards.push(big);
@@ -514,14 +517,13 @@ fn upkeep_lands(l: &Lowered) -> Option<i32> {
 /// N - 1 lands the ability does not trigger, with N it does.
 #[test]
 fn an_upkeep_trigger_with_an_intervening_count() {
+    const CARD: &str = "b6fb79c3-cd32-4045-8177-e52841eea65b";
     let Some(pool) = pool() else {
         println!("real_flow: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let (card, n) = pool
-        .iter()
-        .find_map(|l| upkeep_lands(l).map(|n| (l, n)))
-        .expect("an upkeep trigger with an intervening land count");
+    let card = by_id(&pool, CARD);
+    let n = upkeep_lands(card).expect("pinned upkeep-lands card compiles");
     let n = usize::try_from(n).unwrap();
     for lands in [n - 1, n] {
         let mut w = World::new(RealBook::of(&with_lands(&pool, &[card])).unwrap());

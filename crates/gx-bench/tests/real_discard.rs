@@ -278,23 +278,25 @@ fn play(pool: &[Lowered], card: &Lowered) -> (u8, [u8; 8], [u32; 4], [u32; 4]) {
     (me, asked, before, after)
 }
 
+fn by_id<'a>(pool: &'a [Lowered], id: &str) -> &'a Lowered {
+    pool.iter()
+        .find(|l| l.oracle_id == id)
+        .unwrap_or_else(|| panic!("pinned card {id} lowers"))
+}
+
 /// CR 701.9b: "target player discards N cards": the target, not the caster,
 /// chooses N cards of its own hand; the caster's hand is untouched.
 #[test]
 fn the_target_player_chooses_what_it_discards() {
+    const CARD: &str = "ad44cf74-b717-48fb-9fa2-77512024d76a";
     let Some(pool) = pool() else {
         println!("real_discard: SKIP: {}", ogram::ABSENT);
         return;
     };
     let me = PlayerSet::One(PlayerRef::Target(0));
-    let (card, n) = pool
-        .iter()
-        .find_map(|l| {
-            discard_spell(l)
-                .filter(|(p, n, t)| *p == me && *t == 1 && *n >= 1)
-                .map(|(_, n, _)| (l, n))
-        })
-        .expect("a spell where a target player discards");
+    let card = by_id(&pool, CARD);
+    let (p, n, t) = discard_spell(card).expect("pinned target-discard spell compiles");
+    assert!(p == me && t == 1 && n >= 1, "pinned card shape");
     let (caster, asked, before, after) = play(&pool, card);
     let asked: Vec<u8> = asked.into_iter().filter(|&a| a != u8::MAX).collect();
     // One decision per card picked, all of them the target's.
@@ -313,19 +315,15 @@ fn the_target_player_chooses_what_it_discards() {
 /// its own cards in turn; the caster is never asked.
 #[test]
 fn each_opponent_chooses_what_it_discards() {
+    const CARD: &str = "8386f43f-8106-415c-a9a6-7fd3f5b060f3";
     let Some(pool) = pool() else {
         println!("real_discard: SKIP: {}", ogram::ABSENT);
         return;
     };
     let opps = PlayerSet::Opponents(PlayerRef::You);
-    let (card, n) = pool
-        .iter()
-        .find_map(|l| {
-            discard_spell(l)
-                .filter(|(p, n, t)| *p == opps && *t == 0 && *n >= 1)
-                .map(|(_, n, _)| (l, n))
-        })
-        .expect("a spell where each opponent discards");
+    let card = by_id(&pool, CARD);
+    let (p, n, t) = discard_spell(card).expect("pinned opponents-discard spell compiles");
+    assert!(p == opps && t == 0 && n >= 1, "pinned card shape");
     let (caster, asked, before, after) = play(&pool, card);
     let asked: Vec<u8> = asked.into_iter().filter(|&a| a != u8::MAX).collect();
     assert_eq!(

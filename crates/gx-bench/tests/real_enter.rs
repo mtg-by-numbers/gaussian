@@ -125,15 +125,15 @@ fn a_real_land_that_enters_tapped_plays_tapped_in_a_four_seat_game() {
         println!("real_enter: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let lands: Vec<&Lowered> = pool.iter().filter(|l| tapped_land(l)).collect();
-    println!(
-        "real_enter: lands that enter tapped in the pool: {}",
-        lands.len()
-    );
-    let land = *lands
+    const LAND: &str = "00b34fab-5a80-4a4d-b6cf-72479197677a";
+    let land = pool
         .iter()
-        .find(|l| gx_compile::layout::compile(&l.card, &Default::default()).is_ok())
-        .expect("a land that enters tapped compiles");
+        .find(|l| l.oracle_id == LAND)
+        .expect("pinned tapped land lowers");
+    assert!(
+        tapped_land(land) && gx_compile::layout::compile(&land.card, &Default::default()).is_ok(),
+        "pinned tapped land compiles"
+    );
     let book = RealBook::of(&[land]).expect("the land's program");
     assert!(book.has_entries());
     assert_eq!(book.entry(1, 0).flags, flags::TAPPED);
