@@ -131,6 +131,9 @@ impl Program for Book {
     fn face(&self, _: u16, _: u8) -> Face {
         Face::default()
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
     }
@@ -450,6 +453,9 @@ fn a_cda_record_is_kept_by_its_level() {
     impl Program for P {
         fn face(&self, _: u16, _: u8) -> Face {
             Face::default()
+        }
+        fn subtype_types(&self, _: u16) -> u16 {
+            0
         }
         fn statics(&self, _: u16, _: u8) -> &[Static] {
             &[]
