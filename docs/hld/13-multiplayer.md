@@ -387,8 +387,9 @@ reads for that seat only.
 
 ### Invariants and verify
 
-- No object in the store has an owner or controller with the `left` bit
-  after the `Leave` batch.
+- No object in the store has an owner with the `left` bit after the `Leave`
+  batch; the controller of a returned permanent is synced by the next
+  state-based check (`follow::sync`).
 - `apnap` never yields a left seat; `priority` is never a left seat.
 - `cmd_damage` only grows; `cmd_casts` only grows.
 - `verify` recomputes commander damage from the `Full` journal and compares.

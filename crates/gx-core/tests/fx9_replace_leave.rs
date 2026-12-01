@@ -500,12 +500,11 @@ fn a_bystanders_concession_inside_a_wipe_finishes_the_batch() {
         assert_eq!(w.zone(*o), exile, "exiled instead of dying (614.1)");
     }
     let gone = v[3].to_u32();
-    let named = w
-        .log_from(from)
-        .iter()
-        .filter(|e| e.event_kind() == Some(K::ZoneMove) && e.a == gone)
-        .count();
-    assert!(named <= 1, "only the departure names the ceased creature");
+    let moves = |e: &&Event| e.event_kind() == Some(K::ZoneMove) && e.a == gone;
+    let named = w.log_from(from).iter().filter(moves).count();
+    let row = w.log_from(from).iter().find(moves).unwrap();
+    assert_eq!(named, 1, "only the departure names the ceased creature");
+    assert_eq!(row.cause, Cause::Cease as u8, "ceased by the departure");
     w.play_on(o, 1 << 2, 200);
 }
 
@@ -683,19 +682,19 @@ fn to_payment(w: &mut W, d: &Decision, card: ObjRef, target: Option<ObjRef>) -> 
     x
 }
 
-/// Seat 2 concedes at seat 0's payment window; seat 0 then ends the
-/// payment (pays, or abandons a payment it can no longer make) if it is
-/// still asked. The departure stands: seat 2 is out, `SeatLeaves` is
-/// logged, none of `seat2` is back and seat 0 holds priority.
+/// Seat 2 concedes at seat 0's payment window; the open cast is rolled
+/// back before the departure. Seat 2 stays out, `SeatLeaves` is logged,
+/// none of `seat2` is back and seat 0 holds priority.
 fn concede_at_payment(w: &mut W, x: &Decision, seat2: &[ObjRef]) {
     let from = w.log.n;
     assert_eq!(w.concede(1 << 2), Ok(true));
-    let mut o = w.step();
-    if let Outcome::Decision(d) = o
-        && w.posing(&d) == Some(FrameKind::Cast)
-        && let Some(i) = w.index_where(&d, |c| class_of(c) == class::DONE)
-    {
-        o = w.apply(&d, i);
+    let o = w.step();
+    if let Outcome::Decision(d) = o {
+        assert_ne!(
+            w.posing(&d),
+            Some(FrameKind::Cast),
+            "the cast was rolled back by the departure"
+        );
     }
     assert_ne!(w.left() & 1 << 2, 0, "seat 2 stays out (104.3a)");
     assert!(
@@ -730,6 +729,7 @@ fn another_seats_open_cast_never_undoes_a_concession() {
     let d = priority_with_mana(&mut w, 0, 0);
     let x = to_payment(&mut w, &d, bolt, Some(t));
     concede_at_payment(&mut w, &x, &[stone]);
+    assert_eq!(w.zone(bolt), zone::hand(0), "the card is back in hand");
 }
 
 /// CR 800.4a, 601.2, 734.1 (F1): a cast that needs nothing of the leaver's

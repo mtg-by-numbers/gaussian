@@ -35,7 +35,7 @@ pub(in crate::control) struct Keys {
 
 impl Keys {
     /// No frame open: nothing to translate.
-    pub(in crate::control) const NONE: Self = Self {
+    const NONE: Self = Self {
         key: [0; repl_index::MAX_E],
         set: repl_index::EMPTY,
         held: [0; HELD_WORDS],
