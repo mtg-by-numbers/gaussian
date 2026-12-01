@@ -1034,7 +1034,7 @@ stages one `DamageDealt` row, in its own batch or the open one; `act` stages its
 results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms)).
 
 <details>
-<summary>Every op with its operands, reads and events: 120 rows</summary>
+<summary>Every op with its operands, reads and events: 121 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
@@ -1156,6 +1156,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `WIN_GAME` | 0x98 | `obj` seat | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | new |
 | `DRAW_GAME` | 0x99 | - | - | - | `SEAT_STATUS` | `GameOver` | [104](../rules/100-105-general.md) | [104](../rules/100-105-general.md) |
 | `RESTART` | 0x9A | - | - | - | `GAME` | `Restart` | [728](../rules/724-730-control-designations-subgames.md) | new |
+| `ENTER_BLOCKING` | 0x9B | `obj` | `obj` attacker | - | `COMBAT`, `ZONE` | `DeclareBlocker` | [509](../rules/509-declare-blockers.md) | [509](../rules/509-declare-blockers.md) |
 | `IN_SET` | 0xA0 | `dst` | `set` | `obj` | none | none | [02](#set-registers) | new |
 | `TARGET_SHARE` | 0xA1 | `dst` | `index` target | - | `STACK` | none | [05](05-cast-resolve.md) | new |
 
@@ -1166,10 +1167,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 11, 13, 7, 11, 2]
+  bar [13, 16, 15, 8, 24, 11, 13, 7, 12, 2]
 ```
 
-120 ops, against the 120 target of the vocabulary chart below. Every op that
+121 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

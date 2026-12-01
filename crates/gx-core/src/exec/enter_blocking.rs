@@ -1,0 +1,170 @@
+//! `gx-core::exec` `ENTER_BLOCKING` (CR 506.3e, 509.4, 509.4a, 509.4b): puts a
+//! creature onto the battlefield blocking an attacking creature without
+//! declaring it as a blocker.
+//!
+//! - `ENTER_BLOCKING creature, attacker` stages a `DeclareBlocker` row with the
+//!   `entered` flag (`flags = 2`, bit 1; `03-events-journal.md`) when:
+//!   - `creature` is a live, phased-in battlefield creature (and no battle,
+//!     CR 506.3a, 506.3f) that is not attacking and not already paired with
+//!     `attacker`;
+//!   - `attacker` is a live, phased-in battlefield attacking creature with an
+//!     `ATTACKER` combatant row (CR 509.4a);
+//!   - `attacker` is attacking `creature`'s layer-2 controller, or a live
+//!     planeswalker or battle that player controls (CR 506.3e).
+//! - Blocking requirements and restrictions (tapped status, flying, menace,
+//!   "can't block", etc.) are not checked (CR 509.4b).
+//! - Because `DeclareBlocker` carries the `entered` flag, `fold_declare_blocker`
+//!   sets `row_flag::ENTERED`, leaves `header_flag::BLOCKERS` clear, and
+//!   `trigger::program` does not fire "whenever [creature] blocks" triggers
+//!   (CR 509.4).
+//!
+//! This file is declared by `route.rs` with `#[path]`, so `super` is
+//! `route` and `super::super` is `exec`.
+//!
+//! Cost: runs only when `ENTER_BLOCKING` executes; zero cost otherwise.
+
+use gx_state::event::emit::combat_role;
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::zone::{self, status};
+use gx_view::derive::{Buffer, Source, ViewId};
+
+use super::super::{Exec, ExecError, SEAT_LIMIT, live, seats};
+use super::At;
+use crate::control::combat::{self, ty};
+
+/// The seat header's `left` mask byte (13-seat-header.toml).
+const LEFT_AT: usize = 4;
+/// `DeclareBlocker` `flags` bit 1: entered blocking, not declared (CR 509.4).
+const ENTERED_BLOCKER: u8 = 2;
+
+impl Exec<'_> {
+    /// `ENTER_BLOCKING creature, attacker` (CR 506.3e, 509.4, 509.4a, 509.4b).
+    pub(super) fn enter_blocking_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let (op, pc) = (at.ins.op, at.pc);
+        let [a, b, _] = at.ins.args;
+        let (Some(o), Some(atk)) = (
+            self.val(at.routine, a, pc, op)?,
+            self.val(at.routine, b, pc, op)?,
+        ) else {
+            return Ok(());
+        };
+        let (Some(si), Some(ai)) = (live(g, o), live(g, atk)) else {
+            return Ok(());
+        };
+        let Some((arow, target)) = attacker_row(g, atk) else {
+            return Ok(());
+        };
+        if already_paired(g, o, arow) {
+            return Ok(());
+        }
+        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+        let bf = zone::battlefield(g.regions().n);
+        if !on_field_phased_in(g, ai, bf) || !on_field_phased_in(g, si, bf) {
+            return Ok(());
+        }
+        let st = g.regions().slots.get(si).map_or(0, |s| s.status);
+        if st & status::ATTACKING != 0 {
+            return Ok(());
+        }
+        let Some((ctl, types)) = chars_ctl_types(d, si) else {
+            return Ok(());
+        };
+        // CR 506.3, 506.3a, 506.3f/g: a creature (and no battle) may block.
+        if types & ty::CREATURE == 0 || types & ty::BATTLE != 0 {
+            return Ok(());
+        }
+        // CR 506.3e: attacker must be attacking blocker's controller (or a
+        // planeswalker or battle that player controls).
+        if attacked_seat(g, d, target, bf) != Some(ctl) {
+            return Ok(());
+        }
+        self.stage(
+            Event::new(K::DeclareBlocker, 0)
+                .with_a(o)
+                .with_b(atk)
+                .with_flags(ENTERED_BLOCKER),
+            pc,
+        )
+    }
+}
+
+/// The combatant row index and attack target of live attacker `atk` (CR 509.4a).
+fn attacker_row<G: EmitStore>(g: &mut G, atk: u32) -> Option<(usize, u32)> {
+    let n = combat::n_rows(g);
+    let r = g.regions();
+    r.combatants
+        .get(..n)?
+        .iter()
+        .enumerate()
+        .find(|(_, c)| c.obj == atk && c.flags & combat_role::MASK == combat_role::ATTACKER)
+        .map(|(i, c)| (i, c.target))
+}
+
+/// Whether `o` already has a block pair against attacker row `arow`.
+fn already_paired<G: EmitStore>(g: &mut G, o: u32, arow: usize) -> bool {
+    let nr = combat::n_rows(g);
+    let np = combat::n_pairs(g);
+    let r = g.regions();
+    let Some(brow) = r
+        .combatants
+        .get(..nr)
+        .and_then(|cs| cs.iter().position(|c| c.obj == o))
+    else {
+        return false;
+    };
+    r.block_pairs.get(..np).is_some_and(|ps| {
+        ps.iter()
+            .any(|p| usize::from(p.blocker) == brow && usize::from(p.attacker) == arow)
+    })
+}
+
+/// Whether slot `si` is on battlefield `bf` and phased in.
+fn on_field_phased_in<G: EmitStore>(g: &mut G, si: usize, bf: u8) -> bool {
+    g.regions()
+        .slots
+        .get(si)
+        .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
+}
+
+/// Layer-2 controller and layer-4 card types of slot `si` from fresh `chars`.
+fn chars_ctl_types<D: Buffer>(d: &D, si: usize) -> Option<(u8, u16)> {
+    let v = d.view();
+    let e = gx_view::chars::get(&v, si)?;
+    Some((e.controller(), gx_view::chars::types(&e)))
+}
+
+/// The live seat being attacked by `target`: a live seat index, or the layer-2
+/// controller of a live, phased-in attacked planeswalker or battle (CR 506.3e).
+fn attacked_seat<G: EmitStore, D: Buffer>(g: &mut G, d: &D, target: u32, bf: u8) -> Option<u8> {
+    let n = seats(g);
+    let left = g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0);
+    let live_seat = |s: usize| (s < n && left & (1u8 << (s & 7)) == 0).then_some(s as u8);
+    if target < SEAT_LIMIT {
+        return live_seat(target as usize);
+    }
+    let ti = live(g, target)?;
+    if !on_field_phased_in(g, ti, bf) {
+        return None;
+    }
+    let nr = combat::n_rows(g);
+    let attacked = g.regions().combatants.get(..nr).is_some_and(|cs| {
+        cs.iter()
+            .any(|c| c.obj == target && c.flags & combat_role::MASK == combat_role::ATTACKED)
+    });
+    if !attacked {
+        return None;
+    }
+    let (ctl, types) = chars_ctl_types(d, ti)?;
+    if types & (ty::PLANESWALKER | ty::BATTLE) == 0 {
+        return None;
+    }
+    live_seat(usize::from(ctl))
+}

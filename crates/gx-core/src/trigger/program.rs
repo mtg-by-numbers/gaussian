@@ -31,10 +31,11 @@ use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
 
-/// The `entered` flag of a declare event (03: put onto the battlefield
-/// attacking or blocking, CR 508.4, 509.4): it never matches an "attacks"
-/// or "blocks" trigger (08 "Bucket keys").
-const ENTERED: u8 = 1;
+/// The `entered` flag of `DeclareAttacker` (flags bit 0; CR 508.4) and
+/// `DeclareBlocker` (flags bit 1; CR 509.4): neither matches an "attacks"
+/// or "blocks" trigger (03, 08 "Bucket keys").
+const ENTERED_ATTACKER: u8 = 1;
+const ENTERED_BLOCKER: u8 = 2;
 
 /// Whether seat `s` stands in relation `rel` to controller `ctl`.
 fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
@@ -82,7 +83,8 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         Some(K::Draw | K::GainLife | K::LoseLife | K::StepBegin) => {
             return seat_ok(t.seat, event_seat(g, ev), ctl);
         }
-        Some(K::DeclareAttacker | K::DeclareBlocker) if ev.flags() & ENTERED != 0 => return false,
+        Some(K::DeclareAttacker) if ev.flags() & ENTERED_ATTACKER != 0 => return false,
+        Some(K::DeclareBlocker) if ev.flags() & ENTERED_BLOCKER != 0 => return false,
         // CR 701.27f, 701.28a: only a transform or convert; a flip or a Class
         // level change is not one.
         Some(K::SetFace) if ev.cause > face_change::CONVERT => return false,

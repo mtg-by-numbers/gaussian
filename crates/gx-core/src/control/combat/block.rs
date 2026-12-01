@@ -15,7 +15,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::emit::combat_role;
+use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -312,33 +312,46 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     flying && horse && shadow && fear && intim && skulk && prot
 }
 
-/// Live blockers of attacker row `row`.
-fn blockers_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Live blockers of attacker row `row`: `(total, declared)`.
+fn blocker_counts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     row: usize,
-) -> usize {
-    let mut k = 0;
+) -> (usize, usize) {
+    let (mut total, mut declared) = (0, 0);
     for p in 0..super::n_pairs(cx.g) {
         let Some(pr) = super::pair(cx.g, p) else {
             continue;
         };
         if pr.attacker as usize == row
-            && super::row(cx.g, pr.blocker as usize)
-                .is_some_and(|b| super::is(cx.g, &b, combat_role::BLOCKER))
+            && let Some(b) = super::row(cx.g, pr.blocker as usize)
+                .filter(|b| super::is(cx.g, b, combat_role::BLOCKER))
         {
-            k += 1;
+            total += 1;
+            if b.flags & combat_flag::ENTERED == 0 {
+                declared += 1;
+            }
         }
     }
-    k
+    (total, declared)
 }
 
-/// A menace attacker attacking `seat` with exactly one blocker (702.111b).
+/// Live blockers of attacker row `row`.
+fn blockers_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    row: usize,
+) -> usize {
+    blocker_counts(cx, row).0
+}
+
+/// A menace attacker attacking `seat` with exactly one blocker, declared
+/// rather than entered (CR 702.111b, 509.4b).
 fn owed_menace<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Option<usize> {
     (0..super::n_rows(cx.g)).find(|&row| {
-        attacker_unit(cx, row, seat).is_some_and(|a| a.any(kw::MENACE)) && blockers_of(cx, row) == 1
+        attacker_unit(cx, row, seat).is_some_and(|a| a.any(kw::MENACE))
+            && blocker_counts(cx, row) == (1, 1)
     })
 }
 

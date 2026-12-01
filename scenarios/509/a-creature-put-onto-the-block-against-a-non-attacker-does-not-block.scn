@@ -1,0 +1,45 @@
+# If an effect would put a creature onto the battlefield blocking a creature
+# that is not attacking, the creature stays on the battlefield and is not
+# blocking (CR 509.4a). p1 attacks p2 with one hound while a second stays back;
+# p2's relic tries to put a guard blocking the non-attacking hound.
+scenario a-creature-put-onto-the-block-against-a-non-attacker-does-not-block
+cites 509.4a
+source cr-rule 509.4a
+seats 4
+format commander
+tag combat block multiplayer
+def "Field Hound" creature 2/2
+def "Gate Guard" creature 2/3
+def "Shield Bell" artifact activated {T} "ENTER_BLOCKING r0, r1; RET" target creature target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Field Hound" as @idle
+card p2 battlefield "Gate Guard" as @guard
+card p2 battlefield "Shield Bell" as @bell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 attack done
+p1 pass
+p2 activate @bell target @guard target @idle
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @guard battlefield
+out-of-combat @guard
+attacking @hound
+out-of-combat @idle

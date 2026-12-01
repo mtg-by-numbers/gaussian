@@ -1,0 +1,44 @@
+# If an effect would put a creature onto the battlefield blocking an attacker
+# that is not attacking that creature's controller (or a planeswalker or battle
+# that player controls or protects), it stays on the battlefield and is never
+# considered blocking (CR 506.3e). p1 attacks p2; p3 activates a relic to put
+# p3's creature blocking p1's attacker.
+scenario a-creature-put-onto-the-block-for-another-seat-never-blocks
+cites 506.3e
+source cr-rule 506.3e
+seats 4
+format commander
+tag combat block multiplayer
+def "Field Hound" creature 2/2
+def "Gate Guard" creature 2/3
+def "Shield Bell" artifact activated {T} "ENTER_BLOCKING r0, r1; RET" target creature target creature
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p3 battlefield "Gate Guard" as @guard
+card p3 battlefield "Shield Bell" as @bell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 activate @bell target @guard target @hound
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+attacking @hound
+zone @guard battlefield
+out-of-combat @guard
