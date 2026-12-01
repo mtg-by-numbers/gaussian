@@ -299,26 +299,7 @@ impl super::hooks::Hooks for M {
                     g.write_slot(si, |s| s.known = u8::MAX);
                 }
             }
-            M::TokenReturnsAfterLeaving => {
-                let n = g.n();
-                let bf = zone::battlefield(n);
-                let ceased: Vec<(u16, u8, u8)> = {
-                    let now = g.g.regions().slots;
-                    b.slots
-                        .iter()
-                        .zip(now.iter())
-                        .filter(|(was, is)| {
-                            was.status & status::TOKEN != 0
-                                && was.zone == bf
-                                && is.zone == zone::NONE
-                        })
-                        .map(|(was, _)| (was.card, was.face, was.owner()))
-                        .collect()
-                };
-                for (card, face, owner) in ceased {
-                    spawn_token(g, card, face, owner)?;
-                }
-            }
+            M::TokenReturnsAfterLeaving => respawn_ceased_tokens(g, b)?,
             M::ProhibitedCloakStillEnters => cloak_despite_prohibition(g, b)?,
             M::TurnUpAllowsSpell => turn_up_revealed_spells(g, b)?,
             M::DreadNoGraveyard => return_dread_graveyard(g, b, &fresh)?,
@@ -326,6 +307,28 @@ impl super::hooks::Hooks for M {
         }
         Ok(())
     }
+}
+
+/// The `TokenReturnsAfterLeaving` fixture (CR 111.8): a token that left the
+/// battlefield and ceased to exist is put back on the battlefield.
+fn respawn_ceased_tokens<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let n = g.n();
+    let bf = zone::battlefield(n);
+    let ceased: Vec<(u16, u8, u8)> = {
+        let now = g.g.regions().slots;
+        b.slots
+            .iter()
+            .zip(now.iter())
+            .filter(|(was, is)| {
+                was.status & status::TOKEN != 0 && was.zone == bf && is.zone == zone::NONE
+            })
+            .map(|(was, _)| (was.card, was.face, was.owner()))
+            .collect()
+    };
+    for (card, face, owner) in ceased {
+        spawn_token(g, card, face, owner)?;
+    }
+    Ok(())
 }
 
 /// The `ProhibitedCloakStillEnters` fixture (CR 701.58f): when a spell
