@@ -5,7 +5,7 @@ rust_library(
     name = "gx_alloc",
     srcs = glob(["src/**/*.rs"]),
     # check.rs reads the sign-off file with include_str!.
-    compile_data = ["//alloc:signoffs.toml"],
+    compile_data = ["//alloc:signoffs.toml"] + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     visibility = ["//visibility:public"],
 )
 
@@ -28,7 +28,7 @@ gx_tests(lib = ":gx_alloc")
 rust_library(
     name = "gx_alloc_jemalloc",
     srcs = glob(["src/**/*.rs"]),
-    compile_data = ["//alloc:signoffs.toml"],
+    compile_data = ["//alloc:signoffs.toml"] + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     crate_features = ["jemalloc"],
     crate_name = "gx_alloc",
     visibility = ["//visibility:public"],

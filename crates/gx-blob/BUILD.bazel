@@ -11,7 +11,7 @@ GEN = gx_gen(
 rust_library(
     name = "gx_blob",
     srcs = glob(["src/**/*.rs"]),
-    compile_data = GEN.compile_data,
+    compile_data = GEN.compile_data + glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
     rustc_env = GEN.rustc_env,
     deps = [
         "//crates/gx-state:gx_state",
