@@ -1,0 +1,35 @@
+# A sorcery can't enter the battlefield (CR 307.4): creating a token copy
+# of a sorcery card creates no token, whereas copying a creature card the
+# same way creates a creature token.
+scenario a-sorcery-cannot-enter-the-battlefield
+cites 307.4
+source cr-rule 307.4
+seats 2
+format duel
+tag token
+def "Hollow Summons" sorcery cost {B} does "RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 graveyard "Hollow Summons" as @summons
+card p1 graveyard "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @summons p1
+
+[expect]
+tokens p1 0
+count p1 battlefield 0
+zone @summons graveyard
+
+[actions]
+p1 op CREATE_TOKEN_COPY @vole p1
+
+[expect]
+tokens p1 1 creature
+count p1 battlefield 1
+zone @vole graveyard

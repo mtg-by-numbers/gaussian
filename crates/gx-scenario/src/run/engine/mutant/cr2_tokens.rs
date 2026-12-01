@@ -61,7 +61,7 @@ group! {
     /// (CR 111.5).
     CantEnterStillCreatesToken,
     /// `CREATE_TOKEN_COPY` of an instant or sorcery card wrongly creates a
-    /// token on the battlefield (CR 111.5).
+    /// token on the battlefield (CR 111.5, 304.4, 307.4).
     SpellCopyTokenCreates,
     /// A token that left the battlefield returns to the battlefield instead
     /// of staying in its zone and ceasing to exist (CR 111.8).
@@ -125,7 +125,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TokenNotAffected, &["111.6"]),
     (M::CopyStaysCard, &["111.13"]),
     (M::CantEnterStillCreatesToken, &["111.5"]),
-    (M::SpellCopyTokenCreates, &["111.5"]),
+    (M::SpellCopyTokenCreates, &["111.5", "304.4", "307.4"]),
     (M::TokenReturnsAfterLeaving, &["111.8"]),
     (M::StaleTokenCopyCreates, &["111.12"]),
     (M::ManifestIgnoresCantEnter, &["701.40f"]),
