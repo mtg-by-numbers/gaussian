@@ -58,6 +58,12 @@ pub enum LegWord {
     Discard(u16, FilterWords),
     /// `cost pay life N` (CR 119.4).
     Life(u16),
+    /// `loyalty-ability +N|0`: put `N` loyalty counters on the source (CR 606.2, 606.4).
+    LoyaltyAdd(u16),
+    /// `loyalty-ability -N`: remove `N` loyalty counters from the source (CR 606.2, 606.4, 606.6).
+    LoyaltyRemove(u16),
+    /// `once-each-turn`: activate only once each turn per permanent (CR 602.5b).
+    OncePerTurn,
 }
 
 /// One `triggered EVENT [this|another] "ASM"` ability (CR 603.1): a
@@ -103,6 +109,8 @@ pub struct Activated {
     pub costs: Vec<LegWord>,
     /// `as-sorcery`: activate only as a sorcery (CR 602.5d).
     pub sorcery: bool,
+    /// `as-instant`: activate only as an instant (CR 602.5e).
+    pub instant: bool,
     /// Its targets, `where` words and filters (CR 115.1c).
     pub aim: Aim,
 }
@@ -324,6 +332,69 @@ fn as_sorcery(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
 }
 
+/// `as-instant`: the last activated ability only as an instant (CR 602.5e).
+fn as_instant(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    match d.last {
+        Owner::Activated(i) => {
+            if let Some(a) = d.activated.get_mut(i) {
+                a.instant = true;
+            }
+            Ok(())
+        }
+        _ => err(c.line, "as-instant follows an activated ability"),
+    }
+}
+
+/// `once-each-turn`: the last activated ability once per turn per permanent
+/// (CR 602.5b).
+fn once_each_turn(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    match d.last {
+        Owner::Activated(i) => {
+            if let Some(a) = d.activated.get_mut(i) {
+                a.costs.push(LegWord::OncePerTurn);
+            }
+            Ok(())
+        }
+        _ => err(c.line, "once-each-turn follows an activated ability"),
+    }
+}
+
+/// Parses a loyalty cost word: `+N`, `-N`, or `0` (CR 209.2, 606.2, 606.4).
+fn loyalty_cost(line: u32, w: &str) -> Result<LegWord, Problem> {
+    if w == "0" {
+        return Ok(LegWord::LoyaltyAdd(0));
+    }
+    if let Some(rest) = w.strip_prefix('+')
+        && let Ok(n) = rest.parse::<u16>()
+    {
+        return Ok(LegWord::LoyaltyAdd(n));
+    }
+    if let Some(rest) = w.strip_prefix('-')
+        && let Ok(n) = rest.parse::<u16>()
+    {
+        return Ok(if n == 0 {
+            LegWord::LoyaltyAdd(0)
+        } else {
+            LegWord::LoyaltyRemove(n)
+        });
+    }
+    err(line, format!("bad loyalty cost {w:?}: +N, -N or 0"))
+}
+
+/// `loyalty-ability +N|-N|0 "ASM"`: a loyalty ability (CR 209.2, 306.5d, 606).
+fn loyalty_ability(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let cost = loyalty_cost(c.line, c.word("a loyalty cost")?)?;
+    let does = c.string("op assembly")?;
+    d.activated.push(Activated {
+        does,
+        sorcery: true,
+        costs: vec![cost],
+        ..Activated::default()
+    });
+    d.last = Owner::Activated(d.activated.len() - 1);
+    Ok(())
+}
+
 /// `cost sacrifice|discard|pay ...`: a cost part of the last activated
 /// ability (CR 602.2b); the spell's `cost` calls it for those words.
 pub(super) fn cost_leg(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -471,6 +542,21 @@ pub const WORDS: &[Word] = &[
         name: "as-sorcery",
         parse: as_sorcery,
         help: "as-sorcery: the last activated ability as a sorcery (CR 602.5d)",
+    },
+    Word {
+        name: "as-instant",
+        parse: as_instant,
+        help: "as-instant: the last activated ability as an instant (CR 602.5e)",
+    },
+    Word {
+        name: "once-each-turn",
+        parse: once_each_turn,
+        help: "once-each-turn: the last activated ability once per turn per permanent (CR 602.5b)",
+    },
+    Word {
+        name: "loyalty-ability",
+        parse: loyalty_ability,
+        help: "loyalty-ability +N|-N|0 \"ASM\": a loyalty ability (CR 606.2-606.6)",
     },
     Word {
         name: "filter",

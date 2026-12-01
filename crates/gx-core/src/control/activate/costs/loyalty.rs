@@ -1,0 +1,240 @@
+//! `gx-core::control::activate::loyalty`: loyalty ability costs and per-turn
+//! activation limits (CR 209.2, 306.5d, 602.5b, 606.2, 606.3, 606.4, 606.6).
+//!
+//! Each per-turn activation mark lives in the store's `links` pool as a
+//! `LinkedAbilityRecord` written via `LinkSet` and cleared at the start of a
+//! later turn via `LinkClear`, so undo marks (CR 734.1), replay and blob
+//! canonicalisation handle it without any new store field or event kind:
+//!
+//! - `owner` is the permanent's `ObjRef` (`slot | incarnation << 16`), so the
+//!   limit persists across controller changes (CR 602.5b, 606.3) and resets
+//!   automatically when the permanent leaves and re-enters the battlefield
+//!   (CR 400.7).
+//! - `link` has bit 15 set ([`ACT_LIMIT_BIT`]), disjoint from card `LINK` ops
+//!   (8-bit immediates): [`LOYALTY_LINK`] (`0xFFFF`) is shared by every
+//!   loyalty ability of the permanent (CR 606.3), while [`once_link`] keys a
+//!   non-loyalty once-each-turn ability by its routine id (CR 602.5b).
+//! - `value` is `turn_plan.turn_no as u16`, so even a direct `TurnBegin`
+//!   immediately stops matching prior-turn rows.
+
+use gx_state::event::{Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_view::sba_cand::{counter, counters_in};
+
+use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
+use super::{PART, Paid};
+
+/// Bit 15 of `LinkedAbilityRecord.link`: marks a per-turn activation record,
+/// disjoint from card `LINK` ops (`0..=255`).
+pub const ACT_LIMIT_BIT: u16 = 0x8000;
+
+/// Link id shared by all loyalty abilities of one permanent (CR 606.3).
+pub const LOYALTY_LINK: u16 = 0xFFFF;
+
+/// Link id for a non-loyalty once-each-turn ability with `routine` (CR 602.5b).
+pub const fn once_link(routine: u16) -> u16 {
+    let lo = routine & 0x7FFF;
+    ACT_LIMIT_BIT | if lo == 0x7FFF { 0x7FFE } else { lo }
+}
+
+/// Loyalty counters currently on `slot` (CR 306.5c, 606.6).
+pub(super) fn counters<G: GameStore>(g: &mut G, slot: u16) -> u32 {
+    let r = g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return 0;
+    };
+    counters_in(r.counter_spill, s, counter::LOYALTY)
+}
+
+/// Whether `slot` already has an activation mark `link` for the current turn
+/// (CR 606.3, 602.5b). Keyed by `ObjRef`, never controller.
+pub(super) fn used<G: GameStore>(g: &mut G, slot: u16, link: u16) -> bool {
+    let r = g.regions();
+    let Some(s) = r.slots.get(usize::from(slot)) else {
+        return false;
+    };
+    let owner = ObjRef {
+        slot,
+        incarnation: s.incarnation,
+    }
+    .to_u32();
+    let turn = r.turn_plan.turn_no as u16;
+    let len = r.links.len();
+    for (w_idx, &word) in r.links_free.iter().enumerate() {
+        let base = w_idx * 32;
+        if base >= len {
+            break;
+        }
+        let mut live = !word;
+        while live != 0 {
+            let b = live.trailing_zeros() as usize;
+            live &= live - 1;
+            let i = base + b;
+            if i >= len {
+                break;
+            }
+            if r.links
+                .get(i)
+                .is_some_and(|rec| rec.owner == owner && rec.link == link && rec.value == turn)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether a loyalty ability of `slot` requiring `remove` loyalty counters
+/// removed may be activated by `seat` now (CR 209.2, 306.5d, 606.3, 606.6).
+pub(super) fn ready<G: GameStore>(g: &mut G, seat: u8, slot: u16, remove: u32) -> bool {
+    super::super::targets::sorcery_now(g, seat)
+        && !used(g, slot, LOYALTY_LINK)
+        && (remove == 0 || counters(g, slot) >= remove)
+}
+
+/// Records activation mark `link` for `src` on the current turn via `LinkSet`.
+fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: ObjRef,
+    link: u16,
+) -> Result<(), StepError> {
+    let turn = cx.g.regions().turn_plan.turn_no as u16;
+    let b = cx.batch()?;
+    let ev = Event::new(K::LinkSet, b)
+        .with_a(src.to_u32())
+        .with_b(u32::from(link) | (u32::from(turn) << 16));
+    cx.emit_with(&ev, &[])?;
+    Ok(())
+}
+
+/// Pays a loyalty cost leg (`+n`, `0`, or `-n`) on `src` (CR 606.4, 606.6)
+/// and marks the permanent's loyalty activation for this turn (CR 606.3).
+pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    add: bool,
+    n: u16,
+    next: u8,
+) -> Result<Paid, StepError> {
+    let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
+    if !live || used(cx.g, src.slot, LOYALTY_LINK) {
+        return Ok(Paid::Fail);
+    }
+    if !add && n > 0 && counters(cx.g, src.slot) < u32::from(n) {
+        return Ok(Paid::Fail);
+    }
+    cx.set(f.at as usize + PART, 1, u64::from(next))?;
+    mark(cx, src, LOYALTY_LINK)?;
+    if n > 0 {
+        let kind = if add {
+            K::AddCounters
+        } else {
+            K::RemoveCounters
+        };
+        let c = u32::from(counter::LOYALTY) | (u32::from(n) << 8);
+        let ev = Event::new(kind, 0).with_a(src.to_u32()).with_c(c);
+        super::emit(cx, f, &ev)?;
+    }
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// Pays a non-loyalty once-each-turn restriction leg on `src` (CR 602.5b).
+pub(super) fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    routine: u16,
+    next: u8,
+) -> Result<Paid, StepError> {
+    let link = once_link(routine);
+    let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
+    if !live || used(cx.g, src.slot, link) {
+        return Ok(Paid::Fail);
+    }
+    cx.set(f.at as usize + PART, 1, u64::from(next))?;
+    mark(cx, src, link)?;
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// Frees stale per-turn activation marks (`link >= ACT_LIMIT_BIT`) left from
+/// earlier turns via `LinkClear`. Fast path checks `links_free` only, so turns
+/// with no live link records emit nothing and scan no rows.
+#[inline]
+pub fn clear_turn_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let any = {
+        let r = cx.g.regions();
+        let len = r.links.len();
+        let full = len / 32;
+        let tail = len % 32;
+        r.links_free.iter().take(full).any(|&w| w != u32::MAX)
+            || (tail != 0
+                && r.links_free
+                    .get(full)
+                    .is_some_and(|&w| (w & ((1u32 << tail) - 1)) != ((1u32 << tail) - 1)))
+    };
+    if !any {
+        return Ok(());
+    }
+    clear_turn_marks_slow(cx)
+}
+
+#[cold]
+#[inline(never)]
+fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let mut batch: Option<u16> = None;
+    let limit = cx.g.regions().links.len();
+    for _ in 0..limit {
+        let next = {
+            let r = cx.g.regions();
+            let turn = r.turn_plan.turn_no as u16;
+            let len = r.links.len();
+            let mut found = None;
+            for (w_idx, &word) in r.links_free.iter().enumerate() {
+                let base = w_idx * 32;
+                if base >= len {
+                    break;
+                }
+                let mut live = !word;
+                while live != 0 {
+                    let b = live.trailing_zeros() as usize;
+                    live &= live - 1;
+                    let i = base + b;
+                    if i >= len {
+                        break;
+                    }
+                    if r.links
+                        .get(i)
+                        .is_some_and(|rec| rec.link >= ACT_LIMIT_BIT && rec.value != turn)
+                    {
+                        found = Some(i);
+                        break;
+                    }
+                }
+                if found.is_some() {
+                    break;
+                }
+            }
+            found
+        };
+        let Some(row) = next else {
+            break;
+        };
+        let b = match batch {
+            Some(id) => id,
+            None => {
+                let id = cx.batch()?;
+                batch = Some(id);
+                id
+            }
+        };
+        cx.emit_with(&Event::new(K::LinkClear, b).with_c(row as u32), &[])?;
+    }
+    Ok(())
+}

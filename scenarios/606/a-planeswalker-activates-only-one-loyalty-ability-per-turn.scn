@@ -1,0 +1,58 @@
+# A permanent's loyalty abilities may be activated at most once per turn across
+# all of its loyalty abilities, and reset on the next turn.
+scenario a-planeswalker-activates-only-one-loyalty-ability-per-turn
+cites 606.3 306.5d
+source cr-rule 606.3
+seats 2
+format duel
+tag activate loyalty
+def "Cinder Seer" planeswalker loyalty-ability +1 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability -2 "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Cinder Seer" as @seer counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @seer 0
+offered activate @seer 1
+
+[actions]
+p1 activate @seer ability 0
+p1 pass
+p2 pass
+
+[expect]
+counter @seer loyalty 4
+life p1 21
+not-offered activate @seer 0
+not-offered activate @seer 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+not-offered activate @seer 0
+not-offered activate @seer 1
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+offered activate @seer 0
+offered activate @seer 1
+
+[actions]
+p1 activate @seer ability 1
+p1 pass
+p2 pass
+
+[expect]
+counter @seer loyalty 2
+life p1 23
+not-offered activate @seer 0
+not-offered activate @seer 1
+decision p1 priority main1

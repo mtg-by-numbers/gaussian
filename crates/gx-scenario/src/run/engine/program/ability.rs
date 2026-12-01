@@ -9,7 +9,7 @@
 
 use super::super::mutant::Mutation;
 use super::{Ids, pips, regs_of, routine, words};
-use crate::dsl::{Activated, Triggered};
+use crate::dsl::{Activated, LegWord, Triggered};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Leg, On, Pips, Target, Timing, mana_bit, seat, this};
 
@@ -115,6 +115,10 @@ pub(super) fn mana_word(m: &str) -> Result<u32, String> {
 /// `ADD_MANA`, no loyalty cost, and no card moved to or from a library
 /// (`DRAW`, `MILL`, `SHUFFLE`, `SEARCH`).
 pub(super) fn mana_ability(ops: &[Op], targets: bool, mutation: Mutation) -> bool {
+    mana_ability_of(ops, targets, false, mutation)
+}
+
+fn mana_ability_of(ops: &[Op], targets: bool, loyalty: bool, mutation: Mutation) -> bool {
     use gx_prog::op::{Instr, Opcode};
     let codes = || {
         ops.iter()
@@ -130,8 +134,8 @@ pub(super) fn mana_ability(ops: &[Op], targets: bool, mutation: Mutation) -> boo
     match mutation {
         Mutation::ManaBitIgnored | Mutation::ManaAbilityOnStack => false,
         Mutation::AbilityWithoutStack | Mutation::ActivatedResolvesAtOnce => !targets,
-        Mutation::TargetedManaAbility => mana_bit(false, adds, false, library),
-        _ => mana_bit(targets, adds, false, library),
+        Mutation::TargetedManaAbility => mana_bit(false, adds, loyalty, library),
+        _ => mana_bit(targets, adds, loyalty, library),
     }
 }
 
@@ -147,6 +151,16 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
     } else {
         words::ability_targets(&a.aim, ids, mutation)?
     };
+    let is_loyalty = a
+        .costs
+        .iter()
+        .any(|l| matches!(l, LegWord::LoyaltyAdd(_) | LegWord::LoyaltyRemove(_)));
+    let loyalty_bit = is_loyalty && mutation != Mutation::LoyaltyCostDropped;
+    let loyalty_drop_timing = is_loyalty
+        && matches!(
+            mutation,
+            Mutation::LoyaltyCostDropped | Mutation::LoyaltyRestrictionsDropped
+        );
     Ok(AbilityRow {
         cost: pips(
             if mutation == Mutation::ActivationCostDropped {
@@ -157,18 +171,20 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             false,
         )?,
         tap: a.tap && mutation != Mutation::TapSymbolDropped,
-        mana: mana_ability(&ops, !targets.is_empty(), mutation),
+        mana: mana_ability_of(&ops, !targets.is_empty(), loyalty_bit, mutation),
         consts: words::pool(adds, &a.aim.filters, ids, mutation)?,
         regs: regs_of(Some(&a.does)),
         ops,
         legs: words::legs(a, ids, mutation)?,
         targets,
         timing: if (a.sorcery
+            && !loyalty_drop_timing
             && !matches!(
                 mutation,
                 Mutation::ActivateAnyTime | Mutation::RestrictionDropped
             ))
             || mutation == Mutation::ActivatedAsSorceryOnly
+            || (a.instant && mutation == Mutation::InstantAbilityAsSorcery)
         {
             Timing::Sorcery
         } else {

@@ -62,7 +62,7 @@ mod bar;
 mod class;
 mod consts;
 mod cost_only;
-mod costs;
+pub(super) mod costs;
 mod hand;
 mod identity;
 mod potential;

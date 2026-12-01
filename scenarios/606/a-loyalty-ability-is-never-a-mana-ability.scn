@@ -1,0 +1,33 @@
+# A loyalty ability that adds mana is never a mana ability: it uses the stack
+# and adds its mana only when it resolves.
+scenario a-loyalty-ability-is-never-a-mana-ability
+cites 606.2 605.1a
+source cr-rule 606.2
+seats 2
+format duel
+tag activate loyalty mana
+def "Grove Walker" planeswalker loyalty-ability +1 "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Grove Walker" as @walker counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walker ability 0
+
+[expect]
+counter @walker loyalty 4
+count p1 stack 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+pool p1 1
+decision p1 priority main1

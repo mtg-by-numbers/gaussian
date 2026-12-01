@@ -242,6 +242,13 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
         .filter(|l| {
             !(matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
                 && matches!(l, LegWord::Life(_)))
+                && !(matches!(
+                    m,
+                    Mutation::LoyaltyCostDropped
+                        | Mutation::LoyaltyRestrictionsDropped
+                        | Mutation::OncePerTurnDropped
+                ) && matches!(l, LegWord::LoyaltyAdd(_) | LegWord::LoyaltyRemove(_)))
+                && !(m == Mutation::OncePerTurnDropped && matches!(l, LegWord::OncePerTurn))
         })
         .map(|l| match l {
             LegWord::SacrificeThis => Ok(Leg {
@@ -261,6 +268,26 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::Life(n) => Ok(Leg {
                 kind: leg::LIFE,
                 n: *n,
+                filter: Filter::ANY,
+            }),
+            LegWord::LoyaltyAdd(n) => Ok(Leg {
+                kind: leg::LOYALTY_ADD,
+                n: *n,
+                filter: Filter::ANY,
+            }),
+            LegWord::LoyaltyRemove(_) if m == Mutation::LoyaltyNegativeFree => Ok(Leg {
+                kind: leg::LOYALTY_ADD,
+                n: 0,
+                filter: Filter::ANY,
+            }),
+            LegWord::LoyaltyRemove(n) => Ok(Leg {
+                kind: leg::LOYALTY_REMOVE,
+                n: *n,
+                filter: Filter::ANY,
+            }),
+            LegWord::OncePerTurn => Ok(Leg {
+                kind: leg::ONCE_PER_TURN,
+                n: 1,
                 filter: Filter::ANY,
             }),
         })

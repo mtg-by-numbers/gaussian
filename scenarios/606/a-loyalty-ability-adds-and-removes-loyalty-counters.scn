@@ -1,0 +1,65 @@
+# Loyalty abilities pay their costs by adding or removing loyalty counters on
+# the source permanent when activated (+N adds, 0 leaves unchanged, -N removes).
+scenario a-loyalty-ability-adds-and-removes-loyalty-counters
+cites 606.2 606.4 209.2
+source cr-rule 606.4
+seats 2
+format duel
+tag activate loyalty
+def "Ash Seer" planeswalker loyalty-ability +2 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability 0 "GAIN_LIFE ctx.controller, #2; RET" loyalty-ability -3 "GAIN_LIFE ctx.controller, #5; RET"
+
+[setup]
+card p1 battlefield "Ash Seer" as @seer counter loyalty 3
+card p1 battlefield "Ash Seer" as @seer2 counter loyalty 3
+card p1 battlefield "Ash Seer" as @seer3 counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @seer ability 0
+
+[expect]
+# +2 paid immediately upon activation before resolution.
+counter @seer loyalty 5
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+counter @seer loyalty 5
+
+[actions]
+p1 activate @seer2 ability 1
+
+[expect]
+# 0 loyalty leaves counters unchanged and still uses the stack.
+counter @seer2 loyalty 3
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+
+[actions]
+p1 activate @seer3 ability 2
+
+[expect]
+# -3 brings @seer3 to 0 loyalty: SBA puts it in the graveyard before resolution.
+zone @seer3 graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 28
+decision p1 priority main1

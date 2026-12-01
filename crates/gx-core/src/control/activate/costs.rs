@@ -36,6 +36,9 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError}
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod loyalty;
+pub use loyalty::clear_turn_marks;
+
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -249,13 +252,26 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return false;
     }
     let (mut life, mut picks) = (0i64, 0usize);
+    let (mut has_loyalty, mut remove_loyalty, mut once) = (false, 0u32, false);
     for l in ab.costs {
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
             leg::SACRIFICE_SELF => {}
+            leg::LOYALTY_ADD => has_loyalty = true,
+            leg::LOYALTY_REMOVE => {
+                has_loyalty = true;
+                remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
+            }
+            leg::ONCE_PER_TURN => once = true,
             k if chosen(k) && usize::from(l.n) <= NIBBLE => picks += 1,
             _ => return false,
         }
+    }
+    if has_loyalty && !loyalty::ready(cx.g, seat, slot, remove_loyalty) {
+        return false;
+    }
+    if once && loyalty::used(cx.g, slot, loyalty::once_link(ab.effect.routine)) {
+        return false;
     }
     let have = cx.g.regions().seats.get(usize::from(seat)).map(|s| s.life);
     if life > 0 && have.is_none_or(|h| i64::from(h) < life) {
@@ -362,6 +378,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             cx.set(at + PART, 1, next(i))?;
             sacrifice(cx, f, src)?;
         }
+        leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
+        leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
+        leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
         _ if u16::from(k) >= l.n => cx.set(at + PART, 1, next(i))?,
         _ => {
             // A leg with fewer candidates than it still needs cannot be

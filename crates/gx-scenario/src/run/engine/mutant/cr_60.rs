@@ -23,6 +23,18 @@ group! {
     SpellCostDropped,
     /// Every spell has instant timing: no casting restriction applies (CR 601.3).
     CastRestrictionDropped,
+    /// Loyalty symbols and loyalty counter costs are dropped from abilities
+    /// (CR 209.2, 606.2, 606.4).
+    LoyaltyCostDropped,
+    /// Loyalty timing and once-per-turn restrictions are dropped (CR 306.5d, 606.3).
+    LoyaltyRestrictionsDropped,
+    /// Negative loyalty costs require and remove zero loyalty counters (CR 606.6).
+    LoyaltyNegativeFree,
+    /// Once-per-turn activation restrictions are dropped (CR 602.5b).
+    OncePerTurnDropped,
+    /// "Only as an instant" activated abilities are restricted to sorcery timing
+    /// (CR 602.5e).
+    InstantAbilityAsSorcery,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -36,4 +48,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TargetedManaAbility, &["605.5", "605.5a"]),
     (M::SpellCostDropped, &["601.2", "601.2e"]),
     (M::CastRestrictionDropped, &["601.3"]),
+    (M::LoyaltyCostDropped, &["209.2", "606.2", "606.4"]),
+    (M::LoyaltyRestrictionsDropped, &["306.5d", "606.3"]),
+    (M::LoyaltyNegativeFree, &["606.6"]),
+    (M::OncePerTurnDropped, &["602.5b"]),
+    (M::InstantAbilityAsSorcery, &["602.5e"]),
 ];

@@ -493,6 +493,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if cx.g.regions().turn_plan.turn_no != want {
                 return no_turn(cx, seat, extra);
             }
+            super::activate::costs::clear_turn_marks(cx)?;
             Ok(Flow::Continue)
         }
         Proposed::Suspended => {
@@ -543,6 +544,7 @@ fn after_proposed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if cx.g.regions().turn_plan.turn_no != want {
         return no_turn(cx, seat, fl & flag::EXTRA != 0);
     }
+    super::activate::costs::clear_turn_marks(cx)?;
     Ok(Flow::Continue)
 }
 
