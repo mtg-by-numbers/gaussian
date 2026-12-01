@@ -16,6 +16,20 @@ pub fn is_siege(prog: &dyn Program, e: &ChEntry) -> bool {
     siege != 0 && chars::subtypes(prog, e).contains(&siege)
 }
 
+/// Zero-defense SBA bit for a battlefield battle (CR 310.7, 310.8, 704.5v,
+/// 704.5w): `SIEGE_DEFENSE` for a Siege, `DEFENSE` for any other battle.
+#[inline]
+pub(super) fn defense_bit(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &ChEntry) -> u32 {
+    if super::counters_of(f, s, super::counter::DEFENSE) != 0 {
+        return 0;
+    }
+    if is_siege(prog, e) {
+        1 << obj::SIEGE_DEFENSE
+    } else {
+        1 << obj::DEFENSE
+    }
+}
+
 /// Battle protector SBA bits (`PROTECTOR_NONE` or `PROTECTOR_ILLEGAL`) for a
 /// battlefield battle `s` with characteristics `e` (CR 310.11, 704.5x, 704.5y).
 /// Whether the battle is currently being attacked is checked by the `Sba`

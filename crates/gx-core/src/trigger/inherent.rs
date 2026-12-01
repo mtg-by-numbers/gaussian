@@ -58,7 +58,12 @@ pub const RING_EOC_SAC: u16 = 0x7F33;
 pub const fn is_inherent(ability: u16) -> bool {
     matches!(
         ability,
-        MONARCH_DRAW | RING_ATTACK_LOOT | RING_DAMAGE_LOSE3 | RING_BLOCKED_SAC | RING_EOC_SAC
+        MONARCH_DRAW
+            | RING_ATTACK_LOOT
+            | RING_DAMAGE_LOSE3
+            | RING_BLOCKED_SAC
+            | RING_EOC_SAC
+            | super::siege::SIEGE_DEFEAT
     ) || matches!(
         ability & STEAL_MASK,
         MONARCH_STEAL_BASE | INITIATIVE_STEAL_BASE

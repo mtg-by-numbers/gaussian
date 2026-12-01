@@ -1,0 +1,26 @@
+# A non-Siege battle at 0 defense is put into its owner's graveyard immediately
+# by 704.5w even while its own triggered ability is on the stack.
+scenario non-siege-battle-at-zero-defense-bins-despite-trigger
+cites 704.5w 310.8
+source cr-rule 704.5w
+seats 2
+format duel
+tag sba trigger
+def "Hollow Outpost" battle cost {0} triggered enters this "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Hollow Outpost" as @plain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @plain
+p1 pass
+p2 pass
+
+[expect]
+zone @plain graveyard
+count p1 stack 1
+decision p1 priority main1

@@ -1,0 +1,35 @@
+# Removing the last defense counter from a Siege exiles it; declining the
+# optional transformed cast leaves the card in exile.
+scenario siege-defeat-trigger-may-decline-leaving-it-exiled
+cites 310.12 310.12b
+source cr-rule 310.12b
+seats 2
+format duel
+tag trigger
+def "Risen Champion" creature 4/4
+def "Frontline Hold" battle subtype Siege cost {0} defense 2 back "Risen Champion" layout transforming
+
+[setup]
+card p1 battlefield "Frontline Hold" as @hold counter defense 2
+protector @hold p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op REMOVE_COUNTERS @hold defense 2
+p1 pass
+p2 pass
+
+[expect]
+zone @hold exile
+decision p1 choose main1
+
+[actions]
+p1 choose no
+
+[expect]
+zone @hold exile
+count p1 stack 0
+decision p1 priority main1

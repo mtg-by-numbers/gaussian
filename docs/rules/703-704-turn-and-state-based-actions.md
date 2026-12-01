@@ -65,7 +65,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.5s | Saga with lore at or above its final chapter | `gx-view::sba_cand` SBA check on `COUNTERS`; pending-trigger read | `check` | follows |
 | 704.5t | Venture marker on the last room of a dungeon | `gx-view::sba_cand` seat SBA check on the dungeon record | `check` | follows |
 | 704.5u | Space sculptor: creatures without a sector get one | `gx-view::sba_cand` SBA check; `control::choose` | `check` | not-impl |
-| 704.5v | Siege with 0 defense, not a pending trigger source | `gx-view::sba_cand` SBA check on `COUNTERS`; pending-trigger read | `check` | follows |
+| 704.5v | Siege with 0 defense, not a pending or stack trigger source | `gx-view::sba_cand` `SIEGE_DEFENSE` on `COUNTERS`, `CHARS_TYPES`, `CHARS_SUBTYPES`; `gx-core::control::sba` pending/stack trigger filter | `check` | follows |
 | 704.5w | Non-Siege battle with 0 defense | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows |
 | 704.5x | Battle with no protector and no attackers | `gx-view::sba_cand` SBA check on the protector field | `check` | partial: no choice |
 | 704.5y | Battle whose protector can't be its protector | `gx-view::sba_cand` SBA check; `control::choose` | `check` | partial: no choice |

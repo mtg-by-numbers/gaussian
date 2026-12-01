@@ -49,6 +49,7 @@ use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, cou
 
 mod protector;
 mod rows;
+mod siege;
 
 pub use self::rows::bits;
 use self::rows::{Rows, from_elsewhere, has, losers, put_bit, stays, word_has};
@@ -117,7 +118,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut any = false;
     // The body is zeroed only once a candidate exists: most passes have
     // none, and the buffer is sized for the largest layout.
-    let (mut body, has_prot) = {
+    let (mut body, summary) = {
         let env = &mut *cx.env;
         let cand = sba_cand::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
             .map_err(super::derive_error)?;
@@ -131,7 +132,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if let (Some(dst), true) = (body.get_mut(at..at + sb), OBJ_BUILT & (1 << c) != 0) {
                 let src = cand.slots(c);
                 dst.copy_from_slice(src.get(..sb).ok_or(StepError::Derive)?);
-                if c != obj::PROTECTOR_NONE && c != obj::PROTECTOR_ILLEGAL {
+                if (protector::MASK | siege::MASK) & (1 << c) == 0 {
                     any |= src.iter().any(|&b| b != 0);
                 }
             }
@@ -143,9 +144,12 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             any |= m != 0;
         }
-        (body, summary & protector::MASK != 0)
+        (body, summary)
     };
-    let n_prot = if has_prot {
+    if summary & siege::MASK != 0 {
+        any |= siege::filter_triggered(cx.g, &mut body, sb);
+    }
+    let n_prot = if summary & protector::MASK != 0 {
         protector::filter_attacked(cx.g, &mut body, sb);
         let hi = usize::from(*cx.g.regions().slot_high);
         let n = protector::fill_tail(&mut body, sb, hi, len);
@@ -502,9 +506,12 @@ fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Cause)> {
         obj::COMMANDER_RETURN => Some((pack_dest(zone::command(n), Pos::Top), Cause::Sba)),
         obj::TOKEN_GONE | obj::COPY_GONE => Some((pack_dest(zone::NONE, Pos::Top), Cause::Cease)),
         // 704.5m: an illegal or unattached Aura goes to the graveyard.
-        obj::TOUGHNESS | obj::LOYALTY | obj::DEFENSE | obj::LEGEND | obj::AURA => {
-            Some((grave, Cause::Sba))
-        }
+        obj::TOUGHNESS
+        | obj::LOYALTY
+        | obj::DEFENSE
+        | obj::SIEGE_DEFENSE
+        | obj::LEGEND
+        | obj::AURA => Some((grave, Cause::Sba)),
         obj::LETHAL | obj::DEATHTOUCH => Some((grave, Cause::Destroy)),
         _ => None,
     }

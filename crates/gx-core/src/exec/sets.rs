@@ -49,6 +49,8 @@ pub mod cast_flag {
     /// new targets (CR 707.10c) in a `Cast` frame that starts at 601.2c
     /// and ends with no payment and no `CastCommitted` (707.10).
     pub const NEW_TARGETS: u16 = 16;
+    /// Cast transformed: face 1 with `cast_as::TRANSFORMED` (CR 712.8a, 310.12b).
+    pub const TRANSFORMED: u16 = 32;
 }
 
 /// The geometry of the frame's set tail.
@@ -452,7 +454,8 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let flags = Self::imm(b);
-        if flags & !cast_flag::FREE != 0 {
+        let allowed = cast_flag::FREE | cast_flag::MAY | cast_flag::TRANSFORMED;
+        if flags & !allowed != 0 {
             return Err(ExecError::Unsupported(op));
         }
         self.need_flush(pc)?;
@@ -461,28 +464,74 @@ impl Exec<'_> {
         };
         let (t, reg) = self.set_reg(g, a, pc, op)?;
         let prog = self.work.derive.prog;
+        let transformed = flags & cast_flag::TRANSFORMED != 0;
+        let may = flags & cast_flag::MAY != 0;
         let mut from = 0;
         while let Some(o) = Self::member_from(g, t, reg, from) {
             let si = ObjRef::from_u32(o).slot as usize;
             from = si + 1;
-            let (card, face) = g
+            let (card, face, st) = g
                 .regions()
                 .slots
                 .get(si)
-                .map_or((0, 0), |s| (s.card, s.face));
+                .map_or((0, 0, 0), |s| (s.card, s.face, s.status));
+            let cast_face = if transformed {
+                if st & (zone::status::TOKEN | zone::status::COPY) != 0
+                    || prog.layout(card) != gx_view::ce::part::layout::TRANSFORMING
+                    || prog.face(card, 1).types & crate::control::cast::UNCASTABLE != 0
+                {
+                    continue;
+                }
+                1
+            } else {
+                face
+            };
             // CR 305.9, 608.2g: a card with no spell (a land) is never
             // cast; it stays in the set like one over the cap.
-            let Some(sp) = prog.spell(card, face) else {
+            let Some(sp) = prog.spell(card, cast_face) else {
                 continue;
             };
-            let mv: u32 = sp.cost.iter().map(|&p| u32::from(p)).sum();
+            let mv: u32 = if transformed {
+                u32::from(prog.face(card, 0).mana_value)
+            } else {
+                sp.cost.iter().map(|&p| u32::from(p)).sum()
+            };
             if cap != 0xFFFF && mv > cap {
                 continue;
+            }
+            if may && self.aux == 0 {
+                let ctl = self
+                    .ctx
+                    .slots
+                    .get(gx_prog::op::Ctx::Controller as usize)
+                    .copied()
+                    .unwrap_or(0);
+                let seat = Self::seat(g, ctl, pc, op)?;
+                self.aux = 1;
+                self.set(Arg::Reg(7), 0);
+                return Err(ExecError::Choose {
+                    pc,
+                    kind: crate::control::choose::kind::FLOW,
+                    seat,
+                    min: 1,
+                    max: 1,
+                    reg: 7,
+                });
             }
             let at = reg + si / 64 * 8;
             let w = Self::word(g, at) & !(1u64 << (si % 64));
             Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
-            return Err(ExecError::Cast { pc, card: o, flags });
+            if may {
+                self.aux = 0;
+                if self.regs.r[7] == 0 {
+                    continue;
+                }
+            }
+            return Err(ExecError::Cast {
+                pc,
+                card: o,
+                flags: flags & !cast_flag::MAY,
+            });
         }
         Ok(())
     }

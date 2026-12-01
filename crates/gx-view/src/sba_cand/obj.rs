@@ -11,8 +11,11 @@ pub const LETHAL: usize = 3;
 pub const DEATHTOUCH: usize = 4;
 /// CR 704.5i: a planeswalker with 0 loyalty.
 pub const LOYALTY: usize = 5;
-/// CR 704.5w, 310.8: a battle with no defense counters.
+/// CR 704.5w, 310.8: a non-Siege battle with no defense counters.
 pub const DEFENSE: usize = 12;
+/// CR 704.5v, 310.7: a Siege battle with no defense counters (the `Sba` frame
+/// filters out any Siege that is the source of a pending or stack trigger).
+pub const SIEGE_DEFENSE: usize = 16;
 /// CR 704.5j: two or more legendary permanents of one name and controller.
 pub const LEGEND: usize = 6;
 /// CR 704.5h, 702.2b: a creature whose status holds the deathtouch mark,

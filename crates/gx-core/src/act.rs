@@ -452,7 +452,12 @@ where
     }
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
         && crate::trigger::inherent::has_combat_damage(g, rows);
-    if !combat && !inherent_dmg && snaps.is_empty() && listen::unheard(&*g, &mut *d, pcx.prog, rows)
+    let siege_rem = crate::trigger::siege::has_defense_removal(pcx.prog, rows);
+    if !combat
+        && !inherent_dmg
+        && !siege_rem
+        && snaps.is_empty()
+        && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
         quiet::<J, L, G>(g, d, log, rows, batch, run.payload)?;
         for ev in rows {
@@ -460,6 +465,11 @@ where
         }
         return Ok(());
     }
+    let siege_watch = if siege_rem {
+        Some(crate::trigger::siege::watch_batch_cold(g, d, pcx, rows).map_err(ActError::Trigger)?)
+    } else {
+        None
+    };
     let mut matches = crate::trigger::Matches::EMPTY;
     crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches).map_err(ActError::Trigger)?;
     // Phases 3 and 4 under one guard: a refused phase-4 `TriggerPend` rolls
@@ -495,6 +505,12 @@ where
                     crate::trigger::inherent::combat_damage::<J, L, G>(
                         g, d, log, pcx.prog, rows, batch,
                     )
+                })
+                .and_then(|()| {
+                    let Some(watch) = siege_watch.as_ref().filter(|w| w.any()) else {
+                        return Ok(());
+                    };
+                    crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)
                 })
                 .map_err(ActError::Trigger)
                 .and_then(|()| {

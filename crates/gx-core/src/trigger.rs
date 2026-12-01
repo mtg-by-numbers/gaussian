@@ -41,6 +41,7 @@ pub use link::{delay, reflexive};
 pub mod keyword;
 mod program;
 mod resolving;
+pub mod siege;
 pub use resolving::{Resolved, resolve, still_holds};
 
 /// The most matches one batch phase holds: the eight-seat pending area.

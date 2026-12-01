@@ -169,7 +169,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.4c | Defense on the battlefield is its defense counters | `gx-view::chars` reads `COUNTERS` | `view` | follows |
 | 310.5 | Battles can be attacked | `gx-core::control::combat` attackable set | `frame` | follows |
 | 310.6 | Damage removes defense counters | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3h) | `op` | follows |
-| 310.7 | A Siege at 0 defense with no pending trigger: graveyard | `gx-core::control::sba` (704.5v) | `check` | follows |
+| 310.7 | A Siege at 0 defense with no pending trigger: graveyard | `gx-view::sba_cand` `SIEGE_DEFENSE`; `gx-core::control::sba` (704.5v) trigger filter | `check` | follows |
 | 310.8 | A non-Siege battle at 0 defense: graveyard | `gx-core::control::sba` (704.5w) | `check` | follows |
 | 310.9 | Each battle has a protector | `gx-state::store` `DESIGNATION` protector (`Slot.cmdr` bits 2-5) per battle object | `table` | follows |
 | 310.9a | The protector is chosen as the battle enters | `gx-core::control::resolve` as it enters (`Designate` `PROTECTOR`) | `decision` | deviates: non-Siege protector choice |
@@ -183,7 +183,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) and `gx-core::control::leave` departure clear | `check` | partial: re-choice |
 | 310.12 | Siege subtype | `gx-prog::table` | `table` | definition |
 | 310.12a | A Siege's protector is an opponent | `gx-core::control::resolve` and `gx-core::control::sba` filtered to opponents | `decision` | follows |
-| 310.12b | Siege intrinsic defeat trigger | `gx-compile::layout` intrinsic triggered ability on Siege faces | `compile` | follows |
+| 310.12b | Siege intrinsic defeat trigger | `gx-core::trigger::siege` intrinsic defeat trigger; `gx-core::control::cast` transformed cast | `index` | follows |
 
 ## How the reference engines do it
 

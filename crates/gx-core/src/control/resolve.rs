@@ -180,6 +180,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let card = ObjRef::from_u32(card);
             if flags & crate::exec::cast_flag::NEW_TARGETS != 0 {
                 cast::begin_new_targets(cx, ctl, card)?;
+            } else if flags & crate::exec::cast_flag::TRANSFORMED != 0 {
+                let free = flags & crate::exec::cast_flag::FREE != 0;
+                cast::begin_resolving_transformed(cx, ctl, card, free)?;
             } else {
                 let free = flags & crate::exec::cast_flag::FREE != 0;
                 cast::begin_resolving(cx, ctl, card, free)?;
@@ -253,6 +256,9 @@ pub fn effect_of<'p>(
         Some(crate::trigger::inherent::ring_loot_spell())
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && crate::trigger::keyword::is_ward(r) {
         Some(crate::trigger::keyword::ward_spell(r))
+    } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && r == crate::trigger::siege::SIEGE_DEFEAT
+    {
+        Some(crate::trigger::siege::spell())
     } else if s.cast_flags & ACTIVATED != 0 {
         prog.ability_by_routine(r).map(|a| a.effect)
     } else if s.cast_flags & PROGRAM != 0 && r & gx_view::trig_index::ABILITY_RECORD == 0 {
@@ -582,7 +588,14 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             } else {
                 Pos::Bottom
             };
-            Event::zone_move(0, o.to_u32(), pack_dest(dest, pos), Cause::Resolve)
+            let mut zm = Event::zone_move(0, o.to_u32(), pack_dest(dest, pos), Cause::Resolve);
+            if dest == zone::battlefield(cx.layout_seats())
+                && let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i))
+                && s.cast_as == gx_state::event::emit::cast_as::TRANSFORMED
+            {
+                zm = zm.with_b(u32::from(s.face) | gx_state::event::emit::enter_face::TRANSFORMED);
+            }
+            zm
         };
         super::step::stage(cx, 0, ev)?;
         let mut staged = 1;

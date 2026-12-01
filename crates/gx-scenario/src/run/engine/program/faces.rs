@@ -28,6 +28,21 @@ pub(super) fn link(
         for n in &d.faces.names {
             faces.push(p.def_of(n).ok_or((i, format!("face {n:?} has no def")))?);
         }
+        let transforming =
+            d.faces.layout.as_deref() == Some("transforming") && mutation != Mutation::FacesIgnored;
+        let drop_back = mutation
+            == Mutation::Cr2Pwbattle(super::mutant::cr2_pwbattle::M::SiegeBackFaceUncastable);
+        if transforming && let Some(&back) = faces.first() {
+            // CR 712.8a, 310.12b: a transforming back face has no mana cost
+            // (`no_cost` stays true), but non-land back faces still have a
+            // spell row so they can be cast transformed without paying mana.
+            const LAND: u16 = 1 << 8;
+            if let Some(br) = p.rows.get_mut(back)
+                && br.face.types & LAND == 0
+            {
+                br.spell = !drop_back;
+            }
+        }
         if let Some(r) = p
             .rows
             .get_mut(i)

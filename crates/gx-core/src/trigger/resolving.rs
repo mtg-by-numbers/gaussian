@@ -56,7 +56,7 @@ pub fn still_holds<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D, si: usi
     let Some(obj) = f.slots.get(si) else {
         return false;
     };
-    if obj.stack_ability & ABILITY_RECORD != 0 {
+    if obj.stack_ability & ABILITY_RECORD != 0 || inherent::is_inherent(obj.stack_ability) {
         return true;
     }
     let card = source_card(f.slots, f.lki, obj);
