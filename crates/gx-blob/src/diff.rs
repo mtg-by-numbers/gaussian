@@ -120,7 +120,7 @@ const OTHER_STATUS: u16 = !(status::TAPPED
     | status::PILE_DOWN);
 
 /// Every slot field, with its facet (docs/hld/spec/facets.toml).
-const FIELDS: [Field; 33] = [
+const FIELDS: [Field; 34] = [
     ("zone", bit::ZONE, Ref::Plain, |s| u64::from(s.zone)),
     ("incarnation", bit::INCARNATION, Ref::Plain, |s| {
         u64::from(s.incarnation)
@@ -130,8 +130,14 @@ const FIELDS: [Field; 33] = [
     ("controller", bit::CONTROLLER, Ref::Plain, |s| {
         u64::from(s.controller())
     }),
+    // `ctl_base` splits as in `gx-state` `event::verify`: the low nibble is
+    // the controller layer 2 starts from, the high nibble the Class level
+    // and face designation (CR 717.2b), a `chars` input.
     ("ctl_base", bit::CONTROLLER, Ref::Plain, |s| {
-        u64::from(s.ctl_base)
+        u64::from(s.ctl_base & 0x0f)
+    }),
+    ("chars_base", bit::CHARS_BASE, Ref::Plain, |s| {
+        u64::from(s.ctl_base >> 4)
     }),
     ("known", bit::KNOWN, Ref::Plain, |s| u64::from(s.known)),
     ("revealed", bit::KNOWN, Ref::Plain, |s| {
