@@ -66,7 +66,7 @@ fn every_group_has_rows() {
     for g in names {
         if g.starts_with("cr2_") {
             // A wave-2 lane's stub group has no row until its lane adds one
-            // (`cr2_groups_are_registered_stubs`).
+            // (`cr2_groups_are_registered`).
             continue;
         }
         assert!(
@@ -128,22 +128,14 @@ const LANES: [&str; 14] = [
 ];
 
 /// Every wave-2 lane has a mutant group (after the wave-1 ones) and a
-/// card-table word group, and while the lane is a stub both are empty:
-/// zero variants, zero rows, no words.
+/// card-table word group, in lane order. A lane fills its own groups, so
+/// what they hold is not checked here.
 #[test]
-fn cr2_groups_are_registered_stubs() {
+fn cr2_groups_are_registered() {
     let names = Mutation::group_names();
     for k in LANES {
         let g = format!("cr2_{k}");
         assert!(names.contains(&g.as_str()), "{g} is not a mutant group");
-        assert!(
-            Mutation::all().all(|(m, _)| m.group() != g),
-            "{g} is a stub and has an ALL row"
-        );
-        assert!(
-            Mutation::variants().all(|m| m.group() != g),
-            "{g} is a stub and declares a variant"
-        );
         let words = dsl::WORD_GROUPS.iter().find(|w| w.name == g);
         assert!(words.is_some(), "{g} is not a word group");
     }
