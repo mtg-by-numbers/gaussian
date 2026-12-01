@@ -24,8 +24,8 @@ turn p1 main1
 priority p1
 
 [expect]
-stats @h 1 1
-stats @m 1 1
+card-stats @h 1 1
+card-stats @m 1 1
 
 [actions]
 p1 cast @r target @m
@@ -33,12 +33,12 @@ p1 pass
 p2 pass
 
 [expect]
-stats @m 3 3
+card-stats @m 3 3
 mana-value @m 2
 
 [actions]
 p1 op MOVE @m graveyard
 
 [expect]
-stats @m 1 1
+card-stats @m 1 1
 zone @m graveyard

@@ -27,4 +27,4 @@ p2 pass
 
 [expect]
 zone @mf battlefield
-stats @mf 4 4
+card-stats @mf 4 4

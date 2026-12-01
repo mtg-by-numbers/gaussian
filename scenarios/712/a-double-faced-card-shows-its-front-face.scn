@@ -29,7 +29,7 @@ power @put 2
 p1 op MOVE @put battlefield
 
 [expect]
-stats @put 2 2
+card-stats @put 2 2
 
 [actions]
 p1 cast @cast
@@ -38,4 +38,4 @@ p2 pass
 
 [expect]
 zone @cast battlefield
-stats @cast 2 2
+card-stats @cast 2 2

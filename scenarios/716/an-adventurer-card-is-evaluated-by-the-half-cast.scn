@@ -30,4 +30,4 @@ p2 pass
 [expect]
 life p2 18
 zone @sq exile
-stats @sq 2 2
+card-stats @sq 2 2

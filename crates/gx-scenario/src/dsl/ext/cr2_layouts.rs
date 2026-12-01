@@ -4,13 +4,6 @@
 
 use super::{Arg, Cur, ExtWord, Problem};
 
-fn mana_value(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
-    Ok(vec![
-        Arg::Handle(c.handle()?),
-        Arg::Int(c.int("a mana value")?),
-    ])
-}
-
 fn stats(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![
         Arg::Handle(c.handle()?),
@@ -20,18 +13,11 @@ fn stats(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
 }
 
 /// Expectation words of the `layouts` lane.
-pub(super) const EXPECTS: &[ExtWord] = &[
-    ExtWord {
-        name: "stats",
-        parse: stats,
-        help: "stats @h P T: power and toughness of the card wherever it went (CR 400.7)",
-    },
-    ExtWord {
-        name: "mana-value",
-        parse: mana_value,
-        help: "mana-value @h N: the object's mana value after layers (CR 202.3), in any zone",
-    },
-];
+pub(super) const EXPECTS: &[ExtWord] = &[ExtWord {
+    name: "card-stats",
+    parse: stats,
+    help: "card-stats @h P T: power and toughness of the card wherever it went (CR 400.7)",
+}];
 
 /// Setup words of the `layouts` lane.
 pub(super) const SETUPS: &[ExtWord] = &[];
