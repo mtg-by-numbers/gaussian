@@ -146,6 +146,13 @@ fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set(at, 1, (fl & !sba::QUIET) as u64)?;
         return Ok(None);
     }
+    // CR 611.2b: a "for as long as" duration whose condition lapsed ends before
+    // the check (one free-mask scan while no effect is live). A batch that
+    // waits in a `Replace` frame runs the loop again once it pops.
+    if super::step::end_durations(cx, top.at, gx_view::ce::Point::Check)? {
+        cx.set(at, 1, (fl & !flag::LOOP_DONE) as u64)?;
+        return Ok(Some(Flow::Continue));
+    }
     if !sba::check(cx)? {
         return Ok(None);
     }

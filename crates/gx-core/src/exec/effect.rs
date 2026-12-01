@@ -10,7 +10,8 @@
 //! - `b`, the affected object when `a` names no set (a target register or
 //!   `ctx.self`). A dead or stale one makes nothing (CR 608.2b, 400.7).
 //! - `c`, the duration code (`ce::dur`): until end of turn (CR 611.2a, ends
-//!   in cleanup, 514.2) or until end of combat.
+//!   in cleanup, 514.2), until end of combat, until the controller's next
+//!   turn or for as long as the source stays on the battlefield (CR 611.2b).
 //!
 //! The record (06-ce-record.toml): its source is `ctx.source`, its
 //! controller `ctx.controller`, its routine the running one (found as the
@@ -148,7 +149,13 @@ impl Exec<'_> {
         let part = a as u8;
         let set = usize::from(a >> SET_SHIFT & 0xF);
         let dur_kind = match u8::try_from(kind) {
-            Ok(d @ (dur::INDEFINITE | dur::END_OF_TURN | dur::END_OF_COMBAT)) => d,
+            Ok(
+                d @ (dur::INDEFINITE
+                | dur::END_OF_TURN
+                | dur::END_OF_COMBAT
+                | dur::UNTIL_YOUR_NEXT_TURN
+                | dur::WHILE_ON_BATTLEFIELD),
+            ) => d,
             _ => return Err(bad),
         };
         let scope = if set == 0 {
@@ -181,13 +188,29 @@ impl Exec<'_> {
                 break;
             }
         }
+        let src = self
+            .ctx
+            .slots
+            .get(Ctx::Source as usize)
+            .copied()
+            .unwrap_or(0);
+        // CR 611.2b: "for as long as" the source stays on the battlefield; when
+        // it is already gone the duration never begins and nothing is made.
+        let until = if dur_kind == dur::WHILE_ON_BATTLEFIELD {
+            let n = g.regions().n;
+            let on_bf = live(g, src)
+                .and_then(|si| g.regions().slots.get(si))
+                .is_some_and(|s| s.zone == zone::battlefield(n));
+            if !on_bf {
+                return Ok(());
+            }
+            src
+        } else {
+            0
+        };
         let rec = CeRecord {
-            src: self
-                .ctx
-                .slots
-                .get(Ctx::Source as usize)
-                .copied()
-                .unwrap_or(0),
+            src,
+            until,
             scope,
             routine: rid,
             part,

@@ -227,7 +227,11 @@ A part marked `from_regs` names in `p` and `t` the registers whose values the
 record's `regs` copy now (CR 611.2d). The scope is one locked object or the
 members of a set register copied into a free locked set (CR 611.2c): one record
 for the whole set, never one per object. Its controller is the routine's, its
-timestamp the store's next (613.7), its end cleanup (514.2). A full record
+timestamp the store's next (613.7), its end cleanup (514.2), or, by the duration
+code, the controller's next turn (`UNTIL_YOUR_NEXT_TURN`) or the source leaving
+the battlefield (`WHILE_ON_BATTLEFIELD`, 611.2b: `until` is the source, and a
+source already gone makes no record). The priority loop runs the `Check` watch
+before each state-based check, so the second ends at once. A full record
 table or locked-set pool is a counted staging stall. Cost: only routines that
 hold the op pay; one record is one `CeAdd` and the set is copied once.
 
