@@ -219,13 +219,15 @@ struct FlexAt {
 
 /// One source's mechanical abilities: the type mask, per type the first
 /// ability adding it, whether every one adds one unit of one shared class
-/// and attributes, that key, and the first ability.
+/// and attributes, that key, the first ability, and whether it has more
+/// than one ready mechanical ability.
 struct Mech {
     mask: u8,
     abil: [u8; unit::TYPES],
     units: bool,
     rest: Option<u16>,
     first: Option<u8>,
+    multi: bool,
 }
 
 fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -240,6 +242,7 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         units: true,
         rest: None,
         first: None,
+        multi: false,
     };
     let want = act_::mana_mask(cx, slot);
     for i in 0..MAX_ABILITIES {
@@ -252,7 +255,11 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if mechanical(&ab) == 0 || !act_::ready(cx, seat, slot, &ab, true) {
             continue;
         }
-        m.first.get_or_insert(i);
+        if m.first.is_some() {
+            m.multi = true;
+        } else {
+            m.first = Some(i);
+        }
         match act_::one_unit(&ab) {
             Some(k) if m.rest.is_none_or(|r| r == k & 0xf0ff) => {
                 m.rest = Some(k & 0xf0ff);
@@ -271,12 +278,16 @@ fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The flexible step of the rule (05 "Automatic payment"), run only when
 /// the program has flexible sources: the pool, every other mechanical
 /// source's first ability as fixed units and every flexible source as a
-/// unit go into one exact matching. When it pays and assigns a flexible
-/// unit, activate the lowest-slot such source with the ability adding the
-/// type it was assigned: the tapped mana is in the pool at the next
-/// opening, so the matching still pays, and no source is tapped for a type
-/// the plan did not assign. When it cannot pay, ask. Returns the flexible
-/// sources too, which the greedy step then leaves alone.
+/// unit go into one exact matching. When the seat controls no flexible
+/// source, returns `(None, flex)` so the greedy step runs unchanged. When
+/// the matching pays and assigns a flexible unit, activate the lowest-slot
+/// such source with the ability adding the type it was assigned: the tapped
+/// mana is in the pool at the next opening, so the matching still pays, and
+/// no source is tapped for a type the plan did not assign. When it cannot
+/// pay, fall back to the greedy step over all sources if an untried
+/// multi-ability source exists, else ask. On a match that assigns no
+/// flexible unit, returns the flexible sources too, which the greedy step
+/// then leaves alone.
 fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -292,6 +303,7 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         abil: [[u8::MAX; unit::TYPES]; mana::FLEX],
     };
     let mut flex = [0u32; SLOT_WORDS];
+    let mut untried = false;
     for slot in act_::bits(&mine).filter(|&slot| reserved != Some(slot)) {
         let m = mech(cx, seat, slot);
         let i = usize::from(s.flex.len);
@@ -304,11 +316,19 @@ fn flex_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 *w |= 1 << (slot % 32);
             }
         } else if let Some(i) = m.first {
+            untried |= m.multi;
             add_yield((cx.g, &*cx.d), prog, slot, i, &mut s.cells);
         }
     }
+    if s.flex.len == 0 {
+        return (None, flex);
+    }
     let Some((_, ty)) = mana::plan_flex(&s, pips, 0) else {
-        return (Some(Auto::Ask), flex);
+        return if untried {
+            (None, [0u32; SLOT_WORDS])
+        } else {
+            (Some(Auto::Ask), flex)
+        };
     };
     let pick = ty
         .iter()
