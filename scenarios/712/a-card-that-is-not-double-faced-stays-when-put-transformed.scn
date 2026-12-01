@@ -1,0 +1,22 @@
+# A card that is not double-faced, told to enter the battlefield transformed,
+# stays in its current zone (CR 712.11a).
+scenario a-card-that-is-not-double-faced-stays-when-put-transformed
+cites 712.11a
+source cr-rule 712.11a
+seats 2
+format duel
+tag faces
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Field Hound" as @w
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @w p1 2
+
+[expect]
+zone @w hand

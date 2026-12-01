@@ -249,7 +249,14 @@ struct Seen<'a> {
 fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
     if !matches!(
         ev.event_kind(),
-        Some(K::ZoneMove | K::Tap | K::DeclareAttacker | K::DeclareBlocker | K::CastCommitted)
+        Some(
+            K::ZoneMove
+                | K::Tap
+                | K::DeclareAttacker
+                | K::DeclareBlocker
+                | K::CastCommitted
+                | K::SetFace
+        )
     ) {
         return 0;
     }

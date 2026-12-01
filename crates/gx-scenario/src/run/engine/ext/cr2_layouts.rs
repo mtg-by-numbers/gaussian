@@ -5,12 +5,12 @@
 use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
 use gx_prog::op::Opcode;
-use crate::dsl::{Action, ExtFact};
+use crate::dsl::{Action, Arg, ExtFact};
+use gx_state::zone::status;
 use crate::run::Refusal;
 
 /// `layouts`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
-    use crate::dsl::Arg;
     match (f.word, f.args.as_slice()) {
         ("card-stats", [Arg::Handle(h), Arg::Int(p), Arg::Int(t)]) => {
             let Some(si) = g.follow(h) else {
@@ -22,6 +22,18 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 None => Observed::Broken("card-stats: chars failed".into()),
             }
         }
+        ("back-face-up" | "front-face-up", [Arg::Handle(h)]) => match g.follow(h) {
+            None => Observed::Differs("no object".into()),
+            Some(si) => {
+                let s = g.g.regions().slots[si];
+                let back = s.face != 0 && s.status & status::TRANSFORMED != 0;
+                if back == (f.word == "back-face-up") {
+                    Observed::Holds
+                } else {
+                    Observed::Differs(format!("face {} transformed {back}", s.face))
+                }
+            }
+        },
         _ => Observed::Unknown,
     }
 }

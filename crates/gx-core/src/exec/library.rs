@@ -36,6 +36,9 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, live};
 use crate::control::choose::kind;
+use gx_view::ce::part::Face;
+
+use super::faces::SPELL_TYPES;
 
 mod scry;
 pub(crate) use scry::State as ScryState;
@@ -44,6 +47,10 @@ pub(crate) use scry::State as ScryState;
 pub mod put_flag {
     /// It enters tapped (CR 614.1d).
     pub const TAPPED: u16 = 1;
+    /// It enters transformed: back face up (CR 712.11a, 701.27j).
+    pub const TRANSFORMED: u16 = 2;
+    /// It enters converted: back face up (CR 712.11a, 701.28h).
+    pub const CONVERTED: u16 = 4;
 }
 
 impl Exec<'_> {
@@ -129,7 +136,8 @@ impl Exec<'_> {
         };
         let seat = Self::seat(g, s, pc, op)?;
         let flags = Self::imm(c);
-        if flags & !put_flag::TAPPED != 0 {
+        let back = flags & (put_flag::TRANSFORMED | put_flag::CONVERTED) != 0;
+        if flags & !(put_flag::TAPPED | put_flag::TRANSFORMED | put_flag::CONVERTED) != 0 {
             return Err(bad);
         }
         let n = g.regions().n;
@@ -147,11 +155,30 @@ impl Exec<'_> {
             slot: si as u16,
             incarnation: sl.incarnation,
         };
-        let face = if flags & put_flag::TAPPED != 0 {
+        let mut face = if flags & put_flag::TAPPED != 0 {
             enter_face::TAPPED
         } else {
             0
         };
+        if back {
+            // CR 712.11a: a card with no back face is not double-faced and
+            // stays where it is. CR 712.11b, 701.27j, 701.28h: nor does one
+            // whose back face is an instant or sorcery enter, and from the
+            // stack it goes to its owner's graveyard instead.
+            let row = self.prog_face(sl.card, 1);
+            if row == Face::default() {
+                return Ok(());
+            }
+            if row.types & SPELL_TYPES != 0 {
+                if sl.zone != zone::stack(n) {
+                    return Ok(());
+                }
+                let gy = zone::graveyard(usize::from(sl.owner()));
+                let ev = Event::zone_move(0, o.to_u32(), pack_dest(gy, Pos::Top), Cause::Effect);
+                return self.stage(ev, pc);
+            }
+            face |= enter_face::TRANSFORMED | 1;
+        }
         let ev =
             Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect).with_b(face);
         self.stage(ev, pc)

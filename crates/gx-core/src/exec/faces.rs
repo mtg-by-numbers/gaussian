@@ -19,7 +19,7 @@ use super::{Exec, ExecError, Routine, live};
 /// Card types a face change may not turn to (CR 701.27e, 701.28e):
 /// instant (02-signature bit 6) and sorcery (bit 13; REVIEW-main-c078104
 /// F12, it named phenomenon's bit 9).
-const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
+pub(super) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
 
 impl Exec<'_> {
     /// Runs one op of this module.
@@ -240,7 +240,7 @@ impl Exec<'_> {
         ))
     }
 
-    fn prog_face(&self, card: u16, face: u8) -> Face {
+    pub(super) fn prog_face(&self, card: u16, face: u8) -> Face {
         self.work.derive.prog.face(card, face)
     }
 
