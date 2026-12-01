@@ -323,6 +323,8 @@ group_static() {
 	# py_compile and undefined names are hard; unused imports are a ratchet.
 	step python python3 tools/static/pycheck.py
 	step workflows python3 tools/static/workflows.py
+	# A pipeline change lands alone in its merge group (the plan job of gate.yml), on a fake API.
+	step solo-tests python3 -m unittest tools/ci/test_solo.py
 	step no-alloc tools/static/no_alloc.sh
 	step deny tools/static/check.sh deny
 	# Only on the queue lab branch; see docs/hld/23-merge-queue.md, Migration.
