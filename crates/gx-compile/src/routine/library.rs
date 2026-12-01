@@ -6,6 +6,8 @@
 //! | `Shuffle(players)` | `SHUFFLE p` per player | 701.24a |
 //! | `Put { Selected, Battlefield, tapped }` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 400.6, 614.1d |
 //! | `Put { Selected, Hand \| Graveyard }` | `MOVE_SET s0, #zone, #0` | 400.6 |
+//! | `Scry(You, n)` | `SCRY ctx.controller, #n, ctx.controller`; `SET_OP s0, s0, #0` | 701.22 |
+//! | `Surveil(You, n)` | `SURVEIL ctx.controller, #n`; `SET_OP s0, s0, #0` | 701.25 |
 //!
 //! `SEARCH`'s counts ride in its result register (`max | min << 8`, loaded
 //! just before): the filter operand is a constant offset and the op has no
@@ -16,12 +18,20 @@
 //! `compile:selected without search`; a search in a mana ability refuses
 //! `engine:search in a mana ability` (a mana ability resolves in its
 //! activation, where no choice is posed).
+//!
+//! `SCRY` and `SURVEIL` answer in set register `s0` (the cards picked, then
+//! each position of an order), so the routine asks for one set register
+//! through the `SET_OP s0, s0, #0` that clears it after the op. They take
+//! a constant amount of 0 to 6 for you (`engine:scry amount`), and never
+//! follow a search in the same body (`engine:scry after search`: they would
+//! overwrite the found cards in `s0`).
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Destination, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
+use gx_ir::value::Value;
 
 /// Whether `f` guarantees that every matching object is owned by `You`.
 fn filter_owner_you(f: &Filter) -> bool {
@@ -151,8 +161,42 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             })?;
         }
         Library::Put { .. } => return Err("engine:put of a set".into()),
-        Library::Scry(..) => return Err("engine:scry".into()),
-        Library::Surveil(..) => return Err("engine:surveil".into()),
+        Library::Scry(who, n) => look(who, n, "SCRY", c, t)?,
+        Library::Surveil(who, n) => look(who, n, "SURVEIL", c, t)?,
     }
+    Ok(())
+}
+
+/// The most cards one scry or surveil looks at (`gx-core::exec::library`).
+const LOOK_MAX: i32 = 6;
+
+/// Compiles a `SCRY` or `SURVEIL` of `n` for `who` (CR 701.22, 701.25).
+fn look(
+    who: &PlayerRef,
+    n: &Value,
+    op: &str,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let name = op.to_lowercase();
+    let Value::Fixed(k) = n else {
+        return Err(format!("engine:{name} amount"));
+    };
+    if !(0..=LOOK_MAX).contains(k) || *who != PlayerRef::You {
+        return Err(format!("engine:{name} amount"));
+    }
+    if !c.adds.is_empty() {
+        return Err(format!("engine:{name} in a mana ability"));
+    }
+    if searched(t) {
+        return Err(format!("engine:{name} after search"));
+    }
+    c.library = true;
+    t.lines.push(if op == "SCRY" {
+        format!("SCRY ctx.controller, #{k}, ctx.controller")
+    } else {
+        format!("SURVEIL ctx.controller, #{k}")
+    });
+    t.lines.push("SET_OP s0, s0, #0".into());
     Ok(())
 }

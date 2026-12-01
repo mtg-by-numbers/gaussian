@@ -589,16 +589,10 @@ fn dead_registers_skip() {
 fn other_ops_are_unsupported() {
     let mut t = Game::new();
     let b = t.bf(0);
-    for (text, op) in [
-        ("SCRY ctx.controller, #1, ctx.controller", Opcode::Scry),
-        ("RESTART", Opcode::Restart),
-    ] {
-        assert_eq!(
-            t.run(text, &[b.to_u32()]),
-            Err(ExecError::Unsupported(op)),
-            "{text}"
-        );
-    }
+    assert_eq!(
+        t.run("RESTART", &[b.to_u32()]),
+        Err(ExecError::Unsupported(Opcode::Restart))
+    );
     // CHOOSE_MAY is built (CR 608.2d): it stops the run with its choice,
     // the controller's yes or no into its register (`tests/flow.rs`).
     assert!(matches!(

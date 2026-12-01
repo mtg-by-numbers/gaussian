@@ -29,12 +29,16 @@
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event};
+use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, live};
 use crate::control::choose::kind;
+
+mod scry;
+pub(crate) use scry::State as ScryState;
 
 /// `PUT_ONTO_BATTLEFIELD`'s flag bits (`c`).
 pub mod put_flag {
@@ -44,10 +48,11 @@ pub mod put_flag {
 
 impl Exec<'_> {
     /// Runs `SEARCH`, `SCRY`, `SURVEIL` or `PUT_ONTO_BATTLEFIELD`.
-    pub(super) fn library_step<G: EmitStore + Source>(
+    pub(super) fn library_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
+        log: &mut L,
         routine: &Routine<'_>,
         ins: &Instr,
         pc: u16,
@@ -55,10 +60,12 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        let _ = d;
         match ins.op {
             Opcode::Search => self.search(g, routine, ins, pc),
             Opcode::PutOntoBattlefield => self.put_onto_battlefield(g, routine, ins, pc),
+            Opcode::Scry | Opcode::Surveil => {
+                self.scry_step::<J, L, G>(g, d, log, routine, ins, pc)
+            }
             other => Err(ExecError::Unsupported(other)),
         }
     }

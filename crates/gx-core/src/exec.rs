@@ -1161,10 +1161,9 @@ impl<'w> Exec<'w> {
             // CR 608.2c, 608.2d: a test or a choice inside a resolution
             // (`choice`; the flow family's).
             Opcode::Test | Opcode::ChooseMay => self.choice_step(g, d, routine, ins, pc)?,
-            // CR 701.23, 701.22: library instructions (`library`; the
-            // library family's).
+            // CR 701.23, 701.22: library instructions (`library`).
             Opcode::Search | Opcode::Scry | Opcode::Surveil | Opcode::PutOntoBattlefield => {
-                self.library_step(g, d, routine, ins, pc)?
+                self.library_step::<J, L, G>(g, d, log, routine, ins, pc)?
             }
             // CR 611.2: a continuous effect from a resolution (`effect`).
             Opcode::AddEffect => self.effect_step(g, routine, ins, pc)?,
@@ -1239,6 +1238,7 @@ impl<'w> Exec<'w> {
                     };
                     self.set(a, o.to_u32());
                 }
+                self.aux = 0;
             }
             _ => {}
         }

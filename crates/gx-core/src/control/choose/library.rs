@@ -22,7 +22,7 @@
 //! 64 slots that hold a candidate.
 
 use gx_prog::filter::{self as pf, FilterCx};
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::{EmitStore, Event, EventKind};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -111,6 +111,75 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             }
             word = 0;
         }
+    }
+    look_at_candidates(cx, at, seat)
+}
+
+/// The searcher looks at the cards it may find (CR 701.23a, 401.2): one
+/// `LookAt` row per candidate, in one batch, so the seat view shows it its
+/// own library's cards for the choice and no other seat sees them.
+fn look_at_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    seat: u8,
+) -> Result<(), StepError> {
+    let s = cx.g.regions().slots.len();
+    let mut batch = None;
+    for i in 0..s {
+        if !member(cx.g, usize::from(at), seat, i) {
+            continue;
+        }
+        let Some(inc) = cx.g.regions().slots.get(i).map(|x| x.incarnation) else {
+            continue;
+        };
+        let b = match batch {
+            Some(b) => b,
+            None => {
+                let b = cx.batch()?;
+                batch = Some(b);
+                b
+            }
+        };
+        let o = ObjRef {
+            slot: i as u16,
+            incarnation: inc,
+        };
+        cx.emit(
+            &Event::new(EventKind::LookAt, b)
+                .with_a(o.to_u32())
+                .with_b(1 << seat),
+        )?;
+    }
+    Ok(())
+}
+
+/// Marks the candidates of the frame at `at` for a scry or surveil: the
+/// cards of `seat`'s library at the positions in `mask` (bit `p`: the `p`th
+/// card from the top; CR 701.22a, 701.25a).
+pub(crate) fn begin_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    seat: u8,
+    mask: u8,
+) -> Result<(), StepError> {
+    let s = cx.g.regions().slots.len();
+    let base = usize::from(at) + SET + set_bytes(s);
+    for p in 0..8usize {
+        if mask >> p & 1 == 0 {
+            continue;
+        }
+        let slot = {
+            let r = cx.g.regions();
+            zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)))
+                .get(p)
+                .copied()
+        };
+        let Some(slot) = slot.map(usize::from).filter(|&i| i < s) else {
+            continue;
+        };
+        let w = base + slot / 64 * 8;
+        let v = cx.read(w, 8) | 1 << (slot % 64);
+        cx.set(w, 8, v)?;
     }
     Ok(())
 }

@@ -45,6 +45,15 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
         shuffle_order(log, r, ev, payload, rng);
         return;
     }
+    if kind == K::LibraryOrder {
+        // The header word and the slot ids it counts, at `c`.
+        let at = ev.c() as usize;
+        let n = payload.get(at).map_or(0, |h| 1 + usize::from(h & 0xff));
+        if let Some(words) = payload.get(at..at + n) {
+            log.stage(ev, words);
+        }
+        return;
+    }
     let at = ev.a as usize;
     let n = match kind {
         K::FramePush if ev.a != NO_BODY => {

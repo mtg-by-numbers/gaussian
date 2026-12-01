@@ -25,7 +25,7 @@
 //!
 //! Out-of-band payloads travel beside the ring: the staged payload of a
 //! `FramePush` with a body, a `CeAdd`, a `TriggerPend` and a `DelayedAdd`
-//! ([`Record::push_body`], [`payload_words`]) and a `Shuffle` order (the
+//! ([`Record::push_body`], [`payload_words`]; a `LibraryOrder`'s header and ids) and a `Shuffle` order (the
 //! tape). Batch ids follow 03 "Event batches", and replay never guesses
 //! them (#486): every row that opens a batch carries the id `next_batch`
 //! handed out for it (a single event is a batch of one; a kept row
@@ -293,7 +293,13 @@ impl<St: ReplayStore> Record<St> {
             let order = payload.get(ev.c() as usize..).ok_or(RecordFull)?;
             self.stage_words(ev, order);
         } else {
-            let tail = payload.get(ev.a as usize..).unwrap_or(&[]);
+            // A `LibraryOrder` reads its payload at `c`, the others at `a`.
+            let at = if ev.event_kind() == Some(EventKind::LibraryOrder) {
+                ev.c() as usize
+            } else {
+                ev.a as usize
+            };
+            let tail = payload.get(at..).unwrap_or(&[]);
             if let Some(n) = payload_words::<St>(ev, tail) {
                 let words = tail.get(..n).ok_or(RecordFull)?;
                 self.stage_words(ev, words);
@@ -569,6 +575,8 @@ pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usiz
             Some(TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS)
         }
         EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
+        // The header word and the slot ids it counts (`staged` starts at it).
+        EventKind::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
         _ => None,
     }
 }
@@ -664,7 +672,8 @@ fn apply<St: ReplayStore>(
             EventKind::FramePush
             | EventKind::CeAdd
             | EventKind::TriggerPend
-            | EventKind::DelayedAdd,
+            | EventKind::DelayedAdd
+            | EventKind::LibraryOrder,
         ) if ev.a != NO_BODY || ev.event_kind() != Some(EventKind::FramePush) => {
             let n = payload_words::<St>(&ev, cx.bodies).ok_or(bad)?;
             if cx.bodies.len() < n {
@@ -675,8 +684,14 @@ fn apply<St: ReplayStore>(
             let (body, rest) = cx.bodies.split_at(n);
             cx.bodies = rest;
             payload = body;
-            ev.a = 0;
-            own_a = true;
+            if ev.event_kind() == Some(EventKind::LibraryOrder) {
+                // The words sit at `c` for `emit`; the logged row keeps its own.
+                ev = ev.with_c(0);
+                own_fc = true;
+            } else {
+                ev.a = 0;
+                own_a = true;
+            }
         }
         _ => {}
     }

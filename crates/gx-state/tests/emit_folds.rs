@@ -327,6 +327,93 @@ fn phasing_toggles_the_phased_out_bit_and_keeps_the_object() {
     );
 }
 
+/// `LibraryOrder` (CR 701.22a, 701.25a) rewrites one library's order and
+/// nothing else: the listed cards go to the top (or the bottom) in the
+/// listed order, the rest keep their relative order, no card gets a new
+/// incarnation, and a bad row (a card of another library, a repeat, a
+/// count past the library) changes nothing. Rolled back it restores the
+/// order byte for byte. `LookAt` adds the named seats to a card's `KNOWN`
+/// mask and refuses an empty or foreign mask.
+#[test]
+fn library_order_and_look_at_fold_and_roll_back() {
+    use gx_state::event::emit::library_order::{ORDER_BOTTOM, order_head};
+    let (mut g, mut d) = game();
+    let lib: Vec<u16> = g.zone_slots(zone::library(1)).to_vec();
+    let incs: Vec<u16> = lib
+        .iter()
+        .map(|&s| g.slots[s as usize].incarnation)
+        .collect();
+    let row = Event::new(EventKind::LibraryOrder, 1)
+        .with_seat(1)
+        .with_c(0);
+    // Top: cards 2 and 0 become the first two, in that order.
+    let top = [order_head(2, false), lib[2], lib[0]];
+    let armed = gx_alloc::check::arm();
+    let r = checked(&mut g, &mut d, row, &top);
+    assert_eq!(armed.disarm(), 0, "the fold allocated");
+    r.unwrap();
+    let mut want = vec![lib[2], lib[0]];
+    want.extend(lib.iter().filter(|&&s| s != lib[2] && s != lib[0]));
+    assert_eq!(g.zone_slots(zone::library(1)), &want[..]);
+    // Bottom: the current top card and the fourth go to the end, in order.
+    let now: Vec<u16> = g.zone_slots(zone::library(1)).to_vec();
+    let bot = [order_head(2, true), now[0], now[3]];
+    checked(&mut g, &mut d, row, &bot).unwrap();
+    let mut want: Vec<u16> = now
+        .iter()
+        .copied()
+        .filter(|&s| s != now[0] && s != now[3])
+        .collect();
+    want.extend([now[0], now[3]]);
+    assert_eq!(g.zone_slots(zone::library(1)), &want[..]);
+    // No new object: every card keeps its incarnation.
+    for (&s, &i) in lib.iter().zip(&incs) {
+        assert_eq!(g.slots[s as usize].incarnation, i);
+    }
+    // Bad rows change nothing: another seat's card, a repeat, too many,
+    // none, a stray header bit, a payload that is too short.
+    let foreign = g.zone_slots(zone::library(2))[0];
+    let bads: [&[u16]; 6] = [
+        &[order_head(1, false), foreign],
+        &[order_head(2, false), lib[1], lib[1]],
+        &[order_head(11, false)],
+        &[order_head(0, false)],
+        &[order_head(1, false) | 0x200, lib[1]],
+        &[order_head(3, true), lib[1]],
+    ];
+    for bad in bads {
+        assert!(checked(&mut g, &mut d, row, bad).is_err(), "{bad:?}");
+    }
+    assert_eq!(ORDER_BOTTOM, 0x100);
+    // Rolled back: the order is back, byte for byte.
+    let mut log = ();
+    let before = g.zone_slots(zone::library(1)).to_vec();
+    let slots = g.slots.to_vec();
+    let h = open_mark::<Undo, (), St>(&mut g, &log).unwrap();
+    let w = [order_head(3, false), before[5], before[7], before[1]];
+    emit::<Undo, (), St>(&mut g, &mut d, &mut log, &row, &w).unwrap();
+    let w = [order_head(2, true), before[0], before[5]];
+    emit::<Undo, (), St>(&mut g, &mut d, &mut log, &row, &w).unwrap();
+    assert_ne!(g.zone_slots(zone::library(1)), &before[..]);
+    let mut keeps = [Event::ZERO; 4];
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut log, h, &mut keeps, &[]).unwrap();
+    assert_eq!(g.zone_slots(zone::library(1)), &before[..]);
+    assert_eq!(g.slots.to_vec(), slots);
+    // LookAt: seat 1 comes to know a library card; then seat 0 too.
+    let card = obj(&g, before[4]);
+    assert_eq!(g.slots[before[4] as usize].known, 0);
+    let look = Event::new(EventKind::LookAt, 1).with_a(card).with_b(0b10);
+    checked(&mut g, &mut d, look, &[]).unwrap();
+    assert_eq!(g.slots[before[4] as usize].known, 0b10);
+    let more = Event::new(EventKind::LookAt, 1).with_a(card).with_b(0b1);
+    checked(&mut g, &mut d, more, &[]).unwrap();
+    assert_eq!(g.slots[before[4] as usize].known, 0b11);
+    for b in [0u32, 1 << 4] {
+        let bad = Event::new(EventKind::LookAt, 1).with_a(card).with_b(b);
+        assert!(checked(&mut g, &mut d, bad, &[]).is_err());
+    }
+}
+
 /// Kinds with no fold yet, and undefined kind bytes, are errors that change nothing.
 #[test]
 fn unsupported_and_undefined_kinds_change_nothing() {

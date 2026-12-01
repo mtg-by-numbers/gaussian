@@ -252,3 +252,78 @@ fn dropped_batch_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// A scry 2 (one card to the bottom, one to the top: two `LibraryOrder`
+/// rows) and a surveil 1 (a `LookAt`, a `LibraryOrder` to the top, and a
+/// `ZoneMove` to the graveyard) record their order words beside the ring,
+/// at a payload offset that is not 0, and replay to the same hash and
+/// store: a `LibraryOrder` never reads the tape (CR 701.22a, 701.25a).
+#[test]
+fn library_order_replays() {
+    big(library_order_replays_body);
+}
+
+fn library_order_replays_body() {
+    use gx_state::event::emit::library_order::order_head;
+    use gx_state::zone::Cause;
+
+    let mut live = n4::Store::EMPTY;
+    for i in 0..16u16 {
+        let seat = (i / 4) as usize;
+        live.create(i, 500 + i, 0, seat as u8, zone::library(seat), Pos::Bottom)
+            .unwrap();
+    }
+    let mut d = Box::new(n4::Derived::ZERO);
+    let armed = check::arm();
+    let start = live;
+    let mut rec = Record::new(start);
+    let mut step = |live: &mut n4::Store, rec: &mut Record<n4::Store>, ev: Event, p: &[u16]| {
+        emit::<NoJournal, (), n4::Store>(live, &mut d, &mut (), &ev, p).unwrap();
+        rec.record_with(&ev, p).unwrap();
+    };
+    let mut lib = [0u16; 4];
+    lib.copy_from_slice(live.zone_slots(zone::library(1)));
+    // Scry 2: the top card to the bottom, the next one kept on top.
+    let id = next_batch(&mut live).unwrap();
+    let look = |o: u32| Event::new(EventKind::LookAt, id).with_a(o).with_b(0b10);
+    let (o0, o1) = (
+        live.obj(lib[0]).unwrap().to_u32(),
+        live.obj(lib[1]).unwrap().to_u32(),
+    );
+    step(&mut live, &mut rec, look(o0), &[]);
+    step(&mut live, &mut rec, look(o1), &[]);
+    let id = next_batch(&mut live).unwrap();
+    let bot = [0xdead, 0xbeef, 0, order_head(1, true), lib[0]];
+    let ev = Event::new(EventKind::LibraryOrder, id)
+        .with_seat(1)
+        .with_c(3);
+    step(&mut live, &mut rec, ev, &bot);
+    let top = [order_head(1, false), lib[1]];
+    step(&mut live, &mut rec, ev.with_c(0), &top);
+    // Surveil 1: look, put the top card into the graveyard.
+    let id = next_batch(&mut live).unwrap();
+    let now = live.zone_slots(zone::library(1))[0];
+    let o = live.obj(now).unwrap().to_u32();
+    step(
+        &mut live,
+        &mut rec,
+        Event::new(EventKind::LookAt, id).with_a(o).with_b(0b10),
+        &[],
+    );
+    let id = next_batch(&mut live).unwrap();
+    let mv = Event::zone_move(
+        id,
+        o,
+        zone::pack_dest(zone::graveyard(1), Pos::Top),
+        Cause::Effect,
+    );
+    step(&mut live, &mut rec, mv, &[]);
+
+    // Two order rows, three words and two words.
+    assert_eq!(rec.bodies().len(), 4);
+    assert!(!rec.is_lost());
+    let r = verify(&rec, &live).expect("replay");
+    assert_eq!(r.events, 6);
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}
