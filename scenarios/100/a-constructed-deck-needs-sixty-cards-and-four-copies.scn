@@ -1,0 +1,28 @@
+# Four seats, constructed: a deck holds at least 60 cards and at most four
+# copies of a card that is not a basic land. 59 cards are refused, five
+# copies of one card are refused, and 60 cards with four copies and
+# basic lands are legal (CR 100.2a).
+scenario a-constructed-deck-needs-sixty-cards-and-four-copies
+cites 100.2 100.2a
+source cr-rule 100.2a
+seats 4
+format standard
+tag deck multiplayer
+def "Wide Field" basic land
+def "Pale Hound" creature 1/1 colour W
+
+[setup]
+card p1 library "Wide Field" x 59
+card p2 library "Wide Field" x 55
+card p2 library "Pale Hound" x 5
+card p3 library "Wide Field" x 56
+card p3 library "Pale Hound" x 4
+card p4 library "Wide Field" x 60
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 size
+deck p2 copies
+deck p3 legal
+deck p4 legal

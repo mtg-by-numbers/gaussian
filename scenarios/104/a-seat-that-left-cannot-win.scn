@@ -1,0 +1,25 @@
+# Four seats: p3 has left the game, then an effect says p3 wins. A seat
+# that has lost wins nothing; the game goes on (CR 104.3f, 104.5).
+scenario a-seat-that-left-cannot-win
+cites 104.3f
+source cr-rule 104.3f
+seats 4
+format duel
+tag game multiplayer game-end
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_GAME p3
+p1 op WIN_GAME p3
+
+[expect]
+lost p3
+events GameOver 0
+decision p1 priority main1

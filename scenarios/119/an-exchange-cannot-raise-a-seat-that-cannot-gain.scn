@@ -1,0 +1,30 @@
+# Four seats: p1 is at 10 and p2 at 20, and an effect says p2's opponents
+# can't gain life. Exchanging would raise p1's total, so the exchange does
+# not happen: both totals stay and no life event is written (CR 119.7).
+scenario an-exchange-cannot-raise-a-seat-that-cannot-gain
+cites 119.7
+source cr-rule 119.7
+seats 4
+format duel
+tag life multiplayer replace
+
+[setup]
+life p1 10
+life p2 20
+card p2 battlefield "Stub Opponents Cant Gain"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op EXCHANGE_LIFE p1 p2
+
+[expect]
+life p1 10
+life p2 20
+events GainLife 0
+events LoseLife 0
+decision p1 priority main1

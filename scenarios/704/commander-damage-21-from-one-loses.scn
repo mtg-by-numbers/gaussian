@@ -2,7 +2,7 @@
 # left, but 21 combat damage from one commander loses the game, a
 # state-based action (CR 704.6c, 903.10a).
 scenario commander-damage-21-from-one-loses
-cites 704.6c
+cites 704.6c 104.3j
 source cr-rule 704.6c
 seats 4
 format commander

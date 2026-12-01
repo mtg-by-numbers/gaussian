@@ -592,7 +592,7 @@ fn other_ops_are_unsupported() {
     for (text, op) in [
         ("CREATE_EMBLEM #1, ctx.controller", Opcode::CreateEmblem),
         ("SCRY ctx.controller, #1, ctx.controller", Opcode::Scry),
-        ("WIN_GAME ctx.controller", Opcode::WinGame),
+        ("RESTART", Opcode::Restart),
     ] {
         assert_eq!(
             t.run(text, &[b.to_u32()]),

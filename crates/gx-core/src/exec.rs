@@ -1060,21 +1060,12 @@ impl<'w> Exec<'w> {
                 }
             }
             Opcode::ExchangeLife => {
-                // CR 701.12a with 119.5: the lower total gains, the higher loses, at once.
+                // CR 701.12a with 119.5, 119.7, 119.8 (`exec/game_end.rs`).
                 let (x, y) = (
                     Self::seat(g, get!(a), pc, op)?,
                     Self::seat(g, get!(b), pc, op)?,
                 );
-                let (lx, ly) = {
-                    let r = g.regions();
-                    (r.seats[x as usize].life, r.seats[y as usize].life)
-                };
-                if lx != ly {
-                    let (lo, hi) = if lx < ly { (x, y) } else { (y, x) };
-                    let d = ly.abs_diff(lx);
-                    self.stage(Event::gain_life(0, lo, d, source), pc)?;
-                    self.stage(Event::lose_life(0, hi, d, source), pc)?;
-                }
+                self.exchange_life(g, d, [x, y], source, pc)?;
             }
             // ---------------- damage marking (CR 120.3)
             Opcode::DealDamage => {

@@ -1,0 +1,48 @@
+# Four seats, Commander: the seat the seating result names takes the first
+# turn (CR 103.8), so it is the one that draws on it and plays first.
+scenario the-starting-seat-takes-the-first-turn
+cites 103.8
+source cr-rule 103.8
+seats 4
+format commander
+start game
+tag game start multiplayer
+
+def "Fen Oracle" legendary creature 1/1
+def "Reed Oracle" legendary creature 1/1
+def "Silt Oracle" legendary creature 1/1
+def "Dune Oracle" legendary creature 1/1
+
+[setup]
+commander p1 "Fen Oracle" as @a
+commander p2 "Reed Oracle" as @b
+commander p3 "Silt Oracle" as @c
+commander p4 "Dune Oracle" as @d
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p3
+tape shuffle p1 1 2 3 4 5 6 7 8 9 10
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+
+[expect]
+decision p3 mulligan
+
+[actions]
+p3 keep
+p4 keep
+p1 keep
+p2 keep
+
+[expect]
+decision p3 priority
+
+[actions]
+p3 pass-to p3 main1
+
+[expect]
+count p3 hand 8
+count p1 hand 7

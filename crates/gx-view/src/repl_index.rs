@@ -303,6 +303,9 @@ pub mod stub {
     /// "If this permanent would be destroyed, it isn't" (a `ZoneMove` drop
     /// with qualifier cause `Destroy`, affected SELF; test card set only).
     pub const NOT_DESTROYED: u16 = 0xFF11;
+    /// "Your opponents can't lose life" (a `LoseLife` drop, CR 119.8; test
+    /// card set only).
+    pub const OPPONENTS_CANT_LOSE: u16 = 0xFF13;
 
     /// "If a creature would die, return it to its owner's hand instead"
     /// (test card set only).
@@ -357,6 +360,14 @@ pub mod stub {
         class: class::CANT,
         ..def(
             K::GainLife,
+            routine::code(routine::DROP, 0),
+            filter::OPPONENT,
+        )
+    }];
+    const OPPONENTS_CANT_LOSE_DEFS: [ReplDef; 1] = [ReplDef {
+        class: class::CANT,
+        ..def(
+            K::LoseLife,
             routine::code(routine::DROP, 0),
             filter::OPPONENT,
         )
@@ -464,6 +475,7 @@ pub mod stub {
             "Stub Prevent Self" => PREVENT_SELF,
             "Stub Double Counters" => DOUBLE_COUNTERS,
             "Stub Opponents Cant Gain" => OPPONENTS_CANT_GAIN,
+            "Stub Opponents Cant Lose" => OPPONENTS_CANT_LOSE,
             "Stub Gain Plus One" => GAIN_PLUS_ONE,
             "Stub Skip Step" => SKIP_STEP,
             "Stub May Draw Two" => MAY_DRAW_TWO,
@@ -490,6 +502,7 @@ pub mod stub {
             PREVENT_SELF => &PREVENT_SELF_DEFS,
             DOUBLE_COUNTERS => &DOUBLE_COUNTERS_DEFS,
             OPPONENTS_CANT_GAIN => &OPPONENTS_CANT_GAIN_DEFS,
+            OPPONENTS_CANT_LOSE => &OPPONENTS_CANT_LOSE_DEFS,
             GAIN_PLUS_ONE => &GAIN_PLUS_ONE_DEFS,
             SKIP_STEP => &SKIP_STEP_DEFS,
             MAY_DRAW_TWO => &MAY_DRAW_TWO_DEFS,
