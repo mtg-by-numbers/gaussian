@@ -142,6 +142,10 @@ fn sizes(format: &Format, deck: &Deck<'_>) -> Result<(), DeckError> {
 
 /// Every line's status in the row's legality field: none may be not legal or banned.
 fn legality(format: &Format, pool: &[DeckFacts], deck: &Deck<'_>) -> Result<(), DeckError> {
+    // The spare field is no list: a limited deck takes the product's cards (CR 100.2b).
+    if format.legality == crate::format::LegalityField::Spare {
+        return Ok(());
+    }
     for e in lines(deck).filter(|e| e.count > 0) {
         match facts(pool, e.card)?.legality.get(format.legality) {
             Status::NotLegal => return Err(DeckError::NotLegal(e.card)),

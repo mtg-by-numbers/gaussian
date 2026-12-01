@@ -1,0 +1,29 @@
+# When the player who has the initiative leaves the game, the active seat
+# takes the initiative at the same time (CR 727.4).
+scenario a-leaving-initiative-holder-hands-it-to-the-active-seat
+cites 727.4
+source cr-rule 727.4
+seats 4
+format duel
+tag status multiplayer leave
+
+[setup]
+designate p3 initiative
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+designated p3 initiative
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+designated p1 initiative
+not-designated p3 initiative
+events Designate 1

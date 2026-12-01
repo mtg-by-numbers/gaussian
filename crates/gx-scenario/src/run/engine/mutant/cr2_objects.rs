@@ -37,6 +37,9 @@ group! {
     ForcedLandCounted,
     /// A moved object keeps its counters (CR 122.2).
     MovedKeepsCounters,
+    /// An object off the battlefield and the stack keeps a controller that is
+    /// not its owner (CR 108.4, 108.4a).
+    GraveyardControllerNotOwner,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -53,6 +56,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::IncarnationKept, &["403.4", "406.7"]),
     (M::ForcedLandCounted, &["305.4"]),
     (M::MovedKeepsCounters, &["122.2"]),
+    (M::GraveyardControllerNotOwner, &["108.4", "108.4a"]),
 ];
 
 /// Counters a moved object had, by handle: `(handle, kind, count)`.
@@ -129,6 +133,13 @@ impl super::hooks::Hooks for M {
                     }
                 }
                 M::StatusKept => g.write_slot(si, |x| x.status |= old.status & status::TAPPED),
+                M::GraveyardControllerNotOwner => {
+                    let z = g.g.regions().slots[si].zone;
+                    if z != zone::battlefield(n) && z != zone::stack(n) {
+                        let other = ((usize::from(g.g.regions().slots[si].owner()) + 1) % n) as u8;
+                        g.write_slot(si, |x| x.set_controller(other));
+                    }
+                }
                 M::IncarnationKept => g.write_slot(si, |x| x.incarnation = old.incarnation),
                 _ => {}
             }

@@ -1,0 +1,32 @@
+# A seat that has the initiative and is told to take it again keeps one
+# designation, but the taking still happens: the event is emitted a second
+# time, so "whenever a player takes the initiative" triggers again (CR 727.5).
+scenario taking-the-initiative-again-takes-it-again
+cites 727.5
+source cr-rule 727.5
+seats 4
+format duel
+tag status multiplayer
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 op DESIGNATE p2 initiative 1
+
+[expect]
+designated p2 initiative
+events Designate 1
+
+[actions]
+p2 op DESIGNATE p2 initiative 1
+
+[expect]
+designated p2 initiative
+events Designate 2
+events Undesignate 0

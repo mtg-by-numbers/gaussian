@@ -50,6 +50,17 @@ group! {
     AscendAtNine,
     /// Only the first seat to get the city's blessing keeps it (CR 702.131c).
     BlessingOneSeat,
+    /// The monarch has no end-step trigger: nothing is drawn (CR 726.2).
+    MonarchNoEndDraw,
+    /// A leaving monarch's crown leaves with it (CR 726.4).
+    MonarchNotHandedOver,
+    /// A leaving monarch's crown goes to the seat after the leaver, left or
+    /// not, not to the active seat or the next that stays (CR 726.4).
+    MonarchToNextSeat,
+    /// A leaving initiative holder's initiative leaves with it (CR 727.4).
+    InitiativeNotHandedOver,
+    /// Taking the initiative again emits no event (CR 727.5).
+    InitiativeRepeatSilent,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -72,6 +83,11 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TwoInitiatives, &["727.3"]),
     (M::AscendAtNine, &["702.131", "702.131a"]),
     (M::BlessingOneSeat, &["702.131c"]),
+    (M::MonarchNoEndDraw, &["726.2"]),
+    (M::MonarchNotHandedOver, &["726.4"]),
+    (M::MonarchToNextSeat, &["726.4"]),
+    (M::InitiativeNotHandedOver, &["727.4"]),
+    (M::InitiativeRepeatSilent, &["727.5"]),
 ];
 
 /// The seats' `designations` bytes, as `before` saw them.
@@ -88,14 +104,51 @@ fn bit_of(m: M) -> Option<u8> {
 }
 
 impl super::hooks::Hooks for M {
+    fn op<G: Layout>(self, g: &mut Game<G>, code: gx_prog::op::Opcode, regs: &[u32; 8]) -> Option<u32> {
+        let holds = |g: &mut Game<G>| {
+            let r = g.g.regions();
+            r.seats
+                .get(regs[0] as usize)
+                .is_some_and(|s| s.designations & (1 << designation::INITIATIVE) != 0)
+        };
+        (self == M::InitiativeRepeatSilent
+            && code == gx_prog::op::Opcode::Designate
+            && holds(g))
+        .then_some(1)
+    }
+
     fn concede<G: Layout>(self, g: &mut Game<G>, seat: u8) -> Option<u32> {
-        if self != M::PhasedOutStaysOnLeaving {
-            return None;
-        }
-        // The seat leaves, then what it had phased out is put back.
-        let slots = g.g.regions().slots.to_vec();
+        let bit = match self {
+            M::MonarchNotHandedOver | M::MonarchToNextSeat => designation::MONARCH,
+            M::InitiativeNotHandedOver => designation::INITIATIVE,
+            M::PhasedOutStaysOnLeaving => {
+                // The seat leaves, then what it had phased out is put back.
+                let slots = g.g.regions().slots.to_vec();
+                g.leave_seats(1 << seat).ok()?;
+                revive(g, &slots).ok()?;
+                return Some(1);
+            }
+            _ => return None,
+        };
+        // The holder's designation is dropped before it leaves, so nothing
+        // is handed over; the next-seat variant then gives it to the seat
+        // after the leaver.
+        let (n, held) = {
+            let r = g.g.regions();
+            let s = r.seats.get_mut(usize::from(seat))?;
+            let held = s.designations & (1 << bit) != 0;
+            s.designations &= !(1 << bit);
+            (r.n, held)
+        };
         g.leave_seats(1 << seat).ok()?;
-        revive(g, &slots).ok()?;
+        if held && self == M::MonarchToNextSeat {
+            // The seat after the leaver, left or not.
+            let next = (usize::from(seat) + 1) % n;
+            g.emit(Event::new(gx_state::event::EventKind::Designate, 0)
+                .with_seat(next as u8)
+                .with_c(u32::from(bit)))
+                .ok()?;
+        }
         Some(1)
     }
 
@@ -105,7 +158,12 @@ impl super::hooks::Hooks for M {
         _code: Option<gx_prog::op::Opcode>,
         _regs: &[u32; 8],
     ) -> Option<Box<dyn Any>> {
-        let held = g.g.regions().seats.iter().map(|s| s.designations).collect();
+        let r = g.g.regions();
+        let held = r.seats.iter().map(|s| s.designations).collect();
+        // No end-step trigger: the monarch is not one while the action runs.
+        if self == M::MonarchNoEndDraw {
+            r.seats.iter_mut().for_each(|s| s.designations &= !1);
+        }
         Some(Box::new(Held(held)))
     }
 
@@ -115,6 +173,14 @@ impl super::hooks::Hooks for M {
         b: &Before,
         saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
+        if self == M::MonarchNoEndDraw {
+            let held = saved.and_then(|s| s.downcast_ref::<Held>());
+            let r = g.g.regions();
+            for (s, was) in r.seats.iter_mut().zip(held.map_or(&[][..], |h| &h.0)) {
+                s.designations |= was & 1;
+            }
+            return Ok(());
+        }
         if let Some(bit) = bit_of(self) {
             let Some(held) = saved.and_then(|s| s.downcast_ref::<Held>()) else {
                 return Ok(());

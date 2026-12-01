@@ -7,6 +7,9 @@
 //! part is one layer's effect of one routine part: its layer code, what it
 //! does ([`Op`]) and whom it affects ([`Filter`]).
 
+mod codes;
+pub use codes::{attach, case_gate, layout, zone_bit};
+
 /// Layer and sublayer codes (06 "Layers and sublayers", CR 613.1, 613.4),
 /// the `layer` byte of `CeRecord` and `CeEntry`, in walk order.
 pub mod layer {
@@ -177,26 +180,6 @@ pub struct Static {
     pub zones: u8,
 }
 
-/// Zone bits of a static's zone mask and of the signature's zone byte (02).
-pub mod zone_bit {
-    /// Library.
-    pub const LIBRARY: u8 = 1;
-    /// Hand.
-    pub const HAND: u8 = 2;
-    /// Battlefield.
-    pub const BATTLEFIELD: u8 = 4;
-    /// Graveyard.
-    pub const GRAVEYARD: u8 = 8;
-    /// Stack.
-    pub const STACK: u8 = 16;
-    /// Exile.
-    pub const EXILE: u8 = 32;
-    /// Command.
-    pub const COMMAND: u8 = 64;
-    /// Every zone (a CDA, CR 604.3).
-    pub const ALL: u8 = 0x7f;
-}
-
 /// A face's characteristics before any effect: layer 0 of the walk (02 `Face`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Face {
@@ -228,52 +211,6 @@ pub struct Face {
     pub landwalk: u8,
     /// The face has no mana cost (CR 118.6, 202.1b): unpayable, unlike `{0}`.
     pub no_cost: bool,
-}
-
-/// A card definition's layout byte (02-card-def.toml `layout`): which
-/// faces a card may be cast or played as (11 "Choosing a face").
-pub mod layout {
-    /// One face.
-    pub const NORMAL: u8 = 0;
-    /// Two halves, faces 1 and 2; face 0 is their combination (CR 709.4).
-    pub const SPLIT: u8 = 1;
-    /// A flip card (CR 710).
-    pub const FLIP: u8 = 2;
-    /// A transforming double-faced card (CR 712.2): cast front face up.
-    pub const TRANSFORMING: u8 = 3;
-    /// A modal double-faced card (CR 712.3): either face, chosen as cast
-    /// or played (712.8b, 712.9).
-    pub const MODAL: u8 = 4;
-    /// A meld card (CR 713.1).
-    pub const MELD: u8 = 5;
-    /// An Adventurer card (CR 716.1): face 0 the creature, face 1 the inset.
-    pub const ADVENTURE: u8 = 6;
-    /// A Prototype card (CR 719.1): face 0 normal, face 1 prototyped inset.
-    pub const PROTOTYPE: u8 = 7;
-    /// A Class enchantment (CR 717.1).
-    pub const CLASS: u8 = 8;
-    /// A Case enchantment (CR 720.1).
-    pub const CASE: u8 = 9;
-    /// An Omen card (CR 721.1).
-    pub const OMEN: u8 = 10;
-    /// A Station card (CR 722.1).
-    pub const STATION: u8 = 11;
-    /// A Prepare card (CR 723.1).
-    pub const PREPARE: u8 = 12;
-    /// A Room split enchantment (CR 709.5).
-    pub const ROOM: u8 = 13;
-}
-
-/// [`Face::attach`] codes.
-pub mod attach {
-    /// Not an attachment: attached to anything, it becomes unattached (704.5p).
-    pub const NONE: u8 = 0;
-    /// An Aura (CR 303.4): attached illegally, it goes to the graveyard (704.5m).
-    pub const AURA: u8 = 1;
-    /// Equipment (CR 301.5): attaches to a creature; otherwise unattached (704.5n).
-    pub const EQUIPMENT: u8 = 2;
-    /// A Fortification (CR 301.6): attaches to a land; otherwise unattached (704.5n).
-    pub const FORTIFICATION: u8 = 3;
 }
 
 impl Face {
@@ -551,41 +488,48 @@ pub trait Program {
     fn has_rules(&self) -> bool {
         false
     }
-    /// Whether any face has Class level-gated abilities or level-up bars
-    /// (CR 717.2a): a fact of the program, so `ce`, `trig_index` and
-    /// `activate` skip level checks when false. False by default.
+    /// Whether any face has Class level-gated abilities or level-up bars (CR 717.2a).
     fn has_class_levels(&self) -> bool {
         false
     }
-    /// Minimum Class level for static ability `i` of `(card, face)` to
-    /// function (CR 717.2a, 717.3): `0` or `1` means always active; `N >= 2`
-    /// means active only while the permanent's level is at least `N`. `0` by
-    /// default.
+    /// Minimum Class level (`0`/`1` = always, `N >= 2`) for static `i` (CR 717.2a, 717.3).
     fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
         let _ = (card, face, i);
         0
     }
-    /// Minimum Class level for triggered ability `i` of `(card, face)` to
-    /// function (CR 717.2a, 717.3): `0` or `1` means always active; `N >= 2`
-    /// means active only while the permanent's level is at least `N`. `0` by
-    /// default.
+    /// Minimum Class level (`0`/`1` = always, `N >= 2`) for trigger `i` (CR 717.2a, 717.3).
     fn trigger_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
         let _ = (card, face, i);
         0
     }
-    /// Class level requirement of the activated ability whose routine is
-    /// `routine` (CR 717.2a): `(min_level, up_to)`.
-    /// - `(0, 0)` or `(1, 0)`: an ordinary ability (always available).
-    /// - `(N, 0)` with `N >= 2`: an ability granted at level `N` (usable
-    ///   only while the permanent's level is `>= N`).
-    /// - `(_, L)` with `L >= 2`: a "Level L" class level bar (usable only
-    ///   while the permanent's level is `L - 1`, and only as a sorcery;
-    ///   resolving it sets the permanent's level to `L`).
-    ///
-    /// `(0, 0)` by default.
+    /// Class level requirement `(min, up_to)` of activated ability `routine` (CR 717.2a).
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
         let _ = routine;
         (0, 0)
+    }
+    /// Whether any face has Case solved-gated abilities or a "To solve" trigger (CR 720.3a, 720.3c).
+    fn has_cases(&self) -> bool {
+        false
+    }
+    /// Whether static `i` of `(card, face)` requires solved (CR 720.3c).
+    fn static_requires_solved(&self, card: u16, face: u8, i: u8) -> bool {
+        let _ = (card, face, i);
+        false
+    }
+    /// Whether activated ability `routine` requires solved (CR 720.3c).
+    fn ability_requires_solved(&self, routine: u16) -> bool {
+        let _ = routine;
+        false
+    }
+    /// Case gating mode ([`case_gate`]) of trigger `i` of `(card, face)` (CR 720.3a, 720.3c).
+    fn trigger_case_gate(&self, card: u16, face: u8, i: u8) -> u8 {
+        let _ = (card, face, i);
+        case_gate::NONE
+    }
+    /// Whether resolving trigger `routine` solves its source Case (CR 720.3a).
+    fn trigger_solves_by_routine(&self, routine: u16) -> bool {
+        let _ = routine;
+        false
     }
 }
 
@@ -721,6 +665,21 @@ macro_rules! forward_program {
         }
         fn ability_level_req(&$s, routine: u16) -> (u8, u8) {
             $inner.ability_level_req(routine)
+        }
+        fn has_cases(&$s) -> bool {
+            $inner.has_cases()
+        }
+        fn static_requires_solved(&$s, card: u16, face: u8, i: u8) -> bool {
+            $inner.static_requires_solved(card, face, i)
+        }
+        fn ability_requires_solved(&$s, routine: u16) -> bool {
+            $inner.ability_requires_solved(routine)
+        }
+        fn trigger_case_gate(&$s, card: u16, face: u8, i: u8) -> u8 {
+            $inner.trigger_case_gate(card, face, i)
+        }
+        fn trigger_solves_by_routine(&$s, routine: u16) -> bool {
+            $inner.trigger_solves_by_routine(routine)
         }
     };
 }

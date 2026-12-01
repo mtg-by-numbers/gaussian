@@ -35,6 +35,7 @@ use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filt
 
 pub(crate) mod cond;
 mod dmgtrig;
+pub mod inherent;
 mod program;
 mod resolving;
 pub use resolving::{Resolved, resolve, still_holds};

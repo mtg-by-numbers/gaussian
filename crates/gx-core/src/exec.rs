@@ -859,7 +859,7 @@ impl<'w> Exec<'w> {
                         zone::graveyard(owner),
                         Cause::Discard,
                     ),
-                    _ => (zn != zone::exile(n), zone::exile(n), Cause::Exile),
+                    _ => (zn != zone::NONE, zone::exile(n), Cause::Exile), // CR 406.7
                 };
                 // CR 702.12b: an indestructible permanent is not destroyed.
                 let from_ok = from_ok && !(op == Opcode::Destroy && self.indestructible(g, d, si));

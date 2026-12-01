@@ -1,0 +1,33 @@
+# When the active seat is the monarch and leaves, the next seat in turn order
+# that is still in the game becomes the monarch (CR 726.4). The seat after the
+# active one has already left, so the crown skips it.
+scenario a-leaving-active-monarch-hands-the-crown-down-the-turn-order
+cites 726.4
+source cr-rule 726.4
+seats 4
+format duel
+tag status multiplayer leave
+
+[setup]
+monarch p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+monarch p1
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+monarch p3
+not-designated p4 monarch

@@ -1,0 +1,25 @@
+# When the active seat has the initiative and leaves, the next seat in turn
+# order that is still in the game takes it (CR 727.4).
+scenario a-leaving-active-holder-hands-the-initiative-down-the-turn-order
+cites 727.4
+source cr-rule 727.4
+seats 4
+format duel
+tag status multiplayer leave
+
+[setup]
+designate p1 initiative
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 concede
+
+[expect]
+lost p1
+designated p2 initiative
+not-designated p1 initiative

@@ -760,7 +760,7 @@ refused together; lists with two commanders still report the deck check's
 verdict and are not seated.
 
 <details>
-<summary>Full numbers: card coverage by format, 8 rows</summary>
+<summary>Full numbers: card coverage by format, 9 rows</summary>
 
 | Bits | Format | Notes |
 |---|---|---|
@@ -788,7 +788,7 @@ against `FORMATS` row for row and column for column, from the `| Format | Row |`
 line to the first line that is not a table row.
 
 <details>
-<summary>Full numbers: card coverage by format, 8 rows</summary>
+<summary>Full numbers: card coverage by format, 9 rows</summary>
 
 | Format | Row | Deck | Copies | Sideboard | Life 2 / multi | Hand | Commanders | Planeswalker | Colourless basics | Commander damage | Free mulligan | Two-seat first draw | Seats | Multiplayer | Outside game | Legality field |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -800,6 +800,7 @@ line to the first line that is not a table row.
 | Modern | 5 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Modern |
 | Pioneer | 6 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Pioneer |
 | Standard | 7 | 60 to any | 4 | 15 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | Standard |
+| Limited | 8 | 40 to any | 255 | 255 | 20 / 20 | 7 | none | - | - | - | multiplayer | skipped | 2 to 8 | Free-for-All | yes | none |
 
 </details>
 

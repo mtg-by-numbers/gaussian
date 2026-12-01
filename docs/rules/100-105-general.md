@@ -55,7 +55,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 100 | Group title | none | `definition` | none |
 | 100.1-100.1b | Two-player and multiplayer games | `gx-state::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats |
-| 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host |
+| 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host; the Limited row (100.2b) is in `gx-prog::format` |
 | 100.3 | Coins and dice | `gx-state::rng` | `op` | follows: seeded rng |
 | 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows |
 | 100.5 | Deck size | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |

@@ -213,7 +213,10 @@ impl Exec<'_> {
         };
         let kind = if on { K::Designate } else { K::Undesignate };
         let word = u32::from(id) | value << 8;
-        if has(g, usize::from(seat)) == on {
+        // A seat that takes the initiative it holds emits the event again:
+        // the trigger on a player taking it triggers (CR 727.5).
+        let again = on && id == designation::INITIATIVE;
+        if has(g, usize::from(seat)) == on && !again {
             return Ok(());
         }
         // One holder at a time: the others lose it as this seat takes it.
