@@ -1,0 +1,47 @@
+# Four-seat Commander: "each player draws" runs from the active seat in turn
+# order, each seat doing all of its draws first (CR 121.2c, 101.4). The loop
+# counts up, so each seat draws one more card than the seat before it: the
+# active seat one, the next seat two, and so on.
+scenario several-seats-draw-in-turn-order-from-the-active-seat
+cites 121.2c
+source cr-rule 121.2c
+seats 4
+format commander
+tag multiplayer draw apnap
+
+def "Round Of Study" sorcery cost {R} does "LOAD r2, #0; FOR_EACH_SEAT r0, #0, #7; ADD r2, r2, #1; DRAW r0, r2; NEXT #1; RET"
+def "Fen Patch" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p2 hand "Round Of Study" as @spell
+card p2 battlefield "Fen Patch" as @fen
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 activate @fen
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 1
+count p3 hand 2
+count p4 hand 3
+count p1 hand 4
+events Draw 10
+zone @spell graveyard

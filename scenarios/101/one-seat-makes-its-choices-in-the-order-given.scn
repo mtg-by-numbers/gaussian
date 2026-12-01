@@ -1,0 +1,62 @@
+# Four-seat Commander: a seat that must make two choices makes them in the
+# order the effect gives (CR 101.4c): the first pick is sacrificed, the second
+# is exiled, whatever the other seats hold.
+scenario one-seat-makes-its-choices-in-the-order-given
+cites 101.4c
+source cr-rule 101.4c
+seats 4
+format commander
+tag multiplayer apnap
+
+def "Twin Verdict" sorcery cost {R} does "CHOOSE_OBJ r0, #0, ctx.controller; CHOOSE_OBJ r1, #0, ctx.controller; MOVE_SET s0, #3, #2; MOVE_SET s1, #5, #0; RET" filter "creature you-control"
+def "Fen Patch" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Bramble Cub" creature 1/1
+def "Ridge Cub" creature 1/1
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p2 battlefield "Bramble Cub" as @first
+card p2 battlefield "Ridge Cub" as @second
+card p3 battlefield "Bramble Cub" as @other
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p2 hand "Twin Verdict" as @spell
+card p2 battlefield "Fen Patch" as @fen
+turn p2 main1 number 3
+priority p2
+
+[actions]
+p2 activate @fen
+p2 cast @spell
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @first
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose @second
+
+[expect]
+zone @first graveyard
+zone @second exile
+zone @other battlefield
+zone @spell graveyard
+events ZoneMove 3
