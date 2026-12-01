@@ -5,6 +5,7 @@
 //! | `Search` of one choice of up to or exactly N constant cards from your library, searched by you | `Library::Search` (`UpTo(n)`: `max n`, not exact; `Exactly(n)`: exact) |
 //! | `Shuffle` of players, excluding none | `Library::Shuffle` |
 //! | `Move` of `Selected(0)` onto the battlefield (tapped or not, under your control), or to your hand or graveyard | `Library::Put` |
+//! | `Move` of an object set onto the battlefield (tapped or not, plain arrival) | `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }` |
 //!
 //! `Scry` and `Surveil` are not lowered: the engine does not fold the library
 //! order they write (`gx-core::exec::library`), so they keep today's refusal.
@@ -19,17 +20,16 @@
 //! "exactly"; a searcher who is not you (`shape:search searcher`); another
 //! player's library (`engine:search another library`); a shuffle that
 //! excludes cards (`shape:shuffle excluding`); an arrival with counters,
-//! states or another controller (`shape:arrival`); a move onto the
-//! battlefield of anything but `Selected` keeps `MovementDestination::Battlefield`.
+//! states or an unsupported controller (`shape:arrival`).
 //! "Reveal it" is its own operation (`Operation::Reveal`) and keeps its refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{filter, player_ref, player_set};
+use super::filter::{filter, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::library::{Chosen, Dest, Library};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -46,7 +46,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/1";
+pub const VERSION: &str = "library/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -161,54 +161,87 @@ fn plain(a: &Value) -> bool {
     empty(arr.get("counters")) && empty(arr.get("states"))
 }
 
-/// A `Move` of selected objects (CR 400.6): `None` to keep today's arm.
+/// Parses a plain `Battlefield` arrival's tapped flag (no counters, states, or
+/// arrival controller override).
+fn bf_tapped(b: &Value) -> Result<bool, Refusal> {
+    let arr = field(b, "arrival");
+    if !null(arr.get("controller")) || !plain(b) {
+        return Err(shape("arrival"));
+    }
+    match arr.get("tapped") {
+        None | Some(Value::Null | Value::Bool(false)) => Ok(false),
+        Some(Value::Bool(true)) => Ok(true),
+        Some(_) => Err(shape("arrival")),
+    }
+}
+
+/// A `Move` of selected objects or onto the battlefield (CR 400.6): `None` to
+/// keep today's arm.
 fn put(a: &Value) -> Option<Result<Library, Refusal>> {
-    // Onto the battlefield, but not of a search's finds: today's arm and
-    // its refusal.
-    let sel = selected(a)?;
     let d = field(a, "destination");
-    let r = (|| {
-        let Some(n) = sel.filter(|&n| n == 0) else {
-            return Err(shape("selected"));
+    if let Some(sel) = selected(a) {
+        let r = (|| {
+            let Some(n) = sel.filter(|&n| n == 0) else {
+                return Err(shape("selected"));
+            };
+            let (to, tapped, controller) = if let Some(b) = d.get("Battlefield") {
+                let tapped = bf_tapped(b)?;
+                // CR 110.2a: under whose control it enters. Your own library's
+                // cards are your own: you, or their owner, are the same seat.
+                let c = field(b, "controller");
+                let controller = match (c.get("Player"), c.str()) {
+                    (Some(p), _) => you(p, &shape("arrival"))?,
+                    (None, Some("Owner")) => PlayerRef::You,
+                    _ => return Err(shape("arrival")),
+                };
+                (Dest::Battlefield, tapped, controller)
+            } else if let Some(h) = d.get("OwnersHand") {
+                plain_zone(h, Destination::Hand)?
+            } else if let Some(g) = d.get("OwnersGraveyard") {
+                plain_zone(g, Destination::Graveyard)?
+            } else {
+                // A destination the family does not put into: today's refusal.
+                return Err(String::new());
+            };
+            Ok(Library::Put {
+                from: Chosen::Selected(n),
+                to,
+                tapped,
+                controller,
+            })
+        })();
+        return match r {
+            Err(e) if e.is_empty() => None,
+            r => Some(r),
         };
-        let (to, tapped, controller) = if let Some(b) = d.get("Battlefield") {
-            let arr = field(b, "arrival");
-            if !null(arr.get("controller")) || !plain(b) {
-                return Err(shape("arrival"));
-            }
-            let tapped = match arr.get("tapped") {
-                None | Some(Value::Null | Value::Bool(false)) => false,
-                Some(Value::Bool(true)) => true,
-                Some(_) => return Err(shape("arrival")),
-            };
-            // CR 110.2a: under whose control it enters. Your own library's
-            // cards are your own: you, or their owner, are the same seat.
-            let c = field(b, "controller");
-            let controller = match (c.get("Player"), c.str()) {
-                (Some(p), _) => you(p, &shape("arrival"))?,
-                (None, Some("Owner")) => PlayerRef::You,
+    }
+    let b = d.get("Battlefield")?;
+    Some((|| {
+        let tapped = bf_tapped(b)?;
+        let from = object_set(field(a, "objects"))?;
+        let c = field(b, "controller");
+        let controller = match (c.get("Player"), c.str()) {
+            (Some(p), _) => player_ref(p)?,
+            (None, Some("Owner")) => match &from {
+                ObjSet::One(o) => PlayerRef::OwnerOf(*o),
+                // CR 400.3: every card in a player's hand, graveyard, or library
+                // is owned by that player.
+                ObjSet::Zone {
+                    zone: Zone::Hand | Zone::Graveyard | Zone::Library,
+                    players: Some(PlayerSet::One(p)),
+                    ..
+                } => *p,
                 _ => return Err(shape("arrival")),
-            };
-            (Dest::Battlefield, tapped, controller)
-        } else if let Some(h) = d.get("OwnersHand") {
-            plain_zone(h, Destination::Hand)?
-        } else if let Some(g) = d.get("OwnersGraveyard") {
-            plain_zone(g, Destination::Graveyard)?
-        } else {
-            // A destination the family does not put into: today's refusal.
-            return Err(String::new());
+            },
+            _ => return Err(shape("arrival")),
         };
         Ok(Library::Put {
-            from: Chosen::Selected(n),
-            to,
+            from: Chosen::Set(from),
+            to: Dest::Battlefield,
             tapped,
             controller,
         })
-    })();
-    match r {
-        Err(e) if e.is_empty() => None,
-        r => Some(r),
-    }
+    })())
 }
 
 fn plain_zone(a: &Value, z: Destination) -> Result<(Dest, bool, PlayerRef), Refusal> {
