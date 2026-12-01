@@ -6,7 +6,7 @@ source cr-rule 725.1
 seats 4
 format commander
 tag turn multiplayer
-def "Halt Trail" instant does "END_TURN; GAIN_LIFE ctx.controller, #9; RETURN #0"
+def "Halt Trail" instant cost {0} does "END_TURN; GAIN_LIFE ctx.controller, #9; RETURN #0"
 
 [setup]
 card p1 hand "Halt Trail" as @halt

@@ -38,6 +38,12 @@ group! {
     AltCostCompulsory,
     /// An alternative cost is the spell's mana value (CR 118.9c).
     AltCostIsManaValue,
+    /// A card with no mana cost reads as {0} and is castable (CR 118.6).
+    NoCostCastable,
+    /// An additional cost makes a card with no mana cost castable (CR 118.6a).
+    NoCostIncreaseCastable,
+    /// An alternative cost on a card with no mana cost stays unpayable (CR 118.6a).
+    NoCostBlocksAlt,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -59,6 +65,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AltCostAdded, &["118.9", "118.9a"]),
     (M::AltCostCompulsory, &["118.9b"]),
     (M::AltCostIsManaValue, &["118.9c"]),
+    (M::NoCostCastable, &["118.6"]),
+    (M::NoCostIncreaseCastable, &["118.6a"]),
+    (M::NoCostBlocksAlt, &["118.6a"]),
 ];
 
 impl super::hooks::Hooks for M {}

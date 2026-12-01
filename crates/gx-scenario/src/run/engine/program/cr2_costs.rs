@@ -69,6 +69,17 @@ pub(super) fn link(
     Ok(())
 }
 
+/// Mutates every cost-reduction modifier on `row` with `f`.
+fn on_reductions(row: &mut Row, mut f: impl FnMut(&mut CostMod)) {
+    for c in row
+        .cost_mods
+        .iter_mut()
+        .filter(|c| c.flags & costmod::flag::INCREASE == 0)
+    {
+        f(c);
+    }
+}
+
 /// The wrong card tables of the lane's mutant group.
 fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
     match m {
@@ -90,56 +101,20 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
             row.casting.retain(|c| !c.reduces());
         }
         // CR 118.7a broken: a generic reduction takes from the first coloured pip.
-        M::GenericReducesColour => {
-            for c in row
-                .cost_mods
-                .iter_mut()
-                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
-            {
-                c.pips[3] = c.pips[3].saturating_add(c.pips[GENERIC]);
-                c.pips[GENERIC] = 0;
-            }
-        }
+        M::GenericReducesColour => on_reductions(row, |c| {
+            c.pips[3] = c.pips[3].saturating_add(c.pips[GENERIC]);
+            c.pips[GENERIC] = 0;
+        }),
         // CR 118.7b broken: a coloured reduction the cost has no pip for is lost.
-        M::ColouredReductionLost => {
-            for c in row
-                .cost_mods
-                .iter_mut()
-                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
-            {
-                c.pips[..5].fill(0);
-            }
-        }
+        M::ColouredReductionLost => on_reductions(row, |c| c.pips[..5].fill(0)),
         // CR 118.7c broken: a coloured reduction takes at most one pip of its colour.
-        M::ColouredSurplusLost => {
-            for c in row
-                .cost_mods
-                .iter_mut()
-                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
-            {
-                c.pips[..5].iter_mut().for_each(|p| *p = (*p).min(1));
-            }
-        }
+        M::ColouredSurplusLost => on_reductions(row, |c| {
+            c.pips[..5].iter_mut().for_each(|p| *p = (*p).min(1));
+        }),
         // CR 118.7d broken: a {C} reduction takes at most one {C} pip.
-        M::ColourlessSurplusLost => {
-            for c in row
-                .cost_mods
-                .iter_mut()
-                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
-            {
-                c.pips[5] = c.pips[5].min(1);
-            }
-        }
+        M::ColourlessSurplusLost => on_reductions(row, |c| c.pips[5] = c.pips[5].min(1)),
         // CR 118.7g broken: a snow reduction is dropped.
-        M::SnowReductionLost => {
-            for c in row
-                .cost_mods
-                .iter_mut()
-                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
-            {
-                c.pips[gx_prog::spell::SNOW] = 0;
-            }
-        }
+        M::SnowReductionLost => on_reductions(row, |c| c.pips[gx_prog::spell::SNOW] = 0),
         // CR 118.8 broken: an additional cost is not paid.
         M::AdditionalDropped => row.additional = [0; 8],
         // CR 118.8d broken: an additional cost counts in the mana value.
@@ -147,6 +122,20 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
             let n = row.additional.iter().fold(0u8, |a, &p| a.saturating_add(p));
             row.face.mana_value = row.face.mana_value.saturating_add(n);
         }
+        M::AltCostAdded
+        | M::AltCostCompulsory
+        | M::AltCostIsManaValue
+        | M::NoCostCastable
+        | M::NoCostIncreaseCastable
+        | M::NoCostBlocksAlt => alt_and_no_cost_mutants(m, d, row),
+        M::ZeroCostCharged | M::XCountsOffStack | M::NoCostValueOne => {}
+    }
+    Ok(())
+}
+
+/// Alternative-cost and no-mana-cost mutants (CR 118.6, 118.6a, 118.9).
+fn alt_and_no_cost_mutants(m: M, d: &Def, row: &mut Row) {
+    match m {
         // CR 118.9 broken: the alternative cost is paid on top of the mana cost.
         M::AltCostAdded => {
             for c in row.casting.iter_mut().filter(|c| c.flashback()) {
@@ -167,7 +156,18 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
                 row.face.mana_value = c.pips.iter().fold(0u8, |a, &p| a.saturating_add(p));
             }
         }
-        M::ZeroCostCharged | M::XCountsOffStack | M::NoCostValueOne => {}
+        // CR 118.6 broken: no mana cost reads as {0} and is castable.
+        M::NoCostCastable if d.cost.is_none() => row.face.no_cost = false,
+        // CR 118.6a broken: an additional cost makes an unpayable cost castable.
+        M::NoCostIncreaseCastable if d.cost.is_none() && d.cr2_costs.additional.is_some() => {
+            row.face.no_cost = false;
+        }
+        // CR 118.6a broken: an alternative cost on a no-cost card stays unpayable.
+        M::NoCostBlocksAlt if d.cost.is_none() => {
+            for c in row.casting.iter_mut().filter(|c| c.flashback()) {
+                c.flags |= casting::flag::PRINTED;
+            }
+        }
+        _ => {}
     }
-    Ok(())
 }

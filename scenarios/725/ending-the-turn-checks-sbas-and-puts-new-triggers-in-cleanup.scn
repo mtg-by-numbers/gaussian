@@ -9,7 +9,7 @@ seats 4
 format commander
 tag turn sba triggers multiplayer
 def "Grave Watcher" creature 2/2 triggered dies "GAIN_LIFE ctx.controller, #2; RET"
-def "Scorch Halt" instant target creature does "DEAL_DAMAGE ctx.self, r0, #2; END_TURN; RET"
+def "Scorch Halt" instant cost {0} target creature does "DEAL_DAMAGE ctx.self, r0, #2; END_TURN; RET"
 
 [setup]
 card p1 battlefield "Grave Watcher" as @watcher

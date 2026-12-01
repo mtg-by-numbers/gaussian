@@ -55,8 +55,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 118.4 | Costs with X | `gx-core::cost` X register, `cast_cand` X max | `op` | follows |
 | 118.5 | Zero costs are paid by acknowledging them | `gx-core::cost` empty part list | `op` | follows |
 | 118.5a | A spell costing zero is still cast | `gx-core::control::cast` same stages | `frame` | follows |
-| 118.6 | No mana cost means unpayable | `gx-core::cost` unpayable flag | `check` | follows |
-| 118.6a | Increases keep it unpayable; an alternative cost replaces it | `gx-core::cost` total, flag sticky except under an alternative | `check` | follows |
+| 118.6 | No mana cost means unpayable | `gx-core::control::cast` refuses `Face::no_cost` (`gx-view::ce::part::Face`, `origin::base`, `total`, `resolving`) | `check` | follows |
+| 118.6a | Increases keep it unpayable; an alternative cost replaces it | `gx-core::control::cast` keeps `Face::no_cost` unpayable under increases and additional costs; `origin` and `flag::FREE` pay an explicit alternative cost | `check` | follows |
 | 118.7 | Effects change or reduce what a cost needs | `gx-core::control::cast::costmods` collects the battlefield's spell cost statics, `gx-core::cost` reduction stage applies them | `op` | follows |
 | 118.7a | Generic reductions touch only generic | `gx-core::cost` reduction stage | `op` | follows |
 | 118.7b | Reduction by a type the cost lacks | `gx-core::cost` reduction stage | `op` | follows |

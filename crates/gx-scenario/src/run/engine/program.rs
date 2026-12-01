@@ -305,6 +305,7 @@ impl ScenarioProgram {
             power,
             toughness,
             name: u32::try_from(i + 1).unwrap_or(u32::MAX),
+            no_cost: d.cost.is_none(),
             ..Face::default()
         };
         face::build(&mut face, &d.face, mutation);
