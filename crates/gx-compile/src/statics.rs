@@ -140,6 +140,9 @@ fn atom(why: &str) -> Refusal {
     format!("engine:static filter {why}")
 }
 
+const EMPTY_ANY_OF: &str = "empty any of";
+const CONTRADICTORY: &str = "contradictory controllers";
+
 /// Folds one conjunct of a set's filter into `s`, or names the atom the
 /// walk cannot test.
 fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
@@ -152,15 +155,27 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
     match f {
         Filter::Any | Filter::Permanent | Filter::Zone(Zone::Battlefield) => {}
         Filter::AllOf(v) => v.iter().try_for_each(|x| conjunct(x, s))?,
-        Filter::Type(t) if s.types_any == 0 => s.types_any = 1 << type_bit(*t),
+        Filter::Type(t) if s.types_any == 0 || s.types_any == 1 << type_bit(*t) => {
+            s.types_any = 1 << type_bit(*t);
+        }
         Filter::Type(_) => return Err(atom("two types")),
+        Filter::AnyOf(v) if v.is_empty() => return Err(atom(EMPTY_ANY_OF)),
         Filter::AnyOf(v) => match types(v) {
             Some(m) if s.types_any == 0 => s.types_any = m,
             Some(_) => return Err(atom("two types")),
             None => return Err(atom("any of")),
         },
-        Filter::Controller(Relation::You) => s.ctl = Rel::You,
-        Filter::Controller(Relation::Opponent) => s.ctl = Rel::Opponent,
+        Filter::Controller(r @ (Relation::You | Relation::Opponent)) => {
+            let want = if *r == Relation::You {
+                Rel::You
+            } else {
+                Rel::Opponent
+            };
+            if s.ctl != Rel::Any && s.ctl != want {
+                return Err(atom(CONTRADICTORY));
+            }
+            s.ctl = want;
+        }
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
         Filter::Subtype(_) => return Err(atom("subtype")),
@@ -225,7 +240,13 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
             match conjunct(filter, &mut out) {
                 Ok(()) => out,
                 // Another zone stays a refusal: the walk is the battlefield's.
-                Err(why) if why == atom("zone") => return Err(why),
+                Err(why)
+                    if why == atom("zone")
+                        || why == atom(EMPTY_ANY_OF)
+                        || why == atom(CONTRADICTORY) =>
+                {
+                    return Err(why);
+                }
                 Err(_) => program_scope(filter, st)?,
             }
         }
