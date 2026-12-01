@@ -7,6 +7,43 @@ use crate::ability::Ability;
 use crate::cost::ManaCost;
 use crate::filter::{CardType, Supertype};
 
+/// Card-frame layout (CR 709 to 723; 02-card-def.toml `layout`).
+///
+/// Discriminants match `gx_view::ce::part::layout` constants.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Layout {
+    /// One face.
+    #[default]
+    Normal = 0,
+    /// Two halves, faces 1 and 2; face 0 is their combination (CR 709.4).
+    Split = 1,
+    /// A flip card (CR 710).
+    Flip = 2,
+    /// A transforming double-faced card (CR 712.2).
+    Transforming = 3,
+    /// A modal double-faced card (CR 712.3).
+    Modal = 4,
+    /// A meld card (CR 713.1).
+    Meld = 5,
+    /// An Adventurer card (CR 716.1): face 0 the creature, face 1 the inset.
+    Adventure = 6,
+    /// A Prototype card (CR 719.1): face 0 normal, face 1 prototyped inset.
+    Prototype = 7,
+    /// A Class enchantment (CR 717.1).
+    Class = 8,
+    /// A Case enchantment (CR 720.1).
+    Case = 9,
+    /// An Omen card (CR 721.1).
+    Omen = 10,
+    /// A Station card (CR 722.1).
+    Station = 11,
+    /// A Prepare card (CR 723.1).
+    Prepare = 12,
+    /// A Room split enchantment (CR 709.5).
+    Room = 13,
+}
+
 /// One lowered face.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Card {
@@ -29,5 +66,29 @@ impl Card {
     /// Whether it has the card type.
     pub fn is(&self, t: CardType) -> bool {
         self.types.contains(&t)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Layout;
+
+    #[test]
+    fn layout_discriminants_match_program_codes() {
+        assert_eq!(Layout::default(), Layout::Normal);
+        assert_eq!(Layout::Normal as u8, 0);
+        assert_eq!(Layout::Split as u8, 1);
+        assert_eq!(Layout::Flip as u8, 2);
+        assert_eq!(Layout::Transforming as u8, 3);
+        assert_eq!(Layout::Modal as u8, 4);
+        assert_eq!(Layout::Meld as u8, 5);
+        assert_eq!(Layout::Adventure as u8, 6);
+        assert_eq!(Layout::Prototype as u8, 7);
+        assert_eq!(Layout::Class as u8, 8);
+        assert_eq!(Layout::Case as u8, 9);
+        assert_eq!(Layout::Omen as u8, 10);
+        assert_eq!(Layout::Station as u8, 11);
+        assert_eq!(Layout::Prepare as u8, 12);
+        assert_eq!(Layout::Room as u8, 13);
     }
 }

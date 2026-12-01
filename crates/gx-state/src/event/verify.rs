@@ -82,8 +82,10 @@ const SLOT_RANGES: [(usize, usize, FacetSet); 22] = [
     // `cmdr`, the physical commander marker (13 "Commander marker"; its
     // read-set row names `DESIGNATION`), so `Designate` stays in its set.
     (58, 59, facet::DESIGNATION),
-    // `ctl_base`, the controller layer 2 starts from (ControlChange).
-    (59, 60, facet::CONTROLLER),
+    // `ctl_base`: low nibble is the controller layer 2 starts from
+    // (ControlChange, CONTROLLER); high nibble holds permanent state
+    // designations (Class level, CR 717.2b; SetFace, CHARS_BASE).
+    (59, 60, facet::CONTROLLER | facet::CHARS_BASE),
     (60, 64, facet::ATTACH),
     (64, 64, 0),
 ];
@@ -238,8 +240,11 @@ pub fn slot_facets(a: &Slot, b: &Slot) -> FacetSet {
     if a.down != b.down {
         f |= facet::FACE_DOWN;
     }
-    if a.ctl_base != b.ctl_base {
+    if a.ctl_base & 0x0F != b.ctl_base & 0x0F {
         f |= facet::CONTROLLER;
+    }
+    if a.ctl_base & 0xF0 != b.ctl_base & 0xF0 {
+        f |= facet::CHARS_BASE;
     }
     if (a.zone == zone::NONE || b.zone == zone::NONE) && f != 0 {
         f = (f & !facet::OWNER) | facet::ZONE;

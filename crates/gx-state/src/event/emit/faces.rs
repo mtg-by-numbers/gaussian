@@ -23,6 +23,30 @@ pub mod face_change {
     pub const UNLOCK: u8 = 5;
     /// Day and night (CR 732). Not built: refused.
     pub const DAY_NIGHT: u8 = 6;
+    /// Set a permanent's Class level designation (CR 717.2a, 717.2b): `c`
+    /// is the new level (`1..=4`), written to `slot.ctl_base` bits 4-5 as
+    /// `level - 1`. Keeps the object's timestamp (CR 613.7a).
+    pub const CLASS_LEVEL: u8 = 7;
+}
+
+/// Shift of the 2-bit Class level (`level - 1`, `0..=3`) in `Slot.ctl_base`.
+const CLASS_LEVEL_SHIFT: u8 = 4;
+/// Mask of the 2-bit Class level field in `Slot.ctl_base`.
+const CLASS_LEVEL_MASK: u8 = 0x30;
+
+/// A permanent's Class level from its `ctl_base` byte (CR 717.2d: a permanent
+/// with no level set is treated as level 1).
+#[inline]
+pub const fn class_level(ctl_base: u8) -> u8 {
+    ((ctl_base & CLASS_LEVEL_MASK) >> CLASS_LEVEL_SHIFT) + 1
+}
+
+/// `ctl_base` with its Class level bits set to `level` (clamped to `1..=4`).
+#[inline]
+pub const fn with_class_level(ctl_base: u8, level: u8) -> u8 {
+    let raw = level.saturating_sub(1);
+    let enc = (if raw > 3 { 3 } else { raw }) << CLASS_LEVEL_SHIFT;
+    (ctl_base & !CLASS_LEVEL_MASK) | enc
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -85,6 +109,16 @@ impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn fold_set_face(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SetFace;
         let si = self.live(ev.a)?;
+        if ev.cause == face_change::CLASS_LEVEL {
+            let level = ev.c();
+            if !(1..=4).contains(&level) {
+                return Err(EmitError::BadOperand(k));
+            }
+            self.save_slot(si, slot_at::CTL_BASE, 1, ev.batch)?;
+            let s = self.slot_mut(si, ev)?;
+            s.ctl_base = with_class_level(s.ctl_base, level as u8);
+            return Ok(touched(si));
+        }
         let face = u8::try_from(ev.c()).map_err(|_| EmitError::BadOperand(k))?;
         let bit = match ev.cause {
             face_change::TRANSFORM | face_change::CONVERT => status::TRANSFORMED,
@@ -152,6 +186,8 @@ pub(super) struct FaceCarry {
     reveal: bool,
     /// CR 716.3d: a resolved Adventure goes on an adventure in exile.
     adventure: bool,
+    /// CR 719.3b: a prototyped spell enters the battlefield as its prototype.
+    prototype: bool,
     /// The seat whose `adventures` count changes, the controller (716.3d):
     /// up for `adventure`, which also keeps it as the slot's controller in
     /// exile; down for a card leaving its adventure.
@@ -191,6 +227,7 @@ impl<B: MarkOps> Regions<'_, B> {
             && from == stack
             && to == zone::exile(self.n)
             && s.cast_as == cast_as::INSET;
+        let prototype = resolves && s.cast_as == cast_as::PROTOTYPE;
         let leaves = from == zone::exile(self.n) && s.cast_as == cast_as::ON_ADVENTURE;
         // CR 716.3d: the spell's controller as it resolves, or the seat a
         // card on an adventure was kept for; not its owner.
@@ -203,6 +240,7 @@ impl<B: MarkOps> Regions<'_, B> {
             down: (resolves && down).then_some(s.down),
             reveal: down && !resolves && (from == stack || from == bf),
             adventure,
+            prototype,
         }
     }
 
@@ -225,6 +263,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         if c.reveal {
             s.known = all;
+        }
+        if c.prototype {
+            s.cast_as = cast_as::PROTOTYPE;
         }
         if c.adventure {
             s.cast_as = cast_as::ON_ADVENTURE;

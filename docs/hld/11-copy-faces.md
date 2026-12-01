@@ -321,7 +321,22 @@ event emits nothing.
   `PushSpell`'s `c` writes them on the stack object. `Program::layout`
   (02-card-def `layout`) says which faces a card offers: modal both
   (712.8b), split each half (709.3), Adventurer the creature or the inset
-  (716.3); a normal card lists one action, face 0 and mode 0.
+  (716.3), Prototype normal or prototyped (719.3a); a normal card lists one
+  action, face 0 and mode 0.
+- **Prototype through resolution** (719.2, 719.3b, 719.3d): a Prototype cast
+  as its inset moves to the stack with `face = 1` and `cast_as = PROTOTYPE`.
+  `ZoneMove` from the stack to the battlefield keeps both `face = 1` and
+  `cast_as = PROTOTYPE`, so layer 0 selects the prototyped characteristics on
+  the stack and battlefield (and copy effects copy face 1); any other zone
+  move resets both to 0 (400.7).
+- **Class level designation** (717.2a, 717.2b, 717.2d, 717.3): a permanent's
+  Class level (`1..=4`) is stored as `level - 1` in bits 4–5 of `Slot.ctl_base`
+  (`0` reads as level 1 per 717.2d), updated by `SetFace{CLASS_LEVEL}` without
+  changing the permanent's timestamp (613.7a). Statics (`ce`), triggers
+  (`trig_index`), and activated abilities (`activate::class`) gate on the
+  level; level bars activate only at `level == N - 1` at sorcery speed and
+  emit `SetFace{CLASS_LEVEL, N}` on resolution. Any zone move clears `ctl_base`
+  (400.7), and copy values exclude it (717.2b).
 - **An Adventure resolves into exile** (716.3d): `destination` sends an
   `INSET` spell to exile, and the `ZoneMove` fold (cause `Resolve`) marks
   it `cast_as = ON_ADVENTURE`, which any later move clears. The permission

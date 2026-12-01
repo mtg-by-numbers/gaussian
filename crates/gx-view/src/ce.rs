@@ -512,7 +512,15 @@ fn add_statics(
             slot: si as u16,
             incarnation: slot.incarnation,
         };
-        for st in statics {
+        let level = if prog.has_class_levels() {
+            gx_state::event::emit::class_level(slot.ctl_base)
+        } else {
+            0
+        };
+        for (idx, st) in statics.iter().enumerate() {
+            if level != 0 && level < prog.static_min_level(slot.card, slot.face, idx as u8) {
+                continue;
+            }
             let zones = if st.zones == 0 {
                 zone_bit::BATTLEFIELD
             } else {
