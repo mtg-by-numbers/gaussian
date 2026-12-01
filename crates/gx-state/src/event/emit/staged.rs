@@ -99,12 +99,17 @@ fn shuffle_order<L: StagedLog + ?Sized, B: ?Sized>(
         .map(|h| h.len as usize)
         .filter(|&n| n <= MAX_SHUFFLE)
     else {
+        debug_assert!(
+            false,
+            "shuffle_order: missing library header, seat out of range, or length exceeds MAX_SHUFFLE"
+        );
         return;
     };
     let mut buf = [0u16; MAX_SHUFFLE];
     let order = match (rng, buf.get_mut(..len)) {
         (Some(g), Some(order)) => {
             if Rng::new(g).shuffle(order).is_err() {
+                debug_assert!(false, "shuffle_order: Rng::shuffle failed");
                 return;
             }
             &*order
@@ -113,7 +118,10 @@ fn shuffle_order<L: StagedLog + ?Sized, B: ?Sized>(
             let at = ev.c() as usize;
             match payload.get(at..at + len) {
                 Some(o) => o,
-                None => return,
+                None => {
+                    debug_assert!(false, "shuffle_order: short payload");
+                    return;
+                }
             }
         }
     };
