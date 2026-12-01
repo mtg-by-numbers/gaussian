@@ -203,7 +203,7 @@ STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
            | blockers | damage | end-combat | main2 | end | cleanup
 ```
 
-Each verb has a fixed argument shape: `play @h`; `cast @h` then key and value
+Each verb has a fixed argument shape: `play @h [face N]`; `cast @h` then key and value
 pairs (`mode`, `x`, `target`, `divide`, `pay`, `face N`, `as half|inset`);
 `activate @h [ability N]` then `target`, `sacrifice @h` and `discard @h` pairs;
 `choose target SEAT|@h`;

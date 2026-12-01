@@ -1,0 +1,64 @@
+# When both faces of a modal double-faced card are lands, the player chooses
+# which land face to play before putting it onto the battlefield (CR 712.9):
+# it enters with the chosen face up, with only that face's subtypes and
+# abilities.
+scenario a-modal-land-card-chooses-either-face
+cites 712.9
+source cr-rule 712.9
+seats 2
+format duel
+tag faces play
+def "Chalk Ridge" land subtype Plains activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} back "Pine Ridge" layout modal
+def "Pine Ridge" land subtype Forest activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 hand "Chalk Ridge" as @front
+card p2 hand "Chalk Ridge" as @back
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @front
+playable @front face 0
+playable @front face 1
+
+[actions]
+p1 play @front face 0
+
+[expect]
+zone @front battlefield
+front-face-up @front
+lands-played p1 1
+new-object @front
+subtype @front Plains
+not-subtype @front Forest
+
+[actions]
+p1 activate @front
+p1 pass-to p2 main1
+
+[expect]
+tapped @front
+decision p2 priority main1
+playable @back face 0
+playable @back face 1
+
+[actions]
+p2 play @back face 1
+
+[expect]
+zone @back battlefield
+back-face-up @back
+lands-played p2 1
+new-object @back
+subtype @back Forest
+not-subtype @back Plains
+
+[actions]
+p2 activate @back
+
+[expect]
+tapped @back
+pool p2 1

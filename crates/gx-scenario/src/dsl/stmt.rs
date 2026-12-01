@@ -225,7 +225,11 @@ pub(super) fn action(c: &mut Cur<'_>) -> Result<Action, Problem> {
     }
     let shape_ok = match verb {
         Verb::Pass | Verb::Keep | Verb::Mulligan | Verb::Concede => args.is_empty(),
-        Verb::Play => matches!(args.as_slice(), [Arg::Handle(_)]),
+        Verb::Play => match args.as_slice() {
+            [Arg::Handle(_)] => true,
+            [Arg::Handle(_), Arg::Word(w), Arg::Int(_)] if w == "face" => true,
+            _ => false,
+        },
         Verb::Cast | Verb::Activate => matches!(args.first(), Some(Arg::Handle(_))),
         Verb::Choose | Verb::Order | Verb::Unbuilt => !args.is_empty(),
         Verb::Attack => {

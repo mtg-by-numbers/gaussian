@@ -254,8 +254,9 @@ impl<G: Layout> Game<G> {
             n += r?;
         }
         self.tape.asker = None;
-        // CR 601.2h: with every mana ability named, the caster pays.
-        if a.verb == Verb::Cast && self.window_open()? {
+        // CR 601.2h: with every mana ability named, the caster pays (a `play`
+        // that fell through to a cast opens the same mana window).
+        if matches!(a.verb, Verb::Cast | Verb::Play) && self.window_open()? {
             n += self.answer(a, Answer::done())?;
         }
         if a.verb == Verb::Cast {

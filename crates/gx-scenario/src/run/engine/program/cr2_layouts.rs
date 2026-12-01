@@ -82,6 +82,9 @@ pub(super) fn link(
     Ok(())
 }
 
+/// The land card type bit (`gx_compile::layout::types::LAND`).
+const LAND: u16 = 1 << 8;
+
 /// The layout-shaped wrong engines, on every row with a layout (CR 709, 712, 716).
 fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
     let Mutation::Cr2Layouts(m) = mutation else {
@@ -107,6 +110,7 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
             }
             (M::FrontCostDropped, 2) => r.face.mana_value = 0,
             (M::ModalAsNormal, 4) => r.layout = 0,
+            (M::MdfcBackLandUnplayable, 4) if face.types & LAND != 0 => r.layout = 0,
             (M::PutTransformedIgnoresLayout, l) if l != 3 && l != 4 => r.layout = 3,
             (M::BackShown, 3) => {
                 r.face.types = face.types;
