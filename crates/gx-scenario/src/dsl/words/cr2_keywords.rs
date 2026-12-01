@@ -5,7 +5,14 @@
 //! as a continuous effect), `counters` (the +1/+1 counters on a permanent) or
 //! `poison` (a player's poison counters); TIMES is `double` or `triple`. The
 //! engine reads it in `run::engine::program::cr2_keywords`, which writes the
-//! spell's routine.
+//! spell's routine. KIND `mana` doubles or triples the amount of each type of
+//! mana in the caster's pool (CR 701.10f, 701.11).
+//!
+//! `clash`: every player clashes (CR 701.30): each reveals the top card of
+//! their library, each in turn order from the active player chooses whether to
+//! put theirs on the bottom, and the cards move together; the caster gains 3
+//! life if their card has a higher mana value than every other revealed card
+//! (701.30d). A hand-written routine, not compiled from IR.
 
 use super::{Def, Problem, Word};
 use crate::dsl::{Cur, err};
@@ -22,6 +29,8 @@ pub mod kind {
     pub const COUNTERS: u8 = 3;
     /// A player's poison counters.
     pub const POISON: u8 = 4;
+    /// Each type of mana in the caster's pool.
+    pub const MANA: u8 = 5;
 }
 
 /// One `scales` word.
@@ -38,16 +47,19 @@ pub struct Scale {
 pub struct Cr2KeywordsWords {
     /// Its `scales` words, in order.
     pub scales: Vec<Scale>,
+    /// Whether the def has the `clash` word.
+    pub clash: bool,
 }
 
 fn scales(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    let k = c.word("power, toughness, pt, counters or poison")?;
+    let k = c.word("power, toughness, pt, counters, poison or mana")?;
     let kind = match k {
         "power" => kind::POWER,
         "toughness" => kind::TOUGHNESS,
         "pt" => kind::PT,
         "counters" => kind::COUNTERS,
         "poison" => kind::POISON,
+        "mana" => kind::MANA,
         k => return err(c.line, format!("scales kind {k:?}")),
     };
     let times = match c.word("double or triple")? {
@@ -59,12 +71,24 @@ fn scales(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn clash(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_keywords.clash = true;
+    Ok(())
+}
+
 /// The `keywords` lane's card-table words.
-pub const WORDS: &[Word] = &[Word {
-    name: "scales",
-    parse: scales,
-    help: "scales power|toughness|pt|counters|poison double|triple: its target's quantity (CR 701.10, 701.11)",
-}];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "scales",
+        parse: scales,
+        help: "scales power|toughness|pt|counters|poison|mana double|triple: its target's quantity, or your pool's (CR 701.10, 701.11)",
+    },
+    Word {
+        name: "clash",
+        parse: clash,
+        help: "clash: every player clashes, and the caster gains 3 life on a win (CR 701.30)",
+    },
+];
 
 /// Trigger event words (`triggered WORD ...`) the `keywords` lane adds; the
 /// engine maps each in `run::engine::program::cr2_keywords::TRIGGERS`.
@@ -75,8 +99,15 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if d.cr2_keywords.scales.len() > 1 {
         return err(line, "a def has at most one scales word");
     }
-    if !d.cr2_keywords.scales.is_empty() && (d.does.is_some() || !d.effects.list.is_empty()) {
-        return err(line, "scales writes the routine: no does or effect word");
+    let writes = !d.cr2_keywords.scales.is_empty() || d.cr2_keywords.clash;
+    if writes && (d.does.is_some() || !d.effects.list.is_empty()) {
+        return err(
+            line,
+            "scales and clash write the routine: no does or effect word",
+        );
+    }
+    if d.cr2_keywords.clash && !d.cr2_keywords.scales.is_empty() {
+        return err(line, "a def has scales or clash, not both");
     }
     Ok(())
 }

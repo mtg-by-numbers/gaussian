@@ -1,0 +1,56 @@
+# To clash, a player reveals the top card of their library and may then put it
+# on the bottom (CR 701.30a). Every clashing player's card is shown to all
+# players; the player who says yes sends theirs to the bottom, so the next
+# card is on top, and the players who say no keep theirs.
+scenario clash-reveals-then-each-may-bottom-theirs
+cites 701.30 701.30a
+source cr-rule 701.30a
+seats 4
+format commander
+tag multiplayer decision
+def "Test Of Wits" sorcery cost {U} clash
+def "Hill Wolf" creature cost {2} 2/2
+def "Cave Bear" creature cost {4} 4/4
+def "Moss Plot" land
+
+[setup]
+card p1 hand "Test Of Wits" as @clash
+card p1 library "Cave Bear" as @a
+card p1 library "Moss Plot" as @a2
+card p1 library "Filler Card" x 3
+card p2 library "Hill Wolf" as @b
+card p2 library "Moss Plot" as @b2
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clash
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known @a p1
+known @a p2
+known @a p3
+known @a p4
+known @b p3
+zone @a library
+
+[actions]
+p1 choose yes
+p2 choose no
+p3 choose no
+p4 choose no
+
+[expect]
+library p1 @a2
+library p2 @b
+count p1 library 5
+count p2 library 5

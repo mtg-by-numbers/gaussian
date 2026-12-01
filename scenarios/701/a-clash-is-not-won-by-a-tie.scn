@@ -1,0 +1,42 @@
+# A tie in mana value wins nothing: the card must be higher than all the
+# others (CR 701.30d). Mana values 3, 3, 1 and 2.
+scenario a-clash-is-not-won-by-a-tie
+cites 701.30d
+source cr-rule 701.30d
+seats 4
+format commander
+tag multiplayer
+def "Test Of Wits" sorcery cost {U} clash
+def "Cheap Cub" creature cost {1} 1/1
+def "Hill Wolf" creature cost {2} 2/2
+def "Big Cat" creature cost {3} 3/3
+def "Cave Bear" creature cost {4} 4/4
+def "Giant Ox" creature cost {5} 5/5
+
+[setup]
+card p1 hand "Test Of Wits" as @clash
+card p1 library "Big Cat" x 1
+card p1 library "Filler Card" x 4
+card p2 library "Big Cat" x 1
+card p2 library "Filler Card" x 4
+card p3 library "Cheap Cub" x 1
+card p3 library "Filler Card" x 4
+card p4 library "Hill Wolf" x 1
+card p4 library "Filler Card" x 4
+mana p1 {U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @clash
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose no
+p2 choose no
+p3 choose no
+p4 choose no
+
+[expect]
+life p1 40

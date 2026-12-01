@@ -6,6 +6,8 @@
 //! counters. Mutations (`mutant::cr2_keywords`) set instead of modify, swap
 //! the registers, multiply wrongly or clamp negative values.
 
+mod clash;
+
 use super::{Ids, Row, ScenarioProgram, TriggerWord, routine};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
@@ -22,12 +24,46 @@ const POWER: u8 = 0;
 const TOUGHNESS: u8 = 1;
 const COUNTERS: u8 = 3;
 const POISON: u8 = 4;
+const MANA: u8 = 5;
 
 fn wrong(m: Mutation) -> Option<M> {
     match m {
         Mutation::Cr2Keywords(w) => Some(w),
         _ => None,
     }
+}
+
+/// The routine that doubles or triples each type of mana in the caster's pool
+/// (CR 701.10f, 701.11): per type, the amount held is read, scaled to the
+/// count bits of a mana word, and added as mana of that type. `r3` holds the
+/// count factor, `times - 1` shifted into the count bits.
+fn mana(times: u8, w: Option<M>) -> String {
+    let by = if w == Some(M::ManaAddedTwice) {
+        times
+    } else {
+        times - 1
+    };
+    let mut t = format!("LOAD r3, #{by}; MUL r3, r3, #256; MUL r3, r3, #256; ");
+    // Types W, U, B, R, G, C in pip order; a unit may pay generic (bit 1 of
+    // the attribute nibble).
+    let types: &[u16] = if w == Some(M::ManaOneTypeOnly) {
+        &[3]
+    } else {
+        &[0, 1, 2, 3, 4, 5]
+    };
+    for &ty in types {
+        let key = if w == Some(M::ManaAddedColourless) {
+            5 << 8 | 0x2000
+        } else {
+            ty << 8 | 0x2000
+        };
+        t.push_str(&format!(
+            "POOL_COUNT r1, ctx.controller, #{ty}; MUL r1, r1, r3; ADD r1, r1, #{key}; \
+             ADD_MANA ctx.controller, r1; "
+        ));
+    }
+    t.push_str("RET");
+    t
 }
 
 /// The routine of def `d`'s `scales` word, as `m` reads it.
@@ -40,6 +76,9 @@ fn text(kind: u8, times: u8, m: Mutation) -> String {
         Some(M::TripleAsDouble) if times == 3 => 1,
         _ => times - 1,
     };
+    if kind == MANA {
+        return mana(times, w);
+    }
     if kind >= COUNTERS {
         let (id, tgt) = if kind == POISON {
             (POISON_ID, "r0")
@@ -77,6 +116,11 @@ pub(super) fn row(
 ) -> Result<(), String> {
     if let Some(s) = d.cr2_keywords.scales.first() {
         row.ops = routine(Some(&text(s.kind, s.times, mutation)))?;
+    }
+    if d.cr2_keywords.clash {
+        row.ops = clash::build(wrong(mutation))?;
+        // Two set registers: the card named, and the cards put on the bottom.
+        row.regs = 2 << 4 | 1;
     }
     Ok(())
 }

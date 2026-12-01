@@ -1034,7 +1034,7 @@ stages one `DamageDealt` row, in its own batch or the open one; `act` stages its
 results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms)).
 
 <details>
-<summary>Every op with its operands, reads and events: 118 rows</summary>
+<summary>Every op with its operands, reads and events: 120 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
@@ -1105,6 +1105,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `SURVEIL` | 0x4C | `obj` seat | `val` count | - | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `REVEAL` | 0x4D | `obj` | `val` seat mask | - | `KNOWN` | `Reveal` | [701](../rules/701-information.md) | new |
 | `LOOK_AT` | 0x4E | `obj` | `obj` seat | - | `KNOWN` | `LookAt` | [701](../rules/701-information.md) | new |
+| `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
 | `CREATE_TOKEN` | 0x50 | `dst` | `card` | `obj` controller | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | [702](../rules/702-b-triggers.md) |
 | `CREATE_TOKEN_COPY` | 0x51 | `dst` | `obj` copied | `obj` controller | `LKI`, `CHARS_BASE`, `CHARS_COPY` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | [111](../rules/109-111-objects-permanents-tokens.md) |
 | `CREATE_EMBLEM` | 0x52 | `card` | `obj` seat | - | `ZONE` | `ZoneMove` | [114](../rules/114-emblems.md) | [114](../rules/114-emblems.md) |
@@ -1136,6 +1137,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `REMOVE_DAMAGE` | 0x79 | `obj` | `val` amount | - | `DAMAGE` | `ClearDamage` | [701](../rules/701-counters-and-marks.md) | new |
 | `ADD_MANA` | 0x7A | `obj` seat | `val` mana word | - | `POOL` | `AddMana` | [106](../rules/106-mana.md) | [106](../rules/106-mana.md) |
 | `PAY_COST` | 0x7B | `dst` paid (1) or not (0) | `index` payment number (bit 0) and phase (bit 4: 0 asks, 1 pays) | `filter` offset of the cost entry's words | `POOL`, `TAPPED`, `LIFE`, `ZONE`, `COUNTERS` | `SpendMana`, `Tap`, `Untap`, `LoseLife`, `ZoneMove`, `RemoveCounters`, `ChoiceMade` | [118](../rules/118-costs.md) | [glossary](../glossary.md) |
+| `POOL_COUNT` | 0x7C | `dst` | `obj` seat | `val` mana type 0 to 5 (W, U, B, R, G, C), or 6 for every type | `POOL` | - | [106](../rules/106-mana.md) | new |
 | `ADD_EFFECT` | 0x80 | `effect` | `obj` affected | `index` duration | `TIMESTAMP`, `CE` | `CeAdd`, `ControlChange` | [611](../rules/611-612-continuous-and-text.md) | new |
 | `DELAY` | 0x81 | `routine` | `filter` | `key` | `DELAYED` | `DelayedAdd` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
 | `REFLEX` | 0x82 | `routine` | - | - | `PENDING` | `TriggerPend` | [603](../rules/603-triggered-abilities.md) | [glossary](../glossary.md) |
@@ -1164,10 +1166,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 23, 11, 12, 7, 11, 2]
+  bar [13, 16, 15, 8, 24, 11, 13, 7, 11, 2]
 ```
 
-118 ops, against the 120 target of the vocabulary chart below. Every op that
+120 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1234,7 +1236,7 @@ codes first, then 0xA0 (the catalogue's rule above). Operand slot **`set`** is
 new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 
 <details>
-<summary>Full numbers: planned ops, 8 rows</summary>
+<summary>Full numbers: planned ops, 7 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
@@ -1243,7 +1245,6 @@ new: an immediate set register index, 0 to 5, written `s0` to `s5`.
 | `CHOOSE_OBJS` | 0x37 | `set` written | `filter` | `val` bounds word: min, max, source set, chooser register | `ZONE`, `ORDER`, `CONTROL` | `ChoiceMade` | [04](04-control-stack.md) | new |
 | `VOTE` | 0x38 | `set` tally, written | `choice` ballot row | `obj` first voter | `SEAT_STATUS`, `CONTROL` | `ChoiceMade` | [701](../rules/701-choices-and-faces.md) | [701](../rules/701-choices-and-faces.md) |
 | `CHANGE_TARGETS` | 0x39 | `obj` stack object | `index` mode | `obj` chooser, or the fixed new target | `STACK`, `ZONE`, `CONTROL` | `ChoiceMade`, `StackWord` (planned) | [115](../rules/115-targets.md) | new |
-| `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
 | `CREATE_TOKENS` | 0x57 | `set` written | `card` | `val` count | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | new |
 | `TALLY` | 0xA2 | `dst` | `set` tally | `val` option; `#0xFFFF` asks for the winner | none | none | [701](../rules/701-choices-and-faces.md) | new |
 
@@ -1254,11 +1255,11 @@ xychart-beta
   title "Ops per op group: built, and with the planned rows"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 26
-  bar [14, 16, 16, 11, 25, 11, 12, 7, 11, 3]
-  line [13, 16, 15, 8, 23, 11, 12, 7, 11, 2]
+  bar [14, 16, 16, 11, 25, 11, 13, 7, 11, 3]
+  line [13, 16, 15, 8, 24, 11, 13, 7, 11, 2]
 ```
 
-The bars are the 126 ops with the planned rows; the line is today's 118.
+The bars are the 127 ops with the planned rows; the line is today's 120.
 
 **Planned semantics.**
 

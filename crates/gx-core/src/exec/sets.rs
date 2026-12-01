@@ -1,5 +1,5 @@
 //! The set ops of exec: `FOR_EACH_IN` (with its `NEXT`), `SET_OP`,
-//! `SET_ADD`, `COUNT_SET`, `IN_SET` and `MOVE_SET`.
+//! `SET_ADD`, `COUNT_SET`, `IN_SET`, `MOVE_SET` and `TAKE_TOP`.
 //!
 //! Design: [02 "Set registers"](../../../../docs/hld/02-ir-program-filters.md#set-registers)
 //! and the catalogue rows. A set register is one bit per slot in the
@@ -15,7 +15,7 @@ use gx_state::event::emit::{COLLECT_NONE, frame_set, set_tail};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
-use gx_state::zone::{Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, position, zone_of};
@@ -250,6 +250,7 @@ impl Exec<'_> {
                 }
             }
             Opcode::MoveSet => self.move_set::<J, L, G>(g, d, log, ins, pc)?,
+            Opcode::TakeTop => self.take_top::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Cast => self.cast::<J, L, G>(g, d, log, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
@@ -281,6 +282,54 @@ impl Exec<'_> {
         if let Some(o) = Self::member_from(g, t, reg, cur) {
             self.set(dst, o);
             self.pc = head.wrapping_add(1);
+        }
+        Ok(())
+    }
+
+    /// `TAKE_TOP` (02 "Set registers"; CR 401.4): the register holds the top
+    /// `c` cards of seat `b`'s library, or the bottom `c` when bit 15 of `c`
+    /// is set, as the library stands now. The set is one bit per slot, so
+    /// its members come back in slot order; a count of 1 names the one card
+    /// the library order picks. A count past the library takes all of it.
+    fn take_top<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let (Some(s), Some(n)) = (self.val(routine, b, pc, op)?, self.val(routine, c, pc, op)?)
+        else {
+            return Ok(());
+        };
+        let s = Self::seat(g, s, pc, op)?;
+        let (t, reg) = self.set_reg(g, a, pc, op)?;
+        for w in (0..t.len).step_by(8) {
+            Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
+        }
+        let from_bottom = n & 0x8000 != 0;
+        let n = (n & 0x7fff) as usize;
+        for i in 0..n {
+            let slot = {
+                let r = g.regions();
+                let lib = zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
+                let k = if from_bottom {
+                    lib.len().checked_sub(i + 1)
+                } else {
+                    Some(i)
+                };
+                match k.and_then(|k| lib.get(k)) {
+                    Some(&si) => si as usize,
+                    None => break,
+                }
+            };
+            let at = reg + slot / 64 * 8;
+            let w = Self::word(g, at) | 1u64 << (slot % 64);
+            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
         }
         Ok(())
     }

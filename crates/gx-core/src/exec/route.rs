@@ -80,6 +80,7 @@ impl Exec<'_> {
             Opcode::PhaseOut | Opcode::PhaseAll | Opcode::Designate | Opcode::Undesignate => {
                 self.status_step::<J, L, G, C>(g, d, log, chance, at)
             }
+            Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc),
             Opcode::Delay | Opcode::Reflex => self.delay_step::<J, L, G, C>(g, d, log, chance, at),
             Opcode::HasSubtype
             | Opcode::NameShares
