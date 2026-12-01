@@ -1,0 +1,44 @@
+# A second token of one face is its own object with the copied values
+# (CR 707.2): its colour, its card types and its power and toughness come
+# with the copy (707.2a), and each token has its own handle.
+scenario a-token-copy-has-the-colour-and-types-it-copied
+cites 707.2 707.2a
+source cr-rule 707.2a
+seats 2
+format duel
+tag copy token
+def "Grave Muster" sorcery cost {B} token 1 "Shambler Piece"
+def "Shambler Piece" token-kind Walker
+def "Rally the Dead" sorcery cost {B} populate
+
+[setup]
+card p1 hand "Grave Muster" as @muster
+card p1 hand "Rally the Dead" as @rally
+mana p1 {B}{B}
+await @first "Shambler Piece"
+await-copy @second @first
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+colour @first B
+
+[actions]
+p1 cast @rally target @first
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+colour @first B
+colour @second B
+has-type @second creature
+stats @second 2 2

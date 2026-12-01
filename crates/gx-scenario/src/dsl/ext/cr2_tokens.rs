@@ -44,6 +44,10 @@ fn tokens(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(v)
 }
 
+fn await_copy(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![Arg::Handle(c.handle()?), Arg::Handle(c.handle()?)])
+}
+
 fn await_token(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
     Ok(vec![
         Arg::Handle(c.handle()?),
@@ -96,6 +100,11 @@ pub(super) const SETUPS: &[ExtWord] = &[
         name: "await",
         parse: await_token,
         help: "await @h \"NAME\": bind @h to the token of def NAME once it is created",
+    },
+    ExtWord {
+        name: "await-copy",
+        parse: await_copy,
+        help: "await-copy @h @orig: bind @h to a token copy of @orig's card once it is created (CR 707.2)",
     },
     ExtWord {
         name: "hide",

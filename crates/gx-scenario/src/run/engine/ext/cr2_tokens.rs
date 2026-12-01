@@ -50,23 +50,45 @@ fn seat(a: &[Arg], i: usize) -> Option<u8> {
     }
 }
 
-/// Points every `await` handle at the object now holding its card.
+/// Points every `await` handle at the object now holding its card. Each
+/// handle takes the live token of its card that no other handle holds, the
+/// handles in the order they were declared (an awaiting handle keeps that
+/// order in its slot field), so two tokens of one face, or a token copy and
+/// its original, each get their own handle (CR 111.1, 707.2).
 fn rebind<G: Layout>(g: &mut Game<G>) {
-    let waiting: Vec<String> = g
+    let mut waiting: Vec<(u16, String, u16)> = g
         .handles
         .iter()
         .filter(|(_, b)| b.obj.incarnation == AWAITED)
-        .map(|(h, _)| h.clone())
+        .map(|(h, b)| (b.obj.slot, h.clone(), b.card))
         .collect();
-    for h in waiting {
-        if let Some(si) = g.follow(&h) {
-            let inc = g.g.regions().slots[si].incarnation;
-            if let Some(b) = g.handles.get_mut(&h) {
-                b.obj = ObjRef {
-                    slot: si as u16,
-                    incarnation: inc,
-                };
-            }
+    if waiting.is_empty() {
+        return;
+    }
+    waiting.sort();
+    let mut claimed: Vec<usize> = g
+        .handles
+        .values()
+        .filter(|b| b.obj.incarnation != AWAITED)
+        .map(|b| usize::from(b.obj.slot))
+        .collect();
+    for (_, h, card) in waiting {
+        let found = {
+            let r = g.g.regions();
+            (0..r.slots.len()).find(|&i| {
+                !zone::bit(r.free, i)
+                    && !claimed.contains(&i)
+                    && r.slots.get(i).is_some_and(|s| s.card == card && s.status & status::TOKEN != 0)
+            })
+        };
+        let Some(si) = found else { continue };
+        claimed.push(si);
+        let inc = g.g.regions().slots[si].incarnation;
+        if let Some(b) = g.handles.get_mut(&h) {
+            b.obj = ObjRef {
+                slot: si as u16,
+                incarnation: inc,
+            };
         }
     }
 }
@@ -163,6 +185,26 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
     }
 }
 
+/// Binds `h` to the token of `card` that no earlier handle holds; the number
+/// of handles already waiting on that card orders it among them.
+fn await_card<G: Layout>(g: &mut Game<G>, h: &str, card: u16) {
+    let order = g
+        .handles
+        .values()
+        .filter(|b| b.obj.incarnation == AWAITED && b.card == card)
+        .count();
+    g.handles.insert(
+        h.to_string(),
+        Bound {
+            obj: ObjRef {
+                slot: order as u16,
+                incarnation: AWAITED,
+            },
+            card,
+        },
+    );
+}
+
 /// `tokens`'s setup word `f`, applied to the game.
 pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Result<(), Refusal> {
     let a = f.args.as_slice();
@@ -172,16 +214,16 @@ pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> 
                 .prog
                 .token_face(name)
                 .ok_or_else(|| refused(format!("await: no token face for def {name:?}")))?;
-            g.handles.insert(
-                h.clone(),
-                Bound {
-                    obj: ObjRef {
-                        slot: 0,
-                        incarnation: AWAITED,
-                    },
-                    card,
-                },
-            );
+            await_card(g, h, card);
+            Ok(())
+        }
+        ("await-copy", [Arg::Handle(h), Arg::Handle(orig)]) => {
+            let card = g
+                .handles
+                .get(orig)
+                .ok_or_else(|| refused(format!("await-copy: @{orig} unbound")))?
+                .card;
+            await_card(g, h, card);
             Ok(())
         }
         ("hide", [Arg::Handle(h)]) => {

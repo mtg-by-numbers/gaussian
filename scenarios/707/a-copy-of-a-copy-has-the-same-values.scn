@@ -1,0 +1,46 @@
+# A copy of a copy sees the same copiable values as the first copy (CR 707.3):
+# the third token is as black and as large as the first.
+scenario a-copy-of-a-copy-has-the-same-values
+cites 707.3
+source cr-rule 707.3
+seats 2
+format duel
+tag copy token
+def "Grave Muster" sorcery cost {B} token 1 "Shambler Piece"
+def "Shambler Piece" token-kind Walker
+def "Rally the Dead" sorcery cost {B} populate
+def "Rally Again" sorcery cost {B} populate
+
+[setup]
+card p1 hand "Grave Muster" as @muster
+card p1 hand "Rally the Dead" as @rally
+card p1 hand "Rally Again" as @again
+mana p1 {B}{B}{B}
+await @first "Shambler Piece"
+await-copy @second @first
+await-copy @third @first
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+p1 cast @rally target @first
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+
+[actions]
+p1 cast @again target @second
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 3 creature
+colour @third B
+stats @third 2 2

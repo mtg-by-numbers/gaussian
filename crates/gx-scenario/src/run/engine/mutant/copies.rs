@@ -14,6 +14,6 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::CopyValuesLost, &["707.2"]),
+    (M::CopyValuesLost, &["707.2", "707.2a", "707.3", "707.8", "707.8a"]),
     (M::SpellCopyLost, &["707.10", "707.10c"]),
 ];
