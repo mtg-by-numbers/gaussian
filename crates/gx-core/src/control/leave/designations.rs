@@ -19,7 +19,16 @@ pub(super) fn handover<G: GameStore>(
     lv: &Leavers<'_>,
     rows: &mut Rows<'_>,
 ) -> Result<(), StepError> {
-    let n = g.regions().n.min(8);
+    let n = {
+        let r = g.regions();
+        let seats = r.seat_fields.first().copied().unwrap_or(0) as usize;
+        let k = if (1..=r.n).contains(&seats) {
+            seats
+        } else {
+            r.n
+        };
+        k.min(8)
+    };
     let (_, left) = tail_state(g);
     let stays = (0..n as u8)
         .filter(|&s| left & (1 << s) == 0 && !seat_in(lv.mask, s))

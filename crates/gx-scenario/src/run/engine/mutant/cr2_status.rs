@@ -50,13 +50,16 @@ group! {
     AscendAtNine,
     /// Only the first seat to get the city's blessing keeps it (CR 702.131c).
     BlessingOneSeat,
-    /// The monarch has no end-step trigger: nothing is drawn (CR 726.2).
+    /// The monarch's inherent triggers never fire: no end-step draw and no
+    /// combat-damage steal (CR 726.2).
     MonarchNoEndDraw,
     /// A leaving monarch's crown leaves with it (CR 726.4).
     MonarchNotHandedOver,
     /// A leaving monarch's crown goes to the seat after the leaver, left or
     /// not, not to the active seat or the next that stays (CR 726.4).
     MonarchToNextSeat,
+    /// The initiative's combat-damage trigger never fires (CR 727.2).
+    InitiativeNoCombatSteal,
     /// A leaving initiative holder's initiative leaves with it (CR 727.4).
     InitiativeNotHandedOver,
     /// Taking the initiative again emits no event (CR 727.5).
@@ -86,12 +89,22 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MonarchNoEndDraw, &["726.2"]),
     (M::MonarchNotHandedOver, &["726.4"]),
     (M::MonarchToNextSeat, &["726.4"]),
+    (M::InitiativeNoCombatSteal, &["727.2"]),
     (M::InitiativeNotHandedOver, &["727.4"]),
     (M::InitiativeRepeatSilent, &["727.5"]),
 ];
 
 /// The seats' `designations` bytes, as `before` saw them.
 struct Held(Vec<u8>);
+
+/// The designation bit hidden during an action to suppress inherent triggers.
+fn hidden_mask(m: M) -> Option<u8> {
+    match m {
+        M::MonarchNoEndDraw => Some(1 << designation::MONARCH),
+        M::InitiativeNoCombatSteal => Some(1 << designation::INITIATIVE),
+        _ => None,
+    }
+}
 
 /// The designation bit a variant is about.
 fn bit_of(m: M) -> Option<u8> {
@@ -160,9 +173,9 @@ impl super::hooks::Hooks for M {
     ) -> Option<Box<dyn Any>> {
         let r = g.g.regions();
         let held = r.seats.iter().map(|s| s.designations).collect();
-        // No end-step trigger: the monarch is not one while the action runs.
-        if self == M::MonarchNoEndDraw {
-            r.seats.iter_mut().for_each(|s| s.designations &= !1);
+        // Suppress inherent triggers: hide the designation while the action runs.
+        if let Some(mask) = hidden_mask(self) {
+            r.seats.iter_mut().for_each(|s| s.designations &= !mask);
         }
         Some(Box::new(Held(held)))
     }
@@ -173,11 +186,11 @@ impl super::hooks::Hooks for M {
         b: &Before,
         saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
-        if self == M::MonarchNoEndDraw {
+        if let Some(mask) = hidden_mask(self) {
             let held = saved.and_then(|s| s.downcast_ref::<Held>());
             let r = g.g.regions();
             for (s, was) in r.seats.iter_mut().zip(held.map_or(&[][..], |h| &h.0)) {
-                s.designations |= was & 1;
+                s.designations |= was & mask;
             }
             return Ok(());
         }
