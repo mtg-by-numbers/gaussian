@@ -1,0 +1,33 @@
+# Keeps an issue's status label current without anyone asking (tools/ci/issue_state.py decides).
+# A pull request to main that closes an issue (`Closes|Fixes|Resolves #N`) makes it in-progress;
+# one closed without merging hands it back to ready; a new issue with no status label gets
+# needs-spec (needs-owner with the `question` label). A merge changes nothing here: GitHub closes
+# the issue itself. A GitHub-hosted runner with the default token; it never holds the gate's runners.
+name: issues
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, edited, ready_for_review, closed]
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  state:
+    # A pull request from a fork gets a read-only token: nothing to write there.
+    if: github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: set the status labels
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/issue_state.py "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" | tee -a "$GITHUB_STEP_SUMMARY"
