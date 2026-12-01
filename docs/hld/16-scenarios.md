@@ -144,6 +144,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
            | "token" (N | "x") STR
            | "back" STR | "half" STR | "layout" WORD | "control-enchanted"
+           | "loyalty" N | "defense" N
 AWORD     := "cost" ("sacrifice" ("this" | N STR) | "discard" N [STR]
            | "pay" "life" N) | "as-sorcery"
 TKIND     := player | creature | permanent | spell | any
@@ -334,10 +335,12 @@ engine reads (a back face, a copy's card); an index past it is a `fail`. `mode
 mode mask holds bit N; target I's share), and `library SEAT @h...` holds when
 the library's top cards are those cards, top first.
 
-Object counter kinds `+1/+1`, `-1/-1` and `loyalty` are the ids the state-based
-checks read; a keyword's word (`flying`, `first-strike`) is a keyword counter
-kind, id `KEYWORD_FROM` plus its bit, which layer 6 grants as that keyword (CR
-122.1b). A permanent created in `[setup]` before the `turn` line is not
+Object counter kinds `+1/+1`, `-1/-1`, `loyalty` and `defense` are the ids the
+state-based checks read; a keyword's word (`flying`, `first-strike`) is a
+keyword counter kind, id `KEYWORD_FROM` plus its bit, which layer 6 grants as
+that keyword (CR 122.1b). `loyalty N` on a planeswalker def and `defense N` on
+a battle def set the face's entry counters (`Program::entry`, CR 209.1, 210.1,
+306.5b, 310.4b). A permanent created in `[setup]` before the `turn` line is not
 summoning sick; the `sick` flag makes it so (302.6).
 
 `aura` (an enchantment) and `equipment` (an artifact) set the face's attachment

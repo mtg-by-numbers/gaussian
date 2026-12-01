@@ -26,6 +26,7 @@ impl<G: Layout> Game<G> {
             ("+1/+1", plus),
             ("-1/-1", minus),
             ("loyalty", obj::LOYALTY),
+            ("defense", obj::DEFENSE),
         ];
         Game {
             g: G::fresh(),
