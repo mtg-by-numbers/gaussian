@@ -1,0 +1,48 @@
+# Ending the combat phase inside combat exiles the resolving spell and ignores
+# its remaining instructions (CR 725.2), whereas outside combat it does nothing
+# and remaining instructions still execute (CR 725.2g).
+scenario ending-combat-ignores-remaining-instructions
+cites 725.2 725.2g
+source cr-rule 725.2
+seats 4
+format commander
+tag turn combat multiplayer
+def "Truce Trail" instant does "END_COMBAT; GAIN_LIFE ctx.controller, #9; RETURN #0"
+
+[setup]
+card p1 hand "Truce Trail" as @outside
+card p1 hand "Truce Trail" as @inside
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @outside
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @outside graveyard
+life p1 49
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @inside
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main2
+zone @inside exile
+life p1 49

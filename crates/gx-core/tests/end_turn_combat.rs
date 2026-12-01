@@ -18,8 +18,8 @@ use gx_log::replay::{Record, verify_into};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{Ability, On, Spell, Target, Timing, Trigger, seat};
-use gx_state::event::{Event, emit, open_mark, rollback};
-use gx_state::journal::{Full, FullLog, Journal, Undo};
+use gx_state::event::{EmitStore, Event, EventKind, emit, open_mark, rollback};
+use gx_state::journal::{Full, FullLog, FullLogError, FullMark, Journal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
@@ -44,6 +44,9 @@ const END_COMBAT_SPELL: u16 = 23;
 const END_COMBAT_DMG_SPELL: u16 = 24;
 const BUFF_COMBAT_SPELL: u16 = 25;
 const PING_SPELL: u16 = 26;
+const END_TURN_RETURN_SPELL: u16 = 27;
+const END_COMBAT_RETURN_SPELL: u16 = 28;
+const END_TURN_PING_DRAW_SPELL: u16 = 29;
 
 const RT_END_TURN: u16 = 1;
 const RT_END_TURN_DMG: u16 = 2;
@@ -52,6 +55,9 @@ const RT_END_COMBAT: u16 = 4;
 const RT_END_COMBAT_DMG: u16 = 5;
 const RT_BUFF_COMBAT: u16 = 6;
 const RT_PING: u16 = 7;
+const RT_END_TURN_RETURN: u16 = 8;
+const RT_END_COMBAT_RETURN: u16 = 9;
+const RT_END_TURN_PING_DRAW: u16 = 10;
 
 const TR_DIES: u16 = 200;
 const TR_END_STEP: u16 = 201;
@@ -68,6 +74,9 @@ struct Book {
     end_combat_dmg: [Instr; 4],
     buff_combat: [Instr; 4],
     ping: [Instr; 4],
+    end_turn_return: [Instr; 3],
+    end_combat_return: [Instr; 3],
+    end_turn_ping_draw: [Instr; 4],
     gain2: [Instr; 3],
     gain5: [Instr; 3],
     gain7: [Instr; 3],
@@ -93,6 +102,12 @@ impl Book {
             end_combat_dmg: asm("DEAL_DAMAGE ctx.self, r0, #2\nEND_COMBAT\nRET"),
             buff_combat: asm("ADD_EFFECT #0, r0, #6\nRET"),
             ping: asm("GAIN_LIFE ctx.controller, #3\nRET"),
+            // No trailing `Op::ZERO` padding: ends with `RETURN #0`, not `RET`.
+            end_turn_return: asm3("END_TURN\nGAIN_LIFE ctx.controller, #9\nRETURN #0"),
+            end_combat_return: asm3("END_COMBAT\nGAIN_LIFE ctx.controller, #9\nRETURN #0"),
+            end_turn_ping_draw: asm(
+                "DEAL_DAMAGE ctx.self, r0, #1\nDRAW ctx.controller, #2\nEND_TURN\nRET",
+            ),
             gain2: asm3("GAIN_LIFE ctx.controller, #2\nRET"),
             gain5: asm3("GAIN_LIFE ctx.controller, #5\nRET"),
             gain7: asm3("GAIN_LIFE ctx.controller, #7\nRET"),
@@ -115,6 +130,9 @@ impl Book {
             RT_END_COMBAT_DMG => s(r, &self.end_combat_dmg, &TARGET_CREATURE),
             RT_BUFF_COMBAT => s(r, &self.buff_combat, &TARGET_CREATURE),
             RT_PING => s(r, &self.ping, &[]),
+            RT_END_TURN_RETURN => s(r, &self.end_turn_return, &[]),
+            RT_END_COMBAT_RETURN => s(r, &self.end_combat_return, &[]),
+            RT_END_TURN_PING_DRAW => s(r, &self.end_turn_ping_draw, &TARGET_CREATURE),
             _ => return None,
         })
     }
@@ -157,7 +175,10 @@ impl Program for Book {
             | END_COMBAT_SPELL
             | END_COMBAT_DMG_SPELL
             | BUFF_COMBAT_SPELL
-            | PING_SPELL => f.types = INSTANT,
+            | PING_SPELL
+            | END_TURN_RETURN_SPELL
+            | END_COMBAT_RETURN_SPELL
+            | END_TURN_PING_DRAW_SPELL => f.types = INSTANT,
             _ => {}
         }
         f
@@ -202,6 +223,9 @@ impl Program for Book {
             END_COMBAT_DMG_SPELL => RT_END_COMBAT_DMG,
             BUFF_COMBAT_SPELL => RT_BUFF_COMBAT,
             PING_SPELL => RT_PING,
+            END_TURN_RETURN_SPELL => RT_END_TURN_RETURN,
+            END_COMBAT_RETURN_SPELL => RT_END_COMBAT_RETURN,
+            END_TURN_PING_DRAW_SPELL => RT_END_TURN_PING_DRAW,
             _ => return None,
         };
         self.spell_of(r)
@@ -464,29 +488,80 @@ fn triggers_created_during_end_turn_go_on_stack_in_cleanup_and_repeat_cleanup() 
     assert_eq!(w.g.turn_plan.cursor, id::UPKEEP);
 }
 
-/// CR 725.1d: ending the turn during the cleanup step begins a new cleanup step.
+/// Counts `StepBegin(CLEANUP)` events emitted during a game.
+#[derive(Default)]
+struct CleanupCount {
+    cleanup_begins: u32,
+}
+
+impl FullLog for CleanupCount {
+    fn append(&mut self, ev: &Event) {
+        if ev.event_kind() == Some(EventKind::StepBegin) && ev.c() == u32::from(id::CLEANUP) {
+            self.cleanup_begins += 1;
+        }
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _: FullMark) -> Result<(), FullLogError> {
+        Ok(())
+    }
+}
+
+/// CR 725.1d: ending the turn during the cleanup step begins a new cleanup step,
+/// emitting a second cleanup `StepBegin`, enforcing excess-hand discard (514.1),
+/// and clearing damage marked during the first cleanup (514.2).
 #[test]
 fn end_turn_during_cleanup_begins_new_cleanup_step() {
     let book = Book::new();
-    let mut w = World::<Undo, ()>::new(11, &book, ());
+    let mut w = World::<Full, CleanupCount>::new(11, &book, CleanupCount::default());
     w.drive(|g, d| d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::UPKEEP);
     let active = w.g.turn_plan.active;
-    w.g.seats[active as usize].hand_mod = 5;
-    let hand = zone::hand(active as usize);
-    let watcher = w.put(DIES_WATCHER, active, zone::battlefield(n4::N));
+    let (bf, hand) = (zone::battlefield(n4::N), zone::hand(active as usize));
+    let bear = w.put(BEAR, active, bf);
+    let watcher = w.put(DIES_WATCHER, active, bf);
     let first = w.put(END_TURN_DMG_SPELL, active, hand);
-    let second = w.put(END_TURN_SPELL, active, hand);
+    let second = w.put(END_TURN_PING_DRAW_SPELL, active, hand);
     let dec = w.drive(|g, d| d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::MAIN1);
+    let hand_now = {
+        let r = w.g.regions();
+        zone::segment(r.order, r.zones, r.index, hand).len()
+    };
+    // Set max hand size so cleanup #1 needs no discard, while drawing 2 cards
+    // before `END_TURN` in cleanup #1 forces an excess-hand discard in cleanup #2.
+    w.g.seats[active as usize].hand_mod = (hand_now as i32 - 1 - 7) as i8;
     let dec = w.cast(dec, first);
     let dec = w.target(dec, watcher);
     let turn_before = w.g.turn_plan.turn_no;
     let dec = w.pass_round(dec);
     assert_eq!(w.g.turn_plan.cursor, id::CLEANUP);
+    assert_eq!(w.log.cleanup_begins, 1);
     let dec = w.cast(dec, second);
-    let next = w.pass_round(dec);
+    let dec = w.target(dec, bear);
+    let discard = w.pass_round(dec);
+    assert_eq!(discard.kind, DecisionKind::Choose);
+    assert_eq!(w.g.turn_plan.cursor, id::CLEANUP);
+    assert_eq!(w.g.turn_plan.turn_no, turn_before);
+    assert_eq!(w.log.cleanup_begins, 2);
+    assert_eq!(w.g.slots[bear.slot as usize].damage, 1);
+    let Outcome::Decision(next) = apply::<Full, CleanupCount, St, StoreRng>(
+        &mut w.g,
+        &mut w.d,
+        &mut w.log,
+        &mut Env::new(&mut StoreRng, w.book, &mut *w.x),
+        discard.tag,
+        0,
+    )
+    .unwrap() else {
+        panic!("expected decision after cleanup #2 discard");
+    };
     assert_eq!(next.kind, DecisionKind::Priority);
     assert_eq!(w.g.turn_plan.turn_no, turn_before + 1);
     assert_eq!(w.g.turn_plan.cursor, id::UPKEEP);
+    assert_eq!(w.g.slots[bear.slot as usize].damage, 0);
     assert_eq!(w.g.seats[active as usize].life, 40);
     assert_eq!(w.g.slots[second.slot as usize].zone, zone::exile(n4::N));
 }
@@ -584,4 +659,59 @@ fn end_turn_and_end_combat_rollback_and_replay_byte_equal() {
         let mut rd = Box::new(Dv::ZERO);
         verify_into(&w2.log, &*w2.g, &mut *replayed, &mut *rd).unwrap();
     }
+}
+
+/// CR 725.1, 725.2, 725.2g: `END_TURN` and in-combat `END_COMBAT` stop
+/// execution immediately without running trailing ops even when the routine
+/// ends with `RETURN` (not `RET` / `Op::ZERO`); outside combat `END_COMBAT`
+/// does nothing and trailing ops still run.
+#[test]
+fn end_turn_and_end_combat_stop_before_trailing_ops_with_return() {
+    let book = Book::new();
+    // 1. END_TURN; GAIN_LIFE #9; RETURN #0 in MAIN1 -> life stays 40.
+    let mut w = World::<Undo, ()>::new(23, &book, ());
+    w.drive(|g, d| d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::UPKEEP);
+    let active = w.g.turn_plan.active;
+    w.g.seats[active as usize].hand_mod = 5;
+    let spell = w.put(END_TURN_RETURN_SPELL, active, zone::hand(active as usize));
+    let dec = w.drive(|g, d| d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::MAIN1);
+    let dec = w.cast(dec, spell);
+    let turn_before = w.g.turn_plan.turn_no;
+    let next = w.pass_round(dec);
+    assert_eq!(next.kind, DecisionKind::Priority);
+    assert_eq!(w.g.turn_plan.turn_no, turn_before + 1);
+    assert_eq!(w.g.turn_plan.cursor, id::UPKEEP);
+    assert_eq!(w.g.slots[spell.slot as usize].zone, zone::exile(n4::N));
+    assert_eq!(w.g.seats[active as usize].life, 40);
+
+    // 2. END_COMBAT; GAIN_LIFE #9; RETURN #0 inside combat -> life stays 40.
+    let mut w = World::<Undo, ()>::new(29, &book, ());
+    let dec = w.drive(|g, d| d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::MAIN1);
+    let active = w.g.turn_plan.active;
+    let spell = w.put(END_COMBAT_RETURN_SPELL, active, zone::hand(active as usize));
+    let _ = dec;
+    let dec =
+        w.drive(|g, d| d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::BEGIN_COMBAT);
+    let dec = w.cast(dec, spell);
+    let next = w.pass_round(dec);
+    assert_eq!(next.kind, DecisionKind::Priority);
+    assert_eq!(w.g.turn_plan.cursor, id::MAIN2);
+    assert_eq!(w.g.slots[spell.slot as usize].zone, zone::exile(n4::N));
+    assert_eq!(w.g.seats[active as usize].life, 40);
+
+    // 3. END_COMBAT; GAIN_LIFE #9; RETURN #0 outside combat (CR 725.2g) -> life becomes 49.
+    let mut w = World::<Undo, ()>::new(31, &book, ());
+    w.drive(|g, d| d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::UPKEEP);
+    let active = w.g.turn_plan.active;
+    let spell = w.put(END_COMBAT_RETURN_SPELL, active, zone::hand(active as usize));
+    let dec = w.drive(|g, d| d.kind == DecisionKind::Priority && g.turn_plan.cursor == id::MAIN1);
+    let dec = w.cast(dec, spell);
+    let next = w.pass_round(dec);
+    assert_eq!(next.kind, DecisionKind::Priority);
+    assert_eq!(w.g.turn_plan.cursor, id::MAIN1);
+    assert_eq!(
+        w.g.slots[spell.slot as usize].zone,
+        zone::graveyard(active as usize)
+    );
+    assert_eq!(w.g.seats[active as usize].life, 49);
 }

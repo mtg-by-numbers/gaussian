@@ -26,9 +26,7 @@
 
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
-use gx_state::event::{
-    EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, tally, verify,
-};
+use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, tally};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256};
 use gx_state::store::{self, ObjRef};
@@ -295,7 +293,9 @@ impl<'w> Exec<'w> {
                 let zop = Self::imm(ins.args[1]);
                 self.end_collect::<J, L, G>(g, d, log, zop, pc)
                     .map(|()| None)
-            } else if self.iter > 0 && ins.op != Opcode::Draw {
+            } else if self.iter > 0
+                && !matches!(ins.op, Opcode::Draw | Opcode::EndTurn | Opcode::EndCombat)
+            {
                 self.restart(g, chance, routine, &ins, pc)
             } else {
                 self.step::<J, L, G, C>(g, d, log, chance, routine, &ins, pc)
@@ -1170,7 +1170,15 @@ impl<'w> Exec<'w> {
             // CR 118.1: a payment an instruction makes (`pay`; the pay family's).
             Opcode::PayCost => self.pay_step(g, d, routine, ins, pc)?,
             // Any op no arm names: its family's (`route`), else `mana`'s.
-            _ => self.family_step::<J, _, _, _>(g, d, log, chance, route::at(routine, ins, pc))?,
+            _ => {
+                return self.family_step::<J, _, _, _>(
+                    g,
+                    d,
+                    log,
+                    chance,
+                    route::at(routine, ins, pc),
+                );
+            }
         }
         Ok(None)
     }
@@ -1347,50 +1355,6 @@ impl<'w> Exec<'w> {
         } else {
             u32::from(crate::control::cast::share_of(g, o, i))
         }
-    }
-
-    /// `LOSE_GAME` (CR 104.3, 800.4a): the seat leaves, with the first
-    /// batch of 800.4a's steps as rows of the op's batch
-    /// (`control::leave::stage_first`). When they hold the whole departure
-    /// and one seat or none is left, the game is over, the last one winning
-    /// (CR 104.2a) or a draw (CR 104.4a); otherwise the batch sets the
-    /// tail-owed bit, `control::step` runs the rest once the op's batch is
-    /// done, and `GameOver` follows its last batch (#584). A seat already
-    /// gone, or a game already over, is nothing.
-    fn lose_game<G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        s: u8,
-        pc: u16,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let all = (1u32 << seats(g)) - 1;
-        let (left, flags) = {
-            let r = g.regions();
-            let at = |i: usize| r.seat_fields.get(i).copied().unwrap_or(0);
-            (u32::from(at(LEFT_AT)), at(FLAGS_AT))
-        };
-        let me = 1u32 << s;
-        if flags & verify::GAME_OVER != 0 || left & me != 0 {
-            return Ok(());
-        }
-        let rest = self
-            .work
-            .staged
-            .get_mut(self.staged..)
-            .ok_or(ExecError::Staging(pc))?;
-        let (n, whole) =
-            crate::control::leave::stage_first(g, d, &mut self.work.derive, me as u8, rest)
-                .map_err(|_| ExecError::Staging(pc))?;
-        self.staged += n;
-        let over = crate::control::game::game_over_row((all & !left & !me) as u8);
-        if let Some(ev) = over.filter(|_| whole) {
-            self.stage(ev, pc)?;
-        }
-        Ok(())
     }
 }
 
