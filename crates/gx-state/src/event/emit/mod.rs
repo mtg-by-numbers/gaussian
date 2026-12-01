@@ -40,6 +40,8 @@ pub use faces::{cast_as, class_level, face_change, is_solved, with_class_level, 
 mod copies;
 mod derived;
 mod game;
+mod known;
+mod link;
 mod marks;
 mod moves;
 mod objects;
@@ -197,6 +199,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub choices: &'a mut [u32],
     /// The choice pool free mask (set = free).
     pub choices_free: &'a mut [u32],
+    /// The linked-ability records (05, CR 607).
+    pub links: &'a mut [crate::store::d05_cast_resolve::LinkedAbilityRecord],
+    /// The linked-ability free mask (set = free).
+    pub links_free: &'a mut [u32],
     /// This-turn tallies per seat.
     pub history: &'a mut [[u16; 64]],
     /// The control header and decision record.
@@ -410,6 +416,9 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TurnFaceDown => self.fold_turn_face_down(ev),
             K::SetFace => self.fold_set_face(ev),
             K::CopyStack => self.fold_copy_stack(ev),
+            K::Reveal | K::LookAt => self.fold_known(kind, ev),
+            K::LinkSet => self.fold_link_set(ev),
+            K::LinkClear => self.fold_link_clear(ev),
             // 03 `EmptyBatch` (#486): the row names an id already taken.
             K::EmptyBatch => Ok((ObjRef::NONE, Touched::default())),
             other => Err(EmitError::Unsupported(other)),
@@ -425,6 +434,10 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::EmptyBatch.mask()
     | crate::event::kinds::K_FACE
     | K::CopyStack.mask()
+    | K::Reveal.mask()
+    | K::LookAt.mask()
+    | K::LinkSet.mask()
+    | K::LinkClear.mask()
     | K::Draw.mask()
     | K::PushSpell.mask()
     | K::Tap.mask()

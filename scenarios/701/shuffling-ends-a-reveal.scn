@@ -1,0 +1,34 @@
+# If a library is shuffled, the revealed cards that are reordered stop
+# being revealed and become new objects (CR 701.20d).
+scenario shuffling-ends-a-reveal
+cites 701.20d
+source cr-rule 701.20d
+seats 4
+format commander
+tag zone
+def "Field Hound" creature 2/2
+def "Stone Ox" creature 2/4
+def "Big Cat" creature 3/3
+
+[setup]
+tape shuffle p1 3 2 1
+card p1 library "Field Hound" as @a
+card p1 library "Stone Ox" as @b
+card p1 library "Big Cat" as @c
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 op REVEAL @a 15
+
+[expect]
+known @a p3
+
+[actions]
+p1 op SHUFFLE p1
+
+[expect]
+stale @a

@@ -363,6 +363,11 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             g.seats[0].flags |= gx_state::zone::DREW_EMPTY;
             Event::new(K::SbaChecked, 1).with_a(1)
         }
+        K::LinkClear => {
+            let owner = g.obj(17).unwrap().to_u32();
+            pre(g, d, Event::new(K::LinkSet, 1).with_a(owner).with_b(5), &[]);
+            Event::new(K::LinkClear, 1).with_c(0)
+        }
         K::DelayedEnd => {
             let n = payload(K::DelayedAdd, w);
             pre(g, d, Event::new(K::DelayedAdd, 1), &w[..n]);

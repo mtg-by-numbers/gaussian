@@ -455,6 +455,11 @@ macro_rules! rollback_oracle {
                         g.shields[0].remaining = 5;
                         Event::new(K::ShieldEnd, 1).with_c(0)
                     }
+                    K::LinkClear => {
+                        let owner = g.obj(17).unwrap().to_u32();
+                        pre(g, Event::new(K::LinkSet, 1).with_a(owner).with_b(5), &[]);
+                        Event::new(K::LinkClear, 1).with_c(0)
+                    }
                     K::DelayedEnd => {
                         let n = payload(K::DelayedAdd, w);
                         pre(g, Event::new(K::DelayedAdd, 1), &w[..n]);

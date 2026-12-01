@@ -12,7 +12,7 @@
 
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::{Arg, Ctx, Opcode};
-use gx_state::event::{EmitStore, stack_word};
+use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -180,6 +180,41 @@ impl Exec<'_> {
         )
     }
 
+    /// REVEAL, LOOK_AT and LINK: each stages one event for a live object.
+    /// REVEAL makes it known to a seat mask and LOOK_AT to one seat (CR
+    /// 701.20a, 701.20e); LINK records link id `b` against the owner (CR 607.1).
+    fn info_step<G: EmitStore>(
+        &mut self,
+        g: &mut G,
+        routine: &super::super::Routine<'_>,
+        ins: &gx_prog::op::Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let (op, [a, b, _]) = (ins.op, ins.args);
+        let bad = ExecError::Operand { pc, op };
+        let Some(o) = self
+            .val(routine, a, pc, op)?
+            .filter(|&o| live(g, o).is_some())
+        else {
+            return Ok(());
+        };
+        let ev = if op == Opcode::Link {
+            Event::new(K::LinkSet, 0)
+                .with_a(o)
+                .with_b(u32::from(Self::imm(b)))
+        } else {
+            let n = g.regions().n as u32;
+            let m = self.val(routine, b, pc, op)?.ok_or(bad)?;
+            let (kind, mask) = match op {
+                Opcode::Reveal => (K::Reveal, m),
+                _ if m < n => (K::LookAt, 1 << m),
+                _ => return Err(bad),
+            };
+            Event::new(kind, 0).with_a(o).with_b(mask)
+        };
+        self.stage(ev, pc)
+    }
+
     /// Runs one of the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20).
     pub(super) fn query_step<
         J: Journal,
@@ -291,6 +326,9 @@ impl Exec<'_> {
                     n > 0 && hits == n
                 };
                 self.query_set(a, Some(r));
+            }
+            Opcode::Reveal | Opcode::LookAt | Opcode::Link => {
+                self.info_step(g, routine, ins, pc)?
             }
             _ => return Err(ExecError::Unsupported(op)),
         }
