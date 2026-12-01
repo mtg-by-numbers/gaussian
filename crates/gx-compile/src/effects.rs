@@ -238,6 +238,14 @@ pub(crate) fn line(
             let o = match o {
                 ObjRef::Source => "ctx.self".to_owned(),
                 ObjRef::Target(i) => format!("r{i}"),
+                ObjRef::AttachedToSource => {
+                    let r = reg(next)?;
+                    lines.push(format!(
+                        "GET r{r}, ctx.self, #{}",
+                        gx_prog::filter::prop::ATTACHED
+                    ));
+                    format!("r{r}")
+                }
             };
             lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
         }

@@ -1,0 +1,69 @@
+# A triggered ability whose subject filter names the currently attached object
+# (ObjectRef::AttachedTo -> atom::ATTACHED; CR 303.4m, 301.5f, 400.7) fires
+# only when the currently attached host triggers the event, not for another
+# creature and not after the attachment is unattached.
+scenario attached-to-trigger-subject-filter
+cites 303.4b 301.5a 400.7
+source cr-rule 303.4b
+seats 2
+format duel
+tag trigger attach filter
+def "Field Hound" creature cost {0} 2/2
+def "Watchful Mantle" enchantment aura cost {0} target creature triggered dies from "attached" "DRAW ctx.controller, #1; RET"
+def "Watchful Spur" artifact equipment cost {0} equip {1} triggered dies from "attached" "DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Field Hound" as @other
+card p1 battlefield "Field Hound" as @host2
+card p1 battlefield "Field Hound" as @host3
+card p1 battlefield "Watchful Mantle" attached @host as @mantle
+card p1 battlefield "Watchful Spur" attached @host2 as @spur
+card p1 battlefield "Watchful Spur" attached @host3 as @spur2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @other
+p1 pass
+p2 pass
+
+[expect]
+stale @other
+zone @other graveyard
+count p1 hand 0
+
+[actions]
+p1 op DESTROY @host2
+p1 pass
+p2 pass
+
+[expect]
+stale @host2
+zone @host2 graveyard
+unattached @spur
+count p1 hand 1
+
+[actions]
+p1 op DESTROY @host
+p1 pass
+p2 pass
+
+[expect]
+stale @host
+zone @host graveyard
+count p1 hand 2
+
+[actions]
+p1 op UNATTACH @spur2
+p1 op DESTROY @host3
+p1 pass
+p2 pass
+
+[expect]
+unattached @spur2
+stale @host3
+zone @host3 graveyard
+count p1 hand 2

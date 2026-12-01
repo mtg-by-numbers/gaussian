@@ -17,6 +17,9 @@ group! {
     /// "Enchanted" or "equipped" reads as the source itself (CR 301.5f,
     /// 303.4m: the attached-to filter atom).
     AttachedBonusOnSource,
+    /// Non-static attached-to filters (`atom::ATTACHED`) and `GET #ATTACHED`
+    /// read the source itself instead of its live host (CR 301.5a, 303.4b).
+    AttachedFilterIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -25,11 +28,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StaticPumpIgnored, &["604.1", "604.2", "613.1f"]),
     (M::StaticHitsEveryone, &["604.2"]),
     (M::AttachedBonusOnSource, &["301.5f", "303.4m"]),
+    (M::AttachedFilterIgnored, &["301.5a", "303.4b"]),
 ];
 
 /// The module each wrong engine breaks (`Mutation::homes`).
 pub const HOMES: &[(M, &str)] = &[
     // `Scope::Attached` compiles as the source itself (`program::statics`).
     (M::AttachedBonusOnSource, "gx-compile::filter"),
+    // `atom::ATTACHED` and `GET #ATTACHED` compile as the source itself (`program::words`).
+    (M::AttachedFilterIgnored, "gx-compile::filter"),
 ];
 

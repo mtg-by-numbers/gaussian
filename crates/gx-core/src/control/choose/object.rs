@@ -88,6 +88,11 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let base = usize::from(at) + SET + set_bytes(s);
     let prog = cx.env.derive.prog;
     let bf = zone::battlefield(cx.g.regions().n);
+    let attached = if f.reads_attached() {
+        crate::trigger::attached_of(cx.g.regions().slots, source)
+    } else {
+        0
+    };
     let mut word = 0u64;
     for i in 0..s {
         let hit = {
@@ -102,6 +107,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                         let fcx = FilterCx {
                             controller: e.controller(),
                             source,
+                            attached,
                         };
                         pf::test(f, &chars::candidate(prog, &e, o.to_u32(), f), &fcx)
                     })

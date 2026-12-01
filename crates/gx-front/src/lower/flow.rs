@@ -198,9 +198,6 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         }
         Some("ObjectMatches") => {
             let o = field(a, "object");
-            if !matches!(kind(o), Some("Source" | "Target")) {
-                return Err(format!("ObjectRef::{}", kind(o).unwrap_or("?")));
-            }
             Cond::Is(obj_ref(o)?, filter(field(a, "filter"))?)
         }
         Some("Not") => Cond::Not(Box::new(condition(a)?)),

@@ -156,6 +156,28 @@ fn slot_of<G: EmitStore + ?Sized>(g: &mut G, r: u32) -> Option<usize> {
     gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(r)).map(usize::from)
 }
 
+/// The live object `source` is attached to now (CR 301.5, 303.4), or 0 when
+/// `source` is absent, departed, unattached or its link is stale.
+#[cold]
+#[inline(never)]
+pub(crate) fn attached_of(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    source: u32,
+) -> u32 {
+    if source == 0 {
+        return 0;
+    }
+    let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source)) else {
+        return 0;
+    };
+    let host = slots.get(usize::from(si)).map_or(0, |s| s.attached);
+    if host != 0 && gx_state::store::resolve(slots, ObjRef::from_u32(host)).is_some() {
+        host
+    } else {
+        0
+    }
+}
+
 /// The zone `ev`'s subject is in now (before the batch, in phase 2) and its
 /// owner byte, from one slot lookup.
 fn zone_owner_now<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (u8, u8) {

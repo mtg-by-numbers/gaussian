@@ -62,7 +62,7 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         .atoms
         .iter()
         .take(usize::from(filter.atoms_n))
-        .any(|a| a.kind == atom::SOURCE)
+        .any(|a| matches!(a.kind, atom::SOURCE | atom::ATTACHED))
     {
         return Err("engine:cost modifier of the spell itself".into());
     }

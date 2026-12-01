@@ -119,11 +119,25 @@ impl Text<'_> {
     }
 }
 
-pub(crate) fn obj(o: ObjRef) -> String {
+pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
-        ObjRef::Source => "ctx.self".into(),
-        ObjRef::Target(i) => format!("r{i}"),
+        ObjRef::Source => Ok("ctx.self".into()),
+        ObjRef::Target(i) => Ok(format!("r{i}")),
+        ObjRef::AttachedToSource => {
+            let r = t.reg()?;
+            t.lines
+                .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
+            Ok(format!("r{r}"))
+        }
     }
+}
+
+pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
+    matches!(
+        p,
+        PlayerRef::ControllerOf(ObjRef::AttachedToSource)
+            | PlayerRef::OwnerOf(ObjRef::AttachedToSource)
+    )
 }
 
 /// Emits `EQ` + placeholder `JUMP_IF` skips for each object in `excluded`,
@@ -144,7 +158,21 @@ pub(crate) fn emit_skips(
     *next += 1;
     let mut skips = Vec::with_capacity(excluded.len());
     for &ex in excluded {
-        lines.push(format!("EQ r{k}, r{loop_reg}, {}", obj(ex)));
+        let ex_op = match ex {
+            ObjRef::Source => "ctx.self".to_owned(),
+            ObjRef::Target(i) => format!("r{i}"),
+            ObjRef::AttachedToSource => {
+                let tmp = *next;
+                if u16::from(tmp) >= REGS {
+                    return Err("compile:registers".into());
+                }
+                *next += 1;
+                lines.push(format!("GET r{tmp}, ctx.self, #{}", prop::ATTACHED));
+                lines.push(format!("LOAD r{k}, #0"));
+                format!("r{tmp}")
+            }
+        };
+        lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
         skips.push((k, lines.len()));
         lines.push(String::new());
     }
@@ -188,8 +216,16 @@ fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
             } else {
                 prop::CONTROLLER
             };
-            let r = t.reg()?;
-            t.lines.push(format!("GET r{r}, {}, #{k}", obj(*o)));
+            let (src, r) = match *o {
+                ObjRef::AttachedToSource => {
+                    let r = t.reg()?;
+                    t.lines
+                        .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
+                    (format!("r{r}"), r)
+                }
+                other => (resolve_obj(other, t)?, t.reg()?),
+            };
+            t.lines.push(format!("GET r{r}, {src}, #{k}"));
             format!("r{r}")
         }
     })
@@ -212,6 +248,10 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 t.lines.push(format!("COUNT r{r}, {f}"));
                 return Ok(format!("r{r}"));
             }
+            let owner_guard = zs
+                .owner
+                .as_ref()
+                .is_some_and(|(p, _)| owner_needs_live_guard(p));
             let owner = match zs.owner {
                 Some((p, want_eq)) => Some((player(&p, t)?, want_eq)),
                 None => None,
@@ -220,6 +260,15 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             let f = filter_ref(c, &zs.filter, t.st)?;
             let (acc, o) = (t.reg()?, t.reg()?);
             t.lines.push(format!("LOAD r{acc}, #0"));
+            let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
+                t.lines.push(format!("LOAD r{o}, #0"));
+                t.lines.push(format!("EQ r{o}, {who}, {who}"));
+                let at = t.pc();
+                t.lines.push(String::new());
+                Some(at)
+            } else {
+                None
+            };
             let head = t.pc();
             t.lines.push(String::new());
             let skips = emit_guards(o, &zs.excluded, owner, &eval, t)?;
@@ -229,6 +278,11 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             let end = t.pc();
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
+            }
+            if let Some(at) = dead_skip
+                && let Some(l) = t.lines.get_mut(at)
+            {
+                *l = format!("JUMP_IF_NOT r{o}, #{end}");
             }
             patch_guards(&skips, next, t);
             Ok(format!("r{acc}"))
@@ -248,7 +302,7 @@ fn one_obj(
     t: &mut Text<'_>,
     op: impl Fn(&str) -> String,
 ) -> Result<(), Refusal> {
-    let o = obj(oref);
+    let o = resolve_obj(oref, t)?;
     if !alone {
         t.lines.push(op(&o));
         return Ok(());
@@ -259,8 +313,13 @@ fn one_obj(
     let mut skips = Vec::new();
     if !t.batch_ones.is_empty() {
         let k = t.reg()?;
-        for &prev in &t.batch_ones {
-            t.lines.push(format!("EQ r{k}, {o}, {}", obj(prev)));
+        let prevs = t.batch_ones.clone();
+        for prev in prevs {
+            let p = resolve_obj(prev, t)?;
+            if prev == ObjRef::AttachedToSource {
+                t.lines.push(format!("LOAD r{k}, #0"));
+            }
+            t.lines.push(format!("EQ r{k}, {o}, {p}"));
             let at = t.pc();
             t.lines.push(String::new());
             skips.push((k, at));
@@ -304,6 +363,10 @@ fn each_obj(
                     }
                 }
             }
+            let owner_guard = zs
+                .owner
+                .as_ref()
+                .is_some_and(|(p, _)| owner_needs_live_guard(p));
             let owner = match zs.owner {
                 Some((p, want_eq)) => Some((player(&p, t)?, want_eq)),
                 None => None,
@@ -311,6 +374,15 @@ fn each_obj(
             let eval = eval_guards(&zs.guards, c, t)?;
             let f = filter_ref(c, &zs.filter, t.st)?;
             let r = t.reg()?;
+            let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
+                t.lines.push(format!("LOAD r{r}, #0"));
+                t.lines.push(format!("EQ r{r}, {who}, {who}"));
+                let at = t.pc();
+                t.lines.push(String::new());
+                Some(at)
+            } else {
+                None
+            };
             if !alone {
                 t.lines.push("BATCH_OPEN".into());
             }
@@ -325,8 +397,14 @@ fn each_obj(
             if !alone {
                 t.lines.push("BATCH_CLOSE".into());
             }
+            let after = t.pc();
             if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
+            }
+            if let Some(at) = dead_skip
+                && let Some(l) = t.lines.get_mut(at)
+            {
+                *l = format!("JUMP_IF_NOT r{r}, #{after}");
             }
             patch_guards(&skips, next, t);
         }

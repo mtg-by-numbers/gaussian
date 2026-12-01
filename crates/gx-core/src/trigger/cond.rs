@@ -53,6 +53,11 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let cx = FilterCx {
         controller: ctl,
         source,
+        attached: if c.filter.reads_attached() {
+            super::attached_of(g.regions().slots, source)
+        } else {
+            0
+        },
     };
     let v = d.view();
     match c.kind {
@@ -83,6 +88,17 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             si.and_then(|si| chars::get(&v, usize::from(si)))
                 .is_some_and(|e| {
                     let k = chars::candidate(prog, &e, source, &c.filter);
+                    pf::test(&c.filter, &k, &cx)
+                })
+        }
+        cond::ATTACHED => {
+            let host = super::attached_of(g.regions().slots, source);
+            let si = (host != 0)
+                .then(|| gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(host)))
+                .flatten();
+            si.and_then(|si| chars::get(&v, usize::from(si)))
+                .is_some_and(|e| {
+                    let k = chars::candidate(prog, &e, host, &c.filter);
                     pf::test(&c.filter, &k, &cx)
                 })
         }

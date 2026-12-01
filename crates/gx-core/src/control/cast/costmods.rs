@@ -169,6 +169,7 @@ impl Active {
             let fx = FilterCx {
                 controller: r.ctl,
                 source: 0,
+                attached: 0,
             };
             // CR 205.3m, 702.73a: every creature type (layer-4 flag on the stack,
             // changeling keyword in hand); skip the copy and lookup otherwise.

@@ -56,6 +56,7 @@ fn cand(types: u128, seat: u8, sub: u16) -> Candidate {
 const CX: FilterCx = FilterCx {
     controller: 0,
     source: 0,
+    attached: 0,
 };
 
 #[test]

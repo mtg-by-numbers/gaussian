@@ -35,6 +35,8 @@ pub mod bits {
     pub const ON_RECIPIENT: u8 = 1 << 5;
     /// The source must be the row's own source.
     pub const SRC_SELF: u8 = 1 << 6;
+    /// The source must be the object the row's source is attached to now.
+    pub const SRC_ATTACHED: u8 = 1 << 7;
 }
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).
@@ -75,6 +77,12 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if fl & bits::SRC_SELF != 0 && ev.a != e.source {
         return false;
     }
+    if fl & bits::SRC_ATTACHED != 0 {
+        let host = super::attached_of(g.regions().slots, e.source);
+        if host == 0 || ev.a != host {
+            return false;
+        }
+    }
     let obj = if fl & bits::ON_RECIPIENT != 0 {
         if player {
             return false;
@@ -103,6 +111,11 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let cx = FilterCx {
         controller: ctl,
         source: e.source,
+        attached: if t.filter.reads_attached() {
+            super::attached_of(g.regions().slots, e.source)
+        } else {
+            0
+        },
     };
     pf::test(&t.filter, &c, &cx)
 }

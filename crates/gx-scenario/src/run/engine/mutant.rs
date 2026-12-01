@@ -109,7 +109,7 @@ macro_rules! groups {
 
 groups! {
     life::Life,
-    moves::Moves,
+    moves::Moves + HOMES,
     start::Start,
     cast::Cast,
     rules::Rules,

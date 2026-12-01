@@ -118,6 +118,8 @@ pub fn obj_ref(v: &Value) -> Result<ObjRef, Refusal> {
     match kind(v) {
         Some("Source") => Ok(ObjRef::Source),
         Some("Target") => target_index(args(v)).map(ObjRef::Target),
+        Some("AttachedTo") if kind(args(v)) == Some("Source") => Ok(ObjRef::AttachedToSource),
+        Some("AttachedTo") => Err(shape("attached to another object")),
         _ => refuse("ObjectRef", v),
     }
 }

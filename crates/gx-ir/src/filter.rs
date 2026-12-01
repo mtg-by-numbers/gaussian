@@ -105,6 +105,9 @@ pub enum ObjRef {
     Source,
     /// The ability's target `i`, in announcement order (CR 115.1, 601.2c).
     Target(u8),
+    /// The object the ability's source is attached to now (CR 301.5, 303.4),
+    /// with no last-known fallback when unattached or departed.
+    AttachedToSource,
 }
 
 /// One player the ability names.
