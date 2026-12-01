@@ -336,8 +336,7 @@ pub(super) fn cond(b: &Body, st: &Subtypes) -> Result<Cond, Refusal> {
         Fold::Source(f) => Cond {
             kind: cond::SOURCE,
             filter: filter::compile(&f, Site::Other, st)?,
-            cmp: 0,
-            value: 0,
+            ..Cond::default()
         },
     })
 }

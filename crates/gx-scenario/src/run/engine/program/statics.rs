@@ -33,7 +33,6 @@ fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
         Scope::Attached if m == Mutation::AttachedStaticOnSource => part::Filter::SELF,
         Scope::Attached => part::Filter::ATTACHED,
         _ => part::Filter {
-            self_only: false,
             types_any: CREATURE,
             ctl: match s {
                 _ if m == Mutation::StaticHitsEveryone => Rel::Any,
@@ -42,7 +41,7 @@ fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
                 _ => Rel::Any,
             },
             other: matches!(s, Scope::OtherCreatures | Scope::OthersYours),
-            attached: false,
+            ..part::Filter::default()
         },
     }
 }

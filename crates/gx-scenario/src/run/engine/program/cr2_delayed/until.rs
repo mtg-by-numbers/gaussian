@@ -11,7 +11,7 @@ use super::{END, NEVER, delay_key};
 use crate::dsl::{Def, Owner, UntilAction, UntilWhen};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_delayed::M;
-use gx_prog::spell::{On, seat, this};
+use gx_prog::spell::On;
 use gx_state::event::EventKind;
 use gx_view::trig_index::filter;
 
@@ -31,13 +31,8 @@ pub(super) fn row(d: &Def, i: usize, mutation: Mutation, row: &mut Row) -> Resul
         };
         row.triggers.push(TriggerRow {
             on: On::Step(NEVER),
-            seat: seat::ANY,
-            this: this::ANY,
-            filter: gx_prog::filter::Filter::ANY,
             ops: routine(Some(ret_asm))?,
-            targets: Vec::new(),
-            consts: Vec::new(),
-            regs: 0,
+            ..TriggerRow::default()
         });
         let skip_link = matches!(
             (u.action, mutation),

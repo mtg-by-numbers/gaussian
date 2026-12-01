@@ -13,7 +13,7 @@ use gx_core::control::combat::require::{
 };
 use gx_prog::filter::MAX_WORDS;
 use gx_prog::spell::{Cond, On, cond, seat};
-use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
+use gx_view::ce::part::{Filter, Op, Part, layer};
 use gx_view::chars::{ch_flag, kw};
 use gx_view::sba_cand::ty;
 
@@ -85,13 +85,7 @@ pub(super) fn link(
     _ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
-    let any_filter = Filter {
-        self_only: false,
-        types_any: 0,
-        ctl: Rel::Any,
-        other: false,
-        attached: false,
-    };
+    let any_filter = Filter::default();
     for (i, d) in defs.iter().enumerate() {
         let rid = u16::try_from(i + 1).unwrap_or(u16::MAX);
         if d.cr2_status.if_ring_bearer && mutation != Mutation::Cr2Status(M::RingBearerCondIgnored)

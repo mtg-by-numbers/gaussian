@@ -49,7 +49,7 @@ pub const MAX_ABILITIES: usize = 8;
 pub const MAX_TARGETS: usize = 8;
 
 /// One activated ability row.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct AbilityRow {
     /// The mana part of its cost.
     pub cost: Pips,
@@ -103,8 +103,26 @@ pub struct TriggerRow {
     pub cond: spell::Cond,
 }
 
+impl Default for TriggerRow {
+    /// Inert trigger row (`On::Step(u8::MAX)` matches no step) for `..Default::default()`
+    /// literals so a new field does not break cross-file initializers.
+    fn default() -> Self {
+        Self {
+            on: On::Step(u8::MAX),
+            seat: seat::ANY,
+            this: this::ANY,
+            filter: gx_prog::filter::Filter::ANY,
+            ops: Vec::new(),
+            words: Vec::new(),
+            targets: Vec::new(),
+            regs: 0,
+            cond: spell::Cond::NONE,
+        }
+    }
+}
+
 /// One card's program rows.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Row {
     /// Card types (02-signature bits).
     pub types: u16,
@@ -343,7 +361,7 @@ fn ability_row(
         sorcery: limits.sorcery,
         legs,
         identity,
-        zone: 0,
+        ..AbilityRow::default()
     })
 }
 
@@ -595,7 +613,6 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         types: t,
         supertypes,
         colours,
-        keywords: 0,
         power: c.pt.map_or(0, |p| p.0),
         toughness: c.pt.map_or(0, |p| p.1),
         mana_value: c.cost.map_or(0, |m| m.value()),
@@ -609,24 +626,11 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         } else {
             Timing::Sorcery
         },
-        targets: Vec::new(),
-        ops: Vec::new(),
-        adds: Vec::new(),
-        words: Vec::new(),
         regs: 1,
-        abilities: Vec::new(),
-        triggers: Vec::new(),
-        statics: Vec::new(),
         tokens: crate::tokens::rows(c, st)?,
         effects: crate::effects::rows(c)?,
-        mech: crate::mech::Mech::default(),
-        enter: crate::enter::Rows::default(),
-        cost_mods: crate::costred::Rows::default(),
         identity: crate::cmdr::identity(c),
-        casting: crate::casting::Rows::default(),
-        cost_rows: crate::pay::Rows::default(),
-        modes: 0,
-        mode_targets: Vec::new(),
+        ..Row::default()
     };
     let spell_body = abilities(c, st, &mut row)?;
     crate::pay::row(c, st, &mut row.cost_rows)?;

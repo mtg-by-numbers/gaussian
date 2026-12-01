@@ -32,15 +32,12 @@ fn part(e: &SubEffect) -> Part {
         _ => (layer::L7C, Op::ModPt, 0, 0, 0),
     };
     let filter = Filter {
-        self_only: false,
-        types_any: 0,
         ctl: if e.scope == EffectScope::EachYours {
             Rel::You
         } else {
             Rel::Any
         },
-        other: false,
-        attached: false,
+        ..Filter::default()
     };
     Part {
         layer,

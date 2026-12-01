@@ -17,7 +17,7 @@ use super::ability::{ABILITIES, TriggerRow};
 use super::{Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, regs_of, routine, words};
 use crate::dsl::{Def, Owner};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{On, seat, this};
+use gx_prog::spell::On;
 use gx_state::event::EventKind;
 use gx_view::trig_index::filter;
 
@@ -85,13 +85,9 @@ pub(super) fn row(
         let id = TRIGGER_ROUTINES + u16::try_from(i * ABILITIES + k).map_err(|e| e.to_string())?;
         row.triggers.push(TriggerRow {
             on: On::Step(NEVER),
-            seat: seat::ANY,
-            this: this::ANY,
-            filter: gx_prog::filter::Filter::ANY,
             ops: routine(Some(&words::text(does, mutation)))?,
-            targets: Vec::new(),
-            consts: Vec::new(),
             regs: regs_of(Some(does)),
+            ..TriggerRow::default()
         });
         let inline = |does: &str| does.replace("RET", "");
         let line = match when {

@@ -107,17 +107,12 @@ fn attach_row(m: &gx_ir::cost::ManaCost, host: u16) -> Result<AbilityRow, Refusa
     let battlefield = 1u8 << zone_code(Zone::Battlefield);
     Ok(AbilityRow {
         cost: pips(m),
-        tap: false,
         mana: spell::mana_bit(true, false, false, false),
         ops: routine::assemble_text("ATTACH_TO ctx.self, r0\nRET")?,
-        adds: Vec::new(),
-        words: Vec::new(),
         targets: vec![Target::plain(battlefield | Target::YOURS, host, false)],
         regs: 1,
         sorcery: true,
-        legs: Vec::new(),
-        identity: 0,
-        zone: 0,
+        ..AbilityRow::default()
     })
 }
 

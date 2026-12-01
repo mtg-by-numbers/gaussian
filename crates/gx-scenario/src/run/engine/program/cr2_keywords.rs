@@ -13,7 +13,7 @@ use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_keywords::M;
 use gx_state::event::counter::POISON as POISON_ID;
-use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
+use gx_view::ce::part::{Filter, Op, Part, layer};
 use gx_view::sba_cand::counter::PLUS_ONE;
 
 /// The `keywords` lane's `triggered` event words.
@@ -161,13 +161,7 @@ pub(super) fn link(
             t: tr,
             from_regs: true,
             cda: false,
-            filter: Filter {
-                self_only: false,
-                types_any: 0,
-                ctl: Rel::Any,
-                other: false,
-                attached: false,
-            },
+            filter: Filter::default(),
         };
         p.effects
             .insert((u16::try_from(i + 1).unwrap_or(u16::MAX), 0), part);

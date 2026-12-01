@@ -135,7 +135,6 @@ fn filter(s: Scope) -> Filter {
         Scope::This => Filter::SELF,
         Scope::Attached => Filter::ATTACHED,
         _ => Filter {
-            self_only: false,
             types_any: CREATURE,
             ctl: match s {
                 Scope::YourCreatures | Scope::OthersYours => Rel::You,
@@ -143,7 +142,7 @@ fn filter(s: Scope) -> Filter {
                 _ => Rel::Any,
             },
             other: matches!(s, Scope::OtherCreatures | Scope::OthersYours),
-            attached: false,
+            ..Filter::default()
         },
     }
 }
@@ -169,7 +168,7 @@ pub(super) fn link(
             row.statics.push(Static {
                 routine: r,
                 parts: 1,
-                zones: 0,
+                ..Static::default()
             });
             let bit = match c.what {
                 Restriction::Attack => ch_flag::CANT_ATTACK,
@@ -239,13 +238,7 @@ pub(super) fn link(
                 t: 0,
                 from_regs: false,
                 cda: false,
-                filter: Filter {
-                    self_only: false,
-                    types_any: 0,
-                    ctl: Rel::Any,
-                    other: false,
-                    attached: false,
-                },
+                filter: Filter::default(),
             },
         );
     }

@@ -13,6 +13,7 @@ measurements) are indexed in [`docs/agents/README.md`](docs/agents/README.md).
 ## Before a PR
 
 ```sh
+tools/orch/preflight.sh                         # fast working-tree check while working (see --help)
 tools/gate.sh                                   # the pull request set: static, lint, test over the changed crates
 ```
 

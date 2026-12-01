@@ -6,7 +6,6 @@ use super::super::mutant::Mutation;
 use super::ability::{AbilityRow, mana_ability, mana_word};
 use super::{ScenarioProgram, routine};
 use crate::dsl::ManaWords;
-use gx_prog::spell::Timing;
 
 /// The mana abilities of `mana-choice` (CR 106.1, 605.1a): `{T}`: add one
 /// mana of one colour, one ability per colour in W U B R G order, so the
@@ -31,15 +30,12 @@ fn choice_rows(mask: u8, mutation: Mutation) -> Result<Vec<AbilityRow>, String> 
             + "RET";
         let ops = routine(Some(&text))?;
         out.push(AbilityRow {
-            cost: [0; 8],
             tap: true,
             mana: mana_ability(&ops, false, mutation),
-            targets: Vec::new(),
-            timing: Timing::Instant,
             consts: g.iter().map(|m| mana_word(m)).collect::<Result<_, _>>()?,
             regs: 1,
             ops,
-            legs: Vec::new(),
+            ..AbilityRow::default()
         });
     }
     Ok(out)

@@ -210,7 +210,7 @@ pub enum Timing {
 }
 
 /// One card face's spell ability as casting reads it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Spell<'a> {
     /// The mana cost (CR 118.1, 202.1).
     pub cost: Pips,
@@ -357,7 +357,7 @@ pub mod this {
 /// Not a field of [`Trigger`] (it holds a whole [`Filter`], and every
 /// trigger read copies its record): the program answers it by routine
 /// (`gx_view::ce::part::Program::trigger_cond`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Cond {
     /// A [`cond`] kind.
     pub kind: u8,
@@ -421,7 +421,7 @@ pub const MAX_TRIGGERS: u8 = 8;
 
 /// One activated ability of a card face as activating reads it (CR 602.1;
 /// 02 `AbilityRec`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Ability<'a> {
     /// The mana part of its cost (CR 602.1a).
     pub cost: Pips,

@@ -41,13 +41,10 @@ fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
     };
     Ok(AbilityRow {
         cost: pips(cost, false)?,
-        tap: false,
-        mana: false,
         targets: vec![Target {
             zones: zone_bit::BATTLEFIELD | Target::YOURS,
             types: 1 << 3,
-            players: false,
-            filter: gx_prog::filter::Filter::ANY,
+            ..Target::default()
         }],
         timing: if mutation == Mutation::EquipAnyTime {
             Timing::Instant
@@ -55,9 +52,8 @@ fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
             Timing::Sorcery
         },
         ops: routine(Some(does))?,
-        consts: Vec::new(),
         regs: regs_of(None),
-        legs: Vec::new(),
+        ..AbilityRow::default()
     })
 }
 
@@ -94,6 +90,6 @@ pub(super) fn statics(a: &AttachWords, row: usize) -> Result<Vec<Static>, String
     Ok(vec![Static {
         routine: STATIC_ROUTINES + u16::try_from(row * ABILITIES).map_err(|e| e.to_string())?,
         parts: 1,
-        zones: 0,
+        ..Static::default()
     }])
 }

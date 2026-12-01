@@ -1,0 +1,198 @@
+"""Tests for tools/orch/preflight.sh on synthetic git repositories under .spike/.
+
+  python3 -m unittest tools/orch/test_preflight.py
+"""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ORCH = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(ORCH))
+PREFLIGHT = os.path.join(ORCH, "preflight.sh")
+# Synthetic repos live inside the workspace under .spike/, never /tmp.
+SCRATCH = os.path.join(ROOT, ".spike", "preflight-test")
+
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "test",
+    "GIT_AUTHOR_EMAIL": "test@local",
+    "GIT_COMMITTER_NAME": "test",
+    "GIT_COMMITTER_EMAIL": "test@local",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+}
+
+ENV_ALLOW = ("PATH", "HOME", "LANG", "LC_ALL", "CARGO_HOME", "RUSTUP_HOME")
+
+LANES_TOML = """\
+override = "lane-override"
+
+[[lane]]
+name = "cr"
+branches = ["cr-*"]
+paths = ["crates/cr-only/**"]
+
+[[lane]]
+name = "pipeline"
+branches = ["ci-*"]
+paths = ["tools/ci/**"]
+"""
+
+CODEOWNERS = """\
+# Protected paths
+/crates/gx-ir/src/        @maintainers
+/docs/hld/layouts/        @maintainers
+/crates/gx-state/src/event.rs @maintainers
+"""
+
+
+def write_file(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def lines_text(n, prefix="fn f"):
+    return "".join(f"// {prefix} line {i}\n" for i in range(1, n + 1))
+
+
+class PreflightTests(unittest.TestCase):
+    """End-to-end tests of tools/orch/preflight.sh on local synthetic git repos."""
+
+    def setUp(self):
+        os.makedirs(SCRATCH, exist_ok=True)
+        self.tmp = tempfile.mkdtemp(prefix="pf-", dir=SCRATCH)
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.bare = os.path.join(self.tmp, "origin.git")
+        self.seed = os.path.join(self.tmp, "seed")
+        self.wt = os.path.join(self.tmp, "work")
+        self.git(self.tmp, "init", "--bare", "-b", "main", self.bare)
+        self.git(self.tmp, "clone", self.bare, self.seed)
+        self._populate_base(self.seed)
+        self.git(self.seed, "add", "-A")
+        self.git(self.seed, "commit", "-q", "-m", "base")
+        self.git(self.seed, "push", "-q", "-u", "origin", "main")
+        self.git(self.tmp, "clone", self.bare, self.wt)
+        self.git(self.wt, "checkout", "-q", "-b", "ci-lane")
+
+    def _populate_base(self, repo):
+        write_file(os.path.join(repo, ".gitignore"), ".spike/\ntarget/\n")
+        write_file(os.path.join(repo, ".github", "CODEOWNERS"), CODEOWNERS)
+        write_file(os.path.join(repo, "tools", "ci", "lanes.toml"), LANES_TOML)
+        for name in ("lanes.py", "scope.py", "pins.py"):
+            dst = os.path.join(repo, "tools", "ci", name)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(os.path.join(ROOT, "tools", "ci", name), dst)
+        os.makedirs(os.path.join(repo, "tools", "bench"), exist_ok=True)
+        shutil.copy2(os.path.join(ROOT, "tools", "bench", "paths.py"), os.path.join(repo, "tools", "bench", "paths.py"))
+        os.makedirs(os.path.join(repo, "tools", "orch"), exist_ok=True)
+        for name in ("lib.sh", "preflight.sh"):
+            shutil.copy2(os.path.join(ORCH, name), os.path.join(repo, "tools", "orch", name))
+        write_file(os.path.join(repo, "crates", "a", "src", "lib.rs"), "pub fn base() -> u32 { 1 }\n")
+        write_file(os.path.join(repo, "crates", "a", "src", "big.rs"), lines_text(751, "big"))
+        write_file(os.path.join(repo, "crates", "a", "src", "near.rs"), lines_text(715, "near"))
+        write_file(os.path.join(repo, "crates", "gx-ir", "src", "op.rs"), "pub enum Op { Nop }\n")
+        write_file(os.path.join(repo, "crates", "gx-compile", "tests", "census.counts"), "ok 1\n")
+
+    def git(self, cwd, *args):
+        env = dict(os.environ, **GIT_ENV)
+        r = subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True)
+        if r.returncode != 0:
+            self.fail(f"git {' '.join(args)} failed ({r.returncode}): {r.stdout}{r.stderr}")
+        return r.stdout
+
+    def run_preflight(self, *args, **extra_env):
+        env = {k: os.environ[k] for k in ENV_ALLOW if k in os.environ}
+        env.update(GIT_ENV)
+        env.update(extra_env)
+        return subprocess.run(
+            ["bash", os.path.join(self.wt, "tools", "orch", "preflight.sh"), *args],
+            cwd=self.wt,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def test_clean_branch_passes(self):
+        write_file(os.path.join(self.wt, "crates", "a", "src", "extra.rs"), "pub fn ok() {}\n")
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("preflight: conflict   PASS", r.stdout)
+        self.assertIn("preflight: cap        PASS", r.stdout)
+        self.assertIn("preflight: lane       PASS", r.stdout)
+        self.assertIn("preflight: protected  PASS", r.stdout)
+        self.assertIn("preflight: PASS", r.stdout)
+
+    def test_conflict_in_working_tree_fails_and_names_file(self):
+        # Advance origin/main on crates/a/src/lib.rs.
+        write_file(os.path.join(self.seed, "crates", "a", "src", "lib.rs"), "pub fn base() -> u32 { 2 }\n")
+        self.git(self.seed, "add", "-A")
+        self.git(self.seed, "commit", "-q", "-m", "main change")
+        self.git(self.seed, "push", "-q", "origin", "main")
+        # Edit the same line in the working tree without committing.
+        write_file(os.path.join(self.wt, "crates", "a", "src", "lib.rs"), "pub fn base() -> u32 { 3 }\n")
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("preflight: conflict   FAIL", r.stdout)
+        self.assertIn("crates/a/src/lib.rs", r.stdout)
+        self.assertIn("preflight: FAIL (conflict)", r.stdout)
+        # Real index and working tree remain untouched (no staged diff).
+        self.assertEqual(self.git(self.wt, "diff", "--cached", "--name-only").strip(), "")
+
+    def test_cap_grow_fails_over_750(self):
+        # Grow an already-over-750 file uncommitted.
+        write_file(os.path.join(self.wt, "crates", "a", "src", "big.rs"), lines_text(755, "big"))
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("preflight: cap        FAIL", r.stdout)
+        self.assertIn("crates/a/src/big.rs", r.stdout)
+        self.assertIn("755 lines", r.stdout)
+
+    def test_cap_warn_within_40_and_capped_list(self):
+        cap_list = self.run_preflight("--capped")
+        self.assertEqual(cap_list.returncode, 0, cap_list.stdout + cap_list.stderr)
+        rows = dict(line.split() for line in cap_list.stdout.splitlines() if line.strip())
+        self.assertEqual(rows, {"crates/a/src/big.rs": "751", "crates/a/src/near.rs": "715"})
+
+        # Edit near.rs to 720 lines (within 40 of 750): WARN, exit 0.
+        write_file(os.path.join(self.wt, "crates", "a", "src", "near.rs"), lines_text(720, "near"))
+        # Also edit big.rs without growing it (751 -> 751): WARN, not FAIL.
+        write_file(os.path.join(self.wt, "crates", "a", "src", "big.rs"), lines_text(751, "same"))
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("preflight: cap        WARN", r.stdout)
+        self.assertIn("720 lines", r.stdout)
+
+    def test_protected_path_fails_unless_override_set(self):
+        write_file(os.path.join(self.wt, "crates", "gx-ir", "src", "op.rs"), "pub enum Op { Nop, Add }\n")
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("preflight: protected  FAIL", r.stdout)
+        self.assertIn("crates/gx-ir/src/op.rs", r.stdout)
+
+        ok = self.run_preflight(GX_PROTECTED_OK="owner sign-off #42")
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn("preflight: protected  WARN", ok.stdout)
+        self.assertIn("GX_PROTECTED_OK", ok.stdout)
+
+    def test_branch_matching_no_lane_warns(self):
+        self.git(self.wt, "checkout", "-q", "-b", "misc-work")
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("preflight: lane       WARN", r.stdout)
+        self.assertIn("matches no lane glob", r.stdout)
+        self.assertIn("misc-work", r.stdout)
+
+    def test_uncommitted_pin_edit_fails(self):
+        write_file(os.path.join(self.wt, "crates", "a", "src", "lib.rs"), "pub fn base() -> u32 { 9 }\n")
+        write_file(os.path.join(self.wt, "crates", "gx-compile", "tests", "census.counts"), "ok 2\n")
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("preflight: pins       FAIL", r.stdout)
+        self.assertIn("census.counts", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

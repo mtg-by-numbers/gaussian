@@ -30,6 +30,23 @@ pub(super) struct TriggerRow {
     pub(super) regs: u8,
 }
 
+impl Default for TriggerRow {
+    /// Inert trigger row (`On::Step(u8::MAX)` matches no step) for `..Default::default()`
+    /// literals so a new field does not break cross-file initializers.
+    fn default() -> Self {
+        Self {
+            on: On::Step(u8::MAX),
+            seat: seat::ANY,
+            this: this::ANY,
+            filter: Filter::ANY,
+            ops: Vec::new(),
+            targets: Vec::new(),
+            consts: Vec::new(),
+            regs: 0,
+        }
+    }
+}
+
 /// Rows per routine band: each band holds `BAND_ROWS * ABILITIES` routine
 /// ids, so the bands never meet (REVIEW-328 F8).
 pub(super) const BAND_ROWS: usize = 1024;
@@ -82,6 +99,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
 /// One activated ability of a row (CR 602.1): its cost, its effect and
 /// its targets (CR 115.1c), which an `equip` ability and a def's
 /// `activated ... target` word both fill.
+#[derive(Default)]
 pub(super) struct AbilityRow {
     pub(super) cost: Pips,
     pub(super) tap: bool,
