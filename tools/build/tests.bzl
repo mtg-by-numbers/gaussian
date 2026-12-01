@@ -29,7 +29,10 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}):
         name = src[len("tests/"):-len(".rs")]
         letters = shards.get(name, [])
         common = dict(
-            srcs = [src],
+            # A test split into child modules (tests/<name>/*.rs, which the
+            # 750-line push cap asks for) compiles them with it.
+            srcs = [src] + native.glob(["tests/" + name + "/**/*.rs"], allow_empty = True),
+            crate_root = src,
             compile_data = compile_data,
             deps = base + [d for d in deps if d not in base],
         )
