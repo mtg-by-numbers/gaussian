@@ -677,7 +677,7 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
-    if step == id::END_COMBAT && fl & flag::COMBAT_ENDED == 0 {
+    if super::turn_end::combat_ends(cx, step) && fl & flag::COMBAT_ENDED == 0 {
         cx.set(at + FLAGS, 1, (fl | flag::COMBAT_ENDED) as u64)?;
         if ends::end_combat(cx, f.at)? {
             cx.set_pc(f.at, pc::COMBAT_ENDS)?;
@@ -688,7 +688,7 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     empty_pools(cx, b)?;
     cx.emit_with(&Event::new(K::StepEnd, b).with_c(step as u32), &[])?;
     let fl = cx.read(at + FLAGS, 1) as u8;
-    if step == id::CLEANUP && fl & flag::REPEAT != 0 {
+    if super::turn_end::repeat_cleanup(cx, step, fl)? {
         // `repeat`, `flags` and `step_no` in one write: the new cleanup's
         // `StepBegin` is told from this one's by the plan's `step_no`.
         let rep = u64::from((cx.read(at + REPEAT, 1) as u8).saturating_add(1));

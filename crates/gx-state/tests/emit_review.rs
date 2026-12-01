@@ -90,10 +90,47 @@ fn skip_next_is_per_seat() {
     let bad_kind = em::<NoJournal>(
         &mut g,
         &mut d,
-        Event::new(K::SkipNext, 1).with_seat(0).with_c(5),
+        Event::new(K::SkipNext, 1).with_seat(0).with_c(7),
         &[],
     );
     assert_eq!(bad_kind, Err(EmitError::BadOperand(K::SkipNext)));
+    // CR 725.1, 725.2: kinds 5 (end turn) and 6 (end combat) toggle bit 15 of
+    // skips[0] and skips[1] without touching any seat's 3-bit skip counts.
+    checked(
+        &mut g,
+        &mut d,
+        Event::new(K::SkipNext, 1).with_seat(0).with_c(5),
+    )
+    .unwrap();
+    checked(
+        &mut g,
+        &mut d,
+        Event::new(K::SkipNext, 1).with_seat(0).with_c(6),
+    )
+    .unwrap();
+    assert_eq!(
+        g.turn_plan.skips,
+        [1 << 15, 1 | (1 << 15), 0, 0, 0, 0, 0, 0]
+    );
+    checked(
+        &mut g,
+        &mut d,
+        Event::new(K::SkipNext, 1)
+            .with_seat(0)
+            .with_c(5)
+            .with_flags(1),
+    )
+    .unwrap();
+    checked(
+        &mut g,
+        &mut d,
+        Event::new(K::SkipNext, 1)
+            .with_seat(0)
+            .with_c(6)
+            .with_flags(1),
+    )
+    .unwrap();
+    assert_eq!(g.turn_plan.skips, [0, 1, 0, 0, 0, 0, 0, 0]);
 }
 
 /// CR 614.10a: two "skip your next X" effects stack and decrement one at a time,

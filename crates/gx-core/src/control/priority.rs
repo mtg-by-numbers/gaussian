@@ -127,7 +127,7 @@ pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 /// the `Sba` frame and clear the loop-done flag, so CR 117.5's loop runs
 /// again once the pass pops. After a pass that performed nothing (the
 /// frame's `sba::QUIET` mark) the mark is cleared and the trigger hook runs.
-fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
     use super::sba;
@@ -291,8 +291,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let passes = departures(cx, at, live, h)?;
     // CR 725.1, 725.2: a turn or combat being ended gives no priority.
     if super::turn_end::ending(cx) {
-        cx.pop()?;
-        return Ok(Flow::Continue);
+        return super::turn_end::finish_priority(cx);
     }
     if u32::from(passes) >= live.count_ones() {
         match stack_top(cx.g) {

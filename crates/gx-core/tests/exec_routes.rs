@@ -95,11 +95,7 @@ fn game_end_ops_are_unsupported() {
     all_unsupported(&[Opcode::Restart]);
 }
 
-/// `exec/turns.rs`: `END_TURN` is not built yet (the others are, see `exec_turns.rs`).
-#[test]
-fn turns_ops_are_unsupported() {
-    all_unsupported(&[Opcode::EndTurn]);
-}
+// `exec/turns.rs`: every op in the turns family is built (`exec_turns.rs`, `end_turn_combat.rs`).
 
 // `exec/delay.rs`: DELAY and REFLEX are built (the delayed lane); the
 // scenarios `scenarios/603/*delayed*` and `*reflexive*` run them.

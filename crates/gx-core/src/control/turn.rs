@@ -384,7 +384,7 @@ fn read_pos<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-fn write_pos<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn write_pos<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     old: Pos,
@@ -561,6 +561,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let old = read_pos(cx, f);
     let mut pos = old;
     let seat = cx.read(f.at as usize + ACTIVE, 1) as u8;
+    if super::turn_end::ending(cx) {
+        return super::turn_end::advance_turn(cx, f, old, seat);
+    }
     for _ in 0..8 {
         let p = read_plan(cx, f);
         match plan_next_prev(&mut pos, &p) {

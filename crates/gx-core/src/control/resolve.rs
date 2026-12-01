@@ -159,6 +159,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
         Ok(_) => {
+            if super::turn_end::ending(cx) {
+                return done(cx);
+            }
             if ability && !triggered && cx.env.derive.prog.has_class_levels() {
                 apply_class_level(cx, si, source)?;
             }
@@ -341,12 +344,15 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
-/// The frame pops and the active player receives priority (117.3b).
+/// The frame pops and the active player receives priority (117.3b), unless
+/// the turn or combat phase is being ended (CR 725.1c, 725.2c: no priority).
 fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Flow, StepError> {
     cx.pop()?;
-    to_active(cx)?;
+    if !super::turn_end::ending(cx) {
+        to_active(cx)?;
+    }
     Ok(Flow::Continue)
 }
 

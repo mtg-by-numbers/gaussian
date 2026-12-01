@@ -580,15 +580,32 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
-    /// `SkipNext` (CR 500.11, 614.10a): increments the 3-bit skip counter for
-    /// kind `c` (0 to 4: untap, upkeep, draw, combat, turn; saturating at 7);
-    /// `flags` bit 0 decrements it by 1 instead (one skip occurrence used up).
-    /// `seat` must be in the game.
+    /// `SkipNext` (CR 500.11, 614.10a, 725.1, 725.2): increments the 3-bit skip
+    /// counter for kind `c` (0 to 4: untap, upkeep, draw, combat, turn;
+    /// saturating at 7); `flags` bit 0 decrements it by 1 instead (one skip
+    /// occurrence used up). Kinds 5 (`END_TURN`) and 6 (`END_COMBAT`) set (or,
+    /// with `flags` bit 0, clear) the spare bit 15 of `skips[0]` or `skips[1]`
+    /// as the pending-end mark for CR 725.1 and 725.2. `seat` must be in the game.
     pub(super) fn fold_skip_next(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         // CR 500.11, 614.10a: each skip stacks for that player's next occurrences.
         let k = K::SkipNext;
         let s = self.seat(ev, k)?;
         let kind = ev.c();
+        if kind == 5 || kind == 6 {
+            let idx = (kind - 5) as usize;
+            self.save_plan(ev.batch)?;
+            let m = self
+                .turn_plan
+                .skips
+                .get_mut(idx)
+                .ok_or(EmitError::BadOperand(k))?;
+            if ev.flags() & 1 != 0 {
+                *m &= !(1u16 << 15);
+            } else {
+                *m |= 1u16 << 15;
+            }
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
         if kind >= 5 || s >= self.turn_plan.skips.len() {
             return Err(EmitError::BadOperand(k));
         }
