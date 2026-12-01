@@ -16,10 +16,10 @@ use gx_ir::filter::CardType;
 use gx_ir::keyword::Keyword;
 
 /// How many ability rows `a` compiles to, and whether it is a keyword that
-/// adds one (equip, fortify).
+/// adds one (equip, fortify), or a scoped ability, which has no tables of its own.
 fn rows_of(a: &Ability) -> usize {
     match a {
-        Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_)) => 1,
+        Ability::Keyword(Keyword::Equip(_) | Keyword::Fortify(_)) | Ability::Scoped(_) => 1,
         Ability::Activated { body, .. } => routine::mana_choices(body)
             .expect("compiled")
             .map_or(1, |v| v.len()),

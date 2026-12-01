@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 113.5 | Loyalty abilities follow special rules | `gx-core::control::activate` loyalty timing (CR 606) | `frame` | follows |
 | 113.6 | Where abilities function by default | `gx-compile::layout` zone mask per `AbilityRec` | `compile` | partial: a spell's static functions on the battlefield unless it names the stack |
 | 113.6a | Characteristic-defining abilities function everywhere | `gx-compile::layout` zone mask all; `gx-view::chars` applies CDAs in every zone | `compile` | none: no row |
-| 113.6b | An ability that names its zones works only there | `gx-compile::layout` zone mask | `compile` | none: no row |
+| 113.6b | An ability that names its zones works only there | `gx-ir::scoped` wraps the ability with its zone (the hand only); `gx-compile::cycling` sets `AbilityRow.zone`; `gx-core::control::activate::hand` offers it from that zone alone | `compile` | none: no row |
 | 113.6c | An ability that names zones it does not work in works everywhere else | `gx-compile::layout` zone mask complement | `compile` | none: no row |
 | 113.6d | Alternative or modified cost of that object works where it could be cast | `gx-compile::keyword` cast option, zone mask = cast zones | `compile` | none: no row |
 | 113.6e | Restrictions on how the object is played work where it could be played | `gx-compile::layout` zone mask = playable zones; `gx-view::cast_cand` | `compile` | none: no row |

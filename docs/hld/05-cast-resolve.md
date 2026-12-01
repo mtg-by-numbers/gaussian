@@ -223,6 +223,32 @@ tapped state: a tapped permanent loses the abilities whose cost has `{T}`
 decodes only those that remain; `ready` then decides each of them (timing,
 targets, costs, mana). No byte is added to the ledger.
 
+**Abilities that work from a hand** (CR 113.6b, 702.29a) are not in these sets:
+a card in a hand is no activator, and the sets are of battlefield permanents.
+The program names them instead: `Program::has_hand_abilities` is one bool per
+listing for a program with none, and `hand_abilities(card, face)` is a bit per
+ability index of the card's printed face. `activate::list` then walks the seat's
+hand segment once, in slot order, and asks `ready` of each ability a mask names
+(the listing's one potential serves them all); `may_activate` admits the card
+only in the activating seat's own hand. The `Activate` frame runs unchanged
+(602.2): its cost stage pays the discard of the card itself like any chosen
+card, and the ability resolves from the stack apart from its source (113.7a).
+
+```mermaid
+flowchart LR
+  P["Program::has_hand_abilities"] -->|false: one bool| N["no hand walk"]
+  P -->|true| W["walk the seat's hand segment"]
+  W --> M["hand_abilities(card, face): mask"]
+  M --> R{"ready: pool or potential pays, cost parts payable"}
+  R -->|yes| L["class ACTIVATE code in the list"]:::key
+  L --> F["Activate frame: propose, total, window, pay, costs, commit"]
+```
+
+A battlefield permanent that carries the same ability decodes it in its
+activator masks but never pays it: the compile accepts a hand ability only when
+its cost discards the source itself, and a permanent on the battlefield is no
+candidate for a discard from a hand.
+
 `mana_potential` keeps a 32-byte header and
 12 planes of 64 `u16` cells per seat (1,568 bytes), each indexed by the
 six-bit producible-type mask. A plane holds the units of one key, a

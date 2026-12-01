@@ -1,8 +1,8 @@
 //! `gx-bench::real::cycling`: the real-card program's abilities that work from a hand (CR 702.29)
 //! as `Program::has_hand_abilities` and `Program::hand_abilities` of [`super::RealBook`] read them.
 //!
-//! An empty table until the cycling family fills it from each row's
-//! `Row.abilities` (`AbilityRow.zone`)`: no card has one.
+//! Built from each row's `Row.abilities` (`AbilityRow.zone`): a bit per ability
+//! that a hand works, by [`gx_compile::cycling::hand_mask`].
 //!
 //! Cost: built once with the program; a read is one flag or vector index.
 
@@ -15,12 +15,14 @@ pub struct HandAbilities {
 }
 
 impl HandAbilities {
-    /// The hand abilities of `rows` (card id = index + 1): none yet.
+    /// The hand abilities of `rows` (card id = index + 1).
     pub fn of(rows: &[Row]) -> Self {
-        Self {
-            by_card: vec![0; rows.len()],
-            any: false,
-        }
+        let by_card: Vec<u8> = rows
+            .iter()
+            .map(|r| gx_compile::cycling::hand_mask(&r.abilities))
+            .collect();
+        let any = by_card.iter().any(|&m| m != 0);
+        Self { by_card, any }
     }
 
     /// Whether some card has one (`Program::has_hand_abilities`).
