@@ -1,6 +1,8 @@
 //! Hybrid and Phyrexian mana pip side-list lowering and compilation
 //! (CR 107.4e, 107.4f, 202.2, 202.3f, 202.3g, 903.4; issue #835).
 
+gx_alloc::install!();
+
 use gx_compile::filter::Subtypes;
 use gx_compile::layout;
 use gx_front::json::parse;
