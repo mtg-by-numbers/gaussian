@@ -45,6 +45,7 @@ mod faces;
 mod library;
 mod mana;
 mod pay;
+mod route;
 mod sets;
 pub use error::ExecError;
 pub use sets::{cast_flag, set_op};
@@ -1165,9 +1166,8 @@ impl<'w> Exec<'w> {
             Opcode::AddEffect => self.effect_step(g, routine, ins, pc)?,
             // CR 118.1: a payment an instruction makes (`pay`; the pay family's).
             Opcode::PayCost => self.pay_step(g, d, routine, ins, pc)?,
-            // Any op no arm routes: the mana family's (`mana`), else
-            // `Unsupported`.
-            _ => self.mana_step(g, d, routine, ins, pc)?,
+            // Any op no arm names: its family's (`route`), else `mana`'s.
+            _ => self.family_step::<J, _, _, _>(g, d, log, chance, route::at(routine, ins, pc))?,
         }
         Ok(None)
     }

@@ -144,7 +144,8 @@ impl<G: Layout> Game<G> {
             };
             self.handles.insert(h, Bound { obj, card });
         }
-        self.mutate_deal().map_err(at(0))
+        self.mutate_deal().map_err(at(0))?;
+        self.ext_dealt().map_err(at(0))
     }
 
     /// A target handle's code operand: its slot + 16, as `cast`'s. The
@@ -202,6 +203,9 @@ impl<G: Layout> Game<G> {
         if let Some(n) = self.mutate_decide(a.verb) {
             return Ok(n);
         }
+        if let Some(n) = self.ext_decide(a) {
+            return Ok(n);
+        }
         if a.verb == Verb::Concede {
             return self.concede(a.seat.0);
         }
@@ -211,15 +215,18 @@ impl<G: Layout> Game<G> {
         let answers = match a.verb {
             Verb::Cast => self.cast_answers(a)?,
             Verb::Activate => self.activate_answers(a)?,
-            _ => vec![Answer {
-                want: self.code_for(a)?,
-                alt: None,
-                kind: match (a.verb, a.args.first()) {
-                    (Verb::Block, _) => Kind::Block,
-                    (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
-                    _ => Kind::Verb,
-                },
-            }],
+            _ => match self.ext_answers(a) {
+                Some(answers) => answers?,
+                None => vec![Answer {
+                    want: self.code_for(a)?,
+                    alt: None,
+                    kind: match (a.verb, a.args.first()) {
+                        (Verb::Block, _) => Kind::Block,
+                        (Verb::Choose, Some(Arg::Word(w))) if w == "target" => Kind::Target,
+                        _ => Kind::Verb,
+                    },
+                }],
+            },
         };
         let pool = self.pool_cells(a.seat.0 as usize);
         let stack = [
@@ -262,6 +269,9 @@ impl<G: Layout> Game<G> {
     /// objects leave in the same batch; 104.2a: `GameOver` once one seat
     /// is left).
     fn concede(&mut self, seat: u8) -> Result<u32, Refusal> {
+        if let Some(n) = self.ext_concede(seat) {
+            return Ok(n);
+        }
         let mut mask = 1u8 << seat;
         if self.mutation == super::Mutation::LeaveEndsGame && self.seats > 2 {
             // The wrong engine: the game ends, one seat stays (800.4 broken).

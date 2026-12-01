@@ -47,7 +47,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         "draw" => (On::Draw, seat::YOU),
         // "Whenever you cast a spell" (CR 601.2i).
         "cast" => (mutation.cast_trigger_on(), seat::YOU),
-        w => return Err(format!("triggered {w:?}")),
+        w => super::ext_trigger(w, mutation).ok_or_else(|| format!("triggered {w:?}"))?,
     };
     let on = mutation.cr61_on(on);
     let this = if mutation == Mutation::TriggerSourceIgnored {

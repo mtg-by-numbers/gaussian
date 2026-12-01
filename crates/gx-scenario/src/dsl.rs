@@ -10,6 +10,7 @@
 
 mod ast;
 mod def;
+mod ext;
 mod stmt;
 mod words;
 
@@ -18,6 +19,7 @@ use stmt::{action, expect, is_mana, setup_stmt, tape};
 pub use stmt::{is_event_name, is_op_name};
 
 pub use def::{Activated, Def, LAYOUTS, SUPERTYPES, TYPES, TargetKind, Triggered, Where};
+pub use ext::{BASE_EXPECTS, BASE_SETUPS, EXT_GROUPS, ExtGroup, ExtWord};
 use std::collections::BTreeSet;
 use std::fmt;
 pub use words::ability::{Aim, FilterWords, LegWord, Owner};

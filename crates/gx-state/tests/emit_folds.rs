@@ -295,6 +295,19 @@ fn chance_and_shuffle_write_the_generator_back() {
     );
 }
 
+/// The phasing kinds are routed to their own fold (cr2-seams), which for
+/// now answers as an unfolded kind does and changes nothing.
+#[test]
+fn phase_kinds_are_unsupported_until_the_status_lane_folds_them() {
+    let (mut g, mut d) = game();
+    for k in [EventKind::PhaseOut, EventKind::PhaseIn] {
+        assert_eq!(event::FOLDED & k.mask(), 0, "{k:?}");
+        let a = obj(&g, 48);
+        let r = checked(&mut g, &mut d, Event::new(k, 1).with_a(a), &[]);
+        assert_eq!(r, Err(event::EmitError::Unsupported(k)), "{k:?}");
+    }
+}
+
 /// Kinds with no fold yet, and undefined kind bytes, are errors that change nothing.
 #[test]
 fn unsupported_and_undefined_kinds_change_nothing() {

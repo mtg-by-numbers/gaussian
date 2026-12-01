@@ -180,9 +180,12 @@ impl<G: Layout> Game<G> {
         }
         match args.next() {
             None => Ok((regs, ops)),
-            Some(Arg::Word(w)) if w == "may" => Err(not_impl(format!(
-                "{name} ... may: an optional action needs gx-core::control::choose"
-            ))),
+            Some(Arg::Word(w)) if w == "may" => match self.ext_op_word(code, w) {
+                Some(taken) => taken.map(|()| (regs, ops)),
+                None => Err(not_impl(format!(
+                    "{name} ... may: an optional action needs gx-core::control::choose"
+                ))),
+            },
             Some(extra) => Err(refused(format!("{name}: extra operand {extra:?}"))),
         }
     }

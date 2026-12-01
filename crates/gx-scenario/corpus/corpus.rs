@@ -157,11 +157,17 @@ fn the_corpus_runs_on_the_core_engine() {
 /// The mutation check (AUDIT-w3 W3-7, REVIEW-219 F20, REVIEW-228 F4): on
 /// each deliberately wrong engine, every scenario that passes on gaussian and
 /// cites a rule the mutation breaks must fail, and at least one such
-/// scenario exists.
-#[test]
-fn every_rule_claim_fails_on_an_engine_that_breaks_it() {
+/// scenario exists. One run of the whole corpus per mutation took about
+/// 134 s as one test, over the 1-minute test budget, so the mutations are
+/// dealt round-robin into [`SHARDS`] tests (`mutation_shard_N`), each over
+/// its own disjoint part; together they cover every mutation.
+fn mutation_shard(shard: usize) {
     let (_, good) = corpus_on(run::CoreEngine::new);
-    for (m, ids) in run::engine::Mutation::all() {
+    for (m, ids) in run::engine::Mutation::all()
+        .enumerate()
+        .filter(|(i, _)| i % SHARDS == shard)
+        .map(|(_, row)| row)
+    {
         let (_, bad) = corpus_on(|| run::CoreEngine::mutant(m));
         let mut claims = 0;
         let mut survivors = Vec::new();
@@ -178,6 +184,39 @@ fn every_rule_claim_fails_on_an_engine_that_breaks_it() {
         assert!(claims > 0, "{m:?}: no passing scenario claims {ids:?}");
         assert!(survivors.is_empty(), "{m:?} survives {survivors:?}");
     }
+}
+
+/// One `#[test]` per mutation shard; the indices must run 0.. in order, so
+/// no mutation falls between shards.
+macro_rules! shards {
+    ($($name:ident = $i:expr),* $(,)?) => {
+        const SHARDS: usize = [$($i),*].len();
+        const _: () = {
+            let all = [$($i),*];
+            let mut k = 0;
+            while k < all.len() {
+                assert!(all[k] == k, "shard indices run 0, 1, 2, ...");
+                k += 1;
+            }
+        };
+        $(
+            #[test]
+            fn $name() {
+                mutation_shard($i);
+            }
+        )*
+    };
+}
+
+shards! {
+    mutation_shard_0 = 0,
+    mutation_shard_1 = 1,
+    mutation_shard_2 = 2,
+    mutation_shard_3 = 3,
+    mutation_shard_4 = 4,
+    mutation_shard_5 = 5,
+    mutation_shard_6 = 6,
+    mutation_shard_7 = 7,
 }
 
 /// The cast, activation and replacement mutations kill their scenarios at

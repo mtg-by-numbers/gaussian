@@ -64,6 +64,11 @@ fn every_group_has_rows() {
     let names = Mutation::group_names();
     assert!(names.len() > 1, "more than one group");
     for g in names {
+        if g.starts_with("cr2_") {
+            // A wave-2 lane's stub group has no row until its lane adds one
+            // (`cr2_groups_are_registered_stubs`).
+            continue;
+        }
         assert!(
             Mutation::all().any(|(m, _)| m.group() == *g),
             "group {g} has no ALL row"
@@ -92,7 +97,11 @@ fn no_word_shadows_a_type() {
 fn word_names_are_unique_across_groups() {
     let mut owner: BTreeMap<&str, &str> = BTreeMap::new();
     for f in dsl::WORD_GROUPS {
-        assert!(!f.words.is_empty(), "group {} has words", f.name);
+        assert!(
+            f.name.starts_with("cr2_") || !f.words.is_empty(),
+            "group {} has words",
+            f.name
+        );
         for w in f.words {
             assert!(!w.help.is_empty(), "{} has a help line", w.name);
             if let Some(o) = owner.insert(w.name, f.name) {
@@ -110,4 +119,44 @@ fn an_unknown_word_names_its_line() {
     let p = dsl::parse(text).expect_err("glimmers is no word");
     assert_eq!(p.line, 6, "{p:?}");
     assert!(p.msg.contains("unknown def word \"glimmers\""), "{p:?}");
+}
+
+/// The wave-2 lane keys (`CR-WAVE2.md`), in registration order.
+const LANES: [&str; 14] = [
+    "game", "turns", "combat", "pwbattle", "status", "choose", "objects", "delayed", "layers",
+    "costs", "queries", "tokens", "keywords", "layouts",
+];
+
+/// Every wave-2 lane has a mutant group (after the wave-1 ones) and a
+/// card-table word group, and while the lane is a stub both are empty:
+/// zero variants, zero rows, no words.
+#[test]
+fn cr2_groups_are_registered_stubs() {
+    let names = Mutation::group_names();
+    for k in LANES {
+        let g = format!("cr2_{k}");
+        assert!(names.contains(&g.as_str()), "{g} is not a mutant group");
+        assert!(
+            Mutation::all().all(|(m, _)| m.group() != g),
+            "{g} is a stub and has an ALL row"
+        );
+        assert!(
+            Mutation::variants().all(|m| m.group() != g),
+            "{g} is a stub and declares a variant"
+        );
+        let words = dsl::WORD_GROUPS.iter().find(|w| w.name == g);
+        assert!(words.is_some(), "{g} is not a word group");
+    }
+    let first = names
+        .iter()
+        .position(|n| n.starts_with("cr2_"))
+        .expect("a cr2 group");
+    assert_eq!(
+        &names[first..],
+        LANES
+            .map(|k| format!("cr2_{k}"))
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+    );
 }

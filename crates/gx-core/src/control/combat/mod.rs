@@ -41,6 +41,7 @@ use super::{Ctx, GameStore};
 
 pub mod assign;
 pub mod attack;
+mod attack_ext;
 pub mod block;
 pub mod damage;
 mod rule;

@@ -46,6 +46,7 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
         _ => {}
     }
     super::mutant::cr_8_903::deck_format(mutation, &mut format);
+    mutation.ext_deck_format(&mut format);
     let mut names: Vec<&str> = sc.defs.iter().map(|d| d.item.name.as_str()).collect();
     let mut decks = vec![(Vec::new(), Vec::<Entry>::new()); sc.seats as usize];
     for st in &sc.setup {
@@ -104,6 +105,7 @@ pub(super) fn verdicts(sc: &Scenario, row: u8, mutation: Mutation) -> Vec<String
                 f.kinds = Kinds(k);
                 f.land_types = land_types(&d.statics.subtypes);
                 super::mutant::cr_8_903::deck_facts(mutation, &mut f);
+                mutation.ext_deck_facts(&mut f);
             }
             f
         })

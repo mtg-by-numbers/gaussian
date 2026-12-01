@@ -225,3 +225,64 @@ fn setup_tapes_stay_in_setup_and_names_are_checked() {
     assert_eq!(line_of(&format!("{base}[expect]\nevents LifeLost 1\n")), 8);
     assert!(dsl::parse(&format!("{base}[expect]\nevents LoseLife 1\n")).is_ok());
 }
+
+const HEAD: &str = "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n";
+
+/// The base words are all really parsed by `stmt` (the lists in `dsl::ext`
+/// are what the uniqueness check below compares a lane's words against).
+#[test]
+fn base_word_lists_name_real_words() {
+    for w in dsl::BASE_EXPECTS {
+        let p = dsl::parse(&format!("{HEAD}[setup]\nturn p1 main1\n[expect]\n{w}\n"));
+        let msg = p.err().map_or(String::new(), |p| p.msg);
+        assert!(!msg.contains("unknown expectation"), "{w}: {msg}");
+    }
+    for w in dsl::BASE_SETUPS {
+        let p = dsl::parse(&format!("{HEAD}[setup]\n{w}\n"));
+        let msg = p.err().map_or(String::new(), |p| p.msg);
+        assert!(!msg.contains("unknown setup keyword"), "{w}: {msg}");
+    }
+}
+
+/// A word two groups claim, or a lane word that spells a base word, is a
+/// failure: names are unique across the base words and every group.
+#[test]
+fn ext_word_names_are_unique() {
+    let mut expects: std::collections::BTreeMap<&str, &str> = dsl::BASE_EXPECTS
+        .iter()
+        .map(|w| (*w, "the base words"))
+        .collect();
+    let mut setups: std::collections::BTreeMap<&str, &str> = dsl::BASE_SETUPS
+        .iter()
+        .map(|w| (*w, "the base words"))
+        .collect();
+    assert_eq!(dsl::EXT_GROUPS.len(), 14, "one group per wave-2 lane");
+    for g in dsl::EXT_GROUPS {
+        for (words, seen) in [(g.expects, &mut expects), (g.setups, &mut setups)] {
+            for w in words {
+                assert!(!w.help.is_empty(), "{} has a help line", w.name);
+                if let Some(o) = seen.insert(w.name, g.name) {
+                    panic!("word {} is in {o} and {}", w.name, g.name);
+                }
+            }
+        }
+    }
+}
+
+/// With every lane a stub, an unknown word still gives its error by name,
+/// at its line.
+#[test]
+fn an_unknown_expectation_or_setup_word_is_still_unknown() {
+    let p = dsl::parse(&format!(
+        "{HEAD}[setup]\nturn p1 main1\n[expect]\nglimmers p1\n"
+    ))
+    .expect_err("glimmers is no expectation");
+    assert_eq!(p.line, 8, "{p:?}");
+    assert!(p.msg.contains("unknown expectation \"glimmers\""), "{p:?}");
+    let p = dsl::parse(&format!("{HEAD}[setup]\nglimmers p1\n")).expect_err("no setup word");
+    assert_eq!(p.line, 6, "{p:?}");
+    assert!(
+        p.msg.contains("unknown setup keyword \"glimmers\""),
+        "{p:?}"
+    );
+}

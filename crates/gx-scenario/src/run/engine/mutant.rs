@@ -141,7 +141,24 @@ groups! {
     cr_702b::Cr702b,
     cr_703_7::Cr7037,
     cr_8_903::Cr8903,
+    cr2_game::Cr2Game,
+    cr2_turns::Cr2Turns,
+    cr2_combat::Cr2Combat,
+    cr2_pwbattle::Cr2Pwbattle,
+    cr2_status::Cr2Status,
+    cr2_choose::Cr2Choose,
+    cr2_objects::Cr2Objects,
+    cr2_delayed::Cr2Delayed,
+    cr2_layers::Cr2Layers,
+    cr2_costs::Cr2Costs,
+    cr2_queries::Cr2Queries,
+    cr2_tokens::Cr2Tokens,
+    cr2_keywords::Cr2Keywords,
+    cr2_layouts::Cr2Layouts,
 }
+
+mod ext;
+mod hooks;
 
 impl fmt::Debug for Mutation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -193,6 +210,8 @@ pub(super) struct Before {
     cr: cr_1b::Saved,
     /// What the CR 400 to 514 lane saw.
     cr45: cr_4_5::Saved,
+    /// What the active wave-2 group saved (`hooks::Hooks::before`).
+    ext: Option<Box<dyn std::any::Any>>,
 }
 
 impl<G: Layout> Game<G> {
@@ -210,6 +229,9 @@ impl<G: Layout> Game<G> {
     /// replacement choice (CR 616.1, `replace`), a target, an announcement
     /// or a share, as the mutation misreads it.
     pub(super) fn mutate_choice(&self, index: u32, count: u32, replace: bool, kind: Kind) -> u32 {
+        if let Some(i) = self.mutation.ext_choice(index, count, kind) {
+            return i;
+        }
         let m = match kind {
             _ if replace => Mutation::ReplaceChoiceIgnored,
             Kind::Target => Mutation::TargetIgnored,
@@ -256,8 +278,10 @@ impl<G: Layout> Game<G> {
         let owed = self.owed_before(code, regs);
         let cr = self.cr_1b_before(code);
         let cr45 = self.cr45_before(decided);
+        let ext = self.ext_before(code, regs);
         let r = self.g.regions();
         Some(Before {
+            ext,
             cmdr_hid,
             owed,
             cr,
@@ -293,6 +317,7 @@ impl<G: Layout> Game<G> {
         self.cr_1a_after(&b)?;
         self.cr_701_after(&b)?;
         self.cr_703_7_after(&b)?;
-        self.replace_after(&b)
+        self.replace_after(&b)?;
+        self.ext_after(&b)
     }
 }

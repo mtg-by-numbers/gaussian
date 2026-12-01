@@ -610,6 +610,36 @@ shared files are small and mechanical: `dsl/words.rs` (one `WORD_GROUPS` line),
   wherever it lives, and compares each cited id's row with the home of the
   mutations that kill it.
 
+- **Wave-2 lane tables** (cr2-seams). Fourteen lane keys (`game turns combat
+  pwbattle status choose objects delayed layers costs queries tokens keywords
+  layouts`) each own a fixed set of stub files, so a lane edits no shared file:
+  `mutant/cr2_<k>.rs` (its `group!`, `ALL` and an `impl Hooks`), `dsl/ext/cr2_<k>.rs`
+  (`EXPECTS` and `SETUPS`, rows of `ExtWord`), `run/engine/ext/cr2_<k>.rs`
+  (`observe`, `setup`, `answers` and `op_word` over the parsed `ExtFact`),
+  `dsl/words/cr2_<k>.rs` (`WORDS`, `TRIGGERS`, a `Cr2<K>Words` held by `Def`) and
+  `run/engine/program/cr2_<k>.rs` (`row`, `link`, `TRIGGERS`). Seams-owned tables
+  list the 14 once and route to them: `mutant/ext.rs` (`ext_groups!`) calls a
+  `mutant/hooks.rs` `Hooks` method (default no-op) only on the group of the
+  active mutation; `dsl/ext.rs` (`EXT_GROUPS`) is searched after the base words,
+  and `Expect::Ext` and `Setup::Ext` carry an `ExtFact { group, word, args }` to
+  `run/engine/ext.rs` (`ext_lanes!`); `program.rs` (`ext_program!`) calls each lane's
+  `row` and `link`. In gx-core `exec/route.rs` sends the ops no `step` arm names to
+  their family file.
+
+```mermaid
+flowchart LR
+  T["tests / scenarios"] --> S["dsl/stmt.rs"]
+  S -->|"unknown word"| X["dsl/ext.rs EXT_GROUPS"]
+  X --> L["dsl/ext/cr2_k.rs"]
+  S --> E["Expect::Ext / Setup::Ext"]
+  E --> N["run/engine/ext.rs ext_lanes!"]
+  N --> K["ext/cr2_k.rs"]
+  A["engine call sites"] --> H["mutant/ext.rs ext_groups!"]
+  H -->|"active group only"| G["mutant/cr2_k.rs impl Hooks"]
+  O["gx-core step"] --> R["exec/route.rs"]
+  R --> F["exec/family.rs"]
+```
+
 ### Cost and allocation
 
 <details>

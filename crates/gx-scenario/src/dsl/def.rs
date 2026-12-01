@@ -12,6 +12,13 @@ pub use super::words::ability::{Activated, Owner, Triggered};
 pub use super::words::faces::LAYOUTS;
 use super::words::{self, ability::FilterWords};
 use super::words::{attach::AttachWords, effects::EffectWords, face::FaceWords};
+use super::words::{
+    cr2_choose::Cr2ChooseWords, cr2_combat::Cr2CombatWords, cr2_costs::Cr2CostsWords,
+    cr2_delayed::Cr2DelayedWords, cr2_game::Cr2GameWords, cr2_keywords::Cr2KeywordsWords,
+    cr2_layers::Cr2LayersWords, cr2_layouts::Cr2LayoutsWords, cr2_objects::Cr2ObjectsWords,
+    cr2_pwbattle::Cr2PwbattleWords, cr2_queries::Cr2QueriesWords, cr2_status::Cr2StatusWords,
+    cr2_tokens::Cr2TokensWords, cr2_turns::Cr2TurnsWords,
+};
 use super::words::{faces::FaceNames, mana::ManaWords, statics::StaticWords};
 use super::{Cur, Problem, err};
 
@@ -126,6 +133,34 @@ pub struct Def {
     pub mana: ManaWords,
     /// `if`, `may`, `intervening`.
     pub flow: super::words::flow::FlowWords,
+    /// The `game` lane's words (`words::cr2_game`).
+    pub cr2_game: Cr2GameWords,
+    /// The `turns` lane's words (`words::cr2_turns`).
+    pub cr2_turns: Cr2TurnsWords,
+    /// The `combat` lane's words (`words::cr2_combat`).
+    pub cr2_combat: Cr2CombatWords,
+    /// The `pwbattle` lane's words (`words::cr2_pwbattle`).
+    pub cr2_pwbattle: Cr2PwbattleWords,
+    /// The `status` lane's words (`words::cr2_status`).
+    pub cr2_status: Cr2StatusWords,
+    /// The `choose` lane's words (`words::cr2_choose`).
+    pub cr2_choose: Cr2ChooseWords,
+    /// The `objects` lane's words (`words::cr2_objects`).
+    pub cr2_objects: Cr2ObjectsWords,
+    /// The `delayed` lane's words (`words::cr2_delayed`).
+    pub cr2_delayed: Cr2DelayedWords,
+    /// The `layers` lane's words (`words::cr2_layers`).
+    pub cr2_layers: Cr2LayersWords,
+    /// The `costs` lane's words (`words::cr2_costs`).
+    pub cr2_costs: Cr2CostsWords,
+    /// The `queries` lane's words (`words::cr2_queries`).
+    pub cr2_queries: Cr2QueriesWords,
+    /// The `tokens` lane's words (`words::cr2_tokens`).
+    pub cr2_tokens: Cr2TokensWords,
+    /// The `keywords` lane's words (`words::cr2_keywords`).
+    pub cr2_keywords: Cr2KeywordsWords,
+    /// The `layouts` lane's words (`words::cr2_layouts`).
+    pub cr2_layouts: Cr2LayoutsWords,
 }
 
 fn pt(w: &str) -> Option<(i16, i16)> {
