@@ -84,10 +84,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 726.5 | Monarch-dependent statics with no monarch | `gx-view::ce` condition evaluates false with no holder | `view` | not-impl: monarch-conditioned statics |
 | 727 | Group title | none | `definition` | none |
 | 727.1 | The initiative designation | `gx-state::store` global `DESIGNATION` byte | `table` | follows |
-| 727.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | follows: combat-damage steal trigger (one or more creatures, `gx-core::trigger::inherent`); the two Undercity venture triggers wait on dungeon machinery (CR 309, 701.49) |
+| 727.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | partial: combat-damage steal trigger built (`gx-core::trigger::inherent`); the two Undercity venture triggers wait on dungeon machinery (CR 309, 701.49) |
 | 727.3 | Only one player has the initiative | `gx-state::event` `Designate` replaces the holder | `event` | follows |
 | 727.4 | The holder leaves: the active player takes it | `gx-core::control::game` departure procedure | `frame` | follows: handed over in the leaver's own batch (`control::leave::designations`) |
-| 727.5 | Taking it again triggers the venture again | `gx-core::trigger` matches `Designate` even when the holder is unchanged | `index` | follows: a repeat take emits `Designate` again; the venture it triggers waits on 727.2 |
+| 727.5 | Taking it again triggers the venture again | `gx-core::trigger` matches `Designate` even when the holder is unchanged | `index` | partial: a repeat take emits `Designate` again, but the venture it triggers waits on 727.2 |
 | 728 | Group title | none | `definition` | none |
 | 728.1 | Restarting ends the game with no result | `gx-core::control::game` Restart stage, `Restart` event | `frame` | follows |
 | 728.1a | The restarter's controller starts | `gx-core::control::game` Start with fixed starting seat | `frame` | follows |

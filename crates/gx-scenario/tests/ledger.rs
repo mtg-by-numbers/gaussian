@@ -22,7 +22,7 @@ const DOC: &str = "\
 | 119.3 | Gain and lose | `gx-state::event` `GainLife` | `event` | follows |
 | 119.5 | Set life | `gx-core::exec` `SET_LIFE` | `op` | follows |
 | 400 | Group title | none | `definition` | none |
-| 400.7 | New object | `gx-state::store` incarnation | `table` | partial |
+| 400.7 | New object | `gx-state::store` incarnation | `table` | follows |
 | 400.7a-c | Carry | `gx-state::zone` carry table | `event` | unknown |
 ";
 
@@ -323,4 +323,65 @@ fn titles_follow_their_subrules_and_unobservable_ids_are_na() {
     assert_eq!(st(&all, "400.7"), Some(Status::Follows)); // 400.7c is n/a
     let deferred = [pass(&["119.1"])];
     assert_eq!(st(&deferred, "119.1"), Some(Status::Follows)); // 119.1a is deferred
+}
+
+#[test]
+fn rule_map_partial_and_not_impl_cap_follows() {
+    let pin = Pin::parse(PIN);
+    let doc = "\
+| CR | Subject | Home | Mechanism | Reference status |
+|---|---|---|---|---|
+| 119.3 | Gain and lose | `gx-state::event` | `event` | partial: missing edge case |
+| 119.5 | Set life | `gx-core::exec` | `op` | not-impl: waiting on op |
+| 400.7 | New object | `gx-state::store` | `table` | follows |
+| 400.7a | Carry a | `gx-state::zone` | `event` | partial |
+| 400.7b | Carry b | `gx-state::zone` | `event` | follows |
+| 400.7c | Carry c | `gx-state::zone` | `event` | follows |
+";
+    let (homes, problems) = ledger::rule_maps("docs/rules/x.md", doc, &pin);
+    assert!(problems.is_empty(), "{problems:?}");
+    let multi = Multiplayer::default();
+    let results = vec![
+        result("scenarios/119/a.scn", &["119.3", "119.5"], 4, Outcome::Pass),
+        result(
+            "scenarios/400/a.scn",
+            &["400.7", "400.7a", "400.7b", "400.7c"],
+            2,
+            Outcome::Pass,
+        ),
+    ];
+    let rows = ledger::derive(&pin, &homes, &multi, &results);
+    let st = |id: &str| rows.iter().find(|r| r.id == id).map(|r| r.status);
+    assert_eq!(st("119.3"), Some(Status::Partial));
+    assert_eq!(st("119.5"), Some(Status::Partial));
+    assert_eq!(st("400.7a"), Some(Status::Partial));
+    assert_eq!(st("400.7b"), Some(Status::Follows));
+    assert_eq!(st("400.7"), Some(Status::Partial)); // capped subrule 400.7a demotes bare title
+
+    // A partial or not-impl row without passing scenarios stays not-impl.
+    let empty_rows = ledger::derive(&pin, &homes, &multi, &[]);
+    let est = |id: &str| empty_rows.iter().find(|r| r.id == id).map(|r| r.status);
+    assert_eq!(est("119.3"), Some(Status::NotImpl));
+    assert_eq!(est("119.5"), Some(Status::NotImpl));
+}
+
+#[test]
+fn follows_with_incomplete_note_is_a_lint_error() {
+    let pin = Pin::parse(PIN);
+    let doc = "\
+| CR | Subject | Home | Mechanism | Reference status |
+|---|---|---|---|---|
+| 119.1 | Waits | `gx-core::exec` | `op` | follows: the trigger waits on 119.3 |
+| 119.3 | Not built | `gx-core::exec` | `op` | follows: other check is not built |
+| 119.5 | Not yet | `gx-core::exec` | `op` | follows: second case not yet handled |
+| 400.7a | Wait plural | `gx-state::zone` | `event` | follows: two triggers wait on 400.7 |
+| 400.7b | Partial waits | `gx-state::zone` | `event` | partial: waits on 400.7c |
+| 400.7c | Clean | `gx-state::zone` | `event` | follows: complete |
+";
+    let (_, problems) = ledger::rule_maps("docs/rules/x.md", doc, &pin);
+    assert_eq!(problems.len(), 4, "{problems:?}");
+    assert!(problems[0].contains("docs/rules/x.md:3") && problems[0].contains("119.1"));
+    assert!(problems[1].contains("docs/rules/x.md:4") && problems[1].contains("119.3"));
+    assert!(problems[2].contains("docs/rules/x.md:5") && problems[2].contains("119.5"));
+    assert!(problems[3].contains("docs/rules/x.md:6") && problems[3].contains("400.7a"));
 }
