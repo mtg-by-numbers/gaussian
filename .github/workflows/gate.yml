@@ -28,8 +28,12 @@ permissions:
 # newest (largest) group must pass for the whole batch to merge, and a newer group run cancels an
 # older one instead of queueing behind it for the same four runners.
 concurrency:
-  group: ${{ github.event_name == 'merge_group' && 'gate-merge-group' || format('gate-{0}', github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/')) }}
+  # Each merge group has its own ref (gh-readonly-queue/main/pr-N-sha), so its own concurrency group: the queue builds
+  # several groups at once and the first green one merges (HEADGREEN). One shared group with cancel-in-progress made
+  # every new group cancel the one ahead of it, and 26 of 30 group runs were cancelled on 12-01. GitHub discards a
+  # group the queue no longer needs on its own.
+  group: ${{ format('gate-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'mergify/merge-queue/') }}
 
 jobs:
   plan:
