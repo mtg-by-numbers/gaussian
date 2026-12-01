@@ -15,25 +15,40 @@ override = "lane-override"
 name = "cr"
 # agy-*: the agent lanes the orchestrator dispatches on rule and engine issues (12-01: three of their
 # pull requests failed this check for a missing label in one afternoon).
-branches = ["cr[0-9]*-*", "agy-*"]
+branches = ["cr-*", "cr[0-9]*-*", "agy-*", "w[0-9]*-*"]
 paths = [
   "crates/gx-scenario/**",
   "scenarios/**",
   "docs/rules/**",
+  "crates/gx-core/src/act.rs",
+  "crates/gx-core/src/act/**",
   "crates/gx-core/src/exec.rs",
   "crates/gx-core/src/exec/**",
+  "crates/gx-core/src/replace.rs",
+  "crates/gx-core/src/replace/**",
+  "crates/gx-core/src/trigger.rs",
+  "crates/gx-core/src/trigger/**",
   "crates/gx-core/src/control/combat/**",
   "crates/gx-core/src/control/choose/**",
+  "crates/gx-view/src/ce.rs",
+  "crates/gx-view/src/ce/**",
+  "crates/gx-view/src/chars.rs",
   "crates/gx-view/src/chars/**",
+  "crates/gx-view/src/repl_index.rs",
+  "crates/gx-view/src/repl_index/**",
+  "crates/gx-view/src/trig_index.rs",
+  "crates/gx-view/src/trig_index/**",
 ]
 
 # The gate, the queue tools and the workflows.
 [[lane]]
 name = "pipeline"
-branches = ["ci-*", "mq-*", "fix-mq-*", "gate-*", "pins-*"]
+branches = ["ci-*", "ci/*", "mq-*", "fix-mq-*", "gate-*", "pins-*", "bot/pins", "bench-*", "runner-*", "lab-*", "queue-*"]
 paths = [
   ".github/**",
   "tools/ci/**",
   "tools/gate.sh",
   "tools/bench/**",
+  "tools/static/**",
+  "ops/runner/**",
 ]
