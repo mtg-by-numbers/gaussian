@@ -12,6 +12,28 @@ use crate::run::engine::mutant::cr2_queries::M;
 /// The `queries` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
 
+/// Splits a union routine's single `BATCH_OPEN`..`BATCH_CLOSE` back into
+/// separate batches per arm (pre-loop arm flushed before `BATCH_OPEN`, loop arm
+/// inside `BATCH_OPEN`..`BATCH_CLOSE`), preserving op count so jump PCs stay
+/// valid; falls back to per-object batches when no arm precedes the loop.
+fn split_union_batch(t: &str) -> String {
+    let mut ops: Vec<&str> = t.split(';').collect();
+    let open = ops.iter().position(|s| s.trim() == "BATCH_OPEN");
+    let loop_at = ops.iter().position(|s| {
+        let s = s.trim();
+        s.starts_with("FOR_EACH_OBJ") || s.starts_with("FOR_EACH_SEAT")
+    });
+    if let (Some(open), Some(loop_at)) = (open, loop_at)
+        && open + 1 < loop_at
+    {
+        let batch_open = ops.remove(open);
+        ops.insert(loop_at - 1, batch_open);
+        return ops.join(";");
+    }
+    t.replace("BATCH_OPEN;", "LOAD r5, #0;")
+        .replace("BATCH_CLOSE;", "LOAD r5, #0;")
+}
+
 /// The routine text a wrong engine of this lane runs in place of `t`.
 fn rewrite(m: M, t: &str) -> String {
     let swap = |t: &str, from: &str, to: &str| {
@@ -42,6 +64,7 @@ fn rewrite(m: M, t: &str) -> String {
         M::OneAtATime => t
             .replace("BATCH_OPEN;", "LOAD r5, #0;")
             .replace("BATCH_CLOSE;", "LOAD r5, #0;"),
+        M::UnionArmsSplit => split_union_batch(t),
         M::StopsWhenGone => t.replace("EXILE ctx.self;", "EXILE ctx.self; RET;"),
     }
 }

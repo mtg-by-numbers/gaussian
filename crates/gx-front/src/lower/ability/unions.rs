@@ -1,0 +1,157 @@
+//! `ObjectSet::Union` and `Recipients::Union` in an operation's objects or
+//! recipients: all arms of one union wrapped in one simultaneous batch
+//! (CR 608.2f), for [`super::effects_of`].
+
+use super::*;
+use gx_ir::flow::Cond;
+
+/// Wraps two or more arms of a union in one simultaneous batch (CR 608.2f)
+/// using `Effect::If` with an empty `Cond::OnEvent(Cond::All([]))` sentinel
+/// (which a real `If` can never produce; `gx-compile::routine::flow` lowers
+/// it to a single `BATCH_OPEN`..`BATCH_CLOSE`). A single arm is returned bare.
+pub(crate) fn batch(arms: Vec<Effect>) -> Vec<Effect> {
+    if arms.len() <= 1 {
+        return arms;
+    }
+    vec![Effect::If {
+        cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
+        then: arms,
+        otherwise: Vec::new(),
+    }]
+}
+
+fn recipients_objects_list(r: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
+    match kind(r) {
+        Some("Union") => {
+            let xs = args(r).arr().unwrap_or(&[]);
+            if xs.is_empty() {
+                return Err(shape("recipients"));
+            }
+            for x in xs {
+                recipients_objects_list(x, out)?;
+            }
+            Ok(())
+        }
+        Some("Objects") => super::super::filter::set_list(args(r), out),
+        _ => {
+            out.push(recipients_objects(r)?);
+            Ok(())
+        }
+    }
+}
+
+fn recipients_list(r: &Value, out: &mut Vec<Recipient>) -> Result<(), Refusal> {
+    match kind(r) {
+        Some("Union") => {
+            let xs = args(r).arr().unwrap_or(&[]);
+            if xs.is_empty() {
+                return Err(shape("recipients"));
+            }
+            for x in xs {
+                recipients_list(x, out)?;
+            }
+            Ok(())
+        }
+        Some("Objects") => {
+            let mut sets = Vec::new();
+            super::super::filter::set_list(args(r), &mut sets)?;
+            out.extend(sets.into_iter().map(Recipient::Objects));
+            Ok(())
+        }
+        _ => {
+            out.push(recipient(r)?);
+            Ok(())
+        }
+    }
+}
+
+/// One `Operation` whose object set or recipients may be a union, lowered as
+/// one simultaneous batch when it expands to multiple arms (CR 608.2f); any
+/// other operation goes to [`super::effect`].
+pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
+    let a = args(op);
+    let is_union = |v: &Value| kind(v) == Some("Union");
+    match kind(op) {
+        Some("CreateContinuousEffect")
+            if a.get("affected")
+                .and_then(|x| x.get("Objects"))
+                .is_some_and(is_union) =>
+        {
+            super::super::effects::effects_of(a).map(batch)
+        }
+        Some("Destroy") if is_union(field(a, "objects")) => {
+            let mut sets = Vec::new();
+            super::super::filter::set_list(field(a, "objects"), &mut sets)?;
+            Ok(batch(sets.into_iter().map(Effect::Destroy).collect()))
+        }
+        Some("SetTapped") if is_union(field(a, "objects")) => {
+            let tapped = match a.get("tapped") {
+                Some(Value::Bool(b)) => *b,
+                _ => return Err(shape("tapped")),
+            };
+            let mut sets = Vec::new();
+            super::super::filter::set_list(field(a, "objects"), &mut sets)?;
+            Ok(batch(
+                sets.into_iter()
+                    .map(|s| {
+                        if tapped {
+                            Effect::Tap(s)
+                        } else {
+                            Effect::Untap(s)
+                        }
+                    })
+                    .collect(),
+            ))
+        }
+        Some("Move")
+            if is_union(field(a, "objects"))
+                && empty(a.get("qualifiers"))
+                && super::super::library::effect("Move", a).is_none() =>
+        {
+            let dest = destination(field(a, "destination"))?;
+            let mut sets = Vec::new();
+            super::super::filter::set_list(field(a, "objects"), &mut sets)?;
+            Ok(batch(
+                sets.into_iter().map(|s| Effect::Move(s, dest)).collect(),
+            ))
+        }
+        Some("DealDamage") => {
+            if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
+                return Err(shape("damage source"));
+            }
+            let amount = number(field(a, "amount"))?;
+            let mut tos = Vec::new();
+            recipients_list(field(a, "recipients"), &mut tos)?;
+            Ok(batch(
+                tos.into_iter()
+                    .map(|to| Effect::Damage {
+                        to,
+                        amount: amount.clone(),
+                    })
+                    .collect(),
+            ))
+        }
+        Some("PutCounters") => {
+            let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
+                return Err(shape("placements"));
+            };
+            if !null(p.get("selection")) {
+                return Err(shape("counter selection"));
+            }
+            let counter = counter(field(p, "kind"))?;
+            let count = number(field(p, "amount"))?;
+            let mut ons = Vec::new();
+            recipients_objects_list(field(p, "recipients"), &mut ons)?;
+            Ok(batch(
+                ons.into_iter()
+                    .map(|on| Effect::AddCounters {
+                        on,
+                        counter,
+                        count: count.clone(),
+                    })
+                    .collect(),
+            ))
+        }
+        _ => effect(op).map(|e| vec![e]),
+    }
+}

@@ -20,6 +20,8 @@ use gx_ir::effect::{
 use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
 
+mod unions;
+
 fn null_v() -> &'static Value {
     &Value::Null
 }
@@ -247,36 +249,6 @@ pub fn announcement(a: Option<&Value>) -> Result<Vec<Target>, Refusal> {
         .collect()
 }
 
-fn recipients_objects_list(r: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
-    if kind(r) == Some("Union") {
-        let xs = args(r).arr().unwrap_or(&[]);
-        if xs.is_empty() {
-            return Err(shape("recipients"));
-        }
-        for x in xs {
-            recipients_objects_list(x, out)?;
-        }
-        return Ok(());
-    }
-    out.push(recipients_objects(r)?);
-    Ok(())
-}
-
-fn recipients_list(r: &Value, out: &mut Vec<Recipient>) -> Result<(), Refusal> {
-    if kind(r) == Some("Union") {
-        let xs = args(r).arr().unwrap_or(&[]);
-        if xs.is_empty() {
-            return Err(shape("recipients"));
-        }
-        for x in xs {
-            recipients_list(x, out)?;
-        }
-        return Ok(());
-    }
-    out.push(recipient(r)?);
-    Ok(())
-}
-
 fn recipients_objects(r: &Value) -> Result<ObjSet, Refusal> {
     match kind(r) {
         Some("Objects") => set(args(r)),
@@ -397,49 +369,10 @@ fn add_mana(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::AddMana(list))
 }
 
-/// One `Operation`, possibly expanded into several IR effects (e.g.
-/// `Recipients::Union`).
+/// One `Operation`, possibly expanded into a simultaneous union batch
+/// (`Recipients::Union`, `ObjectSet::Union`; CR 608.2f).
 pub fn effects(op: &Value) -> Result<Vec<Effect>, Refusal> {
-    let a = args(op);
-    match kind(op) {
-        Some("DealDamage") => {
-            if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
-                return Err(shape("damage source"));
-            }
-            let amount = number(field(a, "amount"))?;
-            let mut tos = Vec::new();
-            recipients_list(field(a, "recipients"), &mut tos)?;
-            return Ok(tos
-                .into_iter()
-                .map(|to| Effect::Damage {
-                    to,
-                    amount: amount.clone(),
-                })
-                .collect());
-        }
-        Some("PutCounters") => {
-            let [p] = field(a, "placements").arr().unwrap_or(&[]) else {
-                return Err(shape("placements"));
-            };
-            if !null(p.get("selection")) {
-                return Err(shape("counter selection"));
-            }
-            let counter = counter(field(p, "kind"))?;
-            let count = number(field(p, "amount"))?;
-            let mut ons = Vec::new();
-            recipients_objects_list(field(p, "recipients"), &mut ons)?;
-            return Ok(ons
-                .into_iter()
-                .map(|on| Effect::AddCounters {
-                    on,
-                    counter,
-                    count: count.clone(),
-                })
-                .collect());
-        }
-        _ => {}
-    }
-    effect(op).map(|e| vec![e])
+    unions::expand(op)
 }
 
 /// One `Operation`.
@@ -523,13 +456,13 @@ fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
         .collect()
 }
 
-/// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`
-/// and `DealDamageParts` expand into one effect per entry).
+/// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`,
+/// `DealDamageParts` and `ObjectSet::Union` expand into one effect per entry).
 pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
     match kind(op) {
         Some("CreateTokens") => super::tokens::effects(args(op)),
         Some("DealDamageParts") => deal_damage_parts(args(op)),
-        _ => effects(op),
+        _ => unions::expand(op),
     }
 }
 

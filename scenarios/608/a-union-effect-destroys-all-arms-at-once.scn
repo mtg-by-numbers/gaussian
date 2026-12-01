@@ -1,0 +1,57 @@
+# All arms of a union effect are processed simultaneously (CR 608.2f), and
+# leaves-the-battlefield triggers look back in time (CR 603.10a): a spell
+# destroys target creature and all other creatures with power 2 or less in one
+# batch. The targeted watcher has "whenever another creature dies, you gain 1
+# life"; because all three creatures die together, it sees both other deaths
+# and triggers once per other creature. Split into separate batches per arm,
+# the target dies alone in batch 1 and misses the other deaths.
+scenario a-union-effect-destroys-all-arms-at-once
+cites 608.2f
+source cr-rule 608.2f
+seats 2
+format duel
+tag resolve trigger batch
+def "Union Cull" sorcery cost {B} target creature filter "creature power<=2" does "BATCH_OPEN; LOAD r1, r0; DESTROY r1; FOR_EACH_OBJ r2, #0, #8; EQ r3, r2, r0; JUMP_IF r3, #7; DESTROY r2; NEXT #3; BATCH_CLOSE; RET"
+def "Death Witness" creature 2/2 triggered dies another "GAIN_LIFE ctx.controller, #1; RET"
+def "Small Sprout" creature 1/1
+def "Heavy Guard" creature 4/4
+
+[setup]
+card p1 hand "Union Cull" as @cull
+card p1 battlefield "Death Witness" as @witness
+card p2 battlefield "Small Sprout" as @s1
+card p2 battlefield "Small Sprout" as @s2
+card p2 battlefield "Heavy Guard" as @guard
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cull target @witness
+p1 pass
+p2 pass
+
+[expect]
+zone @witness graveyard
+zone @s1 graveyard
+zone @s2 graveyard
+zone @guard battlefield
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
