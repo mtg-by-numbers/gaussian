@@ -1,15 +1,83 @@
 //! `gx-scenario::run::engine::mutant::cr2_layers`: the wrong engines of the
-//! wave-2 `layers` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
-//! while one of its mutations is active.
+//! wave-2 `layers` lane. Each reads a layer word's part wrongly when the card
+//! table is built (`program::cr2_layers`): in the wrong layer, as the wrong
+//! change, or not at all. Only this group's mutations act on those words.
+
+use gx_prog::spell::Timing;
+use gx_view::ce::part::Face;
 
 group! {
     Cr2Layers;
+    /// An effect that sets power and toughness applies after the switching
+    /// layer, so a pump has already changed what it sets (CR 613.4b, 613.4c).
+    SetPtLate,
+    /// An effect that switches power and toughness applies before the sublayers
+    /// that set and modify them (CR 613.4d).
+    SwitchEarly,
+    /// A characteristic-defining ability is an ordinary effect: it waits its
+    /// turn by timestamp (CR 613.3, 604.3).
+    CdaNotFirst,
+    /// Colour-changing effects do nothing (CR 613.1e).
+    ColoursDropped,
+    /// An effect that adds a colour replaces the colours the object had (CR 105.3).
+    ColourAddReplaces,
+    /// An effect that adds a card type does nothing (CR 613.1d, 205.1b).
+    TypeAddDropped,
+    /// An effect that adds a card type replaces the types the object had (CR 205.1b).
+    TypeAddReplaces,
+    /// An effect that sets the card type adds it to the types the object
+    /// had (CR 205.1a).
+    TypeSetAdds,
+    /// A spell's effect that sets power and toughness always applies before
+    /// the statics' (it is the oldest, CR 613.7b).
+    EffectsFirst,
+    /// A spell's effect that sets power and toughness always applies after
+    /// the statics' (it is the newest, CR 613.7a, 613.7b).
+    EffectsLast,
+    /// A creature card's printed power and toughness are not read (CR 208.1).
+    FaceSizeDropped,
+    /// A creature with no power or toughness value has 1, not 0 (CR 208.5).
+    NoSizeIsOne,
+    /// A noncreature card with a printed power and toughness has them (CR 208.3).
+    NoncreatureKeepsSize,
+    /// A card's colours are not read from its mana symbols or indicator (CR 105.2).
+    FaceColoursDropped,
+    /// A colourless card is white (CR 105.2c).
+    ColourlessIsWhite,
+    /// An effect that removes all abilities does nothing (CR 113.10, 613.1f).
+    LoseAllDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::SetPtLate, &["613.4", "613.4a", "613.4b", "208.2", "208.2a", "208.4", "208.4a", "604.3"]),
+    (M::SwitchEarly, &["613.4d"]),
+    (M::CdaNotFirst, &["613.3"]),
+    (M::ColoursDropped, &["613.1e", "105.3", "613.6"]),
+    (M::ColourAddReplaces, &["105.3"]),
+    (M::TypeAddDropped, &["205.1b", "613.1", "208.3a"]),
+    (M::TypeAddReplaces, &["205.1b"]),
+    (M::TypeSetAdds, &["205.1a"]),
+    (M::EffectsFirst, &["613.7a", "613.7b"]),
+    (M::EffectsLast, &["613.7a", "613.7b"]),
+    (M::NoncreatureKeepsSize, &["208.3"]),
+    (M::FaceSizeDropped, &["208.1"]),
+    (M::NoSizeIsOne, &["208.5"]),
+    (M::FaceColoursDropped, &["105.1", "105.2", "105.2a", "105.2b"]),
+    (M::ColourlessIsWhite, &["105.2c"]),
+    (M::LoseAllDropped, &["113.10", "113.10b", "113.10c"]),
+];
 
-impl super::hooks::Hooks for M {}
+impl super::hooks::Hooks for M {
+    fn row(self, d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+        match self {
+            M::FaceSizeDropped => (face.power, face.toughness) = (0, 0),
+            M::NoSizeIsOne if d.pt.is_none() => (face.power, face.toughness) = (1, 1),
+            M::NoncreatureKeepsSize if d.pt.is_some() => face.types |= 1 << 3,
+            M::FaceColoursDropped => face.colours = 0,
+            M::ColourlessIsWhite if face.colours == 0 => face.colours = 1,
+            _ => {}
+        }
+    }
+}

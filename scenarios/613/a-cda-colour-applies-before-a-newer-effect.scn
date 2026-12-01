@@ -1,0 +1,28 @@
+# A characteristic-defining ability applies before every other effect of its
+# layer, whatever the timestamps. The wash that sets its creatures blue is
+# older than the imp, so by timestamp alone the imp's own red would come
+# last; as a characteristic-defining ability it comes first, and the wash
+# makes it blue. The wash never applied before the imp was there: the
+# newcomer's own colour is a rule of its characteristics, not a late effect.
+scenario a-cda-colour-applies-before-a-newer-effect
+cites 613.3 613.1e
+source cr-rule 613.3
+seats 2
+format duel
+tag layer cda
+def "Ember Imp" creature 1/1 cda-colour R
+def "Blue Wash" enchantment colour-set U your-creatures
+
+[setup]
+card p1 battlefield "Blue Wash"
+card p1 hand "Ember Imp" as @imp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @imp battlefield
+
+[expect]
+colour @imp U
