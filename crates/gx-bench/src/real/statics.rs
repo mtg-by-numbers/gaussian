@@ -42,6 +42,12 @@ fn part_of(r: &PartRow) -> Part {
         COp::AddKeywords(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         COp::Control => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
         COp::Rule(b) => (layer::RULES, Op::Rule, u64::from(b), 0, 0),
+        COp::SetPt { p, t } => (layer::L7B, Op::SetPt, 0, p, t),
+        COp::AddTypes(m) => (layer::L4, Op::AddTypes, u64::from(m), 0, 0),
+        COp::SetTypes(m) => (layer::L4, Op::SetTypes, u64::from(m), 0, 0),
+        COp::AddColors(m) => (layer::L5, Op::AddColors, u64::from(m), 0, 0),
+        COp::SetColors(m) => (layer::L5, Op::SetColors, u64::from(m), 0, 0),
+        COp::RemoveAll => (layer::L6, Op::RemoveAll, 0, 0, 0),
     };
     let s = r.scope;
     Part {

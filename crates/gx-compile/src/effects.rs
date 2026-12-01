@@ -132,7 +132,10 @@ fn parts(x: &Continuous, regs: Option<(u8, u8)>) -> Result<Vec<EffectPart>, Refu
                     op: crate::rule::op(x),
                     from_regs: false,
                 },
-                Change::Cda(_) => return Err("engine:effect change".into()),
+                Change::Cda(ref x) => EffectPart {
+                    op: crate::cda::effect_op(x).ok_or("engine:effect change")?,
+                    from_regs: false,
+                },
             })
         })
         .collect()

@@ -17,8 +17,42 @@
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::Refusal;
-use crate::statics::{PartRow, Scope};
-use gx_ir::cda::{Cda, CdaChange};
+use crate::filter::type_bit;
+use crate::statics::{Op, PartRow, Scope};
+use gx_ir::cda::{Cda, CdaChange, Mode};
+use gx_ir::filter::{CardType, Colour};
+
+fn type_mask(v: &[CardType]) -> u16 {
+    v.iter().fold(0, |m, t| m | 1u16 << type_bit(*t))
+}
+
+fn colour_mask(v: &[Colour]) -> u8 {
+    v.iter().fold(0, |m, c| m | 1u8 << (*c as u8))
+}
+
+/// The layer part of a change a resolved effect makes (CR 611.2), `None`
+/// for the kinds the lowering does not have yet. A characteristic-defining
+/// ability (CR 604.3) is never one: it works in every zone.
+pub fn effect_op(x: &Cda) -> Option<Op> {
+    if x.cda {
+        return None;
+    }
+    Some(match &x.change {
+        CdaChange::AddTypes(v) => Op::AddTypes(type_mask(v)),
+        CdaChange::SetTypes(v) => Op::SetTypes(type_mask(v)),
+        CdaChange::Colors {
+            mode: Mode::Set,
+            colours,
+        } => Op::SetColors(colour_mask(colours)),
+        CdaChange::Colors {
+            mode: Mode::Add,
+            colours,
+        } => Op::AddColors(colour_mask(colours)),
+        CdaChange::SetBasePt(p, t) => Op::SetPt { p: *p, t: *t },
+        CdaChange::LoseAllAbilities => Op::RemoveAll,
+        _ => return None,
+    })
+}
 
 /// Compiles a change `x` of a static or an effect whose scope is `sc` into
 /// one part row; refused by the part it would be (see the module's table).

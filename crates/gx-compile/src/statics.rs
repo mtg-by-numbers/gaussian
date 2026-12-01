@@ -88,6 +88,23 @@ pub enum Op {
     /// Rules effects, after the layers (CR 613.11): the rule bits
     /// ([`crate::rule`]) the object gets.
     Rule(u8),
+    /// Layer 7b: base power and toughness become these (CR 613.4b).
+    SetPt {
+        /// Power.
+        p: i16,
+        /// Toughness.
+        t: i16,
+    },
+    /// Layer 4: adds these card types, 02-signature type bits (CR 613.1d).
+    AddTypes(u16),
+    /// Layer 4: the card types become these (CR 613.1d).
+    SetTypes(u16),
+    /// Layer 5: adds these colours, WUBRG bits 0 to 4 (CR 613.1e).
+    AddColors(u8),
+    /// Layer 5: the colours become these; none is colourless (CR 613.1e).
+    SetColors(u8),
+    /// Layer 6: loses all abilities (CR 613.1f).
+    RemoveAll,
 }
 
 /// One layer part of a static.
