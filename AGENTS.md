@@ -62,7 +62,9 @@ head-branch globs). The `lanes` step of the pull request check (`tools/ci/lanes.
 request that changes a claimed path unless its head branch matches the lane, it carries
 `lane:<name>`, or it carries the override label `lane-override`; the claims are read from the base
 commit, and the labels are read live, so a label added after a failure counts on a re-run of the
-failed job. Add a lane to the file when it starts and drop it when it lands.
+failed job. Add a lane to the file when it starts and drop it when it lands. A new `Program`
+method gets a default body (and a line in `forward_program!`) so lanes do not force edits in every
+implementor.
 
 New test-card stubs in `gx-view`'s `repl_index::stub` and `trig_index::stub` take ids from their
 CR section's block (`0xFs00..=0xFs7F` for replacement stubs and `0xFs80..=0xFsFF` for triggered

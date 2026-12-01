@@ -1,46 +1,400 @@
 //! Every `Program` method is in `forward_program!`, the one list every
 //! wrapper program forwards through (`impl Program for &T`, gx-web's table
 //! `Book`): a method missing there would answer its default on a wrapped
-//! program, as landwalk and flex mana once did on web tables. Read from the
-//! source, so a method added to the trait alone fails here.
+//! program, as landwalk and flex mana once did on web tables. Every method
+//! besides `face` also carries a neutral default body so adding a new method
+//! does not force edits across every implementor. Read from the source, so a
+//! method added to the trait without a default or without forwarding fails
+//! here.
 
 gx_alloc::install!();
 
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, case_gate, layer, layout};
+
 const PART: &str = include_str!("../src/ce/part.rs");
 
-/// The names of the `fn`s at `indent` in the block that starts at `head`
-/// and ends at the first line that is `end`.
-fn names(head: &str, indent: &str, end: &str) -> Vec<String> {
-    let start = PART.find(head).expect("the block is in part.rs");
+/// The only `Program` methods allowed to omit a default body. Every other
+/// method must have a neutral default so existing implementors need no edits.
+const REQUIRED_METHODS: &[&str] = &["face"];
+
+fn skip_line_comment(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() && bytes[i] != b'\n' {
+        i += 1;
+    }
+    i
+}
+
+fn is_ident(b: u8) -> bool {
+    b == b'_' || b.is_ascii_alphanumeric()
+}
+
+fn is_fn_keyword(bytes: &[u8], i: usize) -> bool {
+    if !bytes[i..].starts_with(b"fn") {
+        return false;
+    }
+    let before_ok = i == 0 || !is_ident(bytes[i - 1]);
+    let after_ok = bytes.get(i + 2).is_some_and(u8::is_ascii_whitespace);
+    before_ok && after_ok
+}
+
+fn read_fn_name(src: &str, fn_pos: usize) -> (&str, usize) {
+    let bytes = src.as_bytes();
+    let mut i = fn_pos + 2;
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    let start = i;
+    while i < bytes.len() && is_ident(bytes[i]) {
+        i += 1;
+    }
+    (&src[start..i], i)
+}
+
+/// Scans from the end of a method name to the `;` (required) or `{`
+/// (defaulted) closing its signature, skipping `//` comments and `;` inside
+/// `[T; N]` array types.
+fn scan_sig_end(bytes: &[u8], mut i: usize) -> (bool, usize) {
+    let (mut paren, mut bracket) = (0u32, 0u32);
+    while i < bytes.len() {
+        if bytes[i..].starts_with(b"//") {
+            i = skip_line_comment(bytes, i);
+            continue;
+        }
+        match bytes[i] {
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            b';' if paren == 0 && bracket == 0 => return (false, i + 1),
+            b'{' if paren == 0 && bracket == 0 => return (true, i + 1),
+            _ => {}
+        }
+        i += 1;
+    }
+    panic!("unterminated method signature in Program");
+}
+
+/// Scans past a `{ ... }` block starting right after its opening `{` and
+/// returns `(body_slice, next_index)`.
+fn scan_brace_body(src: &str, start: usize) -> (&str, usize) {
+    let bytes = src.as_bytes();
+    let (mut i, mut depth) = (start, 1u32);
+    while i < bytes.len() && depth > 0 {
+        if bytes[i..].starts_with(b"//") {
+            i = skip_line_comment(bytes, i);
+            continue;
+        }
+        match bytes[i] {
+            b'{' => depth += 1,
+            b'}' => depth -= 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    assert_eq!(depth, 0, "unterminated block body");
+    (&src[start..i - 1], i)
+}
+
+/// Parses every top-level `fn` in the `{ ... }` block opened by `head`,
+/// returning `(name, optional_body)` pairs.
+fn block_methods<'a>(src: &'a str, head: &str) -> Vec<(String, Option<&'a str>)> {
+    let start = src.find(head).expect("the block is in part.rs") + head.len();
+    let tail = &src[start..];
+    let bytes = tail.as_bytes();
+    let mut i = 0;
     let mut out = Vec::new();
-    for line in PART[start..].lines().skip(1) {
-        if line == end {
+    while i < bytes.len() {
+        if bytes[i..].starts_with(b"//") {
+            i = skip_line_comment(bytes, i);
+            continue;
+        }
+        if bytes[i] == b'}' {
             break;
         }
-        if let Some(rest) = line
-            .strip_prefix(indent)
-            .and_then(|l| l.strip_prefix("fn "))
-        {
-            let name: String = rest
-                .chars()
-                .take_while(|c| *c == '_' || c.is_alphanumeric())
-                .collect();
-            out.push(name);
+        if is_fn_keyword(bytes, i) {
+            let (name, after_name) = read_fn_name(tail, i);
+            let (has_body, next) = scan_sig_end(bytes, after_name);
+            if has_body {
+                let (body, after_body) = scan_brace_body(tail, next);
+                out.push((name.to_string(), Some(body)));
+                i = after_body;
+            } else {
+                out.push((name.to_string(), None));
+                i = next;
+            }
+            continue;
         }
+        i += 1;
     }
-    out.sort();
     out
 }
 
 #[test]
 fn every_program_method_is_forwarded() {
-    let trait_fns = names("pub trait Program {", "    ", "}");
-    let forwarded = names("macro_rules! forward_program {", "        ", "}");
-    assert!(trait_fns.len() >= 26, "{trait_fns:?}");
-    assert_eq!(trait_fns, forwarded);
+    let trait_methods = block_methods(PART, "pub trait Program {");
+    let macro_start = PART
+        .find("macro_rules! forward_program {")
+        .expect("forward_program! is in part.rs");
+    let forwarded = block_methods(&PART[macro_start..], "($s:ident => $inner:expr) => {");
+
+    let mut trait_names: Vec<String> = trait_methods.iter().map(|(n, _)| n.clone()).collect();
+    let mut fwd_names: Vec<String> = forwarded.iter().map(|(n, _)| n.clone()).collect();
+    trait_names.sort();
+    fwd_names.sort();
+
+    assert!(trait_names.len() >= 47, "{trait_names:?}");
+    assert_eq!(trait_names, fwd_names);
+
+    for (name, body) in &forwarded {
+        let body = body.expect("forwarded method has a body");
+        let call = format!("$inner.{name}(");
+        assert!(
+            body.contains(&call),
+            "forward_program!::{name} must delegate via `{call}...)`, got: {body:?}"
+        );
+    }
 }
 
 #[test]
 fn a_borrowed_program_forwards_through_the_macro() {
     assert!(PART.contains("Program for &T {\n    crate::forward_program!(self => (**self));\n}"));
+}
+
+#[test]
+fn only_listed_methods_are_required() {
+    let trait_methods = block_methods(PART, "pub trait Program {");
+    let mut required: Vec<&str> = trait_methods
+        .iter()
+        .filter_map(|(name, body)| body.is_none().then_some(name.as_str()))
+        .collect();
+    required.sort_unstable();
+    assert_eq!(
+        required, REQUIRED_METHODS,
+        "new Program methods must have a neutral default body so existing implementors need no edits"
+    );
+}
+
+#[test]
+fn parser_catches_new_required_method() {
+    let sample = r#"
+pub trait Program {
+    fn face(&self, card: u16, face: u8) -> Face;
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        [0; 5]
+    }
+    fn multi_line(
+        &self,
+        card: u16,
+    ) -> bool {
+        false
+    }
+    fn extra(&self, card: u16) -> bool;
+}
+"#;
+    let methods = block_methods(sample, "pub trait Program {");
+    let mut required: Vec<&str> = methods
+        .iter()
+        .filter_map(|(name, body)| body.is_none().then_some(name.as_str()))
+        .collect();
+    required.sort_unstable();
+    assert_eq!(required, ["extra", "face"]);
+}
+
+/// Compile-time guard: a minimal `Program` implements only `face`. Adding a
+/// new required method fails compilation here as well as `only_listed_methods_are_required`.
+struct Minimal;
+
+impl Program for Minimal {
+    fn face(&self, _: u16, _: u8) -> Face {
+        Face::default()
+    }
+}
+
+#[test]
+fn minimal_program_uses_neutral_defaults() {
+    let m = Minimal;
+    let r: &dyn Program = &m;
+    for p in [&m as &dyn Program, &r] {
+        assert!(p.statics(1, 0).is_empty());
+        assert!(p.part(1, 0).is_none());
+    }
+}
+
+const SAMPLE_STATICS: [Static; 1] = [Static {
+    routine: 7,
+    parts: 1,
+    zones: 0,
+}];
+
+const SAMPLE_PART: Part = Part {
+    layer: layer::L7C,
+    op: Op::ModPt,
+    arg: 0,
+    p: 1,
+    t: 1,
+    from_regs: false,
+    cda: false,
+    filter: Filter::SELF,
+};
+
+struct NonDefault;
+
+impl Program for NonDefault {
+    fn face(&self, card: u16, _: u8) -> Face {
+        Face {
+            name: u32::from(card) + 1,
+            ..Face::default()
+        }
+    }
+    fn face_down(&self, _: u8) -> Face {
+        Face {
+            power: 9,
+            toughness: 9,
+            ..Face::FACE_DOWN
+        }
+    }
+    fn subtypes(&self, _: u16, _: u8) -> gx_prog::filter::Subtypes {
+        [1, 2, 3, 4]
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &SAMPLE_STATICS
+    }
+    fn layout(&self, _: u16) -> u8 {
+        layout::SPLIT
+    }
+    fn has_faces(&self) -> bool {
+        true
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        Some(SAMPLE_PART)
+    }
+    fn has_triggers(&self) -> bool {
+        true
+    }
+    fn has_flex_mana(&self) -> bool {
+        true
+    }
+    fn has_landwalk(&self) -> bool {
+        true
+    }
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        [10, 11, 12, 13, 14]
+    }
+    fn has_entries(&self) -> bool {
+        true
+    }
+    fn identity(&self, _: u16) -> u8 {
+        0b10101
+    }
+    fn has_flex_pips(&self) -> bool {
+        true
+    }
+    fn has_cost_mods(&self) -> bool {
+        true
+    }
+    fn has_part_filters(&self) -> bool {
+        true
+    }
+    fn mode_targets(&self, _: u16) -> &[u8] {
+        &[0, 1]
+    }
+    fn has_hand_abilities(&self) -> bool {
+        true
+    }
+    fn hand_abilities(&self, _: u16, _: u8) -> u8 {
+        0b11
+    }
+    fn has_cda(&self) -> bool {
+        true
+    }
+    fn has_casting(&self) -> bool {
+        true
+    }
+    fn has_restricted_mana(&self) -> bool {
+        true
+    }
+    fn has_rules(&self) -> bool {
+        true
+    }
+    fn has_class_levels(&self) -> bool {
+        true
+    }
+    fn static_min_level(&self, _: u16, _: u8, _: u8) -> u8 {
+        2
+    }
+    fn trigger_min_level(&self, _: u16, _: u8, _: u8) -> u8 {
+        3
+    }
+    fn ability_level_req(&self, _: u16) -> (u8, u8) {
+        (2, 3)
+    }
+    fn has_cases(&self) -> bool {
+        true
+    }
+    fn static_requires_solved(&self, _: u16, _: u8, _: u8) -> bool {
+        true
+    }
+    fn ability_requires_solved(&self, _: u16) -> bool {
+        true
+    }
+    fn trigger_case_gate(&self, _: u16, _: u8, _: u8) -> u8 {
+        case_gate::REQUIRES_SOLVED
+    }
+    fn trigger_solves_by_routine(&self, _: u16) -> bool {
+        true
+    }
+    fn record_min_level(&self, _: u16, _: u8, _: u8, _: u8) -> u8 {
+        4
+    }
+}
+
+struct Wrap(NonDefault);
+
+impl Program for Wrap {
+    gx_view::forward_program!(self => &self.0);
+}
+
+fn assert_forwards_non_default(p: &dyn Program) {
+    assert_eq!(p.face(5, 0).name, 6);
+    assert_eq!(p.face_down(0).power, 9);
+    assert_eq!(p.subtypes(1, 0), [1, 2, 3, 4]);
+    assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
+    assert_eq!(p.layout(1), layout::SPLIT);
+    assert!(p.has_faces());
+    assert_eq!(p.part(7, 0), Some(SAMPLE_PART));
+    assert!(p.has_triggers());
+    assert!(p.has_flex_mana());
+    assert!(p.has_landwalk());
+    assert_eq!(p.basic_land_subtypes(), [10, 11, 12, 13, 14]);
+    assert!(p.has_entries());
+    assert_eq!(p.identity(1), 0b10101);
+    assert!(p.has_flex_pips());
+    assert!(p.has_cost_mods());
+    assert!(p.has_part_filters());
+    assert_eq!(p.mode_targets(1), &[0, 1]);
+    assert!(p.has_hand_abilities());
+    assert_eq!(p.hand_abilities(1, 0), 0b11);
+    assert!(p.has_cda());
+    assert!(p.has_casting());
+    assert!(p.has_restricted_mana());
+    assert!(p.has_rules());
+    assert!(p.has_class_levels());
+    assert_eq!(p.static_min_level(1, 0, 0), 2);
+    assert_eq!(p.trigger_min_level(1, 0, 0), 3);
+    assert_eq!(p.ability_level_req(1), (2, 3));
+    assert!(p.has_cases());
+    assert!(p.static_requires_solved(1, 0, 0));
+    assert!(p.ability_requires_solved(1));
+    assert_eq!(p.trigger_case_gate(1, 0, 0), case_gate::REQUIRES_SOLVED);
+    assert!(p.trigger_solves_by_routine(1));
+    assert_eq!(p.record_min_level(1, 0, 0, 0), 4);
+}
+
+#[test]
+fn forwarder_does_not_fall_back_to_defaults() {
+    let wrapped = Wrap(NonDefault);
+    let inner = NonDefault;
+    let borrowed: &NonDefault = &inner;
+    assert_forwards_non_default(&wrapped);
+    assert_forwards_non_default(&borrowed);
 }
