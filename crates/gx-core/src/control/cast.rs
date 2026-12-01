@@ -618,6 +618,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
     cx.pop()?;
+    crate::trigger::keyword::ward_on_targets(cx, o, seat)?;
     // 608.2g: cast during a resolution, it returns to the `Resolve` frame
     // with no priority; the routine goes on.
     if cx

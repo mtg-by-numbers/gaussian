@@ -114,15 +114,23 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // shroud, hexproof and protection guard only a permanent (AUDIT-w5
     // W5-11): a card in a graveyard with shroud is a legal target.
     if z == zone::battlefield(n) {
-        // CR 702.16b: protection from a quality the source has.
-        if prot & colours & 0x1f != 0 {
+        // CR 702.16b, 702.16j: protection from a quality the source has, or from everything.
+        if prot & ((colours & 0x1f) | chars::PROTECTION_EVERYTHING) != 0 {
             return Ok(false);
         }
-        // CR 702.18a: shroud, by anyone; 702.11a: hexproof, by an opponent
-        // (every other seat is one in a free-for-all game, 102.3), against
-        // the layer-2 controller (D12; REVIEW F17).
-        if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != lc) {
-            return Ok(false);
+        // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
+        const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
+        if k & TARGET_KW != 0 {
+            if k & chars::kw::SHROUD != 0 || (k & chars::kw::HEXPROOF != 0 && by != lc) {
+                return Ok(false);
+            }
+            if k & chars::kw::HEXPROOF_FROM != 0
+                && by != lc
+                && let Some(entry) = e
+                && hexproof_from_blocks(cx, &entry, source, colours)?
+            {
+                return Ok(false);
+            }
         }
     }
     // CR 702.6a, 115.1: "you control" names the source's controller, the
@@ -198,4 +206,65 @@ pub fn source_colours<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             .get(si as usize)
             .map_or((0, 0), |s| (s.card, s.face));
     Ok(cx.env.derive.prog.face(card, face).colours & 0x1f)
+}
+
+/// Whether `entry`'s "hexproof from [quality]" (CR 702.11d) blocks targeting
+/// by `source` with `colours`.
+#[inline(never)]
+fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    entry: &gx_state::store::d06_layers::ChEntry,
+    source: u32,
+    colours: u8,
+) -> Result<bool, StepError> {
+    use gx_view::ce::part::copy_val;
+    let face = copy_val::face(entry.copy);
+    if face & copy_val::PROFILE != 0 {
+        return Ok(false);
+    }
+    let (hf_colours, hf_types) = cx
+        .env
+        .derive
+        .prog
+        .hexproof_from(copy_val::card(entry.copy), face);
+    if hf_colours & colours & 0x1f != 0 {
+        return Ok(true);
+    }
+    if hf_types != 0 && hf_types & source_types(cx, source)? != 0 {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// Card types of targeting source `o` (CR 702.11d): its own `chars` types,
+/// following `stack_source` (or LKI) when `o` is an ability on the stack.
+fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: u32,
+) -> Result<u16, StepError> {
+    use gx_state::event::push_ability::{ACTIVATED, LKI_MASK};
+    let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o)) else {
+        return Ok(0);
+    };
+    let s = cx.g.regions().slots.get(si as usize).copied();
+    if let Some(obj) = s.filter(|x| x.stack_source != 0) {
+        let src = obj.stack_source;
+        if let Some(ssi) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(src)) {
+            cx.pull(ViewId::Chars)?;
+            return Ok(chars::get(&cx.d.view(), ssi as usize).map_or(0, |e| chars::types(&e)));
+        }
+        let row = (obj.cast_flags & ACTIVATED == 0)
+            .then(|| (obj.cast_flags & LKI_MASK).checked_sub(1))
+            .flatten();
+        let r = cx.g.regions();
+        let held = row
+            .and_then(|row| r.lki.get(usize::from(row)))
+            .filter(|l| l.old == src);
+        return Ok(held.map_or(0, |l| chars::types(&chars::from_bytes(&l.chars_copy))));
+    }
+    cx.pull(ViewId::Chars)?;
+    if let Some(e) = chars::get(&cx.d.view(), si as usize) {
+        return Ok(chars::types(&e));
+    }
+    Ok(s.map_or(0, |x| cx.env.derive.prog.face(x.card, x.face).types))
 }

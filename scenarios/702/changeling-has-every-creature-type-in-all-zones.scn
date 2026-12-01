@@ -1,0 +1,40 @@
+# Changeling is a characteristic-defining ability (layer 4) granting every
+# creature type in all zones (hand, graveyard, battlefield), while excluding
+# non-creature subtypes such as Forest (CR 702.73, 702.73a).
+scenario changeling-has-every-creature-type-in-all-zones
+cites 702.73 702.73a
+source cr-rule 702.73a
+seats 2
+format duel
+tag keyword subtype
+def "Shifting Kin" creature 2/2 keywords changeling
+def "Goblin Scout" creature 1/1 subtype Goblin
+def "Timber Glade" land subtype Forest
+def "Goblin Bane" instant cost {0} target creature filter "subtype Goblin" does "DESTROY r0; RET"
+
+[setup]
+card p2 battlefield "Shifting Kin" as @kin_bf
+card p1 hand "Shifting Kin" as @kin_hand
+card p1 graveyard "Shifting Kin" as @kin_gy
+card p1 battlefield "Goblin Scout" as @goblin
+card p1 battlefield "Timber Glade" as @glade
+card p1 hand "Goblin Bane" as @bane
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @kin_bf Goblin
+subtype @kin_hand Goblin
+subtype @kin_gy Goblin
+not-subtype @kin_bf Forest
+castable @bane
+
+[actions]
+p1 cast @bane target @kin_bf
+p1 pass
+p2 pass
+
+[expect]
+zone @kin_bf graveyard

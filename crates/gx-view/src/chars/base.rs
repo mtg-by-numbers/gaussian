@@ -1,7 +1,7 @@
 //! Layer 0 of a slot: the face's values and the store's identity, zone and
 //! status as `chars` seeds its entry.
 
-use super::{ChEntry, colour_byte, copy, kw, seat_bit, set_field, sig};
+use super::{ChEntry, ch_flag, colour_byte, copy, kw, seat_bit, set_field, sig};
 use crate::ce::{
     self,
     part::{Program, zone_bit},
@@ -49,8 +49,15 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize) -> ChEntry {
     );
     set_field(&mut s, sig::KEYWORDS, 48, face.keywords);
     e.signature = s.to_le_bytes();
-    if face.keywords & kw::PROTECTION != 0 {
-        e.protection = face.protection;
+    if face.keywords & (kw::PROTECTION | kw::CHANGELING) != 0 {
+        if face.keywords & kw::PROTECTION != 0 {
+            e.protection = face.protection;
+        }
+        // CR 702.73a: changeling CDA grants every creature type in all zones
+        // (layer 4, surviving layer-6 ability removal; cleared by SetSubtypes).
+        if face.keywords & kw::CHANGELING != 0 {
+            e.flags |= ch_flag::ALL_CREATURE_TYPES;
+        }
     }
     e.name = if emblem::has_none(zb, face.types, slot.cmdr) {
         0

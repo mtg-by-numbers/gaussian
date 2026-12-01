@@ -501,8 +501,10 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
         !a.any(kw::INTIMIDATE) || b.types & ARTIFACT != 0 || b.colours & a.colours & 0x1f != 0;
     // 702.118b skulk: no creature with greater power.
     let skulk = !a.any(kw::SKULK) || b.power <= a.power;
-    // 702.16f: not by a creature with a colour it has protection from.
-    let prot = a.protection & b.colours & 0x1f == 0;
+    // 702.16f, 702.16j: not by a creature with a colour it has protection from,
+    // or any creature when it has protection from everything.
+    let prot = a.protection & gx_view::chars::PROTECTION_EVERYTHING == 0
+        && a.protection & b.colours & 0x1f == 0;
     flying && horse && shadow && fear && intim && skulk && prot
 }
 
@@ -642,9 +644,19 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize + DECLARED;
     let k = cx.read(at, 2);
     cx.set(at, 2, k.saturating_add(1))?;
+    let flanking_ctl = (!u.any(kw::FLANKING))
+        .then(|| super::unit(cx, gx_state::store::ObjRef::from_u32(c.obj).slot as usize))
+        .flatten()
+        .filter(|a| a.any(kw::FLANKING))
+        .map(|a| a.controller);
     let ev = Event::new(K::DeclareBlocker, 0)
         .with_a(u.obj.to_u32())
         .with_b(c.obj);
     propose_one(cx, f.at, ev)?;
+    // CR 702.25a: flanking triggers when blocked by a creature without flanking.
+    if let Some(ctl) = flanking_ctl {
+        crate::trigger::keyword::pend_flanking::<J, L, G>(cx.g, cx.d, cx.log, ctl, u.obj.to_u32())
+            .map_err(crate::trigger::step_error)?;
+    }
     Ok(())
 }

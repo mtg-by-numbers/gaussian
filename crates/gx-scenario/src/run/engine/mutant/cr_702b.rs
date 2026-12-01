@@ -14,6 +14,20 @@ group! {
     SkulkNotEvasion,
     /// The card table drops devoid: the face keeps its colours (CR 702.114a, 604.3).
     DevoidIgnored,
+    /// The card table drops split second (CR 702.61, 702.61a, 702.61b, 702.61c).
+    SplitSecondIgnored,
+    /// The card table drops changeling (CR 702.73, 702.73a).
+    ChangelingIgnored,
+    /// The card table drops exalted (CR 702.83, 702.83a, 702.83b).
+    ExaltedIgnored,
+    /// The card table drops flanking (CR 702.25, 702.25a, 702.25b).
+    FlankingIgnored,
+    /// The card table drops ward (CR 702.21, 702.21a).
+    WardIgnored,
+    /// The card table drops hexproof-from (CR 702.11d, 702.11e, 702.11f, 702.11g).
+    HexproofFromIgnored,
+    /// The card table drops protection from everything (CR 702.16j).
+    ProtectionEverythingIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -22,6 +36,19 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MenaceNotEvasion, &["702.111", "702.111a", "702.111c"]),
     (M::SkulkNotEvasion, &["702.118", "702.118a", "702.118c"]),
     (M::DevoidIgnored, &["702.114", "702.114a"]),
+    (
+        M::SplitSecondIgnored,
+        &["702.61", "702.61a", "702.61b", "702.61c"],
+    ),
+    (M::ChangelingIgnored, &["702.73", "702.73a"]),
+    (M::ExaltedIgnored, &["702.83", "702.83a", "702.83b"]),
+    (M::FlankingIgnored, &["702.25", "702.25a", "702.25b"]),
+    (M::WardIgnored, &["702.21", "702.21a"]),
+    (
+        M::HexproofFromIgnored,
+        &["702.11d", "702.11e", "702.11f", "702.11g"],
+    ),
+    (M::ProtectionEverythingIgnored, &["702.16j"]),
 ];
 
 impl Mutation {
@@ -31,6 +58,12 @@ impl Mutation {
             Mutation::MenaceNotEvasion => kw::MENACE,
             Mutation::SkulkNotEvasion => kw::SKULK,
             Mutation::DevoidIgnored => kw::DEVOID,
+            Mutation::SplitSecondIgnored => kw::SPLIT_SECOND,
+            Mutation::ChangelingIgnored => kw::CHANGELING,
+            Mutation::ExaltedIgnored => kw::EXALTED,
+            Mutation::FlankingIgnored => kw::FLANKING,
+            Mutation::WardIgnored => kw::WARD,
+            Mutation::HexproofFromIgnored => kw::HEXPROOF_FROM,
             _ => 0,
         }
     }

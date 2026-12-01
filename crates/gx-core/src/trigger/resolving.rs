@@ -89,13 +89,12 @@ where
     if holds {
         // CR 701.54c (level 3): schedule the once-only end-of-combat sacrifice
         // delayed trigger for the blocking creature (`stack_source`).
-        let ring_sac = g
+        let special = g
             .regions()
             .slots
             .get(si)
-            .filter(|s| s.stack_ability == inherent::RING_BLOCKED_SAC)
-            .map(|s| (s.stack_source, s.controller()));
-        if let Some((blocker, ctl)) = ring_sac {
+            .map(|s| (s.stack_ability, s.stack_source, s.controller()));
+        if let Some((inherent::RING_BLOCKED_SAC, blocker, ctl)) = special {
             let rec = Delayed {
                 source: blocker,
                 named: 0,
@@ -112,6 +111,12 @@ where
             let batch =
                 next_batch(g).map_err(|e| crate::act::ActError::Trigger(TrigError::Emit(e)))?;
             delay::<J, L, G>(g, d, log, &rec, batch).map_err(crate::act::ActError::Trigger)?;
+        } else if let Some((keyword::EXALTED_PUMP, _, _)) = special {
+            keyword::resolve_pt_mod::<J, L, G>(g, d, log, si, 1, 1)
+                .map_err(crate::act::ActError::Trigger)?;
+        } else if let Some((keyword::FLANKING_DEBUFF, _, _)) = special {
+            keyword::resolve_pt_mod::<J, L, G>(g, d, log, si, -1, -1)
+                .map_err(crate::act::ActError::Trigger)?;
         } else {
             let mut ev = [Event::ZERO; 8];
             let n = effect(g, si, &mut ev);

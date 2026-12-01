@@ -76,6 +76,12 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, v: u32) {
     } else {
         0
     };
+    // CR 702.73a, 707.2: changeling CDA follows the copied face's keywords.
+    if f.keywords & super::kw::CHANGELING != 0 {
+        x.flags |= super::ch_flag::ALL_CREATURE_TYPES;
+    } else {
+        x.flags &= !super::ch_flag::ALL_CREATURE_TYPES;
+    }
     x.name = f.name;
     x.power = f.power;
     x.toughness = f.toughness;

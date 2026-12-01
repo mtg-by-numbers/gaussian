@@ -1,0 +1,32 @@
+# Exalted triggers once per controlled permanent with exalted when a single
+# creature attacks alone, giving +1/+1 until end of turn per trigger; attacking
+# with two creatures triggers nothing (CR 702.83, 702.83a, 702.83b).
+scenario exalted-pumps-a-lone-attacker
+cites 702.83 702.83a 702.83b
+source cr-rule 702.83a
+seats 2
+format duel
+tag keyword combat trigger
+def "Noble Squire" creature 2/2 keywords exalted
+def "Banner Shrine" enchantment keywords exalted
+
+[setup]
+card p1 battlefield "Noble Squire" as @squire
+card p1 battlefield "Banner Shrine" as @shrine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @squire p2
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+power @squire 4
+toughness @squire 4

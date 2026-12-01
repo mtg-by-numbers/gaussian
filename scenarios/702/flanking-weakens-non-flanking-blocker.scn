@@ -1,0 +1,40 @@
+# Flanking triggers when a creature with flanking becomes blocked by a creature
+# without flanking, giving that blocker -1/-1 until end of turn; a blocker with
+# flanking does not trigger it (CR 702.25, 702.25a, 702.25b).
+scenario flanking-weakens-non-flanking-blocker
+cites 702.25 702.25a 702.25b
+source cr-rule 702.25a
+seats 2
+format duel
+tag keyword combat trigger
+def "Mounted Lancer" creature 2/2 keywords flanking
+def "Foot Sentry" creature 1/1
+def "Rival Lancer" creature 1/1 keywords flanking
+
+[setup]
+card p1 battlefield "Mounted Lancer" as @lancer1
+card p1 battlefield "Mounted Lancer" as @lancer2
+card p2 battlefield "Foot Sentry" as @sentry
+card p2 battlefield "Rival Lancer" as @rival
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @lancer1 p2
+p1 attack @lancer2 p2
+p1 pass
+p2 pass
+p2 block @sentry @lancer1
+p2 block @rival @lancer2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority blockers
+zone @sentry graveyard
+zone @rival battlefield
+power @rival 1
+toughness @rival 1

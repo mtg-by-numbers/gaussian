@@ -165,7 +165,20 @@ impl Active {
                 controller: r.ctl,
                 source: 0,
             };
-            if !pf::test(&m.filter, c, &fx) {
+            // CR 702.73a: changeling has every creature type in hand and on the stack.
+            let expanded;
+            let cand = if m.filter.reads_subtypes()
+                && c.sig & (u128::from(chars::kw::CHANGELING) << sig::KEYWORDS) != 0
+            {
+                expanded = Candidate {
+                    subtypes: chars::filter_subtypes(prog, c.subtypes, true, &m.filter),
+                    ..*c
+                };
+                &expanded
+            } else {
+                c
+            };
+            if !pf::test(&m.filter, cand, &fx) {
                 continue;
             }
             let to = if m.flags & flag::INCREASE != 0 {

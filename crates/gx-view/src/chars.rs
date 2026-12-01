@@ -95,7 +95,7 @@ use base::base;
 pub use keyword::{has, kw};
 use patch::{diff, patch_status};
 use seed::seed;
-pub use subtype::{candidate, of as subtypes};
+pub use subtype::{candidate, filter_subtypes, has_subtype, of as subtypes};
 
 fn field(s: u128, at: u32, bits: u32) -> u64 {
     ((s >> at) & ((1u128 << bits) - 1)) as u64
@@ -424,7 +424,13 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
             }
         }
         Op::RemoveKeywords => {
-            set_field(&mut s, sig::KEYWORDS, 48, kw & !p.arg);
+            // CR 702.11e: losing hexproof also loses every "hexproof from [quality]".
+            let drop = if p.arg & self::kw::HEXPROOF != 0 {
+                p.arg | self::kw::HEXPROOF_FROM
+            } else {
+                p.arg
+            };
+            set_field(&mut s, sig::KEYWORDS, 48, kw & !drop);
             if p.arg & self::kw::PROTECTION != 0 {
                 x.protection = 0;
             }
@@ -451,6 +457,9 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
 /// Where an [`Op::AddKeywords`] part that grants protection holds its
 /// quality: `arg` bits 48 to 55, a colours mask (CR 702.16a).
 pub const PROTECTION_ARG: u32 = 48;
+
+/// Bit 5 of `protection: u8`: protection from everything (CR 702.16j).
+pub const PROTECTION_EVERYTHING: u8 = 1 << 5;
 
 /// The colours entry `e` has protection from (CR 702.16a): its protection
 /// byte while it has the keyword.

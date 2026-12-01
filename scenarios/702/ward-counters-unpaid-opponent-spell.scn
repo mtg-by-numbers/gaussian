@@ -1,0 +1,29 @@
+# Ward triggers when an opponent's spell targets the permanent and counters it
+# unless that opponent pays the ward cost; when the opponent pays, the spell
+# resolves (CR 702.21, 702.21a).
+scenario ward-counters-unpaid-opponent-spell
+cites 702.21 702.21a
+source cr-rule 702.21a
+seats 2
+format duel
+tag keyword target trigger
+def "Aegis Warden" creature 2/2 ward {2}
+def "Shatter Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+
+[setup]
+card p2 battlefield "Aegis Warden" as @warden
+card p1 hand "Shatter Bolt" as @bolt1
+card p1 hand "Shatter Bolt" as @bolt2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bolt1 target @warden
+p1 pass
+p2 pass
+
+[expect]
+zone @bolt1 graveyard
+zone @warden battlefield

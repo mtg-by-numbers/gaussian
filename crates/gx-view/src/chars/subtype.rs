@@ -43,10 +43,52 @@ fn ids(arg: u64) -> [u16; 4] {
     ]
 }
 
+/// Whether entry `e` has subtype `id` (CR 205.3, 702.73a): either in its
+/// subtype cells or via changeling (`ch_flag::ALL_CREATURE_TYPES`) when `id`
+/// is a creature subtype.
+pub fn has_subtype(prog: &dyn Program, e: &ChEntry, id: u16) -> bool {
+    id != 0
+        && (of(prog, e).contains(&id)
+            || (e.flags & ch_flag::ALL_CREATURE_TYPES != 0 && prog.is_creature_subtype(id)))
+}
+
+/// Expands `base` subtypes against filter `f`'s subtype atoms when `all_creature`
+/// (changeling, CR 702.73a) is active; returns `base` unchanged otherwise.
+pub fn filter_subtypes(
+    prog: &dyn Program,
+    base: Subtypes,
+    all_creature: bool,
+    f: &pf::Filter,
+) -> Subtypes {
+    if !all_creature {
+        return base;
+    }
+    let mut out = NONE;
+    let mut k = 0;
+    for a in f.atoms.iter().take(usize::from(f.atoms_n)) {
+        if a.kind != pf::atom::SUBTYPE {
+            continue;
+        }
+        let id = a.value as u16;
+        if id != 0
+            && (base.contains(&id) || prog.is_creature_subtype(id))
+            && !out.contains(&id)
+            && let Some(cell) = out.get_mut(k)
+        {
+            *cell = id;
+            k += 1;
+        }
+    }
+    out
+}
+
 /// Applies a layer-4 subtype part to `x` (CR 613.1d). More ids than the
 /// cells hold is a capacity stall (the spill pool is not built; 02 "Limits").
 pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
     let mut cur = if p.op == Op::SetSubtypes {
+        // CR 205.1a: setting subtypes replaces all prior creature types,
+        // overriding layer-4 changeling CDA.
+        x.flags &= !ch_flag::ALL_CREATURE_TYPES;
         NONE
     } else {
         of(prog, x)
@@ -81,7 +123,12 @@ pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> C
         toughness: e.toughness,
         mana_value: e.mana_value,
         subtypes: if f.reads_subtypes() {
-            of(prog, e)
+            filter_subtypes(
+                prog,
+                of(prog, e),
+                e.flags & ch_flag::ALL_CREATURE_TYPES != 0,
+                f,
+            )
         } else {
             NONE
         },

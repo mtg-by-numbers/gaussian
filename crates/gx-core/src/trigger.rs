@@ -38,6 +38,7 @@ mod dmgtrig;
 pub mod inherent;
 pub(crate) mod link;
 pub use link::{delay, reflexive};
+pub mod keyword;
 mod program;
 mod resolving;
 pub use resolving::{Resolved, resolve, still_holds};

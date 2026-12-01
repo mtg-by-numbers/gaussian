@@ -15,7 +15,11 @@ pub(super) fn build(face: &mut Face, w: &FaceWords, mutation: Mutation) {
     } else {
         w.colours
     };
-    face.protection = w.protection;
+    face.protection = if mutation == Mutation::ProtectionEverythingIgnored {
+        w.protection & !gx_view::chars::PROTECTION_EVERYTHING
+    } else {
+        w.protection
+    };
     face.landwalk = if mutation == Mutation::LandwalkIgnored {
         0
     } else {

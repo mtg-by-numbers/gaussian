@@ -778,8 +778,7 @@ fn effect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Flow::Continue)
 }
 
-/// 602.2b, 601.2i: the ability is activated; the mark closes, the frame pops, and
-/// the activator receives priority with the pass count reset (CR 117.3c).
+/// 602.2b, 601.2i: commit activation, close mark, pop frame, give priority.
 fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -787,6 +786,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     let h = MarkHandle(cx.read(f.at as usize + MARK, 4) as u32);
     close_mark(cx.g, h).map_err(|e| StepError::Emit(gx_state::event::EmitError::Mark(e)))?;
+    targets::on_commit(cx, f, seat)?;
     cx.pop()?;
     if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
         let pa = p.at as usize;

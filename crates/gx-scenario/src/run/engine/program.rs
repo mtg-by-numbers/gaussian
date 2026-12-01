@@ -102,6 +102,10 @@ struct Row {
     rules: bool,
     /// Its combat requirement and cost checks (`Program::combat_checks`).
     combat_checks: Vec<CombatCheck>,
+    /// Printed ward mana cost (CR 702.21a).
+    ward: Pips,
+    /// Printed "hexproof from" `(colours, types)` masks (CR 702.11d).
+    hexproof_from: (u8, u16),
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -401,6 +405,8 @@ impl ScenarioProgram {
             entry: Entry::NONE,
             rules: false,
             combat_checks: Vec::new(),
+            ward: pips(d.face.ward.as_deref().unwrap_or(""), false)?,
+            hexproof_from: (d.face.hexproof_from_colours, d.face.hexproof_from_types),
         })
     }
 
@@ -571,6 +577,74 @@ impl Program for ScenarioProgram {
         } else {
             self.ids.get("Siege").unwrap_or(0)
         }
+    }
+    fn is_creature_subtype(&self, id: u16) -> bool {
+        const NON_CREATURE: &[&str] = &[
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Forest",
+            "Cave",
+            "Desert",
+            "Gate",
+            "Lair",
+            "Locus",
+            "Mine",
+            "Power-Plant",
+            "Sphere",
+            "Tower",
+            "Town",
+            "Urza's",
+            "Attraction",
+            "Blood",
+            "Bobblehead",
+            "Clue",
+            "Contraption",
+            "Equipment",
+            "Food",
+            "Fortification",
+            "Gold",
+            "Incubator",
+            "Junk",
+            "Map",
+            "Powerstone",
+            "Treasure",
+            "Vehicle",
+            "Aura",
+            "Background",
+            "Cartouche",
+            "Case",
+            "Class",
+            "Curse",
+            "Role",
+            "Room",
+            "Rune",
+            "Saga",
+            "Shard",
+            "Shrine",
+            "Adventure",
+            "Arcane",
+            "Lesson",
+            "Omen",
+            "Trap",
+            "Siege",
+        ];
+        id != 0
+            && self
+                .ids
+                .name_of(id)
+                .is_some_and(|n| !NON_CREATURE.contains(&n))
+    }
+    fn ward_cost(&self, card: u16, face: u8) -> Pips {
+        self.face_row(card, face)
+            .and_then(|r| self.rows.get(r))
+            .map_or([0; 8], |r| r.ward)
+    }
+    fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
+        self.face_row(card, face)
+            .and_then(|r| self.rows.get(r))
+            .map_or((0, 0), |r| r.hexproof_from)
     }
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(self.face_row(card, face)?, usize::from(i))

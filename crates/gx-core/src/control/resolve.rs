@@ -251,6 +251,8 @@ pub fn effect_of<'p>(
         && r == crate::trigger::inherent::RING_ATTACK_LOOT
     {
         Some(crate::trigger::inherent::ring_loot_spell())
+    } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && crate::trigger::keyword::is_ward(r) {
+        Some(crate::trigger::keyword::ward_spell(r))
     } else if s.cast_flags & ACTIVATED != 0 {
         prog.ability_by_routine(r).map(|a| a.effect)
     } else if s.cast_flags & PROGRAM != 0 && r & gx_view::trig_index::ABILITY_RECORD == 0 {
