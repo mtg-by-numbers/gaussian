@@ -229,7 +229,7 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
     use run::engine::Mutation as M;
     let root = ledger::root().expect("repo root");
     let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let cases: [(M, &str, &str); 14] = [
+    let cases: [(M, &str, &str); 17] = [
         (M::AnnounceIgnored, "601/a-mode-is-announced.scn", "Mode"),
         (
             M::AnnounceIgnored,
@@ -271,6 +271,21 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             M::AppliedSetsDropped,
             "616/three-draw-replacements-apply-once-each.scn",
             "Life",
+        ),
+        (
+            M::ShieldChoiceIgnored,
+            "615/owner624-a-once-shield-takes-the-chosen-source.scn",
+            "Life",
+        ),
+        (
+            M::ShieldNeverOnce,
+            "615/owner624-a-once-shield-serves-one-source-of-a-batch.scn",
+            "Decision",
+        ),
+        (
+            M::AskedFromWrongSeat,
+            "616/owner624-replacement-choices-are-asked-in-apnap-order.scn",
+            "Decision",
         ),
         (
             M::RestartSkipsOp,

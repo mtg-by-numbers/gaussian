@@ -237,13 +237,49 @@ fn damage_to_each_shares_one_batch_and_is_prevented_per_recipient() {
         k += 1;
     }
     assert_eq!(k, 3, "{:?}", &dealt[..k]);
+    // The batch holds an entry that hears its rows, so it is in APNAP order
+    // of its deciders (CR 101.4): the active seat's creature, then the
+    // other seat's creature and the seat itself.
     assert_eq!(
         dealt[..3],
-        [(shielded.to_u32(), 1), (src.to_u32(), 3), (1, 3)]
+        [(src.to_u32(), 3), (shielded.to_u32(), 1), (1, 3)]
     );
     assert_eq!(t.log.of(K::MarkDamage).count(), 2);
     assert_eq!(t.log.of(K::LoseLife).count(), 1);
     assert_eq!(t.log.of(K::ShieldUse).count(), 2);
+}
+
+/// A "next time" shield (CR 615.8) serves every row of the source that used
+/// it first before it ends, and the batch then holds one `ShieldUse` for
+/// them (the fold frees the shield at the first). One source deals 3 and 2
+/// to the shielded seat in one batch: both are prevented, the use is 5, and
+/// the shield is gone after the batch. A shield of "all" that is not "next
+/// time" keeps its row.
+#[test]
+fn a_once_shield_serves_every_row_of_its_source() {
+    use gx_state::event::emit::shield_flag;
+    for once in [true, false] {
+        let mut t = Game::new();
+        let src = t.bf(CREATURE, 0);
+        t.shield(0, 1, 0xFFFF);
+        if once {
+            t.g.shields[0].flags = shield_flag::ONCE;
+        }
+        t.run(
+            "BATCH_OPEN\nDEAL_DAMAGE r0, r1, #3\nDEAL_DAMAGE r0, r1, #2\nBATCH_CLOSE\nRET",
+            &[src.to_u32(), 1],
+        );
+        assert_eq!(t.g.seats[1].life, 20, "both rows are prevented");
+        assert_eq!(t.log.of(K::DamageDealt).count(), 0);
+        let uses: Vec<(u32, u32)> = t.log.of(K::ShieldUse).map(|e| (e.a, e.b)).collect();
+        if once {
+            assert_eq!(uses, [(src.to_u32(), 5)], "one use for the source");
+        } else {
+            assert_eq!(uses.len(), 2, "a plain shield is used per row");
+        }
+        let freed = t.g.shields_free[0] & 1 != 0;
+        assert_eq!(freed, once, "a once shield ends, a plain one stays");
+    }
 }
 
 /// Damage to a planeswalker removes that many loyalty counters (CR 120.3c);

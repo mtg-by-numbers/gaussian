@@ -456,7 +456,7 @@ ordinal = 50
 name = "ShieldUse"
 group = "effect"
 writes = ["SHIELDS"]
-payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "b", width = 32, means = "amount used" }]
+payload = [{ operand = "a", width = 32, means = "source of the prevented damage" }, { operand = "c", width = 24, means = "shield record" }, { operand = "b", width = 32, means = "amount used" }]
 names = "615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap"
 
 [[kind]]

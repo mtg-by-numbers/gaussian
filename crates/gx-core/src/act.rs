@@ -289,6 +289,8 @@ where
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
         replace::own_first(g, &d.view(), &mut rows, p.own)?;
     }
+    // CR 101.4: the choices of one batch are asked in APNAP order.
+    replace::apnap_order(g, d, pcx, &mut rows)?;
     let at = At {
         batch,
         cursor: 0,

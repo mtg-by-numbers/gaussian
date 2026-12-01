@@ -5,7 +5,7 @@
 use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
 use gx_prog::op::Opcode;
-use crate::dsl::{Action, ExtFact};
+use crate::dsl::{Action, Arg, ExtFact};
 use crate::run::Refusal;
 
 /// `game`'s expectation `f`, read from the game.
@@ -14,8 +14,17 @@ pub(in crate::run::engine) fn observe<G: Layout>(_g: &mut Game<G>, _f: &ExtFact)
 }
 
 /// `game`'s setup word `f`, applied to the game.
-pub(in crate::run::engine) fn setup<G: Layout>(_g: &mut Game<G>, f: &ExtFact) -> Result<(), Refusal> {
-    Err(refused(format!("no game setup word {:?} yet", f.word)))
+pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Result<(), Refusal> {
+    match (f.word, f.args.as_slice()) {
+        ("shield", [Arg::Seat(s), amount, rest @ ..]) => {
+            let amount = match amount {
+                Arg::Int(n) => Some(u32::try_from(*n).map_err(|_| refused("a shield amount is below 65535"))?),
+                _ => None,
+            };
+            g.add_shield(s.0, amount, !rest.is_empty())
+        }
+        _ => Err(refused(format!("no game setup word {:?} yet", f.word))),
+    }
 }
 
 /// The answers `game` gives the verb `a`: `None` when it is not `game`'s.

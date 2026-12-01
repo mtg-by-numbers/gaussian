@@ -1,0 +1,40 @@
+# The same batch, and p2 lets the shield serve the first source: the 3 is
+# prevented and the 2 from the other source is dealt. The shield is gone
+# after the batch, so it cannot prevent a later hit (CR 615.7, 615.8).
+scenario owner624-a-once-shield-takes-the-chosen-source
+cites 615.7 615.8
+source cr-rule 615.7
+seats 2
+format duel
+tag replace combat damage
+def "Large Bear" creature 3/3
+def "Small Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Large Bear" as @large
+card p1 battlefield "Small Bear" as @small
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 all once
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @large p2
+p1 attack @small p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose 0
+
+[expect]
+life p2 18
+decision p1 priority damage
+events ShieldUse 1

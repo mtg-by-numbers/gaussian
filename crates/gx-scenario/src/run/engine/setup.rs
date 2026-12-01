@@ -100,6 +100,7 @@ impl<G: Layout> Game<G> {
             gm.start_game(sc, row)?;
         } else {
             gm.position(sc)?;
+            gm.replace_setup();
         }
         gm.log.clear(); // `events` counts from the first action (16)
         Ok(gm)
@@ -196,6 +197,45 @@ impl<G: Layout> Game<G> {
                 self.write_slot(b.obj.slot as usize, |s| s.stack_ability = routine);
             }
         }
+        Ok(())
+    }
+
+    /// A prevention shield on `seat`'s damage written into the first free
+    /// shield row: `amount` of it, or all of it, ending at its first use
+    /// when `once` (CR 615.7, 615.8).
+    pub(super) fn add_shield(
+        &mut self,
+        seat: u8,
+        amount: Option<u32>,
+        once: bool,
+    ) -> Result<(), Refusal> {
+        use gx_state::event::emit::shield_flag;
+        use gx_state::store::d07_replacement::Shield;
+        let remaining = match amount {
+            None => 0xFFFF,
+            Some(n) => u16::try_from(n).map_err(|_| refused("a shield amount is below 65535"))?,
+        };
+        let r = self.g.regions();
+        let row = (0..r.shields.len())
+            .find(|&k| {
+                r.shields_free
+                    .get(k / 32)
+                    .is_some_and(|w| w & (1 << (k % 32)) != 0)
+            })
+            .ok_or_else(|| refused("no free shield row"))?;
+        r.shields[row] = Shield {
+            recipient: u32::from(seat),
+            source: u32::from(seat),
+            remaining,
+            flags: if once && self.mutation != Mutation::ShieldNeverOnce {
+                shield_flag::ONCE
+            } else {
+                0
+            },
+            ..Shield::ZERO
+        };
+        r.shields_free[row / 32] &= !(1 << (row % 32));
+        self.touched(None, None, facet::SHIELDS);
         Ok(())
     }
 

@@ -59,8 +59,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 615.4 | Must exist before the damage event | `gx-core::replace` probe | `index` | follows: shields registered at resolution |
 | 615.5 | A prevention rider runs right after the prevention | `gx-core::control::replace` rider ops after the event | `frame` | partial: rider scope unbound |
 | 615.6 | Prevented damage never happens | `gx-state::event` no `DamageDealt` for prevented amounts | `event` | follows |
-| 615.7 | Shields of N damage; the recipient chooses among sources | `gx-core::control::replace` shield split decision | `decision` | partial: no choice across sources |
-| 615.8 | "The next time a source would deal damage" | `gx-view::repl_index` once flag, spent after use | `index` | follows |
+| 615.7 | Shields of N damage; the recipient chooses among sources | `gx-core::control::replace` shield split decision | `decision` | partial: the shield's player chooses which source is served first (apply or decline per row); a finite shield's amount then follows greedily, no free split |
+| 615.8 | "The next time a source would deal damage" | `gx-core::replace` once shield serves one source's rows of the batch, then ends | `index` | follows |
 | 615.9 | Prevention from a source of a player's choice | `gx-core::control::choose` at resolution; filter rechecked at damage | `decision` | follows |
 | 615.10 | Static prevention of a specific amount, per event | `gx-view::repl_index` static entry with amount | `index` | follows |
 | 615.11 | Shields over several untargeted recipients | `gx-state::store` one shield per recipient | `table` | follows |
@@ -68,7 +68,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 615.12a | A prevention applies once to unpreventable damage | `gx-core::control::replace` applied set | `frame` | follows |
 | 615.13 | Triggers on prevented damage, once per prevention | `gx-core::trigger` observes `ShieldUse` | `index` | follows |
 | 616 | Group title | none | `definition` | none |
-| 616.1 | Affected controller, owner or player chooses; APNAP | `gx-core::control::replace` decider | `decision` | follows |
+| 616.1 | Affected controller, owner or player chooses; APNAP | `gx-core::replace` decider; rows sorted APNAP before phase 1 | `decision` | follows |
 | 616.1a | Self-replacement first | `gx-compile::routine` inline branch | `compile` | follows |
 | 616.1b | Then control-on-entering effects | `gx-view::repl_index` replacement class control | `index` | not-impl: never read |
 | 616.1c | Then copy-on-entering effects | `gx-view::repl_index` replacement class copy | `index` | not-impl: copy layer dropped |
