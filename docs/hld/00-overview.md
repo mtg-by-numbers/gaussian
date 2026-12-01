@@ -74,7 +74,8 @@ not listed here does not exist.
 | `gx-ir` | `card`, `ability`, `effect`, `filter`, `cost`, `keyword`, `value` | the typed IR | `front` |
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |
-| | `keyword` | keywords expanded into abilities, statics, replacements, checks | `compile` |
+| | `mech` | the parameterised keywords of a face expanded into its row: protection, landwalk, enchant, equip, fortify, devoid | `compile` |
+| | `keyword` | empty module; keywords are expanded in `mech` and `layout` | `compile` |
 | | `layout` | card definition layout, face tables | `compile` |
 | | `link` | doc comment only: a game's program is linked in `gx-bench::real_cmdr::link` (pool, deck lists, legality word, `RealBook::of`) | `compile` |
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
