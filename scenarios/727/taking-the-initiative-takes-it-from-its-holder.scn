@@ -7,13 +7,8 @@ source cr-rule 727.3
 seats 4
 format duel
 tag status multiplayer
-def "Seize Hold" instant cost {R} does "DESIGNATE ctx.controller, #1, #0; RET"
 
 [setup]
-card p2 hand "Seize Hold" as @first
-card p3 hand "Seize Hold" as @second
-mana p2 {R}
-mana p3 {R}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 card p3 library "Filler Card" x 5
@@ -28,11 +23,7 @@ not-designated p3 initiative
 not-designated p4 initiative
 
 [actions]
-p2 cast @first
-p2 pass
-p3 pass
-p4 pass
-p1 pass
+p2 op DESIGNATE p2 initiative 1
 
 [expect]
 designated p2 initiative
@@ -40,12 +31,7 @@ not-designated p3 initiative
 events Designate 1
 
 [actions]
-p2 pass
-p3 cast @second
-p3 pass
-p4 pass
-p1 pass
-p2 pass
+p3 op DESIGNATE p3 initiative 1
 
 [expect]
 designated p3 initiative

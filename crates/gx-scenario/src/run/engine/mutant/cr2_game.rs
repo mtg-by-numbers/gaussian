@@ -43,6 +43,12 @@ group! {
     StartingSeatSkipsDraw,
     /// The first turn goes to the seat after the starting seat (CR 103.8).
     FirstTurnPassedOn,
+    /// A Commander deck may carry a sideboard of fifteen (CR 903.5f broken).
+    CommanderSideboardAllowed,
+    /// A constructed sideboard has no size limit (CR 100.4a broken).
+    ConstructedSideboardUnbounded,
+    /// A Brawl game starts at the Commander life, 40 (CR 103.4d broken).
+    BrawlStartsAtForty,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -61,6 +67,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FirstMulliganCounted, &["800.6", "903.12g"]),
     (M::StartingSeatSkipsDraw, &["800.7"]),
     (M::FirstTurnPassedOn, &["103.8"]),
+    (M::CommanderSideboardAllowed, &["903.5f"]),
+    (M::ConstructedSideboardUnbounded, &["100.4a"]),
+    (M::BrawlStartsAtForty, &["103.4d"]),
 ];
 
 /// The turn-begin event's ordinal, to find the first turn.
@@ -74,8 +83,15 @@ impl Hooks for M {
             M::CommanderAsConstructed => {
                 (f.deck_min, f.deck_max, f.copies) = (60, None, 4);
             }
+            M::CommanderSideboardAllowed if f.commander.is_some() => f.sideboard = 15,
+            M::ConstructedSideboardUnbounded if f.commander.is_none() => f.sideboard = u8::MAX,
             _ => {}
         }
+    }
+
+    fn start_life(self, row: u8, _seats: u8, life: i32) -> i32 {
+        let brawl = gx_prog::format::format(row).is_some_and(|f| f.id == gx_prog::format::FormatId::Brawl);
+        if self == M::BrawlStartsAtForty && brawl { 40 } else { life }
     }
 
     fn deck_facts(self, f: &mut DeckFacts) {

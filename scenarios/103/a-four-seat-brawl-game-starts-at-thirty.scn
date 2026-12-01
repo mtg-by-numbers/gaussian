@@ -1,0 +1,23 @@
+# In a multiplayer Brawl game each seat starts at 30 life (CR 103.4d).
+scenario a-four-seat-brawl-game-starts-at-thirty
+cites 103.4d
+source cr-rule 103.4d
+seats 4
+format brawl
+tag game start multiplayer
+def "Dawn Warden" legendary planeswalker colour W
+
+[setup]
+commander p1 "Dawn Warden"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+life p1 30
+life p2 30
+life p3 30
+life p4 30

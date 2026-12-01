@@ -1,0 +1,29 @@
+# Commander games do not use sideboards: a deck with a sideboard card is
+# refused, the same deck without one is legal (CR 903.5f).
+scenario a-commander-deck-has-no-sideboard
+cites 903.5f
+source cr-rule 903.5f
+seats 4
+format commander
+tag commander deck multiplayer
+def "Dawn Regent" legendary creature 2/2 colour W
+def "Wide Field" basic land
+def "Pale Hound" creature 1/1 colour W
+
+[setup]
+commander p1 "Dawn Regent"
+card p1 library "Wide Field" x 99
+sideboard p1 "Pale Hound"
+commander p2 "Dawn Regent"
+card p2 library "Wide Field" x 99
+commander p3 "Dawn Regent"
+card p3 library "Wide Field" x 99
+sideboard p3 "Wide Field" 3
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 Sideboard(1)
+deck p2 legal
+deck p3 Sideboard(3)

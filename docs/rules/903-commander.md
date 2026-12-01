@@ -73,7 +73,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.5c | Identity within the commander's | `gx-prog::format` deck check | `check` | follows |
 | 903.5d | Basic land types within the commander's identity | `gx-prog::format` deck check | `check` | follows |
 | 903.5e | A commander's own deck-construction abilities apply only while it is the deck's commander, before the game (new at the 2026-11-06 pin) | `gx-prog::format` deck check reads the commander's deck-construction ability (`DeckFacts::as_commander`) | `check` | follows |
-| 903.5f | No sideboards (was 903.5e before the 2026-11-06 pin) | `gx-prog::format` sideboard size 0 | `table` | partial: sideboard not rejected |
+| 903.5f | No sideboards (was 903.5e before the 2026-11-06 pin) | `gx-prog::format` sideboard size 0 | `table` | follows |
 | 903.6 | Commander starts in the command zone; shuffle the rest | `gx-core::control::game` start | `frame` | follows |
 | 903.7 | Life 40, hand of seven | `gx-prog::format` starting life and hand | `table` | follows |
 | 903.8 | Cast from the command zone with tax {2} per previous cast | `gx-core::cost` tax from `CAST_TALLY` | `op` | follows |

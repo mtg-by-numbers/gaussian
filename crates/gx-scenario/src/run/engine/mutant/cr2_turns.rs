@@ -81,20 +81,23 @@ pub const ALL: &[(M, &[&str])] = &[
 struct Saved {
     stack: usize,
     extra: u8,
+    /// The action is the `ADD_STEP` op itself (written as an `op` verb).
+    adds: bool,
 }
 
 impl super::hooks::Hooks for M {
     fn before<G: Layout>(
         self,
         g: &mut Game<G>,
-        _code: Option<Opcode>,
+        code: Option<Opcode>,
         _regs: &[u32; 8],
     ) -> Option<Box<dyn Any>> {
+        let adds = code == Some(Opcode::AddStep);
         let z = gx_state::zone::stack(g.n());
         let r = g.g.regions();
         let stack = gx_state::zone::header_of(r.index, z).map_or(0, |h| r.zones[h].len as usize);
         let extra = r.turn_plan.n_extra();
-        Some(Box::new(Saved { stack, extra }))
+        Some(Box::new(Saved { stack, extra, adds }))
     }
 
     fn after<G: Layout>(
@@ -106,6 +109,7 @@ impl super::hooks::Hooks for M {
         let saved = saved.and_then(|s| s.downcast_ref::<Saved>());
         let was = saved.map_or(0, |s| s.stack);
         let extra = saved.map_or(0, |s| s.extra);
+        let adds = saved.is_some_and(|s| s.adds);
         let z = gx_state::zone::stack(g.n());
         let p = g.g.regions();
         let now = gx_state::zone::header_of(p.index, z).map_or(0, |h| p.zones[h].len as usize);
@@ -130,7 +134,7 @@ impl super::hooks::Hooks for M {
             M::GrantOnOthersTurn => {
                 // A resolution happened and nothing was added: add it, as an
                 // effect that ignores whose turn it is would.
-                if was > now && plan.n_ins() == 0 {
+                if (was > now || adds) && plan.n_ins() == 0 {
                     plan.inserted[0] = 1;
                     plan.inserted[1] = 2;
                     plan.set_n_ins(1);
