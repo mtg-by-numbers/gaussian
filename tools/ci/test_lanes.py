@@ -74,6 +74,13 @@ class Load(unittest.TestCase):
         pinned = list(pins.PINNED) + ["docs/hld/spec/bench-manifest.json", "docs/bench/README.md", "docs/blog/img/09-depth.svg"]
         self.assertEqual(lanes.violations(tracked, pinned, "bot/pins", []), [])
 
+    def test_an_agent_lane_branch_belongs_to_the_rule_lane(self):
+        with open(os.path.join(HERE, "lanes.toml"), encoding="utf-8") as fh:
+            tracked = lanes.load(fh.read())[1]
+        paths = ["scenarios/701/x.scn", "crates/gx-core/src/exec/faces.rs", "docs/rules/701-choices-and-faces.md"]
+        self.assertEqual(lanes.violations(tracked, paths, "agy-866-enter", []), [])
+        self.assertNotEqual(lanes.violations(tracked, ["tools/ci/lanes.toml"], "agy-866-enter", []), [])
+
 
 class Script(unittest.TestCase):
     """The script in a repository: the claims come from the base commit."""
