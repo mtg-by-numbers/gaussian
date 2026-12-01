@@ -473,4 +473,14 @@ pub mod leg {
     pub const LIFE: u8 = 4;
     /// [`SACRIFICE`] of permanents other than the source (CR 109.2).
     pub const SACRIFICE_OTHER: u8 = 5;
+    /// Put `n` loyalty counters on the source (CR 606.2, 606.4; `+N`, or `0`
+    /// when `n == 0`), enforcing CR 606.3 timing and once-per-turn-per-permanent
+    /// activation.
+    pub const LOYALTY_ADD: u8 = 6;
+    /// Remove `n` loyalty counters from the source (CR 606.2, 606.4, 606.6;
+    /// `-N`), requiring at least `n` loyalty counters and enforcing CR 606.3.
+    pub const LOYALTY_REMOVE: u8 = 7;
+    /// Activate only once each turn per permanent (CR 602.5b): tracked per
+    /// object and ability, persisting across controller changes.
+    pub const ONCE_PER_TURN: u8 = 8;
 }

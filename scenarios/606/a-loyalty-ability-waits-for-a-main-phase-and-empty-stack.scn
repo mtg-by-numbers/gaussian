@@ -1,0 +1,49 @@
+# A loyalty ability may be activated only during a main phase of its
+# controller's turn when the stack is empty.
+scenario a-loyalty-ability-waits-for-a-main-phase-and-empty-stack
+cites 606.3 306.5d 209.2
+source cr-rule 606.3
+seats 2
+format duel
+tag activate loyalty timing
+def "Dusk Seer" planeswalker loyalty-ability +1 "GAIN_LIFE ctx.controller, #1; RET"
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Dusk Seer" as @seer counter loyalty 3
+card p1 hand "Quick Spark" as @spark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+not-offered activate @seer 0
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+offered activate @seer 0
+
+[actions]
+p1 cast @spark
+
+[expect]
+not-offered activate @seer 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+offered activate @seer 0
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+
+[expect]
+not-offered activate @seer 0
+decision p1 priority main1

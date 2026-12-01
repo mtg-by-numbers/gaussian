@@ -1,0 +1,51 @@
+# A loyalty ability with a negative cost -N cannot be activated unless the
+# permanent has at least N loyalty counters on it.
+scenario a-negative-loyalty-cost-needs-enough-loyalty-counters
+cites 606.6 606.4
+source cr-rule 606.6
+seats 2
+format duel
+tag activate loyalty cost
+def "Vale Seer" planeswalker loyalty-ability +1 "GAIN_LIFE ctx.controller, #1; RET" loyalty-ability -3 "GAIN_LIFE ctx.controller, #4; RET"
+
+[setup]
+card p1 battlefield "Vale Seer" as @seer counter loyalty 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @seer 0
+not-offered activate @seer 1
+
+[actions]
+p1 activate @seer ability 0
+p1 pass
+p2 pass
+
+[expect]
+counter @seer loyalty 3
+life p1 21
+
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+offered activate @seer 1
+
+[actions]
+p1 activate @seer ability 1
+
+[expect]
+zone @seer graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 25
+decision p1 priority main1

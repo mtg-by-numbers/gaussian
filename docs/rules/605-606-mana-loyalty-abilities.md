@@ -91,10 +91,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 605.5b | A spell is never a mana ability | `gx-compile::routine` | `compile` | follows |
 | 606 | Group title | none | `definition` | none |
 | 606.1 | Loyalty abilities are activated abilities | `gx-ir::ability` loyalty kind | `definition` | definition |
-| 606.2 | A loyalty symbol in the cost makes a loyalty ability | `gx-compile::routine` loyalty bit | `compile` | follows |
-| 606.3 | Main phase, empty stack, once per turn per permanent | `gx-compile::filter` timing plus `ACT_LOG` loyalty count per permanent | `filter` | follows |
-| 606.4 | The cost adds or removes loyalty counters | `gx-core::cost` counter part | `op` | none |
-| 606.6 | A negative cost needs enough loyalty counters | `gx-core::cost` payability of the counter part | `check` | follows |
+| 606.2 | A loyalty symbol in the cost makes a loyalty ability | `gx-core::control::activate` loyalty legs (`LOYALTY_ADD`, `LOYALTY_REMOVE`) | `compile` | partial: +N, 0 and -N loyalty legs in exec and scenario layers; -X and gx-ir lowering not built |
+| 606.3 | Main phase, empty stack, once per turn per permanent | `gx-core::control::activate` sorcery timing plus per-permanent turn mark in `links` | `filter` | follows |
+| 606.4 | The cost adds or removes loyalty counters | `gx-core::control::activate` loyalty counter cost (`AddCounters`, `RemoveCounters`) | `op` | partial: +N, 0 and -N loyalty costs built; -X not built |
+| 606.6 | A negative cost needs enough loyalty counters | `gx-core::control::activate` loyalty counter payability check | `check` | follows |
 
 ## How the reference engines do it
 

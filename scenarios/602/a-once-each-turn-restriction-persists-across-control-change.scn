@@ -1,0 +1,64 @@
+# A once-each-turn activation restriction continues to apply to the permanent
+# even if its controller changes during the same turn.
+scenario a-once-each-turn-restriction-persists-across-control-change
+cites 602.5b
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction
+def "Brass Automaton" artifact creature 2/2 activated {0} "GAIN_LIFE ctx.controller, #1; RET" once-each-turn
+def "Quick Tether" enchantment aura cost {U} target creature control-enchanted keywords flash
+
+[setup]
+card p1 battlefield "Brass Automaton" as @bot
+card p2 hand "Quick Tether" as @tether
+mana p2 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @bot 0
+
+[actions]
+p1 activate @bot ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 21
+not-offered activate @bot 0
+
+[actions]
+p1 pass
+p2 cast @tether target @bot
+p2 pass
+p1 pass
+
+[expect]
+# p1 has priority first; pass to p2 so p2 can check its options on @bot.
+decision p1 priority main1
+
+[actions]
+p1 pass
+
+[expect]
+# Still turn 1: p2 now controls @bot, but the once-each-turn limit still holds.
+not-offered activate @bot 0
+
+[actions]
+p2 pass-to p2 main1
+
+[expect]
+offered activate @bot 0
+
+[actions]
+p2 activate @bot ability 0
+p2 pass
+p1 pass
+
+[expect]
+life p2 21
+not-offered activate @bot 0
+decision p2 priority main1
