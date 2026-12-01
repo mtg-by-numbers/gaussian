@@ -28,10 +28,13 @@ mod counts;
 mod deck;
 mod ext;
 mod flags;
+mod may;
 mod mutant;
 mod observe;
 mod ops;
 mod program;
+#[cfg(test)]
+mod seams;
 mod setup;
 mod tape;
 mod verbs;
@@ -128,6 +131,8 @@ pub struct Game<G: Layout> {
     abilities: Vec<Option<String>>,
     /// Each seat's deck-check verdict (`deck`, CR 903.5).
     decks: Vec<String>,
+    /// An optional `op` waiting on its choice (`op ... may`, [`may`]).
+    may: Option<may::MayOp>,
 }
 
 /// A refusal: the scenario fails at that line.
@@ -356,7 +361,7 @@ impl<G: Layout> Game<G> {
         if objs.len() > 1 && objs.iter().all(|x| matches!(x, Arg::Handle(_))) {
             return self.batch_op(a, code, objs);
         }
-        let (regs, ops) = self.operands(a, code)?;
+        let (regs, ops, may) = self.operands(a, code)?;
         let regs = self.cr_1b_regs(code, regs);
         let regs = self.ext_regs(code, regs);
         let op = Instr::new(code, ops[0], ops[1], ops[2])
@@ -368,6 +373,9 @@ impl<G: Layout> Game<G> {
             .or_else(|| self.ext_op(code, &regs))
         {
             return Ok(n);
+        }
+        if may {
+            return self.may_op(a.seat.0, code, regs, op);
         }
         // A replacement choice suspends the batch; a multi-batch op would
         // lose its remaining batches until the engine restarts ops (W4-7).
@@ -403,6 +411,18 @@ impl<G: Layout> Game<G> {
         regs: [u32; 8],
         ops: &[Op],
     ) -> Result<Result<(), ExecError>, Refusal> {
+        self.exec_at(seat, regs, ops, 0).map(|(r, _)| r)
+    }
+
+    /// Runs a routine for `seat` from op `pc`, armed; with the registers
+    /// it ended with (a run held at a choice goes on from them, `may`).
+    fn exec_at(
+        &mut self,
+        seat: u8,
+        regs: [u32; 8],
+        ops: &[Op],
+        pc: u16,
+    ) -> Result<(Result<(), ExecError>, [u32; 8]), Refusal> {
         let active = self.g.regions().turn_plan.active;
         let mut ctx = Context::seats(seat, active);
         ctx.slots[gop::Ctx::Source as usize] = 0;
@@ -416,6 +436,7 @@ impl<G: Layout> Game<G> {
             },
         );
         ex.regs.r = regs;
+        ex.pc = pc;
         let r = ex.run::<Full, Counts, G, ScenarioTape>(
             &mut self.g,
             &mut self.d,
@@ -428,7 +449,7 @@ impl<G: Layout> Game<G> {
         if allocs != 0 {
             return Err(refused(format!("exec allocated {allocs} times")));
         }
-        Ok(r.map(|_| ()))
+        Ok((r.map(|_| ()), ex.regs.r))
     }
 
     fn tape(&mut self, t: &TapeEntry) -> Result<(), Refusal> {
@@ -536,6 +557,10 @@ impl Engine for CoreEngine {
         each!(self, g => g.observe(expect), Observed::Unknown)
     }
     fn open_decision(&mut self) -> Option<String> {
+        // An optional `op` held at its choice is open (`may`).
+        if let Some(m) = each!(self, g => g.may, None) {
+            return Some(format!("p{} choose", m.seat + 1));
+        }
         // With no frame on the stack (a written position no decision verb
         // entered), nothing is open, and nothing is stepped.
         let depth = each!(self, g => g.g.regions().control.depth, 0);

@@ -282,6 +282,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = cx.live_mask();
     let h = holder(cx.g);
     let passes = departures(cx, at, live, h)?;
+    // CR 725.1, 725.2: a turn or combat being ended gives no priority.
+    if super::turn_end::ending(cx) {
+        cx.pop()?;
+        return Ok(Flow::Continue);
+    }
     if u32::from(passes) >= live.count_ones() {
         match stack_top(cx.g) {
             Some((top, ctl)) => resolve_top(cx, f, top, ctl)?,

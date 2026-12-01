@@ -37,10 +37,13 @@ mod words;
 use super::mutant::{self, Mutation};
 use crate::dsl::{Def, Where};
 use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTINES, TriggerRow};
+use gx_prog::casting::Casting;
+use gx_prog::costmod::CostMod;
+use gx_prog::enter::Entry;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, layer};
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
@@ -81,6 +84,20 @@ struct Row {
     /// Static abilities (CR 604): `control-enchanted`'s first (layer 2),
     /// then the layer-4 subtype statics (CR 613.1d).
     statics: Vec<Static>,
+    /// Its additional mana cost (CR 118.8; `Spell::additional`). The base
+    /// row has none; a lane's `row` fills it (cr2-seams2).
+    additional: Pips,
+    /// Its cost modifiers (CR 601.2f; `Program::cost_mods`). A lane's `row` fills them.
+    cost_mods: Vec<CostMod>,
+    /// Its ways to be cast besides the printed one (CR 601.2b, 118.9;
+    /// `Program::casting`). A lane's `row` fills them.
+    casting: Vec<Casting>,
+    /// How it enters (CR 614.1c; `Program::entry`): loyalty or defense
+    /// counters (CR 306.5b, 310.4b). A lane's `row` fills it.
+    entry: Entry,
+    /// Whether its abilities change a rule of the game (CR 613.11;
+    /// `Program::has_rules`). A lane's `row` sets it beside its rule parts.
+    rules: bool,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -152,6 +169,18 @@ pub struct ScenarioProgram {
     /// Trigger-time conditions of `intervening` words, by trigger routine
     /// (`Program::trigger_cond`, `program::flow`).
     conds: BTreeMap<u16, gx_prog::spell::Cond>,
+    /// The program facts a lane's rows fill, set once when the table is built.
+    has: Has,
+}
+
+/// The `Program::has_*` facts of the rows' lane-filled fields
+/// ([`ScenarioProgram::facts`]): with none set the engine reads nothing.
+#[derive(Clone, Copy, Default)]
+struct Has {
+    rules: bool,
+    cost_mods: bool,
+    casting: bool,
+    entries: bool,
 }
 
 /// Target `i`'s spec with its `where` words compiled into its filter (02
@@ -233,7 +262,27 @@ impl ScenarioProgram {
         ext_link(&mut p, defs, &mut ids, mutation)?;
         p.flex = mana::flex(&p, mutation);
         p.ids = ids;
+        p.facts();
         Ok(p)
+    }
+
+    /// Sets the `Program::has_*` facts from the rows, once the rows and
+    /// every lane's links are built: a rule part on any static or effect
+    /// (layer [`layer::RULES`]) also sets `has_rules`.
+    fn facts(&mut self) {
+        let rows = &self.rows;
+        let any = |f: fn(&Row) -> bool| rows.iter().any(f);
+        let rule_part = self
+            .parts
+            .values()
+            .chain(self.effects.values())
+            .any(|p| p.layer == layer::RULES);
+        self.has = Has {
+            rules: rule_part || any(|r| r.rules),
+            cost_mods: any(|r| !r.cost_mods.is_empty()),
+            casting: any(|r| !r.casting.is_empty()),
+            entries: any(|r| r.entry != Entry::NONE),
+        };
     }
 
     fn row(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Row, String> {
@@ -325,6 +374,11 @@ impl ScenarioProgram {
             regs: regs_of(d.does.as_deref()),
             faces: Vec::new(),
             layout: faces::layout(&d.faces, mutation),
+            additional: [0; 8],
+            cost_mods: Vec::new(),
+            casting: Vec::new(),
+            entry: Entry::NONE,
+            rules: false,
         })
     }
 
@@ -353,6 +407,11 @@ impl ScenarioProgram {
         self.rows.get(*self.bound.get(&card)?)
     }
 
+    /// The row of face `face` of `card`, if it has one.
+    fn face_at(&self, card: u16, face: u8) -> Option<&Row> {
+        self.rows.get(self.face_row(card, face)?)
+    }
+
     /// The row of face `face` of `card`: its own for face 0, else the def
     /// its `back` or `half` names; none for a face it does not have.
     fn face_row(&self, card: u16, face: u8) -> Option<usize> {
@@ -367,7 +426,7 @@ impl ScenarioProgram {
         let r = self.rows.get(row).filter(|r| r.spell)?;
         Some(Spell {
             cost: r.cost,
-            additional: [0; 8],
+            additional: r.additional,
             targets: &r.targets,
             timing: r.timing,
             ops: &r.ops,
@@ -492,6 +551,29 @@ impl Program for ScenarioProgram {
             .copied()
             .unwrap_or(gx_prog::spell::Cond::NONE)
     }
+    fn has_rules(&self) -> bool {
+        self.has.rules
+    }
+    fn has_cost_mods(&self) -> bool {
+        self.has.cost_mods
+    }
+    fn cost_mods(&self, card: u16, face: u8) -> &[CostMod] {
+        self.face_at(card, face)
+            .map_or(&[], |r| r.cost_mods.as_slice())
+    }
+    fn has_casting(&self) -> bool {
+        self.has.casting
+    }
+    fn casting(&self, card: u16, face: u8) -> &[Casting] {
+        self.face_at(card, face)
+            .map_or(&[], |r| r.casting.as_slice())
+    }
+    fn has_entries(&self) -> bool {
+        self.has.entries
+    }
+    fn entry(&self, card: u16, face: u8) -> Entry {
+        self.face_at(card, face).map_or(Entry::NONE, |r| r.entry)
+    }
 }
 
 /// Keyword counter kinds (CR 122.1b): each keyword's scenario word
@@ -512,3 +594,6 @@ pub fn keyword_counters(mutation: Mutation) -> impl Iterator<Item = (String, u8)
         )
     })
 }
+
+#[cfg(test)]
+mod seams;

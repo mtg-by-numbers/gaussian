@@ -253,7 +253,17 @@ impl<G: Layout> Game<G> {
     }
 
     /// `decision SEAT KIND [STEP]`: who is asked, what, and in which step.
-    fn decision(&mut self, s: crate::dsl::Seat, kind: &str, step: Option<&str>) -> Observed {
+    pub(super) fn decision(
+        &mut self,
+        s: crate::dsl::Seat,
+        kind: &str,
+        step: Option<&str>,
+    ) -> Observed {
+        // An optional `op` held at its choice is the pending decision (`may`).
+        if let Some(m) = self.may {
+            let ok = m.seat == s.0 && kind == "choose" && step.is_none();
+            return check(ok, format!("p{} choose (op ... may)", m.seat + 1));
+        }
         let d = match self.pending() {
             Ok(Some(d)) => d,
             Ok(None) => return Observed::Differs("no decision: the game is over".into()),
