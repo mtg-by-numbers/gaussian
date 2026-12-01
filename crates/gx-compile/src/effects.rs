@@ -29,7 +29,7 @@
 
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::keyword_bit;
-use crate::routine::{Compiled, filter_ref, set_filter};
+use crate::routine::{Compiled, emit_skips, filter_ref, patch_skips, set_filter};
 use crate::statics::Op;
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
@@ -235,20 +235,13 @@ pub(crate) fn line(
             lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
         }
         Recipient::Objects(s) => {
-            let (f, other) = set_filter(s)?;
+            let (f, excluded) = set_filter(s)?;
             let f = filter_ref(c, &f, st)?;
             let r = reg(next)?;
             lines.push("SET_OP s0, s0, #0".into());
             let head = lines.len();
             lines.push(String::new());
-            let skip = if other {
-                let q = reg(next)?;
-                lines.push(format!("EQ r{q}, r{r}, ctx.self"));
-                lines.push(String::new());
-                Some((q, lines.len() - 1))
-            } else {
-                None
-            };
+            let skips = emit_skips(lines, next, r, &excluded)?;
             lines.push(format!("SET_ADD s0, r{r}, #0"));
             let nx = lines.len();
             lines.push(format!("NEXT #{head}"));
@@ -258,11 +251,7 @@ pub(crate) fn line(
             if let Some(l) = lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
             }
-            if let Some((q, at)) = skip
-                && let Some(l) = lines.get_mut(at)
-            {
-                *l = format!("JUMP_IF r{q}, #{nx}");
-            }
+            patch_skips(lines, &skips, nx);
         }
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
     }

@@ -253,15 +253,17 @@ pub(super) fn cond(b: &Body, st: &Subtypes) -> Result<Cond, Refusal> {
     };
     Ok(match fold(k)? {
         Fold::Count(s, op, n) => {
-            let (f, other) = set_filter(&s)?;
-            // "Another": the source is not counted (CR 109.2).
-            let f = if other {
-                Filter::AllOf(vec![
-                    f,
-                    Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
-                ])
-            } else {
+            let (f, excluded) = set_filter(&s)?;
+            // Re-attach peeled identity exclusions (`Source` compiles to
+            // `atom::SOURCE != 1`, CR 109.2; targets refuse).
+            let f = if excluded.is_empty() {
                 f
+            } else {
+                let mut all = vec![f];
+                for ex in excluded {
+                    all.push(Filter::Not(Box::new(Filter::SameObject(ex))));
+                }
+                Filter::AllOf(all)
             };
             Cond {
                 kind: cond::COUNT,
