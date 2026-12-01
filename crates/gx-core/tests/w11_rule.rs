@@ -558,3 +558,25 @@ fn menace_is_not_offered_a_first_blocker_when_the_second_cannot_block() {
     let d = w.blockers(o).expect("a blocker decision");
     assert_eq!(w.blocks(&d), 2);
 }
+
+/// CR 509.1, 702.111b: with a menace attacker and one creature that "can't
+/// block" beside one that may, the seat is either skipped (no block possible)
+/// or holds a decision that lists a legal answer; never an empty decision.
+#[test]
+fn a_menace_attacked_seat_never_holds_an_empty_decision() {
+    for sitters in 1..=2u8 {
+        let mut w = W::new(7);
+        let a = w.active();
+        let def = next(a);
+        let atk = w.create(MENACER, a, 0);
+        if sitters == 1 {
+            w.create(BEAR, def, 0);
+        }
+        w.create(SITTER, def, 0);
+        let o = w.declare(atk, def);
+        if let Some(d) = w.blockers(o) {
+            assert_eq!(w.blocks(&d), 0);
+            assert!(!w.codes(&d).is_empty(), "declaring no blocks stays legal");
+        }
+    }
+}

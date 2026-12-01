@@ -160,6 +160,26 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     owed.is_none()
 }
 
+/// Whether `b` alone may block attacker `a`: the one predicate for a first
+/// blocker and for the second blocker a menace attacker needs, so the two
+/// cannot drift apart and leave a seat owing a blocker it cannot name
+/// (CR 509.1, 509.1b, 613.11, 702.14c, 702.111b).
+fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Unit,
+    b: &Unit,
+    seat: u8,
+) -> bool {
+    if !super::rule::may_block(cx, b, seat) || !super::rule::blockable(cx, a, b) {
+        return false;
+    }
+    if !evasion_allows(a, b) {
+        return false;
+    }
+    // 702.14c: skipped unless the program has a landwalk face (10 "Landwalk").
+    !(a.any(kw::LANDWALK) && cx.env.derive.prog.has_landwalk() && landwalked(cx, a, seat))
+}
+
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,
 /// the evasion rules allow the pair, and a menace attacker not yet blocked
 /// has a second possible blocker (702.111b).
@@ -173,16 +193,7 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(a) = attacker_unit(cx, row, seat) else {
         return false;
     };
-    // CR 509.1, 509.1b, 613.11: rules on who may block and what may be
-    // blocked (the rule family's).
-    if !super::rule::may_block(cx, u, seat) || !super::rule::blockable(cx, &a, u) {
-        return false;
-    }
-    if !evasion_allows(&a, u) {
-        return false;
-    }
-    // 702.14c: skipped unless the program has a landwalk face (10 "Landwalk").
-    if a.any(kw::LANDWALK) && cx.env.derive.prog.has_landwalk() && landwalked(cx, &a, seat) {
+    if !pair_may_block(cx, &a, u, seat) {
         return false;
     }
     if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
@@ -190,8 +201,7 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     for slot in super::members(mine, 0) {
         if slot != u.obj.slot as usize
-            && super::unit(cx, slot)
-                .is_some_and(|b| evasion_allows(&a, &b) && super::rule::may_block(cx, &b, seat))
+            && super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, &a, &b, seat))
         {
             return true;
         }
