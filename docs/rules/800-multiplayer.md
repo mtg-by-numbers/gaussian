@@ -25,7 +25,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 800.4e | Combat damage to a departed player is not assigned | `gx-core::control::combat` damage assignment | `check` | deviates: attackers removed from combat |
 | 800.4f | A departed player pays no cost | `gx-core::cost` payer check | `check` | follows |
 | 800.4g | An object's choice by a departed player passes to its controller | `gx-core::control::choose` chooser fallback | `decision` | deviates |
-| 800.4h | A rule's choice by a departed player passes to the next seat | `gx-core::control::choose` APNAP fallback | `decision` | deviates |
+| 800.4h | A rule's choice by a departed player passes to the next seat | `gx-core::control::replace` `next_live` fallback; `gx-core::control::choose` APNAP fallback | `decision` | follows |
 | 800.4i | Information about a departed player is last known | `gx-state::store` seat record kept, `SEAT_STATUS` left | `table` | follows: departed record retained |
 | 800.4j | A departed active player's turn continues without them | `gx-core::control::turn` `active_left` | `frame` | follows |
 | 800.4k | A departed player's turn does not begin | `gx-core::control::turn` next living seat | `frame` | follows |
@@ -48,7 +48,7 @@ xychart-beta
 
 | Engine | Where | Verdict | Evidence |
 |---|---|---|---|
-| gorge | [`sba.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go), [`apply_player.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply_player.go), [`turn.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go) | follows 9, partial 5, deviates 3 | Coverage rows: 800.4e removes attackers from combat; 800.4g and 800.4h pick the wrong chooser after a departure. |
+| gorge | [`sba.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/sba.go), [`apply_player.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/events/apply_player.go), [`turn.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/turn.go) | follows 10, partial 5, deviates 2 | Coverage rows: 800.4e removes attackers from combat; 800.4g picks the wrong chooser after a departure. |
 | Forge | [`Game.onPlayerLost`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/Game.java#L861) | 800.4a partial | Owned cards cease to exist, stolen permanents return, controlled cards are exiled; owned effect cards in the command zone move to the next player and keep working. |
 | XMage | [`GameImpl.leave`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L3370) | 800.4a partial | Owned permanents go outside first, then layer-2 control effects naming the leaver's permanents are discarded, stack objects the leaver controls are removed, and the leaver's remaining permanents are exiled: 800.4a's set, not its order. |
 | phase.rs | [`eliminate_players`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/elimination.rs#L199) | 800.4a correct on the path read | All simultaneous leavers depart in one event batch in the rule's step order, including announced casts and staged payments. |
@@ -56,7 +56,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 8 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -64,6 +64,7 @@ xychart-beta
 | Effect would give a departed seat control of a permanent: nothing changes | 800.4b |
 | Attackers at a seat that leaves before damage: no damage assigned, attackers remain attacking | 800.4e |
 | "Target opponent chooses" with the chosen opponent departed: the controller picks another | 800.4g |
+| Active seat concedes while two live seats' step replacements apply to its step: choice passes to the next live seat in turn order (and on again if that seat concedes) | 800.4h, 800.4j, 616.1 |
 | Active seat concedes in main phase 1: turn reaches cleanup, next turn is the next living seat | 800.4j, 800.4k |
 | "Until your next turn" effect of a departed seat ends at departure | 800.4m |
 | Four-seat game: first mulligan puts no card on the bottom; starting player draws | 800.6, 800.7 |

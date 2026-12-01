@@ -260,7 +260,7 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
     use run::engine::Mutation as M;
     let root = ledger::root().expect("repo root");
     let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let cases: [(M, &str, &str); 17] = [
+    let cases: [(M, &str, &str); 18] = [
         (M::AnnounceIgnored, "601/a-mode-is-announced.scn", "Mode"),
         (
             M::AnnounceIgnored,
@@ -336,6 +336,11 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
         (
             M::StepPassesPriority,
             "800/a-departed-seat-is-skipped.scn",
+            "Decision",
+        ),
+        (
+            M::ChoiceStaysWithLeaver,
+            "800/a-choice-outlives-its-decider.scn",
             "Decision",
         ),
     ];

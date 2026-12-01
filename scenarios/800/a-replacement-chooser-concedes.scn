@@ -1,10 +1,11 @@
 # Three seats: p2 draws with two of its replacements applying and concedes
 # while choosing which applies. The choice is withdrawn; its draw was the
-# leaver's and its replacements ceased with it, so the draw is dropped and no
-# other seat is asked (800.4a, 800.4h); p1 receives priority.
+# leaver's and its replacements ceased with it, so the draw is dropped, no
+# other seat is asked, and the multiplayer game continues with p1 receiving
+# priority (800.4, 800.4a, 104.3a).
 scenario a-replacement-chooser-concedes
-cites 800.4h 104.3a
-source cr-rule 800.4h
+cites 800.4 104.3a
+source cr-rule 800.4a
 seats 3
 format duel
 tag multiplayer leave replace

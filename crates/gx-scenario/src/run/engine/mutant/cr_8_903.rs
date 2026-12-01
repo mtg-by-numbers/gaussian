@@ -43,6 +43,9 @@ group! {
     /// A seat that concedes while it orders triggers keeps them: they are
     /// still put on the stack (CR 800.4d).
     OrderConcedeDeferred,
+    /// A choice whose decider left the game stays with the departed decider
+    /// instead of passing to the next live seat in turn order (CR 800.4h).
+    ChoiceStaysWithLeaver,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -63,6 +66,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AttackNeighboursOnly, &["806.2a"]),
     (M::AttackShifted, &["802.2a", "802.4a", "802.4b"]),
     (M::OrderConcedeDeferred, &["800.4d"]),
+    (M::ChoiceStaysWithLeaver, &["800.4h"]),
 ];
 
 /// The Commander row of `gx_prog::format::FORMATS`.
@@ -140,9 +144,6 @@ impl<G: Layout> Game<G> {
         mask: u8,
     ) -> Result<bool, crate::run::Refusal> {
         use gx_core::control::DecisionKind;
-        // 800.4h's mutant (a concession deferred while the seat chooses) is
-        // gone: its scenarios die on `lost p2` (104.3a), and none reaches a
-        // choice that outlives its chooser (#807, review cr-1201 H2).
         let kind = match self.mutation {
             Mutation::OrderConcedeDeferred => DecisionKind::TriggerOrder,
             _ => return Ok(false),
@@ -151,5 +152,29 @@ impl<G: Layout> Game<G> {
             .pending()?
             .is_some_and(|d| d.kind == kind && mask & (1 << d.answerer) != 0);
         Ok(held)
+    }
+
+    /// CR 800.4h broken: a choice whose decider left the game stays with the
+    /// departed decider instead of passing to the next live seat.
+    pub(in crate::run::engine) fn cr_8_903_decision(
+        &mut self,
+        dec: &mut gx_core::control::Decision,
+    ) {
+        if self.mutation != Mutation::ChoiceStaysWithLeaver {
+            return;
+        }
+        let left = self
+            .g
+            .regions()
+            .seat_fields
+            .get(core::mem::offset_of!(
+                gx_state::store::d13_multiplayer::SeatHeader,
+                left
+            ))
+            .copied()
+            .unwrap_or(0);
+        if dec.kind == gx_core::control::DecisionKind::Choose && left & (1 << dec.seat) != 0 {
+            dec.answerer = dec.seat;
+        }
     }
 }

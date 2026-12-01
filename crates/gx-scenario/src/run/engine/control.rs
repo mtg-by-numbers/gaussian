@@ -344,7 +344,10 @@ impl<G: Layout> Game<G> {
         // CR 104.4a broken: the state-based check this step ran may have ended the game.
         self.draw_mutation();
         match o {
-            Outcome::Decision(dec) => Ok(Some(dec)),
+            Outcome::Decision(mut dec) => {
+                self.cr_8_903_decision(&mut dec);
+                Ok(Some(dec))
+            }
             Outcome::Halt(k) => Err(not_impl(format!("the {k:?} frame needs gx-core::control"))),
             Outcome::Over => Ok(None),
         }
