@@ -64,6 +64,13 @@ request that changes a claimed path unless its head branch matches the lane, it 
 commit, and the labels are read live, so a label added after a failure counts on a re-run of the
 failed job. Add a lane to the file when it starts and drop it when it lands.
 
+New test-card stubs in `gx-view`'s `repl_index::stub` and `trig_index::stub` take ids from their
+CR section's block (`0xFs00..=0xFs7F` for replacement stubs and `0xFs80..=0xFsFF` for triggered
+stubs, where `s` is the CR hundreds digit `1..=9`; e.g., CR 7xx uses `0xF700..=0xF7FF`), while
+`0xFE00..=0xFEFF` and `0xFF00..=0xFFFE` hold the frozen legacy stubs. Each stub is one entry in
+its file's `stubs!` table, and `gx-view`'s uniqueness test rejects duplicate ids, duplicate names,
+cross-table collisions, and out-of-range ids.
+
 ### CI and the gate
 
 `tools/toolchain.toml` pins Python, Node and bazelisk by version and sha256. The
