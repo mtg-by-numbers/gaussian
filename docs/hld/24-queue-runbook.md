@@ -83,6 +83,13 @@ tools/ci/queue.sh hold "why"     # take every queued pull request out, keep the 
 tools/ci/queue.sh release        # put them back in that order
 ```
 
+The verbs follow the engine. On the native queue, hold sets the repository variable
+`GX_QUEUE_HOLD` to the reason, takes every entry out and turns auto-merge off on every
+open non-draft pull request that has it; the auto-rebase job and the pins workflow read
+the variable and arm nothing meanwhile. Release re-arms in the recorded order, skipping
+closed, merged, draft and `needs-owner` pull requests, and unsets the variable. Never
+dequeue or re-arm by hand: [how it works](23-merge-queue.md#holding-the-queue).
+
 Hold when main is red and the fix is not ready, when runners are being restarted, and
 for the whole of a cutover or rollback. A fix for a red main lands from a `hotfix/*`
 branch, which goes to the front; add the label `hotfix` only if the batch in test

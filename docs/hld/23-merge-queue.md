@@ -158,6 +158,35 @@ is left. A batch of eight with one culprit costs three more gate runs.
 
 </details>
 
+## Holding the queue
+
+A hold is one verb, `tools/ci/queue.sh hold "why"`, and `release` undoes it; neither is
+done by hand. Under the batch engine the hold records the labelled pull requests in order
+and takes the label off. Under the native engine it sets the repository variable
+`GX_QUEUE_HOLD` to the reason, records every queue entry in position order and then every
+other open non-draft pull request with auto-merge on, takes each out of the queue and
+turns its auto-merge off. The record is a file outside the repository.
+
+```mermaid
+flowchart LR
+  H["hold: why"] --> V[("GX_QUEUE_HOLD<br/>= reason")]:::key
+  H --> F["record order,<br/>dequeue, disarm"]
+  V -.->|"read"| A["auto-rebase:<br/>re-arms nothing"]
+  V -.->|"read"| P["pins: pushes,<br/>does not arm"]
+  F --> R["release: re-arm<br/>in order"]
+  R --> U["variable unset,<br/>record removed"]
+```
+
+The variable is what keeps the queue empty while held. Two jobs put pull requests in the
+queue by themselves, and both read it: the auto-rebase job re-arms and queues nothing and
+labels no removal as an ejection, and the pins workflow still pushes `bot/pins` but does
+not put its pull request on auto-merge. `release` gives each recorded pull request
+auto-merge again in the recorded order, with no merge method (the queue sets it), a
+second apart; one whose checks are already green is queued at once. It passes over a
+pull request that is closed, merged, a draft or labelled `needs-owner`, then unsets the
+variable and removes the record. A pull request that a person arms during a hold is not
+stopped: `queue.sh status` prints the variable, and whoever queues reads it first.
+
 ## Runners and capacity
 
 A merged pull request costs runner time twice: its own `pr` check, and its share of a
@@ -192,6 +221,9 @@ queue's own configuration file and change by pull request.
 | `QUEUE_ENGINE` | `native` or `batch` | `native` |
 
 `GX_PR_TEST_SHARDS` (default 1) sets the number of `test` jobs on a pull request run; a group uses `GX_TEST_SHARDS`.
+
+One more variable, `GX_QUEUE_HOLD`, is written only by `queue.sh hold` and `release`
+([above](#holding-the-queue)): it holds the reason for a hold, and unset means no hold.
 
 ## Migration and rollback
 

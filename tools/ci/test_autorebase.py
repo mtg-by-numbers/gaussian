@@ -3,6 +3,7 @@
     python3 -m unittest tools/ci/test_autorebase.py
 """
 import json, os, sys, unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autorebase as ab  # noqa: E402
@@ -235,6 +236,54 @@ class Rearm(unittest.TestCase):
         f = Fake(prs=[pr(1, "a")], state={1: state(removed("merge_conflict"))})
         ab.sync(f, 1)
         self.assertEqual(f.did("gh", "api"), [])
+
+
+class Held(unittest.TestCase):
+    """While GX_QUEUE_HOLD is set nothing is re-armed or queued; without it the same state is."""
+
+    def mutations(self, f):
+        return [c[4].split("{")[1].split("(")[0] for c in f.did("gh", "api", "graphql") if c[4].startswith("query=mutation")]
+
+    def run_push(self, st, hold, **kw):
+        f = Fake(prs=[pr(1, "a", ["auto-rebase", "queue-ejected", "needs-rebase"])], state={1: st}, **kw)
+        env = {"GX_QUEUE_HOLD": hold} if hold is not None else {}
+        with mock.patch.dict(os.environ, env):
+            if hold is None:
+                os.environ.pop("GX_QUEUE_HOLD", None)
+            ab.push(f)
+        return f
+
+    def test_a_persons_push_does_not_rearm_a_held_pull_request(self):
+        for st in (state(removed("manual"), forced("User")), state(removed("merge_conflict")),
+                   state(removed("failed_checks"), head="2026-01-01T10:30:00Z")):
+            f = self.run_push(st, "main is red")
+            self.assertEqual(self.mutations(f), [])
+            self.assertEqual(f.did("gh", "pr", "edit", "1", "-R", "o/r", "--remove-label", "queue-ejected"), [])
+            self.assertTrue(f.did("gh", "pr", "edit", "1", "-R", "o/r", "--remove-label", "needs-rebase"), "the rest of the pass goes on")
+            self.assertEqual(self.mutations(self.run_push(st, None)), ["enablePullRequestAutoMerge"])
+            self.assertEqual(self.mutations(self.run_push(st, "  ")), ["enablePullRequestAutoMerge"], "blank is no hold")
+
+    def test_a_green_pull_request_is_not_queued_at_once_while_held(self):
+        f = self.run_push(state(removed("merge_conflict")), "gate decision", arm_rc=1)
+        self.assertEqual(self.mutations(f), [])
+
+    def test_a_held_branch_is_still_rebased(self):
+        f = self.run_push(state(removed("manual"), forced("User")), "why", behind={"a"})
+        self.assertEqual(len(f.did("git", "push")), 1)
+        self.assertEqual(self.mutations(f), [])
+
+    def test_sync_does_not_rearm_while_held(self):
+        f = Fake(prs=[pr(1, "a", ["auto-rebase"])], state={1: state(removed("manual"), forced("User"))})
+        with mock.patch.dict(os.environ, {"GX_QUEUE_HOLD": "why"}):
+            ab.sync(f, 1)
+        self.assertEqual(self.mutations(f), [])
+
+    def test_a_removal_by_the_hold_is_not_labelled_ejected(self):
+        f = Fake(runs=Dequeue.RUN, jobs=[{"name": "lint", "conclusion": "failure"}], state={8: state(removed("manual"))})
+        with mock.patch.dict(os.environ, {"GX_QUEUE_HOLD": "why"}):
+            self.assertEqual(ab.dequeue(f, 8), 0)
+        self.assertEqual(f.did("gh", "pr", "edit"), [])
+        self.assertEqual(f.did("gh", "pr", "comment"), [])
 
 
 class Dequeue(unittest.TestCase):
