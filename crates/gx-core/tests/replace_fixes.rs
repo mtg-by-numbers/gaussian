@@ -20,7 +20,7 @@ use gx_view::repl_index::{self, stub};
 type St = n4::Store;
 type Dv = n4::Derived;
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 /// A creature a layer-2 effect hands to seat 1 (D12, CR 613.1b).
 const STOLEN: u16 = 0x0100;
 const STATIC: [Static; 1] = [Static {

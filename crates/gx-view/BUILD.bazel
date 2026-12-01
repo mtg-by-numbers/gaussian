@@ -17,6 +17,7 @@ gx_tests(
     # tests/program_forward.rs reads the trait and `forward_program!`.
     compile_data = ["src/lib.rs", "src/ce/part.rs"],
     deps = [
+        "//crates/gx-compile:gx_compile",
         "//crates/gx-state:gx_state",
         "//crates/gx-prog:gx_prog",
     ],

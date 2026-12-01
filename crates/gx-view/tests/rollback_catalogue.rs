@@ -40,8 +40,7 @@ use gx_view::{repl_index, trig_index};
 type St = n4::Store;
 type Dv = n4::Derived;
 
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
+use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
 const AURA: u16 = 90;
 
 /// Every card a 1/1 creature; card 2 a lord (613.4c), whose static the

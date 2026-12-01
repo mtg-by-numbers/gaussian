@@ -53,9 +53,7 @@ const SULLEN: u16 = 323;
 const WATCH: u16 = 324;
 const ROUTINE: u16 = 9;
 const WATCH_R: u16 = 12;
-const LAND: u16 = 1 << 8;
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
+use gx_compile::layout::types::{CREATURE, ENCHANTMENT, LAND};
 
 const ONE_MANA: [u32; 1] = [mana::word(mana::key(0, 3, mana::GENERIC), 1)];
 

@@ -13,6 +13,7 @@ gx-view = { path = "../gx-view" }
 gx-prog = { path = "../gx-prog" }
 
 [dev-dependencies]
+gx-compile = { path = "../gx-compile" }
 gx-alloc = { path = "../gx-alloc" }
 gx-log = { path = "../gx-log" }
 

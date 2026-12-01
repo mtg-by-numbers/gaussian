@@ -44,7 +44,7 @@ const CHIEF: u16 = 9;
 /// The stone's mana ability routine.
 const STONE_R: u16 = 40;
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 const RED_BIT: u8 = 1 << 3;
 const ADD_RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const K_RED: [u32; 1] = [ADD_RED];

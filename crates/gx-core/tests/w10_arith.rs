@@ -30,7 +30,7 @@ type St = n4::Store;
 type Dv = n4::Derived;
 
 /// The creature card: its id is its power (a 0 to 9 power, toughness 2).
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 /// 02-signature's zone bit of the battlefield (library 0, hand 1, ...).
 const BATTLEFIELD: u128 = 1 << 2;
 

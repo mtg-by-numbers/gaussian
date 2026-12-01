@@ -18,8 +18,7 @@ use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, copy_val, 
 use gx_view::chars::{self, kw};
 use gx_view::derive::Buffer;
 
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
+use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
 const WHITE: u8 = 1;
 const GREEN: u8 = 1 << 4;
 /// The subtype id the lord reads.

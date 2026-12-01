@@ -24,7 +24,7 @@ use gx_view::chars::{self, sig};
 use gx_view::derive::{self, Buffer, DeriveError, ViewId};
 use std::sync::{Mutex, MutexGuard};
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 
 // ---------------------------------------------------------------- program
 

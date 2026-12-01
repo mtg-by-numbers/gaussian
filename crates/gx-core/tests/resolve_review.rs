@@ -25,9 +25,7 @@ type J = gx_state::journal::Full;
 
 const SPELL: u16 = 7;
 const ABILITY: u16 = 30;
-const ARTIFACT: u16 = 1;
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 const RED: u8 = 1 << 3;
 /// "Ember Rod": a red artifact, `{T}`: destroy target creature.
 const ROD: u16 = 2;

@@ -5,6 +5,7 @@
 
 gx_alloc::install!();
 
+use gx_compile::layout::types::{CREATURE, LAND, PLANESWALKER};
 use gx_core::act::{self, Acted};
 use gx_core::exec::{self, Context, Exec, Routine, Work};
 use gx_prog::op::assemble;
@@ -24,9 +25,9 @@ type St = n4::Store;
 type Dv = n4::Derived;
 
 /// Card ids of [`Faces`].
-const CREATURE: u16 = 1;
-const PLANESWALKER: u16 = 2;
-const LAND: u16 = 3;
+const FIGHTER: u16 = 1;
+const WALKER: u16 = 2;
+const FIELD: u16 = 3;
 /// A creature with lifelink.
 const LEECH: u16 = 4;
 
@@ -37,9 +38,9 @@ struct Faces;
 impl Program for Faces {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
-            PLANESWALKER => 1 << 11,
-            LAND => 1 << 8,
-            _ => 1 << 3,
+            WALKER => PLANESWALKER,
+            FIELD => LAND,
+            _ => CREATURE,
         };
         let keywords = if card == LEECH {
             gx_view::chars::kw::LIFELINK
@@ -195,10 +196,10 @@ impl Game {
 #[test]
 fn damage_to_each_shares_one_batch_and_is_prevented_per_recipient() {
     let mut t = Game::new();
-    let src = t.bf(CREATURE, 0);
+    let src = t.bf(FIGHTER, 0);
     let warded = t.bf(stub::PREVENT_SELF, 1);
-    let shielded = t.bf(CREATURE, 1);
-    let land = t.bf(LAND, 1);
+    let shielded = t.bf(FIGHTER, 1);
+    let land = t.bf(FIELD, 1);
     t.shield(0, shielded.to_u32(), 2);
     t.shield(1, 0, 0xFFFF);
     t.run(
@@ -260,7 +261,7 @@ fn a_once_shield_serves_every_row_of_its_source() {
     use gx_state::event::emit::shield_flag;
     for once in [true, false] {
         let mut t = Game::new();
-        let src = t.bf(CREATURE, 0);
+        let src = t.bf(FIGHTER, 0);
         t.shield(0, 1, 0xFFFF);
         if once {
             t.g.shields[0].flags = shield_flag::ONCE;
@@ -287,8 +288,8 @@ fn a_once_shield_serves_every_row_of_its_source() {
 #[test]
 fn damage_to_a_planeswalker_removes_loyalty() {
     let mut t = Game::new();
-    let src = t.bf(CREATURE, 0);
-    let pw = t.bf(PLANESWALKER, 1);
+    let src = t.bf(FIGHTER, 0);
+    let pw = t.bf(WALKER, 1);
     let loyalty = u32::from(counter::LOYALTY) | 4 << 8;
     t.emit(
         &Event::new(K::AddCounters, 0)
@@ -315,9 +316,9 @@ fn damage_to_a_planeswalker_removes_loyalty() {
 #[test]
 fn combat_damage_is_one_act_call() {
     let mut t = Game::new();
-    let a = t.bf(CREATURE, 0);
-    let b = t.bf(CREATURE, 0);
-    let blocker = t.bf(CREATURE, 1);
+    let a = t.bf(FIGHTER, 0);
+    let b = t.bf(FIGHTER, 0);
+    let blocker = t.bf(FIGHTER, 1);
     let rows = [
         exec::damage(a.to_u32(), 1, 2, true),
         exec::damage(b.to_u32(), blocker.to_u32(), 3, true),
@@ -346,7 +347,7 @@ fn combat_damage_is_one_act_call() {
 fn lifelink_gains_nothing_from_damage_to_a_land() {
     let mut t = Game::new();
     let src = t.bf(LEECH, 0);
-    let land = t.bf(LAND, 1);
+    let land = t.bf(FIELD, 1);
     t.run(
         "DEAL_DAMAGE r0, r1, #3\nRET",
         &[src.to_u32(), land.to_u32()],
@@ -355,7 +356,7 @@ fn lifelink_gains_nothing_from_damage_to_a_land() {
     assert_eq!(t.g.seats[0].life, 20, "no life from undealt damage");
     assert_eq!(t.log.of(K::DamageDealt).count(), 0);
     assert_eq!(t.log.of(K::GainLife).count(), 0);
-    let bear = t.bf(CREATURE, 1);
+    let bear = t.bf(FIGHTER, 1);
     t.run(
         "DEAL_DAMAGE r0, r1, #3\nRET",
         &[src.to_u32(), bear.to_u32()],
@@ -370,8 +371,8 @@ fn lifelink_gains_nothing_from_damage_to_a_land() {
 #[test]
 fn zero_damage_probes_nothing() {
     let mut t = Game::new();
-    let src = t.bf(CREATURE, 0);
-    let shielded = t.bf(CREATURE, 1);
+    let src = t.bf(FIGHTER, 0);
+    let shielded = t.bf(FIGHTER, 1);
     t.shield(0, shielded.to_u32(), 2);
     t.run(
         "DEAL_DAMAGE r0, r1, #0\nDEAL_DAMAGE r0, r2, #0\nRET",
@@ -391,7 +392,7 @@ fn zero_damage_probes_nothing() {
 fn damage_to_a_player_with_no_seat_count_is_dealt() {
     let mut t = Game::new();
     t.g.header.seat_fields[0] = 0;
-    let src = t.bf(CREATURE, 0);
+    let src = t.bf(FIGHTER, 0);
     t.run("DEAL_DAMAGE r0, r1, #3\nRET", &[src.to_u32(), 1]);
     assert_eq!(t.g.seats[1].life, 17);
     assert_eq!(t.log.of(K::LoseLife).count(), 1);

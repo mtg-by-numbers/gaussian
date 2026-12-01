@@ -29,7 +29,7 @@ type J = NoJournal;
 
 const ROUTINE: u16 = 7;
 const WALKER: u16 = 9;
-const PLANESWALKER: u16 = 1 << 11;
+use gx_compile::layout::types::PLANESWALKER;
 /// "Target opponent".
 const OPPONENT: [Target; 1] = [Target::plain(0, Target::OPPONENTS, true)];
 /// "Target opponent or planeswalker": players, or a battlefield planeswalker.

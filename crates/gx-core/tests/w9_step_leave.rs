@@ -120,7 +120,7 @@ const CLASP: u16 = 102;
 const CLASP_R: u16 = 8;
 /// A resolved "gain control of this" effect's routine (a `ce` record).
 const SEIZE_R: u16 = 7;
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 const CLASP_STATIC: [Static; 1] = [Static {
     routine: CLASP_R,
     parts: 1,

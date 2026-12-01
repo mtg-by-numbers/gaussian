@@ -21,7 +21,7 @@ use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
 use gx_view::derive::{self, Pull, ViewId};
 use gx_view::{repl_index, trig_index};
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 /// An ability remover: creatures lose all abilities (CR 613.1f).
 const REMOVER: u16 = 3;
 /// A creature with toughness 0: a state-based action candidate while it

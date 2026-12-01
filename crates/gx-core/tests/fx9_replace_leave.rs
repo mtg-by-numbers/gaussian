@@ -51,7 +51,7 @@ const BOLT_R: u16 = 10;
 const STEAL: u16 = 7;
 const STONE_R: u16 = 20;
 const ANTHEM_R: u16 = 30;
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 const ONE_CREATURE: [Target; 1] = [Target::plain(1 << 2, CREATURE, false)];
 const COLOURLESS: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
 const ANTHEM_STATIC: [Static; 1] = [Static {

@@ -23,7 +23,7 @@ use gx_view::trig_index::{condition, stub};
 type St = n4::Store;
 type Dv = n4::Derived;
 
-const CREATURE: u16 = 1 << 3;
+use gx_compile::layout::types::CREATURE;
 /// The card a layer-2 effect hands to seat 1 (D12, CR 613.1b).
 const STOLEN: u16 = 0x0100;
 const TO_SEAT_1: [Static; 1] = [Static {

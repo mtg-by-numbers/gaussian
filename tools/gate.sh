@@ -334,6 +334,9 @@ group_lint() {
 	step doctests tools/static/check.sh doctests
 	# Complexity, panic freedom in core, file length, unused deps (clippy.toml thresholds).
 	TIER=ratchet step ratchet python3 tools/static/ratchet.py
+	# No hand-copied card-type bit constant in crates/*/tests or benches (import gx_compile::layout::types).
+	step typebits python3 tools/static/typebits.py
+	step typebits-tests python3 -m unittest tools/static/test_typebits.py
 	# Each hard and ratchet static check fails its fixture (tools/static/fixtures/).
 	step static-fixtures tools/static/fixtures.sh
 }

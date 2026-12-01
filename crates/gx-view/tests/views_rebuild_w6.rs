@@ -28,9 +28,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, attach, layer};
 use gx_view::derive::{self, Buffer, ViewId};
 
-const ARTIFACT: u16 = 1;
-const CREATURE: u16 = 1 << 3;
-const ENCHANTMENT: u16 = 1 << 5;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
 
 /// Cards: 1 a bear; 6 an Equipment (+1/+0 to the equipped creature); 14 a
 /// control Aura (613.1b). Routine 101 is a control record on its source.
