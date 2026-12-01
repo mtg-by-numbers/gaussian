@@ -305,6 +305,15 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             pre(g, d, Event::new(K::DelayedAdd, 1), &w[..n]);
             Event::new(K::DelayedEnd, 1).with_c(0)
         }
+        K::TriggerPend => {
+            let n = payload(K::TriggerPend, w);
+            w[n] = 1;
+            w[n + 1] = objs[0] as u16;
+            w[n + 2] = (objs[0] >> 16) as u16;
+            Event::new(K::TriggerPend, 1).with_cause(
+                gx_state::event::emit::pend::SUBJECT_LKI | gx_state::event::emit::pend::GROUP,
+            )
+        }
         K::TriggerPut => {
             let n = payload(K::TriggerPend, w);
             pre(g, d, Event::new(K::TriggerPend, 1).with_cause(1), &w[..n]);
@@ -470,7 +479,13 @@ fn every_fold_writes_only_its_write_set() {
             let (mut g, mut d) = (Box::new(*base), Box::new(*base_d));
             let mut w = [0u16; 64];
             if let Some(ev) = extra(k, &mut g, &mut d, &objs, &mut w) {
-                let p = if k == K::CeAdd { &w[..RECORD_WORDS] } else { p };
+                let p = if k == K::CeAdd {
+                    &w[..RECORD_WORDS]
+                } else if k == K::TriggerPend {
+                    &w[..TRIG_RECORD_WORDS + TRIG_LKI_WORDS + 3]
+                } else {
+                    p
+                };
                 ok += tries(ev, p, &mut g, &mut d);
             }
             for &a in &a_s {

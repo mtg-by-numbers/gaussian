@@ -84,9 +84,10 @@ pub use objects::DEALT_COMBAT;
 pub use sets::{COLLECT_NONE, MAX_SETS, RESOLVE_KIND, tail as set_tail};
 pub use shields::shield_flag;
 pub use triggers::{
-    LKI_WORDS as TRIG_LKI_WORDS, NO_LKI, RECORD_WORDS as TRIG_RECORD_WORDS, bytes_to_words,
-    delayed_from_bytes, delayed_to_bytes, lki_from_bytes, lki_to_bytes, pend, pending_from_bytes,
-    pending_to_bytes, pflag, put as trig_put,
+    GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, LKI_WORDS as TRIG_LKI_WORDS, NO_LKI,
+    RECORD_WORDS as TRIG_RECORD_WORDS, ability_group, ability_group_word_offset, bytes_to_words,
+    decode_group, delayed_from_bytes, delayed_to_bytes, encode_group, lki_from_bytes, lki_to_bytes,
+    pend, pending_from_bytes, pending_to_bytes, pflag, put as trig_put,
 };
 
 /// Action ids carried in `EventKind::Act`'s `cause` byte (03 catalogue).
@@ -267,6 +268,8 @@ struct Touched {
     hosts: [Option<u16>; 2],
     /// `StepBegin` cleared an earlier combat's header (CR 507.1).
     combat: bool,
+    /// `TriggerPend` allocated an event-group run in `targets` (`facet::STACK`).
+    group: bool,
 }
 
 /// A validated zone move.
@@ -558,7 +561,7 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
             return Err(e);
         }
     };
-    let (w, stale) = derived::narrow(kind, w, t.swept, t.combat);
+    let (w, stale) = derived::narrow(kind, w, t.swept, t.combat, t.group);
     let mut dr = d.regions();
     dr.bump_stale(w, stale);
     // The record folds are the only forward writers of the `ce` records and

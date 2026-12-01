@@ -45,6 +45,8 @@ pub struct FilterWords {
     pub zone: u8,
     /// `tapped` (`Some(true)`) or `untapped` (`Some(false)`): the status literal (CR 110.5).
     pub tapped: Option<bool>,
+    /// `event-group`: members of a resolving batch trigger's event group (CR 603.2c).
+    pub event_group: bool,
 }
 
 /// One cost part past mana and `{T}` (CR 118.3, 602.2b): `gx_prog::spell::Leg`.
@@ -66,13 +68,15 @@ pub enum LegWord {
     OncePerTurn,
 }
 
-/// One `triggered EVENT [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a
+/// One `triggered EVENT [batch] [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a
 /// program row as the compiler writes one (`gx_prog::spell::Trigger`).
 /// EVENT is `enters`, `dies`, `upkeep`, `end`, `gain-life` or `draw`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Triggered {
     /// The event word.
     pub on: String,
+    /// `batch`: "one or more" batch trigger (CR 603.2c).
+    pub batch: bool,
     /// The object relation: 0 any, 1 `this`, 2 `another` (`spell::this`).
     pub this: u8,
     /// Optional subject/source filter (`from "FILTER"`).
@@ -194,6 +198,7 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
             "in-stack" => f.zone = 16,
             "tapped" => f.tapped = Some(true),
             "untapped" => f.tapped = Some(false),
+            "event-group" => f.event_group = true,
             _ => {
                 let x = where_of(line, w, || {
                     it.next().map(str::to_string).ok_or_else(|| Problem {
@@ -274,6 +279,12 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if !TRIGGER_EVENTS.contains(&on) && !super::is_ext_trigger(on) {
         return err(line, format!("triggered {on:?}: one of {TRIGGER_EVENTS:?}"));
     }
+    let batch = if c.peek_word() == Some("batch") {
+        c.i += 1;
+        true
+    } else {
+        false
+    };
     let this = match c.peek_word() {
         Some("this") => 1,
         Some("another") => 2,
@@ -289,6 +300,7 @@ fn triggered_word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let does = c.string("op assembly")?;
     d.triggered.push(Triggered {
         on: on.to_string(),
+        batch,
         this,
         filter,
         does,

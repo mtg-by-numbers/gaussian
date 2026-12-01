@@ -479,7 +479,7 @@ names = "603.7c"
 ordinal = 53
 name = "TriggerPend"
 group = "effect"
-writes = ["PENDING", "LKI"]
+writes = ["PENDING", "LKI", "STACK"]
 payload = [{ operand = "c", width = 24, means = "pending record" }]
 names = "603.2"
 

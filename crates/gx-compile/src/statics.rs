@@ -251,6 +251,7 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
             }
         }
         IrScope::Objects(ObjSet::Zone { .. }) => return Err(atom("zone")),
+        IrScope::Objects(ObjSet::EventGroup) => return Err(atom("event group")),
     })
 }
 

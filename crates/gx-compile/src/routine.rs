@@ -80,6 +80,8 @@ pub struct Compiled {
     pub targets: u8,
     /// Scalar registers it uses: targets, then loop and value registers.
     pub regs: u8,
+    /// It reads the resolving batch trigger's event group (`ObjSet::EventGroup`).
+    pub reads_group: bool,
 }
 
 /// Routine text under construction: lines (one op each, so a line's index
@@ -188,6 +190,18 @@ pub(crate) fn patch_skips(lines: &mut [String], skips: &[(u8, usize)], next: usi
     }
 }
 
+/// A placeholder for the event-group filter in [`Compiled::words`].
+pub(crate) fn event_group_filter_ref(c: &mut Compiled) -> String {
+    c.reads_group = true;
+    let pf = gx_prog::filter::Filter::EVENT_GROUP;
+    let off = c.words.len();
+    c.words.resize(off + pf.words(), 0);
+    if let Some(w) = c.words.get_mut(off..) {
+        pf.encode(w);
+    }
+    format!("#@F{off}")
+}
+
 /// A placeholder for filter words at `off` in [`Compiled::words`]; the
 /// immediate is fixed once the mana words are counted.
 pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<String, Refusal> {
@@ -243,7 +257,11 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
         Value::Count(s) => {
             let zs = set_filter_owner(s)?;
             if zs.owner.is_none() && zs.excluded.is_empty() && zs.guards.is_empty() {
-                let f = filter_ref(c, &zs.filter, t.st)?;
+                let f = if zs.event_group {
+                    event_group_filter_ref(c)
+                } else {
+                    filter_ref(c, &zs.filter, t.st)?
+                };
                 let r = t.reg()?;
                 t.lines.push(format!("COUNT r{r}, {f}"));
                 return Ok(format!("r{r}"));
@@ -372,7 +390,11 @@ fn each_obj(
                 None => None,
             };
             let eval = eval_guards(&zs.guards, c, t)?;
-            let f = filter_ref(c, &zs.filter, t.st)?;
+            let f = if zs.event_group {
+                event_group_filter_ref(c)
+            } else {
+                filter_ref(c, &zs.filter, t.st)?
+            };
             let r = t.reg()?;
             let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
                 t.lines.push(format!("LOAD r{r}, #0"));

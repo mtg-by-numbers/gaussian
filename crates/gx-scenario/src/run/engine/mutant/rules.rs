@@ -65,6 +65,8 @@ group! {
     LeftSeatTakesTurn,
     /// +1/+1 counters are a kind layer 7c does not read (CR 613.4c).
     PlusCountersUnread,
+    /// A batch trigger's event group is dropped before resolution (CR 603.10).
+    EventGroupDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -93,6 +95,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SbaActiveSeatOnly, &["704.2"]),
     (M::PlusCountersUnread, &["613.4c"]),
     (M::CleanupNoRecheck, &["514.3a"]),
+    (M::EventGroupDropped, &["603.10"]),
 ];
 
 /// The upkeep, untap, draw and cleanup indexes of `dsl::STEPS`.

@@ -207,19 +207,33 @@ const SWEEP_FREE_CONTROL: u128 = EventKind::ZoneMove.mask()
 /// F8: bumping it on every step cost 16.6% of a transition).
 const COND_COMBAT: u128 = EventKind::StepBegin.mask();
 
+/// `TriggerPend` writes `STACK` only when it allocates an event-group run in
+/// `targets` (CR 603.2c): without a group it leaves `chars` fresh.
+const COND_STACK: u128 = EventKind::TriggerPend.mask();
+
 /// Write-set narrowing: one test per event for the rare kinds above.
-const NARROWED: u128 = SWEEP_FREE_CONTROL | COND_COMBAT;
+const NARROWED: u128 = SWEEP_FREE_CONTROL | COND_COMBAT | COND_STACK;
 
 /// `StepBegin`'s stale views with no header clear.
 const STEP_QUIET_STALE: u32 = stale_of(EventKind::StepBegin.writes() & !facet::COMBAT);
+
+/// `TriggerPend`'s stale views with no event-group allocation.
+const PEND_QUIET_STALE: u32 = stale_of(EventKind::TriggerPend.writes() & !facet::STACK);
 
 /// The facets `emit` bumps for `kind` and the views they make stale, from
 /// the kind's write-set `w` and what its fold did: `CONTROL` only when the
 /// set sweep ran (02 "Set registers": with no sweep neither its generation,
 /// the decision tag, nor its dirty bits move), `StepBegin`'s `COMBAT` only
-/// when it cleared the combat header.
+/// when it cleared the combat header, and `TriggerPend`'s `STACK` only when
+/// it wrote an event-group run.
 #[inline]
-pub(super) fn narrow(kind: EventKind, w: FacetSet, swept: bool, combat: bool) -> (FacetSet, u32) {
+pub(super) fn narrow(
+    kind: EventKind,
+    w: FacetSet,
+    swept: bool,
+    combat: bool,
+    group: bool,
+) -> (FacetSet, u32) {
     let stale = STALES.get(kind as usize).copied().unwrap_or(u32::MAX);
     if NARROWED & kind.mask() == 0 {
         return (w, stale);
@@ -231,6 +245,9 @@ pub(super) fn narrow(kind: EventKind, w: FacetSet, swept: bool, combat: bool) ->
     }
     if !combat && COND_COMBAT & kind.mask() != 0 {
         return (w & !facet::COMBAT, STEP_QUIET_STALE);
+    }
+    if !group && COND_STACK & kind.mask() != 0 {
+        return (w & !facet::STACK, PEND_QUIET_STALE);
     }
     (w, stale)
 }

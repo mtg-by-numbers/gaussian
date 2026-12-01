@@ -21,6 +21,7 @@ pub(super) struct TriggerRow {
     pub(super) on: On,
     pub(super) seat: u8,
     pub(super) this: u8,
+    pub(super) batch: bool,
     pub(super) filter: Filter,
     pub(super) ops: Vec<Op>,
     /// Its targets (CR 115.1d, 603.3d) and constant pool.
@@ -43,6 +44,7 @@ impl Default for TriggerRow {
             targets: Vec::new(),
             consts: Vec::new(),
             regs: 0,
+            batch: false,
         }
     }
 }
@@ -88,6 +90,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         on,
         seat,
         this,
+        batch: t.batch && mutation != Mutation::BatchTriggerPerObject,
         filter,
         ops: routine(Some(&words::text(&t.does, mutation)))?,
         regs: regs_of(Some(&t.does)),

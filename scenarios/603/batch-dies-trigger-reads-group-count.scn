@@ -1,0 +1,31 @@
+# A "whenever one or more creatures die" batch trigger carries its event group
+# to resolution so the resolving body counts every creature that died together
+# in the batch (CR 603.2c, 603.10a).
+scenario batch-dies-trigger-reads-group-count
+cites 603.2c 603.10a
+source cr-rule 603.2c
+seats 2
+format duel
+tag trigger zone batch
+def "Mournful Bell" enchantment triggered dies batch "COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET" filter "event-group"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Mournful Bell"
+card p2 battlefield "Marsh Vole" as @a
+card p2 battlefield "Marsh Vole" as @b
+card p2 battlefield "Marsh Vole" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a @b @c
+p1 pass
+p2 pass
+
+[expect]
+count p2 graveyard 3
+events TriggerPend 1
+life p1 23

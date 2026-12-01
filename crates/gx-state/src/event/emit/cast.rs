@@ -419,9 +419,21 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// The first entry of the lowest free run of `count` entries; writes nothing.
     pub(super) fn find_run(&self, count: usize) -> Result<usize, EmitError> {
+        self.find_run_skip(count, None)
+    }
+
+    /// Like [`Self::find_run`], skipping entries inside `skip` (`start..end`).
+    pub(super) fn find_run_skip(
+        &self,
+        count: usize,
+        skip: Option<(usize, usize)>,
+    ) -> Result<usize, EmitError> {
         let len = self.targets.len();
         (0..len.saturating_sub(count - 1))
-            .find(|&f| (f..f + count).all(|i| self.free_bit(i)))
+            .find(|&f| {
+                (f..f + count)
+                    .all(|i| self.free_bit(i) && !skip.is_some_and(|(s, e)| i >= s && i < e))
+            })
             .ok_or(EmitError::Capacity(CapacityExceeded {
                 what: Capacity::Pool,
                 need: count as u32,

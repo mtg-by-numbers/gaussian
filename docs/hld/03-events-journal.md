@@ -269,7 +269,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 50 | effect | `ShieldUse` | a source of the prevented damage, c shield record, b amount used | `SHIELDS` | 615.7; lowers a prevention shield's remaining amount, and a used-up shield ends; replaces 07's `CeEnd` plus `CeAdd` stopgap |
 | 51 | effect | `DelayedAdd` | c delayed record | `DELAYED`, `LKI` | 603.7 |
 | 52 | effect | `DelayedEnd` | c delayed record | `DELAYED`, `LKI` | 603.7c |
-| 53 | effect | `TriggerPend` | c pending record | `PENDING`, `LKI` | 603.2 |
+| 53 | effect | `TriggerPend` | c pending record | `PENDING`, `LKI`, `STACK` | 603.2 |
 | 54 | effect | `TriggerPut` | a the new stack object (put; it takes the row's LKI references, D17; 0 releases them), c pending record, cause put or drop | `PENDING`, `LKI`, `STACK` | 603.3; drop is 800.4d and 725.1a (ending the turn removes pending triggers) |
 | 55 | effect | `LinkSet` | a source, c linked-ability record | `LINK` | 607 |
 | 56 | effect | `LinkClear` | c linked-ability record | `LINK` | 607 |

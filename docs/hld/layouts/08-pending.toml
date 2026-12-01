@@ -12,5 +12,6 @@ fields = [
   { name = "subject_lki", short = "sub lki", bytes = 2, type = "u16", kind = "link" },
   { name = "controller", short = "ctl", bytes = 1, type = "seat", kind = "seats", note = "controller at event time (CR 603.3a)" },
   { name = "flags", bytes = 1, type = "u8", kind = "control", note = "optional, reflexive, state, delayed, program (a compiled trigger: ability is its routine)" },
-  { name = "reserve", bytes = 4, kind = "reserve" },
+  { name = "group_at", short = "group", bytes = 2, type = "u16", kind = "link", note = "targets pool run of a batch trigger's event group: bits 0 to 10 first + 1 (0 none), bits 11 to 15 count - 1 (CR 603.2c)" },
+  { name = "reserve", bytes = 2, kind = "reserve" },
 ]

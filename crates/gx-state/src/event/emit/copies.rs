@@ -48,7 +48,9 @@ impl<B: MarkOps> Regions<'_, B> {
         if si >= self.slots.len() || si == src {
             return Err(EmitError::BadOperand(k));
         }
-        let lki = self.copy_lki_rows(src)?;
+        let group = triggers::ability_group(self.slots, self.choices, src);
+        let group_off = triggers::ability_group_word_offset(self.slots, self.choices, src);
+        let lki = self.copy_lki_deltas(src, group)?;
         let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
         // The copy's runs: found and journalled before any write.
@@ -63,6 +65,20 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             None => None,
         };
+        let group_run = match group
+            .and_then(|(at, has_lki)| stack_word::run(at).map(|(first, n)| (first, n, has_lki)))
+        {
+            Some((first, n, has_lki)) => {
+                let skip = targets.map(|(_, at, tn)| (at, at + tn));
+                let at = self.find_run_skip(n, skip)?;
+                self.save_free_words(at, at + n, ev.batch)?;
+                for i in at..at + n {
+                    self.save_word(pool::TARGETS, i, ev.batch)?;
+                }
+                Some((first, at, n, has_lki))
+            }
+            None => None,
+        };
         let choices = match o.choices {
             Some((first, n)) => {
                 let at = self.choice_find_run(n)?;
@@ -74,12 +90,26 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             None => None,
         };
-        self.copy_lki_save(lki, ev.batch)?;
+        self.copy_lki_save(&lki, ev.batch)?;
         let r = self
             .parts()
             .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
         self.copy_runs(si, targets, choices);
-        self.copy_lki_put(lki);
+        if let Some((from, at, n, has_lki)) = group_run {
+            for i in 0..n {
+                let v = self.targets.get(from + i).copied().unwrap_or(ObjRef::NONE);
+                if let Some(t) = self.targets.get_mut(at + i) {
+                    *t = v;
+                }
+                self.put_free(at + i, false);
+            }
+            if let (Some((_, ch_at, _)), Some(off)) = (choices, group_off)
+                && let Some(w) = self.choices.get_mut(ch_at + off)
+            {
+                *w = triggers::encode_group(stack_word::at(at, n), has_lki);
+            }
+        }
+        self.copy_lki_put(&lki);
         let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
         sl.card = o.card;
         sl.face = o.face;
@@ -132,17 +162,19 @@ impl<B: MarkOps> Regions<'_, B> {
     /// for them below the count other holders may reach (`u8::MAX - 1`, as
     /// `DelayedAdd` and `lki_find`): checked before anything is journalled
     /// or written, so a copy past it is refused whole (#501).
-    fn copy_lki_rows(&self, src: usize) -> Result<[(u16, u8); 2], EmitError> {
+    fn copy_lki_deltas(
+        &self,
+        src: usize,
+        group: Option<(u16, bool)>,
+    ) -> Result<triggers::LkiDeltas, EmitError> {
         let [a, b] = self.ability_lki(src);
-        let rows = if a == b {
-            [(a, 2), (NO_LKI, 0)]
-        } else {
-            [(a, 1), (b, 1)]
-        };
-        for (row, n) in rows {
-            if row == NO_LKI {
-                continue;
-            }
+        let mut deltas = triggers::LkiDeltas::EMPTY;
+        deltas.push(a, 1);
+        deltas.push(b, 1);
+        if let Some((group_at, true)) = group {
+            self.push_group_lki(group_at, &mut deltas, Some(K::CopyStack))?;
+        }
+        for &(row, n) in deltas.slice() {
             let l = self
                 .lki_used(usize::from(row))
                 .ok_or(EmitError::BadOperand(K::CopyStack))?;
@@ -154,30 +186,26 @@ impl<B: MarkOps> Regions<'_, B> {
                 }));
             }
         }
-        Ok(rows)
+        Ok(deltas)
     }
 
-    /// Journals the rows [`Self::copy_lki_rows`] found, before any write.
-    fn copy_lki_save(&mut self, rows: [(u16, u8); 2], ev: u16) -> Result<(), EmitError> {
-        for (row, _) in rows {
-            if row != NO_LKI {
-                self.lki_save(usize::from(row), false, ev)?;
-            }
+    /// Journals the rows [`Self::copy_lki_deltas`] found, before any write.
+    fn copy_lki_save(&mut self, deltas: &triggers::LkiDeltas, ev: u16) -> Result<(), EmitError> {
+        for &(row, _) in deltas.slice() {
+            self.lki_save(usize::from(row), false, ev)?;
         }
         Ok(())
     }
 
     /// The write half of [`Self::copy_lki_save`]: raises each row's `refs`.
-    fn copy_lki_put(&mut self, rows: [(u16, u8); 2]) {
-        for (row, n) in rows {
-            if row != NO_LKI {
-                self.lki_hold(
-                    usize::from(row),
-                    false,
-                    &[0; crate::store::d01_store_identity_zones::Lki::SIZE],
-                    n,
-                );
-            }
+    fn copy_lki_put(&mut self, deltas: &triggers::LkiDeltas) {
+        for &(row, n) in deltas.slice() {
+            self.lki_hold(
+                usize::from(row),
+                false,
+                &[0; crate::store::d01_store_identity_zones::Lki::SIZE],
+                n,
+            );
         }
     }
 

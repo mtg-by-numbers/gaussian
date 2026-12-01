@@ -34,6 +34,10 @@ pub mod pend {
     pub const SOURCE_LKI: u8 = 2;
     /// The source is the subject: its LKI row serves both.
     pub const SOURCE_IS_SUBJECT: u8 = 4;
+    /// An event group follows (`[count: u16, members...]`, CR 603.2c).
+    pub const GROUP: u8 = 8;
+    /// Each group member is followed by its 32-word LKI image (CR 603.10a).
+    pub const GROUP_LKI: u8 = 16;
 }
 
 /// `TriggerPut.cause` values.
@@ -57,6 +61,8 @@ pub mod pflag {
     /// A triggered ability compiled from card text: `ability` is its effect
     /// routine (08 "Compiled triggered abilities").
     pub const PROGRAM: u8 = 16;
+    /// Each member of `group_at` holds one LKI reference (CR 603.10a, D17).
+    pub const GROUP_LKI: u8 = 32;
 }
 
 /// "No LKI row" in a pending or delayed record (08-pending.toml).
@@ -137,6 +143,7 @@ pub fn pending_to_bytes(p: &Pending) -> [u8; Pending::SIZE] {
     w.put(&p.source_lki.to_le_bytes());
     w.put(&p.subject_lki.to_le_bytes());
     w.put(&[p.controller, p.flags]);
+    w.put(&p.group_at.to_le_bytes());
     w.put(&p.reserve.to_le_bytes());
     b
 }
@@ -154,7 +161,8 @@ pub fn pending_from_bytes(b: &[u8]) -> Pending {
         subject_lki: r.u16(),
         controller: r.u8(),
         flags: r.u8(),
-        reserve: r.u32(),
+        group_at: r.u16(),
+        reserve: r.u16(),
     }
 }
 
@@ -323,10 +331,18 @@ fn full(need: u32) -> EmitError {
     })
 }
 
+mod group;
 mod lki;
+mod restore;
 mod sweep;
 use crate::event::push_ability::{ACTIVATED, LKI_MASK};
+pub(in crate::event::emit) use group::LkiDeltas;
+pub use group::{
+    GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, ability_group, ability_group_word_offset,
+    decode_group, encode_group,
+};
 use lki::lki_ref;
+pub(super) use restore::restore;
 pub(super) use sweep::Sweep;
 
 // ---------------------------------------------------------------- folds
@@ -490,6 +506,14 @@ impl<B: MarkOps> Regions<'_, B> {
         let b = words_to_bytes::<{ Pending::SIZE }>(words).ok_or(bad)?;
         let mut p = pending_from_bytes(&b);
         let row = lowest_free(self.pending_free, self.pending.len()).ok_or(full(1))?;
+        if ev.cause & pend::GROUP != 0 {
+            return self.fold_trigger_pend_group(ev, words, p, row);
+        }
+        if ev.cause & pend::GROUP_LKI != 0 {
+            return Err(bad);
+        }
+        p.group_at = 0;
+        p.flags &= !pflag::GROUP_LKI;
         let both = ev.cause & pend::SOURCE_IS_SUBJECT != 0;
         let mut next = RECORD_WORDS;
         let subject = if ev.cause & pend::SUBJECT_LKI != 0 {
@@ -599,9 +623,14 @@ impl<B: MarkOps> Regions<'_, B> {
             None
         };
         // Each LKI field holds one reference, the same row twice included.
+        let group_plan = if p.group_at != 0 {
+            Some(self.trigger_put_group_save(&p, held, ev.batch)?)
+        } else {
+            None
+        };
         let two = p.source_lki != p.subject_lki;
         let n = if two { 1 } else { 2 };
-        if held.is_none() {
+        if held.is_none() && group_plan.is_none() {
             self.lki_release_save(p.subject_lki, n, ev.batch)?;
             if two {
                 self.lki_release_save(p.source_lki, 1, ev.batch)?;
@@ -616,11 +645,14 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(x) = held.and_then(|si| self.slots.get_mut(si)) {
             x.cast_x = lki_ref(p.subject_lki);
             x.cast_flags = (x.cast_flags & !LKI_MASK) | (lki_ref(p.source_lki) & LKI_MASK);
-        } else {
+        } else if group_plan.is_none() {
             self.lki_release_put(p.subject_lki, n);
             if two {
                 self.lki_release_put(p.source_lki, 1);
             }
+        }
+        if let Some(gp) = group_plan {
+            self.trigger_put_group_put(held, gp);
         }
         self.mark_put(mark, p.source, p.ability, false);
         self.set_bit(region::PENDING, target::PENDING_FREE, row, true);
@@ -717,58 +749,5 @@ impl<B: MarkOps> Regions<'_, B> {
             *x = Delayed::ZERO;
         }
         Ok((ObjRef::NONE, Touched::default()))
-    }
-}
-
-// ---------------------------------------------------------------- restore
-
-fn put_word(words: &mut [u32], off: usize, p: &[u8]) -> bool {
-    match (words.get_mut(off / 4), <[u8; 4]>::try_from(p)) {
-        (Some(w), Ok(v)) if off.is_multiple_of(4) => {
-            *w = u32::from_le_bytes(v);
-            true
-        }
-        _ => false,
-    }
-}
-
-fn row_of(off: usize, len: usize, size: usize) -> Option<usize> {
-    (off.is_multiple_of(size) && len == size).then_some(off / size)
-}
-
-/// Rollback's side: writes prior bytes `p` at `off` of table `t` in region `reg`.
-pub(super) fn restore<B: MarkOps>(
-    r: &mut Regions<'_, B>,
-    reg: u8,
-    t: u16,
-    off: usize,
-    p: &[u8],
-) -> bool {
-    if reg == region::LKI {
-        return match t {
-            target::LKI => row_of(off, p.len(), Lki::SIZE)
-                .and_then(|k| r.lki.get_mut(k))
-                .map(|x| *x = lki_from_bytes(p))
-                .is_some(),
-            _ => put_word(r.lki_free, off, p),
-        };
-    }
-    match t {
-        target::PENDING => row_of(off, p.len(), Pending::SIZE)
-            .and_then(|k| r.pending.get_mut(k))
-            .map(|x| *x = pending_from_bytes(p))
-            .is_some(),
-        target::DELAYED => row_of(off, p.len(), Delayed::SIZE)
-            .and_then(|k| r.delayed.get_mut(k))
-            .map(|x| *x = delayed_from_bytes(p))
-            .is_some(),
-        target::MARKS => row_of(off, p.len(), TrigMark::SIZE)
-            .and_then(|k| r.trig_records.get_mut(k))
-            .map(|x| *x = mark_from_bytes(p))
-            .is_some(),
-        target::PENDING_FREE => put_word(r.pending_free, off, p),
-        target::DELAYED_FREE => put_word(r.delayed_free, off, p),
-        target::MARKS_FREE => put_word(r.trig_free, off, p),
-        _ => false,
     }
 }

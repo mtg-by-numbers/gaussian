@@ -109,6 +109,9 @@ pub mod atom {
     /// "enchanted/equipped" (CR 301.5, 303.4), `NE` is "other than the
     /// attached object", read against [`FilterCx::attached`](super::FilterCx::attached).
     pub const ATTACHED: u8 = 7;
+    /// Selects the resolving batch trigger's event group (`targets` pool run,
+    /// CR 603.2c, 608.2c) rather than scanning slots (`FOR_EACH_OBJ`, `COUNT`).
+    pub const EVENT_GROUP: u8 = 8;
 }
 
 /// Subtype id cells a face or a changed `chars` entry carries (CR 205.3):
@@ -193,9 +196,51 @@ impl Filter {
         ctx_reads: 0,
     };
 
+    /// The filter that selects the resolving batch trigger's event group
+    /// (CR 603.2c, 608.2c): every member of the group passes.
+    pub const EVENT_GROUP: Filter = Filter {
+        atoms: [
+            Atom {
+                kind: atom::EVENT_GROUP,
+                cmp: cmp::EQ,
+                value: 1,
+                clauses: 0xff,
+            },
+            Atom {
+                kind: 0,
+                cmp: 0,
+                value: 0,
+                clauses: 0,
+            },
+            Atom {
+                kind: 0,
+                cmp: 0,
+                value: 0,
+                clauses: 0,
+            },
+            Atom {
+                kind: 0,
+                cmp: 0,
+                value: 0,
+                clauses: 0,
+            },
+        ],
+        atoms_n: 1,
+        ..Filter::ANY
+    };
+
     /// Whether every object passes (the test costs one compare).
     pub const fn is_any(&self) -> bool {
         self.n == 0 && self.atoms_n == 0
+    }
+
+    /// Whether this filter selects the resolving trigger's event group
+    /// rather than scanning slots.
+    pub fn is_event_group(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::EVENT_GROUP)
     }
 
     /// Whether an atom tests a subtype, so the candidate's subtype cells
@@ -265,6 +310,7 @@ impl Filter {
                 atom::SOURCE => ctx |= f::ZONE,
                 atom::ATTACHED => ctx |= f::ATTACH,
                 atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
+                atom::EVENT_GROUP => ctx |= f::STACK,
                 _ => chars |= cf::CHARS_PT,
             }
         }
@@ -359,6 +405,9 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             i16::from(((c.sig >> sig::TYPES) as u16 & (a.value as u16)) != 0),
             1,
         ),
+        // Event-group membership is checked by iterating the group run itself;
+        // once a member is yielded, this atom trivially passes.
+        atom::EVENT_GROUP => (1, 1),
         _ => return false,
     };
     match a.cmp {

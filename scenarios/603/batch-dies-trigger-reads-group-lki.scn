@@ -1,0 +1,33 @@
+# A look-back batch death trigger preserves last-known information for every
+# member of its event group: a creature pumped with +1/+1 counters before a
+# simultaneous destroy still reports its pumped power as the trigger resolves
+# (CR 603.10a, 603.2c).
+scenario batch-dies-trigger-reads-group-lki
+cites 603.10a 603.2c
+source cr-rule 603.10a
+seats 2
+format duel
+tag trigger zone batch
+def "Ash Ledger" enchantment triggered dies batch "LOAD r1, #0; FOR_EACH_OBJ r0, #0, #5; GET r2, r0, #1; ADD r1, r1, r2; NEXT #1; GAIN_LIFE ctx.controller, r1; RET" filter "event-group"
+def "Marsh Vole" creature 2/2
+def "Fen Stag" creature 3/3
+
+[setup]
+card p1 battlefield "Ash Ledger"
+card p2 battlefield "Marsh Vole" as @a
+card p2 battlefield "Fen Stag" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @b +1/+1 2
+p1 op DESTROY @a @b
+p1 pass
+p2 pass
+
+[expect]
+count p2 graveyard 2
+events TriggerPend 1
+life p1 27

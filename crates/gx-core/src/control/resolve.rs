@@ -144,6 +144,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.iter = iter;
     ex.aux = aux;
     ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
+    ex.group = si.and_then(|si| {
+        let r = cx.g.regions();
+        gx_state::event::emit::ability_group(r.slots, r.choices, si).map(|(at, _)| at)
+    });
     // CR 701.27g, 701.28f: the ability's stack timestamp, against which its
     // source's face changes are told apart from earlier ones.
     ex.since = si

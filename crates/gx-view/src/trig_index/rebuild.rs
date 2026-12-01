@@ -103,7 +103,10 @@ fn add_program_triggers(
         {
             continue;
         }
-        let (e, zq) = program_entry(&t, src);
+        let (mut e, zq) = program_entry(&t, src);
+        if prog.trigger_batch(t.effect.routine) {
+            e.flags |= flags::BATCH;
+        }
         b.add(&e, zq, Some(si))?;
     }
     Ok(())

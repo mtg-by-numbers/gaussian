@@ -366,6 +366,9 @@ impl Program for NonDefault {
     fn record_min_level(&self, _: u16, _: u8, _: u8, _: u8) -> u8 {
         4
     }
+    fn trigger_batch(&self, _: u16) -> bool {
+        true
+    }
 }
 
 struct Wrap(NonDefault);
@@ -412,6 +415,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_case_gate(1, 0, 0), case_gate::REQUIRES_SOLVED);
     assert!(p.trigger_solves_by_routine(1));
     assert_eq!(p.record_min_level(1, 0, 0, 0), 4);
+    assert!(p.trigger_batch(1));
 }
 
 #[test]
