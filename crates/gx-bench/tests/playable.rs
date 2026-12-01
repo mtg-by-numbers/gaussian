@@ -35,8 +35,14 @@ fn data() -> Option<&'static (Pool, Names, RealCmdr)> {
             Missing::Absent => None::<()>,
             Missing::Broken(b) => panic!("{b}"),
         };
-        let pool = Pool::load().map_err(or_skip).ok()?;
-        let names = Names::load().map_err(or_skip).ok()?;
+        let (pool, names) = std::thread::scope(|s| {
+            let n = s.spawn(Names::load);
+            let p = Pool::load();
+            let n = n.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+            (p, n)
+        });
+        let pool = pool.map_err(or_skip).ok()?;
+        let names = names.map_err(or_skip).ok()?;
         let c = real_cmdr::load().map_err(or_skip).ok()?;
         Some((pool, names, c))
     })

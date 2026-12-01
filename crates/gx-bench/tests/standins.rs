@@ -25,22 +25,62 @@ use gx_bench::real_cmdr::{self, RealCmdr};
 
 const TURNS: u32 = 240;
 
-type Data = (Pool, Names, RealCmdr, Stock);
+type Data<'a> = (&'a Pool, &'a Names, &'a RealCmdr, &'a Stock);
 
-fn data() -> Option<&'static Data> {
-    static DATA: OnceLock<Option<Data>> = OnceLock::new();
-    DATA.get_or_init(|| {
-        let or_skip = |e: Missing| match e {
-            Missing::Absent => None::<()>,
-            Missing::Broken(b) => panic!("{b}"),
-        };
-        let pool = Pool::load().map_err(or_skip).ok()?;
-        let names = Names::load().map_err(or_skip).ok()?;
-        let c = real_cmdr::load().map_err(or_skip).ok()?;
-        let stock = Stock::load(&pool).map_err(or_skip).ok()?;
-        Some((pool, names, c, stock))
-    })
-    .as_ref()
+fn or_skip(e: Missing) {
+    match e {
+        Missing::Absent => {}
+        Missing::Broken(b) => panic!("{b}"),
+    }
+}
+
+fn pool_names() -> Option<&'static (Pool, Names)> {
+    static POOL_NAMES: OnceLock<Option<(Pool, Names)>> = OnceLock::new();
+    POOL_NAMES
+        .get_or_init(|| {
+            // `Names::load` only reads `faces.jsonl.gz`; `Pool::load` owns
+            // `lower::cached` so both can run concurrently without racing.
+            let (pool, names) = std::thread::scope(|s| {
+                let n = s.spawn(Names::load);
+                let p = Pool::load();
+                let n = n.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+                (p, n)
+            });
+            Some((pool.map_err(or_skip).ok()?, names.map_err(or_skip).ok()?))
+        })
+        .as_ref()
+}
+
+fn stock(pool: &Pool) -> Option<&'static Stock> {
+    static STOCK: OnceLock<Option<Stock>> = OnceLock::new();
+    STOCK
+        .get_or_init(|| Stock::load(pool).map_err(or_skip).ok())
+        .as_ref()
+}
+
+fn generated() -> Option<&'static RealCmdr> {
+    static GENERATED: OnceLock<Option<RealCmdr>> = OnceLock::new();
+    GENERATED
+        .get_or_init(|| real_cmdr::load().map_err(or_skip).ok())
+        .as_ref()
+}
+
+fn data() -> Option<Data<'static>> {
+    let (pool, names) = pool_names()?;
+    // `Pool::load` has already populated the lowered cache, so `Stock::load`
+    // and `real_cmdr::load` only read and compile in parallel.
+    let (c, st) = std::thread::scope(|s| {
+        let g = s.spawn(generated);
+        let st = stock(pool);
+        let g = g.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+        (g, st)
+    });
+    Some((pool, names, c?, st?))
+}
+
+fn deck_data() -> Option<(&'static Pool, &'static Names, &'static Stock)> {
+    let (pool, names) = pool_names()?;
+    Some((pool, names, stock(pool)?))
 }
 
 fn skip() {
@@ -90,7 +130,7 @@ fn primary(stock: &Stock, r: &Resolved) -> Option<usize> {
 
 /// Lines 1 to 3 of distinct nonland types after the commander swapped for
 /// blocked cards of their types; the swapped list.
-fn swapped(d: &Data) -> (Vec<Resolved>, Vec<(String, usize)>) {
+fn swapped(d: Data<'_>) -> (Vec<Resolved>, Vec<(String, usize)>) {
     let (pool, names, c, stock) = d;
     let mut lines = lines_of(names, c, 0);
     let mut done: Vec<usize> = Vec::new();
@@ -115,7 +155,7 @@ fn swapped(d: &Data) -> (Vec<Resolved>, Vec<(String, usize)>) {
 /// Three blocked cards give three stand-ins of the same primary types,
 /// the list is "playable: yes", and a seed plays to a winner.
 #[test]
-fn three_blocked_cards_get_three_stand_ins_and_play() {
+fn three_blocked_cards_get_three_stand_ins_and_play_shard_a() {
     let Some(d) = data() else { return skip() };
     let (pool, _, _, stock) = d;
     let (lines, swaps) = swapped(d);
@@ -149,11 +189,11 @@ fn three_blocked_cards_get_three_stand_ins_and_play() {
 
 /// The same input gives the same stand-ins.
 #[test]
-fn stand_ins_are_deterministic() {
+fn stand_ins_are_deterministic_shard_b() {
     let Some(d) = data() else { return skip() };
     let (lines, _) = swapped(d);
-    let a = stand_in(&lines, &d.0, &d.3);
-    let b = stand_in(&lines, &d.0, &d.3);
+    let a = stand_in(&lines, d.0, d.3);
+    let b = stand_in(&lines, d.0, d.3);
     assert_eq!(a, b);
 }
 
@@ -204,32 +244,50 @@ fn a_commander_with_no_exact_identity_is_reported() {
     assert!(yes > 0 && no > 0, "both cases are reached: {yes} {no}");
 }
 
-/// With `GX_DECKS_DIR` set, lists 001 to 005: a stand-in count each and one
-/// seed played (numbers only).
-#[test]
-fn real_lists_001_to_005_play_with_stand_ins() {
-    let Some(d) = data() else { return skip() };
+/// With `GX_DECKS_DIR` set, list `n`: a stand-in count and one seed played
+/// (numbers only). Each list is its own sharded test so Bazel runs them in
+/// parallel on separate cores.
+fn real_list_plays_with_stand_ins(n: u8) {
     let Some(dir) = std::env::var_os("GX_DECKS_DIR").map(PathBuf::from) else {
-        println!("standins: SKIP: GX_DECKS_DIR is not set");
+        println!("standins: list {n:03} SKIP: GX_DECKS_DIR is not set");
         return;
     };
-    let (pool, names_, _, stock) = d;
-    for n in 1..=5 {
-        let f = dir.join(format!("{n:03}.txt"));
-        let (stem, lines) = names::read_list(names_, &f).expect("the list reads");
-        let s: StoodIn = stand_in(&lines, pool, stock);
-        let rep = Reporter::new(pool).report(&stem, &s.lines);
-        let ok = s.complete() && rep.playable();
-        let mut line = format!(
-            "standins: list {n:03} stood_in={} commander={} playable={ok}",
-            s.pairs.len(),
-            s.commander
-        );
-        if unfit(&rep, false).is_none() {
-            let r = &play(pool, &[list_of(&s.lines)], &[1], TURNS).expect("plays")[0];
-            line += &format!(" turns={} stalls={}", r.turns, r.stalls);
-            assert_eq!(r.stalls, 0, "list {n:03}");
-        }
-        println!("{line}");
+    let Some((pool, names_, stock)) = deck_data() else {
+        return skip();
+    };
+    let f = dir.join(format!("{n:03}.txt"));
+    let (stem, lines) = names::read_list(names_, &f).expect("the list reads");
+    let s: StoodIn = stand_in(&lines, pool, stock);
+    let rep = Reporter::new(pool).report(&stem, &s.lines);
+    let ok = s.complete() && rep.playable();
+    let mut line = format!(
+        "standins: list {n:03} stood_in={} commander={} playable={ok}",
+        s.pairs.len(),
+        s.commander
+    );
+    if unfit(&rep, false).is_none() {
+        let r = &play(pool, &[list_of(&s.lines)], &[1], TURNS).expect("plays")[0];
+        line += &format!(" turns={} stalls={}", r.turns, r.stalls);
+        assert_eq!(r.stalls, 0, "list {n:03}");
     }
+    println!("{line}");
+}
+
+macro_rules! deck_list_tests {
+    ($($name:ident: $n:expr,)*) => {
+        $(
+            #[test]
+            fn $name() {
+                real_list_plays_with_stand_ins($n);
+            }
+        )*
+    };
+}
+
+deck_list_tests! {
+    real_list_001_plays_with_stand_ins_shard_c: 1,
+    real_list_002_plays_with_stand_ins_shard_d: 2,
+    real_list_003_plays_with_stand_ins_shard_e: 3,
+    real_list_004_plays_with_stand_ins_shard_f: 4,
+    real_list_005_plays_with_stand_ins_shard_g: 5,
 }
