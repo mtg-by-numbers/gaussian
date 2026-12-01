@@ -21,10 +21,11 @@ to --wait seconds, default 300, for the ones still running) and says which case 
 
 The failing tests come from the failed jobs' logs: Bazel's `FAIL: //target` and the test binary's
 `test NAME ... FAILED` lines give `//target::NAME`; a job that failed with no test line gives its
-`gate: FAIL <step>`. Each distinct one gets one open issue, found again by a marker in its body
-(labelled `ready`), which a later failure of the same test comments on. A run that retry.yml is
-about to re-run (no `gate: FAIL`, first attempt) is left alone. Under HEADGREEN a later group that
-passes merges the failing one with it: the issue then records a flake.
+`gate: FAIL <step>`. A group the `plan` job itself refused is a queue rule, not a test: it gets a
+comment on the pull request and no issue. Each distinct failing test gets one open issue, found
+again by a marker in its body (labelled `ready`), which a later failure of the same test comments
+on. A run that retry.yml is about to re-run (no `gate: FAIL`, first attempt) is left alone. Under
+HEADGREEN a later group that passes merges the failing one with it: the issue then records a flake.
 
 Only `gh api` is called, through one function, so the test (test_culprit.py) swaps in a fake.
 """
@@ -226,7 +227,7 @@ def report(hub, run_id, wait=300, sleep=time.sleep):
         return ["culprit: run %s is not a failed merge-group run: nothing to do" % run_id]
     base, pr = m.group(1), int(m.group(2))
     jobs = (hub.get("actions/runs/%s/jobs?per_page=100" % run_id) or {}).get("jobs", [])
-    failed = [j for j in jobs if j.get("conclusion") == "failure" and j["name"] not in ("verdict", "plan")]
+    failed = [j for j in jobs if j.get("conclusion") == "failure" and j["name"] != "verdict"]
     logs = [(j["name"], hub.text("actions/jobs/%s/logs" % j["id"])) for j in failed]
     todo, why = retry_decide("failure", str(run.get("run_attempt", 1)), "merge_group", "\n".join(l for _, l in logs))
     if todo == "rerun":
@@ -236,6 +237,13 @@ def report(hub, run_id, wait=300, sleep=time.sleep):
         tests += [t for t in failing(name, log) if t not in tests]
     if not tests:
         tests = ["gate no failed job"]
+    if all(t.startswith("plan ") for t in tests):
+        # The plan job refused the group (a queue rule, not a test): say so on the pull request, file nothing.
+        why = [v for _, l in logs for v in VERDICT.findall(l) if kind(v) == "fail"] or tests
+        mark = M_RUN % run_id
+        if not any(mark in (c.get("body") or "") for c in hub.get("issues/%d/comments?per_page=100" % pr, paginate=True) or []):
+            hub.send("POST", "issues/%d/comments" % pr, {"body": "Merge group of #%d was refused before any test ran: %s\n\n`%s`\n\n%s" % (pr, run["html_url"], why[0], mark)})
+        return ["culprit: run %s, group of #%d: refused by the plan job (%s); commented on #%d" % (run_id, pr, why[0], pr)]
     ahead = settle(hub, group_ahead(hub, base, run["head_sha"], pr), wait, sleep)
     case, first = classify(ahead)
     text = occurrence(run, pr, case, first, ahead, tests)

@@ -169,6 +169,14 @@ class Report(unittest.TestCase):
             self.assertIn("nothing to do", run(gh)[0])
             self.assertEqual(gh.sent, [])
 
+    def test_a_group_the_plan_job_refused_is_a_comment_and_no_issue(self):
+        gh = Gh(jobs=[{"id": 4, "name": "plan", "conclusion": "failure"}], run={"run_attempt": 2},
+                log="gate: FAIL solo: pipeline change #816 shares a merge group with #821\n")
+        lines = run(gh)
+        self.assertIn("refused by the plan job (FAIL solo: pipeline change #816 shares a merge group with #821)", lines[0])
+        self.assertEqual(gh.posts("issues"), [])
+        self.assertIn("`FAIL solo: pipeline change #816 shares a merge group with #821`", gh.posts("issues/816/comments")[0]["body"])
+
     def test_one_comment_per_run_on_the_pull_request(self):
         gh = Gh(comments=[{"body": "x " + culprit.M_RUN % "7"}])
         run(gh)
