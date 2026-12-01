@@ -166,7 +166,7 @@ pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, D
         }
         let e = TrigEntry {
             source: rec.source,
-            ability: ABILITY_RECORD | row as u16,
+            ability: ABILITY_RECORD | (rec.routine & !ABILITY_RECORD), // CR 603.7b
             subject_filter: rec.subject_filter,
             condition: condition::NONE,
             kind: rec.kind,

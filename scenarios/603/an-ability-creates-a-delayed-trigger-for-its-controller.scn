@@ -1,0 +1,57 @@
+# An activated ability creates a delayed trigger "at the beginning of the next
+# end step, gain 3 life": the trigger's source is the permanent and it is
+# controlled by the player who activated the ability, so only that player gains
+# life at the end step (603.7e, 603.7b).
+scenario an-ability-creates-a-delayed-trigger-for-its-controller
+cites 603.7e 603.7b
+source cr-rule 603.7e
+seats 4
+format duel
+tag trigger delayed activate
+def "Patient Idol" artifact activated {1} "RET" delayed end "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Patient Idol" as @idol
+mana p1 {1}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @idol
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 20
+events TriggerPend 0
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 23
+life p2 20
+life p3 20
+life p4 20
+
+[actions]
+p1 pass-to p2 end
+
+[expect]
+life p1 23
+events TriggerPend 1

@@ -101,11 +101,8 @@ fn turns_ops_are_unsupported() {
     all_unsupported(&[Opcode::EndTurn]);
 }
 
-/// `exec/delay.rs`: its ops are not built yet.
-#[test]
-fn delay_ops_are_unsupported() {
-    all_unsupported(&[Opcode::Delay, Opcode::Reflex]);
-}
+// `exec/delay.rs`: DELAY and REFLEX are built (the delayed lane); the
+// scenarios `scenarios/603/*delayed*` and `*reflexive*` run them.
 
 /// `exec/query.rs`: the ops it has not built yet (the name, subtype, base
 /// power and toughness and target queries run; the scenario corpus covers

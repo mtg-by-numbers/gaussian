@@ -1,11 +1,46 @@
 //! `gx-scenario::run::engine::mutant::cr2_delayed`: the wrong engines of the
-//! wave-2 `delayed` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
-//! while one of its mutations is active.
+//! wave-2 `delayed` lane (CR 603.7, 603.12): delayed and reflexive triggers
+//! made wrongly. Each is compiled into the spell's routine
+//! (`program::cr2_delayed`). Only this group's hooks run while one of its
+//! mutations is active.
+
+use super::Before;
+use crate::run::Refusal;
+use crate::run::engine::{Game, Layout};
+use gx_prog::op::Opcode;
+use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::zone;
+use std::any::Any;
 
 group! {
     Cr2Delayed;
+    /// The delayed trigger's effect runs as the spell resolves instead of
+    /// later (CR 603.7: it waits for its event).
+    DelayedRunsAtOnce,
+    /// The delayed trigger is never created (CR 603.7).
+    DelayedNeverMade,
+    /// A delayed trigger fires every time its event happens, not once
+    /// (CR 603.7b).
+    DelayedFiresEveryTime,
+    /// The reflexive trigger's effect runs inside the resolving spell and
+    /// never uses the stack (CR 603.12).
+    ReflexiveRunsAtOnce,
+    /// The reflexive trigger is never created (CR 603.12).
+    ReflexiveNeverMade,
+    /// A reflexive trigger is made once however many times its event
+    /// happened in the resolution (CR 603.12a).
+    ReflexiveOnce,
+    /// A delayed trigger is created before the spell's own instructions, so
+    /// an event they cause triggers it (CR 603.7a).
+    DelayedMadeFirst,
+    /// A delayed trigger belongs to the first seat, not to the controller of
+    /// the spell that made it (CR 603.7d, 603.3a).
+    DelayedControllerWrong,
+    /// An activated ability's delayed trigger is never created (CR 603.7e).
+    AbilityDelayNeverMade,
+    /// Triggers of several seats go on the stack with the active seat's on
+    /// top (CR 603.3b: the active player's go first, so under the others').
+    StackNotApnap,
     /// An effect that lasts until its controller's next turn, or while its
     /// source stays on the battlefield, never ends; one whose source is
     /// already gone is made (CR 611.2b).
@@ -18,8 +53,79 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
+    (M::DelayedRunsAtOnce, &["603.7"]),
+    (M::DelayedNeverMade, &["603.7"]),
+    (M::DelayedFiresEveryTime, &["603.7b"]),
+    (M::ReflexiveRunsAtOnce, &["603.12"]),
+    (M::ReflexiveNeverMade, &["603.12"]),
+    (M::DelayedMadeFirst, &["603.7a"]),
+    (M::ReflexiveOnce, &["603.12a"]),
+    (M::DelayedControllerWrong, &["603.7d", "603.3a"]),
+    (M::AbilityDelayNeverMade, &["603.7e"]),
+    (M::StackNotApnap, &["603.3b"]),
     (M::DurationsNeverEnd, &["611.2b"]),
     (M::XNotFixed, &["611.2d"]),
 ];
 
-impl super::hooks::Hooks for M {}
+impl super::hooks::Hooks for M {
+    fn before<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        _code: Option<Opcode>,
+        _regs: &[u32; 8],
+    ) -> Option<Box<dyn Any>> {
+        if self == M::StackNotApnap {
+            active_on_top(g);
+        }
+        None
+    }
+
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        _b: &Before,
+        _saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        match self {
+            M::DelayedControllerWrong => {
+                let r = g.g.regions();
+                for (i, d) in r.delayed.iter_mut().enumerate() {
+                    let live = r
+                        .delayed_free
+                        .get(i / 32)
+                        .is_some_and(|w| w & (1 << (i % 32)) == 0);
+                    if live {
+                        d.controller = 0;
+                    }
+                }
+            }
+            M::StackNotApnap => active_on_top(g),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// Puts the active seat's stack objects above the others' (a stable
+/// partition, so repeating it changes nothing): CR 603.3b backwards.
+fn active_on_top<G: Layout>(g: &mut Game<G>) {
+    let n = g.n();
+    let r = g.g.regions();
+    let active = r
+        .seat_fields
+        .get(core::mem::offset_of!(SeatHeader, active))
+        .copied()
+        .unwrap_or(0);
+    let Some(h) = zone::header_of(r.index, zone::stack(n)) else {
+        return;
+    };
+    let (start, len) = (r.zones[h].start as usize, r.zones[h].len as usize);
+    let slots = &r.slots;
+    if let Some(seg) = r.order.get_mut(start..start + len) {
+        seg.sort_by_key(|&s| {
+            slots
+                .get(usize::from(s))
+                .is_none_or(|x| x.controller() != active)
+        });
+    }
+}

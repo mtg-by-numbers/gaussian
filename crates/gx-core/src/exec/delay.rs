@@ -1,21 +1,41 @@
-//! `gx-core::exec` DELAY, REFLEX (CR 603.7, 603.12): the delayed lane's family. A stub: every op routed
-//! here ends the routine with [`ExecError::Unsupported`], as the dispatcher
-//! did before the family existed. The delayed lane replaces the body of
-//! [`Exec::delay_step`] (and adds its own helpers in this file); the router
-//! (`route.rs`) is seams-owned and never edited.
+//! `gx-core::exec` DELAY, REFLEX (CR 603.7, 603.12): the delayed lane's family.
 //!
-//! This file is declared by `route.rs` with `#[path]`, so `super` is
-//! `route` and `super::super` is `exec`.
+//! - `DELAY routine, filter, key` writes one delayed record (`DelayedAdd`,
+//!   CR 603.7) for the resolving ability's source and controller (603.7d,
+//!   603.7e). `routine` is the effect routine the trigger runs when it
+//!   fires; `filter` the observe step's subject filter (`trig_index::filter`
+//!   bits); `key` packs the event kind in bits 0 to 6, "once" in bit 7 (a
+//!   delayed trigger fires once, CR 603.7b) and the qualifier in bits 8 to 15
+//!   (a step's number plus one). A record with no turn limit lasts until it fires.
+//! - `REFLEX routine` pends routine `routine` of the resolving ability's
+//!   source for its controller at once (CR 603.12), in a batch of its own.
 //!
-//! Cost: none; it runs only for these ops, and today that stops the routine.
+//! Both write straight through `gx-core::trigger`, so they need no open batch.
+//!
+//! Cost: one record emit per op; none when absent.
 
-use gx_state::event::EmitStore;
+use gx_prog::op::Ctx;
+use gx_state::event::emit::NO_LKI;
+use gx_state::event::{EmitStore, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::d08_triggers::Delayed;
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError};
 use super::At;
+use crate::trigger::{self, TrigError};
+
+/// Mask of the `routine` operand: below `trig_index::ABILITY_RECORD`.
+const ROUTINE: u16 = 0x7FFF;
+
+/// The exec error of a refused trigger-record write at `pc`.
+fn refused(pc: u16, e: TrigError) -> ExecError {
+    match e {
+        TrigError::Emit(err) => ExecError::Emit { pc, row: 0, err },
+        _ => ExecError::Staging(pc),
+    }
+}
 
 impl Exec<'_> {
     /// Runs one of DELAY, REFLEX (CR 603.7, 603.12).
@@ -35,8 +55,41 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        // `J` is the journal the lane's `emit` calls name.
-        let _ = (g, d, log, chance, core::marker::PhantomData::<J>);
-        Err(ExecError::Unsupported(at.ins.op))
+        let _ = chance;
+        let (ins, pc) = (at.ins, at.pc);
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        self.need_flush(pc)?;
+        let routine = Self::imm(a);
+        if routine & !ROUTINE != 0 {
+            return Err(ExecError::Operand { pc, op });
+        }
+        let slot = |x: Ctx| self.ctx.slots.get(x as usize).copied().unwrap_or(0);
+        let (source, controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
+        if op == gx_prog::op::Opcode::Reflex {
+            return trigger::reflexive::<J, L, G>(g, d, log, source, routine, controller)
+                .map_err(|e| refused(pc, e));
+        }
+        let Some(filter) = self.val(at.routine, b, pc, op)? else {
+            return Ok(());
+        };
+        let Some(key) = self.val(at.routine, c, pc, op)? else {
+            return Ok(());
+        };
+        let rec = Delayed {
+            source,
+            named: 0,
+            routine,
+            subject_filter: u16::try_from(filter).map_err(|_| ExecError::Operand { pc, op })?,
+            named_lki: NO_LKI,
+            expires: u16::MAX,
+            kind: (key & 0x7F) as u8,
+            qualifier: ((key >> 8) & 0xFF) as u8,
+            controller,
+            flags: ((key >> 7) & 1) as u8,
+            reserve: 0,
+        };
+        let batch = next_batch(g).map_err(|err| ExecError::Emit { pc, row: 0, err })?;
+        trigger::delay::<J, L, G>(g, d, log, &rec, batch).map_err(|e| refused(pc, e))
     }
 }
