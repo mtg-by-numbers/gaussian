@@ -29,7 +29,6 @@ fn static_filter(s: Scope) -> Filter {
         Scope::This => Filter::SELF,
         Scope::Attached => Filter::ATTACHED,
         _ => Filter {
-            self_only: false,
             types_any: CREATURE,
             ctl: match s {
                 Scope::YourCreatures | Scope::OthersYours => Rel::You,
@@ -37,7 +36,7 @@ fn static_filter(s: Scope) -> Filter {
                 _ => Rel::Any,
             },
             other: matches!(s, Scope::OtherCreatures | Scope::OthersYours),
-            attached: false,
+            ..Filter::default()
         },
     }
 }
@@ -101,22 +100,16 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
     let filter = match l.scope {
         LayerScope::Static(s) => static_filter(s),
         LayerScope::YourPermanents => Filter {
-            self_only: false,
-            types_any: 0,
             ctl: Rel::You,
-            other: false,
-            attached: false,
+            ..Filter::default()
         },
         LayerScope::Effect(e) => Filter {
-            self_only: false,
-            types_any: 0,
             ctl: if e == EffectScope::EachYours {
                 Rel::You
             } else {
                 Rel::Any
             },
-            other: false,
-            attached: false,
+            ..Filter::default()
         },
     };
     Some(Part {

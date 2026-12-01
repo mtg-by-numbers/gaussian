@@ -35,6 +35,12 @@ Where the code has moved since this brief was written (main {MAIN_SHA}), keep th
 
 {What must not move (`python3 tools/bench/regress.py`), what to measure as information, and the feature-absent rule: a path added per event, decision or slot is zero when no object has the feature.}
 
+## Preflight
+
+- At the start, run `tools/orch/preflight.sh --capped` and list the files that may not grow: {CAPPED_FILES}. Move a block out before adding to any of them.
+- Run `tools/orch/preflight.sh` before committing and `tools/orch/preflight.sh --compile --bench` before finishing.
+- Do not branch from an unmerged pull request unless this brief names it as `{BASE}`.
+
 ## Finish and report
 
 `{RUN} cargo test --workspace`, then `{RUN} tools/gate.sh > .spike/gate.log 2>&1; tail -3 .spike/gate.log`: the last line must be `gate: PASS`.

@@ -1,0 +1,533 @@
+#!/usr/bin/env bash
+# preflight.sh: fast working-tree check a lane runs while working, before committing or pushing.
+#
+#   tools/orch/preflight.sh [--compile] [--bench] [--base REF] [--no-fetch]
+#   tools/orch/preflight.sh --capped [--base REF] [--no-fetch]
+#   tools/orch/preflight.sh --help
+#
+# Runs from any lane worktree over HEAD plus uncommitted working-tree changes (never modifies
+# the index, HEAD, or anything in /tmp; temporary state lives under .spike/).
+#
+# Checks (default):
+#   conflict   git merge-tree --write-tree against BASE (after fetching BASE's remote branch)
+#   cap        changed/added crates/**/*.rs vs 750-line cap and BASE count (WARN >= 710, FAIL > 750 & grew)
+#   lane       tools/ci/lanes.py --base BASE --head-ref BRANCH; WARN if branch matches no lane glob
+#   pins       tools/ci/pins.py --base BASE (plus working-tree diff)
+#   typebits   tools/static/typebits.py
+#   fmt        cargo fmt --all --check
+#   ratchet    tools/static/ratchet.py (nice -n 19, CARGO_BUILD_JOBS=8)
+#   docs       tools/spike/check.py
+#   protected  .github/CODEOWNERS paths (+ docs/hld/spec/events.toml); FAIL unless GX_PROTECTED_OK=<reason>
+#
+# Optional checks:
+#   --compile  cargo check --workspace --all-targets (nice -n 19, CARGO_BUILD_JOBS=8)
+#   --bench    tools/bench/regress.py --report --changed-since BASE; FAIL rows over +0.25%
+#   --capped   print every crates/**/*.rs over 710 lines on BASE (`path lines`) and exit
+#   --base REF base ref to compare against (default $ORCH_BASE, origin/main)
+#   --no-fetch skip `git fetch` before comparing against BASE
+#
+# Exit status: 0 PASS (including WARN/SKIP); 1 one or more checks FAIL; 2 usage or environment.
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/orch/lib.sh
+. "$HERE/lib.sh"
+
+export PATH="$HOME/.cargo/bin:$PATH"
+SOFT_CAP=${GX_SOFT_CAP:-750}
+WARN_CAP=$((SOFT_CAP - 40))
+BENCH_BUDGET=0.25
+JOBS=${CARGO_BUILD_JOBS:-8}
+
+capped=0 compile=0 bench=0 no_fetch=0 base=""
+usage() {
+	echo "usage: tools/orch/preflight.sh [--compile] [--bench] [--capped] [--base REF] [--no-fetch]" >&2
+	exit 2
+}
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-h | --help) orch_help "$0"; exit 0 ;;
+	--capped) capped=1; shift ;;
+	--compile) compile=1; shift ;;
+	--bench) bench=1; shift ;;
+	--no-fetch) no_fetch=1; shift ;;
+	--base) [ $# -ge 2 ] || usage; base=$2; shift 2 ;;
+	-*) echo "preflight: unknown option $1 (see --help)" >&2; exit 2 ;;
+	*) usage ;;
+	esac
+done
+
+orch_init || exit 2
+wt=$(git rev-parse --show-toplevel 2>/dev/null) || {
+	echo "preflight: not inside a git worktree" >&2
+	exit 2
+}
+cd "$wt" || exit 2
+[ -d "$wt/.bin/python/bin" ] && export PATH="$wt/.bin/python/bin:$PATH"
+base=${base:-$ORCH_BASE}
+
+fetch_base() {
+	local quiet_fail=${1:-0} remote bbranch
+	[ "$no_fetch" = 1 ] && return 0
+	case "$base" in
+	*/*)
+		remote=${base%%/*}
+		bbranch=${base#*/}
+		if git remote get-url "$remote" >/dev/null 2>&1; then
+			if ! git fetch -q "$remote" "$bbranch" 2>/dev/null; then
+				[ "$quiet_fail" = 1 ] && return 0
+				return 1
+			fi
+		fi
+		;;
+	esac
+	return 0
+}
+
+if [ "$capped" = 1 ]; then
+	fetch_base 1
+	base_sha=$(git rev-parse --verify "$base" 2>/dev/null) || {
+		echo "preflight: cannot resolve base $base" >&2
+		exit 2
+	}
+	rc=0
+	python3 - "$base_sha" "$WARN_CAP" <<'PY' || rc=$?
+import subprocess, sys
+base_sha, thresh = sys.argv[1], int(sys.argv[2])
+ls = subprocess.run(["git", "ls-tree", "-r", base_sha, "--", "crates"], capture_output=True, text=True, check=True)
+entries = []
+for line in ls.stdout.splitlines():
+    meta, path = line.split("\t", 1)
+    if path.endswith(".rs"):
+        oid = meta.split()[2]
+        entries.append((oid, path))
+if not entries:
+    sys.exit(0)
+p = subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+assert p.stdin and p.stdout
+for oid, _ in entries:
+    p.stdin.write((oid + "\n").encode())
+p.stdin.close()
+for _, path in entries:
+    hdr = p.stdout.readline().decode().split()
+    size = int(hdr[2])
+    body = p.stdout.read(size)
+    p.stdout.read(1)  # trailing LF
+    n = body.count(b"\n") + (1 if body and not body.endswith(b"\n") else 0)
+    if n > thresh:
+        print(f"{path} {n}")
+p.wait()
+PY
+	exit "$rc"
+fi
+
+mkdir -p "$wt/.spike"
+TMP_DIR="$wt/.spike/preflight.$$"
+mkdir -p "$TMP_DIR"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+t_all=$SECONDS
+FAILS=()
+WARNS=()
+
+report() {
+	local name=$1 status=$2 dt=$3 msg=$4
+	printf 'preflight: %-10s %-4s (%ds) — %s\n' "$name" "$status" "$dt" "$msg"
+	case "$status" in
+	FAIL) FAILS+=("$name") ;;
+	WARN) WARNS+=("$name") ;;
+	esac
+}
+
+# Build a synthetic commit for HEAD + uncommitted working tree (never touching the real index or refs).
+make_snapshot() {
+	local idx="$TMP_DIR/index" head_tree wt_tree
+	head_tree=$(git rev-parse 'HEAD^{tree}')
+	GIT_INDEX_FILE="$idx" git read-tree HEAD
+	GIT_INDEX_FILE="$idx" git add -A . >/dev/null 2>&1
+	GIT_INDEX_FILE="$idx" git rm -rf --cached --quiet --ignore-unmatch -- .spike >/dev/null 2>&1 || true
+	wt_tree=$(GIT_INDEX_FILE="$idx" git write-tree)
+	if [ "$wt_tree" = "$head_tree" ]; then
+		git rev-parse HEAD
+	else
+		git -c user.name=preflight -c user.email=preflight@local commit-tree "$wt_tree" -p HEAD -m "preflight snapshot"
+	fi
+}
+
+# 1. conflict
+t0=$SECONDS
+fetch_ok=1
+if ! fetch_base 0; then
+	fetch_ok=0
+fi
+base_sha=$(git rev-parse --verify "$base" 2>/dev/null || true)
+head_sha=$(git rev-parse --verify HEAD 2>/dev/null || true)
+if [ "$fetch_ok" = 0 ]; then
+	report conflict FAIL $((SECONDS - t0)) "cannot fetch $base"
+elif [ -z "$base_sha" ] || [ -z "$head_sha" ]; then
+	report conflict FAIL $((SECONDS - t0)) "cannot resolve base ($base) or HEAD"
+else
+	wt_commit=$(make_snapshot)
+	mb=$(git merge-base "$base_sha" "$head_sha" 2>/dev/null || printf '%s' "$base_sha")
+	mt_rc=0
+	mt_out=$(git merge-tree --write-tree --name-only "$base_sha" "$wt_commit" 2>&1) || mt_rc=$?
+	if [ "$mt_rc" -eq 0 ]; then
+		report conflict PASS $((SECONDS - t0)) "merges cleanly with $base"
+	else
+		cfiles=$(printf '%s\n' "$mt_out" | awk 'NR==1{next} /^$/{exit} {print}' | paste -sd ', ' -)
+		[ -n "$cfiles" ] || cfiles=$(printf '%s\n' "$mt_out" | head -3 | paste -sd '; ' -)
+		report conflict FAIL $((SECONDS - t0)) "conflicts with $base: $cfiles"
+	fi
+fi
+
+# Ensure wt_commit and mb are available even if fetch failed above.
+if [ -z "${wt_commit:-}" ] && [ -n "$head_sha" ]; then
+	wt_commit=$(make_snapshot)
+fi
+if [ -z "${mb:-}" ] && [ -n "$base_sha" ] && [ -n "$head_sha" ]; then
+	mb=$(git merge-base "$base_sha" "$head_sha" 2>/dev/null || printf '%s' "$base_sha")
+fi
+
+# Collect all paths changed in mb..wt_commit (committed + uncommitted working tree).
+changed_file="$TMP_DIR/changed.txt"
+: >"$changed_file"
+if [ -n "${mb:-}" ] && [ -n "${wt_commit:-}" ]; then
+	git diff --name-only --no-renames "$mb" "$wt_commit" >"$changed_file"
+fi
+
+# 2. cap
+t0=$SECONDS
+if [ -z "${base_sha:-}" ] || [ -z "${wt_commit:-}" ]; then
+	report cap SKIP $((SECONDS - t0)) "no base or HEAD"
+else
+	cap_out=$(python3 - "$base_sha" "$mb" "$wt_commit" "$SOFT_CAP" "$WARN_CAP" <<'PY'
+import subprocess, sys
+base_sha, mb, wt_commit, soft, warn = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+p = subprocess.run(
+    ["git", "diff", "--name-only", "--no-renames", "--diff-filter=AM", mb, wt_commit, "--", ":(glob)crates/**/*.rs"],
+    capture_output=True, text=True, check=True,
+)
+files = [f for f in p.stdout.splitlines() if f]
+
+def count_blob(rev, path):
+    r = subprocess.run(["git", "cat-file", "-p", f"{rev}:{path}"], capture_output=True)
+    if r.returncode != 0:
+        return 0
+    b = r.stdout
+    return b.count(b"\n") + (1 if b and not b.endswith(b"\n") else 0)
+
+def count_file(path):
+    with open(path, "rb") as fh:
+        b = fh.read()
+    return b.count(b"\n") + (1 if b and not b.endswith(b"\n") else 0)
+
+fails, warns = [], []
+for f in files:
+    n = count_file(f)
+    was = count_blob(base_sha, f)
+    if n > soft and n > was:
+        fails.append(f"{f} ({n} lines, was {was}, cap {soft})")
+    elif n > soft:
+        warns.append(f"{f} ({n} lines, over {soft} cap, unchanged/shrunk from {was})")
+    elif n >= warn:
+        warns.append(f"{f} ({n} lines, within {soft - warn} of {soft} cap)")
+
+if fails:
+    print("FAIL\t" + "; ".join(fails + warns))
+elif warns:
+    print("WARN\t" + "; ".join(warns))
+else:
+    print(f"PASS\t{len(files)} changed .rs file(s), all under {warn} lines")
+PY
+	)
+	cap_status=${cap_out%%$'\t'*}
+	cap_msg=${cap_out#*$'\t'}
+	report cap "$cap_status" $((SECONDS - t0)) "$cap_msg"
+fi
+
+# 3. lane
+t0=$SECONDS
+branch=$(git branch --show-current 2>/dev/null || true)
+[ -n "$branch" ] || branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || printf 'HEAD')
+if [ ! -f tools/ci/lanes.py ] || [ -z "${base_sha:-}" ]; then
+	report lane SKIP $((SECONDS - t0)) "tools/ci/lanes.py or base absent"
+else
+	lane_rc=0
+	lane_out=$(python3 tools/ci/lanes.py --base "$base_sha" --head-ref "$branch" 2>&1) || lane_rc=$?
+	# Also check working-tree changes and whether the branch name matches any lane glob.
+	lane_extra=$(python3 - "$base_sha" "$branch" "$changed_file" <<'PY'
+import os, subprocess, sys
+sys.path.insert(0, os.path.abspath("tools/ci"))
+import lanes
+
+base_sha, branch, changed_file = sys.argv[1], sys.argv[2], sys.argv[3]
+shown = subprocess.run(["git", "show", f"{base_sha}:{lanes.FILE}"], capture_output=True, text=True)
+if shown.returncode != 0:
+    print("OK\t")
+    sys.exit(0)
+try:
+    _, lane_list = lanes.load(shown.stdout)
+except ValueError as err:
+    print(f"FAIL\t{err}")
+    sys.exit(0)
+notes = []
+if lane_list and not any(lanes.member(l, branch, []) for l in lane_list):
+    notes.append(f"branch '{branch}' matches no lane glob")
+with open(changed_file) as fh:
+    paths = [p.strip() for p in fh if p.strip()]
+bad = lanes.violations(lane_list, paths, branch, [])
+if bad:
+    summary = ", ".join(f"{p} ({'/'.join(o)})" for p, o in bad[:4])
+    if len(bad) > 4:
+        summary += f" (+{len(bad) - 4} more)"
+    notes.append(f"touches claimed paths: {summary}")
+if notes:
+    print("WARN\t" + "; ".join(notes))
+else:
+    print("OK\t")
+PY
+	)
+	extra_status=${lane_extra%%$'\t'*}
+	extra_msg=${lane_extra#*$'\t'}
+	if [ "$lane_rc" -ne 0 ] || [ "$extra_status" = FAIL ]; then
+		msg=$(printf '%s\n' "$lane_out" | tail -1)
+		[ -n "$extra_msg" ] && msg="$msg; $extra_msg"
+		report lane FAIL $((SECONDS - t0)) "$msg"
+	elif printf '%s\n' "$lane_out" | grep -q 'lanes: WARN' || [ "$extra_status" = WARN ]; then
+		msg=${extra_msg:-$(printf '%s\n' "$lane_out" | grep -m1 'lanes: WARN')}
+		report lane WARN $((SECONDS - t0)) "$msg"
+	else
+		report lane PASS $((SECONDS - t0)) "branch '$branch' ok"
+	fi
+fi
+
+# 4. pins
+t0=$SECONDS
+if [ ! -f tools/ci/pins.py ] || [ -z "${base_sha:-}" ]; then
+	report pins SKIP $((SECONDS - t0)) "tools/ci/pins.py or base absent"
+else
+	pins_rc=0
+	pins_out=$(python3 tools/ci/pins.py --base "$base_sha" 2>&1) || pins_rc=$?
+	pins_wt=$(python3 - "$changed_file" <<'PY'
+import os, sys
+sys.path.insert(0, os.path.abspath("tools/ci"))
+import pins
+with open(sys.argv[1]) as fh:
+    paths = [p.strip() for p in fh if p.strip()]
+hit = pins.problems(paths)
+if hit:
+    print(", ".join(hit))
+PY
+	)
+	if [ "$pins_rc" -ne 0 ]; then
+		report pins FAIL $((SECONDS - t0)) "$(printf '%s\n' "$pins_out" | head -3 | paste -sd '; ' -)"
+	elif [ -n "$pins_wt" ]; then
+		report pins FAIL $((SECONDS - t0)) "working tree edits derived pin(s): $pins_wt"
+	else
+		report pins PASS $((SECONDS - t0)) "no derived pin touched"
+	fi
+fi
+
+# 5. typebits
+t0=$SECONDS
+if [ ! -f tools/static/typebits.py ]; then
+	report typebits SKIP $((SECONDS - t0)) "tools/static/typebits.py absent"
+else
+	if tb_out=$(python3 tools/static/typebits.py 2>&1); then
+		report typebits PASS $((SECONDS - t0)) "ok"
+	else
+		report typebits FAIL $((SECONDS - t0)) "$(printf '%s\n' "$tb_out" | head -3 | paste -sd '; ' -)"
+	fi
+fi
+
+# 6. fmt
+t0=$SECONDS
+if [ ! -f Cargo.toml ]; then
+	report fmt SKIP $((SECONDS - t0)) "no Cargo.toml"
+else
+	if fmt_out=$(cargo fmt --all --check 2>&1); then
+		report fmt PASS $((SECONDS - t0)) "ok"
+	else
+		first=$(printf '%s\n' "$fmt_out" | grep -m1 '^Diff in ' || printf '%s\n' "$fmt_out" | head -1)
+		report fmt FAIL $((SECONDS - t0)) "${first:-unformatted files (run cargo fmt)}"
+	fi
+fi
+
+# 7. ratchet
+t0=$SECONDS
+if [ ! -f tools/static/ratchet.py ]; then
+	report ratchet SKIP $((SECONDS - t0)) "tools/static/ratchet.py absent"
+else
+	if rat_out=$(nice -n 19 env CARGO_BUILD_JOBS="$JOBS" python3 tools/static/ratchet.py 2>&1); then
+		summary=$(printf '%s\n' "$rat_out" | grep -m1 '^ratchet: [0-9]' || printf 'ok')
+		report ratchet PASS $((SECONDS - t0)) "$summary"
+	else
+		bad=$(printf '%s\n' "$rat_out" | grep '^ratchet: NEW ' | head -3 | paste -sd '; ' -)
+		[ -n "$bad" ] || bad=$(printf '%s\n' "$rat_out" | tail -2 | paste -sd '; ' -)
+		report ratchet FAIL $((SECONDS - t0)) "$bad"
+	fi
+fi
+
+# 8. docs
+t0=$SECONDS
+if [ ! -f tools/spike/check.py ]; then
+	report docs SKIP $((SECONDS - t0)) "tools/spike/check.py absent"
+else
+	if doc_out=$(python3 tools/spike/check.py 2>&1); then
+		summary=$(printf '%s\n' "$doc_out" | head -1)
+		report docs PASS $((SECONDS - t0)) "$summary"
+	else
+		bad=$(printf '%s\n' "$doc_out" | tail -5 | paste -sd '; ' -)
+		report docs FAIL $((SECONDS - t0)) "$bad"
+	fi
+fi
+
+# 9. protected
+t0=$SECONDS
+prot_out=$(python3 - "${base_sha:-}" "$changed_file" <<'PY'
+import fnmatch, os, subprocess, sys
+base_sha, changed_file = sys.argv[1], sys.argv[2]
+
+codeowners = ""
+if base_sha:
+    r = subprocess.run(["git", "show", f"{base_sha}:.github/CODEOWNERS"], capture_output=True, text=True)
+    if r.returncode == 0:
+        codeowners = r.stdout
+if not codeowners and os.path.exists(".github/CODEOWNERS"):
+    with open(".github/CODEOWNERS") as fh:
+        codeowners = fh.read()
+
+patterns = []
+for raw in codeowners.splitlines():
+    line = raw.strip()
+    if not line or line.startswith("#"):
+        continue
+    pat = line.split()[0].lstrip("/")
+    if pat:
+        patterns.append(pat)
+
+# Also guard the event-kinds spec file alongside CODEOWNERS.
+if "docs/hld/spec/events.toml" not in patterns and os.path.exists("docs/hld/spec/events.toml"):
+    patterns.append("docs/hld/spec/events.toml")
+
+if not patterns:
+    print("SKIP\tno .github/CODEOWNERS")
+    sys.exit(0)
+
+def matches(path, pat):
+    if pat.endswith("/"):
+        return path.startswith(pat)
+    if any(c in pat for c in "*?["):
+        return fnmatch.fnmatchcase(path, pat)
+    return path == pat or path.startswith(pat + "/")
+
+with open(changed_file) as fh:
+    changed = [p.strip() for p in fh if p.strip()]
+
+hits = [p for p in changed if any(matches(p, pat) for pat in patterns)]
+if not hits:
+    print("PASS\tno protected paths touched")
+else:
+    ok = os.environ.get("GX_PROTECTED_OK", "").strip()
+    listed = ", ".join(hits)
+    if ok:
+        print(f"WARN\tallowed by GX_PROTECTED_OK ({ok}): {listed}")
+    else:
+        print(f"FAIL\tprotected path(s) touched: {listed} (set GX_PROTECTED_OK=<reason> if owner-approved)")
+PY
+)
+prot_status=${prot_out%%$'\t'*}
+prot_msg=${prot_out#*$'\t'}
+report protected "$prot_status" $((SECONDS - t0)) "$prot_msg"
+
+# 10. compile (--compile)
+if [ "$compile" = 1 ]; then
+	t0=$SECONDS
+	if [ ! -f Cargo.toml ]; then
+		report compile SKIP $((SECONDS - t0)) "no Cargo.toml"
+	else
+		if comp_out=$(nice -n 19 env CARGO_BUILD_JOBS="$JOBS" cargo check --workspace --all-targets 2>&1); then
+			report compile PASS $((SECONDS - t0)) "cargo check --workspace --all-targets ok"
+		else
+			err=$(printf '%s\n' "$comp_out" | grep -E '^error' | head -3 | paste -sd '; ' -)
+			[ -n "$err" ] || err=$(printf '%s\n' "$comp_out" | tail -3 | paste -sd '; ' -)
+			report compile FAIL $((SECONDS - t0)) "$err"
+		fi
+	fi
+fi
+
+# 11. bench (--bench)
+if [ "$bench" = 1 ]; then
+	t0=$SECONDS
+	if [ ! -f tools/bench/regress.py ]; then
+		report bench SKIP $((SECONDS - t0)) "tools/bench/regress.py absent"
+	else
+		bench_json="$TMP_DIR/bench.json"
+		bench_args=(--report --json "$bench_json")
+		# Include uncommitted changes to benchmarked paths instead of letting --changed-since skip them.
+		wt_bench=$(python3 - "$changed_file" <<'PY'
+import os, sys
+sys.path.insert(0, os.path.abspath("tools/bench"))
+import paths
+with open(sys.argv[1]) as fh:
+    files = [p.strip() for p in fh if p.strip()]
+try:
+    prefs = paths.prefixes(paths.load_meta())
+    print("1" if paths.touched(files, prefs) else "0")
+except Exception:
+    print("1")
+PY
+		)
+		if [ "$wt_bench" = "0" ] && [ -n "${base_sha:-}" ]; then
+			bench_args+=(--changed-since "$base_sha")
+		fi
+		bench_rc=0
+		bench_out=$(nice -n 19 env CARGO_BUILD_JOBS="$JOBS" python3 tools/bench/regress.py "${bench_args[@]}" 2>&1) || bench_rc=$?
+		if [ "$bench_rc" -ne 0 ]; then
+			report bench FAIL $((SECONDS - t0)) "$(printf '%s\n' "$bench_out" | tail -3 | paste -sd '; ' -)"
+		elif [ ! -f "$bench_json" ]; then
+			skip=$(printf '%s\n' "$bench_out" | grep -m1 '^bench-regress: SKIP' || printf 'skipped')
+			report bench SKIP $((SECONDS - t0)) "$skip"
+		else
+			bcheck=$(python3 - "$bench_json" "$BENCH_BUDGET" <<'PY'
+import json, sys
+doc = json.load(open(sys.argv[1]))
+budget = float(sys.argv[2])
+verdicts = doc.get("verdicts", [])
+over = []
+errs = []
+for v in verdicts:
+    d = v.get("delta_pct")
+    if d is not None and d > budget:
+        over.append(f"{v['row']} {d:+.2f}%")
+    elif v.get("verdict") in ("error", "missing", "no baseline"):
+        errs.append(f"{v['row']} ({v['verdict']})")
+if over or errs:
+    parts = []
+    if over:
+        parts.append(f"over +{budget:.2f}%: " + ", ".join(over))
+    if errs:
+        parts.append("errors: " + ", ".join(errs))
+    print("FAIL\t" + "; ".join(parts))
+else:
+    worst = max((v["delta_pct"] for v in verdicts if v.get("delta_pct") is not None), default=0.0)
+    print(f"PASS\t{len(verdicts)} rows within +{budget:.2f}% (max {worst:+.2f}%)")
+PY
+			)
+			b_status=${bcheck%%$'\t'*}
+			b_msg=${bcheck#*$'\t'}
+			report bench "$b_status" $((SECONDS - t0)) "$b_msg"
+		fi
+	fi
+fi
+
+total=$((SECONDS - t_all))
+if [ "${#FAILS[@]}" -gt 0 ]; then
+	echo "preflight: FAIL (${FAILS[*]}) (${total}s)"
+	exit 1
+fi
+if [ "${#WARNS[@]}" -gt 0 ]; then
+	echo "preflight: PASS with warnings (${WARNS[*]}) (${total}s)"
+	exit 0
+fi
+echo "preflight: PASS (${total}s)"
+exit 0

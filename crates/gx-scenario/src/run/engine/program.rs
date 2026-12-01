@@ -60,6 +60,7 @@ const PLANESWALKER: u16 = 1 << 11;
 const CREATURE: u16 = 1 << 3;
 const LEGENDARY: u8 = 1 << 1;
 
+#[derive(Default)]
 struct Row {
     face: Face,
     timing: Timing,
@@ -390,23 +391,16 @@ impl ScenarioProgram {
                 (_, text) => routine(text.map(|t| words::text(t, mutation)).as_deref())?,
             },
             consts: words::pool(Vec::new(), &d.filters, ids, mutation)?,
-            subtypes: [0; gx_prog::filter::SUBTYPE_CELLS],
             spell: d.types & (INSTANT | 1 << 13) != 0 || d.attach.kind == 1 || d.cost.is_some(),
             x: d.x,
             modes: d.modes,
             divide: d.divide,
             abilities,
             regs: regs_of(d.does.as_deref()),
-            faces: Vec::new(),
             layout: faces::layout(&d.faces, mutation),
-            additional: [0; 8],
-            cost_mods: Vec::new(),
-            casting: Vec::new(),
-            entry: Entry::NONE,
-            rules: false,
-            combat_checks: Vec::new(),
             ward: pips(d.face.ward.as_deref().unwrap_or(""), false)?,
             hexproof_from: (d.face.hexproof_from_colours, d.face.hexproof_from_types),
+            ..Row::default()
         })
     }
 
@@ -503,8 +497,7 @@ impl ScenarioProgram {
                 ..Spell::EMPTY
             },
             costs: &a.legs,
-            identity: 0,
-            zone: 0,
+            ..Ability::default()
         })
     }
 }

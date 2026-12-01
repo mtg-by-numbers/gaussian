@@ -61,7 +61,7 @@ pub enum Op {
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Filter {
     /// Only the source itself (an aura's or a CDA's object is its own scope).
     pub self_only: bool,
@@ -96,9 +96,10 @@ impl Filter {
 }
 
 /// A controller relation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Rel {
     /// Anyone's.
+    #[default]
     Any,
     /// The effect's controller's.
     You,
@@ -133,7 +134,7 @@ impl Part {
 }
 
 /// A static ability of a face (CR 604): a routine whose parts are layer parts.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Static {
     /// Its routine.
     pub routine: u16,

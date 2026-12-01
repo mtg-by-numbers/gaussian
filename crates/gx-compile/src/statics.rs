@@ -30,9 +30,10 @@ use gx_prog::op::spec::{chars_field as cf, facet as f};
 pub const MAX_STATICS: usize = 8;
 
 /// The controller relation of a scope to the effect's controller.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Rel {
     /// Anyone's.
+    #[default]
     Any,
     /// The effect's controller's (CR 109.5).
     You,
@@ -41,7 +42,7 @@ pub enum Rel {
 }
 
 /// Whom a part affects: the five tests of the layer walk's filter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct Scope {
     /// Only the source itself.
     pub self_only: bool,
@@ -100,7 +101,7 @@ pub struct PartRow {
 }
 
 /// One static ability: its parts, in printed order.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct StaticRow {
     /// One per change.
     pub parts: Vec<PartRow>,

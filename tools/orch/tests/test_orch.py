@@ -21,8 +21,9 @@ FIX = os.path.join(HERE, "fixtures")
 sys.path.insert(0, ORCH)
 import collide  # noqa: E402
 import conflicts  # noqa: E402
+import test_preflight  # noqa: E402
 
-SCRIPTS = ["prep.sh", "land.sh", "train.sh", "trainp.sh", "reap.sh", "pub-prep.sh", "run-low.sh"]
+SCRIPTS = ["prep.sh", "land.sh", "train.sh", "trainp.sh", "reap.sh", "pub-prep.sh", "run-low.sh", "preflight.sh"]
 # Throwaway repositories and state live under the checkout's untracked .spike/, never in a shared temp dir.
 SCRATCH = os.path.join(os.path.dirname(os.path.dirname(ORCH)), ".spike", "orch-test")
 
@@ -96,7 +97,7 @@ class Usage(Sandbox):
         cases = [("prep.sh",), ("prep.sh", "--onto"), ("prep.sh", "--bogus", "x"), ("prep.sh", "a", "b", "c", "d"),
                  ("land.sh",), ("land.sh", "12"), ("land.sh", "x:wt"), ("train.sh",), ("train.sh", "nocolon"),
                  ("train.sh", "bad name:msg"), ("trainp.sh",), ("trainp.sh", "nocolon"), ("reap.sh",), ("reap.sh", "--bogus"), ("pub-prep.sh", "--limit", "x"), ("pub-prep.sh", "--since"),
-                 ("run-low.sh",)]
+                 ("run-low.sh",), ("preflight.sh", "--bogus"), ("preflight.sh", "--base")]
         for c in cases:
             r = self.run_script(*c)
             self.assertEqual(r.returncode, 2, f"{c}: {r.stdout}{r.stderr}")
@@ -668,6 +669,10 @@ class Trainp(GitSandbox):
         self.assertEqual(r.returncode, 1)
         self.assertEqual(r.stdout.strip().splitlines()[-1], "train: done; landed: none; failed: x1(prep)")
         self.assertFalse(any(c.startswith("prep c1") for c in self.calls()))
+
+
+class Preflight(test_preflight.PreflightTests):
+    """Run tools/orch/test_preflight.py inside the orch-tests gate step."""
 
 
 if __name__ == "__main__":

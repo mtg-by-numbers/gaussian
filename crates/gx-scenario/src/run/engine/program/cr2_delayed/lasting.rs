@@ -10,7 +10,7 @@ use crate::dsl::{Def, Owner, Until};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_delayed::M;
 use gx_state::event::emit::dur;
-use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
+use gx_view::ce::part::{Filter, Op, Part, layer};
 
 fn code(until: Until, m: Mutation) -> u8 {
     match (until, m) {
@@ -67,13 +67,7 @@ pub(super) fn link(
                 // (CR 611.2d); `XNotFixed` leaves them as the amounts.
                 from_regs: l.x && mutation != Mutation::Cr2Delayed(M::XNotFixed),
                 cda: false,
-                filter: Filter {
-                    self_only: false,
-                    types_any: 0,
-                    ctl: Rel::Any,
-                    other: false,
-                    attached: false,
-                },
+                filter: Filter::default(),
             };
             p.effects.insert((routine, 0), part);
         }
