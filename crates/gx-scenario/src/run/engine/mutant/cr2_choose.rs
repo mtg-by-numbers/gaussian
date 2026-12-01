@@ -8,12 +8,14 @@ use super::Before;
 use crate::run::Refusal;
 use core::mem::offset_of;
 use gx_core::control::{Ctx, FrameKind, game};
-use gx_state::journal::Full;
-use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::store::d04_control_stack::FrameGame;
-use std::any::Any;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::journal::Full;
+use gx_state::store::d04_control_stack::FrameGame;
+use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::store::{self, ObjRef};
+use gx_state::zone;
+use std::any::Any;
 
 group! {
     Cr2Choose;
@@ -37,6 +39,9 @@ group! {
     /// A seat's two choices at one time land in each other's place: the
     /// first pick is used as the second (CR 101.4c).
     ChoicesSwapped,
+    /// Moving the top card of a library into a hand is treated as drawing it,
+    /// emitting `Draw` and firing draw triggers (CR 121.5).
+    MoveToHandIsDraw,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -47,6 +52,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StartChoiceAskedLate, &["101.4e"]),
     (M::ChoicesSwapped, &["101.4c"]),
     (M::OptionalForced, &["121.3", "121.3a"]),
+    (M::MoveToHandIsDraw, &["121.5"]),
     (M::VoteSkipsStarter, &["701.38", "701.38a"]),
     (M::ChoiceIgnored, &["701.55", "701.55a"]),
 ];
@@ -54,15 +60,39 @@ pub const ALL: &[(M, &[&str])] = &[
 impl super::hooks::Hooks for M {
     /// [`M::OptionalForced`]: `op DRAW ... may` draws without asking its
     /// seat (the card-table routines are rewritten in `program::cr2_choose`).
+    /// [`M::MoveToHandIsDraw`]: `op MOVE` on the top card of its owner's
+    /// library runs `DRAW` for that seat instead (CR 121.5).
     fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
-        if self != M::OptionalForced || code != Opcode::Draw {
-            return None;
+        match self {
+            M::OptionalForced if code == Opcode::Draw => {
+                let op = Instr::new(code, Arg::Reg(0), Arg::Reg(1), Arg::None)
+                    .encode()
+                    .ok()?;
+                g.exec(regs[0] as u8, *regs, &[op, Op::ZERO]).ok()?.ok()?;
+                Some(1)
+            }
+            M::MoveToHandIsDraw if code == Opcode::Move => {
+                let obj = ObjRef::from_u32(regs[0]);
+                let owner = {
+                    let r = g.g.regions();
+                    let si = store::resolve(r.slots, obj)?;
+                    let owner = usize::from(r.slots.get(usize::from(si))?.owner());
+                    let top = zone::segment(r.order, r.zones, r.index, zone::library(owner))
+                        .first()
+                        .copied();
+                    (top == Some(si)).then_some(owner)?
+                };
+                let draw = Instr::new(Opcode::Draw, Arg::Reg(0), Arg::Reg(1), Arg::None)
+                    .encode()
+                    .ok()?;
+                let mut draw_regs = [0u32; 8];
+                draw_regs[0] = owner as u32;
+                draw_regs[1] = 1;
+                g.exec(owner as u8, draw_regs, &[draw, Op::ZERO]).ok()?.ok()?;
+                Some(1)
+            }
+            _ => None,
         }
-        let op = Instr::new(code, Arg::Reg(0), Arg::Reg(1), Arg::None)
-            .encode()
-            .ok()?;
-        g.exec(regs[0] as u8, *regs, &[op, Op::ZERO]).ok()?.ok()?;
-        Some(1)
     }
 
     fn before<G: Layout>(
