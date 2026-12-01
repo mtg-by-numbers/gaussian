@@ -301,6 +301,7 @@ impl<G: Layout> Game<G> {
         let Some(b) = b else { return Ok(()) };
         self.unhide(&b.hidden);
         self.turn_mutation(b.turns);
+        self.drop_event_groups();
         self.cr45_after(&b);
         self.combat_after(&b);
         self.keyword_after();

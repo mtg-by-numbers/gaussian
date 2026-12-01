@@ -299,8 +299,8 @@ pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Opt
     ability_source_lki(g, usize::from(top), src)
 }
 
-/// Finds the held `Lki` row of `obj` when `obj` is a member of event group
-/// `group_at` (CR 603.10a, 608.2h, 400.7).
+/// Finds the held `Lki` row of `obj` directly from its stored LKI row index
+/// inside event group `group_at` (CR 603.10a, 608.2h, 400.7).
 fn group_lki_row<G: EmitStore + ?Sized>(
     g: &mut G,
     group_at: u16,
@@ -308,21 +308,20 @@ fn group_lki_row<G: EmitStore + ?Sized>(
 ) -> Option<gx_state::store::d01_store_identity_zones::Lki> {
     let (first, count) = stack_word::run(group_at)?;
     let r = g.regions();
-    let in_group = r
-        .targets
-        .get(first..first + count)?
-        .iter()
-        .any(|t| t.to_u32() == obj);
-    if !in_group {
-        return None;
-    }
-    r.lki.iter().enumerate().find_map(|(i, l)| {
+    for &t in r.targets.get(first..first + count)? {
+        if t.incarnation != 0 {
+            continue;
+        }
+        let row = usize::from(t.slot);
         let free = r
             .lki_free
-            .get(i / 32)
-            .is_none_or(|w| w & (1 << (i % 32)) != 0);
-        (!free && l.old == obj).then_some(*l)
-    })
+            .get(row / 32)
+            .is_none_or(|w| w & (1 << (row % 32)) != 0);
+        if !free && let Some(&l) = r.lki.get(row).filter(|l| l.old == obj) {
+            return Some(l);
+        }
+    }
+    None
 }
 
 /// Last-known characteristics of a departed ability source or event-group
@@ -338,26 +337,14 @@ pub(crate) fn held_lki<G: EmitStore + ?Sized>(
     })
 }
 
-/// Owner of a departed event-group member (or source) from its held `Lki` row.
+/// Owner of a departed event-group member from its held `Lki` row.
+/// Scoped strictly to event-group members (non-batch departed sources return
+/// `None`, matching main).
 pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
     obj: u32,
 ) -> Option<u32> {
-    if let Some(at) = group
-        && let Some(l) = group_lki_row(g, at, obj)
-    {
-        return Some(u32::from(l.owner()));
-    }
-    let r = g.regions();
-    let top = *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
-    let s = r.slots.get(usize::from(top))?;
-    if s.stack_source == obj
-        && s.cast_flags & push_ability::ACTIVATED == 0
-        && let Some(row) = (s.cast_flags & push_ability::LKI_MASK).checked_sub(1)
-        && let Some(l) = r.lki.get(usize::from(row)).filter(|l| l.old == obj)
-    {
-        return Some(u32::from(l.owner()));
-    }
-    None
+    let l = group_lki_row(g, group?, obj)?;
+    Some(u32::from(l.owner()))
 }

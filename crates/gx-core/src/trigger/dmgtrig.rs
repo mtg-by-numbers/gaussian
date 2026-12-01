@@ -92,7 +92,8 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         ev.a
     };
     let same = obj == e.source;
-    if (t.this == this::SOURCE && !same) || (t.this == this::OTHER && same) {
+    let rel = t.this & this::RELATION_MASK;
+    if (rel == this::SOURCE && !same) || (rel == this::OTHER && same) {
         return false;
     }
     if t.filter.is_any() {

@@ -445,7 +445,7 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             return EntryMatch::None;
         }
         if batch_in_matches(idx, e, m) {
-            return if is_batch && !is_once {
+            return if e.flags & flags::GROUP != 0 && !is_once {
                 EntryMatch::GroupMember(ctl)
             } else {
                 EntryMatch::None
@@ -661,7 +661,7 @@ where
                 p.subject = named;
             }
         }
-        if e.flags & flags::BATCH != 0 && x.subject != 0 {
+        if e.flags & flags::GROUP != 0 && x.subject != 0 {
             group::emit_grouped::<J, L, G>(g, d, log, (rows, batch), (m, mi), &p)?;
         } else {
             let s = stage(g, &*d, &p, x.from, x.subject, (m, rows));

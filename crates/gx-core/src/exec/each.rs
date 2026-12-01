@@ -162,6 +162,25 @@ impl Exec<'_> {
         pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f), &cx)
     }
 
+    /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:
+    /// `incarnation != 0` is a live `ObjRef`; `incarnation == 0` names a stored
+    /// LKI row index whose `old` is the departed member's `ObjRef`.
+    fn group_member_at<G: EmitStore + ?Sized>(g: &mut G, pos: usize) -> Option<ObjRef> {
+        let r = g.regions();
+        let t = *r.targets.get(pos)?;
+        if t.incarnation != 0 {
+            return Some(t);
+        }
+        let row = usize::from(t.slot);
+        let free = r
+            .lki_free
+            .get(row / 32)
+            .is_none_or(|w| w & (1 << (row % 32)) != 0);
+        (!free)
+            .then(|| r.lki.get(row).map(|l| ObjRef::from_u32(l.old)))
+            .flatten()
+    }
+
     /// First event-group member at or after `idx` passing `f`.
     fn first_group_match<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -175,7 +194,9 @@ impl Exec<'_> {
     {
         let (first, count) = self.group_run(g)?;
         for i in idx..count {
-            let o = *g.regions().targets.get(first + i)?;
+            let Some(o) = Self::group_member_at(g, first + i) else {
+                continue;
+            };
             if self.group_member_passes(g, d, f, o) {
                 return Some(o.to_u32());
             }
@@ -183,14 +204,28 @@ impl Exec<'_> {
         None
     }
 
-    /// Index of `raw` inside the resolving event group, if present.
+    /// Index of `raw` inside the resolving event group, if present. Falls back
+    /// to slot equality when the loop body moved/exiled/destroyed the member
+    /// (`exec::moved` rewrites the register to the slot's new incarnation).
     fn group_pos<G: EmitStore + ?Sized>(&self, g: &mut G, raw: u32) -> Option<usize> {
+        if raw < SEAT_LIMIT {
+            return None;
+        }
         let (first, count) = self.group_run(g)?;
-        g.regions()
-            .targets
-            .get(first..first + count)?
-            .iter()
-            .position(|o| o.to_u32() == raw)
+        let mut by_slot = None;
+        let slot = ObjRef::from_u32(raw).slot;
+        for i in 0..count {
+            let Some(o) = Self::group_member_at(g, first + i) else {
+                continue;
+            };
+            if o.to_u32() == raw {
+                return Some(i);
+            }
+            if by_slot.is_none() && o.slot == slot {
+                by_slot = Some(i);
+            }
+        }
+        by_slot
     }
 
     /// Count of event-group members passing `f`.
@@ -211,8 +246,8 @@ impl Exec<'_> {
         }
         let mut n = 0u32;
         for i in 0..count {
-            let Some(&o) = g.regions().targets.get(first + i) else {
-                break;
+            let Some(o) = Self::group_member_at(g, first + i) else {
+                continue;
             };
             if self.group_member_passes(g, d, f, o) {
                 n += 1;

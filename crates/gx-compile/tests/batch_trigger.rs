@@ -17,7 +17,7 @@ use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::value::Value;
 use gx_prog::filter::Filter as ProgFilter;
-use gx_prog::spell::On;
+use gx_prog::spell::{On, this};
 
 fn card_with(abilities: Vec<Ability>) -> Card {
     Card {
@@ -67,8 +67,25 @@ fn batch_trigger_compiles_with_batch_flag_and_event_group_filter() {
     let tr = &row.triggers[0];
     assert_eq!(tr.on, On::Die);
     assert!(tr.batch);
+    assert_ne!(tr.this & this::BATCH, 0);
+    assert_ne!(tr.this & this::GROUP, 0);
+    assert!(ProgFilter::EVENT_GROUP.is_event_group());
+    assert!(!ProgFilter::ANY.is_event_group());
     let decoded = ProgFilter::decode(&tr.words).expect("event-group filter in words");
     assert!(decoded.is_event_group());
+
+    // A batch trigger whose routine never reads EventGroup sets BATCH only, not GROUP.
+    let plain = card_with(vec![Ability::Triggered {
+        event: TriggerEvent::Batch(Box::new(dies_creature())),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::GainLife(you(), Value::Fixed(1))],
+        },
+    }]);
+    let plain_row = layout::compile(&plain, &Subtypes::default()).expect("plain batch compiles");
+    assert!(plain_row.triggers[0].batch);
+    assert_ne!(plain_row.triggers[0].this & this::BATCH, 0);
+    assert_eq!(plain_row.triggers[0].this & this::GROUP, 0);
 }
 
 #[test]

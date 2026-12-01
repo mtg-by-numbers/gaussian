@@ -46,6 +46,7 @@ mod mana;
 mod pay;
 mod route;
 mod sets;
+use codes::zone_of;
 pub use codes::{position, zone_code};
 pub use error::ExecError;
 pub use sets::{cast_flag, set_op};
@@ -152,7 +153,10 @@ pub struct Exec<'w> {
     pub ctx: Context,
     /// The next op.
     pub pc: u16,
-    /// Batches emitted by the op at `pc` (D4, 04-frame-resolve `iter`; W4-7).
+    /// Event batches the op at `pc` has emitted. Set it before [`Exec::run`]
+    /// to restart a suspended op past the batches it already emitted; after a
+    /// [`ExecError::Suspended`] it counts the suspended batch too, which the
+    /// `Replace` frame finishes (D4, 04-frame-resolve `iter`; audit W4-7).
     pub iter: u16,
     /// The op's word kept across a suspension (04-frame-resolve `aux`):
     /// a token creation's new object (F7); `DEAL_DAMAGE` needs none since
@@ -161,7 +165,10 @@ pub struct Exec<'w> {
     /// The byte offset of the `Resolve` frame's set tail, when the routine
     /// has set registers (02 "Set registers"; 04-frame-resolve-sets.toml).
     pub sets: Option<u16>,
-    /// Stack timestamp of a resolving ability (CR 613.7e, 701.27g, 701.28f).
+    /// The timestamp the resolving activated or triggered ability took when
+    /// it was put onto the stack (CR 613.7e); a transform or convert of the
+    /// ability's own source that has changed faces since is ignored (CR
+    /// 701.27g, 701.28f). `None` for a spell or any other run.
     pub since: Option<u32>,
     /// Event-group targets-pool handle of a resolving batch trigger (CR 603.2c).
     pub group: Option<u16>,
@@ -189,20 +196,6 @@ fn live<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
         return None;
     }
     store::resolve(g.regions().slots, ObjRef::from_u32(v)).map(|s| s as usize)
-}
-
-/// The zone number of zone code `code` for a card owned by `owner`.
-fn zone_of(code: u8, owner: usize, n: usize) -> Option<u8> {
-    Some(match code {
-        zone_code::LIBRARY => zone::library(owner),
-        zone_code::HAND => zone::hand(owner),
-        zone_code::BATTLEFIELD => zone::battlefield(n),
-        zone_code::GRAVEYARD => zone::graveyard(owner),
-        zone_code::STACK => zone::stack(n),
-        zone_code::EXILE => zone::exile(n),
-        zone_code::COMMAND => zone::command(n),
-        _ => return None,
-    })
 }
 
 /// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).

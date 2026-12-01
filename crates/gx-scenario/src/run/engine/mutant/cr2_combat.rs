@@ -131,7 +131,7 @@ pub(super) fn drop_ability_source_lki<G: Layout>(g: &mut Game<G>) -> Result<(), 
             };
             if s.stack_source != 0
                 && let Some((_, count)) = stack_word::run(s.choice_at)
-                && count == 12
+                && count >= 12
             {
                 let obj = gx_state::store::ObjRef {
                     slot,

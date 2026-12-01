@@ -5,8 +5,8 @@ use super::{Match, Matches, TrigError, is_free, lki_image, slot_of};
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
 };
-use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, emit, stack_word};
-use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
+use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
+use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::{ABILITY_RECORD, TrigIndex};
@@ -37,24 +37,14 @@ pub(super) fn count_in(m: &Matches, entry: u16, subject: u32) -> (usize, bool) {
     (n, seen)
 }
 
-/// Capacity stall when a batch trigger matches more than `MAX_RUN` (32)
-/// distinct objects in one batch.
-pub(super) fn overflow_err(need: usize) -> TrigError {
-    TrigError::Emit(EmitError::Capacity(CapacityExceeded {
-        what: Capacity::Pool,
-        need: need as u32,
-        free: stack_word::MAX_RUN as u32,
-    }))
-}
-
-fn collect_members(
-    m: &Matches,
-    leader: usize,
-) -> Result<([(u32, u8); stack_word::MAX_RUN], usize), TrigError> {
+/// Collects up to `stack_word::MAX_RUN` (32) distinct members for `leader` and
+/// its continuations in `m`. Beyond 32 distinct objects in one batch, members
+/// past the 32nd are dropped rather than stalling the batch.
+fn collect_members(m: &Matches, leader: usize) -> ([(u32, u8); stack_word::MAX_RUN], usize) {
     let slice = m.as_slice();
     let mut members = [(0u32, 0u8); stack_word::MAX_RUN];
     let Some(&head) = slice.get(leader) else {
-        return Ok((members, 0));
+        return (members, 0);
     };
     let mut count = 0usize;
     for (idx, x) in slice.iter().enumerate().skip(leader) {
@@ -67,12 +57,12 @@ fn collect_members(
             continue;
         }
         let Some(dst) = members.get_mut(count) else {
-            return Err(overflow_err(count + 1));
+            break;
         };
         *dst = (x.subject, x.from);
         count += 1;
     }
-    Ok((members, count))
+    (members, count)
 }
 
 fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
@@ -132,7 +122,7 @@ where
     let Some(&head) = m.as_slice().get(leader) else {
         return Ok(());
     };
-    let (members, count) = collect_members(m, leader)?;
+    let (members, count) = collect_members(m, leader);
     if count == 0 {
         return Ok(());
     }
@@ -159,7 +149,13 @@ where
     if has_lki {
         cause |= pbit::GROUP_LKI;
         for &(subj, from) in members.iter().take(count) {
-            let img = lki_image(g, &*d, subj, from, (m, rows));
+            // Still-live members in a mixed group stage a zero image (`old == 0`)
+            // so `fold_trigger_pend_group` keeps their live ObjRef with no LKI row.
+            let img = if slot_of(g, subj).is_none() {
+                lki_image(g, &*d, subj, from, (m, rows))
+            } else {
+                [0u8; TRIG_LKI_WORDS * 2]
+            };
             if let Some(dst) = w.get_mut(at..) {
                 bytes_to_words(&img, dst);
             }
@@ -171,8 +167,9 @@ where
     Ok(())
 }
 
-/// Appends a continuation member for a `BATCH` entry that already has a leader
-/// in `m`, deduplicating by `subject` and stalling past 32 distinct members.
+/// Appends a continuation member for a `GROUP` batch entry that already has a
+/// leader in `m`, deduplicating by `subject` and capping at 32 distinct members
+/// without stalling.
 pub(super) fn append_continuation(
     m: &mut Matches,
     entry: u16,
@@ -185,11 +182,8 @@ pub(super) fn append_continuation(
         return Ok(());
     }
     let (n, seen) = count_in(m, entry, subject);
-    if seen {
+    if seen || n >= stack_word::MAX_RUN {
         return Ok(());
-    }
-    if n >= stack_word::MAX_RUN {
-        return Err(overflow_err(n + 1));
     }
     m.push(Match {
         entry,

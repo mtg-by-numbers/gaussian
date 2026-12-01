@@ -158,11 +158,10 @@ impl HoldPlan {
                 } else {
                     r.lki.get(s.row).map_or(0, |l| l.refs)
                 };
-                if u16::from(base) + u16::from(s.refs) + 1 > u16::from(u8::MAX - 1) {
-                    return Err(full(1));
+                if u16::from(base) + u16::from(s.refs) < u16::from(u8::MAX - 1) {
+                    s.refs += 1;
+                    return Ok(s.row as u16);
                 }
-                s.refs += 1;
-                return Ok(s.row as u16);
             }
         }
         let (row, fresh) = r
@@ -192,23 +191,20 @@ pub(in crate::event::emit) struct PutGroupPlan {
 }
 
 struct ParsedGroup {
-    members: [u32; stack_word::MAX_RUN],
+    /// Targets-pool entries to write: live members store their `ObjRef`
+    /// (`incarnation != 0`), while members holding LKI store their exact LKI
+    /// row index as `ObjRef { slot: row, incarnation: 0 }` (unchanged by
+    /// canonical slot rewrite, since `incarnation == 0`, while `lki[row].old`
+    /// is rewritten).
+    entries: [ObjRef; stack_word::MAX_RUN],
     count: usize,
     plan: HoldPlan,
     head_lki: [u16; 2],
 }
 
 impl<B: MarkOps> Regions<'_, B> {
-    /// Used LKI row holding departed object `old`, if any.
-    pub(in crate::event::emit) fn lki_row_by_old(&self, old: u32) -> Option<u16> {
-        let rows = self.lki.len();
-        used_rows(self.lki_free, rows)
-            .find(|&i| self.lki.get(i).is_some_and(|l| l.old == old))
-            .map(|i| i as u16)
-    }
-
-    /// Finds an existing matching LKI row or the lowest free row not already
-    /// claimed as `fresh` in `claimed`.
+    /// Finds an existing matching LKI row under the refs ceiling, or the lowest
+    /// free row not already claimed as `fresh` in `claimed`.
     fn lki_find_not(&self, img: &[u8; Lki::SIZE], claimed: &[HoldSlot]) -> Option<(usize, bool)> {
         let rows = self.lki.len();
         let want = lki_from_bytes(img);
@@ -229,9 +225,9 @@ impl<B: MarkOps> Regions<'_, B> {
             .map(|i| (i, true))
     }
 
-    /// Collects LKI rows of a group's `targets` run into `deltas` (one ref per
-    /// member). Returns `Err(BadOperand)` if `require` is true and a member's
-    /// LKI row is missing.
+    /// Collects stored LKI row indices of a group's `targets` run into `deltas`
+    /// (one ref per `incarnation == 0` entry). Returns `Err(BadOperand)` if
+    /// `require` is set and a referenced row is out of bounds or free.
     pub(in crate::event::emit) fn push_group_lki(
         &self,
         group_at: u16,
@@ -243,17 +239,20 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         let end = (first + count).min(self.targets.len());
         for i in first..end {
-            let old = self.targets.get(i).map_or(0, |t| t.to_u32());
-            if old == 0 {
+            let Some(&t) = self.targets.get(i) else {
+                continue;
+            };
+            if t.incarnation != 0 {
                 continue;
             }
-            match self.lki_row_by_old(old) {
-                Some(row) => deltas.push(row, 1),
-                None if require.is_some() => {
-                    return Err(EmitError::BadOperand(require.unwrap_or(K::CopyStack)));
+            let row = usize::from(t.slot);
+            if row >= self.lki.len() || is_free(self.lki_free, row) {
+                if let Some(k) = require {
+                    return Err(EmitError::BadOperand(k));
                 }
-                None => {}
+                continue;
             }
+            deltas.push(t.slot, 1);
         }
         Ok(())
     }
@@ -341,16 +340,19 @@ impl<B: MarkOps> Regions<'_, B> {
                 free: stack_word::MAX_RUN as u32,
             }));
         }
-        let mut members = [0u32; stack_word::MAX_RUN];
-        for m in members.iter_mut().take(count) {
+        let mut entries = [ObjRef::NONE; stack_word::MAX_RUN];
+        for idx in 0..count {
             let lo = *words.get(next).ok_or(bad)?;
             let hi = *words.get(next + 1).ok_or(bad)?;
             next += 2;
             let v = u32::from(lo) | u32::from(hi) << 16;
-            if v == 0 {
+            let obj = ObjRef::from_u32(v);
+            if obj.incarnation == 0 || entries.iter().take(idx).any(|&prev| prev == obj) {
                 return Err(bad);
             }
-            *m = v;
+            if let Some(dst) = entries.get_mut(idx) {
+                *dst = obj;
+            }
         }
         let mut plan = HoldPlan::EMPTY;
         let sub_row = match &subject {
@@ -362,15 +364,28 @@ impl<B: MarkOps> Regions<'_, B> {
             None => NO_LKI,
         };
         if has_group_lki {
-            for _ in 0..count {
+            for entry in entries.iter_mut().take(count) {
                 let img = words.get(next..).ok_or(bad)?;
                 next += LKI_WORDS;
                 let b = words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?;
-                plan.add(self, &b)?;
+                let img_old = lki_from_bytes(&b).old;
+                // `old == 0` marks a member that remained live in a mixed
+                // group: keep its live ObjRef (`incarnation != 0`) with no LKI.
+                if img_old == 0 {
+                    continue;
+                }
+                if img_old != entry.to_u32() {
+                    return Err(bad);
+                }
+                let row = plan.add(self, &b)?;
+                *entry = ObjRef {
+                    slot: row,
+                    incarnation: 0,
+                };
             }
         }
         Ok(ParsedGroup {
-            members,
+            entries,
             count,
             plan,
             head_lki: [sub_row, src_row],
@@ -392,7 +407,7 @@ impl<B: MarkOps> Regions<'_, B> {
         row: usize,
     ) -> Result<(ObjRef, Touched), EmitError> {
         let ParsedGroup {
-            members,
+            entries,
             count,
             plan,
             head_lki: [sub_row, src_row],
@@ -424,9 +439,9 @@ impl<B: MarkOps> Regions<'_, B> {
         for s in plan.slots.iter().take(plan.len) {
             self.lki_hold(s.row, s.fresh, &s.img, s.refs);
         }
-        for (i, &m) in members.iter().take(count).enumerate() {
+        for (i, &entry) in entries.iter().take(count).enumerate() {
             if let Some(t) = self.targets.get_mut(first + i) {
-                *t = ObjRef::from_u32(m);
+                *t = entry;
             }
             self.put_free(first + i, false);
         }

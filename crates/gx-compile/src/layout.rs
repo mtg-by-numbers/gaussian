@@ -98,10 +98,9 @@ pub struct TriggerRow {
     pub targets: Vec<spell::Target>,
     /// Scalar registers its routine uses.
     pub regs: u8,
-    /// Its intervening "if", tested when the event occurs (CR 603.4);
-    /// [`spell::Cond::NONE`] for none.
+    /// Intervening "if" tested at trigger time (CR 603.4; `Cond::NONE` for none).
     pub cond: spell::Cond,
-    /// A "one or more" batch trigger (CR 603.2c): carries its event group.
+    /// "One or more" batch trigger (CR 603.2c); `this` also carries `BATCH`/`GROUP`.
     pub batch: bool,
 }
 
@@ -467,7 +466,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         .iter()
         .map(|t| target(t, Site::Other, st))
         .collect::<Result<Vec<_>, _>>()?;
-    let (this, rest) = this_of(objects);
+    let (mut this, rest) = this_of(objects);
     let filter = filter::compile(&rest, Site::Other, st)?;
     let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
@@ -482,6 +481,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if !c.adds.is_empty() {
         return Err("engine:triggered mana ability".into());
     }
+    this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
     Ok(TriggerRow {
         on,
         seat,

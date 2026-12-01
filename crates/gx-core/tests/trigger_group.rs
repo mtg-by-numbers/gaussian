@@ -11,7 +11,6 @@ use gx_core::act::{self, ActError};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::step::id;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
-use gx_core::trigger::TrigError;
 use gx_log::replay::{Record, verify_into};
 use gx_prog::filter::{Filter, MAX_WORDS, sig};
 use gx_prog::op::assemble;
@@ -19,9 +18,9 @@ use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{On, Spell, Trigger, seat, this};
 use gx_state::event::emit::{CREATE_TOKEN, ability_group, ability_group_word_offset, pflag};
 use gx_state::event::{
-    EmitError, EmitStore, Event, EventKind as K, emit, next_batch, open_mark, rollback, stack_word,
+    EmitStore, Event, EventKind as K, emit, next_batch, open_mark, rollback, stack_word,
 };
-use gx_state::journal::{Capacity, CapacityExceeded, Full, FullLog, Journal, NoJournal, Undo};
+use gx_state::journal::{Full, FullLog, Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d08_triggers::Pending;
@@ -115,7 +114,7 @@ impl Book {
         Some(Trigger {
             on,
             seat: seat::ANY,
-            this: this::ANY,
+            this: this::ANY | this::BATCH | this::GROUP,
             filter,
             effect: Spell {
                 ops,
@@ -600,10 +599,10 @@ fn a_live_batch_trigger_acts_on_entering_members() {
 }
 
 #[test]
-fn a_group_over_32_is_a_counted_pool_stall() {
+fn a_group_over_32_caps_at_32_without_stalling() {
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
-    let mut w = World::<Undo, ()>::new(8, &book, ());
+    let mut w = World::<NoJournal, ()>::new(8, &book, ());
     let (s0, s1) = w.main1();
     w.spawn(s0, WATCH_COUNT_SUM, bf, false);
     let mut victims = [ObjRef::NONE; 33];
@@ -611,24 +610,15 @@ fn a_group_over_32_is_a_counted_pool_stall() {
         *v = w.spawn(s1, VOLE, bf, false);
     }
 
-    let before = *w.g;
     let armed = gx_alloc::check::arm();
-    let mark = open_mark::<Undo, (), St>(&mut *w.g, &()).unwrap();
-    let err = w.destroy_all(&victims).unwrap_err();
-    assert!(
-        matches!(
-            err,
-            ActError::Trigger(TrigError::Emit(EmitError::Capacity(CapacityExceeded {
-                what: Capacity::Pool,
-                ..
-            })))
-        ),
-        "expected Pool capacity stall, got {err:?}"
-    );
-    let mut keeps = [Event::ZERO; 16];
-    rollback::<Undo, (), St>(&mut *w.g, &mut *w.d, &mut (), mark, &mut keeps, &[]).unwrap();
+    w.destroy_all(&victims).expect("wipe past 32 caps cleanly");
+    assert_eq!(w.pending_count(), 1);
+    let dec = w.put_pending_on_stack();
+    let _ = w.drain_stack(dec);
     assert_eq!(armed.disarm(), 0);
-    assert!(*w.g == before, "rolled back cleanly to pre-wipe store");
+    // Capped at 32 distinct members (each 2/2): 32*10 + 32*2 = 384 life gained.
+    assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 384);
+    assert_eq!(w.pools_empty(), (true, true, true));
 }
 
 #[test]

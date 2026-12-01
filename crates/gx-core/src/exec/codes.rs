@@ -30,3 +30,18 @@ pub mod position {
     /// Shuffled into the library: the move, then a `Shuffle` (CR 401.3).
     pub const SHUFFLED_IN: u8 = 2;
 }
+
+/// The zone number of zone code `code` for a card owned by `owner`.
+pub(super) fn zone_of(code: u8, owner: usize, n: usize) -> Option<u8> {
+    use gx_state::zone;
+    Some(match code {
+        zone_code::LIBRARY => zone::library(owner),
+        zone_code::HAND => zone::hand(owner),
+        zone_code::BATTLEFIELD => zone::battlefield(n),
+        zone_code::GRAVEYARD => zone::graveyard(owner),
+        zone_code::STACK => zone::stack(n),
+        zone_code::EXILE => zone::exile(n),
+        zone_code::COMMAND => zone::command(n),
+        _ => return None,
+    })
+}

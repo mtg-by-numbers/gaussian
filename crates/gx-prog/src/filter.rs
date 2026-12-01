@@ -156,6 +156,9 @@ pub struct Atom {
     pub clauses: u8,
 }
 
+/// Precomputed `Filter.flags` bit: the filter has an [`atom::EVENT_GROUP`] atom.
+const FLAG_EVENT_GROUP: u8 = 1;
+
 /// One compiled filter (02 `FilterRec`), held inline.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Filter {
@@ -167,6 +170,8 @@ pub struct Filter {
     pub atoms: [Atom; MAX_ATOMS],
     /// Atoms used.
     pub atoms_n: u8,
+    /// Precomputed filter flags (bit 0: `EVENT_GROUP`); sits in alignment padding.
+    pub flags: u8,
     /// Chars fields of the candidate it reads (D12).
     pub chars_reads: FieldMask,
     /// Store facets of the candidate it reads.
@@ -191,6 +196,7 @@ impl Filter {
             clauses: 0,
         }; MAX_ATOMS],
         atoms_n: 0,
+        flags: 0,
         chars_reads: 0,
         self_reads: 0,
         ctx_reads: 0,
@@ -226,6 +232,7 @@ impl Filter {
             },
         ],
         atoms_n: 1,
+        flags: FLAG_EVENT_GROUP,
         ..Filter::ANY
     };
 
@@ -235,12 +242,9 @@ impl Filter {
     }
 
     /// Whether this filter selects the resolving trigger's event group
-    /// rather than scanning slots.
-    pub fn is_event_group(&self) -> bool {
-        self.atoms
-            .iter()
-            .take(usize::from(self.atoms_n))
-            .any(|a| a.kind == atom::EVENT_GROUP)
+    /// rather than scanning slots (precomputed flag, one bit test).
+    pub const fn is_event_group(&self) -> bool {
+        self.flags & FLAG_EVENT_GROUP != 0
     }
 
     /// Whether an atom tests a subtype, so the candidate's subtype cells
@@ -302,6 +306,7 @@ impl Filter {
                 ctx |= f::CONTROLLER;
             }
         }
+        let mut flags = 0u8;
         for a in self.atoms.iter().take(usize::from(self.atoms_n)) {
             match a.kind {
                 atom::MANA_VALUE => chars |= cf::CHARS_COPY,
@@ -310,10 +315,14 @@ impl Filter {
                 atom::SOURCE => ctx |= f::ZONE,
                 atom::ATTACHED => ctx |= f::ATTACH,
                 atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
-                atom::EVENT_GROUP => ctx |= f::STACK,
+                atom::EVENT_GROUP => {
+                    ctx |= f::STACK;
+                    flags |= FLAG_EVENT_GROUP;
+                }
                 _ => chars |= cf::CHARS_PT,
             }
         }
+        self.flags = flags;
         self.chars_reads = chars;
         self.self_reads = own;
         self.ctx_reads = ctx;
@@ -524,6 +533,9 @@ impl Filter {
             let w = it.next()?;
             (a.kind, a.cmp, a.clauses) = (w as u8, (w >> 8) as u8, (w >> 16) as u8);
             a.value = it.next()? as u16 as i16;
+            if a.kind == atom::EVENT_GROUP {
+                f.flags |= FLAG_EVENT_GROUP;
+            }
         }
         f.n = n as u8;
         f.atoms_n = an as u8;
