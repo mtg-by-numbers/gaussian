@@ -36,12 +36,15 @@ const LEAK: u16 = 401;
 const SWEEP: u16 = 402;
 /// "Stub Clean Slate": discard your hand.
 const SLATE: u16 = 403;
+/// "Stub Mass Discard": each player discards a card.
+const MASS: u16 = 404;
 /// Filler: a creature card.
 const FILLER: u16 = 411;
 
 const LEAK_R: u16 = 9;
 const SWEEP_R: u16 = 10;
 const SLATE_R: u16 = 11;
+const MASS_R: u16 = 12;
 
 const ANY_PLAYER: [Target; 1] = [Target::plain(0, 0, true)];
 
@@ -49,6 +52,7 @@ struct Book {
     leak: Vec<Instr>,
     sweep: Vec<Instr>,
     slate: Vec<Instr>,
+    mass: Vec<Instr>,
 }
 
 fn ops(text: &str) -> Vec<Instr> {
@@ -62,9 +66,10 @@ impl Book {
     fn new() -> Book {
         Book {
             leak: ops("DISCARD r0, #2, #0\nRET"),
-            // As `routine::discard` compiles "each opponent discards a card":
-            // a seat loop with no batch around it.
-            sweep: ops("FOR_EACH_SEAT r0, #1, #3\nDISCARD r0, #1, #0\nNEXT #0\nRET"),
+            // As `routine::discard` compiles "each opponent discards a card".
+            sweep: ops("DISCARD ctx.controller, #1, #2\nRET"),
+            // ... and "each player discards a card" (CR 101.4).
+            mass: ops("DISCARD ctx.controller, #1, #1\nRET"),
             // "Discard your hand": the count reaches every card.
             slate: ops("DISCARD ctx.controller, #255, #0\nRET"),
         }
@@ -74,6 +79,7 @@ impl Book {
             LEAK => (&self.leak, LEAK_R, &ANY_PLAYER),
             SWEEP => (&self.sweep, SWEEP_R, &[]),
             SLATE => (&self.slate, SLATE_R, &[]),
+            MASS => (&self.mass, MASS_R, &[]),
             _ => return None,
         };
         Some(Spell {
@@ -113,6 +119,7 @@ impl Program for Book {
             LEAK_R => Book::spell(self, LEAK),
             SWEEP_R => Book::spell(self, SWEEP),
             SLATE_R => Book::spell(self, SLATE),
+            MASS_R => Book::spell(self, MASS),
             _ => None,
         }
     }
@@ -563,4 +570,73 @@ fn rollback_across_the_resolution_restores_the_hands() {
     assert_eq!(armed.disarm(), 0);
     assert_eq!(w.hand(t), hand, "the hand is back");
     assert_eq!(w.g.slots.to_vec(), slots, "every slot is back");
+}
+
+/// CR 101.4, 101.4a: "each player discards a card": the seats choose in
+/// APNAP order from the active player, no card moves until the last seat has
+/// chosen (so a later seat cannot see an earlier pick), and all four cards go
+/// in one batch.
+#[test]
+fn each_player_chooses_in_turn_then_all_discard_at_once() {
+    let (mut w, d0) = W::new(34);
+    let (spell, d) = held_by_next(&mut w, d0, MASS);
+    let o = cast(&mut w, &d, spell.slot);
+    let active = gx_core::control::step::active(&mut *w.g);
+    let at = w.log.1;
+    let before: Vec<usize> = (0..4).map(|s| w.hand(s).len()).collect();
+    let (mut askers, mut early) = (Vec::new(), 0);
+    let mut o = o;
+    for _ in 0..200 {
+        let Outcome::Decision(q) = o else { break };
+        if q.kind == DecisionKind::Priority && w.stack_len() == 0 {
+            break;
+        }
+        if q.kind == DecisionKind::Choose {
+            askers.push(q.seat);
+            early += w.discards(at);
+        }
+        o = w.apply(&q, 0);
+    }
+    let want: Vec<u8> = (0..4).map(|i| (active + i) % 4).collect();
+    assert_eq!(askers, want, "APNAP from the active player");
+    assert_eq!(early, 0, "no discard happens while a seat still chooses");
+    assert_eq!(w.discards(at), 4);
+    let batches: Vec<u16> = w
+        .log
+        .since(at)
+        .iter()
+        .filter(|e| e.event_kind() == Some(K::ZoneMove) && e.cause == Cause::Discard as u8)
+        .map(|e| e.batch)
+        .collect();
+    assert!(batches.iter().all(|&b| b == batches[0]), "one batch");
+    for s in 0..4u8 {
+        assert_eq!(w.hand(s).len(), before[usize::from(s)] - 1, "seat {s}");
+    }
+}
+
+/// CR 101.3: a seat holding no more cards than it owes discards them with no
+/// choice, in the same one batch as the others.
+#[test]
+fn a_short_hand_in_an_each_player_discard_is_not_asked() {
+    let (mut w, d0) = W::new(35);
+    let (spell, d) = held_by_next(&mut w, d0, MASS);
+    let short = (d.seat + 2) % 4;
+    w.shrink_hand(short, 1);
+    let o = cast(&mut w, &d, spell.slot);
+    let at = w.log.1;
+    let (mut askers, mut o) = (Vec::new(), o);
+    for _ in 0..200 {
+        let Outcome::Decision(q) = o else { break };
+        if q.kind == DecisionKind::Priority && w.stack_len() == 0 {
+            break;
+        }
+        if q.kind == DecisionKind::Choose {
+            askers.push(q.seat);
+        }
+        o = w.apply(&q, 0);
+    }
+    assert_eq!(askers.len(), 3);
+    assert!(!askers.contains(&short));
+    assert_eq!(w.hand(short).len(), 0);
+    assert_eq!(w.discards(at), 4);
 }
