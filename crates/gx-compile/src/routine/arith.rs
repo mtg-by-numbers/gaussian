@@ -17,7 +17,7 @@
 //! `JUMP_IF k, #next` ahead of the `GET`. A routine past its register
 //! budget refuses `compile:registers`.
 
-use super::{Compiled, Text, amount as operand, filter_ref, player, set_filter};
+use super::{Compiled, Text, amount as operand, filter_ref, player, set_filter_owner};
 use crate::filter::Refusal;
 use gx_ir::arith::{Expr, Round};
 use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Prop};
@@ -94,8 +94,12 @@ fn fold(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let (f, other) = set_filter(s)?;
-    let f = filter_ref(c, &f, t.st)?;
+    let zs = set_filter_owner(s)?;
+    let owner = match zs.owner {
+        Some((who, want_eq)) => Some((player(&who, t)?, want_eq)),
+        None => None,
+    };
+    let f = filter_ref(c, &zs.filter, t.st)?;
     let code = match p {
         Prop::Power => prop::POWER,
         Prop::Toughness => prop::TOUGHNESS,
@@ -105,15 +109,20 @@ fn fold(
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
     t.lines.push(String::new());
-    let skip = if other {
+    let mut skips = Vec::new();
+    if zs.other {
         let k = t.reg()?;
         t.lines.push(format!("EQ r{k}, r{o}, ctx.self"));
-        let at = t.pc();
+        skips.push((k, t.pc()));
         t.lines.push(String::new());
-        Some((k, at))
-    } else {
-        None
-    };
+    }
+    if let Some((who, want_eq)) = owner {
+        let cmp_op = if want_eq { "NE" } else { "EQ" };
+        t.lines.push(format!("GET r{v}, r{o}, #{}", prop::OWNER));
+        t.lines.push(format!("{cmp_op} r{v}, r{v}, {who}"));
+        skips.push((v, t.pc()));
+        t.lines.push(String::new());
+    }
     t.lines.push(format!("GET r{v}, r{o}, #{code}"));
     t.lines.push(format!("{name} r{acc}, r{acc}, r{v}"));
     let next = t.pc();
@@ -122,10 +131,10 @@ fn fold(
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_OBJ r{o}, {f}, #{end}");
     }
-    if let Some((k, at)) = skip
-        && let Some(l) = t.lines.get_mut(at)
-    {
-        *l = format!("JUMP_IF r{k}, #{next}");
+    for (k, at) in skips {
+        if let Some(l) = t.lines.get_mut(at) {
+            *l = format!("JUMP_IF r{k}, #{next}");
+        }
     }
     Ok(format!("r{acc}"))
 }
