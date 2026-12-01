@@ -1,0 +1,29 @@
+# A Walker token is a 2/2 black Zombie creature token (CR 111.10d).
+scenario a-walker-token-is-a-two-two-zombie
+cites 111.10 111.10d
+source cr-rule 111.10d
+seats 2
+format duel
+tag token
+def "Grave Muster" sorcery cost {B} token 1 "Shambler Piece"
+def "Shambler Piece" token-kind Walker
+
+[setup]
+card p1 hand "Grave Muster" as @muster
+mana p1 {B}
+await @walker "Shambler Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+stats @walker 2 2
+subtype @walker Zombie
+tokens p2 0 creature

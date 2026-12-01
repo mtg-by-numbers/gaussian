@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::program::cr2_tokens`: the `tokens` lane's card-table
-//! words compiled for the engine. Seams stub: nothing yet. `row` runs for
+//! words compiled for the engine (CR 111.10, 114). `row` runs for
 //! every def after the base row is built; `link` once after the base links;
 //! `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_tokens::TRIGGERS`).
@@ -7,27 +7,93 @@
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr2_tokens::M;
+use gx_prog::op::d02_ir_program_filters::Op;
+
+impl ScenarioProgram {
+    /// The card id of the token face def `name` is (CR 111.3), as the
+    /// `token` word binds it.
+    pub fn token_face(&self, name: &str) -> Option<u16> {
+        let row = u16::try_from(self.def_of(name)?).ok()?;
+        gx_view::repl_index::stub::FIRST.checked_sub(1 + row)
+    }
+}
 
 /// The `tokens` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
 
 /// The `tokens` lane's part of def `i`'s row.
 pub(super) fn row(
-    _d: &Def,
+    d: &Def,
     _i: usize,
     _ids: &mut Ids,
-    _mutation: Mutation,
-    _row: &mut Row,
+    mutation: Mutation,
+    row: &mut Row,
 ) -> Result<(), String> {
+    let w = &d.cr2_tokens;
+    // CR 114.3: an emblem has no card types, so it is no card or permanent.
+    if w.emblem_face {
+        row.face.types = 0;
+    }
+    // CR 701.36a: populate copies the creature it targets.
+    if w.populate && mutation == Mutation::Cr2Tokens(M::PopulateNone) {
+        row.ops = super::routine(Some("RET"))?;
+    }
+    if w.kind.is_some() {
+        match mutation {
+            // CR 111.10: the predefined token has the abilities it lists.
+            Mutation::Cr2Tokens(M::KindEffectsLost) => {
+                for a in &mut row.abilities {
+                    a.ops = vec![Op::ZERO; 1];
+                }
+            }
+            // CR 111.10a to 111.10x: its types and subtypes.
+            Mutation::Cr2Tokens(M::KindTypesLost) => row.face.types = 0,
+            _ => {}
+        }
+    }
     Ok(())
 }
 
-/// The `tokens` lane's links between rows, after every row is built.
+/// The `tokens` lane's links between rows, after every row is built: each
+/// `emblem "NAME"` spell creates an emblem of def NAME (CR 114.1, 114.2).
 pub(super) fn link(
-    _p: &mut ScenarioProgram,
-    _defs: &[&Def],
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
     _ids: &mut Ids,
-    _mutation: Mutation,
+    mutation: Mutation,
 ) -> Result<(), (usize, String)> {
+    for d in defs {
+        // CR 111.9: a legendary token is a legendary permanent of its name.
+        if let (Some(t), Mutation::Cr2Tokens(M::LegendaryTokenNameLost)) = (&d.token, mutation)
+            && let Some(r) = p.def_of(&t.name).and_then(|r| p.rows.get_mut(r))
+        {
+            r.face.supertypes &= !super::LEGENDARY;
+        }
+    }
+    for (i, d) in defs.iter().enumerate() {
+        let Some(name) = &d.cr2_tokens.emblem else {
+            continue;
+        };
+        let face = p
+            .def_of(name)
+            .ok_or((i, format!("emblem {name:?} has no def")))?;
+        let card = p
+            .token_face(name)
+            .ok_or((i, "too many defs for emblem faces".to_owned()))?;
+        p.bind(card, face).map_err(|e| (i, e))?;
+        // CR 114.1: the emblem is created in the command zone, under its
+        // creator (CR 114.2); the mutation makes it a token on the field.
+        let text = match mutation {
+            Mutation::Cr2Tokens(M::EmblemNoneMade) => "RET".to_owned(),
+            _ => format!("CREATE_EMBLEM #{card}, ctx.controller\nRET"),
+        };
+        let ops = super::routine(Some(&text)).map_err(|e| (i, e))?;
+        if let Some(r) = p.rows.get_mut(i) {
+            r.ops = ops;
+            r.regs = r.regs.max(2);
+            r.spell = true;
+        }
+    }
     Ok(())
 }

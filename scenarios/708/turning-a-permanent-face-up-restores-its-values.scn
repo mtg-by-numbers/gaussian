@@ -1,0 +1,35 @@
+# As a face-down permanent is turned face up its copiable values revert to
+# its normal ones (CR 708.8): the face-down 2/2 reads as the printed 5/6
+# again.
+scenario turning-a-permanent-face-up-restores-its-values
+cites 708.8
+source cr-rule 708.8
+seats 2
+format duel
+tag faces
+def "Hidden Colossus" creature 5/6
+def "Unveil" sorcery cost {U} target creature does "TURN_FACE_UP r0; RET"
+
+[setup]
+card p1 battlefield "Hidden Colossus" as @c face-down
+card p1 hand "Unveil" as @unveil
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+face-down @c
+power @c 2
+
+[actions]
+p1 cast @unveil target @c
+p1 pass
+p2 pass
+
+[expect]
+face-up @c
+power @c 5
+toughness @c 6
+zone @c battlefield

@@ -1,0 +1,37 @@
+# To investigate is to create a Clue token (CR 701.16a): a colourless Clue
+# artifact token with "{2}, Sacrifice this token: Draw a card" (CR 111.10f).
+scenario investigate-creates-a-clue-token
+cites 111.10 111.10f 701.16 701.16a
+source cr-rule 701.16a
+seats 2
+format duel
+tag token
+def "Sift the Ruins" sorcery cost {U} token 1 "Lead Piece"
+def "Lead Piece" token-kind Clue
+
+[setup]
+card p1 hand "Sift the Ruins" as @sift
+mana p1 {U}{2}
+await @lead "Lead Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sift
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+count p1 hand 0
+
+[actions]
+p1 activate @lead
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+tokens p1 0

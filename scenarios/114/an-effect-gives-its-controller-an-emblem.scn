@@ -1,0 +1,33 @@
+# An effect that gives a player an emblem puts a new object into the
+# command zone (CR 114.1), and the player the effect names, here its
+# controller, gets it (CR 114.2). It never reaches the battlefield, and no
+# other player gets one.
+scenario an-effect-gives-its-controller-an-emblem
+cites 114.1 114.2
+source cr-rule 114.1
+seats 2
+format duel
+tag token
+def "Sworn Vow" sorcery cost {W} emblem "Vow Mark"
+def "Vow Mark" emblem-face
+
+[setup]
+card p1 hand "Sworn Vow" as @vow
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vow
+p1 pass
+p2 pass
+
+[expect]
+zone @vow graveyard
+emblem p1 1
+emblem p2 0
+count p1 command 1
+count p1 battlefield 0
+decision p1 priority main1

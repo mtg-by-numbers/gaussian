@@ -1,0 +1,37 @@
+# Manifesting two cards from a library takes them one at a time (CR
+# 701.40e): the top card, then the next, each a face-down 2/2.
+scenario manifesting-twice-takes-two-cards-one-at-a-time
+cites 701.40e
+source cr-rule 701.40e
+seats 2
+format duel
+tag token faces
+def "Twin Omen" sorcery cost {B} does "MANIFEST r0, ctx.controller, #0; MANIFEST r1, ctx.controller, #0; RET"
+def "Hidden Colossus" creature 5/6
+def "Hidden Drake" creature 3/3
+
+[setup]
+card p1 hand "Twin Omen" as @omen
+mana p1 {B}
+card p1 library "Hidden Colossus" as @first
+card p1 library "Hidden Drake" as @second
+card p1 library "Filler Card" as @third
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @omen
+p1 pass
+p2 pass
+
+[expect]
+zone @first battlefield
+zone @second battlefield
+zone @third library
+face-down @first
+face-down @second
+stats @first 2 2
+stats @second 2 2
+count p1 battlefield 2

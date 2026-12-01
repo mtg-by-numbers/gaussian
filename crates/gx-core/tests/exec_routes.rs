@@ -147,11 +147,7 @@ fn query_ops_are_unsupported() {
     ]);
 }
 
-/// `exec/token_ops.rs`: its ops are not built yet.
-#[test]
-fn token_ops_ops_are_unsupported() {
-    all_unsupported(&[Opcode::CreateEmblem, Opcode::Manifest]);
-}
+// `exec/token_ops.rs` builds CREATE_EMBLEM and MANIFEST: `tests/exec_ops.rs`.
 
 /// `exec/exchange.rs`: its ops are not built yet.
 #[test]

@@ -1,0 +1,38 @@
+# A Treasure token is a colourless Treasure artifact token with "{T},
+# Sacrifice this token: Add one mana of any color" (CR 111.10a). The mana
+# ability needs no stack: the mana is in the pool at once, and the token,
+# sacrificed as a cost, is gone.
+scenario a-treasure-token-sacrifices-for-mana
+cites 111.10 111.10a 701.7
+source cr-rule 111.10a
+seats 2
+format duel
+tag token
+def "Gem Cache" sorcery cost {R} token 1 "Gem Piece"
+def "Gem Piece" token-kind Treasure
+
+[setup]
+card p1 hand "Gem Cache" as @cache
+mana p1 {R}
+await @gem "Gem Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cache
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+pool p1 0
+
+[actions]
+p1 activate @gem ability 2
+
+[expect]
+pool p1 1
+tokens p1 0
+count p1 graveyard 1

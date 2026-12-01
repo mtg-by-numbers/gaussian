@@ -1,0 +1,39 @@
+# To populate is to create a token that is a copy of a creature token you
+# control (CR 701.36a): a second Shambler token, controlled by the same
+# player.
+scenario populate-copies-a-creature-token-you-control
+cites 701.36 701.36a
+source cr-rule 701.36a
+seats 2
+format duel
+tag token
+def "Grave Muster" sorcery cost {B} token 1 "Shambler Piece"
+def "Shambler Piece" token-kind Walker
+def "Rally the Dead" sorcery cost {B} populate
+
+[setup]
+card p1 hand "Grave Muster" as @muster
+card p1 hand "Rally the Dead" as @rally
+mana p1 {B}{B}
+await @walker "Shambler Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 cast @rally target @walker
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 creature
+tokens p2 0 creature

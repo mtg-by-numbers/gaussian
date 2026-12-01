@@ -1,0 +1,40 @@
+# A Blood token is a colourless Blood artifact token with "{1}, {T},
+# Discard a card, Sacrifice this token: Draw a card" (CR 111.10g).
+scenario a-blood-token-loots-for-a-card
+cites 111.10 111.10g
+source cr-rule 111.10g
+seats 2
+format duel
+tag token
+def "Crimson Toll" sorcery cost {B} token 1 "Vial Piece"
+def "Vial Piece" token-kind Blood
+def "Spare Page" sorcery
+
+[setup]
+card p1 hand "Crimson Toll" as @toll
+card p1 hand "Spare Page" as @page
+mana p1 {B}{1}
+await @vial "Vial Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @toll
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+count p1 hand 1
+
+[actions]
+p1 activate @vial discard @page
+p1 pass
+p2 pass
+
+[expect]
+zone @page graveyard
+count p1 hand 1
+tokens p1 0
