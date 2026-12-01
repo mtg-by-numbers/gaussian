@@ -332,6 +332,20 @@ def mask_code(text):
     return re.sub(r"```.*?```|`(?:[^`\n]|\n(?![ \t]*\n))*`", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
 
 
+WAVES_MARK = "<!-- waves -->"
+
+
+def waves_text():
+    """The roadmap's Waves section: the file the pages workflow wrote (WAVES_FILE), else read live now.
+    Generated at build time and never committed; offline it is a short note (tools/site/waves.py)."""
+    path = os.environ.get("WAVES_FILE")
+    if path and os.path.exists(path):
+        return open(path, encoding="utf-8").read()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import waves
+    return waves.section()
+
+
 def tiles(body):
     """An ordered list right after a `<!-- tiles -->` line renders as numbered tiles (the invariants
     page). Item n gets the anchor `i<n>`, so a decision or the home page can point at it; an item
@@ -415,6 +429,8 @@ class Site:
             chart = chart_svg(self.metas, False)
         if rel == "compliance.md":
             text = roadmap_dates(text)
+        if rel == "roadmap.md":
+            text = text.replace(WAVES_MARK, waves_text())
         self.errors += nav.one_line_folds(rel, text)
         self.scan_links(rel, text)
         md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", TocExtension(slugify=gh_slug)])
