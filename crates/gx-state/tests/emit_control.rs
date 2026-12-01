@@ -211,7 +211,7 @@ fn control_folds_write_only_their_write_sets() {
     assert_eq!(g.turn_plan.turn_no, 1);
     assert_eq!(
         (g.turn_plan.active, g.turn_plan.cursor, g.turn_plan.skips),
-        (3, 2, [4, 0, 0, 0, 0, 0, 0, 0])
+        (3, 2, [1 << 6, 0, 0, 0, 0, 0, 0, 0])
     );
     assert_eq!((g.header.seat_fields[2], g.header.seat_fields[3]), (3, 3));
 }

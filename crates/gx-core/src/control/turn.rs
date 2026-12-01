@@ -107,8 +107,8 @@ pub struct Pos {
 /// The turn plan as the walk reads it.
 #[derive(Clone, Copy, Debug)]
 pub struct Plan {
-    /// The active seat's skip bits (CR 500.11).
-    pub skips: u8,
+    /// The active seat's packed 3-bit skip counts (CR 500.11, 614.10a).
+    pub skips: u16,
     /// Inserted entries in use.
     pub n_ins: u8,
     /// Inserted entries: step or phase id, then the id it follows.
@@ -242,7 +242,7 @@ fn skip_bit(s: u8, p: &Plan) -> Option<u8> {
         x if x == PHASE | step::phase::COMBAT => skip::COMBAT,
         _ => return None,
     };
-    (p.skips & (1 << bit) != 0).then_some(bit)
+    ((p.skips >> (3 * bit)) & 7 != 0).then_some(bit)
 }
 
 /// The step an inserted entry runs as (CR 505.1a): only the turn's first
@@ -471,7 +471,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(seat as usize)
             .copied()
             .unwrap_or(0);
-    if skips & (1 << skip::TURN) != 0 {
+    if (skips >> (3 * skip::TURN)) & 7 != 0 {
         clear_skip(cx, seat, skip::TURN)?;
         return no_turn(cx, seat, extra);
     }

@@ -59,7 +59,9 @@ fn walk(p: &mut Plan, mut hook: impl FnMut(&mut Plan, u8)) -> Vec<(u8, Option<u8
                 hook(p, s);
             }
             Next::Skip(bit) => {
-                p.skips &= !(1 << bit);
+                let shift = 3 * bit;
+                let cur = (p.skips >> shift) & 7;
+                p.skips = (p.skips & !(7 << shift)) | (cur.saturating_sub(1) << shift);
                 out.push((0xF0 | bit, None));
             }
             Next::End => break,
@@ -129,7 +131,7 @@ fn a_step_added_inside_an_inserted_phase_runs_after_its_step() {
 #[test]
 fn nothing_queued_after_a_step_that_did_not_happen_runs() {
     let mut p = plan(&[(id::UPKEEP, id::DRAW), (id::MAIN2, id::DAMAGE)]);
-    p.skips = 1 << skip::DRAW;
+    p.skips = 1 << (3 * skip::DRAW);
     let got = walk(&mut p, |_, _| {});
     let mut want = base(&[id::UNTAP, id::UPKEEP]);
     want.push((0xF0 | skip::DRAW, None));
@@ -147,7 +149,7 @@ fn skip_bits_reach_inserted_steps_and_phases() {
     let mut p = plan(&[(id::UPKEEP, id::DRAW), (COMBAT, id::MAIN1)]);
     let got = walk(&mut p, |p, s| {
         if s == id::UPKEEP && p.skips == 0 && p.n_ins == 2 {
-            p.skips = 1 << skip::UPKEEP | 1 << skip::COMBAT;
+            p.skips = (1 << (3 * skip::UPKEEP)) | (1 << (3 * skip::COMBAT));
             p.n_ins = 2;
         }
     });

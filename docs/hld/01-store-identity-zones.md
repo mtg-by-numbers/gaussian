@@ -171,7 +171,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | LKI | last known information, freed by reference count (D17) | 01 | 64 B x 3S/20 | 6,160 | 12,312 | worst case: 24 a seat (wipe departures, delayed records, stack sources; CR 608.2h, 603.10a); one row per departed object, shared by every holder naming it |
 | LKI spill pool | spill entries an LKI copy owns (D17) | [06](06-layers.md) | 8 B + 16 B x S/8 | 1,288 | 2,568 | D17; 20 a seat for 24 LKI rows, since only long subtype or grant lists spill (*stated*) |
 | padding | control starts on a 64-byte line | 01 | to 64 B | 52 | 28 | hot regions on lines (14) |
-| control | 04 control header, the 48-byte turn plan (CR 500.7 to 500.11, 04 "Data") and the frame byte stack (D7) | [04](04-control-stack.md) | 16 B + 48 B + 6 B x S | 3,904 | 7,744 | D7, D21: a `Sba` frame beside a `Replace` frame ([04](04-control-stack.md#staged-batch-capacity) counts its events) |
+| control | 04 control header, the 56-byte turn plan (CR 500.7 to 500.11, 614.10a, 04 "Data") and the frame byte stack (D7) | [04](04-control-stack.md) | 16 B + 56 B + 6 B x S | 3,912 | 7,752 | D7, D21: a `Sba` frame beside a `Replace` frame ([04](04-control-stack.md#staged-batch-capacity) counts its events) |
 | undo mark buffer | `UndoRec`s since the open marks, mark stack of four (control header and decision record in each mark) | [03](03-events-journal.md) | 45,504 B + 4 x 24 B (90,624 B at eight) | 45,600 | 90,720 | worst case, measured: the mass reshuffle under one mark ([D6](00-decisions.md)) |
 | pending | triggers waiting for the stack | [08](08-triggers.md) | 24 B x S/4 | 3,864 | 7,720 | worst case: 40 a seat, the wipe's death triggers (CR 603.3, 603.10a) |
 | delayed triggers | delayed records | [08](08-triggers.md) | 24 B x S/16 | 968 | 1,936 | 10 a seat (CR 603.7; *stated*); the wipe's 8 delayed records a seat fit |
@@ -190,7 +190,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 | pile pool | merged and melded permanents | [11](11-copy-faces.md) | 48 B x S/32 | 968 | 1,928 | 5 merged permanents a seat (CR 702.140; *stated*) |
 | sticker pool | reserved: stickers on permanents (CR 123, [D24](00-decisions.md)) | [15](15-everything-in.md) | 16 B x 8N + mask | 516 | 1,032 | D24 reservation, 8 a seat |
 | history | this-turn tallies (`Tally`) | [03](03-events-journal.md) | 2 B x 64 x N | 512 | 1,024 | one u16 per tally id (03's 64 ids) per seat; this-turn facts are store state ([D1](00-decisions.md)) |
-| padding | total a whole number of lines | 01 | to 64 B | 56 | 32 | 64-byte store total (14) |
+| padding | total a whole number of lines | 01 | to 64 B | 48 | 24 | 64-byte store total (14) |
 | **total** | | | | **122,496** | **244,032** | |
 
 </details>
@@ -268,7 +268,7 @@ the first hold of an image adds 16 B for the free word. A `Full` mark (24 B) is
 arithmetic until its fold lands. The wipe is measured from emitted records, not
 from arithmetic: 36,448 B at four seats and 72,896 B at eight, replacing the earlier
 88 B an LKI write and 80 B a `TriggerPend` row. The control stack below a mark is its 6S frame bytes in
-248-byte records plus the 48-byte turn plan: 4,024 B at four seats, 7,984 B at eight.
+248-byte records plus the 56-byte turn plan: 4,032 B at four seats, 7,992 B at eight.
 
 <details>
 <summary>Full numbers: byte ledger, 9 rows</summary>
@@ -281,8 +281,8 @@ from arithmetic: 36,448 B at four seats and 72,896 B at eight, replacing the ear
 | look-back matches S/4 | 40 | 160 | 320 | one per pending row |
 | LKI copies S/8 | 20 | 80 | 160 | the wipe's 10 departures, and 10 more for a batch that also moves graveyard cards |
 | `TriggerOrder` frame | | 336 B | 656 B | a u16 index per pending row ([04](04-control-stack.md)) |
-| undo mark buffer | 10,288 B | 45,504 B | 90,624 B | the mass reshuffle: each seat shuffles hand and graveyard into its library and draws seven (60 moves, one shuffle, 7 draws), plus the spell's move and LKI (192 B), the control stack below the mark and four `Full` marks (96 B): 45,464 B and 90,576 B, with the 8-byte cursor rounded up to a line |
-| board wipe under one mark | | 40,472 B | 80,880 B | measured: 10 deaths a seat, 40 `TriggerPend` rows a seat (16 of 120 B, 144 of 192 B at four seats), 5 token ceases a seat: 36,448 B and 72,896 B of records plus the control stack (4,024 B, 7,984 B). Headroom under the reshuffle buffer: 5,024 B at four seats (45,496 B), 9,736 B at eight (90,616 B) |
+| undo mark buffer | 10,288 B | 45,504 B | 90,624 B | the mass reshuffle: each seat shuffles hand and graveyard into its library and draws seven (60 moves, one shuffle, 7 draws), plus the spell's move and LKI (192 B), the control stack below the mark and four `Full` marks (96 B): 45,472 B and 90,584 B, with the 8-byte cursor rounded up to a line |
+| board wipe under one mark | | 40,480 B | 80,888 B | measured: 10 deaths a seat, 40 `TriggerPend` rows a seat (16 of 120 B, 144 of 192 B at four seats), 5 token ceases a seat: 36,448 B and 72,896 B of records plus the control stack (4,032 B, 7,992 B). Headroom under the reshuffle buffer: 5,016 B at four seats (45,496 B), 9,728 B at eight (90,616 B) |
 | bucket ids | | 128 | 128 | 67 used, 5 kept words (ids 123 to 127, `repl_index` only: the source-slot set, the entry count, the commander byte; `KEPT` and its const assert in `repl_index/build.rs` guard the overlap, [15](15-everything-in.md)); the deferred kinds and their extra classes ([D24](00-decisions.md)) |
 
 </details>

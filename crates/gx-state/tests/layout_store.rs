@@ -39,8 +39,8 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("lki", 6_160, 12_312),
     ("lki_spill_pool", 1_288, 2_568),
     ("pad_control", 52, 28),
-    // 8 B over ledger v2 at both seat counts: the 48-byte turn plan (#225).
-    ("control", 3_904, 7_744),
+    // 16 B over ledger v2 at both seat counts: the 56-byte turn plan (#225, #870).
+    ("control", 3_912, 7_752),
     ("mark_buffer", 45_600, 90_720),
     ("pending", 3_864, 7_720),
     ("delayed", 968, 1_936),
@@ -59,8 +59,8 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("piles", 968, 1_928),
     ("stickers", 516, 1_032),
     ("history", 512, 1_024),
-    // Re-measured after the turn plan grew 8 B (#225): the end pad takes up the line.
-    ("pad_end", 56, 32),
+    // Re-measured after the turn plan grew to 56 B (#225, #870): the end pad absorbs it.
+    ("pad_end", 48, 24),
 ];
 
 fn store_rows4() -> Vec<(&'static str, usize)> {
@@ -101,16 +101,16 @@ fn store_rows_match_the_ledger_in_order() {
     }
     assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 122_496);
     assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 244_032);
-    // Padding rows: 188 B at four seats, 92 B at eight (re-measured with
-    // the 48-byte turn plan, #225).
+    // Padding rows: 180 B at four seats, 84 B at eight (re-measured with
+    // the 56-byte turn plan, #225, #870).
     let pad = |r: &&(&str, usize, usize)| r.0.starts_with("pad_");
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.1).sum::<usize>(),
-        188
+        180
     );
     assert_eq!(
         STORE_ROWS.iter().filter(pad).map(|r| r.2).sum::<usize>(),
-        92
+        84
     );
 }
 
