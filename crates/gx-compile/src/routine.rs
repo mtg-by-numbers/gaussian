@@ -46,6 +46,7 @@ mod mana;
 mod modal;
 mod pay;
 mod players;
+mod targets;
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
 /// checks read; gx-bench's family test holds them equal).
@@ -626,7 +627,7 @@ pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
 /// the body's targets hold loop members and computed values.
 pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
     let mut c = Compiled {
-        targets: used_targets(b),
+        targets: targets::used(b),
         ..Compiled::default()
     };
     let mut t = Text {
@@ -660,18 +661,4 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
     c.regs = t.next.max(1) | crate::effects::sets(&t.lines);
     c.ops = assemble_text(text.trim_end())?;
     Ok(c)
-}
-
-/// One past the highest target index the effects name (CR 115.1).
-fn used_targets(b: &Body) -> u8 {
-    let text = format!("{:?}", b.effects);
-    let mut hi = 0u8;
-    for (at, _) in text.match_indices("Target(") {
-        let rest = &text[at + 7..];
-        let end = rest.find(')').unwrap_or(0);
-        if let Ok(i) = rest[..end].parse::<u8>() {
-            hi = hi.max(i.saturating_add(1));
-        }
-    }
-    hi
 }
