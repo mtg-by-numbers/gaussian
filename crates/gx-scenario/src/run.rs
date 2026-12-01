@@ -186,6 +186,13 @@ pub fn check(sc: &Scenario, pin: &Pin) -> Vec<Problem> {
             Setup::Tape(_) => {}
             Setup::Ext(f) => {
                 for a in &f.args {
+                    // The setup word `await @h ...` names a handle (a token
+                    // not yet made); any other lane word only uses one.
+                    if let dsl::Arg::Handle(h) = a
+                        && f.word == "await"
+                    {
+                        define(&Some(h.clone()), line, &mut out);
+                    }
                     if let dsl::Arg::Seat(s) = a
                         && !seat_ok(*s)
                     {

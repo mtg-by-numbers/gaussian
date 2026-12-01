@@ -1,0 +1,37 @@
+# A legendary token is a token with the given name and the legendary
+# supertype (CR 111.9): created beside a card of the same name under one
+# controller, it is two legendary permanents of that name, and the
+# controller keeps one.
+scenario a-legendary-token-follows-the-legend-rule
+cites 111.9
+source cr-rule 111.9
+seats 2
+format duel
+tag token sba choose
+def "Whisker the Brave" legendary creature 1/1
+def "Rally the Brave" sorcery cost {R} token 1 "Whisker the Brave"
+
+[setup]
+card p1 battlefield "Whisker the Brave" as @card
+card p1 hand "Rally the Brave" as @rally
+mana p1 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rally
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @card
+
+[expect]
+zone @card battlefield
+tokens p1 0
+count p1 battlefield 1

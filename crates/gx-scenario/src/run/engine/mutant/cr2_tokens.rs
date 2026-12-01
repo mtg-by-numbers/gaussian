@@ -1,15 +1,135 @@
 //! `gx-scenario::run::engine::mutant::cr2_tokens`: the wrong engines of the
-//! wave-2 `tokens` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
+//! wave-2 `tokens` lane (CR 111.10, 114, 701.40, 708). A fixture, never a
+//! game. The store edits run in [`Hooks::after`](super::hooks::Hooks::after),
+//! once after the action that made the object; only this group's hooks run
 //! while one of its mutations is active.
+
+use super::super::{Game, Layout};
+use super::Before;
+use crate::run::Refusal;
+use gx_state::zone::status;
+use std::any::Any;
 
 group! {
     Cr2Tokens;
+    /// A predefined token's abilities do nothing: each ability's effect is
+    /// blank (CR 111.10a, 111.10b, 111.10c, 111.10f, 111.10g, 111.10x).
+    KindEffectsLost,
+    /// A predefined token has none of its card types (CR 111.10).
+    KindTypesLost,
+    /// A manifested card is turned face up as soon as it is on the
+    /// battlefield (CR 701.40a, 708.2a).
+    ManifestFaceUp,
+    /// Every player may look at a face-down permanent (CR 708.5).
+    FaceDownKnownToAll,
+    /// A card put onto the battlefield face down is face up as it enters,
+    /// so its enters-the-battlefield ability triggers (CR 708.3).
+    ManifestEntersFaceUp,
+    /// An effect that gives an emblem gives none (CR 114.1, 114.2).
+    EmblemNoneMade,
+    /// Populate copies nothing (CR 701.36a).
+    PopulateNone,
+    /// A legendary token is not legendary, so the legend rule never sees
+    /// it (CR 111.9).
+    LegendaryTokenNameLost,
+    /// Turning a face-down permanent face up leaves it face down
+    /// (CR 708.8).
+    TurnedUpStaysDown,
+    /// A face-down permanent that leaves the battlefield is not revealed:
+    /// only its controller knows what it was (CR 708.9).
+    LeavingStaysHidden,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (
+        M::KindEffectsLost,
+        &["111.10a", "111.10b", "111.10c", "111.10f", "111.10g", "111.10x"],
+    ),
+    (
+        M::KindTypesLost,
+        &[
+            "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10f", "111.10g", "111.10x",
+            "701.16", "701.16a", "701.7",
+        ],
+    ),
+    (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
+    (M::FaceDownKnownToAll, &["708.5"]),
+    (M::ManifestEntersFaceUp, &["708.3"]),
+    (M::EmblemNoneMade, &["114.1", "114.2"]),
+    (M::PopulateNone, &["701.36", "701.36a"]),
+    (M::LegendaryTokenNameLost, &["111.9"]),
+    (M::TurnedUpStaysDown, &["708.8"]),
+    (M::LeavingStaysHidden, &["708.9"]),
+];
 
-impl super::hooks::Hooks for M {}
+impl super::hooks::Hooks for M {
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        b: &Before,
+        _saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        let fresh: Vec<usize> = {
+            let now = g.g.regions().slots;
+            b.slots
+                .iter()
+                .zip(now.iter())
+                .enumerate()
+                .filter(|(_, (was, is))| {
+                    was.status & status::FACE_DOWN == 0 && is.status & status::FACE_DOWN != 0
+                })
+                .map(|(i, _)| i)
+                .collect()
+        };
+        match self {
+            M::ManifestFaceUp | M::ManifestEntersFaceUp => {
+                for si in fresh {
+                    g.write_slot(si, |s| s.status &= !status::FACE_DOWN);
+                }
+            }
+            M::TurnedUpStaysDown => {
+                let up: Vec<usize> = {
+                    let now = g.g.regions().slots;
+                    b.slots
+                        .iter()
+                        .zip(now.iter())
+                        .enumerate()
+                        .filter(|(_, (was, is))| {
+                            was.status & status::FACE_DOWN != 0 && is.status & status::FACE_DOWN == 0
+                        })
+                        .map(|(i, _)| i)
+                        .collect()
+                };
+                for si in up {
+                    g.write_slot(si, |s| s.status |= status::FACE_DOWN);
+                }
+            }
+            M::LeavingStaysHidden => {
+                let left: Vec<(usize, u8)> = {
+                    let now = g.g.regions().slots;
+                    b.slots
+                        .iter()
+                        .zip(now.iter())
+                        .enumerate()
+                        .filter(|(_, (was, is))| {
+                            was.status & status::FACE_DOWN != 0 && is.zone != was.zone
+                        })
+                        .map(|(i, (was, _))| (i, was.owner()))
+                        .collect()
+                };
+                for (si, owner) in left {
+                    g.write_slot(si, |s| s.known = 1 << owner);
+                }
+            }
+            M::FaceDownKnownToAll => {
+                for si in fresh {
+                    g.write_slot(si, |s| s.known = u8::MAX);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}

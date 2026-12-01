@@ -1,15 +1,231 @@
-//! `gx-scenario::dsl::words::cr2_tokens`: the `tokens` lane's card-table words.
-//! Seams stub: no words yet. `Def::cr2_tokens` ([`Cr2TokensWords`]) holds what they
-//! fill; the engine reads it in `run::engine::program::cr2_tokens`.
+//! `gx-scenario::dsl::words::cr2_tokens`: the `tokens` lane's card-table words
+//! (CR 111.10, 114.1, 114.2).
+//!
+//! - `token-kind NAME`: the def is the face of the predefined token NAME
+//!   (CR 111.10): its types, subtypes, colours, power and toughness and
+//!   abilities are the ones the definition lists ([`kind`]). A spell then
+//!   creates it with the `token` word.
+//! - `emblem "NAME"`: the spell's controller gets an emblem, a new object
+//!   in the command zone made from the def NAME (CR 114.1, 114.2).
+//! - `populate`: the spell targets a creature you control and creates a
+//!   token that is a copy of it (CR 701.36a).
+//! - `emblem-face`: the def is an emblem's face: it has no card types, so
+//!   it is neither a card nor a permanent (CR 114.3, 114.5).
+//!
+//! `Def::cr2_tokens` ([`Cr2TokensWords`]) holds what they fill; the engine
+//! reads it in `run::engine::program::cr2_tokens`. Parsing is tooling: it
+//! allocates.
 
+use super::ability::{Activated, LegWord, Owner};
 use super::{Def, Problem, Word};
+use crate::dsl::{Cur, err};
 
 /// What the `tokens` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct Cr2TokensWords {}
+pub struct Cr2TokensWords {
+    /// `token-kind NAME`: the predefined token this def is the face of.
+    pub kind: Option<String>,
+    /// `emblem "NAME"`: the def whose face the spell's emblem has.
+    pub emblem: Option<String>,
+    /// `emblem-face`: the def is an emblem's face (no card types).
+    pub emblem_face: bool,
+    /// `populate`: the spell populates (CR 701.36).
+    pub populate: bool,
+}
+
+/// Card type bits (02-signature order).
+const ARTIFACT: u16 = 1 << 0;
+const CREATURE: u16 = 1 << 3;
+
+/// Colour bits, W U B R G at 0 to 4.
+const BLACK: u8 = 1 << 2;
+const RED: u8 = 1 << 3;
+const GREEN: u8 = 1 << 4;
+
+/// A predefined token's definition (CR 111.10a to 111.10x): what a def of
+/// that kind is.
+struct Kind {
+    types: u16,
+    subtype: &'static str,
+    colours: u8,
+    pt: Option<(i16, i16)>,
+    abilities: Vec<Activated>,
+}
+
+/// `{COST}, [{T},] [extra]: ASM` as an activated ability, the mana words
+/// of its `ADD_MANA` ops in `adds`.
+fn ability(cost: &str, tap: bool, sacrifice: bool, does: &str, adds: &[&str]) -> Activated {
+    Activated {
+        cost: cost.to_string(),
+        tap,
+        does: does.to_string(),
+        adds: adds.iter().map(|s| (*s).to_string()).collect(),
+        costs: if sacrifice {
+            vec![LegWord::SacrificeThis]
+        } else {
+            Vec::new()
+        },
+        ..Activated::default()
+    }
+}
+
+/// One mana ability per colour of "one mana of any color" (CR 111.10a): a
+/// `k0` constant of that colour, since an ability adds a fixed word.
+fn any_colour(cost: &str, tap: bool) -> Vec<Activated> {
+    ["{W}", "{U}", "{B}", "{R}", "{G}"]
+        .iter()
+        .map(|m| ability(cost, tap, true, "ADD_MANA ctx.controller, k0; RET", &[m]))
+        .collect()
+}
+
+/// The predefined token `name` (CR 111.10): a Treasure, Food, Gold, Walker,
+/// Clue, Blood or Heartwood token. The others (Shard, Powerstone,
+/// Incubator, the Roles, Map, Junk, Lander, Mutagen, Vibranium) need
+/// scry, mana restrictions, double faces, auras or searches the card
+/// table does not carry.
+fn kind(name: &str) -> Option<Kind> {
+    let draw = "DRAW ctx.controller, #1; RET";
+    let artifact = |subtype, abilities| Kind {
+        types: ARTIFACT,
+        subtype,
+        colours: 0,
+        pt: None,
+        abilities,
+    };
+    Some(match name {
+        // CR 111.10a: "{T}, Sacrifice this token: Add one mana of any color."
+        "Treasure" => artifact("Treasure", any_colour("", true)),
+        // CR 111.10b: "{2}, {T}, Sacrifice this token: You gain 3 life."
+        "Food" => artifact(
+            "Food",
+            vec![ability(
+                "{2}",
+                true,
+                true,
+                "GAIN_LIFE ctx.controller, #3; RET",
+                &[],
+            )],
+        ),
+        // CR 111.10c: "Sacrifice this token: Add one mana of any color."
+        "Gold" => artifact("Gold", any_colour("", false)),
+        // CR 111.10d: a 2/2 black Zombie creature token named Walker.
+        "Walker" => Kind {
+            types: CREATURE,
+            subtype: "Zombie",
+            colours: BLACK,
+            pt: Some((2, 2)),
+            abilities: Vec::new(),
+        },
+        // CR 111.10f: "{2}, Sacrifice this token: Draw a card."
+        "Clue" => artifact("Clue", vec![ability("{2}", false, true, draw, &[])]),
+        // CR 111.10g: "{1}, {T}, Discard a card, Sacrifice this token: Draw a card."
+        "Blood" => {
+            let mut a = ability("{1}", true, true, draw, &[]);
+            a.costs.insert(0, LegWord::Discard(1, Default::default()));
+            artifact("Blood", vec![a])
+        }
+        // CR 111.10x: a red and green artifact, "{T}: Add {R} or {G}."
+        "Heartwood" => Kind {
+            colours: RED | GREEN,
+            ..artifact(
+                "Heartwood",
+                vec![
+                    ability(
+                        "",
+                        true,
+                        false,
+                        "ADD_MANA ctx.controller, k0; RET",
+                        &["{R}"],
+                    ),
+                    ability(
+                        "",
+                        true,
+                        false,
+                        "ADD_MANA ctx.controller, k0; RET",
+                        &["{G}"],
+                    ),
+                ],
+            )
+        },
+        _ => return None,
+    })
+}
+
+/// `token-kind NAME`: the def is that predefined token's face.
+fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let name =
+        c.word("a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Heartwood)")?;
+    let Some(k) = kind(name) else {
+        return err(
+            line,
+            format!("token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood or Heartwood"),
+        );
+    };
+    d.types |= k.types;
+    d.face.colours |= k.colours;
+    if k.pt.is_some() {
+        d.pt = k.pt;
+    }
+    d.statics.subtypes.push(k.subtype.to_string());
+    for a in k.abilities {
+        d.activated.push(a);
+        d.last = Owner::Activated(d.activated.len() - 1);
+    }
+    d.cr2_tokens.kind = Some(name.to_string());
+    Ok(())
+}
+
+/// `emblem "NAME"`: the spell gives its controller an emblem of def NAME.
+fn emblem(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_tokens.emblem = Some(c.string("the emblem's def name")?);
+    Ok(())
+}
+
+/// `emblem-face`: the def is an emblem's face.
+fn emblem_face(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    // A def needs a type to parse; the engine's row drops it (CR 114.3).
+    d.types |= ARTIFACT;
+    d.cr2_tokens.emblem_face = true;
+    Ok(())
+}
+
+/// `populate`: "create a token that's a copy of a creature token you
+/// control" (CR 701.36a), as one target and a `CREATE_TOKEN_COPY`.
+fn populate(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    if !d.targets.is_empty() || d.does.is_some() {
+        return err(c.line, "populate: the spell has no other target or effect");
+    }
+    d.targets.push(crate::dsl::TargetKind::Creature);
+    d.wheres.push((0, crate::dsl::Where::YouControl));
+    d.does = Some("CREATE_TOKEN_COPY r1, r0, ctx.controller; RET".to_owned());
+    d.cr2_tokens.populate = true;
+    Ok(())
+}
 
 /// The `tokens` lane's card-table words.
-pub const WORDS: &[Word] = &[];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "token-kind",
+        parse: token_kind,
+        help: "token-kind NAME: the def is a predefined token (CR 111.10)",
+    },
+    Word {
+        name: "emblem",
+        parse: emblem,
+        help: "emblem \"NAME\": the spell gives its controller an emblem of def NAME (CR 114.1)",
+    },
+    Word {
+        name: "populate",
+        parse: populate,
+        help: "populate: copy a creature you control as a token (CR 701.36a)",
+    },
+    Word {
+        name: "emblem-face",
+        parse: emblem_face,
+        help: "emblem-face: the def is an emblem's face, with no card types (CR 114.3)",
+    },
+];
 
 /// Trigger event words (`triggered WORD ...`) the `tokens` lane adds; the
 /// engine maps each in `run::engine::program::cr2_tokens::TRIGGERS`.

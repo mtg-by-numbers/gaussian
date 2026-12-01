@@ -590,7 +590,6 @@ fn other_ops_are_unsupported() {
     let mut t = Game::new();
     let b = t.bf(0);
     for (text, op) in [
-        ("CREATE_EMBLEM #1, ctx.controller", Opcode::CreateEmblem),
         ("SCRY ctx.controller, #1, ctx.controller", Opcode::Scry),
         ("WIN_GAME ctx.controller", Opcode::WinGame),
     ] {
@@ -615,6 +614,52 @@ fn other_ops_are_unsupported() {
     // ADD_MANA is built (CR 106.4): a word with no count adds nothing (106.5).
     assert!(t.run("ADD_MANA ctx.controller, #1", &[b.to_u32()]).is_ok());
     const { assert!(SEAT_LIMIT > 8) };
+}
+
+/// CR 701.40a, 708.2a, 708.3: `MANIFEST` puts the top card of the library
+/// onto the battlefield face down in one batch, known to its controller
+/// alone (708.5), and leaves it in the register; an empty library
+/// manifests nothing; cloak is not built.
+#[test]
+fn manifest_turns_the_top_card_face_down() {
+    let mut t = Game::new();
+    t.library(1, 3);
+    let top = t.g.zone_slots(zone::library(1))[0];
+    let (_, regs) = t
+        .run("MANIFEST r0, ctx.controller, #0\nRET", &[0, 1])
+        .unwrap();
+    // `ctx.controller` is seat 0 with an empty library: nothing happens.
+    assert_eq!(regs[0], 0);
+    assert_eq!(t.g.zone_slots(zone::library(1)).len(), 3);
+    let (_, regs) = t.run("MANIFEST r0, r1, #0\nRET", &[0, 1]).unwrap();
+    let m = ObjRef::from_u32(regs[0]);
+    assert_eq!(m.slot, top, "the top card");
+    assert!(t.live(m));
+    let s = t.g.slots[m.slot as usize];
+    assert_eq!(s.zone, zone::battlefield(4));
+    assert_ne!(s.status & status::FACE_DOWN, 0);
+    assert_eq!(s.known, 1 << 1, "only its controller may look (708.5)");
+    assert_eq!(t.g.zone_slots(zone::library(1)).len(), 2);
+    assert_eq!(t.log.of(K::TurnFaceDown), 1);
+    // Cloak (kind 1) needs a face-down profile the engine does not carry.
+    assert_eq!(
+        t.run("MANIFEST r0, r1, #1\nRET", &[0, 1]),
+        Err(ExecError::Unsupported(Opcode::Manifest))
+    );
+}
+
+/// CR 114.1, 114.2: `CREATE_EMBLEM` puts a new object of the named face
+/// into the command zone under the named seat; it is no token.
+#[test]
+fn create_emblem_puts_an_object_in_the_command_zone() {
+    let mut t = Game::new();
+    t.run("CREATE_EMBLEM #9, r1\nRET", &[0, 1]).unwrap();
+    let cmd = t.g.zone_slots(zone::command(4));
+    assert_eq!(cmd.len(), 1);
+    let s = t.g.slots[cmd[0] as usize];
+    assert_eq!((s.card, s.owner()), (9, 1));
+    assert_eq!(s.status & status::TOKEN, 0, "an emblem is not a token");
+    assert!(t.g.zone_slots(zone::battlefield(4)).is_empty());
 }
 
 /// W3-2, CR 107.1b: a negative amount is 0. Damage -1 changes no life, a

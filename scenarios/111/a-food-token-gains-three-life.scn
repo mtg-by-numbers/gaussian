@@ -1,0 +1,37 @@
+# A Food token is a colourless Food artifact token with "{2}, {T},
+# Sacrifice this token: You gain 3 life" (CR 111.10b).
+scenario a-food-token-gains-three-life
+cites 111.10 111.10b
+source cr-rule 111.10b
+seats 2
+format duel
+tag token
+def "Larder Spread" sorcery cost {G} token 1 "Meal Piece"
+def "Meal Piece" token-kind Food
+
+[setup]
+card p1 hand "Larder Spread" as @spread
+mana p1 {G}{2}
+await @meal "Meal Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spread
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+life p1 20
+
+[actions]
+p1 activate @meal
+p1 pass
+p2 pass
+
+[expect]
+life p1 23
+tokens p1 0
