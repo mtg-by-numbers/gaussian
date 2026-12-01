@@ -310,7 +310,7 @@ fn a_filtered_target_offers_only_what_passes_and_resolves() {
         .filter(|l| vanilla(l))
         .filter_map(|l| compiled(l).map(|r| (l, r)))
         .collect();
-    let (spell, creature) = pool
+    let candidates = pool
         .iter()
         .filter_map(|l| {
             let b = spell_of(&l.card)?;
@@ -334,29 +334,41 @@ fn a_filtered_target_offers_only_what_passes_and_resolves() {
             })?;
             Some((l, *cl))
         })
-        .next()
-        .expect("a graveyard-return spell whose target filter has the owner patch");
-    let mut w = World::new(RealBook::of(&with_lands(&pool, &[creature, spell])).unwrap());
-    let armed = gx_alloc::check::arm();
-    let mut mine = [Ref {
-        slot: 0,
-        incarnation: 0,
-    }; 4];
-    let (d, l, ln) = w.until(class::CAST, |w| {
-        w.lands();
-        for s in 0..4u8 {
-            w.put(s, 2, zone::hand(usize::from(s)));
-            mine[usize::from(s)] = w.put(s, 1, zone::graveyard(usize::from(s)));
-        }
-    });
-    let caster = d.seat;
-    let at = l[..ln]
-        .iter()
-        .position(|&c| {
+        .collect::<Vec<_>>();
+    assert!(
+        !candidates.is_empty(),
+        "a graveyard-return spell whose target filter has the owner patch"
+    );
+    // The first candidate the test's lands can cast: the compiled pool grows
+    // as families land, so the first match by shape alone may cost more than
+    // one land of each type pays.
+    let mut found = None;
+    for (spell, creature) in candidates {
+        let mut w = World::new(RealBook::of(&with_lands(&pool, &[creature, spell])).unwrap());
+        let armed = gx_alloc::check::arm();
+        let mut mine = [Ref {
+            slot: 0,
+            incarnation: 0,
+        }; 4];
+        let (d, l, ln) = w.until(class::CAST, |w| {
+            w.lands();
+            for s in 0..4u8 {
+                w.put(s, 2, zone::hand(usize::from(s)));
+                mine[usize::from(s)] = w.put(s, 1, zone::graveyard(usize::from(s)));
+            }
+        });
+        let at = l[..ln].iter().position(|&c| {
             class_of(c) == class::CAST
                 && w.g.slots[usize::from(gx_core::control::cast::split(arg_of(c)).0)].card == 2
-        })
-        .expect("the spell is castable");
+        });
+        if let Some(at) = at {
+            found = Some((w, armed, mine, d, at));
+            break;
+        }
+        let _ = armed.disarm();
+    }
+    let (mut w, armed, mine, d, at) = found.expect("a candidate spell is castable");
+    let caster = d.seat;
     let t = decision(w.apply(&d, at as u16));
     assert_eq!(t.kind, DecisionKind::Choose);
     let (buf, n) = w.list(&t);
