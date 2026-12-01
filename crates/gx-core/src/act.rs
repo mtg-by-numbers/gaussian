@@ -764,8 +764,7 @@ where
             .with_flags(dt));
     }
     if t & (ty::PLANESWALKER | BATTLE) != 0 {
-        let id = counter::LOYALTY + u8::from(t & BATTLE != 0);
-        let c = u32::from(id) | n.min(0xFFFF) << 8;
+        let c = u32::from(counter::LOYALTY + u8::from(t & BATTLE != 0)) | n.min(0xFFFF) << 8;
         put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
     }
     // A permanent that cannot be dealt damage is dealt none (CR 120.1a):
