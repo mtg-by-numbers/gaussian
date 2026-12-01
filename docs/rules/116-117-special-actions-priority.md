@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 117.2 | Other abilities and actions happen without priority | `gx-core::control` frame order | `frame` | follows |
 | 117.2a | Triggers can trigger at any time; put on the stack at the next priority | `gx-core::trigger` pending records; `control::trigger` | `index` | follows |
 | 117.2b | Static abilities apply continuously | `gx-view::ce` | `view` | follows |
-| 117.2c | Turn-based actions happen as steps begin, before priority | `gx-core::control::step` Begin and TurnBased stages | `frame` | follows |
+| 117.2c | Turn-based actions happen as steps begin, before priority | `gx-core::control::step` `pc::ACTIONS` (`step.rs:12,418`) | `frame` | follows |
 | 117.2d | State-based actions happen before priority | `gx-core::control::sba` | `frame` | follows |
 | 117.2e | Resolving objects may ask for choices or mana abilities | `gx-core::control::choose` above `Resolve` | `frame` | follows |
 | 117.3 | Who has priority | `gx-core::control::priority` holder register | `frame` | follows |

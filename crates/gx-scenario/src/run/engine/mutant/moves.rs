@@ -36,7 +36,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DrawFromBottom, &["121.1"]),
     (M::MoveKeepsObject, &["400.7"]),
     (M::MoveToController, &["400.3"]),
-    (M::NoTurnDraw, &["504.1"]),
+    (M::NoTurnDraw, &["504.1", "117.2c"]),
     (M::UntapEverySeat, &["502.3"]),
     (M::NoCleanupDiscard, &["514.1", "402.2"]),
     (M::DamageStays, &["514.2"]),
