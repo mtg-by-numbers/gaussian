@@ -102,6 +102,9 @@ pub mod atom {
     /// Is the source of the ability (`value` 1): `NE` is "another" (CR
     /// 115.1 family, 109.2), read against [`FilterCx::source`](super::FilterCx::source).
     pub const SOURCE: u8 = 5;
+    /// Has at least one card type in the 16-bit bitmask `value` (CR 205.2a,
+    /// 110.4a): `EQ` has at least one (`(types & mask) != 0`), `NE` has none.
+    pub const TYPE_ANY: u8 = 6;
 }
 
 /// Subtype id cells a face or a changed `chars` entry carries (CR 205.3):
@@ -240,6 +243,7 @@ impl Filter {
                 // The face's cells are read through the copy value.
                 atom::SUBTYPE => chars |= cf::CHARS_SUBTYPES | cf::CHARS_COPY,
                 atom::SOURCE => ctx |= f::ZONE,
+                atom::TYPE_ANY => chars |= cf::CHARS_TYPES,
                 _ => chars |= cf::CHARS_PT,
             }
         }
@@ -326,6 +330,10 @@ fn holds(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
             1,
         ),
         atom::SOURCE => (i16::from(cx.source != 0 && c.obj == cx.source), 1),
+        atom::TYPE_ANY => (
+            i16::from(((c.sig >> sig::TYPES) as u16 & (a.value as u16)) != 0),
+            1,
+        ),
         _ => return false,
     };
     match a.cmp {

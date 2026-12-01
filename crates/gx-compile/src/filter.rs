@@ -259,23 +259,9 @@ const PERM_TYPES: u16 = (1 << type_bit(CardType::Artifact))
     | (1 << type_bit(CardType::Land))
     | (1 << type_bit(CardType::Planeswalker));
 
-/// Non-permanent card types whose absence identifies a permanent card in any
-/// zone (CR 110.4a, 300.2, 308.2: every printed card has a traditional type,
-/// and no card is both a permanent type and an instant or sorcery).
-const NON_PERM_TYPES: [CardType; 8] = [
-    CardType::Instant,
-    CardType::Sorcery,
-    CardType::Conspiracy,
-    CardType::Dungeon,
-    CardType::Phenomenon,
-    CardType::Plane,
-    CardType::Scheme,
-    CardType::Vanguard,
-];
-
 /// Whether `v` (an `AnyOf` list) contains all six permanent card types
-/// (CR 110.4a), folding those six branches into one conjunction of negated
-/// non-permanent types alongside any extra branches.
+/// (CR 110.4a), returning the remaining extra branches so the six types can
+/// fold to one [`atom::TYPE_ANY`] check over [`PERM_TYPES`].
 fn six_permanent_types(v: &[Filter]) -> Option<Vec<Filter>> {
     let mut seen = 0u16;
     let mut other = Vec::new();
@@ -288,17 +274,7 @@ fn six_permanent_types(v: &[Filter]) -> Option<Vec<Filter>> {
             other.push(x.clone());
         }
     }
-    if seen == PERM_TYPES {
-        other.push(Filter::AllOf(
-            NON_PERM_TYPES
-                .iter()
-                .map(|&t| Filter::Not(Box::new(Filter::Type(t))))
-                .collect(),
-        ));
-        Some(other)
-    } else {
-        None
-    }
+    (seen == PERM_TYPES).then_some(other)
 }
 
 /// Whether `v` (an `AnyOf` list) contains all five colours W, U, B, R, G
@@ -348,12 +324,20 @@ fn dnf(f: &Filter, neg: bool, site: Site, st: &Subtypes) -> Result<Dnf, Refusal>
         Ok(acc)
     };
     let disj = |v: &[Filter]| -> Result<Dnf, Refusal> {
-        if !neg && let Some(folded) = five_colours(v).or_else(|| six_permanent_types(v)) {
-            let mut acc = Vec::new();
-            for x in &folded {
-                acc.extend(dnf(x, false, site, st)?);
+        if !neg {
+            let mut work = five_colours(v);
+            let slice = work.as_deref().unwrap_or(v);
+            let mut acc: Dnf = Vec::new();
+            if let Some(other) = six_permanent_types(slice) {
+                acc.push(vec![Lit::Atom(atom::TYPE_ANY, cmp::EQ, PERM_TYPES as i16)]);
+                work = Some(other);
             }
-            return Ok(acc);
+            if let Some(folded) = work {
+                for x in &folded {
+                    acc.extend(dnf(x, false, site, st)?);
+                }
+                return Ok(acc);
+            }
         }
         let mut acc: Dnf = Vec::new();
         for x in v {
@@ -452,6 +436,16 @@ fn clause(lits: &[Lit]) -> Result<Option<Conj>, Refusal> {
     // A one-hot field holds one bit: two wanted zones contradict.
     if (want >> sig::ZONE & 0xff).count_ones() > 1 {
         return Ok(None);
+    }
+    // A TYPE_ANY atom contradicts when the clause forces every bit in its mask to 0.
+    let (tmask, twant) = ((mask >> sig::TYPES) as u16, (want >> sig::TYPES) as u16);
+    for &(k, c, v) in &atoms {
+        if k == atom::TYPE_ANY && c == cmp::EQ {
+            let m = v as u16;
+            if m == 0 || (tmask & m == m && twant & m == 0) {
+                return Ok(None);
+            }
+        }
     }
     Ok(Some((
         Clause {
