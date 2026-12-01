@@ -48,6 +48,18 @@ pub fn begin_resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let Some(spell) = super::spell_of(cx.g, prog, card.slot) else {
         return Ok(());
     };
+    // CR 118.6, 118.6a: without an alternative cost ("without paying its mana
+    // cost"), a face with no mana cost has an unpayable cost and is not cast.
+    if !free
+        && cx
+            .g
+            .regions()
+            .slots
+            .get(usize::from(card.slot))
+            .is_some_and(|s| prog.face(s.card, 0).no_cost)
+    {
+        return Ok(());
+    }
     if !super::candidates::targets_feasible(cx, &spell, card.slot, seat)? {
         return Ok(());
     }

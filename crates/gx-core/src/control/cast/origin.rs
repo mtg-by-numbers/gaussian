@@ -147,7 +147,12 @@ fn flashback_castable<
     let Some(record) = prog.casting(card, 0).iter().find(|c| c.flashback()) else {
         return Ok(false);
     };
-    let flash = prog.face(card, 0).keywords & gx_view::chars::kw::FLASH != 0;
+    let printed = prog.face(card, 0);
+    // CR 118.6: flashback equal to a no-cost card's mana cost is unpayable.
+    if printed.no_cost && record.flags & gx_prog::casting::flag::PRINTED != 0 {
+        return Ok(false);
+    }
+    let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
     if spell.timing == Timing::Sorcery
         && !flash
         && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
@@ -187,14 +192,16 @@ pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, fac
     red
 }
 
-/// The cost stage `TOTAL` locks as the mana cost of spell `o` (CR 118.9,
-/// 601.2f): the cost its flashback permission names when it was cast with
-/// flashback, else the spell's own. `cast/total.rs` and `announce::x_max` read it.
+/// The cost stage `TOTAL` locks as the mana cost of spell `o` (CR 118.6,
+/// 118.9, 601.2f): the cost its flashback permission names when it was cast
+/// with flashback, else the spell's own; `None` when that cost is unpayable
+/// (a face with no mana cost and no explicit alternative cost). `cast/total.rs`
+/// and `announce::x_max` read it.
 pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
     spell: &Spell<'_>,
-) -> Pips {
+) -> Option<Pips> {
     let prog = cx.env.derive.prog;
     let Some((card, face, as_)) =
         cx.g.regions()
@@ -202,15 +209,16 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             .get(usize::from(o.slot))
             .map(|s| (s.card, s.face, s.cast_as))
     else {
-        return spell.cost;
+        return Some(spell.cost);
     };
-    if as_ != FLASHBACK {
-        return spell.cost;
+    let no_cost = prog.face(card, face).no_cost;
+    if as_ == FLASHBACK
+        && let Some(c) = prog.casting(card, face).iter().find(|c| c.flashback())
+    {
+        return (!(no_cost && c.flags & gx_prog::casting::flag::PRINTED != 0))
+            .then(|| c.cost(spell.cost));
     }
-    prog.casting(card, face)
-        .iter()
-        .find(|c| c.flashback())
-        .map_or(spell.cost, |c| c.cost(spell.cost))
+    (!no_cost).then_some(spell.cost)
 }
 
 /// Whether the cast of `o` has a choice of way to announce (CR 601.2b), so

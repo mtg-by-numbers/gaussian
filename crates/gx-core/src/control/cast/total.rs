@@ -30,7 +30,11 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let mut base = if free {
         [0; 8]
     } else {
-        super::origin::base(cx, o, spell)
+        let Some(p) = super::origin::base(cx, o, spell) else {
+            // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
+            return super::abandon(cx, f);
+        };
+        p
     };
     // 601.2f: the total is the mana cost plus additional costs and
     // increases, minus reductions; X counts in it as generic (107.3) and the

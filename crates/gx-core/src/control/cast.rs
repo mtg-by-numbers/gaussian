@@ -242,9 +242,9 @@ fn castable_card<
     // command zone), lets it be cast any time an instant could.
     let printed = prog.face(card, face);
     let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
-    // 305.9, 311.2, 312.2, 313.2, 314.2, 315.3: a land (played, not cast) and
-    // the command-zone types are never cast, whatever else the card is.
-    if printed.types & UNCASTABLE != 0 {
+    // 305.9, 311.2, 312.2, 313.2, 314.2, 315.3, 118.6: lands, command-zone
+    // types and faces with no mana cost cannot be cast by mana cost.
+    if printed.types & UNCASTABLE != 0 || printed.no_cost {
         return Ok(false);
     }
     if spell.timing == Timing::Sorcery

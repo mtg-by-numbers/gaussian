@@ -134,24 +134,25 @@ pub struct Row {
     pub toughness: i16,
     /// Mana value.
     pub mana_value: u8,
-    /// Subtype ids (CR 205.3), empty cells 0: the face's program cells
-    /// (`Program::subtypes`).
+    /// Subtype ids (CR 205.3), empty cells 0 (`Program::subtypes`).
     pub subtypes: gx_prog::filter::Subtypes,
     /// The spell's cost in pips (WUBRG C, snow, generic).
     pub cost: Pips,
+    /// No mana cost (CR 118.6, 202.1b): unpayable, unlike `{0}`.
+    pub no_cost: bool,
     /// Its cost has `{X}` (CR 107.3).
     pub x: bool,
     /// Instant or sorcery speed.
     pub timing: Timing,
     /// Target specifications.
     pub targets: Vec<spell::Target>,
-    /// The spell's routine; empty for a land (no spell).
+    /// The spell's routine; empty for a land.
     pub ops: Vec<Op>,
     /// The spell routine's `ADD_MANA` constants.
     pub adds: Vec<(u8, u8)>,
-    /// The spell routine's constant words after them (encoded filters).
+    /// Constant words after them (encoded filters).
     pub words: Vec<u32>,
-    /// The spell routine's scalar registers (`regs` low nibble).
+    /// Scalar registers (`regs` low nibble).
     pub regs: u8,
     /// Activated abilities, in order.
     pub abilities: Vec<AbilityRow>,
@@ -169,8 +170,7 @@ pub struct Row {
     pub enter: crate::enter::Rows,
     /// Its changes to what spells cost (CR 601.2f; [`crate::costred`]).
     pub cost_mods: crate::costred::Rows,
-    /// Its colour identity as a commander, WUBRG bits (CR 903.4;
-    /// [`crate::cmdr::identity`]); 0 until the cmdr family fills it.
+    /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
     pub identity: u8,
     /// Its ways to cast (CR 601.2b; [`crate::casting`]).
     pub casting: crate::casting::Rows,
@@ -630,6 +630,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         mana_value: c.cost.map_or(0, |m| m.value()),
         subtypes,
         cost,
+        no_cost: c.cost.is_none(),
         x: c.cost.is_some_and(|m| m.x > 0),
         timing: if t & types::INSTANT != 0 {
             Timing::Instant
@@ -665,8 +666,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
     Ok(row)
 }
 
-/// The basic land types among a face's subtypes, WUBRG bits (CR 205.3i,
-/// 305.6).
+/// Basic land types among a face's subtypes, WUBRG bits (CR 205.3i, 305.6).
 fn land_types(c: &Card) -> u8 {
     ["Plains", "Island", "Swamp", "Mountain", "Forest"]
         .iter()
