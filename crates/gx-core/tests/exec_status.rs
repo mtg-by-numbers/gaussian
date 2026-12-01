@@ -1,0 +1,215 @@
+//! `gx-core::exec::status` (cr2-status): PHASE_OUT, PHASE_ALL, DESIGNATE and
+//! UNDESIGNATE (CR 702.26b, 702.26g, 726.3, 727.3, 702.131c).
+
+gx_alloc::install!();
+
+use gx_core::exec::{Context, Exec, ExecError, Routine, Work};
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_state::event::{Event, EventKind as K, designation, emit};
+use gx_state::event::{Purpose, SourceFlag};
+use gx_state::journal::{Full, FullLog, FullMark};
+use gx_state::rng::{ChanceError, ChanceSource};
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::derive::{NoProgram, PullCx};
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+/// Counts emitted rows by kind.
+struct Count([u32; 128]);
+
+impl FullLog for Count {
+    fn append(&mut self, ev: &Event) {
+        self.0[(ev.kind & 0x7f) as usize] += 1;
+    }
+    fn mark(&self) -> FullMark {
+        FullMark::ZERO
+    }
+    fn check(&self, _: FullMark) -> Result<(), gx_state::journal::FullLogError> {
+        Ok(())
+    }
+    fn restore(&mut self, _: FullMark) -> Result<(), gx_state::journal::FullLogError> {
+        Ok(())
+    }
+}
+
+/// A chance source nothing draws from.
+struct Never;
+
+impl ChanceSource for Never {
+    const FLAG: SourceFlag = SourceFlag::Tape;
+    fn chance(&mut self, _: Purpose, _: u32) -> Result<u32, ChanceError> {
+        Err(ChanceError::BadResult { draw: 0 })
+    }
+    fn shuffle(&mut self, _: &mut [u16]) -> Result<(), ChanceError> {
+        Err(ChanceError::BadResult { draw: 0 })
+    }
+}
+
+struct Game {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<gx_state::scratch::n4::Scratch>,
+    log: Count,
+    next: u16,
+}
+
+impl Game {
+    fn new() -> Self {
+        let mut g = Box::new(St::EMPTY);
+        g.header.seat_fields[0] = 4;
+        Self {
+            g,
+            d: Box::new(Dv::ZERO),
+            x: Box::new(gx_state::scratch::n4::Scratch::ZERO),
+            log: Count([0; 128]),
+            next: 0,
+        }
+    }
+
+    fn card(&mut self, owner: u8, to: u8) -> ObjRef {
+        let slot = self.next;
+        self.next += 1;
+        let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create)
+            .with_b(7 | (owner as u32) << 24);
+        emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count([0; 128]), &ev, &[]).unwrap()
+    }
+
+    fn bf(&mut self, owner: u8) -> ObjRef {
+        self.card(owner, zone::battlefield(4))
+    }
+
+    fn attach(&mut self, aura: ObjRef, host: ObjRef) {
+        let ev = Event::new(K::Attach, 0)
+            .with_a(aura.to_u32())
+            .with_b(host.to_u32());
+        emit::<Full, Count, St>(&mut self.g, &mut self.d, &mut Count([0; 128]), &ev, &[]).unwrap();
+    }
+
+    fn run(&mut self, text: &str, regs: &[u32]) -> Result<(), ExecError> {
+        let mut ops = [Op::ZERO; 16];
+        let n = assemble(text, &mut ops).expect("assembles");
+        let routine = Routine {
+            ops: &ops[..n + 1],
+            consts: &[],
+        };
+        let mut staged = [Event::ZERO; 32];
+        let mut payload = [0u16; 32];
+        let armed = gx_alloc::check::arm();
+        let mut ex = Exec::new(
+            Context::seats(0, 0),
+            Work {
+                staged: &mut staged,
+                payload: &mut payload,
+                derive: PullCx::new(&NoProgram, &mut *self.x),
+            },
+        );
+        ex.regs.r[..regs.len()].copy_from_slice(regs);
+        let r = ex.run::<Full, Count, St, Never>(
+            &mut self.g,
+            &mut self.d,
+            &mut self.log,
+            &mut Never,
+            &routine,
+            100,
+        );
+        assert_eq!(armed.disarm(), 0, "exec allocated");
+        r.map(|_| ())
+    }
+
+    fn out(&self, o: ObjRef) -> bool {
+        self.g.slots[o.slot as usize].status & status::PHASED_OUT != 0
+    }
+
+    fn holds(&self, seat: usize, id: u8) -> bool {
+        self.g.seats[seat].designations & (1 << id) != 0
+    }
+}
+
+/// CR 702.26b, 702.26d: the permanent phases out and stays the same object.
+#[test]
+fn phase_out_marks_the_permanent_and_keeps_it() {
+    let mut t = Game::new();
+    let a = t.bf(0);
+    t.run("PHASE_OUT r0\nPHASE_OUT r0\nRET", &[a.to_u32()])
+        .unwrap();
+    assert!(t.out(a));
+    assert!(t.g.resolve(a).is_some(), "same incarnation");
+    assert_eq!(t.log.0[K::PhaseOut as usize], 1, "already out: nothing");
+}
+
+/// CR 702.26g: an attached Aura or Equipment phases out with its host.
+#[test]
+fn phase_out_takes_attachments() {
+    let mut t = Game::new();
+    let host = t.bf(0);
+    let spur = t.bf(1);
+    let other = t.bf(0);
+    t.attach(spur, host);
+    t.run("PHASE_OUT r0\nRET", &[host.to_u32()]).unwrap();
+    assert!(t.out(host) && t.out(spur));
+    assert!(!t.out(other));
+    assert_eq!(t.log.0[K::PhaseOut as usize], 2);
+}
+
+/// A permanent not on the battlefield does not phase out.
+#[test]
+fn phase_out_needs_a_battlefield_permanent() {
+    let mut t = Game::new();
+    let c = t.card(0, zone::hand(0));
+    t.run("PHASE_OUT r0\nRET", &[c.to_u32()]).unwrap();
+    assert!(!t.out(c));
+    assert_eq!(t.log.0[K::PhaseOut as usize], 0);
+}
+
+/// `PHASE_ALL seat`: everything the seat controls phases out, nothing else.
+#[test]
+fn phase_all_phases_out_a_seats_permanents() {
+    let mut t = Game::new();
+    let (a, b, c) = (t.bf(0), t.bf(0), t.bf(1));
+    t.run("PHASE_ALL r0\nRET", &[0]).unwrap();
+    assert!(t.out(a) && t.out(b) && !t.out(c));
+}
+
+/// CR 726.3, 727.3: one holder at a time; 702.131c: any number.
+#[test]
+fn designations_move_or_share() {
+    let mut t = Game::new();
+    for id in [designation::MONARCH, designation::INITIATIVE] {
+        t.run(&format!("DESIGNATE r0, #{id}, #0\nRET"), &[1])
+            .unwrap();
+        assert!(t.holds(1, id));
+        t.run(&format!("DESIGNATE r0, #{id}, #0\nRET"), &[1])
+            .unwrap();
+        t.run(&format!("DESIGNATE r0, #{id}, #0\nRET"), &[2])
+            .unwrap();
+        assert!(t.holds(2, id) && !t.holds(1, id), "id {id}");
+    }
+    let c = designation::CITYS_BLESSING;
+    t.run(
+        &format!("DESIGNATE r0, #{c}, #0\nDESIGNATE r1, #{c}, #0\nRET"),
+        &[1, 2],
+    )
+    .unwrap();
+    assert!(t.holds(1, c) && t.holds(2, c));
+    t.run(&format!("UNDESIGNATE r0, #{c}\nRET"), &[1]).unwrap();
+    assert!(!t.holds(1, c) && t.holds(2, c));
+    // Re-taking a held designation is no new event: 2 + 2 + 2 takes, 1 loss
+    // each for the monarch and the initiative moves, 1 undesignate.
+    assert_eq!(t.log.0[K::Designate as usize], 6);
+    assert_eq!(t.log.0[K::Undesignate as usize], 3);
+}
+
+/// An object operand (goaded, suspected: no store byte) is not built.
+#[test]
+fn designating_an_object_is_unsupported() {
+    let mut t = Game::new();
+    let a = t.bf(0);
+    let r = t.run("DESIGNATE r0, #0, #0\nRET", &[a.to_u32()]);
+    assert_eq!(
+        r,
+        Err(ExecError::Unsupported(gx_prog::op::Opcode::Designate))
+    );
+}

@@ -1,6 +1,6 @@
 //! `gx-core::exec::route` (cr2-seams): every op the router sends to a family
 //! file still ends the routine `Unsupported`, one test per family file
-//! (`exec/{game_end,turns,status,delay,query,token_ops,exchange}.rs` and the
+//! (`exec/{game_end,turns,delay,query,token_ops,exchange}.rs` and the
 //! Choose ops through `exec/choice.rs`). A lane that builds an op removes
 //! it from its family's list here in the same change.
 
@@ -106,17 +106,6 @@ fn turns_ops_are_unsupported() {
         Opcode::EndCombat,
         Opcode::EnterAttacking,
         Opcode::RemoveFromCombat,
-    ]);
-}
-
-/// `exec/status.rs`: its ops are not built yet.
-#[test]
-fn status_ops_are_unsupported() {
-    all_unsupported(&[
-        Opcode::PhaseOut,
-        Opcode::PhaseAll,
-        Opcode::Designate,
-        Opcode::Undesignate,
     ]);
 }
 

@@ -1,0 +1,54 @@
+# The monarch is a designation a seat can have; there is none until an
+# effect makes a seat the monarch. Only one seat is the monarch at a time:
+# as another seat becomes the monarch, the current one ceases to be.
+scenario becoming-the-monarch-ends-the-last-monarchs-turn
+cites 726.1 726.3
+source cr-rule 726.3
+seats 4
+format duel
+tag status multiplayer
+def "Crown Grab" instant cost {R} does "DESIGNATE ctx.controller, #0, #0; RET"
+
+[setup]
+card p2 hand "Crown Grab" as @first
+card p3 hand "Crown Grab" as @second
+mana p2 {R}
+mana p3 {R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+not-designated p1 monarch
+not-designated p2 monarch
+not-designated p3 monarch
+not-designated p4 monarch
+
+[actions]
+p2 cast @first
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+monarch p2
+not-designated p3 monarch
+events Designate 1
+
+[actions]
+p2 pass
+p3 cast @second
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+monarch p3
+not-designated p2 monarch
+events Designate 2
+events Undesignate 1

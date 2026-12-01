@@ -1,0 +1,39 @@
+# In its controller's untap step a phased-in permanent with phasing phases
+# out, and a phased-out one phases in; it is the same object throughout, in
+# the same zone, so nothing leaves and nothing enters the battlefield.
+scenario a-permanent-with-phasing-phases-out-and-in
+cites 502.1 702.26 702.26a 702.26b 702.26c
+source cr-rule 502.1
+seats 2
+format duel
+tag status
+def "Drift Wisp" creature 2/2 keywords phasing
+
+[setup]
+card p1 battlefield "Drift Wisp" as @wisp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+phased-out @wisp
+live @wisp
+zone @wisp battlefield
+events PhaseOut 1
+events PhaseIn 0
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+phased-in @wisp
+live @wisp
+zone @wisp battlefield
+events PhaseIn 1
