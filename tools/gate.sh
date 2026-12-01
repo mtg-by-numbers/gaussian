@@ -165,6 +165,17 @@ step() {
 	esac
 }
 
+# toolstep NAME CMD...: a step that tests only tools/, ops/ or .github/ code. A pull request run
+# that touches none of those skips it (orch-tests alone was 93 s of 121 s in static on an unrelated
+# diff); the merge group always runs it.
+toolstep() {
+	if [ "$GATE_MODE" = pr ] && [ -z "$(git diff --name-only "$BASE"...HEAD -- tools ops .github 2>/dev/null)" ]; then
+		echo "== $1: skipped (pull request, no tools/, ops/ or .github/ change)"
+		return 0
+	fi
+	step "$@"
+}
+
 # The reference client at its pin with the overlay (tools/web/client.sh all: type check, lint,
 # unit tests in the Chromium it installs, bundle) on the pinned Node. A pass is remembered in the
 # tools cache under a key of everything it reads, so an unchanged client costs nothing. client.sh
@@ -286,11 +297,11 @@ group_static() {
 	step chart-tests python3 -m unittest tools/bench/test_charts.py
 	step gen-tests python3 -m unittest tools/gen/test_gen.py
 	# The landing helpers (tools/orch) and the report script, on fixtures with stubbed git, gh and cargo (no network).
-	step orch-tests python3 -m unittest tools/orch/tests/test_orch.py
-	step handoff-issue-tests python3 -m unittest tools/orch/tests/test_handoff_issues.py
-	step report-tests python3 -m unittest tools/static/test_report.py
+	toolstep orch-tests python3 -m unittest tools/orch/tests/test_orch.py
+	toolstep handoff-issue-tests python3 -m unittest tools/orch/tests/test_handoff_issues.py
+	toolstep report-tests python3 -m unittest tools/static/test_report.py
 	# The CI worker script (ops/runner), on a fake box with faked gh and ssh.
-	step runner-tests python3 -m unittest ops/runner/test_worker.py
+	toolstep runner-tests python3 -m unittest ops/runner/test_worker.py
 	step toolchain-tests python3 -m unittest tools/static/test_toolchain.py
 	# The re-run decision for a gate run killed without a verdict or timed out (.github/workflows/retry.yml).
 	step retry-tests python3 -m unittest tools/ci/test_retry.py
