@@ -32,7 +32,7 @@ group! {
     ZeroGainIsGain,
     /// A payment of 0 life is one that cannot be made (CR 119.4b).
     ZeroLifeUnpayable,
-    /// Damage of 0 is dealt as 1 (CR 120.8).
+    /// Damage of 0 is dealt as 1 (CR 120.8, 614.7a, 603.2g).
     ZeroDamageIsDealt,
     /// Only a creature deals damage (CR 120.2, 120.2b).
     NoncreatureSourceHarmless,
@@ -75,6 +75,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ZeroGainIsGain, &["119.9"]),
     (M::ZeroLifeUnpayable, &["119.4b"]),
     (M::ZeroDamageIsDealt, &["120.8"]),
+    (M::ZeroDamageIsDealt, &["614.7a", "603.2g"]),
     (M::NoncreatureSourceHarmless, &["120.2", "120.2b"]),
     (M::PlayerCountersDropped, &["122.1"]),
     (M::TappedStatusLost, &["110.5", "110.5c"]),
