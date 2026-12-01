@@ -80,6 +80,8 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     } else {
         0
     };
+    let cases = prog.has_cases();
+    let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
     here != 0
         && prog
             .statics(slot.card, slot.face)
@@ -87,6 +89,10 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
             .enumerate()
             .any(|(idx, st)| {
                 if level != 0 && level < prog.static_min_level(slot.card, slot.face, idx as u8) {
+                    return false;
+                }
+                if cases && !solved && prog.static_requires_solved(slot.card, slot.face, idx as u8)
+                {
                     return false;
                 }
                 let zones = if st.zones == 0 {
