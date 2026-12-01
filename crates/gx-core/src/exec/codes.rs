@@ -1,0 +1,32 @@
+//! `gx-core::exec::codes`: the operand codes of a `zone` operand (02 slot
+//! table), split out of `exec` as a pure move.
+
+/// Zone codes of a `zone` operand's low byte. Programs are seat-count free,
+/// so a zone operand names a zone kind, and ops resolve it to the moved
+/// card's owner's zone (CR 400.3); the order is 02-signature's `zone` bits.
+pub mod zone_code {
+    /// The owner's library.
+    pub const LIBRARY: u8 = 0;
+    /// The owner's hand.
+    pub const HAND: u8 = 1;
+    /// The battlefield.
+    pub const BATTLEFIELD: u8 = 2;
+    /// The owner's graveyard.
+    pub const GRAVEYARD: u8 = 3;
+    /// The stack.
+    pub const STACK: u8 = 4;
+    /// Exile.
+    pub const EXILE: u8 = 5;
+    /// The command zone.
+    pub const COMMAND: u8 = 6;
+}
+
+/// Position codes of a `zone` operand's high byte (02 slot table).
+pub mod position {
+    /// Top (index 0).
+    pub const TOP: u8 = 0;
+    /// Bottom.
+    pub const BOTTOM: u8 = 1;
+    /// Shuffled into the library: the move, then a `Shuffle` (CR 401.3).
+    pub const SHUFFLED_IN: u8 = 2;
+}
