@@ -20,13 +20,16 @@ use gx_view::ce::part::Face;
 const BASICS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
 
 /// The program facts of the keyword mechanics.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
     /// Some row has landwalk (`Program::has_landwalk`).
     landwalk: bool,
     /// The basic land types' subtype ids, Plains to Forest
     /// (`Program::basic_land_subtypes`).
     basics: [u16; 5],
+    /// The card types of each subtype id (`Program::subtype_types`, CR
+    /// 205.3g to 205.3q), by id.
+    kinds: Vec<u16>,
 }
 
 impl Facts {
@@ -38,10 +41,21 @@ impl Facts {
         for (b, name) in basics.iter_mut().zip(BASICS) {
             *b = st.id(name)?;
         }
+        let mut kinds = Vec::new();
+        for (name, id) in st.names() {
+            kinds.resize(kinds.len().max(usize::from(id) + 1), 0);
+            kinds[usize::from(id)] = gx_prog::subtype_kinds::kind_of(&name);
+        }
         Ok(Self {
             landwalk: rows.iter().any(|r| r.mech.landwalk != 0),
             basics,
+            kinds,
         })
+    }
+
+    /// The card types subtype id `id` belongs to (CR 205.3g to 205.3q).
+    pub fn subtype_types(&self, id: u16) -> u16 {
+        self.kinds.get(usize::from(id)).copied().unwrap_or(0)
     }
 
     /// Whether some face has landwalk.

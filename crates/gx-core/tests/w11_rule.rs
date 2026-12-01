@@ -79,6 +79,9 @@ impl Program for Cards {
             ..Face::default()
         }
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
         match card {
             FOG_WALL => &FOG_STATIC,

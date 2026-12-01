@@ -496,6 +496,9 @@ drive!(n8);
 struct Faceless;
 
 impl gx_view::ce::part::Program for Faceless {
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn face(&self, _card: u16, _face: u8) -> gx_view::ce::part::Face {
         gx_view::ce::part::Face::default()
     }

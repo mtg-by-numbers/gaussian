@@ -88,6 +88,9 @@ impl Program for Book {
             ..Face::default()
         }
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         if card == TETHER { &TETHER_STATIC } else { &[] }
     }

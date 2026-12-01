@@ -88,3 +88,21 @@ pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> C
         obj,
     }
 }
+
+/// After a layer-4 part set the card types to `types` (CR 205.1b, 205.3d):
+/// the subtypes that fit none of them go. A subtype no list names stays.
+pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
+    let mut cur = of(prog, x);
+    let mut gone = false;
+    for c in cur.iter_mut().filter(|c| **c != 0) {
+        let kind = prog.subtype_types(*c);
+        if kind != 0 && kind & types == 0 {
+            *c = 0;
+            gone = true;
+        }
+    }
+    if gone {
+        x.subtypes = cur;
+        x.flags |= ch_flag::SUBTYPES;
+    }
+}

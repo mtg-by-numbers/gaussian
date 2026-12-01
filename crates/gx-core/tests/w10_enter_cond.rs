@@ -111,6 +111,9 @@ impl Program for Book {
         };
         [id as u16, 0, 0, 0]
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
     }

@@ -43,6 +43,9 @@ impl Program for Prog {
             ..Face::default()
         }
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         match card {
             stub::DIE_TO_EXILE | STOLEN => &STATIC,
@@ -60,6 +63,9 @@ struct Parts;
 impl Program for Parts {
     fn face(&self, card: u16, face: u8) -> Face {
         Prog.face(card, face)
+    }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
     }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         match card {

@@ -38,6 +38,18 @@ const fn st(routine: u16) -> [Static; 1] {
 const S2: [Static; 1] = st(2);
 const S3: [Static; 1] = st(3);
 const S4: [Static; 1] = st(4);
+const S6: [Static; 1] = st(6);
+const S7: [Static; 1] = st(7);
+const S8: [Static; 1] = st(8);
+/// Test subtype ids by kind (what `Program::subtype_types` answers).
+const ELF_SUB: u16 = 20;
+const FIELD_SUB: u16 = 21;
+const WALKER_SUB: u16 = 22;
+/// An artifact type that is also a planar type.
+const SHIP_SUB: u16 = 23;
+const TY_LAND: u16 = 1 << 8;
+const TY_ARTIFACT: u16 = 1;
+const TY_WALKER: u16 = 1 << 11;
 const S5: [Static; 1] = st(5);
 
 const fn part(op: Op, arg: u64, filter: Filter) -> Part {
@@ -66,7 +78,12 @@ const fn creatures(ctl: Rel) -> Filter {
 impl Program for Prog {
     fn face(&self, card: u16, _: u8) -> Face {
         Face {
-            types: if card == 2 || card == 3 { 0 } else { CREATURE },
+            types: match card {
+                2 | 3 => 0,
+                7 => TY_LAND,
+                8 => CREATURE | TY_WALKER,
+                _ => CREATURE,
+            },
             power: 1,
             toughness: 1,
             name: u32::from(card),
@@ -77,7 +94,19 @@ impl Program for Prog {
         match card {
             1 => [1, 2, 0, 0],
             4 => [1, 0, 0, 0],
+            6 => [ELF_SUB, 0, 0, 0],
+            7 => [FIELD_SUB, 0, 0, 0],
+            8 => [ELF_SUB, WALKER_SUB, SHIP_SUB, 0],
             _ => [0; 4],
+        }
+    }
+    fn subtype_types(&self, id: u16) -> u16 {
+        match id {
+            ELF_SUB => CREATURE | 1 << 7,
+            FIELD_SUB => TY_LAND,
+            WALKER_SUB => TY_WALKER,
+            SHIP_SUB => TY_ARTIFACT | 1 << 10,
+            _ => 0,
         }
     }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
@@ -86,6 +115,9 @@ impl Program for Prog {
             3 => &S3,
             4 => &S4,
             5 => &S5,
+            6 => &S6,
+            7 => &S7,
+            8 => &S8,
             _ => &[],
         }
     }
@@ -100,6 +132,9 @@ impl Program for Prog {
                 6 | 7 << 16 | 8 << 32 | 9 << 48,
                 Filter::SELF,
             ),
+            6 => part(Op::SetTypes, u64::from(TY_LAND), Filter::SELF),
+            7 => part(Op::SetTypes, u64::from(TY_ARTIFACT | CREATURE), Filter::SELF),
+            8 => part(Op::SetTypes, u64::from(TY_ARTIFACT | CREATURE), Filter::SELF),
             _ => return None,
         })
     }
@@ -237,4 +272,25 @@ fn the_source_atom_reads_the_context() {
     assert!(pf::test(&f, &c(0x20_0002), &cx));
     assert!(pf::test(&f, &c(0x20_0001), &FilterCx::default()));
     assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 205.1b, 205.3d: setting card types drops the subtypes that fit none
+/// of the new types. A creature that becomes a land loses its creature
+/// types; a land that becomes an artifact creature loses its land types; a
+/// planeswalker type goes when the object stops being a planeswalker, an
+/// artifact type (that is also a planar type) stays on an artifact.
+#[test]
+fn set_types_drops_subtypes_that_no_longer_fit() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 6, 0);
+    create(&mut g, &mut d, 1, 7, 0);
+    create(&mut g, &mut d, 2, 8, 0);
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert_eq!(subtypes(&d, 0), [0; 4], "creature to land");
+    assert_eq!(subtypes(&d, 1), [0; 4], "land to artifact creature");
+    assert_eq!(
+        subtypes(&d, 2),
+        [0, 0, ELF_SUB, SHIP_SUB],
+        "the planeswalker type goes, the creature and artifact types stay"
+    );
 }

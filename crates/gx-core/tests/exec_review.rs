@@ -372,6 +372,9 @@ impl gx_view::derive::Program for Lands {
             ..Default::default()
         }
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, _: u16, _: u8) -> &[gx_view::ce::part::Static] {
         &[]
     }

@@ -248,6 +248,9 @@ impl Program for Book {
         }
     }
 
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         if card == CLASS_CARD && face == 0 {
             &STATICS

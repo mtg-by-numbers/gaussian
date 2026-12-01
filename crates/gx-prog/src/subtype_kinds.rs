@@ -1,0 +1,78 @@
+//! `gx-compile::subtype_kinds`: which card types each subtype name belongs
+//! to (CR 205.3g to 205.3q).
+//!
+//! `subtypes.txt` lists the names of each rule, one line per kind; a test
+//! parses the rules text and fails when the list drifts. A name on two
+//! lists has both kinds. A layer-4 effect that sets card types (CR 205.1b)
+//! or creature types (CR 205.3m) keeps the subtypes the object's types
+//! still allow, by these bits.
+//!
+//! Design: [06-layers.md](../../../docs/hld/06-layers.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+const LISTS: &str = include_str!("subtypes.txt");
+
+/// The 02-signature type bits the lists use, in `CardType` order
+/// (a `gx-compile` test pins them to the IR's).
+pub mod ty {
+    /// Artifact.
+    pub const ARTIFACT: u16 = 1 << 0;
+    /// Battle.
+    pub const BATTLE: u16 = 1 << 1;
+    /// Creature.
+    pub const CREATURE: u16 = 1 << 3;
+    /// Dungeon.
+    pub const DUNGEON: u16 = 1 << 4;
+    /// Enchantment.
+    pub const ENCHANTMENT: u16 = 1 << 5;
+    /// Instant.
+    pub const INSTANT: u16 = 1 << 6;
+    /// Kindred.
+    pub const KINDRED: u16 = 1 << 7;
+    /// Land.
+    pub const LAND: u16 = 1 << 8;
+    /// Plane.
+    pub const PLANE: u16 = 1 << 10;
+    /// Planeswalker.
+    pub const PLANESWALKER: u16 = 1 << 11;
+    /// Sorcery.
+    pub const SORCERY: u16 = 1 << 13;
+}
+
+fn bits(kind: &str) -> u16 {
+    use ty::*;
+    match kind {
+        "artifact" => ARTIFACT,
+        "enchantment" => ENCHANTMENT,
+        "land" => LAND,
+        "planeswalker" => PLANESWALKER,
+        "spell" => INSTANT | SORCERY,
+        "creature" => CREATURE | KINDRED,
+        "plane" => PLANE,
+        "dungeon" => DUNGEON,
+        "battle" => BATTLE,
+        _ => 0,
+    }
+}
+
+/// The card types subtype `name` belongs to, as type bits (CR 205.3g to
+/// 205.3q; 0 for a name no list has). A name on two lists has both kinds.
+pub fn kind_of(name: &str) -> u16 {
+    let mut m = 0;
+    for line in LISTS.lines() {
+        if let Some((kind, names)) = line.split_once(": ")
+            && names.split(", ").any(|n| n == name)
+        {
+            m |= bits(kind);
+        }
+    }
+    m
+}
+
+/// The names listed under `kind`.
+pub fn names(kind: &str) -> impl Iterator<Item = &'static str> + '_ {
+    LISTS
+        .lines()
+        .filter_map(|l| l.split_once(": "))
+        .filter(move |(k, _)| *k == kind)
+        .flat_map(|(_, v)| v.split(", "))
+}

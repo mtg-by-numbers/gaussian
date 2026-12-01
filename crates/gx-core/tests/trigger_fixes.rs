@@ -51,6 +51,9 @@ impl Program for Prog {
             ..Face::default()
         }
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         match card {
             STOLEN => &TO_SEAT_1,
@@ -374,6 +377,9 @@ struct Collide;
 impl Program for Collide {
     fn face(&self, _: u16, _: u8) -> Face {
         Face::default()
+    }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]

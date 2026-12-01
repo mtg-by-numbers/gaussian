@@ -49,6 +49,9 @@ impl Program for Cards {
         };
         s
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, _card: u16, _face: u8) -> &[Static] {
         &[]
     }

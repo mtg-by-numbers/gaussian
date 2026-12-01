@@ -51,6 +51,18 @@ impl Subtypes {
         Ok(i)
     }
 
+    /// Every name given so far with its id, in id order.
+    pub fn names(&self) -> Vec<(String, u16)> {
+        let mut v: Vec<_> = self
+            .ids
+            .borrow()
+            .iter()
+            .map(|(n, i)| (n.clone(), *i))
+            .collect();
+        v.sort_by_key(|x| x.1);
+        v
+    }
+
     /// Ids given so far.
     pub fn len(&self) -> usize {
         self.ids.borrow().len()

@@ -58,6 +58,9 @@ impl Program for Prog {
             ..Face::default()
         }
     }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
+    }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         match card {
             10 => &A,

@@ -29,6 +29,14 @@ impl Ids {
         self.0.get(name).copied()
     }
 
+    /// The name of subtype `id`, if it has one.
+    pub(super) fn name(&self, id: u16) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(_, v)| **v == id)
+            .map(|(k, _)| k.as_str())
+    }
+
     /// The id of `name`, numbering a new one.
     pub(super) fn id(&mut self, name: &str) -> u16 {
         let next = u16::try_from(self.0.len() + 1).unwrap_or(u16::MAX);

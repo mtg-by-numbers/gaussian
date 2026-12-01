@@ -243,6 +243,11 @@ pub trait Program {
         let _ = (card, face);
         [0; gx_prog::filter::SUBTYPE_CELLS]
     }
+    /// The card types subtype id `id` belongs to, as 02-signature type bits
+    /// (CR 205.3g to 205.3q; a creature type is also a kindred type); 0 for
+    /// an id no list names. No default: a program that cannot say would
+    /// strip or keep subtypes by guesswork.
+    fn subtype_types(&self, id: u16) -> u16;
     /// The static abilities of that face, in printed order.
     fn statics(&self, card: u16, face: u8) -> &[Static];
     /// The card's [`layout`] (02-card-def `layout`); a program without
@@ -539,6 +544,9 @@ macro_rules! forward_program {
         fn subtypes(&$s, card: u16, face: u8) -> gx_prog::filter::Subtypes {
             $inner.subtypes(card, face)
         }
+        fn subtype_types(&$s, id: u16) -> u16 {
+            $inner.subtype_types(id)
+        }
         fn statics(&$s, card: u16, face: u8) -> &[$crate::ce::part::Static] {
             $inner.statics(card, face)
         }
@@ -687,6 +695,9 @@ pub struct NoProgram;
 impl Program for NoProgram {
     fn face(&self, _: u16, _: u8) -> Face {
         Face::default()
+    }
+    fn subtype_types(&self, _: u16) -> u16 {
+        0
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]

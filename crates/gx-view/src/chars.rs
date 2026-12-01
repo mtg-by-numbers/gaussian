@@ -82,6 +82,7 @@ pub mod sig;
 
 mod base;
 mod cda;
+mod colour;
 mod copy;
 pub use copy::{ability_face, copies, face_of, printed_face};
 mod keyword;
@@ -92,6 +93,7 @@ mod scope;
 mod seed;
 mod subtype;
 use base::base;
+pub use colour::colour_byte;
 pub use keyword::{has, kw};
 use patch::{diff, patch_status};
 use seed::seed;
@@ -108,21 +110,6 @@ fn set_field(s: &mut u128, at: u32, bits: u32, v: u64) {
 
 fn sig_of(e: &ChEntry) -> u128 {
     u128::from_le_bytes(e.signature)
-}
-
-/// The signature colour byte from colours `c`: the WUBRG bits 0 to 4 as
-/// given, bit 5 (colourless) iff none, bit 6 (multicoloured) iff two or more
-/// (02-signature `colours`, CR 105.2).
-pub const fn colour_byte(c: u64) -> u64 {
-    let wubrg = c & 0x1f;
-    let mut b = wubrg;
-    if wubrg == 0 {
-        b |= 1 << 5;
-    }
-    if wubrg.count_ones() >= 2 {
-        b |= 1 << 6;
-    }
-    b
 }
 
 // ---------------------------------------------------------------- codec
@@ -377,6 +364,10 @@ impl Walk<'_, '_> {
                 match (p.op, regs) {
                     (Op::Copy, Some(r)) => copy::apply(self.prog, x, copy_val::from_regs(r)),
                     (Op::Copy, None) => {}
+                    (Op::SetTypes, _) => {
+                        apply(&p, x, ctl, regs);
+                        subtype::retain_fitting(self.prog, x, p.arg as u16);
+                    }
                     (Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes, _) => {
                         subtype::apply(self.prog, x, &p)?;
                     }

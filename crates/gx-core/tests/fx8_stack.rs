@@ -299,6 +299,9 @@ mod trig {
                 ..Face::default()
             }
         }
+        fn subtype_types(&self, _: u16) -> u16 {
+            0
+        }
         fn statics(&self, _: u16, _: u8) -> &[Static] {
             &[]
         }
@@ -507,6 +510,9 @@ mod copy {
     impl Program for Book {
         fn face(&self, _: u16, _: u8) -> Face {
             Face::default()
+        }
+        fn subtype_types(&self, _: u16) -> u16 {
+            0
         }
         fn statics(&self, _: u16, _: u8) -> &[Static] {
             &[]
