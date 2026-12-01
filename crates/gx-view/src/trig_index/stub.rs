@@ -111,7 +111,20 @@ macro_rules! stubs {
         }
 
         /// The triggered abilities of card `card` (none for a real card yet).
+        /// Real cards (`< 0xF000`) return empty in one compare without touching
+        /// the stub match table, regardless of which CR stub blocks are populated.
+        #[inline]
         pub fn defs(card: u16) -> &'static [TrigDef] {
+            if card < 0xF000 {
+                return &[];
+            }
+            defs_stub(card)
+        }
+
+        #[cold]
+        #[inline(never)]
+        fn defs_stub(card: u16) -> &'static [TrigDef] {
+            $(const _: () = assert!($id >= 0xF000);)*
             match card {
                 $($ident => const { &[$($def),*] },)*
                 _ => &[],

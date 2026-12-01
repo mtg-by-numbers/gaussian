@@ -24,8 +24,11 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
         return;
     };
     let zb = ce::zone_bit_of(slot.zone, r.facts.n);
-    let own = r.prog.face(slot.card, slot.face);
-    let status = crate::emblem::status_bits(slot, zb, own.types);
+    // `emblem::status_bits` reads `types` only in the command zone without a
+    // commander mark, and stack mana value reads `mana_value` only on the stack.
+    let own = (zb == zone_bit::STACK || (zb == zone_bit::COMMAND && slot.cmdr & 3 == 0))
+        .then(|| r.prog.face(slot.card, slot.face));
+    let status = crate::emblem::status_bits(slot, zb, own.map_or(1, |f| f.types));
     let entry = r
         .parts
         .chars
@@ -46,7 +49,7 @@ pub(super) fn patch_status(r: &mut Refresh<'_, '_, '_>, si: usize) {
             let face = if copy_val::pack(slot.card, slot.face, copy_val::patch(copy)) == copy
                 && slot.face & copy_val::PROFILE == 0
             {
-                own.mana_value
+                own.map_or(0, |f| f.mana_value)
             } else {
                 face_of(r.prog, copy).mana_value
             };

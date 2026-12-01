@@ -484,6 +484,7 @@ fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
 
 /// derive's refresh: a full rebuild over the battlefield slots and the used
 /// delayed records, or none when [`quiet`]. Returns the slots re-tested.
+#[inline(never)]
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let s = r.facts.slots.len();
     let lay = Layout::of(r.parts.trig_index.len(), s).ok_or(DeriveError::Mismatch)?;
