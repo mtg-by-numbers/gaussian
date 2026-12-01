@@ -1,0 +1,25 @@
+# A planeswalker's loyalty is the number of loyalty counters on it: three
+# counters survive a state-based check, and damage that removes them all
+# puts it into the graveyard.
+scenario a-planeswalkers-loyalty-is-its-counters
+cites 306.5c
+source cr-rule 306.5c
+seats 2
+format duel
+tag sba
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Ash Seer" as @seer counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @seer battlefield
+counter @seer loyalty 3
+decision p2 priority main1

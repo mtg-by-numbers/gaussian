@@ -1,15 +1,110 @@
 //! `gx-scenario::run::engine::mutant::cr2_pwbattle`: the wrong engines of the
-//! wave-2 `pwbattle` lane. Seams stub: no variants yet; the lane adds its
-//! variants to `group!`, rows to `ALL` and overrides of the
-//! [`Hooks`](super::hooks::Hooks) it needs. Only this group's hooks run
-//! while one of its mutations is active.
+//! wave-2 `pwbattle` lane (planeswalkers and battles). Only this group's
+//! hooks run while one of its mutations is active.
+
+use super::Before;
+use super::hooks::Hooks;
+use crate::run::Refusal;
+use crate::run::engine::{Game, Layout};
+use gx_prog::spell::Timing;
+use gx_view::ce::part::Face;
+use gx_view::derive::Buffer;
+use std::any::Any;
+
+/// Battle card-type bit (02-signature `types` bit 1).
+const BATTLE: u16 = 1 << 1;
+/// Planeswalker card-type bit (02-signature `types` bit 11).
+const PLANESWALKER: u16 = 1 << 11;
+/// Equipment's attach kind (`ce::part::attach`).
+use gx_view::ce::part::attach;
+use gx_view::sba_cand::counter;
+use gx_state::event::{Event, EventKind};
 
 group! {
     Cr2Pwbattle;
+    /// No card is a battle: nothing attacks one, damage to it removes no
+    /// defense counters and none with 0 defense is put into a graveyard
+    /// (CR 310.5, 310.6, 310.8, 120.3h).
+    NoBattleType,
+    /// A battle is controlled by the seat after its owner, so its protector
+    /// is another seat (CR 310.9b).
+    ProtectorMoved,
+    /// A battle is cast at instant speed (CR 310.1).
+    BattlesAtInstantSpeed,
+    /// A battle reads as an Equipment: it stays attached to its host (CR 310.10).
+    BattleStaysAttached,
+    /// Defense counters vanish from a battle the moment they are put there:
+    /// its defense is not its counters (CR 310.4c).
+    DefenseNotCounters,
+    /// Loyalty counters vanish from a planeswalker: its loyalty is not its
+    /// counters (CR 306.5c).
+    LoyaltyNotCounters,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[];
+pub const ALL: &[(M, &[&str])] = &[
+    (
+        M::NoBattleType,
+        &["310.5", "310.6", "310.8", "120.3h", "704.5w"],
+    ),
+    (M::ProtectorMoved, &["310.9b", "310.9c"]),
+    (M::BattlesAtInstantSpeed, &["310.1"]),
+    (M::BattleStaysAttached, &["310.10"]),
+    (M::DefenseNotCounters, &["310.4c"]),
+    (M::LoyaltyNotCounters, &["306.5c"]),
+];
 
-impl super::hooks::Hooks for M {}
+impl Hooks for M {
+    fn row(self, _d: &crate::dsl::Def, face: &mut Face, timing: &mut Timing) {
+        match self {
+            M::NoBattleType => face.types &= !BATTLE,
+            M::BattlesAtInstantSpeed if face.types & BATTLE != 0 => *timing = Timing::Instant,
+            M::BattleStaysAttached if face.types & BATTLE != 0 => {
+                face.types &= !BATTLE;
+                face.attach = attach::EQUIPMENT;
+            }
+            _ => {}
+        }
+    }
+
+    fn after<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        _b: &Before,
+        _saved: Option<&dyn Any>,
+    ) -> Result<(), Refusal> {
+        let (bit, id) = match self {
+            M::ProtectorMoved | M::DefenseNotCounters => (BATTLE, counter::DEFENSE),
+            M::LoyaltyNotCounters => (PLANESWALKER, counter::LOYALTY),
+            _ => return Ok(()),
+        };
+        gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk).ok();
+        let n = g.n();
+        let bf = gx_state::zone::battlefield(n);
+        for si in 0..g.g.regions().slots.len() {
+            let s = g.g.regions().slots[si];
+            let typed = s.zone == bf
+                && gx_view::chars::get(&g.d.view(), si)
+                    .is_some_and(|e| gx_view::chars::types(&e) & bit != 0);
+            if !typed {
+                continue;
+            }
+            if self == M::ProtectorMoved {
+                let to = (s.owner() + 1) % n as u8;
+                g.write_slot(si, |x| x.set_controller(to));
+            } else if gx_view::sba_cand::counters_in(g.g.facts().counter_spill, &s, id) > 0 {
+                let o = gx_state::store::ObjRef {
+                    slot: si as u16,
+                    incarnation: s.incarnation,
+                };
+                let c = u32::from(id) | 0xFFFF << 8;
+                let ev = Event::new(EventKind::RemoveCounters, 0)
+                    .with_a(o.to_u32())
+                    .with_c(c);
+                g.emit(ev)?;
+            }
+        }
+        Ok(())
+    }
+}

@@ -1,0 +1,31 @@
+# Four seats: the seat that protects a battle is never offered an attack
+# on it, while an opponent's creature is.
+scenario the-protector-cannot-attack-its-battle
+cites 310.9b
+source cr-rule 310.9b
+seats 4
+format duel
+tag combat multiplayer
+def "Stone Brute" creature 3/3
+def "Frontier Hold" battle
+
+[setup]
+card p2 battlefield "Stone Brute" as @own
+card p2 battlefield "Frontier Hold" as @hold
+defense @hold 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-offered attack @own @hold
+offered attack @own p1
+decision p2 attackers attackers

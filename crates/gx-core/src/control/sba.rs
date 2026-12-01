@@ -47,6 +47,9 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, counter, obj};
 
+mod rows;
+
+use self::rows::{Rows, from_elsewhere, losers, stays, word_has};
 use super::size::frame_size;
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::act::{self, ActError, Acted};
@@ -526,7 +529,9 @@ fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Cause)> {
         obj::COMMANDER_RETURN => Some((pack_dest(zone::command(n), Pos::Top), Cause::Sba)),
         obj::TOKEN_GONE | obj::COPY_GONE => Some((pack_dest(zone::NONE, Pos::Top), Cause::Cease)),
         // 704.5m: an illegal or unattached Aura goes to the graveyard.
-        obj::TOUGHNESS | obj::LOYALTY | obj::LEGEND | obj::AURA => Some((grave, Cause::Sba)),
+        obj::TOUGHNESS | obj::LOYALTY | obj::DEFENSE | obj::LEGEND | obj::AURA => {
+            Some((grave, Cause::Sba))
+        }
         obj::LETHAL | obj::DEATHTOUCH => Some((grave, Cause::Destroy)),
         _ => None,
     }
@@ -598,29 +603,6 @@ fn stage_rows<G: EmitStore>(
         rows.push(Event::new(K::SeatLeaves, 0).with_b(u32::from(losers)))?;
     }
     Ok((rows.n, kept + seen))
-}
-
-/// Whether check `c`'s action leaves its object where it is (704.5n,
-/// 704.5p, 704.5q): staged before every move.
-fn stays(c: usize) -> bool {
-    matches!(c, obj::COUNTERS | obj::EQUIPMENT | obj::UNATTACHABLE)
-}
-
-/// The staged batch being filled.
-struct Rows<'a> {
-    out: &'a mut [Event],
-    n: usize,
-}
-
-impl Rows<'_> {
-    fn push(&mut self, ev: Event) -> Result<(), StepError> {
-        *self
-            .out
-            .get_mut(self.n)
-            .ok_or(StepError::Stall(full(self.n)))? = ev;
-        self.n += 1;
-        Ok(())
-    }
 }
 
 /// The store regions [`stage_rows`] reads per candidate.
@@ -703,31 +685,6 @@ impl Board<'_> {
             n += 1;
         }
         Ok(n)
-    }
-}
-
-fn word_has(set: &[u64], i: usize) -> bool {
-    set.get(i / 64).is_some_and(|w| w & (1 << (i % 64)) != 0)
-}
-
-/// Whether check `c` acts on an object that is not on the battlefield
-/// (a token or copy elsewhere, a commander awaiting its return).
-fn from_elsewhere(c: usize) -> bool {
-    matches!(c, obj::TOKEN_GONE | obj::COPY_GONE | obj::COMMANDER_RETURN)
-}
-
-/// The seats that lose in this pass (704.5a, 704.5b, 704.5c, 704.6c).
-fn losers(seats: &[u8; SEAT_CHECKS]) -> u8 {
-    LOSSES
-        .iter()
-        .fold(0u8, |m, &c| m | seats.get(c as usize).copied().unwrap_or(0))
-}
-
-fn full(n: usize) -> gx_state::journal::CapacityExceeded {
-    gx_state::journal::CapacityExceeded {
-        what: gx_state::journal::Capacity::Record,
-        need: n as u32 + 1,
-        free: n as u32,
     }
 }
 
