@@ -1,0 +1,31 @@
+# A rules effect is applied after all the other continuous effects (CR 613.11).
+# An artifact becomes a creature in layer 4; a later rule "your creatures can't
+# attack" therefore reaches it, though it was no creature before the layers
+# ran. The plain creature beside it is stopped too, and the opponent's is not.
+scenario a-rules-effect-reads-what-the-layers-made
+cites 613.11
+source cr-rule 613.11
+seats 2
+format duel
+tag layer combat rules
+def "Living Relic" artifact 2/2 add-type creature self
+def "Calm Banner" enchantment cant-attack yours
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Living Relic" as @relic
+card p1 battlefield "Filler Bear" as @bear
+card p1 battlefield "Calm Banner"
+card p2 battlefield "Filler Bear" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+has-type @relic creature
+not-offered attack @relic p2
+not-offered attack @bear p2

@@ -21,6 +21,10 @@ group! {
     /// A creature declared against a seat attacks the first opponent
     /// instead, so only one seat is ever defending (CR 506.2, 506.2a).
     OnlyFirstOpponentDefends,
+    /// A rules effect is applied with the layer-2 effects, before layer 4
+    /// has changed what its objects are, not after every other effect
+    /// (CR 613.11).
+    RulesAppliedEarly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -31,6 +35,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlocksReadAsAttacks, &["509.1i", "509.2a", "509.3a", "509.3"]),
     (M::OnlyFirstOpponentDefends, &["506.2", "506.2a", "802.4", "806.1"]),
     (M::DamageReadAsBlocks, &["510.3a", "603.2a"]),
+    (M::RulesAppliedEarly, &["613.11"]),
 ];
 
 impl super::hooks::Hooks for M {

@@ -1,0 +1,40 @@
+# "You may draw a card" run as a bare op: nothing is drawn until the seat
+# answers, yes draws the top card, no leaves the library alone.
+scenario an-optional-draw-op-waits-for-its-seat
+cites 121.3
+source cr-rule 121.3
+seats 2
+format duel
+tag op flow decision
+
+[setup]
+card p1 library "Moss Plot" as @top
+card p1 library "Tide Shoal" x 4
+card p2 library "Moss Plot" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DRAW p1 1 may
+
+[expect]
+decision p1 choose
+count p1 hand 0
+count p1 library 5
+
+[actions]
+p1 choose no
+
+[expect]
+count p1 hand 0
+count p1 library 5
+zone @top library
+
+[actions]
+p1 op DRAW p1 1 may
+p1 choose yes
+
+[expect]
+count p1 hand 1
+count p1 library 4
+zone @top hand

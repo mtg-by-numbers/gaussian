@@ -118,7 +118,7 @@ fn an_op_takes_its_cause_word() {
     assert!(is_fail(&o), "{o:?}");
 }
 
-/// F14: a typo after the operands fails the scenario; only `may` is not-impl.
+/// F14: a typo after the operands fails the scenario; only `may` is not-impl (for an op no lane takes it on: `choose` takes DRAW).
 #[test]
 fn an_extra_op_argument_fails_and_may_is_not_impl() {
     let bear = format!("card p1 battlefield \"Bear\" as @b\ncard p1 library \"Moss Plot\"\n{TURN}");
@@ -129,7 +129,7 @@ fn an_extra_op_argument_fails_and_may_is_not_impl() {
     assert!(is_fail(&o), "{o:?}");
     let (o, _) = go(
         &bear,
-        "[actions]\np1 op DRAW p1 1 may\n[expect]\ncount p1 hand 1\n",
+        "[actions]\np1 op GAIN_LIFE p1 3 may\n[expect]\nlife p1 23\n",
     );
     assert!(matches!(o, Outcome::NotImpl(_)), "{o:?}");
 }

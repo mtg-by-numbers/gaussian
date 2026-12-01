@@ -3,6 +3,10 @@
 //! `program::cr2_choose` (a fixture, never a game); only this group's
 //! mutations are active while one of them is.
 
+use super::super::{Game, Layout};
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
+
 group! {
     Cr2Choose;
     /// `CHOOSE_OBJ` asks the first seat alone: the other seats never choose
@@ -27,4 +31,17 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ChoiceIgnored, &["701.55", "701.55a"]),
 ];
 
-impl super::hooks::Hooks for M {}
+impl super::hooks::Hooks for M {
+    /// [`M::OptionalForced`]: `op DRAW ... may` draws without asking its
+    /// seat (the card-table routines are rewritten in `program::cr2_choose`).
+    fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
+        if self != M::OptionalForced || code != Opcode::Draw {
+            return None;
+        }
+        let op = Instr::new(code, Arg::Reg(0), Arg::Reg(1), Arg::None)
+            .encode()
+            .ok()?;
+        g.exec(regs[0] as u8, *regs, &[op, Op::ZERO]).ok()?.ok()?;
+        Some(1)
+    }
+}
