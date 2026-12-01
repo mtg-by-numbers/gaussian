@@ -1,23 +1,23 @@
 # How fast is gaussian
 
-The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `921ff6e8f4`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
+The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `8a75409a3f`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
 
-<div class="stats"><a class="stat" href="#what-does-one-decision-cost"><span class="stat-q">One decision</span><span class="stat-v">10,583</span><span class="stat-u">instructions, pass-only game</span><span class="stat-c">1.7x fewer than dirac, 14x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">23,768</span><span class="stat-u">instructions, by undo</span><span class="stat-c">34x fewer than dirac, 78x fewer than gorge</span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">16.1M</span><span class="stat-u">instructions, 23 turns of real cards (gaussian: per decision x 1,053 posed; references: whole runs)</span><span class="stat-c">1.3x more than dirac, 8.5x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">One search sim, depth 8</span><span class="stat-v">191k</span><span class="stat-u">instructions, real-card roots</span><span class="stat-c">1.8x more than dirac</span></a></div>
+<div class="stats"><a class="stat" href="#what-does-one-decision-cost"><span class="stat-q">One decision</span><span class="stat-v">10,667</span><span class="stat-u">instructions, pass-only game</span><span class="stat-c">1.7x fewer than dirac, 14x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">24,223</span><span class="stat-u">instructions, by undo</span><span class="stat-c">33x fewer than dirac, 76x fewer than gorge</span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">16.1M</span><span class="stat-u">instructions, 23 turns of real cards (gaussian: per decision x 1,053 posed; references: whole runs)</span><span class="stat-c">1.3x more than dirac, 8.5x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">One search sim, depth 8</span><span class="stat-v">191k</span><span class="stat-u">instructions, real-card roots</span><span class="stat-c">1.8x more than dirac</span></a></div>
 
-Per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (34x below the next) because gaussian undoes instead of copying, and its copy costs 16x dirac's under Callgrind (7x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian. Every dirac and gorge figure is not reproducible from this repository ([why](methods.md#method-and-sources)).
+Per decision gaussian sits below both reference engines, trying a move is the cheapest of the three (33x below the next) because gaussian undoes instead of copying, and its copy costs 16x dirac's under Callgrind (7x on the hardware counter) because its state is 5.2x larger, though it stays below gorge's pointer-graph copy; the real-game and search-sim rows put the engines on the identical game of real cards, while the pass-only rows still run stub cards on gaussian. Every dirac and gorge figure is not reproducible from this repository ([why](methods.md#method-and-sources)).
 
 ## What does one decision cost?
 
-**gaussian answers a pass in 10,583 instructions: 1.7x fewer than dirac, 14x fewer than gorge.**
+**gaussian answers a pass in 10,667 instructions: 1.7x fewer than dirac, 14x fewer than gorge.**
 
-![One pass-only decision: gaussian 10,583; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
+![One pass-only decision: gaussian 10,667; dirac 17,823; gorge 149,243](img/one-pass-only-decision.svg)
 
 <details>
 <summary>How it is measured: the pass-only game, per turn, allocations</summary>
 
 One posed decision of a four-seat game where every seat passes: same pass-only workload, but stub cards against compiled cards; Callgrind `Ir`. A pass-only turn is that times decisions per turn (32.9 / 32.9 / 32.8). Allocations are allocation calls per posed decision of the same pass-only game.
 
-![One pass-only turn: gaussian 348,171; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
+![One pass-only turn: gaussian 350,948; dirac 586,377; gorge 4,895,170](img/one-pass-only-turn.svg)
 
 ![Allocations per pass-only decision: gaussian 0; dirac 0; gorge 12](img/allocations-per-pass-only-decision.svg)
 
@@ -25,9 +25,9 @@ One posed decision of a four-seat game where every seat passes: same pass-only w
 
 ## What does trying a move cost?
 
-**Undo makes a search step cheap: 23,768 instructions to try one move and take it back, 34x fewer than dirac's copy-and-drop.** Copying is where gaussian pays: its state is larger, so a whole search sim still costs more than dirac's.
+**Undo makes a search step cheap: 24,223 instructions to try one move and take it back, 33x fewer than dirac's copy-and-drop.** Copying is where gaussian pays: its state is larger, so a whole search sim still costs more than dirac's.
 
-![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 23,768; gaussian fork 84,052; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
+![Per action tried, Callgrind Ir: dirac fork 804,365; gaussian mark 24,223; gaussian fork 84,162; gorge fork 1,849,108](img/per-action-tried-callgrind-ir.svg)
 
 <details>
 <summary>How it is measured: copy cost, state size, the search sim at depth 8</summary>
@@ -77,10 +77,10 @@ Eight questions, each number with its ratio to the best of the three.
 
 | Question | gaussian | dirac | gorge | Comparable? |
 |---|---:|---:|---:|---|
-| One pass-only decision | 10,583&nbsp;(best) | 17,823&nbsp;(1.7x) | 149,243&nbsp;(14.1x) | partly [1] |
-| One pass-only turn | 348,171&nbsp;(best) | 586,377&nbsp;(1.7x) | 4,895,170&nbsp;(14.1x) | partly [2] |
+| One pass-only decision | 10,667&nbsp;(best) | 17,823&nbsp;(1.7x) | 149,243&nbsp;(14.0x) | partly [1] |
+| One pass-only turn | 350,948&nbsp;(best) | 586,377&nbsp;(1.7x) | 4,895,170&nbsp;(13.9x) | partly [2] |
 | Copy one mid-game state | 74,217&nbsp;(16.2x) | 4,590&nbsp;(best) | 390,470&nbsp;(85.1x) | partly [3] |
-| Try one move, take it back | 23,768&nbsp;(best) | 804,365&nbsp;(33.8x) | 1,849,108&nbsp;(77.8x) | partly [4] |
+| Try one move, take it back | 24,223&nbsp;(best) | 804,365&nbsp;(33.2x) | 1,849,108&nbsp;(76.3x) | partly [4] |
 | Bytes of one game | 222,312&nbsp;(5.2x) | 42,576&nbsp;(best) | 758,768&nbsp;(17.8x) | partly [5] |
 | Allocations per decision | 0&nbsp;(best) | 0&nbsp;(best) | 11.5&nbsp;(best is 0) | yes [6] |
 | One real game, same decks | 16,110,374&nbsp;(1.3x) | 12,461,146&nbsp;(best) | 137,729,548&nbsp;(11.1x) | partly [7] |
@@ -118,4 +118,4 @@ The rows above compare the same work, with these differences:
 
 ---
 
-*Provenance.* Measured at `921ff6e8f4` on 2026-12-01 01:05 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `43a64f33a6efec52`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
+*Provenance.* Measured at `8a75409a3f` on 2026-12-01 20:20 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `80d4507476d85afd`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
