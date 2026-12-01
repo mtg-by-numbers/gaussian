@@ -76,5 +76,5 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Mana that can be spent only on creature spells pays a creature, is refused for an instant | 106.6 |
 | A doubling replacement on restricted mana: both units keep the restriction | 106.6a |
 | A land that adds one mana of any type a land you control could produce, with only a Plains and a Wastes | 106.7 |
-| Unspent mana empties at the end of the step | 106.4 |
+| Unspent mana empties at the end of the step | 106.4, 500.4 |
 | Adding `{W/U}`: the seat chooses white or blue | 106.8 |

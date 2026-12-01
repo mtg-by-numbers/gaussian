@@ -202,6 +202,10 @@ pub(super) struct Before {
     turns: u32,
     /// The turn's step (`dsl::STEPS` index) before the action.
     cursor: u8,
+    /// The turn plan's step counter (`turn_plan.step_no`) before the action.
+    step_no: u8,
+    /// Each seat's `mana_pool` before the action (`PoolKeptBetweenSteps` only).
+    mana_pools: Vec<[u8; 64]>,
     /// Commander markers hidden from the action (903.9b broken).
     cmdr_hid: Vec<(usize, u8)>,
     /// What the scen-owed mutations hid or saw.
@@ -278,6 +282,7 @@ impl<G: Layout> Game<G> {
         let owed = self.owed_before(code, regs);
         let cr = self.cr_1b_before(code);
         let cr45 = self.cr45_before(decided);
+        let mana_pools = self.mana_before();
         let ext = self.ext_before(code, regs);
         let r = self.g.regions();
         Some(Before {
@@ -292,7 +297,9 @@ impl<G: Layout> Game<G> {
             decided,
             hidden,
             turns,
-            cursor: self.g.regions().turn_plan.cursor,
+            cursor: r.turn_plan.cursor,
+            step_no: r.turn_plan.step_no,
+            mana_pools,
         })
     }
 
@@ -302,6 +309,7 @@ impl<G: Layout> Game<G> {
         self.unhide(&b.hidden);
         self.turn_mutation(b.turns);
         self.cr45_after(&b);
+        self.mana_after(&b);
         self.combat_after(&b);
         self.keyword_after();
         self.leave_after(&b);
