@@ -107,11 +107,12 @@ pub struct Record<St> {
     stamps: [Vec<u64>; 3],
     /// The `Full` journal.
     pub log: FullRing,
-    /// Payload or tape words the game handed this record as its `Full` log
-    /// ([`StagedLog::stage`], a `Chance` row) that a full buffer refused: the
-    /// record no longer replays ([`ReplayError::RecordFull`]). Read it with
-    /// [`Record::is_lost`].
-    lost: bool,
+    /// Log tail of the first push the record's buffers refused
+    /// ([`StagedLog::stage`], a `Chance` row): while `Some`, the record no
+    /// longer replays ([`ReplayError::RecordFull`]). Rolling back to a mark
+    /// at or before that tail drops the lost row and clears it (CR 733.1,
+    /// 734.1). Read it with [`Record::is_lost`].
+    lost_at: Option<u64>,
 }
 
 /// Action words a [`Record`] holds: one per `Full` ring row, so the actions of
@@ -162,7 +163,7 @@ impl<St: ReplayStore> Record<St> {
             bodies,
             stamps,
             log: FullRing::new(),
-            lost: false,
+            lost_at: None,
         }
     }
 
@@ -183,7 +184,8 @@ impl<St: ReplayStore> Record<St> {
 
     /// Restores the log to `mark` and drops every tape and body word pushed
     /// at or after its tail, and every action committed after it (F32,
-    /// #487). Refused, changing nothing, when the log refuses the mark.
+    /// #487). Clears a loss recorded at or after `mark.ring_tail` (CR 733.1,
+    /// 734.1). Refused, changing nothing, when the log refuses the mark.
     pub fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
         self.log.restore(mark)?;
         let t = mark.ring_tail;
@@ -194,6 +196,9 @@ impl<St: ReplayStore> Record<St> {
         self.bodies.truncate(b);
         for (v, n) in self.stamps.iter_mut().zip([a, w, b]) {
             v.truncate(n);
+        }
+        if self.lost_at.is_some_and(|at| t <= at) {
+            self.lost_at = None;
         }
         Ok(())
     }
@@ -253,7 +258,13 @@ impl<St: ReplayStore> Record<St> {
     /// Whether a full buffer refused words the game handed this record
     /// (#488): it no longer replays ([`ReplayError::RecordFull`]).
     pub fn is_lost(&self) -> bool {
-        self.lost
+        self.lost_at.is_some()
+    }
+
+    /// Records the first log tail at which a buffer push was refused, keeping
+    /// any earlier loss position intact.
+    fn mark_lost(&mut self) {
+        self.lost_at.get_or_insert(self.log.len());
     }
 
     /// Stages the out-of-band words of the row the next [`Record::record`]
@@ -265,7 +276,9 @@ impl<St: ReplayStore> Record<St> {
         } else {
             self.push_body(words).is_ok()
         };
-        self.lost |= !ok;
+        if !ok {
+            self.mark_lost();
+        }
     }
 
     /// Logs one event in the `Full` journal; a `Chance` row's result goes to
@@ -276,7 +289,9 @@ impl<St: ReplayStore> Record<St> {
         if ev.event_kind() == Some(EventKind::Chance) {
             let ok =
                 Purpose::from_u8(ev.cause).is_some_and(|p| self.push_chance(p, ev.a, ev.b).is_ok());
-            self.lost |= !ok;
+            if !ok {
+                self.mark_lost();
+            }
         }
         self.log.append(ev);
     }
@@ -306,7 +321,7 @@ impl<St: ReplayStore> Record<St> {
             }
         }
         self.record(ev);
-        if self.lost {
+        if self.is_lost() {
             return Err(RecordFull);
         }
         Ok(())
@@ -460,7 +475,7 @@ pub fn replay_into<St: ReplayStore>(
     d: &mut St::Derived,
     mut row: impl FnMut(&Event),
 ) -> Result<Folded, ReplayError> {
-    if rec.lost {
+    if rec.is_lost() {
         return Err(ReplayError::RecordFull);
     }
     if rec.log.oldest() != 0 {
