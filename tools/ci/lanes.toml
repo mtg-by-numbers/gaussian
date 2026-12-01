@@ -13,7 +13,9 @@ override = "lane-override"
 # The rule-compliance lanes: scenarios, rule maps, and the engine seams they are filling.
 [[lane]]
 name = "cr"
-branches = ["cr[0-9]*-*"]
+# agy-*: the agent lanes the orchestrator dispatches on rule and engine issues (12-01: three of their
+# pull requests failed this check for a missing label in one afternoon).
+branches = ["cr[0-9]*-*", "agy-*"]
 paths = [
   "crates/gx-scenario/**",
   "scenarios/**",
