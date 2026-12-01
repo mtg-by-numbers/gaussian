@@ -103,7 +103,7 @@ pub(super) fn admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> u64 {
-    if !cx.env.derive.prog.has_restricted_mana() {
+    if !cx.env.restricted_mana {
         return 0;
     }
     let o = ObjRef::from_u32(cx.read(f.at as usize + OBJ, 4) as u32);
@@ -125,7 +125,7 @@ pub(super) fn listing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     ab: Option<&Ability<'_>>,
 ) -> u64 {
     let _ = seat;
-    if !cx.env.derive.prog.has_restricted_mana() {
+    if !cx.env.restricted_mana {
         return 0;
     }
     match ab {

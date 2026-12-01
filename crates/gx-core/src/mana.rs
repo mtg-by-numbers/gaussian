@@ -28,7 +28,7 @@ pub fn pool<G: EmitStore + ?Sized>(g: &mut G, seat: u8) -> [u32; mana::CELLS] {
 
 fn admits(admit: u64, key: u16) -> bool {
     let c = mana::class(key);
-    c == 0 || (c < 64 && admit & (1 << c) != 0)
+    c == 0 || (admit != 0 && c < 64 && admit & (1 << c) != 0)
 }
 
 /// Demand groups of a payment: one per mana type (coloured and colourless
@@ -376,6 +376,17 @@ impl Match<{ mana::CELLS }> {
     #[inline]
     fn of(cells: &[u32; mana::CELLS], admit: u64) -> Self {
         let mut m = Self::empty();
+        // No restricted unit in play (the common case, `admit` 0): the
+        // admitted units are the unrestricted ones, one test each.
+        if admit == 0 {
+            for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
+                *k = mana::key_of(*c);
+                if mana::class(*k) == 0 {
+                    *l = mana::count(*c);
+                }
+            }
+            return m;
+        }
         for ((k, l), c) in m.keys.iter_mut().zip(m.left.iter_mut()).zip(cells) {
             *k = mana::key_of(*c);
             if admits(admit, *k) {

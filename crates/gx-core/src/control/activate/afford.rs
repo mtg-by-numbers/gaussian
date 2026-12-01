@@ -47,9 +47,15 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> bool {
-    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
     let cells = mana::pool(cx.g, seat);
-    if mana::plan(&cells, &ab.cost, admit).is_some() {
+    // No restricted mana in the program: the mask is the constant 0.
+    let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
+    let own = if admit == 0 {
+        mana::plan(&cells, &ab.cost, 0).is_some()
+    } else {
+        mana::plan(&cells, &ab.cost, admit).is_some()
+    };
+    if own {
         return true;
     }
     if ab.mana {
