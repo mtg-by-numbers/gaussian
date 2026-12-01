@@ -1,0 +1,36 @@
+# A card in a zone other than the battlefield or the stack has no
+# controller, so anything asking for it gets its owner: a permanent one seat
+# owns and another controls goes back to its owner's controller slot when it
+# dies, and again when it returns to hand.
+scenario a-card-off-the-battlefield-uses-its-owner-as-controller
+cites 108.4 108.4a
+source cr-rule 108.4
+seats 2
+format duel
+tag controller owner
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @borrowed controller p1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+controller @borrowed p1
+
+[actions]
+p1 op MOVE @borrowed graveyard
+
+[expect]
+zone @borrowed graveyard
+new-object @borrowed
+controller @borrowed p2
+
+[actions]
+p1 op MOVE @borrowed hand
+
+[expect]
+zone @borrowed hand
+controller @borrowed p2
