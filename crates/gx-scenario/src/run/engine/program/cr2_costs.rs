@@ -120,6 +120,26 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
                 c.pips[..5].iter_mut().for_each(|p| *p = (*p).min(1));
             }
         }
+        // CR 118.7d broken: a {C} reduction takes at most one {C} pip.
+        M::ColourlessSurplusLost => {
+            for c in row
+                .cost_mods
+                .iter_mut()
+                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
+            {
+                c.pips[5] = c.pips[5].min(1);
+            }
+        }
+        // CR 118.7g broken: a snow reduction is dropped.
+        M::SnowReductionLost => {
+            for c in row
+                .cost_mods
+                .iter_mut()
+                .filter(|c| c.flags & costmod::flag::INCREASE == 0)
+            {
+                c.pips[gx_prog::spell::SNOW] = 0;
+            }
+        }
         // CR 118.8 broken: an additional cost is not paid.
         M::AdditionalDropped => row.additional = [0; 8],
         // CR 118.8d broken: an additional cost counts in the mana value.

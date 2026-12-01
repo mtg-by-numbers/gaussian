@@ -1,0 +1,31 @@
+# A reduction by more {C} than the cost holds empties the {C} part, and the
+# difference reduces generic (CR 118.7d): {C}{C} off {2}{C} leaves {1}.
+scenario a-colourless-reduction-beyond-the-colourless-reduces-generic
+cites 118.7d
+source cr-rule 118.7d
+seats 4
+format commander
+tag cast cost reduce
+def "Grey Lantern" artifact cost {1} cost-reduce "{C}{C}" you
+def "Green Mason" artifact cost {2}{C}
+
+[setup]
+card p1 battlefield "Grey Lantern" as @lantern
+card p1 hand "Green Mason" as @green
+mana p1 {C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @green
+
+[actions]
+p1 cast @green
+
+[expect]
+zone @green stack
+pool p1 0

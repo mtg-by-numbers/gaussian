@@ -441,8 +441,8 @@ fn a_failed_payment_rolls_back_byte_equal() {
 }
 
 /// Cost totals (CR 601.2f, 118.7): a `{1}` reduction and an additional `{1}`
-/// cancel; a red reduction past the red pips reduces generic (118.7c); no
-/// reduction touches `{S}` (107.4h).
+/// cancel; a red reduction past the red pips reduces generic (118.7c); a snow
+/// reduction reduces generic and never the `{S}` pip (118.7g, 107.4h).
 #[test]
 fn cost_reduction_plus_an_additional_cost() {
     let armed = gx_alloc::check::arm();
@@ -453,7 +453,7 @@ fn cost_reduction_plus_an_additional_cost() {
     let red2 = [0, 0, 0, 2, 0, 0, 5, 0];
     assert_eq!(
         gx_core::cost::total(&base, &[], &[0; 8], &red2),
-        [0, 0, 0, 0, 0, 0, 1, 1]
+        [0, 0, 0, 0, 0, 0, 1, 0]
     );
     assert_eq!(armed.disarm(), 0);
 }
