@@ -1,33 +1,207 @@
 //! `gx-scenario::run::engine::program::cr2_layers`: the `layers` lane's card-table
-//! words compiled for the engine. Seams stub: nothing yet. `row` runs for
-//! every def after the base row is built; `link` once after the base links;
-//! `TRIGGERS` maps the lane's `triggered` event words
-//! (`dsl::words::cr2_layers::TRIGGERS`).
+//! words compiled for the engine. A layer word becomes one layer part: of a
+//! static of its row (routine `STATIC_ROUTINES + row * 8 + k`), or, with
+//! `eot`, of the effect its spell makes (routine `row + 1`, the parts after the
+//! base `effect` words'), whose routine is generated as the base's is.
+//! Mutations (`mutant::cr2_layers`) read the layer or the part wrongly.
 
-use super::{Ids, Row, ScenarioProgram, TriggerWord};
-use crate::dsl::Def;
+use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, routine};
+use crate::dsl::{Def, EffectScope, LayerOp, LayerPart, LayerScope, Scope};
 use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr2_layers::M;
+use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, zone_bit};
+
+const CREATURE: u16 = 1 << 3;
 
 /// The `layers` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
 
-/// The `layers` lane's part of def `i`'s row.
+fn wrong(m: Mutation) -> Option<M> {
+    match m {
+        Mutation::Cr2Layers(w) => Some(w),
+        _ => None,
+    }
+}
+
+/// Whom a static layer word affects.
+fn static_filter(s: Scope) -> Filter {
+    match s {
+        Scope::This => Filter::SELF,
+        Scope::Attached => Filter::ATTACHED,
+        _ => Filter {
+            self_only: false,
+            types_any: CREATURE,
+            ctl: match s {
+                Scope::YourCreatures | Scope::OthersYours => Rel::You,
+                Scope::Opponents => Rel::Opponent,
+                _ => Rel::Any,
+            },
+            other: matches!(s, Scope::OtherCreatures | Scope::OthersYours),
+            attached: false,
+        },
+    }
+}
+
+/// The part a layer word is, as the mutation reads it; `None` when it is
+/// dropped.
+fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
+    let w = wrong(m);
+    let (lay, op, arg, p, t) = match l.op {
+        LayerOp::SetPt(p, t) => {
+            let effect = matches!(l.scope, LayerScope::Effect(_));
+            let lay = match (l.cda, w) {
+                (_, Some(M::SetPtLate)) => layer::L7D,
+                _ if effect && w == Some(M::EffectsFirst) => layer::L7A,
+                _ if effect && w == Some(M::EffectsLast) => layer::L7C,
+                (true, _) => layer::L7A,
+                _ => layer::L7B,
+            };
+            (lay, Op::SetPt, 0, p, t)
+        }
+        LayerOp::Switch => {
+            let lay = if w == Some(M::SwitchEarly) {
+                layer::L7A
+            } else {
+                layer::L7D
+            };
+            (lay, Op::Switch, 0, 0, 0)
+        }
+        LayerOp::SetColours(_) | LayerOp::AddColours(_) if w == Some(M::ColoursDropped) => {
+            return None;
+        }
+        LayerOp::SetColours(c) => (layer::L5, Op::SetColors, u64::from(c), 0, 0),
+        LayerOp::AddColours(c) => {
+            let op = if w == Some(M::ColourAddReplaces) {
+                Op::SetColors
+            } else {
+                Op::AddColors
+            };
+            (layer::L5, op, u64::from(c), 0, 0)
+        }
+        LayerOp::AddTypes(_) if w == Some(M::TypeAddDropped) => return None,
+        LayerOp::AddTypes(ty) => {
+            let op = if w == Some(M::TypeAddReplaces) {
+                Op::SetTypes
+            } else {
+                Op::AddTypes
+            };
+            (layer::L4, op, u64::from(ty), 0, 0)
+        }
+        LayerOp::SetTypes(ty) => {
+            let op = if w == Some(M::TypeSetAdds) {
+                Op::AddTypes
+            } else {
+                Op::SetTypes
+            };
+            (layer::L4, op, u64::from(ty), 0, 0)
+        }
+        LayerOp::LoseAll if w == Some(M::LoseAllDropped) => return None,
+        LayerOp::LoseAll => (layer::L6, Op::RemoveAll, 0, 0, 0),
+    };
+    let filter = match l.scope {
+        LayerScope::Static(s) => static_filter(s),
+        LayerScope::YourPermanents => Filter {
+            self_only: false,
+            types_any: 0,
+            ctl: Rel::You,
+            other: false,
+            attached: false,
+        },
+        LayerScope::Effect(e) => Filter {
+            self_only: false,
+            types_any: 0,
+            ctl: if e == EffectScope::EachYours {
+                Rel::You
+            } else {
+                Rel::Any
+            },
+            other: false,
+            attached: false,
+        },
+    };
+    Some(Part {
+        layer: lay,
+        op,
+        arg,
+        p,
+        t,
+        from_regs: false,
+        cda: l.cda && w != Some(M::CdaNotFirst),
+        filter,
+    })
+}
+
+/// The routine of a def with `eot` layer words and no `effect` word or `does`:
+/// the base's (`program::effects::text`), for the first such word's scope.
+fn effect_text(d: &Def) -> Option<&'static str> {
+    if !d.effects.list.is_empty() || d.does.is_some() {
+        return None;
+    }
+    d.cr2_layers.list.iter().find_map(|l| match l.scope {
+        LayerScope::Effect(EffectScope::Target) => Some("ADD_EFFECT #0, r0, #1; RET"),
+        LayerScope::Effect(_) => Some(
+            "SET_OP s0, s0, #0; FOR_EACH_OBJ r1, #0, #4; SET_ADD s0, r1, #0; NEXT #1; \
+             ADD_EFFECT #256, ctx.self, #1; RET",
+        ),
+        _ => None,
+    })
+}
+
+/// The `layers` lane's part of def `i`'s row: the routine that makes its
+/// `eot` effects.
 pub(super) fn row(
-    _d: &Def,
+    d: &Def,
     _i: usize,
     _ids: &mut Ids,
     _mutation: Mutation,
-    _row: &mut Row,
+    row: &mut Row,
 ) -> Result<(), String> {
+    if let Some(t) = effect_text(d) {
+        row.ops = routine(Some(t))?;
+    }
     Ok(())
 }
 
-/// The `layers` lane's links between rows, after every row is built.
+/// The `layers` lane's links between rows, after every row is built: each
+/// static word a static of its row, each `eot` word a part of its effect.
 pub(super) fn link(
-    _p: &mut ScenarioProgram,
-    _defs: &[&Def],
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
     _ids: &mut Ids,
-    _mutation: Mutation,
+    mutation: Mutation,
 ) -> Result<(), (usize, String)> {
+    for (i, d) in defs.iter().enumerate() {
+        let mut effect_at = u8::try_from(d.effects.list.len()).unwrap_or(u8::MAX);
+        for l in &d.cr2_layers.list {
+            let made = part(l, mutation);
+            match l.scope {
+                LayerScope::Effect(_) => {
+                    if let Some(x) = made {
+                        p.effects
+                            .insert((u16::try_from(i + 1).unwrap_or(u16::MAX), effect_at), x);
+                        effect_at = effect_at.saturating_add(1);
+                    }
+                }
+                LayerScope::Static(_) | LayerScope::YourPermanents => {
+                    let Some(x) = made else { continue };
+                    let Some(row) = p.rows.get_mut(i) else {
+                        continue;
+                    };
+                    let k = row.statics.len();
+                    let r = u16::try_from(i * 8 + k)
+                        .ok()
+                        .filter(|_| k < 8)
+                        .and_then(|r| STATIC_ROUTINES.checked_add(r))
+                        .ok_or_else(|| (i, "at most 8 static abilities".to_string()))?;
+                    row.statics.push(Static {
+                        routine: r,
+                        parts: 1,
+                        zones: if l.cda { zone_bit::ALL } else { 0 },
+                    });
+                    p.parts.insert(r, x);
+                }
+            }
+        }
+    }
     Ok(())
 }

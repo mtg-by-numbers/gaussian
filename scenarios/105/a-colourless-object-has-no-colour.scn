@@ -1,0 +1,26 @@
+# A colourless object has no colour, and an effect can give it one.
+scenario a-colourless-object-has-no-colour
+cites 105.2c
+source cr-rule 105.2c
+seats 2
+format duel
+tag colour
+def "Plain Golem" artifact creature 2/2
+def "Blue Wash" enchantment colour-add U creatures
+
+[setup]
+card p1 battlefield "Plain Golem" as @golem
+card p1 hand "Blue Wash" as @wash
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colourless @golem
+
+[actions]
+p1 op MOVE @wash battlefield
+
+[expect]
+colour @golem U

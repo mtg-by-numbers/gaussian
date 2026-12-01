@@ -1,0 +1,39 @@
+# A characteristic-defining ability sets a creature's power and toughness in
+# layer 7a, below the set and modify sublayers: a pump then modifies what the
+# ability set, and an effect that sets a number replaces it.
+scenario a-cda-sets-the-base-size
+cites 604.3 613.4a 208.2 208.2a
+source cr-rule 613.4a
+seats 2
+format duel
+tag layer cda
+def "Star Hound" creature 0/0 cda-set-pt 2/3
+def "Rally Banner" enchantment static pump +1/+1 your-creatures
+def "Hex Gem" enchantment set-pt 5/5 your-creatures
+
+[setup]
+card p1 battlefield "Star Hound" as @hound
+card p1 hand "Rally Banner" as @banner
+card p1 hand "Hex Gem" as @hex
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @hound 2
+toughness @hound 3
+
+[actions]
+p1 op MOVE @banner battlefield
+
+[expect]
+power @hound 3
+toughness @hound 4
+
+[actions]
+p1 op MOVE @hex battlefield
+
+[expect]
+power @hound 6
+toughness @hound 6

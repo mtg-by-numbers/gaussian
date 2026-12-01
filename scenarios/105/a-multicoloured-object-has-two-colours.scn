@@ -1,0 +1,21 @@
+# A multicoloured object is two or more of the five colours.
+scenario a-multicoloured-object-has-two-colours
+cites 105.2b
+source cr-rule 105.2b
+seats 2
+format duel
+tag colour
+def "Prism Drake" creature 2/2 colour W U
+def "Dusk Wyrm" creature 3/3 colour B R G
+
+[setup]
+card p1 battlefield "Prism Drake" as @drake
+card p1 battlefield "Dusk Wyrm" as @wyrm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @drake W U
+colour @wyrm B R G

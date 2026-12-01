@@ -1,0 +1,31 @@
+# There are five colours, and an object is each of those it has: five
+# creatures, one colour apiece, are exactly that colour.
+scenario the-five-colours
+cites 105.1 105.2 105.2a
+source cr-rule 105.1
+seats 2
+format duel
+tag colour
+def "White Fawn" creature 1/1 colour W
+def "Blue Newt" creature 1/1 colour U
+def "Black Rat" creature 1/1 colour B
+def "Red Fox" creature 1/1 colour R
+def "Green Elk" creature 1/1 colour G
+
+[setup]
+card p1 battlefield "White Fawn" as @w
+card p1 battlefield "Blue Newt" as @u
+card p1 battlefield "Black Rat" as @b
+card p1 battlefield "Red Fox" as @r
+card p1 battlefield "Green Elk" as @g
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @w W
+colour @u U
+colour @b B
+colour @r R
+colour @g G

@@ -1,21 +1,219 @@
-//! `gx-scenario::dsl::words::cr2_layers`: the `layers` lane's card-table words.
-//! Seams stub: no words yet. `Def::cr2_layers` ([`Cr2LayersWords`]) holds what they
-//! fill; the engine reads it in `run::engine::program::cr2_layers`.
+//! `gx-scenario::dsl::words::cr2_layers`: the `layers` lane's card-table words:
+//! one layer part each (CR 613.1d to 613.4d), as a static of the card or, with
+//! `eot`, as an effect its spell makes until end of turn (CR 611.2).
+//!
+//! `set-pt P/T SCOPE`, `switch-pt SCOPE`, `colour-set C... SCOPE`,
+//! `colour-add C... SCOPE`, `add-type TYPE SCOPE`, `set-type TYPE SCOPE`, `lose-abilities SCOPE`,
+//! each optionally ending `eot`; `cda-set-pt P/T` and `cda-colour C...`: a
+//! characteristic-defining ability of the card itself (CR 604.3, 613.3).
+//! A static's SCOPE is a `static` scope (`self`, `creatures`, `your-creatures`,
+//! `attached`...); an effect's is `target`, `each-yours` or `each`.
 
-use super::{Def, Problem, Word};
+use super::effects::EffectScope;
+use super::statics::{Scope, pump};
+use super::{Def, Problem, Word, face::colour_words};
+use crate::dsl::{Cur, err};
+
+/// What a layer word changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayerOp {
+    /// `set-pt`, `cda-set-pt`: power and toughness become these (CR 613.4b, 613.4a).
+    SetPt(i16, i16),
+    /// `switch-pt` (CR 613.4d).
+    Switch,
+    /// `colour-set`, `cda-colour`: the colours become these bits (CR 105.3, 613.1e).
+    SetColours(u8),
+    /// `colour-add`: add these colours (CR 105.3).
+    AddColours(u8),
+    /// `add-type`: add these card type bits (CR 205.1b, 613.1d).
+    AddTypes(u16),
+    /// `set-type`: the card types become these (CR 205.1a).
+    SetTypes(u16),
+    /// `lose-abilities` (CR 113.10, 613.1f).
+    LoseAll,
+}
+
+/// Whom a layer word affects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LayerScope {
+    /// A static's scope.
+    Static(Scope),
+    /// `your-permanents`: every permanent its controller controls.
+    YourPermanents,
+    /// A spell effect's scope, until end of turn.
+    Effect(EffectScope),
+}
+
+/// One layer word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LayerPart {
+    pub op: LayerOp,
+    pub scope: LayerScope,
+    /// A characteristic-defining ability (CR 604.3).
+    pub cda: bool,
+}
 
 /// What the `layers` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct Cr2LayersWords {}
+pub struct Cr2LayersWords {
+    /// Its layer words, in order.
+    pub list: Vec<LayerPart>,
+}
+
+fn pt(c: &mut Cur<'_>) -> Result<(i16, i16), Problem> {
+    let w = c.word("P/T")?;
+    match pump(c.line, w)? {
+        super::statics::SubOp::Pump(p, t) => Ok((p, t)),
+        _ => err(c.line, "P/T"),
+    }
+}
+
+fn scope(c: &mut Cur<'_>) -> Result<LayerScope, Problem> {
+    let line = c.line;
+    let w = c.word("a scope (self, creatures, your-creatures, attached, target, each...)")?;
+    if c.peek_word() == Some("eot") {
+        c.i += 1;
+        return Ok(LayerScope::Effect(match w {
+            "target" => EffectScope::Target,
+            "each-yours" => EffectScope::EachYours,
+            "each" => EffectScope::Each,
+            w => return err(line, format!("effect scope {w:?}")),
+        }));
+    }
+    if w == "your-permanents" {
+        return Ok(LayerScope::YourPermanents);
+    }
+    Ok(LayerScope::Static(match w {
+        "self" | "this" => Scope::This,
+        "creatures" | "all" => Scope::Creatures,
+        "your-creatures" | "yours" => Scope::YourCreatures,
+        "other-creatures" => Scope::OtherCreatures,
+        "attached" => Scope::Attached,
+        "others-yours" => Scope::OthersYours,
+        "opponents" => Scope::Opponents,
+        w => return err(line, format!("static scope {w:?}")),
+    }))
+}
+
+fn push(d: &mut Def, op: LayerOp, scope: LayerScope, cda: bool) -> Result<(), Problem> {
+    d.cr2_layers.list.push(LayerPart { op, scope, cda });
+    Ok(())
+}
+
+fn set_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let (p, t) = pt(c)?;
+    push(d, LayerOp::SetPt(p, t), scope(c)?, false)
+}
+fn switch_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    push(d, LayerOp::Switch, scope(c)?, false)
+}
+fn colour_set(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let bits = colour_words(c, "colour-set")?;
+    push(d, LayerOp::SetColours(bits), scope(c)?, false)
+}
+fn colour_add(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let bits = colour_words(c, "colour-add")?;
+    push(d, LayerOp::AddColours(bits), scope(c)?, false)
+}
+fn add_type(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let w = c.word("a card type")?;
+    let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
+        return err(c.line, format!("add-type {w:?}"));
+    };
+    push(d, LayerOp::AddTypes(1 << i), scope(c)?, false)
+}
+fn set_type(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let w = c.word("a card type")?;
+    let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
+        return err(c.line, format!("set-type {w:?}"));
+    };
+    push(d, LayerOp::SetTypes(1 << i), scope(c)?, false)
+}
+fn lose_abilities(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    push(d, LayerOp::LoseAll, scope(c)?, false)
+}
+fn cda_set_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let (p, t) = pt(c)?;
+    push(
+        d,
+        LayerOp::SetPt(p, t),
+        LayerScope::Static(Scope::This),
+        true,
+    )
+}
+fn cda_colour(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let bits = colour_words(c, "cda-colour")?;
+    push(
+        d,
+        LayerOp::SetColours(bits),
+        LayerScope::Static(Scope::This),
+        true,
+    )
+}
 
 /// The `layers` lane's card-table words.
-pub const WORDS: &[Word] = &[];
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "set-pt",
+        parse: set_pt,
+        help: "set-pt P/T SCOPE [eot]: set power and toughness (CR 613.4b)",
+    },
+    Word {
+        name: "switch-pt",
+        parse: switch_pt,
+        help: "switch-pt SCOPE [eot]: switch power and toughness (CR 613.4d)",
+    },
+    Word {
+        name: "colour-set",
+        parse: colour_set,
+        help: "colour-set C... SCOPE [eot]: the colours become these (CR 105.3)",
+    },
+    Word {
+        name: "colour-add",
+        parse: colour_add,
+        help: "colour-add C... SCOPE [eot]: add colours (CR 105.3)",
+    },
+    Word {
+        name: "add-type",
+        parse: add_type,
+        help: "add-type TYPE SCOPE [eot]: add a card type (CR 205.1b)",
+    },
+    Word {
+        name: "set-type",
+        parse: set_type,
+        help: "set-type TYPE SCOPE [eot]: the card type becomes this (CR 205.1a)",
+    },
+    Word {
+        name: "lose-abilities",
+        parse: lose_abilities,
+        help: "lose-abilities SCOPE [eot]: lose all abilities (CR 113.10)",
+    },
+    Word {
+        name: "cda-set-pt",
+        parse: cda_set_pt,
+        help: "cda-set-pt P/T: a characteristic-defining size (CR 604.3, 613.4a)",
+    },
+    Word {
+        name: "cda-colour",
+        parse: cda_colour,
+        help: "cda-colour C...: a characteristic-defining colour (CR 604.3)",
+    },
+];
 
 /// Trigger event words (`triggered WORD ...`) the `layers` lane adds; the
 /// engine maps each in `run::engine::program::cr2_layers::TRIGGERS`.
 pub const TRIGGERS: &[&str] = &[];
 
-/// The `layers` lane's check after the whole `def` line.
-pub(crate) fn check(_line: u32, _d: &Def) -> Result<(), Problem> {
+/// At most eight statics a row, the base's included.
+pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
+    let n = d
+        .cr2_layers
+        .list
+        .iter()
+        .filter(|p| !matches!(p.scope, LayerScope::Effect(_)))
+        .count();
+    if d.statics.list.len() + usize::from(d.attach.control) + n > 8 {
+        return err(line, "a def has at most 8 statics");
+    }
     Ok(())
 }

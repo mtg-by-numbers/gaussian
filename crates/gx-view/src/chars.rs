@@ -258,14 +258,25 @@ pub fn from_bytes(b: &[u8]) -> ChEntry {
     entry_at(b, 0)
 }
 
-/// Toughness after layer 7 (CR 613.4; 704.5f, 704.5g read it).
-pub fn toughness(v: &View<'_>, slot: usize) -> Option<i16> {
-    get(v, slot).map(|e| e.toughness)
+/// Card type bit of a creature (02-signature bit order).
+const CREATURE: u16 = 1 << 3;
+
+/// Whether the object has a power and toughness to read: a noncreature
+/// object has none, even with a printed one, until it is a creature (CR
+/// 208.3, 208.3a); the layer walk still applies the effects that change them.
+fn has_size(e: &ChEntry) -> bool {
+    types(e) & CREATURE != 0
 }
 
-/// Power after layer 7.
+/// Toughness after layer 7 (CR 613.4; 704.5f, 704.5g read it); 0 for no
+/// value (CR 208.5), as for a noncreature object (CR 208.3).
+pub fn toughness(v: &View<'_>, slot: usize) -> Option<i16> {
+    get(v, slot).map(|e| if has_size(&e) { e.toughness } else { 0 })
+}
+
+/// Power after layer 7; 0 for no value (CR 208.5, 208.3).
 pub fn power(v: &View<'_>, slot: usize) -> Option<i16> {
-    get(v, slot).map(|e| e.power)
+    get(v, slot).map(|e| if has_size(&e) { e.power } else { 0 })
 }
 
 /// Card types after layer 4 (02-signature bit order).
