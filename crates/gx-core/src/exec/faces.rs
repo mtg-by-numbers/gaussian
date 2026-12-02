@@ -132,9 +132,11 @@ impl Exec<'_> {
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
         let Some(src) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
+            self.kill(a);
             return Ok(());
         };
         let Some(who) = self.val(routine, c, pc, op)? else {
+            self.kill(a);
             return Ok(());
         };
         let seat = Self::seat(g, who, pc, op)?;
@@ -168,7 +170,8 @@ impl Exec<'_> {
         self.finish_copy(g, a, o.slot, tgts, pc)
     }
 
-    /// Marks register `dst` dead (CR 608.2b: an op that reads it skips).
+    /// Marks register `dst` dead (CR 101.3, 111.12, 609.3: an op that reads it
+    /// skips).
     pub(super) fn kill(&mut self, dst: Arg) {
         if let Arg::Reg(r) = dst {
             self.regs.dead |= 1 << r;
@@ -177,9 +180,10 @@ impl Exec<'_> {
 
     /// Finishes a creation or stack copy after its batch ran: sets register
     /// `a` to `slot`'s current `ObjRef` when occupied, and requests
-    /// `NEW_TARGETS` when `tgts` is set (CR 707.10, 707.10c). No token made:
-    /// `a` is dead (608.2b: an op that reads it skips); a replaced-away
-    /// creation or copy leaves `slot` free and skips `NEW_TARGETS`.
+    /// `NEW_TARGETS` when `tgts` is set (CR 707.10, 707.10c). No token or copy
+    /// made: `a` is dead (CR 101.3, 111.12, 609.3: an op that reads it skips);
+    /// a replaced-away creation or copy leaves `slot` free and skips
+    /// `NEW_TARGETS`.
     fn finish_copy<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -197,6 +201,7 @@ impl Exec<'_> {
                 .map(|s| s.incarnation)
         };
         let Some(incarnation) = now else {
+            self.kill(a);
             return Ok(());
         };
         let new = ObjRef { slot, incarnation };

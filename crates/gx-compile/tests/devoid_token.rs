@@ -3,11 +3,19 @@
 
 gx_alloc::install!();
 
+use gx_compile::effects;
 use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_compile::statics;
 use gx_compile::tokens;
 use gx_ir::ability::Ability;
-use gx_ir::filter::{CardType, Colour};
+use gx_ir::card::Card;
+use gx_ir::change::Change;
+use gx_ir::continuous::Continuous;
+use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::filter::{CardType, Colour, ObjRef, ObjSet};
 use gx_ir::keyword::Keyword;
+use gx_ir::statics::{Scope, StaticAbility};
 use gx_ir::tokens::TokenFace;
 
 fn spirit(abilities: Vec<Ability>) -> TokenFace {
@@ -36,4 +44,70 @@ fn a_token_face_without_devoid_keeps_its_colour() {
         .expect("compiles")
         .row;
     assert_eq!(row.colours, 1 << 3);
+}
+
+fn static_grant(k: Keyword) -> StaticAbility {
+    StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::GrantKeyword(k)],
+        cond: None,
+    }
+}
+
+fn spell_grant(k: Keyword) -> Card {
+    Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(Body {
+            targets: Vec::new(),
+            effects: vec![Effect::Continuous(Continuous {
+                changes: vec![Change::GrantKeyword(k)],
+                on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+            })],
+        })],
+        ..Card::default()
+    }
+}
+
+/// CR 702.114a, 604.3, 613.3: a static ability granting `Keyword::Devoid`
+/// refuses in `gx-compile::statics` and `gx-compile::layout` instead of
+/// emitting an inert layer-6 `AddKeywords(DEVOID)` part.
+#[test]
+fn static_granting_devoid_refuses_in_compile() {
+    let st = Subtypes::default();
+    let s = static_grant(Keyword::Devoid);
+    assert_eq!(statics::row(&s, &st).unwrap_err(), "engine:granted devoid");
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        abilities: vec![Ability::Static(s)],
+        ..Card::default()
+    };
+    assert_eq!(
+        layout::compile(&card, &st).unwrap_err(),
+        "engine:granted devoid"
+    );
+
+    // Positive guard: granting an ordinary keyword still compiles.
+    statics::row(&static_grant(Keyword::Flying), &st).expect("flying grant compiles");
+}
+
+/// CR 702.114a, 604.3, 613.3: a continuous effect granting `Keyword::Devoid`
+/// refuses in `gx-compile::effects` and `gx-compile::layout` instead of
+/// emitting an inert layer-6 `AddKeywords(DEVOID)` part.
+#[test]
+fn continuous_effect_granting_devoid_refuses_in_compile() {
+    let st = Subtypes::default();
+    let card = spell_grant(Keyword::Devoid);
+    assert_eq!(
+        effects::rows(&card, &st).unwrap_err(),
+        "engine:granted devoid"
+    );
+    assert_eq!(
+        layout::compile(&card, &st).unwrap_err(),
+        "engine:granted devoid"
+    );
+
+    // Positive guard: granting an ordinary keyword still compiles.
+    let ok = spell_grant(Keyword::Flying);
+    effects::rows(&ok, &st).expect("flying effect compiles");
+    layout::compile(&ok, &st).expect("flying spell compiles");
 }

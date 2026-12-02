@@ -136,38 +136,52 @@ impl Exec<'_> {
     }
 
     /// Stages `PhaseOut` (`out == true`) or `PhaseIn` (`out == false`) for the
-    /// battlefield permanent in slot `si` when it is not already in that state.
+    /// battlefield permanent in slot `si` when it is not already in that state,
+    /// returning whether `si` needed to change state. When staging `PhaseIn`,
+    /// also stages `DelayedEnd` in the same batch for any live `PHASE_UNTIL`
+    /// delayed records naming the permanent (CR 610.4a).
     fn phase_one<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         si: usize,
         out: bool,
         pc: u16,
-    ) -> Result<(), ExecError> {
-        let r = g.regions();
-        let n = r.n;
-        let Some(s) = r.slots.get(si) else {
-            return Ok(());
+    ) -> Result<bool, ExecError> {
+        let obj = {
+            let r = g.regions();
+            let n = r.n;
+            let Some(s) = r.slots.get(si) else {
+                return Ok(false);
+            };
+            let is_out = s.status & status::PHASED_OUT != 0;
+            if s.zone != zone::battlefield(n) || is_out == out {
+                return Ok(false);
+            }
+            ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
         };
-        let is_out = s.status & status::PHASED_OUT != 0;
-        if s.zone != zone::battlefield(n) || is_out == out {
-            return Ok(());
-        }
-        let obj = ObjRef {
-            slot: si as u16,
-            incarnation: s.incarnation,
-        }
-        .to_u32();
         let kind = if out { K::PhaseOut } else { K::PhaseIn };
         if !self.staged_for(kind, obj) {
             self.stage(Event::new(kind, 0).with_a(obj), pc)?;
+            if !out {
+                let mut rows = [0u16; 8];
+                let count = crate::control::phasing::phase_until_rows(g, obj, &mut rows);
+                for &row in rows.iter().take(count) {
+                    self.stage(Event::new(K::DelayedEnd, 0).with_c(u32::from(row)), pc)?;
+                }
+            }
         }
-        Ok(())
+        Ok(true)
     }
 
     /// CR 702.26b, 702.26g, 610.4, 610.4a: `si` phases out or in, with what is
-    /// attached; when phasing in, an attachment waiting on its own "until"
-    /// event stays phased out (610.4a).
+    /// attached; an attachment under a phased-out host cannot phase in alone
+    /// (702.26g), an already phased-in host does not touch its attachments
+    /// (702.26b, 702.26g), and when phasing in, an attachment waiting on its
+    /// own "until" event stays phased out (610.4a).
     fn phase_with_attached<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -175,18 +189,16 @@ impl Exec<'_> {
         out: bool,
         pc: u16,
     ) -> Result<(), ExecError> {
-        self.phase_one(g, si, out, pc)?;
+        if !out && crate::control::phasing::under_phased_host(g, si) {
+            return Ok(());
+        }
+        if !self.phase_one(g, si, out, pc)? {
+            return Ok(());
+        }
         let mut at = [0usize; 16];
         let mut k = 0;
         {
             let r = g.regions();
-            let on = r
-                .slots
-                .get(si)
-                .is_some_and(|s| s.zone == zone::battlefield(r.n));
-            if !on {
-                return Ok(());
-            }
             for x in attached_to(r.slots, si) {
                 if let Some(slot) = at.get_mut(k) {
                     *slot = x;

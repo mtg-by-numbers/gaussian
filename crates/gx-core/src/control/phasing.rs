@@ -36,15 +36,35 @@ struct Seen {
     under_phased_host: bool,
 }
 
+/// Whether an object with attachment ref `attached` is attached to a
+/// battlefield permanent that is phased out (CR 702.26g).
+fn host_phased_out(
+    slots: &[gx_state::store::d01_store_identity_zones::Slot],
+    bf: u8,
+    attached: u32,
+) -> bool {
+    gx_state::store::resolve(slots, ObjRef::from_u32(attached))
+        .and_then(|h| slots.get(usize::from(h)))
+        .is_some_and(|h| h.zone == bf && h.status & status::PHASED_OUT != 0)
+}
+
+/// Whether slot `si` is attached to a battlefield permanent that is phased out
+/// (CR 702.26g: an attachment under a phased-out host phased out indirectly and
+/// cannot phase in by itself).
+pub(crate) fn under_phased_host<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> bool {
+    let r = g.regions();
+    let Some(s) = r.slots.get(si) else {
+        return false;
+    };
+    host_phased_out(r.slots, zone::battlefield(r.n), s.attached)
+}
+
 /// The slot at entry `i` of the battlefield `bf`.
 fn seen<G: EmitStore>(g: &mut G, bf: u8, i: usize) -> Option<Seen> {
     let r = g.regions();
     let slot = *zone::segment(r.order, r.zones, r.index, bf).get(i)?;
     let s = r.slots.get(slot as usize)?;
-    let host = gx_state::store::resolve(r.slots, ObjRef::from_u32(s.attached));
-    let under_phased_host = host
-        .and_then(|h| r.slots.get(usize::from(h)))
-        .is_some_and(|h| h.status & status::PHASED_OUT != 0);
+    let under_phased_host = host_phased_out(r.slots, bf, s.attached);
     Some(Seen {
         slot,
         status: s.status,
@@ -173,4 +193,32 @@ pub(crate) fn phased_until<G: EmitStore + ?Sized>(g: &mut G, slot: u16) -> bool 
             && d.flags & crate::trigger::link::PHASE_UNTIL != 0
             && d.named == obj
     })
+}
+
+/// Live "until" phase-out delayed row indices naming `obj` (CR 610.4a),
+/// written into `out` (at most eight). Fast-paths to `0` when no delayed
+/// records are in use.
+pub(crate) fn phase_until_rows<G: EmitStore + ?Sized>(
+    g: &mut G,
+    obj: u32,
+    out: &mut [u16; 8],
+) -> usize {
+    let r = g.regions();
+    if super::step::none_used(r.delayed_free, r.delayed.len()) {
+        return 0;
+    }
+    let mut k = 0;
+    for (i, d) in r.delayed.iter().enumerate() {
+        if r.delayed_free
+            .get(i / 32)
+            .is_some_and(|w| w & (1 << (i % 32)) == 0)
+            && d.flags & crate::trigger::link::PHASE_UNTIL != 0
+            && d.named == obj
+            && let Some(slot) = out.get_mut(k)
+        {
+            *slot = i as u16;
+            k += 1;
+        }
+    }
+    k
 }

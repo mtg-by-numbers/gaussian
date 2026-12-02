@@ -103,6 +103,7 @@ impl Exec<'_> {
         match op {
             Opcode::CreateEmblem => {
                 let Some(who) = self.val(at.routine, b, pc, op)? else {
+                    self.kill(a);
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
@@ -115,6 +116,7 @@ impl Exec<'_> {
                     return Err(ExecError::Unsupported(op));
                 }
                 let Some(who) = self.val(at.routine, b, pc, op)? else {
+                    self.kill(a);
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
@@ -176,7 +178,7 @@ impl Exec<'_> {
             self.aux = 0;
             self.iter = 0;
             if was != 0 {
-                self.follow(g, a, was);
+                self.follow_manifest(g, a, was);
             }
             return Ok(());
         }
@@ -195,6 +197,7 @@ impl Exec<'_> {
             }
         };
         let Some(slot) = top else {
+            self.kill(a);
             return Ok(());
         };
         let prev = if !self.open && matches!(a, Arg::Reg(_)) {
@@ -231,6 +234,7 @@ impl Exec<'_> {
         let (obj, bf) = {
             let r = g.regions();
             let Some(s) = r.slots.get(usize::from(slot)) else {
+                self.kill(a);
                 return Ok(());
             };
             (
@@ -248,6 +252,9 @@ impl Exec<'_> {
             incarnation: zone::next_incarnation(obj.incarnation),
         };
         debug_assert!(live(g, obj.to_u32()).is_some());
+        // CR 101.3, 111.12, 609.3: kill `a` before flushing so `self.set`
+        // revives it only if the card actually enters the battlefield.
+        self.kill(a);
         self.stage(
             Event::zone_move(0, obj.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect),
             pc,
@@ -258,7 +265,56 @@ impl Exec<'_> {
                 .with_cause(profile),
             pc,
         )?;
-        self.moved::<J, L, G>(g, d, log, a, obj, pc)
+        if !matches!(a, Arg::Reg(_)) {
+            return Ok(());
+        }
+        let now = if self.open {
+            Some(zone::next_incarnation(obj.incarnation))
+        } else {
+            self.flush::<J, L, G>(g, d, log, pc)?;
+            let r = g.regions();
+            r.slots
+                .get(usize::from(obj.slot))
+                .filter(|s| s.zone == bf && s.incarnation != obj.incarnation)
+                .map(|s| s.incarnation)
+        };
+        if let Some(incarnation) = now {
+            self.set(
+                a,
+                ObjRef {
+                    slot: obj.slot,
+                    incarnation,
+                }
+                .to_u32(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Updates register `a` after a suspended manifest/cloak entry (CR 400.7,
+    /// 609.3), reviving `a` only if the slot actually entered the battlefield.
+    fn follow_manifest<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg, was: u32) {
+        if was < super::super::SEAT_LIMIT {
+            return;
+        }
+        let o = ObjRef::from_u32(was);
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        let now = r
+            .slots
+            .get(usize::from(o.slot))
+            .filter(|s| s.zone == bf && s.incarnation != o.incarnation)
+            .map(|s| s.incarnation);
+        if let Some(incarnation) = now {
+            self.set(
+                a,
+                ObjRef {
+                    slot: o.slot,
+                    incarnation,
+                }
+                .to_u32(),
+            );
+        }
     }
 
     /// `MANIFEST` `#2` — manifest dread (CR 701.62a, 701.62b): look at the top
@@ -301,19 +357,21 @@ impl Exec<'_> {
         }
     }
 
-    /// Updates register `a` after a suspended manifest-dread entry (CR 400.7),
-    /// using the chosen slot and pre-move incarnation packed in [`Exec::aux`].
+    /// Updates register `a` after a suspended manifest-dread entry (CR 400.7,
+    /// 609.3), using the chosen slot and pre-move incarnation packed in
+    /// [`Exec::aux`]. Revives `a` only if the slot entered the battlefield.
     fn follow_dread<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg) {
         let slot = dread::chosen(self.aux);
         if slot == dread::NO_SLOT || !matches!(a, Arg::Reg(_)) {
             return;
         }
         let prev = dread::inc5(self.aux);
-        let now = g
-            .regions()
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        let now = r
             .slots
             .get(usize::from(slot))
-            .filter(|s| s.zone != zone::NONE && (s.incarnation & 0x1f) != prev)
+            .filter(|s| s.zone == bf && (s.incarnation & 0x1f) != prev)
             .map(|s| s.incarnation);
         if let Some(incarnation) = now {
             self.set(a, ObjRef { slot, incarnation }.to_u32());
@@ -349,6 +407,7 @@ impl Exec<'_> {
         let (top, len) = Self::top2(g, seat);
         let [first, _] = top;
         if len == 0 {
+            self.kill(a);
             return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         self.look_at_slots::<J, L, G>(g, d, log, seat, top.get(..len).unwrap_or(&[]), pc)?;
@@ -401,6 +460,7 @@ impl Exec<'_> {
     {
         let ([first, second], len) = Self::top2(g, seat);
         if len == 0 {
+            self.kill(a);
             return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         let pick_second = len == 2 && self.in_s0(g, second);

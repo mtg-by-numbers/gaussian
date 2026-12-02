@@ -41,6 +41,7 @@ use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::keyword::Keyword;
 use gx_ir::value::Value;
 use gx_prog::op::REGS;
 
@@ -130,6 +131,9 @@ fn parts(
                     }
                 }
                 Change::GrantKeyword(k) => {
+                    if k == Keyword::Devoid {
+                        return Err("engine:granted devoid".to_owned());
+                    }
                     let m = keyword_bit(k);
                     if m == 0 {
                         return Err("engine:keyword bit".to_owned());

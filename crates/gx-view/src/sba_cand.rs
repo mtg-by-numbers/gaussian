@@ -405,6 +405,7 @@ fn retest_changed(
 ) -> (u32, bool) {
     let (mut tested, mut legend) = (0u32, false);
     let has_roles = prog.role_subtype() != 0;
+    let mut role_hosts = None;
     for k in 0..dr.slot_words() {
         // Owed slots (another view took their bit) re-test like dirty ones.
         let mut m = dr.take_chars_moved(k) | dr.owed_word(OWED, k);
@@ -442,7 +443,7 @@ fn retest_changed(
                 tested += 1;
             }
             if has_roles {
-                tested += role::retest_siblings(f, sc, v, lay, prog, si, live);
+                tested += role::retest_siblings(f, sc, v, (lay, prog), si, live, &mut role_hosts);
             }
             legend |= legend_key(f, v, si).is_some();
             dr.take_slot(si, take);

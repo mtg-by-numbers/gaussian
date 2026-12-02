@@ -65,7 +65,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 610.3c | Returns under its owner's control | `gx-core::exec` delayed return `ZoneMove` controller = owner | `event` | unknown: returns under owner |
 | 610.3d | Several returns after simultaneous events happen together | one zone-move event batch | `event` | partial: moves ordered within the event batch |
 | 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in (`LINK`, `DELAY`, `PHASE_ALL` on `ctx.event_a`); `DELAY` consumes the link; the delayed trigger carries its object as a one-member event group to `ctx.event_a` | `index` | unknown |
-| 610.4a | Not phased in by the untap step | `gx-core::control::phasing::untap` and `gx-core::exec::status::phase_with_attached` skip live `Delayed` `PHASE_UNTIL` records for hosts and attachments | `check` | unknown |
+| 610.4a | Not phased in by the untap step | `gx-core::control::phasing::untap` and `gx-core::exec::status::phase_with_attached` skip live `Delayed` `PHASE_UNTIL` records for hosts and attachments; early `PHASE_IN` cancels live `PHASE_UNTIL` delayed records via `DelayedEnd` | `check` | unknown |
 | 610.4b | Event already happened (spell or activated ability) | `gx-core::exec` checks source live before phasing out | `op` | unknown |
 | 610.4c | Event already happened (triggered ability) | op phases out, then in at once | `op` | unknown |
 | 610.4d | Several phase-ins together | one event batch | `event` | unknown |

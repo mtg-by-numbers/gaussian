@@ -9,6 +9,7 @@ use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::op::Opcode;
 use gx_state::store::ObjRef;
+use gx_state::store::d08_triggers::Delayed;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 use std::any::Any;
@@ -70,6 +71,9 @@ group! {
     /// An "until" phase-out effect phases out its target even when the source
     /// has already left the battlefield (CR 610.4b).
     UntilPhaseWhenAlreadyLeft,
+    /// Phasing a permanent back in early fails to cancel its PHASE_UNTIL
+    /// delayed record (CR 610.4a).
+    EarlyPhaseInKeepsUntil,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -96,11 +100,19 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::UntilPhaseWhenAlreadyLeft, &["610.4b"]),
 ];
 
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::EarlyPhaseInKeepsUntil,
+    &["610.4a"],
+    &["phase-in-cancels-until-and-skips-indirect-attachments"],
+)];
+
 impl super::hooks::Hooks for M {
     fn before<G: Layout>(
         self,
         g: &mut Game<G>,
-        _code: Option<Opcode>,
+        code: Option<Opcode>,
         _regs: &[u32; 8],
     ) -> Option<Box<dyn Any>> {
         match self {
@@ -113,6 +125,22 @@ impl super::hooks::Hooks for M {
                 let r = g.g.regions();
                 let ex = zone::segment(r.order, r.zones, r.index, zone::exile(n)).to_vec();
                 Some(Box::new(ex))
+            }
+            M::EarlyPhaseInKeepsUntil if code == Some(Opcode::PhaseIn) => {
+                let r = g.g.regions();
+                let saved: Vec<(usize, Delayed)> = r
+                    .delayed
+                    .iter()
+                    .enumerate()
+                    .filter(|&(i, d)| {
+                        r.delayed_free
+                            .get(i / 32)
+                            .is_some_and(|w| w & (1 << (i % 32)) == 0)
+                            && d.flags & 2 != 0
+                    })
+                    .map(|(i, d)| (i, *d))
+                    .collect();
+                Some(Box::new(saved))
             }
             _ => None,
         }
@@ -183,6 +211,24 @@ impl super::hooks::Hooks for M {
                             .is_some_and(|s| s.zone == bf);
                         if on_bf {
                             g.write_slot(usize::from(si), |s| s.set_controller(0));
+                        }
+                    }
+                }
+            }
+            M::EarlyPhaseInKeepsUntil => {
+                if let Some(rows) = saved.and_then(|s| s.downcast_ref::<Vec<(usize, Delayed)>>()) {
+                    let r = g.g.regions();
+                    for &(i, rec) in rows {
+                        let free = r
+                            .delayed_free
+                            .get(i / 32)
+                            .is_some_and(|w| w & (1 << (i % 32)) != 0);
+                        if free
+                            && let Some(slot) = r.delayed.get_mut(i)
+                            && let Some(w) = r.delayed_free.get_mut(i / 32)
+                        {
+                            *slot = rec;
+                            *w &= !(1 << (i % 32));
                         }
                     }
                 }
