@@ -478,3 +478,81 @@ fn intervening_if_cond_attached_checks_live_host() {
     assert_eq!(pending_count(&mut g), 1);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// CR 603.4: a compiled intervening-if `Not(Is(AttachedToSource, Tapped))`
+/// runs its effect while attached to an untapped creature, skips it while
+/// attached to a tapped creature, and returns before its effect once
+/// unattached.
+#[test]
+fn negated_attached_condition_fails_once_unattached() {
+    use gx_compile::filter::Subtypes;
+    use gx_compile::routine;
+    use gx_ir::effect::{Body, Effect};
+    use gx_ir::filter::{Filter as IrFilter, ObjRef as IrObjRef, PlayerRef, PlayerSet};
+    use gx_ir::flow::Cond as IrCond;
+    use gx_ir::value::Value;
+
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::Intervening(IrCond::Not(Box::new(IrCond::Is(
+                IrObjRef::AttachedToSource,
+                IrFilter::Tapped,
+            )))),
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
+        ],
+    };
+    let compiled = routine::compile(&body, &Subtypes::default()).expect("routine compiles");
+    assert!(compiled.adds.is_empty());
+    let routine = Routine {
+        ops: &compiled.ops,
+        consts: &compiled.words,
+    };
+    let prog = Prog {
+        trig: None,
+        cond: Cond::NONE,
+    };
+
+    // 1. Attached to an untapped creature: condition holds and controller gains 3 life.
+    let (mut g, mut d, mut scratch, _host, _, attach) = setup_battlefield();
+    let mut log = NullLog;
+    let mut rng = StoreRng;
+    let mut srng = StoreRng;
+    let armed = gx_alloc::check::arm();
+    let mut ctx = Context::seats(0, 0);
+    ctx.slots[OpCtx::Source as usize] = attach.to_u32();
+    let mut env = Env::new(&mut srng, &prog, &mut *scratch);
+    let mut ex = Exec::new(ctx, ExecWork::from_env(&mut env));
+    ex.run::<J, _, _, _>(&mut *g, &mut *d, &mut log, &mut rng, &routine, 64)
+        .unwrap();
+    assert_eq!(g.regions().seats[0].life, 23);
+    assert_eq!(armed.disarm(), 0);
+
+    // 2. Attached to a tapped creature: condition fails and routine returns before gaining life.
+    let (mut g, mut d, mut scratch, host, _, attach) = setup_battlefield();
+    let tap = Event::new(K::Tap, 3).with_a(host.to_u32());
+    emit::<J, _, _>(&mut *g, &mut *d, &mut log, &tap, &[]).unwrap();
+    let armed = gx_alloc::check::arm();
+    let mut ctx = Context::seats(0, 0);
+    ctx.slots[OpCtx::Source as usize] = attach.to_u32();
+    let mut env = Env::new(&mut srng, &prog, &mut *scratch);
+    let mut ex = Exec::new(ctx, ExecWork::from_env(&mut env));
+    ex.run::<J, _, _, _>(&mut *g, &mut *d, &mut log, &mut rng, &routine, 64)
+        .unwrap();
+    assert_eq!(g.regions().seats[0].life, 20);
+    assert_eq!(armed.disarm(), 0);
+
+    // 3. Unattached: condition fails (CR 603.4) and routine returns before gaining life.
+    let (mut g, mut d, mut scratch, _host, _, attach) = setup_battlefield();
+    let unattach = Event::new(K::Unattach, 3).with_a(attach.to_u32());
+    emit::<J, _, _>(&mut *g, &mut *d, &mut log, &unattach, &[]).unwrap();
+    let armed = gx_alloc::check::arm();
+    let mut ctx = Context::seats(0, 0);
+    ctx.slots[OpCtx::Source as usize] = attach.to_u32();
+    let mut env = Env::new(&mut srng, &prog, &mut *scratch);
+    let mut ex = Exec::new(ctx, ExecWork::from_env(&mut env));
+    ex.run::<J, _, _, _>(&mut *g, &mut *d, &mut log, &mut rng, &routine, 64)
+        .unwrap();
+    assert_eq!(g.regions().seats[0].life, 20);
+    assert_eq!(armed.disarm(), 0);
+}
