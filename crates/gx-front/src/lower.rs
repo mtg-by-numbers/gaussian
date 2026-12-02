@@ -378,6 +378,12 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
 }
 
 fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
+    let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
+    flow::with_kickers(mech::kicker_costs(abs), || lower_face_in(f))
+}
+
+/// [`lower_face`] with the face's kicker costs known to the flow family.
+fn lower_face_in(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
     let mut card = characteristics(&f.card, &f.printed_pt)?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);

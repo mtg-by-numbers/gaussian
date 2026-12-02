@@ -413,7 +413,9 @@ pub mod cond {
     pub const RING_BEARER: u8 = 3;
     /// The object the source is attached to now passes the filter (CR 301.5, 303.4).
     pub const ATTACHED: u8 = 4;
-    /// The source is a live object whose spell was kicked at least once (CR 702.33d).
+    /// The source is a live object whose spell was kicked at least once (CR
+    /// 702.33d); with a non-zero [`super::Cond::value`], kicked with a kicker
+    /// cost whose kick bit (`casting::kick::bit`) is in that mask (CR 702.33f).
     pub const KICKED: u8 = 6;
 }
 

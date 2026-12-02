@@ -43,4 +43,7 @@ pub enum Casting {
     /// CR 601.2f, 118.7a: this spell costs {1} less to cast for each point of
     /// total power of the permanents of this card type its caster controls.
     ReduceByPower(crate::filter::CardType),
+    /// CR 702.33c: optional additional mana cost paid any number of times
+    /// (multikicker).
+    Multikicker(Pips),
 }

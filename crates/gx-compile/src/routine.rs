@@ -261,6 +261,15 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Some(&(_, r)) => Ok(format!("r{r}")),
             None => Err("compile:unbound value".into()),
         },
+        // CR 702.33d: the source's kick total (its last-known kicks once gone).
+        Value::Kicks => {
+            let d = t.reg()?;
+            t.lines.push(format!(
+                "GET r{d}, ctx.self, #{}",
+                gx_prog::filter::prop::KICKS
+            ));
+            Ok(format!("r{d}"))
+        }
     }
 }
 

@@ -39,4 +39,7 @@ pub enum Cond {
     Paid(u8),
     /// The source spell (or permanent it became) was kicked (CR 702.33d, 702.33e).
     Kicked,
+    /// The source was kicked with its `n`th kicker cost (`n` 0 or 1, in card
+    /// order), CR 702.33b, 702.33f.
+    KickedWith(u8),
 }
