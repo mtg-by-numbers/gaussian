@@ -205,7 +205,7 @@ fn effects(list: &[Effect], hi: &mut u8) {
             Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
             // CR 111.1, 115.1: token abilities are compiled on the token face,
             // never in the enclosing routine's register frame.
-            Effect::CreateTokens(k) => {
+            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
                 player_ref(k.who, hi);
                 value(&k.count, hi);
             }

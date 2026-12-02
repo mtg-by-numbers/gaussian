@@ -182,6 +182,8 @@ pub enum Effect {
     Counter(ObjSet),
     /// Bind a computed number once when the instruction runs for later `Value::Bound` reads (CR 608.2h).
     BindValue(u8, Value),
+    /// Create one token and attach the source to it (CR 702.92a, living weapon).
+    CreateTokenAndAttach(Box<crate::tokens::CreateTokens>),
 }
 
 /// An ability's announced targets and its effects in order.

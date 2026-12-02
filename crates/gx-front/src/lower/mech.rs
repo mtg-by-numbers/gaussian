@@ -53,7 +53,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 9] = [
+pub const MECHANICS: [&str; 10] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -63,6 +63,7 @@ pub const MECHANICS: [&str; 9] = [
     "Morph",
     "Disguise",
     "Affinity",
+    "LivingWeapon",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -358,8 +359,41 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 gx_ir::casting::Casting::Affinity(t),
             )))
         }
+        // CR 702.92a: living weapon — when this Equipment enters, create a 0/0
+        // black Phyrexian Germ creature token, then attach this Equipment to it.
+        "LivingWeapon" => living_weapon(x, &refused),
         _ => Err(refused()),
     }
+}
+
+/// The `LivingWeapon` arm of [`mechanic`] (CR 702.92a).
+fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    let face = TokenFace {
+        types: vec![CardType::Creature],
+        supertypes: Vec::new(),
+        subtypes: vec!["Phyrexian".to_owned(), "Germ".to_owned()],
+        colours: vec![Colour::B],
+        pt: Some((0, 0)),
+        abilities: Vec::new(),
+    };
+    Ok(Ability::Triggered {
+        event: TriggerEvent::ZoneChange {
+            from: None,
+            to: Zone::Battlefield,
+            objects: Filter::SameObject(ObjRef::Source),
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::CreateTokenAndAttach(Box::new(CreateTokens {
+                count: Num::Fixed(1),
+                who: PlayerRef::You,
+                face,
+            }))],
+        },
+    })
 }
 
 /// The `Afterlife` arm of [`mechanic`].
