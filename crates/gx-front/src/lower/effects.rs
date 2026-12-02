@@ -3,12 +3,14 @@
 //!
 //! Lowered: an effect until end of turn (CR 611.2a, 514.2) whose
 //! evaluation is a snapshot (its set is fixed when it is made, CR 611.2c),
-//! made by the ability's source, on objects: one target, the source, or an
-//! object set. Its changes are power and toughness by fixed numbers or X
-//! (layer 7c, CR 613.4c, 611.2d), grants of the keywords `gx-ir` has
-//! (layer 6, CR 613.1f) and "the ability's controller gains control"
-//! (layer 2, CR 613.1b). Everything else refuses by its kind name: another
-//! duration (`Duration::*`), a live evaluation
+//! or live on exactly one designated object (the source or one target: both
+//! readings name that object, so it lowers as the snapshot), made by the
+//! ability's source, on objects: one target, the source, or an object set.
+//! Its changes are power and toughness by fixed numbers or X (layer 7c,
+//! CR 613.4c, 611.2d), grants of the keywords `gx-ir` has (layer 6,
+//! CR 613.1f) and "the ability's controller gains control" (layer 2,
+//! CR 613.1b). Everything else refuses by its kind name: another duration
+//! (`Duration::*`), a live evaluation of any other set
 //! (`EffectEvaluation::LiveObjects`), players as the subject
 //! (`EffectSubjects::*`), another change (`Change::*`), a control change to
 //! another player (`PlayerRef::*`) and an amount that is neither a constant
@@ -27,10 +29,11 @@ use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::keyword::Keyword;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
-pub const KINDS: [&str; 5] = [
+pub const KINDS: [&str; 6] = [
     "Operation::CreateContinuousEffect",
     "Duration::EndOfTurn",
     "EffectEvaluation::Snapshot",
+    "EffectEvaluation::LiveObjects",
     "Change::SetController",
     "Expr::AnnouncedX",
 ];
@@ -102,6 +105,29 @@ fn on(affected: &Value) -> Result<Recipient, Refusal> {
     })
 }
 
+/// Whether `affected` is exactly one designated object: the source or one
+/// target. A live effect on it names the same object a snapshot one does
+/// (CR 611.2c), so it lowers as the snapshot.
+fn live_one(affected: &Value) -> bool {
+    let Some([(k, objs)]) = affected.obj() else {
+        return false;
+    };
+    k == "Objects"
+        && kind(objs) == Some("One")
+        && matches!(kind(args(objs)), Some("Source" | "Target"))
+}
+
+/// The effect's evaluation: a snapshot, or a live one on one object
+/// (`live_one`); any other live set refuses.
+fn evaluation(a: &Value) -> Result<(), Refusal> {
+    let e = a.get("evaluation").unwrap_or(&Value::Null);
+    match e.str() {
+        Some("Snapshot") => Ok(()),
+        Some("LiveObjects") if live_one(a.get("affected").unwrap_or(&Value::Null)) => Ok(()),
+        _ => Err(format!("EffectEvaluation::{}", tag(e))),
+    }
+}
+
 /// The arguments of one `CreateContinuousEffect`, expanding an
 /// `ObjectSet::Union` into one effect per arm.
 pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
@@ -109,10 +135,7 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
     if d.str() != Some("EndOfTurn") {
         return Err(format!("Duration::{}", tag(d)));
     }
-    let e = a.get("evaluation").unwrap_or(&Value::Null);
-    if e.str() != Some("Snapshot") {
-        return Err(format!("EffectEvaluation::{}", tag(e)));
-    }
+    evaluation(a)?;
     if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
         return Err(shape("effect source"));
     }
@@ -156,10 +179,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if d.str() != Some("EndOfTurn") {
         return Err(format!("Duration::{}", tag(d)));
     }
-    let e = a.get("evaluation").unwrap_or(&Value::Null);
-    if e.str() != Some("Snapshot") {
-        return Err(format!("EffectEvaluation::{}", tag(e)));
-    }
+    evaluation(a)?;
     if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
         return Err(shape("effect source"));
     }

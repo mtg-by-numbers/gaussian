@@ -41,6 +41,10 @@ pub struct Cr2CombatWords {
     /// `goad`: its spell goads its target until its controller's next turn
     /// (CR 701.15a).
     pub goad: bool,
+    /// `unblockable`: its spell or ability makes its target creature unable
+    /// to be blocked until end of turn (CR 509.1b, 611.2a). With an
+    /// activated ability, the effect is the first one's.
+    pub unblockable: bool,
     /// Block requirements and attack/block costs compiled into `Program::combat_checks`.
     pub checks: Vec<CombatCheckWord>,
 }
@@ -91,6 +95,11 @@ fn must_attack(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn goad(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_combat.goad = true;
+    Ok(())
+}
+
+fn unblockable(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_combat.unblockable = true;
     Ok(())
 }
 
@@ -225,6 +234,11 @@ pub const WORDS: &[Word] = &[
         name: "goad",
         parse: goad,
         help: "goad: the spell's target creature is goaded until your next turn (CR 701.15a)",
+    },
+    Word {
+        name: "unblockable",
+        parse: unblockable,
+        help: "unblockable: the target creature can't be blocked this turn (CR 509.1b, 611.2a)",
     },
     Word {
         name: "cant-attack",

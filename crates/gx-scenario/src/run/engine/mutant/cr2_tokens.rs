@@ -128,6 +128,9 @@ group! {
     /// A Lander token puts the found basic land onto the battlefield untapped
     /// instead of tapped (CR 111.10u).
     LanderEntersUntapped,
+    /// A Map token's explore puts a +1/+1 counter on the creature even when a
+    /// land is revealed, as well as putting the land into hand (CR 111.10s).
+    ExploreCounterOnLand,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -137,8 +140,8 @@ pub const ALL: &[(M, &[&str])] = &[
         M::KindEffectsLost,
         &[
             "111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10j",
-            "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10u",
-            "111.10v", "111.10x",
+            "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10s",
+            "111.10u", "111.10v", "111.10x",
         ],
     ),
     (
@@ -146,7 +149,7 @@ pub const ALL: &[(M, &[&str])] = &[
         &[
             "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g",
             "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r",
-            "111.10u", "111.10v", "111.10x", "701.16", "701.16a", "701.7",
+            "111.10s", "111.10u", "111.10v", "111.10x", "701.16", "701.16a", "701.7",
         ],
     ),
     (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
@@ -188,6 +191,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::YoungHeroNoCounter, &["111.10r"]),
     (M::MutagenCounterLost, &["111.10v"]),
     (M::LanderEntersUntapped, &["111.10u"]),
+    (M::ExploreCounterOnLand, &["111.10s"]),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`); required

@@ -154,7 +154,7 @@ the mana part (601.2h).
 | Target-dependent costs | `cast_cand` prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
 | Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
-| Automatic payment | A game option chosen at setup and kept in the store; one deterministic rule over mechanical sources, activated through the window's own path in slot order; the window is posed whenever the rule does not pay | Always pay automatically; a policy outside the engine answering the window | Search and simulation want explicit payment where it matters and none where it does not; going through `activate::begin` keeps the events of the explicit path, and the fallback keeps every non-mechanical choice the seat's. CR 601.2g, 601.2h, 605.3a |
+| Automatic payment | A game option chosen at setup and kept in the store; one deterministic canonical rule over mechanical sources (fewest creatures, fewest sources, lowest ascending slots, with bounded greedy fallback), activated through the window's own path in slot order; the window is posed whenever the rule does not pay | Always pay automatically; a policy outside the engine answering the window | Search and simulation want explicit payment where it matters and none where it does not; going through `activate::begin` keeps the events of the explicit path, and the fallback keeps every non-mechanical choice the seat's. CR 601.2g, 601.2h, 605.3a |
 | Mana abilities | `Activate` frame with the `no_stack` flag; resolves inside the frame; resets the pass counter when activated with priority ([D17](00-decisions.md)); one with a cost part past mana and `{T}` (life, a sacrifice, a discard) also carries `marked` and pays under an undo mark, closed once its effect runs, so a part that fails after `{T}` or another part rolls the whole activation back (REVIEW-main-f7b03ba F6, 734.1) | Put on the stack and resolve at once | CR 605.3b, 117.4; no priority, no `Resolve` frame |
 | Linked abilities | Linked-ability records keyed by (ObjRef, link instance id), written by `LinkSet` and `LinkClear` | One chosen value per object (gorge) | gorge's 607 partial and deviates rows all come from per-object storage. CR 607.1, 607.5 |
 
@@ -731,27 +731,34 @@ answering the window with those abilities in slot order, less the
   multi-ability source exists, and otherwise the window is posed. Once no
   unit is assigned on a matching that pays, the rule below runs over the
   other sources.
-- **The rule.** While the pool plus the chosen sources' mana cannot pay: if
-  a coloured pip, in W, U, B, R, G, C order, has fewer unrestricted units of
-  its type than pips, choose for it the untaken source whose mechanical
-  abilities add the fewest types, ties by lowest slot, with its lowest-index
-  ability adding that type; otherwise (generic and `{S}` pips) the untaken
-  source adding the fewest types, ties by lowest slot, with its lowest-index
-  mechanical ability. Each source is chosen once, and the rule reads only
-  the store, so one state gives one plan.
+- **The rule.** Among all subsets of ready mechanical sources whose mana,
+  together with the pool, pays the locked total, `autopay::plan::best` chooses
+  the subset smallest by, in order: fewest creature sources (reading
+  Layer-4-aware types from `chars`), fewest sources in total, and the
+  ascending list of their slots compared element by element, lowest first. The
+  frame activates the lowest-slot source of the chosen set (using its assigned
+  ability when flexible): at the next opening that source is tapped and its
+  mana is in the pool, so the optimal subset is the same set minus that
+  source. Each source is chosen at most once, and the rule reads only the
+  store and `chars`, so one state gives one plan. When the search's candidate
+  cap (`MAX_CANDS`), node budget (`MAX_NODES`), or a non-uniform multi-ability
+  source makes `plan::best` return `None`, the engine falls back to the greedy
+  loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R, G, C
+  order before generic and `{S}`).
 - **Still asked.** The window is posed as without the option when the rule
   runs out of sources: a cost only a mana ability with a mana cost, a side
   effect or a register amount can pay; restricted mana the cost does not
-  admit; `{S}` from a source that is not snow; a greedy choice that strands
-  a pip. Modes, X and divisions are still announced at stages 1 and 3.
-  Hybrid and Phyrexian pips are not in the cost vector yet.
+  admit; `{S}` from a source that is not snow; a greedy fallback choice that
+  strands a pip past the bounded search's limits. Modes, X and divisions are
+  still announced at stages 1 and 3. Hybrid and Phyrexian pips are not in the
+  cost vector yet.
 - **Activations.** A non-mana ability whose total the pool does not pay
   opens the same window at its stage 9 (`control::pay`, shared with the
   cast), and the rule runs there too, never tapping the activation's own
   source when its cost has `{T}`.
-- **Cost.** The rule reads the pool, `chars` (controller) and the battlefield
-  segment's slot status, and writes nothing itself; each opening runs at most
-  one `mana::plan` per chosen source, no allocation (D2).
+- **Cost.** The rule reads the pool, `chars` (controller and Layer-4 types)
+  and the battlefield segment's slot status, and writes nothing itself; the
+  bounded subset search runs in stack storage with zero allocation (D2).
 
 The listing is unchanged (`castable` reads the same potential), so a cost
 no source can pay is refused the same way with the option on or off.

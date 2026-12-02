@@ -1,0 +1,133 @@
+# A Map token is a colourless Map artifact token with "{1}, {T}, Sacrifice
+# this token: Target creature you control explores. Activate only as a
+# sorcery" (CR 111.10, 111.10s, 701.44a).
+scenario a-map-token-makes-a-creature-explore
+cites 111.10 111.10s 701.44a
+source cr-rule 111.10s
+seats 2
+format duel
+tag token counters zone choose
+def "Chart Case" sorcery cost {U} token 1 "Chart Piece"
+def "Chart Piece" token-kind Map
+def "Field Hound" creature 2/2
+def "Ridge Wolf" creature 2/2
+def "Dusty Flat" land
+def "Iron Beetle" creature 1/1
+def "Bronze Stag" creature 3/3
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Ridge Wolf" as @wolf
+card p1 hand "Chart Case" as @case1
+card p1 hand "Chart Case" as @case2
+card p1 hand "Chart Case" as @case3
+card p1 hand "Quick Spark" as @spark
+mana p1 {U}{U}{U}{3}
+await @chart1 "Chart Piece"
+await @chart2 "Chart Piece"
+await @chart3 "Chart Piece"
+card p1 library "Dusty Flat" as @land
+card p1 library "Iron Beetle" as @top1
+card p1 library "Bronze Stag" as @top2
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @case1
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+subtype @chart1 Map
+colourless @chart1
+offered activate @chart1
+
+[actions]
+p1 cast @spark
+
+[expect]
+not-offered activate @chart1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered activate @chart1
+
+[actions]
+p1 cast @case2
+p1 pass
+p2 pass
+p1 cast @case3
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 3 artifact
+
+[actions]
+p1 activate @chart1
+
+[expect]
+decision p1 choose
+offered target @hound
+not-offered target @wolf
+
+[actions]
+p1 choose target @hound
+p1 pass
+p2 pass
+
+[expect]
+zone @land hand
+counter @hound +1/+1 0
+power @hound 2
+toughness @hound 2
+tokens p1 2
+events Reveal 1
+
+[actions]
+p1 activate @chart2 target @hound
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+counter @hound +1/+1 1
+power @hound 3
+toughness @hound 3
+zone @top1 graveyard
+tokens p1 1
+events Reveal 2
+
+[actions]
+p1 activate @chart3 target @hound
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+counter @hound +1/+1 2
+power @hound 4
+toughness @hound 4
+zone @top2 library
+library p1 @top2
+known @top2 p1
+known @top2 p2
+tokens p1 0
+events Reveal 3

@@ -183,7 +183,9 @@ impl<'a> Search<'a> {
         for (i, slot) in order.iter_mut().enumerate().take(n) {
             *slot = i as u8;
         }
-        if let Some(slice) = order.get_mut(..n) {
+        if !cands.is_sorted_by_key(|c| c.key)
+            && let Some(slice) = order.get_mut(..n)
+        {
             sort_by_key(cands, slice);
         }
         let mut want_types = 0u8;
@@ -333,7 +335,7 @@ impl<'a> Search<'a> {
         let nc = self.suf.first().map_or(0, |b| b[0].count);
         let cr = self.suf.first().map_or(0, |b| b[1].count);
         for target_c in 0..=cr {
-            if target_c == 0 && !self.group_can_pay(false) {
+            if target_c == 0 && cr > 0 && !self.group_can_pay(false) {
                 continue;
             }
             for target_k in target_c.max(1)..=n {
