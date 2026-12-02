@@ -182,7 +182,7 @@ groups! {
     cr_613::Cr613,
     cr_701::Cr701,
     cr_702a::Cr702a,
-    cr_702b::Cr702b + HOMES,
+    cr_702b::Cr702b + HOMES + SCOPED,
     cr_703_7::Cr7037,
     cr_8_903::Cr8903,
     cr_608_copy_token::Cr608CopyToken,

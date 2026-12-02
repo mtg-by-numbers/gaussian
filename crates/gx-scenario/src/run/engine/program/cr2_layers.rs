@@ -119,7 +119,8 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         p,
         t,
         from_regs: false,
-        cda: l.cda && w != Some(M::CdaNotFirst),
+        cda: (l.cda && w != Some(M::CdaNotFirst))
+            || (m == Mutation::SetStaticFirst && l.op == LayerOp::LoseAll),
         filter,
     })
 }

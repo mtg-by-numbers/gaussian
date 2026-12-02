@@ -94,7 +94,7 @@ mod seed;
 mod subtype;
 use base::base;
 pub use colour::colour_byte;
-pub use keyword::{has, kw};
+pub use keyword::{PROTECTION_ARG, PROTECTION_EVERYTHING, WARD_ARG, has, kw, protection};
 use patch::{diff, patch_status};
 use seed::seed;
 pub use subtype::{candidate, filter_subtypes, has_subtype, of as subtypes};
@@ -450,27 +450,6 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
         _ => {}
     }
     x.signature = s.to_le_bytes();
-}
-
-/// Where an [`Op::AddKeywords`] part that grants protection holds its
-/// quality: `arg` bits 48 to 55, a colours mask (CR 702.16a).
-pub const PROTECTION_ARG: u32 = 48;
-
-/// Where an [`Op::AddKeywords`] part that grants ward (without protection)
-/// holds its compact ward code byte: `arg` bits 48 to 55 (CR 702.21a).
-pub const WARD_ARG: u32 = 48;
-
-/// Bit 5 of `protection: u8`: protection from everything (CR 702.16j).
-pub const PROTECTION_EVERYTHING: u8 = 1 << 5;
-
-/// The colours entry `e` has protection from (CR 702.16a): its protection
-/// byte while it has the keyword.
-pub fn protection(e: &ChEntry) -> u8 {
-    if has(e, kw::PROTECTION) {
-        e.protection
-    } else {
-        0
-    }
 }
 
 /// Writes `work` as slot `si`'s entry when it differs; bumps `gen` and the
