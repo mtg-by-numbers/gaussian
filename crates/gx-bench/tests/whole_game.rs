@@ -15,9 +15,28 @@ fn skip() {
     println!("whole_game: SKIP: {}", gx_front::ogram::ABSENT);
 }
 
-/// `real_cmdr::picked_lists` writes the derived cache in the release directory,
-/// matches `real_cmdr::load`, and hits the cache on a second read; linking
-/// through a fresh lazy `Pool` lowers only the four decks' distinct cards.
+fn dir_is_read_only(dir: &std::path::Path) -> bool {
+    let probe = dir.join(format!(".whole-game-probe-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            false
+        }
+        Err(e) => matches!(
+            e.kind(),
+            std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem
+        ),
+    }
+}
+
+/// `real_cmdr::picked_lists` writes the derived cache in the release directory
+/// (when writable), matches `real_cmdr::load`, and hits the cache on a second
+/// read; linking through a fresh lazy `Pool` lowers only the four decks'
+/// distinct cards.
 #[test]
 fn picked_lists_cache_matches_load_and_links_lazily() {
     let lists = match real_cmdr::picked_lists() {
@@ -27,10 +46,15 @@ fn picked_lists_cache_matches_load_and_links_lazily() {
     };
     let dir = gx_front::ogram::default_dir().expect(gx_front::ogram::ABSENT);
     let cache = real_cmdr::lists_cache_path(&dir);
-    assert!(cache.is_file(), "derived deck-list cache was written");
-
-    let cached = real_cmdr::picked_lists().unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(cached, lists, "second call matches cached lists");
+    if cache.is_file() {
+        let cached = real_cmdr::picked_lists().unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(cached, lists, "second call matches cached lists");
+    } else {
+        assert!(
+            dir_is_read_only(&dir),
+            "derived deck-list cache was written"
+        );
+    }
 
     let built = real_cmdr::load().unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(lists, built.lists(), "cached lists match real_cmdr::load");
