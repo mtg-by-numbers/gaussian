@@ -226,7 +226,7 @@ fn artifact_kind(subtypes: &'static [&'static str], abilities: Vec<Activated>) -
 }
 
 /// A sorcery-speed `{COST}, {T}, Sacrifice this token: ASM` colourless artifact
-/// predefined token (Lander, Mutagen).
+/// predefined token (Lander, Mutagen, Map).
 fn sorcery_artifact(subtypes: &'static [&'static str], cost: &str, does: &str, aim: Aim) -> Kind {
     let mut a = ability(cost, true, true, does, &[]);
     a.sorcery = true;
@@ -234,10 +234,30 @@ fn sorcery_artifact(subtypes: &'static [&'static str], cost: &str, does: &str, a
     artifact_kind(subtypes, vec![a])
 }
 
-/// Sorcery-speed predefined artifact tokens (Lander, Mutagen; CR 111.10u,
-/// 111.10v — letter pairing follows issue #1080 order; pin carries no text).
+/// Sorcery-speed predefined artifact tokens (Map, Lander, Mutagen; CR 111.10s,
+/// 111.10u, 111.10v — letter pairing follows issue #1080 order; pin carries no text).
 fn sorcery_artifact_kind(name: &str) -> Option<Kind> {
     match name {
+        // CR 111.10s: "{1}, {T}, Sacrifice this token: Target creature you
+        // control explores. Activate only as a sorcery."
+        // Explore (CR 701.44a): reveal top card of library; if land put it
+        // into hand, else put a +1/+1 counter on the creature and you may put
+        // the revealed card into your graveyard (reuses the raw explore ops
+        // from I1084b / scenarios/701/explore-*.scn; no gx-compile routine).
+        "Map" => Some(sorcery_artifact(
+            &["Map"],
+            "{1}",
+            "TAKE_TOP s0, ctx.controller, #1; FOR_EACH_IN r1, s0, #12; REVEAL r1, #15; TEST r2, #0, r1; JUMP_IF_NOT r2, #7; MOVE r1, #1, #0; RET; ADD_COUNTERS r0, #1, #1; CHOOSE_MAY r3, ctx.controller; JUMP_IF_NOT r3, #11; MOVE r1, #3, #0; RET; ADD_COUNTERS r0, #1, #1; RET",
+            Aim {
+                targets: vec![TargetKind::Creature],
+                wheres: vec![(0, Where::YouControl)],
+                filters: vec![FilterWords {
+                    types: LAND,
+                    zone: gx_view::ce::part::zone_bit::LIBRARY,
+                    ..FilterWords::default()
+                }],
+            },
+        )),
         // CR 111.10u: "{2}, {T}, Sacrifice this token: Search your library for a
         // basic land card, put it onto the battlefield tapped, then shuffle.
         // Activate only as a sorcery."
@@ -271,10 +291,10 @@ fn sorcery_artifact_kind(name: &str) -> Option<Kind> {
 }
 
 /// The predefined token `name` (CR 111.10): Treasure, Food, Gold, Walker,
-/// Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Lander, Mutagen,
-/// RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous,
-/// RoleWicked or RoleYoungHero. The others (Incubator, Map, Junk) are not
-/// yet built in the scenario card table.
+/// Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Map, Lander,
+/// Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous,
+/// RoleWicked or RoleYoungHero. The others (Incubator, Junk) are not yet
+/// built in the scenario card table.
 fn kind(name: &str) -> Option<Kind> {
     if let Some(r) = role_kind(name).or_else(|| sorcery_artifact_kind(name)) {
         return Some(r);
@@ -382,13 +402,13 @@ fn kind(name: &str) -> Option<Kind> {
 fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let name = c.word(
-        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
+        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
     )?;
     let Some(k) = kind(name) else {
         return err(
             line,
             format!(
-                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
+                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Map, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
             ),
         );
     };

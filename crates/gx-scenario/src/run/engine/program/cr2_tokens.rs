@@ -42,7 +42,7 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
 ];
 
 /// Applies `token-kind` row mutations for a single predefined token def.
-fn mutate_kind(kind: &str, mutation: Mutation, row: &mut Row) -> Result<(), String> {
+fn mutate_kind(kind: &str, d: &Def, mutation: Mutation, row: &mut Row) -> Result<(), String> {
     let Mutation::Cr2Tokens(m) = mutation else {
         return Ok(());
     };
@@ -67,6 +67,22 @@ fn mutate_kind(kind: &str, mutation: Mutation, row: &mut Row) -> Result<(), Stri
                 a.ops = super::routine(Some(
                     "LOAD r0, #1; SEARCH r0, #0, ctx.controller; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #2; SHUFFLE ctx.controller; RET",
                 ))?;
+            }
+        }
+        ("Map", M::ExploreCounterOnLand) => {
+            if let (Some(a), Some(def_a)) = (row.abilities.first_mut(), d.activated.first()) {
+                // CR 111.10s broken: a land on top wrongly puts a +1/+1 counter
+                // on the exploring creature as well as putting the land in hand.
+                let bad = def_a
+                    .does
+                    .replace("FOR_EACH_IN r1, s0, #12;", "FOR_EACH_IN r1, s0, #13;")
+                    .replace("JUMP_IF_NOT r2, #7;", "JUMP_IF_NOT r2, #8;")
+                    .replace("JUMP_IF_NOT r3, #11;", "JUMP_IF_NOT r3, #12;")
+                    .replace(
+                        "MOVE r1, #1, #0; RET;",
+                        "MOVE r1, #1, #0; ADD_COUNTERS r0, #1, #1; RET;",
+                    );
+                a.ops = super::routine(Some(&bad))?;
             }
         }
         ("Powerstone" | "Vibranium", M::RestrictionIgnored) => {
@@ -135,7 +151,7 @@ pub(super) fn row(
         )))?;
     }
     if let Some(kind) = w.kind.as_deref() {
-        mutate_kind(kind, mutation, row)?;
+        mutate_kind(kind, d, mutation, row)?;
     }
     // CR 701.40g broken: an instant or sorcery card with no spell routine
     // reads as a creature in the card table so TURN_FACE_UP turns it face up.

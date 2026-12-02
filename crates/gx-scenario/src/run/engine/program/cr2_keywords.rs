@@ -110,6 +110,30 @@ fn text(kind: u8, times: u8, m: Mutation) -> String {
     )
 }
 
+/// CR 701.44a: flips an explore routine's +1/+1 counter from the nonland
+/// branch to the land branch for both spell and activated-ability routines.
+fn mutate_explore_land_counter(d: &Def, row: &mut Row) -> Result<(), String> {
+    let rewrite = |t: &str| {
+        t.contains("MOVE r1, #1, #0; RET; ADD_COUNTERS r0, #1, #1; CHOOSE_MAY")
+            .then(|| {
+                t.replace("JUMP_IF_NOT r2, #7;", "JUMP_IF_NOT r2, #8;")
+                    .replace(
+                        "MOVE r1, #1, #0; RET; ADD_COUNTERS r0, #1, #1; CHOOSE_MAY",
+                        "MOVE r1, #1, #0; ADD_COUNTERS r0, #1, #1; RET; CHOOSE_MAY",
+                    )
+            })
+    };
+    if let Some(bad) = d.does.as_deref().and_then(rewrite) {
+        row.ops = routine(Some(&bad))?;
+    }
+    for (a, def_a) in row.abilities.iter_mut().zip(&d.activated) {
+        if let Some(bad) = rewrite(&def_a.does) {
+            a.ops = routine(Some(&bad))?;
+        }
+    }
+    Ok(())
+}
+
 /// The `keywords` lane's part of def `i`'s row.
 pub(super) fn row(
     d: &Def,
@@ -196,17 +220,8 @@ pub(super) fn row(
     // CR 701.44a: explore puts a +1/+1 counter on the creature only when a
     // nonland (or no card) is revealed, never when a land is revealed; flip
     // the counter to the land branch under `ExploreLandGetsCounter`.
-    if mutation == Mutation::Cr2Keywords(M::ExploreLandGetsCounter)
-        && let Some(t) = d.does.as_deref()
-        && t.contains("MOVE r1, #1, #0; RET; ADD_COUNTERS r0, #1, #1; CHOOSE_MAY")
-    {
-        let bad = t
-            .replace("JUMP_IF_NOT r2, #7;", "JUMP_IF_NOT r2, #8;")
-            .replace(
-                "MOVE r1, #1, #0; RET; ADD_COUNTERS r0, #1, #1; CHOOSE_MAY",
-                "MOVE r1, #1, #0; ADD_COUNTERS r0, #1, #1; RET; CHOOSE_MAY",
-            );
-        row.ops = routine(Some(&bad))?;
+    if mutation == Mutation::Cr2Keywords(M::ExploreLandGetsCounter) {
+        mutate_explore_land_counter(d, row)?;
     }
     // CR 701.50a: connive adds a +1/+1 counter only when a nonland card is
     // discarded; count any discarded card under `ConniveCountsLand`.
