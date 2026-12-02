@@ -5,7 +5,7 @@ use super::{Parts, W};
 use crate::schema::mix;
 use gx_state::event::emit::stack_word;
 use gx_state::store::d01_store_identity_zones::Slot;
-use gx_state::zone::{self, END};
+use gx_state::zone::{self, END, status};
 
 /// Step 1: each object's position in an ordered zone (library, graveyard,
 /// stack: CR 401.2, 404.2, 405.1), `END` elsewhere.
@@ -57,7 +57,8 @@ pub(super) fn key0(p: &Parts<'_>, s: &Slot, pos: u16) -> u64 {
             | u64::from(s.zone) << 40
             | u64::from(s.bits_owner) << 48
             | u64::from(s.known) << 56,
-        u64::from(s.status)
+        // `MARK_SRC` is the sweep's hint, not game state (08 "Lifetimes").
+        u64::from(s.status & !status::MARK_SRC)
             | u64::from(s.damage) << 16
             | u64::from(s.cast_x) << 32
             | u64::from(s.cast_flags) << 48,

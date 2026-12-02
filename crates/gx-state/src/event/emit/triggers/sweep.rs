@@ -1,5 +1,6 @@
-//! The trigger-record sweeps of `ZoneMove` and `TurnBegin` (08
-//! "Lifetimes", REVIEW-main F24).
+//! The trigger-record sweeps of `ZoneMove`, `PushSpell` and `TurnBegin` (08
+//! "Lifetimes", REVIEW-main F24), and the `MARK_SRC` hint that lets a move of
+//! an object no record names skip its sweep.
 
 use super::*;
 
@@ -13,17 +14,23 @@ pub(in crate::event::emit) enum Sweep {
 }
 
 /// The rows a sweep journaled, as free-mask words: [`Regions::marks_sweep_put`]
-/// frees these and walks no record (a sweep that found nothing costs the
-/// put one test per word).
+/// frees these and walks no record; a sweep that found nothing (`any` clear)
+/// costs the put one test.
 #[derive(Clone, Copy)]
-pub(in crate::event::emit) struct Swept([u32; WORDS]);
+pub(in crate::event::emit) struct Swept {
+    words: [u32; WORDS],
+    any: bool,
+}
 
 /// Free-mask words of the record table at the widest layout (S/8 rows).
 const WORDS: usize = crate::store::n8::S / 8 / 32;
 
 impl Swept {
     /// Nothing swept.
-    pub(in crate::event::emit) const NONE: Self = Self([0; WORDS]);
+    pub(in crate::event::emit) const NONE: Self = Self {
+        words: [0; WORDS],
+        any: false,
+    };
 }
 
 impl<B: MarkOps> Regions<'_, B> {
@@ -40,20 +47,32 @@ impl<B: MarkOps> Regions<'_, B> {
         self.trig_free.get(k).map_or(0, |w| !w)
     }
 
+    /// Whether a record may name the object `o` as its source: its slot has
+    /// the `MARK_SRC` hint ([`Self::mark_src_save`] sets it with the record).
+    fn may_be_source(&self, o: u32) -> bool {
+        let si = usize::from(ObjRef::from_u32(o).slot);
+        self.slots
+            .get(si)
+            .is_some_and(|s| s.status & status::MARK_SRC != 0)
+    }
+
     /// Journals the trigger records sweep `w` frees and returns them;
-    /// `None` sweeps nothing. It walks the used rows only, a free-mask word
-    /// at a time, so a table with no used row costs one test per 32 rows and
-    /// no scan.
+    /// `None` sweeps nothing, and so does a `Stale` sweep of an object whose
+    /// slot lacks the `MARK_SRC` hint (no record names it: one status read).
+    /// It walks the used rows only, a free-mask word at a time, so a table
+    /// with no used row costs one test per 32 rows and no scan.
     pub(in crate::event::emit) fn marks_sweep_save(
         &mut self,
         w: Option<Sweep>,
         ev: u16,
     ) -> Result<Swept, EmitError> {
         let mut out = Swept::NONE;
-        let Some(w) = w else {
-            return Ok(out);
+        let w = match w {
+            Some(Sweep::Stale(o)) if !self.may_be_source(o) => return Ok(out),
+            Some(w) => w,
+            None => return Ok(out),
         };
-        for (k, hit) in out.0.iter_mut().enumerate().take(self.trig_free.len()) {
+        for (k, hit) in out.words.iter_mut().enumerate().take(self.trig_free.len()) {
             let mut m = self.used_word(k);
             while m != 0 {
                 let i = 32 * k + m.trailing_zeros() as usize;
@@ -65,6 +84,7 @@ impl<B: MarkOps> Regions<'_, B> {
                     self.free_word(region::PENDING, target::MARKS_FREE, k, ev)?;
                 }
                 *hit |= 1 << (i % 32);
+                out.any = true;
                 let prior = self.trig_records.get(i).copied().ok_or(full(1))?;
                 let b = mark_to_bytes(&prior);
                 self.save_row(region::PENDING, target::MARKS, TrigMark::SIZE * i, &b, ev)?;
@@ -75,7 +95,10 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// Frees the rows [`Self::marks_sweep_save`] journaled.
     pub(in crate::event::emit) fn marks_sweep_put(&mut self, swept: Swept) {
-        for (k, &word) in swept.0.iter().enumerate() {
+        if !swept.any {
+            return;
+        }
+        for (k, &word) in swept.words.iter().enumerate() {
             let mut m = word;
             while m != 0 {
                 let i = 32 * k + m.trailing_zeros() as usize;
@@ -85,6 +108,31 @@ impl<B: MarkOps> Regions<'_, B> {
                     *x = TrigMark::ZERO;
                 }
             }
+        }
+    }
+
+    /// Journals the status of the slot that record source `source` names
+    /// before a record naming it is written, when the slot lacks the
+    /// `MARK_SRC` hint (08 "Lifetimes"); with the hint already set nothing is
+    /// journalled. [`Self::mark_src_put`] sets it.
+    pub(in crate::event::emit) fn mark_src_save(
+        &mut self,
+        source: u32,
+        ev: u16,
+    ) -> Result<(), EmitError> {
+        let si = usize::from(ObjRef::from_u32(source).slot);
+        if si < self.slots.len() && !self.may_be_source(source) {
+            self.save_slot(si, slot_at::STATUS, 2, ev)?;
+        }
+        Ok(())
+    }
+
+    /// Sets the `MARK_SRC` hint on the slot a record source names (after
+    /// [`Self::mark_src_save`]).
+    pub(in crate::event::emit) fn mark_src_put(&mut self, source: u32) {
+        let si = usize::from(ObjRef::from_u32(source).slot);
+        if let Some(s) = self.slots.get_mut(si) {
+            s.status |= status::MARK_SRC;
         }
     }
 }

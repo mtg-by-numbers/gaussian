@@ -117,7 +117,9 @@ const OTHER_STATUS: u16 = !(status::TAPPED
     | status::DEATHTOUCHED
     | status::REVEALED
     | status::SICK
-    | status::PILE_DOWN);
+    | status::PILE_DOWN
+    // The trigger-record sweep's hint, engine bookkeeping (08 "Lifetimes").
+    | status::MARK_SRC);
 
 /// Every slot field, with its facet (docs/hld/spec/facets.toml).
 const FIELDS: [Field; 35] = [

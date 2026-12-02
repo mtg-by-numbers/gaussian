@@ -414,6 +414,19 @@ cleared rows and undo restores them. `ZoneMove` and `TurnBegin` therefore
 hold `PENDING` in their write-sets ([03](03-events-journal.md), `events.toml`).
 The sweep walks the used rows only, a free-mask word at a time, so a game
 with no trigger record pays one word test per 32 rows per move and no scan. `TriggerPend` takes the lowest free row.
+
+The record source's slot carries a hint, `status` bit 13 `MARK_SRC`
+([slot.toml](layouts/slot.toml)): the `TriggerPut` that writes a record's
+source sets it, journalling the slot's `status` first when the bit is clear.
+A `ZoneMove` or `PushSpell` of an object whose slot lacks the bit skips the
+sweep after one status read, and a sweep that frees nothing skips its write
+loop. The bit is never cleared by a sweep: a record freed while its source
+stays leaves the bit on a living object, which costs one walk at that
+object's next move and then goes with the move (it is not in `CARRIED`, CR
+400.7). Correctness needs only that the bit is never absent while a record
+names the slot. It is engine bookkeeping: no view reads it, a change of it
+owns no facet, and the canonical blob and the blob diff mask it out
+([12](12-state-blob.md)).
 A row is live only while its source exists and its ability either fired this
 turn under "only once each turn" or is a state trigger pending or on the stack.
 Filling 80 rows needs 80 such abilities on distinct live objects firing in one

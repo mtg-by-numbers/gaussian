@@ -14,7 +14,7 @@ use gx_state::store::d08_triggers::{Delayed, Pending, TrigMark};
 use gx_state::store::d10_combat::Combatant;
 use gx_state::store::d11_copy_faces::Pile;
 use gx_state::store::d15_everything_in::Sticker;
-use gx_state::zone::{self, END};
+use gx_state::zone::{self, END, status};
 
 /// An ObjRef-form value with its slot replaced by that slot's CIx;
 /// incarnation-0 values (none, a seat, a set id) unchanged.
@@ -83,6 +83,9 @@ pub(super) struct PartsMut<'a> {
 pub(super) fn rewrite_slots(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     let inv = &*w.inv;
     for (s, r) in o.slots.iter_mut().zip(w.rank.iter()) {
+        // The trigger-record sweep's hint is engine bookkeeping, not game
+        // state: game-equal stores give one blob (08 "Lifetimes").
+        s.status &= !status::MARK_SRC;
         s.attached = re(s.attached, inv);
         s.stack_source = re(s.stack_source, inv);
         s.attach_head = re1(s.attach_head, inv);

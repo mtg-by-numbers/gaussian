@@ -27,6 +27,13 @@ pub const PILE_DOWN: u16 = 1 << 11;
 /// Dealt damage by a source with deathtouch since damage was last cleared
 /// (CR 704.5h; facet `DEATHTOUCHED`, written by `MarkDamage` and `ClearDamage`).
 pub const DEATHTOUCHED: u16 = 1 << 12;
+/// A trigger record names this object as its source (08 "Lifetimes"). A
+/// hint for the record sweep of a zone move and a cast: set and journalled
+/// when a record naming the slot is written, cleared by the object's zone
+/// move (not [`CARRIED`]), never cleared by a sweep and never relied on to be
+/// exact. Engine bookkeeping, not game state: no view reads it, and the
+/// canonical blob masks it out.
+pub const MARK_SRC: u16 = 1 << 13;
 /// The bits a zone move keeps: what the object is, not what happened to
 /// it. A token stays a token until it ceases to exist (CR 111.7, 111.8),
 /// and a spell copy stays a copy (CR 707.10a).

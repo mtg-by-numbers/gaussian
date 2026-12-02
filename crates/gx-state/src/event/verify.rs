@@ -26,12 +26,15 @@ const STATUS_FACETS: [FacetSet; 16] = [
     facet::KNOWN,
     facet::PILE,
     facet::DEATHTOUCHED,
-    facet::ALL,
+    // `MARK_SRC`: the sweep's hint, read by no view (08 "Lifetimes").
+    0,
     facet::ALL,
     facet::ALL,
 ];
 
-const _: () = assert!(status::DEATHTOUCHED == 1 << 12 && status::PILE_DOWN == 1 << 11);
+const _: () = assert!(
+    status::DEATHTOUCHED == 1 << 12 && status::PILE_DOWN == 1 << 11 && status::MARK_SRC == 1 << 13
+);
 
 /// Facets of a status change from `a` to `b`.
 pub const fn status_facets(a: u16, b: u16) -> FacetSet {
