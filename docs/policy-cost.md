@@ -75,6 +75,7 @@ cargo run --release -p gx-bench --example policy_cost -- --policy heuristic --se
 - **Hardware cycles on an idle chip.** Because the local build machine stayed above the 0.1 per-core load gate during the measurement window, `cycles:u` was skipped as `busy`; re-running `tools/bench/policy_cost.py` when the machine is quiet populates cycles without changing the Callgrind columns.
 - **Stack-heavy or custom decks.** Measurements use the four pinned mono-colour Commander decks from `real_cmdr::fixed` with automatic payment enabled, not decks with deep trigger stacks or manual mana-window payment.
 - **Gated regression budgets.** These numbers are a local baseline at `725f87f79c`; gated policy-cost rows inside protected `crates/gx-bench/src/` are separate work.
+- **Policy trait, baseline rules and parity runs.** See the consolidated hub [Bots and policies](policies.md) and its design doc [26 policies](hld/26-policies.md).
 
 ---
 

@@ -1,0 +1,234 @@
+# Bots and policies
+
+A **policy** answers one decision for one seat from what that seat may know. **Drivers** own everything else: stores, stepping, seeds, forks, batching and counts. **Parity runs** play the same shared deals on four engines to find where rules disagree and pin performance comparisons to identical games.
+
+```mermaid
+flowchart LR
+  subgraph drivers["Drivers: games, seeds, forks, counts"]
+    BR["bench runner<br/>gx-bench"]
+    PD["parity driver<br/>xengine example"]
+    SV["server session<br/>gx-server"]
+    SC["scenario runner<br/>gx-scenario"]
+  end
+  subgraph core["Engine: gx-core, gx-state"]
+    SA["step, apply"]
+    CS[("ChanceSource,<br/>journal, Scratch")]
+  end
+  subgraph pol["gx-policy"]
+    P["choose"]:::key
+  end
+  OT["out-of-tree policies"]:::engine
+  drivers -->|step, apply| SA
+  SA -.-> CS
+  drivers -->|"SeatView, Pending, Ctx"| P
+  P -->|index| drivers
+  OT -.->|impl Policy| P
+```
+
+<div class="stats"><a class="stat" href="#baselines"><span class="stat-q">Registered baselines</span><span class="stat-v">5</span><span class="stat-u">in gx-policy::registry</span><span class="stat-c">first, random, fixed, fixed-commander, heuristic</span></a><a class="stat" href="#parity-runs"><span class="stat-q">Identical games, all engines</span><span class="stat-v">—</span><span class="stat-u">canon-fixed</span><span class="stat-c">No parity run yet</span></a><a class="stat" href="#parity-runs"><span class="stat-q">Mean agreement depth</span><span class="stat-v">—</span><span class="stat-u">decisions before divergence</span><span class="stat-c">No parity run yet</span></a><a class="stat" href="#parity-runs"><span class="stat-q">Games compared</span><span class="stat-v">—</span><span class="stat-u">four-engine parity</span><span class="stat-c">No parity run yet</span></a></div>
+
+No parity run yet: parity figures arrive at publish time from `parity.json` and are never committed to tracked files.
+
+## Where to start
+
+This page is the consolidated entry point for bots, seeding, state encoding, policy cost and cross-engine parity:
+
+- **[Policies design](hld/26-policies.md):** the `gx-policy` contract, policy-versus-driver boundary, canonical decisions and how gaussian compares with gorge.
+- **[Seeding](seeding.md):** the stateless SplitMix64 decision-seed primitive, domain-separation tags, golden vectors and instruction cost per draw.
+- **[State encoding](state-encoding.md):** exact `SeatView`, `FullView`, `rows/1` encoder blocks, option decoding and bit-level canonical decision layouts.
+- **[Policy cost](policy-cost.md):** measured Callgrind instructions per decision and whole-game `Replay` differencing for each baseline.
+- **[Parity runbook](../tools/xengine/runbook.md):** commands to build all four engines and run the parity and timing suite on a quiet box.
+- **[Benchmarks](bench/README.md)** and **[methods](bench/methods.md):** whole-engine instruction counts and cross-engine speed comparisons.
+
+## What a bot is
+
+Every bot implements one trait in `gx-policy` ([`crates/gx-policy/src/lib.rs`](../crates/gx-policy/src/lib.rs)):
+
+```rust
+pub trait Policy {
+    fn info(&self) -> &'static Info;
+    fn reset(&mut self, seed: u64, seat: u8);
+    fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16;
+    fn note(&self) -> obs::Note {
+        obs::Note::NONE
+    }
+}
+```
+
+| Part | Contract |
+|---|---|
+| Input | `&SeatView` (what the answering seat may know), `&Pending` (legal action codes in canonical order) and `&Ctx` (`seed`, `seat`, `ordinal`, `turn`) |
+| Output | one `u16` index into `p.codes`, clamped by `gx_policy::answer` (`0` is always legal) |
+| Randomness | stateless `gx_policy::draw(cx, salt, bound)` only ([Seeding](seeding.md)); never a carried generator |
+| Memory | fixed-size per-game state declared in `Info::memory_bytes`, cleared by `reset`, and `Clone` for forking drivers |
+
+Hidden information is enforced by the type system: `SeatView` keeps its store board private, omits slot numbers and exposes other hands and every library as counts only, so a `Policy` cannot read a hidden card.
+
+## View modes: masked and clairvoyant
+
+The engine always holds full state and has no clairvoyant flag; the view switch lives at the projection in `gx-encode` and the trait in `gx-policy`.
+
+- **Masked (`--view=masked`, default):** a `Policy` reads `&SeatView`, hiding opponents' hands, every library and face-down cards the seat does not know.
+- **Clairvoyant (`--view=clairvoyant`):** a cheating bot must implement the separate trait `ClairvoyantPolicy` over `&FullView` (every hidden zone filled), making full-information access visible in the function signature.
+- **Runtime selection, never a Cargo feature:** drivers stamp `view=masked` or `view=clairvoyant` into every trace header and report.
+- **Strict isolation:** parity runs are masked-only, `gx-server` refuses clairvoyant seats at live tables, and masked and clairvoyant results are never compared as equal (clairvoyant runs are only an upper bound, a training teacher or a rules diagnostic).
+
+See [State encoding](state-encoding.md#masked-versus-clairvoyant-views) for the exact `SeatView` and `FullView` zone layouts, compile-time checks and hidden-card permutation tests.
+
+## Baselines
+
+`gx-policy` ships one canonical copy of every baseline; measured instructions per decision live on [Policy cost](policy-cost.md).
+
+<!-- main-table -->
+
+| Name | Rule | `needs_chars` | Memory (bytes) | Cost class |
+|---|---|---:|---:|---|
+| `first` | Always pick index `0` (keep, pass priority, first option). | no | 0 | minimal (`SeatView` only) |
+| `random` | Uniform draw over `0..p.codes.len()` via `draw` (`tag::RANDOM`). | no | 0 | minimal (`SeatView` + one `draw`) |
+| `replay` | Play back a caller-owned answer slice (`0` past the end); not in the registry. | no | 16 | minimal (baseline for `Replay` differencing) |
+| `fixed` | Keep; land precombat main; spell postcombat main; attack all; never block; 16-entry payment memory. | no | 84 | low (`SeatView` + linear option scan) |
+| `fixed-commander` | `fixed` plus cast commanders in main and up to 4 non-mana activations in postcombat main. | no | 84 | low (`SeatView` + linear option scan) |
+| `heuristic` | Mulligan to 2 to 5 lands; curve out by mana value; combat and target scoring; `tag::TIEBREAK`. | yes | 24 | moderate (pulls `chars`, scans board) |
+
+## Write your own
+
+Implement `gx_policy::Policy` and hand your policy to any driver through `gx_policy::answer` (or `gx_policy::answer_with` when attaching an observability sink). Policies outside this repository implement the same trait against a pinned gaussian commit.
+
+```rust
+use gx_core::legal::{class, class_of};
+use gx_encode::{Pending, SeatView};
+use gx_policy::{Ctx, Info, Policy, Tier, answer};
+
+#[derive(Clone, Copy, Default)]
+pub struct LandFirst;
+
+static INFO: Info = Info {
+    name: "land-first",
+    tier: Tier::Experimental,
+    needs_autopay: true,
+    needs_chars: false,
+    memory_bytes: 0,
+};
+
+impl Policy for LandFirst {
+    fn info(&self) -> &'static Info { &INFO }
+    fn reset(&mut self, _seed: u64, _seat: u8) {}
+    fn choose(&mut self, _v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx) -> u16 {
+        p.codes.iter().position(|&c| class_of(c) == class::SPECIAL).unwrap_or(0) as u16
+    }
+}
+
+// Driver loop:
+// let idx = answer(&mut policy, &mut store, chars, &decision, codes, &cx);
+```
+
+Every policy keeps three determinism rules:
+
+- **No carried RNG or ambient randomness:** draw only through `gx_policy::draw(cx, salt, bound)` using distinct salts.
+- **No allocation, clock or panic in `choose`:** drivers test policies under `gx_alloc::check::arm()`; return `0` when in doubt.
+- **Fixed-size `Clone` memory:** declare its size in `Info::memory_bytes` and clear every field in `reset(seed, seat)`.
+
+## Policy versus driver
+
+A policy never knows whether it is playing alone, in a ten-thousand-game batch, under Callgrind, inside a search rollout or at a server table. Because batching is a harness knob that changes independently of rules, `choose` takes no driver handle and the trait has no game-loop method.
+
+| Runner need | How `Policy` gives it | Checked by |
+|---|---|---|
+| determinism | pure function of `(view, pending, ctx, memory)` plus `draw` | solo game equals game inside a batch |
+| no hot-path allocation | fixed-size memory, no heap structures in `choose` | armed checking allocator per baseline |
+| cheap forks | `Clone` memory of declared size, no generator state | `Info::memory_bytes` |
+| attributable cost | driver brackets `answer`; Callgrind diffs against `Replay` | [Policy cost](policy-cost.md) |
+
+## Parity runs
+
+Four engines — gaussian, gorge, dirac and the third-party engine — play identical deals under one shared canonical vocabulary (`gx-oracle::canon` and `::trace`). Gaussian writes the shared `start.jsonl` deals, each adapter translates posed decisions into sorted `u64` canonical actions over deal ids, and `tools/xengine/parity/parity.py` compares the resulting traces offline.
+
+```mermaid
+flowchart LR
+  D["gaussian deals"] --> SF[("start file")]
+  SF --> GA["gaussian"] & GO["gorge"] & DI["dirac"] & TP["third-party"]:::engine
+  GA & GO & DI & TP --> AD["adapter:<br/>canonical decision"]
+  AD --> PO["canon policy"]:::key
+  PO --> AD
+  AD --> TR[("trace per engine")]
+  TR --> CMP{"first differing<br/>line?"}
+  CMP -->|none| ID["identical game"]
+  CMP -->|k| CL["classify, triage"]
+```
+
+No parity run yet. Once a parity run is published, this section renders four charts from `parity.json` and `results.json` (never committed):
+
+- **Identical-game rate per pair (`xychart-beta` bar):** reads `pairs[pair].identical_rate` for each engine pair under `canon-fixed` and `canon-random`.
+- **First-divergence classes per pair (stacked bar):** reads `pairs[pair].classes` across the divergence classes below.
+- **Canonical versus native decisions per game (grouped bar):** reads `per_engine[e].canonical`, `native` and `elided` (canonical counts match on identical games by construction; native counts show each engine's own decision grain).
+- **Time and instructions per canonical decision:** reads validated perf rows from `results.json` (only rows whose rolling `trace_hash` equals the parity run's); gaussian's per-baseline policy overhead is on [Policy cost](policy-cost.md).
+
+<details>
+<summary>Full numbers: canonical decision, 7 rows</summary>
+
+| Part | Summary (full 29-row bit table on [State encoding](state-encoding.md#the-canonical-decision-encoding)) |
+|---|---|
+| object ref (`u16`) | `0..=7` seats; `16 + seat*128 + pos` dealt cards; `0x4000 + n` created objects; `0xFFFF` none |
+| action (`u64`) | `act:8 \| a:16 \| b:16 \| x:16 \| flags:8`, sorted ascending; choice index is the sorted position |
+| decision (`D`) | `game`, `k`, `seat`, `kind`, `purpose`, `n`, FNV-1a 64 `options-hash`, `chosen`, `action` |
+| grain rules | no mana abilities listed; auto-pay or canonical payment; single-option decision elision; one attacker/blocker at a time; CR 601.2 cast order; one trigger placement per decision |
+| projection (`S`) | turn, turn step, seats, sorted public zones, sorted battlefield entries, top-down stack zone; FNV-1a 64 hash at each sync point |
+| trace lines | `#` header (`view=masked`), `D`, `S`, `E` (rolling digest), `X` exceptions, `O`/`P` verbose extras, `B`/`U` bot-view lines |
+| start file | JSON Lines per game with deck filenames and 0-based indices for commanders, hand and library (no card names) |
+
+</details>
+
+<details>
+<summary>Full numbers: first-divergence classes, 10 rows</summary>
+
+| Class | Seen as | Usually | Action |
+|---|---|---|---|
+| `start` | `S` at `k = 0` differs | adapter setup | fix the adapter |
+| `unencodable` | `X ... unencodable` | adapter vocabulary gap | extend `canon` |
+| `payment` | `S` differs only in tapped flags or pool | auto-pay source choice | canonical payment rule |
+| `policy` | same `options-hash`, different `chosen` | policy copy drift | golden vectors |
+| `sequence` | different tag, `k`, `seat`, `kind` or `purpose` | grain or turn/trigger rule | triage |
+| `options` | same decision, different `n` or `options-hash` | legality, timing, affordability | triage |
+| `projection` | same decisions, `S` differs | resolution, triggers, SBA, combat | triage |
+| `terminal` | `E` differs or trace ends early | loss or win rule (CR 104, 903.10a) | triage |
+| `chance` | `X ... chance` before `k` | post-deal randomness | exclude; filter deck |
+| `stall` | `X ... stall` | capacity or turn cap | count, never a pass |
+
+</details>
+
+## How a divergence becomes an issue
+
+```mermaid
+flowchart LR
+  TR[("first diverging<br/>trace line")] --> TG["triage with<br/>a CR id"]
+  TG --> RP["scenario repro<br/>with stand-ins"]:::key
+```
+
+Triage never uses majority vote. A rules-class divergence (`sequence`, `options`, `projection`, `terminal`) is diagnosed directly against a CR id:
+
+- **gaussian wrong:** file a gaussian issue carrying the class, `k`, seed, start-file hash, canonical action prefix, differing projection fields, CR id and a failing `gx-scenario` repro with invented stand-in cards (no card names).
+- **gorge or dirac wrong:** file a gorge ticket.
+- **third-party engine wrong:** record in the untracked run report only.
+
+## What it does not show
+
+- **Rules coverage:** parity runs exercise only the cards in the shared deck set; see [Compliance](compliance.md) and [Line coverage](coverage.md) for rule-id and source-line coverage.
+- **Bot playing strength:** `canon-fixed` and `canon-random` test rules agreement, not deck play quality.
+- **Stack-heavy play:** the shared deck set favors creature and sorcery-speed lines over deep response stacks.
+- **Chance after the deal:** phase-1 decks exclude cards that draw a random result after the opening deal; any game that still triggers one is marked `chance` and excluded from the identical-game denominator.
+
+## Full numbers
+
+<details>
+<summary>Full numbers: per-engine parity rows, 4 rows</summary>
+
+Populated from `parity.json` and `results.json` at publish time (no measured numbers are committed):
+
+| Engine | Policy | Canonical decisions/game | Native decisions/game | Elided/game | us/canonical decision | Instructions/canonical decision |
+|---|---|---:|---:|---:|---:|---:|
+| gaussian | `canon-fixed` | No parity run yet | No parity run yet | No parity run yet | No parity run yet | No parity run yet |
+| gorge | `canon-fixed` | No parity run yet | No parity run yet | No parity run yet | No parity run yet | No parity run yet |
+| dirac | `canon-fixed` | No parity run yet | No parity run yet | No parity run yet | No parity run yet | No parity run yet |
+| third-party engine | `canon-fixed` | No parity run yet | No parity run yet | No parity run yet | No parity run yet | No parity run yet |
+
+</details>

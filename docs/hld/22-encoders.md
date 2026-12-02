@@ -299,3 +299,5 @@ a hidden object in a listed zone) and `gx-infer`
 - [12 state blob](12-state-blob.md): redaction and the seat view agreement.
 - [14 speed and allocation](14-speed-alloc.md): edge pools and the encoder batch.
 - [17 wire protocol](17-wire-protocol.md): the decisions a seat is asked.
+- [State encoding](../state-encoding.md): exact `SeatView`, `FullView` and `rows/1` field tables and worked encoding example.
+- [26 policies](26-policies.md): the `Policy` and `ClairvoyantPolicy` traits that read `SeatView` and `FullView`.

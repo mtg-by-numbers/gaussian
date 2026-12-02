@@ -1,8 +1,7 @@
 //! `gx-policy`: a bot is a [`Policy`]: it answers one decision from its
 //! seat's view.
 //!
-//! Design: `docs/hld/00-overview.md` (edge-crate graph and the module map
-//! row `gx-policy`).
+//! Design: `docs/hld/26-policies.md` (and `docs/hld/00-overview.md`, row `gx-policy`).
 //!
 //! A policy gets the seat's [`SeatView`] (what that seat may know, CR 400.2),
 //! the [`Pending`] decision (its legal list, in canonical order) and a

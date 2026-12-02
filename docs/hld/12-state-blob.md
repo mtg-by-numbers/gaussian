@@ -311,7 +311,9 @@ at the next sync point's hash.
 
 A harness that cannot express an intent in its engine (an action its engine
 offers no way to take) reports it untranslatable, and that engine abstains for
-the game, as for an unsupported card.
+the game, as for an unsupported card. Until blob exporters exist for every
+engine, phase-1 cross-engine parity runs refine D22 intents into sorted
+canonical decisions and a sync-point projection hash ([26 policies](26-policies.md#canonical-decisions)).
 
 - **Encode**: write each section into a caller-provided buffer of 64 KB;
   no allocation. **Decode** into a gaussian store: build the program from the

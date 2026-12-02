@@ -753,3 +753,4 @@ transport it would inform.
 - Comprehensive Rules at the pin: the URL in [`tools/spike/pins.toml`](../../tools/spike/pins.toml); rule ids only here.
 - [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259): the JSON data interchange format.
 - [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455): the WebSocket protocol, for the planned browser transport.
+- [26 policies](26-policies.md) and [Bots and policies](../policies.md): in-process native bot seats (`native-<baseline>`) through `gx-policy` and live-table refusal of clairvoyant seats.

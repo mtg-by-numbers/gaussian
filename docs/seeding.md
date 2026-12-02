@@ -78,7 +78,7 @@ Every seeding in `crates/` that predates `gx-policy::seed` at `36b7d43d`, its fo
 | Location (at `36b7d43d`) | Formula | Status |
 |---|---|---|
 | [`gx-state/src/rng.rs:139-159`](../crates/gx-state/src/rng.rs#L139-L159) (`Xoshiro256::from_seed`; callers in `gx-server` session/deal and `gx-bench` worlds/driver) | 4-step SplitMix64 from `u64` game seed into 32-byte `xoshiro256**` in the store header | Stays: game `ChanceSource`; `Full` journals and replays feed recorded results via `Tape`, not a seed ([03](hld/03-events-journal.md)) |
-| [`gx-server/src/bot.rs:72-76`](../crates/gx-server/src/bot.rs#L72-L76) (`Policy::random`) | `Xoshiro256::from_seed(seed ^ (seat + 1) * 0x9e3779b97f4a7c15)`, carried per-seat state | BP6 moves native server bot seats onto `gx-policy`; the wire bot remains the wire-protocol test |
+| [`gx-server/src/bot.rs:72-76`](../crates/gx-server/src/bot.rs#L72-L76) (`Policy::random`) | `Xoshiro256::from_seed(seed ^ (seat + 1) * 0x9e3779b97f4a7c15)`, carried per-seat state | Native server bot seats (`native-<baseline>`) now use `gx-policy`; the wire bot remains the wire-protocol test |
 | [`gx-bench/src/search_sim.rs:539-541`](../crates/gx-bench/src/search_sim.rs#L539-L541) (`random_stream`) | `Xoshiro256::from_seed(seed << 8 \| seat)`, carried per-seat array | Stays: `gx-bench/src` is protected and its random-play trace and bench counts are pinned |
 | [`gx-encode/src/kit.rs:704`](../crates/gx-encode/src/kit.rs#L704) (with `permute` at `:594-595` and `Gen` at `:501-515`) | `seed ^ (seat << 40) ^ (k + 1) * 0x9e3779b97f4a7c15` into `xorshift64*` | Stays: encoder conformance-kit test utility; `gx-encode` sits below `gx-policy` in the crate graph |
 
@@ -88,3 +88,4 @@ The bot-policy plan counted five pre-primitive seedings, assuming a fixed-policy
 
 - **Chance after the deal across engines.** Phase 1 parity runs exclude cards that draw a random result after the deal; unifying post-deal chance streams across engines belongs to phase 2, while single-engine replays already record every `Chance` and `Shuffle` result on a `Tape`.
 - **Cryptographic strength.** SplitMix64 is not a cryptographic generator and is not used where unpredictability against an adversary is required. Live server tables draw independent host-entropy seeds for the deal and for bot seats ([`gx-web/src/table.rs:58-78`](../crates/gx-web/src/table.rs#L58-L78)), and never reveal the game seed until the game ends.
+- **Bot traits, view modes and parity runs.** See the consolidated hub [Bots and policies](policies.md) and its design doc [26 policies](hld/26-policies.md).

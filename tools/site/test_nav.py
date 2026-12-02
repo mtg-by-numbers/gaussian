@@ -76,12 +76,22 @@ class NavTitles(unittest.TestCase):
         proof = next(g for g in design.groups if g.heading == "Proof and speed")
         self.assertIn("hld/25-coverage.md", proof.rels())
 
-    def test_policy_cost_page_placed_with_bench(self):
+    def test_policies_hub_and_companion_pages_placed_in_roadmap_and_design(self):
         _, sections = repo()
-        bench = next(s for s in sections if s.key == "bench")
-        items = {i.rel: i.label() for i in bench.items()}
-        self.assertIn("policy-cost.md", items)
+        roadmap = next(s for s in sections if s.key == "roadmap")
+        rels = [i.rel for i in roadmap.items()]
+        items = {i.rel: i.label() for i in roadmap.items()}
+        hub = rels.index("policies.md")
+        self.assertEqual(rels[hub:hub + 4], ["policies.md", "seeding.md", "state-encoding.md", "policy-cost.md"])
+        self.assertEqual(items["policies.md"], "Bots and policies")
+        self.assertEqual(items["seeding.md"], "Seeding")
+        self.assertEqual(items["state-encoding.md"], "State encoding")
         self.assertEqual(items["policy-cost.md"], "Policy cost")
+        design = next(s for s in sections if s.key == "design")
+        serving = next(g for g in design.groups if g.heading == "Serving")
+        self.assertIn("hld/26-policies.md", serving.rels())
+        serving_items = {i.rel: i.label() for i in serving.items}
+        self.assertEqual(serving_items["hld/26-policies.md"], "Policies")
 
     def test_rule_numbers_and_report_titles(self):
         self.assertEqual(nav.rule_num("rules/614-616-replacement-prevention.md"), "614–616")
