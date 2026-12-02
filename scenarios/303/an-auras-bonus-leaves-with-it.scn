@@ -1,8 +1,8 @@
 # An Aura's static gives the enchanted creature +1/+1, and no other
 # creature; once the Aura leaves the battlefield the bonus is gone.
 scenario an-auras-bonus-leaves-with-it
-cites 303.4m
-source cr-rule 303.4m
+cites 303.4b
+source cr-rule 303.4b
 seats 2
 format duel
 tag static layers attach

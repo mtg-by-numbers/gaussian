@@ -123,6 +123,11 @@ group! {
     SorcererNoScry,
     /// A Young Hero Role token's attack counter trigger is silent (CR 111.10r).
     YoungHeroNoCounter,
+    /// A Mutagen token's ability does not put a +1/+1 counter on its target (CR 111.10v).
+    MutagenCounterLost,
+    /// A Lander token puts the found basic land onto the battlefield untapped
+    /// instead of tapped (CR 111.10u).
+    LanderEntersUntapped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -132,15 +137,16 @@ pub const ALL: &[(M, &[&str])] = &[
         M::KindEffectsLost,
         &[
             "111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10j",
-            "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10x",
+            "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10u",
+            "111.10v", "111.10x",
         ],
     ),
     (
         M::KindTypesLost,
         &[
             "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g",
-            "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10x",
-            "701.16", "701.16a", "701.7",
+            "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r",
+            "111.10u", "111.10v", "111.10x", "701.16", "701.16a", "701.7",
         ],
     ),
     (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
@@ -180,6 +186,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RoyalNoWard, &["111.10m"]),
     (M::SorcererNoScry, &["111.10n"]),
     (M::YoungHeroNoCounter, &["111.10r"]),
+    (M::MutagenCounterLost, &["111.10v"]),
+    (M::LanderEntersUntapped, &["111.10u"]),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`); required
@@ -196,6 +204,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RoyalNoWard, "gx-prog::table"),
     (M::SorcererNoScry, "gx-prog::table"),
     (M::YoungHeroNoCounter, "gx-prog::table"),
+    (M::MutagenCounterLost, "gx-prog::table"),
+    (M::LanderEntersUntapped, "gx-prog::table"),
 ];
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.

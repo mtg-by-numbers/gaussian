@@ -7,7 +7,7 @@
 //! absent.
 //!
 //! - an Aura (enchant creature, a pump on the enchanted creature) is cast
-//!   with its target and resolves attached to it (CR 303.4f, 608.3c); a
+//!   with its target and resolves attached to it (CR 303.4a, 608.3c); a
 //!   land, a non-creature permanent, is not offered (303.4a); the host's
 //!   power and toughness rise (303.4m, 613.4c); the host leaves and the Aura
 //!   goes to its owner's graveyard in the next state-based pass (704.5m);
@@ -169,7 +169,7 @@ fn equipment(pool: &[Lowered]) -> (&Lowered, (i16, i16)) {
     (l, pt)
 }
 
-/// CR 303.4a, 303.4m, 303.4f, 608.3c, 704.5m: a real pump Aura.
+/// CR 303.4a, 303.4m, 608.3c, 704.5m: a real pump Aura.
 #[test]
 fn a_real_aura_resolves_attached_pumps_its_host_and_dies_with_it() {
     const AURA: &str = "090d88a9-7f2d-4bd1-a30a-7c48d05068be";
@@ -220,7 +220,7 @@ fn a_real_aura_resolves_attached_pumps_its_host_and_dies_with_it() {
     assert_eq!(
         w.attached(me),
         host.to_u32(),
-        "303.4f: attached to its target"
+        "303.4a, 608.3c: attached to its target"
     );
     let after = w.chars(host);
     assert_eq!(

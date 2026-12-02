@@ -1,8 +1,8 @@
 # An Equipment's static gives the equipped creature +2/+0; equipped to
 # another creature, the bonus moves with it.
 scenario an-equipments-bonus-follows-it
-cites 301.5f
-source cr-rule 301.5f
+cites 301.5a
+source cr-rule 301.5a
 seats 2
 format duel
 tag static layers attach

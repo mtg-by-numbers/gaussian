@@ -6,7 +6,7 @@
 //!   non-control Aura and one control Aura (selected by shape: an
 //!   `Ability::Static` with `Scope::Attached`, never by name) alongside
 //!   Equipment, and asserts both Aura casts and `Attach` events occur
-//!   (CR 303.4f, 613.1b, 701.3a).
+//!   (CR 303.4a, 608.3c, 613.1b, 701.3a).
 
 use std::collections::BTreeMap;
 
@@ -302,7 +302,7 @@ fn play_aura_seed(ad: &AuraDecks<'_>, seed: u64) -> (u32, u32, usize) {
 
 /// Four-seat Commander game (W, U, B, R) seating real Auras (including a
 /// control Aura) and Equipment in the round-robin, verifying zero allocations,
-/// Aura casts, and `Attach` events (CR 303.4f, 613.1b, 701.3a).
+/// Aura casts, and `Attach` events (CR 303.4a, 608.3c, 613.1b, 701.3a).
 pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
     let Some(dir) = ogram::default_dir() else {
         println!("real_attached: SKIP: {}", ogram::ABSENT);
@@ -333,10 +333,10 @@ pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
     }
     assert!(
         aura_casts + ctrl_casts > 0,
-        "CR 303.4f: seeds {seeds:?} cast no Aura"
+        "CR 303.4a, 608.3c: seeds {seeds:?} cast no Aura"
     );
     assert!(
         attaches > 0,
-        "CR 303.4f, 701.3a: seeds {seeds:?} emitted no Attach event"
+        "CR 701.3a: seeds {seeds:?} emitted no Attach event"
     );
 }

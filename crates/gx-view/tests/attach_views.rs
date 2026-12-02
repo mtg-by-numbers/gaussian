@@ -27,7 +27,9 @@ const RED: u8 = 1 << 3;
 
 /// Cards: 1 a 2/2 bear; 2 an Aura (enchant creature, +2/+2 to what it
 /// enchants); 3 Equipment (+1/+0 to what it equips); 4 a 2/2 with
-/// protection from red; 5 a red Aura like 2; 6 a land.
+/// protection from red; 5 a red Aura like 2; 6 a land; 7 an Aura (sets
+/// enchanted creature's base P/T to 1/1); 8 an Equipment (sets equipped
+/// creature's base P/T to 5/5).
 struct Prog;
 
 const PUMP: [Static; 1] = [Static {
@@ -37,6 +39,16 @@ const PUMP: [Static; 1] = [Static {
 }];
 const EQUIP: [Static; 1] = [Static {
     routine: 11,
+    parts: 1,
+    zones: 0,
+}];
+const SET_SMALL: [Static; 1] = [Static {
+    routine: 12,
+    parts: 1,
+    zones: 0,
+}];
+const SET_LARGE: [Static; 1] = [Static {
+    routine: 13,
     parts: 1,
     zones: 0,
 }];
@@ -82,6 +94,13 @@ impl Program for Prog {
                 name: 6,
                 ..Face::default()
             },
+            7 => Face { name: 7, ..aura },
+            8 => Face {
+                types: ARTIFACT,
+                attach: attach::EQUIPMENT,
+                name: 8,
+                ..Face::default()
+            },
             _ => Face::default(),
         }
     }
@@ -89,18 +108,22 @@ impl Program for Prog {
         match card {
             2 | 5 => &PUMP,
             3 => &EQUIP,
+            7 => &SET_SMALL,
+            8 => &SET_LARGE,
             _ => &[],
         }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        let (p, t) = match (routine, i) {
-            (10, 0) => (2, 2),
-            (11, 0) => (1, 0),
+        let (layer, op, p, t) = match (routine, i) {
+            (10, 0) => (layer::L7C, Op::ModPt, 2, 2),
+            (11, 0) => (layer::L7C, Op::ModPt, 1, 0),
+            (12, 0) => (layer::L7B, Op::SetPt, 1, 1),
+            (13, 0) => (layer::L7B, Op::SetPt, 5, 5),
             _ => return None,
         };
         Some(Part {
-            layer: layer::L7C,
-            op: Op::ModPt,
+            layer,
+            op,
             arg: 0,
             p,
             t,
@@ -160,10 +183,19 @@ fn sba(g: &St, d: &mut Dv, fresh: &mut Dv, n: usize) -> [u32; 3] {
     inc
 }
 
-fn pt(g: &St, d: &mut Dv, s: usize) -> (i16, i16) {
-    chars::pull(g, d, &Prog, &mut *sc()).expect("chars builds");
-    let e = chars::get(&d.view(), s).unwrap();
-    (e.power, e.toughness)
+/// Power and toughness of slot `s` from the incremental `derived`, after
+/// checking its full `chars` entry equals a recompute from `Dv::ZERO`.
+fn pt(g: &St, d: &mut Dv, fresh: &mut Dv, s: usize) -> (i16, i16) {
+    *fresh = Dv::ZERO;
+    let read = |d: &mut Dv| {
+        chars::pull(g, d, &Prog, &mut *sc()).expect("chars builds");
+        let mut e = chars::get(&d.view(), s).unwrap();
+        (e.r#gen, e.changed) = (0, 0);
+        e
+    };
+    let inc = read(d);
+    assert_eq!(inc, read(fresh), "incremental equals full");
+    (inc.power, inc.toughness)
 }
 
 /// CR 303.4m, 613.7e: the Aura's static affects the creature it enchants,
@@ -171,19 +203,41 @@ fn pt(g: &St, d: &mut Dv, s: usize) -> (i16, i16) {
 #[test]
 fn an_attachment_static_follows_the_link() {
     let (mut g, mut d, o) = game(&[1, 1, 2, 3]);
+    let mut f = Box::new(Dv::ZERO);
     let armed = gx_alloc::check::arm();
     em(&mut g, &mut d, attach_ev(o[2], o[0]));
     em(&mut g, &mut d, attach_ev(o[3], o[0]));
-    assert_eq!(pt(&g, &mut d, 0), (5, 4));
+    assert_eq!(pt(&g, &mut d, &mut f, 0), (5, 4));
     em(&mut g, &mut d, attach_ev(o[2], o[1]));
-    assert_eq!(pt(&g, &mut d, 0), (3, 2));
-    assert_eq!(pt(&g, &mut d, 1), (4, 4));
+    assert_eq!(pt(&g, &mut d, &mut f, 0), (3, 2));
+    assert_eq!(pt(&g, &mut d, &mut f, 1), (4, 4));
     em(
         &mut g,
         &mut d,
         Event::new(K::Unattach, 0).with_a(o[3].to_u32()),
     );
-    assert_eq!(pt(&g, &mut d, 0), (2, 2));
+    assert_eq!(pt(&g, &mut d, &mut f, 0), (2, 2));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 613.7e: attaching stamps the attachment, so two non-commutative layer-7b
+/// setters on the same creature apply in attach order and re-attaching the
+/// earlier one makes it the latest.
+#[test]
+fn a_noncommutative_attachment_order_follows_the_latest_attach() {
+    let (mut g, mut d, o) = game(&[1, 1, 7, 8]);
+    let mut f = Box::new(Dv::ZERO);
+    let armed = gx_alloc::check::arm();
+    em(&mut g, &mut d, attach_ev(o[2], o[0]));
+    assert_eq!(pt(&g, &mut d, &mut f, 0), (1, 1));
+    em(&mut g, &mut d, attach_ev(o[3], o[0]));
+    assert_eq!(pt(&g, &mut d, &mut f, 0), (5, 5));
+    em(&mut g, &mut d, attach_ev(o[2], o[1]));
+    assert_eq!(pt(&g, &mut d, &mut f, 0), (5, 5));
+    assert_eq!(pt(&g, &mut d, &mut f, 1), (1, 1));
+    em(&mut g, &mut d, attach_ev(o[2], o[0]));
+    assert_eq!(pt(&g, &mut d, &mut f, 0), (1, 1));
+    assert_eq!(pt(&g, &mut d, &mut f, 1), (2, 2));
     assert_eq!(armed.disarm(), 0);
 }
 

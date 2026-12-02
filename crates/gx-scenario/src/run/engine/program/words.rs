@@ -72,7 +72,9 @@ impl Ids {
             "Gold",
             "Incubator",
             "Junk",
+            "Lander",
             "Map",
+            "Mutagen",
             "Powerstone",
             "Treasure",
             "Vehicle",
@@ -130,7 +132,7 @@ pub(super) fn filter(
     ids: &mut Ids,
     m: Mutation,
 ) -> Result<Filter, String> {
-    filter_in(types, wheres, zone, None, ids, m)
+    filter_in(types, 0, wheres, zone, None, ids, m)
 }
 
 /// Applies one `where` word to the clause `c` or filter `f`'s residual atoms.
@@ -192,6 +194,7 @@ fn apply_where(
 /// (`tapped` and `untapped` words, CR 110.5).
 fn filter_in(
     types: u16,
+    supertypes: u8,
     wheres: &[&Where],
     zone: u8,
     tapped: Option<bool>,
@@ -200,7 +203,9 @@ fn filter_in(
 ) -> Result<Filter, String> {
     let mut f = Filter::ANY;
     let mut c = Clause::default();
-    let mut lit = u128::from(types) << sig::TYPES | u128::from(zone) << sig::ZONE;
+    let mut lit = u128::from(types) << sig::TYPES
+        | u128::from(supertypes) << sig::SUPER
+        | u128::from(zone) << sig::ZONE;
     let tap = 1u128 << (sig::STATUS + gx_prog::filter::status::TAPPED);
     let mut mask = lit;
     if let Some(t) = tapped {
@@ -243,7 +248,7 @@ pub(super) fn words_filter(
         w if w != 0 && m != Mutation::FilterZoneWordIgnored => w,
         _ => zone,
     };
-    filter_in(fw.types, &ws, z, fw.tapped, ids, m)
+    filter_in(fw.types, fw.supertypes, &ws, z, fw.tapped, ids, m)
 }
 
 /// A target kind's spec before its `where` words, as the mutation reads it.

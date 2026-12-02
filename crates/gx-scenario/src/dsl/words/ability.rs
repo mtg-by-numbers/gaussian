@@ -7,7 +7,7 @@
 //! routine. Parsing is tooling: it allocates.
 
 use super::Word;
-use crate::dsl::def::{TYPES, TargetKind, Where};
+use crate::dsl::def::{SUPERTYPES, TYPES, TargetKind, Where};
 use crate::dsl::{Cur, Def, Problem, Tok, err, is_mana};
 
 /// Which routine the last `activated` or `triggered` word opened.
@@ -39,6 +39,8 @@ pub struct Aim {
 pub struct FilterWords {
     /// Card type bits (02-signature order), all required.
     pub types: u16,
+    /// Supertype bits (02-signature order), all required.
+    pub supertypes: u8,
     pub wheres: Vec<Where>,
     /// `in-library`, `in-hand`, `in-graveyard`, `in-stack`, `in-exile`: the
     /// zone literal of the signature (`zone_bit`), 0 for the routine's own
@@ -201,6 +203,10 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
     while let Some(w) = it.next() {
         if let Some(i) = TYPES.iter().position(|t| *t == w) {
             f.types |= 1 << i;
+            continue;
+        }
+        if let Some(i) = SUPERTYPES.iter().position(|s| *s == w) {
+            f.supertypes |= 1 << i;
             continue;
         }
         match w {

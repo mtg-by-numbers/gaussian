@@ -1,0 +1,76 @@
+# A Lander token is a colourless Lander artifact token with "{2}, {T},
+# Sacrifice this token: Search your library for a basic land card, put it
+# onto the battlefield tapped, then shuffle. Activate only as a sorcery"
+# (CR 111.10, 111.10u).
+scenario a-lander-token-fetches-a-basic-land-tapped
+cites 111.10 111.10u
+source cr-rule 111.10u
+seats 2
+format duel
+tag token
+def "Survey Drop" sorcery cost {G} token 1 "Pod Piece"
+def "Pod Piece" token-kind Lander
+def "Plain Mound" basic land subtype Mountain
+def "Rocky Spur" land
+def "Field Hound" creature 2/2
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+tape shuffle p1 5 4 3 2 1
+card p1 hand "Survey Drop" as @drop
+card p1 hand "Quick Spark" as @spark
+mana p1 {G}{2}
+await @pod "Pod Piece"
+card p1 library "Rocky Spur" as @nonbasic
+card p1 library "Plain Mound" as @mound
+card p1 library "Field Hound" as @hound
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drop
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+subtype @pod Lander
+offered activate @pod
+
+[actions]
+p1 cast @spark
+
+[expect]
+not-offered activate @pod
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered activate @pod
+
+[actions]
+p1 activate @pod
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @mound
+not-offered choose @nonbasic
+not-offered choose @hound
+
+[actions]
+p1 choose @mound
+
+[expect]
+zone @mound battlefield
+now-tapped @mound
+zone @nonbasic library
+count p1 library 5
+tokens p1 0
+events Shuffle 1
+tape-empty

@@ -1,0 +1,36 @@
+# CR 303.4m: a static ability referring to the enchanted permanent applies to
+# whatever its source is attached to, even when the source is not an Aura.
+scenario a-static-attached-to-follows-a-non-aura
+cites 303.4m
+source cr-rule 303.4m
+seats 2
+format duel
+tag static layers attach
+def "Bound Charm" enchantment cost {W} static pump +1/+1 attached
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Field Hound" as @other
+card p1 battlefield "Bound Charm" attached @host as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+attached @charm @host
+power @host 3
+toughness @host 3
+power @other 2
+toughness @other 2
+
+[actions]
+p1 op MOVE @charm graveyard
+
+[expect]
+stale @charm
+zone @charm graveyard
+power @host 2
+toughness @host 2
+power @other 2
