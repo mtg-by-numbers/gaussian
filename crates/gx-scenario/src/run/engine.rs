@@ -122,6 +122,8 @@ pub struct Game<G: Layout> {
     staged: Box<[Event]>,
     payload: Box<[u16]>,
     mutation: Mutation,
+    /// Snapshot and hook plan for `mutation`, computed once at game creation.
+    hooks: mutant::HookPlan,
     /// A `start game` scenario: until turn 1 begins, `control::game` deals
     /// and mulligans, and a shuffle may be any seat's (F23).
     dealing: bool,

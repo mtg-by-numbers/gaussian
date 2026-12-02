@@ -32,6 +32,12 @@ pub const ALL: &[(M, &[&str])] = &[
 impl<G: Layout> Game<G> {
     /// Applies the control mutation after an action.
     pub(super) fn control_after(&mut self, b: &Before) {
+        if !matches!(
+            self.mutation,
+            Mutation::ControlNotFollowed | Mutation::EntersUnderOwner | Mutation::ControlBaseLost
+        ) {
+            return;
+        }
         let n = self.n();
         let (stack, bf) = (zone::stack(n), zone::battlefield(n));
         for (i, old) in b.slots.iter().enumerate() {

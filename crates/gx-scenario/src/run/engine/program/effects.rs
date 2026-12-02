@@ -9,6 +9,7 @@
 use super::super::mutant::Mutation;
 use crate::dsl::{Def, EffectScope, SubEffect, SubOp};
 use gx_view::ce::part::{Filter, Op, Part, Rel, layer};
+use std::borrow::Cow;
 
 /// The def's effect parts, by (routine, part): routine is the spell's
 /// (`row + 1`), parts from 0. Part filters are the scope's, read only
@@ -68,12 +69,15 @@ pub(super) fn text(d: &Def, m: Mutation) -> Option<String> {
     })
 }
 
-/// `d` with its generated routine as `does` (a clone; `d` itself when it
-/// has no `effect` words or a `does` of its own).
-pub(super) fn with_does(d: &Def, m: Mutation) -> Def {
-    let mut d = d.clone();
-    if let Some(t) = text(&d, m) {
-        d.does = Some(t);
+/// `d` with its generated routine as `does` (cloned only when `effect`
+/// words generate a routine; borrowed otherwise).
+pub(super) fn with_does<'a>(d: &'a Def, m: Mutation) -> Cow<'a, Def> {
+    match text(d, m) {
+        Some(t) => {
+            let mut owned = d.clone();
+            owned.does = Some(t);
+            Cow::Owned(owned)
+        }
+        None => Cow::Borrowed(d),
     }
-    d
 }

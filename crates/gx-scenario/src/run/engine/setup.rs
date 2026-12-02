@@ -46,6 +46,7 @@ impl<G: Layout> Game<G> {
             staged: vec![Event::ZERO; G::SLOTS / 2].into_boxed_slice(),
             payload: vec![0u16; 1024].into_boxed_slice(),
             mutation,
+            hooks: mutant::HookPlan::of(mutation),
             dealing: false,
             prog,
             decks: Vec::new(),

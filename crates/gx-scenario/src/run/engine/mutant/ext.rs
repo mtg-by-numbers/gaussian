@@ -206,9 +206,9 @@ mod tests {
             "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n[setup]\nturn p1 main1\n",
         )
         .expect("parses");
-        // A mutation outside the 14 groups still makes a `Before`.
+        // A wave-1 mutation with a before/after hook still makes a `Before`.
         let mut g: Game<n4::Store> =
-            Game::new(&sc, Mutation::PassIgnored, ScenarioProgram::default());
+            Game::new(&sc, Mutation::LifeUnchanged, ScenarioProgram::default());
         let b = g
             .before(Some(Opcode::GainLife), &[0; 8])
             .expect("a mutant saves a Before");
