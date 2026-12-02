@@ -38,7 +38,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 712.8 | A double-faced spell is cast front face up by default | `gx-core::control::cast` | `frame` | follows |
 | 712.8a | Cast transformed or converted: back face up on the stack | `gx-core::control::cast` `cast_as` transformed | `frame` | follows |
 | 712.8b | A modal card's face is chosen before casting | `gx-core::control::cast` 601.2a | `frame` | follows |
-| 712.8c | Only that face is checked and goes on the stack | `gx-view::cast_cand` per face | `view` | follows |
+| 712.8c | Only that face is checked and goes on the stack | `gx-core::control::cast` `castable_card` per face option (`cast/faces.rs` `options`) | `view` | follows |
 | 712.8d | A front-face ability that allows a transformed cast is read when checking | `gx-view::cast_cand` reads the front row's permission | `view` | follows |
 | 712.9 | Playing a modal card as a land: choose a land face | `gx-core::control::land` lists `PLAY_BACK` for a modal card's land back face; the `ZoneMove`'s `b` names the face it enters with | `frame` | follows |
 | 712.10 | A resolving double-faced spell enters with the same face up | `gx-core::control::resolve` | `frame` | follows |

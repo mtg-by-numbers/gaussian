@@ -20,6 +20,10 @@ card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
+[expect]
+castable-face @mf 1
+not-castable-face @mf 0
+
 [actions]
 p1 cast @mf face 1
 p1 pass
