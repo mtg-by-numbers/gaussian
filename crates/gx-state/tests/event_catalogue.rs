@@ -1,4 +1,4 @@
-//! The event catalogue: the 16-byte row, the 65 kinds in use, frozen ordinals,
+//! The event catalogue: the 16-byte row, the ordinary kinds in use, frozen ordinals,
 //! the reserved-for-deferred kinds and the write-set invariants
 //! (docs/hld/03-events-journal.md, "The event catalogue" and "Invariants and verify"; D5, D12, D24).
 
@@ -114,9 +114,9 @@ fn golden_ordinals_pin_every_kind() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// 72 kinds are in use below the reserved range, each with a non-empty write-set (D24).
+/// The ordinary kinds are in use below the reserved range, each with a non-empty write-set (D24).
 #[test]
-fn sixty_three_kinds_in_use_each_with_a_write_set() {
+fn ordinary_kinds_in_use_each_with_a_write_set() {
     let armed = gx_alloc::check::arm();
     let below = EventKind::ALL
         .iter()
