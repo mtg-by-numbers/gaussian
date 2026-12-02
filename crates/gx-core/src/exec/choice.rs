@@ -35,7 +35,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::{Exec, ExecError, Regs, Routine, live};
+use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, live};
 use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
@@ -170,6 +170,28 @@ impl Exec<'_> {
         let v = d.view();
         gx_view::chars::get(&v, si)
             .is_some_and(|e| pf::test(f, &gx_view::chars::candidate(prog, &e, o, f), &cx))
+    }
+
+    /// `MODE` (CR 601.2b: the mode word, a bit per chosen mode) or
+    /// `TARGET_SHARE` of target `i` (601.2d) of the resolving object,
+    /// `ctx.self`; 0 for a stale object or one with no choice run (02 "Op
+    /// catalogue").
+    pub(super) fn choice_word<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        op: Opcode,
+        i: usize,
+    ) -> u32 {
+        let me = self.ctx_of(Slot::Source);
+        if me < SEAT_LIMIT || live(g, me).is_none() {
+            return 0;
+        }
+        let o = ObjRef::from_u32(me);
+        if op == Opcode::Mode {
+            crate::control::cast::mode_of(g, o)
+        } else {
+            u32::from(crate::control::cast::share_of(g, o, i))
+        }
     }
 }
 

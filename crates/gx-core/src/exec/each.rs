@@ -31,6 +31,21 @@ impl Exec<'_> {
         self.ctx.slots.get(c as usize).copied().unwrap_or(0)
     }
 
+    /// Whether slot `si` has indestructible after layer 6 (02 "Keyword bits").
+    pub(super) fn indestructible<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        si: usize,
+    ) -> bool
+    where
+        G::Derived: Buffer,
+    {
+        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+        gx_view::chars::get(&d.view(), si)
+            .is_some_and(|e| gx_view::chars::has(&e, gx_view::chars::kw::INDESTRUCTIBLE))
+    }
+
     /// The filter a `filter` operand names in the routine's constant pool.
     fn filter_at(
         routine: &Routine<'_>,
