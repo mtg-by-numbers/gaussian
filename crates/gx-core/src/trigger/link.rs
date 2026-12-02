@@ -24,7 +24,7 @@ use gx_view::derive::{Buffer, Source};
 use gx_view::trig_index::{ABILITY_RECORD, flags};
 
 use super::group::MAX_GROUP_WORDS;
-use super::{Matches, TrigError, stage};
+use super::{Before, TrigError, stage};
 
 /// `Delayed.flags` bit 1: the named permanent phased out "until" this delayed
 /// event and must not phase in at its controller's untap step (CR 610.4a).
@@ -127,7 +127,7 @@ pub(super) fn pend_named<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source 
     d: &mut G::Derived,
     log: &mut L,
     (p, named, batch): (&Pending, u32, u16),
-    (from, event_subject, before): (u8, u32, (&Matches, &[Event])),
+    (from, event_subject, before): (u8, u32, Before<'_>),
 ) -> Result<(), TrigError>
 where
     G::Derived: Buffer,

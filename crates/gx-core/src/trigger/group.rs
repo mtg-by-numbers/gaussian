@@ -1,7 +1,7 @@
 //! Event-group collection and `TriggerPend` staging for "one or more" batch
 //! triggers (CR 603.2c, 603.10a, 608.2h).
 
-use super::{Match, Matches, TrigError, is_free, lki_image, slot_of};
+use super::{Before, Match, Matches, TrigError, is_free, lki_image, slot_of};
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
 };
@@ -70,7 +70,7 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     d: &D,
     p: &Pending,
     head: Match,
-    before: (&Matches, &[Event]),
+    before: Before<'_>,
     w: &mut [u16],
 ) -> (usize, u8) {
     let moved = |g: &mut G, r: u32| r != 0 && slot_of(g, r).is_none();
@@ -112,7 +112,7 @@ pub(super) fn emit_grouped<J: Journal, L: FullLog + ?Sized, G: EmitStore + Sourc
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    (rows, batch): (&[Event], u16),
+    (rows, hosts, batch): (&[Event], &[u32], u16),
     (m, leader): (&Matches, usize),
     p: &Pending,
 ) -> Result<(), TrigError>
@@ -128,7 +128,7 @@ where
     }
     let mut w = [0u16; MAX_GROUP_WORDS];
     bytes_to_words(&pending_to_bytes(p), &mut w);
-    let (mut at, mut cause) = stage_head_lki(g, &*d, p, head, (m, rows), &mut w);
+    let (mut at, mut cause) = stage_head_lki(g, &*d, p, head, (m, rows, hosts), &mut w);
     let has_lki = members
         .iter()
         .take(count)
@@ -152,7 +152,7 @@ where
             // Still-live members in a mixed group stage a zero image (`old == 0`)
             // so `fold_trigger_pend_group` keeps their live ObjRef with no LKI row.
             let img = if slot_of(g, subj).is_none() {
-                lki_image(g, &*d, subj, from, (m, rows))
+                lki_image(g, &*d, subj, from, (m, rows, hosts))
             } else {
                 [0u8; TRIG_LKI_WORDS * 2]
             };
