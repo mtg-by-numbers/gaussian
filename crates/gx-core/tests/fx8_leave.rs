@@ -449,7 +449,10 @@ fn a_permanent_a_leaver_still_controls_is_exiled_after_its_effects_end() {
         .filter(|e| e.event_kind() == Some(K::ZoneMove) && e.cause == Cause::Leave as u8)
         .map(|e| e.batch)
         .collect();
-    assert_eq!(ends, leaves, "the effects end in the first batch");
+    // `SeatLeaves` is its own batch (#423); the effects end in the first
+    // batch of the departure after it.
+    assert_eq!(ends.len(), leaves.len());
+    assert!(ends[0] > leaves[0], "the departure follows SeatLeaves");
     assert_eq!(exile.len(), 1);
     assert!(exile[0] > ends[0], "the exile in a later batch (800.4a)");
 }

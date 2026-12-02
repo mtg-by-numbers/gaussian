@@ -505,7 +505,18 @@ impl<G: Layout> Game<G> {
         if allocs != 0 {
             return Err(refused(format!("exec allocated {allocs} times")));
         }
-        Ok((r.map(|_| ()), ex.regs.r))
+        let regs = ex.regs.r;
+        // A `LOSE_GAME` run here, outside a frame, leaves its departure owed
+        // under the pending decision: it lands now, as `control::step` lands
+        // it after a resolution (CR 800.4a; #423).
+        if r.is_ok() {
+            self.control(|g, d, log, env| {
+                let mut cx =
+                    gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                gx_core::control::game::settle(&mut cx)
+            })?;
+        }
+        Ok((r.map(|_| ()), regs))
     }
 
     fn tape(&mut self, t: &TapeEntry) -> Result<(), Refusal> {

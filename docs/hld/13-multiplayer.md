@@ -85,9 +85,9 @@ CR 704.6c and offers the 903.9a return.
 
 ```mermaid
 flowchart TB
-  IN["sba or concede"] --> OPEN["batch_open"]
-  OPEN --> SL["SeatLeaves"]
-  SL --> CE1["Cease<br/>owned objects"]
+  IN["sba, concede<br/>or LOSE_GAME"] --> SL["SeatLeaves<br/>(own batch)"]
+  SL --> OPEN["batch_open<br/>seats whose left flag is set"]
+  OPEN --> CE1["Cease<br/>owned objects"]
   CE1 --> CE2["CeEnd<br/>control effects"]
   CE2 --> EX["Leave<br/>controlled objects"]
   EX --> DR["TriggerPut drop<br/>leavers' triggers"]
@@ -97,9 +97,15 @@ flowchart TB
   END -->|no| RES["resume"]
 ```
 
-The CR 800.4a steps run in rule order inside one event batch when the rows fit
-(a split departure is the exception, below), so triggers and state-based
-actions see the departure once. Each leaving seat gets its own `SeatLeaves` row
+Every departure is `SeatLeaves` first, then the steps (#423): a concession,
+the lose-the-game op and a loss the `Sba` pass finds put only the leavers'
+`SeatLeaves` (a concession and the op also `TailOwed` 1) in their batch, and
+the departure follows in the next batch for the seats whose left flag is
+then set. A `SeatLeaves` a replacement drops (a "can't lose" entry on a
+loss) therefore ceases nothing: the seat plays on, and the next batch only
+clears the tail-owed bit. The CR 800.4a steps run in rule order inside one
+event batch when the rows fit (a split departure is the exception, below),
+so triggers and state-based actions see the departure once. Each leaving seat gets its own `SeatLeaves` row
 in ascending seat order (`b = 1 << seat`), carrying `cause` `0` (`LOSE`, game
 loss: replaceable by "can't lose" entries under `qual::LOST`) or `1` (`CONCEDE`,
 CR 104.3a: cannot be prevented); the fold still accepts a multi-seat mask from
@@ -169,10 +175,15 @@ apnap(start, left, N) -> u8 iterator:
 ```text
 leave(mask):
   if any seat's cast or activation is open: rollback to its mark   # 601.2, 602.2
+  batch_open()                                   # SeatLeaves alone (#423)
+  emit SeatLeaves{1 << s, cause} per s in mask, ascending # SEAT_STATUS (0 lose, 1 concede)
+  emit TailOwed{1} if the bit is clear           # SEAT_STATUS
+  batch_close()                                  # a dropped SeatLeaves: the seat stays
+  mask = seats whose left flag is set
   loop over batches until none is owed:          # the rest runs at once
     batch_open()
-    first batch only: emit SeatLeaves{1 << s, cause} per s in mask, ascending # SEAT_STATUS (0 lose, 1 concede)
-    for s in shields tied to mask:               # read before any object ceases (#427)
+    first batch only:
+      for s in shields tied to mask:             # read before any object ceases (#427)
         emit ShieldEnd{s}                        # SHIELDS (615.1)
     for o in objects where owner in mask, outside the owner's library, hand, graveyard:
         emit ZoneMove{o, cause Cease}            # MOVE: slot freed, incarnation bump
@@ -278,7 +289,8 @@ four-seat game). When one batch's staged rows (S/2, 320 at four seats) cannot
 hold a departure (a leaver's 100-card deck and its tokens: about 400 rows),
 it is split across batches in the same fixed order:
 
-- The first batch holds `SeatLeaves`, the `ShieldEnd` of every shield
+- `SeatLeaves` is a batch of its own before the departure (#423, above).
+- The first batch holds the `ShieldEnd` of every shield
   tied to a leaver (staged before any object ceases, so a recipient on the
   battlefield still resolves to its owner; #427), every owned object
   outside the leavers' own libraries, hands and graveyards, and as many
@@ -307,8 +319,13 @@ it is split across batches in the same fixed order:
   game, CR 616.1, 800.4h) before the game ends (#682); a game-ending departure finishes its batches before
   `GameOver`; and the departure lands in one transition under the caller's
   one undo mark.
-- The lose-the-game op stages the first batch inside its op's batch and
-  stages `GameOver` there only when that batch holds the whole departure.
+- The lose-the-game op stages `SeatLeaves` and `TailOwed` 1 inside its
+  op's batch and nothing of the departure; `control::step` lands the
+  departure once the op's batch is done, and `GameOver` follows its last
+  batch. A host that runs the op outside a frame while a decision is
+  pending (the scenario runner's `op`) lands it with
+  `control::game::settle`, which withdraws that decision as a concession
+  does.
 - A departure whose tail cannot fit a batch beside its `TailOwed` and
   `GameOver` rows, or whose control ends cannot fit the first batch beside
   its other rows and its `TailOwed`, is a counted capacity stall.

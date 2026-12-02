@@ -8,12 +8,13 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::{Event, EventKind, emit::DECISION_PENDING, verify::TAIL_OWED};
+use gx_state::event::emit::{DECISION_PENDING, leave_cause};
+use gx_state::event::{Event, EventKind, verify::TAIL_OWED};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::{Ctx, FrameKind, GAME_OVER_FLAG, GameStore, StepError, game};
-use super::{Leavers, Rows, full, game_over_row, stage_steps};
+use super::{Leavers, Rows, full, game_over_row, stage_steps, tail_owed};
 
 /// Pushes one `SeatLeaves` row per set bit of `mask`, ascending, with `cause`
 /// (`leave_cause::LOSE` or `leave_cause::CONCEDE`).
@@ -67,15 +68,49 @@ pub(super) enum Batch {
     Waits,
 }
 
-/// Proposes one departure batch of seats `lv` through `act`: `lead` (a
-/// concession's `(mask, cause)` `SeatLeaves` rows), [`stage_steps`]' rows and,
-/// when they are the departure's last, `GameOver` once seats `rest` are all
-/// that remain (CR 104.2a, 104.4a; REVIEW-485 F2): a game-ending departure
-/// ends the game after its last batch, never before.
+/// Stages the first batch of a concession or of the lose-the-game op into
+/// `out` (13 "Split departure"; CR 104.3a, 800.4a; #423): one `SeatLeaves`
+/// per seat of `mask` with `cause`, and `TailOwed` 1 when `mark` (the bit
+/// is clear and no row before sets it). The 800.4a steps follow in the next
+/// batches ([`rest`]) for the seats whose left flag is then set, as the
+/// `Sba` pass stages them: a `SeatLeaves` a replacement drops ceases
+/// nothing, and the next batch only clears the bit. Returns the rows.
+pub(super) fn stage_leaves(
+    out: &mut [Event],
+    mask: u8,
+    cause: u8,
+    mark: bool,
+) -> Result<usize, StepError> {
+    let mut rows = Rows {
+        out,
+        n: 0,
+        count_only: false,
+    };
+    push_leaves(&mut rows, mask, cause)?;
+    if mark {
+        rows.push(tail_owed(true))?;
+    }
+    Ok(rows.n)
+}
+
+/// A concession's first batch ([`stage_leaves`], cause `CONCEDE`) through
+/// `act`.
+pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mask: u8,
+) -> Result<Batch, StepError> {
+    let mark = !tail_state(cx.g).0;
+    let n = stage_leaves(cx.env.staged, mask, leave_cause::CONCEDE, mark)?;
+    propose(cx, n, false)
+}
+
+/// Proposes one departure batch of seats `lv` through `act`: [`stage_steps`]'
+/// rows and, when they are the departure's last, `GameOver` once seats
+/// `rest` are all that remain (CR 104.2a, 104.4a; REVIEW-485 F2): a
+/// game-ending departure ends the game after its last batch, never before.
 pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     lv: Leavers<'_>,
-    lead: Option<(u8, u8)>,
     rest: u8,
 ) -> Result<Batch, StepError> {
     let env = &mut *cx.env;
@@ -84,9 +119,6 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         n: 0,
         count_only: false,
     };
-    if let Some((mask, cause)) = lead {
-        push_leaves(&mut rows, mask, cause)?;
-    }
     let all = stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows, true)?;
     if let Some(ev) = game_over_row(rest).filter(|_| all) {
         rows.push(ev)?;
@@ -100,6 +132,17 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             Err(StepError::Stall(full(0)))
         };
     }
+    propose(cx, n, all)
+}
+
+/// The first `n` staged rows as one batch through `act`; `all` says they
+/// end the departure.
+fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: usize,
+    all: bool,
+) -> Result<Batch, StepError> {
+    let env = &mut *cx.env;
     let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
     match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
         Ok(crate::act::Acted::Done { .. }) => Ok(Batch::Done(all)),
@@ -124,7 +167,7 @@ pub(super) fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         let live = cx.live_mask();
         let mask = ((1u16 << cx.seats()) - 1) as u8 & !live;
-        match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
+        match batch(cx, Leavers { mask, skip: &[] }, live)? {
             Batch::Done(_) => {}
             Batch::Empty => return Ok(false),
             Batch::Waits => return Ok(true),
@@ -162,7 +205,7 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(false);
     }
     let live = cx.live_mask();
-    let waits = match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
+    let waits = match batch(cx, Leavers { mask, skip: &[] }, live)? {
         Batch::Empty => return Ok(false),
         Batch::Done(_) => {
             cx.set(stamp.0, 1, u64::from(stamp.1))?;

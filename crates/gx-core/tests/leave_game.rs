@@ -285,8 +285,11 @@ fn leave_runs_800_4a_steps_in_rule_order() {
     assert_eq!(ceases, 13, "twelve deck cards and one creature");
     let ce = kinds.iter().position(|&(k, _, _)| k == K::CeEnd as u8);
     assert_eq!(ce, Some(ceases + 1), "CeEnd after the first batch's ceases");
-    let (first, second) = (kinds[0].2, kinds[ceases + 2].2);
-    assert!(kinds[..=ceases + 1].iter().all(|&(_, _, b)| b == first));
+    // `SeatLeaves` is a batch of its own (#423); the departure's first
+    // batch (the ceases and the `CeEnd`) follows it.
+    let (first, second) = (kinds[1].2, kinds[ceases + 2].2);
+    assert!(first > kinds[0].2, "the departure follows SeatLeaves");
+    assert!(kinds[1..=ceases + 1].iter().all(|&(_, _, b)| b == first));
     assert!(second > first, "800.4a's then: a second batch");
     assert_eq!(kinds.len(), ceases + 3, "{kinds:?}");
     let exile = kinds

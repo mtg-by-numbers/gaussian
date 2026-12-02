@@ -544,7 +544,9 @@ fn open_frame_departures_preserve_applied_sets_and_log() {
         .map(Event::seat)
         .collect();
     assert_eq!(draws, vec![a, a, a]);
-    // Pinned (198 events, FNV-1a over every Event::to_bytes; updated for
-    // SeatLeaves cause CONCEDE = 1 on the two concessions, #423).
-    assert_eq!(w.log_digest(), (198, 6_902_369_688_211_530_153));
+    // Pinned (202 events, FNV-1a over every Event::to_bytes; updated for
+    // SeatLeaves cause CONCEDE = 1 on the two concessions, #423, then for
+    // each concession's `SeatLeaves` batch with `TailOwed` 1 before its
+    // departure batch with `TailOwed` 0: four rows more, #423 part 2).
+    assert_eq!(w.log_digest(), (202, 14_446_046_096_522_323_078));
 }

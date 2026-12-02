@@ -119,7 +119,7 @@ impl<G: Layout> Game<G> {
         })
     }
 
-    /// CR 104.2a broken: `stage_leave`'s rows as one batch, no `GameOver`.
+    /// CR 104.2a broken: `stage_whole`'s rows as one batch, no `GameOver`.
     /// `ThenIgnored` takes it too: with no own-zone card that batch is the
     /// whole departure, read before the leaver's effects end (CR 800.4a).
     fn leave_rows_only(&mut self, mask: u8) -> Result<(), Refusal> {
@@ -130,7 +130,7 @@ impl<G: Layout> Game<G> {
                 return Ok(());
             }
             let env = &mut *cx.env;
-            let n = ctl::game::stage_leave(cx.g, cx.d, &mut env.derive, mask, &[], env.staged)?;
+            let n = ctl::game::stage_whole(cx.g, cx.d, &mut env.derive, mask, env.staged)?;
             let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
             gx_core::act::act::<Full, Counts, G>(
                 cx.g,
