@@ -258,7 +258,7 @@ class ArithmeticTests(unittest.TestCase):
         res_unsup, lr_unsup = PC.collect_perf(
             ["fixed"], [1], skip_cycles=False, has_perf=True, has_taskset=True,
             quiet_wait=30.0, nproc=8, measure_fn=lambda p, s: (unsupported, unsupported),
-            load_fn=fake_load,
+            load_fn=fake_load, probe_fn=lambda: True,
         )
         self.assertEqual(res_unsup[("fixed", 1)][2], "unavailable")
         self.assertEqual(lr_unsup[0]["status"], "unavailable")
@@ -270,11 +270,79 @@ class ArithmeticTests(unittest.TestCase):
             load_fn=lambda: 4.0,
             sleep_fn=lambda s: now.__setitem__(0, now[0] + s),
             clock_fn=lambda: now[0],
+            probe_fn=lambda: True,
         )
         self.assertEqual(res_busy[("fixed", 1)], (None, None, "busy"))
         self.assertEqual(res_busy[("fixed", 2)], (None, None, "busy"))
         self.assertEqual([e["status"] for e in lr_busy], ["busy", "busy"])
         self.assertGreater(now[0], 0.0)
+
+    def test_pmu_probe_reads_both_counters(self):
+        class Done:
+            def __init__(self, stderr):
+                self.stderr = stderr
+
+        def run_with(stderr):
+            return lambda cmd, **kw: Done(stderr)
+
+        def raises(exc):
+            def run(cmd, **kw):
+                raise exc
+            return run
+
+        ok = "1234,,cycles:u,100,100.00,,\n5678,,instructions:u,100,100.00,,\n"
+        no_cyc = "<not supported>,,cycles:u,0,100.00,,\n5678,,instructions:u,100,100.00,,\n"
+        self.assertTrue(PC.pmu_probe(run_fn=run_with(ok)))
+        self.assertFalse(PC.pmu_probe(run_fn=run_with(no_cyc)))
+        self.assertFalse(PC.pmu_probe(run_fn=run_with("")))
+        self.assertFalse(PC.pmu_probe(run_fn=raises(OSError("no perf"))))
+        self.assertFalse(PC.pmu_probe(run_fn=raises(PC.subprocess.TimeoutExpired("perf", 1))))
+
+    def test_unsupported_pmu_on_a_busy_host_does_not_wait(self):
+        def no_sleep(_s):
+            self.fail("collect_perf waited on a host whose PMU is unsupported")
+
+        def no_measure(_p, _s):
+            self.fail("collect_perf measured on a host whose PMU is unsupported")
+
+        now = [0.0]
+        res, lr = PC.collect_perf(
+            ["fixed", "random"], [1, 2], skip_cycles=False, has_perf=True, has_taskset=True,
+            quiet_wait=300.0, nproc=8, measure_fn=no_measure,
+            load_fn=lambda: 64.0,
+            sleep_fn=no_sleep,
+            clock_fn=lambda: now[0],
+            probe_fn=lambda: False,
+        )
+        self.assertEqual(len(res), 4)
+        for key, row in res.items():
+            self.assertEqual(row, (None, None, "unavailable"), key)
+        self.assertFalse([e for e in lr if e["status"] == "busy"])
+
+    def test_unavailable_stops_measuring_the_rest(self):
+        unsupported = {
+            "cycles_per_game": None,
+            "instructions_per_game": None,
+            "cycles_per_decision": None,
+            "instructions_per_decision": None,
+            "ipc": None,
+        }
+        calls = []
+
+        def measure(p, s):
+            calls.append((p, s))
+            return unsupported, unsupported
+
+        res, lr = PC.collect_perf(
+            ["fixed", "random", "heuristic"], [1, 2], skip_cycles=False, has_perf=True,
+            has_taskset=True, quiet_wait=30.0, nproc=8, measure_fn=measure,
+            load_fn=lambda: 0.1,
+            probe_fn=lambda: True,
+        )
+        self.assertEqual(calls, [("fixed", 1)])
+        self.assertEqual(len(res), 6)
+        self.assertEqual([r[2] for r in res.values()], ["unavailable"] * 6)
+        self.assertEqual([e["status"] for e in lr], ["unavailable"] * 6)
 
     def test_replay_mismatch_rejected(self):
         game = {
