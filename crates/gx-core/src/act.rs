@@ -87,7 +87,7 @@ impl From<ReplError> for ActError {
 
 pub(crate) mod entering;
 mod listen;
-mod lki;
+pub(crate) mod lki;
 pub mod observe;
 
 pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, held_source_lki};

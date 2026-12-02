@@ -100,20 +100,19 @@ pub struct Match {
 /// A fixed list of matches (D2: working memory; never crosses a decision).
 pub struct Matches {
     n: usize,
+    /// Whether any `ZoneMove` row in phase 2 had nonzero kick bits (avoids a
+    /// linear scan of `rows` inside `lki_image` on the common unkicked path).
+    any_kicks: bool,
     m: [Match; MAX_MATCHES],
-    /// Each batch row's zone before the batch (phase 2 records it, so phase
-    /// 4 still knows a member's zone-move class after the write).
-    zones: [u8; MAX_MATCHES],
-    /// Each batch row's moving object's owner byte before the batch: a
-    /// "cease to exist" move wipes the slot before phase 3 takes the LKI
-    /// image (CR 603.10a, D17; REVIEW-main F10).
-    owners: [u8; MAX_MATCHES],
+    /// Each batch row's pre-batch zone, owner byte and kick bits.
+    before: [crate::act::lki::BeforeRow; MAX_MATCHES],
 }
 
 impl Matches {
     /// No matches.
     pub const EMPTY: Self = Self {
         n: 0,
+        any_kicks: false,
         m: [Match {
             entry: 0,
             row: 0,
@@ -121,8 +120,7 @@ impl Matches {
             ctl: 0,
             subject: 0,
         }; MAX_MATCHES],
-        zones: [zone::NONE; MAX_MATCHES],
-        owners: [0; MAX_MATCHES],
+        before: [crate::act::lki::BeforeRow::NONE; MAX_MATCHES],
     };
     /// The matches so far.
     pub fn as_slice(&self) -> &[Match] {
@@ -180,26 +178,6 @@ pub(crate) fn attached_of(
             .and_then(|hi| slots.get(usize::from(hi)))
             .is_some_and(|s| s.status & status::PHASED_OUT == 0);
     if ok { host } else { 0 }
-}
-
-/// The zone `ev`'s subject is in now (before the batch, in phase 2) and its
-/// owner byte, from one slot lookup.
-fn zone_owner_now<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (u8, u8) {
-    if ev.event_kind() != Some(K::ZoneMove) {
-        return (zone::NONE, 0);
-    }
-    slot_of(g, ev.a)
-        .and_then(|si| g.regions().slots.get(si).map(|s| (s.zone, s.bits_owner)))
-        .unwrap_or((zone::NONE, 0))
-}
-
-/// The owner byte phase 2 recorded for object `obj`, when a row of the
-/// batch moved it.
-fn owner_before(m: &Matches, rows: &[Event], obj: u32) -> Option<u8> {
-    rows.iter()
-        .zip(m.owners.iter())
-        .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
-        .map(|(_, &o)| o)
 }
 
 /// The candidate entries for `ev`: one AND of the kind bit, the class
@@ -386,7 +364,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 ) -> Result<(), TrigError> {
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
     for (ri, ev) in rows.iter().enumerate() {
-        let from = out.zones.get(ri).copied().unwrap_or(zone::NONE);
+        let from = out.before.get(ri).map_or(zone::NONE, |b| b.zone);
         let Some(c) = candidates(g, &idx, ev, from) else {
             continue;
         };
@@ -477,9 +455,12 @@ where
     if rows.len() > MAX_MATCHES {
         return Err(TrigError::Full);
     }
-    for ((z, o), ev) in out.zones.iter_mut().zip(out.owners.iter_mut()).zip(rows) {
-        (*z, *o) = zone_owner_now(g, ev);
+    let mut any_kicks = false;
+    for (b, ev) in out.before.iter_mut().zip(rows) {
+        *b = crate::act::lki::BeforeRow::capture(g, ev);
+        any_kicks |= b.kicks != 0;
     }
+    out.any_kicks = any_kicks;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
     collect(g, &*d, pcx.prog, rows, batch, true, out)
@@ -527,6 +508,7 @@ fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let mut rec = Lki::ZERO;
     rec.old = old;
     rec.from = from;
+    let mut kicks = 0u16;
     if let Some(s) = g.regions().slots.get(si) {
         rec.new_ref = ObjRef {
             slot: si as u16,
@@ -536,10 +518,14 @@ fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         rec.to = s.zone;
         rec.bits_owner = s.bits_owner;
         // A slot that ceased to exist is wiped: its owner is phase 2's (F10).
-        if s.zone == zone::NONE
-            && let Some(o) = owner_before(before.0, before.1, old)
+        // Only scan `before` when the slot ceased or a row in the batch was kicked.
+        if (s.zone == zone::NONE || before.0.any_kicks)
+            && let Some(b) = crate::act::lki::BeforeRow::find(&before.0.before, before.1, old)
         {
-            rec.bits_owner = o;
+            if s.zone == zone::NONE {
+                rec.bits_owner = b.owner;
+            }
+            kicks = b.kicks;
         }
     }
     let v = d.view();
@@ -547,6 +533,7 @@ fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     if let Some(src) = v.chars.get(at..at + 48) {
         rec.chars_copy.copy_from_slice(src);
     }
+    crate::act::lki::write_copy_kicks(&mut rec.chars_copy, kicks);
     // The controller as the object last existed (CR 603.10a, 608.2h): the
     // pre-batch `chars` entry's, not the owner the move reset it to (F14).
     if let Some(ch) = chars::get(&v, si) {

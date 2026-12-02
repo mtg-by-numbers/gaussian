@@ -376,6 +376,18 @@ impl Exec<'_> {
         g.regions().seats.get(s).map(|x| x.life as u32)
     }
 
+    /// Decodes a `KICKS`, `KICK_0` or `KICK_1` property from masked kick bits
+    /// `f` (`cast_flags & kick::MASK`, CR 702.33d-f).
+    #[inline]
+    fn decode_kick(f: u16, p: u8) -> u32 {
+        match p {
+            prop::KICKS => u32::from(gx_prog::casting::kick::total(f)),
+            prop::KICK_0 => u32::from(f & 1),
+            prop::KICK_1 => u32::from((f >> 1) & 1),
+            _ => 0,
+        }
+    }
+
     /// `GET`: property `p` of the object `v` names.
     fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
@@ -396,6 +408,10 @@ impl Exec<'_> {
             if p == prop::OWNER {
                 return crate::act::held_lki_owner(g, self.group, v);
             }
+            if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
+                let f = crate::act::lki::held_lki_kicks(g, self.group, v)?;
+                return Some(Self::decode_kick(f, p));
+            }
             let e = crate::act::held_lki(g, self.group, v)?;
             return match p {
                 prop::CONTROLLER => Some(u32::from(e.controller())),
@@ -415,17 +431,7 @@ impl Exec<'_> {
         }
         if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
             let sl = g.regions().slots.get(si)?;
-            let f = if sl.stack_source == 0 {
-                sl.cast_flags & gx_prog::casting::kick::MASK
-            } else {
-                0
-            };
-            return Some(match p {
-                prop::KICKS => u32::from(gx_prog::casting::kick::total(f)),
-                prop::KICK_0 => u32::from(f & 1),
-                prop::KICK_1 => u32::from((f >> 1) & 1),
-                _ => 0,
-            });
+            return Some(Self::decode_kick(crate::act::lki::slot_kicks(sl), p));
         }
         let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
         let e = gx_view::chars::get(&d.view(), si);
