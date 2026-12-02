@@ -20,18 +20,19 @@ non-sudo user), never on a development machine. Step 0 packs the sources, steps 
 step 5 copies back under 1 MB of results, then the box is deleted.
 
 Re-applying the gorge side: in a gorge checkout at the matching `origin/main`,
-`git apply tools/xengine/gorge-side/gorge-perf-compare.patch`. The plain files under
-`gorge-side/files/` have their gaussian paths already updated to this directory (the patch keeps the
-original paths `tools/bench/third-party/` and `docs/bench/perf-compare-runbook.md`; the build script reads
-the third-party driver from `$DIR_GAUSSIAN/tools/xengine/third-party/xengine.rs` in the plain copy).
+`git apply tools/xengine/gorge-side/gorge-perf-compare.patch`. The patch is generated from
+`gorge-side/files/` (including `internal/xcanon/`, the gorge and dirac canonical adapters,
+and the build/run scripts); the build script stages `internal/xcanon/` into the gorge checkout
+and copies gaussian's `crates/gx-oracle/src/{canon,trace}.rs` alongside the third-party driver.
 
 Caveats:
 
-- Shuffles differ: each engine shuffles with its own generator, so the same seed gives different
-  games. Digests are per engine, not cross-checked for equality; the deck check only proves each
-  engine plays the decks with zero stand-ins.
-- Per-decision counts are not comparable across engines (what an engine calls a decision differs);
-  compare per game, and use per-decision only within one engine.
+- Each engine plays gaussian's deal: in parity runs (`--parity`), gaussian writes `start.jsonl`
+  and every other engine plays that deal from `--start`; a perf row is valid only when its
+  `trace_hash` matches the parity run's for that engine and policy.
+- Canonical decisions are comparable; native ones are per engine (each engine's native decision
+  grain differs, so compare canonical decisions across engines and native decisions within one
+  engine).
 - Instruction counters need `kernel.perf_event_paranoid <= 2` (the runbook sets 1) and a box that
   exposes the PMU; otherwise `results.json` says so and the instruction columns are empty.
 - Numbers are only meaningful on a quiet box (the run refuses above 0.1 load per physical core).

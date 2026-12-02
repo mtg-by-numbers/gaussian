@@ -51,16 +51,31 @@ gorge/scripts/perf-compare-build.sh --out ~/pc/bin --gaussian ~/pc/gaussian --th
 gorge/scripts/perf-compare-common-decks.py --out ~/pc/decks --dpod bin/dpod \
   --gaussian bin/gaussian-xengine --third-party bin/third-party-xengine
 
-# 4. Wait for load1 per physical core < 0.1 (the run refuses otherwise), then run.
+# 4. Wait for load1 per physical core < 0.1 (the run refuses otherwise), then run parity + perf.
 timeout 900 bash -c 'until gorge/scripts/perf-compare.sh check >/dev/null 2>&1; do sleep 20; done'
-gorge/scripts/perf-compare.sh run --out ~/pc/out --decks ~/pc/decks/check/pair --manifest bin/manifest.json \
+gorge/scripts/perf-compare.sh run --parity --out ~/pc/out --decks ~/pc/decks/check/decks --manifest bin/manifest.json \
   gorge=bin/enginebench dirac=bin/dpod gaussian=bin/gaussian-xengine third-party=bin/third-party-xengine
 gorge/scripts/perf-compare.sh report --out ~/pc/out > ~/pc/out/report.md
 
-# 5. Here: copy the results out, then stop and delete the box.
-ssh BOX 'cd ~/pc && tar czf - out/results.json out/report.md decks/check/report.json decks/candidates/index.tsv bin/manifest.json' \
+# 5. Here: copy the results out (never into this repository), then stop and delete the box.
+ssh BOX 'cd ~/pc && tar czf - out/results.json out/report.md out/parity-fixed.json out/parity-random.json out/excluded.tsv decks/check/report.json decks/candidates/index.tsv bin/manifest.json' \
   > ~/pc-results-$(date +%F).tgz
 ```
+
+## Parity phase
+
+Step 4 passes `--parity`, which runs before the timed rounds: the runner filters out any card that `--check` or the first parity pass reports as drawing a random result after the deal (replacing it with the deck's basic land and stopping if any deck drops below 60% nonland cards), has gaussian write `start.jsonl`, runs every active engine with `--start start.jsonl --policy canon-fixed --trace` and then `canon-random`, and compares each policy with `tools/xengine/parity/parity.py compare`. Timed rounds then play the same start in perf mode (rolling hash only); a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and left out of every comparison. Measured outputs stay on the box and in the owner's results directory, never in this repository.
+
+| Output (under `~/pc/out/`) | Contents |
+|---|---|
+| `start.jsonl` | Shared deal lines emitted by gaussian (`--start-out`) |
+| `excluded.tsv` | Cards dropped by the chance filter (`deck`, `card`, `engine`, `reason`) |
+| `parity/<engine>.fixed.trace` | Full `canon-fixed` trace per engine |
+| `parity/<engine>.random.trace` | Full `canon-random` trace per engine |
+| `parity-fixed.json` | Pairwise and all-engine `canon-fixed` parity summary |
+| `parity-random.json` | Pairwise and all-engine `canon-random` parity summary |
+| `results.json` | Timed perf rows (`trace_hash`, validity status) plus `parity` (`canon-fixed`, `canon-random`) |
+| `report.md` | Rendered Markdown tables for perf, chance filter, and parity |
 
 Notes. The run sizes each engine's game count so G games take about 3 s, then plays G and 3G per
 round and differences them, so card loading cancels (`--target-secs`, `--rounds`, `--sweep`). If the
