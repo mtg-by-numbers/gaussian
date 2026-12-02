@@ -12,6 +12,7 @@ DEPS = [
     "//crates/gx-state:gx_state",
     "//crates/gx-view:gx_view",
     "//crates/gx-alloc:gx_alloc",
+    "//crates/gx-compile:gx_compile",
 ]
 
 rust_library(

@@ -1,0 +1,225 @@
+//! The `heuristic` baseline: a yardstick with few rules, each one line of
+//! reason, read from the seat view with `chars` pulled.
+//!
+//! Design: `docs/hld/00-overview.md` (module map row `gx-policy`).
+//!
+//! No search and no lookahead past the current decision. It reads only the
+//! seat's [`SeatView`], the [`Pending`] decision and the [`Ctx`]; the one
+//! tie-breaker is [`draw`] under [`tag::TIEBREAK`].
+//!
+//! # The rules
+//!
+//! | Decision | Answer | Reason | CR |
+//! |---|---|---|---|
+//! | mulligan | keep a hand of 2 to 5 lands, else mulligan once | too few lands cannot cast, too many cast nothing | 103.5 |
+//! | priority, main, a land listed | play the first listed land | a land every turn is mana every turn | 305.1 |
+//! | priority, precombat main | cast the listed sorcery of the highest mana value (ties first listed) | it may clear the way for the attack | 601.2 |
+//! | priority, postcombat main | cast the listed non-instant of the highest mana value | nothing it makes is used in combat, so it waits | 601.2 |
+//! | priority, an opponent's end step, empty stack | cast the listed instant of the highest mana value | instants stay up through the opponents' turns | 601.2, 513.1 |
+//! | priority, anything else | pass | | 117.3d |
+//! | declare attackers | see [`combat::attack`] | a safe attack costs nothing, a lethal one wins | 508.1 |
+//! | declare blockers | see [`combat::block`] | a block that kills and survives is free, a chump saves a life | 509.1 |
+//! | a mana window | done if listed, else abandon if listed, else the first | the engine pays | 601.2g, 601.2h |
+//! | a target | see [`target`] | read from what the list holds | 601.2c |
+//! | every other choose, every trigger order | the first listed | | 603.3b |
+//!
+//! A cast the engine finds unpayable is abandoned (CR 601.2h) and nothing
+//! more is cast that turn, so a spell that cannot be paid never loops.
+
+mod combat;
+mod target;
+
+use gx_compile::layout::types::{INSTANT, LAND, SORCERY};
+use gx_core::control::step::id as stepid;
+use gx_core::control::{DecisionKind, Topic};
+use gx_core::legal::operand::{Action, decode};
+use gx_core::legal::{class, class_of};
+use gx_encode::view::{Named, Object, Place};
+use gx_encode::{Pending, SeatView};
+
+use crate::seed::tag;
+use crate::{Ctx, Info, Policy, Tier, draw};
+
+/// No turn.
+const NEVER: u32 = u32::MAX;
+
+/// What the policy remembers between decisions, fixed-size.
+#[derive(Clone, Copy, Debug)]
+struct Memory {
+    /// A mulligan was taken: the next hand is kept.
+    mulled: bool,
+    /// The turn a cast was abandoned in: nothing more is cast in it.
+    no_cast: u32,
+    /// The turn the blocks below were declared in.
+    block_turn: u32,
+    /// The combat rows (first 64) this seat has blocked this turn.
+    blocked: u64,
+}
+
+impl Memory {
+    const NEW: Memory = Memory {
+        mulled: false,
+        no_cast: NEVER,
+        block_turn: NEVER,
+        blocked: 0,
+    };
+}
+
+/// The heuristic policy.
+#[derive(Clone, Copy, Debug)]
+pub struct Heuristic {
+    m: Memory,
+}
+
+/// `heuristic`'s description.
+pub static INFO: Info = Info {
+    name: "heuristic",
+    tier: Tier::Baseline,
+    needs_autopay: true,
+    needs_chars: true,
+    memory_bytes: core::mem::size_of::<Memory>() as u16,
+};
+
+impl Heuristic {
+    /// A fresh heuristic.
+    pub const fn new() -> Self {
+        Heuristic { m: Memory::NEW }
+    }
+
+    /// CR 103.5: keep 2 to 5 lands, else mulligan once.
+    fn mulligan(&self, v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
+        let lands = v
+            .objects()
+            .filter(|o| o.place == Place::Hand && o.types & LAND != 0)
+            .count();
+        let keep = self.m.mulled || (2..=5).contains(&lands);
+        if keep {
+            first(p, class::KEEP)
+        } else {
+            first(p, class::MULLIGAN)
+        }
+    }
+
+    /// Priority (CR 117).
+    fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
+        if v.stack_len() != 0 {
+            return None;
+        }
+        let t = v.turn();
+        let step = v.step();
+        if v.active() != 0 {
+            // CR 513.1: an opponent's end step.
+            return (step == stepid::END && self.m.no_cast != t)
+                .then(|| best_cast(v, p, |o| o.types & INSTANT != 0))
+                .flatten();
+        }
+        let main = step == stepid::MAIN1 || step == stepid::MAIN2;
+        if !main {
+            return None;
+        }
+        // CR 305.1: one land a turn, the first listed.
+        if let Some(i) = p
+            .codes
+            .iter()
+            .position(|&c| matches!(decode(c), Action::PlayLand { .. }))
+        {
+            return Some(i);
+        }
+        if self.m.no_cast == t {
+            return None;
+        }
+        if step == stepid::MAIN1 {
+            best_cast(v, p, |o| o.types & SORCERY != 0 && o.types & INSTANT == 0)
+        } else {
+            best_cast(v, p, |o| o.types & INSTANT == 0)
+        }
+    }
+
+    /// A mana window (CR 601.2g).
+    fn window(&mut self, p: &Pending<'_>, turn: u32) -> Option<usize> {
+        if let Some(i) = p.codes.iter().position(|&c| decode(c) == Action::Done) {
+            return Some(i);
+        }
+        let i = p.codes.iter().position(|&c| decode(c) == Action::Abandon)?;
+        // CR 601.2h: give the cast up, and cast nothing more this turn.
+        self.m.no_cast = turn;
+        Some(i)
+    }
+}
+
+impl Default for Heuristic {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The first listed code of class `c`.
+fn first(p: &Pending<'_>, c: u8) -> Option<usize> {
+    p.codes.iter().position(|&x| class_of(x) == c)
+}
+
+/// The object `n` names, if the seat lists it.
+fn object(v: &SeatView<'_>, n: Named) -> Option<Object> {
+    match n {
+        Named::Object(at) => v.objects().nth(usize::from(at)),
+        _ => None,
+    }
+}
+
+/// The listed cast of the highest mana value among the cards `want` accepts;
+/// the first listed on a tie.
+fn best_cast(v: &SeatView<'_>, p: &Pending<'_>, want: impl Fn(&Object) -> bool) -> Option<usize> {
+    let pending: Pending<'_> = *p;
+    let o = v.options(&pending).ok()?;
+    let mut best: Option<(u8, usize)> = None;
+    for (i, a) in o.iter().enumerate() {
+        if a.class != class::CAST {
+            continue;
+        }
+        let Some(card) = object(v, a.subject) else {
+            continue;
+        };
+        if want(&card) && best.is_none_or(|(mv, _)| card.mana_value > mv) {
+            best = Some((card.mana_value, i));
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
+/// Among `n` equally good choices, the one `draw` picks (the one tie-breaker).
+fn tie(cx: &Ctx, n: usize) -> usize {
+    draw(cx, tag::TIEBREAK, u32::try_from(n).unwrap_or(u32::MAX)) as usize
+}
+
+impl Policy for Heuristic {
+    fn info(&self) -> &'static Info {
+        &INFO
+    }
+
+    fn reset(&mut self, _seed: u64, _seat: u8) {
+        self.m = Memory::NEW;
+    }
+
+    fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
+        let i = match p.kind {
+            DecisionKind::Mulligan => {
+                let i = self.mulligan(v, p);
+                if i.is_some_and(|i| {
+                    p.codes
+                        .get(i)
+                        .is_some_and(|&c| class_of(c) == class::MULLIGAN)
+                }) {
+                    self.m.mulled = true;
+                }
+                i
+            }
+            DecisionKind::Priority => self.priority(v, p),
+            DecisionKind::DeclareAttackers => combat::attack(v, p, cx),
+            DecisionKind::DeclareBlockers => combat::block(&mut self.m, v, p, cx),
+            DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, v.turn()),
+            DecisionKind::Choose if p.topic == Topic::Target => target::pick(v, p, cx),
+            _ => None,
+        };
+        i.and_then(|i| u16::try_from(i).ok()).unwrap_or(0)
+    }
+}
