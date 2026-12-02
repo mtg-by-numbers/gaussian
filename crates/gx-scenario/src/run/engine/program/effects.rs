@@ -4,7 +4,7 @@
 //! catalogue"). Scope `target` is the spell's target `r0`; `each-yours`
 //! and `each` fill set register `s0` from the def's first `filter` and
 //! lock it (CR 611.2c). Mutations (`mutant::effects`): `EffectNeverEnds`
-//! makes it with no duration, `PumpIgnored` drops its layer-7c parts.
+//! makes it with no duration, `PumpIgnored` zeroes its layer-7c pump parts.
 
 use super::super::mutant::Mutation;
 use crate::dsl::{Def, EffectScope, SubEffect, SubOp};
@@ -18,15 +18,15 @@ pub(super) fn parts(d: &Def, row: usize, m: Mutation) -> Vec<((u16, u8), Part)> 
     d.effects
         .list
         .iter()
-        .filter(|e| !(m == Mutation::PumpIgnored && matches!(e.op, SubOp::Pump(..))))
         .zip(0u8..)
-        .map(|(e, i)| ((routine, i), part(e)))
+        .map(|(e, i)| ((routine, i), part(e, m)))
         .collect()
 }
 
-fn part(e: &SubEffect) -> Part {
+fn part(e: &SubEffect, m: Mutation) -> Part {
     let (layer, op, arg, p, t) = match (e.control, e.op) {
         (true, _) => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+        (_, SubOp::Pump(..)) if m == Mutation::PumpIgnored => (layer::L7C, Op::ModPt, 0, 0, 0),
         (_, SubOp::Pump(p, t)) => (layer::L7C, Op::ModPt, 0, p, t),
         (_, SubOp::Grant(k)) => (layer::L6, Op::AddKeywords, k, 0, 0),
         _ => (layer::L7C, Op::ModPt, 0, 0, 0),

@@ -28,6 +28,8 @@ group! {
     DamageStays,
     /// A resolved spell goes to exile, not its owner's graveyard (CR 608.2n).
     SpellExiled,
+    /// A move from exile to exile or from the command zone to the command zone keeps the old object: its incarnation stays (CR 400.8, 400.10).
+    SameZoneKeepsObject,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -41,6 +43,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoCleanupDiscard, &["514.1", "402.2"]),
     (M::DamageStays, &["514.2"]),
     (M::SpellExiled, &["608.2n", "404.1"]),
+    (M::SameZoneKeepsObject, &["400.8", "400.10"]),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
@@ -76,6 +79,7 @@ impl<G: Layout> Game<G> {
     pub(super) fn moves_after(&mut self, b: &Before) -> Result<(), Refusal> {
         match self.mutation {
             Mutation::MoveKeepsObject => self.keep_objects(b),
+            Mutation::SameZoneKeepsObject => self.keep_same_zone(b),
             Mutation::DrawFromBottom => self.draw_from_bottom(b),
             Mutation::MoveToController => self.move_to_controller(b)?,
             Mutation::NoTurnDraw if b.decided => {
@@ -107,6 +111,20 @@ impl<G: Layout> Game<G> {
                 s.counters_0 = old.counters_0;
                 s.counters_1 = old.counters_1;
                 s.counters_2 = old.counters_2;
+            }
+        }
+    }
+
+    /// Restores the old incarnation for same-zone moves in exile or the command
+    /// zone (CR 400.8, 400.10).
+    pub(super) fn keep_same_zone(&mut self, b: &Before) {
+        let n = self.n();
+        for (s, old) in self.g.regions().slots.iter_mut().zip(&b.slots) {
+            if s.zone == old.zone
+                && s.incarnation != old.incarnation
+                && matches!(zone::kind(s.zone, n), ZoneKind::Exile | ZoneKind::Command)
+            {
+                s.incarnation = old.incarnation;
             }
         }
     }

@@ -24,6 +24,13 @@ priority p1
 p1 cast @vigor target @hound
 p1 pass
 p2 pass
+
+[expect]
+power @hound 4
+toughness @hound 4
+power @other 2
+
+[actions]
 p1 op DEAL_DAMAGE @hound @hound 3
 
 [expect]
