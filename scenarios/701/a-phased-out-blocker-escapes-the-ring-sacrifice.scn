@@ -1,0 +1,99 @@
+# A phased-out permanent is treated as though it does not exist (CR 702.26b):
+# when the Ring emblem is at level 3 (CR 701.54c) and two creatures block the
+# Ring-bearer, phasing one blocker out after the "becomes blocked" triggers
+# resolve lets it escape the delayed end-of-combat sacrifice, while the
+# phased-in blocker is still sacrificed. Four seats.
+scenario a-phased-out-blocker-escapes-the-ring-sacrifice
+cites 701.54c 702.26b
+source cr-rule 701.54c
+seats 4
+format duel
+tag combat designation multiplayer status
+def "Ring Call" sorcery cost {0} ring-tempts
+def "Hall Scout" creature 2/3 keywords vigilance
+def "Equal Guard" creature 2/3 keywords defender
+def "Spare Scroll" creature 1/1
+
+[setup]
+card p1 battlefield "Hall Scout" as @scout
+card p2 battlefield "Equal Guard" as @guard
+card p2 battlefield "Equal Guard" as @warden
+card p1 hand "Ring Call" as @t1
+card p1 hand "Ring Call" as @t2
+card p1 hand "Ring Call" as @t3
+card p1 hand "Spare Scroll" as @discard1
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scout
+p1 cast @t2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scout
+p1 cast @t3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @scout
+
+[expect]
+ring-level p1 3
+ring-bearer @scout
+is-legendary @scout
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @scout p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose @discard1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @guard @scout
+p2 block @warden @scout
+p1 order 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 op PHASE_OUT @guard
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+zone @guard battlefield
+phased-out @guard
+zone @warden graveyard

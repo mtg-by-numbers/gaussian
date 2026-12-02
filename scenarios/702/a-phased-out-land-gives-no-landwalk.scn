@@ -1,0 +1,37 @@
+# A phased-out permanent is treated as though it does not exist (CR 702.26b):
+# while the defending player's only Swamp is phased out, a swampwalker can be
+# blocked normally.
+scenario a-phased-out-land-gives-no-landwalk
+cites 702.26b
+source cr-rule 702.26b
+seats 2
+format duel
+tag combat keyword status
+def "Fen Prowler" creature 2/2 landwalk Swamp
+def "Field Ox" creature 2/2
+def "Murk Flat" land subtype Swamp
+def "Reed Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Fen Prowler" as @walker
+card p1 battlefield "Field Ox" as @ox
+card p2 battlefield "Murk Flat" as @swamp
+card p2 battlefield "Reed Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 op PHASE_OUT @swamp
+p2 pass
+p1 attack @walker p2
+p1 attack @ox p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 blockers blockers
+phased-out @swamp
+offered block @bear @walker
+offered block @bear @ox
