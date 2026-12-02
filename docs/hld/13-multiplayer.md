@@ -246,7 +246,12 @@ inside a bystander's open mark would be undone by that cast's own later
 rollback (a cancelled or illegal cast, CR 601.2, 734.1). A target that
 ceased with the leaver is caught when the spell resolves (608.2b). A
 frame whose posed decision only a leaver answers counts as the leaver's:
-the departure cannot wait on it. A mana ability with no cost part past mana
+the departure cannot wait on it. The server's session holds such a
+concession (accepted, nothing written or recorded, the seat still seated)
+and applies it after the first settled answer at which no other seat's
+mark is open, each pending seat in seat order; the recorded leave names
+that answer index, so a replay applies it where it took effect. A pending
+concession is not durable across a server restart before it is applied. A mana ability with no cost part past mana
 and `{T}` pays under no mark (CR 605.3b), so it cannot be rolled back: once
 the departure and the withdrawal ran, such an `Activate` frame of a left
 seat on top of the stack is popped, and one that waits under another

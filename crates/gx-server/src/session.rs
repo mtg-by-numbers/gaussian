@@ -151,6 +151,27 @@ struct Snap {
     decisions: u64,
     ordinals: [u32; N],
     dealt: Option<Dealt>,
+    deferred: u8,
+}
+
+/// What one concession did ([`Session::depart`]).
+enum Departed {
+    /// The seat had already left.
+    Gone,
+    /// Another seat's cast or activation is open: nothing was written.
+    Waits,
+    /// The seat left; the leave is recorded at the current answer index.
+    Left,
+}
+
+/// What `control::leave` and the step after it did for one seat.
+enum LeaveStep {
+    /// The seat had already left.
+    Gone,
+    /// The departure waits for another seat's open mark (#433).
+    Blocked,
+    /// The seat left and the engine stepped to this outcome.
+    Stepped(Outcome),
 }
 
 /// One seated game.
@@ -177,6 +198,12 @@ pub struct Session<P: Program> {
     ordinals: [u32; N],
     /// The fixed deal's source, when the table has one (else the store's).
     dealt: Option<Dealt>,
+    /// Seats whose concession waits for another seat's open cast or
+    /// activation (CR 104.3a, #433): applied, and recorded, at the first
+    /// settled answer after which no such mark is open. Not durable: a
+    /// server restart before then loses the request (it is not in the
+    /// record until it takes effect).
+    deferred: u8,
 }
 
 /// The wire name of a decision kind.
@@ -231,6 +258,7 @@ impl<P: Program> Session<P> {
             decisions: 0,
             ordinals: [0; N],
             dealt,
+            deferred: 0,
         };
         s.start().map_err(|e| format!("start: {e:?}"))?;
         let o = s.engine(None).map_err(|e| format!("first step: {e:?}"))?;
@@ -401,6 +429,7 @@ impl<P: Program> Session<P> {
             decisions: self.decisions,
             ordinals: self.ordinals,
             dealt: self.dealt.clone(),
+            deferred: self.deferred,
         }
     }
 
@@ -414,6 +443,7 @@ impl<P: Program> Session<P> {
         self.decisions = s.decisions;
         self.ordinals = s.ordinals;
         self.dealt = s.dealt;
+        self.deferred = s.deferred;
         // A store copied in place clears the legal list's tag (04 "Flow").
         let mut src = StoreRng;
         let env = Env::new(&mut src, &self.prog, &mut *self.x);
@@ -479,6 +509,10 @@ impl<P: Program> Session<P> {
             }
             applied += 1;
         }
+        if let Err(e) = self.flush_deferred(&mut rows) {
+            self.restore(snap);
+            return Err(e);
+        }
         self.commit(snap, &rows)?;
         Ok(applied)
     }
@@ -493,55 +527,103 @@ impl<P: Program> Session<P> {
     /// Seat `seat` concedes (CR 104.3a): a recorded leave, then the engine's
     /// leave procedure (`control::leave`, CR 800.4a), then the engine steps
     /// to its next decision. Any seat still in the game may concede at any
-    /// decision; a refusal changes nothing.
+    /// decision; a refusal changes nothing. While another seat's cast or
+    /// activation is open the concession is accepted and pending (#433):
+    /// nothing is written or recorded, the seat plays on, and it leaves at
+    /// the first settled answer after which no such mark is open
+    /// ([`Session::flush_deferred`]); conceding again meanwhile is a no-op.
     pub fn concede(&mut self, seat: u8) -> Result<(), Refusal> {
         if !matches!(self.state, State::Posed(_)) {
             return Err(Refusal::Over);
         }
-        // Another seat's open cast or activation: the engine writes nothing
-        // and the departure would be silently dropped (#433).
         let bit = 1u8.checked_shl(u32::from(seat)).unwrap_or(0);
-        if self.live(|cx| game::blocked(cx, bit)).unwrap_or(false) {
-            return Err(Refusal::Engine(
-                "the concession waits for another seat's open cast or activation".into(),
-            ));
+        if self.deferred & bit != 0 {
+            return Ok(());
         }
         let snap = self.snap();
-        match self.leave_engine(seat) {
-            Ok(Some(o)) if matches!(self.asks_left(&o), Ok(false)) => self.settle(o),
-            Ok(Some(_)) => {
-                self.restore(snap);
-                return Err(Refusal::Engine(
-                    "a decision is posed to a seat that has left".into(),
-                ));
+        match self.depart(seat) {
+            Ok(Departed::Gone) => Err(Refusal::Left { seat }),
+            Ok(Departed::Waits) => {
+                self.deferred |= bit;
+                Ok(())
             }
-            Ok(None) => return Err(Refusal::Left { seat }),
+            Ok(Departed::Left) => {
+                let rows = [record::Row::leave(seat, self.log.hash)];
+                self.commit(snap, &rows)
+            }
             Err(e) => {
                 self.restore(snap);
-                return Err(Refusal::Engine(format!("{e:?}")));
+                Err(e)
             }
         }
-        self.leaves.push(record::Leave {
-            at: self.answers.len(),
-            seat,
-        });
-        let rows = [record::Row::leave(seat, self.log.hash)];
-        self.commit(snap, &rows)
     }
 
-    /// `control::leave` for `seat`, then one `step`; `None` if already gone.
-    /// Withdraws decisions posed to a left seat; a decision still posed to one
-    /// is refused as `Engine` and restored by the caller.
-    fn leave_engine(&mut self, seat: u8) -> Result<Option<Outcome>, StepError> {
+    /// One concession through the engine: the seat leaves (its leave
+    /// recorded at the current answer index, so a replay applies it at the
+    /// decision it took effect at), waits, or had already gone. The caller
+    /// restores its snapshot on an error.
+    fn depart(&mut self, seat: u8) -> Result<Departed, Refusal> {
+        match self.leave_engine(seat) {
+            Ok(LeaveStep::Gone) => Ok(Departed::Gone),
+            Ok(LeaveStep::Blocked) => Ok(Departed::Waits),
+            Ok(LeaveStep::Stepped(o)) if matches!(self.asks_left(&o), Ok(false)) => {
+                self.settle(o);
+                self.leaves.push(record::Leave {
+                    at: self.answers.len(),
+                    seat,
+                });
+                Ok(Departed::Left)
+            }
+            Ok(LeaveStep::Stepped(_)) => Err(Refusal::Engine(
+                "a decision is posed to a seat that has left".into(),
+            )),
+            Err(e) => Err(Refusal::Engine(format!("{e:?}"))),
+        }
+    }
+
+    /// The pending concessions (#433), after a settled answer: while some
+    /// wait, the game is posed and no other seat's cast or activation is
+    /// open (a decision a pending seat answers does not block, CR 104.3a),
+    /// each pending seat leaves in seat order as a concession does, its
+    /// leave row appended to `rows`. Seats that left meanwhile (a loss) are
+    /// dropped; a game that ended drops them all.
+    fn flush_deferred(&mut self, rows: &mut Vec<record::Row>) -> Result<(), Refusal> {
+        let engine = |e: StepError| Refusal::Engine(format!("{e:?}"));
+        for _ in 0..N {
+            if !matches!(self.state, State::Posed(_)) {
+                self.deferred = 0;
+            }
+            let live = self.live(|cx| Ok(cx.live_mask())).map_err(engine)?;
+            let mask = self.deferred & live;
+            self.deferred = mask;
+            if mask == 0 || self.live(|cx| game::blocked(cx, mask)).map_err(engine)? {
+                return Ok(());
+            }
+            let seat = mask.trailing_zeros() as u8;
+            self.deferred &= !(1 << seat);
+            if let Departed::Left = self.depart(seat)? {
+                rows.push(record::Row::leave(seat, self.log.hash));
+            }
+        }
+        Ok(())
+    }
+
+    /// `control::leave` for `seat`, then one `step`: `Gone` if already
+    /// gone, `Blocked` while another seat's cast or activation is open (the
+    /// engine wrote nothing). Withdraws decisions posed to a left seat; a
+    /// decision still posed to one is refused as `Engine` by the caller.
+    fn leave_engine(&mut self, seat: u8) -> Result<LeaveStep, StepError> {
         let bit = 1u8.checked_shl(u32::from(seat)).unwrap_or(0);
         if self.live(|cx| Ok(cx.live_mask()))? & bit == 0 {
-            return Ok(None);
+            return Ok(LeaveStep::Gone);
         }
-        self.live(|cx| game::leave(cx, bit))?;
+        if !self.live(|cx| game::leave(cx, bit))? && self.live(|cx| game::blocked(cx, bit))? {
+            return Ok(LeaveStep::Blocked);
+        }
         if let Some(d) = self.dealt.as_mut() {
             d.leave(seat);
         }
-        self.engine(None).map(Some)
+        self.engine(None).map(LeaveStep::Stepped)
     }
 
     /// Whether outcome `o` asks a seat that has left the game.
