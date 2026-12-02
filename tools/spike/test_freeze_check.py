@@ -39,6 +39,97 @@ fields = [
 ]
 """
 
+EVENTS_BASE = """\
+[row]
+size = 16
+kind_bits = 8
+mask_bits = 128
+max_used = 96
+reserved_from = 96
+
+[[free]]
+start = 104
+end = 127
+reserved = true
+note = "deferred slack"
+
+[[kind]]
+ordinal = 0
+name = "ZoneMove"
+group = "zone"
+
+[[kind]]
+ordinal = 1
+name = "Draw"
+group = "zone"
+
+[[kind]]
+ordinal = 2
+name = "Shuffle"
+group = "zone"
+
+[[kind]]
+ordinal = 96
+name = "StickerPut"
+group = "deferred"
+deferred = "Stickers"
+"""
+
+FACETS_BASE = """\
+max = 64
+
+[[facet]]
+bit = 0
+name = "ZONE"
+reserved = false
+
+[[facet]]
+bit = 1
+name = "INCARNATION"
+reserved = false
+
+[[facet]]
+bit = 41
+name = "OWNER"
+reserved = true
+
+[[facet]]
+bit = 42
+name = "STICKERS"
+reserved = true
+"""
+
+CHARS_FIELDS_BASE = """\
+max = 16
+
+[[field]]
+bit = 0
+name = "CHARS_COPY"
+
+[[field]]
+bit = 1
+name = "CHARS_NAME"
+"""
+
+SIGNATURE_BASE = """\
+[record]
+name = "02-signature"
+title = "Signature: test"
+size = 16
+fields = [
+  { name = "head", bytes = 10, type = "u80", kind = "chars" },
+  { name = "keywords", bytes = 6, type = "48 bits", kind = "chars" },
+]
+
+[[keyword]]
+name = "flying"
+bit = 0
+
+[[keyword]]
+name = "reach"
+bit = 1
+"""
+
 
 def spike_dir():
     d = os.path.join(ROOT, ".spike")
@@ -47,7 +138,7 @@ def spike_dir():
 
 
 class FreezeCheck(unittest.TestCase):
-    def make_tree(self, records=None):
+    def make_tree(self, records=None, specs=None):
         tmp = tempfile.TemporaryDirectory(dir=spike_dir())
         self.addCleanup(tmp.cleanup)
         root = tmp.name
@@ -58,10 +149,18 @@ class FreezeCheck(unittest.TestCase):
         for name, body in records.items():
             with open(os.path.join(root, "docs/hld/layouts", name), "w") as fh:
                 fh.write(body)
+        if specs:
+            for name, body in specs.items():
+                with open(os.path.join(root, "docs/hld/spec", name), "w") as fh:
+                    fh.write(body)
         return root
 
     def write_toml(self, root, name, body):
         with open(os.path.join(root, "docs/hld/layouts", name), "w") as fh:
+            fh.write(body)
+
+    def write_spec(self, root, name, body):
+        with open(os.path.join(root, "docs/hld/spec", name), "w") as fh:
             fh.write(body)
 
     def read_lock(self, root):
@@ -304,8 +403,164 @@ fields = [
         self.assertIn("01-alpha.id", joined)
         self.assertIn("01-alpha.reserve", joined)
 
+    def test_renumbered_event_kind_fails_and_names_it(self):
+        root = self.make_tree(specs={"events.toml": EVENTS_BASE})
+        fc.write(root)
+        lock = self.read_lock(root)
+        self.assertIn("E event_kind Draw 1", lock)
+        renumbered = EVENTS_BASE.replace(
+            'ordinal = 1\nname = "Draw"',
+            'ordinal = 5\nname = "Draw"',
+        )
+        self.write_spec(root, "events.toml", renumbered)
+        probs = fc.problems(root)
+        self.assertTrue(probs)
+        joined = "\n".join(probs)
+        self.assertIn("event_kind", joined)
+        self.assertIn("Draw", joined)
+        self.assertIn("1", joined)
+        self.assertIn("5", joined)
+        # --write and --write --carve both refuse to rewrite an existing E line.
+        before = self.read_lock(root)
+        with self.assertRaises(ValueError):
+            fc.write(root)
+        with self.assertRaises(ValueError):
+            fc.write(root, carve=True)
+        self.assertEqual(self.read_lock(root), before)
+
+    def test_appended_event_kind_passes_and_write_appends(self):
+        root = self.make_tree(specs={"events.toml": EVENTS_BASE})
+        fc.write(root)
+        before = self.read_lock(root)
+        appended = EVENTS_BASE + '\n[[kind]]\nordinal = 3\nname = "LibraryOrder"\ngroup = "zone"\n'
+        self.write_spec(root, "events.toml", appended)
+        self.assertEqual(fc.problems(root), [])
+        fc.write(root)
+        after = self.read_lock(root)
+        self.assertTrue(after.startswith(before))
+        self.assertIn("E event_kind LibraryOrder 3", after)
+        self.assertEqual(fc.problems(root), [])
+
+    def test_removed_event_kind_fails(self):
+        root = self.make_tree(specs={"events.toml": EVENTS_BASE})
+        fc.write(root)
+        removed = EVENTS_BASE.replace(
+            '\n[[kind]]\nordinal = 2\nname = "Shuffle"\ngroup = "zone"\n',
+            "\n",
+        )
+        self.write_spec(root, "events.toml", removed)
+        probs = fc.problems(root)
+        self.assertTrue(probs)
+        joined = "\n".join(probs)
+        self.assertIn("event_kind", joined)
+        self.assertIn("Shuffle", joined)
+        self.assertIn("2", joined)
+
+    def test_used_ordinal_in_reserved_range_fails_and_carve_frees_it(self):
+        root = self.make_tree(specs={"events.toml": EVENTS_BASE})
+        fc.write(root)
+        lock = self.read_lock(root)
+        self.assertIn("X event_kind 96-127 reserved", lock)
+        # Claiming ordinal 104 inside the locked 96-127 reserved range fails.
+        claimed = EVENTS_BASE + '\n[[kind]]\nordinal = 104\nname = "ClaimedKind"\ngroup = "zone"\n'
+        self.write_spec(root, "events.toml", claimed)
+        probs = fc.problems(root)
+        self.assertTrue(probs)
+        joined = "\n".join(probs)
+        self.assertIn("event_kind", joined)
+        self.assertIn("ClaimedKind", joined)
+        self.assertIn("104", joined)
+        self.assertIn("96-127", joined)
+        # Plain --write refuses while the reserved range is violated.
+        before = self.read_lock(root)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = fc.main(["--root", root, "--write"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.read_lock(root), before)
+        # --write --carve rewrites only X lines (splitting 96-127 around 104) and appends the new E line.
+        rc = fc.main(["--root", root, "--write", "--carve"])
+        self.assertEqual(rc, 0)
+        after = self.read_lock(root)
+        self.assertNotIn("X event_kind 96-127 reserved", after)
+        self.assertIn("X event_kind 96-103 reserved", after)
+        self.assertIn("X event_kind 105-127 reserved", after)
+        self.assertIn("E event_kind ClaimedKind 104", after)
+        self.assertIn("E event_kind StickerPut 96", after)
+        self.assertEqual(fc.problems(root), [])
+
+    def test_facet_bit_reserved_carve_and_renumber(self):
+        root = self.make_tree(specs={"facets.toml": FACETS_BASE})
+        fc.write(root)
+        lock = self.read_lock(root)
+        self.assertIn("E facet_bit ZONE 0", lock)
+        self.assertIn("E facet_bit OWNER 41", lock)
+        self.assertIn("X facet_bit 41-42 reserved", lock)
+        # Promoting reserved facet OWNER to live fails until carved.
+        unreserved = FACETS_BASE.replace(
+            'bit = 41\nname = "OWNER"\nreserved = true',
+            'bit = 41\nname = "OWNER"\nreserved = false',
+        )
+        self.write_spec(root, "facets.toml", unreserved)
+        probs = fc.problems(root)
+        self.assertTrue(probs)
+        joined = "\n".join(probs)
+        self.assertIn("facet_bit", joined)
+        self.assertIn("OWNER", joined)
+        self.assertIn("41", joined)
+        self.assertIn("41-42", joined)
+        fc.write(root, carve=True)
+        after = self.read_lock(root)
+        self.assertNotIn("X facet_bit 41-42 reserved", after)
+        self.assertIn("X facet_bit 42-42 reserved", after)
+        self.assertIn("E facet_bit OWNER 41", after)
+        self.assertEqual(fc.problems(root), [])
+        # Renumbering a facet fails.
+        renum = unreserved.replace('bit = 0\nname = "ZONE"', 'bit = 7\nname = "ZONE"')
+        self.write_spec(root, "facets.toml", renum)
+        probs = fc.problems(root)
+        self.assertTrue(probs)
+        joined = "\n".join(probs)
+        self.assertIn("facet_bit", joined)
+        self.assertIn("ZONE", joined)
+        self.assertIn("0", joined)
+        self.assertIn("7", joined)
+
+    def test_chars_field_and_signature_bit_enums(self):
+        root = self.make_tree(
+            records={"02-signature.toml": SIGNATURE_BASE},
+            specs={"chars_fields.toml": CHARS_FIELDS_BASE},
+        )
+        fc.write(root)
+        lock = self.read_lock(root)
+        self.assertIn("E chars_field CHARS_COPY 0", lock)
+        self.assertIn("E signature_bit flying 80", lock)
+        self.assertIn("E signature_bit reach 81", lock)
+        self.assertEqual(fc.problems(root), [])
+        # Renumbering a signature keyword bit fails and names it.
+        swapped = SIGNATURE_BASE.replace(
+            'name = "flying"\nbit = 0',
+            'name = "flying"\nbit = 2',
+        )
+        self.write_toml(root, "02-signature.toml", swapped)
+        probs = fc.problems(root)
+        self.assertTrue(probs)
+        joined = "\n".join(probs)
+        self.assertIn("signature_bit", joined)
+        self.assertIn("flying", joined)
+        self.assertIn("80", joined)
+        self.assertIn("82", joined)
+
     def test_committed_lock_passes_and_write_is_idempotent(self):
         self.assertEqual(fc.problems(ROOT), [])
+        lock = self.read_lock(ROOT)
+        self.assertIn("--write --carve", lock)
+        self.assertIn("E event_kind ZoneMove 0", lock)
+        self.assertIn("X event_kind 96-127 reserved", lock)
+        self.assertIn("E facet_bit ZONE 0", lock)
+        self.assertIn("X facet_bit 41-45 reserved", lock)
+        self.assertIn("E chars_field CHARS_COPY 0", lock)
+        self.assertIn("E signature_bit flying 80", lock)
 
 
 if __name__ == "__main__":
