@@ -5,14 +5,17 @@
 use super::{Before, hooks::Hooks};
 use crate::run::Refusal;
 use crate::run::engine::refused;
-use gx_state::zone::{self, Pos};
 use crate::run::engine::{Game, Layout};
-use gx_prog::op::{Instr, Opcode};
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Timing;
 use gx_state::event::facet;
+use gx_state::store::{self, ObjRef};
 use gx_state::store::d06_layers::CeRecord;
+use gx_state::zone::{self, Pos};
 use gx_view::ce::BUILTIN_CONTROL_ROUTINE;
 use gx_view::ce::part::{Face, Program, attach};
+use gx_view::derive::Buffer;
 use std::any::Any;
 
 group! {
@@ -41,6 +44,12 @@ group! {
     /// Damage a spell marks on a permanent is erased as it resolves, so a
     /// fight leaves nothing on either creature (CR 701.14a, 701.14c).
     FightLeavesNoDamage,
+    /// A creature with power 0 or less still deals 1 damage when it fights
+    /// (CR 701.14d).
+    FightZeroPowerDeals,
+    /// A fight creature that left the battlefield still deals 2 damage to the
+    /// surviving creature (CR 701.14b).
+    FightDepartedDeals,
     /// Doubling or tripling sets power and toughness (layer 7b) to the new
     /// value instead of modifying them (CR 701.10a, 701.11a).
     PtSetNotModified,
@@ -96,6 +105,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MilledCardLost, &["701.17c"]),
     (M::ShuffleIgnored, &["701.24", "701.24a"]),
     (M::FightLeavesNoDamage, &["701.14", "701.14a", "701.14c"]),
+    (M::FightZeroPowerDeals, &["701.14d"]),
+    (M::FightDepartedDeals, &["701.14b"]),
     (M::PtSetNotModified, &["701.10", "701.10a", "701.11a"]),
     (M::PtSwapped, &["701.10b", "701.11b"]),
     (M::TripleAsDouble, &["701.11"]),
@@ -240,21 +251,153 @@ impl M {
     }
 }
 
-impl Hooks for M {
-    fn op<G: Layout>(self, _g: &mut Game<G>, code: Opcode, _regs: &[u32; 8]) -> Option<u32> {
-        let skipped = match self {
-            M::ExchangeLifeIgnored => Opcode::ExchangeLife,
-            M::ShuffleIgnored => Opcode::Shuffle,
-            _ => return None,
+/// One fight spell (at least two `DEAL_DAMAGE` ops and two targets) on the
+/// stack before a decision action (`FightZeroPowerDeals`, `FightDepartedDeals`).
+struct FightOnStack {
+    slot: u16,
+    incarnation: u16,
+    seat: u8,
+    targets: [u32; 2],
+    /// `Some(power)` if the target resolved on the battlefield before the
+    /// action, else `None` (departed).
+    powers: [Option<i16>; 2],
+}
+
+/// Whether `obj` resolves to a permanent currently on the battlefield.
+fn on_battlefield<G: Layout>(g: &mut Game<G>, obj: u32) -> bool {
+    let bf = zone::battlefield(g.n());
+    let r = g.g.regions();
+    store::resolve(r.slots, ObjRef::from_u32(obj))
+        .is_some_and(|si| r.slots.get(usize::from(si)).is_some_and(|s| s.zone == bf))
+}
+
+/// Runs a single `DEAL_DAMAGE` op from `src` to `to` for `amount`.
+fn deal_wrong<G: Layout>(
+    g: &mut Game<G>,
+    seat: u8,
+    src: u32,
+    to: u32,
+    amount: u32,
+) -> Result<(), Refusal> {
+    let op = Instr::new(Opcode::DealDamage, Arg::Reg(0), Arg::Reg(1), Arg::Reg(2))
+        .encode()
+        .map_err(|e| refused(format!("DEAL_DAMAGE: {e:?}")))?;
+    let mut regs = [0u32; 8];
+    regs[0] = src;
+    regs[1] = to;
+    regs[2] = amount;
+    let _ = g.exec(seat, regs, &[op, Op::ZERO])?;
+    Ok(())
+}
+
+/// Saves every fight spell on the stack with its targets and their battlefield
+/// power before a decision action.
+fn fight_spells_before<G: Layout>(g: &mut Game<G>) -> Option<Box<dyn Any>> {
+    let n = g.n();
+    let (stack, bf) = (zone::stack(n), zone::battlefield(n));
+    let on_stack: Vec<u16> = {
+        let r = g.g.regions();
+        zone::segment(r.order, r.zones, r.index, stack).to_vec()
+    };
+    if on_stack.is_empty() {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut pulled = false;
+    for sl in on_stack {
+        let Some(s) = g.g.regions().slots.get(usize::from(sl)).copied() else {
+            continue;
         };
-        (code == skipped).then_some(1)
+        let Some(spell) = g.prog.spell(s.card, s.face) else {
+            continue;
+        };
+        let dmg_ops = spell
+            .ops
+            .iter()
+            .filter(|&&w| Instr::decode(w).is_ok_and(|ins| ins.op == Opcode::DealDamage))
+            .count();
+        if dmg_ops < 2 || spell.targets.len() < 2 {
+            continue;
+        }
+        if !pulled {
+            let _ = gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk);
+            pulled = true;
+        }
+        let obj = ObjRef {
+            slot: sl,
+            incarnation: s.incarnation,
+        };
+        let t = gx_core::control::cast::targets_of(&mut *g.g, obj, 2);
+        let mut powers = [None; 2];
+        {
+            let r = g.g.regions();
+            let v = g.d.view();
+            for (k, &tk) in t.iter().take(2).enumerate() {
+                powers[k] = store::resolve(r.slots, ObjRef::from_u32(tk))
+                    .filter(|&si| r.slots.get(usize::from(si)).is_some_and(|x| x.zone == bf))
+                    .and_then(|si| gx_view::chars::get(&v, usize::from(si)).map(|e| e.power));
+            }
+        }
+        out.push(FightOnStack {
+            slot: sl,
+            incarnation: s.incarnation,
+            seat: s.controller(),
+            targets: [t[0], t[1]],
+            powers,
+        });
+    }
+    (!out.is_empty()).then(|| Box::new(out) as Box<dyn Any>)
+}
+
+impl Hooks for M {
+    fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
+        match self {
+            M::ExchangeLifeIgnored => (code == Opcode::ExchangeLife).then_some(1),
+            M::ShuffleIgnored => (code == Opcode::Shuffle).then_some(1),
+            M::FightZeroPowerDeals if code == Opcode::DealDamage && (regs[2] as i32) <= 0 => {
+                let mut r = *regs;
+                r[2] = 1;
+                let op = Instr::new(code, Arg::Reg(0), Arg::Reg(1), Arg::Reg(2))
+                    .encode()
+                    .ok()?;
+                g.exec(0, r, &[op, Op::ZERO]).ok()?.ok()?;
+                Some(1)
+            }
+            M::FightDepartedDeals
+                if code == Opcode::DealDamage
+                    && !on_battlefield(g, regs[0])
+                    && on_battlefield(g, regs[1]) =>
+            {
+                let mut r = *regs;
+                r[2] = 2;
+                let op = Instr::new(code, Arg::Reg(0), Arg::Reg(1), Arg::Reg(2))
+                    .encode()
+                    .ok()?;
+                g.exec(0, r, &[op, Op::ZERO]).ok()?.ok()?;
+                Some(1)
+            }
+            _ => None,
+        }
+    }
+
+    fn before<G: Layout>(
+        self,
+        g: &mut Game<G>,
+        code: Option<Opcode>,
+        _regs: &[u32; 8],
+    ) -> Option<Box<dyn Any>> {
+        if code.is_none() && matches!(self, M::FightZeroPowerDeals | M::FightDepartedDeals) {
+            fight_spells_before(g)
+        } else {
+            None
+        }
     }
 
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
         b: &Before,
-        _saved: Option<&dyn Any>,
+        saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         match self {
             M::GainsHalved => {
@@ -270,6 +413,37 @@ impl Hooks for M {
                     let marked = g.g.regions().slots.get(i).is_some_and(|s| s.damage > old.damage);
                     if marked {
                         g.write_slot(i, |s| s.damage = old.damage);
+                    }
+                }
+            }
+            M::FightZeroPowerDeals | M::FightDepartedDeals => {
+                let Some(fights) = saved.and_then(|a| a.downcast_ref::<Vec<FightOnStack>>()) else {
+                    return Ok(());
+                };
+                let stack = zone::stack(g.n());
+                for f in fights {
+                    let left_stack = {
+                        let now = g.g.regions().slots.get(usize::from(f.slot)).copied();
+                        b.slots.get(usize::from(f.slot)).is_some_and(|old| {
+                            old.zone == stack && old.incarnation == f.incarnation
+                        }) && now.is_none_or(|s| s.zone != stack || s.incarnation != f.incarnation)
+                    };
+                    if !left_stack {
+                        continue;
+                    }
+                    for (k, other) in [(0usize, 1usize), (1, 0)] {
+                        if !on_battlefield(g, f.targets[other]) {
+                            continue;
+                        }
+                        match self {
+                            M::FightZeroPowerDeals if f.powers[k].is_some_and(|p| p <= 0) => {
+                                deal_wrong(g, f.seat, f.targets[k], f.targets[other], 1)?;
+                            }
+                            M::FightDepartedDeals if f.powers[k].is_none() => {
+                                deal_wrong(g, f.seat, f.targets[k], f.targets[other], 2)?;
+                            }
+                            _ => {}
+                        }
                     }
                 }
             }
