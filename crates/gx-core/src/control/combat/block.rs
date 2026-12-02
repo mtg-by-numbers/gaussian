@@ -226,12 +226,14 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 }
 
-/// Defending seat's candidate blockers and controlled basic land types (bits
-/// 0..=4; 0 when no landwalk applies) for one declaration check.
+/// Defending seat's candidate blockers, controlled basic land types (bits
+/// 0..=4; 0 when no landwalk applies), and live Ring-bearers (CR 701.54a,
+/// 701.54c) for one declaration check.
 struct Blockers {
     seat: u8,
     slots: SlotSet,
     lands: u8,
+    bearers: super::require::RingBearers,
 }
 
 /// Builds the CR 509.1c requirement solver problem and its current tax-free
@@ -277,7 +279,7 @@ fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(a) = au else {
                 break;
             };
-            if pair_may_block(cx, a, b, seat, mine.lands) {
+            if pair_may_block(cx, a, b, mine) {
                 prob.set_edge(i, j, super::solver::pair_is_free(active, b, a));
             }
         }
@@ -345,7 +347,7 @@ fn second_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     super::members(&mine.slots, 0).any(|slot| {
         slot != u.obj.slot as usize
             && super::unit(cx, slot).is_some_and(|b2| {
-                pair_may_block(cx, a, &b2, mine.seat, mine.lands)
+                pair_may_block(cx, a, &b2, mine)
                     && checks::can_afford_block(cx, mine.seat, &after, &active.block_cost(&b2, a))
             })
     })
@@ -394,24 +396,24 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Whether `b` alone may block attacker `a`: the one predicate for a first
 /// blocker and for the second blocker a menace attacker needs, so the two
 /// cannot drift apart and leave a seat owing a blocker it cannot name
-/// (CR 509.1, 509.1b, 613.11, 702.14c, 702.111b).
+/// (CR 509.1, 509.1b, 613.11, 701.54c, 702.14c, 702.111b).
 fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
     b: &Unit,
-    seat: u8,
-    lands: u8,
+    mine: &Blockers,
 ) -> bool {
-    if !super::rule::may_block(cx, b, seat) || !super::rule::blockable(cx, a, b) {
+    if !super::rule::may_block(cx, b, mine.seat) || !super::rule::blockable(cx, a, b, &mine.bearers)
+    {
         return false;
     }
     if !evasion_allows(a, b) {
         return false;
     }
-    // 702.14c: `lands` is 0 when no landwalk applies (the program has no
+    // 702.14c: `mine.lands` is 0 when no landwalk applies (the program has no
     // landwalk face, no attacker of `seat` has landwalk, or the defending seat
     // controls no basic land type; 10 "Landwalk").
-    !(a.any(kw::LANDWALK) && lands != 0 && landwalk::landwalked(cx, a, lands))
+    !(a.any(kw::LANDWALK) && mine.lands != 0 && landwalk::landwalked(cx, a, mine.lands))
 }
 
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,
@@ -428,7 +430,7 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(a) = attacker_unit(cx, row, seat) else {
         return false;
     };
-    if !pair_may_block(cx, &a, u, seat, mine.lands) {
+    if !pair_may_block(cx, &a, u, mine) {
         return false;
     }
     if !a.any(kw::MENACE) || blockers_of(cx, row) > 0 {
@@ -436,7 +438,7 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     for slot in super::members(&mine.slots, 0) {
         if slot != u.obj.slot as usize
-            && super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, &a, &b, seat, mine.lands))
+            && super::unit(cx, slot).is_some_and(|b| pair_may_block(cx, &a, &b, mine))
         {
             return true;
         }
@@ -444,10 +446,10 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     false
 }
 
-/// The creatures on the battlefield that may block for `seat` now (CR 509.1a)
-/// and, when the program has a landwalk face and some attacker of `seat` has
-/// landwalk, the 5-bit mask of basic land types `seat` controls (CR 702.14c),
-/// from one pass over the battlefield.
+/// The creatures on the battlefield that may block for `seat` now (CR 509.1a),
+/// the 5-bit mask of basic land types `seat` controls when landwalk applies
+/// (CR 702.14c), and the live Ring-bearer set when rules exist (CR 701.54c),
+/// collected once per declaration pass.
 #[inline(never)]
 fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -471,7 +473,17 @@ fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             lands |= landwalk::land_mask(cx, p, seat, &basic);
         }
     }
-    Blockers { seat, slots, lands }
+    let bearers = if cx.env.derive.prog.has_rules() {
+        super::require::ring_bearers(cx.g, cx.env.derive.prog)
+    } else {
+        super::require::RingBearers::EMPTY
+    };
+    Blockers {
+        seat,
+        slots,
+        lands,
+        bearers,
+    }
 }
 
 /// Whether any live attacker row attacking `seat` (or a permanent `seat`

@@ -67,6 +67,11 @@ macro_rules! ext_groups {
             ) {
                 ext_match!(self, Mutation { $($var),* }, (), |h| h.row(d, face, timing))
             }
+
+            /// A routine's assembly text as the active group reads it.
+            pub(in crate::run::engine) fn ext_text(self, t: &str) -> Option<String> {
+                ext_match!(self, Mutation { $($var),* }, None, |h| h.text(t))
+            }
         }
 
         impl<G: Layout> Game<G> {
@@ -144,6 +149,7 @@ ext_groups! {
     cr_613_stamp_attach::Cr613StampAttach,
     cr_613_stamp_face::Cr613StampFace,
     cr_613_stamp_transform::Cr613StampTransform,
+    cr_701_scry::Cr701Scry,
 }
 
 #[cfg(test)]

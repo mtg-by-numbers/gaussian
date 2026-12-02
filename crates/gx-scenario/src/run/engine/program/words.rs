@@ -393,6 +393,9 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
 /// under `AttachedFilterIgnored` a `GET` of `prop::ATTACHED` (`#10`) loads
 /// `ctx.self` instead.
 pub(super) fn text(t: &str, m: Mutation) -> String {
+    if let Some(s) = m.ext_text(t) {
+        return s;
+    }
     if m == Mutation::AttachedFilterIgnored {
         let needle = format!(", ctx.self, #{}", gx_prog::filter::prop::ATTACHED);
         return t

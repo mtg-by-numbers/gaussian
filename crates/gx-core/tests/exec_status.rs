@@ -1,5 +1,5 @@
-//! `gx-core::exec::status` (cr2-status): PHASE_OUT, PHASE_ALL, DESIGNATE and
-//! UNDESIGNATE (CR 702.26b, 702.26g, 726.3, 727.3, 702.131c).
+//! `gx-core::exec::status` (cr2-status): PHASE_OUT, PHASE_IN, PHASE_ALL,
+//! DESIGNATE and UNDESIGNATE (CR 702.26b, 702.26g, 726.3, 727.3, 702.131c).
 
 gx_alloc::install!();
 
@@ -89,6 +89,10 @@ impl Game {
     }
 
     fn run(&mut self, text: &str, regs: &[u32]) -> Result<(), ExecError> {
+        self.run_dead(text, regs, 0)
+    }
+
+    fn run_dead(&mut self, text: &str, regs: &[u32], dead: u8) -> Result<(), ExecError> {
         let mut ops = [Op::ZERO; 16];
         let n = assemble(text, &mut ops).expect("assembles");
         let routine = Routine {
@@ -107,6 +111,7 @@ impl Game {
             },
         );
         ex.regs.r[..regs.len()].copy_from_slice(regs);
+        ex.regs.dead = dead;
         let r = ex.run::<Full, Count, St, Never>(
             &mut self.g,
             &mut self.d,
@@ -162,6 +167,58 @@ fn phase_out_needs_a_battlefield_permanent() {
     t.run("PHASE_OUT r0\nRET", &[c.to_u32()]).unwrap();
     assert!(!t.out(c));
     assert_eq!(t.log.0[K::PhaseOut as usize], 0);
+}
+
+/// CR 702.26b, 702.26g: `PHASE_IN` clears `PHASED_OUT` on a phased-out
+/// permanent and any indirectly phased-out attachment, keeping the same
+/// incarnation; a second `PHASE_IN` in the same batch emits nothing more.
+#[test]
+fn phase_in_restores_permanent_and_attachment_and_dedups_in_batch() {
+    let mut t = Game::new();
+    let host = t.bf(0);
+    let gear = t.bf(1);
+    let other = t.bf(0);
+    t.attach(gear, host);
+    t.run(
+        "PHASE_OUT r0\nPHASE_OUT r1\nRET",
+        &[host.to_u32(), other.to_u32()],
+    )
+    .unwrap();
+    assert!(t.out(host) && t.out(gear) && t.out(other));
+
+    // Two PHASE_INs in one batch emit only one PhaseIn per object (host + gear).
+    t.run(
+        "BATCH_OPEN\nPHASE_IN r0\nPHASE_IN r0\nBATCH_CLOSE\nRET",
+        &[host.to_u32()],
+    )
+    .unwrap();
+    assert!(!t.out(host) && !t.out(gear));
+    assert!(t.out(other), "unrelated phased-out permanent stays out");
+    assert!(t.g.resolve(host).is_some(), "same incarnation");
+    assert!(t.g.resolve(gear).is_some(), "same incarnation");
+    assert_eq!(t.log.0[K::PhaseIn as usize], 2);
+}
+
+/// CR 702.26b, 608.2b: `PHASE_IN` on a phased-in permanent, a non-battlefield
+/// card, a stale ref, or a dead register emits nothing.
+#[test]
+fn phase_in_ignores_phased_in_non_battlefield_stale_and_dead() {
+    let mut t = Game::new();
+    let a = t.bf(0);
+    let hand = t.card(0, zone::hand(0));
+    let stale = ObjRef {
+        slot: a.slot,
+        incarnation: a.incarnation.wrapping_add(1),
+    };
+    for o in [a, hand, stale] {
+        t.run("PHASE_IN r0\nRET", &[o.to_u32()]).unwrap();
+    }
+    // Dead register (CR 608.2b) skips even when r0 holds a phased-out object.
+    t.run("PHASE_OUT r0\nRET", &[a.to_u32()]).unwrap();
+    assert!(t.out(a));
+    t.run_dead("PHASE_IN r0\nRET", &[a.to_u32()], 1).unwrap();
+    assert!(t.out(a), "dead operand skipped");
+    assert_eq!(t.log.0[K::PhaseIn as usize], 0);
 }
 
 /// `PHASE_ALL seat`: everything the seat controls phases out, nothing else.

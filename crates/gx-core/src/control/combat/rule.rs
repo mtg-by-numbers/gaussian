@@ -61,6 +61,7 @@ pub(super) fn blockable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     a: &Unit,
     b: &Unit,
+    bearers: &super::require::RingBearers,
 ) -> bool {
     if !cx.env.derive.prog.has_rules() {
         return true;
@@ -69,6 +70,5 @@ pub(super) fn blockable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return false;
     }
     // CR 701.54c (level 1): a Ring-bearer can't be blocked by creatures with greater power.
-    !(b.power > a.power
-        && super::require::is_ring_bearer_obj(cx.g, cx.env.derive.prog, a.obj.to_u32(), None))
+    !(b.power > a.power && bearers.has(a.obj))
 }

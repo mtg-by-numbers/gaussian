@@ -93,4 +93,9 @@ pub(in crate::run::engine) trait Hooks: Copy {
 
     /// A card-table row's face and timing, as the wrong engine reads them.
     fn row(self, _d: &crate::dsl::Def, _face: &mut Face, _timing: &mut Timing) {}
+
+    /// A routine's assembly text, as the wrong engine reads it.
+    fn text(self, _t: &str) -> Option<String> {
+        None
+    }
 }

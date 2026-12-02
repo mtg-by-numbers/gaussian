@@ -1042,7 +1042,7 @@ stages one `DamageDealt` row, in its own batch or the open one; `act` stages its
 results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms)).
 
 <details>
-<summary>Every op with its operands, reads and events: 121 rows</summary>
+<summary>Every op with its operands, reads and events: 122 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
@@ -1133,6 +1133,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `EXCHANGE_CONTROL` | 0x68 | `obj` | `obj` | - | `CHARS_CONTROLLER`, `TIMESTAMP` | `CeAdd`, `ControlChange` | [701](../rules/701-counters-and-marks.md) | new |
 | `DESIGNATE` | 0x69 | `obj` | `designation` | `val` value | `DESIGNATION` | `Designate` | [724](../rules/724-730-control-designations-subgames.md) | new |
 | `UNDESIGNATE` | 0x6A | `obj` | `designation` | - | `DESIGNATION` | `Undesignate` | [724](../rules/724-730-control-designations-subgames.md) | new |
+| `PHASE_IN` | 0x6B | `obj` | - | - | `PHASING`, `ATTACH` | `PhaseIn` | [702](../rules/702-a-static.md) | new |
 | `ADD_COUNTERS` | 0x70 | `obj` | `counter` | `val` count | `COUNTERS`, `SEAT_COUNTERS` | `AddCounters` | [122](../rules/122-123-counters-stickers.md) | new |
 | `REMOVE_COUNTERS` | 0x71 | `obj` | `counter` | `val` count | `COUNTERS`, `SEAT_COUNTERS` | `RemoveCounters` | [122](../rules/122-123-counters-stickers.md) | new |
 | `MOVE_COUNTERS` | 0x72 | `obj` from | `obj` to | `counter` | `COUNTERS` | `RemoveCounters`, `AddCounters` | [122](../rules/122-123-counters-stickers.md) | [122](../rules/122-123-counters-stickers.md) |
@@ -1175,10 +1176,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 11, 13, 7, 12, 2]
+  bar [13, 16, 15, 8, 24, 12, 13, 7, 12, 2]
 ```
 
-121 ops, against the 120 target of the vocabulary chart below. Every op that
+122 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

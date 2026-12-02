@@ -1,0 +1,40 @@
+# A resolving continuous effect does not affect a phased-out permanent (CR
+# 702.26e): a spell that pumps every creature its controller controls misses a
+# phased-out creature, and phasing that creature back in mid-turn does not give
+# it the bonus because the affected set locked as the spell resolved (CR 611.2c).
+scenario a-resolving-effect-misses-a-phased-out-permanent
+cites 702.26e
+source cr-rule 702.26e
+seats 2
+format duel
+tag status
+def "Rally Horn" sorcery cost {0} filter "creature you-control" effect pump +2/+2 each-yours eot
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Rally Horn" as @horn
+card p1 battlefield "Field Hound" as @a
+card p1 battlefield "Field Hound" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op PHASE_OUT @b
+p1 cast @horn
+p1 pass
+p2 pass
+
+[expect]
+power @a 4
+power @b 2
+phased-out @b
+
+[actions]
+p1 op PHASE_IN @b
+
+[expect]
+phased-in @b
+power @a 4
+power @b 2

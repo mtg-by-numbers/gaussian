@@ -439,6 +439,7 @@ ops! {
     Designate = 0x69 "DESIGNATE" Status [Obj Designation Val] reads [DESIGNATION] chars [] emits [Designate];
     Undesignate = 0x6A "UNDESIGNATE" Status [Obj Designation None] reads [DESIGNATION] chars []
         emits [Undesignate];
+    PhaseIn = 0x6B "PHASE_IN" Status [Obj None None] reads [PHASING ATTACH] chars [] emits [PhaseIn];
 
     AddCounters = 0x70 "ADD_COUNTERS" Amount [Obj Counter Val] reads [COUNTERS SEAT_COUNTERS] chars []
         emits [AddCounters];
