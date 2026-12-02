@@ -5,6 +5,7 @@ import gzip
 import io
 import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import unittest
@@ -74,6 +75,45 @@ def parse_swaps_tsv(path: Path) -> list[dict[str, str]]:
     lines = path.read_text(encoding="utf-8").splitlines()
     hdr = lines[0].split("\t")
     return [dict(zip(hdr, ln.split("\t"))) for ln in lines[1:] if ln.strip()]
+
+
+def make_carddb(
+    path: Path,
+    support_rows: list[tuple[str, str, str, str, str | None, str, str | None]],
+    meta_rows: list[tuple[str, str]] | None = None,
+    create_support: bool = True,
+) -> Path:
+    con = sqlite3.connect(str(path))
+    try:
+        if create_support:
+            con.execute(
+                'CREATE TABLE "support" ('
+                '"oracle_id" TEXT NOT NULL, '
+                '"engine" TEXT NOT NULL, '
+                '"status" TEXT NOT NULL, '
+                '"pin" TEXT NOT NULL, '
+                '"why" TEXT, '
+                '"measured" TEXT NOT NULL, '
+                '"writer" TEXT, '
+                'PRIMARY KEY ("oracle_id", "engine")) WITHOUT ROWID'
+            )
+            con.executemany(
+                "INSERT INTO support (oracle_id, engine, status, pin, why, measured, writer) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                support_rows,
+            )
+        if meta_rows is not None:
+            con.execute(
+                'CREATE TABLE "build_meta" ('
+                '"key" TEXT NOT NULL, '
+                '"value" TEXT NOT NULL, '
+                'PRIMARY KEY ("key")) WITHOUT ROWID'
+            )
+            con.executemany("INSERT INTO build_meta (key, value) VALUES (?, ?)", meta_rows)
+        con.commit()
+    finally:
+        con.close()
+    return path
 
 
 class TestSubs(unittest.TestCase):
@@ -670,6 +710,380 @@ class TestSubs(unittest.TestCase):
         # Card outside pool and not basic rejected (30 is not compiled)
         with self.assertRaises(subs.ListError):
             subs.check_list("out_pool", [(1, fid(12), "commander"), (1, fid(30), "deck"), (98, fid(5), "deck")], cards, pool)
+
+    def test_carddb_matches_allow_and_reports_pins(self):
+        lists_dir = self.work / "lists"
+        lists_dir.mkdir()
+        # W/G commander (15) with blocked W removal (35), W druid (53), and unrowed card (55)
+        (lists_dir / "cdb.ids.tsv").write_text(
+            f"1\t{fid(15)}\tcommander\n"
+            f"1\t{fid(35)}\tdeck\n"
+            f"1\t{fid(53)}\tdeck\n"
+            f"1\t{fid(55)}\tdeck\n"
+            f"96\t{fid(1)}\tdeck\n",
+            encoding="utf-8",
+        )
+        gorge_supported = [fid(15), fid(36), fid(37), fid(53), fid(54), fid(55)]
+        dirac_supported = [fid(15), fid(37), fid(54)]
+        support_rows = [
+            # gorge has two pins and two measured dates to test sorted comma-join + latest
+            (fid(15), "gorge", "supported", "pin-b", None, "2026-11-27", "w"),
+            (fid(36), "gorge", "supported", "pin-a", None, "2026-11-28", "w"),
+            (fid(37), "gorge", "supported", "pin-a", None, "2026-11-28", "w"),
+            (fid(53), "gorge", "supported", "pin-b", None, "2026-11-27", "w"),
+            (fid(54), "gorge", "supported", "pin-a", None, "2026-11-28", "w"),
+            (fid(55), "gorge", "supported", "pin-a", None, "2026-11-28", "w"),
+            # non-supported rows must NOT enter the allow list
+            (fid(35), "gorge", "missing", "pin-z", "absent", "2026-11-29", "w"),
+            # dirac rows (53 is refused, 55 has no row -> neither supported)
+            (fid(15), "dirac", "supported", "dpin-1", None, "2026-11-26", "w"),
+            (fid(37), "dirac", "supported", "dpin-1", None, "2026-11-28", "w"),
+            (fid(54), "dirac", "supported", "dpin-1", None, "2026-11-27", "w"),
+            (fid(36), "dirac", "not_lowered", "dpin-1", "gap", "2026-11-28", "w"),
+            (fid(53), "dirac", "refused", "dpin-1", "unsupported", "2026-11-28", "w"),
+        ]
+        db_path = make_carddb(
+            self.work / "carddb.sqlite",
+            support_rows=support_rows,
+            meta_rows=[("gorge_pin", "gpin-999"), ("schema_version", "1")],
+        )
+
+        gorge_allow = self.work / "gorge.ids"
+        dirac_allow = self.work / "dirac.ids"
+        gorge_allow.write_text("\n".join(gorge_supported) + "\n", encoding="utf-8")
+        dirac_allow.write_text("\n".join(dirac_supported) + "\n", encoding="utf-8")
+
+        out_db = self.work / "out_db"
+        out_allow = self.work / "out_allow"
+        rc_db, stdout_db, err_db = self._run(
+            [
+                "--lists", str(lists_dir),
+                "--stems", "cdb",
+                "--out", str(out_db),
+                "--release", str(FIXTURES),
+                "--compiled", str(FIXTURES / "compiled.ids"),
+                "--carddb", str(db_path),
+                "--engines", "gorge,dirac",
+            ]
+        )
+        rc_al, _, err_al = self._run(
+            [
+                "--lists", str(lists_dir),
+                "--stems", "cdb",
+                "--out", str(out_allow),
+                "--release", str(FIXTURES),
+                "--compiled", str(FIXTURES / "compiled.ids"),
+                "--allow", f"gorge={gorge_allow}",
+                "--allow", f"dirac={dirac_allow}",
+            ]
+        )
+        self.assertEqual(rc_db, 0, err_db)
+        self.assertEqual(rc_al, 0, err_al)
+        self.assertEqual(
+            (out_db / "cdb-sub.ids.tsv").read_bytes(),
+            (out_allow / "cdb-sub.ids.tsv").read_bytes(),
+        )
+        self.assertEqual(
+            (out_db / "cdb-sub.swaps.tsv").read_bytes(),
+            (out_allow / "cdb-sub.swaps.tsv").read_bytes(),
+        )
+        self.assertIn("carddb gorge: supported=6 pin=pin-a,pin-b measured=2026-11-28", stdout_db)
+        self.assertIn("carddb dirac: supported=3 pin=dpin-1 measured=2026-11-28", stdout_db)
+        self.assertIn("carddb: gorge_pin=gpin-999", stdout_db)
+        prov_line = next(ln for ln in stdout_db.splitlines() if ln.startswith("provenance:"))
+        self.assertIn("pin-a", prov_line)
+        self.assertIn("pin-b", prov_line)
+        self.assertIn("dpin-1", prov_line)
+        self.assertIn("gpin-999", prov_line)
+
+    def test_carddb_errors_exit_2(self):
+        base = [
+            "--lists", str(FIXTURES),
+            "--stems", "mono",
+            "--out", str(self.work / "out"),
+            "--release", str(FIXTURES),
+            "--compiled", str(FIXTURES / "compiled.ids"),
+        ]
+        # Missing support table -> exit 2
+        no_support = make_carddb(
+            self.work / "no_support.sqlite",
+            support_rows=[],
+            meta_rows=[("gorge_pin", "gp0")],
+            create_support=False,
+        )
+        rc, _, err = self._run(base + ["--carddb", str(no_support), "--engines", "gorge"])
+        self.assertEqual(rc, 2)
+        self.assertIn("missing support table", err.lower())
+
+        # Engine with zero supported rows (only non-supported row or absent) -> exit 2
+        zero_eng = make_carddb(
+            self.work / "zero_eng.sqlite",
+            support_rows=[
+                (fid(12), "gorge", "supported", "p1", None, "2026-11-28", "w"),
+                (fid(12), "dirac", "refused", "p2", "nope", "2026-11-28", "w"),
+            ],
+            meta_rows=[("gorge_pin", "gp1")],
+        )
+        for eng in ("dirac", "unknown_eng"):
+            rc2, _, err2 = self._run(base + ["--carddb", str(zero_eng), "--engines", f"gorge,{eng}"])
+            self.assertEqual(rc2, 2)
+            self.assertIn(eng, err2)
+            self.assertIn("zero supported", err2.lower())
+
+        # --carddb without --engines and --engines without --carddb -> exit 2
+        rc3, _, err3 = self._run(base + ["--carddb", str(zero_eng)])
+        self.assertEqual(rc3, 2)
+        self.assertNotIn("unrecognized arguments", err3)
+        rc4, _, err4 = self._run(base + ["--engines", "gorge"])
+        self.assertEqual(rc4, 2)
+        self.assertNotIn("unrecognized arguments", err4)
+
+    def test_exclude_name_folded_id_face_and_lowest_tie(self):
+        rel = self.work / "rel"
+        rel.mkdir()
+        extra_cards = [
+            {
+                "oracle_id": fid(70),
+                "name": "Fx \u00c9lf\u2019s \u201cCa\u00f1\u00f3n\u201d Guard",
+                "layout": "normal",
+                "type_line": "Creature \u2014 Elf",
+                "cmc": 2.0,
+                "color_identity": ["G"],
+                "legalities": {"commander": "legal"},
+                "keywords": [],
+                "mana_cost": "{1}{G}",
+            },
+            # Two cards sharing a folded name: lowest oracle_id (71) must win over (72)
+            {
+                "oracle_id": fid(71),
+                "name": "Fx Twin  Scout",
+                "layout": "normal",
+                "type_line": "Creature \u2014 Elf",
+                "cmc": 2.0,
+                "color_identity": ["G"],
+                "legalities": {"commander": "legal"},
+                "keywords": [],
+                "mana_cost": "{1}{G}",
+            },
+            {
+                "oracle_id": fid(72),
+                "name": "fx twin scout",
+                "layout": "normal",
+                "type_line": "Creature \u2014 Elf",
+                "cmc": 2.0,
+                "color_identity": ["G"],
+                "legalities": {"commander": "legal"},
+                "keywords": [],
+                "mana_cost": "{1}{G}",
+            },
+        ]
+        base_source = (FIXTURES / "oracle-source.jsonl").read_text(encoding="utf-8")
+        (rel / "oracle-source.jsonl").write_text(
+            base_source + "".join(json.dumps(c) + "\n" for c in extra_cards),
+            encoding="utf-8",
+        )
+        shutil.copy2(FIXTURES / "faces.jsonl", rel / "faces.jsonl")
+
+        compiled = self.work / "compiled.ids"
+        compiled.write_text(
+            (FIXTURES / "compiled.ids").read_text(encoding="utf-8")
+            + f"{fid(70)}\n{fid(71)}\n{fid(72)}\n",
+            encoding="utf-8",
+        )
+
+        # Two lists: both hold the cards excluded below, even though refusals name '*' or 'other-deck'
+        lists_dir = self.work / "lists"
+        lists_dir.mkdir()
+        deck_body = (
+            f"1\t{fid(12)}\tcommander\n"
+            f"1\t{fid(16)}\tdeck\n"   # exact name: Fx Pool NonLegend Elf
+            f"1\t{fid(70)}\tdeck\n"   # folded name
+            f"1\t{fid(51)}\tdeck\n"   # oracle id
+            f"1\t{fid(49)}\tdeck\n"   # face name: Fx Dfc Back
+            f"1\t{fid(71)}\tdeck\n"   # duplicate folded name (lowest id 71)
+            f"1\t{fid(72)}\tdeck\n"   # duplicate folded name (higher id 72 - should stay!)
+            f"93\t{fid(5)}\tdeck\n"
+        )
+        (lists_dir / "ex1.ids.tsv").write_text(deck_body, encoding="utf-8")
+        (lists_dir / "ex2.ids.tsv").write_text(deck_body, encoding="utf-8")
+
+        ref_a = self.work / "dirac.tsv"
+        ref_a.write_text(
+            "*\tFx Pool NonLegend Elf\tdirac\trefused\n"
+            'other-deck\tfx  elf\'s  "canon" guard\tdirac\trefused\n'
+            f"ex1\t{fid(51)}\tdirac\tbad_id\n",
+            encoding="utf-8",
+        )
+        ref_b = self.work / "third.tsv"
+        ref_b.write_text(
+            "*\tFx Dfc Back\tthird_party\tdfc_unsupported\n"
+            "*\tFX TWIN SCOUT\tthird_party\tdup_test\n",
+            encoding="utf-8",
+        )
+        ref_empty = self.work / "empty.tsv"
+        ref_empty.write_text("", encoding="utf-8")
+
+        out_dir = self.work / "out"
+        rc, stdout, err = self._run(
+            [
+                "--lists", str(lists_dir),
+                "--stems", "ex1,ex2",
+                "--out", str(out_dir),
+                "--release", str(rel),
+                "--compiled", str(compiled),
+                "--exclude", str(ref_a),
+                "--exclude", str(ref_b),
+                "--exclude", str(ref_empty),
+            ]
+        )
+        self.assertEqual(rc, 0, err)
+
+        # Provenance names every --exclude file with its line count
+        prov_line = next(ln for ln in stdout.splitlines() if ln.startswith("provenance:"))
+        self.assertIn("dirac.tsv:3", prov_line)
+        self.assertIn("third.tsv:2", prov_line)
+        self.assertIn("empty.tsv:0", prov_line)
+
+        # Both lists (including ex2) have all 5 excluded cards replaced, while fid(72) stays
+        for stem in ("ex1", "ex2"):
+            ids_set = {oid for _, oid, _ in parse_ids_tsv(out_dir / f"{stem}-sub.ids.tsv")}
+            for excluded_id in (fid(16), fid(70), fid(51), fid(49), fid(71)):
+                self.assertNotIn(excluded_id, ids_set, f"{stem} still contains {excluded_id}")
+            self.assertIn(fid(72), ids_set)
+
+            swaps = {s["from"]: s for s in parse_swaps_tsv(out_dir / f"{stem}-sub.swaps.tsv")}
+            self.assertEqual(swaps[fid(16)]["why"], "excluded:dirac")
+            self.assertEqual(swaps[fid(70)]["why"], "excluded:dirac")
+            self.assertEqual(swaps[fid(51)]["why"], "excluded:dirac")
+            self.assertEqual(swaps[fid(49)]["why"], "excluded:third_party")
+            self.assertEqual(swaps[fid(71)]["why"], "excluded:third_party")
+
+    def test_exclude_unresolved_name_exits_2(self):
+        ref = self.work / "bad.tsv"
+        ref.write_text(
+            "*\tFx No Such Card One\tdirac\trefused\n"
+            "*\tFx No Such Card Two\tdirac\trefused\n",
+            encoding="utf-8",
+        )
+        rc, stdout, err = self._run(
+            [
+                "--lists", str(FIXTURES),
+                "--stems", "mono",
+                "--out", str(self.work / "out"),
+                "--release", str(FIXTURES),
+                "--compiled", str(FIXTURES / "compiled.ids"),
+                "--exclude", str(ref),
+            ]
+        )
+        self.assertEqual(rc, 2)
+        self.assertEqual(stdout, "")
+        self.assertIn("2", err)
+        self.assertIn("Fx No Such Card One", err)
+        self.assertIn("Fx No Such Card Two", err)
+
+    def test_exclude_chosen_sub_prev_round_and_determinism(self):
+        lists_dir = self.work / "lists"
+        lists_dir.mkdir()
+        # Commander 12 (G), blocked ramp creature 30 (picks 32 first, then 33),
+        # plus kept pool creature 51 (later excluded directly).
+        (lists_dir / "rd.ids.tsv").write_text(
+            f"1\t{fid(12)}\tcommander\n"
+            f"1\t{fid(30)}\tdeck\n"
+            f"1\t{fid(51)}\tdeck\n"
+            f"97\t{fid(5)}\tdeck\n",
+            encoding="utf-8",
+        )
+        db_path = make_carddb(
+            self.work / "carddb.sqlite",
+            support_rows=[
+                (fid(i), "gorge", "supported", "gp-1", None, "2026-11-28", "w")
+                for i in (5, 12, 16, 32, 33, 51, 56, 57)
+            ],
+            meta_rows=[("gorge_pin", "gm-1")],
+        )
+
+        # Round 1: --prev points to nonexistent dir -> changed=new
+        out_r1 = self.work / "r1"
+        rc1, stdout1, err1 = self._run(
+            [
+                "--lists", str(lists_dir),
+                "--stems", "rd",
+                "--out", str(out_r1),
+                "--prev", str(self.work / "no_prev"),
+                "--release", str(FIXTURES),
+                "--compiled", str(FIXTURES / "compiled.ids"),
+                "--carddb", str(db_path),
+                "--engines", "gorge",
+            ]
+        )
+        self.assertEqual(rc1, 0, err1)
+        self.assertIn("rd-sub: changed=new (round)", stdout1)
+        swaps_r1 = {s["from"]: s for s in parse_swaps_tsv(out_r1 / "rd-sub.swaps.tsv")}
+        self.assertEqual(swaps_r1[fid(30)]["to"], fid(32))
+        self.assertNotIn(fid(51), swaps_r1)
+
+        # Round 2: exclude previously chosen substitute 32 (dirac) AND original list card 51 (third_party)
+        ref_r2 = self.work / "ref_r2.tsv"
+        ref_r2.write_text(
+            f"rd\t{fid(32)}\tdirac\trefused_sub\n"
+            "rd\tFx Pool Other Elf 1\tthird_party\trefused_orig\n",
+            encoding="utf-8",
+        )
+        out_r2a = self.work / "r2a"
+        out_r2b = self.work / "r2b"
+        r2_args = [
+            "--lists", str(lists_dir),
+            "--stems", "rd",
+            "--prev", str(out_r1),
+            "--release", str(FIXTURES),
+            "--compiled", str(FIXTURES / "compiled.ids"),
+            "--carddb", str(db_path),
+            "--engines", "gorge",
+            "--exclude", str(ref_r2),
+        ]
+        rc2a, stdout2a, err2a = self._run(r2_args + ["--out", str(out_r2a)])
+        rc2b, stdout2b, err2b = self._run(r2_args + ["--out", str(out_r2b)])
+        self.assertEqual(rc2a, 0, err2a)
+        self.assertEqual(rc2b, 0, err2b)
+
+        # Byte-equal determinism with same inputs
+        self.assertEqual(stdout2a, stdout2b)
+        self.assertEqual(
+            (out_r2a / "rd-sub.ids.tsv").read_bytes(),
+            (out_r2b / "rd-sub.ids.tsv").read_bytes(),
+        )
+        self.assertEqual(
+            (out_r2a / "rd-sub.swaps.tsv").read_bytes(),
+            (out_r2b / "rd-sub.swaps.tsv").read_bytes(),
+        )
+
+        # Slot 30 picked next candidate 33 (32 never chosen); slot 51 replaced with why=excluded:third_party
+        swaps_r2 = {s["from"]: s for s in parse_swaps_tsv(out_r2a / "rd-sub.swaps.tsv")}
+        self.assertEqual(swaps_r2[fid(30)]["to"], fid(33))
+        self.assertIn(fid(51), swaps_r2)
+        self.assertEqual(swaps_r2[fid(51)]["why"], "excluded:third_party")
+        ids_r2 = {oid for _, oid, _ in parse_ids_tsv(out_r2a / "rd-sub.ids.tsv")}
+        self.assertNotIn(fid(32), ids_r2)
+        self.assertNotIn(fid(51), ids_r2)
+        self.assertIn("rd-sub: changed=2 (round)", stdout2a)
+
+        # Round 3: identical inputs against r2 -> changed=0
+        out_r3 = self.work / "r3"
+        rc3, stdout3, err3 = self._run(
+            [
+                "--lists", str(lists_dir),
+                "--stems", "rd",
+                "--out", str(out_r3),
+                "--prev", str(out_r2a),
+                "--release", str(FIXTURES),
+                "--compiled", str(FIXTURES / "compiled.ids"),
+                "--carddb", str(db_path),
+                "--engines", "gorge",
+                "--exclude", str(ref_r2),
+            ]
+        )
+        self.assertEqual(rc3, 0, err3)
+        self.assertIn("rd-sub: changed=0 (round)", stdout3)
 
 
 if __name__ == "__main__":
