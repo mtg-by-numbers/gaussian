@@ -21,6 +21,11 @@ turn p1 begin-combat
 p1 pass
 p2 pass
 p1 attack @squire p2
+
+[expect]
+decision p1 trigger-order
+
+[actions]
 p1 order 0
 p1 pass
 p2 pass

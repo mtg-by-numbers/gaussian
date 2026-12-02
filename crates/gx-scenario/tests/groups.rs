@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 #[test]
 fn mutant_names_are_unique_across_groups() {
     let mut by_name: BTreeMap<String, Mutation> = BTreeMap::new();
-    for (m, ids) in Mutation::all() {
+    let mut check = |m: Mutation, ids: &[&str]| {
         assert!(!ids.is_empty(), "{m}: a row names at least one CR id");
         let name = m.to_string();
         assert!(!name.contains('('), "{name}: a bare variant name");
@@ -26,13 +26,23 @@ fn mutant_names_are_unique_across_groups() {
         }
         assert_eq!(Mutation::by_name(&name), Some(m), "{name} parses back");
         assert_eq!(format!("{m:?}"), name, "{name}: Debug prints the bare name");
+    };
+    for (m, ids) in Mutation::all() {
+        check(m, ids);
+    }
+    for (m, ids, stems) in Mutation::scoped() {
+        assert!(
+            !stems.is_empty(),
+            "{m}: a scoped row names at least one scenario"
+        );
+        check(m, ids);
     }
     assert_eq!(Mutation::by_name("None"), Some(Mutation::None));
     assert_eq!(Mutation::by_name("NoSuchMutant"), None);
 }
 
-/// `Mutation::all` chains the groups: each group's rows come as one
-/// block, and every row's mutant belongs to that group.
+/// `Mutation::all` and `Mutation::scoped` chain the groups: each group's rows
+/// come as one block, and every row's mutant belongs to that group.
 #[test]
 fn every_group_lists_only_its_own_variants() {
     let mut seen: Vec<&str> = Vec::new();
@@ -45,20 +55,44 @@ fn every_group_lists_only_its_own_variants() {
         }
     }
     assert!(seen.len() > 1, "more than one group");
-}
 
-/// A mutant declared in a group's `group!` block and left out of its `ALL`
-/// is never run by the corpus check, and `Mutation::by_name` cannot find it.
-#[test]
-fn every_declared_variant_has_an_all_row() {
-    let rows: Vec<Mutation> = Mutation::all().map(|(m, _)| m).collect();
-    let declared: Vec<Mutation> = Mutation::variants().collect();
-    for m in declared {
-        assert!(rows.contains(&m), "{m} is declared but has no ALL row");
+    let mut seen_scoped: Vec<&str> = Vec::new();
+    for (m, _, _) in Mutation::scoped() {
+        let f = m.group();
+        assert_ne!(f, "none", "{m}: the real engine is no scoped row");
+        if seen_scoped.last() != Some(&f) {
+            assert!(
+                !seen_scoped.contains(&f),
+                "{f}'s scoped rows are split around {m}"
+            );
+            seen_scoped.push(f);
+        }
     }
 }
 
-/// A registered group with an empty `ALL` checks nothing.
+/// Every declared variant appears in `ALL` or `SCOPED`, never both, and every
+/// `SCOPED` variant is declared in its group's `VARIANTS`.
+#[test]
+fn every_declared_variant_has_an_all_row() {
+    let all_rows: Vec<Mutation> = Mutation::all().map(|(m, _)| m).collect();
+    let scoped_rows: Vec<Mutation> = Mutation::scoped().map(|(m, _, _)| m).collect();
+    let declared: Vec<Mutation> = Mutation::variants().collect();
+    for &m in &declared {
+        assert!(
+            all_rows.contains(&m) || scoped_rows.contains(&m),
+            "{m} is declared but has neither an ALL nor a SCOPED row"
+        );
+    }
+    for &m in &scoped_rows {
+        assert!(
+            declared.contains(&m),
+            "{m} is in SCOPED but not declared in VARIANTS"
+        );
+        assert!(!all_rows.contains(&m), "{m} appears in both ALL and SCOPED");
+    }
+}
+
+/// A registered group with no `ALL` or `SCOPED` row checks nothing.
 #[test]
 fn every_group_has_rows() {
     let names = Mutation::group_names();
@@ -70,8 +104,9 @@ fn every_group_has_rows() {
             continue;
         }
         assert!(
-            Mutation::all().any(|(m, _)| m.group() == *g),
-            "group {g} has no ALL row"
+            Mutation::all().any(|(m, _)| m.group() == *g)
+                || Mutation::scoped().any(|(m, _, _)| m.group() == *g),
+            "group {g} has no ALL or SCOPED row"
         );
     }
 }

@@ -101,7 +101,7 @@ names its old test function in `source test`.
 | Rule-level actions | `op NAME args`: one op as from a resolving effect | a card for every rule | Most rules need an effect, not a card; an op scenario proves the rule before any card that uses it compiles. |
 | Directory | `scenarios/<group>/<name>.scn`, group = first cited id's three digits; file stem = `scenario` name | by source; by rules doc | The group is stable across doc splits and merges; a reader finds a rule's cases by its number. The runner rejects a misplaced file. |
 | Time limit | a deterministic transition `budget` per scenario (default 10,000); the gate's supervisor kills a process over 2 s | a clock in the runner | The runner reads no clock (clippy bans it); a budget fails the same way on every host. |
-| Status rule | `follows` iff at least one passing scenario cites the id, none fails, a four-seat pass exists when the id is multiplayer-sensitive, and a mutation proves the pass: at least one deliberately wrong engine built for that id makes the scenario fail | hand-written status; a pass alone | Computed from results, so it cannot drift; D23 bans `out-of-scope`. A scenario that passes on a wrong engine does not test the rule it cites. |
+| Status rule | `follows` iff at least one passing scenario cites the id, none fails, a four-seat pass exists when the id is multiplayer-sensitive, and a mutation proves the pass: at least one deliberately wrong engine built for that id makes the scenario fail. A mutant row is either rule-wide (it must kill every passing scenario citing any of its ids) or scoped to named scenarios (the form for a one-guard mutant: it must kill each named scenario on an expectation and credits only those scenarios for the ids they cite). | hand-written status; a pass alone | Computed from results, so it cannot drift; D23 bans `out-of-scope`. A scenario that passes on a wrong engine does not test the rule it cites. |
 | Card characteristics | `def` lines in the scenario header, served as the engine's `Program` | a shared table under `scenarios/`; real card definitions | A file stays self-contained and its cards are visible where they are used; invented cards keep real names out; the table needs no compiler front end. |
 | Dry runs | `dry` is its own outcome and never counts as a pass | dry counts as pass | A scenario the engine did not execute proves nothing about the rule. |
 | Multiplayer list | `scenarios/multiplayer.txt`: ids and three-digit groups | a rule-map column | Adding a column edits every rules doc; the list is one file and grows with [13](13-multiplayer.md). |
@@ -617,17 +617,21 @@ tables differ.
   struct into program rows; `program.rs` calls each group once per def, in
   the order abilities, routines and statics are numbered.
 - **A mutant** (`run/engine/mutant/<group>.rs`) is a variant inside the
-  file's `group!` block (with its doc comment), a row of its `ALL` (the CR
-  ids its scenarios must fail on), and the hook that matches on it, in the
-  same file. `group!` also makes the variant an associated const of
-  `Mutation` under its bare name (`Mutation::NoHaste`), so engine code and
-  patterns read it as before, and emits `VARIANTS`, every variant declared.
-  `groups!` in `mutant.rs` builds `Mutation` (`None` or one group's
-  variant), its name (the bare variant name, unique across groups),
-  `Mutation::by_name`, `Mutation::all()`, which chains the groups' `ALL`
-  rows in the `groups!` order, `Mutation::variants()` and
-  `Mutation::group_names()`. `tests/groups.rs` fails on a variant left out of
-  `ALL`, a group with no rows and a word a type name shadows.
+  file's `group!` block (with its doc comment), a row of its `ALL` or
+  `SCOPED` table, and the hook that matches on it, in the same file. A row
+  in `ALL` is rule-wide and must fail every passing scenario citing any of
+  its CR ids, while a row in `SCOPED` (`+ SCOPED` in `groups!`,
+  `Mutation::scoped()`) is the form for a one-guard mutant and must fail
+  each named scenario on an `[expect]` fact, crediting only those scenarios.
+  `group!` also makes the variant an associated const of `Mutation` under
+  its bare name (`Mutation::NoHaste`), so engine code and patterns read it
+  as before, and emits `VARIANTS`, every variant declared. `groups!` in
+  `mutant.rs` builds `Mutation` (`None` or one group's variant), its name
+  (the bare variant name, unique across groups), `Mutation::by_name`,
+  `Mutation::all()`, `Mutation::scoped()`, `Mutation::variants()` and
+  `Mutation::group_names()`. `tests/groups.rs` fails on a variant in
+  neither or both of `ALL` and `SCOPED`, a group with no rows and a word a
+  type name shadows.
 - **A mutant's home.** A mutant that lists an id of CR 301 or 303 declares
   beside its `ALL` the module its mutation breaks, as `HOMES` (the group's
   `groups!` line carries `+ HOMES`; `Mutation::homes()`): the module of the

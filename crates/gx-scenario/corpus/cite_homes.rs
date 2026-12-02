@@ -95,8 +95,26 @@ fn killers(
 ) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> =
         good.cites.iter().map(|c| (c.clone(), Vec::new())).collect();
+    let stem = Path::new(&good.path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&good.name);
     for (m, ids) in Mutation::all() {
         if !out.iter().any(|(c, _)| ids.contains(&c.as_str())) {
+            continue;
+        }
+        let bad = run::run_file(root, file, pin, &mut CoreEngine::mutant(m));
+        if !matches!(bad.outcome, Outcome::Fail(_)) {
+            continue;
+        }
+        for (c, ks) in &mut out {
+            if ids.contains(&c.as_str()) {
+                ks.push(m.to_string());
+            }
+        }
+    }
+    for (m, ids, stems) in Mutation::scoped() {
+        if !stems.contains(&stem) || !out.iter().any(|(c, _)| ids.contains(&c.as_str())) {
             continue;
         }
         let bad = run::run_file(root, file, pin, &mut CoreEngine::mutant(m));
@@ -121,7 +139,7 @@ fn cited_ids_are_homed_where_their_killing_mutation_breaks() {
     // Each declared mutation's ids of [`GROUPS`], and whether a scenario it
     // kills cites them; a mutation naming one without a home is a problem.
     let mut listed: BTreeMap<String, bool> = BTreeMap::new();
-    for (m, ids) in Mutation::all() {
+    for (m, ids) in Mutation::all().chain(Mutation::scoped().map(|(m, ids, _)| (m, ids))) {
         for id in ids.iter().filter(|i| in_groups(i)) {
             if declared.contains_key(&m.to_string()) {
                 listed.insert(format!("{m} {id}"), false);

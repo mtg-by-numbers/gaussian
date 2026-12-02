@@ -106,6 +106,9 @@ group! {
     /// A continuous effect on a phased-out permanent does not expire while it
     /// is phased out (CR 702.26f).
     PhasedOutEffectsWait,
+    /// Untapping runs before phasing in during the untap step, so a tapped
+    /// phased-out permanent phases in still tapped (CR 703.4a).
+    UntapBeforePhaseIn,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -118,7 +121,6 @@ pub const ALL: &[(M, &[&str])] = &[
             "702.26p",
         ],
     ),
-    (M::PhasedOutStaysIn, &["703.4a"]),
     (M::PhasedInNever, &["702.26c"]),
     (M::PhasingPerInstance, &["702.26p"]),
     (M::PhaseInIsAnEntry, &["702.26d"]),
@@ -153,6 +155,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RingBearerCondIgnored, &["701.54e"]),
     (M::MonarchStaticIgnored, &["726.5"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::UntapBeforePhaseIn,
+    &["703.4a"],
+    &["a-permanent-phases-in-and-untaps-in-the-same-step"],
+)];
 
 /// Saved state from `before`: seat designations, any repeat-suspect spell on
 /// the stack, any live Ring-bearer records, and any CE records on phased-out
@@ -319,58 +329,71 @@ impl super::hooks::Hooks for M {
             }
             return Ok(());
         }
-        let bf_slots = b.slots.len();
-        let mut drawn = Vec::new();
-        {
-            let r = g.g.regions();
-            for i in 0..bf_slots.min(r.slots.len()) {
-                let old = b.slots[i].status;
-                let new = r.slots[i].status;
-                let out_now = new & status::PHASED_OUT != 0;
-                let out_was = old & status::PHASED_OUT != 0;
-                match self {
-                    M::PhasedOutStaysIn => r.slots[i].status = new & !status::PHASED_OUT,
-                    M::PhasingPerInstance if b.decided && out_now && !out_was => {
+        phasing_after(g, self, b)
+    }
+}
+
+/// Phasing and untap-step-order slot mutations applied after an action.
+fn phasing_after<G: Layout>(g: &mut Game<G>, m: M, b: &Before) -> Result<(), Refusal> {
+    let bf_slots = b.slots.len();
+    let mut drawn = Vec::new();
+    {
+        let r = g.g.regions();
+        for i in 0..bf_slots.min(r.slots.len()) {
+            let old = b.slots[i].status;
+            let new = r.slots[i].status;
+            let out_now = new & status::PHASED_OUT != 0;
+            let out_was = old & status::PHASED_OUT != 0;
+            match m {
+                M::PhasedOutStaysIn => r.slots[i].status = new & !status::PHASED_OUT,
+                M::UntapBeforePhaseIn
+                    if b.decided
+                        && out_was
+                        && !out_now
+                        && old & status::TAPPED != 0
+                        && new & status::TAPPED == 0 =>
+                {
+                    r.slots[i].status = new | status::TAPPED;
+                }
+                M::PhasingPerInstance if b.decided && out_now && !out_was => {
+                    r.slots[i].status = new & !status::PHASED_OUT;
+                }
+                M::PhasedInNever if out_was && !out_now => {
+                    r.slots[i].status = new | status::PHASED_OUT;
+                }
+                M::PhaseInIsAnEntry if out_was && !out_now => drawn.push(r.slots[i].controller()),
+                M::AttachmentStaysIn if out_now && !out_was => {
+                    let host =
+                        gx_state::store::resolve(r.slots, ObjRef::from_u32(r.slots[i].attached));
+                    if host
+                        .is_some_and(|h| r.slots[usize::from(h)].status & status::PHASED_OUT != 0)
+                    {
                         r.slots[i].status = new & !status::PHASED_OUT;
                     }
-                    M::PhasedInNever if out_was && !out_now => {
-                        r.slots[i].status = new | status::PHASED_OUT;
-                    }
-                    M::PhaseInIsAnEntry if out_was && !out_now => drawn.push(r.slots[i].controller()),
-                    M::AttachmentStaysIn if out_now && !out_was => {
-                        let host = gx_state::store::resolve(
-                            r.slots,
-                            ObjRef::from_u32(r.slots[i].attached),
-                        );
-                        if host.is_some_and(|h| r.slots[usize::from(h)].status & status::PHASED_OUT != 0)
-                        {
-                            r.slots[i].status = new & !status::PHASED_OUT;
-                        }
-                    }
-                    M::IndirectIsDirect if b.decided && out_now && out_was => {
-                        let host = gx_state::store::resolve(
-                            r.slots,
-                            ObjRef::from_u32(r.slots[i].attached),
-                        );
-                        let mine = r.slots[i].controller() == r.turn_plan.active;
-                        if mine
-                            && host.is_some_and(|h| r.slots[usize::from(h)].status & status::PHASED_OUT != 0)
-                        {
-                            r.slots[i].status = new & !status::PHASED_OUT;
-                        }
-                    }
-                    M::PhasedInUnattached if out_was && !out_now => {
-                        r.slots[i].attached = ObjRef::NONE.to_u32();
-                    }
-                    _ => {}
                 }
+                M::IndirectIsDirect if b.decided && out_now && out_was => {
+                    let host =
+                        gx_state::store::resolve(r.slots, ObjRef::from_u32(r.slots[i].attached));
+                    let mine = r.slots[i].controller() == r.turn_plan.active;
+                    if mine
+                        && host.is_some_and(|h| {
+                            r.slots[usize::from(h)].status & status::PHASED_OUT != 0
+                        })
+                    {
+                        r.slots[i].status = new & !status::PHASED_OUT;
+                    }
+                }
+                M::PhasedInUnattached if out_was && !out_now => {
+                    r.slots[i].attached = ObjRef::NONE.to_u32();
+                }
+                _ => {}
             }
         }
-        for seat in drawn {
-            g.emit(Event::draw(0, seat, 0))?;
-        }
-        Ok(())
     }
+    for seat in drawn {
+        g.emit(Event::draw(0, seat, 0))?;
+    }
+    Ok(())
 }
 
 /// The designation mutants: `held` is what each seat had before the action.
