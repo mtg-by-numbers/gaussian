@@ -262,7 +262,8 @@ jobs:
             echo "measured=0" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null
+          # Runners on one box share RUSTUP_HOME; two concurrent installs collide on the download rename.
+          flock "${RUSTUP_HOME:-$HOME/.rustup}/.gx-component.lock" sh -c "rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null"
           OUT="target/coverage/${GITHUB_SHA::10}"
           CACHE_EVER="target/coverage/ever-cache/ever.json.gz"
           PREV_EVER=""

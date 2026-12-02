@@ -18,6 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   issues: read
   pages: write
@@ -79,7 +80,8 @@ jobs:
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
-          rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null
+          # Runners on one box share RUSTUP_HOME; two concurrent installs collide on the download rename.
+          flock "${RUSTUP_HOME:-$HOME/.rustup}/.gx-component.lock" sh -c "rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null"
           OUT="target/coverage/${GITHUB_SHA::10}"
           CACHE_EVER="target/coverage/ever-cache/ever.json.gz"
           PREV_EVER=""
@@ -160,5 +162,16 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
+      # deploy-pages lists the run's artifacts once; right after the upload the list can still lack
+      # github-pages ("No artifacts named github-pages", 2 of 6 main runs on 12-02). Wait until it is listed.
+      - name: wait for the pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 30); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | grep -qx github-pages; then exit 0; fi
+            sleep 4
+          done
+          echo "pages: github-pages artifact still not listed after 120 s"; exit 1
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
