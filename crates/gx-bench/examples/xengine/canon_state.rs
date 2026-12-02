@@ -7,7 +7,12 @@ use gx_bench::transition::n4::St;
 use gx_core::control::step::id as stepid;
 use gx_oracle::canon::{
     BattlefieldEntry, CREATED_BASE, MAX_DECK_CARDS, MAX_DECK_NAME, MAX_SEATS, Projection, REF_NONE,
-    SeatProjection, StartGame, StartSeat, created_ref, dealt_ref, fnv1a64, step as cstep,
+    ROLLING_INIT, SeatProjection, StartGame, StartSeat, created_ref, dealt_ref, fnv1a64,
+    options_hash, rolling, step as cstep,
+};
+use gx_oracle::trace::{
+    BotViewRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, OptionsRec, ProjectionBytesRec,
+    SyncRec, ViewBytesRec, is_digest_line,
 };
 use gx_state::event::emit::commander as cmdr;
 use gx_state::event::{EmitStore, Purpose, SourceFlag};
@@ -258,14 +263,14 @@ pub fn snapshot_deal(
     Ok((sg, refs))
 }
 
-struct RawSeatProj {
+#[derive(Clone, Copy)]
+struct SeatMeta {
     life: i32,
     lost: u8,
     poison: u8,
     hand_count: u16,
     library_count: u16,
     commander_tax: u8,
-    commander_damage: Vec<u16>,
 }
 
 struct RawBfEntry {
@@ -279,86 +284,220 @@ struct RawBfEntry {
     attached: ObjRef,
 }
 
-struct RawProj {
-    turn: u16,
-    step: u8,
-    active: u8,
-    priority: u8,
-    seats: Vec<RawSeatProj>,
-    gy: Vec<u16>,
-    ex: Vec<u16>,
-    cm: Vec<u16>,
-    bf: Vec<RawBfEntry>,
-    st: Vec<u16>,
+/// Reusable buffers holding a captured canonical projection and the sorted
+/// battlefield slot ids parallel to `battlefield`.
+#[derive(Default)]
+pub struct ProjBuffers {
+    pub turn: u16,
+    pub step: u8,
+    pub active: u8,
+    pub priority: u8,
+    seat_meta: Vec<SeatMeta>,
+    cmd_dmg: Vec<u16>,
+    pub graveyard: Vec<u16>,
+    pub exile: Vec<u16>,
+    pub command: Vec<u16>,
+    pub battlefield: Vec<BattlefieldEntry>,
+    pub bf_slots: Vec<u16>,
+    pub stack: Vec<u16>,
+    gy_slots: Vec<u16>,
+    ex_slots: Vec<u16>,
+    cm_slots: Vec<u16>,
+    raw_bf: Vec<RawBfEntry>,
+    bf_pairs: Vec<(BattlefieldEntry, u16)>,
+    st_slots: Vec<u16>,
 }
 
-fn read_raw_proj(g: &mut St, n_seats: usize) -> RawProj {
-    let r = EmitStore::regions(g);
-    let left = r.seat_fields[4];
-    let mut seats = Vec::with_capacity(n_seats);
-    let mut gy = Vec::new();
-    for s in 0..n_seats {
-        let seat = &r.seats[s];
-        let mut dmg = vec![0u16; n_seats];
-        for (q, cell) in dmg.iter_mut().enumerate() {
-            let base = s * 2 * r.n + 2 * q;
-            let d0 = r.cmd_damage.get(base).copied().unwrap_or(0);
-            let d1 = r.cmd_damage.get(base + 1).copied().unwrap_or(0);
-            *cell = u16::from(d0) + u16::from(d1);
+impl ProjBuffers {
+    /// Captures the store's canonical projection into `self`, optionally
+    /// overriding `priority` with the answering seat (as `BotView` requires).
+    pub fn capture(
+        &mut self,
+        g: &mut St,
+        refs: &mut RefTable,
+        n_seats: usize,
+        priority_override: Option<u8>,
+    ) {
+        refs.sync_created(g);
+        self.read_raw(g, n_seats, priority_override);
+        self.graveyard.clear();
+        for &sl in &self.gy_slots {
+            if let Some(r) = refs.ref_of(g, sl) {
+                self.graveyard.push(r);
+            }
         }
-        seats.push(RawSeatProj {
-            life: seat.life,
-            lost: u8::from(left & (1 << s) != 0),
-            poison: seat.poison.min(u16::from(u8::MAX)) as u8,
-            hand_count: zone::segment(r.order, r.zones, r.index, zone::hand(s)).len() as u16,
-            library_count: zone::segment(r.order, r.zones, r.index, zone::library(s)).len() as u16,
-            commander_tax: cmdr::casts(seat, 0).saturating_add(cmdr::casts(seat, 1)),
-            commander_damage: dmg,
-        });
-        for &slot in zone::segment(r.order, r.zones, r.index, zone::graveyard(s)) {
-            if r.slots[usize::from(slot)].status & (status::TOKEN | status::COPY) == 0 {
-                gy.push(slot);
+        self.graveyard.sort_unstable();
+        self.exile.clear();
+        for &sl in &self.ex_slots {
+            if let Some(r) = refs.ref_of(g, sl) {
+                self.exile.push(r);
+            }
+        }
+        self.exile.sort_unstable();
+        self.command.clear();
+        for &sl in &self.cm_slots {
+            if let Some(r) = refs.ref_of(g, sl) {
+                self.command.push(r);
+            }
+        }
+        self.command.sort_unstable();
+        self.bf_pairs.clear();
+        for i in 0..self.raw_bf.len() {
+            let slot = self.raw_bf[i].slot;
+            let attached = self.raw_bf[i].attached;
+            let Some(obj_ref) = refs.ref_of(g, slot) else {
+                continue;
+            };
+            let attached_to = refs.ref_of_objref(g, attached).unwrap_or(REF_NONE);
+            let e = &self.raw_bf[i];
+            self.bf_pairs.push((
+                BattlefieldEntry {
+                    obj_ref,
+                    controller: e.controller,
+                    tapped: e.tapped,
+                    damage: e.damage,
+                    plus_one: e.plus_one,
+                    minus_one: e.minus_one,
+                    loyalty: e.loyalty,
+                    attached_to,
+                },
+                slot,
+            ));
+        }
+        self.bf_pairs.sort_unstable_by_key(|(e, _)| e.obj_ref);
+        self.battlefield.clear();
+        self.bf_slots.clear();
+        for &(entry, slot) in &self.bf_pairs {
+            self.battlefield.push(entry);
+            self.bf_slots.push(slot);
+        }
+        self.stack.clear();
+        for &sl in &self.st_slots {
+            if let Some(r) = refs.ref_of(g, sl) {
+                self.stack.push(r);
             }
         }
     }
-    let collect_cards = |z: u8| -> Vec<u16> {
-        zone::segment(r.order, r.zones, r.index, z)
-            .iter()
-            .copied()
-            .filter(|&sl| r.slots[usize::from(sl)].status & (status::TOKEN | status::COPY) == 0)
-            .collect()
-    };
-    let ex = collect_cards(zone::exile(r.n));
-    let cm = collect_cards(zone::command(r.n));
-    let mut bf = Vec::new();
-    for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
-        let sl = r.slots[usize::from(slot)];
-        bf.push(RawBfEntry {
-            slot,
-            controller: sl.controller(),
-            tapped: u8::from(sl.status & status::TAPPED != 0),
-            damage: sl.damage,
-            plus_one: counter::counters_in(r.counter_spill, &sl, counter::PLUS_ONE)
-                .min(u32::from(u16::MAX)) as u16,
-            minus_one: counter::counters_in(r.counter_spill, &sl, counter::MINUS_ONE)
-                .min(u32::from(u16::MAX)) as u16,
-            loyalty: counter::counters_in(r.counter_spill, &sl, counter::LOYALTY)
-                .min(u32::from(u16::MAX)) as u16,
-            attached: ObjRef::from_u32(sl.attached),
-        });
+
+    fn read_raw(&mut self, g: &mut St, n_seats: usize, priority_override: Option<u8>) {
+        let r = EmitStore::regions(g);
+        let left = r.seat_fields[4];
+        self.seat_meta.clear();
+        self.cmd_dmg.clear();
+        self.gy_slots.clear();
+        for s in 0..n_seats {
+            let seat = &r.seats[s];
+            for q in 0..n_seats {
+                let base = s * 2 * r.n + 2 * q;
+                let d0 = r.cmd_damage.get(base).copied().unwrap_or(0);
+                let d1 = r.cmd_damage.get(base + 1).copied().unwrap_or(0);
+                self.cmd_dmg.push(u16::from(d0) + u16::from(d1));
+            }
+            self.seat_meta.push(SeatMeta {
+                life: seat.life,
+                lost: u8::from(left & (1 << s) != 0),
+                poison: seat.poison.min(u16::from(u8::MAX)) as u8,
+                hand_count: zone::segment(r.order, r.zones, r.index, zone::hand(s)).len() as u16,
+                library_count: zone::segment(r.order, r.zones, r.index, zone::library(s)).len()
+                    as u16,
+                commander_tax: cmdr::casts(seat, 0).saturating_add(cmdr::casts(seat, 1)),
+            });
+            for &slot in zone::segment(r.order, r.zones, r.index, zone::graveyard(s)) {
+                if r.slots[usize::from(slot)].status & (status::TOKEN | status::COPY) == 0 {
+                    self.gy_slots.push(slot);
+                }
+            }
+        }
+        self.ex_slots.clear();
+        for &sl in zone::segment(r.order, r.zones, r.index, zone::exile(r.n)) {
+            if r.slots[usize::from(sl)].status & (status::TOKEN | status::COPY) == 0 {
+                self.ex_slots.push(sl);
+            }
+        }
+        self.cm_slots.clear();
+        for &sl in zone::segment(r.order, r.zones, r.index, zone::command(r.n)) {
+            if r.slots[usize::from(sl)].status & (status::TOKEN | status::COPY) == 0 {
+                self.cm_slots.push(sl);
+            }
+        }
+        self.raw_bf.clear();
+        for &slot in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
+            let sl = r.slots[usize::from(slot)];
+            self.raw_bf.push(RawBfEntry {
+                slot,
+                controller: sl.controller(),
+                tapped: u8::from(sl.status & status::TAPPED != 0),
+                damage: sl.damage,
+                plus_one: counter::counters_in(r.counter_spill, &sl, counter::PLUS_ONE)
+                    .min(u32::from(u16::MAX)) as u16,
+                minus_one: counter::counters_in(r.counter_spill, &sl, counter::MINUS_ONE)
+                    .min(u32::from(u16::MAX)) as u16,
+                loyalty: counter::counters_in(r.counter_spill, &sl, counter::LOYALTY)
+                    .min(u32::from(u16::MAX)) as u16,
+                attached: ObjRef::from_u32(sl.attached),
+            });
+        }
+        self.st_slots.clear();
+        self.st_slots
+            .extend_from_slice(zone::segment(r.order, r.zones, r.index, zone::stack(r.n)));
+        self.turn = r.turn_plan.turn_no.min(u32::from(u16::MAX)) as u16;
+        self.step = canon_step(r.turn_plan.cursor);
+        self.active = r.seat_fields[2];
+        self.priority = priority_override.unwrap_or(r.seat_fields[3]);
     }
-    let st = zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).to_vec();
-    RawProj {
-        turn: r.turn_plan.turn_no.min(u32::from(u16::MAX)) as u16,
-        step: canon_step(r.turn_plan.cursor),
-        active: r.seat_fields[2],
-        priority: r.seat_fields[3],
-        seats,
-        gy,
-        ex,
-        cm,
-        bf,
-        st,
+
+    /// Populates `seats` with `SeatProjection` slices borrowing from `self` and
+    /// returns the count written.
+    pub fn seat_projs<'a>(&'a self, out: &mut [SeatProjection<'a>; MAX_SEATS]) -> usize {
+        let n = self.seat_meta.len().min(MAX_SEATS);
+        for (s, dst) in out.iter_mut().enumerate().take(n) {
+            let m = self.seat_meta[s];
+            let dmg_start = s * n;
+            *dst = SeatProjection {
+                life: m.life,
+                lost: m.lost,
+                poison: m.poison,
+                hand_count: m.hand_count,
+                library_count: m.library_count,
+                commander_tax: m.commander_tax,
+                commander_damage: &self.cmd_dmg[dmg_start..dmg_start + n],
+            };
+        }
+        n
+    }
+
+    /// Builds a [`Projection`] borrowing from `self` and `seats`.
+    pub fn as_projection<'a>(&'a self, seats: &'a [SeatProjection<'a>]) -> Projection<'a> {
+        Projection {
+            turn: self.turn,
+            step: self.step,
+            active: self.active,
+            priority: self.priority,
+            seats,
+            graveyard: &self.graveyard,
+            exile: &self.exile,
+            command: &self.command,
+            battlefield: &self.battlefield,
+            stack: &self.stack,
+        }
+    }
+
+    /// Sets synthetic seat rows directly (used by unit tests).
+    #[cfg(test)]
+    pub fn set_seats_for_test(&mut self, seats: &[SeatProjection<'_>]) {
+        self.seat_meta.clear();
+        self.cmd_dmg.clear();
+        for s in seats {
+            self.seat_meta.push(SeatMeta {
+                life: s.life,
+                lost: s.lost,
+                poison: s.poison,
+                hand_count: s.hand_count,
+                library_count: s.library_count,
+                commander_tax: s.commander_tax,
+            });
+            self.cmd_dmg.extend_from_slice(s.commander_damage);
+        }
     }
 }
 
@@ -371,66 +510,171 @@ pub fn project_hash(
     want_bytes: bool,
     pbuf: &mut Vec<u8>,
 ) -> u64 {
-    refs.sync_created(g);
-    let raw = read_raw_proj(g, n_seats);
-    let map_sorted = |slots: &[u16], g: &mut St, refs: &mut RefTable| -> Vec<u16> {
-        let mut v: Vec<u16> = slots.iter().filter_map(|&sl| refs.ref_of(g, sl)).collect();
-        v.sort_unstable();
-        v
-    };
-    let graveyard = map_sorted(&raw.gy, g, refs);
-    let exile = map_sorted(&raw.ex, g, refs);
-    let command = map_sorted(&raw.cm, g, refs);
-    let mut battlefield = Vec::with_capacity(raw.bf.len());
-    for e in raw.bf {
-        let Some(obj_ref) = refs.ref_of(g, e.slot) else {
-            continue;
-        };
-        let attached_to = refs.ref_of_objref(g, e.attached).unwrap_or(REF_NONE);
-        battlefield.push(BattlefieldEntry {
-            obj_ref,
-            controller: e.controller,
-            tapped: e.tapped,
-            damage: e.damage,
-            plus_one: e.plus_one,
-            minus_one: e.minus_one,
-            loyalty: e.loyalty,
-            attached_to,
-        });
-    }
-    battlefield.sort_unstable_by_key(|e| e.obj_ref);
-    let stack: Vec<u16> = raw.st.iter().filter_map(|&sl| refs.ref_of(g, sl)).collect();
-    let seats: Vec<SeatProjection<'_>> = raw
-        .seats
-        .iter()
-        .map(|s| SeatProjection {
-            life: s.life,
-            lost: s.lost,
-            poison: s.poison,
-            hand_count: s.hand_count,
-            library_count: s.library_count,
-            commander_tax: s.commander_tax,
-            commander_damage: &s.commander_damage,
-        })
-        .collect();
-    let proj = Projection {
-        turn: raw.turn,
-        step: raw.step,
-        active: raw.active,
-        priority: raw.priority,
-        seats: &seats,
-        graveyard: &graveyard,
-        exile: &exile,
-        command: &command,
-        battlefield: &battlefield,
-        stack: &stack,
-    };
+    let mut pb = ProjBuffers::default();
+    pb.capture(g, refs, n_seats, None);
+    let mut seats = [SeatProjection {
+        life: 0,
+        lost: 0,
+        poison: 0,
+        hand_count: 0,
+        library_count: 0,
+        commander_tax: 0,
+        commander_damage: &[],
+    }; MAX_SEATS];
+    let n = pb.seat_projs(&mut seats);
+    let proj = pb.as_projection(&seats[..n]);
     if want_bytes {
         pbuf.resize(proj.byte_len(), 0);
-        let n = proj.bytes(pbuf);
-        pbuf.truncate(n);
+        let written = proj.bytes(pbuf);
+        pbuf.truncate(written);
         fnv1a64(pbuf)
     } else {
         proj.hash()
+    }
+}
+
+/// Trace record sink and rolling digest accumulator for one canonical game.
+pub struct TraceOut {
+    pub game_idx: u32,
+    pub rolling: u64,
+    pub record_trace: bool,
+    pub verbose: bool,
+    pub trace: String,
+    line: String,
+    pbuf: Vec<u8>,
+}
+
+impl TraceOut {
+    pub fn new(game_idx: u32, record_trace: bool, verbose: bool) -> Self {
+        Self {
+            game_idx,
+            rolling: ROLLING_INIT,
+            record_trace,
+            verbose,
+            trace: String::new(),
+            line: String::new(),
+            pbuf: Vec::with_capacity(512),
+        }
+    }
+
+    fn emit_line(&mut self) {
+        if is_digest_line(&self.line) {
+            self.rolling = rolling(self.rolling, self.line.as_bytes());
+        }
+        if self.record_trace {
+            self.trace.push_str(&self.line);
+            self.trace.push('\n');
+        }
+    }
+
+    pub fn exception(&mut self, k: u32, class: ExceptionClass, detail: &str) {
+        self.line.clear();
+        let _ = ExceptionRec {
+            game: self.game_idx,
+            k,
+            class,
+            detail,
+        }
+        .write(&mut self.line);
+        self.emit_line();
+    }
+
+    pub fn sync(&mut self, k: u32, g: &mut St, refs: &mut RefTable, n_seats: usize) {
+        let hash = project_hash(g, refs, n_seats, self.verbose, &mut self.pbuf);
+        self.line.clear();
+        let _ = SyncRec {
+            game: self.game_idx,
+            k,
+            projection_hash: hash,
+        }
+        .write(&mut self.line);
+        self.emit_line();
+        if self.verbose {
+            self.line.clear();
+            let _ = ProjectionBytesRec {
+                game: self.game_idx,
+                k,
+                bytes: &self.pbuf,
+            }
+            .write(&mut self.line);
+            self.emit_line();
+        }
+    }
+
+    pub fn bot_view(&mut self, k: u32, view_hash: u64, bytes: &[u8]) {
+        self.line.clear();
+        let _ = BotViewRec {
+            game: self.game_idx,
+            k,
+            view_hash,
+        }
+        .write(&mut self.line);
+        self.emit_line();
+        if self.verbose {
+            self.line.clear();
+            let _ = ViewBytesRec {
+                game: self.game_idx,
+                k,
+                bytes,
+            }
+            .write(&mut self.line);
+            self.emit_line();
+        }
+    }
+
+    pub fn decision(
+        &mut self,
+        k: u32,
+        seat: u8,
+        dec_kind: u8,
+        purpose: u64,
+        opts: &[u64],
+        chosen: u16,
+    ) {
+        self.line.clear();
+        let _ = DecisionRec {
+            game: self.game_idx,
+            k,
+            seat,
+            kind: dec_kind,
+            purpose,
+            n: opts.len() as u16,
+            options_hash: options_hash(opts),
+            chosen,
+            action: opts[usize::from(chosen)],
+        }
+        .write(&mut self.line);
+        self.emit_line();
+        if self.verbose {
+            self.line.clear();
+            let _ = OptionsRec {
+                game: self.game_idx,
+                k,
+                options: opts,
+            }
+            .write(&mut self.line);
+            self.emit_line();
+        }
+    }
+
+    pub fn end(
+        &mut self,
+        winner: i8,
+        turns: u32,
+        canonical_decisions: u32,
+        native_decisions: u32,
+        elided: u32,
+    ) {
+        self.line.clear();
+        let _ = EndRec {
+            game: self.game_idx,
+            winner,
+            turns,
+            canonical_decisions,
+            native_decisions,
+            elided,
+        }
+        .write(&mut self.line);
+        self.emit_line();
     }
 }

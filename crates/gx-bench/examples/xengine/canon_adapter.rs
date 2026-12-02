@@ -11,13 +11,10 @@ use gx_core::control::{
 use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{self, class, class_of};
 use gx_oracle::canon::{
-    CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, REF_NONE, ROLLING_INIT, act,
-    flag_owner, kind, options_hash, owner_flag, pack, rolling, unpack,
+    CANON_HEURISTIC, CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, REF_NONE,
+    StartGame, act, flag_owner, kind, owner_flag, pack, unpack,
 };
-use gx_oracle::trace::{
-    DecisionRec, EndRec, ExceptionClass, ExceptionRec, OptionsRec, ProjectionBytesRec, SyncRec,
-    is_digest_line,
-};
+use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -25,15 +22,15 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
-use crate::canon_state::{
-    CountingRng, RefTable, SeatDeck, canon_step, project_hash, snapshot_deal,
-};
+use crate::canon_state::{CountingRng, RefTable, SeatDeck, TraceOut, canon_step, snapshot_deal};
+use crate::canon_view::{FactsTable, ViewAtArgs, ViewBuffers, view_at};
 
 /// Which canonical policy a parity game runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CanonKind {
     Fixed,
     Random,
+    Heuristic,
 }
 
 impl CanonKind {
@@ -41,6 +38,7 @@ impl CanonKind {
         match self {
             Self::Fixed => "canon-fixed",
             Self::Random => "canon-random",
+            Self::Heuristic => CANON_HEURISTIC,
         }
     }
 }
@@ -48,6 +46,7 @@ impl CanonKind {
 enum SeatPolicy {
     Fixed(CanonFixed),
     Random(CanonRandom),
+    Heuristic,
 }
 
 impl SeatPolicy {
@@ -63,6 +62,7 @@ impl SeatPolicy {
                 p.reset(seed, seat);
                 Self::Random(p)
             }
+            CanonKind::Heuristic => Self::Heuristic,
         }
     }
 
@@ -70,6 +70,7 @@ impl SeatPolicy {
         match self {
             Self::Fixed(p) => p.pick(options, k, purpose, cx),
             Self::Random(p) => p.pick(options, k, purpose, cx),
+            Self::Heuristic => 0,
         }
     }
 }
@@ -103,6 +104,7 @@ pub struct CanonRunCfg<'a> {
     pub max_turns: u32,
     pub max_decisions: u64,
     pub seats: &'a [SeatDeck<'a>],
+    pub facts: Option<&'a FactsTable>,
 }
 
 #[derive(Clone, Copy)]
@@ -118,11 +120,15 @@ pub(super) struct CanonSession<'a, P: Program> {
     pub(super) x: &'a mut Scratch,
     pub(super) book: &'a P,
     pub(super) rng: CountingRng,
+    pub(super) policy: CanonKind,
     seats: usize,
-    game_idx: u32,
     seed: u64,
     pols: Vec<SeatPolicy>,
     pub(super) refs: RefTable,
+    start: StartGame,
+    facts: Option<&'a FactsTable>,
+    mulligans: [u8; MAX_SEATS],
+    pub(super) views: ViewBuffers,
     commanders: [u8; MAX_SEATS],
     k: u32,
     canon: u32,
@@ -139,12 +145,7 @@ pub(super) struct CanonSession<'a, P: Program> {
     pub(super) ctx_src: u16,
     pub(super) ctx_owner: Option<u8>,
     pub(super) used_mana: Vec<u32>,
-    rolling: u64,
-    record_trace: bool,
-    verbose: bool,
-    trace: String,
-    line: String,
-    pbuf: Vec<u8>,
+    out: TraceOut,
     kinds: Option<&'a mut crate::Kinds>,
 }
 
@@ -166,6 +167,17 @@ pub fn play_canon<P: Program>(
     let (sg, refs) = snapshot_deal(g, cfg.game_idx, cfg.seed, cfg.seats, cfg.life)?;
     let mut start_line = String::new();
     let _ = sg.write(&mut start_line);
+    let fallback_facts = if cfg.policy == CanonKind::Heuristic && cfg.facts.is_none() {
+        let decks: Vec<(&str, &[u16])> = cfg
+            .seats
+            .iter()
+            .map(|s| (s.file_name, s.expanded))
+            .collect();
+        Some(FactsTable::from_decks(&decks, book))
+    } else {
+        None
+    };
+    let facts = cfg.facts.or(fallback_facts.as_ref());
     let mut commanders = [0u8; MAX_SEATS];
     for (i, s) in cfg.seats.iter().enumerate() {
         commanders[i] = s.commanders.len() as u8;
@@ -179,11 +191,15 @@ pub fn play_canon<P: Program>(
         x,
         book,
         rng,
+        policy: cfg.policy,
         seats: cfg.seats.len(),
-        game_idx: cfg.game_idx,
         seed: cfg.seed,
         pols,
         refs,
+        start: sg,
+        facts,
+        mulligans: [0; MAX_SEATS],
+        views: ViewBuffers::default(),
         commanders,
         k: 0,
         canon: 0,
@@ -200,12 +216,7 @@ pub fn play_canon<P: Program>(
         ctx_src: REF_NONE,
         ctx_owner: None,
         used_mana: Vec::new(),
-        rolling: ROLLING_INIT,
-        record_trace: cfg.record_trace,
-        verbose: cfg.verbose,
-        trace: String::new(),
-        line: String::new(),
-        pbuf: Vec::with_capacity(512),
+        out: TraceOut::new(cfg.game_idx, cfg.record_trace, cfg.verbose),
         kinds,
     };
     o = sess.keep_all_mulligans(o)?;
@@ -253,28 +264,6 @@ fn start_engine<P: Program>(
 }
 
 impl<P: Program> CanonSession<'_, P> {
-    fn emit_line(&mut self) {
-        if is_digest_line(&self.line) {
-            self.rolling = rolling(self.rolling, self.line.as_bytes());
-        }
-        if self.record_trace {
-            self.trace.push_str(&self.line);
-            self.trace.push('\n');
-        }
-    }
-
-    fn exception(&mut self, class: ExceptionClass, detail: &str) {
-        self.line.clear();
-        let _ = ExceptionRec {
-            game: self.game_idx,
-            k: self.k,
-            class,
-            detail,
-        }
-        .write(&mut self.line);
-        self.emit_line();
-    }
-
     pub(super) fn stop_with(&mut self, class: ExceptionClass, detail: &str) {
         if self.stopped {
             return;
@@ -283,7 +272,7 @@ impl<P: Program> CanonSession<'_, P> {
         if class == ExceptionClass::Stall {
             self.stalled = true;
         }
-        self.exception(class, detail);
+        self.out.exception(self.k, class, detail);
     }
 
     pub(super) fn list_codes(&mut self, d: &Decision, out: &mut [u32; 1024]) -> usize {
@@ -338,36 +327,12 @@ impl<P: Program> CanonSession<'_, P> {
         if self.rng.draws > 0 || cur_rng != self.rng_after_deal {
             self.chance_noted = true;
             let msg = format!("random result after the deal (draws={})", self.rng.draws);
-            self.exception(ExceptionClass::Chance, &msg);
+            self.out.exception(self.k, ExceptionClass::Chance, &msg);
         }
     }
 
     fn emit_sync(&mut self) {
-        let hash = project_hash(
-            self.g,
-            &mut self.refs,
-            self.seats,
-            self.verbose,
-            &mut self.pbuf,
-        );
-        self.line.clear();
-        let _ = SyncRec {
-            game: self.game_idx,
-            k: self.k,
-            projection_hash: hash,
-        }
-        .write(&mut self.line);
-        self.emit_line();
-        if self.verbose {
-            self.line.clear();
-            let _ = ProjectionBytesRec {
-                game: self.game_idx,
-                k: self.k,
-                bytes: &self.pbuf,
-            }
-            .write(&mut self.line);
-            self.emit_line();
-        }
+        self.out.sync(self.k, self.g, &mut self.refs, self.seats);
     }
 
     fn canon_ctx(&mut self, seat: u8) -> CanonCtx {
@@ -399,6 +364,29 @@ impl<P: Program> CanonSession<'_, P> {
             .map(|s| s.owner())
     }
 
+    pub(super) fn capture_base_view(&mut self, seat: u8, opts: &[u64]) -> Result<(), &'static str> {
+        let Some(facts) = self.facts else {
+            return Err("facts");
+        };
+        let args = ViewAtArgs {
+            start: &self.start,
+            facts,
+            n_seats: self.seats,
+            seat,
+            mulligans: self.mulligans[usize::from(seat)],
+            opts,
+        };
+        view_at(
+            self.g,
+            self.d,
+            self.x,
+            self.book,
+            &mut self.refs,
+            &args,
+            &mut self.views,
+        )
+    }
+
     pub(super) fn pose_canon(
         &mut self,
         seat: u8,
@@ -427,8 +415,29 @@ impl<P: Program> CanonSession<'_, P> {
             return Some(cands[0]);
         }
         let opts: Vec<u64> = cands.iter().map(|c| c.code).collect();
-        let cx = self.canon_ctx(seat);
-        let chosen = self.pols[usize::from(seat)].pick(&opts, dec_kind, purpose, &cx);
+        let (chosen, view_hash) = if self.policy == CanonKind::Heuristic {
+            let in_decl = dec_kind == kind::ATTACK || dec_kind == kind::BLOCK;
+            if !in_decl || !self.views.decl_cached {
+                if !in_decl {
+                    self.views.declared.clear();
+                }
+                if let Err(detail) = self.capture_base_view(seat, &opts) {
+                    self.stop_with(ExceptionClass::Unencodable, detail);
+                    return None;
+                }
+                if in_decl {
+                    self.views.decl_cached = true;
+                }
+            }
+            let (ch, vh) =
+                self.views
+                    .pick_and_hash(&opts, dec_kind, purpose, self.seed, self.out.verbose);
+            (ch, Some(vh))
+        } else {
+            let cx = self.canon_ctx(seat);
+            let ch = self.pols[usize::from(seat)].pick(&opts, dec_kind, purpose, &cx);
+            (ch, None)
+        };
         if usize::from(chosen) >= cands.len() {
             let msg = format!("policy chose {chosen} of {}", cands.len());
             self.stop_with(ExceptionClass::Error, &msg);
@@ -437,37 +446,14 @@ impl<P: Program> CanonSession<'_, P> {
         if dec_kind == kind::PRIORITY {
             self.emit_sync();
         }
-        self.write_decision(seat, dec_kind, purpose, &opts, chosen);
+        if let Some(vh) = view_hash {
+            self.out.bot_view(self.k, vh, &self.views.bytes);
+        }
+        self.out
+            .decision(self.k, seat, dec_kind, purpose, &opts, chosen);
         self.k += 1;
         self.canon += 1;
         Some(cands[usize::from(chosen)])
-    }
-
-    fn write_decision(&mut self, seat: u8, dec_kind: u8, purpose: u64, opts: &[u64], chosen: u16) {
-        self.line.clear();
-        let _ = DecisionRec {
-            game: self.game_idx,
-            k: self.k,
-            seat,
-            kind: dec_kind,
-            purpose,
-            n: opts.len() as u16,
-            options_hash: options_hash(opts),
-            chosen,
-            action: opts[usize::from(chosen)],
-        }
-        .write(&mut self.line);
-        self.emit_line();
-        if self.verbose {
-            self.line.clear();
-            let _ = OptionsRec {
-                game: self.game_idx,
-                k: self.k,
-                options: opts,
-            }
-            .write(&mut self.line);
-            self.emit_line();
-        }
     }
 
     fn run_loop(&mut self, mut o: Outcome, max_turns: u32, max_decisions: u64) -> Outcome {
@@ -637,6 +623,10 @@ impl<P: Program> CanonSession<'_, P> {
         let Some(ch) = self.pose_canon(d.answerer, kind::MULLIGAN, 0, cands) else {
             return Ok(Outcome::Decision(d));
         };
+        if unpack(ch.code).act == act::MULLIGAN {
+            let s = usize::from(d.answerer);
+            self.mulligans[s] = self.mulligans[s].saturating_add(1);
+        }
         self.apply_native(&d, ch.native_idx)
     }
 
@@ -653,17 +643,8 @@ impl<P: Program> CanonSession<'_, P> {
         } else {
             -1
         };
-        self.line.clear();
-        let _ = EndRec {
-            game: self.game_idx,
-            winner,
-            turns,
-            canonical_decisions: self.canon,
-            native_decisions: self.native,
-            elided: self.elided,
-        }
-        .write(&mut self.line);
-        self.emit_line();
+        self.out
+            .end(winner, turns, self.canon, self.native, self.elided);
         CanonGameOut {
             turns,
             canon: self.canon,
@@ -675,9 +656,9 @@ impl<P: Program> CanonSession<'_, P> {
             life,
             winner,
             stalled: self.stalled,
-            rolling: self.rolling,
+            rolling: self.out.rolling,
             start_line,
-            trace_lines: self.trace,
+            trace_lines: self.out.trace,
         }
     }
 }
