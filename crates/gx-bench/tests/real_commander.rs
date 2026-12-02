@@ -189,8 +189,10 @@ fn the_same_seed_gives_the_same_chain_hash_shard_c() {
 
 /// The deck-list report: per list in `.cards/oracle-grammar/decks/`, the
 /// cards that compile and the refusals blocking the rest (ids and kinds
-/// only). Skips, saying so, when there is no list.
+/// only). Ignored by default because the fetch does not provide deck lists;
+/// run with `--ignored`, where a missing list is a failure.
 #[test]
+#[ignore = "report: needs <release>/decks/*.txt, which the fetch does not provide; run with --ignored"]
 fn deck_lists_report() {
     let reports = match real_cmdr::lists::report() {
         Ok(r) => r,
@@ -198,12 +200,31 @@ fn deck_lists_report() {
         Err(gx_bench::real::Missing::Broken(e)) => panic!("{e}"),
     };
     if reports.is_empty() {
-        println!(
-            "deck_lists: SKIP: no list in <release>/decks/*.txt (one `<oracle id> <count>` per line)"
-        );
-        return;
+        panic!("deck_lists: no list in <release>/decks/*.txt (one `<oracle id> <count>` per line)");
     }
     for r in &reports {
+        assert!(r.cards > 0, "deck_lists: {}: empty list", r.name);
+        assert!(
+            r.distinct <= r.cards as usize,
+            "deck_lists: {}: distinct ({}) > cards ({})",
+            r.name,
+            r.distinct,
+            r.cards
+        );
+        assert!(
+            r.compiled <= r.cards,
+            "deck_lists: {}: compiled ({}) > cards ({})",
+            r.name,
+            r.compiled,
+            r.cards
+        );
+        assert!(
+            !r.seatable || r.compiled == r.cards,
+            "deck_lists: {}: seatable with compiled ({}) != cards ({})",
+            r.name,
+            r.compiled,
+            r.cards
+        );
         println!(
             "deck_lists: {} cards={} distinct={} compiled={} seatable={}",
             r.name, r.cards, r.distinct, r.compiled, r.seatable

@@ -18,9 +18,11 @@
 # Logs: NAME/.spike/prep-{rebase,test,gate}.log. Run prep after EVERY rebase that brings in new main.
 # Tests: the gate runs the suite (Bazel, cached). The tests that read the card data are skipped
 # there, so prep runs just those through Cargo when Cargo.toml exists: the test files under
-# crates/*/tests that mention `default_dir` or `ABSENT`, one `cargo test -p CRATE --test FILE`
-# per crate. It fails early (exit 4) when .cards/oracle-grammar/manifest.json is missing, and
-# when a test's output says "release absent" (a skip for missing data is a failure). Gate: tools/gate.sh.
+# crates/*/tests that mention `default_dir`, `ABSENT`, or `: SKIP:`, one
+# `cargo test -p CRATE --test FILE ... -- --nocapture` per crate. It fails early (exit 4) when
+# .cards/oracle-grammar/manifest.json is missing, and when a test's output logs a missing-release
+# skip (`release absent`, `release is absent`, or `no card release`; a skip for missing data is a
+# failure). Gate: tools/gate.sh.
 # Card data: ORCH_CARD_DATA, a directory with a manifest.json, is linked at .cards/oracle-grammar
 # when that is absent (no default; unset, tools/cards/fetch.sh or you provide it).
 # Settings: tools/orch/lib.sh (ORCH_WORKTREES, ORCH_BASE, ORCH_RUN, ORCH_SETUP, ORCH_CARD_DATA, ORCH_GIT_*).
@@ -75,21 +77,23 @@ if [ "$test" = 1 ] && [ -f Cargo.toml ]; then
 		echo "prep: CARD DATA MISSING in $name (.cards/oracle-grammar/manifest.json; set ORCH_CARD_DATA or run the setup)"
 		exit 4
 	}
-	mapfile -t datafiles < <(grep -lE 'default_dir|ABSENT' crates/*/tests/*.rs 2>/dev/null | sort)
+	mapfile -t datafiles < <(grep -lE 'default_dir|ABSENT|: SKIP:' crates/*/tests/*.rs 2>/dev/null | sort)
 	mapfile -t datacrates < <(printf '%s\n' "${datafiles[@]+"${datafiles[@]}"}" | cut -d/ -f2 | sort -u)
+	skip_re='release absent|release is absent|no card release'
 	for dir in "${datacrates[@]}"; do
 		[ -n "$dir" ] || continue
 		targets=()
 		for f in "${datafiles[@]}"; do
 			[[ $f == crates/$dir/tests/* ]] && { f=${f##*/}; targets+=(--test "${f%.rs}"); }
 		done
-		orch_run cargo test -q -p "$dir" "${targets[@]}" >".spike/prep-data-$dir.log" 2>&1 || {
+		orch_run cargo test -q -p "$dir" "${targets[@]}" -- --nocapture >".spike/prep-data-$dir.log" 2>&1 || {
 			echo "prep: DATA TEST FAIL $dir in $name"
 			grep -E "panicked|FAILED|^error" ".spike/prep-data-$dir.log" | head -8
 			exit 4
 		}
-		if grep -q 'release absent' ".spike/prep-data-$dir.log"; then
+		if grep -v '^GX_ORACLE_REQUIRE=1 ' ".spike/prep-data-$dir.log" | grep -qE "$skip_re"; then
 			echo "prep: DATA TEST SKIPPED $dir in $name (release absent)"
+			grep -v '^GX_ORACLE_REQUIRE=1 ' ".spike/prep-data-$dir.log" | grep -E "$skip_re" | head -5
 			exit 4
 		fi
 	done
