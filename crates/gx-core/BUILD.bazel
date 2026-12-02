@@ -1,4 +1,4 @@
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
@@ -13,9 +13,18 @@ rust_library(
     visibility = ["//visibility:public"],
 )
 
+rust_test(
+    name = "unit",
+    crate = ":gx_core",
+)
+
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_core",
+    extra_srcs = {
+        "combat_checks": ["tests/combat_support/mod.rs"],
+        "combat_options_legal": ["tests/combat_support/mod.rs"],
+    },
     deps = [
         "//crates/gx-compile:gx_compile",
         "//crates/gx-front:gx_front",

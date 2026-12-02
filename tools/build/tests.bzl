@@ -8,7 +8,7 @@ A slow file is split into targets, one per shard letter (see `shards`).
 
 load("@rules_rust//rust:defs.bzl", "rust_test")
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}):
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}):
     """Declares a rust_test named after each tests/<name>.rs.
 
     Args:
@@ -23,6 +23,7 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             no sharding attribute and libtest ignores Bazel's shard variables,
             so the split is by libtest name filter.)
         data: {"<test name>": [label, ...]} runtime data files for specific tests.
+        extra_srcs: {"<test name>": [src, ...]} shared helper modules for specific tests.
     """
     alloc = "//crates/gx-alloc:gx_alloc"
     base = [lib] if lib == ":gx_alloc" else [lib, alloc]
@@ -32,7 +33,7 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         common = dict(
             # A test split into child modules (tests/<name>/*.rs, which the
             # 750-line push cap asks for) compiles them with it.
-            srcs = [src] + native.glob(["tests/" + name + "/**/*.rs"], allow_empty = True),
+            srcs = [src] + native.glob(["tests/" + name + "/**/*.rs"], allow_empty = True) + extra_srcs.get(name, []),
             crate_root = src,
             compile_data = compile_data,
             deps = base + [d for d in deps if d not in base],
