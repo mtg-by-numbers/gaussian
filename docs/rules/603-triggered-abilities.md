@@ -19,7 +19,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.1 | Trigger condition and effect; "when", "whenever", "at" | `gx-front::ogram` to `gx-ir::ability` trigger | `front` | follows |
 | 603.1a | Target or condition limits written after the effect | `gx-compile::filter` folded into the trigger's filters | `compile` | unknown: not audited |
 | 603.1b | Several trigger conditions; "all" or "each" references | `gx-compile::routine` one entry per condition, shared routine | `compile` | unknown: not found |
-| 603.2 | An ability triggers when its event or state matches | `gx-core::trigger` probe | `index` | partial: a silent per-line fire cap |
+| 603.2 | An ability triggers when its event or state matches | `gx-core::trigger` probe and player subject (`trigger::player`, `SUBJECT_SEAT`, `control::resolve`) | `index` | partial: a silent per-line fire cap |
 | 603.2a | Triggers ignore casting timing | `gx-core::trigger` probe has no timing gate | `index` | follows |
 | 603.2b | "At the beginning of" a step or phase | `gx-view::trig_index` step-begin buckets | `index` | follows |
 | 603.2c | Once per occurrence; "one or more" event batches fire once; "whenever A or B" is one ability per alternative, refused when one occurrence could match two (`shape:any of overlap`) | `gx-core::trigger` event-batch flag and event-batch id; `gx-front::lower::anyof` split and overlap check | `index` | follows |

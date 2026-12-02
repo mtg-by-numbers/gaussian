@@ -1,0 +1,38 @@
+# A combat-damage-to-a-player trigger carries the damaged player's seat to its
+# resolving routine in `ctx.event_a` (D-M5; CR 603.2, 510.3a, 120.3). At four
+# seats in Commander, p1's 2/2 creature hits p3: p3 takes 2 combat damage and
+# loses 2 more life to the trigger (36), while p1 and p2 stay at 40.
+scenario a-damage-trigger-names-the-player-who-was-hit
+cites 603.2a 603.3 510.3a
+source cr-rule 603.2
+seats 4
+format commander
+tag combat trigger multiplayer
+def "Silt Prowler" creature 2/2 triggered combat-damage this "LOSE_LIFE ctx.event_a, #2; RET"
+
+[setup]
+card p1 battlefield "Silt Prowler" as @prowler
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @prowler p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 main2
+
+[expect]
+life p3 36
+life p2 40
+life p1 40
+life p4 40
+events TriggerPend 1

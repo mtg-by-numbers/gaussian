@@ -1,0 +1,38 @@
+# A draw trigger carries the drawing player's seat to its resolving routine in
+# `ctx.event_a` (D-M5; CR 603.2, 603.1, 603.3). At four seats in Commander,
+# seat p2 controls "Tithe Warden" (`triggered draw`, the DSL's existing
+# controller-draw word) and draws for turn in p2's draw step: `ctx.event_a`
+# names p2 (seat 1), so p2 loses 1 life while p1 stays at 40.
+scenario a-draw-trigger-names-the-player-who-drew
+cites 603.1 603.3
+source cr-rule 603.2
+seats 4
+format commander
+tag trigger draw multiplayer
+def "Tithe Warden" enchantment triggered draw "LOSE_LIFE ctx.event_a, #1; RET"
+
+[setup]
+card p2 battlefield "Tithe Warden" as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 upkeep
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 39
+life p1 40
+life p3 40
+life p4 40
+events TriggerPend 1

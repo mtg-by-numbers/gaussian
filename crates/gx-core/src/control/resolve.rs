@@ -224,32 +224,57 @@ fn resolve_ctx<G: GameStore>(
     ability: bool,
     ctl: u8,
 ) -> (Context, u32, bool) {
+    use gx_state::event::emit::SUBJECT_SEAT;
+    use gx_state::event::push_ability::ACTIVATED;
+
     let mut ctx = Context::seats(ctl, super::step::active(g));
+    let slot_info = si.and_then(|si| {
+        g.regions()
+            .slots
+            .get(si)
+            .map(|s| (s.stack_source, s.cast_x, s.cast_flags, s.choice_at))
+    });
     // `ctx.source`: a spell's own object; an ability's source (CR 113.7a,
     // 608.2h; REVIEW-main F13), whose departure the ops see as a stale ref.
-    let source = si
-        .filter(|_| ability)
-        .and_then(|si| g.regions().slots.get(si).map(|s| s.stack_source))
-        .unwrap_or(o.to_u32());
+    let source = if ability {
+        slot_info.map_or(o.to_u32(), |(src, _, _, _)| src)
+    } else {
+        o.to_u32()
+    };
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::Source as usize) {
         *s = source;
     }
     // `ctx.x`: the X announced at 601.2b (CR 107.3a), kept on a spell or
     // an activated ability; a triggered ability's `cast_x` holds its
-    // subject's LKI row (D17), never an X: 0 (REVIEW-main-f7b03ba F3).
-    let triggered = ability && !si.is_some_and(|si| activated(g, si));
-    let x = si
-        .filter(|_| !triggered)
-        .and_then(|si| g.regions().slots.get(si).map(|s| s.cast_x));
+    // subject's LKI row (D17) or player seat (D-M5), never an X: 0
+    // (REVIEW-main-f7b03ba F3).
+    let triggered =
+        ability && slot_info.is_none_or(|(src, _, fl, _)| src == 0 || fl & ACTIVATED == 0);
     if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::X as usize) {
-        *s = u32::from(x.unwrap_or(0));
+        *s = if triggered {
+            0
+        } else {
+            u32::from(slot_info.map_or(0, |(_, cx, _, _)| cx))
+        };
     }
-    // CR 610.3, 610.4: a delayed trigger's object rides in `ctx.event_a`.
-    if triggered
-        && let Some(named) = linked::named(g, si)
-        && let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize)
-    {
-        *s = named;
+    // CR 610.3, 610.4: a delayed trigger's object rides in `ctx.event_a`;
+    // otherwise a player-event trigger's seat rides there (D-M5, CR 603.2).
+    if triggered {
+        let named = if slot_info.is_some_and(|(_, _, _, ch)| ch != 0) {
+            linked::named(g, si)
+        } else {
+            None
+        };
+        let ev_a = named.or_else(|| {
+            slot_info
+                .filter(|&(_, _, fl, _)| fl & SUBJECT_SEAT != 0)
+                .map(|(_, cx, _, _)| u32::from(cx))
+        });
+        if let Some(v) = ev_a
+            && let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize)
+        {
+            *s = v;
+        }
     }
     (ctx, source, triggered)
 }

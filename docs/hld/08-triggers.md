@@ -423,6 +423,19 @@ triggered abilities; a game with no triggers never runs either. Not built:
 an LKI spill chain is not deep-copied into the store's LKI spill pool, and
 a `CeRecord` holds no LKI row.
 
+**Player event subject on the stack** (D-M5, CR 603.2, 120.3). For a non-batch
+trigger firing on a `Draw`, `GainLife`, `LoseLife`, or `DamageDealt`-to-a-player
+row, `trigger::record` (`trigger::player`) stores `seat + 1` (0 for none or
+`SEAT_NONE`) in byte 0 of `Pending.reserve`. When `TriggerPut` places the
+ability on the stack with `subject_lki == NO_LKI` and byte 0 non-zero, it
+writes `cast_x = (reserve & 0xFF) - 1` and sets `cast_flags` bit 13
+(`SUBJECT_SEAT`); `ability_lki` treats `cast_x` as `NO_LKI` whenever
+`SUBJECT_SEAT` is set so `PopStack` releases no LKI row and `CopyStack`
+preserves both fields without taking an LKI reference. At resolution,
+`resolve_ctx` places `cast_x` into `ctx.event_a` when `linked::named` gives
+nothing, leaving `ctx.x` at 0. Cost: one bit test at put and one at resolve,
+with none on a spell or activated ability.
+
 **The stack object says its kind.** A pending row
 from a program entry carries `pflag::PROGRAM`; its `PushAbility` sets the
 object's `cast_flags` bit 14 (`push_ability::PROGRAM`). `Resolve` and the
