@@ -80,6 +80,15 @@ pub(super) fn row(
             "BATCH_OPEN; MANIFEST r0, ctx.controller, #1; MANIFEST r1, ctx.controller, #1; BATCH_CLOSE;",
         )))?;
     }
+    if w.kind.as_deref() == Some("Shard")
+        && mutation == Mutation::Cr2Tokens(M::ShardDrawsFirst)
+        && let Some(a) = row.abilities.first_mut()
+    {
+        // CR 111.10e broken: draw a card, then scry 1.
+        a.ops = super::routine(Some(
+            "DRAW ctx.controller, #1; SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; RET",
+        ))?;
+    }
     if w.kind.is_some() {
         match mutation {
             // CR 111.10: the predefined token has the abilities it lists.

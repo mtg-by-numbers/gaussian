@@ -32,7 +32,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 110.2a | Put onto the battlefield under a player's control | `gx-state::zone` `reset_transient`: a resolving permanent spell keeps its controller (608.3) | `event` | follows |
 | 110.2b | A permanent spell whose control changed enters under that control | `gx-state::zone` carry table (controller kept, stack to battlefield) | `event` | follows |
 | 110.3 | A nontoken permanent's characteristics: printed, then effects | `gx-view::chars` | `view` | follows |
-| 110.4-110.4c | Permanent types; "permanent card", "permanent spell"; a permanent with no types stays | `gx-prog::table` permanent-type mask; `gx-compile::filter` | `table` | unknown: not reached |
+| 110.4-110.4c | Permanent types; "permanent card", "permanent spell"; a permanent with no types stays | `gx-prog::table` permanent-type mask; `gx-compile::filter` | `table` | partial: Treasure, Food, Gold, Walker, Clue, Blood, Heartwood and Shard are scenario-proven faces in the scenario card table; the gx-compile IR has no predefined-token words |
 | 110.5-110.5d | Status: tapped, flipped, face down, phased out; not a characteristic; defaults at entry; only permanents | `gx-state::store` slot `status` bits, reset by `ZoneMove` | `table` | follows |
 | 111 | Group title | none | `definition` | none |
 | 111.1 | Effects create tokens | `gx-state::zone` `ZoneMove{cause Create}` from zone `NONE` | `event` | follows |
@@ -43,7 +43,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 111.7 | A token outside the battlefield ceases to exist | `gx-core::control::sba` `ZoneMove{cause Cease}` to zone `NONE` | `check` | follows |
 | 111.8 | A token that left the battlefield can't move or return | `gx-core::act` `ZoneMove` guard dropping moves of off-battlefield tokens | `check` | follows |
 | 111.9 | Legendary tokens | `gx-compile::routine` token definition supertype | `compile` | unknown: not reached |
-| 111.10-111.10x | Predefined tokens (Treasure, Food, Clue, Roles and the rest) | `gx-prog::table` predefined token definitions | `table` | unknown: not reached |
+| 111.10-111.10x | Predefined tokens (Treasure, Food, Clue, Roles and the rest) | `gx-prog::table` predefined token definitions | `table` | partial: Treasure, Food, Gold, Walker, Clue, Blood, Heartwood and Shard are scenario-proven faces in the scenario card table; the gx-compile IR has no predefined-token words |
 | 111.11 | A token created by name only | `gx-prog::table` token-by-name lookup | `table` | unknown: not reached |
 | 111.12 | A token copy of a nonexistent object creates nothing (unless using LKI) | `gx-core::exec` `CREATE_TOKEN_COPY` op skipping a nonexistent object | `op` | unknown: not reached |
 | 111.13 | A copy of a permanent spell becomes a token on resolution | `gx-core::control::resolve` | `frame` | unknown: not reached |
