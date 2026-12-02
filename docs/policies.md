@@ -179,14 +179,15 @@ No parity run yet. Once a parity run is published, this section renders four cha
 </details>
 
 <details>
-<summary>Full numbers: first-divergence classes, 10 rows</summary>
+<summary>Full numbers: first-divergence classes, 11 rows</summary>
 
 | Class | Seen as | Usually | Action |
 |---|---|---|---|
 | `start` | `S` at `k = 0` differs | adapter setup | fix the adapter |
 | `unencodable` | `X ... unencodable` | adapter vocabulary gap | extend `canon` |
 | `payment` | `S` differs only in tapped flags or pool | auto-pay source choice | canonical payment rule |
-| `policy` | same `options-hash`, different `chosen` | policy copy drift | golden vectors |
+| `botview` | `B` hash differs before `D` | adapter facts/declared bug, or `perm.*` rules diff | decode `U`; fix adapter or triage |
+| `policy` | same `B` and `options-hash`, different `chosen` | bot copies disagree | golden vectors; `detail.repro` |
 | `sequence` | different tag, `k`, `seat`, `kind` or `purpose` | grain or turn/trigger rule | triage |
 | `options` | same decision, different `n` or `options-hash` | legality, timing, affordability | triage |
 | `projection` | same decisions, `S` differs | resolution, triggers, SBA, combat | triage |
@@ -195,6 +196,32 @@ No parity run yet. Once a parity run is published, this section renders four cha
 | `stall` | `X ... stall` | capacity or turn cap | count, never a pass |
 
 </details>
+
+## A bot every engine runs
+
+Option-only canonical policies cannot inspect cards or permanents, while gaussian's native `heuristic` reads gaussian's `SeatView`, so neither plays sensibly on every engine. To run one sensible bot on all four engines, each adapter builds a shared **bot view** from its sync-point projection, the answering seat's hand, castable **card facts** from the run's facts file, current permanent facts and earlier declaration picks, and passes it to the **portable heuristic** (`canon-heuristic`). One Rust copy (`gx-oracle::canon`) and one Go copy (`xcanon`) stay pinned to shared golden files; see [Policies design](hld/26-policies.md#the-portable-heuristic) for the byte layout, rules and equality checks.
+
+```mermaid
+flowchart LR
+  GA["gaussian, gorge, dirac"] --> AD["engine adapter"]
+  TP["third-party engine"]:::engine --> AD
+  FF[("facts file")] -.-> AD
+  AD --> PR[("projection")] & HA[("hand")] & CA[("castable")] & PM[("perm")] & DC[("declared")]
+  PR & HA & CA & PM & DC --> BV["bot view"]:::key
+  BV --> CH["canon-heuristic"]
+  CH --> IX["option index"]
+```
+
+Worked examples from [`heuristic.tsv`](../tools/xengine/parity/golden/heuristic.tsv) (rows `H5`, `H8`, `H11` and `H14`, seed `0x2a`):
+
+| Situation | Options (sorted) | Answer | Why |
+|---|---|---|---|
+| Own main phase, hand: 2-drop creature, 4-mana sorcery, commander (4) castable, 6-mana instant | pass, cast commander, cast creature, cast instant, cast sorcery | cast the commander | highest mana value that is not an instant; a tie goes to the lowest ref |
+| Declare attackers, one 3/3; opponents at 30, 25, 25 with a 2/2 and a 1/1 | attack seat 1, 2, 3, no attack | attack seat 3 | lowest life, tie drawn from the game seed and the turn; nothing there survives and kills a 3/3 |
+| Declare blockers, own 3/3; attackers 5/5 and 2/2 | block the 5/5, block the 2/2, no block | block the 2/2 | it survives and kills that one; against the 5/5 it would die for nothing |
+| Declare blockers, own 3/3, the only attacker 2/2 has menace | block it, no block | no block | one blocker cannot block a menace attacker alone |
+
+Gaussian's native `heuristic` remains frozen as gaussian's native yardstick; `canon-heuristic` is where new playing rules go.
 
 ## How a divergence becomes an issue
 
