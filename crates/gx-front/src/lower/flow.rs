@@ -50,7 +50,13 @@ fn effects(b: &Value) -> Result<Vec<Effect>, Refusal> {
     let mut out = Vec::with_capacity(ins.len());
     for i in ins {
         if kind(i) == Some("Effect") {
-            out.extend(super::ability::effects_of(field(args(i), "operation"))?);
+            let a = args(i);
+            let op = field(a, "operation");
+            if kind(op) == Some("BindValue") {
+                out.push(super::arith::bind_value(a)?);
+            } else {
+                out.extend(super::ability::effects_of(op)?);
+            }
         } else {
             let e = match instruction(i) {
                 Some(r) => r?,

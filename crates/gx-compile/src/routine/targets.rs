@@ -103,7 +103,7 @@ fn filter(f: &Filter, hi: &mut u8) {
 
 fn value(v: &Value, hi: &mut u8) {
     match v {
-        Value::Fixed(_) | Value::X => {}
+        Value::Fixed(_) | Value::X | Value::Bound(_) => {}
         Value::Count(s) => obj_set(s, hi),
         Value::Expr(e) => match &**e {
             Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
@@ -231,6 +231,7 @@ fn effects(list: &[Effect], hi: &mut u8) {
                     value(count, hi);
                 }
             },
+            Effect::BindValue(_, v) => value(v, hi),
         }
     }
 }

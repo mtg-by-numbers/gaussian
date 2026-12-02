@@ -51,7 +51,10 @@ mod pay;
 mod players;
 mod targets;
 
-pub(crate) use guards::{emit_guards, eval_guards, patch_guards, set_filter, set_filter_owner};
+pub(crate) use guards::{
+    emit_guards, emit_skips, eval_guards, owner_needs_live_guard, patch_guards, patch_skips,
+    resolve_obj, set_filter, set_filter_owner,
+};
 use seats::each_seat;
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
@@ -97,6 +100,9 @@ pub(crate) struct Text<'s> {
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
+    /// The register of each bound value in scope
+    /// ([`Value::Bound`]): (binding id, register), innermost last.
+    bound_values: Vec<(u8, u8)>,
     /// The enclosing body's target specifications (for owner checks).
     targets: &'s [Target],
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
@@ -121,75 +127,6 @@ impl Text<'_> {
     }
     fn pc(&self) -> usize {
         self.lines.len()
-    }
-}
-
-pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
-    match o {
-        ObjRef::Source => Ok("ctx.self".into()),
-        ObjRef::Target(i) => Ok(format!("r{i}")),
-        ObjRef::AttachedToSource => {
-            let r = t.reg()?;
-            t.lines
-                .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
-            Ok(format!("r{r}"))
-        }
-    }
-}
-
-pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
-    matches!(
-        p,
-        PlayerRef::ControllerOf(ObjRef::AttachedToSource)
-            | PlayerRef::OwnerOf(ObjRef::AttachedToSource)
-    )
-}
-
-/// Emits `EQ` + placeholder `JUMP_IF` skips for each object in `excluded`,
-/// allocating one shared scratch register from `next` when non-empty.
-pub(crate) fn emit_skips(
-    lines: &mut Vec<String>,
-    next: &mut u8,
-    loop_reg: u8,
-    excluded: &[ObjRef],
-) -> Result<Vec<(u8, usize)>, Refusal> {
-    if excluded.is_empty() {
-        return Ok(Vec::new());
-    }
-    let k = *next;
-    if u16::from(k) >= REGS {
-        return Err("compile:registers".into());
-    }
-    *next += 1;
-    let mut skips = Vec::with_capacity(excluded.len());
-    for &ex in excluded {
-        let ex_op = match ex {
-            ObjRef::Source => "ctx.self".to_owned(),
-            ObjRef::Target(i) => format!("r{i}"),
-            ObjRef::AttachedToSource => {
-                let tmp = *next;
-                if u16::from(tmp) >= REGS {
-                    return Err("compile:registers".into());
-                }
-                *next += 1;
-                lines.push(format!("GET r{tmp}, ctx.self, #{}", prop::ATTACHED));
-                lines.push(format!("LOAD r{k}, #0"));
-                format!("r{tmp}")
-            }
-        };
-        lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
-        skips.push((k, lines.len()));
-        lines.push(String::new());
-    }
-    Ok(skips)
-}
-
-/// Patches placeholders from [`emit_skips`] to jump to `next`.
-pub(crate) fn patch_skips(lines: &mut [String], skips: &[(u8, usize)], next: usize) {
-    for &(k, at) in skips {
-        if let Some(l) = lines.get_mut(at) {
-            *l = format!("JUMP_IF r{k}, #{next}");
-        }
     }
 }
 
@@ -309,6 +246,10 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok(format!("r{acc}"))
         }
         Value::Expr(x) => arith::amount(x, c, t),
+        Value::Bound(id) => match t.bound_values.iter().rev().find(|b| b.0 == *id) {
+            Some(&(_, r)) => Ok(format!("r{r}")),
+            None => Err("compile:unbound value".into()),
+        },
     }
 }
 
@@ -526,6 +467,17 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
+        Effect::BindValue(id, v) => {
+            let op = amount(v, c, t)?;
+            let r = if let Some(reg) = op.strip_prefix('r').and_then(|s| s.parse::<u8>().ok()) {
+                reg
+            } else {
+                let reg = t.reg()?;
+                t.lines.push(format!("LOAD r{reg}, {op}"));
+                reg
+            };
+            t.bound_values.push((*id, r));
+        }
     }
     Ok(())
 }
@@ -640,6 +592,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         next: c.targets.max(b.targets.len().min(8) as u8),
         st,
         bound: Vec::new(),
+        bound_values: Vec::new(),
         targets: &b.targets,
         batched: false,
         batch_ones: Vec::new(),

@@ -18,6 +18,8 @@ pub enum Value {
     Count(Box<ObjSet>),
     /// A number computed from other numbers (CR 107.1; `crate::arith`).
     Expr(Box<crate::arith::Expr>),
+    /// A number bound by an earlier `Effect::BindValue` in the same routine (CR 608.2h).
+    Bound(u8),
 }
 
 /// A comparison (CR 107.1).

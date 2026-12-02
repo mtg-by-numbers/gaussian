@@ -180,6 +180,8 @@ pub enum Effect {
     Discard(Box<crate::discard::Discard>),
     /// Counter a spell or ability (CR 701.6a).
     Counter(ObjSet),
+    /// Bind a computed number once when the instruction runs for later `Value::Bound` reads (CR 608.2h).
+    BindValue(u8, Value),
 }
 
 /// An ability's announced targets and its effects in order.
