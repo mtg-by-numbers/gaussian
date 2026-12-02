@@ -10,6 +10,7 @@
 use gx_encode::{Pending, SeatView};
 
 use crate::first::{self, First};
+use crate::fixed::{self, Fixed};
 use crate::random::{self, Random};
 use crate::{Ctx, Info, Policy};
 
@@ -20,11 +21,13 @@ pub enum Baseline {
     First(First),
     /// [`Random`].
     Random(Random),
+    /// [`Fixed`], plain or with the Commander extras.
+    Fixed(Fixed),
 }
 
 /// The registered names, in registry order.
 pub fn names() -> &'static [&'static str] {
-    &["first", "random"]
+    &["first", "random", "fixed", "fixed-commander"]
 }
 
 /// The baseline called `name`, fresh.
@@ -32,6 +35,8 @@ pub fn baseline(name: &str) -> Option<Baseline> {
     match name {
         "first" => Some(Baseline::First(First)),
         "random" => Some(Baseline::Random(Random)),
+        "fixed" => Some(Baseline::Fixed(Fixed::plain())),
+        "fixed-commander" => Some(Baseline::Fixed(Fixed::commander())),
         _ => None,
     }
 }
@@ -41,6 +46,8 @@ pub fn info(name: &str) -> Option<&'static Info> {
     match name {
         "first" => Some(&first::INFO),
         "random" => Some(&random::INFO),
+        "fixed" => Some(&fixed::PLAIN_INFO),
+        "fixed-commander" => Some(&fixed::COMMANDER_INFO),
         _ => None,
     }
 }
@@ -50,18 +57,21 @@ impl Policy for Baseline {
         match self {
             Baseline::First(p) => p.info(),
             Baseline::Random(p) => p.info(),
+            Baseline::Fixed(p) => p.info(),
         }
     }
     fn reset(&mut self, seed: u64, seat: u8) {
         match self {
             Baseline::First(p) => p.reset(seed, seat),
             Baseline::Random(p) => p.reset(seed, seat),
+            Baseline::Fixed(p) => p.reset(seed, seat),
         }
     }
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
         match self {
             Baseline::First(q) => q.choose(v, p, cx),
             Baseline::Random(q) => q.choose(v, p, cx),
+            Baseline::Fixed(q) => q.choose(v, p, cx),
         }
     }
 }
