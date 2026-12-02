@@ -577,5 +577,60 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(diff_same_perm, ["battlefield"])
 
 
+class OrderAndTailTests(unittest.TestCase):
+    """#1314 item 28: U before B, an early E, and trailing projection bytes."""
+
+    HEAD = "# engine=a commit=c policy=canon-fixed view=masked start=" + "0" * 64 + " seats=4\n"
+    D0 = "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+    D1 = "D\t0\t1\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+    D2 = "D\t0\t2\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+
+    def _pair(self, body_a, body_b):
+        ta = parity.parse_trace("a.tsv", self.HEAD + body_a)
+        tb = parity.parse_trace("b.tsv", self.HEAD.replace("engine=a", "engine=b") + body_b)
+        return ta["games"][0], tb["games"][0]
+
+    def test_u_before_b_names_the_differing_field(self):
+        ua = _pack_view([(20, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(2, 2, 1, 0, 0, 0)])
+        ub = _pack_view([(20, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(3, 2, 1, 0, 0, 0)])
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "U\t0\t1\t{u}\nB\t0\t1\t{h}\n" + self.D1 \
+            + "E\t0\t0\t1\t2\t2\t0\n"
+        ga, gb = self._pair(body.format(u=ua.hex(), h="0000000000000001"),
+                            body.format(u=ub.hex(), h="0000000000000002"))
+        res = parity.compare_game(ga, gb)
+        self.assertEqual((res["class"], res["field"], res["_idx"]), ("botview", "perm.power", 2))
+        # U, B, D: both the B (index 2) and the D (index 3) carry the payload, as for B, U, D.
+        self.assertEqual((ga["U_at"].get(2), ga["U_at"].get(3)), (ua, ua))
+
+    def test_early_end_beside_a_record_is_terminal(self):
+        common = "S\t0\t0\t0000000000000010\n" + self.D0 + "S\t0\t1\t0000000000000011\n" + self.D1 \
+            + "S\t0\t2\t0000000000000012\n"
+        ended = common + "E\t0\t0\t5\t2\t2\t0\n"
+        goes_on = common + self.D2 + "E\t0\t0\t5\t3\t3\t0\n"
+        for a, b in ((ended, goes_on), (goes_on, ended)):
+            res = parity.compare_game(*self._pair(a, b))
+            self.assertEqual((res["_idx"], res["class"], res["field"]), (5, "terminal", "early-end"))
+        # Any other record mismatch is still sequence/record.
+        res = parity.compare_game(*self._pair(common + self.D2, common + "S\t0\t3\t0000000000000013\n"))
+        self.assertEqual((res["class"], res["field"]), ("sequence", "record"))
+
+    def test_trailing_projection_bytes(self):
+        p = _pack_proj(bf=[(20, 0, 0, 0, 0, 0, 0, 0xFFFF)])
+        self.assertEqual(parity.projection_fields(p, p), [])
+        self.assertEqual(parity.projection_fields(p, p + b"\x00\x00"), ["trailing"])
+        self.assertEqual(parity.projection_fields(p + b"\x00\x00", p), ["trailing"])
+        self.assertEqual(parity.projection_fields(p, p[:-1]), ["bytes"])
+
+    def test_trailing_bytes_beside_tapped_is_projection_not_payment(self):
+        p = _pack_proj(bf=[(20, 0, 0, 0, 0, 0, 0, 0xFFFF)])
+        tapped = _pack_proj(bf=[(20, 0, 1, 0, 0, 0, 0, 0xFFFF)])
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "S\t0\t1\t{h}\nP\t0\t1\t{p}\nE\t0\t0\t1\t1\t1\t0\n"
+        a = body.format(h="0000000000000011", p=p.hex())
+        only_tapped = parity.compare_game(*self._pair(a, body.format(h="0000000000000012", p=tapped.hex())))
+        self.assertEqual((only_tapped["class"], only_tapped["field"]), ("payment", "battlefield.tapped"))
+        res = parity.compare_game(*self._pair(a, body.format(h="0000000000000012", p=(tapped + b"\x00\x00").hex())))
+        self.assertEqual((res["class"], res["field"]), ("projection", "battlefield.tapped,trailing"))
+
+
 if __name__ == "__main__":
     unittest.main()

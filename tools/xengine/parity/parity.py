@@ -222,6 +222,9 @@ def parse_trace(path, text=None):
             game["stream"].append(rec)
             if tag == "S" and ("P", rec[2]) in pend:
                 game["P_at"][idx] = pend.pop(("P", rec[2]))
+            elif tag == "B" and ("U", rec[2]) in pend:
+                # U before B: the B gets it too; it stays pending for the D at this k
+                game["U_at"][idx] = pend[("U", rec[2])]
             elif tag == "D":
                 if ("O", rec[2]) in pend:
                     game["O_at"][idx] = pend.pop(("O", rec[2]))
@@ -253,6 +256,8 @@ def _pair_field(tag, ra, rb, ga=None, gb=None, i=None):
     """Class and field text for the first differing records ra, rb (non-X)."""
     if ra is None or rb is None:
         return "terminal", "missing-end"
+    if "E" in (ra[0], rb[0]) and ra[0] != rb[0]:
+        return "terminal", "early-end"
     if ra[0] != rb[0]:
         return "sequence", "record"
     if tag == "E":
