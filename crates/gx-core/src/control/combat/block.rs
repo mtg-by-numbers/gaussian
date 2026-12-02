@@ -227,6 +227,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// Defending seat's candidate blockers and controlled basic land types (bits
 /// 0..=4; 0 when the program has no landwalk face) for one declaration check.
 struct Blockers {
+    seat: u8,
     slots: SlotSet,
     lands: u8,
 }
@@ -285,23 +286,28 @@ fn build_solver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (prob, m)
 }
 
-/// Whether declaring `(slot, row)` is affordable and satisfies the CR 509.1c
-/// requirement maximum when `req` is `Some((prob, base_m))`.
+/// Whether declaring `(u, row)` is affordable (including a second payable
+/// blocker for an unblocked menace attacker, CR 509.1d, 702.111b) and meets
+/// the CR 509.1c requirement maximum when `req` is `Some((prob, base_m))`.
 fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     row: usize,
-    seat: u8,
+    mine: &Blockers,
     active: &Active,
     base_cost: &Pips,
     req: Option<(&BlockProblem, i32)>,
 ) -> bool {
     if active.has_block_costs() {
-        let Some(a) = attacker_unit(cx, row, seat) else {
+        let Some(a) = attacker_unit(cx, row, mine.seat) else {
             return false;
         };
         let cost = active.block_cost(u, &a);
-        if !checks::can_afford_block(cx, seat, base_cost, &cost) {
+        if !checks::can_afford_block(cx, mine.seat, base_cost, &cost)
+            || (a.any(kw::MENACE)
+                && blockers_of(cx, row) == 0
+                && !second_affordable(cx, &a, u, mine, active, base_cost, &cost))
+        {
             return false;
         }
     }
@@ -319,6 +325,28 @@ fn pair_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     true
+}
+
+/// Another blocker in `mine` can block menace `a` on top of `base_cost + first` (509.1d, 702.111b).
+#[cold]
+fn second_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    a: &Unit,
+    u: &Unit,
+    mine: &Blockers,
+    active: &Active,
+    base_cost: &Pips,
+    first: &Pips,
+) -> bool {
+    let mut after = *base_cost;
+    checks::add_pips(&mut after, first);
+    super::members(&mine.slots, 0).any(|slot| {
+        slot != u.obj.slot as usize
+            && super::unit(cx, slot).is_some_and(|b2| {
+                pair_may_block(cx, a, &b2, mine.seat, mine.lands)
+                    && checks::can_afford_block(cx, mine.seat, &after, &active.block_cost(&b2, a))
+            })
+    })
 }
 
 fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -350,7 +378,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 continue;
             }
             if can_block(cx, &u, row, seat, &mine)
-                && pair_allowed(cx, &u, row, seat, &active, &base_cost, req)
+                && pair_allowed(cx, &u, row, &mine, &active, &base_cost, req)
                 && super::solver::block_extendable(slot as u16, row as u32)
                 && !sink.push(code(class::BLOCK, operand(slot as u16, row as u32)))
             {
@@ -385,7 +413,8 @@ fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,
 /// the evasion rules allow the pair, and a menace attacker not yet blocked
-/// has a second possible blocker (702.111b).
+/// has a second possible blocker (702.111b; block-cost affordability of
+/// that second blocker is checked in `pair_allowed`, 509.1d).
 fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
@@ -434,7 +463,7 @@ fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             lands |= land_mask(cx, p, seat, &basic);
         }
     }
-    Blockers { slots, lands }
+    Blockers { seat, slots, lands }
 }
 
 /// The program's basic land subtype ids and mask of nonzero entries, or zeros
@@ -682,7 +711,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !blocker(&u, seat)
         || owed.is_some_and(|o| o != row as usize)
         || !can_block(cx, &u, row as usize, seat, &mine)
-        || !pair_allowed(cx, &u, row as usize, seat, &active, &base_cost, req)
+        || !pair_allowed(cx, &u, row as usize, &mine, &active, &base_cost, req)
     {
         return Err(StepError::OutOfRange);
     }

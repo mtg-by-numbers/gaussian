@@ -1,0 +1,95 @@
+# A menace attacker requires at least two blockers (CR 702.111b), and each
+# taxed blocker adds to the total block cost (CR 509.1d). A first block of a
+# menace attacker is offered only when a second possible blocker is payable on
+# top of the first: with two {1}-taxed blockers and one mana, neither is
+# offered; with two mana, both are offered and payable; with one taxed and one
+# untaxed blocker and one mana, the taxed first block is offered.
+scenario a-taxed-menace-block-needs-two-payable-blockers
+cites 509.1d 702.111b
+source cr-rule 509.1d
+seats 4
+format duel
+tag combat keyword mana multiplayer
+def "Grim Brute" creature 3/3 keywords menace
+def "Raider" creature 2/2
+def "Toll Guard" creature 2/2 block-cost "{1}" self
+def "Filler Bear" creature 2/2
+def "Clear Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Grim Brute" as @brute
+card p1 battlefield "Raider" as @raider
+card p1 battlefield "Grim Brute" as @brute2
+card p1 battlefield "Grim Brute" as @brute3
+card p2 battlefield "Toll Guard" as @g1
+card p2 battlefield "Toll Guard" as @g2
+card p2 battlefield "Clear Spring" as @sp2
+card p3 battlefield "Toll Guard" as @g3
+card p3 battlefield "Toll Guard" as @g4
+card p3 battlefield "Clear Spring" as @sp3a
+card p3 battlefield "Clear Spring" as @sp3b
+card p4 battlefield "Toll Guard" as @g5
+card p4 battlefield "Filler Bear" as @bear4
+card p4 battlefield "Clear Spring" as @sp4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @brute p2
+p1 attack @raider p2
+p1 attack @brute2 p3
+p1 attack @brute3 p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @g1 @brute
+not-offered block @g2 @brute
+offered block @g1 @raider
+done-offered
+
+[actions]
+p2 block done
+
+[expect]
+decision p3 blockers blockers
+offered block @g3 @brute2
+offered block @g4 @brute2
+done-offered
+
+[actions]
+p3 block @g3 @brute2
+p3 block @g4 @brute2
+p3 activate @sp3a
+p3 activate @sp3b
+
+[expect]
+decision p4 blockers blockers
+blocked @brute2
+tapped @sp3a
+tapped @sp3b
+offered block @g5 @brute3
+offered block @bear4 @brute3
+done-offered
+
+[actions]
+p4 block @g5 @brute3
+p4 block @bear4 @brute3
+p4 activate @sp4
+
+[expect]
+blocked @brute3
+blocking @g5
+blocking @bear4
+tapped @sp4
+pool p4 0
