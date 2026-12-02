@@ -37,7 +37,7 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-12-01 18:56 UTC.
+As of 2026-12-02 00:11 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
@@ -53,10 +53,13 @@ As of 2026-12-01 18:56 UTC.
 | Rules machinery | Leaving the game, deathtouch mark | done | Nov 29 23:31 | Nov 30 08:49 | 800.4a batches, 704.5h mark |
 | Rules machinery | Commander | in work | Nov 29 12:02 | Dec 03 | identity, mana, 103.1, stand-ins |
 | Rules machinery | Attachments, control change, protection | done | Nov 29 13:40 | Nov 29 21:56 | attach, protect, control change in |
-| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | parts 1 to 3, trample b and d |
+| Rules machinery | Combat requirements and costs | done | Dec 01 20:00 | Dec 01 20:29 | block-requirement solver, attack and block costs |
+| Rules machinery | Exchange control | done | Dec 01 20:00 | Dec 01 20:29 | two layer-2 control effects |
+| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | parts 1 to 3, trample b and d, signature-bit consumers |
 | Rules machinery | Class, Case and Prototype layouts | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
 | Rules machinery | Monarch and initiative designations | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
 | Rules machinery | MDFC lands and DFC transform | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
+| Rules machinery | Battles and Sieges | done | Dec 01 20:00 | Dec 01 22:06 | stored protector, zero-defense SBA, defeat trigger |
 | Cards | Front end: proof of concept | done | Nov 29 11:30 | Nov 29 12:21 | parser release read |
 | Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 6,897 of 31,593 cards compile |
 | Cards | Triggered abilities from real cards | done | Nov 29 14:29 | Nov 29 15:01 | through the trigger path |
@@ -70,7 +73,7 @@ As of 2026-12-01 18:56 UTC.
 | Wave 11 and 12 | Seams: nine families in their own files | done | Nov 30 20:00 | Nov 30 21:59 | nine files, no behaviour change |
 | Wave 11 and 12 | Cycling: abilities from a hand | done | Nov 30 20:00 | Dec 01 01:17 | cycling and hand abilities in |
 | Wave 11 and 12 | Characteristic-defining and type-changing | in work | Nov 30 20:00 | Dec 09 | lowered; gx-compile cda.rs refuses |
-| Wave 11 and 12 | Optional payments | in work | Nov 30 20:00 | Dec 09 | routine ops in; card pay.rs stub |
+| Wave 11 and 12 | Optional payments | in work | Nov 30 20:00 | Dec 09 | kicker and multikicker in; card pay.rs stub |
 | Wave 11 and 12 | Casting from other zones, flashback | done | Nov 30 20:00 | Nov 30 23:02 | flashback, own reductions |
 | Wave 11 and 12 | For each player | done | Nov 30 20:00 | Nov 30 23:04 | each player, each opponent |
 | Wave 11 and 12 | More mana, restricted mana | done | Nov 30 20:00 | Dec 01 01:17 | chosen type, restricted mana |
@@ -78,12 +81,12 @@ As of 2026-12-01 18:56 UTC.
 | Wave 11 and 12 | Discard | in work | Nov 30 23:00 | Dec 09 | routine ops in; discard trigger stub |
 | Wave 11 and 12 | Rule-changing statics | done | Nov 30 23:00 | Dec 01 00:25 | can't attack, block, be blocked |
 | Wave 11 and 12 | Event references | planned | Dec 01 | Dec 09 | design in; 1,028 cards |
-| Wave 11 and 12 | Object properties | planned | Dec 01 | Dec 09 | design in; 556 cards |
+| Wave 11 and 12 | Object properties | planned | Dec 01 | Dec 09 | attached-to reading lowered; 556 cards |
 | Wave 11 and 12 | Target opponent | done | Nov 30 23:00 | Dec 01 02:21 | opponent and planeswalker targets |
-| Wave 11 and 12 | Modal spells | planned | Dec 01 | Dec 09 | seams in; choose, lower, compile stubs |
+| Wave 11 and 12 | Modal spells | done | Dec 01 | Dec 01 19:31 | choose one with a target per mode |
 | Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 600 of 3,329 rule ids |
 | Proof | CR compliance wave 1: twelve lanes | done | Nov 30 23:00 | Dec 01 01:59 | 273 more rule ids follow |
-| Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | seams in; lanes in work |
+| Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | lane scenarios and mutants landing |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review and audit fixes |
 | Proof | Cross-engine state comparison | in work | Nov 29 22:16 | Dec 17 | canonical order, facet diff |
 | Proof | Cross-engine harness (gx-oracle) | planned | Dec 05 | Dec 17 | six module stubs; no exporters yet |
