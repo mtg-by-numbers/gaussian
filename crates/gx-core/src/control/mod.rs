@@ -44,6 +44,7 @@ pub(crate) mod turn_end;
 /// Playing a land, a special action (CR 116.2a, 305).
 pub mod land;
 pub mod resolve;
+pub mod special;
 
 pub mod choose;
 

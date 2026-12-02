@@ -1,0 +1,322 @@
+//! `gx-core::control::special`: special actions other than playing a land,
+//! starting with turning a face-down creature card face up by paying its
+//! printed mana cost (CR 116.2b, 701.40b, 701.58b, 708.7, 708.8).
+//!
+//! Design: [04-control-stack.md](../../../../docs/hld/04-control-stack.md)
+//! (the `SPECIAL` class, the priority handler's `SpecialAction` arm);
+//! module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+//!
+//! - **Hot path.** [`any_face_down`] pulls `sba_cand` (already fresh at
+//!   priority) and tests one 64-bit word mask from `gx_view::act_sets::face_down`.
+//!   When no permanent on the battlefield is face down, listing costs nothing
+//!   further and `land::list_empty_stack` runs directly.
+//! - **Canonical order.** Both playing a land and turning a permanent face up
+//!   live in `class::SPECIAL`, with the slot in the operand's high bits.
+//!   [`list_with_lands`] merges the hand's land slots and the battlefield's
+//!   face-down slots in strictly ascending slot order.
+//! - **Payment.** [`turn_face_up`] reuses the cost-only `Activate` frame
+//!   (`flag::NO_STACK | flag::MARKED | flag::COST_ONLY`) at stage `TOTAL`
+//!   under an undo mark. Its synthetic routine runs `TURN_FACE_UP ctx.source; RET`
+//!   at `COMMIT`, so payment succeeds before the permanent turns face up,
+//!   replacements (CR 708.11) and triggers (CR 708.8) observe `TurnFaceUp`,
+//!   an abandoned payment rolls back cleanly, and no stack object is created.
+
+use core::mem::offset_of;
+
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
+use gx_prog::spell::{Ability, Pips, Spell, Timing};
+use gx_state::event::{open_mark, rollback};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameHeader;
+use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::zone::{self, status};
+use gx_view::act_sets;
+use gx_view::chars;
+use gx_view::derive::{Buffer, ViewId};
+
+use super::activate::{self, flag, stage};
+use super::cast::SlotWalk;
+use super::land;
+use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+use crate::legal::{Sink, class, code};
+use crate::mana::{self, Supply};
+
+/// Synthetic cost-ability key stored in `CastFrame::ability` for a
+/// turn-face-up special action (`control::activate::cost_only`).
+pub(super) const COST_KEY: u16 = 0x7F60;
+
+/// Built-in 2-op routine for turning a face-down permanent face up (CR 708.7):
+/// `TURN_FACE_UP ctx.source; RET`.
+const TURN_UP_OPS: [Op; 2] = [
+    Op {
+        opcode: Opcode::TurnFaceUp as u8,
+        modes: Mode::Ctx as u8,
+        a: OpCtx::Source as u16,
+        b: 0,
+        c: 0,
+    },
+    Op {
+        opcode: Opcode::Ret as u8,
+        modes: 0,
+        a: 0,
+        b: 0,
+        c: 0,
+    },
+];
+
+/// Synthetic cost-only `Ability` paying `cost` and turning `ctx.source` face up.
+fn ability_for(cost: Pips) -> Ability<'static> {
+    Ability {
+        cost,
+        tap: false,
+        mana: false,
+        effect: Spell {
+            cost: [0; 8],
+            additional: [0; 8],
+            targets: &[],
+            ops: &TURN_UP_OPS,
+            consts: &[],
+            regs: 0,
+            timing: Timing::Instant,
+            routine: COST_KEY,
+            modes: 0,
+            x: false,
+            divide: 0,
+        },
+        costs: &[],
+        identity: 0,
+        zone: 0,
+    }
+}
+
+/// Resolves the synthetic cost ability of a turn-face-up `Activate` frame `f`.
+pub(super) fn cost_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+) -> Option<Ability<'p>> {
+    let src = ObjRef::from_u32(cx.read(f.at as usize + offset_of!(CastFrame, obj), 4) as u32);
+    let si = gx_state::store::resolve(cx.g.regions().slots, src)? as usize;
+    let card = cx.g.regions().slots.get(si)?.card;
+    let cost = cx.env.derive.prog.spell(card, 0)?.cost;
+    Some(ability_for(cost))
+}
+
+/// Whether any permanent on the battlefield is currently face down.
+/// Reads one 64-bit word mask from `act_sets::face_down` after pulling `sba_cand`.
+#[inline]
+pub(super) fn any_face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    cx.pull(ViewId::SbaCand).is_ok() && act_sets::face_down(&cx.d.view()).mask() != 0
+}
+
+/// Printed mana cost of turning `slot` face up for `seat`, or `None` if
+/// `slot` is not a face-down non-token creature card controlled by `seat`
+/// on the battlefield with a payable mana cost (CR 701.40b, 701.58b, 708.7, 118.6).
+/// Assumes `Chars` is current.
+fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Option<Pips> {
+    let si = usize::from(slot);
+    let s = {
+        let r = cx.g.regions();
+        let s = r.slots.get(si).copied()?;
+        if s.zone != zone::battlefield(r.n)
+            || s.status & status::FACE_DOWN == 0
+            || s.status & (status::PHASED_OUT | status::TOKEN) != 0
+        {
+            return None;
+        }
+        s
+    };
+    let ctl = chars::get(&cx.d.view(), si)?.controller();
+    if ctl != seat {
+        return None;
+    }
+    let prog = cx.env.derive.prog;
+    let face = prog.face(s.card, 0);
+    if face.types & super::combat::ty::CREATURE == 0 || face.no_cost {
+        return None;
+    }
+    prog.spell(s.card, 0).map(|sp| sp.cost)
+}
+
+/// Whether `seat` can pay `cost` for turning `slot` face up, from its pool
+/// or mana potential (cached across a listing in `pot`).
+fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    cost: Pips,
+    pot: &mut Option<Supply>,
+) -> bool {
+    let ab = ability_for(cost);
+    let admit = super::admit::listing(cx, seat, slot, Some(&ab));
+    let cells = mana::pool(cx.g, seat);
+    if mana::plan(&cells, &cost, admit).is_some() {
+        return true;
+    }
+    let s = pot.get_or_insert_with(|| {
+        let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
+        activate::potential_into(cx, seat, &mut s);
+        s
+    });
+    mana::pays(s, &cost, admit)
+}
+
+/// Copies the current battlefield face-down set into a `SlotWalk`.
+fn face_down_walk<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> SlotWalk {
+    let mut w = SlotWalk::empty();
+    let v = cx.d.view();
+    let set = act_sets::face_down(&v);
+    let mut nz = set.mask();
+    while nz != 0 {
+        let k = nz.trailing_zeros() as usize;
+        nz &= nz - 1;
+        let word = set.word(k);
+        if word != 0
+            && let Some(dst) = w.words.get_mut(k)
+        {
+            *dst = word;
+            w.lo = w.lo.min(k);
+            w.hi = w.hi.max(k + 1);
+        }
+    }
+    w
+}
+
+/// Pushes the turn-face-up code for `slot` if legal and affordable; returns
+/// false when `sink` stops.
+fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    pot: &mut Option<Supply>,
+    sink: &mut Sink,
+) -> bool {
+    let Some(cost) = turn_up_cost(cx, seat, slot) else {
+        return true;
+    };
+    if !affordable(cx, seat, slot, cost, pot) {
+        return true;
+    }
+    sink.push(code(
+        class::SPECIAL,
+        land::operand(slot, land::action::TURN_FACE_UP as u8),
+    ))
+}
+
+/// Appends `seat`'s turn-face-up special actions (CR 116.2b, 708.7) in
+/// ascending slot order (used when the stack is nonempty).
+#[inline(never)]
+pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+) {
+    if !any_face_down(cx) {
+        return;
+    }
+    let mut walk = face_down_walk(cx);
+    let mut pot = None;
+    while let Some(slot) = walk.pop() {
+        if !push_turn_up(cx, seat, slot, &mut pot, sink) {
+            return;
+        }
+    }
+}
+
+/// Appends `seat`'s play-land and turn-face-up actions on an empty stack,
+/// merged in strictly ascending slot order (canonical legal order).
+#[inline(never)]
+pub(super) fn list_with_lands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+) {
+    let mut lands = if land::may_play_empty(cx.g, seat) {
+        SlotWalk::hand(cx.g, seat)
+    } else {
+        SlotWalk::empty()
+    };
+    let mut fd = face_down_walk(cx);
+    let faced = cx.env.derive.prog.has_faces();
+    let mut pot = None;
+    loop {
+        match (lands.peek(), fd.peek()) {
+            (Some(ls), Some(fs)) if ls < fs => {
+                let _ = lands.pop();
+                if !land::push_slot(cx, faced, ls, sink) {
+                    return;
+                }
+            }
+            (_, Some(fs)) => {
+                let _ = fd.pop();
+                if !push_turn_up(cx, seat, fs, &mut pot, sink) {
+                    return;
+                }
+            }
+            (Some(ls), None) => {
+                let _ = lands.pop();
+                if !land::push_slot(cx, faced, ls, sink) {
+                    return;
+                }
+            }
+            (None, None) => return,
+        }
+    }
+}
+
+/// Turns the face-down permanent in `slot` face up for `seat` by paying its
+/// printed mana cost through a cost-only `Activate` frame (CR 116.2b, 116.3,
+/// 701.40b, 701.58b, 708.7).
+pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    _f: FrameRef,
+    seat: u8,
+    slot: u16,
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars)?;
+    let cost = turn_up_cost(cx, seat, slot).ok_or(StepError::OutOfRange)?;
+    if !affordable(cx, seat, slot, cost, &mut None) {
+        return Err(StepError::OutOfRange);
+    }
+    let inc =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .map(|s| s.incarnation)
+            .ok_or(StepError::OutOfRange)?;
+    let src = ObjRef {
+        slot,
+        incarnation: inc,
+    };
+    const H: usize = FrameHeader::SIZE;
+    let mut body = [0u8; CastFrame::SIZE - H];
+    let mut put = |at: usize, v: &[u8]| {
+        if let Some(b) = body.get_mut(at - H..at - H + v.len()) {
+            b.copy_from_slice(v);
+        }
+    };
+    put(offset_of!(CastFrame, obj), &src.to_u32().to_le_bytes());
+    put(offset_of!(CastFrame, ability), &COST_KEY.to_le_bytes());
+    put(offset_of!(CastFrame, seat), &[seat]);
+    put(
+        offset_of!(CastFrame, flags),
+        &[flag::NO_STACK | flag::MARKED | flag::COST_ONLY],
+    );
+    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    put(offset_of!(CastFrame, mark), &h.0.to_le_bytes());
+    if let Err(e) = cx.push(FrameKind::Activate, stage::TOTAL, &body) {
+        rollback::<J, L, G>(cx.g, cx.d, cx.log, h, &mut [], &[])?;
+        return Err(e);
+    }
+    Ok(())
+}

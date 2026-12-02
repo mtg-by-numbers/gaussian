@@ -96,6 +96,7 @@ not listed here does not exist.
 | | `control::game` | `Game`: start, mulligan, end, departures | `frame` |
 | | `control::turn`, `control::step` | `Turn`, `Step` (CR 500 to 514) | `frame` |
 | | `control::priority` | `Priority`, pass counter, `apply_run` (CR 117, 733) | `frame` |
+| | `control::special` | special actions: turning a face-down creature card face up (CR 116.2b, 708.7) | `frame` |
 | | `control::cast`, `control::activate` | `Cast`, `Activate` (CR 601, 602, 605) | `frame` |
 | | `control::resolve` | `Resolve` (CR 608) | `frame` |
 | | `control::choose` | `Choose`: every player choice inside a frame | `frame`, `decision` |

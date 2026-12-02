@@ -344,8 +344,14 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return super::activate::begin(cx, d.seat, slot, i);
     }
     if class_of(action) == class::SPECIAL {
+        let arg = crate::legal::arg_of(action);
+        let (slot, kind) = super::land::split(arg);
+        if u32::from(kind) == super::land::action::TURN_FACE_UP {
+            // CR 116.2b, 708.7: turning a face-down creature card face up without the stack.
+            return super::special::turn_face_up(cx, f, d.seat, slot);
+        }
         // CR 116.2a, 305.1: a land is played without the stack.
-        return super::land::play(cx, f, d.seat, crate::legal::arg_of(action));
+        return super::land::play(cx, f, d.seat, arg);
     }
     if class_of(action) != class::PASS {
         return Err(StepError::OutOfRange);
@@ -459,14 +465,22 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             let r = cx.g.regions();
             zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
         };
-        // Canonical order: lands (CR 116.2a, empty stack only), mana abilities
-        // (605.3a), casts, then other activated abilities (CR 602.2).
+        // Canonical order: special actions (lands on empty stack, CR 116.2a;
+        // turning face-down creatures face up any time with priority, 116.2b),
+        // mana abilities (605.3a), casts, then other activated abilities (CR 602.2).
         if stack_empty {
-            super::land::list_empty_stack(cx, h, sink);
+            if super::special::any_face_down(cx) {
+                super::special::list_with_lands(cx, h, sink);
+            } else {
+                super::land::list_empty_stack(cx, h, sink);
+            }
             super::activate::list(cx, h, class::MANA, sink);
             super::cast::list(cx, h, sink);
             super::activate::list(cx, h, class::ACTIVATE, sink);
         } else {
+            if super::special::any_face_down(cx) {
+                super::special::list(cx, h, sink);
+            }
             super::activate::list(cx, h, class::MANA, sink);
             if !stack_has_split_second(cx) {
                 super::cast::list(cx, h, sink);

@@ -355,7 +355,7 @@ fn put_slot(sc: &mut [u8], lay: Layout, si: usize, bits: u32, live: u32) {
 
 /// The facets the activation sets depend on besides `chars`.
 const ACT_INPUTS: FacetSet =
-    facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::CONTROLLER;
+    facet::ZONE | facet::INCARNATION | facet::CHARS_BASE | facet::CONTROLLER | facet::FACE_DOWN;
 /// This view's owed set (gx-state `OWED_READS`).
 const OWED: usize = 2;
 /// The activation sets and the program that classifies a slot for them
@@ -370,6 +370,7 @@ impl ActPut<'_, '_> {
     fn put(&mut self, f: &Facts<'_>, v: &View<'_>, si: usize) {
         if let Some(a) = self.sets.as_mut() {
             a.put(si, act_sets::classify(f, v, self.prog, si));
+            a.put_face_down(si, act_sets::is_face_down(f, si));
         }
     }
 
@@ -379,6 +380,7 @@ impl ActPut<'_, '_> {
             a.clear();
             for si in 0..s {
                 a.add(si, act_sets::classify(f, v, self.prog, si));
+                a.add_face_down(si, act_sets::is_face_down(f, si));
             }
         }
     }

@@ -344,7 +344,7 @@ counted and fails the tests.
 | `PASS` | 0x00 | 0 | `Priority` | 117.3d |
 | `KEEP` | 0x01 | 0 | `Game` (mulligans) | 103.5 |
 | `MULLIGAN` | 0x02 | 0 | `Game` (mulligans) | 103.5 |
-| `SPECIAL` | 0x10 | the object's slot (bits 8 to 18) and the face it is played with (0 to 7) | `Priority` | 116 |
+| `SPECIAL` | 0x10 | the object's slot (bits 8 to 18) and the action byte (0 to 7: 0 play land, 1 play back face, 2 turn face up) | `Priority` | 116 |
 | `MANA` | 0x20 | the source's slot and ability | `Priority` | 605.3a, D17 |
 | `CAST` | 0x30 | the object's slot (bits 8 to 18), cast-as mode (4 to 7) and face (0 to 3) | `Priority` | 601 |
 | `ACTIVATE` | 0x40 | the source's slot and ability | `Priority` | 602 |
@@ -364,7 +364,7 @@ The slot is the operand's high field, so one card's codes sit together and a
 lower slot's come first:
 
 - `CAST`: slot in bits 8 to 18, cast-as mode in 4 to 7, face in 0 to 3.
-  `SPECIAL`: slot, then the face the land is played with. `MANA` and
+  `SPECIAL`: slot, then the action byte (0 play land, 1 play back face, 2 turn face up). `MANA` and
   `ACTIVATE`: slot, then the ability index.
 - A modal card's back face (CR 712.8b) lists before the next slot. A card on
   an adventure in exile (716.3d) lists among the hand by its slot: `cast::list`

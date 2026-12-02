@@ -555,22 +555,24 @@ const fn obj_of(a: u32) -> u32 {
     a & 0xffff | 0x1_0000
 }
 
-/// The wire name of an action class.
-pub const fn act_name(c: u8) -> &'static str {
-    match c {
-        class::PASS => "pass",
-        class::KEEP => "keep",
-        class::MULLIGAN => "mulligan",
-        class::SPECIAL => "play_land",
-        class::MANA => "mana",
-        class::CAST => "cast",
-        class::ACTIVATE => "activate",
-        class::CHOOSE => "choose",
-        class::ORDER => "order",
-        class::ATTACK => "attack",
-        class::BLOCK => "block",
-        class::DONE => "done",
-        _ => "other",
+/// The wire name of a decoded action.
+pub const fn action_name(a: Action) -> &'static str {
+    match a {
+        Action::Pass => "pass",
+        Action::Keep => "keep",
+        Action::Mulligan => "mulligan",
+        Action::PlayLand { .. } => "play_land",
+        Action::TurnFaceUp { .. } => "turn_face_up",
+        Action::Mana { .. } => "mana",
+        Action::Cast { .. } => "cast",
+        Action::Activate { .. } => "activate",
+        Action::Choose { .. } => "choose",
+        Action::Order { .. } => "order",
+        Action::Attack { .. } => "attack",
+        Action::Block { .. } => "block",
+        Action::Done => "done",
+        Action::Abandon => "abandon",
+        Action::Other => "other",
     }
 }
 
@@ -580,14 +582,10 @@ pub const fn act_name(c: u8) -> &'static str {
 pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32, topic: Topic) {
     o.obj();
     o.int("id", i64::from(code));
-    let name = if code == legal::code(class::DONE, gx_core::control::cast::ABANDON) {
-        "abandon"
-    } else {
-        act_name(class_of(code))
-    };
-    o.str("act", name);
-    match operand::decode(code) {
-        Action::PlayLand { slot, .. } | Action::Cast { slot, .. } => {
+    let act = operand::decode(code);
+    o.str("act", action_name(act));
+    match act {
+        Action::PlayLand { slot, .. } | Action::TurnFaceUp { slot } | Action::Cast { slot, .. } => {
             src(o, f, slot);
             if class_of(code) == class::CAST {
                 cost(o, f.g, prog, slot);

@@ -44,14 +44,17 @@ pub const fn split(arg: u32) -> (u16, u8) {
     ((arg >> 8) as u16, arg as u8)
 }
 
-/// Special actions: the face a land is played with (the `SPECIAL`
-/// operand's bits 0 to 7; CR 116.2).
+/// Special actions: the action byte of a `SPECIAL` operand (bits 0 to 7;
+/// CR 116.2).
 pub mod action {
     /// Play a land (CR 116.2a, 305.1).
     pub const PLAY_LAND: u32 = 0;
     /// Play a modal double-faced card with its back face up, when that
     /// face is a land (CR 712.9, 712.8b).
     pub const PLAY_BACK: u32 = 1;
+    /// Turn a face-down creature card face up by paying its mana cost
+    /// (CR 116.2b, 701.40b, 701.58b, 708.7).
+    pub const TURN_FACE_UP: u32 = 2;
 }
 
 /// The land card type bit (02-signature order).
@@ -74,7 +77,7 @@ pub fn played<G: EmitStore>(g: &mut G, seat: u8) -> u8 {
 
 /// Whether `seat` may play a land now assuming the stack is empty (CR 305.1
 /// to 305.3, 116.2a): active seat, main phase, a land play left.
-fn may_play_empty<G: EmitStore>(g: &mut G, seat: u8) -> bool {
+pub(super) fn may_play_empty<G: EmitStore>(g: &mut G, seat: u8) -> bool {
     use core::mem::offset_of;
     use gx_state::store::d13_multiplayer::SeatHeader;
     let (active, cursor) = {
@@ -126,6 +129,27 @@ fn land_in_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .is_some_and(|s| face < 2 && land_faces(prog, prog.has_faces(), s.card) & (1 << face) != 0)
 }
 
+/// Pushes `slot`'s play-land codes into `sink`; returns false when `sink` stops.
+pub(super) fn push_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    faced: bool,
+    slot: u16,
+    sink: &mut Sink,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let faces =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .map_or(0, |x| land_faces(prog, faced, x.card));
+    for a in [action::PLAY_LAND, action::PLAY_BACK] {
+        if faces & (1 << a) != 0 && !sink.push(code(class::SPECIAL, operand(slot, a as u8))) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Appends `seat`'s play-land actions assuming the stack is already known
 /// empty (`priority::enumerate` checked it once for both lands and split
 /// second).
@@ -137,19 +161,11 @@ pub(super) fn list_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !may_play_empty(cx.g, seat) {
         return;
     }
-    let prog = cx.env.derive.prog;
-    let faced = prog.has_faces();
+    let faced = cx.env.derive.prog.has_faces();
     let mut walk = super::cast::SlotWalk::hand(cx.g, seat);
     while let Some(slot) = walk.pop() {
-        let faces =
-            cx.g.regions()
-                .slots
-                .get(usize::from(slot))
-                .map_or(0, |x| land_faces(prog, faced, x.card));
-        for a in [action::PLAY_LAND, action::PLAY_BACK] {
-            if faces & (1 << a) != 0 && !sink.push(code(class::SPECIAL, operand(slot, a as u8))) {
-                return;
-            }
+        if !push_slot(cx, faced, slot, sink) {
+            return;
         }
     }
 }

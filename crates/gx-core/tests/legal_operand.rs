@@ -27,6 +27,13 @@ fn every_class_decodes_as_encoded() {
         }
     );
     assert_eq!(
+        decode(code(
+            class::SPECIAL,
+            land::operand(42, land::action::TURN_FACE_UP as u8)
+        )),
+        Action::TurnFaceUp { slot: 42 }
+    );
+    assert_eq!(
         decode(code(class::CAST, cast::operand(1023, 0, 0))),
         Action::Cast {
             slot: 1023,
