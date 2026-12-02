@@ -4,15 +4,16 @@
 gx_alloc::install!();
 
 use gx_core::exec::{Context, Exec, ExecError, Routine, Work};
-use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_state::event::{Event, EventKind as K, designation, emit};
+use gx_prog::op::{Ctx, assemble, key_operand};
+use gx_state::event::{Event, EventKind as K, designation, emit, open_mark, rollback};
 use gx_state::event::{Purpose, SourceFlag};
-use gx_state::journal::{Full, FullLog, FullMark};
+use gx_state::journal::{Full, FullLog, FullMark, Undo};
 use gx_state::rng::{ChanceError, ChanceSource};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{NoProgram, PullCx};
+use gx_view::trig_index::filter;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -93,6 +94,22 @@ impl Game {
     }
 
     fn run_dead(&mut self, text: &str, regs: &[u32], dead: u8) -> Result<(), ExecError> {
+        self.run_ctx(Context::seats(0, 0), text, regs, dead)
+    }
+
+    fn run_with(&mut self, source: ObjRef, text: &str, regs: &[u32]) -> Result<(), ExecError> {
+        let mut ctx = Context::seats(0, 0);
+        ctx.slots[Ctx::Source as usize] = source.to_u32();
+        self.run_ctx(ctx, text, regs, 0)
+    }
+
+    fn run_ctx(
+        &mut self,
+        ctx: Context,
+        text: &str,
+        regs: &[u32],
+        dead: u8,
+    ) -> Result<(), ExecError> {
         let mut ops = [Op::ZERO; 16];
         let n = assemble(text, &mut ops).expect("assembles");
         let routine = Routine {
@@ -103,7 +120,7 @@ impl Game {
         let mut payload = [0u16; 32];
         let armed = gx_alloc::check::arm();
         let mut ex = Exec::new(
-            Context::seats(0, 0),
+            ctx,
             Work {
                 staged: &mut staged,
                 payload: &mut payload,
@@ -340,4 +357,111 @@ fn designate_exert_marks_battlefield_permanents_and_handles_edges() {
         &[a.to_u32()],
     );
     assert!(matches!(bad, Err(ExecError::Operand { .. })));
+}
+
+/// CR 702.26b, 702.26g: `PHASE_IN` on an already phased-in host is a no-op
+/// and must not phase in a directly phased-out attachment.
+#[test]
+fn phase_in_skips_already_phased_in_host_and_keeps_phased_out_attachment() {
+    let mut t = Game::new();
+    let host = t.bf(0);
+    let aura = t.bf(0);
+    t.attach(aura, host);
+    t.run("PHASE_OUT r0\nRET", &[aura.to_u32()]).unwrap();
+    assert!(!t.out(host) && t.out(aura));
+
+    t.run("PHASE_IN r0\nRET", &[host.to_u32()]).unwrap();
+    assert!(!t.out(host));
+    assert!(t.out(aura), "directly phased-out attachment stays out");
+    assert_eq!(t.log.0[K::PhaseIn as usize], 0);
+}
+
+/// CR 702.26g: `PHASE_IN` on an indirectly phased-out attachment while its
+/// host is phased out is a no-op and keeps it attached and phased out.
+#[test]
+fn phase_in_skips_indirectly_phased_out_attachment() {
+    let mut t = Game::new();
+    let host = t.bf(0);
+    let aura = t.bf(0);
+    t.attach(aura, host);
+    t.run("PHASE_OUT r0\nRET", &[host.to_u32()]).unwrap();
+    assert!(t.out(host) && t.out(aura));
+
+    t.run("PHASE_IN r0\nRET", &[aura.to_u32()]).unwrap();
+    assert!(t.out(host));
+    assert!(t.out(aura), "indirectly phased-out attachment stays out");
+    assert_eq!(t.g.slots[aura.slot as usize].attached, host.to_u32());
+    assert_eq!(t.log.0[K::PhaseIn as usize], 0);
+}
+
+/// CR 610.4a: early `PHASE_IN` cancels any live `PHASE_UNTIL` delayed record
+/// for the object via `DelayedEnd` in the same batch (deduped across repeat
+/// `PHASE_IN` ops in an open batch).
+#[test]
+fn phase_in_cancels_live_phase_until_delayed_record() {
+    let mut t = Game::new();
+    let src = t.bf(0);
+    let perm = t.bf(1);
+    let key = key_operand(K::ZoneMove as u8, true, 0);
+    let flt = filter::SELF;
+    let asm = format!("PHASE_OUT r0\nLINK r0, #43\nDELAY #43, #{flt}, #{key}\nRET");
+    t.run_with(src, &asm, &[perm.to_u32()]).unwrap();
+    assert!(t.out(perm));
+    assert_eq!(t.g.delayed_free[0] & 1, 0, "delayed row 0 live");
+    assert_ne!(t.g.delayed[0].flags & 2, 0, "PHASE_UNTIL bit set");
+
+    t.run(
+        "BATCH_OPEN\nPHASE_IN r0\nPHASE_IN r0\nBATCH_CLOSE\nRET",
+        &[perm.to_u32()],
+    )
+    .unwrap();
+    assert!(!t.out(perm));
+    assert_ne!(t.g.delayed_free[0] & 1, 0, "delayed row 0 freed");
+    assert_eq!(t.log.0[K::PhaseIn as usize], 1);
+    assert_eq!(t.log.0[K::DelayedEnd as usize], 1);
+}
+
+/// D6, CR 610.4a: rolling back a `PHASE_IN` batch that also staged `DelayedEnd`
+/// restores both the permanent's phased-out status and the live `PHASE_UNTIL`
+/// delayed record byte-for-byte with zero allocations.
+#[test]
+fn phase_in_with_delayed_end_rollback_is_byte_equal() {
+    let mut t = Game::new();
+    let src = t.bf(0);
+    let perm = t.bf(1);
+    let key = key_operand(K::ZoneMove as u8, true, 0);
+    let flt = filter::SELF;
+    let asm = format!("PHASE_OUT r0\nLINK r0, #43\nDELAY #43, #{flt}, #{key}\nRET");
+    t.run_with(src, &asm, &[perm.to_u32()]).unwrap();
+    assert!(t.out(perm));
+    assert_eq!(t.g.delayed_free[0] & 1, 0);
+
+    let before = *t.g;
+    let mark = open_mark::<Undo, (), St>(&mut t.g, &()).unwrap();
+
+    let mut ops = [Op::ZERO; 8];
+    let n = assemble("PHASE_IN r0\nRET", &mut ops).expect("assembles");
+    let routine = Routine {
+        ops: &ops[..n + 1],
+        consts: &[],
+    };
+    let mut staged = [Event::ZERO; 32];
+    let mut payload = [0u16; 32];
+    let armed = gx_alloc::check::arm();
+    let mut ex = Exec::new(
+        Context::seats(0, 0),
+        Work {
+            staged: &mut staged,
+            payload: &mut payload,
+            derive: PullCx::new(&NoProgram, &mut *t.x),
+        },
+    );
+    ex.regs.r[0] = perm.to_u32();
+    ex.run::<Undo, (), St, Never>(&mut t.g, &mut t.d, &mut (), &mut Never, &routine, 100)
+        .unwrap();
+    assert!(!t.out(perm));
+    assert_ne!(t.g.delayed_free[0] & 1, 0);
+    rollback::<Undo, (), St>(&mut t.g, &mut t.d, &mut (), mark, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0, "exec or rollback allocated");
+    assert!(*t.g == before, "rollback restores store byte-for-byte");
 }

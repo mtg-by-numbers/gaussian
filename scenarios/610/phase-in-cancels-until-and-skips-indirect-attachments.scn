@@ -1,0 +1,86 @@
+# PHASE_IN skips already-phased-in hosts (leaving directly phased-out
+# attachments out), refuses to phase in an indirectly phased-out attachment
+# alone, and cancels any live "until" phase-out delayed record when a
+# permanent phases back in early (CR 610.4a, 702.26b, 702.26g).
+scenario phase-in-cancels-until-and-skips-indirect-attachments
+cites 610.4a 702.26b 702.26g
+source cr-rule 610.4a
+seats 2
+format duel
+tag effect delayed phasing status
+def "Veil Lantern" artifact activated {0} "RET" target permanent until leaves phase
+def "Field Hound" creature 2/2
+def "Ash Mantle" enchantment aura cost {0} target creature
+def "Unbind" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p1 battlefield "Veil Lantern" as @lantern
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Ash Mantle" attached @hound as @mantle
+card p1 hand "Unbind" as @unbind
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+turn p1 main1
+priority p1
+
+[actions]
+# Case 1 (CR 702.26b, 702.26g): PHASE_IN on an already phased-in host does
+# nothing and leaves a directly phased-out attachment phased out.
+p1 op PHASE_OUT @mantle
+p1 op PHASE_IN @hound
+
+[expect]
+phased-in @hound
+phased-out @mantle
+
+[actions]
+# Case 2 (CR 702.26g): PHASE_IN on an indirectly phased-out attachment while
+# its host is phased out does nothing.
+p1 op PHASE_IN @mantle
+p1 op PHASE_OUT @hound
+p1 op PHASE_IN @mantle
+
+[expect]
+phased-out @hound
+phased-out @mantle
+attached @mantle @hound
+
+[actions]
+# Case 3 (CR 610.4a): restore both, then phase @hound out "until" @lantern
+# leaves; verify it stays out across untap.
+p1 op PHASE_IN @hound
+p1 activate @lantern target @hound
+p1 pass
+p2 pass
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+phased-out @hound
+phased-out @mantle
+
+[actions]
+# Early PHASE_IN cancels the PHASE_UNTIL delayed record, so a subsequent
+# normal PHASE_OUT phases back in at p1's next untap step.
+p1 op PHASE_IN @hound
+p1 op PHASE_OUT @hound
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+phased-in @hound
+phased-in @mantle
+
+[actions]
+# After another normal PHASE_OUT, destroying @lantern does not trigger a
+# stale one-shot phase-in.
+p1 op PHASE_OUT @hound
+p1 cast @unbind target @lantern
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @lantern graveyard
+phased-out @hound
