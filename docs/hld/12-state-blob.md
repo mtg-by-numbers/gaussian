@@ -466,6 +466,10 @@ differential runs, so it never touches the play budget.
   (`staged_len`, shared by the writer and the replay) does not give, so a
   length rule changed in one place cannot shift every later entry. A
   shuffle's order stays on the tape, whose encoding is self-delimiting.
+- **A checkpointed record starts at its checkpoint store** (#439):
+  `Record::checkpoint` replays the record, takes the store as its new start
+  and keeps the log's tail and chain hash, so its replay folds from the
+  checkpoint's hash and gives the store and hash of the whole log.
 
 ### Failure modes
 

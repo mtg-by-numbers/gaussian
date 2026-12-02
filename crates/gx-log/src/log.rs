@@ -134,6 +134,19 @@ impl FullRing {
         }
     }
 
+    /// An empty ring that continues a log at `tail` with chain hash `hash` (a
+    /// record's checkpoint, #439): `len()` is `tail`, so the next row is row
+    /// `tail`, and `oldest()` is `tail` too, so a mark taken before it is
+    /// refused by `check` and `restore` as a wrapped one is. Its one
+    /// allocation is [`FullRing::new`]'s.
+    pub fn resume(hash: u64, tail: u64) -> Self {
+        let mut r = Self::new();
+        r.tail = tail;
+        r.hash = hash;
+        r.floor = tail;
+        r
+    }
+
     /// Appends one event and folds it into the chain hash; allocates nothing.
     pub fn append(&mut self, ev: &Event) {
         self.append_row(&ev.to_bytes());

@@ -41,6 +41,7 @@
 //! fields replay rewrites (a random row's source, a shuffle's and a body's
 //! payload offset) put back to their recorded values.
 
+mod checkpoint;
 mod stamps;
 mod words;
 
@@ -126,6 +127,13 @@ pub struct Record<St> {
     /// at or before that tail drops the lost row and clears it (CR 733.1,
     /// 734.1). Read it with [`Record::is_lost`].
     lost_at: Option<u64>,
+    /// The chain hash at the record's start: `SEED`, or the hash at its last
+    /// [`Record::checkpoint`].
+    base_hash: u64,
+    /// The log tail at the record's start: 0, or the tail at its last
+    /// checkpoint. The ring holds every row from it while it has not
+    /// wrapped.
+    base_tail: u64,
 }
 
 /// Action words a [`Record`] holds: one per `Full` ring row, so the actions of
@@ -186,6 +194,8 @@ impl<St: ReplayStore> Record<St> {
             body_entries,
             log: FullRing::new(),
             lost_at: None,
+            base_hash: log::SEED,
+            base_tail: 0,
         }
     }
 
@@ -520,7 +530,7 @@ pub fn replay_into<St: ReplayStore>(
     if rec.is_lost() {
         return Err(ReplayError::RecordFull);
     }
-    if rec.log.oldest() != 0 {
+    if rec.log.oldest() != rec.base_tail {
         return Err(ReplayError::Overwritten {
             oldest: rec.log.oldest(),
         });
@@ -539,7 +549,7 @@ pub fn replay_into<St: ReplayStore>(
         bodies,
         order: [0u16; MAX_SHUFFLE],
     };
-    let mut hash = log::SEED;
+    let mut hash = rec.base_hash;
     let mut index = 0u32;
     for r in rec.log.rows() {
         let logged = apply(st, d, &mut cx, index, &Event::from_bytes(r))?;
