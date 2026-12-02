@@ -58,6 +58,12 @@ all = { level = "warn", priority = -1 }
 lto = "fat"
 codegen-units = 1
 
+# For profilers only (same codegen as release, with DWARF line tables for symbol
+# and inline attribution). Published numbers never come from this profile.
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"
+
 # The front end reads a 256 MB release; its readers run optimised even in
 # test builds so the data-backed census stays inside a test's budget.
 [profile.dev.package.gx-front]

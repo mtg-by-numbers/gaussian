@@ -114,6 +114,7 @@ The rows above compare the same work, with these differences:
 ## More
 
 - [Methods and data](methods.md): what each bench measures, every result table, the reference-engine detail, the search sim, the scaling sweep, the number audit and the history.
+- [Profiling tools](profiling.md): which profiler answers which question, exact commands on gaussian, and the measurement rules.
 - [14 speed and allocation](../hld/14-speed-alloc.md): why speed is counted in instructions.
 
 ---
