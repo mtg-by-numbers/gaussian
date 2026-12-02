@@ -9,10 +9,12 @@ format duel
 tag keyword combat trigger
 def "Noble Squire" creature 2/2 keywords exalted
 def "Banner Shrine" enchantment keywords exalted
+def "Field Hound" creature 2/2
 
 [setup]
 card p1 battlefield "Noble Squire" as @squire
 card p1 battlefield "Banner Shrine" as @shrine
+card p1 battlefield "Field Hound" as @hound
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 begin-combat
@@ -21,6 +23,34 @@ turn p1 begin-combat
 p1 pass
 p2 pass
 p1 attack @squire p2
+p1 attack @hound p2
+
+[expect]
+decision p1 priority
+attacking @squire
+attacking @hound
+power @squire 2
+toughness @squire 2
+events TriggerPend 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+attacking @squire
+attacking @hound
+power @squire 2
+toughness @squire 2
+events TriggerPend 0
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @squire p2
+p1 attack done
 
 [expect]
 decision p1 trigger-order
@@ -35,3 +65,4 @@ p2 pass
 [expect]
 power @squire 4
 toughness @squire 4
+events TriggerPend 2
