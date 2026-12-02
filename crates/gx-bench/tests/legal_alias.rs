@@ -78,10 +78,11 @@ type Snap = (u64, Decision, Box<St>, Box<Dv>, Vec<u32>);
 fn a_copied_in_state_never_reads_another_games_list() {
     let r = match gx_bench::real::load() {
         Ok(r) => r,
-        Err(_) => {
-            println!("legal_alias: SKIP: the card release is absent");
+        Err(gx_bench::real::Missing::Absent) => {
+            println!("legal_alias: SKIP: {}", gx_front::ogram::ABSENT);
             return;
         }
+        Err(gx_bench::real::Missing::Broken(e)) => panic!("{e}"),
     };
     let mut b = Bufs {
         g: Box::new(St::EMPTY),

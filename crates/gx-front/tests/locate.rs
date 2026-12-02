@@ -1,11 +1,12 @@
 //! Where the card data is found (gx-front::ogram::locate): `GX_ORACLE_DIR`
 //! first and alone, else the workspace's `.cards/oracle-grammar/`; with
-//! `GX_ORACLE_REQUIRE=1` a missing release panics instead of skipping.
+//! `GX_ORACLE_REQUIRE` set to anything but empty or `0`, a missing release
+//! panics instead of skipping.
 //! Needs no card data and sets no process environment.
 
 gx_alloc::install!();
 
-use gx_front::ogram::{ABSENT, locate};
+use gx_front::ogram::{ABSENT, env_dir, locate, required};
 use std::path::{Path, PathBuf};
 
 /// A scratch directory: Bazel's `TEST_TMPDIR`, else Cargo's per-target one.
@@ -66,4 +67,21 @@ fn absent_fails_when_required() {
     let msg = r.expect_err("a required release that is absent panics");
     let msg = msg.downcast_ref::<String>().cloned().unwrap_or_default();
     assert!(msg.contains(ABSENT) && msg.contains(NOWHERE), "{msg}");
+}
+
+#[test]
+fn any_value_but_empty_or_zero_requires() {
+    assert!(!required(None));
+    assert!(!required(Some("".as_ref())));
+    assert!(!required(Some("0".as_ref())));
+    for v in ["1", "true", "yes", "TRUE", "2"] {
+        assert!(required(Some(v.as_ref())), "{v} must require the release");
+    }
+}
+
+#[test]
+fn an_empty_directory_variable_is_unset() {
+    assert_eq!(env_dir(None), None);
+    assert_eq!(env_dir(Some("".into())), None);
+    assert_eq!(env_dir(Some("/x".into())), Some(PathBuf::from("/x")));
 }

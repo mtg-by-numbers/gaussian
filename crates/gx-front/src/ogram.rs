@@ -73,23 +73,40 @@ pub enum Error {
 /// `manifest.json`). Bazel tests pass it with `--test_env`, since the
 /// workspace path below is a compile-sandbox path that is gone at test time.
 pub const DIR_ENV: &str = "GX_ORACLE_DIR";
-/// Set to `1` where the release must be present: [`default_dir`] then panics
-/// with [`ABSENT`] instead of returning `None`, so a skip cannot pass.
+/// Set to anything but empty or `0` where the release must be present:
+/// [`default_dir`] then panics with [`ABSENT`] instead of returning `None`,
+/// so a skip cannot pass.
 pub const REQUIRE_ENV: &str = "GX_ORACLE_REQUIRE";
 
-/// The release directory: `GX_ORACLE_DIR` when set (and only it), else the
-/// gitignored `.cards/oracle-grammar/` at the workspace root, if present.
-/// Panics when `GX_ORACLE_REQUIRE=1` and no release is found.
+/// Whether a `GX_ORACLE_REQUIRE` value requires the release: `true` unless `v`
+/// is `None`, empty, or `"0"`.
+pub fn required(v: Option<&std::ffi::OsStr>) -> bool {
+    v.is_some_and(|s| !s.is_empty() && s != "0")
+}
+
+/// The `GX_ORACLE_DIR` value as a path, treating `None` or an empty value as
+/// unset.
+pub fn env_dir(v: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    v.filter(|s| !s.is_empty()).map(PathBuf::from)
+}
+
+/// The release directory: `GX_ORACLE_DIR` when set and non-empty (and only it),
+/// else the gitignored `.cards/oracle-grammar/` at the workspace root, if
+/// present. Panics when `GX_ORACLE_REQUIRE` is set to anything but empty or `0`
+/// and no release is found.
 pub fn default_dir() -> Option<PathBuf> {
-    let env = std::env::var_os(DIR_ENV).map(PathBuf::from);
-    let require = std::env::var_os(REQUIRE_ENV).is_some_and(|v| v == "1");
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    locate(env.as_deref(), require, &workspace)
+    locate(
+        env_dir(std::env::var_os(DIR_ENV)).as_deref(),
+        required(std::env::var_os(REQUIRE_ENV).as_deref()),
+        &workspace,
+    )
 }
 
 /// [`default_dir`] with its inputs passed in: `env_dir` is `GX_ORACLE_DIR`,
-/// `require` is `GX_ORACLE_REQUIRE=1`, `workspace` the workspace root. A set
-/// `env_dir` is the only place looked at, so a wrong one is never masked.
+/// `require` is `GX_ORACLE_REQUIRE` set to anything but empty or `0`,
+/// `workspace` the workspace root. A set `env_dir` is the only place looked at,
+/// so a wrong one is never masked.
 ///
 /// # Panics
 ///
@@ -104,7 +121,7 @@ pub fn locate(env_dir: Option<&Path>, require: bool, workspace: &Path) -> Option
     }
     assert!(
         !require,
-        "{REQUIRE_ENV}=1 and no release at {}: {ABSENT}",
+        "{REQUIRE_ENV} is set to anything but empty or 0 and no release at {}: {ABSENT}",
         d.display()
     );
     None
