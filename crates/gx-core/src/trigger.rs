@@ -656,13 +656,16 @@ where
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
             (e, record(&e, &ev, batch, x))
         };
-        if e.flags & flags::DELAYED != 0 {
-            let named = g.facts().delayed.get(e.row as usize).map_or(0, |d| d.named);
-            if named != 0 {
-                p.subject = named;
-            }
-        }
-        if e.flags & flags::GROUP != 0 && x.subject != 0 {
+        let named = link::named_of(g, &e, &mut p);
+        if named != 0 {
+            link::pend_named::<J, L, G>(
+                g,
+                d,
+                log,
+                (&p, named, batch),
+                (x.from, x.subject, (m, rows)),
+            )?;
+        } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
             group::emit_grouped::<J, L, G>(g, d, log, (rows, batch), (m, mi), &p)?;
         } else {
             let s = stage(g, &*d, &p, x.from, x.subject, (m, rows));

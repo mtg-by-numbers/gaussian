@@ -1,0 +1,24 @@
+//! A delayed trigger's linked object at resolution (CR 610.3, 610.4).
+//!
+//! `DELAY` consumes the link row and `trigger::pend` carries the record's
+//! `named` object on the `TriggerPend` as a one-member event group, so the
+//! stack object holds it from `TriggerPut` to `PopStack`, countered or
+//! resolved. A resolving triggered ability that holds a group run reads
+//! member 0 of the `targets` run here into `ctx.event_a`; only the `until`
+//! return routines read `ctx.event_a`, so a batch trigger's group does no
+//! harm. No link row is read or cleared at resolution.
+
+use super::{GameStore, ability_group_handle};
+use crate::exec::Exec;
+
+/// Member 0 of the event group held by the triggered ability at `si`, if any.
+/// A triggered ability without a group pays one `choice_at` read.
+pub(super) fn named<G: GameStore>(g: &mut G, si: Option<usize>) -> Option<u32> {
+    let si = si?;
+    if g.regions().slots.get(si)?.choice_at == 0 {
+        return None;
+    }
+    let at = ability_group_handle(g, si)?;
+    let (first, _) = gx_state::event::stack_word::run(at)?;
+    Exec::group_member_at(g, first).map(|o| o.to_u32())
+}

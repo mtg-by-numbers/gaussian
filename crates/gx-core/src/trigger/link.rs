@@ -2,22 +2,29 @@
 //!
 //! `LINK` packs the creating ability's source into the 16-bit `value` of a
 //! `LinkSet` record (`link_tag`), keyed by the delayed routine id in `link`.
-//! `DELAY` reads the linked object into `Delayed.named` and sets
+//! `DELAY` reads the linked object into `Delayed.named`, sets
 //! [`PHASE_UNTIL`] when that object is phased out on the battlefield (CR
-//! 610.4a). `control::resolve` exposes the linked object in `ctx.event_a` and
-//! emits `LinkClear` when the delayed routine finishes.
+//! 610.4a) and consumes the row with `LinkClear`, so `Delayed.named` is the
+//! only record of the object: each delayed record owns its own object, and
+//! two records of one source and routine never share a row. When such a
+//! record fires, [`pend_named`] carries `named` on the `TriggerPend` as a
+//! one-member event group; the stack object holds it until `PopStack`, and
+//! `control::resolve::linked` reads it into `ctx.event_a` (CR 610.3, 610.4).
 
 use gx_state::event::emit::{
-    NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, pending_to_bytes, pflag,
+    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, pend as pbit,
+    pending_to_bytes, pflag,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
-use gx_state::store::d08_triggers::{Delayed, Pending};
-use gx_view::trig_index::ABILITY_RECORD;
+use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
+use gx_view::derive::{Buffer, Source};
+use gx_view::trig_index::{ABILITY_RECORD, flags};
 
-use super::TrigError;
+use super::group::MAX_GROUP_WORDS;
+use super::{Matches, TrigError, stage};
 
 /// `Delayed.flags` bit 1: the named permanent phased out "until" this delayed
 /// event and must not phase in at its controller's untap step (CR 610.4a).
@@ -39,21 +46,9 @@ fn used(free: &[u32], i: usize) -> bool {
     free.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0)
 }
 
-/// First used link record matching `(link, value)`, returning `(row, owner)`.
-pub fn find(
-    links: &[LinkedAbilityRecord],
-    free: &[u32],
-    link: u16,
-    value: u16,
-) -> Option<(usize, u32)> {
-    links.iter().enumerate().find_map(|(i, rec)| {
-        (used(free, i) && rec.link == link && rec.value == value).then_some((i, rec.owner))
-    })
-}
-
-/// The linked object for a new `Delayed` record: prefers a matching link row
-/// whose `owner` is not already `named` by another live delayed record, else
-/// the last matching link row.
+/// The link row for a new `Delayed` record, as `(row, owner)`: prefers a
+/// matching row whose `owner` is not already `named` by another live delayed
+/// record, else the last matching row. `DELAY` clears the row it takes.
 pub fn find_for_delay(
     links: &[LinkedAbilityRecord],
     links_free: &[u32],
@@ -61,19 +56,19 @@ pub fn find_for_delay(
     delayed_free: &[u32],
     link: u16,
     value: u16,
-) -> u32 {
-    let mut fallback = 0;
+) -> Option<(usize, u32)> {
+    let mut fallback = None;
     for (i, rec) in links.iter().enumerate() {
         if !used(links_free, i) || rec.link != link || rec.value != value {
             continue;
         }
-        fallback = rec.owner;
+        fallback = Some((i, rec.owner));
         let claimed = delayed
             .iter()
             .enumerate()
             .any(|(j, d)| used(delayed_free, j) && d.named == rec.owner);
         if !claimed {
-            return rec.owner;
+            return fallback;
         }
     }
     fallback
@@ -90,6 +85,67 @@ pub fn delay<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     let mut w = [0u16; TRIG_RECORD_WORDS];
     bytes_to_words(&delayed_to_bytes(rec), &mut w);
     emit::<J, L, G>(g, d, log, &Event::new(K::DelayedAdd, batch), &w)?;
+    Ok(())
+}
+
+/// Consumes link row `row` (CR 610.3): one `LinkClear`, in `DELAY`'s batch.
+pub fn clear<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (row, batch): (usize, u16),
+) -> Result<(), TrigError> {
+    let clear = Event::new(K::LinkClear, batch).with_c(row as u32);
+    emit::<J, L, G>(g, d, log, &clear, &[])?;
+    Ok(())
+}
+
+/// The object `rec` names (CR 610.3), setting `p.subject` to it; `0` for a
+/// record that names none or a pending row that is not a delayed record's.
+#[inline]
+pub(super) fn named_of<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    e: &TrigEntry,
+    p: &mut Pending,
+) -> u32 {
+    if e.flags & flags::DELAYED == 0 {
+        return 0;
+    }
+    let named = g.facts().delayed.get(e.row as usize).map_or(0, |d| d.named);
+    if named != 0 {
+        p.subject = named;
+    }
+    named
+}
+
+/// `TriggerPend` of a delayed record that names `named` (CR 610.3, 610.4):
+/// the words `stage` lays out, then `named` as a one-member live event group
+/// (`pend::GROUP`, as `group::emit_grouped` lays it out), so the stack object
+/// holds it through `TriggerPut` and frees it at `PopStack`.
+pub(super) fn pend_named<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (p, named, batch): (&Pending, u32, u16),
+    (from, event_subject, before): (u8, u32, (&Matches, &[Event])),
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    let s = stage(g, &*d, p, from, event_subject, before);
+    let images = usize::from(s.cause & pbit::SUBJECT_LKI != 0)
+        + usize::from(s.cause & pbit::SOURCE_LKI != 0);
+    let mut w = [0u16; MAX_GROUP_WORDS];
+    let at = TRIG_RECORD_WORDS + images * TRIG_LKI_WORDS;
+    if let (Some(dst), Some(src)) = (w.get_mut(..at), s.w.get(..at)) {
+        dst.copy_from_slice(src);
+    }
+    if let Some(dst) = w.get_mut(at..at + 3) {
+        dst.copy_from_slice(&[1, named as u16, (named >> 16) as u16]);
+    }
+    let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause | pbit::GROUP);
+    let used = w.get(..at + 3).ok_or(TrigError::Full)?;
+    emit::<J, L, G>(g, d, log, &ev, used)?;
     Ok(())
 }
 

@@ -169,7 +169,7 @@ impl Exec<'_> {
     /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:
     /// `incarnation != 0` is a live `ObjRef`; `incarnation == 0` names a stored
     /// LKI row index whose `old` is the departed member's `ObjRef`.
-    fn group_member_at<G: EmitStore + ?Sized>(g: &mut G, pos: usize) -> Option<ObjRef> {
+    pub(crate) fn group_member_at<G: EmitStore + ?Sized>(g: &mut G, pos: usize) -> Option<ObjRef> {
         let r = g.regions();
         let t = *r.targets.get(pos)?;
         if t.incarnation != 0 {

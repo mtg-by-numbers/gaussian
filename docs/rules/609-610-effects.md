@@ -59,12 +59,12 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 610 | Group title | none | `definition` | none |
 | 610.1 | One-shot effects happen once, no duration | `gx-core::exec` ops | `op` | definition |
 | 610.2 | One-shot effects that create delayed triggers | `gx-core::trigger` `DelayedAdd` | `index` | unknown: deferred to 603.7 |
-| 610.3 | Zone change "until" an event, and the return | `gx-core::trigger` delayed return keyed on linked `ObjRef` (`LINK`, `DELAY`, `ctx.event_a`) | `index` | follows |
+| 610.3 | Zone change "until" an event, and the return | `gx-core::trigger` delayed return keyed on linked `ObjRef` (`LINK`, `DELAY`, `ctx.event_a`); `DELAY` consumes the link; the delayed trigger carries its object as a one-member event group to `ctx.event_a` | `index` | follows |
 | 610.3a | The event already happened (spell or activated ability): no change | `gx-core::exec` checks source live before moving | `op` | follows |
 | 610.3b | The event already happened (triggered ability): return at once | `gx-core::exec` op moves, then returns at once | `op` | follows |
 | 610.3c | Returns under its owner's control | `gx-core::exec` delayed return `ZoneMove` controller = owner | `event` | unknown: returns under owner |
 | 610.3d | Several returns after simultaneous events happen together | one zone-move event batch | `event` | partial: moves ordered within the event batch |
-| 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in (`LINK`, `DELAY`, `PHASE_ALL` on `ctx.event_a`) | `index` | unknown |
+| 610.4 | Phase out "until" an event | `gx-core::trigger` delayed phase-in (`LINK`, `DELAY`, `PHASE_ALL` on `ctx.event_a`); `DELAY` consumes the link; the delayed trigger carries its object as a one-member event group to `ctx.event_a` | `index` | unknown |
 | 610.4a | Not phased in by the untap step | `gx-core::control::step` untap phasing skips live `Delayed` `PHASE_UNTIL` records | `check` | unknown |
 | 610.4b | Event already happened (spell or activated ability) | `gx-core::exec` checks source live before phasing out | `op` | unknown |
 | 610.4c | Event already happened (triggered ability) | op phases out, then in at once | `op` | unknown |
