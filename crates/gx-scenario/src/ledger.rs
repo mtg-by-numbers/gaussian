@@ -9,9 +9,11 @@
 //! (`scenarios/multiplayer.txt`) and the run results. Output: one row per id, a
 //! TSV report and one ticket per id that does not `follow`.
 
+use crate::run::engine::Mutation;
 use crate::run::{Outcome, RunResult};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// The CR ids at the pin, in CR order.
 #[derive(Clone, Debug, Default)]
@@ -85,6 +87,25 @@ fn follows_incomplete_phrase(cell: &str) -> Option<&'static str> {
         .iter()
         .copied()
         .find(|p| lower.contains(p))
+}
+
+/// Bare names of every registered mutation, built once from the mutation groups.
+fn mutant_names() -> &'static BTreeSet<String> {
+    static NAMES: OnceLock<BTreeSet<String>> = OnceLock::new();
+    NAMES.get_or_init(|| Mutation::variants().map(|m| m.to_string()).collect())
+}
+
+/// Every registered mutant bare name appearing as an identifier token in a
+/// `Reference status` cell, in order of first appearance.
+fn reference_status_mutants(cell: &str) -> Vec<&str> {
+    let names = mutant_names();
+    let mut found = Vec::new();
+    for tok in cell.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+        if !tok.is_empty() && names.contains(tok) && !found.contains(&tok) {
+            found.push(tok);
+        }
+    }
+    found
 }
 
 impl Home {
@@ -177,6 +198,11 @@ pub fn rule_maps(doc: &str, text: &str, pin: &Pin) -> (BTreeMap<String, Home>, V
             problems.push(format!(
                 "{at}: row {} says follows with {phrase:?}; mark it partial",
                 c[0]
+            ));
+        }
+        for name in reference_status_mutants(&row_status) {
+            problems.push(format!(
+                "{at}: Reference status names this engine's mutant {name}"
             ));
         }
         match ids_in(&c[0], pin) {
