@@ -194,6 +194,8 @@ pub struct Row {
     pub mode_targets: Vec<u8>,
     /// Prototype inset characteristics (CR 719.2, 719.5; [`crate::proto`]).
     pub proto: Option<crate::proto::Proto>,
+    /// Class enchantment per-ability minimum levels and level-up bars (CR 717.2a, 717.3; [`crate::class`]).
+    pub class: Option<crate::class::ClassRows>,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -447,12 +449,18 @@ fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> 
 /// into `row` and returns its spell body. The token and effect tables stay
 /// row-aligned with `row.abilities`: a row a keyword adds (equip, fortify)
 /// has empty tables, and each row of a split ability has the ability's own.
-fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a Body>, Refusal> {
+fn abilities<'a>(
+    c: &'a Card,
+    st: &Subtypes,
+    row: &mut Row,
+    on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),
+) -> Result<Option<&'a Body>, Refusal> {
     let mut tok = core::mem::take(&mut row.tokens.abilities).into_iter();
     let mut eff = core::mem::take(&mut row.effects.abilities).into_iter();
     let (mut ta, mut ea) = (Vec::new(), Vec::new());
     let mut spell_body = None;
-    for a in &c.abilities {
+    for (idx, a) in c.abilities.iter().enumerate() {
+        let (s0, t0, a0) = (row.statics.len(), row.triggers.len(), row.abilities.len());
         match a {
             Ability::Keyword(k) => {
                 crate::mech::keyword(*k, c, row)?;
@@ -505,6 +513,7 @@ fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a
             }
             Ability::Prototype { .. } => {}
         }
+        on_ability(idx, s0, t0, a0, row);
     }
     row.tokens.abilities = ta;
     row.effects.abilities = ea;
@@ -514,6 +523,18 @@ fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a
 /// Compiles one lowered card, numbering its subtypes in `st` (one table
 /// per program, so every face and filter agrees).
 pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
+    compile_with(c, st, &mut |_, _, _, _, _| {})
+}
+
+/// Compiles one lowered card and invokes `on_ability(idx, s0, t0, a0, row)`
+/// after each `c.abilities[idx]` expands, where `s0`, `t0`, `a0` are the
+/// lengths of `row.statics`, `row.triggers`, `row.abilities` before that
+/// ability ran.
+pub(crate) fn compile_with(
+    c: &Card,
+    st: &Subtypes,
+    on_ability: &mut impl FnMut(usize, usize, usize, usize, &Row),
+) -> Result<Row, Refusal> {
     let mut subtypes = [0u16; gx_prog::filter::SUBTYPE_CELLS];
     if c.subtypes.len() > subtypes.len() {
         return Err("engine:subtypes past four".into());
@@ -562,7 +583,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         proto: crate::proto::from_card(c)?,
         ..Row::default()
     };
-    let spell_body = abilities(c, st, &mut row)?;
+    let spell_body = abilities(c, st, &mut row, on_ability)?;
     crate::pay::row(c, st, &mut row.cost_rows)?;
     if let Some(b) = spell_body {
         spell_routine(&mut row, b, st)?;

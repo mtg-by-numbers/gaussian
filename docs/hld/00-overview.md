@@ -66,7 +66,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 72 rows</summary>
+<summary>Full numbers: module map, 73 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -78,6 +78,7 @@ not listed here does not exist.
 | | `mech` | the parameterised keywords of a face expanded into its row: protection, landwalk, enchant, equip, fortify, devoid | `compile` |
 | | `keyword` | empty module; keywords are expanded in `mech` and `layout` | `compile` |
 | | `layout` | card definition layout, face tables | `compile` |
+| | `class` | Class enchantment level ranges and level-up bars (CR 717.2a, 717.3) | `compile` |
 | | `link` | doc comment only: a game's program is linked in `gx-bench::real_cmdr::link` (pool, deck lists, legality word, `RealBook::of`) | `compile` |
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |

@@ -6,6 +6,7 @@
 
 pub mod casting;
 pub mod cda;
+pub mod class;
 pub mod cmdr;
 pub mod costred;
 pub mod cycling;
