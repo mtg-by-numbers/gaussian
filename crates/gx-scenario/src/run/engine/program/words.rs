@@ -241,14 +241,24 @@ pub(super) fn words_filter(
     if fw.event_group {
         return Ok(Filter::EVENT_GROUP);
     }
-    let ws: Vec<&Where> = fw.wheres.iter().collect();
+    let (types, supertypes, ws, tapped): (u16, u8, Vec<&Where>, Option<bool>) =
+        if m == Mutation::SearchFilterIgnored {
+            (0, 0, Vec::new(), None)
+        } else {
+            (
+                fw.types,
+                fw.supertypes,
+                fw.wheres.iter().collect(),
+                fw.tapped,
+            )
+        };
     // A zone word of the filter overrides the routine's zone (CR 109.2a).
     let z = match fw.zone {
         0 if m == Mutation::UnzonedFilterAnyZone => 0,
         w if w != 0 && m != Mutation::FilterZoneWordIgnored => w,
         _ => zone,
     };
-    filter_in(fw.types, fw.supertypes, &ws, z, fw.tapped, ids, m)
+    filter_in(types, supertypes, &ws, z, tapped, ids, m)
 }
 
 /// A target kind's spec before its `where` words, as the mutation reads it.

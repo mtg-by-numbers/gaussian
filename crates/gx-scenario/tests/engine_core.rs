@@ -587,3 +587,43 @@ fn role_part_two_faces_and_mutants() {
         }
     }
 }
+
+/// #1268 (findings 8 & 9): `SearchFilterIgnored` kills
+/// `search-offers-only-matching-library-cards` on `not-offered choose @idol`
+/// (line 32), while `SearchIgnored` still fails it at the missing choice.
+#[test]
+fn search_filter_ignored_fails_at_not_offered_expectation() {
+    let root = gx_scenario::ledger::root().expect("repo root");
+    let pin = gx_scenario::ledger::inputs(&root)
+        .expect("ledger inputs")
+        .pin;
+    let path = root.join("scenarios/701/search-offers-only-matching-library-cards.scn");
+
+    let good = run::run_file(&root, &path, &pin, &mut CoreEngine::new());
+    assert_eq!(good.outcome, Outcome::Pass);
+
+    let (bad, why) = run::run_file_traced(
+        &root,
+        &path,
+        &pin,
+        &mut CoreEngine::mutant(run::engine::Mutation::SearchFilterIgnored),
+    );
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let Outcome::Fail(fails) = &bad.outcome else {
+        panic!("expected Fail, got {:?}", bad.outcome);
+    };
+    assert_eq!(fails.len(), 1, "{fails:?}");
+    assert_eq!(fails[0].line, 32, "{fails:?}");
+    assert_eq!(
+        fails[0].msg,
+        "expected Offered(false, Choose, [Word(\"choose\"), Handle(\"idol\")]), engine has offered true"
+    );
+
+    let (ignored, why_ignored) = run::run_file_traced(
+        &root,
+        &path,
+        &pin,
+        &mut CoreEngine::mutant(run::engine::Mutation::SearchIgnored),
+    );
+    assert_eq!(why_ignored, Some(run::Failure::Expectation), "{ignored:?}");
+}

@@ -11,11 +11,17 @@ group! {
     /// A `SEARCH` instruction does nothing: no library choice is posed
     /// (CR 701.23, 701.23a).
     SearchIgnored,
+    /// A search's filter words are ignored: every card in the zone matches
+    /// (CR 701.23a).
+    SearchFilterIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-pub const ALL: &[(M, &[&str])] = &[(M::SearchIgnored, &["701.23", "701.23a"])];
+pub const ALL: &[(M, &[&str])] = &[
+    (M::SearchIgnored, &["701.23", "701.23a"]),
+    (M::SearchFilterIgnored, &["701.23a"]),
+];
 
 impl super::hooks::Hooks for M {
     fn op<G: Layout>(self, _g: &mut Game<G>, code: Opcode, _regs: &[u32; 8]) -> Option<u32> {
@@ -39,6 +45,7 @@ impl super::hooks::Hooks for M {
                     .collect();
                 changed.then(|| parts.join(";"))
             }
+            M::SearchFilterIgnored => None,
         }
     }
 }

@@ -7,11 +7,10 @@
 //! action and `CostChoiceIgnored` misreads a cost choice. A
 //! fixture, never a game.
 
-use super::super::{Game, Layout, refused};
+use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use crate::run::Refusal;
-use gx_state::event::facet;
-use gx_state::zone::{self, Pos};
+use gx_state::zone;
 
 group! {
     Words;
@@ -87,19 +86,14 @@ impl<G: Layout> Game<G> {
         let n = self.n();
         let seats = self.seats as usize;
         for (i, old) in b.slots.iter().enumerate() {
-            let mut r = self.g.regions();
-            let Some(z) = r.slots.get(i).map(|s| s.zone) else {
+            let Some(z) = self.g.regions().slots.get(i).map(|s| s.zone) else {
                 continue;
             };
             let from =
                 old.zone == zone::battlefield(n) || (0..seats).any(|s| old.zone == zone::hand(s));
             let to_gy = (0..seats).any(|s| z == zone::graveyard(s));
             if from && to_gy {
-                r.parts()
-                    .move_slot(i as u16, z, zone::exile(n), Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
-                // The move is outside `emit`: dirty what it changed (REVIEW-328 F13).
-                self.touched(Some(i), None, facet::ZONE | facet::INCARNATION);
+                self.move_slot_dirty(i, z, zone::exile(n))?;
             }
         }
         Ok(())

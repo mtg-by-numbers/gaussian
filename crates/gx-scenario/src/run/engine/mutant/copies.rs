@@ -18,6 +18,9 @@ group! {
     /// Popping a copy of a state trigger clears the original's `on_stack`
     /// mark while the original is still on the stack (CR 603.8, 707.10).
     CopyFreesStateMark,
+    /// A token copy tracks later changes to its original's copiable values
+    /// instead of keeping the snapshot taken when it was copied (CR 707.2b).
+    CopyTracksOriginal,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -26,17 +29,65 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CopyValuesLost, &["707.2", "707.2a", "707.3", "707.8", "707.8a"]),
     (M::SpellCopyLost, &["707.10", "707.10c"]),
     (M::CopyFreesStateMark, &["603.8"]),
+    (M::CopyTracksOriginal, &["707.2b"]),
 ];
 
 impl<G: Layout> Game<G> {
+    pub(in crate::run::engine) fn copies_after(&mut self, b: &Before) {
+        match self.mutation {
+            Mutation::CopyFreesStateMark => self.copy_frees_state_mark(b),
+            Mutation::CopyTracksOriginal => self.copy_tracks_original(b),
+            _ => {}
+        }
+    }
+
+    /// [`Mutation::CopyTracksOriginal`] (CR 707.2b): when a non-token
+    /// permanent's copiable face changes, copies that change onto live
+    /// token copies of the same card outside `emit`.
+    fn copy_tracks_original(&mut self, b: &Before) {
+        const FACE_BITS: u16 = status::TRANSFORMED | status::FLIPPED;
+        let updates: Vec<(usize, u8, u16)> = {
+            let r = self.g.regions();
+            let bf = zone::battlefield(r.n);
+            let mut changed: Vec<(u16, u8, u16)> = Vec::new();
+            for (i, (was, is)) in b.slots.iter().zip(r.slots.iter()).enumerate() {
+                if zone::bit(r.free, i) || is.zone != bf || is.status & status::TOKEN != 0 {
+                    continue;
+                }
+                if was.face != is.face || (was.status ^ is.status) & FACE_BITS != 0 {
+                    changed.push((is.card, is.face, is.status & FACE_BITS));
+                }
+            }
+            if changed.is_empty() {
+                return;
+            }
+            r.slots
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| {
+                    if zone::bit(r.free, i) || s.zone != bf || s.status & status::TOKEN == 0 {
+                        return None;
+                    }
+                    let &(_, face, bits) = changed.iter().find(|&&(card, _, _)| card == s.card)?;
+                    Some((i, face, bits))
+                })
+                .collect()
+        };
+        for (si, face, bits) in updates {
+            self.write_slot(si, |s| {
+                s.face = face;
+                s.status = (s.status & !FACE_BITS) | bits;
+                let patch = gx_view::ce::part::copy_val::patch(s.base);
+                s.base = gx_view::ce::part::copy_val::pack(s.card, face, patch);
+            });
+        }
+    }
+
     /// [`Mutation::CopyFreesStateMark`] (CR 603.8, 707.10): clears a state
     /// trigger's `on_stack` mark outside `emit` after a copy of its ability
     /// leaves the stack (and when an uncopied state trigger sits alone on the
     /// stack, so the non-copy 603.8 scenario also kills it).
-    pub(in crate::run::engine) fn copies_after(&mut self, b: &Before) {
-        if self.mutation != Mutation::CopyFreesStateMark {
-            return;
-        }
+    fn copy_frees_state_mark(&mut self, b: &Before) {
         let r = self.g.regions();
         let stack = zone::stack(r.n);
         let mut clear: Vec<(u32, u16)> = Vec::new();

@@ -6,13 +6,13 @@
 //! 903.5c) live in `deck`, the equip one (701.3c) in `program`. Each breaks
 //! the store around one action, outside `emit`: a fixture, never a game.
 
-use super::super::{Game, Layout, refused};
+use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::event::facet;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, DREW_EMPTY, Pos, status};
+use gx_state::zone::{self, DREW_EMPTY, status};
 use gx_view::ce::part::{Program, attach};
 use gx_view::chars::kw;
 
@@ -298,6 +298,7 @@ impl<G: Layout> Game<G> {
                 Mutation::StubSpellStays
                     if old.zone == stack
                         && now.zone != stack
+                        && now.zone != zone::NONE
                         && old.stack_source == 0
                         && self.no_effect(old.stack_ability) =>
                 {
@@ -313,10 +314,7 @@ impl<G: Layout> Game<G> {
                 }
                 _ => continue,
             };
-            let mut r = self.g.regions();
-            r.parts()
-                .move_slot(i as u16, now.zone, to, Pos::Top)
-                .map_err(|e| refused(format!("{e:?}")))?;
+            self.move_slot_dirty(i, now.zone, to)?;
         }
         Ok(())
     }
