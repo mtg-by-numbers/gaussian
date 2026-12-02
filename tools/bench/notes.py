@@ -85,7 +85,7 @@ host's, and are advisory only.
 | `blob` | encode the store's blob and decode it into a second store | 4, 8 |
 | `real_game` | one posed decision of the four-seat real-card game (policy, `apply`, step); skips with no card data | 4 |
 | `real_game_autopay` | `real_game` with the engine's automatic payment (`Options { autopay: true }`): the same game with no mana window | 4 |
-| `real_cmdr_game` | one posed decision of the four-seat Commander game of real cards from the compiled pool, a commander at every seat (policy, `apply`, step; recorded); skips with no card data | 4 |
+| `real_cmdr_game` | one posed decision of the four-seat Commander game of real cards from a fixed Commander deck list, a commander at every seat (policy, `apply`, step; recorded); skips with no card data | 4 |
 | `search_sim_d{0,8,32}_{mark,fork}` | one [search sim](search-sim.md) from a real-game root at rollout depth D, child by undo mark or by live-bytes fork; skips with no card data | 4 |
 | `search_sim_d{0,8,32}_{mark,fork}_autopay` | the same search sim with automatic payment | 4 |
 

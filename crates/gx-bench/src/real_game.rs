@@ -252,29 +252,7 @@ impl RealWorld {
             Err(real::Missing::Absent) => return Ok(None),
             Err(e) => return Err(real_error(e)),
         };
-        let colours: [u8; 4] = core::array::from_fn(|k| {
-            c.facts.get(usize::from(c.commanders[k])).map_or(0, |f| f.identity.bits().trailing_zeros() as u8)
-        });
-        let seating = Seating {
-            libraries: core::array::from_fn(|i| c.decks[i % 4].clone()),
-            commanders: core::array::from_fn(|i| Some(c.commanders[i % 4])),
-            seed,
-            commander: true,
-            options,
-            policy: Policy::Commander,
-            record: true,
-        };
-        let real = Real {
-            lowerable: c.book.len(),
-            book: c.book,
-            decks: c.decks,
-            names: c.names,
-            colours,
-            spells: [crate::real_cmdr::SPELLS; 4],
-            facts: c.facts,
-        };
-        let (w, d) = Self::seat(real, seating)?;
-        Ok(Some((w, d, c.families)))
+        Self::commander_game_from(c, seed, options)
     }
 
     fn step(&mut self) -> Result<Outcome, StepError> {
@@ -676,70 +654,22 @@ pub struct CmdrRun {
 /// Plays the Commander game at `seed` for up to `turns` turns.
 /// `Ok(None)` when the release is absent.
 pub fn real_cmdr_play(seed: u64, turns: u32) -> Result<Option<CmdrRun>, Error> {
-    let Some((mut w, mut d, families)) = RealWorld::commander_game(seed, game::Options::DEFAULT)? else {
+    let Some(start) = RealWorld::commander_game(seed, game::Options::DEFAULT)? else {
         return Ok(None);
     };
-    let a = gx_alloc::check::arm();
-    let mut r = Ok(());
-    while w.stats.turns <= turns {
-        match w.play_j::<Full>(&d) {
-            Ok(Outcome::Decision(next)) => d = next,
-            Ok(_) => break,
-            Err(e) => {
-                r = Err(e);
-                break;
-            }
-        }
-    }
-    w.stats.allocs = a.disarm();
-    r?;
-    let n2 = 2 * N;
-    let (casts, cmd_damage, poison, drew_empty) = {
-        let rg = EmitStore::regions(&mut *w.g);
-        let casts = core::array::from_fn(|s| {
-            rg.seats.get(s).map_or([0; 2], |x| {
-                [gx_state::event::emit::commander::casts(x, 0), gx_state::event::emit::commander::casts(x, 1)]
-            })
-        });
-        let dmg = core::array::from_fn(|v| {
-            rg.cmd_damage.get(v * n2..(v + 1) * n2).map_or((0, 0), |c| {
-                (c.iter().map(|&b| u32::from(b)).sum(), c.iter().copied().max().unwrap_or(0))
-            })
-        });
-        let poison = core::array::from_fn(|s| rg.seats.get(s).map_or(0, |x| x.poison));
-        let drew = rg.seats.iter().take(N).enumerate().fold(0u8, |m, (i, x)| {
-            if x.flags & zone::DREW_EMPTY != 0 { m | 1 << i } else { m }
-        });
-        (casts, dmg, poison, drew)
-    };
-    let left = w.g.header.seat_fields[4];
-    let Some(reach) = w.reach.take() else {
-        return Err(Error::at("real_cmdr_play", "no record"));
-    };
-    Ok(Some(CmdrRun {
-        stats: w.stats,
-        cmdr: w.cmdr,
-        reach,
-        real: w.real,
-        families,
-        casts,
-        cmd_damage,
-        poison,
-        drew_empty,
-        left,
-    }))
+    real_cmdr_play_world(start, turns).map(Some)
 }
 
 /// `real_cmdr_game`: one policy step of the four-seat Commander game of
-/// [`crate::real_cmdr`]'s decks per unit (seed 3, recorded); a game that
-/// ends, or reaches [`BENCH_TURNS`], restarts from its first decision.
-/// Skips (zero work) when the release is absent.
+/// [`crate::real_cmdr::load_fixed`]'s decks per unit (seed 3, recorded); a
+/// game that ends, or reaches [`BENCH_TURNS`], restarts from its first
+/// decision. Skips (zero work) when the release is absent.
 pub fn real_cmdr_game(n: u64) -> Result<Run, Error> {
-    let Some((mut w, first, _)) = RealWorld::commander_game(3, game::Options::DEFAULT)? else {
+    let Some((mut w, first, _)) = RealWorld::commander_game_fixed(3, game::Options::DEFAULT)? else {
         eprintln!("real_cmdr_game: SKIP: {}", gx_front::ogram::ABSENT);
         return Ok(Run::default());
     };
-    let Some((mut snap, _, _)) = RealWorld::commander_game(3, game::Options::DEFAULT)? else {
+    let Some((mut snap, _, _)) = RealWorld::commander_game_fixed(3, game::Options::DEFAULT)? else {
         return Ok(Run::default());
     };
     snap.copy_from(&w);

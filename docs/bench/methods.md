@@ -97,7 +97,7 @@ flowchart LR
 | `trigger_wipe4` | The same wipe with four watchers per seat. | one wipe, four times the triggers; stands for play: the sizing case for trigger storage | 2,419,844 | 6,637,479 |
 | `replace_choice` | A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1). | one draw with its two replacements and the choice; stands for play: replacement effects | 29,272 | 31,769 |
 | `real_game` | Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end. | one posed decision of that game: the policy reads the legal list, answers, and the engine steps to the next decision; stands for play: a real game, not a pass-only walk | 15,300 | waiting |
-| `real_cmdr_game` | Four seats play a Commander game of real cards from the compiled pool, each with its commander, to its end or its turn cap. | one posed decision of that game (policy, `apply`, step to the next decision; the game is recorded); stands for play: a real Commander pod, the design's main case | 24,995 | waiting |
+| `real_cmdr_game` | Four seats play a Commander game of real cards from a fixed Commander deck list, each with its commander, to its end or its turn cap. | one posed decision of that game (policy, `apply`, step to the next decision; the game is recorded); stands for play: a real Commander pod, the design's main case | 24,995 | waiting |
 
 </details>
 
@@ -196,7 +196,7 @@ flowchart LR
 | `blob` | encode the store's blob and decode it into a second store | 4, 8 |
 | `real_game` | one posed decision of the four-seat real-card game (policy, `apply`, step); skips with no card data | 4 |
 | `real_game_autopay` | `real_game` with the engine's automatic payment (`Options { autopay: true }`): the same game with no mana window | 4 |
-| `real_cmdr_game` | one posed decision of the four-seat Commander game of real cards from the compiled pool, a commander at every seat (policy, `apply`, step; recorded); skips with no card data | 4 |
+| `real_cmdr_game` | one posed decision of the four-seat Commander game of real cards from a fixed Commander deck list, a commander at every seat (policy, `apply`, step; recorded); skips with no card data | 4 |
 | `search_sim_d{0,8,32}_{mark,fork}` | one [search sim](methods.md#search-sim) from a real-game root at rollout depth D, child by undo mark or by live-bytes fork; skips with no card data | 4 |
 | `search_sim_d{0,8,32}_{mark,fork}_autopay` | the same search sim with automatic payment | 4 |
 
@@ -1281,7 +1281,7 @@ Rows more than 2% away from the previous baseline (#327, measured at `cc0b55dbb8
 The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) in the merge queue, not in the
 pull request set, and skips when the diff touches nothing the bench builds: it measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
 row is more than its tolerance over the committed baseline (mode `enforce`, tolerance 2.0% on
-every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: `transition@4`, `legal@4`, `cast_resolve@4`, `derive_dirty1@4`, `undo_1@4`, `search_mark@4`, `trigger_wipe@4`, `replace_choice@4`, `fork@4`, `blob@4`, `transition@8`, `legal@8`, `search_mark@8`, `derive_dirty1@8`).
+every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: `transition@4`, `legal@4`, `cast_resolve@4`, `derive_dirty1@4`, `undo_1@4`, `search_mark@4`, `trigger_wipe@4`, `replace_choice@4`, `fork@4`, `blob@4`, `transition@8`, `legal@8`, `search_mark@8`, `derive_dirty1@8`, `real_cmdr_game@4`).
 It is one-sided: a row that got cheaper passes with no baseline edit, so pages and baseline move only
 on a refresh (`python3 tools/bench/refresh.py`, owner-approved), which re-measures the whole suite and
 re-makes every page. The main-only `report` workflow runs the full suite and prints its comparison
