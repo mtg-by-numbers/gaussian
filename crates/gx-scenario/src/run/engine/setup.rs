@@ -59,7 +59,7 @@ impl<G: Layout> Game<G> {
     /// that caused it, 0 for the header (16 "The run loop"; REVIEW-228 F5).
     pub(super) fn setup(sc: &Scenario, mutation: Mutation) -> Result<Self, Lined<Refusal>> {
         let defs: Vec<&dsl::Def> = sc.defs.iter().map(|d| &d.item).collect();
-        let prog = ScenarioProgram::new(&defs, mutation).map_err(|(i, e)| {
+        let mut prog = ScenarioProgram::new(&defs, mutation).map_err(|(i, e)| {
             let line = sc.defs.get(i).map_or(0, |d| d.line);
             let r = match e.strip_prefix("not-impl: ") {
                 Some(m) => not_impl(m),
@@ -67,6 +67,7 @@ impl<G: Layout> Game<G> {
             };
             at(line)(r)
         })?;
+        prog.collect_choosable_names(&sc.setup);
         let mut gm = Self::new(sc, mutation, prog);
         gm.tape.skip_shuffles = mutation == Mutation::ShuffleSkipped;
         for st in &sc.setup {

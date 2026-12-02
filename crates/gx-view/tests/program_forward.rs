@@ -398,6 +398,9 @@ impl Program for NonDefault {
     fn has_ascend(&self) -> bool {
         true
     }
+    fn choosable_names(&self) -> &[u32] {
+        &[3, 7]
+    }
 }
 
 struct Wrap(NonDefault);
@@ -451,6 +454,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_static_conds());
     assert_eq!(p.static_cond(1, 0, 0), static_cond::MONARCH);
     assert!(p.has_ascend());
+    assert_eq!(p.choosable_names(), &[3, 7]);
 }
 
 #[test]

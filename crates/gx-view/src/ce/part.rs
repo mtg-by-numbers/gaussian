@@ -416,6 +416,14 @@ pub trait Program {
     fn has_ascend(&self) -> bool {
         false
     }
+    /// Sorted, distinct name ids of every face or half of every card present
+    /// in the game (all zones of all seats, plus commanders in the command
+    /// zone; CR 201.4 bounded approximation, CR 709.4a). Each face carries
+    /// its own id, never a combined `"A // B"` id. Fixed at setup; empty by
+    /// default.
+    fn choosable_names(&self) -> &[u32] {
+        &[]
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a
@@ -622,6 +630,9 @@ macro_rules! forward_program {
         }
         fn has_ascend(&$s) -> bool {
             $inner.has_ascend()
+        }
+        fn choosable_names(&$s) -> &[u32] {
+            $inner.choosable_names()
         }
     };
 }
