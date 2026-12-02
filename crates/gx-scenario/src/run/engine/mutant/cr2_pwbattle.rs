@@ -52,7 +52,7 @@ group! {
     /// Every battle's protector is cleared to none after each action
     /// (CR 310.9, 310.9a, 310.11, 704.5x, 704.5y).
     ProtectorCleared,
-    /// Every battle's protector is forced to its controller (CR 310.9d, 310.12a).
+    /// Every battle's protector is forced to its controller (proves CR 310.12a only).
     ProtectorIsController,
     /// The Siege subtype is ignored (CR 310.7, 310.12, 310.12a, 310.12b, 704.5v).
     SiegeNotSiege,
@@ -96,7 +96,7 @@ pub const ALL: &[(M, &[&str])] = &[
         M::ProtectorCleared,
         &["310.9", "310.9a", "310.11", "704.5x", "704.5y"],
     ),
-    (M::ProtectorIsController, &["310.9d", "310.12a"]),
+    (M::ProtectorIsController, &["310.12a"]),
     (
         M::SiegeNotSiege,
         &["310.7", "310.12", "310.12a", "310.12b", "704.5v"],

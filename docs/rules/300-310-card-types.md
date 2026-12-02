@@ -175,7 +175,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.9a | The protector is chosen as the battle enters | `gx-core::control::resolve` as it enters (`Designate` `PROTECTOR`) | `decision` | deviates: non-Siege protector choice |
 | 310.9b | Who may attack a battle | `gx-core::control::combat` attack legality | `check` | follows |
 | 310.9c | Only the protector's creatures block its attackers | `gx-core::control::combat` block legality | `check` | follows |
-| 310.9d | "Defending player" for a battle means its protector | `gx-core::control::combat` defending-player resolution | `frame` | follows |
+| 310.9d | "Defending player" for a battle means its protector | `gx-core::control::combat` defending-player resolution | `frame` | follows; gx unproven (no mutant reaches the blockers decision) |
 | 310.9e | "The player who protects" means the protector | `gx-compile::filter` atom protector | `filter` | follows |
 | 310.9f | One protector at a time | `gx-state::store` single field (`Slot.cmdr` bits 2-5) | `table` | follows |
 | 310.9g | The protector survives losing the battle type or becoming a copy | `gx-state::store` field kept across layer changes | `table` | follows |
