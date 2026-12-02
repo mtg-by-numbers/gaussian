@@ -117,8 +117,8 @@ fn killers(
         if !stems.contains(&stem) || !out.iter().any(|(c, _)| ids.contains(&c.as_str())) {
             continue;
         }
-        let bad = run::run_file(root, file, pin, &mut CoreEngine::mutant(m));
-        if !matches!(bad.outcome, Outcome::Fail(_)) {
+        let (_, why) = run::run_file_traced(root, file, pin, &mut CoreEngine::mutant(m));
+        if why != Some(run::Failure::Expectation) {
             continue;
         }
         for (c, ks) in &mut out {

@@ -38,7 +38,11 @@ rust_binary(
 # Every scenario parses and passes the dry run; the ledger builds.
 rust_test(
     name = "corpus",
-    srcs = ["corpus/corpus.rs"],
+    srcs = [
+        "corpus/corpus.rs",
+        "corpus/scoped.rs",
+    ],
+    crate_root = "corpus/corpus.rs",
     data = LEDGER_DATA,
     deps = [
         ":gx_scenario",

@@ -310,7 +310,6 @@ impl HookPlan {
             | Mutation::Cr61(_)
             | Mutation::Cr613(_)
             | Mutation::Cr702a(_)
-            | Mutation::Cr702b(_)
             | Mutation::Cr8903(_)
             | Mutation::Cr609Impossible(_)
             | Mutation::Cr701Scry(_)
@@ -336,9 +335,11 @@ impl HookPlan {
             | Mutation::Effects(_)
             | Mutation::Mana(_)
             | Mutation::Cr1a(_)
+            | Mutation::Cr702b(cr_702b::M::ExaltedOnTwoAttackers)
             | Mutation::Attach(attach::M::RoleKeepsOldest | attach::M::RolePerHostOnly) => {
                 Self::w1(false, false, false)
             }
+            Mutation::Cr702b(_) => Self::NONE,
             Mutation::Life(_) => Self::w1(false, true, false),
             Mutation::Moves(_) => Self::w1(true, false, true),
             Mutation::Copies(_)
@@ -403,6 +404,8 @@ pub(super) struct Before {
     cr45: cr_4_5::Saved,
     /// What the attachment/Role mutations changed before the action.
     attach: attach::Saved,
+    /// Whether `DeclareAttackers` was pending before the action (`ExaltedOnTwoAttackers`).
+    declaring_attackers: bool,
     /// What the active wave-2 group saved (`hooks::Hooks::before`).
     ext: Option<Box<dyn std::any::Any>>,
 }
@@ -499,6 +502,12 @@ impl<G: Layout> Game<G> {
             Mutation::Cr45(_) => b.cr45 = self.cr45_before(decided),
             Mutation::Attach(_) => b.attach = self.attach_before(),
             Mutation::Mana(_) => b.mana_pools = self.mana_before(),
+            Mutation::Cr702b(cr_702b::M::ExaltedOnTwoAttackers) if decided => {
+                b.declaring_attackers =
+                    self.pending().ok().flatten().is_some_and(|d| {
+                        d.kind == gx_core::control::DecisionKind::DeclareAttackers
+                    });
+            }
             _ => {}
         }
         Some(())
@@ -545,6 +554,7 @@ impl<G: Layout> Game<G> {
             Mutation::Cr1b(_) => self.cr_1b_after(b),
             Mutation::Cr45(_) => self.cr45_after(b),
             Mutation::Cr701(_) => self.cr_701_after(b)?,
+            Mutation::Cr702b(_) => self.cr_702b_after(b)?,
             Mutation::Cr7037(_) => self.cr_703_7_after(b)?,
             _ => {}
         }

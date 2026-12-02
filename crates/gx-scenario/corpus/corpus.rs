@@ -11,6 +11,8 @@ use std::sync::OnceLock;
 
 use gx_scenario::{ledger, run};
 
+mod scoped;
+
 #[test]
 fn every_scenario_dry_runs_and_the_ledger_builds() {
     let root = ledger::root().expect("repo root with tools/spike/cr-ids.txt");
@@ -241,51 +243,7 @@ fn mutation_shard(shard: usize) {
         assert!(claims > 0, "{m:?}: no passing scenario claims {ids:?}");
         assert!(survivors.is_empty(), "{m:?} survives {survivors:?}");
     }
-    for (m, ids, stems) in run::engine::Mutation::scoped()
-        .enumerate()
-        .filter(|(i, _)| i % SHARDS == shard)
-        .map(|(_, row)| row)
-    {
-        assert!(!ids.is_empty(), "{m:?}: scoped row names no CR ids");
-        assert!(!stems.is_empty(), "{m:?}: scoped row names no scenarios");
-        for &stem in stems {
-            let g = good
-                .iter()
-                .find(|g| {
-                    std::path::Path::new(&g.path)
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        == Some(stem)
-                })
-                .unwrap_or_else(|| panic!("{m:?}: named scenario {stem:?} does not exist"));
-            assert_eq!(
-                g.outcome,
-                run::Outcome::Pass,
-                "{m:?}: named scenario {} did not pass on the real engine: {:?}",
-                g.path,
-                g.outcome
-            );
-            assert!(
-                g.cites.iter().any(|c| ids.contains(&c.as_str())),
-                "{m:?}: named scenario {} cites {:?}, none of {ids:?}",
-                g.path,
-                g.cites
-            );
-            let (b, why) = run::run_file_traced(
-                root,
-                &root.join(&g.path),
-                &inputs.pin,
-                &mut run::CoreEngine::mutant(m),
-            );
-            assert_eq!(
-                why,
-                Some(run::Failure::Expectation),
-                "{m:?}: named scenario {} failed with {why:?}, not expectation: {:?}",
-                g.path,
-                b.outcome
-            );
-        }
-    }
+    scoped::check_scoped_shard(root, inputs, good, shard, SHARDS);
 }
 
 /// One `#[test]` per mutation shard; the indices must run 0.. in order, so

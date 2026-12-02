@@ -8,10 +8,11 @@
 // canonical decision names (payment windows, the starting-player ask) are
 // answered here, beneath the canonical surface. Grain rules as implemented:
 //
-//   - Mana abilities are never options; a cast is offered only through an
-//     auto-pay payment plan (decision.PaymentAction with plans), the plan
-//     chosen being the one that matches the canonical payment rule when
-//     several are offered (else the first, with an X record).
+//   - Mana abilities are never options; a cast is offered through its
+//     auto-pay payment plan (decision.PaymentAction with plans) when one is
+//     available (choosing the plan matching the canonical payment rule, else
+//     the first, counted in PaymentNotes), or directly from a "cast" option
+//     not covered by a payment plan (such as a {0}-cost spell).
 //   - A decision with one option is elided and counted.
 //   - Attackers and blockers are asked one creature at a time in ascending
 //     ref; gorge's whole declaration is built from the picks.
@@ -108,21 +109,22 @@ type canonGame struct {
 	verbose   bool
 	st        *canonStats
 
-	k       uint32
-	canon   uint32
-	native  uint32
-	elided  uint32
-	stopped bool
-	ctxAct  uint8
-	ctxSrc  state.ObjID
-	chance0 uint64
-	noted   bool
-	line    []byte
-	pbuf    []byte
-	vbuf    []byte
-	optsBuf []uint64
-	view    xcanon.BotView
-	bfObjs  []bfObj
+	k         uint32
+	canon     uint32
+	native    uint32
+	elided    uint32
+	lastSyncK int
+	stopped   bool
+	ctxAct    uint8
+	ctxSrc    state.ObjID
+	chance0   uint64
+	noted     bool
+	line      []byte
+	pbuf      []byte
+	vbuf      []byte
+	optsBuf   []uint64
+	view      xcanon.BotView
+	bfObjs    []bfObj
 }
 
 // emit writes the record in c.line to the sink.
@@ -179,6 +181,7 @@ func (c *canonGame) emitSync() {
 		c.line = xcanon.AppendProjectionBytes(c.line[:0], c.game, c.k, c.pbuf)
 		c.emit()
 	}
+	c.lastSyncK = int(c.k)
 }
 
 // ctx is the policy context at the current state.
@@ -275,7 +278,7 @@ func (c *canonGame) poseDeclared(d *decision.Decision, kind uint8, purpose uint6
 		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 		return cand{}, false
 	}
-	if kind == xcanon.KindPriority {
+	if kind == xcanon.KindPriority && (c.k > 0 || c.lastSyncK != 0) {
 		c.emitSync()
 	}
 	if c.heuristic {
@@ -375,13 +378,23 @@ func (c *canonGame) play(pool *bench.SparePool) {
 				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.e.G.Turn, x))
 			}
 		}()
+		c.lastSyncK = -1
 		c.e.Advance()
 		if err := c.deal.checkDealt(c.e.G); err != nil {
 			c.stop(xcanon.ClassError, "start: "+err.Error())
 			return
 		}
+		for !c.stopped && !c.e.G.Over {
+			d := c.e.Pending()
+			if d == nil || d.Kind != decision.KStartingPlayer {
+				break
+			}
+			c.internal(d)
+		}
 		c.chance0 = c.e.RNGDraws()
-		c.emitSync()
+		if !c.stopped {
+			c.emitSync()
+		}
 		c.loop()
 	}()
 	g := c.e.G
@@ -498,6 +511,7 @@ func runCanon(r *result, w workload, o canonRunOpts) error {
 			deal: deals[g], game: sg.Game, seed: sg.Seed,
 			facts: o.facts, heuristic: heuristic,
 			sink: sink, verbose: o.verbose, st: &st,
+			lastSyncK: -1,
 		}
 		if !heuristic {
 			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))

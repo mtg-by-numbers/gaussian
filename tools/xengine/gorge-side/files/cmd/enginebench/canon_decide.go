@@ -162,7 +162,7 @@ func (b *budget) take(o *decision.Option) {
 // once the minimum is met. The picks, in order, answer the gorge decision.
 func (c *canonGame) pickList(d *decision.Decision, mk func(i int) (uint64, bool)) {
 	limit := d.Max
-	if limit > len(d.Options) {
+	if limit <= 0 || limit > len(d.Options) {
 		limit = len(d.Options)
 	}
 	var chosen []int
@@ -301,6 +301,7 @@ func (c *canonGame) byCreature(d *decision.Decision) []creatureOpts {
 func (c *canonGame) attackers(d *decision.Decision) {
 	var picks []int
 	var declared []xcanon.Pick
+	var used map[string]int
 	bud := budget{d: d}
 	for _, cr := range c.byCreature(d) {
 		var cands []cand
@@ -308,7 +309,7 @@ func (c *canonGame) attackers(d *decision.Decision) {
 		for _, i := range cr.opts {
 			o := &d.Options[i]
 			required = required || o.Required
-			if (d.Max > 0 && len(picks) >= d.Max) || !bud.admits(o) {
+			if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
 				continue
 			}
 			def, flags := xcanon.SeatRef(uint8(o.Player)), uint8(0)
@@ -327,6 +328,12 @@ func (c *canonGame) attackers(d *decision.Decision) {
 		if ch.idx >= 0 {
 			bud.take(&d.Options[ch.idx])
 			picks = append(picks, ch.idx)
+			if g := d.Options[ch.idx].Group; g != "" {
+				if used == nil {
+					used = map[string]int{}
+				}
+				used[g]++
+			}
 			u := xcanon.Unpack(ch.code)
 			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 		}
@@ -338,6 +345,7 @@ func (c *canonGame) attackers(d *decision.Decision) {
 func (c *canonGame) blockers(d *decision.Decision) {
 	var picks []int
 	var declared []xcanon.Pick
+	var used map[string]int
 	bud := budget{d: d}
 	for _, cr := range c.byCreature(d) {
 		var cands []cand
@@ -346,7 +354,7 @@ func (c *canonGame) blockers(d *decision.Decision) {
 		for _, i := range cr.opts {
 			o := &d.Options[i]
 			required = required || o.BlockMust
-			if !bud.admits(o) {
+			if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
 				continue
 			}
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActBlock, cr.ref, c.ref(o.Attacker), 0, flags), idx: i})
@@ -361,6 +369,12 @@ func (c *canonGame) blockers(d *decision.Decision) {
 		if ch.idx >= 0 {
 			bud.take(&d.Options[ch.idx])
 			picks = append(picks, ch.idx)
+			if g := d.Options[ch.idx].Group; g != "" {
+				if used == nil {
+					used = map[string]int{}
+				}
+				used[g]++
+			}
 			u := xcanon.Unpack(ch.code)
 			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 		}
@@ -387,11 +401,41 @@ func (c *canonGame) abilityOrdinal(o *decision.Option) (uint16, bool) {
 }
 
 // priority poses the priority decision: pass, play a land, cast through an
-// auto-pay plan, or activate a non-mana ability.
+// auto-pay plan (or directly for uncovered casts such as {0}-cost spells), or
+// activate a non-mana ability.
 func (c *canonGame) priority(d *decision.Decision) {
 	c.ctxAct, c.ctxSrc = 0, 0
 	c.e.EnsurePaymentActions()
+	type castKey struct {
+		obj state.ObjID
+		x   uint16
+	}
+	var coveredOpt map[int]bool
+	var coveredCast map[castKey]bool
 	var cands []cand
+	for i := range d.PaymentActions {
+		pa := &d.PaymentActions[i]
+		if len(pa.Plans) == 0 {
+			continue
+		}
+		x := uint16(pa.Cast.Face)
+		if pa.BaseOptionIndex != nil && x == 0 {
+			if b := *pa.BaseOptionIndex; b >= 0 && b < len(d.Options) {
+				x = uint16(d.Options[b].AltCostIndex)
+			}
+		}
+		if pa.BaseOptionIndex != nil {
+			if coveredOpt == nil {
+				coveredOpt = map[int]bool{}
+			}
+			coveredOpt[*pa.BaseOptionIndex] = true
+		}
+		if coveredCast == nil {
+			coveredCast = map[castKey]bool{}
+		}
+		coveredCast[castKey{obj: pa.Cast.Object, x: x}] = true
+		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, x, c.ownerFlags(pa.Cast.Object)), idx: -1, aux: i})
+	}
 	for i := range d.Options {
 		o := &d.Options[i]
 		switch o.Kind {
@@ -407,26 +451,17 @@ func (c *canonGame) priority(d *decision.Decision) {
 			}
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActActivate, c.ref(o.Obj), 0, x, c.ownerFlags(o.Obj)), idx: i})
 		case "cast":
-			// Offered through its payment plans below, when it has one.
+			x := uint16(o.AltCostIndex)
+			if coveredOpt[i] || coveredCast[castKey{obj: o.Obj, x: x}] {
+				continue
+			}
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(o.Obj), 0, x, c.ownerFlags(o.Obj)), idx: i, aux: -1})
 		case "activate", "concede":
 			// A mana ability is never an option; conceding is no play.
 		default:
 			c.unencodable("priority option of kind %q", o.Kind)
 			return
 		}
-	}
-	for i := range d.PaymentActions {
-		pa := &d.PaymentActions[i]
-		if len(pa.Plans) == 0 {
-			continue
-		}
-		x := uint16(pa.Cast.Face)
-		if pa.BaseOptionIndex != nil && x == 0 {
-			if b := *pa.BaseOptionIndex; b >= 0 && b < len(d.Options) {
-				x = uint16(d.Options[b].AltCostIndex)
-			}
-		}
-		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, x, c.ownerFlags(pa.Cast.Object)), idx: -1, aux: i})
 	}
 	if c.stopped {
 		return
@@ -437,17 +472,21 @@ func (c *canonGame) priority(d *decision.Decision) {
 	}
 	u := xcanon.Unpack(ch.code)
 	if u.Act == xcanon.ActCast {
-		pa := &d.PaymentActions[ch.aux]
-		pi, matched := c.canonicalPlan(pa)
-		if !matched {
-			c.st.PaymentNotes++
-			c.exception(xcanon.ClassUnencodable, fmt.Sprintf("payment-plan: no plan matches the canonical payment rule for object %d; the first plan is used", pa.Cast.Object))
+		if ch.aux >= 0 {
+			pa := &d.PaymentActions[ch.aux]
+			pi, matched := c.canonicalPlanFor(d.Player, pa)
+			if !matched {
+				c.st.PaymentNotes++
+			}
+			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
+			c.submit(d, decision.Intent{
+				Seq: d.Seq, Player: d.Player,
+				Payment: &decision.PaymentSelection{ActionID: pa.ID, Plan: decision.ClonePaymentPlan(pa.Plans[pi])},
+			})
+			return
 		}
-		c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
-		c.submit(d, decision.Intent{
-			Seq: d.Seq, Player: d.Player,
-			Payment: &decision.PaymentSelection{ActionID: pa.ID, Plan: decision.ClonePaymentPlan(pa.Plans[pi])},
-		})
+		c.ctxAct, c.ctxSrc = xcanon.ActCast, d.Options[ch.idx].Obj
+		c.choose(d, ch.idx)
 		return
 	}
 	if u.Act == xcanon.ActActivate {
@@ -496,13 +535,25 @@ func sameProducers(a, b []producer, refsOnly bool) bool {
 	return true
 }
 
-// canonicalPlan picks the payment plan of pa that matches the canonical
-// payment rule: coloured symbols first in W, U, B, R, G order, then colourless
-// and generic, each paid from the unused source with the lowest ref that
-// produces it. Candidate sources are those the offered plans tap. It returns
-// the index of the matching plan (the plan tapping the same sources and
-// mana, else the same sources), or the first plan and false.
+// canonicalPlan picks the payment plan of pa for the current priority player
+// that matches the canonical payment rule.
 func (c *canonGame) canonicalPlan(pa *decision.PaymentAction) (int, bool) {
+	var player state.PlayerID
+	if c.e != nil && c.e.G != nil {
+		player = c.e.G.Priority
+	}
+	return c.canonicalPlanFor(player, pa)
+}
+
+// canonicalPlanFor picks the payment plan of pa for player that matches the
+// canonical payment rule: spend floating pool mana first, then coloured
+// symbols in W, U, B, R, G order, then colourless and generic, each paid from
+// the unused source with the lowest ref that produces it while keeping any
+// surplus or secondary mana in the floating pool. Candidate sources are those
+// the offered plans tap. It returns the index of the matching plan (the plan
+// tapping the same sources and mana, else the same sources), or the first plan
+// and false.
+func (c *canonGame) canonicalPlanFor(player state.PlayerID, pa *decision.PaymentAction) (int, bool) {
 	if len(pa.Plans) == 1 {
 		return 0, true
 	}
@@ -522,10 +573,19 @@ func (c *canonGame) canonicalPlan(pa *decision.PaymentAction) (int, bool) {
 		}
 	}
 	sort.Slice(pool, func(i, j int) bool { return lessProducer(pool[i], pool[j]) })
+	var floatPool [6]int64
+	if c.e != nil && c.e.G != nil && int(player) < len(c.e.G.Players) {
+		pl := c.e.G.Players[player].Pool
+		for i := 0; i < 6; i++ {
+			if pl[i] > 0 {
+				floatPool[i] = int64(pl[i])
+			}
+		}
+	}
 	cost := pa.Plans[0].Cost
 	used := make([]bool, len(pool))
 	var picked []producer
-	take := func(match func(p producer) bool) bool {
+	take := func(match func(p producer) bool) (producer, bool) {
 		for i, p := range pool {
 			if used[i] || !match(p) {
 				continue
@@ -536,31 +596,58 @@ func (c *canonGame) canonicalPlan(pa *decision.PaymentAction) (int, bool) {
 				}
 			}
 			picked = append(picked, p)
-			return true
+			return p, true
 		}
-		return false
+		return producer{}, false
+	}
+	addProd := func(p producer) {
+		for col := 0; col < 6; col++ {
+			floatPool[col] += int64(p.prod[col])
+		}
+	}
+	spendFloat := func(colour int, need *int64) {
+		if floatPool[colour] <= 0 || *need <= 0 {
+			return
+		}
+		use := floatPool[colour]
+		if use > *need {
+			use = *need
+		}
+		floatPool[colour] -= use
+		*need -= use
+	}
+	spendGenericFloat := func(need *int64) {
+		for col := 0; col < 6 && *need > 0; col++ {
+			spendFloat(col, need)
+		}
 	}
 	for colour := 0; colour < 6; colour++ {
-		for need := int64(cost.Mana[colour]); need > 0; {
-			var got uint32
-			if !take(func(p producer) bool { got = p.prod[colour]; return got > 0 }) {
+		need := int64(cost.Mana[colour])
+		spendFloat(colour, &need)
+		for need > 0 {
+			p, ok := take(func(p producer) bool { return p.prod[colour] > 0 })
+			if !ok {
 				return 0, false
 			}
-			need -= int64(got)
+			addProd(p)
+			spendFloat(colour, &need)
 		}
 	}
-	for need := int64(cost.Generic); need > 0; {
-		var got uint32
-		if !take(func(p producer) bool {
-			got = 0
+	need := int64(cost.Generic)
+	spendGenericFloat(&need)
+	for need > 0 {
+		p, ok := take(func(p producer) bool {
+			var sum uint32
 			for _, v := range p.prod {
-				got += v
+				sum += v
 			}
-			return got > 0
-		}) {
+			return sum > 0
+		})
+		if !ok {
 			return 0, false
 		}
-		need -= int64(got)
+		addProd(p)
+		spendGenericFloat(&need)
 	}
 	sort.Slice(picked, func(i, j int) bool { return lessProducer(picked[i], picked[j]) })
 	for _, refsOnly := range []bool{false, true} {
