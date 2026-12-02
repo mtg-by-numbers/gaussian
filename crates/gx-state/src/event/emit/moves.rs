@@ -443,8 +443,12 @@ impl<B: MarkOps> Regions<'_, B> {
         let (src, ability) = (sl.stack_source, sl.stack_ability);
         // An activated ability's `stack_ability` is a routine id, never a
         // trigger row's ability: it holds no state-trigger mark (CR 603.8;
-        // REVIEW-main-c078104 F19).
-        let activated = sl.cast_flags & crate::event::push_ability::ACTIVATED != 0;
+        // REVIEW-main-c078104 F19). A copy of a triggered ability (CR 707.10)
+        // carries the original's source and ability but not its mark, so
+        // popping the copy leaves the state-trigger mark alone while the
+        // original is still on the stack.
+        let skip_mark = sl.cast_flags & crate::event::push_ability::ACTIVATED != 0
+            || sl.status & status::COPY != 0;
         let src = if src == SOURCELESS { 0 } else { src };
         let plan = self.plan_move(si as u16, stack, zone::NONE, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
@@ -452,7 +456,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // trigger leaving the stack may trigger again (CR 603.8). Both are
         // journalled before the move and written after it (all or nothing).
         let release = self.release_save(si, ev.batch)?;
-        let mark = if activated {
+        let mark = if skip_mark {
             None
         } else {
             self.mark_save(src, ability, false, ev.batch)?

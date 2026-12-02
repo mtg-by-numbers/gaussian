@@ -328,6 +328,7 @@ impl<G: Layout> Game<G> {
         self.cr_701_after(&b)?;
         self.cr_703_7_after(&b)?;
         self.replace_after(&b)?;
+        self.copies_after(&b);
         self.ext_after(&b)
     }
 }
