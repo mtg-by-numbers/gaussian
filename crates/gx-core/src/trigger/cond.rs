@@ -119,7 +119,14 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             let r = g.regions();
             gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
                 .and_then(|si| r.slots.get(usize::from(si)))
-                .is_some_and(|s| gx_prog::casting::kick::total(crate::act::lki::slot_kicks(s)) > 0)
+                .is_some_and(|s| {
+                    let k = crate::act::lki::slot_kicks(s);
+                    // CR 702.33f: a mask names the kicker costs; 0 is any kick.
+                    match c.value {
+                        0 => gx_prog::casting::kick::total(k) > 0,
+                        m => k & (m as u16) != 0,
+                    }
+                })
         }
         _ => false,
     }

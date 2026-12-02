@@ -157,7 +157,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
                 cond(x, seen);
             }
         }
-        Cond::Paid(_) | Cond::Kicked => {}
+        Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) => {}
     }
 }
 

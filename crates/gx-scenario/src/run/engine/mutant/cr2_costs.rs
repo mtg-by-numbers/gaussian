@@ -64,6 +64,9 @@ group! {
     /// "Activate only if you control ..." is dropped from an activated
     /// ability: it is offered whatever its controller controls (CR 602.1b, 602.5).
     RequiresControlIgnored,
+    /// An "if it was kicked with its Nth kicker" intervening trigger condition
+    /// holds for any kick (CR 702.33f, 603.4).
+    KickedWithAnyKick,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -127,6 +130,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-ability-activated-only-if-you-control-a-big-creature",
             "an-ability-activated-only-if-you-control-five-gates",
         ],
+    ),
+    (
+        M::KickedWithAnyKick,
+        &["702.33f", "603.4"],
+        &["kicked-with-the-second-kicker-only-reads-the-second"],
     ),
 ];
 

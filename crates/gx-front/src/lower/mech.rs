@@ -414,7 +414,6 @@ fn kicker_cost(
     refused: &dyn Fn() -> Refusal,
     c: &dyn Fn() -> Result<ManaCost, Refusal>,
 ) -> Result<Pips, Refusal> {
-    const MANA: [Mana; 6] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G, Mana::C];
     if !null(x.get("amount")) || !null(x.get("filter")) {
         return Err(refused());
     }
@@ -422,16 +421,50 @@ fn kicker_cost(
     if !m.flex.is_empty() {
         return Err(refused());
     }
-    let mut pips: Pips = Vec::new();
-    for (i, &n) in m.pips.iter().enumerate() {
+    Ok(pips(&m.pips, m.generic))
+}
+
+/// A kicker cost's [`Pips`] from its W, U, B, R, G, C pip counts and its
+/// generic mana: coloured pips in that order, generic last.
+pub(crate) fn pips(coloured: &[u8; 6], generic: u8) -> Pips {
+    const MANA: [Mana; 6] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G, Mana::C];
+    let mut out: Pips = Vec::new();
+    for (i, &n) in coloured.iter().enumerate() {
         if n > 0 {
-            pips.push((Some(MANA[i]), n));
+            out.push((Some(MANA[i]), n));
         }
     }
-    if m.generic > 0 {
-        pips.push((None, m.generic));
+    if generic > 0 {
+        out.push((None, generic));
     }
-    Ok(pips)
+    out
+}
+
+/// The kicker costs of a face's abilities `abs`, in card order (CR
+/// 702.33b): one entry per `Kicker` mechanic, empty for one that does not
+/// lower (the face refuses on it anyway), so an index is the engine's kick
+/// bit.
+pub(crate) fn kicker_costs(abs: &[Value]) -> Vec<Pips> {
+    let mut out = Vec::new();
+    for a in abs {
+        let mut a = a;
+        while kind(a) == Some("WithPresentation") {
+            match args(a).get("ability") {
+                Some(x) => a = x,
+                None => break,
+            }
+        }
+        let x = args(a);
+        if kind(a) != Some("Mechanic") || x.get("mechanic").and_then(Value::str) != Some("Kicker") {
+            continue;
+        }
+        let refused = || "engine:mechanic Kicker".to_owned();
+        let c = || -> Result<ManaCost, Refusal> {
+            mana_only(&cost(x.get("cost").unwrap_or(&Value::Null))?).ok_or_else(refused)
+        };
+        out.push(kicker_cost(x, &refused, &c).unwrap_or_default());
+    }
+    out
 }
 
 /// The `LivingWeapon` arm of [`mechanic`] (CR 702.92a).
