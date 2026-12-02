@@ -18,6 +18,7 @@ gx_tests(
     lib = ":gx_core",
     deps = [
         "//crates/gx-compile:gx_compile",
+        "//crates/gx-front:gx_front",
         "//crates/gx-ir:gx_ir",
         "//crates/gx-log:gx_log",
         "//crates/gx-state:gx_state",

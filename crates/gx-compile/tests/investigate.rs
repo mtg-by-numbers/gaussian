@@ -8,6 +8,7 @@ use gx_compile::layout;
 use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
+use gx_prog::op::{Arg, Instr, Opcode};
 
 fn face_rec(card_json: &str) -> FaceRec {
     let v = json::parse(card_json.as_bytes()).expect("valid json");
@@ -122,8 +123,172 @@ fn investigate_multiple_times_and_each_player_lowers_and_compiles() {
     let card = lower::lower(&f).expect("multi-player investigate lowers");
     let row =
         layout::compile(&card, &Subtypes::default()).expect("multi-player investigate compiles");
-    assert_eq!(row.tokens.spell.len(), 1);
-    assert_eq!(row.tokens.spell[0].name, "Clue Token");
+    let ops: Vec<Opcode> = row
+        .ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
+        .collect();
+    assert!(
+        !ops.contains(&Opcode::BatchOpen) && !ops.contains(&Opcode::BatchClose),
+        "CR 701.16a: Investigate must not wrap Clue creations in a batch, got {ops:?}"
+    );
+    assert_eq!(
+        ops.iter().filter(|&&op| op == Opcode::CreateToken).count(),
+        2
+    );
+    let placeholders: Vec<Arg> = row
+        .ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok())
+        .filter(|i| i.op == Opcode::CreateToken)
+        .map(|i| i.args[1])
+        .collect();
+    assert_eq!(placeholders, vec![Arg::Imm(0), Arg::Imm(1)]);
+    assert_eq!(row.tokens.spell.len(), 2);
+    assert!(row.tokens.spell.iter().all(|t| t.name == "Clue Token"));
+}
+
+#[test]
+fn investigate_zero_times_emits_no_tokens() {
+    let f = face_rec(
+        r#"{
+            "characteristics": {
+                "card_types": ["Sorcery"],
+                "supertypes": [],
+                "subtypes": [],
+                "mana_cost": [{"Color": "Blue"}],
+                "power_toughness": null
+            },
+            "abilities": [{
+                "kind": "Spell",
+                "args": {
+                    "announcement": {"modes": null, "targets": []},
+                    "body": {"instructions": [{
+                        "kind": "Effect",
+                        "args": {
+                            "result": 4294967295,
+                            "operation": {
+                                "kind": "Keyword",
+                                "args": {
+                                    "action": {"Investigate": {"times": {"kind": "Constant", "args": 0}}},
+                                    "actor": {"kind": "One", "args": {"kind": "AbilityController"}}
+                                }
+                            }
+                        }
+                    }]}
+                }
+            }]
+        }"#,
+    );
+    let card = lower::lower(&f).expect("investigate 0 lowers");
+    let row = layout::compile(&card, &Subtypes::default()).expect("investigate 0 compiles");
+    let ops: Vec<Opcode> = row
+        .ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
+        .collect();
+    assert!(!ops.contains(&Opcode::CreateToken));
+    assert!(!ops.contains(&Opcode::BatchOpen));
+    assert!(row.tokens.spell.is_empty());
+}
+
+#[test]
+fn investigate_dynamic_or_out_of_range_count_refuses() {
+    for times_json in [
+        r#"{"kind": "AnnouncedX"}"#,
+        r#"{"kind": "Constant", "args": -1}"#,
+        r#"{"kind": "Constant", "args": 9}"#,
+    ] {
+        let raw = format!(
+            r#"{{
+                "characteristics": {{
+                    "card_types": ["Sorcery"],
+                    "supertypes": [],
+                    "subtypes": [],
+                    "mana_cost": [{{"Color": "Blue"}}],
+                    "power_toughness": null
+                }},
+                "abilities": [{{
+                    "kind": "Spell",
+                    "args": {{
+                        "announcement": {{"modes": null, "targets": []}},
+                        "body": {{"instructions": [{{
+                            "kind": "Effect",
+                            "args": {{
+                                "result": 4294967295,
+                                "operation": {{
+                                    "kind": "Keyword",
+                                    "args": {{
+                                        "action": {{"Investigate": {{"times": {times_json}}}}},
+                                        "actor": {{"kind": "One", "args": {{"kind": "AbilityController"}}}}
+                                    }}
+                                }}
+                            }}
+                        }}]}}
+                    }}
+                }}]
+            }}"#
+        );
+        assert_eq!(
+            lower::lower(&face_rec(&raw)).unwrap_err(),
+            "engine:investigate count",
+            "expected refusal for times = {times_json}"
+        );
+    }
+}
+
+#[test]
+fn investigate_nested_in_optional_lowers_unbatched() {
+    let f = face_rec(
+        r#"{
+            "characteristics": {
+                "card_types": ["Sorcery"],
+                "supertypes": [],
+                "subtypes": [],
+                "mana_cost": [{"Color": "Blue"}],
+                "power_toughness": null
+            },
+            "abilities": [{
+                "kind": "Spell",
+                "args": {
+                    "announcement": {"modes": null, "targets": []},
+                    "body": {"instructions": [{
+                        "kind": "Optional",
+                        "args": {
+                            "decider": {"kind": "AbilityController"},
+                            "body": {"instructions": [{
+                                "kind": "Effect",
+                                "args": {
+                                    "result": 4294967295,
+                                    "operation": {
+                                        "kind": "Keyword",
+                                        "args": {
+                                            "action": {"Investigate": {"times": {"kind": "Constant", "args": 2}}},
+                                            "actor": {"kind": "One", "args": {"kind": "AbilityController"}}
+                                        }
+                                    }
+                                }
+                            }]}
+                        }
+                    }]}
+                }
+            }]
+        }"#,
+    );
+    let card = lower::lower(&f).expect("nested optional investigate lowers");
+    let row = layout::compile(&card, &Subtypes::default()).expect("nested optional compiles");
+    let ops: Vec<Opcode> = row
+        .ops
+        .iter()
+        .filter_map(|&op| Instr::decode(op).ok().map(|i| i.op))
+        .collect();
+    assert!(!ops.contains(&Opcode::BatchOpen));
+    assert!(!ops.contains(&Opcode::BatchClose));
+    assert_eq!(
+        ops.iter().filter(|&&op| op == Opcode::CreateToken).count(),
+        2
+    );
+    assert_eq!(row.tokens.spell.len(), 2);
 }
 
 #[test]

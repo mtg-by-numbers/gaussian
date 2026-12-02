@@ -75,6 +75,7 @@ version = "0.0.0"
 dependencies = [
  "gx-alloc",
  "gx-compile",
+ "gx-front",
  "gx-ir",
  "gx-log",
  "gx-prog",
