@@ -570,10 +570,11 @@ pub fn trigger_cond(b: &Body, st: &Subtypes) -> Result<gx_prog::spell::Cond, Ref
     flow::cond(b, st)
 }
 
-/// Whether a batch trigger on `on` carries an event group of objects
-/// (CR 603.2c): mirrors `gx-core::trigger::subject_of`, which returns an
-/// object only for `ZoneMove`, `Tap`, `DeclareAttacker`, `DeclareBlocker`,
-/// `CastCommitted`, `SetFace` and `TurnFaceUp` rows.
+/// Whether a batch trigger on `on` carries an event group of objects: mirrors
+/// `gx-core::trigger::subject_of`, which returns an object only for `ZoneMove`,
+/// `Tap`, `DeclareAttacker`, `DeclareBlocker`, `CastCommitted`, `SetFace` and
+/// `TurnFaceUp` rows. Limitation, not a rule: a trigger that reads the group on
+/// any other event is refused, `engine:event group without a batch of objects`.
 pub fn carries_group(on: &On) -> bool {
     match on {
         On::Enter

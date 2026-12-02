@@ -172,7 +172,8 @@ fn refuses_event_group_outside_batch_trigger() {
     assert!(statics::row(&stat, &st).is_err());
 }
 
-/// CR 603.2c: a batch trigger whose event row carries no object subject in
+/// Limitation `engine:event group without a batch of objects`: a batch trigger
+/// whose event row carries no object subject in
 /// `gx-core::trigger::subject_of` (damage, draw, life, step) cannot read
 /// `ObjSet::EventGroup`; a damage batch that does not read the group still
 /// compiles, as does an object-subject batch (dies).

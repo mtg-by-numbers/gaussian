@@ -1,0 +1,79 @@
+//! Limitation `engine:keyword bit`: granting a keyword without a signature bit
+//! refuses rather than emitting a no-op `AddKeywords(0)`.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::compile;
+use gx_compile::statics::{self, Op};
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::change::Change;
+use gx_ir::continuous::Continuous;
+use gx_ir::effect::{Body, Effect, Recipient};
+use gx_ir::filter::{CardType, ObjRef, ObjSet};
+use gx_ir::keyword::Keyword;
+use gx_ir::statics::{Scope, StaticAbility};
+use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
+
+fn spell_grant(keyword: Keyword) -> Card {
+    Card {
+        types: vec![CardType::Instant],
+        abilities: vec![Ability::Spell(Body {
+            targets: Vec::new(),
+            effects: vec![Effect::Continuous(Continuous {
+                changes: vec![Change::GrantKeyword(keyword)],
+                on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
+            })],
+        })],
+        ..Card::default()
+    }
+}
+
+fn static_grant(keyword: Keyword) -> StaticAbility {
+    StaticAbility {
+        scope: Scope::Objects(ObjSet::One(ObjRef::Source)),
+        changes: vec![Change::GrantKeyword(keyword)],
+        cond: None,
+    }
+}
+
+/// Limitation `engine:keyword bit`: a spell effect granting a keyword with no
+/// signature bit refuses rather than emitting `AddKeywords(0)`.
+#[test]
+fn spell_grant_without_signature_bit_refuses() {
+    let e = compile(
+        &spell_grant(Keyword::TrampleOverPlaneswalkers),
+        &Subtypes::default(),
+    )
+    .expect_err("keyword without signature bit must refuse");
+    assert_eq!(e, "engine:keyword bit");
+}
+
+/// Limitation `engine:keyword bit`: a static ability granting a keyword with no
+/// signature bit refuses rather than emitting `AddKeywords(0)`.
+#[test]
+fn static_grant_without_signature_bit_refuses() {
+    let e = statics::row(
+        &static_grant(Keyword::TrampleOverPlaneswalkers),
+        &Subtypes::default(),
+    )
+    .expect_err("keyword without signature bit must refuse");
+    assert_eq!(e, "engine:keyword bit");
+}
+
+/// Guard: a spell effect granting a signature keyword compiles to `AddKeywords`.
+#[test]
+fn spell_grant_with_signature_bit_compiles() {
+    let row = compile(&spell_grant(Keyword::Flying), &Subtypes::default()).expect("compiles");
+    let ops: Vec<Op> = row.effects.spell[0].iter().map(|p| p.op).collect();
+    assert_eq!(ops, [Op::AddKeywords(kw::FLYING)]);
+}
+
+/// Guard: a static ability granting a signature keyword compiles to `AddKeywords`.
+#[test]
+fn static_grant_with_signature_bit_compiles() {
+    let row = statics::row(&static_grant(Keyword::Flying), &Subtypes::default()).expect("compiles");
+    let ops: Vec<Op> = row.parts.iter().map(|p| p.op).collect();
+    assert_eq!(ops, [Op::AddKeywords(kw::FLYING)]);
+}
