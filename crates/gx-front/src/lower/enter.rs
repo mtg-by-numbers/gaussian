@@ -12,18 +12,27 @@
 //! lowers its condition with `flow::condition` into `Entry::tapped_if`; any
 //! other `If` refuses `shape:enter condition`.
 //!
+//! A `Replacement` whose `active` is `Battlefield`, whose event is `Enter` of
+//! objects other than `SameObject(Source)`, and whose body is one `Effect`
+//! `ModifyEvent` `AddCounters` lowers to `Ability::Enter` with one
+//! [`gx_ir::enter::Grant`]: `who` with `Not(SameObject(Source))` dropped from
+//! a top-level `AllOf`, `counter`, and `amount` as a constant `1..=255` or a
+//! `CountObjects` of a `Zone` `Permanent` `Shared Battlefield` set with
+//! `Not(SameObject(EventSubject))` dropped (CR 614.1c, 614.12). Other
+//! battlefield replacements return `None` and keep their census kind refusals.
+//!
 //! Refused by name: a condition of another shape (`shape:enter condition`), a payment
-//! (`shape:enter payment`), a choice (`shape:enter choice`) and any other
-//! counter amount (`shape:enter counter amount`). A replacement that is not
-//! `SourceEntering` keeps today's `Ability::Replacement` refusal.
+//! (`shape:enter payment`), a choice (`shape:enter choice`), any other
+//! counter amount (`shape:enter counter amount`) and any other grant shape
+//! (`shape:entry grant`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Refusal, args, flow, kind, shape};
+use super::{Refusal, args, filter, flow, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::effect::Counter;
-use gx_ir::enter::Entry;
+use gx_ir::enter::{Entry, Grant};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -40,15 +49,154 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/2";
+pub const VERSION: &str = "enter/3";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
-    if x.get("active").and_then(Value::str) != Some("SourceEntering") {
+    match x.get("active").and_then(Value::str) {
+        Some("SourceEntering") => Some(entry(x).map(|e| Ability::Enter(Box::new(e)))),
+        Some("Battlefield") => {
+            let (objects, add) = grant_parts(x)?;
+            Some(grant(objects, add).map(|g| {
+                Ability::Enter(Box::new(Entry {
+                    grants: vec![g],
+                    ..Entry::default()
+                }))
+            }))
+        }
+        _ => None,
+    }
+}
+
+/// Whether `a` (through any `WithPresentation` wrapper) is a battlefield
+/// entry-grant `Replacement` that [`ability`] lowers (`super::judge` uses this
+/// to exempt `ReplacementActive::Battlefield` and `ObjectRef::EventSubject`
+/// from that ability's missing kinds without adding them to [`KINDS`]).
+pub(crate) fn lowers_battlefield_grant(mut a: &Value) -> bool {
+    while kind(a) == Some("WithPresentation") {
+        let Some(inner) = args(a).get("ability") else {
+            return false;
+        };
+        a = inner;
+    }
+    if kind(a) != Some("Replacement") {
+        return false;
+    }
+    let x = args(a);
+    x.get("active").and_then(Value::str) == Some("Battlefield") && matches!(ability(x), Some(Ok(_)))
+}
+
+/// The `(objects, add_counters)` of a battlefield entry grant, or `None` when
+/// the replacement is not an `Enter` of other objects with one `ModifyEvent`
+/// `AddCounters` instruction.
+fn grant_parts(x: &Value) -> Option<(&Value, &Value)> {
+    let ev = x.get("event");
+    if own_entering(ev) {
         return None;
     }
-    Some(entry(x).map(|e| Ability::Enter(Box::new(e))))
+    let objects = ev?.get("Enter")?.get("objects")?;
+    let [i] = x
+        .get("body")
+        .and_then(|b| b.get("instructions"))
+        .and_then(Value::arr)?
+    else {
+        return None;
+    };
+    if kind(i) != Some("Effect") {
+        return None;
+    }
+    let op = args(i).get("operation")?;
+    if kind(op) != Some("ModifyEvent") {
+        return None;
+    }
+    let add = args(op).get("change")?.get("AddCounters")?;
+    Some((objects, add))
+}
+
+/// Whether `v` is `Not(SameObject(target))`.
+fn is_not_same(v: &Value, target: &str) -> bool {
+    kind(v) == Some("Not")
+        && kind(args(v)) == Some("SameObject")
+        && kind(args(args(v))) == Some(target)
+}
+
+/// Drops every `Not(SameObject(target))` atom from a top-level `AllOf`.
+fn strip_not_same(v: &Value, target: &str) -> Value {
+    if kind(v) != Some("AllOf") {
+        return v.clone();
+    }
+    let Some(items) = args(v).arr() else {
+        return v.clone();
+    };
+    let kept: Vec<Value> = items
+        .iter()
+        .filter(|item| !is_not_same(item, target))
+        .cloned()
+        .collect();
+    Value::Obj(vec![
+        ("kind".into(), Value::Str("AllOf".into())),
+        ("args".into(), Value::Arr(kept)),
+    ])
+}
+
+/// Lowers one battlefield entry grant (CR 614.1c, 614.12).
+fn grant(objects: &Value, add: &Value) -> Result<Grant, Refusal> {
+    let who = filter::filter(&strip_not_same(objects, "Source"))?;
+    let k = counter(add.get("kind").unwrap_or(&Value::Null))?;
+    let n = grant_amount(add.get("amount").unwrap_or(&Value::Null))?;
+    Ok(Grant {
+        who,
+        counter: k,
+        amount: n,
+    })
+}
+
+/// A grant's counter amount: a constant `1..=255`, or `CountObjects` of a
+/// `Zone` `Permanent` `Shared Battlefield` set with `Not(SameObject(EventSubject))`
+/// dropped from a top-level `AllOf` (CR 614.12).
+fn grant_amount(v: &Value) -> Result<Num, Refusal> {
+    match kind(v) {
+        Some("Constant") => args(v)
+            .int()
+            .filter(|n| (1..=255).contains(n))
+            .and_then(|n| i32::try_from(n).ok())
+            .map(Num::Fixed)
+            .ok_or_else(|| shape("entry grant")),
+        Some("CountObjects") => {
+            let s = args(v);
+            if kind(s) != Some("Zone") {
+                return Err(shape("entry grant"));
+            }
+            let za = args(s);
+            let is_bf = za.get("kind").and_then(Value::str) == Some("Permanent")
+                && za
+                    .get("scope")
+                    .and_then(|sc| sc.get("Shared"))
+                    .and_then(Value::str)
+                    == Some("Battlefield");
+            if !is_bf {
+                return Err(shape("entry grant"));
+            }
+            let f = strip_not_same(za.get("filter").unwrap_or(&Value::Null), "EventSubject");
+            let cleaned = Value::Obj(vec![
+                ("kind".into(), Value::Str("Zone".into())),
+                (
+                    "args".into(),
+                    Value::Obj(vec![
+                        ("kind".into(), Value::Str("Permanent".into())),
+                        (
+                            "scope".into(),
+                            Value::Obj(vec![("Shared".into(), Value::Str("Battlefield".into()))]),
+                        ),
+                        ("filter".into(), f),
+                    ]),
+                ),
+            ]);
+            Ok(Num::Count(Box::new(filter::set(&cleaned)?)))
+        }
+        _ => Err(shape("entry grant")),
+    }
 }
 
 /// Whether `ev` is `Enter` of the source itself (CR 614.1c).

@@ -73,7 +73,7 @@ fn enter_registers_its_kinds() {
     ] {
         assert!(enter::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(enter::VERSION, "enter/2");
+    assert_eq!(enter::VERSION, "enter/3");
 }
 
 /// CR 614.1d: "enters tapped".
@@ -85,7 +85,8 @@ fn enters_tapped_lowers() {
         Entry {
             tapped: true,
             tapped_if: None,
-            counters: vec![]
+            counters: vec![],
+            grants: vec![],
         }
     );
 }

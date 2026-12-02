@@ -15,15 +15,22 @@
 //! tapped). A condition that does not fold refuses `engine:enter condition
 //! <kind>`.
 
-use crate::filter::{Refusal, Subtypes};
+use crate::filter::{Refusal, Subtypes, type_bit};
 use crate::routine::{counter, trigger_cond};
 use gx_ir::effect::{Body, Counter, Effect};
-use gx_ir::enter::Entry;
+use gx_ir::enter::{Entry, Grant as IrGrant};
+use gx_ir::filter::{Filter, ObjSet, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
+use gx_prog::enter::Grant;
 use gx_prog::spell::Cond;
 
-/// A face's entry rows: tapped, and (counter id, amount, amount is X) pairs.
+/// Maximum entering-counter grants compiled on one face.
+const MAX_GRANTS: usize = 2;
+
+/// A face's entry rows: tapped, (counter id, amount, amount is X) pairs,
+/// and entering-counter grants for other permanents its controller puts onto
+/// the battlefield (CR 614.1c, 614.12).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rows {
     /// It enters tapped (CR 614.1d).
@@ -32,6 +39,9 @@ pub struct Rows {
     pub tapped_if: Option<[Cond; 2]>,
     /// Up to two counter pairs (CR 122.6); id 0 is an empty pair.
     pub counters: [(u8, u8, bool); 2],
+    /// Entering-counter grants for other permanents its controller puts onto
+    /// the battlefield (CR 614.1c, 614.12; at most two per face).
+    pub grants: Vec<Grant>,
 }
 
 impl Rows {
@@ -92,7 +102,116 @@ pub fn row(e: &Entry, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         };
         add(rows, id, n, x)?;
     }
+    for g in &e.grants {
+        if rows.grants.len() >= MAX_GRANTS {
+            return Err("engine:entry grants".into());
+        }
+        rows.grants.push(compile_grant(g, st)?);
+    }
     Ok(())
+}
+
+fn counter_id(k: Counter) -> u8 {
+    match k {
+        Counter::PlusOne => counter::PLUS_ONE,
+        Counter::MinusOne => counter::MINUS_ONE,
+    }
+}
+
+/// Collects atoms of an entry-grant filter (`AllOf` of at most one `Type`,
+/// at most one `Subtype`, and `Controller(You)`, plus optional `Permanent`
+/// when `allow_permanent`).
+fn collect_grant_atoms(
+    items: &[Filter],
+    allow_permanent: bool,
+    st: &Subtypes,
+    types_any: &mut u16,
+    subtype: &mut u16,
+    you: &mut bool,
+) -> Result<(), Refusal> {
+    for atom in items {
+        match atom {
+            Filter::AllOf(inner) => {
+                collect_grant_atoms(inner, allow_permanent, st, types_any, subtype, you)?;
+            }
+            Filter::Permanent if allow_permanent => {}
+            Filter::Type(t) => {
+                if *types_any != 0 {
+                    return Err("engine:entry grant".into());
+                }
+                *types_any = 1u16 << type_bit(*t);
+            }
+            Filter::Subtype(s) => {
+                if *subtype != 0 {
+                    return Err("engine:entry grant".into());
+                }
+                *subtype = st.id(s)?;
+            }
+            Filter::Controller(Relation::You) => *you = true,
+            _ => return Err("engine:entry grant".into()),
+        }
+    }
+    Ok(())
+}
+
+/// Extracts `(types_any, subtype)` from a grant's `AllOf` filter.
+fn grant_filter(f: &Filter, allow_permanent: bool, st: &Subtypes) -> Result<(u16, u16), Refusal> {
+    let Filter::AllOf(items) = f else {
+        return Err("engine:entry grant".into());
+    };
+    let (mut types_any, mut subtype, mut you) = (0u16, 0u16, false);
+    collect_grant_atoms(
+        items,
+        allow_permanent,
+        st,
+        &mut types_any,
+        &mut subtype,
+        &mut you,
+    )?;
+    if !you {
+        return Err("engine:entry grant".into());
+    }
+    Ok((types_any, subtype))
+}
+
+/// Compiles one IR [`IrGrant`] into a program [`Grant`] (CR 614.1c, 614.12).
+fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
+    let (types_any, subtype) = grant_filter(&g.who, false, st)?;
+    let counter = counter_id(g.counter);
+    let (n, per_types, per_subtype) = match &g.amount {
+        Value::Fixed(n) => (
+            u8::try_from(*n)
+                .ok()
+                .filter(|&n| n > 0)
+                .ok_or("engine:entry grant")?,
+            0,
+            0,
+        ),
+        Value::Count(set) => {
+            let ObjSet::Zone {
+                zone: Zone::Battlefield,
+                players: None,
+                filter,
+            } = &**set
+            else {
+                return Err("engine:entry grant".into());
+            };
+            let (pt, ps) = grant_filter(filter, true, st)?;
+            if pt == 0 && ps == 0 {
+                return Err("engine:entry grant".into());
+            }
+            (1, pt, ps)
+        }
+        _ => return Err("engine:entry grant".into()),
+    };
+    Ok(Grant {
+        types_any,
+        subtype,
+        counter,
+        n,
+        per_types,
+        per_subtype,
+    })
 }
 
 /// Adds `n` (or X) counters of `id` to the first pair of that id and form,

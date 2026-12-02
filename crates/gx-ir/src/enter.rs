@@ -9,8 +9,24 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::effect::Counter;
+use crate::filter::Filter;
 use crate::flow::Cond;
 use crate::value::Value;
+
+/// A permanent's replacement on how other objects its controller will control
+/// enter, CR 614.1c: each object matching `who` enters with `amount` counters;
+/// `amount` is a constant or the count of a set taken before the batch,
+/// CR 614.12.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Grant {
+    /// Which entering objects receive the counters.
+    pub who: Filter,
+    /// The kind of counter added as each matching object enters (CR 122.6).
+    pub counter: Counter,
+    /// The number of counters: a constant or the count of a set taken before
+    /// the batch (CR 614.12).
+    pub amount: Value,
+}
 
 /// What a permanent's own replacement effects change as it enters (CR 614.1c).
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -24,4 +40,7 @@ pub struct Entry {
     /// It enters with these counters (CR 122.6): a kind and an amount, a
     /// constant or the X its spell was cast with (CR 107.3m).
     pub counters: Vec<(Counter, Value)>,
+    /// Replacements on how other objects its controller puts onto the
+    /// battlefield enter with counters (CR 614.1c, 614.12).
+    pub grants: Vec<Grant>,
 }
