@@ -249,6 +249,7 @@ fn filtered(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Targ
     if !ws.is_empty() {
         t.filter = words::filter(0, &ws, 0, ids, mutation)?;
     }
+    words::spell_target_card_only(&mut t, *k, mutation);
     Ok(t)
 }
 

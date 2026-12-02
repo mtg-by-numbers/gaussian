@@ -44,8 +44,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 717.4 | Leveler level counters are not class levels | `gx-compile::keyword` separate expansions | `compile` | follows |
 | 718 | Group title | none | `definition` | none |
 | 718.1, 718.2, 718.2a, 718.2b | Attractions and the Attraction deck | `gx-state::zone` per-seat Attraction deck zone; deck checks in `gx-core::control::game` | `event` | not-impl |
-| 718.3 | Prototype: cast normally or prototyped; a prototyped permanent has only the inset power, toughness, mana cost and colour | `gx-core::control::cast` 601.2a face choice `prototype`; `gx-view::chars` `printed_face` | `frame` — proven by scenario + mutant `FacesIgnored` | follows |
-| 718.4 | Prototype: elsewhere, and when not prototyped, the card has its normal characteristics | `gx-state::zone` face reset | `event` — proven by scenario + mutant `FacesIgnored` | follows |
+| 718.3 | An Attraction card enters the battlefield from the command zone via an effect | `gx-core::exec` open-an-attraction effect (701.51) | `op` | not-impl |
+| 718.4 | Roll to visit Attractions as the precombat main phase begins | `gx-core::control::step` turn-based action (703.4g, 701.52) | `frame` | not-impl |
 | 718.5 | Visit abilities | `gx-compile::keyword` visit trigger | `compile` | not-impl |
 | 718.6, 718.6a | Astrotorium-back cards go to the junkyard pile instead | `gx-core::replace` zone replacement to the pile | `index` | not-impl |
 | 719 | Group title | none | `definition` | none |

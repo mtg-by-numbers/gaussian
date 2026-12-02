@@ -1,8 +1,8 @@
 # Damage from a source with wither is dealt to a creature as -1/-1
-# counters, not marked damage.
+# counters, not marked damage (CR 702.80a).
 scenario wither-deals-minus-counters
-cites 702.80b 120.3d
-source cr-rule 702.80b
+cites 702.80a 120.3d
+source cr-rule 702.80a
 seats 4
 format duel
 tag combat keyword damage
