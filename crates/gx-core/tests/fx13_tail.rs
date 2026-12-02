@@ -13,7 +13,9 @@ gx_alloc::install!();
 use std::sync::LazyLock;
 
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, apply, step,
+};
 use gx_core::legal::{self, arg_of, class, class_of};
 use gx_log::replay::{Record, verify_into};
 use gx_prog::op::assemble;
@@ -220,6 +222,23 @@ impl W {
             i,
         )
         .unwrap()
+    }
+
+    /// As [`W::apply`], with the staged buffer cut to `len` rows first, and
+    /// the result returned as it is (a capacity stall is an `Err`).
+    fn apply_short(&mut self, d: &Decision, i: u16, len: usize) -> Result<Outcome, StepError> {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
+        let s = core::mem::take(&mut env.staged);
+        env.staged = &mut s[..len];
+        apply::<Full, Rec, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut *self.rec,
+            &mut env,
+            d.tag,
+            i,
+        )
     }
 
     /// Steps, then answers entry 0 until `stop` holds at a decision.
@@ -643,5 +662,45 @@ fn a_bare_leavers_state_based_loss_still_splits() {
         assert_eq!(w.zone(bear), BF, "800.4a: not exiled");
         assert_eq!(w.controller(bear), s);
         split_once(&w, from);
+    });
+}
+
+/// CR 704.5a, 800.4a, 800.4d; #429: a departure tail whose first batch
+/// stalls on capacity is staged again on the next step. The staged buffer
+/// holds one row (length 1: the pass's `SeatLeaves` fits, the tail's rows do
+/// not), so the pass lands `SeatLeaves` and the tail stalls with nothing
+/// emitted; the frame must not say the tail went, or the owed rest never
+/// runs and seat `s`'s creature stays under the leaver's control.
+#[test]
+fn a_stalled_departure_tail_is_staged_again_on_the_next_step() {
+    big(|| {
+        let (mut w, d0) = W::new(153);
+        let s = d0.seat;
+        let u = (s + 1) % 4;
+        let (bear, clasp) = w.clasped(CARD, s, u);
+        w.bare(u);
+        w.em(Event::lose_life(0, u, 40, 0));
+        let d = decision(w.step());
+        let e = w.apply_short(&d, 0, 1);
+        assert!(matches!(e, Err(StepError::Stall(_))), "{e:?}");
+        assert_ne!(
+            w.left() & (1 << u),
+            0,
+            "704.5a: SeatLeaves landed before the stall"
+        );
+        assert_eq!(w.zone(clasp), BF, "the tail did not land");
+        let o = w.step();
+        w.play(o, 20, false);
+        assert_eq!(
+            w.zone(clasp),
+            zone::NONE,
+            "800.4a: the tail ran on the next step"
+        );
+        assert_eq!(
+            w.controller(bear),
+            s,
+            "800.4a: control returns to the owner"
+        );
+        assert!(!w.owed());
     });
 }
