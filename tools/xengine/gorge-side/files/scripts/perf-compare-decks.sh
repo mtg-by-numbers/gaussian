@@ -277,27 +277,38 @@ PY
 import glob, json, os, shutil, sys
 
 src_dir, in_dir, txt_dir = sys.argv[1:4]
-paths = sorted(glob.glob(os.path.join(src_dir, "*.json")))
-decks = []
-for p in paths:
-    try:
-        d = json.load(open(p))
-    except Exception:
-        continue
-    if d.get("commander") or d.get("commanders"):
-        decks.append((p, d))
-if len(decks) < 2:
-    sys.exit(f"expected at least 2 Commander deck JSON files in {src_dir}, found {len(decks)}")
-decks = decks[:5]
+sub_txts = sorted(glob.glob(os.path.join(src_dir, "*-sub.txt")))
+if sub_txts:
+    if len(sub_txts) < 2:
+        sys.exit(f"expected at least 2 *-sub.txt lists in {src_dir}, found {len(sub_txts)}")
+    for idx, txt_path in enumerate(sub_txts, 1):
+        json_path = txt_path[:-4] + ".json"
+        if not os.path.isfile(json_path):
+            sys.exit(f"missing JSON beside {txt_path}: {json_path}")
+        shutil.copyfile(txt_path, os.path.join(txt_dir, f"deck-{idx}.txt"))
+        shutil.copyfile(json_path, os.path.join(in_dir, f"deck-{idx}.json"))
+else:
+    paths = sorted(glob.glob(os.path.join(src_dir, "*.json")))
+    decks = []
+    for p in paths:
+        try:
+            d = json.load(open(p))
+        except Exception:
+            continue
+        if d.get("commander") or d.get("commanders"):
+            decks.append((p, d))
+    if len(decks) < 2:
+        sys.exit(f"expected at least 2 Commander deck JSON files in {src_dir}, found {len(decks)}")
+    decks = decks[:5]
 
-for idx, (p, d) in enumerate(decks, 1):
-    shutil.copyfile(p, os.path.join(in_dir, f"deck-{idx}.json"))
-    with open(os.path.join(txt_dir, f"deck-{idx}.txt"), "w") as fh:
-        cmd = d.get("commander", "")
-        if cmd:
-            fh.write(f"COMMANDER: {cmd}\n")
-        for c in d.get("cards", []):
-            fh.write(f"{c['count']} {c['name']}\n")
+    for idx, (p, d) in enumerate(decks, 1):
+        shutil.copyfile(p, os.path.join(in_dir, f"deck-{idx}.json"))
+        with open(os.path.join(txt_dir, f"deck-{idx}.txt"), "w") as fh:
+            cmd = d.get("commander", "")
+            if cmd:
+                fh.write(f"COMMANDER: {cmd}\n")
+            for c in d.get("cards", []):
+                fh.write(f"{c['count']} {c['name']}\n")
 PY
 		fi
 	fi
@@ -353,6 +364,20 @@ PY
 		"$dpod_bin" -cards "$cards_dir" -census "$out_dir/work/in" -census-out "$census_out" >/dev/null
 		if [[ -f "$census_out/blockers.tsv" ]]; then
 			awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
+		fi
+		if [[ "$num_staged" -ge 4 ]]; then
+			local dpod_out="$out_dir/work/dpod-out"
+			if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
+				if [[ -f "$dpod_out/substitutions.tsv" ]]; then
+					awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
+				fi
+			elif [[ ! -s "$dpod_refusals" ]]; then
+				die "dpod 4-seat pod check failed: $(cat "$out_dir/work/dpod.stderr")"
+			fi
+		fi
+		if [[ -s "$dpod_refusals" ]]; then
+			awk -F'\t' '!seen[$1 FS $2]++' "$dpod_refusals" > "${dpod_refusals}.tmp"
+			mv "${dpod_refusals}.tmp" "$dpod_refusals"
 		fi
 	fi
 
@@ -454,7 +479,7 @@ PY
 	python3 -I - "$cards_dir/cardsfolder" "$out_dir/work/in" "$out_dir/decks" "$out_dir" \
 		"$seats" "$min_decks" "$(IFS=,; printf '%s' "${checked_engines[*]}")" \
 		"${refusal_specs[@]}" <<'PY'
-import glob, json, os, re, sys
+import glob, json, os, re, shutil, sys
 
 cardsfolder = sys.argv[1]
 in_dir = sys.argv[2]
@@ -576,6 +601,8 @@ if len(deck_paths) < min_decks:
     sys.exit(f"perf-compare-decks: only {len(deck_paths)} input decks, need at least {min_decks}")
 
 report_decks = []
+gorge_refusals_rows = []
+gorge_refusals_seen = set()
 kept_idx = 0
 
 for idx, path in enumerate(deck_paths, 1):
@@ -583,13 +610,16 @@ for idx, path in enumerate(deck_paths, 1):
     stem = f"deck-{idx}"
     d = json.load(open(path))
     cards = d.get("cards", [])
-    cmd = d.get("commander", "") if seats == 4 else ""
 
     # Check gorge corpus presence first (no stand-ins).
     gorge_missing_nonland = 0
     gorge_missing_land = 0
     for e in cards:
         if not in_corpus(e["name"]):
+            rkey = (stem, norm_name(e["name"]))
+            if rkey not in gorge_refusals_seen:
+                gorge_refusals_seen.add(rkey)
+                gorge_refusals_rows.append(f"{stem}\t{e['name']}\tgorge\tnot in corpus\n")
             if is_land(e["name"]):
                 gorge_missing_land += int(e["count"])
             else:
@@ -619,6 +649,8 @@ for idx, path in enumerate(deck_paths, 1):
                     ld += int(e["count"])
                 else:
                     nl += int(e["count"])
+        if "*" in ref_cards and nl == 0 and ld == 0:
+            nl += 1
         per_engine[eng] = {
             "refused_nonland": nl,
             "refused_land": ld,
@@ -634,14 +666,11 @@ for idx, path in enumerate(deck_paths, 1):
     if survived:
         kept_idx += 1
         # Copy the unmodified deck verbatim (zero stand-ins).
-        with open(os.path.join(decks_out, f"deck-{kept_idx}.json"), "w") as fh:
-            json.dump(d, fh, indent=2)
-            fh.write("\n")
-        with open(os.path.join(decks_out, f"deck-{kept_idx}.txt"), "w") as fh:
-            if cmd:
-                fh.write(f"COMMANDER: {cmd}\n")
-            for c in cards:
-                fh.write(f"{c['count']} {c['name']}\n")
+        shutil.copyfile(path, os.path.join(decks_out, f"deck-{kept_idx}.json"))
+        shutil.copyfile(
+            os.path.join(out_dir, "work", "txt", f"deck-{idx}.txt"),
+            os.path.join(decks_out, f"deck-{kept_idx}.txt"),
+        )
         if seats == 2:
             with open(os.path.join(decks_out, f"deck-{kept_idx}.dck"), "w") as fh:
                 fh.write(f"NAME:deck {kept_idx}\n")
@@ -653,6 +682,9 @@ for idx, path in enumerate(deck_paths, 1):
         "status": "kept" if survived else "dropped",
         "per_engine": per_engine,
     })
+
+with open(os.path.join(out_dir, "work", "refusals", "gorge.tsv"), "w") as fh:
+    fh.writelines(gorge_refusals_rows)
 
 passed = kept_idx >= min_decks
 survivors = [rd["label"] for rd in report_decks if rd["status"] == "kept"]

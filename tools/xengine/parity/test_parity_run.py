@@ -59,8 +59,42 @@ while i < len(args):
         i += 2
 
 seats = int(opts.get("seats", "4"))
-decks_dir = opts["decks"]
-deck_files = sorted(f for f in os.listdir(decks_dir) if f.endswith(".txt"))
+decks_dir = opts.get("decks", "")
+deck_files = sorted(f for f in os.listdir(decks_dir) if f.endswith(".txt")) if decks_dir and os.path.isdir(decks_dir) else []
+
+if opts.get("census"):
+    c_out = opts["census-out"]
+    os.makedirs(c_out, exist_ok=True)
+    rows = ["deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason"]
+    in_dir = opts["census"]
+    for fn in sorted(os.listdir(in_dir)):
+        if not fn.endswith(".json"):
+            continue
+        stem = os.path.splitext(fn)[0]
+        d = json.load(open(os.path.join(in_dir, fn)))
+        for entry in d.get("cards", []):
+            if entry["name"] in cfg.get("census_refuse", []):
+                rows.append(f"{stem}\t{entry['name']}\t{entry['count']}\t0\tnot_lowered\tmock\tmock\tmock census refusal")
+    with open(os.path.join(c_out, "blockers.tsv"), "w") as fh:
+        fh.write("\n".join(rows) + "\n")
+    sys.exit(0)
+
+if opts.get("write"):
+    w_out = opts["write"]
+    os.makedirs(w_out, exist_ok=True)
+    rows = ["deck\tcard\tcopies\treplacement\twhy"]
+    in_dir = opts["decks"]
+    for fn in sorted(os.listdir(in_dir)):
+        if not fn.endswith(".json"):
+            continue
+        stem = os.path.splitext(fn)[0]
+        d = json.load(open(os.path.join(in_dir, fn)))
+        for entry in d.get("cards", []):
+            if entry["name"] in cfg.get("subst_refuse", []):
+                rows.append(f"{stem}\t{entry['name']}\t{entry['count']}\tPlains\tmock pod substitution")
+    with open(os.path.join(w_out, "substitutions.tsv"), "w") as fh:
+        fh.write("\n".join(rows) + "\n")
+    sys.exit(0)
 
 if opts.get("check"):
     for f in deck_files:
@@ -68,6 +102,8 @@ if opts.get("check"):
         for card in sorted(set(parse_deck(os.path.join(decks_dir, f)))):
             if card in cfg.get("check_chance", []):
                 print(f"{stem}\t{card}\tchance: shuffles library")
+            if card in cfg.get("check_refuse", []):
+                print(f"{stem}\t{card}\tunsupported mock card")
     sys.exit(0)
 
 games = int(opts.get("games", "0"))
@@ -183,6 +219,43 @@ def write_standin_decks(decks_dir, extra_cards=None, seats=4):
         lines.append(f"10 {b}")
         with open(os.path.join(decks_dir, f"deck-{i + 1}.txt"), "w") as fh:
             fh.write("\n".join(lines) + "\n")
+
+
+def write_sub_decks_and_corpus(decks_dir, cards_dir, stems=("001", "002", "004", "005"), extra_cards=None):
+    os.makedirs(decks_dir, exist_ok=True)
+    cf = os.path.join(cards_dir, "cardsfolder")
+    os.makedirs(cf, exist_ok=True)
+    basics = ["Plains", "Island", "Swamp", "Mountain"]
+    all_cards = set()
+    for i, stem in enumerate(stems):
+        b = basics[i % len(basics)]
+        cmd = f"Standin Leader {i + 1}"
+        cards = list(extra_cards or [])
+        while len(cards) < 10:
+            cards.append(f"Standin Relic {i + 1}-{len(cards)}")
+        txt_lines = ["Commander", f"1 {cmd}", "", "Deck"]
+        json_cards = [{"count": 1, "name": cmd}]
+        all_cards.add((cmd, False))
+        for c in cards:
+            txt_lines.append(f"1 {c}")
+            json_cards.append({"count": 1, "name": c})
+            all_cards.add((c, False))
+        txt_lines.append(f"10 {b}")
+        json_cards.append({"count": 10, "name": b})
+        all_cards.add((b, True))
+        with open(os.path.join(decks_dir, f"{stem}-sub.txt"), "w") as fh:
+            fh.write("\n".join(txt_lines) + "\n")
+        doc = {"name": f"{stem}-sub", "format": "commander", "commander": cmd, "cards": json_cards}
+        with open(os.path.join(decks_dir, f"{stem}-sub.json"), "w") as fh:
+            json.dump(doc, fh, indent=2)
+            fh.write("\n")
+    for name, is_land in all_cards:
+        slug = "".join(ch if ch.isalnum() or ch in " -" else "" for ch in name.lower()).strip()
+        slug = "_".join(slug.replace("-", " ").split())
+        ldir = os.path.join(cf, slug[0])
+        os.makedirs(ldir, exist_ok=True)
+        with open(os.path.join(ldir, slug + ".txt"), "w") as fh:
+            fh.write(f"Name:{name}\nTypes:{'Basic Land' if is_land else 'Creature'}\n")
 
 
 class ParityRunTests(unittest.TestCase):
@@ -323,6 +396,75 @@ class ParityRunTests(unittest.TestCase):
         self.assertIn("60.0%", r.stderr)
         self.assertIn("Tape", r.stderr)
         self.assertTrue(os.path.isfile(os.path.join(out, "excluded.tsv")))
+
+    def test_sub_decks_pass_check_skip_chance_filter_and_report_chance(self):
+        decks = os.path.join(self.root, "sub-decks")
+        cards_dir = os.path.join(self.root, "cards")
+        out = os.path.join(self.root, "out")
+        write_sub_decks_and_corpus(decks, cards_dir, extra_cards=["Standin Spark"])
+        gx = make_wrapper(self.root, "gaussian", {"runtime_chance": ["Standin Spark"]})
+        go = make_wrapper(self.root, "gorge", {})
+        di = make_wrapper(self.root, "dirac", {})
+
+        r = self.run_pcr(
+            "--parity-only", "--seats", "4", "--out", out, "--decks", decks,
+            "--cards", cards_dir, "--parity-py", PARITY_PY, "--parity-games", "4",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(out, "parity", "decks")))
+        with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        par = doc["parity"]
+        self.assertTrue(par["deck_check"]["passed"])
+        self.assertTrue(par["chance_filter"]["skipped"])
+        self.assertEqual(par["chance_excluded_by_engine"]["canon-fixed"]["gaussian"], 4)
+        self.assertEqual(par["chance_excluded_by_engine"]["canon-fixed"]["gorge"], 0)
+        self.assertEqual(par["chance_excluded_by_engine"]["canon-fixed"]["dirac"], 0)
+        self.assertEqual(par["canon-fixed"]["all"]["excluded_by_reason"].get("chance"), 4)
+
+    def test_sub_decks_refusal_exits_3_and_prints_subs_command(self):
+        decks = os.path.join(self.root, "sub-decks")
+        cards_dir = os.path.join(self.root, "cards")
+        out = os.path.join(self.root, "out")
+        write_sub_decks_and_corpus(decks, cards_dir, extra_cards=["Standin Blocker"])
+        gx = make_wrapper(self.root, "gaussian", {"check_refuse": ["Standin Blocker"]})
+        go = make_wrapper(self.root, "gorge", {})
+        di = make_wrapper(self.root, "dirac", {})
+
+        r = self.run_pcr(
+            "--parity-only", "--seats", "4", "--out", out, "--decks", decks,
+            "--cards", cards_dir, "--parity-py", PARITY_PY, "--parity-games", "4",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(r.returncode, 3, r.stderr + "\n" + r.stdout)
+        self.assertIn("refused gorge: 0 cards", r.stdout)
+        self.assertIn("refused dirac: 0 cards", r.stdout)
+        self.assertIn("refused gaussian: 1 cards", r.stdout)
+        self.assertIn("python3 -I tools/decks/subs.py --lists <precon ids dir> --stems 001,002,004,005", r.stdout)
+        self.assertIn("--exclude " + os.path.join(out, "deck-check", "work", "refusals", "gaussian.tsv"), r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(out, "start.jsonl")))
+        self.assertFalse(os.path.exists(os.path.join(out, "parity")))
+
+    def test_sub_decks_dpod_substitutions_tsv_exits_3(self):
+        decks = os.path.join(self.root, "sub-decks")
+        cards_dir = os.path.join(self.root, "cards")
+        out = os.path.join(self.root, "out")
+        write_sub_decks_and_corpus(decks, cards_dir, extra_cards=["Standin Subbed"])
+        gx = make_wrapper(self.root, "gaussian", {})
+        go = make_wrapper(self.root, "gorge", {})
+        # Census reports 0 blockers; only dpod -write substitutions.tsv has a data row.
+        di = make_wrapper(self.root, "dirac", {"subst_refuse": ["Standin Subbed"]})
+
+        r = self.run_pcr(
+            "--parity-only", "--seats", "4", "--out", out, "--decks", decks,
+            "--cards", cards_dir, "--parity-py", PARITY_PY, "--parity-games", "4",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(r.returncode, 3, r.stderr + "\n" + r.stdout)
+        self.assertIn("refused dirac: 1 cards", r.stdout)
+        self.assertIn("--exclude " + os.path.join(out, "deck-check", "work", "refusals", "dirac.tsv"), r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(out, "start.jsonl")))
 
 
 if __name__ == "__main__":
