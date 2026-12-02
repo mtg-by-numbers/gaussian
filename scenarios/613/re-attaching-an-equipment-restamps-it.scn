@@ -1,0 +1,48 @@
+# Attaching an Aura, Equipment, or Fortification gives it a new timestamp
+# (CR 613.7e). An Equipment in play with a layer-4 set-subtype static starts
+# newer than an earlier global set-subtype enchantment, so its host has the
+# Equipment's subtype. A newer global set-subtype enchantment then enters and
+# overrides both creatures; re-attaching the Equipment to the second creature
+# gives it a fresh timestamp newer than that enchantment, so the new host takes
+# the Equipment's subtype while the old host keeps the enchantment's.
+scenario re-attaching-an-equipment-restamps-it
+cites 613.7e
+source cr-rule 613.7e
+seats 2
+format duel
+tag layer subtype attach
+def "Ash Banner" enchantment static set-subtype Wisp creatures
+def "Gilded Mantle" artifact equipment equip {0} static set-subtype Golem attached
+def "Mist Cloak" enchantment static set-subtype Spirit creatures
+def "Grove Elf" creature 1/1 subtype Elf
+
+[setup]
+card p1 battlefield "Grove Elf" as @h1
+card p1 battlefield "Grove Elf" as @h2
+card p1 battlefield "Ash Banner"
+card p1 battlefield "Gilded Mantle" attached @h1 as @m
+card p1 hand "Mist Cloak" as @mist
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @h1 Golem
+subtype @h2 Wisp
+
+[actions]
+p1 op MOVE @mist battlefield
+
+[expect]
+subtype @h1 Spirit
+subtype @h2 Spirit
+
+[actions]
+p1 activate @m target @h2
+p1 pass
+p2 pass
+
+[expect]
+subtype @h2 Golem
+subtype @h1 Spirit
