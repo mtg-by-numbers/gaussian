@@ -492,4 +492,7 @@ pub mod leg {
     /// Activate only once each turn per permanent (CR 602.5b): tracked per
     /// object and ability, persisting across controller changes.
     pub const ONCE_PER_TURN: u8 = 8;
+    /// Activate only as an instant (CR 602.5e): only when the controller has
+    /// priority, so never offered while paying a cost (CR 605.3a).
+    pub const INSTANT_ONLY: u8 = 9;
 }

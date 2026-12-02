@@ -265,7 +265,8 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
     if m == Mutation::CostLegsDropped {
         return Ok(Vec::new());
     }
-    a.costs
+    let mut out: Vec<Leg> = a
+        .costs
         .iter()
         .filter(|l| {
             !(matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
@@ -319,7 +320,15 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 filter: Filter::ANY,
             }),
         })
-        .collect()
+        .collect::<Result<Vec<_>, String>>()?;
+    if a.instant {
+        out.push(Leg {
+            kind: leg::INSTANT_ONLY,
+            n: 0,
+            filter: Filter::ANY,
+        });
+    }
+    Ok(out)
 }
 
 /// A routine's text as the mutation reads it: under `OpponentsAreEveryone`
