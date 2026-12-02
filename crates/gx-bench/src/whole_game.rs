@@ -41,6 +41,9 @@ pub struct GameResult {
     pub over: bool,
     /// Capacity stalls counted by `step` and `apply`.
     pub stalls: u32,
+    /// Approximated mana-source listings summed across `step` and `apply`
+    /// (report-only, never a stall).
+    pub mana_approx: u32,
     /// Winners' seat mask at game end.
     pub winners: u8,
 }
@@ -136,6 +139,7 @@ impl Fixture {
             turns: self.world.stats.turns,
             over: self.world.stats.over,
             stalls: self.world.cmdr.stalls,
+            mana_approx: self.world.cmdr.mana_approx,
             winners: self.world.stats.winners,
         })
     }

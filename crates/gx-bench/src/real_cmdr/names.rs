@@ -637,7 +637,7 @@ pub fn render_summary(s: &Summary, decks: usize, top: usize) -> String {
 pub fn render_run(r: &SeedRun) -> String {
     let losses: Vec<String> = r.losses.iter().map(|(k, h)| format!("{k}:{h}")).collect();
     let mut o = format!(
-        "seed {}: turns={} decisions={} casts={} commander_casts={} over={} winners={:#06b} losses={} stalls={} allocs={} families={}\n",
+        "seed {}: turns={} decisions={} casts={} commander_casts={} over={} winners={:#06b} losses={} stalls={} approx={} allocs={} families={}\n",
         r.seed,
         r.turns,
         r.decisions,
@@ -647,6 +647,7 @@ pub fn render_run(r: &SeedRun) -> String {
         r.winners,
         losses.join(","),
         r.stalls,
+        r.mana_approx,
         r.allocs,
         r.families.len()
     );

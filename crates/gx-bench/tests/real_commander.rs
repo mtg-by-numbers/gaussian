@@ -313,8 +313,36 @@ fn fixed_decks_are_pinned_legal_and_play() {
     else {
         return skip();
     };
+    println!(
+        "real_commander: fixed seed 3 stalls={} mana_approx={} mana_approx_max={}",
+        r.cmdr.stalls, r.cmdr.mana_approx, r.cmdr.mana_approx_max
+    );
     assert_eq!(r.stats.allocs, 0, "fixed seed 3: allocated while armed");
     assert_eq!(r.cmdr.stalls, 0, "fixed seed 3: capacity stalls");
+    assert!(
+        r.cmdr.mana_approx >= r.cmdr.mana_approx_max,
+        "fixed seed 3: mana_approx ({}) < mana_approx_max ({})",
+        r.cmdr.mana_approx,
+        r.cmdr.mana_approx_max
+    );
+}
+
+/// `CmdrStats::absorb` sums stalls and approximated mana listings with
+/// saturation and keeps the largest single-environment `mana_approx`.
+#[test]
+fn absorb_keeps_the_sum_and_the_maximum() {
+    let mut s = n4::CmdrStats::default();
+    s.absorb(3, 2);
+    s.absorb(0, 5);
+    assert_eq!(s.stalls, 3);
+    assert_eq!(s.mana_approx, 7);
+    assert_eq!(s.mana_approx_max, 5);
+    s.absorb(u32::MAX, u32::MAX);
+    assert_eq!(s.stalls, u32::MAX);
+    assert_eq!(s.mana_approx, u32::MAX);
+    assert_eq!(s.mana_approx_max, u32::MAX);
+    s.absorb(0, 1);
+    assert_eq!(s.mana_approx_max, u32::MAX);
 }
 
 /// Adding a newly lowered stand-in card to the lowered pool does not change
