@@ -22,7 +22,6 @@
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-THIRD_PARTY_URL=${THIRD_PARTY_URL:-https://github.com/cantrip-rs/cantrip-rs}
 THIRD_PARTY_REV=${THIRD_PARTY_REV:-bf480c7c269f840d7e98f2c9ee647dfc342c0f83}
 RUST_TOOLCHAIN=${RUST_TOOLCHAIN:-1.98.0}
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(nproc)}
@@ -31,6 +30,28 @@ export PATH="$HOME/.cargo/bin:/usr/local/go/bin:$PATH"
 die() {
 	printf 'perf-compare-build: %s\n' "$*" >&2
 	exit 1
+}
+
+# The third-party engine is named only at run time: THIRD_PARTY_URL, THIRD_PARTY_PKG (the bench
+# package) and THIRD_PARTY_CRATE (the engine crate) come from the environment, or from
+# tools/xengine/third-party/local.env in the gaussian checkout (sourced, never tracked).
+load_third_party_env() {
+	local f="$1/tools/xengine/third-party/local.env" v
+	local -A kept=()
+	for v in THIRD_PARTY_URL THIRD_PARTY_PKG THIRD_PARTY_CRATE; do
+		[[ -z "${!v:-}" ]] || kept[$v]=${!v}
+	done
+	if [[ -f "$f" ]]; then
+		# shellcheck source=/dev/null
+		source "$f"
+	fi
+	for v in "${!kept[@]}"; do printf -v "$v" '%s' "${kept[$v]}"; done
+	for v in THIRD_PARTY_URL THIRD_PARTY_PKG THIRD_PARTY_CRATE; do
+		if [[ -z "${!v:-}" ]]; then
+			printf 'perf-compare-build: %s is not set (environment or tools/xengine/third-party/local.env)\\n' "$v" >&2
+			exit 2
+		fi
+	done
 }
 
 out="" gx="" tp="" lto=0
@@ -47,6 +68,7 @@ done
 out=$(realpath -m "$out")
 case "$out" in /tmp|/tmp/*) die "--out must never be under /tmp" ;; esac
 gx=$(realpath "$gx")
+load_third_party_env "$gx"
 tp=$(realpath -m "$tp")
 [[ -d "$REPO/.cards/cardsfolder" ]] || die "gorge corpus missing: make fetch-cards compile-cards dirac-tables"
 [[ -f "$gx/crates/gx-bench/examples/xengine.rs" ]] || die "$gx is not a gaussian checkout with the comparison driver"
@@ -93,16 +115,21 @@ build_third_party() {
 		git -C "$tp" checkout -q FETCH_HEAD
 	fi
 	[[ "$(git -C "$tp" rev-parse HEAD)" == "$THIRD_PARTY_REV" ]] || die "third-party checkout is not at $THIRD_PARTY_REV"
-	mkdir -p "$tp/crates/cantrip-bench/examples"
-	cp "$gx/tools/xengine/third-party/xengine.rs" "$tp/crates/cantrip-bench/examples/xengine.rs"
+	local src="$gx/tools/xengine/third-party/xengine.rs" dst="$tp/crates/$THIRD_PARTY_PKG/examples/xengine.rs"
+	mkdir -p "$(dirname "$dst")"
+	sed "s/third_party_engine/$THIRD_PARTY_CRATE/" "$src" >"$dst"
+	[[ "$(grep -o -F -e "$THIRD_PARTY_CRATE" "$dst" | wc -l)" -eq 1 ]] || {
+		printf 'perf-compare-build: the copied driver must name the engine crate exactly once\n' >&2
+		exit 2
+	}
 	# Its cards crate overflows rustc's default stack in LLVM; a larger one is needed.
 	(cd "$tp" && CARGO_HOME="$tp.cargo-home" RUST_MIN_STACK=536870912 \
-		nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p cantrip-bench --example xengine &&
+		nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p "$THIRD_PARTY_PKG" --example xengine &&
 		cp target/release/examples/xengine "$out/third-party-xengine")
 	if [[ "$lto" == 1 ]]; then
 		(cd "$tp" && CARGO_HOME="$tp.cargo-home" RUST_MIN_STACK=536870912 CARGO_TARGET_DIR="$tp/target-lto" \
 			CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
-			nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p cantrip-bench --example xengine &&
+			nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p "$THIRD_PARTY_PKG" --example xengine &&
 			cp target-lto/release/examples/xengine "$out/third-party-lto-xengine")
 	fi
 }

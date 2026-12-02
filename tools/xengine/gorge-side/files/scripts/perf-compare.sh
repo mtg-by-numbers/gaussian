@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # perf-compare.sh: cross-engine two-seat throughput harness (four-seat rows
-# stay out until cantrip can seat four; --seats 4 remains supported where
+# stay out until the third-party engine can seat four; --seats 4 remains supported where
 # available).
 #
 # IMPORTANT: Numbers collected on a loaded machine are not valid benchmark

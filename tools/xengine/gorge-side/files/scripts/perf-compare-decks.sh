@@ -14,7 +14,7 @@
 #
 # Usage:
 #   perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-#       [--cards DIR] [--dpod BIN] [--gaussian BIN] [--cantrip|--third-party BIN]
+#       [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
 #       [--refusals ENGINE=FILE]... [--min-decks 2]
 #
 # --decks DIR stages up to 16 lists (labelled deck 1..16, in name order).
@@ -34,7 +34,7 @@ usage() {
 	cat >&2 <<'EOF'
 Usage:
   perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-      [--cards DIR] [--dpod BIN] [--gaussian BIN] [--cantrip|--third-party BIN]
+      [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
       [--refusals ENGINE=FILE]... [--min-decks 2]
 EOF
 	exit 2
@@ -55,7 +55,7 @@ validate_out_dir() {
 main() {
 	local out_dir="" decks_dir="" cards_dir="$REPO/.cards"
 	local seats=2 pair="A"
-	local dpod_bin="" gaussian_bin="" cantrip_bin=""
+	local dpod_bin="" gaussian_bin="" third_party_bin=""
 	local min_decks=2
 	local -a extra_refusals=()
 
@@ -96,9 +96,9 @@ main() {
 				gaussian_bin=$2
 				shift 2
 				;;
-			--cantrip|--third-party)
-				[[ $# -ge 2 ]] || die "--cantrip requires a value"
-				cantrip_bin=$2
+			--third-party)
+				[[ $# -ge 2 ]] || die "--third-party requires a value"
+				third_party_bin=$2
 				shift 2
 				;;
 			--refusals)
@@ -396,16 +396,16 @@ PY
 		refusal_specs+=("gaussian=$gaussian_refusals")
 	fi
 
-	# 3. Optional cantrip refusal report.
-	if [[ -n "$cantrip_bin" ]]; then
-		[[ -x "$cantrip_bin" ]] || die "--cantrip binary is not executable: $cantrip_bin"
-		checked_engines+=("cantrip")
-		local cantrip_refusals="$out_dir/work/refusals/cantrip.tsv"
-		local c_raw="$out_dir/work/cantrip-check.out"
-		if "$cantrip_bin" --check --seats "$seats" --decks "$out_dir/work/txt" >"$c_raw" 2>&1; then
+	# 3. Optional third-party refusal report.
+	if [[ -n "$third_party_bin" ]]; then
+		[[ -x "$third_party_bin" ]] || die "--third-party binary is not executable: $third_party_bin"
+		checked_engines+=("third_party")
+		local third_party_refusals="$out_dir/work/refusals/third_party.tsv"
+		local c_raw="$out_dir/work/third-party-check.out"
+		if "$third_party_bin" --check --seats "$seats" --decks "$out_dir/work/txt" >"$c_raw" 2>&1; then
 			true
 		fi
-		python3 -I - "$c_raw" "$cantrip_refusals" "cantrip" <<'PY'
+		python3 -I - "$c_raw" "$third_party_refusals" "third_party" <<'PY'
 import re, sys
 raw_path, out_path, eng = sys.argv[1:4]
 seen = set()
@@ -430,7 +430,7 @@ with open(raw_path) as fh, open(out_path, "w") as out:
                     seen.add(("*", card))
                     out.write(f"*\t{card}\t{eng}\trefused\n")
 PY
-		refusal_specs+=("cantrip=$cantrip_refusals")
+		refusal_specs+=("third_party=$third_party_refusals")
 	fi
 
 	# 4. Optional external refusal files (`ENGINE=FILE` or plain `FILE`).

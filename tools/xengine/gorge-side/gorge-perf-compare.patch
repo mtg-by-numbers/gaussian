@@ -3416,8 +3416,8 @@ index 0000000000..7379640fff
 +
 +This document specifies the shared binary flag contract, scripted start format, per-game
 +digest format, fixed policy, deck preparation script, and runner used to compare gorge,
-+dirac, gaussian, and cantrip-rs on the same two-seat games. Four-seat rows stay out of the
-+common comparison until cantrip-rs can seat four decks; four-seat paths (`--seats 4`) remain
++dirac, gaussian, and the third-party engine on the same two-seat games. Four-seat rows stay out of the
++common comparison until the third-party engine can seat four decks; four-seat paths (`--seats 4`) remain
 +supported in gorge and dirac where they already exist.
 +
 +## Shared binary flag contract
@@ -3459,7 +3459,7 @@ index 0000000000..7379640fff
 +  its own way and digests agree only between engines that share a shuffle (gorge and dirac).
 +
 +The two drivers outside this repository: gaussian's `crates/gx-bench/examples/xengine.rs`, and the
-+third-party engine's, kept in gaussian's `tools/bench/cantrip/xengine.rs` and built inside that
++third-party engine's, kept in gaussian's `tools/bench/third-party/xengine.rs` and built inside that
 +engine's checkout by `scripts/perf-compare-build.sh` (nothing of it is copied here).
 +
 +### Seating rotation
@@ -3541,7 +3541,7 @@ index 0000000000..7379640fff
 +
 +```sh
 +scripts/perf-compare-decks.sh --out OUT_DIR [--seats 2] [--pair A|B] [--decks SRC_DIR] \
-+    [--cards .cards] [--dpod BIN] [--gaussian BIN] [--cantrip|--third-party BIN] [--refusals ENGINE=FILE]
++    [--cards .cards] [--dpod BIN] [--gaussian BIN] [--third-party BIN] [--refusals ENGINE=FILE]
 +```
 +
 +- **Zero stand-ins:** every engine plays the identical, unmodified deck lists. There are no
@@ -3550,7 +3550,7 @@ index 0000000000..7379640fff
 +  and deck 2; or up to 16 decks from `--decks SRC_DIR`, labelled in name order) under `OUT_DIR` (never into the repo
 +  tree and never under `/tmp`).
 +- Runs each configured engine's refusal check (`dpod -seats 2`, optional
-+  `--gaussian --check --seats 2 --decks DIR`, optional `--cantrip --check --seats 2 --decks DIR`,
++  `--gaussian --check --seats 2 --decks DIR`, optional `--third-party --check --seats 2 --decks DIR`,
 +  plus any `--refusals ENGINE=FILE`).
 +- Prints per-engine refused-card counts per deck (`deck 1..K`), the surviving deck count and
 +  the survivors' labels.
@@ -3607,7 +3607,7 @@ new file mode 100755
 index 0000000000..a908cbe91a
 --- /dev/null
 +++ b/scripts/perf-compare-build.sh
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,168 @@
 +#!/usr/bin/env bash
 +# perf-compare-build.sh: build the four engines' two-seat drivers for the
 +# cross-engine comparison into one directory, with a manifest.
@@ -3620,7 +3620,7 @@ index 0000000000..a908cbe91a
 +# - gaussian: DIR's crates/gx-bench/examples/xengine.rs, release profile (fat
 +#   LTO, one codegen unit), after tools/cards/fetch.sh links its card release.
 +# - third party: DIR is a checkout of its repository (cloned at THIRD_PARTY_REV
-+#   when absent). The adapter source, DIR_GAUSSIAN/tools/bench/cantrip/xengine.rs,
++#   when absent). The adapter source, DIR_GAUSSIAN/tools/bench/third-party/xengine.rs,
 +#   is copied in as an example of its bench crate and built with its own release
 +#   profile; --third-party-lto adds a fat-LTO, one-codegen-unit second binary.
 +#
@@ -3632,7 +3632,6 @@ index 0000000000..a908cbe91a
 +set -euo pipefail
 +
 +REPO=$(cd "$(dirname "$0")/.." && pwd)
-+THIRD_PARTY_URL=${THIRD_PARTY_URL:-https://github.com/cantrip-rs/cantrip-rs}
 +THIRD_PARTY_REV=${THIRD_PARTY_REV:-bf480c7c269f840d7e98f2c9ee647dfc342c0f83}
 +RUST_TOOLCHAIN=${RUST_TOOLCHAIN:-1.98.0}
 +export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(nproc)}
@@ -3641,6 +3640,28 @@ index 0000000000..a908cbe91a
 +die() {
 +	printf 'perf-compare-build: %s\n' "$*" >&2
 +	exit 1
++}
++
++# The third-party engine is named only at run time: THIRD_PARTY_URL, THIRD_PARTY_PKG (the bench
++# package) and THIRD_PARTY_CRATE (the engine crate) come from the environment, or from
++# tools/xengine/third-party/local.env in the gaussian checkout (sourced, never tracked).
++load_third_party_env() {
++	local f="$1/tools/xengine/third-party/local.env" v
++	local -A kept=()
++	for v in THIRD_PARTY_URL THIRD_PARTY_PKG THIRD_PARTY_CRATE; do
++		[[ -z "${!v:-}" ]] || kept[$v]=${!v}
++	done
++	if [[ -f "$f" ]]; then
++		# shellcheck source=/dev/null
++		source "$f"
++	fi
++	for v in "${!kept[@]}"; do printf -v "$v" '%s' "${kept[$v]}"; done
++	for v in THIRD_PARTY_URL THIRD_PARTY_PKG THIRD_PARTY_CRATE; do
++		if [[ -z "${!v:-}" ]]; then
++			printf 'perf-compare-build: %s is not set (environment or tools/xengine/third-party/local.env)\\n' "$v" >&2
++			exit 2
++		fi
++	done
 +}
 +
 +out="" gx="" tp="" lto=0
@@ -3657,6 +3678,7 @@ index 0000000000..a908cbe91a
 +out=$(realpath -m "$out")
 +case "$out" in /tmp|/tmp/*) die "--out must never be under /tmp" ;; esac
 +gx=$(realpath "$gx")
++load_third_party_env "$gx"
 +tp=$(realpath -m "$tp")
 +[[ -d "$REPO/.cards/cardsfolder" ]] || die "gorge corpus missing: make fetch-cards compile-cards dirac-tables"
 +[[ -f "$gx/crates/gx-bench/examples/xengine.rs" ]] || die "$gx is not a gaussian checkout with the comparison driver"
@@ -3703,16 +3725,21 @@ index 0000000000..a908cbe91a
 +		git -C "$tp" checkout -q FETCH_HEAD
 +	fi
 +	[[ "$(git -C "$tp" rev-parse HEAD)" == "$THIRD_PARTY_REV" ]] || die "third-party checkout is not at $THIRD_PARTY_REV"
-+	mkdir -p "$tp/crates/cantrip-bench/examples"
-+	cp "$gx/tools/bench/cantrip/xengine.rs" "$tp/crates/cantrip-bench/examples/xengine.rs"
++	local src="$gx/tools/bench/third-party/xengine.rs" dst="$tp/crates/$THIRD_PARTY_PKG/examples/xengine.rs"
++	mkdir -p "$(dirname "$dst")"
++	sed "s/third_party_engine/$THIRD_PARTY_CRATE/" "$src" >"$dst"
++	[[ "$(grep -o -F -e "$THIRD_PARTY_CRATE" "$dst" | wc -l)" -eq 1 ]] || {
++		printf 'perf-compare-build: the copied driver must name the engine crate exactly once\n' >&2
++		exit 2
++	}
 +	# Its cards crate overflows rustc's default stack in LLVM; a larger one is needed.
 +	(cd "$tp" && CARGO_HOME="$tp.cargo-home" RUST_MIN_STACK=536870912 \
-+		nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p cantrip-bench --example xengine &&
++		nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p "$THIRD_PARTY_PKG" --example xengine &&
 +		cp target/release/examples/xengine "$out/third-party-xengine")
 +	if [[ "$lto" == 1 ]]; then
 +		(cd "$tp" && CARGO_HOME="$tp.cargo-home" RUST_MIN_STACK=536870912 CARGO_TARGET_DIR="$tp/target-lto" \
 +			CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
-+			nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p cantrip-bench --example xengine &&
++			nice -n 19 cargo "+$RUST_TOOLCHAIN" build --release --locked -p "$THIRD_PARTY_PKG" --example xengine &&
 +			cp target-lto/release/examples/xengine "$out/third-party-lto-xengine")
 +	fi
 +}
@@ -4282,7 +4309,7 @@ index 0000000000..1e2cce91d0
 +#
 +# Usage:
 +#   perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-+#       [--cards DIR] [--dpod BIN] [--gaussian BIN] [--cantrip|--third-party BIN]
++#       [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
 +#       [--refusals ENGINE=FILE]... [--min-decks 2]
 +#
 +# --decks DIR stages up to 16 lists (labelled deck 1..16, in name order).
@@ -4302,7 +4329,7 @@ index 0000000000..1e2cce91d0
 +	cat >&2 <<'EOF'
 +Usage:
 +  perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-+      [--cards DIR] [--dpod BIN] [--gaussian BIN] [--cantrip|--third-party BIN]
++      [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
 +      [--refusals ENGINE=FILE]... [--min-decks 2]
 +EOF
 +	exit 2
@@ -4323,7 +4350,7 @@ index 0000000000..1e2cce91d0
 +main() {
 +	local out_dir="" decks_dir="" cards_dir="$REPO/.cards"
 +	local seats=2 pair="A"
-+	local dpod_bin="" gaussian_bin="" cantrip_bin=""
++	local dpod_bin="" gaussian_bin="" third_party_bin=""
 +	local min_decks=2
 +	local -a extra_refusals=()
 +
@@ -4364,9 +4391,9 @@ index 0000000000..1e2cce91d0
 +				gaussian_bin=$2
 +				shift 2
 +				;;
-+			--cantrip|--third-party)
-+				[[ $# -ge 2 ]] || die "--cantrip requires a value"
-+				cantrip_bin=$2
++			--third-party)
++				[[ $# -ge 2 ]] || die "--third-party requires a value"
++				third_party_bin=$2
 +				shift 2
 +				;;
 +			--refusals)
@@ -4664,16 +4691,16 @@ index 0000000000..1e2cce91d0
 +		refusal_specs+=("gaussian=$gaussian_refusals")
 +	fi
 +
-+	# 3. Optional cantrip refusal report.
-+	if [[ -n "$cantrip_bin" ]]; then
-+		[[ -x "$cantrip_bin" ]] || die "--cantrip binary is not executable: $cantrip_bin"
-+		checked_engines+=("cantrip")
-+		local cantrip_refusals="$out_dir/work/refusals/cantrip.tsv"
-+		local c_raw="$out_dir/work/cantrip-check.out"
-+		if "$cantrip_bin" --check --seats "$seats" --decks "$out_dir/work/txt" >"$c_raw" 2>&1; then
++	# 3. Optional third-party refusal report.
++	if [[ -n "$third_party_bin" ]]; then
++		[[ -x "$third_party_bin" ]] || die "--third-party binary is not executable: $third_party_bin"
++		checked_engines+=("third_party")
++		local third_party_refusals="$out_dir/work/refusals/third_party.tsv"
++		local c_raw="$out_dir/work/third-party-check.out"
++		if "$third_party_bin" --check --seats "$seats" --decks "$out_dir/work/txt" >"$c_raw" 2>&1; then
 +			true
 +		fi
-+		python3 -I - "$c_raw" "$cantrip_refusals" "cantrip" <<'PY'
++		python3 -I - "$c_raw" "$third_party_refusals" "third_party" <<'PY'
 +import re, sys
 +raw_path, out_path, eng = sys.argv[1:4]
 +seen = set()
@@ -4698,7 +4725,7 @@ index 0000000000..1e2cce91d0
 +                    seen.add(("*", card))
 +                    out.write(f"*\t{card}\t{eng}\trefused\n")
 +PY
-+		refusal_specs+=("cantrip=$cantrip_refusals")
++		refusal_specs+=("third_party=$third_party_refusals")
 +	fi
 +
 +	# 4. Optional external refusal files (`ENGINE=FILE` or plain `FILE`).
@@ -5432,7 +5459,7 @@ index 0000000000..80a7850019
 @@ -0,0 +1,255 @@
 +#!/usr/bin/env bash
 +# perf-compare.sh: cross-engine two-seat throughput harness (four-seat rows
-+# stay out until cantrip can seat four; --seats 4 remains supported where
++# stay out until the third-party engine can seat four; --seats 4 remains supported where
 +# available).
 +#
 +# IMPORTANT: Numbers collected on a loaded machine are not valid benchmark
