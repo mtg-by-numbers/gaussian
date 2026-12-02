@@ -173,12 +173,44 @@ macro_rules! scale_rows {
                 run: $m::scale_legal,
                 waiting: "",
             },
+            Bench {
+                name: "scale_layers",
+                seats: $seats,
+                per: 1,
+                unit: "restore, 8 anthems and a set-power static enter, re-pose",
+                run: $m::scale_layers,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_act_clear",
+                seats: $seats,
+                per: 64,
+                unit: "per event, through act",
+                run: $m::scale_act_clear,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_emit_clear",
+                seats: $seats,
+                per: 64,
+                unit: "per event, emit only",
+                run: $m::scale_emit_clear,
+                waiting: "",
+            },
+            Bench {
+                name: "scale_combat",
+                seats: $seats,
+                per: 1,
+                unit: "restore, one 10 against 10 combat (attack, block, damage), re-pose",
+                run: $m::scale_combat,
+                waiting: "",
+            },
         ]
     };
 }
 
-static S4: [Bench; 7] = scale_rows!(n4, 4);
-static S8: [Bench; 7] = scale_rows!(n8, 8);
+static S4: [Bench; 11] = scale_rows!(n4, 4);
+static S8: [Bench; 11] = scale_rows!(n8, 8);
 
 // Report-only policy-cost benches at four seats: each baseline paired with a
 // `Replay` row over the same recorded four-seat Commander game, outside

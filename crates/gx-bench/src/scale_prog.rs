@@ -26,10 +26,22 @@ pub const VANILLA: u16 = 1;
 pub const ANTHEM: u16 = 2;
 /// The anthem static's routine id.
 pub const ANTHEM_ROUTINE: u16 = 0x0100;
+/// The set-power-and-toughness static's card id (layer 7b, CR 613.4b).
+pub const SETTER: u16 = 3;
+/// The setter static's routine id.
+pub const SETTER_ROUTINE: u16 = 0x0101;
 /// The trigger watcher: "whenever a creature dies, each opponent loses 1 life".
 pub const WATCHER: u16 = tstub::DEATH_WATCH;
 /// The replacement: "if a creature would die, exile it instead".
 pub const SHIELD: u16 = rstub::DIE_TO_EXILE;
+
+const OWN_CREATURES: Filter = Filter {
+    self_only: false,
+    types_any: CREATURE,
+    ctl: Rel::You,
+    other: false,
+    attached: false,
+};
 
 const ANTHEM_STATICS: [Static; 1] = [Static {
     routine: ANTHEM_ROUTINE,
@@ -45,13 +57,24 @@ const ANTHEM_PART: Part = Part {
     t: 1,
     from_regs: false,
     cda: false,
-    filter: Filter {
-        self_only: false,
-        types_any: CREATURE,
-        ctl: Rel::You,
-        other: false,
-        attached: false,
-    },
+    filter: OWN_CREATURES,
+};
+
+const SETTER_STATICS: [Static; 1] = [Static {
+    routine: SETTER_ROUTINE,
+    parts: 1,
+    zones: 0,
+}];
+
+const SETTER_PART: Part = Part {
+    layer: layer::L7B,
+    op: Op::SetPt,
+    arg: 0,
+    p: 1,
+    t: 1,
+    from_regs: false,
+    cda: false,
+    filter: OWN_CREATURES,
 };
 
 /// The scaling program: the suite's [`Book`] spell, plus an anthem face and
@@ -83,10 +106,21 @@ impl Program for ScaleBook {
         }
     }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
-        if card == ANTHEM { &ANTHEM_STATICS } else { &[] }
+        match card {
+            ANTHEM => &ANTHEM_STATICS,
+            SETTER => &SETTER_STATICS,
+            _ => &[],
+        }
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        (routine == ANTHEM_ROUTINE && part == 0).then_some(ANTHEM_PART)
+        if part != 0 {
+            return None;
+        }
+        match routine {
+            ANTHEM_ROUTINE => Some(ANTHEM_PART),
+            SETTER_ROUTINE => Some(SETTER_PART),
+            _ => None,
+        }
     }
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
         if card == VANILLA {
@@ -148,11 +182,19 @@ pub enum ScaleOp {
     Enter,
     /// Enumerate the legal list at the posed decision: no restore.
     Legal,
+    /// Restore, 8 anthems and a layer-7b set-power static enter, re-pose.
+    Layers,
+    /// 64 alternating clear Tap/Untap events through `act`, no restore, no re-pose.
+    ActClear,
+    /// 64 alternating clear Tap/Untap events through `emit` only, no restore, no re-pose.
+    EmitClear,
+    /// Restore, one 10 against 10 combat (attack, block, damage), re-pose.
+    Combat,
 }
 
 impl ScaleOp {
     /// Every op, in report order.
-    pub const ALL: [ScaleOp; 7] = [
+    pub const ALL: [ScaleOp; 11] = [
         ScaleOp::Restore,
         ScaleOp::Pass,
         ScaleOp::Turn,
@@ -160,6 +202,10 @@ impl ScaleOp {
         ScaleOp::Anthem,
         ScaleOp::Enter,
         ScaleOp::Legal,
+        ScaleOp::Layers,
+        ScaleOp::ActClear,
+        ScaleOp::EmitClear,
+        ScaleOp::Combat,
     ];
 
     /// Its name on the command line and in the registry (`scale_<name>`).
@@ -172,6 +218,10 @@ impl ScaleOp {
             ScaleOp::Anthem => "anthem",
             ScaleOp::Enter => "enter",
             ScaleOp::Legal => "legal",
+            ScaleOp::Layers => "layers",
+            ScaleOp::ActClear => "act_clear",
+            ScaleOp::EmitClear => "emit_clear",
+            ScaleOp::Combat => "combat",
         }
     }
 
@@ -182,6 +232,9 @@ impl ScaleOp {
 
     /// Whether each unit starts with a restore copy.
     pub const fn restores(self) -> bool {
-        !matches!(self, ScaleOp::Turn | ScaleOp::Legal)
+        !matches!(
+            self,
+            ScaleOp::Turn | ScaleOp::Legal | ScaleOp::ActClear | ScaleOp::EmitClear
+        )
     }
 }

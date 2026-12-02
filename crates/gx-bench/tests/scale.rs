@@ -10,11 +10,25 @@ use gx_bench::suite;
 use gx_bench::transition::{n4, n8};
 
 #[test]
+fn the_new_scaling_ops_exist() {
+    assert_eq!(ScaleOp::ALL.len(), 11);
+    for name in ["layers", "act_clear", "emit_clear", "combat"] {
+        assert!(ScaleOp::parse(name).is_some(), "missing ScaleOp {name}");
+    }
+}
+
+#[test]
 fn every_scaling_bench_runs_with_zero_allocations() {
+    let mut seen = 0usize;
     for b in suite::scaling() {
         let r = (b.run)(3).unwrap_or_else(|e| panic!("{}@{}: {e:?}", b.name, b.seats));
         assert_eq!(r.allocs, 0, "{}@{} allocated", b.name, b.seats);
+        if b.name == "scale_combat" {
+            assert_eq!(r.work, 10, "{}@{} attacked fewer than 10", b.name, b.seats);
+        }
+        seen += 1;
     }
+    assert_eq!(seen, ScaleOp::ALL.len() * 2);
 }
 
 #[test]
@@ -38,6 +52,13 @@ fn the_largest_points_build() {
     ];
     for p in big {
         for op in ScaleOp::ALL {
+            if op == ScaleOp::Combat && (p.triggers > 0 || p.replacements > 0) {
+                // 10-on-10 combat kills 20 creatures, which triggers 64 watchers
+                // past the pending-trigger pool and opens Replace choices on
+                // 16 die-to-exile shields; `scale_run` rejects those points.
+                assert!(n4::scale_run(op, &p, 2).is_err());
+                continue;
+            }
             let r = n4::scale_run(op, &p, 2).unwrap_or_else(|e| panic!("{op:?} at {p:?}: {e:?}"));
             assert_eq!(r.allocs, 0, "{op:?} at {p:?} allocated");
         }
