@@ -12,7 +12,6 @@ file-length	gx-core	crates/gx-core/src/exec.rs	-
 file-length	gx-state	crates/gx-state/src/journal.rs	-
 file-length	gx-state	crates/gx-state/src/zone.rs	-
 machete	gx-infer	crates/gx-infer/Cargo.toml	gx-core
-machete	gx-oracle	crates/gx-oracle/Cargo.toml	gx-alloc
 machete	gx-oracle	crates/gx-oracle/Cargo.toml	gx-blob
 machete	gx-oracle	crates/gx-oracle/Cargo.toml	gx-scenario
 machete	gx-search	crates/gx-search/Cargo.toml	gx-alloc

@@ -52,3 +52,10 @@ filegroup(
     srcs = ["docs/hld/01-store-identity-zones.md"],
     visibility = ["//crates/gx-state:__pkg__"],
 )
+
+# What gx-oracle's canon golden test reads (tools/xengine/parity/golden/*.tsv).
+filegroup(
+    name = "parity_golden",
+    srcs = glob(["tools/xengine/parity/golden/*.tsv"]),
+    visibility = ["//crates/gx-oracle:__pkg__"],
+)

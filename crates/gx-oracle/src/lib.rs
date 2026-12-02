@@ -4,9 +4,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod canon;
 pub mod differ;
 pub mod forge;
 pub mod gorge;
 pub mod harness;
 pub mod phase;
+pub mod trace;
 pub mod xmage;
