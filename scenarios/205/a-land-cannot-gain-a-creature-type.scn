@@ -1,0 +1,29 @@
+# CR 205.3d: an object cannot gain a subtype that doesn't correspond to one
+# of its card types. A land with a creature-type grant ignores it; a creature
+# with the same grant gains it, and a land made a creature first (timestamp
+# order, CR 613.7) gains it too.
+scenario a-land-cannot-gain-a-creature-type
+cites 205.3d
+source cr-rule 205.3d
+seats 2
+format duel
+tag layer subtype
+def "Silt Clearing" land static add-subtype Elf self
+def "Plain Scout" creature 2/2 static add-subtype Elf self
+def "Woken Clearing" land add-type creature self
+def "Bark Mantle" enchantment aura cost {G} target permanent static add-subtype Elf attached
+
+[setup]
+card p1 battlefield "Silt Clearing" as @stone
+card p1 battlefield "Plain Scout" as @scout
+card p1 battlefield "Woken Clearing" as @woken
+card p1 battlefield "Bark Mantle" attached @woken
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-subtype @stone Elf
+subtype @scout Elf
+subtype @woken Elf

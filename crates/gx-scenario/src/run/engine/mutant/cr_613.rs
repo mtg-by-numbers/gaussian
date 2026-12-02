@@ -23,6 +23,9 @@ group! {
     PreventIsNoPrevention,
     /// "Twice that many counters" never applies to a counter effect (CR 614.16).
     CounterReplacementDropped,
+    /// Every subtype's kind reads as unknown, so a grant never checks it against
+    /// the object's types (CR 205.3d).
+    SubtypeKindsUnread,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -35,6 +38,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CantEffectDropped, &["614.17"]),
     (M::PreventIsNoPrevention, &["615.1a"]),
     (M::CounterReplacementDropped, &["614.16"]),
+    (M::SubtypeKindsUnread, &["205.3d"]),
 ];
 
 impl<G: Layout> Game<G> {

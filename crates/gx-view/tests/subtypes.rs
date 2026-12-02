@@ -50,6 +50,13 @@ const S13: [Static; 2] = [st(14)[0], st(15)[0]];
 const S14: [Static; 1] = st(16);
 const S15: [Static; 2] = [st(14)[0], st(17)[0]];
 const S16: [Static; 1] = st(18);
+const S17: [Static; 1] = st(19);
+const S18: [Static; 1] = st(20);
+const S19: [Static; 1] = [Static {
+    routine: 21,
+    parts: 2,
+    zones: 0,
+}];
 /// Test subtype ids by kind (what `Program::subtype_types` answers).
 const ELF_SUB: u16 = 20;
 const FIELD_SUB: u16 = 21;
@@ -90,7 +97,7 @@ impl Program for Prog {
         Face {
             types: match card {
                 2 | 3 | 16 => 0,
-                7 => LAND,
+                7 | 18..=21 => LAND,
                 8 => CREATURE | PLANESWALKER,
                 15 => ARTIFACT | CREATURE,
                 _ => CREATURE,
@@ -141,11 +148,21 @@ impl Program for Prog {
             14 => &S14,
             15 => &S15,
             16 => &S16,
-            17 => &S10,
+            17 | 19 => &S10,
+            18 => &S17,
+            20 => &S18,
+            21 => &S19,
             _ => &[],
         }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        if routine == 21 {
+            return match i {
+                0 => Some(part(Op::AddTypes, u64::from(CREATURE), Filter::SELF)),
+                1 => Some(part(Op::AddSubtypes, u64::from(ELF_SUB), Filter::SELF)),
+                _ => None,
+            };
+        }
         (i == 0).then_some(())?;
         Some(match routine {
             2 => part(Op::AddSubtypes, 3, creatures(Rel::You)),
@@ -175,6 +192,8 @@ impl Program for Prog {
             },
             17 => part(Op::RemoveTypes, u64::from(CREATURE), Filter::SELF),
             18 => part(Op::AddSubtypes, pf::ALL_CREATURE_TYPES, creatures(Rel::You)),
+            19 => part(Op::AddSubtypes, u64::from(ELF_SUB), Filter::SELF),
+            20 => part(Op::AddSubtypes, u64::from(DESERT_SUB), Filter::SELF),
             _ => return None,
         })
     }
@@ -502,4 +521,40 @@ fn all_creature_types_matches_with_four_non_creature_subtypes() {
         &chars::candidate(&Prog, &c, 0, &f),
         &FilterCx::default()
     ));
+}
+
+/// CR 205.3d: an object cannot gain a subtype that fits none of its card
+/// types. A land ignores a creature-type grant and `ALL_CREATURE_TYPES`,
+/// gains a land type, and gains a creature type once an earlier part of the
+/// same effect makes it a creature.
+#[test]
+fn a_land_gains_no_creature_type() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 18, 0);
+    create(&mut g, &mut d, 1, 19, 0);
+    create(&mut g, &mut d, 2, 20, 0);
+    create(&mut g, &mut d, 3, 21, 0);
+    let armed = gx_alloc::check::arm();
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert!(
+        !has_sub(&d, 0, ELF_SUB),
+        "land under AddSubtypes(ELF_SUB) gains no creature type"
+    );
+    assert!(
+        !has_sub(&d, 1, ELF_SUB),
+        "land under AddSubtypes(ALL_CREATURE_TYPES) gains no creature type"
+    );
+    assert!(
+        !has_sub(&d, 1, BEAST_SUB),
+        "land under AddSubtypes(ALL_CREATURE_TYPES) has no other creature type"
+    );
+    assert!(
+        has_sub(&d, 2, DESERT_SUB),
+        "land under AddSubtypes(DESERT_SUB) gains the land type"
+    );
+    assert!(
+        has_sub(&d, 3, ELF_SUB),
+        "land made a creature by part 0 gains ELF_SUB in part 1"
+    );
+    assert_eq!(armed.disarm(), 0);
 }
