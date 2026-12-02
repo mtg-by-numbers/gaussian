@@ -16,10 +16,11 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, derive_err, live};
 
-/// Card types a face change may not turn to (CR 701.27e, 701.28e, 701.40g):
+/// Card types that cannot enter the battlefield face up or be turned to by a
+/// face change (CR 304.4, 307.4, 400.4a, 701.27e, 701.28e, 701.40g):
 /// instant (02-signature bit 6) and sorcery (bit 13; REVIEW-main-c078104
 /// F12, it named phenomenon's bit 9).
-pub(super) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
+pub(crate) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
 
 /// Bit 31 of [`Exec::aux`] while `COPY_STACK_OBJECT` waits in a `Replace`
 /// frame: set when the copied spell had targets so [`Exec::restart_copy`]

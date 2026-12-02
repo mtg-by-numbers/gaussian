@@ -1,8 +1,9 @@
-# A sorcery can't enter the battlefield (CR 307.4): creating a token copy
-# of a sorcery card creates no token, whereas copying a creature card the
-# same way creates a creature token.
+# A sorcery can't enter the battlefield (CR 307.4, 400.4a): moving a
+# sorcery card onto the battlefield leaves it in its graveyard, and
+# creating a token copy of it creates no token, whereas a creature card
+# copied or moved the same way enters.
 scenario a-sorcery-cannot-enter-the-battlefield
-cites 307.4
+cites 307.4 400.4a
 source cr-rule 307.4
 seats 2
 format duel
@@ -19,6 +20,13 @@ turn p1 main1
 priority p1
 
 [actions]
+p1 op MOVE @summons battlefield
+
+[expect]
+zone @summons graveyard
+count p1 battlefield 0
+
+[actions]
 p1 op CREATE_TOKEN_COPY @summons p1
 
 [expect]
@@ -33,3 +41,10 @@ p1 op CREATE_TOKEN_COPY @vole p1
 tokens p1 1 creature
 count p1 battlefield 1
 zone @vole graveyard
+
+[actions]
+p1 op MOVE @vole battlefield
+
+[expect]
+zone @vole battlefield
+count p1 battlefield 2

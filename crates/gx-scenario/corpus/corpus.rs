@@ -651,3 +651,52 @@ fn untap_before_phase_in_fails_703_4a_at_untapped_expectation() {
         "{problems:?}"
     );
 }
+
+/// #1105: `SpellTypesUnread` kills the 304.4 and 307.4 scenarios at the `MOVE`
+/// expectation (line 26), and `SpellCopyTokenCreates` kills both at the token
+/// expectation (line 33).
+#[test]
+fn spell_entry_mutants_fail_move_and_token_parts() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let cases = [
+        (
+            "scenarios/304/an-instant-cannot-enter-the-battlefield.scn",
+            "expected Zone(\"bolt\", Graveyard), engine has zone Some(Battlefield)",
+        ),
+        (
+            "scenarios/307/a-sorcery-cannot-enter-the-battlefield.scn",
+            "expected Zone(\"summons\", Graveyard), engine has zone Some(Battlefield)",
+        ),
+    ];
+    for (rel, move_msg) in cases {
+        let path = root.join(rel);
+        let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+        let (bad_move, why) = run::run_file_traced(
+            &root,
+            &path,
+            &inputs.pin,
+            &mut run::CoreEngine::mutant(M::SpellTypesUnread),
+        );
+        assert_eq!(why, Some(run::Failure::Expectation), "{rel}: {bad_move:?}");
+        let run::Outcome::Fail(fails) = &bad_move.outcome else {
+            panic!("{rel}: expected Fail, got {:?}", bad_move.outcome);
+        };
+        assert_eq!(fails[0].line, 26, "{rel}: {fails:?}");
+        assert_eq!(fails[0].msg, move_msg, "{rel}: {fails:?}");
+
+        let (bad_tok, why) = run::run_file_traced(
+            &root,
+            &path,
+            &inputs.pin,
+            &mut run::CoreEngine::mutant(M::SpellCopyTokenCreates),
+        );
+        assert_eq!(why, Some(run::Failure::Expectation), "{rel}: {bad_tok:?}");
+        let run::Outcome::Fail(fails) = &bad_tok.outcome else {
+            panic!("{rel}: expected Fail, got {:?}", bad_tok.outcome);
+        };
+        assert_eq!(fails[0].line, 33, "{rel}: {fails:?}");
+    }
+}

@@ -40,7 +40,7 @@ mod discard;
 pub(crate) mod each;
 mod effect;
 mod error;
-mod faces;
+pub(crate) mod faces;
 mod follow;
 mod library;
 mod mana;
