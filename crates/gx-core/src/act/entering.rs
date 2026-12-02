@@ -19,6 +19,17 @@
 //! "lands" count the same set. It pulls `chars` once, only for a batch that
 //! holds such an entry.
 //!
+//! Permanents already on the battlefield may also grant entering counters to
+//! *other* permanents and tokens their controller puts onto the battlefield
+//! (`Program::entry_grants`, child module [`grant`]; CR 614.1c, 614.12, 122.6).
+//! Each grant is tested on the entering face as it would exist — printed
+//! characteristics are used, which is exact unless another effect changes the
+//! entering object's subtypes as it enters — and scaling grants count phased-in
+//! permanents already on the battlefield before the batch is written, so
+//! neither the entering object nor anything entering with it is counted. When
+//! `has_entry_grants()` is false nothing new runs (one flag test per entering
+//! move).
+//!
 //! Rows that name the object a move makes ([`made`], [`resolves`]) are the
 //! one definition phase 1 (`replace::entering`) and the departure rebuild
 //! (`control::replace::rebuild`) read.
@@ -48,6 +59,8 @@ use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use crate::replace::{ReplError, Rows};
+
+mod grant;
 
 /// What [`any`] saw in a single pass over a proposed batch.
 #[derive(Clone, Copy, Default)]
@@ -139,23 +152,60 @@ fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot, n: usize) -> Option<Entry
     active.then_some(e)
 }
 
-/// The slot and entry of the object `ev` moves, when `ev` is a `ZoneMove`
-/// onto the battlefield (not a `Create`) of a card with an entry.
-fn entry_of<G: EmitStore + ?Sized>(
+/// The object `ZoneMove` `ev` makes at its destination (CR 400.7), using
+/// slot `si`'s pre-move incarnation when `ev` is `Cause::Create` (whose `a`
+/// high half carries the card id rather than an incarnation).
+#[inline]
+fn made_ref_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, si: usize) -> u32 {
+    let from = ObjRef::from_u32(ev.a);
+    let inc = if ev.cause == Cause::Create as u8 {
+        g.regions().slots.get(si).map_or(0, |s| s.incarnation)
+    } else {
+        from.incarnation
+    };
+    ObjRef {
+        slot: from.slot,
+        incarnation: zone::next_incarnation(inc),
+    }
+    .to_u32()
+}
+
+/// The slot and optional own entry of the object `ev` moves onto the
+/// battlefield (CR 614.1c, 614.12): non-`Create` moves check `entry_for` when
+/// `has_entries` is set; both `Create` and non-`Create` moves pass when
+/// `has_grants` is set.
+fn entering_move<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ev: &Event,
-) -> Option<(usize, Entry)> {
-    if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Create as u8 {
+    has_entries: bool,
+    has_grants: bool,
+) -> Option<(usize, Option<Entry>)> {
+    if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
         return None;
     }
     let r = g.regions();
     if zone::unpack_dest(ev.c()).0 != zone::battlefield(r.n) {
         return None;
     }
+    if ev.cause == Cause::Create as u8 {
+        if !has_grants {
+            return None;
+        }
+        let si = usize::from(ObjRef::from_u32(ev.a).slot);
+        return (si < r.slots.len()).then_some((si, None));
+    }
     let si = store::resolve(r.slots, ObjRef::from_u32(ev.a))? as usize;
     let s = r.slots.get(si)?;
-    entry_for(prog, ev, s, r.n).map(|e| (si, e))
+    let own = if has_entries {
+        entry_for(prog, ev, s, r.n)
+    } else {
+        None
+    };
+    if own.is_none() && !has_grants {
+        return None;
+    }
+    Some((si, own))
 }
 
 /// Whether a non-`Create` `ZoneMove` `ev` of slot `s` would move a token that
@@ -234,8 +284,8 @@ fn scan_move<G: EmitStore + ?Sized>(
         return Scan::STRANDED;
     }
     if seen & Scan::ENTRIES == 0
-        && prog.has_entries()
-        && entry_for(prog, ev, s, r.n).is_some()
+        && ((prog.has_entries() && entry_for(prog, ev, s, r.n).is_some())
+            || prog.has_entry_grants())
         && !turned_face_down(events, ev)
     {
         return Scan::ENTRIES;
@@ -243,17 +293,27 @@ fn scan_move<G: EmitStore + ?Sized>(
     0
 }
 
-/// Scans `events` in a single pass for own entries (CR 614.12) and dropped
-/// moves (stranded tokens, CR 111.8; face-up instant/sorcery moves onto the
-/// battlefield, CR 400.4a).
+/// Checks one `Cause::Create` `ZoneMove` row for an entering-grant pass
+/// (CR 614.1c, 614.12).
+#[inline(never)]
+fn scan_create<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, ev: &Event) -> bool {
+    prog.has_entry_grants() && zone::unpack_dest(ev.c()).0 == zone::battlefield(g.regions().n)
+}
+
+/// Scans `events` in a single pass for own entries, entering grants (CR 614.12)
+/// and dropped moves (stranded tokens, CR 111.8; face-up instant/sorcery moves
+/// onto the battlefield, CR 400.4a).
 #[inline]
 pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> Scan {
     let mut flags = 0u8;
     for ev in events {
-        if ev.event_kind() != Some(K::ZoneMove)
-            || ev.cause == Cause::Create as u8
-            || ev.cause == Cause::Cease as u8
-        {
+        if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
+            continue;
+        }
+        if ev.cause == Cause::Create as u8 {
+            if flags & Scan::ENTRIES == 0 && scan_create(g, prog, ev) {
+                flags |= Scan::ENTRIES;
+            }
             continue;
         }
         flags |= scan_move(g, prog, events, ev, flags);
@@ -333,8 +393,25 @@ where
     Ok(all)
 }
 
-/// Rewrites every staged move of `rows` whose card has an entry (CR
-/// 614.1c, 614.1d, 122.6), before `replace::own_first` and any probe.
+/// Inserts one `AddCounters` row for object `me` at `at`.
+fn insert_counter(
+    rows: &mut Rows,
+    at: usize,
+    batch: u16,
+    me: u32,
+    (id, n): (u8, u8),
+) -> Result<(), ReplError> {
+    let c = u32::from(id) | u32::from(n) << 8;
+    insert(
+        rows,
+        at,
+        Event::new(K::AddCounters, batch).with_a(me).with_c(c),
+    )
+}
+
+/// Rewrites every staged move of `rows` whose card has an own entry or that
+/// receives entering counters from a permanent's grant (CR 614.1c, 614.1d,
+/// 614.12, 122.6), before `replace::own_first` and any probe.
 fn apply<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -344,26 +421,20 @@ fn apply<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
+    let has_entries = pcx.prog.has_entries();
+    let has_grants = pcx.prog.has_entry_grants();
     let mut i = 0;
     while i < rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
-        let Some((si, e)) = entry_of(g, pcx.prog, &ev) else {
+        let Some((si, own)) = entering_move(g, pcx.prog, &ev, has_entries, has_grants) else {
             i += 1;
             continue;
         };
-        if turned_face_down(rows.rows(), &ev) {
+        if ev.cause != Cause::Create as u8 && turned_face_down(rows.rows(), &ev) {
             i += 1;
             continue;
         }
-        if tapped(g, d, pcx, (&e, si, ev.a))?
-            && let Some(r) = rows.ev.get_mut(i)
-        {
-            r.b |= enter_face::TAPPED;
-        }
-        let me = made_ref(&ev);
-        // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
-        let x = g.regions().slots.get(si).map_or(0, |s| s.cast_x);
-        let x = u8::try_from(x).unwrap_or(u8::MAX);
+        let me = made_ref_of(g, &ev, si);
         let mut at = i + 1;
         while rows
             .ev
@@ -372,15 +443,28 @@ where
         {
             at += 1;
         }
-        for k in 0..2 {
-            if let Some((id, n)) = e.counter(k, x) {
-                let c = u32::from(id) | u32::from(n) << 8;
-                insert(
-                    rows,
-                    at,
-                    Event::new(K::AddCounters, ev.batch).with_a(me).with_c(c),
-                )?;
-                at += 1;
+        if let Some(e) = own {
+            if tapped(g, d, pcx, (&e, si, ev.a))?
+                && let Some(r) = rows.ev.get_mut(i)
+            {
+                r.b |= enter_face::TAPPED;
+            }
+            // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
+            let x = g.regions().slots.get(si).map_or(0, |s| s.cast_x);
+            let x = u8::try_from(x).unwrap_or(u8::MAX);
+            for k in 0..2 {
+                if let Some((id, n)) = e.counter(k, x) {
+                    insert_counter(rows, at, ev.batch, me, (id, n))?;
+                    at += 1;
+                }
+            }
+        }
+        if has_grants {
+            for (id, n) in grant::counters(g, d, pcx, si, &ev)? {
+                if n != 0 {
+                    insert_counter(rows, at, ev.batch, me, (id, n))?;
+                    at += 1;
+                }
             }
         }
         i = at;

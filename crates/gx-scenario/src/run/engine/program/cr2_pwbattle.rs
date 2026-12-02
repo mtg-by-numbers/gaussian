@@ -10,7 +10,7 @@ use super::{Ids, PLANESWALKER, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_pwbattle::M;
-use gx_prog::enter::{Entry, flags};
+use gx_prog::enter::{Entry, Grant, flags};
 use gx_view::sba_cand::counter as obj;
 
 /// Battle card-type bit (02-signature `types` bit 1).
@@ -66,7 +66,7 @@ fn free(entry: &Entry) -> Option<usize> {
 pub(super) fn row(
     d: &Def,
     _i: usize,
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
     row: &mut Row,
 ) -> Result<(), String> {
@@ -96,6 +96,19 @@ pub(super) fn row(
     }
     if w.enters_tapped && mutation != Mutation::Cr2Pwbattle(M::EnterTappedIgnored) {
         row.entry.flags |= flags::TAPPED;
+    }
+    for (sub, n, per) in &w.grant_entries {
+        if mutation == Mutation::Cr2Pwbattle(M::EntryGrantsIgnored) {
+            continue;
+        }
+        row.grants.push(Grant {
+            types_any: 0,
+            subtype: ids.id(sub),
+            counter: obj::PLUS_ONE,
+            n: *n,
+            per_types: 0,
+            per_subtype: per.as_deref().map_or(0, |p| ids.id(p)),
+        });
     }
     Ok(())
 }

@@ -162,6 +162,20 @@ pub trait Program {
         let _ = (card, face);
         gx_prog::enter::Entry::NONE
     }
+    /// Whether some face grants entering counters to other permanents its
+    /// controller puts onto the battlefield ([`entry_grants`](Self::entry_grants);
+    /// CR 614.1c, 614.12). False by default, so entering pays one flag test
+    /// per batch when no card grants them.
+    fn has_entry_grants(&self) -> bool {
+        false
+    }
+    /// The entering-counter grants face `face` of card `card` applies to
+    /// *other* permanents its controller puts onto the battlefield (CR 614.1c,
+    /// 614.12, 122.6). Empty by default.
+    fn entry_grants(&self, card: u16, face: u8) -> &[gx_prog::enter::Grant] {
+        let _ = (card, face);
+        &[]
+    }
     /// Card `card`'s colour identity, WUBRG bits, as a commander (CR
     /// 903.4; the w10-cmdr brief fills it). 0 by default.
     fn identity(&self, card: u16) -> u8 {
@@ -485,6 +499,12 @@ macro_rules! forward_program {
         }
         fn entry(&$s, card: u16, face: u8) -> gx_prog::enter::Entry {
             $inner.entry(card, face)
+        }
+        fn has_entry_grants(&$s) -> bool {
+            $inner.has_entry_grants()
+        }
+        fn entry_grants(&$s, card: u16, face: u8) -> &[gx_prog::enter::Grant] {
+            $inner.entry_grants(card, face)
         }
         fn identity(&$s, card: u16) -> u8 {
             $inner.identity(card)

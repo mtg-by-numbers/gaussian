@@ -5,6 +5,10 @@
 //! - `defense N`: printed defense, entering with N defense counters (CR 210.1, 310.4b).
 //! - `enters-with KIND N|x`: it enters with N counters of KIND, or X of them
 //!   (CR 614.1c, 122.6, 107.3m).
+//! - `grant-entry "SUBTYPE" N [per "SUBTYPE"]`: other permanents of that
+//!   subtype entering under its controller's control enter with N +1/+1
+//!   counters, or N per phased-in permanent of the second subtype they already
+//!   control (CR 614.1c, 614.12, 122.6).
 //!
 //! `Def::cr2_pwbattle` ([`Cr2PwbattleWords`]) holds what they fill; the engine
 //! reads it in `run::engine::program::cr2_pwbattle`. Parsing is tooling: it
@@ -25,6 +29,9 @@ pub struct Cr2PwbattleWords {
     pub enters_with: Vec<(String, Option<u8>)>,
     /// `enters-tapped`: it enters tapped, no `Tap` event (CR 614.1d).
     pub enters_tapped: bool,
+    /// `grant-entry "SUBTYPE" N [per "SUBTYPE"]`: (entering subtype, count,
+    /// optional counted subtype), always +1/+1 counters (CR 614.1c, 614.12).
+    pub grant_entries: Vec<(String, u8, Option<String>)>,
 }
 
 /// A non-negative counter count fitting in `u8` (`Entry::counters`).
@@ -64,6 +71,19 @@ fn enters_tapped(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn grant_entry(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let subtype = c.string("a granted subtype")?;
+    let n = count(c, "a grant-entry count")?;
+    let per = if c.peek_word() == Some("per") {
+        c.i += 1;
+        Some(c.string("a counted subtype")?)
+    } else {
+        None
+    };
+    d.cr2_pwbattle.grant_entries.push((subtype, n, per));
+    Ok(())
+}
+
 /// The `pwbattle` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -85,6 +105,11 @@ pub const WORDS: &[Word] = &[
         name: "enters-tapped",
         parse: enters_tapped,
         help: "enters-tapped: it enters tapped, with no Tap event (CR 614.1d)",
+    },
+    Word {
+        name: "grant-entry",
+        parse: grant_entry,
+        help: "grant-entry \"SUBTYPE\" N [per \"SUBTYPE\"]: other permanents of SUBTYPE enter with +1/+1 counters (CR 614.1c, 614.12, 122.6)",
     },
 ];
 

@@ -151,16 +151,27 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// Whether `prev` is a `ZoneMove` onto the battlefield whose moved slot,
-    /// one incarnation later, is object `v` (CR 608.3c). The one definition
-    /// of an Aura spell entering attached: `operands_resolve` and the
-    /// replacement pass's `Attach` check both ask it.
+    /// one incarnation later, is object `v` (CR 608.3c, 614.1c). For a
+    /// `Cause::Create` move, `mv.a`'s high half carries the card id rather than
+    /// the slot's pre-move incarnation, so the incarnation is read from the
+    /// free slot before the fold runs. The one definition of an Aura spell
+    /// entering attached or an entering permanent's `AddCounters`:
+    /// `operands_resolve` and the replacement pass's `Attach` check both ask it.
     pub fn makes(&self, prev: Option<&Event>, v: u32) -> bool {
         let Some(mv) = prev.filter(|m| m.event_kind() == Some(K::ZoneMove)) else {
             return false;
         };
         let (from, me) = (ObjRef::from_u32(mv.a), ObjRef::from_u32(v));
+        let prev_inc = if mv.cause == Cause::Create as u8 {
+            let Some(s) = self.slots.get(usize::from(from.slot)) else {
+                return false;
+            };
+            s.incarnation
+        } else {
+            from.incarnation
+        };
         from.slot == me.slot
-            && zone::next_incarnation(from.incarnation) == me.incarnation
+            && zone::next_incarnation(prev_inc) == me.incarnation
             && zone::unpack_dest(mv.c()).0 == zone::battlefield(self.n)
     }
 }

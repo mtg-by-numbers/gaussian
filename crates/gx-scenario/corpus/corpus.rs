@@ -580,6 +580,35 @@ fn entry_reads_the_old_face_fails_614_12_scenarios_at_expect() {
     }
 }
 
+/// `EntryGrantsIgnored` kills `other-angels-enter-with-a-counter-per-angel`
+/// (CR 614.1c) at case (a)'s `counter @angel1 +1/+1 1` expectation (0 counters).
+#[test]
+fn entry_grants_ignored_fails_at_case_a_expectation() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let path = root.join("scenarios/614/other-angels-enter-with-a-counter-per-angel.scn");
+    let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass);
+    let (bad, why) = run::run_file_traced(
+        &root,
+        &path,
+        &inputs.pin,
+        &mut run::CoreEngine::mutant(M::EntryGrantsIgnored),
+    );
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let run::Outcome::Fail(fails) = &bad.outcome else {
+        panic!("expected Fail, got {:?}", bad.outcome);
+    };
+    assert!(
+        fails
+            .iter()
+            .any(|f| f.msg.contains("Counter(\"angel1\", \"+1/+1\", 1)")
+                && f.msg.contains("0 +1/+1")),
+        "{fails:?}"
+    );
+}
+
 /// `DepartedLifeMoves` kills `a-departed-seat-gains-no-life` (CR 800.4i) at
 /// the direct `GAIN_LIFE` block's `life p2 40` expectation (p2 goes to 43),
 /// and leaves `a-choice-outlives-its-decider` untouched.
