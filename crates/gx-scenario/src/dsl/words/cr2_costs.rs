@@ -10,11 +10,16 @@
 //! - `alt-cost "{2}"`: the card may be cast from its owner's graveyard for
 //!   that cost instead of its mana cost, as a spell cast with an alternative
 //!   cost (CR 118.9, 702.34a). The cast verb is `cast @h as flashback`.
+//! - `activate-only-if-controls N "FILTER"`: the last activated ability may
+//!   be activated only while its controller controls at least N permanents
+//!   that pass the filter (CR 602.1b, 602.5): a restriction leg of that
+//!   ability (`LegWord::RequiresControl`), never paid.
 //!
 //! `Def::cr2_costs` ([`Cr2CostsWords`]) holds what they fill; the engine
 //! reads it in `run::engine::program::cr2_costs`. Parsing is tooling: it
 //! allocates.
 
+use super::ability::{LegWord, Owner};
 use super::{Def, Problem, Word};
 use crate::dsl::def::TYPES;
 use crate::dsl::{Cur, Tok, err, is_mana};
@@ -161,6 +166,29 @@ fn cost_increase(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     modifier(c, d, true)
 }
 
+/// `activate-only-if-controls N "FILTER"` after an activated ability.
+fn activate_only_if_controls(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = u16::try_from(c.uint("a permanent count")?)
+        .ok()
+        .filter(|&n| n >= 1)
+        .ok_or_else(|| Problem {
+            line,
+            msg: "activate-only-if-controls: a count of 1 to 65535".into(),
+        })?;
+    let f = super::ability::filter_words(line, &c.string("a filter")?)?;
+    let Owner::Activated(i) = d.last else {
+        return err(
+            line,
+            "activate-only-if-controls follows an activated ability",
+        );
+    };
+    if let Some(a) = d.activated.get_mut(i) {
+        a.costs.push(LegWord::RequiresControl(n, f));
+    }
+    Ok(())
+}
+
 fn if_kicked(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_costs.if_kicked = true;
     Ok(())
@@ -212,6 +240,11 @@ pub const WORDS: &[Word] = &[
         name: "reduce-by-power",
         parse: reduce_by_power,
         help: "reduce-by-power \"TYPE\": this spell costs {1} less per point of total power of TYPE permanents you control (CR 601.2f, 118.7a)",
+    },
+    Word {
+        name: "activate-only-if-controls",
+        parse: activate_only_if_controls,
+        help: "activate-only-if-controls N \"FILTER\": the last activated ability only while you control N permanents passing FILTER (CR 602.1b, 602.5)",
     },
     Word {
         name: "if-kicked",

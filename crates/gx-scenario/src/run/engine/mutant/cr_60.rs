@@ -11,7 +11,8 @@ group! {
     /// The card table drops `{T}` from activation costs: no summoning-sickness
     /// restriction applies, and nothing taps (CR 602.5a).
     TapSymbolDropped,
-    /// "Only as a sorcery" is dropped from activated abilities (CR 602.1b, 602.5).
+    /// "Only as a sorcery" and "only if you control ..." are dropped from
+    /// activated abilities (CR 602.1b, 602.5).
     RestrictionDropped,
     /// Every untargeted ability resolves at once, as a mana ability does (CR 602.2).
     ActivatedResolvesAtOnce,

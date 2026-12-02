@@ -42,7 +42,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 602 | Group title | none | `definition` | none |
 | 602.1 | Activated ability shape: cost, colon, effect, instructions | `gx-ir::ability` activated | `front` | follows |
 | 602.1a | The activation cost is everything before the colon | `gx-ir::cost` | `front` | follows |
-| 602.1b | Activation instructions after the colon | `gx-ir::ability` restriction list, compiled to filters | `compile` | follows |
+| 602.1b | Activation instructions after the colon | `gx-ir::ability` restriction list, compiled to filters; "activate only if you control ..." is `gx-prog::spell::leg::REQUIRES_CONTROL`, counted by `gx-core::control::activate::costs::requires` when the ability is offered and passed by at the cost stage (real cards cannot carry the leg until `gx-ir::ability::Limits` names the condition) | `compile` | follows |
 | 602.1c | Only activated abilities are activated | `gx-ir::ability` kind | `definition` | n/a |
 | 602.1d | "Playing" an ability is now "activating" | none | `definition` | n/a |
 | 602.1e | Changes to how an "activation cost" may be paid | `gx-core::cost` total, stage 5 | `op` | unknown: not traced |
@@ -71,9 +71,16 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | "Activate only once each turn" on a permanent that changes control: still once | 602.5b |
 | Two permanents each granting the same restricted ability to one creature: each tallies separately | 602.5c |
 | A creature with haste-less tap ability the turn it entered: not offered | 602.5a |
 | "Activate only as a sorcery" with a spell on the stack: not offered | 602.5d |
+| "Activate only if you control a creature with power 4 or greater": offered only with one of its own, phased in; resolves after the creature leaves | 602.1b, 602.5 |
+| "Activate only if you control five or more Gates": four are not enough, the source counts itself | 602.1b, 602.5 |
+
+</details>

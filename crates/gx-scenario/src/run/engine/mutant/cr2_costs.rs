@@ -61,6 +61,9 @@ group! {
     PowerReductionCountsNothing,
     /// An "if it was kicked" intervening trigger condition is ignored (CR 702.33d, 603.4).
     KickedCondIgnored,
+    /// "Activate only if you control ..." is dropped from an activated
+    /// ability: it is offered whatever its controller controls (CR 602.1b, 602.5).
+    RequiresControlIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -116,6 +119,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::KickedCondIgnored,
         &["702.33d", "603.4"],
         &["an-enters-trigger-if-kicked"],
+    ),
+    (
+        M::RequiresControlIgnored,
+        &["602.1b", "602.5"],
+        &[
+            "an-ability-activated-only-if-you-control-a-big-creature",
+            "an-ability-activated-only-if-you-control-five-gates",
+        ],
     ),
 ];
 

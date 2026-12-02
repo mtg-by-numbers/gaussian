@@ -506,4 +506,9 @@ pub mod leg {
     /// Activate only as an instant (CR 602.5e): only when the controller has
     /// priority, so never offered while paying a cost (CR 605.3a).
     pub const INSTANT_ONLY: u8 = 9;
+    /// Activate only if the activator controls at least `n` permanents that
+    /// pass `filter` (CR 602.1b, 602.5; `n == 0` means 1): never paid,
+    /// checked when the ability is offered; the cost stage passes it by,
+    /// as the restriction applies to beginning the activation only.
+    pub const REQUIRES_CONTROL: u8 = 10;
 }

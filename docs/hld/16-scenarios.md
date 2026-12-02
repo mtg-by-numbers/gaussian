@@ -148,10 +148,11 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "loyalty" N | "defense" N
 AWORD     := "cost" ("sacrifice" ("this" | N STR) | "discard" N [STR]
            | "pay" "life" N) | "as-sorcery"
+           | "activate-only-if-controls" N STR
 TKIND     := player | creature | permanent | spell | any
            | player-or-planeswalker
 WHERE     := you-control | opponent-controls | you-own | another
-           | "power<="N | "subtype" NAME | "not-subtype" NAME
+           | "power<="N | "power>="N | "subtype" NAME | "not-subtype" NAME
 SUBOP     := add-subtype | remove-subtype | set-subtype
 SCOPE     := this | attached | yours | others-yours | opponents | all
            | self | creatures | your-creatures | other-creatures

@@ -144,6 +144,11 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::XCountsOffStack if d.x => row.face.mana_value = row.face.mana_value.saturating_add(2),
         // CR 118.1 broken: an ability's cost parts past mana and tap are not paid.
         M::CostPartDropped => row.abilities.iter_mut().for_each(|a| a.legs.clear()),
+        // CR 602.1b, 602.5 broken: "activate only if you control ..." is dropped.
+        M::RequiresControlIgnored => row.abilities.iter_mut().for_each(|a| {
+            a.legs
+                .retain(|l| l.kind != gx_prog::spell::leg::REQUIRES_CONTROL);
+        }),
         // CR 202.3a broken: no mana cost reads as value 1.
         M::NoCostValueOne if d.cost.is_none() => row.face.mana_value = 1,
         // CR 202.3 broken: the cost's amount of mana is not counted.

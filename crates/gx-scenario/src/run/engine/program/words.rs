@@ -163,6 +163,7 @@ fn apply_where(
         }
         Where::HasKeyword(_) => {}
         Where::PowerAtMost(n) => push_atom(f, atom::POWER, cmp::LE, *n)?,
+        Where::PowerAtLeast(n) => push_atom(f, atom::POWER, cmp::GE, *n)?,
         Where::Another => push_atom(f, atom::SOURCE, cmp::NE, 1)?,
         Where::Attached | Where::NotAttached => {
             let kind = if m == Mutation::AttachedFilterIgnored {
@@ -379,6 +380,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                         | Mutation::OncePerTurnDropped
                 ) && matches!(l, LegWord::LoyaltyAdd(_) | LegWord::LoyaltyRemove(_)))
                 && !(m == Mutation::OncePerTurnDropped && matches!(l, LegWord::OncePerTurn))
+                && !(m == Mutation::RestrictionDropped && matches!(l, LegWord::RequiresControl(..)))
         })
         .map(|l| match l {
             LegWord::SacrificeThis => Ok(Leg {
@@ -424,6 +426,11 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 kind: leg::ONCE_PER_TURN,
                 n: 1,
                 filter: Filter::ANY,
+            }),
+            LegWord::RequiresControl(n, fw) => Ok(Leg {
+                kind: leg::REQUIRES_CONTROL,
+                n: *n,
+                filter: words_filter(fw, 0, ids, m)?,
             }),
         })
         .collect::<Result<Vec<_>, String>>()?;
