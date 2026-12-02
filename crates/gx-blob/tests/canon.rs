@@ -302,10 +302,10 @@ macro_rules! suite {
                     }
                 }
                 for l in q.lki.iter_mut() {
-                    (l.old, l.new_ref, l.cause) = (
+                    (l.old, l.new_ref, l.attached) = (
                         moved(l.old, &to),
                         moved(l.new_ref, &to),
-                        moved(l.cause, &to),
+                        moved(l.attached, &to),
                     );
                 }
                 for (i, c) in q.counter_spill.iter_mut().enumerate() {

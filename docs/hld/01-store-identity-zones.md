@@ -114,7 +114,7 @@ against the event and the LKI record ([D4](00-decisions.md)).
 | Zone order | one `[u16; S]` order array cut into segments, one header per zone | linked list through the records; `Vec` per zone | Contiguous, pointer-free, `Copy`; a move is two `memmove`s of at most 2 KB; iteration is a slice. |
 | Hidden information | only `card`, `face` of slots in hidden zones, with a `known` seat mask per slot | hidden zones in a separate struct; per-seat copies | Objects in a library or hand are fresh objects (CR 400.7) that hold nothing else, so determinisation rewrites one field per hidden slot. |
 | Shuffle | permute `card`/`face` among the library's slots and the order segment, using `rng` | permute the order array only | Slot numbers are public. A slot seen as card X before a shuffle must not still be X after it. |
-| LKI | fixed table of 3S/20 records in the store (96 at four seats, 192 at eight), each a `chars` copy plus `new_ref`, `cause` and a reference count | per-object snapshot (phase.rs), copy of the whole battlefield per resolution (Forge) | Copy only what leaves; CR 400.7e to j need the "new object" link, which `new_ref` gives in one hop. |
+| LKI | fixed table of 3S/20 records in the store (96 at four seats, 192 at eight), each a `chars` copy plus `new_ref`, `attached` and a reference count | per-object snapshot (phase.rs), copy of the whole battlefield per resolution (Forge) | Copy only what leaves; CR 400.7e to j need the "new object" link, which `new_ref` gives in one hop. |
 | LKI lifetime | reference count over its holders: stack objects, pending triggers and delayed triggers; a holder naming a departure that already has a row (an equal image) takes that row, each LKI field of a record holding one reference; the fold that drops it to zero frees the record ([D17](00-decisions.md)) | free when the stack and pending area are empty at priority (XMage [`resetLKI`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/game/GameImpl.java#L1752)); ring overwrite | A delayed trigger naming a departed object outlives an empty stack; counting holders keeps exactly the records still named, so a small table suffices. |
 | Where views live | in `derived`, a second fixed buffer owned by `gx-view`; never in the store | views inside the store | [D1](00-decisions.md): the store is exactly the canonical state, so blob export, hashing and undo never touch caches. |
 | Fork | `memcpy` of the store and of `derived` (222,312 B at four seats); never `Scratch` | copy-on-write maps (phase.rs), deep object copy (gorge, Forge, XMage); store only plus a full derive | About 9,000 instructions of 32-byte moves, no allocation beyond the slab block; a full derive walks every slot's layers. [D17](00-decisions.md): fork copies `derived`; a lazy rebuild is measured at G0. |
@@ -494,15 +494,14 @@ for f in WRITES[ZoneMove]: derived.dirty[s] |= f; derived.generation[f] += 1   ;
 | stack to battlefield (permanent spell resolves) | `ce` records naming the spell are retargeted to the new ObjRef; `cast_x`, `cast_flags` kept | 400.7a to 400.7d |
 | any to any, token or copy | the `TOKEN` and `COPY` status bits and, when either is set, `base`, until a `Cease` move frees the slot ([D20](00-decisions.md)) | 111.7, 111.8, 707.10a |
 | battlefield to any | nothing else on the slot; LKI `new_ref` lets leave-zone triggers find the new object | 400.7e, 400.7f |
-| any to stack by a cast the effect allowed; land played by an effect | `cause` on the LKI record lets the effect's later ops find it | 400.7g to 400.7i |
-| any to a public zone by an effect or a cost | as above, by `cause` | 400.7j, 400.7k |
+| any to stack by a cast the effect allowed; land played by an effect | the effect's register follows the slot to its current incarnation (`exec.rs` `follow`) | 400.7g to 400.7i |
+| any to a public zone by an effect or a cost | as above, by slot incarnation | 400.7j, 400.7k |
 | exile to exile; command to command; turned face down in command | a `ZoneMove` whose destination is its current zone: no segment change, incarnation bumped (every kind whose write-set holds `ZONE` bumps it, [D5](00-decisions.md)) | 400.8 to 400.10 |
 
 </details>
 
-**Follow** (`FOLLOW r` op, CR 400.7e to k): find `lki[k].old == r` with `cause` equal
-to the running effect's source, return `new_ref` if it still resolves. One scan of
-the live LKI records (at most 128, usually under 8).
+**Follow** (`FOLLOW r` op, CR 400.7e to k): follows the register's slot to its current
+incarnation (`exec.rs` `follow`), with no LKI scan.
 
 **Shuffle** `{seat, new order}`: the k-1 draws are `Chance` events ([03](03-events-journal.md)); the resulting permutation is applied by swapping
 the whole physical slice `(card, face, owner, cmdr, origin)` as one unit ([D20](00-decisions.md)) between the library's slots.

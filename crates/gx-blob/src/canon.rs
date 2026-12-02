@@ -477,9 +477,9 @@ fn pool_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
         w.edge(sl, r.source, r.recipient, kind::SHIELD)?;
     }
     for (_, r) in rows(p.lki) {
-        let d = digest(r, |x| (x.old, x.new_ref, x.cause) = (0, 0, 0));
+        let d = digest(r, |x| (x.old, x.new_ref, x.attached) = (0, 0, 0));
         w.mark(sl, r.old, mix(d, 6));
-        w.mark(sl, r.cause, mix(d, 7));
+        w.mark(sl, r.attached, mix(d, 7));
         w.edge(sl, r.old, r.new_ref, kind::LKI)?;
     }
     Ok(())
