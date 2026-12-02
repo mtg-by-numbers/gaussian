@@ -184,6 +184,8 @@ pub enum Effect {
     BindValue(u8, Value),
     /// Create one token and attach the source to it (CR 702.92a, living weapon).
     CreateTokenAndAttach(Box<crate::tokens::CreateTokens>),
+    /// The named player becomes the monarch (CR 726.2).
+    BecomeMonarch(crate::filter::PlayerRef),
 }
 
 /// An ability's announced targets and its effects in order.

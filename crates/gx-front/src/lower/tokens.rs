@@ -180,10 +180,16 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     }
 }
 
-/// Lowers `Operation::Keyword` (currently `KeywordAction::Investigate`, CR 701.16a:
-/// create a colorless Clue artifact token with "{2}, Sacrifice this token: Draw a card.").
+/// Lowers `Operation::Keyword` (`KeywordAction::Investigate`, CR 701.16a;
+/// `KeywordAction::BecomeMonarch`, CR 726.2).
 pub fn keyword_action(a: &Value) -> Result<Effect, Refusal> {
     let act = field(a, "action");
+    if act.str() == Some("BecomeMonarch") {
+        return match player_set(field(a, "actor"))? {
+            PlayerSet::One(p) => Ok(Effect::BecomeMonarch(p)),
+            _ => Err(super::shape("monarch actor")),
+        };
+    }
     let Some(inv) = act.get("Investigate") else {
         let name = act
             .str()

@@ -481,6 +481,11 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             };
             t.bound_values.push((*id, r));
         }
+        // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
+        Effect::BecomeMonarch(p) => {
+            let s = player(p, t)?;
+            t.lines.push(format!("DESIGNATE {s}, #0, #0"));
+        }
     }
     Ok(())
 }
