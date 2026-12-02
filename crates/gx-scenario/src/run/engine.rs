@@ -259,6 +259,25 @@ impl<G: Layout> Game<G> {
         self.touched(Some(si), None, verify::slot_facets(&before, &after));
     }
 
+    /// Moves one slot outside `emit` and marks the facets that changed.
+    fn move_slot_dirty(&mut self, si: usize, from: u8, to: u8) -> Result<(), Refusal> {
+        let before = self.g.regions().slots.get(si).copied();
+        let after = {
+            let mut r = self.g.regions();
+            r.parts()
+                .move_slot(si as u16, from, to, Pos::Top)
+                .map_err(|e| refused(format!("{e:?}")))?;
+            r.slots[si]
+        };
+        let changed = before.map_or(0, |b| verify::slot_facets(&b, &after));
+        self.touched(
+            Some(si),
+            None,
+            changed | facet::ZONE | facet::INCARNATION | facet::ORDER | facet::CE,
+        );
+        Ok(())
+    }
+
     /// A counter kind's id: seat counters have gx-state's fixed ids (POISON,
     /// RAD, ENERGY); every other kind takes the next id after them.
     fn counter_id(&mut self, kind: &str) -> Result<u8, Refusal> {
