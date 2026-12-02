@@ -5,6 +5,7 @@
   python3 -I tools/coverage/coverage.py report [--out DIR] [--crate NAME] [--html]
   python3 -I tools/coverage/coverage.py ever [--out DIR] [--ever IN] [--ever-out OUT]
   python3 -I tools/coverage/coverage.py ratchet --base-ever FILE [--out DIR]
+  python3 -I tools/coverage/coverage.py mutants --missed FILE [--lcov FILE]
   python3 -I tools/coverage/coverage.py row --summary FILE [--data FILE]
   python3 -I tools/coverage/coverage.py page [--data FILE] [--page FILE] [--img-dir DIR]
   python3 -I tools/coverage/coverage.py --check [--data FILE] [--page FILE] [--img-dir DIR]
@@ -629,6 +630,15 @@ def _load_ever_mod():
     return cov_ever
 
 
+def _load_mutants_mod():
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import mutants as cov_mutants
+
+    return cov_mutants
+
+
 def _resolve_out_dir(out_arg, commit_info=None, root=ROOT):
     if out_arg:
         return Path(out_arg)
@@ -743,6 +753,23 @@ def cmd_ratchet(args, commit_info=None, root=ROOT, env=None):
     return 0
 
 
+def cmd_mutants(args, root=ROOT):
+    """Execute the `mutants` subcommand."""
+    cov_mutants = _load_mutants_mod()
+    try:
+        result, out_json = cov_mutants.join_and_write(
+            args.missed,
+            lcov_path=args.lcov,
+            root=root,
+        )
+    except (OSError, ValueError) as e:
+        print(f"mutants-coverage: {e}", file=sys.stderr)
+        return 1
+    sys.stdout.write(cov_mutants.format_report(result))
+    print(f"mutants-coverage: wrote {out_json}")
+    return 0
+
+
 def cmd_row(args, root=ROOT):
     """Execute the `row` subcommand."""
     cov_page = _load_page_mod()
@@ -822,6 +849,16 @@ def build_parser():
     rt.add_argument("--base-ever", required=True, help="Path to base ever gzip JSON file.")
     rt.add_argument("--out", help="Measurement directory (default: target/coverage/<commit 10 hex>/).")
 
+    mt = sub.add_parser(
+        "mutants",
+        help="Classify cargo-mutants survivors (missed.txt) against corpus line coverage (all.lcov).",
+    )
+    mt.add_argument("--missed", required=True, help="Path to cargo-mutants missed.txt.")
+    mt.add_argument(
+        "--lcov",
+        help="Path to all-inputs LCOV (default: newest target/coverage/*/all.lcov).",
+    )
+
     rw = sub.add_parser("row", help="Append or replace one history row in docs/hld/spec/coverage.json.")
     rw.add_argument("--summary", required=True, help="Path to summary.json written by `measure`.")
     rw.add_argument("--data", help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
@@ -846,6 +883,8 @@ def main(argv=None):
         return cmd_ever(args)
     if args.cmd == "ratchet":
         return cmd_ratchet(args)
+    if args.cmd == "mutants":
+        return cmd_mutants(args)
     if args.cmd == "row":
         return cmd_row(args)
     if args.cmd == "page":

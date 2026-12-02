@@ -447,6 +447,108 @@ class ReportMutants(unittest.TestCase):
             ],
         )
 
+    def test_survivors_classified_against_stub_lcov(self):
+        lcov = self.write_file(
+            "stub.lcov",
+            (
+                f"SF:{ROOT}/crates/gx-core/src/act.rs\n"
+                "DA:468,12\n"
+                "DA:470,0\n"
+                "end_of_record\n"
+            ),
+        )
+        missed = self.write_file(
+            "missed.txt",
+            (
+                "crates/gx-core/src/act.rs:468:21: replace && with || in commit_body\n"
+                "crates/gx-core/src/act.rs:470:9: delete ! in commit_body\n"
+                "crates/gx-other/src/unlinked.rs:5:3: replace == with != in other_fn\n"
+            ),
+        )
+        outcomes = self.write_file(
+            "cov_missed.json",
+            json.dumps(
+                {
+                    "outcomes": [
+                        make_mutant_outcome("crates/gx-core/src/act.rs", 468, 21, "replace && with || in commit_body"),
+                        make_mutant_outcome("crates/gx-core/src/act.rs", 470, 9, "delete ! in commit_body"),
+                        make_mutant_outcome("crates/gx-other/src/unlinked.rs", 5, 3, "replace == with != in other_fn"),
+                    ],
+                    "total_mutants": 3,
+                    "caught": 0,
+                    "missed": 3,
+                    "unviable": 0,
+                    "timeout": 0,
+                }
+            ),
+        )
+        p = self.run_report(
+            STUB_OUTCOMES_SRC=outcomes,
+            STUB_MISSED_SRC=missed,
+            REPORT_COVERAGE_LCOV=lcov,
+            STUB_EXIT="2",
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(
+            "mutants-coverage: 1 unreached, 1 reached not asserted, 1 unknown\n",
+            p.stdout,
+        )
+        self.assertIn(
+            "mutants-coverage: unreached (1):\n"
+            "  crates/gx-core/src/act.rs:\n"
+            "    L470: delete ! in commit_body\n",
+            p.stdout,
+        )
+        self.assertIn(
+            "mutants-coverage: reached not asserted (1):\n"
+            "  crates/gx-core/src/act.rs:\n"
+            "    L468: replace && with || in commit_body\n",
+            p.stdout,
+        )
+        self.assertIn(
+            "mutants-coverage: unknown (1):\n"
+            "  crates/gx-other/src/unlinked.rs:\n"
+            "    L5: replace == with != in other_fn\n",
+            p.stdout,
+        )
+        out_json = os.path.join(os.path.dirname(lcov), "mutants-coverage.json")
+        self.assertTrue(os.path.isfile(out_json))
+        with open(out_json, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertEqual(
+            doc["counts"],
+            {"reached": 1, "total": 3, "unknown": 1, "unreached": 1},
+        )
+
+    def test_missing_coverage_lcov_prints_notice_and_succeeds(self):
+        missed = self.write_file(
+            "missed_nocov.txt",
+            "crates/gx-core/src/act.rs:468:21: replace && with || in commit_body\n",
+        )
+        outcomes = self.write_file(
+            "nocov_missed.json",
+            json.dumps(
+                {
+                    "outcomes": [
+                        make_mutant_outcome("crates/gx-core/src/act.rs", 468, 21, "replace && with || in commit_body"),
+                    ],
+                    "total_mutants": 1,
+                    "caught": 0,
+                    "missed": 1,
+                    "unviable": 0,
+                    "timeout": 0,
+                }
+            ),
+        )
+        p = self.run_report(
+            STUB_OUTCOMES_SRC=outcomes,
+            STUB_MISSED_SRC=missed,
+            REPORT_COVERAGE_LCOV=os.path.join(self.d, "absent.lcov"),
+            STUB_EXIT="2",
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("mutants: no coverage data; survivors not classified", p.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
