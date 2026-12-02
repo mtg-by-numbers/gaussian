@@ -145,6 +145,7 @@ groups! {
     cr_609_impossible::Cr609Impossible,
     cr_613_stamp_attach::Cr613StampAttach,
     cr_613_stamp_face::Cr613StampFace,
+    cr_613_stamp_transform::Cr613StampTransform,
     cr2_game::Cr2Game,
     cr2_turns::Cr2Turns,
     cr2_combat::Cr2Combat,
