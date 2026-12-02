@@ -387,3 +387,34 @@ fn the_damage_division_mutation_fails_at_the_division() {
         assert!(msg.contains(want), "{file}: {msg}");
     }
 }
+
+/// #839: `AbilitySourceLkiDropped` kills the sacrificed lifelink (CR 702.15c)
+/// and deathtouch (CR 702.2e) scenarios on their `[expect]` facts: p1 stays at
+/// 20 life without lifelink LKI, and the 4/4 giant stays on the battlefield
+/// with 1 marked damage without deathtouch LKI.
+#[test]
+fn ability_source_lki_dropped_fails_lifelink_and_deathtouch_at_expect() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+
+    let lifelink = root.join("scenarios/702/a-sacrificed-lifelink-source-still-gains-life.scn");
+    let good = run::run_file(&root, &lifelink, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass);
+    let mut bad_e = run::CoreEngine::mutant(M::AbilitySourceLkiDropped);
+    let (bad, why) = run::run_file_traced(&root, &lifelink, &inputs.pin, &mut bad_e);
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let msg = format!("{:?}", bad.outcome);
+    assert!(msg.contains("Life") && msg.contains("20"), "{msg}");
+
+    let deathtouch = root.join("scenarios/702/a-sacrificed-deathtouch-source-still-destroys.scn");
+    let good = run::run_file(&root, &deathtouch, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass);
+    let mut bad_e = run::CoreEngine::mutant(M::AbilitySourceLkiDropped);
+    let (bad, why) = run::run_file_traced(&root, &deathtouch, &inputs.pin, &mut bad_e);
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let msg = format!("{:?}", bad.outcome);
+    assert!(msg.contains("Zone") && msg.contains("Battlefield"), "{msg}");
+    let giant_dmg = bad_e.inspect(|r, _| r.slots.iter().map(|s| s.damage).max().unwrap_or(0));
+    assert_eq!(giant_dmg, Some(1), "giant survives with 1 marked damage");
+}
