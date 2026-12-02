@@ -162,3 +162,28 @@ fn reads_take_a_shared_borrow() {
     assert_eq!(derive::view_generation(&*d, ViewId::Chars), 0);
     assert_eq!(chars::get(&v, n4::S), None);
 }
+
+/// Every `ViewId` variant has a `SPECS` row at its discriminant index, and
+/// `ViewId::spec` returns that exact row.
+#[test]
+fn view_id_spec_matches_specs_table() {
+    assert_eq!(derive::SPECS.len(), derive::COUNT);
+    for (i, s) in derive::SPECS.iter().enumerate() {
+        assert_eq!(s.id as usize, i);
+        assert_eq!((s.deps as u32) >> i, 0);
+        assert!(s.built || s.inputs() == 0);
+    }
+    for v in ViewId::ALL {
+        let Some(row) = derive::SPECS.get(v as usize) else {
+            panic!("missing SPECS row for {v:?}");
+        };
+        let got = v.spec();
+        assert_eq!(row.id, v);
+        assert_eq!(got.id, row.id);
+        assert_eq!(got.name, row.name);
+        assert_eq!(got.deps, row.deps);
+        assert_eq!(got.slot_inputs, row.slot_inputs);
+        assert_eq!(got.seat_inputs, row.seat_inputs);
+        assert_eq!(got.built, row.built);
+    }
+}

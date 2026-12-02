@@ -144,15 +144,12 @@ const _: () = {
 /// The seat checks of one seat that hold now, as a bit per [`SeatCheck`]
 /// (09 "Refresh": the predicate, a pure function of the store).
 pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
-    if seat >= f.n_seats
-        || seat >= f.n
-        || seat >= f.seats.len()
-        || seat >= 8
-        || f.left & seat_bit(seat) != 0
-    {
+    if seat >= f.n_seats || seat >= f.n || seat >= 8 || f.left & seat_bit(seat) != 0 {
         return 0;
     }
-    let s = &f.seats[seat];
+    let Some(s) = f.seats.get(seat) else {
+        return 0;
+    };
     let mut b = 0u8;
     if s.life <= 0 {
         b |= 1 << SeatCheck::Life as u8;
@@ -187,12 +184,13 @@ impl SeatSets {
     /// The sets whose summary bits come from the masks.
     const fn with_summary(masks: [u8; SEAT_CHECKS]) -> Self {
         let mut summary = 0;
-        let mut c = 0;
-        while c < SEAT_CHECKS {
-            if masks[c] != 0 {
-                summary |= SeatCheck::ALL[c].summary_bit();
+        let (mut ms, mut chks): (&[u8], &[SeatCheck]) = (&masks, &SeatCheck::ALL);
+        while let ([m, ms_tail @ ..], [chk, chks_tail @ ..]) = (ms, chks) {
+            if *m != 0 {
+                summary |= chk.summary_bit();
             }
-            c += 1;
+            ms = ms_tail;
+            chks = chks_tail;
         }
         Self { masks, summary }
     }
@@ -649,12 +647,11 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     }
     entries += tested;
     let mut summary = (read_summary(r.parts.sba_cand) & seat_summary_mask()) | objs;
-    for chk in SeatCheck::ALL {
-        let c = chk as usize;
-        if let Some(b) = r.parts.sba_cand.get_mut(lay.seat(c)) {
-            *b = masks[c];
+    for (chk, mask) in SeatCheck::ALL.into_iter().zip(masks) {
+        if let Some(b) = r.parts.sba_cand.get_mut(lay.seat(chk as usize)) {
+            *b = mask;
         }
-        if masks[c] != 0 {
+        if mask != 0 {
             summary |= chk.summary_bit();
         } else {
             summary &= !chk.summary_bit();
@@ -694,13 +691,17 @@ impl SbaCand<'_> {
     }
     /// The seats that meet `check`, a bit per seat.
     pub fn seats(&self, check: SeatCheck) -> u8 {
-        self.bytes[self.lay.seat(check as usize)]
+        self.bytes
+            .get(self.lay.seat(check as usize))
+            .copied()
+            .unwrap_or(0)
     }
     /// Every seat mask, in [`SeatCheck`] order, with the seat summary bits.
     pub fn seat_sets(&self) -> SeatSets {
         let mut masks = [0u8; SEAT_CHECKS];
-        for (c, m) in masks.iter_mut().enumerate() {
-            *m = self.bytes[self.lay.seat(c)];
+        let at = self.lay.seat(0);
+        if let Some(src) = self.bytes.get(at..at + SEAT_CHECKS) {
+            masks.copy_from_slice(src);
         }
         SeatSets {
             masks,
@@ -713,7 +714,7 @@ impl SbaCand<'_> {
             return &[];
         }
         let at = self.lay.obj(check);
-        &self.bytes[at..at + self.lay.set_bytes]
+        self.bytes.get(at..at + self.lay.set_bytes).unwrap_or(&[])
     }
 }
 
