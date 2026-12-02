@@ -7,10 +7,10 @@ gx_alloc::install!();
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::types;
-use gx_compile::statics::{StaticRow, row};
+use gx_compile::statics::{StaticRow, cond, row};
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
-use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 
 fn lord(filter: Filter) -> Result<StaticRow, String> {
     let pump = Change::Pump {
@@ -25,6 +25,7 @@ fn lord(filter: Filter) -> Result<StaticRow, String> {
                 filter,
             }),
             changes: vec![pump],
+            cond: None,
         },
         &Subtypes::default(),
     )
@@ -78,4 +79,30 @@ fn two_different_types_use_the_program_filter() {
     let sc = lord(f).expect("program scope").parts[0].scope;
     assert_eq!(sc.types_any, 0);
     assert!(sc.prog.is_some());
+}
+
+/// CR 726.5: `StaticCond::Monarch` compiles to `cond::MONARCH` (1), `None` to
+/// `cond::NONE` (0), and `StaticAbility`'s `Ord` and `Hash` distinguish them.
+#[test]
+fn monarch_static_cond_compiles_and_keys() {
+    let pump = Change::Pump {
+        power: Amount::Fixed(1),
+        toughness: Amount::Fixed(1),
+    };
+    let plain = StaticAbility {
+        scope: Scope::This,
+        changes: vec![pump.clone()],
+        cond: None,
+    };
+    let monarch = StaticAbility {
+        scope: Scope::This,
+        changes: vec![pump],
+        cond: Some(StaticCond::Monarch),
+    };
+    assert_ne!(plain, monarch);
+    assert!(plain < monarch);
+    let r_plain = row(&plain, &Subtypes::default()).expect("plain");
+    let r_monarch = row(&monarch, &Subtypes::default()).expect("monarch");
+    assert_eq!(r_plain.cond, cond::NONE);
+    assert_eq!(r_monarch.cond, cond::MONARCH);
 }

@@ -23,7 +23,7 @@ use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::layout::keyword_bit;
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation, Zone};
-use gx_ir::statics::{Scope as IrScope, StaticAbility};
+use gx_ir::statics::{Scope as IrScope, StaticAbility, StaticCond};
 use gx_prog::op::spec::{chars_field as cf, facet as f};
 
 /// Statics a face may have: routine ids are `base + card * 8 + i`.
@@ -126,11 +126,22 @@ pub struct PartRow {
     pub scope: Scope,
 }
 
-/// One static ability: its parts, in printed order.
+/// Runtime condition codes for [`StaticRow::cond`]: 0 is unconditional, 1 is
+/// monarch (CR 726.5). Matches `gx_view::ce::part::static_cond`.
+pub mod cond {
+    /// Unconditional static ability.
+    pub const NONE: u8 = 0;
+    /// Applies only while some player is the monarch (CR 726.5).
+    pub const MONARCH: u8 = 1;
+}
+
+/// One static ability: its parts, in printed order, and its condition code.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct StaticRow {
     /// One per change.
     pub parts: Vec<PartRow>,
+    /// Condition code ([`cond`]): `0` unconditional, `1` monarch (CR 726.5).
+    pub cond: u8,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -297,5 +308,9 @@ pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
             Ok(PartRow { op, scope: sc })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(StaticRow { parts })
+    let cond = match s.cond {
+        None => cond::NONE,
+        Some(StaticCond::Monarch) => cond::MONARCH,
+    };
+    Ok(StaticRow { parts, cond })
 }

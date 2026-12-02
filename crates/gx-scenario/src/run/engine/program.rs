@@ -110,6 +110,8 @@ struct Row {
     hexproof_from: (u8, u16),
     /// Class level gates on statics, triggers and abilities (CR 717.2a).
     class_levels: cr2_layouts::ClassLevels,
+    /// Static condition codes (`gx_view::ce::part::static_cond`, CR 726.5).
+    static_conds: Vec<u8>,
     /// May be cast face down for {3} (CR 708.4; `morph`).
     face_down_cast: bool,
 }
@@ -201,6 +203,7 @@ struct Has {
     casting: bool,
     entries: bool,
     class_levels: bool,
+    static_conds: bool,
 }
 
 /// Target `i`'s spec with its `where` words compiled into its filter (02
@@ -289,6 +292,7 @@ impl ScenarioProgram {
             casting: any(|r| !r.casting.is_empty()),
             entries: any(|r| r.entry != Entry::NONE),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
+            static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
         };
         self.faced |= any(|r| r.face_down_cast);
     }
@@ -699,6 +703,14 @@ impl Program for ScenarioProgram {
     }
     fn ability_level_req(&self, routine: u16) -> (u8, u8) {
         cr2_layouts::ability_level_req(self, routine)
+    }
+    fn has_static_conds(&self) -> bool {
+        self.has.static_conds
+    }
+    fn static_cond(&self, card: u16, face: u8, i: u8) -> u8 {
+        self.face_at(card, face)
+            .and_then(|r| r.static_conds.get(usize::from(i)).copied())
+            .unwrap_or(0)
     }
 }
 

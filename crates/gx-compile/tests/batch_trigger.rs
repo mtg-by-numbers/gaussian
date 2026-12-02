@@ -166,6 +166,7 @@ fn refuses_event_group_outside_batch_trigger() {
             power: Amount::Fixed(1),
             toughness: Amount::Fixed(1),
         }],
+        cond: None,
     };
     assert!(statics::row(&stat, &st).is_err());
 }

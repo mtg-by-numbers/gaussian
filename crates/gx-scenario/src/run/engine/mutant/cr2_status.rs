@@ -100,6 +100,9 @@ group! {
     /// An "if this creature is your Ring-bearer" condition is ignored
     /// (CR 701.54e).
     RingBearerCondIgnored,
+    /// A monarch-gated static ability applies even when no seat is the monarch
+    /// (CR 726.5).
+    MonarchStaticIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -141,6 +144,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RingStuckAtOne, &["701.54c"]),
     (M::RingTemptNeedsCreature, &["701.54d"]),
     (M::RingBearerCondIgnored, &["701.54e"]),
+    (M::MonarchStaticIgnored, &["726.5"]),
 ];
 
 /// Saved state from `before`: seat designations, any repeat-suspect spell on

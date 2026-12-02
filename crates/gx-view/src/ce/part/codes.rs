@@ -75,6 +75,23 @@ pub mod case_gate {
     }
 }
 
+/// Static ability condition codes (CR 726.5): matches `gx_compile::statics::cond`.
+pub mod static_cond {
+    /// Unconditional static ability.
+    pub const NONE: u8 = 0;
+    /// Applies only while some player is the monarch (CR 726.5).
+    pub const MONARCH: u8 = 1;
+
+    /// Whether a static with condition `code` applies given `monarch`.
+    #[inline]
+    pub const fn active(code: u8, monarch: bool) -> bool {
+        match code {
+            MONARCH => monarch,
+            _ => true,
+        }
+    }
+}
+
 /// [`super::Face::attach`] codes.
 pub mod attach {
     /// Not an attachment: attached to anything, it becomes unattached (704.5p).
