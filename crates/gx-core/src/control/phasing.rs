@@ -1,4 +1,4 @@
-//! Phasing at the untap step (CR 502.1, 702.26): the first turn-based
+//! Phasing at the untap step (CR 502.1, 610.4a, 702.26): the first turn-based
 //! action of the untap step, before the permanents untap (CR 502.3).
 //!
 //! [`untap`] proposes one event batch: every phased-in permanent with
@@ -7,8 +7,10 @@
 //! simultaneously (702.26a). An Aura, Equipment or Fortification attached to
 //! a permanent that phases out phases out with it, indirectly (702.26g), and
 //! one that phased out indirectly phases in only with its host, never by
-//! itself (702.26g). The phasing event changes no zone and no control
-//! (702.26d), so nothing here is a zone change.
+//! itself (702.26g). A permanent phased out "until" an event waits for that
+//! event, not the untap step or its host phasing in (610.4a). The phasing
+//! event changes no zone and no control (702.26d), so nothing here is a zone
+//! change.
 //!
 //! Cost: one walk over the battlefield, one `chars` pull and a staged event
 //! per object that phases; a game with no phasing permanent stages nothing.
@@ -127,7 +129,9 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             let mut at = [0u16; 8];
             let k = attachments(cx.g, s.slot, true, &mut at);
             for x in at.iter().take(k) {
-                put(cx, &mut n, K::PhaseIn, *x)?;
+                if !phased_until(cx.g, *x) {
+                    put(cx, &mut n, K::PhaseIn, *x)?;
+                }
             }
         } else {
             let phasing = chars::get(&cx.d.view(), usize::from(s.slot))
@@ -148,8 +152,8 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 }
 
 /// Whether `slot` is named by a live "until" phase-out delayed record
-/// (CR 610.4a: does not phase in at its controller's untap step).
-fn phased_until<G: EmitStore>(g: &mut G, slot: u16) -> bool {
+/// (CR 610.4a: waits for its own event, not untap or a host phasing in).
+pub(crate) fn phased_until<G: EmitStore + ?Sized>(g: &mut G, slot: u16) -> bool {
     let r = g.regions();
     if super::step::none_used(r.delayed_free, r.delayed.len()) {
         return false;

@@ -152,7 +152,9 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// CR 702.26b, 702.26g, 610.4: `si` phases out or in, with what is attached.
+    /// CR 702.26b, 702.26g, 610.4, 610.4a: `si` phases out or in, with what is
+    /// attached; when phasing in, an attachment waiting on its own "until"
+    /// event stays phased out (610.4a).
     fn phase_with_attached<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -180,6 +182,12 @@ impl Exec<'_> {
             }
         }
         for x in at.iter().take(k) {
+            if !out
+                && u16::try_from(*x)
+                    .is_ok_and(|slot| crate::control::phasing::phased_until(g, slot))
+            {
+                continue;
+            }
             self.phase_one(g, *x, out, pc)?;
         }
         Ok(())

@@ -1,0 +1,60 @@
+# An entering blocker against an attacker of a battle must be controlled by the
+# battle's protector, not its controller (CR 506.3e, 310.9c). p1 controls a
+# Siege battle protected by p3; p2 attacks it. p3's creature enters blocking;
+# p1's stays on the battlefield out of combat.
+scenario a-creature-put-onto-the-block-for-a-battle-follows-its-protector
+cites 506.3e
+source cr-rule 506.3e
+seats 4
+format commander
+tag combat block multiplayer
+def "Field Hound" creature 2/2
+def "Gate Guard" creature 2/3
+def "Frontline Hold" battle subtype Siege defense 4
+def "Shield Bell" artifact activated {T} "ENTER_BLOCKING r0, r1; RET" target creature target creature
+
+[setup]
+card p1 battlefield "Gate Guard" as @guard1
+card p1 battlefield "Shield Bell" as @bell1
+card p1 battlefield "Frontline Hold" as @hold counter defense 4
+protector @hold p3
+card p2 battlefield "Field Hound" as @hound
+card p3 battlefield "Gate Guard" as @guard3
+card p3 battlefield "Shield Bell" as @bell3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @hound @hold
+p2 pass
+p3 activate @bell3 target @guard3 target @hound
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+attacking @hound
+blocking @guard3
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 activate @bell1 target @guard1 target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @guard1 battlefield
+out-of-combat @guard1

@@ -1,0 +1,29 @@
+# A battle card exiled face down and moved onto the battlefield face up applies
+# its own entry replacement and enters with its printed defense counters
+# (CR 614.12, 310.4b, 708.2).
+scenario a-face-down-exiled-battle-enters-face-up-with-defense
+cites 614.12 310.4b
+source cr-rule 614.12
+seats 2
+format duel
+tag faces entry
+def "Basalt Keep" battle cost {2} defense 4
+def "Rift Summon" sorcery cost {0} filter "in-exile" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; MOVE r0, #2, #0; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p1 exile "Basalt Keep" as @b face-down
+card p1 hand "Rift Summon" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+zone @b battlefield
+face-up @b
+now-counter @b defense 4
