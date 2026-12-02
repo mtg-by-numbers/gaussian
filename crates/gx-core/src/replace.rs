@@ -30,7 +30,7 @@ pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
 pub use phase1::phase1;
 pub use shield::add_event;
-pub(crate) use shield::shield_contested;
+pub(crate) use shield::{shield_contested, shield_split_max};
 use shield::{shield_serves, use_shield};
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
@@ -41,6 +41,17 @@ pub const MAX_ROWS: usize = 184;
 /// it (`DECLINE | i`, CR 614.1 "you may ... instead"): the entry joins the
 /// row's applied set without running its routine.
 pub const DECLINE: u16 = 0x8000;
+
+/// A decider's answer for a row: the entry index (with optional [`DECLINE`]
+/// bit) and, for a contested finite shield, the amount to prevent (`0` = as
+/// much as the shield can, for every non-split candidate; CR 615.7).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Chosen {
+    /// Entry index, or `DECLINE | entry`.
+    pub entry: u16,
+    /// Amount to prevent (`1..=m` for a contested finite shield; `0` otherwise).
+    pub amount: u8,
+}
 
 /// Result bits of a batch (the `Replace` frame's `result` byte, 07-replace-frame).
 pub mod result {
@@ -548,9 +559,10 @@ pub fn rewrite<G: EmitStore + ?Sized>(
 }
 
 /// Applies entry `i` of `idx` to row `at`: records it in the applied set,
-/// then runs its routine (and its shield's use, CR 615.7). The applied set
-/// bounds applications (CR 614.5); no routine proposes events through `act`
-/// yet, so there is no nesting to count (07 "Invariants").
+/// then runs its routine (and its shield's use with `amount`, CR 615.7;
+/// `0` means as much as the shield can). The applied set bounds applications
+/// (CR 614.5); no routine proposes events through `act` yet, so there is no
+/// nesting to count (07 "Invariants").
 pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
@@ -558,13 +570,14 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     rows: &mut Rows,
     at: usize,
     i: usize,
+    amount: u8,
 ) -> Result<(), ReplError> {
     let e = idx.entry(i);
     if let Some(a) = rows.applied.get_mut(at) {
         repl_index::insert(a, i);
     }
     let bit = if routine::form(e.routine) == routine::SHIELD {
-        use_shield(g, rows, at, &e)?
+        use_shield(g, rows, at, &e, amount)?
     } else {
         rewrite(g, ch, rows, at, e.routine)?
     };
@@ -622,7 +635,8 @@ pub fn own_first<G: EmitStore + ?Sized>(
 }
 
 /// The decider's answer `c` for row `at` among candidates `cand`: apply
-/// the entry, or decline an optional one (it joins the applied set).
+/// the entry (with split amount for a contested finite shield), or decline an
+/// optional entry or contested shield (it joins the applied set).
 fn answer_row<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
@@ -630,23 +644,33 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
     rows: &mut Rows,
     at: usize,
     cand: &Bits,
-    c: u16,
+    c: Chosen,
 ) -> Result<(), ReplError> {
     let (sub, _) = narrow(idx, cand);
-    let i = usize::from(c & !DECLINE);
+    let i = usize::from(c.entry & !DECLINE);
     if !repl_index::has(&sub, i) {
-        return Err(ReplError::NotCandidate(c));
+        return Err(ReplError::NotCandidate(c.entry));
     }
-    if c & DECLINE == 0 {
-        return apply_entry(g, idx, ch, rows, at, i);
+    if c.entry & DECLINE != 0 {
+        if c.amount != 0
+            || (idx.entry(i).flags() & flags::OPTIONAL == 0
+                && !shield_contested(g, idx, ch, rows, at, i))
+        {
+            return Err(ReplError::NotCandidate(c.entry));
+        }
+        if let Some(a) = rows.applied.get_mut(at) {
+            repl_index::insert(a, i);
+        }
+        return Ok(());
     }
-    if idx.entry(i).flags() & flags::OPTIONAL == 0 && !shield_contested(g, idx, ch, rows, at, i) {
-        return Err(ReplError::NotCandidate(c));
+    let ok = match shield_split_max(g, idx, ch, rows, at, i) {
+        Some(m) => c.amount != 0 && c.amount <= m,
+        None => c.amount == 0,
+    };
+    if !ok {
+        return Err(ReplError::NotCandidate(c.entry));
     }
-    if let Some(a) = rows.applied.get_mut(at) {
-        repl_index::insert(a, i);
-    }
-    Ok(())
+    apply_entry(g, idx, ch, rows, at, i, c.amount)
 }
 
 /// The cursor past final row `cursor`. A final `DamageDealt` row first

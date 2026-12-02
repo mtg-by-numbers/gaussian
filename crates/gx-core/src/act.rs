@@ -229,8 +229,8 @@ pub struct At {
     pub batch: u16,
     /// The row being replaced.
     pub cursor: usize,
-    /// The decider's chosen entry for that row.
-    pub chosen: Option<u16>,
+    /// The decider's chosen entry (and optional shield split amount) for that row.
+    pub chosen: Option<replace::Chosen>,
 }
 
 /// Phase 1 from `cursor` (with the decider's `chosen` entry for that row),

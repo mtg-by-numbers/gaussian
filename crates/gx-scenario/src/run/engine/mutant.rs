@@ -157,7 +157,7 @@ groups! {
     start::Start,
     cast::Cast + SCOPED,
     rules::Rules,
-    replace::Replace,
+    replace::Replace + SCOPED,
     leave::Leave,
     combat::Combat,
     keyword::Keyword,

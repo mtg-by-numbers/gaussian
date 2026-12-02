@@ -1,0 +1,45 @@
+# Two 5/5 creatures deal combat damage to p2 in one batch; the first has
+# lifelink. p2 holds a finite prevention shield of 3 (not "next time").
+# CR 615.7 lets the affected player choose which damage the shield prevents:
+# p2 chooses amount 2 on the first source (0 | 2 << 16 = 131072), leaving 1
+# for the second source. p2 loses (5 - 2) + (5 - 1) = 7 life (to 13), p1
+# gains 3 from lifelink (to 23), and two ShieldUse events are emitted.
+scenario owner569-a-finite-shield-is-split-by-the-players-amounts
+cites 615.7
+source cr-rule 615.7
+seats 2
+format duel
+tag replace combat damage
+def "Large Bear" creature 5/5 keywords lifelink
+def "Wide Bear" creature 5/5
+
+[setup]
+card p1 battlefield "Large Bear" as @large
+card p1 battlefield "Wide Bear" as @wide
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 3
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @large p2
+p1 attack @wide p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+# 131072 is entry 0 with amount 2 in bits 16..23 (0 | 2 << 16).
+p2 choose 131072
+
+[expect]
+life p2 13
+life p1 23
+events ShieldUse 2
+decision p1 priority damage

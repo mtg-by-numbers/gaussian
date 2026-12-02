@@ -1,0 +1,44 @@
+# The same batch of two 5/5s (the first with lifelink) against a finite
+# prevention shield of 3: p2 chooses amount 3 on the first source
+# (0 | 3 << 16 = 196608), spending the entire shield there and leaving the
+# second source at full 5 damage. p2 loses (5 - 3) + 5 = 7 life (to 13),
+# p1 gains 2 from lifelink (to 22), and one ShieldUse event is emitted (CR 615.7).
+scenario owner569-a-finite-shield-takes-full-amount-on-first-source
+cites 615.7
+source cr-rule 615.7
+seats 2
+format duel
+tag replace combat damage
+def "Large Bear" creature 5/5 keywords lifelink
+def "Wide Bear" creature 5/5
+
+[setup]
+card p1 battlefield "Large Bear" as @large
+card p1 battlefield "Wide Bear" as @wide
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+shield p2 3
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @large p2
+p1 attack @wide p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+# 196608 is entry 0 with amount 3 in bits 16..23 (0 | 3 << 16).
+p2 choose 196608
+
+[expect]
+life p2 13
+life p1 22
+events ShieldUse 1
+decision p1 priority damage

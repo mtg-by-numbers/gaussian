@@ -9,7 +9,9 @@ use super::super::{Counts, Game, Layout, ScenarioTape};
 use super::{Before, Mutation};
 use crate::run::Refusal;
 use core::mem::offset_of;
-use gx_core::control::{Ctx, FrameKind, replace_run};
+use gx_core::control::{Ctx, Decision, FrameKind, StepError, replace_run};
+use gx_core::legal::{self, arg_of, class, class_of};
+use gx_core::replace::DECLINE;
 use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d07_replacement::ReplaceFrame;
@@ -45,6 +47,9 @@ group! {
     PreventionIgnored,
     /// A shield split across sources is answered the other way (CR 615.7).
     ShieldChoiceIgnored,
+    /// A contested finite shield ignores the chosen split amount and takes the
+    /// full greedy `min(left, n)` on the first row (CR 615.7).
+    ShieldAmountIgnored,
     /// A "next time" shield does not end at its first use: it serves every
     /// source of the batch (CR 615.8).
     ShieldNeverOnce,
@@ -71,6 +76,15 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AskedFromWrongSeat, &["101.4"]),
 ];
 
+/// Claim-scoped wrong engines of this group: `ShieldAmountIgnored` targets
+/// only scenarios that pass a non-greedy split amount (the `owner624` "next
+/// time" shield scenarios never pass an amount and must stay unaffected).
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ShieldAmountIgnored,
+    &["615.7"],
+    &["owner569-a-finite-shield-is-split-by-the-players-amounts"],
+)];
+
 /// A field's place after the applied-set bytes, as `replace::Off` reads it.
 const fn rel(field: usize) -> usize {
     field - offset_of!(ReplaceFrame, decider)
@@ -85,6 +99,53 @@ impl<G: Layout> Game<G> {
         } else {
             index
         }
+    }
+
+    /// Under `ShieldAmountIgnored`, a chosen split amount `i | a << 16` on a
+    /// contested finite shield is replaced by the maximum listed amount for
+    /// entry `i` (`min(left, n)` — greedy prevention as before #569).
+    pub(in crate::run::engine) fn mutate_shield_amount(
+        &mut self,
+        dec: &Decision,
+        index: u32,
+    ) -> Result<u32, Refusal> {
+        if self.mutation != Mutation::ShieldAmountIgnored {
+            return Ok(index);
+        }
+        let codes: Vec<u32> = if let Some(list) = self.posed(dec) {
+            list.to_vec()
+        } else {
+            self.control(|g, d, log, env| {
+                let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                let posing = cx.frame(dec.frame).ok_or(StepError::BadFrame(dec.frame))?;
+                Ok((0..u32::from(dec.count))
+                    .filter_map(|i| legal::nth(&mut cx, posing, dec.kind, i))
+                    .collect())
+            })?
+        };
+        let Some(&chosen) = codes.get(index as usize) else {
+            return Ok(index);
+        };
+        if class_of(chosen) != class::CHOOSE {
+            return Ok(index);
+        }
+        let arg = arg_of(chosen);
+        let entry = (arg & 0xffff) as u16;
+        let amount = (arg >> 16) as u8;
+        if amount == 0 || entry & DECLINE != 0 {
+            return Ok(index);
+        }
+        let greedy = codes
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                class_of(**c) == class::CHOOSE
+                    && (arg_of(**c) & 0xffff) as u16 == entry
+                    && (arg_of(**c) >> 16) != 0
+            })
+            .map(|(i, _)| i as u32)
+            .next_back();
+        Ok(greedy.unwrap_or(index))
     }
 
     /// A game set up at a position, as `AskedFromWrongSeat` reads it: the
