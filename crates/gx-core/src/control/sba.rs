@@ -19,7 +19,7 @@
 //!    704.5p and 704.5q's rows for every candidate (a slot that also moves
 //!    included, so a replaced destroy still loses its counters), then one
 //!    move per slot: cease and non-destroy moves (704.5d, 704.5e, 704.5f,
-//!    704.5i, 704.5j, 704.5m, 704.5v, 704.5w, 704.5x, 704.5y, 704.6d) before
+//!    704.5i, 704.5j, 704.5m, 704.5v, 704.5w, 704.5x, 704.5y, 704.5z, 704.6d) before
 //!    destroy moves (704.5g, 704.5h), each in check then slot order, then one
 //!    `SeatLeaves` for the losing seats (704.5a to 704.5c, 704.6c). One
 //!    `DeathtouchSeen` per candidate of 704.5h's mark goes before the moves.
@@ -44,7 +44,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::store::d04_control_stack::{FrameHeader, FramePriority};
 use gx_state::store::d09_sba::SbaFrame;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, counter, obj};
 
@@ -54,7 +54,9 @@ mod rows;
 mod siege;
 
 pub use self::resumed::resumed;
-use self::rows::{DESTROYS, Rows, destroys, from_elsewhere, has, losers, put_bit, stays, word_has};
+use self::rows::{
+    DESTROYS, Rows, action_of, destroys, from_elsewhere, has, losers, put_bit, stays, word_has,
+};
 pub use self::rows::{bits, forget_left};
 use super::size::frame_size;
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
@@ -478,25 +480,6 @@ fn choice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> usize {
     cx.read(f.at as usize + CHOICE, 1) as usize
-}
-
-/// What one pending object action proposes (09 "Pass", propose).
-fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Cause)> {
-    let grave = pack_dest(zone::graveyard(owner), Pos::Top);
-    match check {
-        // 903.9a: the owner chose the command zone.
-        obj::COMMANDER_RETURN => Some((pack_dest(zone::command(n), Pos::Top), Cause::Sba)),
-        obj::TOKEN_GONE | obj::COPY_GONE => Some((pack_dest(zone::NONE, Pos::Top), Cause::Cease)),
-        // 704.5m: an illegal or unattached Aura goes to the graveyard.
-        obj::TOUGHNESS
-        | obj::LOYALTY
-        | obj::DEFENSE
-        | obj::SIEGE_DEFENSE
-        | obj::LEGEND
-        | obj::AURA => Some((grave, Cause::Sba)),
-        obj::LETHAL | obj::DEATHTOUCH => Some((grave, Cause::Destroy)),
-        _ => None,
-    }
 }
 
 /// The pass's batch (module doc, Propose), staged into `out`: the

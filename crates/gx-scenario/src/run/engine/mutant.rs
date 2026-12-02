@@ -219,6 +219,8 @@ pub(super) struct Before {
     cr: cr_1b::Saved,
     /// What the CR 400 to 514 lane saw.
     cr45: cr_4_5::Saved,
+    /// What the attachment/Role mutations changed before the action.
+    attach: attach::Saved,
     /// What the active wave-2 group saved (`hooks::Hooks::before`).
     ext: Option<Box<dyn std::any::Any>>,
 }
@@ -287,6 +289,7 @@ impl<G: Layout> Game<G> {
         let owed = self.owed_before(code, regs);
         let cr = self.cr_1b_before(code);
         let cr45 = self.cr45_before(decided);
+        let attach = self.attach_before();
         let mana_pools = self.mana_before();
         let ext = self.ext_before(code, regs);
         let r = self.g.regions();
@@ -296,6 +299,7 @@ impl<G: Layout> Game<G> {
             owed,
             cr,
             cr45,
+            attach,
             slots: r.slots.to_vec(),
             lives: r.seats.iter().map(|s| s.life).collect(),
             library,

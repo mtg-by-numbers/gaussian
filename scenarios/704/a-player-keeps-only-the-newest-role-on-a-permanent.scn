@@ -1,0 +1,38 @@
+# CR 704.5z: if a permanent has more than one Role controlled by the same
+# player attached to it, each except the one with the most recent timestamp
+# is put into its owner's graveyard. Roles controlled by a different player
+# or attached to a different permanent stay on the battlefield, and no choice
+# is posed.
+scenario a-player-keeps-only-the-newest-role-on-a-permanent
+cites 704.5z 704.5m
+source cr-rule 704.5z
+seats 2
+format duel
+tag sba attach
+def "Wrap of Thorns" enchantment aura subtype Role cost {G} target creature
+def "Field Hound" creature 2/2
+
+[setup]
+card p2 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @hound2
+card p1 battlefield "Wrap of Thorns" as @old attached @hound
+card p1 battlefield "Wrap of Thorns" as @new attached @hound
+card p2 battlefield "Wrap of Thorns" as @theirs attached @hound
+card p1 battlefield "Wrap of Thorns" as @other attached @hound2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @old graveyard
+zone @new battlefield
+zone @theirs battlefield
+zone @other battlefield
+attached @new @hound
+attached @theirs @hound
+attached @other @hound2
+decision p2 priority main1

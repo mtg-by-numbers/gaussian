@@ -69,7 +69,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 704.5w | Non-Siege battle with 0 defense | `gx-view::sba_cand` SBA check on `COUNTERS` | `check` | follows |
 | 704.5x | Battle with no protector and no attackers | `gx-view::sba_cand` SBA check on the protector field; `gx-core::control::sba::protector::filter_attacked` (exempts a battle only while a live attacker targets it) | `check` | partial: no choice |
 | 704.5y | Battle whose protector can't be its protector | `gx-view::sba_cand` SBA check; `control::choose` | `check` | partial: no choice |
-| 704.5z | Several Roles from one player on a permanent | `gx-view::sba_cand` SBA check on `ATTACH`, `TIMESTAMP` | `check` | follows |
+| 704.5z | Several Roles from one player on a permanent | `gx-view::sba_cand::role` (the check) and `gx-core::control::sba` (the action) | `check` | partial: the newest Role is kept by timestamp; Role faces are not built yet (I1079b, I1079c) |
 | 704.6 | Variant state-based actions | `gx-view::sba_cand` variant SBA checks | `view` | follows |
 | 704.6a | Two-Headed Giant: team at 0 life | `gx-view::sba_cand` team SBA check on the reserved team field ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |
 | 704.6b | Two-Headed Giant: team at fifteen poison | `gx-view::sba_cand` team SBA check on `SEAT_COUNTERS` and the team field ([landing](../hld/15-everything-in.md)) | `deferred` | n/a |

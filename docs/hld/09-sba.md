@@ -141,8 +141,10 @@ stays free of `PENDING` and `STACK` dirtying in non-Siege games.
 
 Object SBA checks: 704.5d (token off battlefield), 704.5e (copy off its zone),
 704.5f, 704.5g, 704.5h, 704.5i, 704.5j (via legend groups), 704.5k, 704.5m,
-704.5n, 704.5p, 704.5q, 704.5r, 704.5s, 704.5t, 704.5u, 704.5v, 704.5w,
-704.5x, 704.5y, 704.5z, 704.6d (commander in graveyard or exile), 704.6e and
+704.5n, 704.5p, 704.5q, 704.5r, 704.5s, 704.5t, 704.5u, 704.5v (`SIEGE_DEFENSE`,
+index 16), 704.5w (`DEFENSE`, index 12), 704.5x (`PROTECTOR_NONE`, index 18),
+704.5y (`PROTECTOR_ILLEGAL`, index 19), 704.5z (`ROLE`, index 20), 704.6d
+(commander in graveyard or exile, index 21), 704.6e and
 704.6f (scheme and phenomenon), and the deathtouch seen mark of 704.5h at
 index 23 (704.5k keeps index 7 reserved). Seat SBA checks: 704.5a, 704.5b, 704.5c,
 704.6a, 704.6b, 704.6c.
@@ -247,7 +249,7 @@ candidate there). Checks are staged in three groups: actions that keep their
 object in place (704.5n, 704.5p, 704.5q, and 704.5x/704.5y protector
 designations), then cease and non-destroy leaving checks (704.5d, 704.5e,
 704.5f, 704.5i, 704.5j, 704.5m, 704.5v, 704.5w, 704.5x/704.5y with no legal
-protector, 704.6d), and finally the destroy checks (704.5g, 704.5h). One shared
+protector, 704.5z, 704.6d), and finally the destroy checks (704.5g, 704.5h). One shared
 `moved` bitmap ensures only the first leaving check moves a slot, so staging
 non-destroy checks ahead of destroy checks prevents a regeneration shield or
 destroy-only replacement from intercepting a permanent that is also leaving by
@@ -345,7 +347,7 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 | 704.5f, 704.5g, 704.5h refresh | `CHARS_PT`, `CHARS_TYPES`, `DAMAGE`, `DEATHTOUCHED` | `sba_cand` (view) |
 | 704.5i, 704.5q, 704.5r, 704.5s, 704.5v, 704.5w | `COUNTERS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `sba_cand` (view) |
 | 704.5j, 704.5k | `CHARS_TYPES`, `CHARS_NAME`, `CONTROLLER`, `ZONE`, `TIMESTAMP` | `sba_cand` (view) |
-| 704.5m, 704.5n, 704.5p, 704.5z | `ATTACH`, `CHARS_TYPES`, `CHARS_ABILITIES` (protection, enchant) | `sba_cand` (view) |
+| 704.5m, 704.5n, 704.5p, 704.5z | `ATTACH`, `TIMESTAMP`, `CONTROLLER`, `CHARS_TYPES`, `CHARS_SUBTYPES`, `CHARS_ABILITIES` (protection, enchant); 704.5z is gated by `Program::role_subtype() != 0` and re-tests sibling attachments on the same host | `sba_cand` (view) |
 | 704.5d, 704.5e | `ZONE`, token and copy status bits | `sba_cand` (view) |
 | 704.6d | `ZONE` of `cmdr`-marked slots, `DESIGNATION` of the owner seat (the pending-return bits) | `sba_cand` (view); a change of a seat's bits re-tests the cmdr-marked slots in its graveyard and in exile |
 | `Sba` frame | `sba_cand` (view), `TURN`, the store fields its actions' arguments read | `CONTROL` (the bitsets); the batch's events: `DESIGNATION` (`Undesignate`, the 704.6d bits it offered), `SEAT_STATUS` (`SbaChecked`, kind 81; `SeatLeaves`), `ZONE`, `COUNTERS`, `ATTACH`, `DEATHTOUCHED`; the departure batch also `CE`, `PENDING`, `DELAYED`, `SHIELDS` (`ShieldEnd`, kind 80), `GAME` |

@@ -572,64 +572,11 @@ impl Program for ScenarioProgram {
             self.ids.get("Siege").unwrap_or(0)
         }
     }
+    fn role_subtype(&self) -> u16 {
+        self.ids.get("Role").unwrap_or(0)
+    }
     fn is_creature_subtype(&self, id: u16) -> bool {
-        const NON_CREATURE: &[&str] = &[
-            "Plains",
-            "Island",
-            "Swamp",
-            "Mountain",
-            "Forest",
-            "Cave",
-            "Desert",
-            "Gate",
-            "Lair",
-            "Locus",
-            "Mine",
-            "Power-Plant",
-            "Sphere",
-            "Tower",
-            "Town",
-            "Urza's",
-            "Attraction",
-            "Blood",
-            "Bobblehead",
-            "Clue",
-            "Contraption",
-            "Equipment",
-            "Food",
-            "Fortification",
-            "Gold",
-            "Incubator",
-            "Junk",
-            "Map",
-            "Powerstone",
-            "Treasure",
-            "Vehicle",
-            "Vibranium",
-            "Aura",
-            "Background",
-            "Cartouche",
-            "Case",
-            "Class",
-            "Curse",
-            "Role",
-            "Room",
-            "Rune",
-            "Saga",
-            "Shard",
-            "Shrine",
-            "Adventure",
-            "Arcane",
-            "Lesson",
-            "Omen",
-            "Trap",
-            "Siege",
-        ];
-        id != 0
-            && self
-                .ids
-                .name_of(id)
-                .is_some_and(|n| !NON_CREATURE.contains(&n))
+        self.ids.is_creature_subtype(id)
     }
     fn ward_costs(&self) -> &[Pips] {
         &self.ward_costs

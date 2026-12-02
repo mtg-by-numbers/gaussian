@@ -7,6 +7,28 @@ use super::{LOSSES, OBJ_CHECKS, SETS};
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+
+/// What one pending object action proposes (09 "Pass", propose).
+pub(super) fn action_of(check: usize, owner: usize, n: usize) -> Option<(u32, Cause)> {
+    let grave = pack_dest(zone::graveyard(owner), Pos::Top);
+    match check {
+        // 903.9a: the owner chose the command zone.
+        obj::COMMANDER_RETURN => Some((pack_dest(zone::command(n), Pos::Top), Cause::Sba)),
+        obj::TOKEN_GONE | obj::COPY_GONE => Some((pack_dest(zone::NONE, Pos::Top), Cause::Cease)),
+        // 704.5m: an illegal or unattached Aura goes to the graveyard.
+        // 704.5z: a Role on a permanent with a newer Role controlled by the same player.
+        obj::TOUGHNESS
+        | obj::LOYALTY
+        | obj::DEFENSE
+        | obj::SIEGE_DEFENSE
+        | obj::LEGEND
+        | obj::AURA
+        | obj::ROLE => Some((grave, Cause::Sba)),
+        obj::LETHAL | obj::DEATHTOUCH => Some((grave, Cause::Destroy)),
+        _ => None,
+    }
+}
 
 /// Whether check `c`'s action leaves its object where it is (704.5n,
 /// 704.5p, 704.5q): staged before every move.
