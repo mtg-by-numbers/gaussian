@@ -58,7 +58,7 @@ impl<G: Layout> Game<G> {
                 check(c == *v, format!("{c} {kind}"))
             }
             Expect::Lost(s) | Expect::Alive(s) => {
-                let left = self.g.regions().seat_fields[4] & (1 << s.0) != 0;
+                let left = self.g.regions().header.seat_fields[4] & (1 << s.0) != 0;
                 check(left == matches!(e, Expect::Lost(_)), format!("left {left}"))
             }
             // A card that moved is read as its new object (CR 400.7), as
@@ -233,7 +233,7 @@ impl<G: Layout> Game<G> {
             Expect::Winner(s) => {
                 use gx_state::store::d13_multiplayer::SeatHeader;
                 let r = self.g.regions();
-                let at = |o: usize| r.seat_fields.get(o).copied().unwrap_or(0);
+                let at = |o: usize| r.header.seat_fields.get(o).copied().unwrap_or(0);
                 let over = at(core::mem::offset_of!(SeatHeader, flags))
                     & gx_core::control::GAME_OVER_FLAG
                     != 0;

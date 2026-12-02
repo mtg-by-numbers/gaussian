@@ -269,6 +269,7 @@ fn dropped_move<G: EmitStore + ?Sized>(
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     let left = r
+        .header
         .seat_fields
         .get(core::mem::offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,
@@ -314,6 +315,7 @@ fn scan_move<G: EmitStore + ?Sized>(
         return Scan::STRANDED;
     }
     let left = r
+        .header
         .seat_fields
         .get(core::mem::offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,

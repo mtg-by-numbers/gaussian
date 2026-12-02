@@ -2,7 +2,31 @@
 
 use super::*;
 
+use crate::event::verify::is_damaged;
+
 impl<B: MarkOps> Regions<'_, B> {
+    /// The header's `damaged` once a slot goes from damaged `was` to `now`
+    /// (CR 514.2, 702.2b; D-P3), journalled first when it changes. A lost
+    /// count would skip a needed `ClearDamage`, so it never saturates: an
+    /// overflow or underflow refuses the fold `k` before any write.
+    pub(super) fn damaged_after(
+        &mut self,
+        was: bool,
+        now: bool,
+        k: K,
+        ev: u16,
+    ) -> Result<u16, EmitError> {
+        let n = self.header.damaged;
+        let v = match (was, now) {
+            (false, true) => n.checked_add(1),
+            (true, false) => n.checked_sub(1),
+            _ => return Ok(n),
+        };
+        let v = v.ok_or(EmitError::BadOperand(k))?;
+        self.save_header(header_at::DAMAGED, 2, ev)?;
+        Ok(v)
+    }
+
     // ------------------------------------------------ status, damage, life
 
     pub(super) fn fold_tap(
@@ -33,8 +57,8 @@ impl<B: MarkOps> Regions<'_, B> {
         mark: bool,
     ) -> Result<(ObjRef, Touched), EmitError> {
         let si = self.live(ev.a)?;
-        self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
-        let s = &mut self.slots[si];
+        let old = self.slots[si];
+        let mut s = old;
         if mark {
             let n = ev.c().min(u16::MAX as u32) as u16;
             s.damage = s.damage.saturating_add(n);
@@ -51,6 +75,13 @@ impl<B: MarkOps> Regions<'_, B> {
             // (702.2b); it stays while any marked damage remains.
             s.damage -= ev.b as u16;
         }
+        let k = if mark { K::MarkDamage } else { K::ClearDamage };
+        let (was, now) = (is_damaged(&old, self.n), is_damaged(&s, self.n));
+        let n = self.damaged_after(was, now, k, ev.batch)?;
+        self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
+        let x = &mut self.slots[si];
+        (x.damage, x.status) = (s.damage, s.status);
+        self.header.damaged = n;
         Ok((
             ObjRef::NONE,
             Touched {
@@ -68,10 +99,17 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: &Event,
     ) -> Result<(ObjRef, Touched), EmitError> {
         let si = self.live(ev.a)?;
+        let old = self.slots.get(si).copied().ok_or(EmitError::Stale(ev.a))?;
+        let mut s = old;
+        s.status &= !status::DEATHTOUCHED;
+        let k = K::DeathtouchSeen;
+        let (was, now) = (is_damaged(&old, self.n), is_damaged(&s, self.n));
+        let n = self.damaged_after(was, now, k, ev.batch)?;
         self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
-        if let Some(s) = self.slots.get_mut(si) {
-            s.status &= !status::DEATHTOUCHED;
+        if let Some(x) = self.slots.get_mut(si) {
+            x.status = s.status;
         }
+        self.header.damaged = n;
         Ok((
             ObjRef::NONE,
             Touched {

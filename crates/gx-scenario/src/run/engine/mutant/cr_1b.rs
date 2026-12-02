@@ -129,7 +129,7 @@ impl<G: Layout> Game<G> {
         }
         Saved {
             op: code,
-            left: r.seat_fields[LEFT],
+            left: r.header.seat_fields[LEFT],
             poison,
         }
     }
@@ -254,7 +254,7 @@ impl<G: Layout> Game<G> {
 
     /// The seats that left the game are the ones that had left before.
     fn restore_left(&mut self, b: &Before) {
-        self.g.regions().seat_fields[LEFT] = b.cr.left;
+        self.g.regions().header.seat_fields[LEFT] = b.cr.left;
         self.touched(None, None, facet::SEAT_STATUS);
     }
 

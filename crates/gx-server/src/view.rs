@@ -178,7 +178,11 @@ pub fn write_view_with(o: &mut Out, f: &mut For<'_>, ch: Option<&DView<'_>>) {
     o.obj_at("view");
     let (fields, cursor, turn_no) = {
         let r = EmitStore::regions(f.g);
-        (*r.seat_fields, r.turn_plan.cursor, r.turn_plan.turn_no)
+        (
+            r.header.seat_fields,
+            r.turn_plan.cursor,
+            r.turn_plan.turn_no,
+        )
     };
     o.int("seat", i64::from(f.seat));
     o.int("active", i64::from(fields[2]));

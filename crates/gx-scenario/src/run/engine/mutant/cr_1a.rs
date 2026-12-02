@@ -96,11 +96,11 @@ impl<G: Layout> Game<G> {
     pub(super) fn cr_1a_after(&mut self, b: &Before) -> Result<(), Refusal> {
         if self.mutation == Mutation::LossKeepsSeat {
             // The departed-seat mask (13-seat-header byte 4) is never kept.
-            self.g.regions().seat_fields[4] = 0;
+            self.g.regions().header.seat_fields[4] = 0;
         }
         if self.mutation == Mutation::GameGoesOn {
             // The seat header's flags byte (13-seat-header byte 7): GameOver.
-            self.g.regions().seat_fields[7] &= !gx_state::event::verify::GAME_OVER;
+            self.g.regions().header.seat_fields[7] &= !gx_state::event::verify::GAME_OVER;
         }
         match self.mutation {
             Mutation::AnyManaPaysColour => self.pool_adds("{W}{U}{B}{R}{G}")?,

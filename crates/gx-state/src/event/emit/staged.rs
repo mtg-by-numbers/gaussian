@@ -26,7 +26,7 @@ use crate::zone;
 #[inline]
 pub(super) fn rng_before<B: ?Sized>(r: &Regions<'_, B>, kind: K, ev: &Event) -> Option<Xoshiro256> {
     (kind == K::Shuffle && ev.flags() == SourceFlag::Rng as u8)
-        .then(|| Xoshiro256::from_bytes(r.rng))
+        .then(|| Xoshiro256::from_bytes(&r.header.rng))
         .flatten()
 }
 

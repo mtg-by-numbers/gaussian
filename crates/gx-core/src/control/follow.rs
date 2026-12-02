@@ -73,7 +73,7 @@ fn gather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let bf = zone::battlefield(cx.layout_seats());
     let view = cx.d.view();
     let r = cx.g.regions();
-    let hi = usize::from(*r.slot_high);
+    let hi = usize::from(r.header.slot_high);
     let mut n = 0;
     for (si, s) in r.slots.iter().enumerate().take(hi) {
         if s.zone != bf {

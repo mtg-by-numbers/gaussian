@@ -83,7 +83,10 @@ pub(super) fn may_play_empty<G: EmitStore>(g: &mut G, seat: u8) -> bool {
     let (active, cursor) = {
         let r = g.regions();
         (
-            r.seat_fields.get(offset_of!(SeatHeader, active)).copied(),
+            r.header
+                .seat_fields
+                .get(offset_of!(SeatHeader, active))
+                .copied(),
             r.turn_plan.cursor,
         )
     };

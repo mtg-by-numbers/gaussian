@@ -52,7 +52,7 @@ use crate::act::{self, ActError, Acted};
 mod ends;
 mod untap;
 
-pub use ends::{end_durations, none_used};
+pub use ends::{ce_can_end, end_durations, none_used};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
 /// turn-plan order. The ids follow 16's `STEP` words.
@@ -241,7 +241,12 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The active seat (the store header's `active`, CR 102.1).
 pub fn active<G: EmitStore>(g: &mut G) -> u8 {
-    g.regions().seat_fields.get(ACTIVE).copied().unwrap_or(0)
+    g.regions()
+        .header
+        .seat_fields
+        .get(ACTIVE)
+        .copied()
+        .unwrap_or(0)
 }
 
 /// The `Step` frame's handler.

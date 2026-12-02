@@ -46,6 +46,7 @@ impl Exec<'_> {
         let op = ins.op;
         let flags = g
             .regions()
+            .header
             .seat_fields
             .get(super::super::FLAGS_AT)
             .copied()
@@ -66,6 +67,7 @@ impl Exec<'_> {
                 let s = Self::seat(g, w, pc, op)?;
                 let left = g
                     .regions()
+                    .header
                     .seat_fields
                     .get(super::super::LEFT_AT)
                     .copied()
@@ -146,7 +148,7 @@ impl Exec<'_> {
         let all = (1u32 << seats(g)) - 1;
         let (left, flags) = {
             let r = g.regions();
-            let at = |i: usize| r.seat_fields.get(i).copied().unwrap_or(0);
+            let at = |i: usize| r.header.seat_fields.get(i).copied().unwrap_or(0);
             (u32::from(at(LEFT_AT)), at(FLAGS_AT))
         };
         let me = 1u32 << s;

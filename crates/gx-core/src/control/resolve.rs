@@ -714,6 +714,7 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let active =
         cx.g.regions()
+            .header
             .seat_fields
             .get(offset_of!(SeatHeader, active))
             .copied()

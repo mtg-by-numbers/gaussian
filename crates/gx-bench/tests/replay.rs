@@ -486,10 +486,10 @@ macro_rules! drive {
                         replayed: f.hash,
                     });
                 }
-                let replayed = *EmitStore::regions(&mut *st).rng;
-                *EmitStore::regions(&mut *st).rng = run.w.g.generator();
+                let replayed = EmitStore::regions(&mut *st).header.rng;
+                EmitStore::regions(&mut *st).header.rng = run.w.g.generator();
                 let same = *st == *run.w.g;
-                *EmitStore::regions(&mut *st).rng = replayed;
+                EmitStore::regions(&mut *st).header.rng = replayed;
                 if !same {
                     return Err(ReplayError::Store);
                 }

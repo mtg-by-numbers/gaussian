@@ -198,7 +198,7 @@ type Val = Option<u32>;
 /// The game's seat count: the header's `n_seats` when set, else the layout's N.
 fn seats<G: EmitStore + ?Sized>(g: &mut G) -> usize {
     let r = g.regions();
-    let n = r.seat_fields[0] as usize;
+    let n = r.header.seat_fields[0] as usize;
     if (1..=r.n).contains(&n) { n } else { r.n }
 }
 
@@ -552,7 +552,7 @@ impl<'w> Exec<'w> {
     ) -> Result<Xoshiro256, ExecError> {
         match self.rng {
             Some(s) => Ok(s),
-            None => Xoshiro256::from_bytes(g.regions().rng).ok_or(ExecError::Unseeded(pc)),
+            None => Xoshiro256::from_bytes(&g.regions().header.rng).ok_or(ExecError::Unseeded(pc)),
         }
     }
 

@@ -22,7 +22,9 @@ F 01-header nest_depth off=408 bits=8 kind=control
 F 01-header markers off=416 bits=16 kind=seats
 F 01-header marker_drop off=432 bits=16 kind=seats
 F 01-header slot_high off=448 bits=16 kind=objects
-F 01-header reserve off=464 bits=48 kind=reserve
+F 01-header ce_clock off=464 bits=16 kind=status
+F 01-header ce_watch off=480 bits=16 kind=status
+F 01-header damaged off=496 bits=16 kind=counters
 R 01-seat size=96
 F 01-seat mana_pool off=0 bits=512 kind=counters
 F 01-seat commander off=512 bits=96 kind=identity

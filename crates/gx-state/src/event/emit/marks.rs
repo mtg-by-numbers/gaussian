@@ -299,18 +299,7 @@ impl<B: MarkOps> UndoTarget for Restore<'_, '_, '_, B> {
                 self.facets |= f;
                 true
             }
-            region::HEADER => {
-                if off + p.len() > header_at::END {
-                    return false;
-                }
-                let old = self.r.header_image();
-                let mut b = old;
-                b[off..off + p.len()].copy_from_slice(p);
-                self.r.set_header_image(&b);
-                self.header_seats(&old, &b);
-                self.facets |= verify::header_range_facets(off, p.len());
-                true
-            }
+            region::HEADER => self.header(off, p),
             region::ORDER => self.order(rec.target, p),
             region::POOLS => match rec.target {
                 pool::COUNTER_CELLS => {
@@ -388,6 +377,27 @@ impl<B: MarkOps> Restore<'_, '_, '_, B> {
     /// fields' seats get `GameSetup`'s write-set, as its `emit` set them; the left mask's changed
     /// seats get `SEAT_STATUS`; the old and new active and priority seats get
     /// `TURN | CONTROL`.
+    /// A header record: `p` back at byte `off` (a range past the end is
+    /// refused). A word field past the seat fields is written alone; any
+    /// other range through the whole image and the seats it dirties (#392).
+    fn header(&mut self, off: usize, p: &[u8]) -> bool {
+        if let (Ok(v), Some(w)) = (<[u8; 2]>::try_from(p), self.r.header_word(off)) {
+            *w = u16::from_le_bytes(v);
+            self.facets |= verify::header_range_facets(off, 2);
+            return true;
+        }
+        let old = self.r.header_image();
+        let mut b = old;
+        let Some(d) = b.get_mut(off..off + p.len()) else {
+            return false;
+        };
+        d.copy_from_slice(p);
+        self.r.set_header_image(&b);
+        self.header_seats(&old, &b);
+        self.facets |= verify::header_range_facets(off, p.len());
+        true
+    }
+
     fn header_seats(&mut self, old: &[u8], new: &[u8]) {
         let n = self.r.n;
         // The game fields `GameSetup` writes: the seats it set dirty, under

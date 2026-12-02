@@ -428,7 +428,7 @@ fn refused<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
 fn listed_slots<G: EmitStore + ?Sized>(g: &mut G, viewer: u8) -> Vec<u16> {
     let r = g.regions();
     let n = r.n;
-    let k = seats_in(r.seat_fields[0], n);
+    let k = seats_in(r.header.seat_fields[0], n);
     let mut zs = vec![
         zone::battlefield(n),
         zone::stack(n),
@@ -550,7 +550,7 @@ fn seats_in(k: u8, n: usize) -> usize {
 
 fn seats_of<G: EmitStore + ?Sized>(g: &mut G) -> usize {
     let r = g.regions();
-    seats_in(r.seat_fields[0], r.n)
+    seats_in(r.header.seat_fields[0], r.n)
 }
 
 /// Shuffles, in place, the order of the cards hidden from `viewer` within
@@ -558,7 +558,7 @@ fn seats_of<G: EmitStore + ?Sized>(g: &mut G) -> usize {
 fn shuffle_order<G: EmitStore + ?Sized>(g: &mut G, viewer: u8, rng: &mut Gen, undo: &mut Undo) {
     let r = g.regions();
     let n = r.n;
-    for t in 0..seats_in(r.seat_fields[0], n) {
+    for t in 0..seats_in(r.header.seat_fields[0], n) {
         for z in [zone::library(t), zone::hand(t)] {
             let Some(h) = zone::header_of(r.index, z).and_then(|h| r.zones.get(h)) else {
                 continue;
@@ -602,7 +602,7 @@ pub fn permute<G: EmitStore + ?Sized>(g: &mut G, viewer: u8, seed: u64) -> Undo 
     shuffle_order(g, viewer, &mut rng, &mut undo);
     let r = g.regions();
     let n = r.n;
-    for t in 0..seats_in(r.seat_fields[0], n) {
+    for t in 0..seats_in(r.header.seat_fields[0], n) {
         let hidden: Vec<usize> = (0..r.slots.len())
             .filter(|&i| {
                 r.slots

@@ -16,5 +16,7 @@ fields = [
   { name = "markers", bytes = 2, type = "u16 seat mask", kind = "seats", note = "15's carve: Grand Melee turn markers (CR 807.4)" },
   { name = "marker_drop", short = "drop", bytes = 2, type = "u16 seat mask", kind = "seats", note = "15's carve: markers designated for removal (CR 807.4e)" },
   { name = "slot_high", short = "slot hw", bytes = 2, type = "u16", kind = "objects", note = "slot high-water mark: one past the highest slot allocated this game; every slot at or above it is a never-used free slot (01 \"Slot high-water mark\")" },
-  { name = "reserve", bytes = 6, kind = "reserve" },
+  { name = "ce_clock", short = "ce clk", bytes = 2, type = "u16", kind = "status", note = "live ce records whose duration ends only at a named point (end of turn, until a step, until your next turn, end of combat); kept by CeAdd and CeEnd (06 \"Durations\", D-P3)" },
+  { name = "ce_watch", short = "ce wat", bytes = 2, type = "u16", kind = "status", note = "live ce records tested at every check (indefinite, while on the battlefield, while controlled); kept by CeAdd and CeEnd (06 \"Durations\", D-P3)" },
+  { name = "damaged", short = "dmg", bytes = 2, type = "u16", kind = "counters", note = "permanents with marked damage or the deathtouch mark; kept by MarkDamage, ClearDamage, DeathtouchSeen and a move off the battlefield, so cleanup walks the battlefield only when one is damaged (CR 514.2, D-P3)" },
 ]

@@ -24,7 +24,7 @@ pub(super) fn handover<G: GameStore>(
 ) -> Result<(), StepError> {
     let n = {
         let r = g.regions();
-        let seats = r.seat_fields.first().copied().unwrap_or(0) as usize;
+        let seats = r.header.seat_fields.first().copied().unwrap_or(0) as usize;
         let k = if (1..=r.n).contains(&seats) {
             seats
         } else {

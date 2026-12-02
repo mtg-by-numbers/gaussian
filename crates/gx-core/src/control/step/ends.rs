@@ -12,8 +12,10 @@
 //! ([`rest`]), which ends only the records left: the rows staged first are
 //! never proposed again (329-F2, CR 614.5).
 //!
-//! Cost: per round, one free-mask scan while no record is live; otherwise a
-//! `chars` pull and one watch walk. The fix adds one compare per round.
+//! Cost: per round, two header compares while no record can end at the
+//! point (the live counts, D-P3); otherwise a scan for a "for as long as you
+//! control" record, a `chars` pull only when one is live, and one watch
+//! walk. The fix adds one compare per round.
 
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -32,14 +34,17 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     from: usize,
     at: Point,
 ) -> Result<(usize, bool), StepError> {
-    // No live `CeRecord` (every free bit set): nothing can end, so neither
-    // `chars` nor the watch runs (REVIEW-main-1b83484 F35; #392: the mask's
-    // padding bits are never set, so whole words are not compared).
-    let r = cx.g.regions();
-    if none_used(r.ce_free, r.ce.len()) {
+    // No live record that can end at `at` (the header's counts, D-P3):
+    // neither `chars` nor the watch runs (REVIEW-main-1b83484 F35; #392).
+    if !can_end(cx.g, at) {
         return Ok((0, true));
     }
-    cx.pull(ViewId::Chars)?;
+    // Only "for as long as you control" reads `chars` (611.2b, D12; #392):
+    // with no such record the view may stay stale, and the watch never
+    // reads it for any other kind.
+    if ce::reads_chars(&*cx.g) {
+        cx.pull(ViewId::Chars)?;
+    }
     let mut out = [0u16; ENDS];
     let room = cx.env.staged.len().saturating_sub(from).min(ENDS);
     let w = {
@@ -51,6 +56,20 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage(cx, from + i, Event::new(K::CeEnd, 0).with_c(k as u32))?;
     }
     Ok((w.written, w.total == w.written))
+}
+
+/// Whether some live record can end at `at`, from the store header's two
+/// counts alone (06 "Durations", D-P3; #392): a plain check ends only the
+/// watched kinds (`ce_watch`), every named point the clock kinds too.
+#[inline]
+pub fn ce_can_end(clock: u16, watch: u16, at: Point) -> bool {
+    watch != 0 || (clock != 0 && at != Point::Check)
+}
+
+#[inline]
+fn can_end<G: GameStore>(g: &mut G, at: Point) -> bool {
+    let r = g.regions();
+    ce_can_end(r.header.ce_clock, r.header.ce_watch, at)
 }
 
 /// `CeEnd` rows one [`ce::watch`] call can return.
@@ -81,18 +100,17 @@ pub fn none_used(free: &[u32], rows: usize) -> bool {
 /// caller ends the rest once it pops ([`rest`]; an ended record is not live,
 /// so the watch returns only the rest).
 ///
-/// With no live record nothing is staged and nothing proposed, so the answer
-/// is `false` from the free-mask scan alone, here in the caller: the state-based
-/// check asks at every priority (611.2b) and must not pay [`end_after`]'s
-/// frame for it.
+/// With no live record that can end at `at` nothing is staged and nothing
+/// proposed, so the answer is `false` from the header's counts alone
+/// ([`ce_can_end`]), here in the caller: the state-based check asks at every
+/// priority (611.2b) and must not pay [`end_after`]'s frame for it.
 #[inline]
 pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     at: Point,
 ) -> Result<bool, StepError> {
-    let r = cx.g.regions();
-    if none_used(r.ce_free, r.ce.len()) {
+    if !can_end(cx.g, at) {
         return Ok(false);
     }
     end_after(cx, f, 0, at)
@@ -150,16 +168,20 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
 ) -> Result<bool, StepError> {
-    let bf = zone::battlefield(cx.layout_seats());
     let mut n = 0;
-    let mut i = 0;
-    while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
-        i += 1;
-        if dmg == 0 && st & status::DEATHTOUCHED == 0 {
-            continue;
+    // The header's damaged count (D-P3): with no slot damaged or marked,
+    // the battlefield walk is skipped; otherwise it is as before.
+    if cx.g.regions().header.damaged != 0 {
+        let bf = zone::battlefield(cx.layout_seats());
+        let mut i = 0;
+        while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
+            i += 1;
+            if dmg == 0 && st & status::DEATHTOUCHED == 0 {
+                continue;
+            }
+            stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
+            n += 1;
         }
-        stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
-        n += 1;
     }
     n = super::super::trigger::expire_delayed(cx, n)?;
     n = super::super::leave::stage_shield_ends(cx, n)?;

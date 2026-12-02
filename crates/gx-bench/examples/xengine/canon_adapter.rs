@@ -223,7 +223,7 @@ pub fn play_canon<P: Program>(
     };
     o = sess.keep_all_mulligans(o)?;
     sess.rng.draws = 0;
-    sess.rng_after_deal = *EmitStore::regions(sess.g).rng;
+    sess.rng_after_deal = EmitStore::regions(sess.g).header.rng;
     sess.emit_sync();
     o = sess.run_loop(o, cfg.max_turns, cfg.max_decisions);
     if !sess.stopped && matches!(o, Outcome::Over) {
@@ -325,7 +325,7 @@ impl<P: Program> CanonSession<'_, P> {
         if self.chance_noted {
             return;
         }
-        let cur_rng = *EmitStore::regions(self.g).rng;
+        let cur_rng = EmitStore::regions(self.g).header.rng;
         if self.rng.draws > 0 || cur_rng != self.rng_after_deal {
             self.chance_noted = true;
             let msg = format!("random result after the deal (draws={})", self.rng.draws);
@@ -339,7 +339,7 @@ impl<P: Program> CanonSession<'_, P> {
 
     fn canon_ctx(&mut self, seat: u8) -> CanonCtx {
         let r = EmitStore::regions(self.g);
-        let left = r.seat_fields[4];
+        let left = r.header.seat_fields[4];
         let mut live = 0u8;
         for s in 0..self.seats {
             if left & (1 << s) == 0 {
@@ -352,7 +352,7 @@ impl<P: Program> CanonSession<'_, P> {
             k: self.k,
             turn: r.turn_plan.turn_no.min(u32::from(u16::MAX)) as u16,
             step: canon_step(r.turn_plan.cursor),
-            active: r.seat_fields[2],
+            active: r.header.seat_fields[2],
             stack_empty: zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty(),
             live,
             commanders: self.commanders,
@@ -474,7 +474,7 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if dec_kind == kind::PRIORITY {
             if self.policy == CanonKind::Heuristic
-                && self.views.proj.priority == EmitStore::regions(self.g).seat_fields[3]
+                && self.views.proj.priority == EmitStore::regions(self.g).header.seat_fields[3]
             {
                 self.out.sync_from(self.k, &self.views.proj);
             } else {
@@ -663,7 +663,7 @@ impl<P: Program> CanonSession<'_, P> {
         for (l, s) in life.iter_mut().zip(r.seats.iter()) {
             *l = s.life;
         }
-        let winners = r.seat_fields[5];
+        let winners = r.header.seat_fields[5];
         let winner = if !self.stopped && matches!(o, Outcome::Over) && winners.count_ones() == 1 {
             winners.trailing_zeros() as i8
         } else {

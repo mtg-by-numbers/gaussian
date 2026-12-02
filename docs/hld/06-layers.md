@@ -481,6 +481,12 @@ the first layer of the walk that reaches it makes it active and fixes a locked
 set. While active, a static's members are re-evaluated on each walk (611.3a).
 `CeEnd` ends it for a duration or because its source left (611.2b, 611.3b); a
 static whose ability is absent before its first layer stays dormant (613.6).
+The store header counts the live records whose duration ends only at a named
+point (`ce_clock`: end of turn, until a step, until your next turn, end of
+combat) and those tested at every check (`ce_watch`), kept by `CeAdd` and
+`CeEnd`, so a step end or a check with nothing that can end there is two
+compares; a step end pulls `chars` only when a live record is
+`WHILE_CONTROLLED`, the one duration that reads the layer-2 controller (D12).
 
 #### Type, colour, size and ability changes (`gx-ir::cda`)
 

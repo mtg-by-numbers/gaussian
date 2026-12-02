@@ -75,6 +75,27 @@ pub mod dur {
     pub const UNTIL_YOUR_NEXT_TURN: u8 = 5;
     /// Until end of combat: ends as the combat phase ends (CR 511.3).
     pub const END_OF_COMBAT: u8 = 6;
+
+    /// Whether a record of `kind` ends only at a named point (the cleanup,
+    /// a step or a turn beginning, the end of combat), never at a plain
+    /// check: the header's `ce_clock` class. Every other kind, a value past
+    /// the table included, is tested at every check (`ce_watch`), so an
+    /// unknown kind is never skipped (06 "Durations", D-P3).
+    pub const fn is_clock(kind: u8) -> bool {
+        matches!(
+            kind,
+            END_OF_TURN | UNTIL_STEP | UNTIL_YOUR_NEXT_TURN | END_OF_COMBAT
+        )
+    }
+}
+
+/// The header offset of `ce_clock` (`clock`) or `ce_watch`.
+const fn live_at(clock: bool) -> usize {
+    if clock {
+        header_at::CE_CLOCK
+    } else {
+        header_at::CE_WATCH
+    }
 }
 
 /// u16 words of a staged record.
@@ -210,6 +231,21 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save(region::CE, target, 4 * word, &w.to_le_bytes(), ev)
     }
 
+    /// The header's `ce_clock` (`clock`) or `ce_watch` (06 "Durations").
+    fn ce_count(&self, clock: bool) -> u16 {
+        let h = &*self.header;
+        if clock { h.ce_clock } else { h.ce_watch }
+    }
+
+    fn set_ce_count(&mut self, clock: bool, v: u16) {
+        let h = &mut *self.header;
+        if clock {
+            h.ce_clock = v
+        } else {
+            h.ce_watch = v
+        }
+    }
+
     fn set_words(&self) -> usize {
         self.locked.len() / scope::SETS as usize
     }
@@ -241,9 +277,14 @@ impl<B: MarkOps> Regions<'_, B> {
         {
             return Err(bad);
         }
+        // The live count of the record's class (06 "Durations", D-P3): a
+        // lost count would skip a needed end, so it never saturates.
+        let clock = dur::is_clock(rec.dur_kind);
+        let live = self.ce_count(clock).checked_add(1).ok_or(bad)?;
         // Journal, then write (a failed emit changes nothing).
         self.save_ce(k, ev.batch)?;
         self.save_ce_word(CE_FREE_TARGET, k / 32, ev.batch)?;
+        self.save_header(live_at(clock), 2, ev.batch)?;
         let keep = ev.flags() & ADD_KEEP_TS != 0;
         if !keep {
             self.save_header(header_at::NEXT_TS, 4, ev.batch)?;
@@ -263,14 +304,15 @@ impl<B: MarkOps> Regions<'_, B> {
             set_bit(self.locked_free, s, false);
         }
         if !keep {
-            rec.ts = *self.next_ts;
-            *self.next_ts = self.next_ts.wrapping_add(1);
+            rec.ts = self.header.next_ts;
+            self.header.next_ts = self.header.next_ts.wrapping_add(1);
         }
         let src = rec.src;
         if let Some(row) = self.ce.get_mut(k) {
             *row = rec;
         }
         set_bit(self.ce_free, k, false);
+        self.set_ce_count(clock, live);
         Ok((ObjRef::NONE, self.touched_src(src)))
     }
 
@@ -281,9 +323,15 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(K::CeEnd));
         }
         let rec = self.ce.get(k).copied().unwrap_or(CeRecord::ZERO);
+        let clock = dur::is_clock(rec.dur_kind);
+        let live = self
+            .ce_count(clock)
+            .checked_sub(1)
+            .ok_or(EmitError::BadOperand(K::CeEnd))?;
         let words = self.set_words();
         self.save_ce(k, ev.batch)?;
         self.save_ce_word(CE_FREE_TARGET, k / 32, ev.batch)?;
+        self.save_header(live_at(clock), 2, ev.batch)?;
         if let Some(s) = scope::set(rec.scope) {
             self.save_ce_word(LOCKED_FREE_TARGET, s / 32, ev.batch)?;
             for w in 0..words {
@@ -298,6 +346,7 @@ impl<B: MarkOps> Regions<'_, B> {
             *row = CeRecord::ZERO;
         }
         set_bit(self.ce_free, k, true);
+        self.set_ce_count(clock, live);
         Ok((ObjRef::NONE, self.touched_src(rec.src)))
     }
 }

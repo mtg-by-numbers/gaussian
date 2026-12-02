@@ -440,7 +440,7 @@ impl Exec<'_> {
             Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
         }
         // The batch `act` takes next is the header's `batch_next` (peeked).
-        let batch = u64::from(*g.regions().batch_next);
+        let batch = u64::from(g.regions().header.batch_next);
         let i = Self::imm(a) as u64;
         let head = t.k as u64 | i << (8 * set_tail::COLLECT) | batch << (8 * set_tail::BATCH);
         Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)?;

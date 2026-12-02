@@ -218,10 +218,10 @@ impl<G: Layout> Game<G> {
         let r = self.g.regions();
         let active = r.turn_plan.active;
         let over = r
-            .seat_fields
+            .header.seat_fields
             .get(offset_of!(SeatHeader, flags))
             .is_some_and(|f| f & ctl::GAME_OVER_FLAG != 0);
-        let Some(w) = r.seat_fields.get_mut(offset_of!(SeatHeader, winners)) else {
+        let Some(w) = r.header.seat_fields.get_mut(offset_of!(SeatHeader, winners)) else {
             return;
         };
         if over && *w == 0 {
@@ -235,7 +235,7 @@ impl<G: Layout> Game<G> {
         let left = self
             .g
             .regions()
-            .seat_fields
+            .header.seat_fields
             .get(offset_of!(SeatHeader, left))
             .copied()
             .unwrap_or(0);

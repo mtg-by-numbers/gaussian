@@ -115,7 +115,7 @@ struct Rig {
 impl Rig {
     fn new() -> Self {
         let mut g = Box::new(n4::Store::EMPTY);
-        g.regions().seat_fields[0] = 2;
+        g.regions().header.seat_fields[0] = 2;
         g.seats[0].life = 20;
         g.seats[1].life = 20;
         Self {
@@ -133,7 +133,7 @@ impl Rig {
                 .find(|&i| zone::bit(r.free, i))
                 .expect("free slot")
         };
-        let b = *self.g.regions().batch_next;
+        let b = self.g.regions().header.batch_next;
         let ev = Event::zone_move(
             b,
             slot as u32 | u32::from(card) << 16,

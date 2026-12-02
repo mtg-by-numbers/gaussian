@@ -350,7 +350,7 @@ pub fn play_native_game<P: Program>(
     for (l, s) in out.life.iter_mut().zip(r.seats.iter()) {
         *l = s.life;
     }
-    let winners = r.seat_fields[5];
+    let winners = r.header.seat_fields[5];
     if !out.stalled && matches!(o, Outcome::Over) && winners.count_ones() == 1 {
         out.winner = winners.trailing_zeros() as i8;
     }

@@ -290,7 +290,7 @@ fn finish_result(
 ) -> GameResult {
     let r = EmitStore::regions(&mut *bufs.g);
     let turns = r.turn_plan.turn_no;
-    let winners = r.seat_fields[5];
+    let winners = r.header.seat_fields[5];
     let winner = if !stalled && matches!(outcome, Outcome::Over) && winners.count_ones() == 1 {
         winners.trailing_zeros() as i8
     } else {

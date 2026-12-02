@@ -185,7 +185,7 @@ fn priority_and_turn_compose_in_any_order() {
     let (o, mut e) = go("priority p2\nturn p1 main1", "[expect]\nlife p1 20\n");
     assert_eq!(o, Outcome::Pass);
     assert_eq!(
-        e.inspect(|r, _| (r.seat_fields[1], r.seat_fields[3])),
+        e.inspect(|r, _| (r.header.seat_fields[1], r.header.seat_fields[3])),
         Some((0, 1))
     );
 }

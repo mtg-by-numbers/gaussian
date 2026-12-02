@@ -51,6 +51,7 @@ use gx_core::exec::{Context, Exec, ExecError, Routine, Work, zone_code};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{self as gop, Instr, Opcode};
 use gx_state::event::facet::{self, FacetSet};
+use gx_state::event::verify::{CeCounts, Damaged};
 use gx_state::event::{
     DerivedRegions, EmitDerived, EmitStore, Event, EventKind, Regions, counter, emit, verify,
 };
@@ -276,7 +277,22 @@ impl<G: Layout> Game<G> {
             f(&mut r.slots[si]);
             r.slots[si]
         };
+        self.recount_damaged(&before, &after);
         self.touched(Some(si), None, verify::slot_facets(&before, &after));
+    }
+
+    /// Keeps the header's damaged count (D-P3) across a slot write outside
+    /// `emit`, as the damage folds do.
+    fn recount_damaged(&mut self, before: &StoreSlot, after: &StoreSlot) {
+        let r = self.g.regions();
+        match (
+            verify::is_damaged(before, r.n),
+            verify::is_damaged(after, r.n),
+        ) {
+            (false, true) => r.header.damaged = r.header.damaged.saturating_add(1),
+            (true, false) => r.header.damaged = r.header.damaged.saturating_sub(1),
+            _ => {}
+        }
     }
 
     /// Moves one slot outside `emit` and marks the facets that changed.
@@ -289,6 +305,9 @@ impl<G: Layout> Game<G> {
                 .map_err(|e| refused(format!("{e:?}")))?;
             r.slots[si]
         };
+        if let Some(b) = before {
+            self.recount_damaged(&b, &after);
+        }
         let changed = before.map_or(0, |b| verify::slot_facets(&b, &after));
         self.touched(
             Some(si),
@@ -612,13 +631,30 @@ impl Engine for CoreEngine {
     }
     fn apply(&mut self, action: &Action) -> Result<u32, Refusal> {
         each!(self, g => g.rebind_commanders(), ());
-        let n = if action.verb != Verb::Op {
+        let r = if action.verb != Verb::Op {
             each!(self, g => g.decide(action), Err(refused("no game")))
         } else {
             each!(self, g => g.op(action), Err(refused("no game")))
-        }?;
+        };
+        // A mutant writes records and slots outside `emit`: its live-duration
+        // and damaged counts are recounted, so it stays wrong only in the
+        // way it means to be (D-P3).
+        if self.mutation != Mutation::None {
+            each!(self, g => { g.g.recount_ce(); g.g.recount_damaged(); }, ());
+        }
+        let n = r?;
         if n > 0 && self.mutation == Mutation::None {
             each!(self, g => seatview::check(g).map_err(refused), Ok(()))?;
+        }
+        // Every transition of the real engine keeps both counts equal to a
+        // recount (06 "Durations", D-P3).
+        if self.mutation == Mutation::None {
+            if let Some(Err(c)) = each!(self, g => Some(g.g.ce_counts()), None) {
+                panic!("ce_clock and ce_watch disagree with the records: recount {c:?}");
+            }
+            if let Some(Err(c)) = each!(self, g => Some(g.g.damaged()), None) {
+                panic!("damaged disagrees with the slots: recount {c}");
+            }
         }
         Ok(n)
     }

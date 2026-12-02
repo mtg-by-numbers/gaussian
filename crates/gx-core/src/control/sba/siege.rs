@@ -27,7 +27,7 @@ pub(super) fn filter_triggered<G: EmitStore>(g: &mut G, body: &mut [u8], sb: usi
         return false;
     };
     let r = g.regions();
-    let hi = usize::from(*r.slot_high);
+    let hi = usize::from(r.header.slot_high);
     let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
     let mut kept = false;
     let mut clear = [0u16; 32];

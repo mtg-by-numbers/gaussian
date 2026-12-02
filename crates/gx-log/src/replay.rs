@@ -546,10 +546,10 @@ pub fn verify_into<St: ReplayStore>(
             replayed: f.hash,
         });
     }
-    let replayed = *st.regions().rng;
-    *st.regions().rng = expected.generator();
+    let replayed = st.regions().header.rng;
+    st.regions().header.rng = expected.generator();
     let same = *st == *expected;
-    *st.regions().rng = replayed;
+    st.regions().header.rng = replayed;
     if !same {
         return Err(ReplayError::Store);
     }
@@ -648,7 +648,7 @@ fn apply<St: ReplayStore>(
     let bad = ReplayError::BadRow { index };
     let tape_err = |err| ReplayError::Chance { index, err };
     // The row names the id it opens; replay takes exactly that one (#486).
-    if !frame_row(row) && row.batch == *st.regions().batch_next {
+    if !frame_row(row) && row.batch == st.regions().header.batch_next {
         next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
     }
     // A random row's source flag is rewritten below: check the logged one

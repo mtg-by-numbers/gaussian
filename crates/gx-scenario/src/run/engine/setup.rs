@@ -101,8 +101,8 @@ impl<G: Layout> Game<G> {
         gm.decks = deck::verdicts(sc, row, mutation);
         // A written position has no `GameSetup`: its header takes the seat
         // count and format row directly (13-seat-header bytes 0 and 6).
-        gm.g.regions().seat_fields[0] = sc.seats;
-        if let Some(b) = gm.g.regions().seat_fields.get_mut(6) {
+        gm.g.regions().header.seat_fields[0] = sc.seats;
+        if let Some(b) = gm.g.regions().header.seat_fields.get_mut(6) {
             *b = super::mutant::cr_8_903::store_row(mutation, row);
         }
         gm.touched(None, None, facet::TURN | facet::CONTROL);
@@ -171,7 +171,7 @@ impl<G: Layout> Game<G> {
         }
         // `priority` holds whichever order the lines came in (16 imposes none).
         if let Some(p) = priority {
-            self.g.regions().seat_fields[3] = p;
+            self.g.regions().header.seat_fields[3] = p;
             self.touched(None, None, facet::TURN | facet::CONTROL);
         }
         Ok(())
@@ -287,9 +287,9 @@ impl<G: Layout> Game<G> {
         r.turn_plan.turn_no = number.max(1);
         r.turn_plan.active = seat;
         r.turn_plan.cursor = cursor as u8;
-        r.seat_fields[1] = seat;
-        r.seat_fields[2] = seat;
-        r.seat_fields[3] = seat;
+        r.header.seat_fields[1] = seat;
+        r.header.seat_fields[2] = seat;
+        r.header.seat_fields[3] = seat;
         self.touched(None, None, facet::TURN | facet::CONTROL | facet::TURN_PLAN);
     }
 }

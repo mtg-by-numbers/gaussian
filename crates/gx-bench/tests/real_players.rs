@@ -202,7 +202,7 @@ impl World {
         panic!("seat {s}'s turn never came");
     }
     fn active(&mut self) -> u8 {
-        self.g.regions().seat_fields[offset_of!(SeatHeader, active)]
+        self.g.regions().header.seat_fields[offset_of!(SeatHeader, active)]
     }
     /// Plays from `o` until the stack is empty at a priority decision; each
     /// yes-or-no question posed meanwhile goes to `ask` for its entry.

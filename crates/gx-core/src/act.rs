@@ -147,7 +147,7 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let batch = *g.regions().batch_next;
+    let batch = g.regions().header.batch_next;
     let scan = entering::any(g, pcx.prog, p.events); // CR 614.12, 111.8: own entries or stranded tokens stage it
     if p.own.is_empty() && !scan.any() {
         // The no-listener test first, from the index as it stands: a batch
@@ -208,7 +208,7 @@ where
 /// Takes batch id `batch` from the header if it is still the next one (it
 /// was peeked, not taken); a batch resumed from its frame took it already.
 fn take_batch<G: EmitStore + ?Sized>(g: &mut G, batch: u16) -> Result<(), ActError> {
-    if *g.regions().batch_next == batch {
+    if g.regions().header.batch_next == batch {
         next_batch(g).map_err(ActError::Batch)?;
     }
     Ok(())

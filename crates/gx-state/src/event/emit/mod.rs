@@ -23,7 +23,7 @@ use crate::journal::{
 };
 use crate::rng::{ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256, is_permutation};
 use crate::store::ObjRef;
-use crate::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
+use crate::store::d01_store_identity_zones::{CounterCell, Header, Seat, Slot};
 use crate::store::d04_control_stack::{Control, TurnPlan};
 use crate::zone::{self, Cause, END, MoveError, Parts, Pos, ZoneHeader, status};
 
@@ -155,16 +155,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub zones: &'a mut [ZoneHeader],
     /// Zone number to header index.
     pub index: &'a [u8; 256],
-    /// The header's seat fields (13).
-    pub seat_fields: &'a mut [u8; 8],
-    /// The header's generator state.
-    pub rng: &'a mut [u8; 32],
-    /// The header's next timestamp.
-    pub next_ts: &'a mut u32,
-    /// The header's next batch id.
-    pub batch_next: &'a mut u16,
-    /// The header's slot high-water mark (01 "Slot high-water mark").
-    pub slot_high: &'a mut u16,
+    /// The store header: the seat fields (13), the generator state, the next
+    /// timestamp and batch id, the slot high-water mark, the live `ce` counts
+    /// and the damaged count, read and written through this one pointer.
+    pub header: &'a mut Header,
     /// The seat records.
     pub seats: &'a mut [Seat],
     /// The counter spill cells.
@@ -298,8 +292,8 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             order: self.order,
             zones: self.zones,
             index: self.index,
-            next_ts: self.next_ts,
-            slot_high: self.slot_high,
+            next_ts: &mut self.header.next_ts,
+            slot_high: &mut self.header.slot_high,
             seats: self.seats,
             counter_spill: self.counter_spill,
             counter_free: self.counter_free,
@@ -309,20 +303,28 @@ impl<'a, B: MarkOps> Regions<'a, B> {
 
     fn header_image(&self) -> [u8; header_at::END] {
         let mut b = [0u8; header_at::END];
-        b[0..8].copy_from_slice(self.seat_fields);
-        b[8..40].copy_from_slice(self.rng);
-        b[40..44].copy_from_slice(&self.next_ts.to_le_bytes());
-        b[44..46].copy_from_slice(&self.batch_next.to_le_bytes());
-        b[56..58].copy_from_slice(&self.slot_high.to_le_bytes());
+        let h = &*self.header;
+        b[0..8].copy_from_slice(&h.seat_fields);
+        b[8..40].copy_from_slice(&h.rng);
+        b[40..44].copy_from_slice(&h.next_ts.to_le_bytes());
+        b[44..46].copy_from_slice(&h.batch_next.to_le_bytes());
+        b[56..58].copy_from_slice(&h.slot_high.to_le_bytes());
+        b[58..60].copy_from_slice(&h.ce_clock.to_le_bytes());
+        b[60..62].copy_from_slice(&h.ce_watch.to_le_bytes());
+        b[62..64].copy_from_slice(&h.damaged.to_le_bytes());
         b
     }
 
     fn set_header_image(&mut self, b: &[u8; header_at::END]) {
-        self.seat_fields.copy_from_slice(&b[0..8]);
-        self.rng.copy_from_slice(&b[8..40]);
-        *self.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
-        *self.batch_next = u16::from_le_bytes([b[44], b[45]]);
-        *self.slot_high = u16::from_le_bytes([b[56], b[57]]);
+        let h = &mut *self.header;
+        h.seat_fields.copy_from_slice(&b[0..8]);
+        h.rng.copy_from_slice(&b[8..40]);
+        h.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
+        h.batch_next = u16::from_le_bytes([b[44], b[45]]);
+        h.slot_high = u16::from_le_bytes([b[56], b[57]]);
+        h.ce_clock = u16::from_le_bytes([b[58], b[59]]);
+        h.ce_watch = u16::from_le_bytes([b[60], b[61]]);
+        h.damaged = u16::from_le_bytes([b[62], b[63]]);
     }
 
     // ------------------------------------------------ resolve
@@ -619,9 +621,9 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 /// rollback restores it.
 pub fn next_batch<G: EmitStore + ?Sized>(g: &mut G) -> Result<u16, EmitError> {
     let mut r = g.regions();
-    let id = *r.batch_next;
+    let id = r.header.batch_next;
     r.save_header(header_at::BATCH_NEXT, 2, id)?;
-    *r.batch_next = id.wrapping_add(1);
+    r.header.batch_next = id.wrapping_add(1);
     Ok(id)
 }
 

@@ -10,14 +10,14 @@ impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn fold_game_over(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::GameOver;
         let all = (1u32 << self.n) - 1;
-        let flags = self.seat_fields[header_at::FLAGS];
+        let flags = self.header.seat_fields[header_at::FLAGS];
         if ev.b & !all != 0 || flags & verify::GAME_OVER != 0 {
             return Err(EmitError::BadOperand(k));
         }
         self.save_header(header_at::WINNERS, 1, ev.batch)?;
         self.save_header(header_at::FLAGS, 1, ev.batch)?;
-        self.seat_fields[header_at::WINNERS] = ev.b as u8;
-        self.seat_fields[header_at::FLAGS] = flags | verify::GAME_OVER;
+        self.header.seat_fields[header_at::WINNERS] = ev.b as u8;
+        self.header.seat_fields[header_at::FLAGS] = flags | verify::GAME_OVER;
         Ok((ObjRef::NONE, Touched::default()))
     }
 
@@ -27,8 +27,8 @@ impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn fold_restart(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         self.save_header(header_at::WINNERS, 1, ev.batch)?;
         self.save_header(header_at::FLAGS, 1, ev.batch)?;
-        self.seat_fields[header_at::WINNERS] = 0;
-        self.seat_fields[header_at::FLAGS] &= !verify::GAME_OVER;
+        self.header.seat_fields[header_at::WINNERS] = 0;
+        self.header.seat_fields[header_at::FLAGS] &= !verify::GAME_OVER;
         Ok((ObjRef::NONE, Touched::default()))
     }
 

@@ -1,6 +1,7 @@
 //! Zone folds: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`.
 
 use super::*;
+use crate::event::verify::is_damaged;
 
 impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ zone moves
@@ -90,7 +91,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if p.to != zone::NONE {
             self.save_header(header_at::NEXT_TS, 4, ev)?;
         }
-        if p.from == zone::NONE && p.to != zone::NONE && p.slot >= *self.slot_high {
+        if p.from == zone::NONE && p.to != zone::NONE && p.slot >= self.header.slot_high {
             self.save_header(header_at::SLOT_HIGH, 2, ev)?;
         }
         let mut cell = self.slots[si].spill;
@@ -167,6 +168,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let was = self.slots.get(si).map_or(0, |s| s.attached);
         let plan = self.plan_move(si as u16, from, to, pos)?;
         self.journal_move(&plan, ev.batch)?;
+        let damaged = self.leave_damaged(si, create, ev.batch)?;
         // A spell leaving the stack frees its targets run: saved here with
         // the move, written after the move itself (all or nothing).
         let release = if from == zone::stack(self.n) {
@@ -213,6 +215,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        self.header.damaged = damaged;
         self.marks_sweep_put(swept);
         self.links_put(links);
         if let Some(s) = played {
@@ -230,13 +233,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.face_carry_put(si, carry);
         self.enter_face_put(si, ev.b, to, create);
-        if made.0 || made.1 {
-            // D20, CR 111.4, 707.10: what the object is; a zone move carries both.
-            let sl = &mut self.slots[si];
-            sl.status |=
-                if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
-            sl.base = (ev.a >> 16) | (face as u32) << 16;
-        }
+        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
         Ok((
             r,
@@ -250,6 +247,26 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// D20, CR 111.4, 707.10: what a made object is (`made`: token, copy),
+    /// with its `base`; a zone move carries both.
+    fn made_put(&mut self, si: usize, made: (bool, bool), base: u32) {
+        if let Some(sl) = self.slots.get_mut(si)
+            && (made.0 || made.1)
+        {
+            sl.status |=
+                if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
+            sl.base = base;
+        }
+    }
+
+    /// The header's `damaged` after slot `si` moves: the new object has no
+    /// damage and no mark (CR 400.7, 514.2), so a damaged permanent leaving
+    /// takes one off, journalled first ([`Self::damaged_after`]).
+    fn leave_damaged(&mut self, si: usize, create: bool, ev: u16) -> Result<u16, EmitError> {
+        let hurt = !create && self.slots.get(si).is_some_and(|s| is_damaged(s, self.n));
+        self.damaged_after(hurt, false, K::ZoneMove, ev)
     }
 
     /// CR 305.2: the seat a land played counts toward (`lands_played`,
