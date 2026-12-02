@@ -458,6 +458,17 @@ mask and lowers `passes` once for each departed seat among those that passed
 before the holder. The counter resets only when the action completes, so a
 rolled-back cast leaves it as it was (CR 734.2).
 
+**The quiet mark.** An `Sba` pass that performed nothing sets the `Priority`
+frame's `QUIET` flag bit as it pops ([09](09-sba.md); CR 704.3). On the next
+entry the SBA hook sees the mark, skips the check and leaves the mark set. If the
+trigger hook is idle too, the handler clears the mark in the one flags write that
+sets `loop_done`, so a quiet pass costs that write alone. If the trigger hook
+pushes a `TriggerOrder` frame, the loop clears the mark right after the push, so
+the entry after that frame pops checks state-based actions again (CR 117.5,
+603.3). The SBA hook writes the flags byte to clear `loop_done` only when the
+byte holds it. `departures` reads the counter, the live mask and the flags from
+one borrow of the frame bytes, and the handler goes on from those values.
+
 #### Turn and Step frames (CR 500 to 514)
 
 - The `Turn` frame's `pc` holds the walk's position: the next base step index in

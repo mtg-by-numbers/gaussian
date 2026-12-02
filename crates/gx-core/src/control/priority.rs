@@ -113,20 +113,75 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// hook that has work pushes its frame and returns `Some(flow)`; the
 /// `Priority` frame then runs this again when that frame pops, and sets its
 /// loop-done flag only when both hooks return `None` (REVIEW-224 F6).
+///
+/// After an `Sba` pass that performed nothing (the frame's
+/// [`sba::QUIET`](super::sba::QUIET) mark) the SBA check is skipped and the
+/// mark is left set: when the trigger hook is idle too, [`run`] clears it in
+/// the one write that sets the loop-done flag; when the trigger hook pushes a
+/// frame, the mark is cleared here, so the run after that frame pops checks
+/// state-based actions again (CR 704.3). A caller that neither runs the
+/// trailing write nor pops the frame clears a mark left set itself.
 pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
     if let Some(flow) = sba_hook(cx)? {
         return Ok(Some(flow));
     }
-    trigger_hook(cx)
+    let flow = trigger_hook(cx)?;
+    if flow.is_some() {
+        clear_quiet_below(cx)?;
+    }
+    Ok(flow)
+}
+
+/// The trigger hook pushed its frame over the `Priority` frame: a quiet mark
+/// the SBA hook skipped on is cleared, so the loop checks state-based actions
+/// again once the trigger frame pops (CR 117.5, 704.3). Off the hot path: a
+/// pushed frame costs far more than the read.
+#[cold]
+#[inline(never)]
+fn clear_quiet_below<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let Some(below) = cx.top().map(|t| t.below) else {
+        return Ok(());
+    };
+    if cx
+        .frame(below)
+        .is_none_or(|p| p.kind != FrameKind::Priority)
+    {
+        return Ok(());
+    }
+    let at = below as usize + FLAGS;
+    let fl = cx.read(at, 1) as u8;
+    if fl & super::sba::QUIET != 0 {
+        cx.set(at, 1, (fl & !super::sba::QUIET) as u64)?;
+    }
+    Ok(())
+}
+
+/// Clears the loop-done flag in `fl` (the flags byte at `at`, unchanged
+/// since it was read) so CR 117.5's loop runs again once the pushed frame
+/// pops; a byte that already has it clear (every call from [`run`]) is not
+/// written again.
+fn loop_again<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    fl: u8,
+) -> Result<(), StepError> {
+    if fl & flag::LOOP_DONE != 0 {
+        cx.set(at, 1, (fl & !flag::LOOP_DONE) as u64)?;
+    }
+    Ok(())
 }
 
 /// Hook into the `Sba` frame (09 "Flow", CR 117.5, 704.3): with the
 /// `Priority` frame on top, gather; when an SBA check has candidates, push
 /// the `Sba` frame and clear the loop-done flag, so CR 117.5's loop runs
 /// again once the pass pops. After a pass that performed nothing (the
-/// frame's `sba::QUIET` mark) the mark is cleared and the trigger hook runs.
+/// frame's `sba::QUIET` mark) the check is skipped and the mark left set
+/// for the caller: [`before_priority`] and [`run`] clear it, and
+/// `turn_end::finish_priority` pops the frame with it.
 pub(super) fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
@@ -143,7 +198,6 @@ pub(super) fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(Some(Flow::Continue));
     }
     if fl & sba::QUIET != 0 {
-        cx.set(at, 1, (fl & !sba::QUIET) as u64)?;
         return Ok(None);
     }
     // CR 611.2b: a "for as long as" duration whose condition lapsed ends before
@@ -159,7 +213,7 @@ pub(super) fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if !sba::check(cx)? {
         return Ok(None);
     }
-    cx.set(at, 1, (fl & !flag::LOOP_DONE) as u64)?;
+    loop_again(cx, at, fl)?;
     Ok(Some(Flow::Continue))
 }
 
@@ -253,33 +307,51 @@ pub fn passes_after(passes: u8, live: u8, gone: u8, h: u8, n: usize) -> u8 {
     passes.saturating_sub(lost)
 }
 
+/// The frame's `passes` and `flags` bytes after [`departures`] (read with
+/// `live` from one slice of the frame bytes; the layout assert above pins
+/// the three contiguous).
+#[derive(Clone, Copy)]
+struct Word {
+    passes: u8,
+    flags: u8,
+}
+
 /// Step 1 of the handler: brings the frame's `live` and pass counter up to
 /// date with seats that left, and clears the loop-done flag so CR 117.5's
 /// loop runs before anyone gets priority after a departure (800.4a; F27);
-/// returns the counter. All three in the one 4-byte `FrameSet`. The
-/// departure also clears the [`sba::QUIET`](super::sba::QUIET) mark: it
-/// says a pass found nothing in a state the departure has changed (a pass
-/// withdrawn by the departure pops quiet), so the next check must run
-/// (CR 704.3, 800.4a).
+/// returns the counter and the flags byte as they now stand. All three are
+/// read from one slice of the frame bytes and written in the one 4-byte
+/// `FrameSet`. The departure also clears the
+/// [`sba::QUIET`](super::sba::QUIET) mark: it says a pass found nothing in a
+/// state the departure has changed (a pass withdrawn by the departure pops
+/// quiet), so the next check must run (CR 704.3, 800.4a).
 fn departures<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
     live: u8,
     h: u8,
-) -> Result<u8, StepError> {
-    let passes = cx.read(at + PASSES, 1) as u8;
-    let was = cx.read(at + LIVE, 1) as u8;
+) -> Result<Word, StepError> {
+    let [passes, was, flags] = {
+        let r = cx.g.regions();
+        match r.frames.get(at + PASSES..at + FLAGS + 1) {
+            Some(&[p, l, f]) => [p, l, f],
+            _ => return Err(StepError::BadFrame(at as u16)),
+        }
+    };
     let gone = was & !live;
     if gone == 0 {
-        return Ok(passes);
+        return Ok(Word { passes, flags });
     }
+    let w = cx.read(at + PASSES, 4) as u32;
     let n = cx.seats();
     let p = passes_after(passes, was, gone, h, n);
-    let w = cx.read(at + PASSES, 4) as u32;
     let stale = u32::from(flag::LOOP_DONE | super::sba::QUIET) << 16;
     let w = (w & !0xffff & !stale) | u32::from(p) | u32::from(live) << 8;
     cx.set(at + PASSES, 4, w as u64)?;
-    Ok(p)
+    Ok(Word {
+        passes: p,
+        flags: (w >> 16) as u8,
+    })
 }
 
 /// The `Priority` frame's handler (CR 117.4, 117.5, 500.2); the steps are
@@ -291,7 +363,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let live = cx.live_mask();
     let h = holder(cx.g);
-    let passes = departures(cx, at, live, h)?;
+    let Word { passes, flags: fl } = departures(cx, at, live, h)?;
     // CR 725.1, 725.2: a turn or combat being ended gives no priority.
     if super::turn_end::ending(cx) {
         return super::turn_end::finish_priority(cx);
@@ -308,14 +380,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         give(cx, next_live(h, live, n))?;
         return Ok(Flow::Continue);
     }
-    let fl = cx.read(at + FLAGS, 1) as u8;
+    // `fl` is the flags byte as `departures` left it: nothing since writes it.
     if fl & flag::LOOP_DONE == 0 {
         if let Some(flow) = before_priority(cx)? {
             return Ok(flow);
         }
-        // Both hooks idle: the SBA hook has cleared the quiet mark if `fl`
-        // held it, so it is not written back (REVIEW-422 F1; CR 117.5,
-        // 704.3: the next action is checked).
+        // Both hooks idle: a quiet mark the SBA hook skipped on is cleared
+        // here, in the one write that sets the loop-done flag (REVIEW-422
+        // F1; CR 117.5, 704.3: the next action is checked).
         let fl = (fl & !super::sba::QUIET) | flag::LOOP_DONE;
         cx.set(at + FLAGS, 1, fl as u64)?;
     }
