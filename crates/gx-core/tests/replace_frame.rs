@@ -12,6 +12,7 @@ use gx_core::act::{self, Acted, Proposal, observe::NoObserve};
 use gx_core::control::replace as rframe;
 use gx_core::control::{Ctx, Env, FrameKind, StoreRng};
 use gx_core::replace::{self, OwnRepl};
+use gx_state::event::emit::{SHIELD_WORDS, shield_to_words};
 use gx_state::event::{EmitDerived, EmitStore, Event, EventKind as K, SourceFlag, emit, facet};
 use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::store::d07_replacement::Shield;
@@ -229,6 +230,103 @@ fn a_staged_shuffle_order_waits_in_the_frame() {
         [104, 103, 102, 101, 100],
         "not shuffled by the staged order"
     );
+}
+
+/// A prevention shield for seat 1 from the card in slot `src`.
+fn shield(src: ObjRef) -> Shield {
+    Shield {
+        recipient: 1,
+        source: src.to_u32(),
+        remaining: 5,
+        bits_controller: 1,
+        ..Shield::ZERO
+    }
+}
+
+/// Seat 1's library, top first, by card id.
+fn library_cards(t: &mut Game) -> Vec<u16> {
+    let r = t.g.regions();
+    let seg = zone::segment(r.order, r.zones, r.index, zone::library(1));
+    seg.iter()
+        .map(|&s| r.slots[s as usize].card)
+        .collect::<Vec<_>>()
+}
+
+/// Asserts shield row `row` holds `want`, word for word.
+fn assert_shield_row(t: &Game, row: usize, want: &Shield) {
+    let (mut got, mut exp) = ([0u16; SHIELD_WORDS], [0u16; SHIELD_WORDS]);
+    assert!(shield_to_words(&t.g.shields[row], &mut got));
+    assert!(shield_to_words(want, &mut exp));
+    assert_eq!(got, exp, "shield row {row} is not the staged shield");
+    assert_eq!(
+        t.g.shields_free[row / 32] & (1 << (row % 32)),
+        0,
+        "row taken"
+    );
+}
+
+/// A `ShieldAdd` staged beside a draw that meets a choice: its 8-word record
+/// waits in the frame and the answer, on a fresh `Scratch`, writes it to the
+/// row the event named (CR 615.1a; D2, D4).
+#[test]
+fn a_staged_shield_waits_in_the_frame() {
+    let mut t = Game::new();
+    t.library(0, 5);
+    let src = t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+    t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+    let sh = shield(src);
+    let mut words = [0u16; SHIELD_WORDS];
+    let add = replace::add_event(&*t.g, &sh, &mut words, 0, 0).expect("a free row");
+    let row = add.c() as usize;
+    let rows = [Event::draw(0, 0, 0), add];
+    assert!(matches!(
+        t.act::<NoJournal>(&rows, &[], &words),
+        Acted::Suspended { .. }
+    ));
+    let c = t.cands();
+    let o = t.answer::<NoJournal>(c[0]).unwrap();
+    assert!(matches!(o, Acted::Done { .. }), "{o:?}");
+    assert_shield_row(&t, row, &sh);
+}
+
+/// A tape `Shuffle` order and a `ShieldAdd` record staged in one batch that
+/// meets a choice share the frame's payload: the shield, staged first in
+/// `Scratch`, is rebased after the order's words, and the answer on a fresh
+/// `Scratch` applies both (CR 615.1a; D2, D4).
+#[test]
+fn a_staged_shield_and_shuffle_share_the_frame() {
+    let mut t = Game::new();
+    t.library(0, 5);
+    for i in 0..5 {
+        t.card(100 + i, 1, zone::library(1));
+    }
+    let src = t.card(stub::DRAW_TWO, 0, zone::battlefield(4));
+    t.card(stub::DRAW_TO_LIFE, 0, zone::battlefield(4));
+    assert_eq!(library_cards(&mut t), [100, 101, 102, 103, 104]);
+    let sh = shield(src);
+    // Staged: the shield's words at 0, the order after them.
+    let mut words = [0u16; SHIELD_WORDS + 5];
+    let add = replace::add_event(&*t.g, &sh, &mut words, 0, 0).expect("a free row");
+    let row = add.c() as usize;
+    words[SHIELD_WORDS..].copy_from_slice(&[4, 3, 2, 1, 0]);
+    let rows = [
+        Event::draw(0, 0, 0),
+        Event::shuffle(0, 1, SHIELD_WORDS as u32, SourceFlag::Tape),
+        add,
+    ];
+    assert!(matches!(
+        t.act::<NoJournal>(&rows, &[], &words),
+        Acted::Suspended { .. }
+    ));
+    let c = t.cands();
+    let o = t.answer::<NoJournal>(c[0]).unwrap();
+    assert!(matches!(o, Acted::Done { .. }), "{o:?}");
+    assert_eq!(
+        library_cards(&mut t),
+        [104, 103, 102, 101, 100],
+        "not shuffled by the staged order"
+    );
+    assert_shield_row(&t, row, &sh);
 }
 
 /// Every self-replacement of the proposing effect applies, in order, before
