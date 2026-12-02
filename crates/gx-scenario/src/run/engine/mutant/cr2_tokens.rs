@@ -174,7 +174,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RestrictionIgnored, &["111.10h", "106.6", "106.6a"]),
     (M::RoleStaticDropped, &["111.10j", "111.10k"]),
     (M::RoleNotAttached, &["111.10j", "111.10k", "303.4f"]),
-    (M::RoleBonusLost, &["111.10m", "111.10p", "111.10q"]),
+    (M::RoleBonusLost, &["111.10m", "111.10n", "111.10p", "111.10q"]),
     (M::WickedNoDrain, &["111.10q"]),
     (M::VirtuousCountsNone, &["111.10p"]),
     (M::RoyalNoWard, &["111.10m"]),
