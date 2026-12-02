@@ -115,7 +115,9 @@ impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn fold_seat_leaves(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SeatLeaves;
         let all = (1u32 << self.n) - 1;
-        if ev.b & !all != 0 || ev.b == 0 {
+        // CR 800.4a: a seat that left no longer leaves again.
+        if ev.b & !all != 0 || ev.b == 0 || ev.b & u32::from(self.seat_fields[header_at::LEFT]) != 0
+        {
             return Err(EmitError::BadOperand(k));
         }
         self.save_header(header_at::LEFT, 1, ev.batch)?;

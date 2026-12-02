@@ -2,9 +2,11 @@
 
 use gx_view::sba_cand::{SEAT_CHECKS, obj};
 
-use super::super::StepError;
-use super::LOSSES;
+use super::super::{Ctx, FrameKind, GameStore, StepError};
+use super::{LOSSES, OBJ_CHECKS, SETS};
 use gx_state::event::Event;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 
 /// Whether check `c`'s action leaves its object where it is (704.5n,
 /// 704.5p, 704.5q): staged before every move.
@@ -115,4 +117,27 @@ pub(super) fn losers(seats: &[u8; SEAT_CHECKS]) -> u8 {
     LOSSES
         .iter()
         .fold(0u8, |m, &c| m | seats.get(c as usize).copied().unwrap_or(0))
+}
+
+/// CR 800.4a: the seats that left no longer lose again. The `Sba` frame
+/// below the `Replace` frame `below` names keeps its loser masks (what the
+/// pass found), so a seat that conceded while the pass's batch waited is
+/// cleared from them: its departure is whole, and the pass's tail
+/// ([`super::depart`]) acts only on the seats the batch's `SeatLeaves` left.
+pub fn forget_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    below: u16,
+) -> Result<(), StepError> {
+    let Some(f) = cx.frame(below).filter(|f| f.kind == FrameKind::Sba) else {
+        return Ok(());
+    };
+    let live = cx.live_mask();
+    let at = f.at as usize + SETS + OBJ_CHECKS * (cx.g.regions().slots.len() / 8);
+    for c in LOSSES {
+        let m = cx.read(at + c as usize, 1) as u8;
+        if m & !live != 0 {
+            cx.set(at + c as usize, 1, u64::from(m & live))?;
+        }
+    }
+    Ok(())
 }
