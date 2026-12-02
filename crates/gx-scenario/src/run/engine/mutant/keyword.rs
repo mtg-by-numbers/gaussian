@@ -41,7 +41,7 @@ group! {
     NoLifelink,
     /// The card table drops infect (CR 702.90b, 702.90c, 120.3b).
     NoInfect,
-    /// The card table drops wither (CR 702.80b, 120.3d).
+    /// The card table drops wither (CR 702.80a, 120.3d).
     NoWither,
     /// The card table drops indestructible (CR 702.12b).
     NoIndestructible,
@@ -79,7 +79,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoDeathtouch, &["702.2b", "702.2c", "702.2d"]),
     (M::NoLifelink, &["702.15b", "702.15d", "702.15e", "120.3f"]),
     (M::NoInfect, &["702.90b", "702.90c", "120.3b"]),
-    (M::NoWither, &["702.80b", "120.3d"]),
+    (M::NoWither, &["702.80a", "120.3d"]),
     (M::NoIndestructible, &["702.12b"]),
     (M::KeywordCountersUnread, &["122.1b", "702.4d", "702.4c", "702.7c"]),
     (M::NoProtection, &["702.16b", "702.16c", "702.16e", "702.16f", "702.16h", "702.16i"]),

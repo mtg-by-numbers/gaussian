@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.15e | Lifelink: simultaneous sources give separate life gain events | one `GainLife` per source in the event batch | `event` | follows; gx follows (1 scn) |
 | 702.15f | Lifelink: redundant instances | sig bit, instances `redundant` | `compile` | none; gx follows (1 scn) |
 | 702.19-702.19a | Trample: a static ability for attacking creatures' combat damage only | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (3 scn) |
-| 702.19b | Trample: lethal to every blocker first, then excess as chosen; lethal counts marked and same-step damage | `gx-core::control::combat` (its `assign`): amount `Choose` bounds (lethal before any damage passes the blockers; none past them once one is short) | `decision` | partial: excess split is never a choice: all to player; gx follows (3 scn) |
+| 702.19b | Trample: lethal to every blocker first, then excess as chosen; lethal counts marked and same-step damage | `gx-core::control::combat` (its `assign`): amount `Choose` bounds (lethal before any damage passes the blockers; none past them once one is short) | `decision` | follows: excess split is chosen by attacking player (`trample-puts-more-than-lethal-on-its-blocker.scn`, `trample-excess-goes-to-the-attacked-planeswalker.scn`); gx follows (3 scn) |
 | 702.19c | Trample over planeswalkers: excess past the planeswalker's loyalty to its controller | `gx-core::control::combat` `assign` (`trample_over_pw`, `stage_over_pw`) | `decision` | deviates: Thrasta treated as plain trample; silent; gx follows (1 scn) |
 | 702.19d | Trample: blocked with no blockers left assigns as though all were dealt lethal | `CombatDamage` recipient list | `frame` | follows; gx follows (1 scn) |
 | 702.19e-702.19f | Trample over planeswalkers: removed planeswalker; without the ability none goes to the player | `gx-core::control::combat` `assign` (`trample_over_pw`, `removed_pw_controller`) | `frame` | follows 1 of 2; deviates 702.19e: Thrasta treated as plain trample; silent; gx follows (3 scn) |
@@ -86,9 +86,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.22h-702.22i | Banding: blocking one member blocks the band | `DeclareBlockers` and `DeclareBlocker` add pairs for every member | `event` | none |
 | 702.22j-702.22k | Banding: the other player assigns the banded creature's opponents' damage | `CombatDamage` assigner override | `frame` | none |
 | 702.22m | Banding: redundant instances | sig bit, instances `redundant` | `compile` | none |
-| 702.80-702.80a | Wither: a static ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
-| 702.80b-702.80c | Wither: damage to creatures as -1/-1 counters, from any zone, LKI | `DEAL_DAMAGE` results stage `AddCounters` (120.3d) | `op` | follows; gx follows (3 scn) |
-| 702.80d | Wither: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.80-702.80a | Wither: static ability; damage dealt to a creature by a wither source is put as -1/-1 counters | `gx-compile::keyword` sig bit; `DEAL_DAMAGE` results stage `AddCounters` (120.3d) | `op` | follows (`wither-deals-minus-counters`); gx follows (2 scn) |
+| 702.80b | Wither: last known information when the source left its expected zone | `DEAL_DAMAGE` reads source LKI | `op` | follows (`a-sacrificed-wither-source-deals-counters`); gx follows (1 scn) |
+| 702.80c | Wither: functions from any zone | `DEAL_DAMAGE` reads `chars` in any zone | `op` | follows (`a-wither-source-in-a-graveyard-deals-counters`); gx follows (1 scn) |
+| 702.80d | Wither: redundant instances | sig bit, instances `redundant` | `compile` | follows (`wither-twice-deals-minus-counters`); gx follows (1 scn) |
 | 702.90-702.90a | Infect: a static ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
 | 702.90b-702.90e | Infect: -1/-1 counters on creatures, poison on players, from any zone, LKI | `DEAL_DAMAGE` results stage (120.3b, 120.3d) | `op` | follows; gx follows (4 scn) |
 | 702.90f | Infect: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
