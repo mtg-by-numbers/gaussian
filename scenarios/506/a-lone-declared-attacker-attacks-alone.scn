@@ -1,0 +1,40 @@
+# A creature attacks alone if it is the only creature declared as an attacker
+# during the declare attackers step (CR 506.5). With a second creature left
+# behind, declaring Noble Squire alone against p3 triggers exalted once and
+# raises its power to 3.
+scenario a-lone-declared-attacker-attacks-alone
+cites 506.5
+source cr-rule 506.5
+seats 4
+format duel
+tag combat attack trigger multiplayer
+def "Noble Squire" creature 2/2 keywords exalted
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Noble Squire" as @squire
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @squire p3
+p1 attack done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @squire
+out-of-combat @hound
+power @squire 3
+toughness @squire 3
+events TriggerPend 1

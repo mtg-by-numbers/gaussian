@@ -1,0 +1,57 @@
+# Attacking alone is judged at the declare attackers step (CR 506.5): when
+# Noble Squire is the only declared attacker, exalted triggers and pumps it to
+# 3/3; a second creature put onto the attack later in the declare blockers step
+# joins combat without undoing that pump.
+scenario a-creature-put-onto-the-attack-later-does-not-end-alone
+cites 506.5
+source cr-rule 506.5
+seats 4
+format duel
+tag combat attack trigger multiplayer
+def "Noble Squire" creature 2/2 keywords exalted
+def "Brush Bear" creature 3/3
+def "Muster Horn" artifact activated {T} "LOAD r1, #2; ENTER_ATTACKING r0, r1; RET" target creature
+
+[setup]
+card p1 battlefield "Noble Squire" as @squire
+card p1 battlefield "Brush Bear" as @second tapped
+card p1 battlefield "Muster Horn" as @horn
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @squire p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority blockers
+attacking @squire
+power @squire 3
+
+[actions]
+p1 activate @horn target @second
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attacking @squire
+attacking @second
+power @squire 3
+toughness @squire 3
+events TriggerPend 1
