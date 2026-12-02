@@ -52,9 +52,10 @@ flowchart LR
   per slot, the same rule `gx-blob::redact` applies to a blob
   ([12](12-state-blob.md)): the slot's `known` mask, which the folds narrow to
   the controller for a face-down permanent.
-- Options are decoded with `gx_core::legal::operand` (the seat/object split
-  of a target answer is `operand::OBJECT_BASE`); a `CHOOSE` option names its
-  target only when the decision's topic is `Target`.
+- Options are decoded with `gx_core::legal::operand` (every object operand —
+  targets, hand, permanent and legend choices — adds `operand::OBJECT_BASE`;
+  for a target answer, values below it name a seat); a `CHOOSE` option names
+  its target only when the decision's topic is `Target`.
 
 ### Flow
 
@@ -214,7 +215,7 @@ An option is its stable `id` plus a structured description: what it does
 | `from`, `tax` | on a cast from the command zone: `command`, and the commander tax (CR 903.8) |
 | `target` | `{"seat":s}` or an object, for an attack and for a target of a spell or ability being cast or activated (115.1) |
 | `ability`, `attacker_row` | an activation's ability index; a block's attacker row |
-| `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 |
+| `n`, `own` | a `choose` option's operand, and the owner of slot `n - 16` when `n` is at least 16 (targets, hand, permanent and legend choices; `operand::OBJECT_BASE`) |
 | `src` on `order` | the pending trigger's source object (CR 603.3b) |
 
 </details>

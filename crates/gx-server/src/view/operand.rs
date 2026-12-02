@@ -22,9 +22,9 @@ const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
 /// A `CHOOSE` option: its operand `n`, and for a target (topic `Target`,
 /// CR 601.2c) the seat or object it names. `own` is the owner of the
 /// object the option names, which every seat knows: a target's object
-/// (`legal_operand::target`), or for a hand or permanent choice (CR 701.9,
-/// 701.21) the slot the operand carries. An option that names no object (a
-/// seat, an amount, a mode, an answer) has no `own`.
+/// (`legal_operand::target`), or for a hand, permanent, or legend choice
+/// (CR 701.9, 701.21, 704.5j) the slot `n - OBJECT_BASE`. An option that
+/// names no object (a seat, an amount, a mode, an answer) has no `own`.
 pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
     o.int("n", i64::from(n));
     let slot = match topic {
@@ -32,8 +32,8 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
             Ref::Object(slot) => Some(slot),
             Ref::Seat(_) => None,
         },
-        Topic::Hand | Topic::Permanent => n
-            .checked_sub(object_base(f.g, topic))
+        Topic::Hand | Topic::Permanent | Topic::StateBased => object_base(f.g, topic)
+            .and_then(|base| n.checked_sub(base))
             .and_then(|s| u16::try_from(s).ok()),
         _ => None,
     };
@@ -52,7 +52,7 @@ pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
 /// What the engine adds to a slot to make an object operand, delegated to
 /// [`legal_operand::object_base`].
 /// Cost: one frame header read (plus one choice byte on an `Sba` frame).
-fn object_base(g: &mut St, topic: Topic) -> u32 {
+fn object_base(g: &mut St, topic: Topic) -> Option<u32> {
     let r = EmitStore::regions(g);
     let top = (r.control.depth != 0)
         .then(|| frame_at(r.frames, r.control.used, r.control.top))
@@ -68,5 +68,4 @@ fn object_base(g: &mut St, topic: Topic) -> u32 {
         };
         legal_operand::object_base(topic, f.kind, f.pc, sba_choice)
     })
-    .unwrap_or(0)
 }

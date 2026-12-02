@@ -60,13 +60,16 @@ pub mod class {
 pub mod operand {
     use super::{arg_of, class, class_of};
 
-    /// A `CHOOSE` answer to a target (Topic `Target`) or an attack target:
-    /// below this a seat, else the object in slot `x - OBJECT_BASE`.
+    /// Base added to every object operand of a `CHOOSE` or `ATTACK` action
+    /// (targets, attack targets, `Choose` frame hand/permanent/object choices,
+    /// activation cost choices, and `Sba` legend choices): for target choices,
+    /// values below this name a seat; otherwise the object is in slot
+    /// `x - OBJECT_BASE`.
     pub const OBJECT_BASE: u32 = 16;
 
     /// Base added to a slot for a `Choose` frame's hand/permanent choice or an
-    /// `Sba` frame's legend choice; step 2 of #642 makes this [`OBJECT_BASE`].
-    pub const CHOOSE_BASE: u32 = 0;
+    /// `Sba` frame's legend choice: equals [`OBJECT_BASE`] (#642 option A).
+    pub const CHOOSE_BASE: u32 = OBJECT_BASE;
 
     /// A seat or an object named by an operand.
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -91,12 +94,11 @@ pub mod operand {
     /// check byte, unread for other kinds), or `None` when the decision is not
     /// an object operand.
     ///
-    /// - `(Hand | Permanent, FrameKind::Choose)`: `Some(CHOOSE_BASE)` (step 2
-    ///   of #642 makes this `OBJECT_BASE`).
+    /// - `(Hand | Permanent, FrameKind::Choose)`: `Some(OBJECT_BASE)`.
     /// - `(Permanent, FrameKind::Activate)` at `activate::stage::COSTS`:
     ///   `Some(OBJECT_BASE)`.
     /// - `(StateBased, FrameKind::Sba)` when `sba_choice == obj::LEGEND as u8`:
-    ///   `Some(CHOOSE_BASE)` (step 2 of #642 makes this `OBJECT_BASE`).
+    ///   `Some(OBJECT_BASE)`.
     pub const fn object_base(
         topic: crate::control::Topic,
         kind: crate::control::FrameKind,
@@ -105,14 +107,14 @@ pub mod operand {
     ) -> Option<u32> {
         use crate::control::{FrameKind, Topic, activate};
         match (topic, kind) {
-            (Topic::Hand | Topic::Permanent, FrameKind::Choose) => Some(CHOOSE_BASE),
+            (Topic::Hand | Topic::Permanent, FrameKind::Choose) => Some(OBJECT_BASE),
             (Topic::Permanent, FrameKind::Activate) if pc == activate::stage::COSTS => {
                 Some(OBJECT_BASE)
             }
             (Topic::StateBased, FrameKind::Sba)
                 if sba_choice == gx_view::sba_cand::obj::LEGEND as u8 =>
             {
-                Some(CHOOSE_BASE)
+                Some(OBJECT_BASE)
             }
             _ => None,
         }

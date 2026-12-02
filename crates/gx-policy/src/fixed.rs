@@ -60,7 +60,7 @@
 
 use gx_core::control::step::id as stepid;
 use gx_core::control::{DecisionKind, Topic};
-use gx_core::legal::operand::{Action, decode};
+use gx_core::legal::operand::{Action, OBJECT_BASE, decode};
 use gx_core::legal::{class, class_of};
 use gx_encode::view::{Named, Place};
 use gx_encode::{Pending, SeatView};
@@ -242,14 +242,14 @@ fn own_is_self(v: &SeatView<'_>, named: Named) -> bool {
 }
 
 /// The wire bot's target rule (CR 601.2c, applied topic-blind to any
-/// `Choose`): a `choose` operand `< 16` other than this seat's number, then
-/// one in `16..16 + 0xffff` not owned by this seat.
+/// `Choose`): a `choose` operand `< OBJECT_BASE` other than this seat's number,
+/// then one in `OBJECT_BASE..OBJECT_BASE + 0xffff` not owned by this seat.
 fn target(v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
     let seat = u32::from(v.seat());
     let opp_seat = p
         .codes
         .iter()
-        .position(|&c| matches!(decode(c), Action::Choose { n } if n < 16 && n != seat));
+        .position(|&c| matches!(decode(c), Action::Choose { n } if n < OBJECT_BASE && n != seat));
     if opp_seat.is_some() {
         return opp_seat;
     }
@@ -259,7 +259,7 @@ fn target(v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
         let Action::Choose { n } = decode(c) else {
             return false;
         };
-        if !(16..16 + 0xffff).contains(&n) {
+        if !(OBJECT_BASE..OBJECT_BASE + 0xffff).contains(&n) {
             return false;
         }
         match p.topic {
@@ -267,7 +267,7 @@ fn target(v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
                 .as_ref()
                 .and_then(|o| o.get(i))
                 .is_none_or(|a| !own_is_self(v, a.target)),
-            Topic::Hand | Topic::Permanent => o
+            Topic::Hand | Topic::Permanent | Topic::StateBased => o
                 .as_ref()
                 .and_then(|o| o.get(i))
                 .is_none_or(|a| !own_is_self(v, a.subject)),

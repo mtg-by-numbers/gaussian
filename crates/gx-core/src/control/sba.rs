@@ -59,6 +59,7 @@ use self::rows::{has, losers, put_bit};
 use super::size::frame_size;
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::act::{self, ActError, Acted};
+use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 const H: usize = FrameHeader::SIZE;
@@ -410,8 +411,8 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// The legend choice's legal list: `CHOOSE | slot` per member of the open
-/// group, by slot (canonical order).
+/// The legend choice's legal list: `CHOOSE | OBJECT_BASE + slot` per member
+/// of the open group, by slot (canonical order).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -433,7 +434,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let v = cx.d.view();
     for si in 0..facts.slots.len() {
         if sba_cand::legend_key(&facts, &v, si) == Some(k)
-            && !sink.push(code(class::CHOOSE, si as u32))
+            && !sink.push(code(class::CHOOSE, OBJECT_BASE + si as u32))
         {
             return;
         }
@@ -456,7 +457,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if class_of(action) != class::CHOOSE {
         return Err(StepError::OutOfRange);
     }
-    let x = arg_of(action) as usize;
+    let x = arg_of(action)
+        .checked_sub(OBJECT_BASE)
+        .ok_or(StepError::OutOfRange)? as usize;
     let (_, k) = open_legend(cx, f)?.ok_or(StepError::OutOfRange)?;
     let member = {
         let facts = cx.g.facts();

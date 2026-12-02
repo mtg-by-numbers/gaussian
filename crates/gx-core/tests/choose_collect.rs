@@ -298,7 +298,10 @@ fn a_picked_card_is_not_offered_again_and_done_follows_the_minimum() {
     let o = answer(
         &mut w,
         &d1,
-        gx_core::legal::code(gx_core::legal::class::CHOOSE, card as u32),
+        gx_core::legal::code(
+            gx_core::legal::class::CHOOSE,
+            gx_core::legal::operand::OBJECT_BASE + card as u32,
+        ),
     );
     let Outcome::Decision(d2) = o else {
         panic!("{o:?}")
@@ -314,7 +317,7 @@ fn a_picked_card_is_not_offered_again_and_done_follows_the_minimum() {
             gx_core::legal::nth(cx, f, d2.kind, i)
                 == Some(gx_core::legal::code(
                     gx_core::legal::class::CHOOSE,
-                    card as u32,
+                    gx_core::legal::operand::OBJECT_BASE + card as u32,
                 ))
         })
     });
@@ -392,10 +395,14 @@ fn a_phased_out_permanent_is_not_a_candidate() {
             .filter_map(|i| gx_core::legal::nth(cx, f, d.kind, i))
             .collect()
     });
+    use gx_core::legal::operand::OBJECT_BASE;
     use gx_core::legal::{class, code};
     assert_eq!(
         codes,
-        vec![code(class::CHOOSE, on[0].slot as u32), code(class::DONE, 0)]
+        vec![
+            code(class::CHOOSE, OBJECT_BASE + on[0].slot as u32),
+            code(class::DONE, 0)
+        ]
     );
 }
 

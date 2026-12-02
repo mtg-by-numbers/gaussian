@@ -67,19 +67,35 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 73 rows</summary>
+<summary>Full numbers: module map, 94 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
 | `gx-front` | `ogram` | Oracle text to IR through oracle-grammar | `front` |
 | | `readings` | the selection file and the refusal list | `front` |
-| `gx-ir` | `card`, `ability`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics` | the typed IR | `front` |
+| `gx-ir` | `card`, `ability`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics`, `arith`, `casting`, `cda`, `change`, `continuous`, `costred`, `discard`, `dmgtrig`, `enter`, `flow`, `library`, `mana`, `modal`, `pay`, `players`, `rule`, `scoped`, `tokens` | the typed IR | `front` |
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |
 | | `mech` | the parameterised keywords of a face expanded into its row: protection, landwalk, enchant, equip, fortify, devoid | `compile` |
 | | `keyword` | empty module; keywords are expanded in `mech` and `layout` | `compile` |
 | | `layout` | card definition layout, face tables | `compile` |
 | | `class` | Class enchantment level ranges and level-up bars (CR 717.2a, 717.3) | `compile` |
+| | `casting` | ways to cast a spell other than the printed one (CR 601.2b, 601.2f, 118.9, 702.34a) as the face's casting rows | `compile` |
+| | `cda` | type, colour, size and ability changes (CR 604.3, 613.1d, 613.1e, 613.1f, 613.4a, 613.4b) as layer parts | `compile` |
+| | `cmdr` | a commander's colour identity in program rows (CR 903.4, 903.4f) | `compile` |
+| | `costred` | static abilities that change what spells cost (CR 601.2f, 118.7) as the face's cost modifier rows (`gx_prog::costmod::CostMod`) | `compile` |
+| | `cycling` | abilities that work from a zone other than the battlefield (CR 702.29) as the face's ability rows | `compile` |
+| | `discard` | discarding as a trigger event (CR 701.9, 603.2) as the face's trigger rows | `compile` |
+| | `dmgtrig` | damage as a trigger event (CR 603.2, 120.1, 510.2) as the face's trigger rows | `compile` |
+| | `effects` | continuous effects a spell or an ability makes (CR 611.2) to layer parts and an `ADD_EFFECT` | `compile` |
+| | `enter` | how a permanent enters the battlefield (CR 614.1c, 614.1d, 614.12) as the face's entry rows (`gx_prog::enter::Entry`) | `compile` |
+| | `family` | the census family of a compiled card, the newest pipeline family it needs | `compile` |
+| | `pay` | the synthetic cost entries of payments made as an instruction resolves (CR 118.1, 608.2c) | `compile` |
+| | `proto` | compiling a card's `Ability::Prototype` into a `Proto` inset row (CR 719.1, 719.2, 719.5) | `compile` |
+| | `rule` | rule-changing static effects, such as what may attack or block (CR 613.11, 508.1), as layer parts | `compile` |
+| | `statics` | static abilities (CR 604) to layer parts | `compile` |
+| | `tokens` | the token faces a card's routines create (CR 111.3, 111.4) | `compile` |
+| | `walk` | every effect of a body, the nested ones included | `compile` |
 | | `link` | doc comment only: a game's program is linked in `gx-bench::real_cmdr::link` (pool, deck lists, legality word, `RealBook::of`) | `compile` |
 | `gx-prog` | `op` | the op set and its 8-byte encoding | `op` |
 | | `card`, `table` | card definitions, deck facts, static tables (types, subtypes, counters, colours, names) | `table` |

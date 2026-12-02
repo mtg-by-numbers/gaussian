@@ -171,7 +171,8 @@ measures for every merge with read-only git. The ledger is never committed
 ([16](16-scenarios.md)): backfill takes the typed count from that commit's
 `docs/roadmap.json` where one exists (`source: roadmap.json`), else leaves it null. An
 exact ledger at an old commit needs a build there; that is an owner's choice, not a
-default.
+default. `census.top`, like `sole`, `compile` and `families`, comes from the census run
+and is empty on rows backfilled from git alone past the floors-only switch.
 
 ### Commands
 

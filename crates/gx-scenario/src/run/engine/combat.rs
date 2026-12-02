@@ -12,7 +12,9 @@
 use super::{Game, Layout, Observed, refused};
 use crate::dsl::{Action, Arg, CombatFact, Verb};
 use crate::run::Refusal;
+use gx_core::control::Topic;
 use gx_core::control::combat::{self as cb, TARGET_OBJ, operand};
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
 use gx_state::event::emit::{combat_flag, combat_role};
 use gx_state::store::{self, ObjRef};
@@ -81,13 +83,18 @@ impl<G: Layout> Game<G> {
             // A target decision's candidate: the handle's card where it is
             // now, on the stack for a spell (`cast`'s own code, 601.2c).
             (Verb::Choose, [Arg::Handle(h)]) => {
-                let c = code(class::CHOOSE, self.slot_of(h).ok()? + 16);
+                let c = code(class::CHOOSE, self.slot_of(h).ok()? + OBJECT_BASE);
                 Some([c, c])
             }
-            // An object choice candidate (e.g. a library search, CR 701.23a):
-            // `CHOOSE | slot` with no `+ 16` target offset.
+            // An object choice candidate: `CHOOSE | slot` for a library search
+            // (`Topic::Library`, CR 701.23a), `CHOOSE | OBJECT_BASE + slot` for
+            // all object choices (#642 option A).
             (Verb::Choose, [Arg::Word(w), Arg::Handle(h)]) if w == "choose" => {
-                let c = code(class::CHOOSE, self.live_slot(h)? as u32);
+                let base = match self.pending().ok().flatten().map(|d| d.topic) {
+                    Some(Topic::Library) => 0,
+                    _ => OBJECT_BASE,
+                };
+                let c = code(class::CHOOSE, base + self.live_slot(h)? as u32);
                 Some([c, c])
             }
             // A seat choice candidate (e.g. Siege protector, CR 310.12a, 704.5x).

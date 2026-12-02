@@ -444,3 +444,79 @@ fn sba_second_pass_sees_what_the_first_caused() {
     assert_eq!(moves[1].0, aura.slot, "the Aura in the next pass");
     assert_ne!(moves[0].1, moves[1].1, "two passes, two batches");
 }
+
+/// CR 704.5j (#642 option A, #771): two legends in slots 7 and 9 list
+/// `CHOOSE | 23` and `CHOOSE | 25` (`OBJECT_BASE + slot`), bare `CHOOSE | 7`
+/// is `Err(StepError::OutOfRange)`, and `CHOOSE | 23` keeps slot 7.
+#[test]
+fn sba_legend_choice_uses_object_base() {
+    use gx_core::control::{StepError, sba};
+    use gx_core::legal::operand::OBJECT_BASE;
+    use gx_core::legal::{Sink, class, code};
+
+    let mut w = W::new(8);
+    // Replace slots 7 and 9 (seat 0's deck cards) with two legends on the
+    // battlefield controlled by seat 0.
+    for slot in [7u16, 9u16] {
+        w.g.slots[usize::from(slot)].card = LEGEND;
+        let inc = w.g.slots[usize::from(slot)].incarnation;
+        let o = ObjRef {
+            slot,
+            incarnation: inc,
+        };
+        w.em(Event::zone_move(
+            0,
+            o.to_u32(),
+            pack_dest(zone::battlefield(n4::N), Pos::Bottom),
+            Cause::Effect,
+        ));
+        w.g.slots[usize::from(slot)].set_controller(0);
+    }
+
+    let armed = gx_alloc::check::arm();
+    let o = w.next_check();
+    let Outcome::Decision(d) = o else {
+        panic!("expected legend choice, got {o:?}");
+    };
+    assert_eq!(w.posing(&d), Some(FrameKind::Sba));
+    let mut buf = [0u32; 4];
+    let n = {
+        let mut s = Sink::all(&mut buf);
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &PROG, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let f = cx.frame(d.frame).unwrap();
+        gx_core::legal::enumerate(&mut cx, f, d.kind, &mut s);
+        s.count() as usize
+    };
+    let rejected = {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &PROG, &mut *w.x);
+        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+        let f = cx.frame(d.frame).unwrap();
+        sba::resume(&mut cx, f, d, code(class::CHOOSE, 7))
+    };
+    let after = w.apply(&d, 0);
+    assert_eq!(armed.disarm(), 0);
+
+    assert_eq!(
+        &buf[..n],
+        &[
+            code(class::CHOOSE, OBJECT_BASE + 7),
+            code(class::CHOOSE, OBJECT_BASE + 9),
+        ],
+        "legend choice must list slot + OBJECT_BASE (23, 25)"
+    );
+    assert_eq!(
+        rejected,
+        Err(StepError::OutOfRange),
+        "bare slot 7 must be rejected as OutOfRange"
+    );
+    assert!(matches!(after, Outcome::Decision(_)));
+    assert_eq!(w.g.slots[7].zone, zone::battlefield(n4::N), "slot 7 kept");
+    assert_eq!(
+        w.g.slots[9].zone,
+        zone::graveyard(0),
+        "slot 9 sent to graveyard"
+    );
+}

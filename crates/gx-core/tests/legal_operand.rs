@@ -102,14 +102,14 @@ fn every_class_decodes_as_encoded() {
 #[test]
 fn object_base_is_the_frames_convention() {
     let armed = gx_alloc::check::arm();
-    assert_eq!(CHOOSE_BASE, 0);
+    assert_eq!(CHOOSE_BASE, OBJECT_BASE);
     assert_eq!(
         object_base(Topic::Hand, FrameKind::Choose, 0, 0),
-        Some(CHOOSE_BASE)
+        Some(OBJECT_BASE)
     );
     assert_eq!(
         object_base(Topic::Permanent, FrameKind::Choose, 0, 0),
-        Some(CHOOSE_BASE)
+        Some(OBJECT_BASE)
     );
     assert_eq!(
         object_base(
@@ -131,7 +131,7 @@ fn object_base_is_the_frames_convention() {
     );
     assert_eq!(
         object_base(Topic::StateBased, FrameKind::Sba, 0, obj::LEGEND as u8),
-        Some(CHOOSE_BASE)
+        Some(OBJECT_BASE)
     );
     assert_eq!(
         object_base(
