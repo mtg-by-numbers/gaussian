@@ -18,7 +18,15 @@ turn p1 begin-combat
 p1 pass
 p2 pass
 p1 attack @bear p2
-p1 pass-to p1 damage
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
 
 [expect]
 life p2 18

@@ -44,7 +44,10 @@ decision p1 priority main1
 count p1 hand 1
 
 [actions]
-p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
 
 [expect]
 decision p1 priority begin-combat
@@ -57,13 +60,19 @@ decision p1 priority end-combat
 events StepBegin 5
 
 [actions]
-p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
 
 [expect]
 decision p1 priority main2
 
 [actions]
-p1 pass-to p1 end
+p1 pass
+p2 pass
+p3 pass
+p4 pass
 
 [expect]
 decision p1 priority end
