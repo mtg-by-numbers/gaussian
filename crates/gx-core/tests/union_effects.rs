@@ -446,3 +446,44 @@ fn draw_union_edge_cases_self_dead_departed_and_zero() {
     assert_eq!(w.count_zone(zone::hand(0)), 0);
     assert_eq!(w.count_zone(zone::hand(1)), 0);
 }
+
+/// CR 608.2f: "deals 3 damage to target player and to you" with the target
+/// being you deals 3 damage to you once; a creature or another player as the
+/// target is dealt damage beside you.
+#[test]
+fn a_union_targeting_you_and_naming_you_deals_damage_once() {
+    let arms = |kind| Body {
+        targets: vec![Target {
+            kind,
+            filter: Filter::Any,
+            players: Players::All,
+        }],
+        effects: vec![union_batch(vec![
+            Effect::Damage {
+                to: Recipient::Target(0),
+                amount: Value::Fixed(3),
+            },
+            Effect::Damage {
+                to: Recipient::Players(PlayerSet::One(PlayerRef::You)),
+                amount: Value::Fixed(3),
+            },
+        ])],
+    };
+
+    // Target player = seat 0 (the controller): life drops by 3 once.
+    let mut w = World::new(2);
+    let src = w.put(zone::battlefield(4), 0);
+    w.run_body(&arms(TargetKind::Player), 0, 0, Some(src), &[0], 0);
+    assert_eq!(
+        w.g.seats[0].life, 17,
+        "CR 608.2f: you are dealt damage once"
+    );
+    assert_eq!(w.g.seats[1].life, 20);
+
+    // Guard: "any target" naming seat 1: both seats are dealt 3.
+    let mut w = World::new(2);
+    let src = w.put(zone::battlefield(4), 0);
+    w.run_body(&arms(TargetKind::Any), 0, 0, Some(src), &[1], 0);
+    assert_eq!(w.g.seats[0].life, 17);
+    assert_eq!(w.g.seats[1].life, 17);
+}

@@ -4,9 +4,10 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 //!
-//! Ordinary mana abilities have no control-flow jumps and never enter this
-//! module. For an ability whose ops contain `JUMP`, `JUMP_IF`, or
-//! `JUMP_IF_NOT`, [`branched_guaranteed`] recognizes the forward `if / else`
+//! Ordinary mana abilities have no control flow and never enter this
+//! module. For an ability whose ops contain `JUMP`, `JUMP_IF`, `JUMP_IF_NOT`
+//! or a loop op ([`is_flow_op`]; a loop guarantees nothing),
+//! [`branched_guaranteed`] recognizes the forward `if / else`
 //! layout emitted by `gx-compile::routine::flow` and sums unconditional
 //! prefix/suffix `ADD_MANA` ops together with the per-key minimum of both
 //! branches; any backward, out-of-bounds, nested, or unrecognised control flow
@@ -22,16 +23,28 @@ use crate::mana;
 
 /// Whether `opcode` is a control-flow jump (`JUMP`, `JUMP_IF`, `JUMP_IF_NOT`).
 #[inline]
-pub(super) const fn is_branch_op(opcode: u8) -> bool {
+const fn is_branch_op(opcode: u8) -> bool {
     opcode == Opcode::Jump as u8
         || opcode == Opcode::JumpIf as u8
         || opcode == Opcode::JumpIfNot as u8
 }
 
-/// Whether `ops` contains any control-flow jump.
+/// Whether `opcode` is control flow for the potential scan: a jump or a loop
+/// op (`FOR_EACH_OBJ`, `FOR_EACH_SEAT`, `FOR_EACH_IN`, `NEXT`). A loop may run
+/// zero times, so its `ADD_MANA` is not guaranteed (CR 605.3a).
+#[inline]
+pub(super) const fn is_flow_op(opcode: u8) -> bool {
+    is_branch_op(opcode)
+        || opcode == Opcode::ForEachObj as u8
+        || opcode == Opcode::ForEachSeat as u8
+        || opcode == Opcode::ForEachIn as u8
+        || opcode == Opcode::Next as u8
+}
+
+/// Whether `ops` contains any control flow ([`is_flow_op`]).
 #[inline]
 pub(super) fn has_branch(ops: &[Op]) -> bool {
-    ops.iter().any(|op| is_branch_op(op.opcode))
+    ops.iter().any(|op| is_flow_op(op.opcode))
 }
 
 /// Adds `n` units of `key` to `cells` (same cell rule as [`mana::merge`], for
@@ -90,12 +103,7 @@ fn sum_linear(ops: &[Op], consts: &[u32], allow_ret: bool) -> Option<[u32; unit:
             }
             return None;
         }
-        if is_branch_op(op.opcode)
-            || op.opcode == Opcode::ForEachObj as u8
-            || op.opcode == Opcode::ForEachSeat as u8
-            || op.opcode == Opcode::ForEachIn as u8
-            || op.opcode == Opcode::Next as u8
-        {
+        if is_flow_op(op.opcode) {
             return None;
         }
         if let Some(w) = yield_of(op, consts) {

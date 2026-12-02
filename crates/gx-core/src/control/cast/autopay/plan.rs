@@ -358,13 +358,18 @@ pub fn assign(
         let Some(c) = cands.get(usize::from(orig)) else {
             continue;
         };
+        // Only a candidate that adds a flexible unit takes a place in `flex`,
+        // so `flex[f]` stays the supply's unit `f`: a mask with no type bit
+        // adds none (CR 106.5) and keeps `NO_TYPE`.
+        let added = add_cand(&mut supply, c);
         if let Yield::Flex { mask, .. } = c.yield_
+            && mask & TYPE_BITS != 0
+            && added
             && let Some(slot) = flex.get_mut(flex_n)
         {
-            *slot = (orig, mask);
+            *slot = (orig, mask & TYPE_BITS);
             flex_n += 1;
         }
-        let _ = add_cand(&mut supply, c);
     }
     let Some((_, ty)) = mana::plan_flex(&supply, pips, 0) else {
         return false;
