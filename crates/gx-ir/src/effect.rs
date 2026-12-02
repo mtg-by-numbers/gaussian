@@ -180,6 +180,12 @@ pub enum Effect {
     Discard(Box<crate::discard::Discard>),
     /// Counter a spell or ability (CR 701.6a).
     Counter(ObjSet),
+    /// Bind a computed number once when the instruction runs for later `Value::Bound` reads (CR 608.2h).
+    BindValue(u8, Value),
+    /// Create one token and attach the source to it (CR 702.92a, living weapon).
+    CreateTokenAndAttach(Box<crate::tokens::CreateTokens>),
+    /// The named player becomes the monarch (CR 726.2).
+    BecomeMonarch(crate::filter::PlayerRef),
 }
 
 /// An ability's announced targets and its effects in order.

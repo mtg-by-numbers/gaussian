@@ -69,7 +69,7 @@ fn colours(f: &TokenFace) -> u8 {
 fn makes_tokens(b: &Body) -> bool {
     crate::walk::all(&b.effects)
         .iter()
-        .any(|e| matches!(e, Effect::CreateTokens(_)))
+        .any(|e| matches!(e, Effect::CreateTokens(_) | Effect::CreateTokenAndAttach(_)))
 }
 
 /// One face as a card row.
@@ -109,7 +109,7 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
 fn body(b: &Body, st: &Subtypes) -> Result<Vec<Face>, Refusal> {
     let mut out = Vec::new();
     for e in crate::walk::all(&b.effects) {
-        if let Effect::CreateTokens(k) = e
+        if let Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) = e
             && k.count != Value::Fixed(0)
         {
             out.push(face(&k.face, st)?);

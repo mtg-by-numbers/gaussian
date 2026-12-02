@@ -306,7 +306,7 @@ pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
                 Change::Control => {
                     return Err("engine:static control scope".to_owned());
                 }
-                Change::Pump { .. } => {
+                Change::Pump { .. } | Change::PumpExpr { .. } => {
                     return Err("engine:static amount".to_owned());
                 }
                 // A characteristic-defining or rule change: its family's part.

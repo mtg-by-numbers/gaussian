@@ -61,10 +61,18 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
 fn change(c: &Value) -> Result<Change, Refusal> {
     let a = args(c);
     match kind(c) {
-        Some("Pump") => Ok(Change::Pump {
-            power: amount(a.get("power").unwrap_or(&Value::Null))?,
-            toughness: amount(a.get("toughness").unwrap_or(&Value::Null))?,
-        }),
+        Some("Pump") => {
+            let p = a.get("power").unwrap_or(&Value::Null);
+            let t = a.get("toughness").unwrap_or(&Value::Null);
+            if let (Ok(power), Ok(toughness)) = (amount(p), amount(t)) {
+                Ok(Change::Pump { power, toughness })
+            } else {
+                Ok(Change::PumpExpr {
+                    power: super::filter::number(p)?,
+                    toughness: super::filter::number(t)?,
+                })
+            }
+        }
         Some("GrantKeyword") => {
             let n = kind(a).unwrap_or("?");
             let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;

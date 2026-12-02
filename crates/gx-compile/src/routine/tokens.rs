@@ -80,3 +80,16 @@ pub(super) fn line(k: &CreateTokens, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     }
     Ok(())
 }
+
+/// Compiles creating one token and attaching the source to it (CR 702.92a).
+pub(super) fn line_and_attach(k: &CreateTokens, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if k.count != Value::Fixed(1) {
+        return Err("engine:living weapon count".into());
+    }
+    let j = made(t);
+    let who = player(&k.who, t)?;
+    let d = t.reg()?;
+    t.lines.push(format!("CREATE_TOKEN r{d}, #{j}, {who}"));
+    t.lines.push(format!("ATTACH_TO ctx.self, r{d}"));
+    Ok(())
+}

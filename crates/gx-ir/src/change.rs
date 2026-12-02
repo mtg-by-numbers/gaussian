@@ -18,4 +18,11 @@ pub enum Change {
     Cda(Box<crate::cda::Cda>),
     /// A change to a rule of the game (CR 613.11; `crate::rule`).
     Rule(Box<crate::rule::Rule>),
+    /// Layer 7c: power and toughness change by computed numbers evaluated when the effect is made (CR 611.2d, 613.4c).
+    PumpExpr {
+        /// Power delta.
+        power: crate::value::Value,
+        /// Toughness delta.
+        toughness: crate::value::Value,
+    },
 }

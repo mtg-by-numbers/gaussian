@@ -147,6 +147,39 @@ pub fn player_ref(v: &Value) -> Result<PlayerRef, Refusal> {
     }
 }
 
+/// Flattens a `PlayerSet` (including nested `Union`) into `out`, collapsing
+/// duplicates and full-table unions (`All`, or `One(You)` + `Opponents(You)`).
+pub fn player_set_list(v: &Value, out: &mut Vec<PlayerSet>) -> Result<(), Refusal> {
+    fn collect(v: &Value, out: &mut Vec<PlayerSet>) -> Result<(), Refusal> {
+        if kind(v) == Some("Union") {
+            let xs = args(v).arr().unwrap_or(&[]);
+            if xs.is_empty() {
+                return Err(shape("player set union"));
+            }
+            for x in xs {
+                collect(x, out)?;
+            }
+            return Ok(());
+        }
+        let s = player_set(v)?;
+        if !out.contains(&s) {
+            out.push(s);
+        }
+        Ok(())
+    }
+    let start = out.len();
+    collect(v, out)?;
+    let slice = &out[start..];
+    let has_all = slice.contains(&PlayerSet::All)
+        || (slice.contains(&PlayerSet::One(PlayerRef::You))
+            && slice.contains(&PlayerSet::Opponents(PlayerRef::You)));
+    if has_all {
+        out.truncate(start);
+        out.push(PlayerSet::All);
+    }
+    Ok(())
+}
+
 /// A `PlayerSet`.
 pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
     match kind(v) {
@@ -159,6 +192,14 @@ pub fn player_set(v: &Value) -> Result<PlayerSet, Refusal> {
             .and_then(|s| u8::try_from(s).ok())
             .map(|s| PlayerSet::One(PlayerRef::Target(s)))
             .ok_or_else(|| shape("player targets")),
+        Some("Union") => {
+            let mut sets = Vec::new();
+            player_set_list(v, &mut sets)?;
+            match sets.as_slice() {
+                [one] => Ok(*one),
+                _ => Err(shape("player set union")),
+            }
+        }
         _ => refuse("PlayerSet", v),
     }
 }
@@ -226,7 +267,13 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("ControlledBy") => Filter::Controller(relation(a)?),
-        Some("OwnedBy") => Filter::Owner(relation(a)?),
+        Some("OwnedBy") => match player_set(a)? {
+            // CR 108.3, 111.2: every object has an owner.
+            PlayerSet::All => Filter::Any,
+            PlayerSet::One(PlayerRef::You) => Filter::Owner(Relation::You),
+            PlayerSet::Opponents(PlayerRef::You) => Filter::Owner(Relation::Opponent),
+            _ => return Err(shape("relation")),
+        },
         Some("SameObject") => Filter::SameObject(obj_ref(a)?),
         Some("Property") => {
             let p = prop(a.get("property").unwrap_or(&Value::Null))?;

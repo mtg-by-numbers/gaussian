@@ -66,6 +66,7 @@ pub fn key(c: &Change) -> (u8, i32, i32, Option<Keyword>) {
             (3, a, b, None)
         }
         Change::Rule(x) => (4, x.code(), 0, None),
+        Change::PumpExpr { .. } => (5, 0, 0, None),
     }
 }
 

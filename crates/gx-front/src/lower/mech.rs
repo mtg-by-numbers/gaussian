@@ -25,10 +25,13 @@ use super::filter::{colour, filter};
 use super::{Refusal, args, kind, null};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Limits, TriggerEvent};
+use gx_ir::casting::{Casting, Pips};
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Recipient, Target, TargetKind};
+use gx_ir::effect::{
+    Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
+};
 use gx_ir::filter::{
     CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone,
 };
@@ -53,7 +56,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 9] = [
+pub const MECHANICS: [&str; 11] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -63,6 +66,8 @@ pub const MECHANICS: [&str; 9] = [
     "Morph",
     "Disguise",
     "Affinity",
+    "LivingWeapon",
+    "Kicker",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -371,8 +376,70 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 gx_ir::casting::Casting::Affinity(t),
             )))
         }
+        // CR 702.92a: living weapon — when this Equipment enters, create a 0/0
+        // black Phyrexian Germ creature token, then attach this Equipment to it.
+        "LivingWeapon" => living_weapon(x, &refused),
+        // CR 702.33a, 702.33b: optional additional kicker mana cost.
+        "Kicker" => kicker(x, &refused, &c),
         _ => Err(refused()),
     }
+}
+
+/// The `Kicker` arm of [`mechanic`] (CR 702.33a, 702.33b): mana-only,
+/// fixed-pip kicker cost without `{X}` or hybrid/Phyrexian symbols.
+fn kicker(
+    x: &Value,
+    refused: &dyn Fn() -> Refusal,
+    c: &dyn Fn() -> Result<ManaCost, Refusal>,
+) -> Result<Ability, Refusal> {
+    const MANA: [Mana; 6] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G, Mana::C];
+    if !null(x.get("amount")) || !null(x.get("filter")) {
+        return Err(refused());
+    }
+    let m = c()?;
+    if !m.flex.is_empty() {
+        return Err(refused());
+    }
+    let mut pips: Pips = Vec::new();
+    for (i, &n) in m.pips.iter().enumerate() {
+        if n > 0 {
+            pips.push((Some(MANA[i]), n));
+        }
+    }
+    if m.generic > 0 {
+        pips.push((None, m.generic));
+    }
+    Ok(Ability::Casting(Box::new(Casting::Kicker(pips))))
+}
+
+/// The `LivingWeapon` arm of [`mechanic`] (CR 702.92a).
+fn living_weapon(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    let face = TokenFace {
+        types: vec![CardType::Creature],
+        supertypes: Vec::new(),
+        subtypes: vec!["Phyrexian".to_owned(), "Germ".to_owned()],
+        colours: vec![Colour::B],
+        pt: Some((0, 0)),
+        abilities: Vec::new(),
+    };
+    Ok(Ability::Triggered {
+        event: TriggerEvent::ZoneChange {
+            from: None,
+            to: Zone::Battlefield,
+            objects: Filter::SameObject(ObjRef::Source),
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::CreateTokenAndAttach(Box::new(CreateTokens {
+                count: Num::Fixed(1),
+                who: PlayerRef::You,
+                face,
+            }))],
+        },
+    })
 }
 
 /// The `Afterlife` arm of [`mechanic`].

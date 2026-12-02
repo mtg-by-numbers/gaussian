@@ -5,9 +5,79 @@
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
+use gx_prog::op::REGS;
 
-use super::{Compiled, Text, amount, resolve_obj};
+use super::{Compiled, Text, amount};
 use crate::filter::Refusal;
+
+pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match o {
+        ObjRef::Source => Ok("ctx.self".into()),
+        ObjRef::Target(i) => Ok(format!("r{i}")),
+        ObjRef::AttachedToSource => {
+            let r = t.reg()?;
+            t.lines
+                .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
+            Ok(format!("r{r}"))
+        }
+    }
+}
+
+pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
+    matches!(
+        p,
+        PlayerRef::ControllerOf(ObjRef::AttachedToSource)
+            | PlayerRef::OwnerOf(ObjRef::AttachedToSource)
+    )
+}
+
+/// Emits `EQ` + placeholder `JUMP_IF` skips for each object in `excluded`,
+/// allocating one shared scratch register from `next` when non-empty.
+pub(crate) fn emit_skips(
+    lines: &mut Vec<String>,
+    next: &mut u8,
+    loop_reg: u8,
+    excluded: &[ObjRef],
+) -> Result<Vec<(u8, usize)>, Refusal> {
+    if excluded.is_empty() {
+        return Ok(Vec::new());
+    }
+    let k = *next;
+    if u16::from(k) >= REGS {
+        return Err("compile:registers".into());
+    }
+    *next += 1;
+    let mut skips = Vec::with_capacity(excluded.len());
+    for &ex in excluded {
+        let ex_op = match ex {
+            ObjRef::Source => "ctx.self".to_owned(),
+            ObjRef::Target(i) => format!("r{i}"),
+            ObjRef::AttachedToSource => {
+                let tmp = *next;
+                if u16::from(tmp) >= REGS {
+                    return Err("compile:registers".into());
+                }
+                *next += 1;
+                lines.push(format!("GET r{tmp}, ctx.self, #{}", prop::ATTACHED));
+                lines.push(format!("LOAD r{k}, #0"));
+                format!("r{tmp}")
+            }
+        };
+        lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
+        skips.push((k, lines.len()));
+        lines.push(String::new());
+    }
+    Ok(skips)
+}
+
+/// Patches placeholders from [`emit_skips`] to jump to `next`.
+pub(crate) fn patch_skips(lines: &mut [String], skips: &[(u8, usize)], next: usize) {
+    for &(k, at) in skips {
+        if let Some(l) = lines.get_mut(at) {
+            *l = format!("JUMP_IF r{k}, #{next}");
+        }
+    }
+}
 
 /// A dynamic `Filter::Compare` split out of a routine set filter when its
 /// right-hand side is not a fixed constant (CR 107.1, 107.3).

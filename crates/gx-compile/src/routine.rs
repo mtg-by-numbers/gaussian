@@ -51,7 +51,10 @@ mod pay;
 mod players;
 mod targets;
 
-pub(crate) use guards::{emit_guards, eval_guards, patch_guards, set_filter, set_filter_owner};
+pub(crate) use guards::{
+    emit_guards, emit_skips, eval_guards, owner_needs_live_guard, patch_guards, patch_skips,
+    resolve_obj, set_filter, set_filter_owner,
+};
 use seats::each_seat;
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
@@ -90,13 +93,16 @@ pub struct Compiled {
 /// Routine text under construction: lines (one op each, so a line's index
 /// is its pc) and the next free register.
 pub(crate) struct Text<'s> {
-    lines: Vec<String>,
-    next: u8,
+    pub(crate) lines: Vec<String>,
+    pub(crate) next: u8,
     /// The program's subtype ids (02 "Subtypes in faces and filters").
-    st: &'s Subtypes,
+    pub(crate) st: &'s Subtypes,
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
+    /// The register of each bound value in scope
+    /// ([`Value::Bound`]): (binding id, register), innermost last.
+    bound_values: Vec<(u8, u8)>,
     /// The enclosing body's target specifications (for owner checks).
     targets: &'s [Target],
     /// True while emitting the arms of a simultaneous union batch (CR 608.2f):
@@ -108,10 +114,12 @@ pub(crate) struct Text<'s> {
     /// All single-object arms in the current simultaneous batch, excluded from
     /// zone loops so overlapping arms do not act on the same object twice.
     batch_zone_skip: Vec<ObjRef>,
+    /// Single-seat arms already emitted in the current union batch.
+    batch_seats: Vec<PlayerRef>,
 }
 
 impl Text<'_> {
-    fn reg(&mut self) -> Result<u8, Refusal> {
+    pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
         if u16::from(r) >= REGS {
             return Err("compile:registers".into());
@@ -121,75 +129,6 @@ impl Text<'_> {
     }
     fn pc(&self) -> usize {
         self.lines.len()
-    }
-}
-
-pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
-    match o {
-        ObjRef::Source => Ok("ctx.self".into()),
-        ObjRef::Target(i) => Ok(format!("r{i}")),
-        ObjRef::AttachedToSource => {
-            let r = t.reg()?;
-            t.lines
-                .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
-            Ok(format!("r{r}"))
-        }
-    }
-}
-
-pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
-    matches!(
-        p,
-        PlayerRef::ControllerOf(ObjRef::AttachedToSource)
-            | PlayerRef::OwnerOf(ObjRef::AttachedToSource)
-    )
-}
-
-/// Emits `EQ` + placeholder `JUMP_IF` skips for each object in `excluded`,
-/// allocating one shared scratch register from `next` when non-empty.
-pub(crate) fn emit_skips(
-    lines: &mut Vec<String>,
-    next: &mut u8,
-    loop_reg: u8,
-    excluded: &[ObjRef],
-) -> Result<Vec<(u8, usize)>, Refusal> {
-    if excluded.is_empty() {
-        return Ok(Vec::new());
-    }
-    let k = *next;
-    if u16::from(k) >= REGS {
-        return Err("compile:registers".into());
-    }
-    *next += 1;
-    let mut skips = Vec::with_capacity(excluded.len());
-    for &ex in excluded {
-        let ex_op = match ex {
-            ObjRef::Source => "ctx.self".to_owned(),
-            ObjRef::Target(i) => format!("r{i}"),
-            ObjRef::AttachedToSource => {
-                let tmp = *next;
-                if u16::from(tmp) >= REGS {
-                    return Err("compile:registers".into());
-                }
-                *next += 1;
-                lines.push(format!("GET r{tmp}, ctx.self, #{}", prop::ATTACHED));
-                lines.push(format!("LOAD r{k}, #0"));
-                format!("r{tmp}")
-            }
-        };
-        lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
-        skips.push((k, lines.len()));
-        lines.push(String::new());
-    }
-    Ok(skips)
-}
-
-/// Patches placeholders from [`emit_skips`] to jump to `next`.
-pub(crate) fn patch_skips(lines: &mut [String], skips: &[(u8, usize)], next: usize) {
-    for &(k, at) in skips {
-        if let Some(l) = lines.get_mut(at) {
-            *l = format!("JUMP_IF r{k}, #{next}");
-        }
     }
 }
 
@@ -309,6 +248,10 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Ok(format!("r{acc}"))
         }
         Value::Expr(x) => arith::amount(x, c, t),
+        Value::Bound(id) => match t.bound_values.iter().rev().find(|b| b.0 == *id) {
+            Some(&(_, r)) => Ok(format!("r{r}")),
+            None => Err("compile:unbound value".into()),
+        },
     }
 }
 
@@ -517,7 +460,8 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             }
         }
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
-        Effect::Continuous(x) => crate::effects::line(x, c, &mut t.lines, &mut t.next, t.st)?,
+        Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
+        Effect::Continuous(x) => crate::effects::line(x, c, t)?,
         Effect::If { .. } | Effect::May(_) | Effect::Intervening(_) => flow::line(e, c, t)?,
         Effect::Library(x) => library::line(x, c, t)?,
         Effect::Modal(x) => modal::line(x, c, t)?,
@@ -526,6 +470,22 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
+        Effect::BindValue(id, v) => {
+            let op = amount(v, c, t)?;
+            let r = if let Some(reg) = op.strip_prefix('r').and_then(|s| s.parse::<u8>().ok()) {
+                reg
+            } else {
+                let reg = t.reg()?;
+                t.lines.push(format!("LOAD r{reg}, {op}"));
+                reg
+            };
+            t.bound_values.push((*id, r));
+        }
+        // CR 726.2: `designation::MONARCH` is 0 (`gx-state::event::designation`).
+        Effect::BecomeMonarch(p) => {
+            let s = player(p, t)?;
+            t.lines.push(format!("DESIGNATE {s}, #0, #0"));
+        }
     }
     Ok(())
 }
@@ -581,20 +541,83 @@ const ABILITIES: usize = 8;
 /// included ([`crate::walk::all`]), and for a choice nested in another
 /// effect, which cannot be split into abilities (made at resolution, CR
 /// 608.2d: not built).
+/// Splits a top-level `Effect::If` whose `then` and `otherwise` branches each
+/// carry one `AddManaChoice` with identical colours and identity flag into one
+/// ability per colour (CR 106.1, 605.1a).
+fn if_branch_mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
+    let Some((i, ti, oi, colours, a_then, a_else, identity)) =
+        b.effects.iter().enumerate().find_map(|(i, e)| {
+            let Effect::If {
+                then, otherwise, ..
+            } = e
+            else {
+                return None;
+            };
+            let (ti, c1, a1, id1) = then.iter().enumerate().find_map(|(j, x)| match x {
+                Effect::AddManaChoice {
+                    colours,
+                    amount,
+                    identity,
+                } => Some((j, colours, *amount, *identity)),
+                _ => None,
+            })?;
+            let (oi, c2, a2, id2) = otherwise.iter().enumerate().find_map(|(j, x)| match x {
+                Effect::AddManaChoice {
+                    colours,
+                    amount,
+                    identity,
+                } => Some((j, colours, *amount, *identity)),
+                _ => None,
+            })?;
+            (c1 == c2 && id1 == id2).then_some((i, ti, oi, c1, a1, a2, id1))
+        })
+    else {
+        return Ok(None);
+    };
+    if colours.len() > ABILITIES {
+        return Err("engine:ability count".into());
+    }
+    let mut out = Vec::with_capacity(colours.len());
+    for &m in colours {
+        let mut one = b.clone();
+        if let Some(Effect::If {
+            then, otherwise, ..
+        }) = one.effects.get_mut(i)
+        {
+            if let Some(e) = then.get_mut(ti) {
+                *e = Effect::AddMana(vec![(m, a_then)]);
+            }
+            if let Some(e) = otherwise.get_mut(oi) {
+                *e = Effect::AddMana(vec![(m, a_else)]);
+            }
+        }
+        let bit = if identity { crate::cmdr::bit(m) } else { 0 };
+        out.push((one, bit));
+    }
+    Ok(Some(out))
+}
+
 pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     let all = crate::walk::all(&b.effects);
-    let mut at = all
+    let choices: Vec<_> = all
         .iter()
-        .filter(|e| matches!(e, Effect::AddManaChoice { .. }));
+        .filter(|e| matches!(e, Effect::AddManaChoice { .. }))
+        .copied()
+        .collect();
     let Some(Effect::AddManaChoice {
         colours,
         amount,
         identity,
-    }) = at.next().copied()
+    }) = choices.first().copied()
     else {
         return Ok(None);
     };
-    if at.next().is_some() {
+    if choices.len() == 2
+        && let Some(split) = if_branch_mana_choices(b)?
+    {
+        return Ok(Some(split));
+    }
+    if choices.len() > 1 {
         return Err("engine:two mana choices".into());
     }
     let Some(i) = b
@@ -640,10 +663,12 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         next: c.targets.max(b.targets.len().min(8) as u8),
         st,
         bound: Vec::new(),
+        bound_values: Vec::new(),
         targets: &b.targets,
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
+        batch_seats: Vec::new(),
     };
     for e in &b.effects {
         line(e, &mut c, &mut t)?;
@@ -667,7 +692,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         text.push_str(&l);
         text.push('\n');
     }
-    c.regs = t.next.max(1) | crate::effects::sets(&t.lines);
+    c.regs = c.regs.max(t.next).max(1) | crate::effects::sets(&t.lines);
     c.ops = assemble_text(text.trim_end())?;
     Ok(c)
 }

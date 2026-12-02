@@ -26,7 +26,7 @@ use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::filter::cmp;
+use gx_prog::filter::{cmp, prop};
 use gx_prog::spell::{Cond, cond};
 
 /// Whether `Effect::If { cond, then, otherwise }` is a simultaneous union batch
@@ -82,16 +82,26 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                     super::line(x, c, t)?;
                 }
             } else {
-                t.lines.push("BATCH_OPEN".into());
+                // CR 121.2: draws and mills are not grouped into one simultaneous batch.
+                let wrap = !then
+                    .iter()
+                    .all(|x| matches!(x, Effect::Draw(..) | Effect::Mill(..)));
+                if wrap {
+                    t.lines.push("BATCH_OPEN".into());
+                }
                 t.batched = true;
                 t.batch_ones.clear();
+                t.batch_seats.clear();
                 t.batch_zone_skip = batch_ones_of(then);
                 let res = then.iter().try_for_each(|x| super::line(x, c, t));
                 t.batched = false;
                 t.batch_ones.clear();
+                t.batch_seats.clear();
                 t.batch_zone_skip.clear();
                 res?;
-                t.lines.push("BATCH_CLOSE".into());
+                if wrap {
+                    t.lines.push("BATCH_CLOSE".into());
+                }
             }
         }
         Effect::If {
@@ -218,6 +228,14 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
         }
         C::OnEvent(_) => return Err("compile:event condition in a routine".into()),
         C::Paid(n) => return super::pay::cond(*n, c, t),
+        // CR 702.33d, 702.33e: total times kicked > 0.
+        C::Kicked => {
+            let d = t.reg()?;
+            t.lines
+                .push(format!("GET r{d}, ctx.self, #{}", prop::KICKS));
+            t.lines.push(format!("NE r{d}, r{d}, #0"));
+            format!("r{d}")
+        }
     })
 }
 
@@ -265,6 +283,7 @@ fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::Any(_) => "Any",
         C::OnEvent(_) => "OnEvent",
         C::Paid(_) => "Paid",
+        C::Kicked => "Kicked",
     };
     Err(format!("engine:intervening if {name}"))
 }

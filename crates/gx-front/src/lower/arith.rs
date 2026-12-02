@@ -19,6 +19,7 @@ use super::filter::{number as operand, player_ref, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{Expr, Round};
+use gx_ir::effect::Effect;
 use gx_ir::filter::{PlayerSet, Prop};
 use gx_ir::value::Value as Num;
 
@@ -36,17 +37,43 @@ pub const KINDS: &[&str] = &[
     "Expr::CountPlayers",
     "Expr::PlayerNumber",
     "PlayerNumber::Life",
+    "Operation::BindValue",
+    "Expr::BoundValue",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/1";
+pub const VERSION: &str = "arith/3";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
 
+/// Lowers an `Effect` instruction whose operation is `BindValue` (CR 608.2h).
+pub fn bind_value(a: &Value) -> Result<Effect, Refusal> {
+    let id = a
+        .get("result")
+        .and_then(Value::int)
+        .and_then(|n| u8::try_from(n).ok())
+        .ok_or_else(|| shape("bound value id"))?;
+    let val = a
+        .get("operation")
+        .map(args)
+        .and_then(|o| o.get("value"))
+        .unwrap_or(&Value::Null);
+    Ok(Effect::BindValue(id, operand(val)?))
+}
+
 /// The number an `Expr` `v` lowers to, or `None` for today's refusal by
 /// its `Expr::` kind (`super::filter::number`, its last arm).
 pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
+    if kind(v) == Some("BoundValue") {
+        return Some(
+            args(v)
+                .int()
+                .and_then(|n| u8::try_from(n).ok())
+                .map(Num::Bound)
+                .ok_or_else(|| shape("bound value id")),
+        );
+    }
     let e = match kind(v)? {
         k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),
         "Divide" => divide(args(v)),

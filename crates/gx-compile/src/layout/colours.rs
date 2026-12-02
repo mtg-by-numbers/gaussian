@@ -39,7 +39,8 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
         Ability::Casting(x) => match &**x {
             Casting::Flashback(FlashCost::Mana(m))
             | Casting::ReduceSelf(m)
-            | Casting::AdditionalMana(m) => m
+            | Casting::AdditionalMana(m)
+            | Casting::Kicker(m) => m
                 .iter()
                 .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
                 .fold(0, |b, m| b | 1 << (m as u8)),

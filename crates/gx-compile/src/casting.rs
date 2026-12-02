@@ -89,6 +89,16 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 per_types: 1u16 << crate::filter::type_bit(*t),
             }
         }
+        Casting::Kicker(m) => {
+            if rows.records.iter().filter(|r| r.kicker()).count() >= 2 {
+                return Err("engine:kicker count".into());
+            }
+            prog::Casting {
+                flags: flag::KICK,
+                pips: pips_of(m)?,
+                ..Default::default()
+            }
+        }
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());

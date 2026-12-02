@@ -134,6 +134,8 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             body: all(&x.body),
             ..(**x).clone()
         })),
+        Effect::BindValue(id, v) => Effect::BindValue(*id, number(v, k, r)),
+        Effect::BecomeMonarch(p) => Effect::BecomeMonarch(player(p, k, r)),
         other => other.clone(),
     }
 }

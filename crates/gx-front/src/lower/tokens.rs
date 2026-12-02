@@ -20,10 +20,13 @@
 use super::filter::{card_type, colour, number, player_set, supertype};
 use super::{Refusal, args, empty, kind, null};
 use crate::json::Value;
-use gx_ir::effect::Effect;
-use gx_ir::filter::{PlayerRef, PlayerSet};
+use gx_ir::ability::{Ability, Limits};
+use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::players::{ForEach, Seats};
 use gx_ir::tokens::{CreateTokens, TokenFace};
+use gx_ir::value::Value as Num;
 use std::collections::BTreeMap;
 
 /// The parser kinds this module has a case for (joined to `LOWERED`).
@@ -175,6 +178,76 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     } else {
         Err("engine:token several".into())
     }
+}
+
+/// Lowers `Operation::Keyword` (`KeywordAction::Investigate`, CR 701.16a;
+/// `KeywordAction::BecomeMonarch`, CR 726.2).
+pub fn keyword_action(a: &Value) -> Result<Effect, Refusal> {
+    let act = field(a, "action");
+    if act.str() == Some("BecomeMonarch") {
+        return match player_set(field(a, "actor"))? {
+            PlayerSet::One(p) => Ok(Effect::BecomeMonarch(p)),
+            _ => Err(super::shape("monarch actor")),
+        };
+    }
+    let Some(inv) = act.get("Investigate") else {
+        let name = act
+            .str()
+            .or_else(|| act.obj().and_then(|m| m.first().map(|(k, _)| k.as_str())))
+            .unwrap_or("?");
+        return Err(format!("KeywordAction::{name}"));
+    };
+    let count = match inv.get("times") {
+        None | Some(Value::Null) => Num::Fixed(1),
+        Some(t) => number(t)?,
+    };
+    let (who, seats) = match player_set(field(a, "actor"))? {
+        PlayerSet::One(p) => (p, None),
+        PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
+        PlayerSet::Opponents(PlayerRef::You) => {
+            (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::Opponents))
+        }
+        _ => return Err("engine:token controller".into()),
+    };
+    let clue = TokenFace {
+        types: vec![CardType::Artifact],
+        supertypes: Vec::new(),
+        subtypes: vec!["Clue".to_owned()],
+        colours: Vec::new(),
+        pt: None,
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![
+                    CostPart::Mana(ManaCost {
+                        generic: 2,
+                        ..ManaCost::default()
+                    }),
+                    CostPart::Sacrifice {
+                        set: ObjSet::One(ObjRef::Source),
+                        count: 1,
+                    },
+                ],
+            },
+            limits: Limits::default(),
+            body: Body {
+                targets: Vec::new(),
+                effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1))],
+            },
+        }],
+    };
+    let make = Effect::CreateTokens(Box::new(CreateTokens {
+        count,
+        who,
+        face: clue,
+    }));
+    Ok(match seats {
+        Some(seats) => Effect::ForEachPlayer(Box::new(ForEach {
+            binding: SYNTHETIC_BINDING,
+            seats,
+            body: vec![make],
+        })),
+        None => make,
+    })
 }
 
 /// Every `CreateTokens` operation under a value.

@@ -103,7 +103,7 @@ fn filter(f: &Filter, hi: &mut u8) {
 
 fn value(v: &Value, hi: &mut u8) {
     match v {
-        Value::Fixed(_) | Value::X => {}
+        Value::Fixed(_) | Value::X | Value::Bound(_) => {}
         Value::Count(s) => obj_set(s, hi),
         Value::Expr(e) => match &**e {
             Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
@@ -133,7 +133,7 @@ fn cond(c: &Cond, hi: &mut u8) {
                 cond(x, hi);
             }
         }
-        Cond::Paid(_) => {}
+        Cond::Paid(_) | Cond::Kicked => {}
     }
 }
 
@@ -205,11 +205,19 @@ fn effects(list: &[Effect], hi: &mut u8) {
             Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
             // CR 111.1, 115.1: token abilities are compiled on the token face,
             // never in the enclosing routine's register frame.
-            Effect::CreateTokens(k) => {
+            Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
                 player_ref(k.who, hi);
                 value(&k.count, hi);
             }
-            Effect::Continuous(ce) => recipient(&ce.on, hi),
+            Effect::Continuous(ce) => {
+                recipient(&ce.on, hi);
+                for ch in &ce.changes {
+                    if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
+                        value(power, hi);
+                        value(toughness, hi);
+                    }
+                }
+            }
             Effect::If {
                 cond: c,
                 then,
@@ -231,6 +239,8 @@ fn effects(list: &[Effect], hi: &mut u8) {
                     value(count, hi);
                 }
             },
+            Effect::BindValue(_, v) => value(v, hi),
+            Effect::BecomeMonarch(p) => player_ref(*p, hi),
         }
     }
 }

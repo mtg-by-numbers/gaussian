@@ -385,6 +385,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("Mill") => Effect::Mill(players()?, n("amount")?),
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
+        Some("Keyword") => super::tokens::keyword_action(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
     })
@@ -402,7 +403,13 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     let mut out = Vec::new();
     for i in ins {
         if kind(i) == Some("Effect") {
-            out.extend(effects_of(field(args(i), "operation"))?);
+            let a = args(i);
+            let op = field(a, "operation");
+            if kind(op) == Some("BindValue") {
+                out.push(super::arith::bind_value(a)?);
+            } else {
+                out.extend(effects_of(op)?);
+            }
         } else {
             // A conditional or a choice (CR 608.2c, 608.2d): the flow
             // family, else today's refusal by the instruction's kind.

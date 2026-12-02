@@ -38,4 +38,6 @@ pub enum Casting {
     /// CR 702.41a: this spell costs {1} less to cast for each permanent of this
     /// card type its caster controls.
     Affinity(crate::filter::CardType),
+    /// CR 702.33a, 702.33b: optional additional kicker mana cost paid at most once.
+    Kicker(Pips),
 }

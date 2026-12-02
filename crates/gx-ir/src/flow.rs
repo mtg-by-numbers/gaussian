@@ -37,4 +37,6 @@ pub enum Cond {
     OnEvent(Box<Cond>),
     /// The `n`th payment of the ability was made (CR 118.1, 608.2c).
     Paid(u8),
+    /// The source spell (or permanent it became) was kicked (CR 702.33d, 702.33e).
+    Kicked,
 }

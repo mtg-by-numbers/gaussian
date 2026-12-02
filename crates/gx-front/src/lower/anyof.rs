@@ -17,7 +17,7 @@ use gx_ir::filter::{Filter, ObjRef, Zone};
 pub const KINDS: &[&str] = &["EventSpec::AnyOf"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "anyof/1";
+pub const VERSION: &str = "anyof/2";
 
 /// The abilities one printed ability `a` lowers to (a trigger on any of
 /// several events, CR 603.2; `super::ability::triggered` lowers the
@@ -40,12 +40,15 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
 }
 
 /// One ability per alternative of `alts`, each lowered with the printed
-/// ability's own body, after the overlap check.
+/// ability's own body, after disjointifying a pure-source alternative against
+/// same-kind non-source alternatives (`P(x) ∨ x=s ≡ (P(x) ∧ x≠s) ∨ x=s`)
+/// and running the overlap check.
 fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
     let mut out = Vec::with_capacity(alts.len());
     for ev in alts {
         out.push(super::ability::triggered(x, ev)?);
     }
+    disjointify_source(&mut out);
     let events: Vec<&TriggerEvent> = out
         .iter()
         .filter_map(|a| match a {
@@ -59,6 +62,86 @@ fn split(x: &Value, alts: &[Value]) -> Result<Vec<Ability>, Refusal> {
         }
     }
     Ok(out)
+}
+
+/// When one alternative is a pure `SameObject(Source)` non-batch event and
+/// another is the same non-batch event kind whose filter neither requires nor
+/// excludes the source, conjoins `Not(SameObject(Source))` onto the other
+/// alternative so the two alternatives are provably disjoint (CR 603.2c).
+fn disjointify_source(out: &mut [Ability]) {
+    let sources: Vec<TriggerEvent> = out
+        .iter()
+        .filter_map(|a| match a {
+            Ability::Triggered { event, .. } if is_pure_source_event(event) => Some(event.clone()),
+            _ => None,
+        })
+        .collect();
+    if sources.is_empty() {
+        return;
+    }
+    for ab in out.iter_mut() {
+        let Ability::Triggered { event, .. } = ab else {
+            continue;
+        };
+        let needs_sub = sources.iter().any(|s| same_non_batch_kind(s, event));
+        if !needs_sub {
+            continue;
+        }
+        if let Some(f) = objects_mut(event)
+            && !is_source(f)
+            && !not_source(f)
+        {
+            let prev = std::mem::replace(f, Filter::Any);
+            *f = super::filter::and(
+                prev,
+                Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+            );
+        }
+    }
+}
+
+fn is_pure_source_event(e: &TriggerEvent) -> bool {
+    use TriggerEvent as T;
+    let src = Filter::SameObject(ObjRef::Source);
+    match e {
+        T::ZoneChange { objects, .. }
+        | T::Leaves(objects)
+        | T::Attacks(objects)
+        | T::Blocks(objects)
+        | T::BecomesTapped(objects) => *objects == src,
+        _ => false,
+    }
+}
+
+fn same_non_batch_kind(src_ev: &TriggerEvent, other: &TriggerEvent) -> bool {
+    use TriggerEvent as T;
+    match (src_ev, other) {
+        (
+            T::ZoneChange {
+                from: sf, to: st, ..
+            },
+            T::ZoneChange {
+                from: of, to: ot, ..
+            },
+        ) => st == ot && (sf.is_none() || sf == of),
+        (T::Leaves(_), T::Leaves(_))
+        | (T::Attacks(_), T::Attacks(_))
+        | (T::Blocks(_), T::Blocks(_))
+        | (T::BecomesTapped(_), T::BecomesTapped(_)) => true,
+        _ => false,
+    }
+}
+
+fn objects_mut(e: &mut TriggerEvent) -> Option<&mut Filter> {
+    use TriggerEvent as T;
+    match e {
+        T::ZoneChange { objects, .. }
+        | T::Leaves(objects)
+        | T::Attacks(objects)
+        | T::Blocks(objects)
+        | T::BecomesTapped(objects) => Some(objects),
+        _ => None,
+    }
 }
 
 /// The engine event an alternative hears: two alternatives of different
