@@ -84,8 +84,9 @@ impl<G: Layout> Game<G> {
                 sc.format
             )))
         })?;
-        let life = gx_prog::format::format(row).map_or(20, |f| i32::from(f.life(sc.seats)));
-        let life = super::mutant::cr_8_903::start_life(mutation, row, sc.seats).unwrap_or(life);
+        let format_life = gx_prog::format::format(row).map_or(20, |f| i32::from(f.life(sc.seats)));
+        let life =
+            super::mutant::cr_8_903::start_life(mutation, row, sc.seats).unwrap_or(format_life);
         let life = mutation.ext_start_life(row, sc.seats, life);
         gm.decks = deck::verdicts(sc, row, mutation);
         // A written position has no `GameSetup`: its header takes the seat
@@ -95,13 +96,18 @@ impl<G: Layout> Game<G> {
             *b = super::mutant::cr_8_903::store_row(mutation, row);
         }
         gm.touched(None, None, facet::TURN | facet::CONTROL);
-        for s in 0..sc.seats as usize {
-            gm.set_life(s, life);
-        }
         if sc.start == dsl::Start::Game {
+            let override_life = if life != format_life {
+                u32::try_from(life).unwrap_or(0)
+            } else {
+                0
+            };
             gm.dealing = true;
-            gm.start_game(sc, row)?;
+            gm.start_game(sc, row, override_life)?;
         } else {
+            for s in 0..sc.seats as usize {
+                gm.set_life(s, life);
+            }
             gm.position(sc)?;
             gm.replace_setup();
         }

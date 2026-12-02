@@ -50,11 +50,17 @@ impl<G: Layout> Game<G> {
     /// `start game` (16, CR 103): every `card pN library` line is that seat's
     /// deck, in file order; `control::game` deals from the tape, and the run
     /// stops at the first mulligan decision. A statement's refusal carries
-    /// its line; the deal's, the header's (0). Starting life is already set
-    /// (CR 103.4 sets it; it is not life gained, 119.1, F11), so `control::game`
-    /// is given none to gain; handles bind after the deal, whose shuffles
-    /// give every library card a new incarnation (CR 400.7, F23).
-    pub(super) fn start_game(&mut self, sc: &Scenario, format: u8) -> Result<(), Lined<Refusal>> {
+    /// its line; the deal's, the header's (0). Starting life comes from
+    /// `control::game` via `Format::life` when `life == 0` (CR 103.4, 119.1,
+    /// F11); a nonzero `life` is an explicit mutation override. Handles bind
+    /// after the deal, whose shuffles give every library card a new
+    /// incarnation (CR 400.7, F23).
+    pub(super) fn start_game(
+        &mut self,
+        sc: &Scenario,
+        format: u8,
+        life: u32,
+    ) -> Result<(), Lined<Refusal>> {
         let n = sc.seats as usize;
         let mut decks: Vec<Vec<u16>> = vec![Vec::new(); n];
         let mut handles = Vec::new();
@@ -113,7 +119,7 @@ impl<G: Layout> Game<G> {
         let lists: Vec<&[u16]> = cmdrs.iter().map(Vec::as_slice).collect();
         let setup = ctl::game::Setup {
             decks: &refs,
-            life: 0,
+            life,
             format,
         };
         // The `Game` frame deals at its first step.

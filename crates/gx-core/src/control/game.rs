@@ -87,7 +87,9 @@ pub struct Setup<'a> {
     /// One deck per seat, in seat order (2 to N seats): card ids, top of the
     /// library first (shuffled at deal, CR 103.3).
     pub decks: &'a [&'a [u16]],
-    /// Starting life (CR 103.4; the format row's number).
+    /// Starting life (CR 103.4, 119.1): `0` derives from the format row's
+    /// [`Format::life`](gx_prog::format::Format::life) for the seat count; a
+    /// nonzero value is an explicit override.
     pub life: u32,
     /// The format row (`gx_prog::format::FORMATS` index): its free first
     /// mulligan (103.5c) is read at each keep.
@@ -139,7 +141,10 @@ fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cx.g.regions().control.depth != 0 {
         return Err(StepError::Started);
     }
-    if !(2..=cx.layout_seats()).contains(&n) || gx_prog::format::format(setup.format).is_none() {
+    let Some(fmt) = gx_prog::format::format(setup.format) else {
+        return Err(StepError::BadSetup);
+    };
+    if !(2..=cx.layout_seats()).contains(&n) {
         return Err(StepError::BadSetup);
     }
     let cards: usize = setup.decks.iter().map(|d| d.len()).sum();
@@ -150,14 +155,21 @@ fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cards > free {
         return Err(no_slot());
     }
-    if i32::try_from(setup.life).is_err() {
+    let life = if setup.life == 0 {
+        u32::from(fmt.life(n as u8))
+    } else {
+        setup.life
+    };
+    if i32::try_from(life).is_err() {
         return Err(StepError::BadSetup);
     }
     cx.push(FrameKind::Game, pc::DEAL, &[])?;
     let b = cx.batch()?;
     // Starting life is set, not gained (CR 103.4, 119.1): `GameSetup`
-    // writes it, so no `GainLife` row and no `LIFE_GAINED` tally.
-    let ev = game_setup(b, n, 0, setup.format, setup.life, options.autopay);
+    // writes it, so no `GainLife` row and no `LIFE_GAINED` tally. When
+    // `setup.life` is 0, the format row's `Format::life(n)` supplies it;
+    // a nonzero `setup.life` stays an explicit override.
+    let ev = game_setup(b, n, 0, setup.format, life, options.autopay);
     cx.emit_with(&ev, &[])?;
     for (s, deck) in setup.decks.iter().enumerate() {
         for &card in deck.iter() {
