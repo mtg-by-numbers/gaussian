@@ -9,8 +9,9 @@
 //!     `attacker`;
 //!   - `attacker` is a live, phased-in battlefield attacking creature with an
 //!     `ATTACKER` combatant row (CR 509.4a);
-//!   - `attacker` is attacking `creature`'s layer-2 controller, or a live
-//!     planeswalker or battle that player controls (CR 506.3e).
+//!   - `attacker` is attacking `creature`'s layer-2 controller, a live
+//!     planeswalker that player controls, or a live battle that player protects
+//!     (CR 506.3e, 310.9c).
 //! - Blocking requirements and restrictions (tapped status, flying, menace,
 //!   "can't block", etc.) are not checked (CR 509.4b).
 //! - Because `DeclareBlocker` carries the `entered` flag, `fold_declare_blocker`
@@ -23,7 +24,7 @@
 //!
 //! Cost: runs only when `ENTER_BLOCKING` executes; zero cost otherwise.
 
-use gx_state::event::emit::combat_role;
+use gx_state::event::emit::{combat_role, protector_of};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source, ViewId};
@@ -81,8 +82,8 @@ impl Exec<'_> {
         if types & ty::CREATURE == 0 || types & ty::BATTLE != 0 {
             return Ok(());
         }
-        // CR 506.3e: attacker must be attacking blocker's controller (or a
-        // planeswalker or battle that player controls).
+        // CR 506.3e, 310.9c: attacker must be attacking blocker's controller,
+        // a planeswalker that player controls, or a battle that player protects.
         if attacked_seat(g, d, target, bf) != Some(ctl) {
             return Ok(());
         }
@@ -141,8 +142,9 @@ fn chars_ctl_types<D: Buffer>(d: &D, si: usize) -> Option<(u8, u16)> {
     Some((e.controller(), gx_view::chars::types(&e)))
 }
 
-/// The live seat being attacked by `target`: a live seat index, or the layer-2
-/// controller of a live, phased-in attacked planeswalker or battle (CR 506.3e).
+/// The live seat being attacked by `target`: a live seat index, the layer-2
+/// controller of a live, phased-in attacked planeswalker, or the protector of
+/// a live, phased-in attacked battle (CR 506.3e, 310.9c).
 fn attacked_seat<G: EmitStore, D: Buffer>(g: &mut G, d: &D, target: u32, bf: u8) -> Option<u8> {
     let n = seats(g);
     let left = g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0);
@@ -163,8 +165,15 @@ fn attacked_seat<G: EmitStore, D: Buffer>(g: &mut G, d: &D, target: u32, bf: u8)
         return None;
     }
     let (ctl, types) = chars_ctl_types(d, ti)?;
-    if types & (ty::PLANESWALKER | ty::BATTLE) == 0 {
+    let seat = if types & ty::BATTLE != 0 {
+        g.regions()
+            .slots
+            .get(ti)
+            .and_then(|s| protector_of(s.cmdr))?
+    } else if types & ty::PLANESWALKER != 0 {
+        ctl
+    } else {
         return None;
-    }
-    live_seat(usize::from(ctl))
+    };
+    live_seat(usize::from(seat))
 }
