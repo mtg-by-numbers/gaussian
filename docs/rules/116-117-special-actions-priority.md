@@ -85,7 +85,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 117.4 | All pass in succession: resolve the top object or end the step | `gx-core::control::priority` pass counter | `frame` | follows |
 | 117.5 | SBAs and triggers repeat before each priority | `gx-core::control::priority` pushes `Sba` then `TriggerOrder` until both are empty | `frame` | follows |
 | 117.6 | Shared team turns: teams hold priority | `gx-core::control::priority` team pass counter; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
-| 117.7 | A newer spell or ability resolves first | `gx-state::zone` stack order, `PopStack` takes the top | `event` | follows |
+| 117.7 | A newer spell or ability resolves first | `gx-core::control::priority` `stack_top` | `frame` | follows |
 
 ## How the reference engines do it
 

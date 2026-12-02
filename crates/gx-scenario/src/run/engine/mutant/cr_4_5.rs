@@ -46,7 +46,7 @@ group! {
     UnblockedHitsNextSeat,
     /// Tapping a creature removes it from combat (CR 506.4b).
     TapRemovesFromCombat,
-    /// The stack resolves bottom first (CR 405.2, 405.5).
+    /// The stack resolves bottom first (CR 405.2, 405.5, 117.7).
     StackResolvesBottomFirst,
     /// The card table gives every permanent the creature type, so a
     /// noncreature permanent attacks (CR 506.3).
@@ -79,7 +79,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TapRemovesFromCombat, &["506.4b"]),
     (M::NoncreaturesAttack, &["506.3"]),
     (M::UpkeepTriggerLate, &["500.6", "503.1a"]),
-    (M::StackResolvesBottomFirst, &["405.2", "405.5"]),
+    (M::StackResolvesBottomFirst, &["405.2", "405.5", "117.7"]),
     (M::FirstPassEndsStep, &["505.2"]),
     (M::PoolSurvivesStep, &["500.5"]),
 ];
