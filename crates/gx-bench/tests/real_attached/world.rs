@@ -3,7 +3,9 @@
 
 use gx_bench::real::RealBook;
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step, step as turn_step,
+};
 use gx_core::legal::operand::Action;
 use gx_core::legal::{self, arg_of, class, class_of};
 use gx_state::event::{EmitStore, Event, EventKind};
@@ -197,6 +199,65 @@ impl World {
     pub(crate) fn attached(&self, o: Ref) -> u32 {
         self.g.slots[usize::from(o.slot)].attached
     }
+    /// The current active player's seat.
+    pub(crate) fn active(&self) -> u8 {
+        self.g.header.seat_fields[2]
+    }
+    /// Passes through the rest of `seat`'s current turn and across every
+    /// other seat's turn until `seat` has priority in its next main phase,
+    /// calling `check` at every decision on a turn whose active player is
+    /// not `seat`. Asserts both an opponent and `seat` held priority during
+    /// those turns.
+    pub(crate) fn across_other_turns(
+        &mut self,
+        seat: u8,
+        mut check: impl FnMut(&Self, &Decision, &List),
+    ) {
+        let mut left = false;
+        let mut foe_prio = false;
+        let mut own_prio = false;
+        let mut o = self.step();
+        for _ in 0..4000 {
+            let Outcome::Decision(d) = o else {
+                panic!("{o:?}")
+            };
+            let active = self.active();
+            if active != seat {
+                left = true;
+            } else if left
+                && d.kind == DecisionKind::Priority
+                && d.seat == seat
+                && self.g.turn_plan.cursor == turn_step::id::MAIN1
+            {
+                assert!(
+                    foe_prio && own_prio,
+                    "both an opponent and seat {seat} must receive priority on another seat's turn"
+                );
+                return;
+            }
+            let l = self.list(&d);
+            if active != seat {
+                if d.kind == DecisionKind::Priority {
+                    if d.seat == seat {
+                        own_prio = true;
+                    } else {
+                        foe_prio = true;
+                    }
+                }
+                check(self, &d, &l);
+            }
+            let find = |c: u8| l.iter().position(|&x| class_of(x) == c);
+            let at = match d.kind {
+                DecisionKind::Mulligan => find(class::KEEP).unwrap_or(0),
+                DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
+                    find(class::DONE).unwrap_or(0)
+                }
+                _ => 0,
+            };
+            o = self.apply(&d, at as u16);
+        }
+        panic!("never returned to seat {seat}'s main phase");
+    }
     /// Steps from the current state to the first priority decision listing
     /// a `class` action; every seat keeps its hand and declares no attack
     /// or block. `setup` runs once, at the first priority. For an
@@ -223,7 +284,7 @@ impl World {
                     if l.iter().any(|&c| class_of(c) == class) {
                         return (d, l);
                     }
-                    let active = self.g.header.seat_fields[2];
+                    let active = self.active();
                     let tap = l.iter().position(|&c| class_of(c) == class::MANA);
                     match tap {
                         Some(i) if class == class::ACTIVATE && d.seat == active => i,

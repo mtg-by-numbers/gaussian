@@ -75,8 +75,10 @@ pub mod case_gate {
     }
 }
 
-/// Static ability condition codes (CR 726.5, 702.131b, 702.131d): 0 to 2 match
-/// `gx_compile::statics::cond`; 3 is the view-level city's-blessing gate.
+/// Static ability condition codes (CR 726.5, 702.131b, 702.131d, 611.3a): 0 to 2
+/// match `gx_compile::statics::cond`; 3 is the view-level city's-blessing gate;
+/// codes from [`static_cond::DYNAMIC`] on read board state, not a designation,
+/// and are tested by `ce::cond` (CR 611.3a).
 pub mod static_cond {
     /// Unconditional static ability.
     pub const NONE: u8 = 0;
@@ -88,6 +90,15 @@ pub mod static_cond {
     /// Applies only while the static's controller holds the city's blessing
     /// (CR 702.131c, 702.131d).
     pub const CITYS_BLESSING: u8 = 3;
+    /// Applies only while the static's source is untapped (CR 611.3a, 110.5).
+    pub const SOURCE_UNTAPPED: u8 = 4;
+    /// Applies only while the source's controller controls at least `n`
+    /// phased-in permanents whose printed card types meet a type mask
+    /// (`Program::static_cond_arg`, CR 611.3a).
+    pub const CONTROLS_AT_LEAST: u8 = 5;
+    /// The first dynamic code: codes at or above it read board state
+    /// (`Program::has_dynamic_static_conds`).
+    pub const DYNAMIC: u8 = SOURCE_UNTAPPED;
 
     /// Whether a static with condition `code` applies given `monarch` and
     /// whether its controller holds the city's blessing.

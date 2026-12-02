@@ -412,6 +412,20 @@ pub trait Program {
         let _ = (card, face, i);
         static_cond::NONE
     }
+    /// Whether any face carries a dynamic static condition (a
+    /// [`static_cond`] code at or above [`static_cond::DYNAMIC`], CR 611.3a):
+    /// then `ce` rebuilds whenever any slot is dirty, and is refreshed on
+    /// every pull that refreshes `chars`. Implies [`Self::has_static_conds`].
+    fn has_dynamic_static_conds(&self) -> bool {
+        false
+    }
+    /// Argument `(type_mask, n)` of static `i`'s condition on `(card, face)`:
+    /// for [`static_cond::CONTROLS_AT_LEAST`], a card-type mask in
+    /// [`Face::types`]' bit order and the count needed (CR 611.3a).
+    fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8) {
+        let _ = (card, face, i);
+        (0, 0)
+    }
     /// Whether any face carries Ascend on a permanent (CR 702.131b).
     fn has_ascend(&self) -> bool {
         false
@@ -627,6 +641,12 @@ macro_rules! forward_program {
         }
         fn static_cond(&$s, card: u16, face: u8, i: u8) -> u8 {
             $inner.static_cond(card, face, i)
+        }
+        fn has_dynamic_static_conds(&$s) -> bool {
+            $inner.has_dynamic_static_conds()
+        }
+        fn static_cond_arg(&$s, card: u16, face: u8, i: u8) -> (u16, u8) {
+            $inner.static_cond_arg(card, face, i)
         }
         fn has_ascend(&$s) -> bool {
             $inner.has_ascend()

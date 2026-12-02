@@ -1,0 +1,60 @@
+# A static ability that applies "as long as you control two or more
+# artifacts" is checked against the board all the time (CR 611.3a, 604.1):
+# the creature (not an artifact itself) is 4/4 with two artifacts and 2/2
+# with one, an opponent's artifacts never count, and it is 4/4 again when a
+# second artifact enters. A phased-out artifact is treated as though it does
+# not exist (CR 702.26b) and does not count either.
+scenario a-static-applies-only-while-you-control-enough-artifacts
+cites 611.3a 604.1 702.26b
+source cr-rule 611.3a
+seats 4
+format duel
+tag layers
+def "Tinker Adept" creature 2/2 static pump +2/+2 self while-controls-at-least 2 artifact
+def "Brass Urn" artifact
+
+[setup]
+card p1 battlefield "Tinker Adept" as @adept
+card p1 battlefield "Brass Urn" as @urn1
+card p1 battlefield "Brass Urn" as @urn2
+card p1 graveyard "Brass Urn" as @urn3
+card p2 battlefield "Brass Urn" as @theirs1
+card p3 battlefield "Brass Urn" as @theirs2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @adept 4
+toughness @adept 4
+
+[actions]
+p1 op PHASE_OUT @urn2
+
+[expect]
+phased-out @urn2
+power @adept 2
+toughness @adept 2
+
+[actions]
+p1 op PHASE_IN @urn2
+
+[expect]
+power @adept 4
+
+[actions]
+p1 op DESTROY @urn2
+
+[expect]
+power @adept 2
+toughness @adept 2
+
+[actions]
+p1 op MOVE @urn3 battlefield
+
+[expect]
+power @adept 4
+toughness @adept 4

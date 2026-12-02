@@ -422,6 +422,7 @@ impl<'a> PullCx<'a> {
     }
 }
 
+mod dynamic;
 mod layouts;
 mod quiet;
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
@@ -568,7 +569,21 @@ where
     }
     let mut views = 0u8;
     let mut moved = 0u8;
-    let res = refresh_closure(&facts, &mut parts, prog, work, need, &mut views, &mut moved);
+    // A dynamic static condition (CR 611.3a) reads a facet `ce`'s stamp does
+    // not (`TAPPED`): once `ce`'s build recorded one, every pull refreshes
+    // `ce` first (one header byte read; `dynamic`).
+    let res = if need & ViewId::Ce.bit() != 0 && crate::ce::dynamic(parts.ce_orders) {
+        dynamic::refresh(
+            &facts,
+            &mut parts,
+            prog,
+            work,
+            need,
+            (&mut views, &mut moved),
+        )
+    } else {
+        refresh_closure(&facts, &mut parts, prog, work, need, &mut views, &mut moved)
+    };
     // A view whose output moved makes its dependents stale (F1); `need` is
     // fresh only when every view in it refreshed or was fresh.
     let fresh = parts.dr.fresh() & !u32::from(dependents_of(moved));

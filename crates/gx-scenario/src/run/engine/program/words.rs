@@ -9,7 +9,7 @@
 //! numbers a program's (02 "Subtypes in faces and filters").
 
 use super::super::mutant::Mutation;
-use crate::dsl::{Activated, FilterWords, LegWord, TargetKind, Where};
+use crate::dsl::{Activated, Def, FilterWords, LegWord, TargetKind, Where};
 use gx_prog::filter::{Atom, Clause, Filter, MAX_WORDS, atom, cmp, patch, sig};
 use gx_prog::spell::{Leg, Target, leg};
 use gx_view::ce::part::zone_bit;
@@ -478,4 +478,28 @@ pub(super) fn text(t: &str, m: Mutation) -> String {
         })
         .collect::<Vec<_>>()
         .join(";")
+}
+
+/// Target `i`'s spec with its `where` words compiled into its filter (02
+/// "Filter form"): one clause with the controller or owner patch, the
+/// power, subtype and source atoms residual (`program::words::filter`).
+pub(super) fn filtered(
+    d: &Def,
+    i: usize,
+    ids: &mut Ids,
+    mutation: Mutation,
+) -> Result<Target, String> {
+    let k = d.targets.get(i).ok_or("no such target")?;
+    let mut t = target(*k, mutation);
+    let ws: Vec<&Where> = d
+        .wheres
+        .iter()
+        .filter(|(at, _)| usize::from(*at) == i)
+        .map(|(_, w)| w)
+        .collect();
+    if !ws.is_empty() {
+        t.filter = filter(0, &ws, 0, ids, mutation)?;
+    }
+    spell_target_card_only(&mut t, *k, mutation);
+    Ok(t)
 }

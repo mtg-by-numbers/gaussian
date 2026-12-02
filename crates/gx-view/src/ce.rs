@@ -19,6 +19,7 @@
 
 mod build;
 mod builtin;
+mod cond;
 mod delta;
 pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
 pub mod part;
@@ -108,6 +109,11 @@ pub(crate) mod head {
         pub const CONTROL_REACHED: u16 = 16;
         /// Some seat is the monarch (recorded when `prog.has_static_conds()`, CR 726.5).
         pub const MONARCH: u16 = 32;
+        /// The program has a dynamic static condition (recorded when
+        /// `prog.has_dynamic_static_conds()`, CR 611.3a): every pull refreshes
+        /// `ce` first, and the quiet refresh rebuilds when any slot is dirty.
+        /// In the low byte ([`super::super::dynamic`]).
+        pub const DYNAMIC: u16 = 64;
         /// Shift of the 8-bit city's-blessing seat mask in `SPECIAL` (CR 702.131d).
         pub const BLESSING_SHIFT: u32 = 8;
     }
@@ -268,6 +274,15 @@ pub(crate) fn take_changed(orders: &mut [u8], s: usize) -> bool {
 /// The [`head::special`] bits of a `ce_orders` region.
 pub(crate) fn special(orders: &[u8]) -> u16 {
     u16_at(orders, head::SPECIAL)
+}
+
+/// Whether the last build recorded a dynamic static condition
+/// ([`head::special::DYNAMIC`], CR 611.3a): one byte read.
+#[inline]
+pub(crate) fn dynamic(orders: &[u8]) -> bool {
+    orders
+        .get(head::SPECIAL)
+        .is_some_and(|&b| u16::from(b) & head::special::DYNAMIC != 0)
 }
 
 /// Whether some entry changes control, or some slot's store controller is
@@ -437,7 +452,8 @@ fn add_statics(
     let conds = prog.has_static_conds();
     let (monarch, blessing) = cond_state(f, conds);
     b.special |= (u16::from(monarch) * head::special::MONARCH)
-        | (u16::from(blessing) << head::special::BLESSING_SHIFT);
+        | (u16::from(blessing) << head::special::BLESSING_SHIFT)
+        | (u16::from(conds && prog.has_dynamic_static_conds()) * head::special::DYNAMIC);
     let mut bases = 0u8;
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
@@ -477,13 +493,7 @@ fn add_statics(
             if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
                 continue;
             }
-            if conds
-                && cond_blocked(
-                    prog,
-                    (slot.card, face, idx as u8),
-                    (monarch, blessing, slot.controller()),
-                )
-            {
+            if conds && cond_blocked(f, prog, (si, slot), (face, idx as u8), (monarch, blessing)) {
                 continue;
             }
             let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);

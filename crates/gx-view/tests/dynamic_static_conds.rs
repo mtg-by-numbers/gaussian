@@ -1,0 +1,167 @@
+//! CR 611.3a, 604.1: a static ability whose condition reads board state
+//! (`static_cond` codes from `DYNAMIC` on) applies only while the condition
+//! holds, re-tested at every layer build: tapping the source removes its
+//! entry, untapping brings it back, and a permanent entering or leaving
+//! moves a count condition.
+
+gx_alloc::install!();
+
+use gx_compile::layout::types;
+use gx_state::event::{Event, EventKind, emit};
+use gx_state::journal::NoJournal;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::n4::{Derived as Dv, N, Store as St};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, static_cond};
+use gx_view::derive::Buffer;
+use gx_view::{ce, chars};
+
+/// A 1/1 with "+2/+2 to this" while untapped.
+const SENTRY: u16 = 1;
+/// A 1/1 with "+2/+2 to this" while its controller controls two artifacts.
+const TINKERER: u16 = 2;
+/// A noncreature permanent of the counted type.
+const URN: u16 = 3;
+
+const STATICS: [Static; 1] = [Static {
+    routine: 40,
+    parts: 1,
+    zones: 0,
+}];
+
+struct Prog;
+
+impl Program for Prog {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        Face {
+            types: if card == URN {
+                types::ARTIFACT
+            } else {
+                types::CREATURE
+            },
+            power: 1,
+            toughness: 1,
+            name: u32::from(card),
+            ..Face::default()
+        }
+    }
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        if (card == SENTRY || card == TINKERER) && face == 0 {
+            &STATICS
+        } else {
+            &[]
+        }
+    }
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        (routine == 40 && i == 0).then_some(Part {
+            layer: layer::L7C,
+            op: Op::ModPt,
+            arg: 0,
+            p: 2,
+            t: 2,
+            from_regs: false,
+            cda: false,
+            filter: Filter::SELF,
+        })
+    }
+    fn has_static_conds(&self) -> bool {
+        true
+    }
+    fn has_dynamic_static_conds(&self) -> bool {
+        true
+    }
+    fn static_cond(&self, card: u16, _face: u8, _i: u8) -> u8 {
+        match card {
+            SENTRY => static_cond::SOURCE_UNTAPPED,
+            TINKERER => static_cond::CONTROLS_AT_LEAST,
+            _ => static_cond::NONE,
+        }
+    }
+    fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
+        if card == TINKERER {
+            (types::ARTIFACT, 2)
+        } else {
+            (0, 0)
+        }
+    }
+}
+
+struct World {
+    g: Box<St>,
+    d: Box<Dv>,
+    w: Box<Scratch>,
+}
+
+impl World {
+    fn new() -> Self {
+        Self {
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            w: Box::new(Scratch::ZERO),
+        }
+    }
+
+    fn emit(&mut self, ev: &Event) {
+        emit::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), ev, &[]).expect("emit");
+    }
+
+    fn create(&mut self, seat: u8, slot: u32, card: u16) {
+        let to = pack_dest(zone::battlefield(N), Pos::Bottom);
+        let ev = Event::zone_move(0, slot, to, Cause::Create)
+            .with_b(u32::from(card) | (u32::from(seat) << 24));
+        self.emit(&ev);
+    }
+
+    fn leave(&mut self, slot: u16) {
+        let o = self.g.obj(slot).expect("live").to_u32();
+        let to = pack_dest(zone::graveyard(0), Pos::Top);
+        self.emit(&Event::zone_move(0, o, to, Cause::Destroy));
+    }
+
+    fn turn(&mut self, slot: u16, kind: EventKind) {
+        let o = self.g.obj(slot).expect("live").to_u32();
+        self.emit(&Event::new(kind, 0).with_a(o));
+    }
+
+    /// Pulls `chars` (and `ce` with it): the entry count and slot `slot`'s P/T.
+    fn read(&mut self, slot: usize) -> (usize, (i16, i16)) {
+        let armed = gx_alloc::check::arm();
+        chars::pull(&*self.g, &mut *self.d, &Prog, &mut *self.w).expect("chars");
+        assert_eq!(armed.disarm(), 0);
+        let v = self.d.view();
+        let ch = chars::get(&v, slot).expect("slot");
+        (ce::count(&v), (ch.power, ch.toughness))
+    }
+}
+
+/// CR 611.3a: the build leaves out the entry while its source is tapped, and
+/// the refresh after an untap rebuilds it (the entry returns).
+#[test]
+fn an_untapped_gate_follows_tap_and_untap() {
+    let mut w = World::new();
+    w.create(0, 0, SENTRY);
+    assert_eq!(w.read(0), (1, (3, 3)), "untapped: the static applies");
+    w.turn(0, EventKind::Tap);
+    assert_eq!(w.read(0), (0, (1, 1)), "tapped: no entry");
+    w.turn(0, EventKind::Tap);
+    assert_eq!(w.read(0), (0, (1, 1)), "still tapped");
+    w.turn(0, EventKind::Untap);
+    assert_eq!(w.read(0), (1, (3, 3)), "untapped again: the entry returns");
+}
+
+/// CR 611.3a, 702.26b: a count condition counts its controller's
+/// permanents of the type, not another seat's, and follows entering and
+/// leaving.
+#[test]
+fn a_count_gate_follows_entering_and_leaving() {
+    let mut w = World::new();
+    w.create(0, 0, TINKERER);
+    w.create(0, 1, URN);
+    w.create(1, 2, URN);
+    w.create(1, 3, URN);
+    assert_eq!(w.read(0), (0, (1, 1)), "one artifact of its controller's");
+    w.create(0, 4, URN);
+    assert_eq!(w.read(0), (1, (3, 3)), "a second artifact entered");
+    w.leave(4);
+    assert_eq!(w.read(0), (0, (1, 1)), "the second artifact left");
+}

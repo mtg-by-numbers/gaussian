@@ -517,7 +517,6 @@ macro_rules! rollback_oracle {
             /// up hold poison and a drew-from-empty flag (CR 704.5c, 704.5b),
             /// which the forward setup drops and the rollback must restore.
             #[test]
-            #[ignore = "GameSetup rollback from N_SEATS 0: issue 346"]
             fn game_setup_rolls_back_from_zero_seats() {
                 let run = || {
                     let (mut g, mut d, _) = board(false, false);

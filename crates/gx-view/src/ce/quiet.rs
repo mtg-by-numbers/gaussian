@@ -3,12 +3,13 @@
 //! keeps them.
 
 use super::{
-    CeEntry, NO_RECORD, SLOT_INPUTS, count_raw, entry_from_bytes, head, part, records, special,
-    zone_bit_of,
+    CeEntry, NO_RECORD, SLOT_INPUTS, cond, count_raw, entry_from_bytes, head, part, records,
+    special, zone_bit_of,
 };
 use crate::derive::{self, Facts, Program, Refresh};
 use gx_state::event::emit::ce_scope;
 use gx_state::event::facet;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::status;
 
 /// Whether any seat in the game holds the monarch designation (CR 726.1, 726.5).
@@ -47,17 +48,26 @@ fn blessing_mask(f: &Facts<'_>) -> u8 {
     m
 }
 
-/// Whether static `idx` of `(card, face)` is suppressed by its condition
-/// (CR 726.5, 702.131b, 702.131d).
+/// Whether static `idx` of face `face` of `slot` (slot index `si`) is
+/// suppressed by its condition (CR 726.5, 702.131b, 702.131d); a dynamic
+/// code reads the board through [`cond::dynamic_holds`] (CR 611.3a).
 #[cold]
 #[inline(never)]
 pub(super) fn cond_blocked(
+    f: &Facts<'_>,
     prog: &dyn Program,
-    (card, face, idx): (u16, u8, u8),
-    (monarch, blessing, ctl): (bool, u8, u8),
+    (si, slot): (usize, &Slot),
+    (face, idx): (u8, u8),
+    (monarch, blessing): (bool, u8),
 ) -> bool {
+    let code = prog.static_cond(slot.card, face, idx);
+    if code >= part::static_cond::DYNAMIC {
+        let arg = prog.static_cond_arg(slot.card, face, idx);
+        return !cond::dynamic_holds(f, prog, si, slot, code, arg);
+    }
+    let ctl = slot.controller();
     let blessed = ctl < 8 && blessing & (1u8 << ctl) != 0;
-    !part::static_cond::active(prog.static_cond(card, face, idx), monarch, blessed)
+    !part::static_cond::active(code, monarch, blessed)
 }
 
 /// Whether any static-condition designation bit differs from the last build
@@ -67,6 +77,22 @@ pub(super) fn cond_blocked(
 fn cond_changed(f: &Facts<'_>, sp: u16) -> bool {
     (sp & head::special::MONARCH != 0) != any_monarch(f)
         || ((sp >> head::special::BLESSING_SHIFT) as u8) != blessing_mask(f)
+}
+
+/// Store facets a dynamic static condition reads per slot (CR 611.3a): `ce`'s
+/// [`SLOT_INPUTS`] (the board: zone, controller, phasing, face) and `TAPPED`
+/// (`SOURCE_UNTAPPED`).
+const DYNAMIC_INPUTS: facet::FacetSet = SLOT_INPUTS | facet::TAPPED;
+
+/// Whether some slot is dirty in what a dynamic static condition reads
+/// ([`DYNAMIC_INPUTS`]), so the build reruns (CR 611.3a); asked only when the
+/// last build recorded one ([`head::special::DYNAMIC`]). `TAPPED` bits are
+/// taken only by `chars`, which `derive` refreshes after `ce` (`derive`'s
+/// pull refreshes `ce` on every pull while the bit is set).
+#[cold]
+#[inline(never)]
+fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
+    derive::any_dirty(&r.parts.dr, DYNAMIC_INPUTS, |_| true)
 }
 
 /// Whether a rebuild would write the entries and header `ce` holds (06
@@ -89,7 +115,9 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     }
     // Header bits are the last build's, read once (not per dirty slot).
     let sp = special(r.parts.ce_orders);
-    if r.prog.has_static_conds() && cond_changed(r.facts, sp) {
+    if r.prog.has_static_conds()
+        && (cond_changed(r.facts, sp) || (sp & head::special::DYNAMIC != 0 && dynamic_dirty(r)))
+    {
         return false;
     }
     let ctl = sp & head::special::CONTROLS != 0;
@@ -172,13 +200,7 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
         if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
             return false;
         }
-        if conds
-            && cond_blocked(
-                prog,
-                (slot.card, face, idx as u8),
-                (monarch, blessing, slot.controller()),
-            )
-        {
+        if conds && cond_blocked(f, prog, (si, slot), (face, idx as u8), (monarch, blessing)) {
             return false;
         }
         crate::emblem::static_zones(st.zones, slot, prog, f.n) & here != 0
