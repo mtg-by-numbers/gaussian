@@ -129,12 +129,12 @@ not listed here does not exist.
 | | `redact` | a blob to a seat blob | `view` |
 | `gx-log` | `log`, `replay` | event logs, replays | `event` |
 | `gx-encode` | `schema`, `encoder`, `view`, `registry`, `rows`, `kit` | encoders by name and schema hash: the seat view they read and `FullView`, its clairvoyant form, the registry, the reference `rows/1`, the conformance kit ([22](22-encoders.md)) | `view`, `check` |
-| `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant`, `obs` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry; the clairvoyant trait over `gx-encode`'s `FullView` and the view mode; generic observability sinks and trace v2 records | `decision` |
+| `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant`, `obs` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry; the clairvoyant trait over `gx-encode`'s `FullView` and the view mode; generic observability sinks and trace v2 records ([26](26-policies.md)) | `decision` |
 | `gx-scenario` | `dsl`, `run`, `ledger` | scenarios and the CR ledger | `check` |
 | `gx-search` | `fork`, `determinise`, `tree` | search | `decision` |
 | `gx-infer` | `evaluator`, `net` | the `Evaluator` trait search calls; a net header's encoder resolve ([22](22-encoders.md)) | `decision`, `check` |
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
-| | `canon`, `trace` | the canonical decision vocabulary and the parity trace | `check` |
+| | `canon`, `trace` | the canonical decision vocabulary and the parity trace ([26](26-policies.md)) | `check` |
 | | `harness` | the process protocol the four harnesses share | `check` |
 | `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); a native bot seat (`native-<baseline>`) answered in process from the seat view through `gx_policy::answer` | `decision` |
 | | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |

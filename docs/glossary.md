@@ -411,6 +411,33 @@ Terms of the scenario, wire protocol, service, analytics and encoder docs.
 
 </details>
 
+## Policies and parity
+
+Terms of the bot policy, deterministic seeding, view mode and cross-engine parity docs.
+
+<details>
+<summary>Policies and parity terms: 15 rows</summary>
+
+| Term | Meaning | Not | Owner |
+|---|---|---|---|
+| **policy** | A bot implementing `gx_policy::Policy` that answers one decision for one seat from its `SeatView`, `Pending` decision and `Ctx`, returning a legal-list index. | a driver; the engine | [26](hld/26-policies.md), [Bots and policies](policies.md) |
+| **baseline policy** | A pinned reference policy in `gx-policy` (`first`, `random`, `replay`, `fixed`, `fixed-commander`, `heuristic`) whose answers serve as a contract and cost yardstick. | an experimental or out-of-tree policy | [26](hld/26-policies.md) |
+| **driver** | The outer runner (bench runner, parity driver, server session, scenario runner, search) that owns stores, stepping, seeds, forks, batching and counts and calls a policy. | a policy | [26](hld/26-policies.md) |
+| **canonical decision** | An engine-neutral parity decision (`gx-oracle::canon`) holding a seat, kind, purpose and sorted `u64` canonical actions, answered by its sorted index. | an engine-native legal list | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
+| **canonical action** | One `u64` option in a canonical decision (`act:8 \| a:16 \| b:16 \| x:16 \| flags:8`), naming objects by deal id or creation order rather than store slots. | an engine action code | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
+| **deal id** | The `u16` object ref (`16 + seat*128 + pos`) assigned to a card from its seat and position in the shared start file (commanders, hand, then library top first). | a store slot; a CIx | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
+| **parity run** | A four-engine run (gaussian, gorge, dirac, third-party engine) over shared start deals under one canonical policy, compared offline by trace (`parity.py`). | a standalone perf run | [26](hld/26-policies.md), [Bots and policies](policies.md) |
+| **first divergence** | The earliest trace line where two engines disagree in a parity game, classified as `start`, `sequence`, `options`, `policy`, `projection`, `payment` or `terminal`. | a majority vote | [26](hld/26-policies.md) |
+| **agreement depth** | The number (or fraction) of canonical decisions two engines agree on in a parity game before the first divergence. | decision count | [26](hld/26-policies.md) |
+| **full view** | `gx_encode::FullView`: the unmasked projection of a store that adds opponents' hands and every library to the seat view's layout, for analysis only. | a seat view | [State encoding](state-encoding.md) |
+| **clairvoyant policy** | A bot implementing `gx_policy::ClairvoyantPolicy` over `&FullView`; never a `Policy`, refused at live server tables and excluded from parity runs. | a fair masked policy | [26](hld/26-policies.md) |
+| **view mode** | The runtime driver switch (`ViewMode`: `--view=masked` default, or `--view=clairvoyant`) recorded in every trace header and report; never a Cargo feature. | a compile-time feature flag | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
+| **seat seed** | A seat's per-game seed derived as `game_seed ^ (seat + 1)` (`gx_policy::seed::seat_seed`). | a carried RNG state | [Seeding](seeding.md) |
+| **decision seed** | The stateless seed for one decision derived as `splitmix64(seat_seed ^ splitmix64(ordinal))` (`gx_policy::seed::decision_seed`). | a game seed | [Seeding](seeding.md) |
+| **domain-separation tag** | A unique 8-byte big-endian ASCII constant (`gx_policy::seed::tag`) mixed into a decision seed so simulation, redeal, chance, tie-break and random streams stay independent. | a salt reused across streams | [Seeding](seeding.md) |
+
+</details>
+
 ## Landing
 
 Terms of the merge queue docs: how a change reaches main.

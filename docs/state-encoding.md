@@ -163,7 +163,7 @@ pub trait ClairvoyantPolicy {
 }
 ```
 
-View selection is a runtime mode, never a Cargo feature: `gx_policy::ViewMode` ([`crates/gx-policy/src/mode.rs:9-35`](../crates/gx-policy/src/mode.rs#L9-L35)) and `gx_oracle::trace::ViewMode` ([`crates/gx-oracle/src/trace.rs:32-58`](../crates/gx-oracle/src/trace.rs#L32-L58)) define `--view=masked` (the default) and `--view=clairvoyant`. The mode is stamped in every trace header (`# engine=<e> commit=<c> policy=<p> view=<masked|clairvoyant> start=<sha256> seats=<N>`, [`trace.rs:217-228`](../crates/gx-oracle/src/trace.rs#L217-L228)) and checked in parity reports ([`tools/xengine/parity/parity.py:458-467`](../tools/xengine/parity/parity.py#L458-L467)). Note that the standalone benchmark example `crates/gx-bench/examples/xengine.rs` does not yet wire `--view=` or `--trace` (planned in BP7).
+View selection is a runtime mode, never a Cargo feature: `gx_policy::ViewMode` ([`crates/gx-policy/src/mode.rs:9-35`](../crates/gx-policy/src/mode.rs#L9-L35)) and `gx_oracle::trace::ViewMode` ([`crates/gx-oracle/src/trace.rs:32-58`](../crates/gx-oracle/src/trace.rs#L32-L58)) define `--view=masked` (the default) and `--view=clairvoyant`. The mode is stamped in every trace header (`# engine=<e> commit=<c> policy=<p> view=<masked|clairvoyant> start=<sha256> seats=<N>`, [`trace.rs:217-228`](../crates/gx-oracle/src/trace.rs#L217-L228)), wired in [`crates/gx-bench/examples/xengine.rs`](../crates/gx-bench/examples/xengine.rs), and checked in parity reports ([`tools/xengine/parity/parity.py:458-467`](../tools/xengine/parity/parity.py#L458-L467)).
 
 Three operational rules govern the two modes:
 
@@ -232,7 +232,7 @@ At each sync point, `Projection::hash` ([`canon.rs:348-511`](../crates/gx-oracle
 
 ## Worked example
 
-This example traces one four-seat Commander turn-1 precombat-main priority decision for seat `0` (`seed = 42`) from a `StartGame` deal through `SeatView`, `rows/1`, `gx_policy::Fixed`, and `gx_oracle::canon`/`trace`. All values below were produced by running the compiled workspace crates (`gx-state`, `gx-core`, `gx-encode`, `gx-policy`, `gx-oracle`) over the matching four-seat `n4::Store` deal and cross-checked with `cargo test -p gx-oracle --test canon_golden` (which pins the exact canonical decision at [`tools/xengine/parity/golden/policy.tsv:6`](../tools/xengine/parity/golden/policy.tsv#L6) and the exact sync-point projection at [`tools/xengine/parity/golden/projection.tsv:5`](../tools/xengine/parity/golden/projection.tsv#L5)) and `cargo test -p gx-encode --test schema --test view_fixes --test face_mode --test library_pick` (the standalone `xengine` example does not yet expose `--trace` or `--start-out`). Stand-in deck names (`deck_0.txt`..`deck_3.txt`) and program card ids (`100`..`499`) are used throughout.
+This example traces one four-seat Commander turn-1 precombat-main priority decision for seat `0` (`seed = 42`) from a `StartGame` deal through `SeatView`, `rows/1`, `gx_policy::Fixed`, and `gx_oracle::canon`/`trace`. All values below were produced by running the compiled workspace crates (`gx-state`, `gx-core`, `gx-encode`, `gx-policy`, `gx-oracle`) over the matching four-seat `n4::Store` deal and cross-checked with `cargo test -p gx-oracle --test canon_golden` (which pins the exact canonical decision at [`tools/xengine/parity/golden/policy.tsv:6`](../tools/xengine/parity/golden/policy.tsv#L6) and the exact sync-point projection at [`tools/xengine/parity/golden/projection.tsv:5`](../tools/xengine/parity/golden/projection.tsv#L5)) and `cargo test -p gx-encode --test schema --test view_fixes --test face_mode --test library_pick`. Stand-in deck names (`deck_0.txt`..`deck_3.txt`) and program card ids (`100`..`499`) are used throughout.
 
 1. **The deal (`StartGame`):** Each seat deals `1` commander (`pos = 0`), `7` opening hand cards (`pos = 1..=7`), and `92` library cards (`pos = 8..=99`), starting at `40` life:
    ```json
@@ -282,4 +282,4 @@ No neural network, no inference runtime, and no SIMD evaluation path exists yet 
 - **Encoder registry internals, conformance kit, and reference-engine comparison:** See [22 encoders](hld/22-encoders.md).
 - **Deterministic seeding:** See [seeding](seeding.md) for the SplitMix64 decision-seed primitive, domain-separation tags, and golden vectors.
 - **Wire protocol messages:** See [17 wire protocol](hld/17-wire-protocol.md) for the JSON `Ask` and `Answer` messages sent to human and wire-bot seats.
-- **Bot baseline rules and parity run reports:** Covered by `gx-policy` and the parity reporting pipeline (`tools/xengine/parity/parity.py`), not this encoding spec.
+- **Bot baseline rules, driver boundary and parity runs:** See [Bots and policies](policies.md) and [26 policies](hld/26-policies.md).
