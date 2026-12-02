@@ -1,10 +1,15 @@
-//! `gx-core::control::cast::affinity`: Affinity for a card type (CR 702.41a, 702.41b).
+//! `gx-core::control::cast::affinity`: a spell's own counted cost reductions:
+//! Affinity for a card type (CR 702.41a, 702.41b) and total power of matching
+//! permanents (CR 601.2f, 118.7a).
 //!
-//! Counts phased-in permanents on the battlefield whose layer-2 controller is
-//! `seat` and whose card types meet each `flag::PER_TYPE` casting record's
-//! `per_types` mask, summing `pips * count` (saturating) across active records.
+//! Walks phased-in permanents on the battlefield whose layer-2 controller is
+//! `seat` and whose card types meet each counted (`flag::PER_TYPE` or
+//! `flag::PER_POWER`) casting record's `per_types` mask: `+1` per matching
+//! permanent for `per_type()` and `+power` (layer-7 power, which may be
+//! negative) for `per_power()`. Clamps each record's total to `0..=255` and
+//! sums `pips * total` (saturating) across active records.
 //!
-//! Cost: zero reads past one flag test when the face has no `per_type()` record;
+//! Cost: zero reads past one flag test when the face has no `counted()` record;
 //! otherwise one `Chars` pull and one battlefield walk.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#total-cost-6012f); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
@@ -19,8 +24,8 @@ use gx_view::derive::{Buffer, ViewId};
 
 use crate::control::{Ctx, GameStore, StepError};
 
-/// The total cost reduction from every active `per_type()` casting record on
-/// `(card, face)` for `seat` (CR 702.41a, 702.41b).
+/// The total cost reduction from every active `counted()` casting record on
+/// `(card, face)` for `seat` (CR 601.2f, 118.7a, 702.41a, 702.41b).
 #[inline]
 pub(super) fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -29,7 +34,7 @@ pub(super) fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     face: u8,
 ) -> Result<Pips, StepError> {
     let prog = cx.env.derive.prog;
-    if !prog.has_casting() || !chars::casting_active(prog, card, face).any(|c| c.per_type()) {
+    if !prog.has_casting() || !chars::casting_active(prog, card, face).any(|c| c.counted()) {
         return Ok([0; 8]);
     }
     count_reduction(cx, seat, card, face)
@@ -45,7 +50,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let prog = cx.env.derive.prog;
     let mut records = [Casting::NONE; MAX_PER_FACE];
     let mut n = 0usize;
-    for &c in chars::casting_active(prog, card, face).filter(|c| c.per_type()) {
+    for &c in chars::casting_active(prog, card, face).filter(|c| c.counted()) {
         if let Some(slot) = records.get_mut(n) {
             *slot = c;
             n += 1;
@@ -55,7 +60,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let v = cx.d.view();
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
-    let mut counts = [0u8; MAX_PER_FACE];
+    let mut totals = [0i32; MAX_PER_FACE];
     for &si in zone::segment(r.order, r.zones, r.index, bf) {
         let Some(s) = r.slots.get(usize::from(si)) else {
             continue;
@@ -70,14 +75,20 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             continue;
         }
         let types = chars::types(&e);
-        for (rec, count) in records.iter().zip(counts.iter_mut()).take(n) {
+        for (rec, total) in records.iter().zip(totals.iter_mut()).take(n) {
             if types & rec.per_types != 0 {
-                *count = count.saturating_add(1);
+                let delta = if rec.per_power() {
+                    i32::from(e.power)
+                } else {
+                    1
+                };
+                *total = total.saturating_add(delta);
             }
         }
     }
     let mut red: Pips = [0; 8];
-    for (rec, &count) in records.iter().zip(counts.iter()).take(n) {
+    for (rec, &total) in records.iter().zip(totals.iter()).take(n) {
+        let count = u8::try_from(total.clamp(0, 255)).unwrap_or(0);
         if count == 0 {
             continue;
         }

@@ -37,6 +37,7 @@ use gx_prog::spell::On;
 use crate::filter::{self, Refusal, Site, Subtypes};
 
 mod guards;
+mod mana_choices;
 mod seats;
 mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
@@ -56,6 +57,7 @@ pub(crate) use guards::{
     emit_guards, emit_skips, eval_guards, owner_needs_live_guard, patch_guards, patch_skips,
     resolve_obj, set_filter, set_filter_owner,
 };
+pub use mana_choices::mana_choices;
 use seats::each_seat;
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
@@ -117,6 +119,12 @@ pub(crate) struct Text<'s> {
     batch_zone_skip: Vec<ObjRef>,
     /// Single-seat arms already emitted in the current union batch.
     batch_seats: Vec<PlayerRef>,
+    /// Bit mask of target indexes read by `Expr::Of(_, ObjRef::Target(i))`
+    /// anywhere in the body (`targets::read_of`).
+    pub(super) of_mask: u8,
+    /// Target snapshots read before a moving op:
+    /// `(target, [power, toughness, mana_value])` (CR 608.2h).
+    pub(super) lki: Vec<(u8, [u8; 3])>,
 }
 
 impl Text<'_> {
@@ -401,7 +409,17 @@ fn move_op(d: Destination, c: &mut Compiled) -> &'static str {
     }
 }
 
+fn maybe_snapshot(e: &Effect, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if let Effect::Destroy(s) | Effect::Move(s, _) | Effect::Counter(s) = e
+        && let ObjSet::One(ObjRef::Target(i)) = *s
+    {
+        arith::snapshot(i, t)?;
+    }
+    Ok(())
+}
+
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    maybe_snapshot(e, t)?;
     let alone = t.batched;
     match e {
         Effect::Damage { to, amount: n } => {
@@ -534,120 +552,6 @@ pub fn carries_group(on: &On) -> bool {
     }
 }
 
-/// Activated abilities a face may have (`gx-core` `MAX_ABILITIES`).
-const ABILITIES: usize = 8;
-
-/// The bodies of the mana abilities a body with a choice of mana types
-/// compiles to (CR 106.1, 605.1a): one per type in W U B R G C order, each
-/// with the choice replaced by that type, so the player chooses the type
-/// by choosing the ability and no choice op exists. Each comes with the
-/// colour's WUBRG bit its controller's commander identity must have when
-/// the choice is limited to that identity (CR 903.4f), else 0. None for a
-/// body with no choice; refused for two choices in one body, nested ones
-/// included ([`crate::walk::all`]), and for a choice nested in another
-/// effect, which cannot be split into abilities (made at resolution, CR
-/// 608.2d: not built).
-/// Splits a top-level `Effect::If` whose `then` and `otherwise` branches each
-/// carry one `AddManaChoice` with identical colours and identity flag into one
-/// ability per colour (CR 106.1, 605.1a).
-fn if_branch_mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
-    let Some((i, ti, oi, colours, a_then, a_else, identity)) =
-        b.effects.iter().enumerate().find_map(|(i, e)| {
-            let Effect::If {
-                then, otherwise, ..
-            } = e
-            else {
-                return None;
-            };
-            let (ti, c1, a1, id1) = then.iter().enumerate().find_map(|(j, x)| match x {
-                Effect::AddManaChoice {
-                    colours,
-                    amount,
-                    identity,
-                } => Some((j, colours, *amount, *identity)),
-                _ => None,
-            })?;
-            let (oi, c2, a2, id2) = otherwise.iter().enumerate().find_map(|(j, x)| match x {
-                Effect::AddManaChoice {
-                    colours,
-                    amount,
-                    identity,
-                } => Some((j, colours, *amount, *identity)),
-                _ => None,
-            })?;
-            (c1 == c2 && id1 == id2).then_some((i, ti, oi, c1, a1, a2, id1))
-        })
-    else {
-        return Ok(None);
-    };
-    if colours.len() > ABILITIES {
-        return Err("engine:ability count".into());
-    }
-    let mut out = Vec::with_capacity(colours.len());
-    for &m in colours {
-        let mut one = b.clone();
-        if let Some(Effect::If {
-            then, otherwise, ..
-        }) = one.effects.get_mut(i)
-        {
-            if let Some(e) = then.get_mut(ti) {
-                *e = Effect::AddMana(vec![(m, a_then)]);
-            }
-            if let Some(e) = otherwise.get_mut(oi) {
-                *e = Effect::AddMana(vec![(m, a_else)]);
-            }
-        }
-        let bit = if identity { crate::cmdr::bit(m) } else { 0 };
-        out.push((one, bit));
-    }
-    Ok(Some(out))
-}
-
-pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
-    let all = crate::walk::all(&b.effects);
-    let choices: Vec<_> = all
-        .iter()
-        .filter(|e| matches!(e, Effect::AddManaChoice { .. }))
-        .copied()
-        .collect();
-    let Some(Effect::AddManaChoice {
-        colours,
-        amount,
-        identity,
-    }) = choices.first().copied()
-    else {
-        return Ok(None);
-    };
-    if choices.len() == 2
-        && let Some(split) = if_branch_mana_choices(b)?
-    {
-        return Ok(Some(split));
-    }
-    if choices.len() > 1 {
-        return Err("engine:two mana choices".into());
-    }
-    let Some(i) = b
-        .effects
-        .iter()
-        .position(|e| matches!(e, Effect::AddManaChoice { .. }))
-    else {
-        return Err("engine:mana choice outside an ability".into());
-    };
-    if colours.len() > ABILITIES {
-        return Err("engine:ability count".into());
-    }
-    let mut out = Vec::with_capacity(colours.len());
-    for &m in colours {
-        let mut one = b.clone();
-        if let Some(e) = one.effects.get_mut(i) {
-            *e = Effect::AddMana(vec![(m, *amount)]);
-        }
-        let bit = if *identity { crate::cmdr::bit(m) } else { 0 };
-        out.push((one, bit));
-    }
-    Ok(Some(out))
-}
-
 /// Assembles op text into a routine ending in `RET`.
 pub fn assemble_text(text: &str) -> Result<Vec<Op>, Refusal> {
     let lines = text.lines().count() + 1;
@@ -675,6 +579,8 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
         batch_seats: Vec::new(),
+        of_mask: targets::read_of(b),
+        lki: Vec::new(),
     };
     for e in &b.effects {
         line(e, &mut c, &mut t)?;

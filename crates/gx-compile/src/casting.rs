@@ -99,6 +99,15 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             }
         }
+        Casting::ReduceByPower(t) => {
+            let mut pips: Pips = [0; 8];
+            pips[GENERIC] = 1;
+            prog::Casting {
+                flags: flag::REDUCE | flag::PER_POWER,
+                pips,
+                per_types: 1u16 << crate::filter::type_bit(*t),
+            }
+        }
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());

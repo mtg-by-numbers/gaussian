@@ -638,14 +638,26 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
         return Err(vec![format!("Layout::{}", f.layout)]);
     }
     let mut kinds = BTreeSet::new();
+    let mut missing_set = BTreeSet::new();
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
-        schema.ability(a, &mut kinds);
+        let mut akinds = BTreeSet::new();
+        schema.ability(a, &mut akinds);
+        let grant_ok = enter::lowers_battlefield_grant(a);
+        for k in &akinds {
+            if !lowered(k)
+                && !schema.is_vocabulary(k)
+                && !(grant_ok
+                    && matches!(
+                        k.as_str(),
+                        "ReplacementActive::Battlefield" | "ObjectRef::EventSubject"
+                    ))
+            {
+                missing_set.insert(k.clone());
+            }
+        }
+        kinds.extend(akinds);
     }
-    let mut missing: Vec<Refusal> = kinds
-        .iter()
-        .filter(|k| !lowered(k) && !schema.is_vocabulary(k))
-        .cloned()
-        .collect();
+    let mut missing: Vec<Refusal> = missing_set.into_iter().collect();
     missing.extend(mech::missing(&kinds));
     // Characteristics refuse by their own kind names, beside the abilities'.
     if let Err(r) = characteristics(&f.card, &f.printed_pt)

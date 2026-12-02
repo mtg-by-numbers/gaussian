@@ -1,21 +1,25 @@
 //! `gx-bench::real::enter`: the real-card program's entries (CR 614.1c,
-//! 614.1d, 614.12) as `Program::has_entries` and `Program::entry` of
+//! 614.1d, 614.12) as `Program::has_entries`, `Program::entry`,
+//! `Program::has_entry_grants` and `Program::entry_grants` of
 //! [`super::RealBook`] read them.
 //!
 //! Each card's entry comes from its row's `gx_compile::enter::Rows`
 //! (`Row.enter`). A pool card lowers one face (multi-faced layouts refuse
 //! before compile), so the table is by card, its one face; `any` is "some
-//! card has an entry", computed once when the program is built.
+//! card has an entry" and `any_grants` is "some card has an entry grant",
+//! computed once when the program is built.
 //!
 //! Cost: built once with the program; a read is one vector index.
 
 use gx_compile::layout::Row;
-use gx_prog::enter::Entry;
+use gx_prog::enter::{Entry, Grant};
 
-/// The entries of every card, by card id - 1.
+/// The entries and entry grants of every card, by card id - 1.
 pub struct Entries {
     by_card: Vec<Entry>,
     any: bool,
+    grants: Vec<Vec<Grant>>,
+    any_grants: bool,
 }
 
 impl Entries {
@@ -23,7 +27,14 @@ impl Entries {
     pub fn of(rows: &[Row]) -> Self {
         let by_card: Vec<Entry> = rows.iter().map(|r| r.enter.entry()).collect();
         let any = by_card.iter().any(Entry::any);
-        Self { by_card, any }
+        let grants: Vec<Vec<Grant>> = rows.iter().map(|r| r.enter.grants.clone()).collect();
+        let any_grants = grants.iter().any(|g| !g.is_empty());
+        Self {
+            by_card,
+            any,
+            grants,
+            any_grants,
+        }
     }
 
     /// Whether some card has an entry (`Program::has_entries`).
@@ -38,5 +49,19 @@ impl Entries {
             .and_then(|k| self.by_card.get(k))
             .copied()
             .unwrap_or(Entry::NONE)
+    }
+
+    /// Whether some card has an entry grant (`Program::has_entry_grants`).
+    pub fn any_grants(&self) -> bool {
+        self.any_grants
+    }
+
+    /// The entry grants of card id `card` (`Program::entry_grants`).
+    pub fn grants_of_card(&self, card: u16) -> &[Grant] {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|k| self.grants.get(k))
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
     }
 }

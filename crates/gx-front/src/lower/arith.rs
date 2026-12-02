@@ -7,6 +7,7 @@
 //! | `Aggregate` of `Maximum` or `Sum` | `Expr::Most`, `Sum` over a set of a power, toughness or mana value | 208.1, 202.3 |
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
+//! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source` or `Target` | `Expr::Of` | 608.2h, 208.1, 202.3 |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -15,12 +16,12 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{number as operand, player_ref, player_set, set};
+use super::filter::{number as operand, obj_ref, player_ref, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::{Expr, Round};
 use gx_ir::effect::Effect;
-use gx_ir::filter::{PlayerSet, Prop};
+use gx_ir::filter::{ObjRef, PlayerSet, Prop};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -39,10 +40,12 @@ pub const KINDS: &[&str] = &[
     "PlayerNumber::Life",
     "Operation::BindValue",
     "Expr::BoundValue",
+    "Expr::ObjectProperty",
+    "Information::CurrentOrLastKnown",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/3";
+pub const VERSION: &str = "arith/4";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -92,6 +95,7 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
             let p = player_ref(a.get("player").unwrap_or(&Value::Null)).ok()?;
             Ok(Expr::Life(p))
         }
+        "ObjectProperty" => Ok(object_property(args(v))?),
         _ => return None,
     };
     Some(e.and_then(|e| {
@@ -153,6 +157,26 @@ fn aggregate(a: &Value) -> Option<Result<Expr, Refusal>> {
             Expr::Sum(p, s)
         }
     }))
+}
+
+/// `ObjectProperty`: one object's power, toughness or mana value, current or
+/// last known (CR 608.2h, 208.1, 202.3); any other information, property or
+/// object reference gives `None`.
+fn object_property(a: &Value) -> Option<Expr> {
+    if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
+        return None;
+    }
+    let p = match a.get("property").and_then(Value::str)? {
+        "Power" => Prop::Power,
+        "Toughness" => Prop::Toughness,
+        "ManaValue" => Prop::ManaValue,
+        _ => return None,
+    };
+    let o = match obj_ref(a.get("object").unwrap_or(&Value::Null)).ok()? {
+        o @ (ObjRef::Source | ObjRef::Target(_)) => o,
+        ObjRef::AttachedToSource => return None,
+    };
+    Some(Expr::Of(p, o))
 }
 
 /// The nesting of computed numbers in `n`: 0 for a plain number.

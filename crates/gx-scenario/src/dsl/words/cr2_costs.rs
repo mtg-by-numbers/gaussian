@@ -50,6 +50,9 @@ pub struct Cr2CostsWords {
     pub multikicker: Option<String>,
     /// `affinity "TYPE"`: card-type bit masks per affinity instance (CR 702.41a-b).
     pub affinity: Vec<u16>,
+    /// `reduce-by-power "TYPE"`: card-type bit masks per total-power reduction
+    /// instance (CR 601.2f, 118.7a).
+    pub reduce_by_power: Vec<u16>,
 }
 
 /// A quoted mana string, checked.
@@ -98,6 +101,16 @@ fn affinity(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         return err(line, format!("affinity card type {s:?}"));
     };
     d.cr2_costs.affinity.push(1u16 << i);
+    Ok(())
+}
+
+fn reduce_by_power(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let s = c.string("a card type")?;
+    let Some(i) = TYPES.iter().position(|t| *t == s) else {
+        return err(line, format!("reduce-by-power card type {s:?}"));
+    };
+    d.cr2_costs.reduce_by_power.push(1u16 << i);
     Ok(())
 }
 
@@ -187,6 +200,11 @@ pub const WORDS: &[Word] = &[
         parse: affinity,
         help: "affinity \"TYPE\": this spell costs {1} less per permanent of TYPE you control (CR 702.41a)",
     },
+    Word {
+        name: "reduce-by-power",
+        parse: reduce_by_power,
+        help: "reduce-by-power \"TYPE\": this spell costs {1} less per point of total power of TYPE permanents you control (CR 601.2f, 118.7a)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `costs` lane adds; the
@@ -203,7 +221,8 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         + usize::from(w.alt.is_some())
         + w.kickers.len()
         + usize::from(w.multikicker.is_some())
-        + w.affinity.len();
+        + w.affinity.len()
+        + w.reduce_by_power.len();
     if records > gx_prog::casting::MAX_PER_FACE {
         return err(line, "too many casting records on one def");
     }

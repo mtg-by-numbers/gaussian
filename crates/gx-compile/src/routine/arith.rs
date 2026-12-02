@@ -12,6 +12,7 @@
 //! | `Most(p, s)`, `Sum(p, s)` | `LOAD acc, #0`, `FOR_EACH_OBJ o, #f, #end`, `GET v, o, #p`, `MAX` or `ADD acc, acc, v`, `NEXT` (no member: 0) | 208.1, 202.3 |
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
+//! | `Of(p, o)` | `GET v, o, #p` (or snapshot register taken before a moving op) | 608.2h, 208.1, 202.3 |
 //!
 //! A set that skips the source ("other") adds `EQ k, o, ctx.self` and
 //! `JUMP_IF k, #next` ahead of the `GET`. A routine past its register
@@ -23,7 +24,7 @@ use super::{
 };
 use crate::filter::Refusal;
 use gx_ir::arith::{Expr, Round};
-use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Prop};
+use gx_ir::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::value::Value;
 use gx_prog::filter::{prop, seats};
 
@@ -43,7 +44,53 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Sum(p, s) => fold("ADD", *p, s, c, t),
         Expr::Players(p) => players(p, t),
         Expr::Life(p) => life(p, t),
+        Expr::Of(p, o) => of(*p, *o, t),
     }
+}
+
+/// Snapshots target `i`'s power, toughness and mana value into three registers
+/// before a moving op (CR 608.2h), when the body reads `Expr::Of` on `i` and
+/// no snapshot for `i` has been taken yet.
+pub(super) fn snapshot(i: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if i >= 8 || t.of_mask & (1 << i) == 0 || t.lki.iter().any(|&(k, _)| k == i) {
+        return Ok(());
+    }
+    let (p, to, m) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("GET r{p}, r{i}, #{}", prop::POWER));
+    t.lines
+        .push(format!("GET r{to}, r{i}, #{}", prop::TOUGHNESS));
+    t.lines
+        .push(format!("GET r{m}, r{i}, #{}", prop::MANA_VALUE));
+    t.lki.push((i, [p, to, m]));
+    Ok(())
+}
+
+/// One object's power, toughness or mana value, current or last known
+/// (CR 608.2h, 208.1, 202.3).
+fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+    let src = match o {
+        ObjRef::Target(i) => {
+            if let Some(&(_, [rp, rt, rm])) = t.lki.iter().find(|&&(k, _)| k == i) {
+                let r = match p {
+                    Prop::Power => rp,
+                    Prop::Toughness => rt,
+                    Prop::ManaValue => rm,
+                };
+                return Ok(format!("r{r}"));
+            }
+            format!("r{i}")
+        }
+        ObjRef::Source => "ctx.self".into(),
+        ObjRef::AttachedToSource => return Err("compile:object property attached".into()),
+    };
+    let code = match p {
+        Prop::Power => prop::POWER,
+        Prop::Toughness => prop::TOUGHNESS,
+        Prop::ManaValue => prop::MANA_VALUE,
+    };
+    let d = t.reg()?;
+    t.lines.push(format!("GET r{d}, {src}, #{code}"));
+    Ok(format!("r{d}"))
 }
 
 /// `name d, a, b` over two numbers.

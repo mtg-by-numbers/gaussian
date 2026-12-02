@@ -32,6 +32,10 @@ pub mod flag {
     /// [`super::Casting::pips`] is the reduction for each permanent of a type in
     /// [`super::Casting::per_types`] its caster controls (CR 702.41a).
     pub const PER_TYPE: u8 = 64;
+    /// [`super::Casting::pips`] is the reduction for each point of total power
+    /// of the permanents of a type in [`super::Casting::per_types`] its caster
+    /// controls, CR 601.2f.
+    pub const PER_POWER: u8 = 128;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -68,7 +72,8 @@ pub struct Casting {
     /// The cost of the permission, in [`Pips`] order (W, U, B, R, G, C,
     /// `{S}`, generic), unless [`flag::PRINTED`].
     pub pips: Pips,
-    /// Card-type bits (in `chars::types` order) matched when [`flag::PER_TYPE`] is set.
+    /// Card-type bits (in `chars::types` order) matched when [`flag::PER_TYPE`]
+    /// or [`flag::PER_POWER`] is set.
     pub per_types: u16,
 }
 
@@ -93,6 +98,18 @@ impl Casting {
     /// Whether this record reduces cost per matching permanent its caster controls (CR 702.41a).
     pub const fn per_type(&self) -> bool {
         self.flags & flag::PER_TYPE != 0
+    }
+
+    /// Whether this record reduces cost per point of total power of matching
+    /// permanents its caster controls (CR 601.2f, 118.7a).
+    pub const fn per_power(&self) -> bool {
+        self.flags & flag::PER_POWER != 0
+    }
+
+    /// Whether this record is a battlefield-counted reduction ([`flag::PER_TYPE`]
+    /// or [`flag::PER_POWER`]).
+    pub const fn counted(&self) -> bool {
+        self.flags & (flag::PER_TYPE | flag::PER_POWER) != 0
     }
 
     /// Whether this record is a single optional kicker cost (CR 702.33a, 702.33b).

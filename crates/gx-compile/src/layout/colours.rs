@@ -44,7 +44,9 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
                 .iter()
                 .filter_map(|(c, _)| c.filter(|m| (*m as u8) < 5))
                 .fold(0, |b, m| b | 1 << (m as u8)),
-            Casting::Flashback(FlashCost::Printed) | Casting::Affinity(_) => 0,
+            Casting::Flashback(FlashCost::Printed)
+            | Casting::Affinity(_)
+            | Casting::ReduceByPower(_) => 0,
         },
         Ability::Prototype { cost, .. } => cost_colours(cost),
         _ => 0,
