@@ -39,8 +39,10 @@ pub mod standins;
 pub use reach::{Reach, ReachCounts};
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use gx_compile::layout::{Row, compile, types};
+use gx_front::lower::cache;
 use gx_front::{lower, ogram};
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, FormatId};
@@ -53,6 +55,8 @@ pub const SPELLS: usize = 62;
 pub const BASICS: usize = 37;
 /// The highest mana value a deck card may have.
 pub const MAX_MANA_VALUE: u8 = 6;
+/// Version of the deck picker's derived cache format and selection rule.
+pub const PICKER_VERSION: u32 = 1;
 
 /// Census families left out of the decks: each stops a game from ending
 /// (a refusal, a stall or a loop) and has an ignored defect test in
@@ -83,6 +87,93 @@ struct PoolCard<'a> {
     row: Row,
     identity: u8,
     family: &'static str,
+}
+
+/// Path of the derived deck-list cache for the current lowering key and
+/// [`PICKER_VERSION`] inside a release directory (never tracked).
+pub fn lists_cache_path(dir: &Path) -> PathBuf {
+    dir.join(format!("cmdr-decks-v{PICKER_VERSION}-{}.tsv", cache::key()))
+}
+
+/// The four picked decks as [`link::List`]s by Oracle id, cached in the
+/// release directory under [`lists_cache_path`]. Reads the sealed cache on
+/// a hit; runs [`build`] on a miss and writes the cache atomically.
+pub fn picked_lists() -> Result<[link::List; 4], Missing> {
+    let dir = ogram::default_dir().ok_or(Missing::Absent)?;
+    let path = lists_cache_path(&dir);
+    if let Ok(bytes) = std::fs::read(&path)
+        && let Some(lists) = parse_lists_cache(&bytes)
+    {
+        return Ok(lists);
+    }
+    refresh_picked_lists_at(&path)
+}
+
+/// Re-runs the deck picker ([`build`]), updates the derived cache at
+/// [`lists_cache_path`] and returns the four picked lists.
+pub(crate) fn refresh_picked_lists() -> Result<[link::List; 4], Missing> {
+    let dir = ogram::default_dir().ok_or(Missing::Absent)?;
+    refresh_picked_lists_at(&lists_cache_path(&dir))
+}
+
+fn refresh_picked_lists_at(path: &Path) -> Result<[link::List; 4], Missing> {
+    let c = build(EXCLUDED)?;
+    let lists = c.lists();
+    if let Some(raw) = format_lists_cache(&lists) {
+        cache::write_atomic(path, &cache::seal(&raw));
+    }
+    Ok(lists)
+}
+
+fn format_lists_cache(lists: &[link::List; 4]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    for (k, list) in lists.iter().enumerate() {
+        for cmdr in &list.commanders {
+            if cmdr.is_empty() || cmdr.contains(['\t', '\n']) {
+                return None;
+            }
+            out.extend_from_slice(format!("{k}\tC\t1\t{cmdr}\n").as_bytes());
+        }
+        for (oid, count) in &list.main {
+            if oid.is_empty() || *count == 0 || oid.contains(['\t', '\n']) {
+                return None;
+            }
+            out.extend_from_slice(format!("{k}\tM\t{count}\t{oid}\n").as_bytes());
+        }
+    }
+    Some(out)
+}
+
+fn parse_lists_cache(bytes: &[u8]) -> Option<[link::List; 4]> {
+    let body = cache::unseal(bytes)?;
+    let text = std::str::from_utf8(body).ok()?;
+    let mut lists: [link::List; 4] = Default::default();
+    for line in text.lines().filter(|l| !l.is_empty()) {
+        let mut parts = line.split('\t');
+        let deck: usize = parts.next()?.parse().ok()?;
+        let section = parts.next()?;
+        let count: u32 = parts.next()?.parse().ok()?;
+        let oid = parts.next()?;
+        if parts.next().is_some() || deck >= 4 || count == 0 || oid.is_empty() {
+            return None;
+        }
+        match section {
+            "C" if count == 1 => lists[deck].commanders.push(oid.to_owned()),
+            "M" => lists[deck].main.push((oid.to_owned(), count)),
+            _ => return None,
+        }
+    }
+    let want_main = (SPELLS + BASICS) as u32;
+    for list in &lists {
+        let main_cards = list
+            .main
+            .iter()
+            .try_fold(0u32, |acc, (_, n)| acc.checked_add(*n))?;
+        if list.commanders.len() != 1 || main_cards != want_main {
+            return None;
+        }
+    }
+    Some(lists)
 }
 
 /// Loads the release and builds the four decks, leaving out [`EXCLUDED`].
@@ -319,6 +410,25 @@ impl RealCmdr {
             sideboard: &[],
         };
         gx_prog::format::check(&FORMATS[FormatId::Commander as usize], &self.facts, &deck)
+    }
+
+    /// The four decks as [`link::List`]s by Oracle id in library order.
+    pub fn lists(&self) -> [link::List; 4] {
+        core::array::from_fn(|k| {
+            let mut main: Vec<(String, u32)> = Vec::new();
+            for &id in &self.decks[k] {
+                let oid = &self.oracle_ids[usize::from(id) - 1];
+                match main.last_mut() {
+                    Some((last, n)) if last == oid => *n += 1,
+                    _ => main.push((oid.clone(), 1)),
+                }
+            }
+            let cmdr = self.oracle_ids[usize::from(self.commanders[k]) - 1].clone();
+            link::List {
+                main,
+                commanders: vec![cmdr],
+            }
+        })
     }
 
     /// The census family of card id `card`.

@@ -96,6 +96,7 @@ macro_rules! rows {
             Bench { name: "search_sim_d32_fork", seats: $seats, per: 1, unit: "one search sim at D = 32 from a real-game root: fork the root, apply, roll out, read the leaf, discard; skips with no release", run: $m::search_sim_d32_fork, waiting: $real_waiting },
             Bench { name: "real_game_autopay", seats: $seats, per: 1, unit: "one posed decision of the same real-card game with automatic payment (no mana window); skips with no release", run: $m::real_game_autopay, waiting: $real_waiting },
             Bench { name: "real_cmdr_game", seats: $seats, per: 1, unit: "one posed decision of the four-seat Commander game of real cards from a fixed Commander deck list (policy, apply, step; recorded); skips with no release", run: $m::real_cmdr_game, waiting: $real_waiting },
+            Bench { name: "real_cmdr_whole", seats: $seats, per: 1, unit: "one four-seat Commander game of real cards from reset to its end (setup, deal, policy, apply, step); skips with no release", run: crate::whole_game::run::<$seats>, waiting: $real_waiting },
             Bench { name: "search_sim_d0_mark_autopay", seats: $seats, per: 1, unit: "one search sim at D = 0 with automatic payment: mark the root, apply, roll out, read the leaf, roll back, re-pose; skips with no release", run: $m::search_sim_d0_mark_autopay, waiting: $real_waiting },
             Bench { name: "search_sim_d0_fork_autopay", seats: $seats, per: 1, unit: "one search sim at D = 0 with automatic payment: fork the root, apply, roll out, read the leaf, discard; skips with no release", run: $m::search_sim_d0_fork_autopay, waiting: $real_waiting },
             Bench { name: "search_sim_d8_mark_autopay", seats: $seats, per: 1, unit: "one search sim at D = 8 with automatic payment: mark the root, apply, roll out, read the leaf, roll back, re-pose; skips with no release", run: $m::search_sim_d8_mark_autopay, waiting: $real_waiting },
@@ -106,8 +107,8 @@ macro_rules! rows {
     };
 }
 
-static N4: [Bench; 30] = rows!(n4, 4, "");
-static N8: [Bench; 30] = rows!(n8, 8, "four-seat decks only");
+static N4: [Bench; 31] = rows!(n4, 4, "");
+static N8: [Bench; 31] = rows!(n8, 8, "four-seat decks only");
 
 // The scaling benches at their base point (docs/bench/scaling.md): four or
 // eight seats, 10 vanilla creatures per seat. `tools/bench/scale.py` sweeps

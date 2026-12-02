@@ -34,20 +34,24 @@ fn kinds_key() -> String {
     )
 }
 
+/// The 16-hex-character key of the current lowering cache (faces hash,
+/// `lower.rs` text, kind lists and family keys), for sibling derived caches.
+pub fn key() -> String {
+    cache_key(SOURCE, &kinds_key())[..16].to_owned()
+}
+
 /// The lowerable-faces cache of this lowering in a release directory: its
 /// name carries the faces hash and a hash of [`LOWERED`], this file's text
 /// ([`SOURCE`]), every list `lowered()` reads and every family's name,
 /// version and kinds ([`families::key`]), so a changed lowering never reads
 /// a stale cache.
 pub(super) fn cache_path(dir: &Path) -> PathBuf {
-    let key = cache_key(SOURCE, &kinds_key());
-    dir.join(format!("lowered-{}.jsonl", &key[..16]))
+    dir.join(format!("lowered-{}.jsonl", key()))
 }
 
 /// The per-card verdicts cache matching [`cache_path`].
 pub(super) fn verdicts_cache_path(dir: &Path) -> PathBuf {
-    let key = cache_key(SOURCE, &kinds_key());
-    dir.join(format!("verdicts-{}.tsv", &key[..16]))
+    dir.join(format!("verdicts-{}.tsv", key()))
 }
 
 /// The cache key for a given text of `lower.rs` and joined kind lists.
