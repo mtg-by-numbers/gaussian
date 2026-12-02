@@ -236,6 +236,15 @@ const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     pips: [0; 8],
 }];
 
+const SAMPLE_GRANTS: [gx_prog::enter::Grant; 1] = [gx_prog::enter::Grant {
+    types_any: 1 << 3,
+    subtype: 7,
+    counter: 1,
+    n: 1,
+    per_types: 0,
+    per_subtype: 7,
+}];
+
 const SAMPLE_PART: Part = Part {
     layer: layer::L7C,
     op: Op::ModPt,
@@ -301,6 +310,12 @@ impl Program for NonDefault {
     }
     fn has_entries(&self) -> bool {
         true
+    }
+    fn has_entry_grants(&self) -> bool {
+        true
+    }
+    fn entry_grants(&self, _: u16, _: u8) -> &[gx_prog::enter::Grant] {
+        &SAMPLE_GRANTS
     }
     fn identity(&self, _: u16) -> u8 {
         0b10101
@@ -407,6 +422,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.siege_subtype(), 42);
     assert_eq!(p.role_subtype(), 43);
     assert!(p.has_entries());
+    assert!(p.has_entry_grants());
+    assert_eq!(p.entry_grants(1, 0), &SAMPLE_GRANTS);
     assert_eq!(p.identity(1), 0b10101);
     assert!(p.has_flex_pips());
     assert!(p.has_cost_mods());

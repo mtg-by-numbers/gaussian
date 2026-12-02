@@ -67,3 +67,33 @@ impl Entry {
         (n != 0).then_some((id, n))
     }
 }
+
+/// A permanent's replacement on how *other* objects its controller will control
+/// enter (CR 614.1c): one whose printed types meet `types_any` (0: any) and
+/// that has subtype `subtype` (0: any) enters with `n` counters of kind
+/// `counter`, or, when `per_types` or `per_subtype` is non-zero, `n` for each
+/// phased-in permanent its controller controls that meets them (counted before
+/// the batch, so neither the entering objects nor anything entering with them
+/// counts).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Grant {
+    /// Card-type mask the entering object's printed face must intersect (0: any).
+    pub types_any: u16,
+    /// Subtype id the entering object's printed face must have (0: any).
+    pub subtype: u16,
+    /// Object counter kind id (`gx_view::sba_cand::counter`).
+    pub counter: u8,
+    /// Counters per entering object (fixed), or per counted permanent when [`Self::per`].
+    pub n: u8,
+    /// Card-type mask a counted permanent's layer types must intersect (0: any).
+    pub per_types: u16,
+    /// Subtype id a counted permanent must have (0: any).
+    pub per_subtype: u16,
+}
+
+impl Grant {
+    /// Whether the grant scales by a battlefield count (`per_types` or `per_subtype` non-zero).
+    pub const fn per(&self) -> bool {
+        self.per_types != 0 || self.per_subtype != 0
+    }
+}

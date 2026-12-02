@@ -71,6 +71,9 @@ group! {
     /// skips its own entry, a card turned face down as it enters keeps its
     /// front face's (CR 614.12).
     EntryReadsTheOldFace,
+    /// A def's `grant-entry` records are left off its row: other permanents
+    /// enter with no granted counters (CR 614.1c).
+    EntryGrantsIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -99,10 +102,35 @@ pub const ALL: &[(M, &[&str])] = &[
         &["310.7", "310.12", "310.12a", "310.12b", "704.5v"],
     ),
     (M::SiegeBackFaceUncastable, &["310.12b"]),
-    (M::EnterCountersIgnored, &["614.1c", "122.6"]),
     (M::EnterXIgnored, &["107.3m"]),
     (M::EnterTappedIgnored, &["614.1d"]),
-    (M::EntryReadsTheOldFace, &["614.12"]),
+];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::EnterCountersIgnored,
+        &["614.1c", "122.6"],
+        &[
+            "a-permanent-enters-with-counters-already-on-it",
+            "an-x-spell-enters-with-x-counters",
+        ],
+    ),
+    (
+        M::EntryReadsTheOldFace,
+        &["614.12"],
+        &[
+            "a-face-down-exiled-walker-enters-face-up-with-loyalty",
+            "a-face-down-exiled-battle-enters-face-up-with-defense",
+            "a-manifested-card-ignores-its-front-face-entry",
+        ],
+    ),
+    (
+        M::EntryGrantsIgnored,
+        &["614.1c"],
+        &["other-angels-enter-with-a-counter-per-angel"],
+    ),
 ];
 
 impl Hooks for M {

@@ -28,6 +28,7 @@ mod effects;
 mod face;
 mod faces;
 mod flow;
+mod keyword_counters;
 mod mana;
 mod pips;
 mod routine;
@@ -42,7 +43,7 @@ use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTIN
 use gx_prog::casting::Casting;
 use gx_prog::combat::Check as CombatCheck;
 use gx_prog::costmod::CostMod;
-use gx_prog::enter::Entry;
+use gx_prog::enter::{Entry, Grant};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static, layer};
@@ -50,6 +51,7 @@ use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
 
+pub use keyword_counters::keyword_counters;
 pub use pips::pips;
 use routine::{regs_of, routine};
 
@@ -100,6 +102,9 @@ struct Row {
     /// How it enters (CR 614.1c; `Program::entry`): loyalty or defense
     /// counters (CR 306.5b, 310.4b). A lane's `row` fills it.
     entry: Entry,
+    /// Entering-counter grants for other permanents its controller puts onto
+    /// the battlefield (CR 614.1c, 614.12; `Program::entry_grants`).
+    grants: Vec<Grant>,
     /// Whether its abilities change a rule of the game (CR 613.11;
     /// `Program::has_rules`). A lane's `row` sets it beside its rule parts.
     rules: bool,
@@ -222,6 +227,7 @@ struct Has {
     cost_mods: bool,
     casting: bool,
     entries: bool,
+    entry_grants: bool,
     class_levels: bool,
     static_conds: bool,
     ascend: bool,
@@ -318,6 +324,7 @@ impl ScenarioProgram {
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(|r| r.entry != Entry::NONE),
+            entry_grants: any(|r| !r.grants.is_empty()),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
             ascend: any(|r| {
@@ -686,6 +693,13 @@ impl Program for ScenarioProgram {
     fn entry(&self, card: u16, face: u8) -> Entry {
         self.face_at(card, face).map_or(Entry::NONE, |r| r.entry)
     }
+    fn has_entry_grants(&self) -> bool {
+        self.has.entry_grants
+    }
+    fn entry_grants(&self, card: u16, face: u8) -> &[Grant] {
+        self.face_at(card, face)
+            .map_or(&[], |r| r.grants.as_slice())
+    }
     fn has_class_levels(&self) -> bool {
         self.has.class_levels
     }
@@ -719,25 +733,6 @@ impl Program for ScenarioProgram {
             .filter(|_| !self.no_hand_abilities)
             .map_or(0, |r| r.hand_abilities)
     }
-}
-
-/// Keyword counter kinds (CR 122.1b): each keyword's scenario word
-/// (`first-strike`) names counter id `KEYWORD_FROM + bit`, which layer 6
-/// reads as that keyword (gx-view `chars::keyword`).
-/// Under `KeywordCountersUnread` there are none: each word is then an
-/// ordinary counter kind, which no layer reads.
-pub fn keyword_counters(mutation: Mutation) -> impl Iterator<Item = (String, u8)> {
-    let names: &[&str] = if mutation == Mutation::KeywordCountersUnread {
-        &[]
-    } else {
-        &gx_view::chars::kw::NAMES
-    };
-    names.iter().zip(0u8..).map(|(n, b)| {
-        (
-            n.replace('_', "-"),
-            gx_state::event::counter::KEYWORD_FROM.saturating_add(b),
-        )
-    })
 }
 
 #[cfg(test)]
