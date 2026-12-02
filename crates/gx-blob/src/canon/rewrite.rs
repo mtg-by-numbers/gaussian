@@ -119,7 +119,7 @@ macro_rules! rw {
 /// Rewrites every pool's references to CIx.
 pub(super) fn rewrite_pools(w: &W<'_>, o: &mut PartsMut<'_>) {
     let inv = &*w.inv;
-    rw!(o.lki, inv: old, new_ref, cause);
+    rw!(o.lki, inv: old, new_ref, attached);
     rw!(o.pending, inv: source, subject);
     rw!(o.delayed, inv: source, named);
     rw!(o.trig, inv: source);

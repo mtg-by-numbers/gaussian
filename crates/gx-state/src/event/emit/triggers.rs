@@ -224,7 +224,7 @@ pub fn lki_to_bytes(l: &Lki) -> [u8; Lki::SIZE] {
     w.put(&l.old.to_le_bytes());
     w.put(&l.new_ref.to_le_bytes());
     w.put(&[l.from, l.to, l.bits_owner, l.refs]);
-    w.put(&l.cause.to_le_bytes());
+    w.put(&l.attached.to_le_bytes());
     w.put(&l.chars_copy);
     b
 }
@@ -239,7 +239,7 @@ pub fn lki_from_bytes(b: &[u8]) -> Lki {
         to: r.u8(),
         bits_owner: r.u8(),
         refs: r.u8(),
-        cause: r.u32(),
+        attached: r.u32(),
         chars_copy: r.n(),
     }
 }

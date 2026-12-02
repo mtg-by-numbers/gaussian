@@ -224,7 +224,7 @@ record! {
     }
     ZoneHeader = ZoneHeader::ZERO => { start, len }
     ObjRef = ObjRef::NONE => { slot, incarnation }
-    Lki = Lki::ZERO => { old, new_ref, from, to, bits_owner, refs, cause, chars_copy }
+    Lki = Lki::ZERO => { old, new_ref, from, to, bits_owner, refs, attached, chars_copy }
     LkiSpillPool = LkiSpillPool::ZERO => { free, used, high, reserve }
     LkiSpill = LkiSpill::ZERO => { next, kind, count, items }
     Control = Control::ZERO => {
