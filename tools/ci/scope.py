@@ -106,6 +106,7 @@ def rdeps(meta):
             if x not in seen:
                 seen.add(x)
                 todo += direct[x]
+        seen.discard(n)
         out[n] = seen
     return out
 

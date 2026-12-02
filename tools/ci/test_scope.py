@@ -115,7 +115,10 @@ class Graph(unittest.TestCase):
 
     def test_rdeps_any_kind_and_cycle(self):
         meta = fake_meta(self.root, {"a": ["b"], "b": ["a"]})
-        self.assertEqual(scope.rdeps(meta), {"a": {"a", "b"}, "b": {"a", "b"}})
+        r = scope.rdeps(meta)
+        self.assertEqual(r, {"a": {"b"}, "b": {"a"}})
+        self.assertNotIn("a", r["a"])
+        self.assertNotIn("b", r["b"])
 
     def test_own_and_affected(self):
         f = ["crates/b/src/lib.rs"]
