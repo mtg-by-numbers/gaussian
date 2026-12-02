@@ -246,7 +246,7 @@ fn ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     paying: bool,
     af: &mut Afford,
 ) -> bool {
-    if paying && !ab.mana {
+    if paying && (!ab.mana || costs::instant_only(ab)) {
         return false;
     }
     if !class::ready(cx, seat, slot, ab.effect.routine) {
@@ -294,22 +294,22 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if cls == crate::legal::class::ACTIVATE && cx.env.derive.prog.has_hand_abilities() {
         let mut held = crate::legal::Held::new();
         if hand::collect(cx, seat, &mut held) {
-            list_except(cx, seat, cls, Bar::NONE, Some(&mut held), sink);
+            list_except(cx, seat, (cls, false), Bar::NONE, Some(&mut held), sink);
             held.flush(u32::MAX, sink);
         } else {
-            list_except(cx, seat, cls, Bar::NONE, None, sink);
+            list_except(cx, seat, (cls, false), Bar::NONE, None, sink);
             hand::list(cx, seat, sink);
         }
         return;
     }
-    list_except(cx, seat, cls, Bar::NONE, None, sink);
+    list_except(cx, seat, (cls, false), Bar::NONE, None, sink);
 }
 
 /// [`list`] leaving out what `bar` bars.
 fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    cls: u8,
+    (cls, paying): (u8, bool),
     bar: Bar,
     mut held: Option<&mut crate::legal::Held>,
     sink: &mut Sink,
@@ -334,7 +334,7 @@ fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             if ab.mana == mana_class
                 && !bar.bars(slot, &ab)
-                && ready_in(cx, seat, slot, &ab, false, &mut af)
+                && ready_in(cx, seat, slot, &ab, paying, &mut af)
                 && !sink.push(code(cls, operand(slot, i)))
             {
                 return false;
@@ -361,7 +361,7 @@ pub fn list_paying_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     bar: Bar,
     sink: &mut Sink,
 ) {
-    list_except(cx, seat, crate::legal::class::MANA, bar, None, sink);
+    list_except(cx, seat, (crate::legal::class::MANA, true), bar, None, sink);
 }
 
 /// Whether `seat` has a mana ability it may activate now.

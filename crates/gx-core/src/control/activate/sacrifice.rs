@@ -121,7 +121,7 @@ pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
             };
             if ab.mana
                 && !bar.bars(slot, &ab)
-                && ready_in(cx, seat, slot, &ab, false, &mut af)
+                && ready_in(cx, seat, slot, &ab, true, &mut af)
                 && (pooled || cache.keeps_payable(cx, seat, slot, &bar, &ab, total))
                 && !sink.push(code(class::MANA, operand(slot, i)))
             {

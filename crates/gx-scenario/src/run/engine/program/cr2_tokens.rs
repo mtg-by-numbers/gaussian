@@ -89,6 +89,21 @@ pub(super) fn row(
             "DRAW ctx.controller, #1; SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; RET",
         ))?;
     }
+    if matches!(w.kind.as_deref(), Some("Powerstone" | "Vibranium"))
+        && mutation == Mutation::Cr2Tokens(M::RestrictionIgnored)
+    {
+        // CR 111.10h, 106.6 broken: the token's mana carries class 0 (unrestricted).
+        use gx_state::event::mana;
+        for a in &mut row.abilities {
+            for c in &mut a.consts {
+                let k = mana::key_of(*c);
+                *c = mana::word(
+                    mana::key(0, mana::ty(k), mana::attr(k)),
+                    mana::count(*c) as u8,
+                );
+            }
+        }
+    }
     if w.kind.is_some() {
         match mutation {
             // CR 111.10: the predefined token has the abilities it lists.

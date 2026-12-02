@@ -1,16 +1,19 @@
-# An activated ability restricted to instant timing may be activated any time
-# its controller has priority, including during upkeep and with a spell on the stack.
+# An "activate only as an instant" mana ability may be activated any time its
+# controller has priority (including during upkeep and with a spell on the
+# stack), but is not offered during a payment window (CR 602.5e, 605.3a).
 scenario an-ability-activated-only-as-an-instant
 cites 602.5e
 source cr-rule 602.5e
 seats 2
 format duel
-tag activate timing
-def "Chime Bell" artifact activated {0} "GAIN_LIFE ctx.controller, #1; RET" as-instant
-def "Slow Spark" sorcery cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+tag activate timing mana
+def "Chime Bell" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} as-instant
+def "Plain Lens" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Slow Spark" sorcery cost {1} does "GAIN_LIFE ctx.controller, #1; RET"
 
 [setup]
 card p1 battlefield "Chime Bell" as @bell
+card p1 battlefield "Plain Lens" as @lens
 card p1 hand "Slow Spark" as @spark
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -19,27 +22,43 @@ priority p1
 
 [expect]
 offered activate @bell 0
+offered activate @lens 0
 
 [actions]
 p1 pass-to p1 main1
 p1 cast @spark
 
 [expect]
+decision p1 choose
+not-offered activate @bell 0
+offered activate @lens 0
+
+[actions]
+p1 activate @lens ability 0
+
+[expect]
+tapped @lens
+untapped @bell
+pool p1 0
+zone @spark stack
+count p1 stack 1
+decision p1 priority main1
 offered activate @bell 0
 
 [actions]
 p1 activate @bell ability 0
+
+[expect]
+tapped @bell
+pool p1 1
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
 p1 pass
 p2 pass
 
 [expect]
 life p1 21
-count p1 stack 1
-
-[actions]
-p1 pass
-p2 pass
-
-[expect]
-life p1 22
+zone @spark graveyard
 decision p1 priority main1

@@ -1,0 +1,53 @@
+# A Powerstone token is a colourless Powerstone artifact token with
+# "{T}: Add {C}. This mana can't be spent to cast a nonartifact spell"
+# (CR 111.10h, 106.6, 106.6a). Its mana cannot cast a creature spell,
+# but pays for an artifact spell.
+scenario a-powerstone-token-cannot-pay-for-a-nonartifact-spell
+cites 111.10 111.10h 106.6 106.6a
+source cr-rule 111.10h
+seats 2
+format duel
+tag token mana cast
+def "Quarry Dig" sorcery cost {R} token 1 "Dust Piece"
+def "Dust Piece" token-kind Powerstone
+def "Ember Cub" creature 1/1 cost {C}
+def "Brass Cog" artifact cost {C}
+
+[setup]
+card p1 hand "Quarry Dig" as @dig
+card p1 hand "Ember Cub" as @cub
+card p1 hand "Brass Cog" as @cog
+mana p1 {R}
+await @piece "Dust Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dig
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+pool p1 0
+
+[actions]
+p1 activate @piece
+
+[expect]
+tapped @piece
+pool p1 1
+not-castable @cub
+castable @cog
+
+[actions]
+p1 cast @cog
+p1 pass
+p2 pass
+
+[expect]
+pool p1 0
+zone @cog battlefield
+tokens p1 1 artifact

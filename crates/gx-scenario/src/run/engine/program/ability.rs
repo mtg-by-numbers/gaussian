@@ -128,18 +128,25 @@ pub(super) const ABILITY_ROUTINES: u16 = 0x1000;
 /// Activated abilities per def.
 pub(super) const ABILITIES: usize = 8;
 
-/// One `adds` mana word: a single mana type's units (`{R}`, `{G}{G}`, `{2}`
-/// as colourless), as `gx-state::event::mana::word`.
-pub(super) fn mana_word(m: &str) -> Result<u32, String> {
+/// One `adds` mana word with spending restriction `class` (0 = unrestricted,
+/// CR 106.6): a single mana type's units (`{R}`, `{G}{G}`, `{2}` as colourless),
+/// as `gx-state::event::mana::word`.
+pub(super) fn mana_word_with(m: &str, class: u8) -> Result<u32, String> {
     use gx_state::event::mana;
     let p = pips(m, true)?;
     let mut kinds = p.iter().enumerate().filter(|(_, n)| **n > 0);
     match (kinds.next(), kinds.next()) {
         (Some((ty, &n)), None) if ty < mana::TYPES => {
-            Ok(mana::word(mana::key(0, ty as u8, mana::GENERIC), n))
+            Ok(mana::word(mana::key(class, ty as u8, mana::GENERIC), n))
         }
         _ => Err(format!("adds {m}: one mana type per word")),
     }
+}
+
+/// One unrestricted `adds` mana word: a single mana type's units (`{R}`,
+/// `{G}{G}`, `{2}` as colourless), as `gx-state::event::mana::word`.
+pub(super) fn mana_word(m: &str) -> Result<u32, String> {
+    mana_word_with(m, 0)
 }
 
 /// The 605.1a mana-ability bit of an effect (gx-prog `mana_bit`): no target
@@ -176,7 +183,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
     let adds = a
         .adds
         .iter()
-        .map(|m| mana_word(m))
+        .map(|m| mana_word_with(m, a.class))
         .collect::<Result<_, _>>()?;
     let targets = if mutation == Mutation::AbilityTargetsDropped {
         Vec::new()

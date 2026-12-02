@@ -230,6 +230,13 @@ fn pool_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
+/// Whether `ab` carries an "activate only as an instant" restriction
+/// (`leg::INSTANT_ONLY`, CR 602.5e), so it cannot be activated while paying
+/// a cost (CR 605.3a).
+pub(super) fn instant_only(ab: &Ability<'_>) -> bool {
+    ab.costs.iter().any(|l| l.kind == leg::INSTANT_ONLY)
+}
+
 /// Whether `seat` can pay every leg of `ab` from source `slot` now (CR
 /// 602.2b): the life legs together (119.4, 118.3), and for the chosen legs
 /// enough distinct candidates together, the source being no candidate when
@@ -268,6 +275,7 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN => once = true,
+            leg::INSTANT_ONLY => {}
             k if chosen(k) && usize::from(l.n) <= NIBBLE => picks += 1,
             _ => return false,
         }
@@ -386,6 +394,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
+        leg::INSTANT_ONLY => cx.set(at + PART, 1, next(i))?,
         _ if u16::from(k) >= l.n => cx.set(at + PART, 1, next(i))?,
         _ => {
             // A leg with fewer candidates than it still needs cannot be

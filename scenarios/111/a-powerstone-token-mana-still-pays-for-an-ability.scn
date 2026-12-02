@@ -1,0 +1,57 @@
+# A Powerstone token's mana can't be spent to cast a nonartifact spell,
+# but it can still pay for an activated ability — even a nonartifact
+# permanent's ability (CR 111.10h, 106.6, 106.6a).
+scenario a-powerstone-token-mana-still-pays-for-an-ability
+cites 111.10 111.10h 106.6 106.6a
+source cr-rule 106.6a
+seats 2
+format duel
+tag token mana activate
+def "Quarry Dig" sorcery cost {R} token 1 "Dust Piece"
+def "Dust Piece" token-kind Powerstone
+def "Ember Cub" creature 1/1 cost {C}
+def "Spark Acolyte" creature 1/1 activated {C} "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 hand "Quarry Dig" as @dig
+card p1 hand "Ember Cub" as @cub
+card p1 battlefield "Spark Acolyte" as @acolyte
+mana p1 {R}
+await @piece "Dust Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dig
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+pool p1 0
+
+[actions]
+p1 activate @piece
+
+[expect]
+tapped @piece
+pool p1 1
+not-castable @cub
+offered activate @acolyte
+
+[actions]
+p1 activate @acolyte
+
+[expect]
+pool p1 0
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+life p1 22

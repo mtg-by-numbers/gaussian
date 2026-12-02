@@ -1,11 +1,15 @@
 //! `gx-scenario::run::engine::program::mana`: `mana-choice` compiled to one
-//! mana ability per colour (w7-mana; CR 106.1, 605.1a), and the table's
-//! flexible-mana flag (`Program::has_flex_mana`).
+//! mana ability per colour (w7-mana; CR 106.1, 605.1a), the table's
+//! flexible-mana flag (`Program::has_flex_mana`), and its restricted-mana
+//! flag (`Program::has_restricted_mana`, CR 106.6).
 
 use super::super::mutant::Mutation;
 use super::ability::{AbilityRow, mana_ability, mana_word};
 use super::{ScenarioProgram, routine};
 use crate::dsl::ManaWords;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::event::mana;
 
 /// The mana abilities of `mana-choice` (CR 106.1, 605.1a): `{T}`: add one
 /// mana of one colour, one ability per colour in W U B R G order, so the
@@ -58,4 +62,32 @@ pub(super) fn flex(p: &ScenarioProgram, m: Mutation) -> bool {
             let free = |a: &&AbilityRow| a.mana && a.cost == [0; 8] && a.legs.is_empty();
             r.abilities.iter().filter(free).count() >= 2
         })
+}
+
+/// Whether a routine's `ops` add a mana unit with a non-zero restriction class
+/// (CR 106.6): an `ADD_MANA` whose constant word carries a class byte.
+fn ops_restricted(ops: &[Op], consts: &[u32]) -> bool {
+    ops.iter().any(|&op| {
+        let Some(ins) = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana) else {
+            return false;
+        };
+        matches!(
+            ins.args.get(1),
+            Some(Arg::Const(k))
+                if consts
+                    .get(usize::from(*k))
+                    .is_some_and(|w| mana::class(mana::key_of(*w)) != 0)
+        )
+    })
+}
+
+/// Whether any row adds mana with a spending restriction
+/// (`Program::has_restricted_mana`, CR 106.6).
+pub(super) fn restricted(p: &ScenarioProgram, _m: Mutation) -> bool {
+    p.rows.iter().any(|r| {
+        ops_restricted(&r.ops, &r.consts)
+            || r.abilities
+                .iter()
+                .any(|a| ops_restricted(&a.ops, &a.consts))
+    })
 }

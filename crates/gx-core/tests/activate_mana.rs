@@ -10,9 +10,10 @@ use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
 use gx_core::legal::{self, class, class_of};
+use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Spell, Timing, mana_bit};
+use gx_prog::spell::{Ability, Leg, Spell, Timing, leg, mana_bit};
 use gx_state::event::{EmitStore, Event, EventKind, mana, push_ability};
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
@@ -43,8 +44,16 @@ const CONSTS: [u32; 1] = [RED];
 const SIEVE: u16 = 5;
 /// "Moss Font": add `{G}`, no cost at all: always activatable.
 const FONT: u16 = 6;
+/// "Chime Bell": `{T}`: add `{R}`, activate only as an instant (CR 602.5e).
+const BELL: u16 = 8;
 const SIEVE_ROUTINE: u16 = 23;
 const FONT_ROUTINE: u16 = 24;
+const BELL_ROUTINE: u16 = 25;
+const INSTANT_LEGS: [Leg; 1] = [Leg {
+    kind: leg::INSTANT_ONLY,
+    n: 0,
+    filter: Filter::ANY,
+}];
 const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
 const GREEN_CONSTS: [u32; 1] = [GREEN];
 
@@ -88,6 +97,7 @@ impl Book {
             LENS => (&self.idol, LENS_ROUTINE, true),
             SIEVE => (&self.stone, SIEVE_ROUTINE, false),
             FONT => (&self.stone, FONT_ROUTINE, false),
+            BELL => (&self.stone, BELL_ROUTINE, false),
             _ => return None,
         };
         let red = u8::from(card == LENS || card == SIEVE);
@@ -102,7 +112,7 @@ impl Book {
                 routine,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs: if card == BELL { &INSTANT_LEGS } else { &[] },
             identity: 0,
             zone: 0,
         })
@@ -135,6 +145,7 @@ impl Program for Book {
             LENS_ROUTINE => self.ability_of(LENS),
             SIEVE_ROUTINE => self.ability_of(SIEVE),
             FONT_ROUTINE => self.ability_of(FONT),
+            BELL_ROUTINE => self.ability_of(BELL),
             _ => None,
         }
     }
@@ -659,5 +670,44 @@ fn a_mana_window_that_cannot_pay_offers_to_abandon() {
     assert_eq!(w.stack_len(), 0);
     assert_eq!(w.hand(0), hand);
     assert!(!tapped(&w, stones[0]), "the cast rolled back");
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// An instant-only mana ability (`leg::INSTANT_ONLY`, CR 602.5e) is offered
+/// at priority and resolves without the stack, but is excluded from payment
+/// windows (CR 605.3a) and from potential mana while paying.
+#[test]
+fn an_instant_only_mana_ability_skips_the_payment_window() {
+    let (mut w, stones) = world_with(STONE);
+    let mut bells = [ObjRef::NONE; 4];
+    for s in 0..4u8 {
+        let o = w.with(|cx| {
+            let b = cx.batch().unwrap();
+            let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+            let ev =
+                Event::zone_move(b, 320 + u32::from(s), to, Cause::Create).with_b(u32::from(BELL));
+            cx.emit_with(&ev, &[]).unwrap()
+        });
+        w.g.slots[o.slot as usize].set_controller(s);
+        bells[usize::from(s)] = o;
+    }
+    let armed = gx_alloc::check::arm();
+    let d = w.until_action();
+    let seat = usize::from(d.seat);
+    assert!(mana_code(&mut w, &d, bells[seat].slot).is_some());
+    let cast = w.find(&d, class::CAST).expect("castable via stone");
+    let win = decision(w.apply(&d, cast));
+    assert_eq!((win.kind, win.topic), (DecisionKind::Choose, Topic::Mana));
+    assert!(mana_code(&mut w, &win, bells[seat].slot).is_none());
+    let pay_stone = mana_code(&mut w, &win, stones[seat].slot).expect("plain stone");
+    let p = decision(w.apply(&win, pay_stone));
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, d.seat));
+    assert_eq!(w.stack_len(), 1);
+    assert!(!tapped(&w, bells[seat]));
+    let act_bell = mana_code(&mut w, &p, bells[seat].slot).expect("bell at priority");
+    let p2 = decision(w.apply(&p, act_bell));
+    assert_eq!((p2.kind, p2.seat), (DecisionKind::Priority, d.seat));
+    assert!(tapped(&w, bells[seat]));
+    assert_eq!(w.stack_len(), 1, "mana ability skips the stack");
     assert_eq!(armed.disarm(), 0);
 }
