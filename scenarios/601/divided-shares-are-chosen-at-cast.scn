@@ -21,7 +21,13 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 cast @spark target @a target @b divide 2 1
+p1 cast @spark target @a target @b divide 2
+
+[expect]
+share @spark 0 2
+
+[actions]
+p1 choose 1
 
 [expect]
 zone @spark stack
