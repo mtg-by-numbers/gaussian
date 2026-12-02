@@ -1,0 +1,532 @@
+// Canonical decision translation for dirac's adapter (canon.go): maps each
+// dirac.Decision into canonical options under the grain rules and applies the
+// chosen kernel action.
+package main
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/adams-shaun/gorge/dirac"
+	"github.com/adams-shaun/gorge/dirac/canon"
+	"github.com/adams-shaun/gorge/dirac/kop"
+	"github.com/adams-shaun/gorge/engine/cards"
+	"github.com/adams-shaun/gorge/internal/xcanon"
+)
+
+func (c *canonGame) unencodable(format string, args ...any) {
+	c.stop(xcanon.ClassUnencodable, fmt.Sprintf(format, args...))
+}
+
+func (c *canonGame) translator() *canon.Translator {
+	tr := c.deal.ct.tr
+	tr.S = &c.s
+	tr.D = &c.d
+	tr.KP = &c.kp
+	return &tr
+}
+
+// handle translates and answers the pending kernel decision in c.d.
+func (c *canonGame) handle() {
+	switch c.d.Kind {
+	case dirac.DkPriority:
+		c.priority()
+	case dirac.DkAttackers:
+		c.attackers()
+	case dirac.DkBlockers:
+		c.blockers()
+	case dirac.DkMulligan:
+		c.mulligan()
+	case dirac.DkTriggerOrder:
+		c.triggerOrder()
+	case dirac.DkTarget:
+		c.target()
+	case dirac.DkModes:
+		c.modes()
+	case dirac.DkChoose:
+		c.choose()
+	default:
+		c.unencodable("decision kind %d has no canonical form", c.d.Kind)
+	}
+}
+
+// isCastAction reports whether k is a kernel spell-cast action.
+func isCastAction(k dirac.ActionKind) bool {
+	return isFixedCastKind(k)
+}
+
+// abilityOrdinal returns the ordinal of a printed non-mana activated ability
+// on obj's current face, matching cmd/enginebench's abilityOrdinal.
+func (c *canonGame) abilityOrdinal(tr *canon.Translator, a dirac.Action) (uint16, bool) {
+	mode := a.Mode()
+	if mode&0x80 != 0 {
+		return 0, false
+	}
+	ca := tr.Action(a)
+	if ca.Kind() != canon.ActActivate {
+		return 0, false
+	}
+	faceAb := ca.Mode()
+	if faceAb >= canon.CyclingAltBit {
+		return 0, false
+	}
+	obj := dirac.Obj(a.Source())
+	cid := c.s.ObjCard(obj)
+	tbl := c.deal.ct.tbl
+	if int(cid) >= len(tbl.Cards) {
+		return 0, false
+	}
+	var gc *cards.Card
+	var ok bool
+	if tbl.Cards[cid].Types&kop.TToken != 0 {
+		gc, ok = c.deal.reg.Token(tbl.Cards[cid].Name)
+	} else if int(cid) < len(tr.GName) {
+		gc, ok = c.deal.reg.Lookup(tr.GName[cid])
+	}
+	if !ok || gc == nil {
+		return 0, false
+	}
+	fi := int(tbl.Cards[cid].Face)
+	if tbl.Cards[cid].FaceMode == kop.FacePrototype {
+		fi = 0
+	}
+	if fi < 0 || fi >= len(gc.Faces) || gc.Faces[fi] == nil {
+		return 0, false
+	}
+	abs := gc.Faces[fi].Abilities
+	if int(faceAb) >= len(abs) {
+		return 0, false
+	}
+	n := 0
+	for i := 0; i < int(faceAb); i++ {
+		sa := abs[i]
+		if sa.Kind != "AB" || cards.IsManaAbilitySA(sa) {
+			continue
+		}
+		n++
+	}
+	return uint16(n), true
+}
+
+// castExtra extracts the canonical x operand (face or alternative-cost index)
+// for a kernel cast action.
+func castExtra(tr *canon.Translator, a dirac.Action) uint16 {
+	ca := tr.Action(a)
+	switch ca.Kind() {
+	case canon.ActCastFace:
+		return uint16(ca.Mode() >> 4)
+	case canon.ActCast:
+		return uint16(canon.CastAlt(ca))
+	case canon.ActCastCasualty, canon.ActCastImpended, canon.ActCastKickedAlt:
+		return uint16(ca.Mode() >> 4)
+	}
+	return 0
+}
+
+// priority poses a priority decision: pass, play land, cast (dirac auto-pays),
+// or activate a non-mana ability.
+func (c *canonGame) priority() {
+	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
+	tr := c.translator()
+	n := int(c.d.N)
+	cands := make([]cand, 0, n)
+	for i := 0; i < n; i++ {
+		a := c.d.Options[i]
+		src := dirac.Obj(a.Source())
+		switch k := a.Kind(); {
+		case k == dirac.AkPass:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPass, 0, 0, 0, 0), act: a})
+		case k == dirac.AkPlayLand:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPlayLand, c.ref(src), 0, 0, c.ownerFlags(src)), act: a})
+		case k == dirac.AkActivate:
+			x, ok := c.abilityOrdinal(tr, a)
+			if !ok {
+				c.unencodable("ability option mode %d of object %d has no printed ordinal", a.Mode(), src)
+				return
+			}
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActActivate, c.ref(src), 0, x, c.ownerFlags(src)), act: a})
+		case isCastAction(k):
+			x := castExtra(tr, a)
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(src), 0, x, c.ownerFlags(src)), act: a})
+		default:
+			c.unencodable("priority action kind %d has no canonical form", k)
+			return
+		}
+	}
+	if c.stopped {
+		return
+	}
+	ch, ok := c.pose(xcanon.KindPriority, 0, cands)
+	if !ok {
+		return
+	}
+	u := xcanon.Unpack(ch.code)
+	if u.Act == xcanon.ActCast {
+		c.ctxAct, c.ctxSrc = xcanon.ActCast, dirac.Obj(ch.act.Source())
+	} else if u.Act == xcanon.ActActivate {
+		c.ctxAct, c.ctxSrc = xcanon.ActActivate, dirac.Obj(ch.act.Source())
+	}
+	c.apply(ch.act)
+}
+
+func (c *canonGame) mulligan() {
+	n := int(c.d.N)
+	cands := make([]cand, 0, n)
+	for i := 0; i < n; i++ {
+		a := c.d.Options[i]
+		switch a.Kind() {
+		case dirac.AkKeep:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActKeep, 0, 0, 0, 0), act: a})
+		case dirac.AkMulligan:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActMulligan, 0, 0, 0, 0), act: a})
+		default:
+			c.unencodable("mulligan action kind %d has no canonical form", a.Kind())
+			return
+		}
+	}
+	if ch, ok := c.pose(xcanon.KindMulligan, 0, cands); ok {
+		c.apply(ch.act)
+	}
+}
+
+func (c *canonGame) triggerOrder() {
+	n := int(c.d.N)
+	cands := make([]cand, 0, n)
+	for i := 0; i < n; i++ {
+		a := c.d.Options[i]
+		if a.Kind() != dirac.AkOrder {
+			c.unencodable("trigger order action kind %d has no canonical form", a.Kind())
+			return
+		}
+		src := dirac.Obj(a.Source())
+		cands = append(cands, cand{
+			code: xcanon.Pack(xcanon.ActOrder, c.ref(src), 0, uint16(a.Mode()), c.ownerFlags(src)),
+			act:  a,
+		})
+	}
+	if ch, ok := c.pose(xcanon.KindOrder, 0, cands); ok {
+		c.apply(ch.act)
+	}
+}
+
+func (c *canonGame) target() {
+	n := int(c.d.N)
+	cands := make([]cand, 0, n)
+	for i := 0; i < n; i++ {
+		a := c.d.Options[i]
+		if a.Kind() == dirac.AkDone || (a.Kind() == dirac.AkTarget && a.Target() == dirac.NoTarget) {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), act: a})
+			continue
+		}
+		if a.Kind() != dirac.AkTarget {
+			c.unencodable("target action kind %d has no canonical form", a.Kind())
+			return
+		}
+		tgt := a.Target()
+		switch {
+		case dirac.IsObjTarget(tgt):
+			obj := dirac.Obj(tgt)
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActTarget, 0, c.ref(obj), 0, c.ownerFlags(obj)), act: a})
+		case tgt >= dirac.PlayerTarget0 && tgt <= dirac.PlayerTarget0+(dirac.MaxSeats-1):
+			seat := dirac.CodeSeat(tgt)
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActTarget, 0, xcanon.SeatRef(seat), 0, 0), act: a})
+		default:
+			if idx, ok := dirac.StackTargetIndex(tgt); ok {
+				r, rok := c.refs.stackRefAt(idx)
+				if !rok {
+					c.unencodable("stack target index %d has no canonical ref", idx)
+					return
+				}
+				owner := uint8(0)
+				if idx < int(c.kp.NStack) {
+					owner = xcanon.OwnerFlag(int(c.kp.Stack[idx].Ctrl))
+				}
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActTarget, 0, r, 0, owner), act: a})
+				continue
+			}
+			c.unencodable("target code %d has no canonical form", tgt)
+			return
+		}
+	}
+	if c.stopped {
+		return
+	}
+	purp := c.purpose(dirac.NoObj)
+	if _, _, _, building := c.s.Building(); building {
+		if top := int(c.kp.NStack) - 1; top >= 0 && c.kp.Stack[top].Kind == 2 {
+			if r, ok := c.refs.stackRefAt(top); ok {
+				purp = xcanon.Pack(c.ctxAct, r, 0, 0, xcanon.OwnerFlag(int(c.kp.Stack[top].Ctrl)))
+			}
+		}
+	}
+	if ch, ok := c.pose(xcanon.KindChoose, purp, cands); ok {
+		c.apply(ch.act)
+	}
+}
+
+func (c *canonGame) modes() {
+	tr := c.translator()
+	n := int(c.d.N)
+	cands := make([]cand, 0, n)
+	for i := 0; i < n; i++ {
+		a := c.d.Options[i]
+		if a.Kind() == dirac.AkDone {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), act: a})
+			continue
+		}
+		if a.Kind() != dirac.AkMode {
+			c.unencodable("modes action kind %d has no canonical form", a.Kind())
+			return
+		}
+		ca := tr.Action(a)
+		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActMode, 0, 0, uint16(ca.Mode()), 0), act: a})
+	}
+	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(dirac.NoObj), cands); ok {
+		c.apply(ch.act)
+	}
+}
+
+// choose translates a DkChoose decision using dirac/canon's gorge-aligned
+// vocabulary so every sub-kind matches cmd/enginebench's canonical encoding.
+func (c *canonGame) choose() {
+	n := int(c.d.N)
+	if n == 0 {
+		c.unencodable("choose decision without options")
+		return
+	}
+	tr := c.translator()
+	if tr.DKind() == canon.DArrange {
+		c.unencodable("arrange decision has no canonical form")
+		return
+	}
+	// Mana-colour choices (matching gorge's internal "mana" choose handling)
+	// are answered beneath the canonical surface.
+	allMana := true
+	for i := 0; i < n; i++ {
+		ca := tr.Action(c.d.Options[i])
+		if ca.Kind() < canon.ActChoose {
+			allMana = false
+			break
+		}
+		idx := int(ca.Kind() - canon.ActChoose)
+		if idx >= len(canon.ChooseKinds) || canon.ChooseKinds[idx] != "mana" {
+			allMana = false
+			break
+		}
+	}
+	if allMana {
+		c.apply(c.d.Options[0])
+		return
+	}
+
+	cands := make([]cand, 0, n)
+	fallback := dirac.NoObj
+	if c.d.Sub == dirac.ChCommanderZone {
+		fallback = dirac.Obj(c.d.Options[0].Source())
+	}
+	for i := 0; i < n; i++ {
+		a := c.d.Options[i]
+		if a.Kind() == dirac.AkDone {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), act: a})
+			continue
+		}
+		ca := tr.Action(a)
+		k := ca.Kind()
+		switch {
+		case k == canon.ActYes:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActYes, 0, 0, 0, 0), act: a})
+		case k == canon.ActNo:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNo, 0, 0, 0, 0), act: a})
+		case k == canon.ActCommanderZone:
+			if ca.Mode() == 0 {
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActYes, 0, 0, 0, 0), act: a})
+			} else {
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNo, 0, 0, 0, 0), act: a})
+			}
+		case k == canon.ActMode:
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActMode, 0, 0, uint16(ca.Mode()), 0), act: a})
+		case k >= canon.ActChoose && int(k-canon.ActChoose) < len(canon.ChooseKinds):
+			name := canon.ChooseKinds[k-canon.ActChoose]
+			switch name {
+			case "yes", "trigger_cost_pay":
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActYes, 0, 0, 0, 0), act: a})
+			case "no", "trigger_cost_decline":
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNo, 0, 0, 0, 0), act: a})
+			case "color", "dungeon", "room":
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActMode, 0, 0, uint16(ca.Mode()), 0), act: a})
+			case "type":
+				val := uint16(ca.Tgt())<<8 | uint16(ca.Mode())
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActMode, 0, 0, val, 0), act: a})
+			case "x":
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNumber, 0, 0, uint16(ca.Mode()), 0), act: a})
+			case "discard", "sacrifice", "exile", "keep", "search", "dig", "hideaway", "hand_move", "tapcost", "clone":
+				if ca.Src() == canon.RefNone {
+					c.unencodable("choose %q option has no object", name)
+					return
+				}
+				obj := dirac.Obj(ca.Src())
+				cands = append(cands, cand{code: xcanon.Pack(xcanon.ActPick, c.ref(obj), 0, 0, c.ownerFlags(obj)), act: a})
+			default:
+				c.unencodable("choose decision of kind %q", name)
+				return
+			}
+		default:
+			c.unencodable("choose decision sub %d (canon kind %d) has no canonical form", c.d.Sub, k)
+			return
+		}
+	}
+	if c.stopped {
+		return
+	}
+	var purp uint64
+	if c.d.Sub == dirac.ChCommanderZone && fallback != dirac.NoObj {
+		purp = xcanon.Pack(c.ctxAct, c.ref(fallback), 0, 0, c.ownerFlags(fallback))
+	} else {
+		purp = c.purpose(fallback)
+	}
+	if ch, ok := c.pose(xcanon.KindChoose, purp, cands); ok {
+		c.apply(ch.act)
+	}
+}
+
+type combatCreature struct {
+	obj dirac.Obj
+	ref uint16
+}
+
+func (c *canonGame) undecidedCreatures(kind dirac.ActionKind, decided []bool) ([]combatCreature, dirac.Action, bool) {
+	var seen [dirac.MaxObj]bool
+	var out []combatCreature
+	var doneAct dirac.Action
+	hasDone := false
+	for i := 0; i < int(c.d.N); i++ {
+		a := c.d.Options[i]
+		if a.Kind() == dirac.AkDone {
+			doneAct = a
+			hasDone = true
+			continue
+		}
+		if a.Kind() != kind {
+			continue
+		}
+		obj := dirac.Obj(a.Source())
+		if int(obj) >= dirac.MaxObj || decided[obj] || seen[obj] {
+			continue
+		}
+		seen[obj] = true
+		out = append(out, combatCreature{obj: obj, ref: c.ref(obj)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ref < out[j].ref })
+	return out, doneAct, hasDone
+}
+
+// attackers decomposes dirac's multi-step attacker declaration into one
+// canonical decision per creature in ascending ref order.
+func (c *canonGame) attackers() {
+	var decided [dirac.MaxObj]bool
+	for !c.stopped && c.d.Kind == dirac.DkAttackers {
+		crs, doneAct, hasDone := c.undecidedCreatures(dirac.AkAttack, decided[:])
+		if c.stopped {
+			return
+		}
+		if len(crs) == 0 {
+			if !hasDone {
+				c.unencodable("attackers declaration has no done option after all creatures decided")
+				return
+			}
+			c.apply(doneAct)
+			return
+		}
+		cr := crs[0]
+		decided[cr.obj] = true
+		var cands []cand
+		for i := 0; i < int(c.d.N); i++ {
+			a := c.d.Options[i]
+			if a.Kind() != dirac.AkAttack || dirac.Obj(a.Source()) != cr.obj {
+				continue
+			}
+			tgt := a.Target()
+			var defRef uint16
+			var flags uint8
+			if dirac.IsObjTarget(tgt) {
+				defObj := dirac.Obj(tgt)
+				defRef = c.ref(defObj)
+				flags = c.ownerFlags(defObj)
+			} else if tgt >= dirac.PlayerTarget0 && tgt <= dirac.PlayerTarget0+(dirac.MaxSeats-1) {
+				defRef = xcanon.SeatRef(dirac.CodeSeat(tgt))
+			} else {
+				c.unencodable("attack target code %d has no canonical form", tgt)
+				return
+			}
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActAttack, cr.ref, defRef, 0, flags), act: a})
+		}
+		if c.stopped {
+			return
+		}
+		required := c.s.MustAttack(cr.obj) || (!hasDone && len(crs) == 1)
+		if !required || len(cands) == 0 {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoAttack, cr.ref, 0, 0, 0), act: 0, noOp: true})
+		}
+		ch, ok := c.pose(xcanon.KindAttack, 0, cands)
+		if !ok {
+			return
+		}
+		if ch.noOp {
+			continue
+		}
+		c.apply(ch.act)
+		if !c.stepOne() {
+			return
+		}
+	}
+}
+
+// blockers decomposes dirac's multi-step blocker declaration into one
+// canonical decision per creature in ascending ref order.
+func (c *canonGame) blockers() {
+	var decided [dirac.MaxObj]bool
+	for !c.stopped && c.d.Kind == dirac.DkBlockers {
+		crs, doneAct, hasDone := c.undecidedCreatures(dirac.AkBlock, decided[:])
+		if c.stopped {
+			return
+		}
+		if len(crs) == 0 {
+			if !hasDone {
+				c.unencodable("blockers declaration has no done option after all creatures decided")
+				return
+			}
+			c.apply(doneAct)
+			return
+		}
+		cr := crs[0]
+		decided[cr.obj] = true
+		crFlags := c.ownerFlags(cr.obj)
+		var cands []cand
+		for i := 0; i < int(c.d.N); i++ {
+			a := c.d.Options[i]
+			if a.Kind() != dirac.AkBlock || dirac.Obj(a.Source()) != cr.obj {
+				continue
+			}
+			atkObj := dirac.Obj(a.Target())
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActBlock, cr.ref, c.ref(atkObj), 0, crFlags), act: a})
+		}
+		if c.stopped {
+			return
+		}
+		required := !hasDone && len(crs) == 1
+		if !required || len(cands) == 0 {
+			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoBlock, cr.ref, 0, 0, crFlags), act: 0, noOp: true})
+		}
+		ch, ok := c.pose(xcanon.KindBlock, 0, cands)
+		if !ok {
+			return
+		}
+		if ch.noOp {
+			continue
+		}
+		c.apply(ch.act)
+		if !c.stepOne() {
+			return
+		}
+	}
+}

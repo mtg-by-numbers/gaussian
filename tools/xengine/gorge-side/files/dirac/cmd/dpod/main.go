@@ -73,6 +73,8 @@ const (
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 type summary struct {
+	Policy     string         `json:"policy,omitempty"`
+	TraceHash  string         `json:"trace_hash,omitempty"`
 	Games      int            `json:"games"`
 	Turns      int64          `json:"turns"`
 	Decisions  int64          `json:"decisions"`
@@ -81,7 +83,8 @@ type summary struct {
 	StallKinds map[string]int `json:"stall_kinds,omitempty"`
 	Errors     int            `json:"errors"`
 	Wins       [podSeats]int  `json:"wins"`
-	Substitute map[string]int `json:"substituted"` // card -> copies replaced, over the five decks
+	Substitute map[string]int `json:"substituted,omitempty"` // card -> copies replaced, over the five decks
+	Detail     any            `json:"detail,omitempty"`
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -94,14 +97,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	games := fs.Int("games", -1, "exact number of games to play (0: load corpus/decks and exit for RSS floor)")
 	seed := fs.Uint64("seed", 1, "base seed; game g uses seed+g")
 	seedListPath := fs.String("seed-list", "", "file with one uint64 seed per line")
-	startPath := fs.String("start", "", "scripted start file (JSON/JSONL: libraries, opening hands, first_player)")
+	startPath := fs.String("start", "", "scripted start file (canonical start lines, or JSON/JSONL: libraries, opening hands, first_player)")
+	tracePath := fs.String("trace", "", "canon policy: write the canonical trace (header, D, S, E and X records) here")
+	traceVerbose := fs.Bool("trace-verbose", false, "canon policy: also write each decision's sorted options (O) and each sync point's projection bytes (P)")
 	digestPath := fs.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 	write := fs.String("write", "", "write the substituted deck files and substitutions.tsv here")
 	sumPath := fs.String("summary", "", "summary file (default: stdout)")
 	censusDir := fs.String("census", "", "census every Commander deck file in this directory instead of playing")
 	censusOut := fs.String("census-out", "", "directory -census writes decks.tsv and blockers.tsv to")
 	censusChunk := fs.Int("census-chunk", 50, "decks per -census table build")
-	policy := fs.String("policy", policyRandom, "every seat's player: random, hbot, or fixed")
+	policy := fs.String("policy", policyRandom, "every seat's player: random, hbot, fixed, canon-fixed, or canon-random")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -122,8 +127,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if !setFlags["policy"] && (*games >= 0 || *seedListPath != "" || *digestPath != "" || *startPath != "") {
 		*policy = policyFixed
 	}
-	if *policy != policyRandom && *policy != policyHBot && *policy != policyFixed {
-		fmt.Fprintf(stderr, "dpod: -policy %q: want random, hbot or fixed\n", *policy)
+	if *policy != policyRandom && *policy != policyHBot && *policy != policyFixed && !isCanonPolicy(*policy) {
+		fmt.Fprintf(stderr, "dpod: -policy %q: want random, hbot, fixed, canon-fixed or canon-random\n", *policy)
 		return 2
 	}
 	if *censusDir != "" {
@@ -142,6 +147,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		seed:         *seed,
 		seedListPath: *seedListPath,
 		startPath:    *startPath,
+		tracePath:    *tracePath,
+		traceVerbose: *traceVerbose,
 		digestPath:   *digestPath,
 		policy:       *policy,
 		write:        *write,
@@ -704,6 +711,8 @@ type playOpts struct {
 	seed         uint64
 	seedListPath string
 	startPath    string
+	tracePath    string
+	traceVerbose bool
 	digestPath   string
 	policy       string
 	write        string
@@ -731,6 +740,37 @@ func playWithOpts(opts playOpts, stdout io.Writer) error {
 	reg, err := cards.SharedCorpus(opts.cardsDir)
 	if err != nil {
 		return err
+	}
+	if isCanonPolicy(opts.policy) {
+		if opts.startPath == "" {
+			return fmt.Errorf("-policy %s needs -start with canonical start lines", opts.policy)
+		}
+		sf, err := loadStartFile(opts.startPath)
+		if err != nil {
+			return err
+		}
+		if sf.canon == nil {
+			return fmt.Errorf("-policy %s needs -start with canonical start lines", opts.policy)
+		}
+		var sum summary
+		if err := runCanon(&sum, reg, opts.deckDir, canonRunOpts{
+			policy:  opts.policy,
+			start:   sf.canon,
+			games:   opts.games,
+			trace:   opts.tracePath,
+			verbose: opts.traceVerbose,
+		}); err != nil {
+			return err
+		}
+		b, err := json.Marshal(sum)
+		if err != nil {
+			return err
+		}
+		if opts.sumPath == "" {
+			_, err = fmt.Fprintln(stdout, string(b))
+			return err
+		}
+		return os.WriteFile(opts.sumPath, append(b, '\n'), 0o644)
 	}
 	p, err := buildPodForSeats(reg, opts.deckDir, opts.seats)
 	if err != nil {
