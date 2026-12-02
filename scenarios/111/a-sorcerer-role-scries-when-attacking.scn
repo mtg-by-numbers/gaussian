@@ -1,8 +1,9 @@
 # A Sorcerer Role token is a colourless Aura Role enchantment token with
-# "Enchant creature" and a trigger that scries 1 whenever the enchanted
-# creature attacks (CR 111.10, 111.10n): attacking with an unattached creature
-# does not trigger it, while attacking with the enchanted creature scries 1 so
-# bottoming the top card draws the next card.
+# "Enchant creature", "+1/+1", and a trigger that scries 1 whenever the
+# enchanted creature attacks (CR 111.10, 111.10n): attaching to a 2/2 makes it
+# 3/3, attacking with an unattached creature does not trigger it, while
+# attacking with the enchanted creature scries 1 so bottoming the top card
+# draws the next card.
 scenario a-sorcerer-role-scries-when-attacking
 cites 111.10 111.10n
 source cr-rule 111.10n
@@ -38,6 +39,8 @@ attached @role @cat
 subtype @role Aura
 subtype @role Role
 colourless @role
+power @cat 3
+toughness @cat 3
 
 [actions]
 p1 pass-to p1 begin-combat

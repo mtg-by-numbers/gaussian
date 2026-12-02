@@ -16,6 +16,8 @@ group! {
     SetLifeSilent,
     /// A departed seat's life total still moves: a life gain or loss on a seat that left the game happens (CR 800.4i).
     DepartedLifeMoves,
+    /// A departed seat's life total reads 0 instead of last-known life (CR 800.4i).
+    DepartedLifeReadsZero,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -23,8 +25,36 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::LifeUnchanged, &["119.3"]),
     (M::SetLifeSilent, &["119.5"]),
-    (M::DepartedLifeMoves, &["800.4i"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DepartedLifeMoves,
+        &["800.4i"],
+        &["a-departed-seat-gains-no-life"],
+    ),
+    (
+        M::DepartedLifeReadsZero,
+        &["800.4i"],
+        &["a-departed-seat-reports-last-known-life"],
+    ),
+];
+
+impl Mutation {
+    /// A routine's text as this group's mutation reads it: under
+    /// `DepartedLifeReadsZero`, a `GET` of `prop::LIFE` (`#6`) on the
+    /// departed seat (`r0` loaded with `#1`) reads `0` instead of its
+    /// last-known life total (CR 800.4i).
+    pub(in crate::run::engine) fn life_text(self, t: &str) -> Option<String> {
+        if self == Self::DepartedLifeReadsZero && t.contains("LOAD r0, #1; GET r1, r0, #6;") {
+            Some(t.replace("GET r1, r0, #6", "LOAD r1, #0"))
+        } else {
+            None
+        }
+    }
+}
 
 impl<G: Layout> Game<G> {
     /// Runs an `op` the mutation replaces: `Some` when it did, instead of `exec`.

@@ -97,43 +97,78 @@ pub fn filter_subtypes(
     out
 }
 
-/// Applies a layer-4 subtype part to `x` (CR 613.1d, 205.3d): skips any added
-/// or set subtype id whose kind fits none of `x`'s current card types (an id
-/// no list names stays), and sets `ALL_CREATURE_TYPES` only on a creature or
-/// kindred. More ids than the cells hold is a capacity stall (the spill pool
-/// is not built; 02 "Limits").
-pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
-    let mut cur = match p.op {
-        Op::SetSubtypes => NONE,
-        // CR 205.3m: only the creature types go.
-        Op::SetCreatureSubtypes => {
-            let mut c = of(prog, x);
-            for id in c.iter_mut().filter(|id| creature_type(prog, **id)) {
-                *id = 0;
-            }
-            c
-        }
-        _ => of(prog, x),
+/// Clears the subtypes and `ALL_CREATURE_TYPES` flag that `Op::SetSubtypes`
+/// replaces (CR 205.1a, 205.3d): only subtype kinds that are both requested
+/// and match one of `t`'s card types go. Unknown-kind ids (`set_kinds == 0`)
+/// fall back to clearing every subtype and `ALL_CREATURE_TYPES`.
+fn clear_for_set(
+    prog: &dyn Program,
+    cur: &mut Subtypes,
+    flags: &mut u8,
+    ids: [u16; 4],
+    all: bool,
+    t: u16,
+) {
+    let set_kinds: u16 = if all {
+        ty::CREATURE | ty::KINDRED
+    } else {
+        ids.into_iter()
+            .filter(|&i| i != 0)
+            .fold(0u16, |acc, id| acc | prog.subtype_types(id))
     };
+    if set_kinds == 0 {
+        *cur = NONE;
+        *flags &= !ch_flag::ALL_CREATURE_TYPES;
+        return;
+    }
+    let replace_kinds = set_kinds & t;
+    for c in cur.iter_mut() {
+        if *c != 0 && prog.subtype_types(*c) & replace_kinds != 0 {
+            *c = 0;
+        }
+    }
+    if replace_kinds & (ty::CREATURE | ty::KINDRED) != 0 {
+        *flags &= !ch_flag::ALL_CREATURE_TYPES;
+    }
+}
+
+/// Applies a layer-4 subtype part to `x` (CR 613.1d, 205.1a, 205.3d):
+/// `SetSubtypes` replaces only existing subtypes (and `ALL_CREATURE_TYPES`)
+/// whose card-type kinds both are requested and match `x`'s current card
+/// types; skips any added or set subtype id whose kind fits none of `x`'s
+/// current card types (an id no list names stays), and sets
+/// `ALL_CREATURE_TYPES` only on a creature or kindred. More ids than the cells
+/// hold is a capacity stall (the spill pool is not built; 02 "Limits").
+pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
     let t = super::types(x);
     let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;
     // Every creature type is a flag, not cells (CR 205.3m, 702.73a): a set
-    // replaces it (overriding a layer-4 changeling CDA too), a remove ends it
-    // only when it removes every one; CR 205.3d grants it only to creatures
-    // and kindred.
+    // replaces it only when creature/kindred types are being replaced, a
+    // remove ends it only when it removes every one; CR 205.3d grants it only
+    // to creatures and kindred.
     let all = p.arg == ALL_CREATURE_TYPES;
     let ids = if all { [0; 4] } else { ids(p.arg) };
+    let mut cur = of(prog, x);
     match p.op {
-        Op::AddSubtypes if all && can_all => x.flags |= ch_flag::ALL_CREATURE_TYPES,
-        Op::AddSubtypes => {}
-        Op::RemoveSubtypes if all => x.flags &= !ch_flag::ALL_CREATURE_TYPES,
-        Op::RemoveSubtypes => {}
-        _ => {
-            x.flags &= !ch_flag::ALL_CREATURE_TYPES;
+        Op::SetSubtypes => {
+            clear_for_set(prog, &mut cur, &mut x.flags, ids, all, t);
             if all && can_all {
                 x.flags |= ch_flag::ALL_CREATURE_TYPES;
             }
         }
+        // CR 205.3m: only the creature types go.
+        Op::SetCreatureSubtypes if can_all => {
+            for id in cur.iter_mut().filter(|id| creature_type(prog, **id)) {
+                *id = 0;
+            }
+            x.flags &= !ch_flag::ALL_CREATURE_TYPES;
+            if all {
+                x.flags |= ch_flag::ALL_CREATURE_TYPES;
+            }
+        }
+        Op::AddSubtypes if all && can_all => x.flags |= ch_flag::ALL_CREATURE_TYPES,
+        Op::RemoveSubtypes if all => x.flags &= !ch_flag::ALL_CREATURE_TYPES,
+        _ => {}
     }
     if p.op == Op::RemoveSubtypes {
         for c in cur.iter_mut() {

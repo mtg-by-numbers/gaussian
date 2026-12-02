@@ -85,7 +85,17 @@ pub(super) fn statics(
                 0,
                 0,
             ),
-            SubOp::Set => (layer::L4, Op::SetSubtypes, u64::from(ids.id(&s.name)), 0, 0),
+            SubOp::Set => (
+                layer::L4,
+                if m == Mutation::TypeSetAdds {
+                    Op::AddSubtypes
+                } else {
+                    Op::SetSubtypes
+                },
+                u64::from(ids.id(&s.name)),
+                0,
+                0,
+            ),
             SubOp::SetPt(p, t) => (layer::L7B, Op::SetPt, 0, p, t),
             SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
             SubOp::PumpPer(p, t, types, rel) => (

@@ -1,0 +1,34 @@
+# CR 205.1a, 205.3d: setting subtypes replaces only existing subtypes of the
+# matching card-type kinds and never drops subtypes when the requested subtype
+# is rejected for the object's card types. A land with Forest keeps Forest when
+# set to Elf; a land creature with Forest and Elf keeps Elf when set to Island;
+# a changeling land creature with Forest keeps all creature types when set to
+# Island.
+scenario setting-a-mismatched-subtype-preserves-other-kinds
+cites 205.1a 205.3d
+source cr-rule 205.1a
+seats 2
+format duel
+tag layer subtype
+def "Silt Grove" land subtype Forest static set-subtype Elf self
+def "Timber Stalker" land creature 2/2 subtype Forest subtype Elf static set-subtype Island self
+def "Shifting Glade" land creature 2/2 subtype Forest keywords changeling static set-subtype Island self
+
+[setup]
+card p1 battlefield "Silt Grove" as @grove
+card p1 battlefield "Timber Stalker" as @stalker
+card p1 battlefield "Shifting Glade" as @glade
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+subtype @grove Forest
+not-subtype @grove Elf
+subtype @stalker Island
+not-subtype @stalker Forest
+subtype @stalker Elf
+subtype @glade Island
+not-subtype @glade Forest
+subtype @glade Goblin

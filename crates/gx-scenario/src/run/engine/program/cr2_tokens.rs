@@ -179,7 +179,12 @@ fn mutate_roles(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
                 r.triggers.clear();
             }
             M::RoleStaticDropped => r.statics.clear(),
-            M::RoleBonusLost if matches!(kind, "RoleWicked" | "RoleVirtuous" | "RoleRoyal") => {
+            M::RoleBonusLost
+                if matches!(
+                    kind,
+                    "RoleWicked" | "RoleVirtuous" | "RoleRoyal" | "RoleSorcerer"
+                ) =>
+            {
                 r.statics.retain(|st| {
                     !matches!(
                         p.parts.get(&st.routine).map(|pt| pt.op),

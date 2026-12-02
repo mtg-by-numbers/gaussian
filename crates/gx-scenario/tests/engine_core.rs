@@ -547,7 +547,12 @@ fn role_part_two_faces_and_mutants() {
         ),
         (
             "scenarios/111/a-sorcerer-role-scries-when-attacking.scn",
-            &["SorcererNoScry", "KindEffectsLost", "KindTypesLost"],
+            &[
+                "RoleBonusLost",
+                "SorcererNoScry",
+                "KindEffectsLost",
+                "KindTypesLost",
+            ],
         ),
         (
             "scenarios/111/a-young-hero-role-adds-counter-when-small.scn",
@@ -566,6 +571,19 @@ fn role_part_two_faces_and_mutants() {
             let m = Mutation::by_name(name).unwrap_or_else(|| panic!("missing {name}"));
             let out = run::run(&sc, &pin, &mut CoreEngine::mutant(m));
             assert!(is_fail(&out), "{rel} under {name}: {out:?}");
+            if rel.ends_with("a-sorcerer-role-scries-when-attacking.scn") {
+                match *name {
+                    "RoleBonusLost" => assert!(
+                        matches!(&out, Outcome::Fail(ps) if ps.iter().any(|p| p.to_string().contains("Power(\"cat\", 3)"))),
+                        "RoleBonusLost must fail at power @cat 3: {out:?}"
+                    ),
+                    "SorcererNoScry" => assert!(
+                        matches!(&out, Outcome::Fail(ps) if ps.iter().any(|p| p.to_string().contains("Decision"))),
+                        "SorcererNoScry must fail at scry decision: {out:?}"
+                    ),
+                    _ => {}
+                }
+            }
         }
     }
 }

@@ -57,6 +57,20 @@ const S19: [Static; 1] = [Static {
     parts: 2,
     zones: 0,
 }];
+const S20: [Static; 1] = st(22);
+const S21: [Static; 1] = st(23);
+const S22: [Static; 1] = st(24);
+const S23: [Static; 1] = [Static {
+    routine: 25,
+    parts: 2,
+    zones: 0,
+}];
+const S24: [Static; 1] = st(26);
+const S25: [Static; 1] = [Static {
+    routine: 27,
+    parts: 2,
+    zones: 0,
+}];
 /// Test subtype ids by kind (what `Program::subtype_types` answers).
 const ELF_SUB: u16 = 20;
 const FIELD_SUB: u16 = 21;
@@ -97,9 +111,10 @@ impl Program for Prog {
         Face {
             types: match card {
                 2 | 3 | 16 => 0,
-                7 | 18..=21 => LAND,
+                7 | 18..=23 => LAND,
                 8 => CREATURE | PLANESWALKER,
                 15 => ARTIFACT | CREATURE,
+                24..=27 => LAND | CREATURE,
                 _ => CREATURE,
             },
             power: 1,
@@ -119,6 +134,8 @@ impl Program for Prog {
             10 | 12 | 13 => [FIELD_SUB, 0, 0, 0],
             15 => [ELF_SUB, SHIP_SUB, 0, 0],
             17 => [FIELD_SUB, WALKER_SUB, SHIP_SUB, DESERT_SUB],
+            22 | 23 | 25 | 27 => [FIELD_SUB, 0, 0, 0],
+            24 | 26 => [FIELD_SUB, ELF_SUB, 0, 0],
             _ => [0; 4],
         }
     }
@@ -152,6 +169,12 @@ impl Program for Prog {
             18 => &S17,
             20 => &S18,
             21 => &S19,
+            22 => &S20,
+            23 => &S21,
+            24 => &S22,
+            25 => &S23,
+            26 => &S24,
+            27 => &S25,
             _ => &[],
         }
     }
@@ -160,6 +183,20 @@ impl Program for Prog {
             return match i {
                 0 => Some(part(Op::AddTypes, u64::from(CREATURE), Filter::SELF)),
                 1 => Some(part(Op::AddSubtypes, u64::from(ELF_SUB), Filter::SELF)),
+                _ => None,
+            };
+        }
+        if routine == 25 {
+            return match i {
+                0 => Some(part(Op::AddSubtypes, pf::ALL_CREATURE_TYPES, Filter::SELF)),
+                1 => Some(part(Op::SetSubtypes, u64::from(DESERT_SUB), Filter::SELF)),
+                _ => None,
+            };
+        }
+        if routine == 27 {
+            return match i {
+                0 => Some(part(Op::AddSubtypes, pf::ALL_CREATURE_TYPES, Filter::SELF)),
+                1 => Some(part(Op::SetSubtypes, u64::from(BEAST_SUB), Filter::SELF)),
                 _ => None,
             };
         }
@@ -194,6 +231,10 @@ impl Program for Prog {
             18 => part(Op::AddSubtypes, pf::ALL_CREATURE_TYPES, creatures(Rel::You)),
             19 => part(Op::AddSubtypes, u64::from(ELF_SUB), Filter::SELF),
             20 => part(Op::AddSubtypes, u64::from(DESERT_SUB), Filter::SELF),
+            22 => part(Op::SetSubtypes, u64::from(ELF_SUB), Filter::SELF),
+            23 => part(Op::SetSubtypes, pf::ALL_CREATURE_TYPES, Filter::SELF),
+            24 => part(Op::SetSubtypes, u64::from(DESERT_SUB), Filter::SELF),
+            26 => part(Op::SetSubtypes, u64::from(BEAST_SUB), Filter::SELF),
             _ => return None,
         })
     }
@@ -556,5 +597,75 @@ fn a_land_gains_no_creature_type() {
         has_sub(&d, 3, ELF_SUB),
         "land made a creature by part 0 gains ELF_SUB in part 1"
     );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 205.3d: a pure land with a land subtype keeps it when `Op::SetSubtypes`
+/// tries to set a creature subtype or `ALL_CREATURE_TYPES`.
+#[test]
+fn set_subtypes_rejected_on_land_keeps_existing_land_subtype() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 22, 0);
+    create(&mut g, &mut d, 1, 23, 0);
+    let armed = gx_alloc::check::arm();
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert_eq!(subtypes(&d, 0), [0, 0, 0, FIELD_SUB]);
+    assert!(!has_sub(&d, 0, ELF_SUB));
+    assert_eq!(subtypes(&d, 1), [0, 0, 0, FIELD_SUB]);
+    assert!(!has_sub(&d, 1, ELF_SUB));
+    assert!(!has_sub(&d, 1, BEAST_SUB));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 205.1a: setting a land subtype on a land creature replaces its land
+/// subtype and keeps its creature subtype.
+#[test]
+fn set_land_subtype_on_land_creature_keeps_creature_subtype() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 24, 0);
+    let armed = gx_alloc::check::arm();
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert_eq!(subtypes(&d, 0), [0, 0, ELF_SUB, DESERT_SUB]);
+    assert!(has_sub(&d, 0, DESERT_SUB));
+    assert!(!has_sub(&d, 0, FIELD_SUB));
+    assert!(has_sub(&d, 0, ELF_SUB));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 205.1a, 702.73a: setting a land subtype on a land creature with
+/// `ALL_CREATURE_TYPES` replaces the land subtype and keeps
+/// `ALL_CREATURE_TYPES`, while setting a creature subtype replaces
+/// `ALL_CREATURE_TYPES` and keeps the land subtype.
+#[test]
+fn set_land_subtype_on_land_creature_keeps_all_creature_types() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 25, 0);
+    create(&mut g, &mut d, 1, 27, 0);
+    let armed = gx_alloc::check::arm();
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert_eq!(subtypes(&d, 0), [0, 0, 0, DESERT_SUB]);
+    assert!(has_sub(&d, 0, DESERT_SUB));
+    assert!(!has_sub(&d, 0, FIELD_SUB));
+    assert!(has_sub(&d, 0, ELF_SUB));
+    assert!(has_sub(&d, 0, BEAST_SUB));
+    assert_eq!(subtypes(&d, 1), [0, 0, FIELD_SUB, BEAST_SUB]);
+    assert!(has_sub(&d, 1, FIELD_SUB));
+    assert!(has_sub(&d, 1, BEAST_SUB));
+    assert!(!has_sub(&d, 1, ELF_SUB));
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 205.1a: setting a creature subtype on a land creature replaces its
+/// creature subtype and keeps its land subtype.
+#[test]
+fn set_creature_subtype_on_land_creature_keeps_land_subtype() {
+    let (mut g, mut d, mut x) = game();
+    create(&mut g, &mut d, 0, 26, 0);
+    let armed = gx_alloc::check::arm();
+    chars::pull(&*g, &mut *d, &Prog, &mut *x).expect("chars builds");
+    assert_eq!(subtypes(&d, 0), [0, 0, FIELD_SUB, BEAST_SUB]);
+    assert!(has_sub(&d, 0, FIELD_SUB));
+    assert!(has_sub(&d, 0, BEAST_SUB));
+    assert!(!has_sub(&d, 0, ELF_SUB));
     assert_eq!(armed.disarm(), 0);
 }

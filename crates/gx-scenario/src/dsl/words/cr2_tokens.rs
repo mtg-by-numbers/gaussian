@@ -149,10 +149,10 @@ fn role_kind(name: &str) -> Option<Kind> {
             ],
             Vec::new(),
         ),
-        // CR 111.10n (alphabetical guess): Sorcerer Role, attack trigger: scry 1
+        // CR 111.10n (alphabetical guess): Sorcerer Role, "+1/+1" and attack trigger: scry 1
         // (held on the Role face via `from "attached"` because granted triggers are not built).
         "RoleSorcerer" => (
-            Vec::new(),
+            vec![pump],
             vec![attached_trigger(
                 "attacks",
                 "SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; RET",
