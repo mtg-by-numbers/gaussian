@@ -22,8 +22,8 @@ use gx_oracle::canon::{
 };
 use gx_oracle::trace::{
     DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, ProjectionBytesRec,
-    Record, SyncRec, TraceError, ViewMode, is_digest_line, parse_hex_bytes_into, parse_hex64,
-    parse_line, parse_options_into,
+    Record, SyncRec, TRACE_VERSION, TraceError, ViewMode, is_digest_line, parse_hex_bytes_into,
+    parse_hex64, parse_line, parse_options_into,
 };
 
 const POLICY_GOLDEN: &str = include_str!("../../../tools/xengine/parity/golden/policy.tsv");
@@ -289,10 +289,20 @@ fn trace_format_and_parse_roundtrip() {
         view: ViewMode::Masked,
         start: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
         seats: 4,
+        ..Header::default()
     };
     hdr.write(&mut buf).unwrap();
     assert!(buf.contains("view=masked"));
+    assert!(buf.contains("trace=2"));
+    assert_eq!(hdr.trace, TRACE_VERSION);
     assert_eq!(parse_line(&buf), Ok(Record::Header(hdr)));
+
+    // Trace v1 header without `trace=` parses as `trace: 1`.
+    let v1 = "# engine=gaussian commit=267d4a88 policy=canon-fixed view=masked start=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef seats=4";
+    assert_eq!(
+        parse_line(v1),
+        Ok(Record::Header(Header { trace: 1, ..hdr }))
+    );
 
     buf.clear();
     let hdr_c = Header {
@@ -478,4 +488,52 @@ fn hot_paths_do_not_allocate() {
     let _ = parse_line(trace_line).unwrap();
     let _ = parse_options_into("0000000000000000,0100000000000000", &mut opt_buf).unwrap();
     let _ = parse_hex_bytes_into("0123abcd", &mut hex_buf).unwrap();
+}
+
+#[test]
+fn trace_v2_obs_records_do_not_change_rolling_hash() {
+    let base_lines = [
+        "# engine=gaussian commit=267d4a88 policy=canon-fixed view=masked start=0000000000000000000000000000000000000000000000000000000000000001 seats=4 trace=2",
+        "S\t0\t0\t0123456789abcdef",
+        "D\t0\t0\t0\t1\t0000000000000000\t2\t1111222233334444\t0\t0100000000000000",
+        "D\t0\t1\t1\t0\t0000000000000000\t3\t5555666677778888\t1\t1000120000000001",
+        "S\t0\t1\tfedcba9876543210",
+        "E\t0\t0\t5\t2\t2\t0",
+    ];
+    let obs_lines = [
+        "A\t0\t0\theuristic\t0123456789abcdef\t0\t0\t1",
+        "V\t0\t0\t1\t1\t12000\t8000\t16384\t16384\t16384\t16384",
+        "Q\t0\t0\t64\t64\t40\t6\t256\t32\t4\t0\t0\t0123456789abcdef",
+        "K\t0\t0\t0\t0\t0100000000000000\t48\t24576\t32768",
+        "W\t0\t0\t10911\t244000\t12",
+        "R\t0\t0\t0\t0,1,2,0",
+        "H\t0\t0\tfirst\t0\t0\t1",
+        "T\t0\t0\t42190",
+    ];
+    for line in obs_lines {
+        assert!(
+            !is_digest_line(line),
+            "observability line must never enter rolling digest: {line}"
+        );
+    }
+
+    let hash_trace = |lines: &[&str]| -> u64 {
+        lines.iter().fold(ROLLING_INIT, |acc, &line| {
+            if is_digest_line(line) {
+                rolling(acc, line.as_bytes())
+            } else {
+                acc
+            }
+        })
+    };
+
+    let mut with_obs = Vec::with_capacity(base_lines.len() + obs_lines.len());
+    with_obs.extend_from_slice(&base_lines[..3]);
+    with_obs.extend_from_slice(&obs_lines);
+    with_obs.extend_from_slice(&base_lines[3..]);
+
+    let h_without = hash_trace(&base_lines);
+    let h_with = hash_trace(&with_obs);
+    assert_ne!(h_without, ROLLING_INIT);
+    assert_eq!(h_with, h_without);
 }

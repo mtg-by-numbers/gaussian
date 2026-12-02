@@ -82,4 +82,12 @@ impl Policy for Baseline {
             Baseline::Heuristic(q) => q.choose(v, p, cx),
         }
     }
+    fn note(&self) -> crate::obs::Note {
+        match self {
+            Baseline::First(p) => p.note(),
+            Baseline::Random(p) => p.note(),
+            Baseline::Fixed(p) => p.note(),
+            Baseline::Heuristic(p) => p.note(),
+        }
+    }
 }

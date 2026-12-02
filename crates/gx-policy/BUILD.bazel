@@ -30,6 +30,7 @@ gx_tests(
     compile_data = [
         "src/lib.rs",
         "golden/seed.tsv",
+        "tests/golden/obs_lines.tsv",
     ],
     deps = DEPS + [
         "//crates/gx-bench:gx_bench",

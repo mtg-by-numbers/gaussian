@@ -128,7 +128,7 @@ not listed here does not exist.
 | | `redact` | a blob to a seat blob | `view` |
 | `gx-log` | `log`, `replay` | event logs, replays | `event` |
 | `gx-encode` | `schema`, `encoder`, `view`, `registry`, `rows`, `kit` | encoders by name and schema hash: the seat view they read and `FullView`, its clairvoyant form, the registry, the reference `rows/1`, the conformance kit ([22](22-encoders.md)) | `view`, `check` |
-| `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry; the clairvoyant trait over `gx-encode`'s `FullView` and the view mode | `decision` |
+| `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant`, `obs` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry; the clairvoyant trait over `gx-encode`'s `FullView` and the view mode; generic observability sinks and trace v2 records | `decision` |
 | `gx-scenario` | `dsl`, `run`, `ledger` | scenarios and the CR ledger | `check` |
 | `gx-search` | `fork`, `determinise`, `tree` | search | `decision` |
 | `gx-infer` | `evaluator`, `net` | the `Evaluator` trait search calls; a net header's encoder resolve ([22](22-encoders.md)) | `decision`, `check` |

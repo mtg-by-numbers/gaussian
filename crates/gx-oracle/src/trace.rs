@@ -13,7 +13,7 @@
 //!
 //! | Tag | Fields |
 //! |---|---|
-//! | `#` | `# engine=<e> commit=<c> policy=<p> view=<masked\|clairvoyant> start=<sha256> seats=<N>` |
+//! | `#` | `# engine=<e> commit=<c> policy=<p> view=<masked\|clairvoyant> start=<sha256> seats=<N> trace=<V>` |
 //! | `D` | `D\tg\tk\tseat\tkind\tpurpose\tn\toptions-hash\tchosen\taction` |
 //! | `S` | `S\tg\tk\tprojection-hash` |
 //! | `E` | `E\tg\twinner\tturns\tcanonical-decisions\tnative-decisions\telided` |
@@ -21,8 +21,14 @@
 //! | `O` | `O\tg\tk\taction,action,...` (verbose extra: sorted options) |
 //! | `P` | `P\tg\tk\tprojection-bytes-hex` (verbose extra: raw projection bytes) |
 //!
+//! [`Header::write`] emits `trace=2`; parsing a v1 header without `trace=`
+//! yields `trace: 1`.
+//!
 //! Perf-mode rolling digests hash every `D`, `S`, and `E` line of a game
-//! (see `canon::rolling`). Parity runs always use `view=masked`.
+//! (see `canon::rolling`). `rolling` stays over `D`, `S`, and `E` only:
+//! headers (`#`), exceptions (`X`), verbose extras (`O`, `P`), and trace v2
+//! observability records (`A`, `V`, `Q`, `K`, `W`, `R`, `H`, `T`, defined by
+//! `gx_policy::obs`) never enter it. Parity runs always use `view=masked`.
 
 #![forbid(unsafe_code)]
 
@@ -57,7 +63,10 @@ impl ViewMode {
     }
 }
 
-/// Trace header line (`# engine=... commit=... policy=... view=... start=... seats=N`).
+/// Current trace format version written by [`Header::write`] (`trace=2`).
+pub const TRACE_VERSION: u8 = 2;
+
+/// Trace header line (`# engine=... commit=... policy=... view=... start=... seats=N trace=2`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Header<'a> {
     pub engine: &'a str,
@@ -66,6 +75,23 @@ pub struct Header<'a> {
     pub view: ViewMode,
     pub start: &'a str,
     pub seats: u8,
+    /// Trace format version (`trace=N`). Absent in v1 headers, which parse as
+    /// `1`; [`Header::write`] writes `trace=2` by default.
+    pub trace: u8,
+}
+
+impl Default for Header<'_> {
+    fn default() -> Self {
+        Self {
+            engine: "",
+            commit: "",
+            policy: "",
+            view: ViewMode::Masked,
+            start: "",
+            seats: 0,
+            trace: TRACE_VERSION,
+        }
+    }
 }
 
 /// Canonical decision record (`D`).
@@ -207,23 +233,33 @@ impl std::error::Error for TraceError {}
 
 /// Returns `true` if `line` is a `D`, `S`, or `E` record that enters a game's
 /// perf-mode rolling digest.
+///
+/// `rolling` stays over `D`, `S`, and `E` only: `A`, `V`, `Q`, `K`, `W`, `R`,
+/// `H`, and `T` observability records never enter it.
 pub fn is_digest_line(line: &str) -> bool {
     let b = line.as_bytes();
     b.len() >= 2 && b[1] == b'\t' && matches!(b[0], b'D' | b'S' | b'E')
 }
 
 impl Header<'_> {
-    /// Formats the header line (no trailing newline).
+    /// Formats the header line (no trailing newline), writing `trace=2` (or
+    /// `self.trace` when non-zero).
     pub fn write<W: fmt::Write>(&self, out: &mut W) -> fmt::Result {
+        let trace = if self.trace == 0 {
+            TRACE_VERSION
+        } else {
+            self.trace
+        };
         write!(
             out,
-            "# engine={} commit={} policy={} view={} start={} seats={}",
+            "# engine={} commit={} policy={} view={} start={} seats={} trace={}",
             self.engine,
             self.commit,
             self.policy,
             self.view.as_str(),
             self.start,
-            self.seats
+            self.seats,
+            trace
         )
     }
 }
@@ -343,6 +379,7 @@ fn parse_header(rest: &str) -> Result<Header<'_>, TraceError> {
     let mut view = ViewMode::Masked;
     let mut start = None;
     let mut seats = None;
+    let mut trace = 1u8;
     for tok in rest.split_ascii_whitespace() {
         let (k, v) = tok.split_once('=').ok_or(TraceError::InvalidHeader)?;
         match k {
@@ -352,6 +389,7 @@ fn parse_header(rest: &str) -> Result<Header<'_>, TraceError> {
             "view" => view = ViewMode::parse(v).ok_or(TraceError::InvalidViewMode)?,
             "start" => start = Some(v),
             "seats" => seats = Some(parse_u8(v)?),
+            "trace" => trace = parse_u8(v)?,
             _ => {}
         }
     }
@@ -362,6 +400,7 @@ fn parse_header(rest: &str) -> Result<Header<'_>, TraceError> {
         view,
         start: start.ok_or(TraceError::InvalidHeader)?,
         seats: seats.ok_or(TraceError::InvalidHeader)?,
+        trace,
     })
 }
 

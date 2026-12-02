@@ -1,0 +1,15 @@
+# Golden lines for gx_policy::obs::text (trace v2 observability records).
+# Tab-separated; hashes, seeds, and actions are 16 lowercase hex digits; booleans are 0/1.
+A	0	0	heuristic	0123456789abcdef	2	0	1
+A	1	7	net-test	fedcba9876543210	0	2	0
+V	0	0	1	1	12000	-4500	16384	16384	16384	16384
+V	0	1	2	8	0	0
+Q	0	0	64	64	40	6	256	32	4	0	0	000000000000002a
+Q	1	3	128	19	14	3	57	10	2	1	2	deadbeefcafebabe
+K	0	0	0	2	3000100000000001	48	24576	32768
+W	0	0	10911	244000	12
+R	0	0	0	0,2,1,0
+R	0	0	1	
+H	0	0	first	0	-128	0
+H	0	1	heuristic	2	16384	1
+T	0	0	42190
