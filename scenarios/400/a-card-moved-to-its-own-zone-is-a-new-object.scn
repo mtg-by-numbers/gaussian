@@ -1,0 +1,37 @@
+# Moving an object from exile to exile, or from the command zone to the
+# command zone, changes no zone, yet the object is a new one: the old
+# reference no longer finds it (CR 400.8, 400.10).
+scenario a-card-moved-to-its-own-zone-is-a-new-object
+cites 400.8 400.10
+source cr-rule 400.8
+seats 2
+format duel
+tag zone identity
+def "Drifting Relic" artifact
+def "Banner Relic" artifact
+
+[setup]
+card p1 exile "Drifting Relic" as @drift
+card p1 command "Banner Relic" as @banner
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @drift exile
+
+[expect]
+stale @drift
+new-object @drift
+zone @drift exile
+events ZoneMove 1
+
+[actions]
+p1 op MOVE @banner command
+
+[expect]
+stale @banner
+new-object @banner
+zone @banner command
+events ZoneMove 2
