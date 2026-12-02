@@ -158,9 +158,10 @@ fn equipment(pool: &[Lowered]) -> (&Lowered, (i16, i16)) {
     };
     let pt = pump(s).expect("pump");
     let r = compiled(l).expect("pinned Equipment compiles");
-    let equip = cost.generic;
+    let equip = cost.value();
     assert!(
         r.mech.attach == attach::EQUIPMENT
+            && cost.x == 0
             && r.mana_value <= 4
             && equip <= 4
             && u32::from(r.mana_value) + 2 * u32::from(equip) <= 10,
@@ -239,7 +240,7 @@ fn a_real_aura_resolves_attached_pumps_its_host_and_dies_with_it() {
     println!("real_attached: aura +{dp}/+{dt} cast, attached, buried with its host");
 }
 
-/// CR 702.6a, 301.5f, 704.5n: a real Equipment.
+/// CR 602.5d, 702.6a, 301.5f, 704.5n: a real Equipment.
 #[test]
 fn a_real_equipment_is_equipped_moves_and_stays_when_its_host_leaves() {
     let Some(pool) = pool() else { return };
@@ -260,6 +261,7 @@ fn a_real_equipment_is_equipped_moves_and_stays_when_its_host_leaves() {
         }
     });
     let seat = usize::from(d.seat);
+    let controller = d.seat;
     let at = w
         .action(&l, class::CAST, 1)
         .expect("the Equipment is castable");
@@ -268,6 +270,16 @@ fn a_real_equipment_is_equipped_moves_and_stays_when_its_host_leaves() {
     let eq = w.obj(eq_slot);
     assert_eq!(w.zone_of(eq), zone::battlefield(4));
     assert_eq!(w.attached(eq), Ref::NONE.to_u32(), "it enters unattached");
+    // CR 602.5d, 702.6a: equip is sorcery speed; neither an opponent nor the
+    // Equipment's controller is offered equip on any other seat's turn.
+    w.across_other_turns(controller, |w, d, l| {
+        assert!(
+            w.action(l, class::ACTIVATE, 1).is_none(),
+            "602.5d, 702.6a: equip is not offered on another seat's turn (active={}, seat={})",
+            w.active(),
+            d.seat
+        );
+    });
     let [one, two] = mine[seat];
     let base = w.chars(one);
     for (host, other) in [(one, two), (two, one)] {
@@ -280,6 +292,16 @@ fn a_real_equipment_is_equipped_moves_and_stays_when_its_host_leaves() {
         let at = w.action(&l, class::ACTIVATE, 1).expect("equip is offered");
         let t = decision(w.apply(&d, at));
         assert_eq!(t.kind, DecisionKind::Choose);
+        let offered = w.offered(&t);
+        let (a, b) = (u32::from(one.slot), u32::from(two.slot));
+        assert!(
+            usize::from(t.count) == 2
+                && offered.len() == 2
+                && ((offered[0] == a && offered[1] == b) || (offered[0] == b && offered[1] == a)),
+            "702.6a: equip offers only the controller's two creatures ({a}, {b}), got count={} slots={:?}",
+            t.count,
+            &*offered
+        );
         w.target(&t, host.slot);
         assert_eq!(w.attached(eq), host.to_u32(), "702.6a: attached");
         let (p, q, _) = w.chars(host);
