@@ -84,6 +84,12 @@ impl<G: Layout> Game<G> {
                 let c = code(class::CHOOSE, self.slot_of(h).ok()? + 16);
                 Some([c, c])
             }
+            // An object choice candidate (e.g. a library search, CR 701.23a):
+            // `CHOOSE | slot` with no `+ 16` target offset.
+            (Verb::Choose, [Arg::Word(w), Arg::Handle(h)]) if w == "choose" => {
+                let c = code(class::CHOOSE, self.live_slot(h)? as u32);
+                Some([c, c])
+            }
             // A seat choice candidate (e.g. Siege protector, CR 310.12a, 704.5x).
             (Verb::Choose, [Arg::Seat(s)]) => {
                 let c = code(class::CHOOSE, u32::from(s.0));

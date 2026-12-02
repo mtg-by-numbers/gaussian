@@ -40,8 +40,9 @@ pub struct FilterWords {
     /// Card type bits (02-signature order), all required.
     pub types: u16,
     pub wheres: Vec<Where>,
-    /// `in-hand`, `in-graveyard`, `in-exile`: the zone literal of the
-    /// signature (`zone_bit`), 0 for the routine's own zone (CR 109.2a).
+    /// `in-library`, `in-hand`, `in-graveyard`, `in-stack`, `in-exile`: the
+    /// zone literal of the signature (`zone_bit`), 0 for the routine's own
+    /// zone (CR 109.2a).
     pub zone: u8,
     /// `tapped` (`Some(true)`) or `untapped` (`Some(false)`): the status literal (CR 110.5).
     pub tapped: Option<bool>,
