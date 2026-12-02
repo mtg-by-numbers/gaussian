@@ -1,0 +1,66 @@
+# A spell copy whose CopyStack batch suspends on an optional replacement
+# choice resumes once that choice is declined: the copy lands on the stack,
+# its controller still gets the new-targets decision (CR 707.10, 707.10c),
+# and the copying routine finishes its remaining instructions. The copy
+# resolves first at its new target, then the original resolves at its own.
+scenario a-copy-resumes-after-its-replacement-choice
+cites 707.10 707.10c
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy stack choose replace
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Stub May Skip Copy" as @may
+card p1 hand "Spark Jab" as @jab
+card p1 hand "Echo Rite" as @echo
+mana p1 {R}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jab target p2
+p1 cast @echo target @jab
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+# 32768 is the decline bit (0x8000) with entry 0, @may.
+p1 choose 32768
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+life p1 22
+zone @echo graveyard
+zone @jab stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 19
+life p2 20
+zone @jab stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 19
+life p2 17
+count p1 graveyard 2
+decision p1 priority main1
