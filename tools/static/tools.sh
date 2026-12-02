@@ -63,7 +63,8 @@ gate)
 report)
 	cargo_tool llvm-cov cargo-llvm-cov "$CARGO_LLVM_COV_VERSION" || exit 1
 	cargo_tool mutants cargo-mutants "$CARGO_MUTANTS_VERSION" || exit 1
-	rustup component add llvm-tools-preview >/dev/null || exit 1
+	# runners on one box share RUSTUP_HOME: serialise component installs
+	flock "${RUSTUP_HOME:-$HOME/.rustup}/.gx-component.lock" rustup component add llvm-tools-preview >/dev/null || exit 1
 	echo "report tools: cargo-llvm-cov $CARGO_LLVM_COV_VERSION, cargo-mutants $CARGO_MUTANTS_VERSION"
 	;;
 *)
