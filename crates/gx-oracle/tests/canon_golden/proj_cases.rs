@@ -7,33 +7,32 @@ use gx_oracle::canon::{
     seat_ref, step,
 };
 
-struct OwnedSeatProj {
-    life: i32,
-    lost: u8,
-    poison: u8,
-    hand_count: u16,
-    library_count: u16,
-    commander_tax: u8,
-    commander_damage: Vec<u16>,
+pub struct OwnedSeatProj {
+    pub life: i32,
+    pub lost: u8,
+    pub poison: u8,
+    pub hand_count: u16,
+    pub library_count: u16,
+    pub commander_tax: u8,
+    pub commander_damage: Vec<u16>,
 }
 
-struct OwnedProj {
-    turn: u16,
-    step: u8,
-    active: u8,
-    priority: u8,
-    seats: Vec<OwnedSeatProj>,
-    graveyard: Vec<u16>,
-    exile: Vec<u16>,
-    command: Vec<u16>,
-    battlefield: Vec<BattlefieldEntry>,
-    stack: Vec<u16>,
+pub struct OwnedProj {
+    pub turn: u16,
+    pub step: u8,
+    pub active: u8,
+    pub priority: u8,
+    pub seats: Vec<OwnedSeatProj>,
+    pub graveyard: Vec<u16>,
+    pub exile: Vec<u16>,
+    pub command: Vec<u16>,
+    pub battlefield: Vec<BattlefieldEntry>,
+    pub stack: Vec<u16>,
 }
 
 impl OwnedProj {
-    fn encode(&self) -> (Vec<u8>, u64) {
-        let seat_refs: Vec<SeatProjection<'_>> = self
-            .seats
+    pub fn seat_refs(&self) -> Vec<SeatProjection<'_>> {
+        self.seats
             .iter()
             .map(|s| SeatProjection {
                 life: s.life,
@@ -44,26 +43,34 @@ impl OwnedProj {
                 commander_tax: s.commander_tax,
                 commander_damage: &s.commander_damage,
             })
-            .collect();
-        let p = Projection {
+            .collect()
+    }
+
+    pub fn projection<'a>(&'a self, seats: &'a [SeatProjection<'a>]) -> Projection<'a> {
+        Projection {
             turn: self.turn,
             step: self.step,
             active: self.active,
             priority: self.priority,
-            seats: &seat_refs,
+            seats,
             graveyard: &self.graveyard,
             exile: &self.exile,
             command: &self.command,
             battlefield: &self.battlefield,
             stack: &self.stack,
-        };
+        }
+    }
+
+    pub fn encode(&self) -> (Vec<u8>, u64) {
+        let seat_refs = self.seat_refs();
+        let p = self.projection(&seat_refs);
         let mut buf = vec![0u8; p.byte_len()];
         let n = p.bytes(&mut buf);
         assert_eq!(n, buf.len());
         (buf, p.hash())
     }
 
-    fn to_json(&self) -> String {
+    pub fn to_json(&self) -> String {
         let mut s = format!(
             "{{\"turn\":{},\"step\":{},\"active\":{},\"priority\":{},\"seats\":[",
             self.turn, self.step, self.active, self.priority
@@ -121,7 +128,7 @@ fn join_u16(xs: &[u16]) -> String {
         .join(",")
 }
 
-fn std_seat(life: i32, hand: u16, lib: u16, n_seats: usize) -> OwnedSeatProj {
+pub fn std_seat(life: i32, hand: u16, lib: u16, n_seats: usize) -> OwnedSeatProj {
     OwnedSeatProj {
         life,
         lost: 0,
@@ -133,7 +140,7 @@ fn std_seat(life: i32, hand: u16, lib: u16, n_seats: usize) -> OwnedSeatProj {
     }
 }
 
-fn bf(obj_ref: u16, controller: u8, tapped: u8, attached_to: u16) -> BattlefieldEntry {
+pub fn bf(obj_ref: u16, controller: u8, tapped: u8, attached_to: u16) -> BattlefieldEntry {
     BattlefieldEntry {
         obj_ref,
         controller,

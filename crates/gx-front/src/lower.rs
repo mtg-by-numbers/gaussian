@@ -18,6 +18,7 @@ pub mod class;
 pub mod effects;
 pub mod families;
 pub mod filter;
+pub mod index;
 pub mod mech;
 pub mod proto;
 pub mod statics;
@@ -56,6 +57,7 @@ use gx_ir::card::{Card, Layout};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::CardType;
+pub use index::cached_shared;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -516,7 +518,9 @@ fn census_inner(rel: &Release, collect_tokens: bool) -> Result<CensusRun, crate:
             }
         }
     }
-    cache::write_atomic(&cache_path(rel.dir()), &cache::seal(&raw));
+    let sealed = cache::seal(&raw);
+    cache::write_atomic(&cache_path(rel.dir()), &sealed);
+    index::write_sidecar(rel.dir(), &sealed, &cards);
     if let Some(vraw) = cache::format_verdicts(&verdicts) {
         cache::write_atomic(&verdicts_cache_path(rel.dir()), &cache::seal(&vraw));
     }
