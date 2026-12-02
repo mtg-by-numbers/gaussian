@@ -77,7 +77,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 117.2c | Turn-based actions happen as steps begin, before priority | `gx-core::control::step` `pc::ACTIONS` (`step.rs:12,418`) | `frame` | follows |
 | 117.2d | State-based actions happen before priority | `gx-core::control::sba` | `frame` | follows |
 | 117.2e | Resolving objects may ask for choices or mana abilities | `gx-core::control::choose` above `Resolve` | `frame` | follows |
-| 117.3 | Who has priority | `gx-core::control::priority` holder register | `frame` | follows |
+| 117.3 | Who has priority | `gx-core::control::priority` holder register and pass step (`priority.rs:80,353`) | `frame` | follows |
 | 117.3a | Active player gets priority as most steps begin | `gx-core::control::step` pushes Priority with holder = active | `frame` | follows |
 | 117.3b | Active player gets priority after a resolution | `gx-core::control::resolve` pop sets holder = active | `frame` | follows |
 | 117.3c | Casting, activating or a special action keeps priority | `gx-core::control::priority` resume | `frame` | follows |

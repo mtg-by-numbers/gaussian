@@ -15,6 +15,11 @@ priority p1
 
 [actions]
 p1 pass
+
+[expect]
+decision p2 priority upkeep
+
+[actions]
 p2 pass
 p3 pass
 p4 pass
