@@ -81,7 +81,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 726.2 | Two inherent sourceless triggers of the monarch | `gx-prog::table` inherent triggered abilities, indexed by `trig_index` | `table` | follows: both inherent sourceless triggers (end-step draw and combat-damage steal, `gx-core::trigger::inherent`) |
 | 726.3 | Only one monarch | `gx-state::event` `Designate` replaces the holder | `event` | follows |
 | 726.4 | Monarch leaves: the active player becomes monarch | `gx-core::control::game` departure procedure | `frame` | follows: handed over in the leaver's own batch (`control::leave::designations`) |
-| 726.5 | Monarch-dependent statics with no monarch | `gx-view::ce` condition evaluates false with no holder | `view` | not-impl: monarch-conditioned statics |
+| 726.5 | Monarch-dependent statics with no monarch | `gx-view::ce` condition (`StaticCond::Monarch`) evaluates false with no holder; hand-built IR and scenario program; real cards need the lowering and a `gx-bench` decision | `view` | partial: view gate, IR, compile and scenario proven; real-card lowering stays refused pending monarch `PlayerRef`/`Relation` and `gx-bench` wiring |
 | 727 | Group title | none | `definition` | none |
 | 727.1 | The initiative designation | `gx-state::store` global `DESIGNATION` byte | `table` | follows |
 | 727.2 | Three inherent sourceless triggers of the initiative | `gx-prog::table` inherent triggered abilities (venture into the Undercity) | `table` | partial: combat-damage steal trigger built (`gx-core::trigger::inherent`); the two Undercity venture triggers wait on dungeon machinery (CR 309, 701.49) |

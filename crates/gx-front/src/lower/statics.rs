@@ -119,5 +119,9 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     if changes.is_empty() {
         return Err(shape("static with no change"));
     }
-    Ok(Ability::Static(StaticAbility { scope, changes }))
+    Ok(Ability::Static(StaticAbility {
+        scope,
+        changes,
+        cond: None,
+    }))
 }

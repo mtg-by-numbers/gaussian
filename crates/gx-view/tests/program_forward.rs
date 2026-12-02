@@ -9,7 +9,9 @@
 
 gx_alloc::install!();
 
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, case_gate, layer, layout};
+use gx_view::ce::part::{
+    Face, Filter, Op, Part, Program, Static, case_gate, layer, layout, static_cond,
+};
 
 const PART: &str = include_str!("../src/ce/part.rs");
 
@@ -369,6 +371,12 @@ impl Program for NonDefault {
     fn trigger_batch(&self, _: u16) -> bool {
         true
     }
+    fn has_static_conds(&self) -> bool {
+        true
+    }
+    fn static_cond(&self, _: u16, _: u8, _: u8) -> u8 {
+        static_cond::MONARCH
+    }
 }
 
 struct Wrap(NonDefault);
@@ -416,6 +424,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.trigger_solves_by_routine(1));
     assert_eq!(p.record_min_level(1, 0, 0, 0), 4);
     assert!(p.trigger_batch(1));
+    assert!(p.has_static_conds());
+    assert_eq!(p.static_cond(1, 0, 0), static_cond::MONARCH);
 }
 
 #[test]

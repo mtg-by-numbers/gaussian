@@ -8,7 +8,7 @@
 //! does ([`Op`]) and whom it affects ([`Filter`]).
 
 mod codes;
-pub use codes::{attach, case_gate, layout, zone_bit};
+pub use codes::{attach, case_gate, layout, static_cond, zone_bit};
 
 mod face;
 pub use face::{Face, copy_val, face_down};
@@ -512,6 +512,15 @@ pub trait Program {
         let _ = routine;
         false
     }
+    /// Whether any face carries a conditional static ability ([`static_cond`], CR 726.5).
+    fn has_static_conds(&self) -> bool {
+        false
+    }
+    /// Condition code ([`static_cond`]) for static `i` of `(card, face)` (CR 726.5).
+    fn static_cond(&self, card: u16, face: u8, i: u8) -> u8 {
+        let _ = (card, face, i);
+        static_cond::NONE
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a
@@ -697,6 +706,12 @@ macro_rules! forward_program {
         }
         fn trigger_batch(&$s, routine: u16) -> bool {
             $inner.trigger_batch(routine)
+        }
+        fn has_static_conds(&$s) -> bool {
+            $inner.has_static_conds()
+        }
+        fn static_cond(&$s, card: u16, face: u8, i: u8) -> u8 {
+            $inner.static_cond(card, face, i)
         }
     };
 }

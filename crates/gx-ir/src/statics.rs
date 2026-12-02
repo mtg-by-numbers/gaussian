@@ -27,13 +27,26 @@ pub enum Scope {
     Objects(ObjSet),
 }
 
-/// A static ability (CR 604.1): its scope and the changes it makes.
+/// A game-state condition on a static ability: when it does not hold, the
+/// static's continuous effects do nothing.
+///
+/// Grown only by appending variants (additive IR).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum StaticCond {
+    /// Applies only while some player is the monarch (CR 726.5).
+    Monarch,
+}
+
+/// A static ability (CR 604.1): its scope, the changes it makes, and an
+/// optional game-state condition ([`StaticCond`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StaticAbility {
     /// Whom it affects.
     pub scope: Scope,
     /// What it does, in printed order.
     pub changes: Vec<Change>,
+    /// Condition under which the static applies (`None`: always).
+    pub cond: Option<StaticCond>,
 }
 
 /// A total order key of one change, consistent with its equality: the
@@ -72,6 +85,7 @@ impl Ord for StaticAbility {
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
         self.scope
             .cmp(&other.scope)
+            .then_with(|| self.cond.cmp(&other.cond))
             .then_with(|| self.keys().cmp(other.keys()))
     }
 }
@@ -79,6 +93,7 @@ impl Ord for StaticAbility {
 impl core::hash::Hash for StaticAbility {
     fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
         self.scope.hash(h);
+        self.cond.hash(h);
         self.changes.len().hash(h);
         for k in self.keys() {
             k.hash(h);

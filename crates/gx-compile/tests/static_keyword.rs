@@ -19,6 +19,7 @@ fn lord(change: Change) -> StaticAbility {
             filter: Filter::Keyword(Keyword::Flying),
         }),
         changes: vec![change],
+        cond: None,
     }
 }
 

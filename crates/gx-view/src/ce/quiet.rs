@@ -3,13 +3,44 @@
 //! keeps them.
 
 use super::{
-    CeEntry, NO_RECORD, SLOT_INPUTS, count_raw, entry_from_bytes, head, records, special,
+    CeEntry, NO_RECORD, SLOT_INPUTS, count_raw, entry_from_bytes, head, part, records, special,
     zone_bit_of,
 };
 use crate::derive::{self, Facts, Program, Refresh};
 use gx_state::event::emit::ce_scope;
 use gx_state::event::facet;
 use gx_state::zone::status;
+
+/// Whether any seat in the game holds the monarch designation (CR 726.1, 726.5).
+#[cold]
+#[inline(never)]
+pub(super) fn any_monarch(f: &Facts<'_>) -> bool {
+    let bit = 1u8 << gx_state::event::designation::MONARCH;
+    f.seats
+        .iter()
+        .take(f.n_seats)
+        .any(|s| s.designations & bit != 0)
+}
+
+/// Whether static `idx` of `(card, face)` is suppressed by its condition (CR 726.5).
+#[cold]
+#[inline(never)]
+pub(super) fn cond_blocked(
+    prog: &dyn Program,
+    card: u16,
+    face: u8,
+    idx: u8,
+    monarch: bool,
+) -> bool {
+    !part::static_cond::active(prog.static_cond(card, face, idx), monarch)
+}
+
+/// Whether the monarch static-condition bit differs from the last build (CR 726.5).
+#[cold]
+#[inline(never)]
+fn cond_changed(f: &Facts<'_>, sp: u16) -> bool {
+    (sp & head::special::MONARCH != 0) != any_monarch(f)
+}
 
 /// Whether a rebuild would write the entries and header `ce` holds (06
 /// "Incremental behaviour", quiet refresh): built before; no record or
@@ -37,6 +68,9 @@ pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     }
     // Both bits are the last build's, read once (not per dirty slot).
     let sp = special(r.parts.ce_orders);
+    if r.prog.has_static_conds() && cond_changed(r.facts, sp) {
+        return false;
+    }
     let ctl = sp & head::special::CONTROLS != 0;
     let entry = sp & head::special::CONTROL_ENTRY != 0;
     !derive::any_dirty(dr, SLOT_INPUTS, |si| {
@@ -66,6 +100,7 @@ fn ctl_base_moves(r: &Refresh<'_, '_, '_>, si: usize, ctl: bool, entry: bool) ->
 /// Whether slot `si` is the source of a static entry now: a face that is
 /// not phased out or face down, with a static that functions in its zone
 /// (CR 604.5, 604.6; the same tests as [`add_statics`]).
+#[inline(never)]
 fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let Some(slot) = f.slots.get(si) else {
@@ -90,11 +125,16 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     };
     let cases = prog.has_cases();
     let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
+    let conds = prog.has_static_conds();
+    let monarch = conds && any_monarch(f);
     statics.iter().enumerate().any(|(idx, st)| {
         if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
             return false;
         }
         if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
+            return false;
+        }
+        if conds && cond_blocked(prog, slot.card, face, idx as u8, monarch) {
             return false;
         }
         crate::emblem::static_zones(st.zones, slot, prog, f.n) & here != 0

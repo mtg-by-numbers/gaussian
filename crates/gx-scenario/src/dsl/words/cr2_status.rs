@@ -19,6 +19,9 @@ pub struct Cr2StatusWords {
     /// `if-ring-bearer`: gates the def's triggered abilities on the source
     /// being its controller's Ring-bearer (CR 701.54e).
     pub if_ring_bearer: bool,
+    /// `while-monarch`: indices into `d.statics.list` of statics gated on some
+    /// seat holding the monarch designation (CR 726.5).
+    pub monarch_statics: Vec<usize>,
 }
 
 fn suspect(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -38,6 +41,14 @@ fn ring_tempts(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn if_ring_bearer(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_status.if_ring_bearer = true;
+    Ok(())
+}
+
+fn while_monarch(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-monarch must follow a static word");
+    };
+    d.cr2_status.monarch_statics.push(idx);
     Ok(())
 }
 
@@ -62,6 +73,11 @@ pub const WORDS: &[Word] = &[
         name: "if-ring-bearer",
         parse: if_ring_bearer,
         help: "if-ring-bearer: gates the def's triggered abilities on the source being your Ring-bearer (CR 701.54e)",
+    },
+    Word {
+        name: "while-monarch",
+        parse: while_monarch,
+        help: "while-monarch: gates the preceding static ability on some player being the monarch (CR 726.5)",
     },
 ];
 

@@ -35,6 +35,20 @@ pub(super) fn row(
     row: &mut Row,
 ) -> Result<(), String> {
     row.rules |= d.cr2_status.suspect || d.cr2_status.ring_tempts;
+    if !d.cr2_status.monarch_statics.is_empty()
+        && mutation != Mutation::Cr2Status(M::MonarchStaticIgnored)
+    {
+        let off = usize::from(d.attach.control);
+        row.static_conds.resize(
+            off + d.statics.list.len(),
+            gx_view::ce::part::static_cond::NONE,
+        );
+        for &idx in &d.cr2_status.monarch_statics {
+            if let Some(cell) = row.static_conds.get_mut(off + idx) {
+                *cell = gx_view::ce::part::static_cond::MONARCH;
+            }
+        }
+    }
     if d.cr2_status.suspect && d.effects.list.is_empty() && d.does.is_none() {
         // Duration code 3 (`WHILE_ON_BATTLEFIELD`, CR 701.60a); mutant ends at cleanup (1).
         let until = if mutation == Mutation::Cr2Status(M::SuspectEndsAtEot) {

@@ -1,0 +1,43 @@
+# A continuous effect whose result depends on who is the monarch does nothing
+# while no player is the monarch (CR 726.5). Once any seat becomes the monarch
+# it applies; when the monarch designation is cleared (no holder, CR 726.3) it
+# stops applying again.
+scenario a-monarch-static-does-nothing-with-no-monarch
+cites 726.5
+source cr-rule 726.5
+seats 2
+format duel
+tag status
+def "Crown Banner" artifact static pump +1/+1 your-creatures while-monarch
+def "Field Guard" creature 2/2
+
+[setup]
+card p1 battlefield "Crown Banner" as @banner
+card p1 battlefield "Field Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-designated p1 monarch
+not-designated p2 monarch
+power @guard 2
+toughness @guard 2
+
+[actions]
+p1 op DESIGNATE p2 monarch 1
+
+[expect]
+monarch p2
+power @guard 3
+toughness @guard 3
+
+[actions]
+p1 op UNDESIGNATE p2 monarch
+
+[expect]
+not-designated p1 monarch
+not-designated p2 monarch
+power @guard 2
+toughness @guard 2

@@ -71,6 +71,7 @@ fn non_attached_control_static_refuses_as_control_scope() {
     let on_self = StaticAbility {
         scope: Scope::This,
         changes: vec![Change::Control],
+        cond: None,
     };
     assert_eq!(
         statics::row(&on_self, &st).unwrap_err(),
@@ -84,6 +85,7 @@ fn non_attached_control_static_refuses_as_control_scope() {
             filter: Filter::Type(CardType::Creature),
         }),
         changes: vec![Change::Control],
+        cond: None,
     };
     assert_eq!(
         statics::row(&on_set, &st).unwrap_err(),
@@ -97,6 +99,7 @@ fn non_attached_control_static_refuses_as_control_scope() {
             power: Amount::X,
             toughness: Amount::Fixed(0),
         }],
+        cond: None,
     };
     assert_eq!(
         statics::row(&x_pump, &st).unwrap_err(),

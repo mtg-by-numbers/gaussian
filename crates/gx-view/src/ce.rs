@@ -34,22 +34,25 @@ use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use gx_state::zone::status;
 use part::{layer, zone_bit};
-use quiet::quiet;
+use quiet::{any_monarch, cond_blocked, quiet};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
 
 /// Store facets `ce` reads per slot (06 "Read-sets and write-sets": `ZONE`,
 /// `CE`, and the source's card, controller and stamp), `PHASING`: a
-/// phased-out source's statics do not function (CR 702.26b), and
-/// `FACE_DOWN`: a face-down permanent has no printed abilities (CR 708.2a).
+/// phased-out source's statics do not function (CR 702.26b), `FACE_DOWN`:
+/// a face-down permanent has no printed abilities (CR 708.2a), and
+/// `DESIGNATION`: designation-gated statics refresh when designations move
+/// (CR 726.5).
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CE
     | facet::CHARS_BASE
     | facet::CONTROLLER
     | facet::TIMESTAMP
     | facet::PHASING
-    | facet::FACE_DOWN;
+    | facet::FACE_DOWN
+    | facet::DESIGNATION;
 
 /// Layer parts one `CeRecord` expands to at most (06 "Data": one record, one
 /// or more entries).
@@ -99,6 +102,8 @@ pub(crate) mod head {
         /// Some static control entry's source can be reached by another
         /// control entry (`chars` then walks every layer-2 source, 613.7).
         pub const CONTROL_REACHED: u16 = 16;
+        /// Some seat is the monarch (recorded when `prog.has_static_conds()`, CR 726.5).
+        pub const MONARCH: u16 = 32;
     }
     /// Header flag: the entry set changed since `chars` last consumed it.
     pub const CHANGED: u16 = 1;
@@ -479,6 +484,7 @@ fn add_records(
     Ok(effect)
 }
 
+#[inline(never)]
 fn add_statics(
     f: &Facts<'_>,
     prog: &dyn Program,
@@ -490,6 +496,9 @@ fn add_statics(
     // A phased-out permanent's statics do not function (702.26b), and a
     // face-down one has none of its printed abilities (708.2a).
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let conds = prog.has_static_conds();
+    let monarch = conds && any_monarch(f);
+    b.special |= u16::from(monarch) * head::special::MONARCH;
     let mut bases = 0u8;
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
@@ -527,6 +536,9 @@ fn add_statics(
                 continue;
             }
             if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
+                continue;
+            }
+            if conds && cond_blocked(prog, slot.card, face, idx as u8, monarch) {
                 continue;
             }
             let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);
