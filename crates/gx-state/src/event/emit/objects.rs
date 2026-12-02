@@ -16,7 +16,7 @@ impl<B: MarkOps> Regions<'_, B> {
         k: K,
         ev: u16,
     ) -> Result<u16, EmitError> {
-        let n = *self.damaged;
+        let n = self.header.damaged;
         let v = match (was, now) {
             (false, true) => n.checked_add(1),
             (true, false) => n.checked_sub(1),
@@ -81,7 +81,7 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
         let x = &mut self.slots[si];
         (x.damage, x.status) = (s.damage, s.status);
-        *self.damaged = n;
+        self.header.damaged = n;
         Ok((
             ObjRef::NONE,
             Touched {
@@ -109,7 +109,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(x) = self.slots.get_mut(si) {
             x.status = s.status;
         }
-        *self.damaged = n;
+        self.header.damaged = n;
         Ok((
             ObjRef::NONE,
             Touched {

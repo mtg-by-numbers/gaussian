@@ -246,7 +246,7 @@ fn active_on_top<G: Layout>(g: &mut Game<G>) {
     let n = g.n();
     let r = g.g.regions();
     let active = r
-        .seat_fields
+        .header.seat_fields
         .get(core::mem::offset_of!(SeatHeader, active))
         .copied()
         .unwrap_or(0);

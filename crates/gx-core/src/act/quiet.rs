@@ -13,7 +13,7 @@ pub(super) fn empty_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized
     batch: u16,
 ) -> Result<(), ActError> {
     let ev = Event::new(K::EmptyBatch, batch);
-    let taken = *g.regions().batch_next != batch;
+    let taken = g.regions().header.batch_next != batch;
     let r = taken.then(|| emit::<J, L, G>(g, d, log, &ev, &[]));
     r.transpose()
         .map(|_| ())

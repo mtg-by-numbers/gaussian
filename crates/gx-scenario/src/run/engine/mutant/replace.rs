@@ -156,7 +156,7 @@ impl<G: Layout> Game<G> {
             let r = self.g.regions();
             let next = (r.turn_plan.active + 1) % seats;
             r.turn_plan.active = next;
-            r.seat_fields[2] = next;
+            r.header.seat_fields[2] = next;
         }
     }
 

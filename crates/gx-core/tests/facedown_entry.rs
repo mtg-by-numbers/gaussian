@@ -356,12 +356,12 @@ fn manifest_and_cloak_skip_front_face_entry_modifiers() {
         let mut d = Box::new(Dv::ZERO);
         let mut x = Box::new(Scratch::ZERO);
         let mut log = NoLog;
-        g.regions().seat_fields[0] = 2;
+        g.regions().header.seat_fields[0] = 2;
 
         let lib0 = zone::library(0);
         let bf = zone::battlefield(4);
         let top = {
-            let b = *g.regions().batch_next;
+            let b = g.regions().header.batch_next;
             let ev = Event::zone_move(b, 0, pack_dest(lib0, Pos::Top), Cause::Create)
                 .with_b(u32::from(ENTRY_CARD));
             let o = emit::<NoJournal, _, _>(&mut *g, &mut *d, &mut log, &ev, &[]).expect("put");
@@ -429,7 +429,7 @@ fn already_facedown_and_mixed_batch_skip_only_facedown_entries() {
     let mut d = Box::new(Dv::ZERO);
     let mut x = Box::new(Scratch::ZERO);
     let mut log = NoLog;
-    g.regions().seat_fields[0] = 2;
+    g.regions().header.seat_fields[0] = 2;
 
     let stack = zone::stack(4);
     let lib0 = zone::library(0);
@@ -437,7 +437,7 @@ fn already_facedown_and_mixed_batch_skip_only_facedown_entries() {
 
     // Slot 0: already face-down spell on the stack (CR 708.4).
     let fd_spell = {
-        let b = *g.regions().batch_next;
+        let b = g.regions().header.batch_next;
         let ev = Event::zone_move(b, 0, pack_dest(stack, Pos::Top), Cause::Create)
             .with_b(u32::from(ENTRY_CARD));
         let o = emit::<NoJournal, _, _>(&mut *g, &mut *d, &mut log, &ev, &[]).expect("put");
@@ -449,7 +449,7 @@ fn already_facedown_and_mixed_batch_skip_only_facedown_entries() {
 
     // Slot 1: card in library entering face down via TurnFaceDown in same batch.
     let lib_fd = {
-        let b = *g.regions().batch_next;
+        let b = g.regions().header.batch_next;
         let ev = Event::zone_move(b, 1, pack_dest(lib0, Pos::Top), Cause::Create)
             .with_b(u32::from(ENTRY_CARD));
         let o = emit::<NoJournal, _, _>(&mut *g, &mut *d, &mut log, &ev, &[]).expect("put");
@@ -459,7 +459,7 @@ fn already_facedown_and_mixed_batch_skip_only_facedown_entries() {
 
     // Slot 2: card in library entering face UP in the same batch.
     let lib_up = {
-        let b = *g.regions().batch_next;
+        let b = g.regions().header.batch_next;
         let ev = Event::zone_move(b, 2, pack_dest(lib0, Pos::Top), Cause::Create)
             .with_b(u32::from(ENTRY_CARD));
         let o = emit::<NoJournal, _, _>(&mut *g, &mut *d, &mut log, &ev, &[]).expect("put");

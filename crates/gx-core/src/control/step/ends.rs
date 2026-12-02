@@ -69,8 +69,7 @@ pub fn ce_can_end(clock: u16, watch: u16, at: Point) -> bool {
 #[inline]
 fn can_end<G: GameStore>(g: &mut G, at: Point) -> bool {
     let r = g.regions();
-    let [clock, watch] = &r.ce_live;
-    ce_can_end(**clock, **watch, at)
+    ce_can_end(r.header.ce_clock, r.header.ce_watch, at)
 }
 
 /// `CeEnd` rows one [`ce::watch`] call can return.
@@ -172,7 +171,7 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut n = 0;
     // The header's damaged count (D-P3): with no slot damaged or marked,
     // the battlefield walk is skipped; otherwise it is as before.
-    if *cx.g.regions().damaged != 0 {
+    if cx.g.regions().header.damaged != 0 {
         let bf = zone::battlefield(cx.layout_seats());
         let mut i = 0;
         while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {

@@ -149,6 +149,7 @@ fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usi
     use trig_index::stub::effect as fx;
     let r = g.regions();
     let n = r
+        .header
         .seat_fields
         .first()
         .map_or(r.n, |&k| usize::from(k).clamp(1, r.n));
@@ -159,6 +160,7 @@ fn effect<G: EmitStore + ?Sized>(g: &mut G, si: usize, out: &mut [Event]) -> usi
     let ctl = obj.controller();
     // A seat that left the game is no opponent (CR 800.4a, F15).
     let left = r
+        .header
         .seat_fields
         .get(core::mem::offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,

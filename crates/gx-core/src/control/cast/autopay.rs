@@ -80,6 +80,7 @@ pub enum Auto {
 /// `flags` bit 2, 13-seat-header.toml).
 pub fn autopay_on<G: EmitStore + ?Sized>(g: &mut G) -> bool {
     g.regions()
+        .header
         .seat_fields
         .get(offset_of!(SeatHeader, flags))
         .is_some_and(|&f| f & verify::AUTOPAY != 0)

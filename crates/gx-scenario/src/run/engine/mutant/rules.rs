@@ -178,7 +178,7 @@ impl<G: Layout> Game<G> {
                 // The verb's seat is the priority holder: a pass by the
                 // active seat gives priority to another seat, unchecked.
                 let r = self.g.regions();
-                if r.seat_fields[3] == r.turn_plan.active {
+                if r.header.seat_fields[3] == r.turn_plan.active {
                     self.hide_lives(&mut h);
                 }
                 return h;
@@ -256,9 +256,9 @@ impl<G: Layout> Game<G> {
 
     /// Writes the departed-seat mask, marking the turn facets; returns the old one.
     fn set_left(&mut self, mask: u8) -> u8 {
-        let old = self.g.regions().seat_fields[4];
+        let old = self.g.regions().header.seat_fields[4];
         if old != mask {
-            self.g.regions().seat_fields[4] = mask;
+            self.g.regions().header.seat_fields[4] = mask;
             self.touched(
                 None,
                 None,
@@ -271,7 +271,7 @@ impl<G: Layout> Game<G> {
     /// Restores what [`Game::hide`] hid, where the object is still there.
     pub(in crate::run::engine) fn unhide(&mut self, h: &Hidden) {
         if h.left != 0 {
-            let now = self.g.regions().seat_fields[4];
+            let now = self.g.regions().header.seat_fields[4];
             self.set_left(now | h.left);
         }
         for &(si, d, b) in &h.slots {

@@ -78,7 +78,12 @@ pub fn next_live(from: u8, live: u8, n: usize) -> u8 {
 
 /// The priority holder (the store header's `priority` byte, CR 117.3).
 pub fn holder<G: EmitStore>(g: &mut G) -> u8 {
-    g.regions().seat_fields.get(HOLDER).copied().unwrap_or(0)
+    g.regions()
+        .header
+        .seat_fields
+        .get(HOLDER)
+        .copied()
+        .unwrap_or(0)
 }
 
 /// Pushes a `Priority` frame with the counter at zero, the live seats

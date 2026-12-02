@@ -233,13 +233,17 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// The header's `ce_clock` (`clock`) or `ce_watch` (06 "Durations").
     fn ce_count(&self, clock: bool) -> u16 {
-        let [c, w] = &self.ce_live;
-        if clock { **c } else { **w }
+        let h = &*self.header;
+        if clock { h.ce_clock } else { h.ce_watch }
     }
 
     fn set_ce_count(&mut self, clock: bool, v: u16) {
-        let [c, w] = &mut self.ce_live;
-        if clock { **c = v } else { **w = v }
+        let h = &mut *self.header;
+        if clock {
+            h.ce_clock = v
+        } else {
+            h.ce_watch = v
+        }
     }
 
     fn set_words(&self) -> usize {
@@ -300,8 +304,8 @@ impl<B: MarkOps> Regions<'_, B> {
             set_bit(self.locked_free, s, false);
         }
         if !keep {
-            rec.ts = *self.next_ts;
-            *self.next_ts = self.next_ts.wrapping_add(1);
+            rec.ts = self.header.next_ts;
+            self.header.next_ts = self.header.next_ts.wrapping_add(1);
         }
         let src = rec.src;
         if let Some(row) = self.ce.get_mut(k) {

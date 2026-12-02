@@ -225,7 +225,7 @@ impl Exec<'_> {
                 Some(seat)
             } else {
                 let n = super::seats(g).min(8);
-                let left = g.regions().seat_fields.get(4).copied().unwrap_or(0);
+                let left = g.regions().header.seat_fields.get(4).copied().unwrap_or(0);
                 let live = (((1u16 << n) - 1) as u8) & !left;
                 let opps = live & !(1u8 << seat);
                 (opps.count_ones() == 1).then(|| opps.trailing_zeros() as u8)

@@ -138,7 +138,8 @@ fn controller<G: EmitStore>(g: &mut G, o: ObjRef) -> u8 {
 }
 
 fn header_byte<G: EmitStore>(g: &mut G, off: usize) -> u8 {
-    g.regions().seat_fields.get(off).copied().unwrap_or(0)
+    let seat_fields = g.regions().header.seat_fields;
+    seat_fields.get(off).copied().unwrap_or(0)
 }
 
 fn stack_empty<G: EmitStore>(g: &mut G) -> bool {

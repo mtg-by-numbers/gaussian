@@ -74,7 +74,7 @@ impl<G: Layout> Game<G> {
                 let left = self
                     .g
                     .regions()
-                    .seat_fields
+                    .header.seat_fields
                     .get(offset_of!(SeatHeader, left))
                     .copied()
                     .unwrap_or(0);

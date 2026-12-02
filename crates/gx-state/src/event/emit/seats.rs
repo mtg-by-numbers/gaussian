@@ -136,7 +136,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if ev.cause > leave_cause::CONCEDE
             || ev.b & !all != 0
             || ev.b == 0
-            || ev.b & u32::from(self.seat_fields[header_at::LEFT]) != 0
+            || ev.b & u32::from(self.header.seat_fields[header_at::LEFT]) != 0
         {
             return Err(EmitError::BadOperand(k));
         }
@@ -159,7 +159,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 seat.flags &= !zone::DREW_EMPTY;
             }
         }
-        self.seat_fields[header_at::LEFT] |= ev.b as u8;
+        self.header.seat_fields[header_at::LEFT] |= ev.b as u8;
         Ok((
             ObjRef::NONE,
             Touched {
@@ -175,13 +175,13 @@ impl<B: MarkOps> Regions<'_, B> {
     /// clearing a clear one is refused, so each split pairs one of each.
     pub(super) fn fold_tail_owed(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::TailOwed;
-        let flags = self.seat_fields.get(header_at::FLAGS).copied();
+        let flags = self.header.seat_fields.get(header_at::FLAGS).copied();
         let owed = flags.ok_or(EmitError::BadOperand(k))? & verify::TAIL_OWED != 0;
         if ev.b > 1 || (ev.b == 1) == owed {
             return Err(EmitError::BadOperand(k));
         }
         self.save_header(header_at::FLAGS, 1, ev.batch)?;
-        if let Some(fl) = self.seat_fields.get_mut(header_at::FLAGS) {
+        if let Some(fl) = self.header.seat_fields.get_mut(header_at::FLAGS) {
             *fl ^= verify::TAIL_OWED;
         }
         Ok((ObjRef::NONE, Touched::default()))
@@ -275,7 +275,7 @@ impl<B: MarkOps> Regions<'_, B> {
             (header_at::STARTING, start as u8),
             (header_at::FORMAT, (ev.c() >> 8) as u8),
         ] {
-            if let Some(b) = self.seat_fields.get_mut(at) {
+            if let Some(b) = self.header.seat_fields.get_mut(at) {
                 *b = v;
             }
         }
@@ -284,7 +284,7 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             0
         };
-        if let Some(fl) = self.seat_fields.get_mut(header_at::FLAGS) {
+        if let Some(fl) = self.header.seat_fields.get_mut(header_at::FLAGS) {
             *fl = *fl & !verify::AUTOPAY | autopay;
         }
         // Every seat in the game is dirty: the format (`GAME`) is a seat

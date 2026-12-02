@@ -91,7 +91,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if p.to != zone::NONE {
             self.save_header(header_at::NEXT_TS, 4, ev)?;
         }
-        if p.from == zone::NONE && p.to != zone::NONE && p.slot >= *self.slot_high {
+        if p.from == zone::NONE && p.to != zone::NONE && p.slot >= self.header.slot_high {
             self.save_header(header_at::SLOT_HIGH, 2, ev)?;
         }
         let mut cell = self.slots[si].spill;
@@ -215,7 +215,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
-        *self.damaged = damaged;
+        self.header.damaged = damaged;
         self.marks_sweep_put(swept);
         self.links_put(links);
         if let Some(s) = played {

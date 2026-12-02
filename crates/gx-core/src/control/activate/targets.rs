@@ -43,6 +43,7 @@ const SLOT_BASE: u32 = 16;
 pub(super) fn sorcery_now<G: GameStore>(g: &mut G, seat: u8) -> bool {
     let r = g.regions();
     let active = r
+        .header
         .seat_fields
         .get(offset_of!(SeatHeader, active))
         .copied()

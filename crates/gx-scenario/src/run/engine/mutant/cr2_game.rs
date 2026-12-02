@@ -224,7 +224,7 @@ impl Hooks for M {
                     if a == 2 {
                         let next = (a + 1) % n;
                         g.g.regions().turn_plan.active = next;
-                        g.g.regions().seat_fields[2] = next;
+                        g.g.regions().header.seat_fields[2] = next;
                     }
                 }
                 _ => {}
@@ -252,7 +252,7 @@ impl Hooks for M {
             core::mem::offset_of!(SeatHeader, flags),
             core::mem::offset_of!(SeatHeader, winners),
         );
-        let f = &mut g.g.regions().seat_fields;
+        let f = &mut g.g.regions().header.seat_fields;
         if let (Some(over), true) = (f.get(flags).copied(), seat < 8)
             && over & gx_state::event::verify::GAME_OVER == 0
         {
@@ -288,7 +288,7 @@ fn move_one<G: Layout>(g: &mut Game<G>, s: usize, down: bool) -> Result<(), Refu
 /// The header's left seat mask (13-seat-header.toml).
 fn left_mask<G: Layout>(g: &mut Game<G>) -> u8 {
     g.g.regions()
-        .seat_fields
+        .header.seat_fields
         .get(core::mem::offset_of!(
             gx_state::store::d13_multiplayer::SeatHeader,
             left

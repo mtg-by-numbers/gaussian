@@ -125,7 +125,7 @@ impl W {
             o = self.apply(&d, 0);
             for e in &self.log.ev[from..] {
                 if e.event_kind() == Some(K::TurnBegin) {
-                    seen.push(self.g.regions().seat_fields[2]);
+                    seen.push(self.g.regions().header.seat_fields[2]);
                 }
             }
             if seen.len() >= turns {
@@ -155,7 +155,11 @@ fn multi_apnap_at_eight_seats_skips_left_seats() {
 #[test]
 fn multi_eight_seats_take_turns_and_skip_leavers() {
     let mut w = W::new(8, 21);
-    assert_eq!(w.g.regions().seat_fields[0], 8, "GameSetup seat count");
+    assert_eq!(
+        w.g.regions().header.seat_fields[0],
+        8,
+        "GameSetup seat count"
+    );
     let mut first = Vec::with_capacity(32);
     let armed = gx_alloc::check::arm();
     w.play_into(1, &mut first);
@@ -205,7 +209,7 @@ fn multi_last_of_eight_wins() {
 fn multi_two_and_three_seats_on_the_eight_seat_layout() {
     for seats in [2usize, 3] {
         let mut w = W::new(seats, 23);
-        assert_eq!(w.g.regions().seat_fields[0] as usize, seats);
+        assert_eq!(w.g.regions().header.seat_fields[0] as usize, seats);
         let mut o = w.step();
         for _ in 0..100 {
             match o {

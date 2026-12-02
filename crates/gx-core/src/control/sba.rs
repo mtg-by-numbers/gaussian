@@ -160,7 +160,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let n_prot = if summary & protector::MASK != 0 {
         protector::filter_attacked(cx.g, &mut body, sb);
-        let hi = usize::from(*cx.g.regions().slot_high);
+        let hi = usize::from(cx.g.regions().header.slot_high);
         let n = protector::fill_tail(&mut body, sb, hi, len);
         any |= n > 0;
         n
@@ -371,7 +371,7 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(dst) = set.get_mut(..src.len()) {
             dst.copy_from_slice(src);
         }
-        (sb, usize::from(*r.slot_high), set)
+        (sb, usize::from(r.header.slot_high), set)
     };
     cx.pull(ViewId::Chars)?;
     let was = set;

@@ -126,6 +126,7 @@ fn placing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = cx.live_mask();
     let active =
         cx.g.regions()
+            .header
             .seat_fields
             .get(core::mem::offset_of!(SeatHeader, active))
             .copied()
@@ -396,6 +397,7 @@ fn placing_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     let active = r
+        .header
         .seat_fields
         .get(core::mem::offset_of!(SeatHeader, active))
         .copied()

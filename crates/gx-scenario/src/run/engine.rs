@@ -289,8 +289,8 @@ impl<G: Layout> Game<G> {
             verify::is_damaged(before, r.n),
             verify::is_damaged(after, r.n),
         ) {
-            (false, true) => *r.damaged = r.damaged.saturating_add(1),
-            (true, false) => *r.damaged = r.damaged.saturating_sub(1),
+            (false, true) => r.header.damaged = r.header.damaged.saturating_add(1),
+            (true, false) => r.header.damaged = r.header.damaged.saturating_sub(1),
             _ => {}
         }
     }

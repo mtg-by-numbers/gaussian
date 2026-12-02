@@ -210,7 +210,7 @@ impl World {
         core::array::from_fn(|s| self.g.seats[s].life)
     }
     fn active(&mut self) -> u8 {
-        self.g.regions().seat_fields[core::mem::offset_of!(SeatHeader, active)]
+        self.g.regions().header.seat_fields[core::mem::offset_of!(SeatHeader, active)]
     }
     fn stack_len(&self) -> u32 {
         self.g.zones[gx_state::zone::stack(4) as usize].len.into()
