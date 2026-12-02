@@ -156,7 +156,7 @@ groups! {
     cr2_layers::Cr2Layers,
     cr2_costs::Cr2Costs,
     cr2_queries::Cr2Queries,
-    cr2_tokens::Cr2Tokens,
+    cr2_tokens::Cr2Tokens + HOMES,
     cr2_keywords::Cr2Keywords,
     cr2_layouts::Cr2Layouts,
 }

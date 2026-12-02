@@ -17,8 +17,10 @@
 //! allocates.
 
 use super::ability::{Activated, LegWord, Owner};
+use super::face::keyword;
+use super::statics::{Scope, SubOp, SubStatic};
 use super::{Def, Problem, Word};
-use crate::dsl::{Cur, err};
+use crate::dsl::{Cur, TargetKind, err};
 
 /// What the `tokens` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -52,10 +54,13 @@ const POWERSTONE_CLASS: u8 = (3 << 3) | 1;
 /// that kind is.
 struct Kind {
     types: u16,
-    subtype: &'static str,
+    subtypes: &'static [&'static str],
     colours: u8,
     pt: Option<(i16, i16)>,
+    attach: u8,
+    enchant: Option<TargetKind>,
     abilities: Vec<Activated>,
+    statics: Vec<SubStatic>,
 }
 
 /// `{COST}, [{T},] [extra]: ASM` as an activated ability, the mana words
@@ -84,11 +89,52 @@ fn any_colour(cost: &str, tap: bool) -> Vec<Activated> {
         .collect()
 }
 
-/// The predefined token `name` (CR 111.10): a Treasure, Food, Gold, Walker,
-/// Clue, Blood, Powerstone, Heartwood, Shard or Vibranium token. The others
-/// (Incubator, the Roles, Map, Junk, Lander, Mutagen) need double faces,
-/// auras or searches the card table does not carry.
+/// A predefined Role Aura enchantment token face (CR 111.10j, 111.10k).
+fn role_kind(name: &str) -> Option<Kind> {
+    let statics = match name {
+        // CR 111.10k (alphabetical guess): Monster Role Aura enchantment token,
+        // "Enchant creature" and "Enchanted creature gets +1/+1 and has trample."
+        "RoleMonster" => vec![
+            SubStatic {
+                op: SubOp::Pump(1, 1),
+                name: String::new(),
+                scope: Scope::Attached,
+            },
+            SubStatic {
+                op: SubOp::Grant(keyword("trample").unwrap_or(0)),
+                name: "trample".to_string(),
+                scope: Scope::Attached,
+            },
+        ],
+        // CR 111.10j (alphabetical guess): Cursed Role Aura enchantment token,
+        // "Enchant creature" and "Enchanted creature is 1/1."
+        "RoleCursed" => vec![SubStatic {
+            op: SubOp::SetPt(1, 1),
+            name: String::new(),
+            scope: Scope::Attached,
+        }],
+        _ => return None,
+    };
+    Some(Kind {
+        types: ENCHANTMENT,
+        subtypes: &["Aura", "Role"],
+        colours: 0,
+        pt: None,
+        attach: 1,
+        enchant: Some(TargetKind::Creature),
+        abilities: Vec::new(),
+        statics,
+    })
+}
+
+/// The predefined token `name` (CR 111.10): Treasure, Food, Gold, Walker,
+/// Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster or
+/// RoleCursed. The others (Incubator, the remaining Roles, Map, Junk, Lander,
+/// Mutagen) are not yet built in the scenario card table.
 fn kind(name: &str) -> Option<Kind> {
+    if let Some(r) = role_kind(name) {
+        return Some(r);
+    }
     let draw = "DRAW ctx.controller, #1; RET";
     let powerstone_mana = || {
         let mut a = ability(
@@ -101,19 +147,22 @@ fn kind(name: &str) -> Option<Kind> {
         a.class = POWERSTONE_CLASS;
         a
     };
-    let artifact = |subtype, abilities| Kind {
+    let artifact = |subtypes: &'static [&'static str], abilities| Kind {
         types: ARTIFACT,
-        subtype,
+        subtypes,
         colours: 0,
         pt: None,
+        attach: 0,
+        enchant: None,
         abilities,
+        statics: Vec::new(),
     };
     Some(match name {
         // CR 111.10a: "{T}, Sacrifice this token: Add one mana of any color."
-        "Treasure" => artifact("Treasure", any_colour("", true)),
+        "Treasure" => artifact(&["Treasure"], any_colour("", true)),
         // CR 111.10b: "{2}, {T}, Sacrifice this token: You gain 3 life."
         "Food" => artifact(
-            "Food",
+            &["Food"],
             vec![ability(
                 "{2}",
                 true,
@@ -123,33 +172,36 @@ fn kind(name: &str) -> Option<Kind> {
             )],
         ),
         // CR 111.10c: "Sacrifice this token: Add one mana of any color."
-        "Gold" => artifact("Gold", any_colour("", false)),
+        "Gold" => artifact(&["Gold"], any_colour("", false)),
         // CR 111.10d: a 2/2 black Zombie creature token named Walker.
         "Walker" => Kind {
             types: CREATURE,
-            subtype: "Zombie",
+            subtypes: &["Zombie"],
             colours: BLACK,
             pt: Some((2, 2)),
+            attach: 0,
+            enchant: None,
             abilities: Vec::new(),
+            statics: Vec::new(),
         },
         // CR 111.10f: "{2}, Sacrifice this token: Draw a card."
-        "Clue" => artifact("Clue", vec![ability("{2}", false, true, draw, &[])]),
+        "Clue" => artifact(&["Clue"], vec![ability("{2}", false, true, draw, &[])]),
         // CR 111.10g: "{1}, {T}, Discard a card, Sacrifice this token: Draw a card."
         "Blood" => {
             let mut a = ability("{1}", true, true, draw, &[]);
             a.costs.insert(0, LegWord::Discard(1, Default::default()));
-            artifact("Blood", vec![a])
+            artifact(&["Blood"], vec![a])
         }
         // CR 111.10h: a colourless Powerstone artifact, "{T}: Add {C}. This
         // mana can't be spent to cast a nonartifact spell."
-        "Powerstone" => artifact("Powerstone", vec![powerstone_mana()]),
+        "Powerstone" => artifact(&["Powerstone"], vec![powerstone_mana()]),
         // Colourless Vibranium artifact with the same restricted mana ability.
-        "Vibranium" => artifact("Vibranium", vec![powerstone_mana()]),
+        "Vibranium" => artifact(&["Vibranium"], vec![powerstone_mana()]),
         // CR 111.10x: a red and green artifact, "{T}: Add {R} or {G}."
         "Heartwood" => Kind {
             colours: RED | GREEN,
             ..artifact(
-                "Heartwood",
+                &["Heartwood"],
                 vec![
                     ability(
                         "",
@@ -172,9 +224,11 @@ fn kind(name: &str) -> Option<Kind> {
         // token: Scry 1, then draw a card."
         "Shard" => Kind {
             types: ENCHANTMENT,
-            subtype: "Shard",
+            subtypes: &["Shard"],
             colours: 0,
             pt: None,
+            attach: 0,
+            enchant: None,
             abilities: vec![ability(
                 "{2}",
                 false,
@@ -182,6 +236,7 @@ fn kind(name: &str) -> Option<Kind> {
                 "SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; DRAW ctx.controller, #1; RET",
                 &[],
             )],
+            statics: Vec::new(),
         },
         _ => return None,
     })
@@ -191,13 +246,13 @@ fn kind(name: &str) -> Option<Kind> {
 fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let name = c.word(
-        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium)",
+        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster, RoleCursed)",
     )?;
     let Some(k) = kind(name) else {
         return err(
             line,
             format!(
-                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard or Vibranium"
+                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster or RoleCursed"
             ),
         );
     };
@@ -206,7 +261,16 @@ fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if k.pt.is_some() {
         d.pt = k.pt;
     }
-    d.statics.subtypes.push(k.subtype.to_string());
+    if k.attach != 0 {
+        d.attach.kind = k.attach;
+    }
+    if let Some(t) = k.enchant {
+        d.targets.push(t);
+    }
+    for s in k.subtypes {
+        d.statics.subtypes.push((*s).to_string());
+    }
+    d.statics.list.extend(k.statics);
     for a in k.abilities {
         d.activated.push(a);
         d.last = Owner::Activated(d.activated.len() - 1);

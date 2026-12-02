@@ -58,6 +58,9 @@ group! {
     EnterCountersIgnored,
     /// An `enters-with ... x` amount reads 0, not the spell's X (CR 107.3m).
     EnterXIgnored,
+    /// A permanent's own enters-tapped replacement is dropped: it enters
+    /// untapped, CR 614.1d.
+    EnterTappedIgnored,
     /// Transforming back faces lose their spell row so Sieges cannot be cast
     /// transformed by their defeat trigger (CR 310.12b).
     SiegeBackFaceUncastable,
@@ -91,6 +94,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SiegeBackFaceUncastable, &["310.12b"]),
     (M::EnterCountersIgnored, &["614.1c", "122.6"]),
     (M::EnterXIgnored, &["107.3m"]),
+    (M::EnterTappedIgnored, &["614.1d"]),
 ];
 
 impl Hooks for M {

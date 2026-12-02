@@ -1,0 +1,32 @@
+# A creature with infect sacrificed as the cost of its own activated
+# ability deals damage using its last known information: infect still
+# applies, so the targeted player gets poison counters instead of losing
+# life (CR 702.90d).
+scenario a-sacrificed-infect-source-gives-poison
+cites 702.90d
+source cr-rule 702.90d
+seats 4
+format duel
+tag keyword damage activate
+def "Rot Flinger" creature 1/1 keywords infect activated {0} "DEAL_DAMAGE ctx.self, r0, #2; RET" cost sacrifice this target player
+
+[setup]
+card p1 battlefield "Rot Flinger" as @flinger
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @flinger target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @flinger graveyard
+poison p3 2
+life p3 20

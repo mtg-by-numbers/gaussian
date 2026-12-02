@@ -183,7 +183,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) and `gx-core::control::leave` departure clear | `check` | partial: re-choice |
 | 310.12 | Siege subtype | `gx-prog::table` | `table` | definition |
 | 310.12a | A Siege's protector is an opponent | `gx-core::control::resolve` and `gx-core::control::sba` filtered to opponents | `decision` | follows |
-| 310.12b | Siege intrinsic defeat trigger | `gx-core::trigger::siege` intrinsic defeat trigger; `gx-core::control::cast` transformed cast | `index` | follows |
+| 310.12b | Siege intrinsic defeat trigger | `gx-core::trigger::siege` intrinsic defeat trigger (up to 16 Sieges per batch, a counted stall beyond; defense added in the batch counts); `gx-core::control::cast` transformed cast | `index` | follows |
 
 ## How the reference engines do it
 

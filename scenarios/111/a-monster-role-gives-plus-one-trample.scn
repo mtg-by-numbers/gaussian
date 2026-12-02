@@ -1,0 +1,62 @@
+# A Monster Role token is a colourless Aura Role enchantment token with
+# "Enchant creature" and "Enchanted creature gets +1/+1 and has trample"
+# (CR 111.10, 111.10k): a 2/2 becomes a 3/3 with trample and deals excess
+# combat damage past a 2/2 blocker.
+scenario a-monster-role-gives-plus-one-trample
+cites 111.10 111.10k
+source cr-rule 111.10k
+seats 2
+format duel
+tag token attach combat keyword
+def "Bestow Might" sorcery cost {G} token 1 "Beast Mantle" attached
+def "Beast Mantle" token-kind RoleMonster
+def "Meadow Cat" creature 2/2
+def "Field Bear" creature 2/2
+
+[setup]
+card p1 hand "Bestow Might" as @bestow
+card p1 battlefield "Meadow Cat" as @cat
+card p2 battlefield "Field Bear" as @bear
+mana p1 {G}
+await @role "Beast Mantle"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bestow target @cat
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 enchantment
+attached @role @cat
+subtype @role Role
+colourless @role
+power @cat 3
+toughness @cat 3
+has-keyword @cat trample
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @cat p2
+p1 pass
+p2 pass
+p2 block @bear @cat
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+zone @cat battlefield
+zone @bear graveyard
+life p2 19

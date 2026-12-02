@@ -43,7 +43,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 111.7 | A token outside the battlefield ceases to exist | `gx-core::control::sba` `ZoneMove{cause Cease}` to zone `NONE` | `check` | follows |
 | 111.8 | A token that left the battlefield can't move or return | `gx-core::act` `ZoneMove` guard dropping moves of off-battlefield tokens | `check` | follows |
 | 111.9 | Legendary tokens | `gx-compile::routine` token definition supertype | `compile` | unknown: not reached |
-| 111.10-111.10x | Predefined tokens (Treasure, Food, Clue, Roles and the rest) | `gx-prog::table` predefined token definitions | `table` | partial: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood and Shard are scenario-proven faces in the scenario card table; the gx-compile IR has no predefined-token words |
+| 111.10-111.10x | Predefined tokens (Treasure, Food, Clue, Roles and the rest) | `gx-prog::table` predefined token definitions | `table` | partial: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, and Monster and Cursed Role tokens are scenario-proven faces in the scenario card table; Royal, Sorcerer, Virtuous, Wicked, and Young Hero Roles (plus Incubator, Map, Junk, Lander, Mutagen) are not built; the gx-compile IR has no predefined-token words |
 | 111.11 | A token created by name only | `gx-prog::table` token-by-name lookup | `table` | unknown: not reached |
 | 111.12 | A token copy of a nonexistent object creates nothing (unless using LKI) | `gx-core::exec` `CREATE_TOKEN_COPY` op skipping a nonexistent object | `op` | unknown: not reached |
 | 111.13 | A copy of a permanent spell becomes a token on resolution | `gx-core::control::resolve` | `frame` | unknown: not reached |

@@ -1,0 +1,85 @@
+# Four seats: a Siege that gains defense counters in the same batch it loses
+# fewer counters than its pre-batch plus added defense before leaving the
+# battlefield does not trigger its defeat ability; a second Siege losing its
+# last defense counter triggers and casts transformed normally (CR 310.12b).
+scenario a-siege-that-gains-defense-in-the-batch-is-not-defeated
+cites 310.12b
+source cr-rule 310.12b
+seats 4
+format commander
+tag sba trigger cast resolve multiplayer
+def "Risen Champion" creature 4/4
+def "Frontline Hold" battle subtype Siege cost {0} defense 2 back "Risen Champion" layout transforming
+def "Shifting Collapse" sorcery cost {0} target permanent does "BATCH_OPEN; ADD_COUNTERS r0, #4, #1; REMOVE_COUNTERS r0, #4, #2; DESTROY r0; BATCH_CLOSE; RET"
+def "Breach Bolt" sorcery cost {0} target permanent does "REMOVE_COUNTERS r0, #4, #2; RET"
+
+[setup]
+card p1 battlefield "Frontline Hold" as @held counter defense 2
+protector @held p3
+card p1 battlefield "Frontline Hold" as @other counter defense 2
+protector @other p3
+card p1 hand "Shifting Collapse" as @collapse
+card p1 hand "Breach Bolt" as @bolt
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @collapse target @held
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @held graveyard
+count p1 stack 0
+events TriggerPend 0
+decision p1 priority main1
+
+[actions]
+p1 cast @bolt target @other
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @other battlefield
+counter @other defense 0
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @other exile
+decision p1 choose main1
+
+[actions]
+p1 choose yes
+
+[expect]
+zone @other stack
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @other battlefield
+back-face-up @other
+stale @other
+controller @other p1
+decision p1 priority main1

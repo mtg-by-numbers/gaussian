@@ -15,6 +15,7 @@ pub struct StaticWords {
 }
 
 /// What a `static` word changes: a layer-4 subtype (CR 613.1d, 205.3),
+/// base power and toughness in layer 7b (`set-pt`, CR 613.4b),
 /// power and toughness in layer 7c (`pump`, CR 613.4c) or a keyword in
 /// layer 6 (`grant`, CR 613.1f; its bit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +23,7 @@ pub enum SubOp {
     Add,
     Remove,
     Set,
+    SetPt(i16, i16),
     Pump(i16, i16),
     Grant(u64),
 }
@@ -63,22 +65,33 @@ pub(super) fn pump(line: u32, w: &str) -> Result<SubOp, Problem> {
     }
 }
 
+/// `P/T` (either sign) as a base power and toughness setting.
+fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
+    let n = |x: &str| x.parse::<i16>().ok();
+    match w.split_once('/').map(|(p, t)| (n(p), n(t))) {
+        Some((Some(p), Some(t))) => Ok(SubOp::SetPt(p, t)),
+        _ => err(line, format!("static set-pt {w:?}: P/T")),
+    }
+}
+
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
-    let (op, name) = match c.word("add-subtype, remove-subtype, set-subtype, pump or grant")? {
-        "add-subtype" => (SubOp::Add, c.word("a subtype name")?.to_string()),
-        "remove-subtype" => (SubOp::Remove, c.word("a subtype name")?.to_string()),
-        "set-subtype" => (SubOp::Set, c.word("a subtype name")?.to_string()),
-        "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
-        "grant" => {
-            let k = c.word("a keyword name (first-strike)")?;
-            let Some(bit) = super::face::keyword(k) else {
-                return err(line, format!("static grant {k:?}"));
-            };
-            (SubOp::Grant(bit), k.to_string())
-        }
-        w => return err(line, format!("static {w:?}")),
-    };
+    let (op, name) =
+        match c.word("add-subtype, remove-subtype, set-subtype, set-pt, pump or grant")? {
+            "add-subtype" => (SubOp::Add, c.word("a subtype name")?.to_string()),
+            "remove-subtype" => (SubOp::Remove, c.word("a subtype name")?.to_string()),
+            "set-subtype" => (SubOp::Set, c.word("a subtype name")?.to_string()),
+            "set-pt" => (set_pt(line, c.word("P/T")?)?, String::new()),
+            "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
+            "grant" => {
+                let k = c.word("a keyword name (first-strike)")?;
+                let Some(bit) = super::face::keyword(k) else {
+                    return err(line, format!("static grant {k:?}"));
+                };
+                (SubOp::Grant(bit), k.to_string())
+            }
+            w => return err(line, format!("static {w:?}")),
+        };
     let scope =
         match c.word("a static scope (this, attached, yours, others-yours, opponents, all)")? {
             "self" | "this" => Scope::This,

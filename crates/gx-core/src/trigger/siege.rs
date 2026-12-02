@@ -4,7 +4,10 @@
 //!
 //! Observation runs on a cold path in `act` gated by `prog.siege_subtype() != 0`
 //! and the presence of a `RemoveCounters` row for `counter::DEFENSE`, adding
-//! zero overhead to non-Siege games.
+//! zero overhead to non-Siege games. One batch watches up to [`WATCH_MAX`]
+//! distinct Sieges (more returns [`TrigError::Full`], a counted capacity stall,
+//! never a dropped trigger) and nets defense counters added in the same batch
+//! when deciding whether a departed Siege lost its last defense counter.
 
 use super::*;
 use crate::exec::cast_flag;
@@ -138,19 +141,29 @@ pub fn spell() -> Spell<'static> {
     }
 }
 
-/// One battlefield Siege losing defense counters in the current batch.
+/// Maximum distinct Sieges watched for defense-counter removal in one batch;
+/// a batch touching more returns [`TrigError::Full`] (a counted capacity stall,
+/// never a dropped trigger).
+pub const WATCH_MAX: usize = 16;
+
+/// One battlefield Siege losing defense counters in the current batch, with
+/// its pre-batch defense count and the defense counters added and removed by
+/// the batch's rows.
 #[derive(Clone, Copy, Default)]
 struct Candidate {
     obj: u32,
     ctl: u8,
     pre: u32,
+    added: u32,
     removed: u32,
 }
 
-/// Pre-batch Siege defense-removal candidates observed before phase 3.
+/// Pre-batch Siege defense-removal candidates observed before phase 3 (up to
+/// [`WATCH_MAX`] distinct Sieges per batch; overflow returns
+/// [`TrigError::Full`]).
 #[derive(Clone, Copy)]
 pub struct SiegeWatch {
-    items: [Candidate; 8],
+    items: [Candidate; WATCH_MAX],
     n: usize,
 }
 
@@ -161,8 +174,9 @@ impl SiegeWatch {
             obj: 0,
             ctl: 0,
             pre: 0,
+            added: 0,
             removed: 0,
-        }; 8],
+        }; WATCH_MAX],
         n: 0,
     };
 
@@ -187,9 +201,41 @@ pub fn has_defense_removal(prog: &dyn Program, rows: &[Event]) -> bool {
         })
 }
 
-/// Cold pre-batch capture: records any battlefield Siege with abilities that
-/// currently has `> 0` defense counters and is losing defense counters in
-/// `rows`. Caller must have checked [`has_defense_removal`].
+/// Non-zero defense counter amount on an object counter event of `kind`.
+#[inline]
+fn defense_counter_delta(ev: &Event, kind: K) -> Option<u32> {
+    if ev.event_kind() != Some(kind)
+        || ev.seat() != SEAT_NONE
+        || (ev.c() & 0xff) as u8 != counter::DEFENSE
+    {
+        return None;
+    }
+    let amt = ev.c() >> 8;
+    (amt > 0).then_some(amt)
+}
+
+/// Adds defense counters placed by `AddCounters` rows in the same batch onto
+/// each already-recorded Siege candidate so departed Sieges net batch adds.
+fn accumulate_defense_adds(out: &mut SiegeWatch, rows: &[Event]) {
+    for ev in rows {
+        let Some(amt) = defense_counter_delta(ev, K::AddCounters) else {
+            continue;
+        };
+        if let Some(existing) = out
+            .items
+            .get_mut(..out.n)
+            .and_then(|s| s.iter_mut().find(|c| c.obj == ev.a))
+        {
+            existing.added = existing.added.saturating_add(amt);
+        }
+    }
+}
+
+/// Cold pre-batch capture: records up to [`WATCH_MAX`] distinct battlefield
+/// Sieges with abilities that currently have `> 0` defense counters and are
+/// losing defense counters in `rows` (returning [`TrigError::Full`] if another
+/// distinct Siege would not fit), and totals defense counters added in `rows`
+/// for each recorded Siege. Caller must have checked [`has_defense_removal`].
 #[cold]
 #[inline(never)]
 pub fn watch_batch_cold<G: EmitStore + Source + ?Sized>(
@@ -208,16 +254,9 @@ where
     let r = g.regions();
     let bf = zone::battlefield(r.n);
     for ev in rows {
-        if ev.event_kind() != Some(K::RemoveCounters)
-            || ev.seat() != SEAT_NONE
-            || (ev.c() & 0xff) as u8 != counter::DEFENSE
-        {
+        let Some(amt) = defense_counter_delta(ev, K::RemoveCounters) else {
             continue;
-        }
-        let amt = ev.c() >> 8;
-        if amt == 0 {
-            continue;
-        }
+        };
         if let Some(existing) = out
             .items
             .get_mut(..out.n)
@@ -247,22 +286,27 @@ where
         if ch.flags & chars::ch_flag::LOST_ALL != 0 || !sba_cand::is_siege(pcx.prog, &ch) {
             continue;
         }
-        if let Some(dst) = out.items.get_mut(out.n) {
-            *dst = Candidate {
-                obj: ev.a,
-                ctl: ch.controller(),
-                pre,
-                removed: amt,
-            };
-            out.n += 1;
-        }
+        let Some(dst) = out.items.get_mut(out.n) else {
+            return Err(TrigError::Full);
+        };
+        *dst = Candidate {
+            obj: ev.a,
+            ctl: ch.controller(),
+            pre,
+            added: 0,
+            removed: amt,
+        };
+        out.n += 1;
+    }
+    if out.n != 0 {
+        accumulate_defense_adds(&mut out, rows);
     }
     Ok(out)
 }
 
 /// Phase 4: for every watched Siege that now has 0 defense counters (or left
-/// the battlefield after losing all its defense counters in this batch), pends
-/// one [`SIEGE_DEFEAT`] triggered ability with `source = obj` (CR 310.12b).
+/// the battlefield in this batch with `removed >= pre + added`), pends one
+/// [`SIEGE_DEFEAT`] triggered ability with `source = obj` (CR 310.12b).
 #[cold]
 #[inline(never)]
 pub fn pend_defeated<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -279,7 +323,7 @@ pub fn pend_defeated<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
                 Some(si) => r.slots.get(si).is_some_and(|s| {
                     sba_cand::counters_in(r.counter_spill, s, counter::DEFENSE) == 0
                 }),
-                None => c.removed >= c.pre,
+                None => c.removed >= c.pre.saturating_add(c.added),
             }
         };
         if !zero_now {
