@@ -4,11 +4,9 @@ Line coverage shows which lines of the engine the scenario corpus and sample gam
 Lines that neither scenarios nor games ever touch mark untested branches, dead code or missing scenarios.
 The history lives in [`coverage.json`](hld/spec/coverage.json), one row per measured commit; the design is [coverage](hld/25-coverage.md).
 
-Latest row: commit `fb1eb43`, 2026-12-02 11:29; 1 row of history.
+Latest row: commit `870bcc9`, 2026-12-02 11:54; 2 rows of history since `fb1eb43`.
 
-The ever-covered set was restarted on commit `fb1eb43` (no prior ever file was supplied); ever-covered tracking begins fresh from this commit.
-
-<div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">31,884</span><span class="stat-u">of 39,103 (81.5%) in 4 core crates</span><span class="stat-c">first measured row</span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">45,168</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">restarted on this commit</span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">0</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">restarted on this commit</span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">12</span><span class="stat-u">45,168 of 69,414 lines (65.1%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
+<div class="stats"><a class="stat" href="#how-it-is-measured"><span class="stat-q">Engine lines covered</span><span class="stat-v">31,884</span><span class="stat-u">of 39,103 (81.5%) in 4 core crates</span><span class="stat-c">unchanged since <code>fb1eb43</code></span></a><a class="stat" href="#how-it-is-measured"><span class="stat-q">Ever covered</span><span class="stat-v">45,168</span><span class="stat-u">lines executed on any commit</span><span class="stat-c">unchanged since <code>fb1eb43</code></span></a><a class="stat" href="#biggest-uncovered-areas"><span class="stat-q">Lost coverage</span><span class="stat-v">0</span><span class="stat-u">previously covered lines now missed</span><span class="stat-c">vs <code>fb1eb43</code></span></a><a class="stat" href="#inputs"><span class="stat-q">Crates measured</span><span class="stat-v">12</span><span class="stat-u">45,168 of 69,414 lines (65.1%)</span><span class="stat-c">2 of 2 inputs ran</span></a></div>
 
 ![Line coverage by crate and input](img/coverage-by-crate.svg)
 
