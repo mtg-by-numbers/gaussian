@@ -1,20 +1,24 @@
-# Protection from everything blocks targeting, attaching, blocking, and damage
+# Protection from everything blocks damage, attaching, blocking, and targeting
 # even from colourless sources (CR 702.16j).
 scenario protection-from-everything-blocks-all-four-debt
 cites 702.16j
 source cr-rule 702.16j
 seats 2
 format duel
-tag keyword target combat attach
+tag keyword target combat attach damage
 def "Radiant Avatar" creature 3/3 protection everything
+def "Mist Bear" creature 2/2 keywords shroud
 def "Grey Dart" instant cost {0} target creature does "DESTROY r0; RET"
+def "Slate Quake" sorcery cost {0} filter "creature" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DEAL_DAMAGE ctx.self, r0, #1; NEXT #1; BATCH_CLOSE; RET"
 def "Iron Cloak" enchantment aura cost {0} target creature
 def "Stone Guard" creature 2/2 keywords hexproof
 
 [setup]
 card p1 battlefield "Radiant Avatar" as @avatar
+card p1 battlefield "Mist Bear" as @bear
 card p1 battlefield "Iron Cloak" as @cloak attached @avatar
 card p1 hand "Grey Dart" as @dart
+card p1 hand "Slate Quake" as @quake
 card p2 battlefield "Stone Guard" as @guard
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -25,15 +29,26 @@ priority p1
 not-castable @dart
 
 [actions]
-p1 pass-to p1 begin-combat
+p1 cast @quake
+p1 pass
+p2 pass
 
 [expect]
+damage @avatar 0
+damage @bear 1
+damage @guard 1
 zone @cloak graveyard
 
 [actions]
+p1 pass-to p1 begin-combat
 p1 pass
 p2 pass
 p1 attack @avatar p2
+p1 attack @bear p2
+p1 pass
+p2 pass
 
 [expect]
+decision p2 blockers blockers
+offered block @guard @bear
 not-offered block @guard @avatar

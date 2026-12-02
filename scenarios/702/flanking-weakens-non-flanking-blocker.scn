@@ -1,8 +1,10 @@
 # Flanking triggers when a creature with flanking becomes blocked by a creature
 # without flanking, giving that blocker -1/-1 until end of turn; a blocker with
-# flanking does not trigger it (CR 702.25, 702.25a, 702.25b).
+# flanking does not trigger it (CR 702.25, 702.25a). CR 702.25b (multiple
+# instances of flanking trigger separately) is untested because flanking is
+# stored as a single keyword bit and pends at most one trigger per block.
 scenario flanking-weakens-non-flanking-blocker
-cites 702.25 702.25a 702.25b
+cites 702.25 702.25a
 source cr-rule 702.25a
 seats 2
 format duel
