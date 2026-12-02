@@ -94,6 +94,9 @@ pub(super) fn row(
         };
         push_enters_with(&mut row.entry, name, n)?;
     }
+    if w.enters_tapped && mutation != Mutation::Cr2Pwbattle(M::EnterTappedIgnored) {
+        row.entry.flags |= flags::TAPPED;
+    }
     Ok(())
 }
 
