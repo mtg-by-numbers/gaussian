@@ -9,13 +9,14 @@ use gx_compile::layout::types;
 use gx_core::act::{self, ActError};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::step::id;
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{self, Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::{class, code};
 use gx_prog::filter::{Filter, MAX_WORDS, prop};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{On, Spell, Trigger, seat, this};
+use gx_prog::spell::{Ability, Leg, On, Spell, Trigger, leg, seat, this};
 use gx_state::event::emit::{NO_LKI, lki_to_bytes};
-use gx_state::event::{EmitStore, Event, EventKind as K, open_mark, rollback};
+use gx_state::event::{EmitStore, Event, EventKind as K, open_mark, rollback, stack_word};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, Journal, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -23,7 +24,7 @@ use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{self, ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Part, Program, Static, attach};
 use gx_view::derive::PullCx;
 
 type St = n4::Store;
@@ -34,9 +35,19 @@ const CARD_BEAR: u16 = 1;
 const CARD_GEAR: u16 = 2;
 const CARD_WATCHER: u16 = 3;
 const CARD_PLAIN_GEAR: u16 = 4;
+const CARD_HALO: u16 = 5;
+const CARD_SAC_HALO: u16 = 6;
 
 const RT_GEAR_LEAVE: u16 = 11;
 const RT_GROUP_LEAVE: u16 = 12;
+const RT_HALO_ACT: u16 = 13;
+const RT_SAC_HALO_ACT: u16 = 14;
+
+const SAC_SELF: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
 
 const DECK: [u16; 10] = [CARD_BEAR; 10];
 
@@ -106,6 +117,11 @@ impl Program for Book {
                 types: types::ARTIFACT,
                 ..Face::default()
             },
+            CARD_HALO | CARD_SAC_HALO => Face {
+                types: types::ARTIFACT,
+                attach: attach::EQUIPMENT,
+                ..Face::default()
+            },
             CARD_WATCHER => Face {
                 types: types::ENCHANTMENT,
                 ..Face::default()
@@ -124,6 +140,39 @@ impl Program for Book {
 
     fn has_triggers(&self) -> bool {
         true
+    }
+
+    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        if i != 0 {
+            return None;
+        }
+        let (costs, routine): (&[Leg], u16) = match card {
+            CARD_HALO => (&[], RT_HALO_ACT),
+            CARD_SAC_HALO => (&SAC_SELF, RT_SAC_HALO_ACT),
+            _ => return None,
+        };
+        Some(Ability {
+            cost: [0; 8],
+            tap: false,
+            mana: false,
+            costs,
+            identity: 0,
+            zone: 0,
+            effect: Spell {
+                ops: &self.gear_ops[..self.gear_n],
+                routine,
+                regs: 2,
+                ..Spell::EMPTY
+            },
+        })
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        match routine {
+            RT_HALO_ACT => self.ability(CARD_HALO, 0, 0),
+            RT_SAC_HALO_ACT => self.ability(CARD_SAC_HALO, 0, 0),
+            _ => None,
+        }
     }
 
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
@@ -223,24 +272,27 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         }
     }
 
-    fn main1(&mut self) -> (u8, u8) {
-        let Outcome::Decision(mut d) = step::<J, L, St, StoreRng>(
-            &mut *self.g,
-            &mut *self.d,
-            &mut self.log,
-            &mut Env::new(&mut StoreRng, self.book, &mut *self.x),
-        )
-        .expect("step") else {
+    fn drive_to(&mut self, cursor: u8) -> (u8, u8) {
+        let mut rng = StoreRng;
+        let mut env = Env::new(&mut rng, self.book, &mut *self.x);
+        let Outcome::Decision(mut d) =
+            step::<J, L, St, StoreRng>(&mut *self.g, &mut *self.d, &mut self.log, &mut env)
+                .expect("step")
+        else {
             panic!("expected decision");
         };
         for _ in 0..20_000 {
-            if d.kind == DecisionKind::Priority && self.g.turn_plan.cursor == id::MAIN1 {
+            if d.kind == DecisionKind::Priority && self.g.turn_plan.cursor == cursor {
                 let s0 = self.g.turn_plan.active;
                 return (s0, (s0 + 1) % 4);
             }
             d = self.apply_zero(d.tag);
         }
         panic!("drive limit reached");
+    }
+
+    fn main1(&mut self) -> (u8, u8) {
+        self.drive_to(id::MAIN1)
     }
 
     fn act_evs(&mut self, evs: &[Event]) -> Result<(), ActError> {
@@ -329,6 +381,75 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
             d = self.apply_zero(d.tag);
         }
         d
+    }
+
+    fn stack_top_choice_run(&self) -> (usize, usize) {
+        let top = *zone::segment(
+            &self.g.order,
+            &self.g.zones,
+            &n4::ZONE_HEADER_IDX,
+            zone::stack(n4::N),
+        )
+        .first()
+        .expect("stack top");
+        stack_word::run(self.g.slots[usize::from(top)].choice_at).expect("choice run")
+    }
+
+    fn activate_in_main1(&mut self, src: ObjRef) -> Decision {
+        let mut rng = StoreRng;
+        let mut env = Env::new(&mut rng, self.book, &mut *self.x);
+        let Outcome::Decision(mut d) =
+            step::<J, L, St, StoreRng>(&mut *self.g, &mut *self.d, &mut self.log, &mut env)
+                .expect("step")
+        else {
+            panic!("expected decision");
+        };
+        for _ in 0..20_000 {
+            if d.kind == DecisionKind::Priority && self.g.turn_plan.cursor == id::MAIN1 {
+                let want = code(class::ACTIVATE, control::activate::operand(src.slot, 0));
+                let idx = env.legal[..usize::from(d.count)]
+                    .iter()
+                    .position(|&c| c == want)
+                    .expect("activate action offered");
+                return match apply::<J, L, St, StoreRng>(
+                    &mut *self.g,
+                    &mut *self.d,
+                    &mut self.log,
+                    &mut env,
+                    d.tag,
+                    idx as u16,
+                )
+                .expect("apply activate")
+                {
+                    Outcome::Decision(next) => next,
+                    other => panic!("unexpected outcome {other:?}"),
+                };
+            }
+            let Outcome::Decision(next) = apply::<J, L, St, StoreRng>(
+                &mut *self.g,
+                &mut *self.d,
+                &mut self.log,
+                &mut env,
+                d.tag,
+                0,
+            )
+            .expect("apply") else {
+                panic!("expected decision");
+            };
+            d = next;
+        }
+        panic!("drive limit reached");
+    }
+
+    fn sacrifice(&mut self, obj: ObjRef) {
+        let owner = self.g.slots[usize::from(obj.slot)].owner() as usize;
+        let ev = Event::zone_move(
+            0,
+            obj.to_u32(),
+            pack_dest(zone::graveyard(owner), Pos::Top),
+            Cause::Sacrifice,
+        );
+        self.act_evs(&[ev]).expect("sacrifice");
     }
 
     fn drain_stack(&mut self, mut dec: Decision) -> Decision {
@@ -530,4 +651,95 @@ fn group_trigger_reads_departed_member_attached_host() {
     // Group trigger read departed member's host via group_lki_row -> seat s1 gained 4 life.
     assert_eq!(w.g.seats[usize::from(s0)].life, 20);
     assert_eq!(w.g.seats[usize::from(s1)].life, 24);
+}
+
+fn setup_halo(
+    book: &Book,
+    seed: u64,
+    card: u16,
+    attached: bool,
+) -> (World<'_, NoJournal, ()>, u8, ObjRef, ObjRef) {
+    let mut w = World::<NoJournal, ()>::new(seed, book, ());
+    let (s0, s1) = w.drive_to(id::UPKEEP);
+    let (host, halo) = (w.spawn_bf(s1, CARD_BEAR), w.spawn_bf(s0, card));
+    if attached {
+        w.attach(halo, host);
+    }
+    (w, s1, host, halo)
+}
+
+/// CR 113.7a, 608.2h, 400.7, 702.26b: an activated ability whose source is
+/// sacrificed in response (or as an activation cost) snapshots its pre-batch
+/// host in word 12 of its 13-word `choices` run and reads that host at
+/// resolution only while the host still resolves and is phased in.
+#[test]
+fn activated_ability_source_sacrificed_reads_snapshot_host() {
+    let book = Book::new();
+
+    // 1. Source sacrificed in response while activated ability is on the stack.
+    let (mut w, s1, host, halo) = setup_halo(&book, 7, CARD_HALO, true);
+    let other = w.spawn_bf(s1, CARD_BEAR);
+    let armed = gx_alloc::check::arm();
+    let dec = w.activate_in_main1(halo);
+    assert_eq!(w.stack_len(), 1);
+    w.sacrifice(halo);
+    let (first, count) = w.stack_top_choice_run();
+    assert_eq!((count, w.g.choices[first + 12]), (13, host.to_u32()));
+    let _ = w.drain_stack(dec);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[usize::from(s1)].life, 23);
+    assert!(store::resolve(w.g.regions().slots, host).is_none());
+    assert_eq!(
+        w.g.slots[usize::from(host.slot)].zone,
+        zone::graveyard(usize::from(s1))
+    );
+    assert!(store::resolve(w.g.regions().slots, other).is_some());
+
+    // 2. Source sacrificed as its own activation cost.
+    let (mut w, s1, host, halo) = setup_halo(&book, 8, CARD_SAC_HALO, true);
+    let armed = gx_alloc::check::arm();
+    let dec = w.activate_in_main1(halo);
+    let (first, count) = w.stack_top_choice_run();
+    assert_eq!((count, w.g.choices[first + 12]), (13, host.to_u32()));
+    let _ = w.drain_stack(dec);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[usize::from(s1)].life, 23);
+    assert!(store::resolve(w.g.regions().slots, host).is_none());
+
+    // 3. Host leaves before resolution: snapshot host no longer resolves -> None (CR 400.7).
+    let (mut w, s1, host, halo) = setup_halo(&book, 9, CARD_HALO, true);
+    let armed = gx_alloc::check::arm();
+    let dec = w.activate_in_main1(halo);
+    w.sacrifice(halo);
+    w.destroy_all(&[host]).expect("destroy host");
+    let _ = w.drain_stack(dec);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[usize::from(s1)].life, 20);
+
+    // 4. Host phases out before resolution: snapshot host reads None (CR 702.26b).
+    let (mut w, s1, host, halo) = setup_halo(&book, 10, CARD_HALO, true);
+    let armed = gx_alloc::check::arm();
+    let dec = w.activate_in_main1(halo);
+    w.sacrifice(halo);
+    w.act_evs(&[Event::new(K::PhaseOut, 0).with_a(host.to_u32())])
+        .expect("phase out host");
+    let _ = w.drain_stack(dec);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[usize::from(s1)].life, 20);
+    assert!(store::resolve(w.g.regions().slots, host).is_some());
+
+    // 5. Unattached source sacrificed in response: snapshot host word is NONE (0).
+    let (mut w, s1, host, halo) = setup_halo(&book, 11, CARD_HALO, false);
+    let armed = gx_alloc::check::arm();
+    let dec = w.activate_in_main1(halo);
+    w.sacrifice(halo);
+    let (first, count) = w.stack_top_choice_run();
+    assert_eq!(
+        (count, w.g.choices[first + 12]),
+        (13, ObjRef::NONE.to_u32())
+    );
+    let _ = w.drain_stack(dec);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[usize::from(s1)].life, 20);
+    assert!(store::resolve(w.g.regions().slots, host).is_some());
 }

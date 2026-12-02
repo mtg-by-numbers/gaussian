@@ -9,9 +9,10 @@
 //! the stack—has no `Lki` row yet; when a `ZoneMove` moves its `stack_source`
 //! (whether as an activation cost such as `Sacrifice this` or by removal in
 //! response), [`commit_watching`] pulls pre-batch `chars` and stores the
-//! 48-byte `ChEntry` in the stack ability's unused `choices` pool run (12 u32
-//! words via `StackWord`, freed automatically by `PopStack` and copied by
-//! `CopyStack`).
+//! 48-byte `ChEntry` plus the source's pre-batch `attached` host word in the
+//! stack ability's unused `choices` pool run (13 u32 words via `StackWord`, or
+//! 14 with a trailing event-group word, freed automatically by `PopStack` and
+//! copied by `CopyStack`).
 //!
 //! Cost: [`watching`] returns `false` on one empty-stack check when the stack
 //! is empty and one `stack_source` compare per stack object when only spells
@@ -31,8 +32,14 @@ use crate::replace::ReplError;
 /// u32 words of a 48-byte `ChEntry` snapshot stored in `choices`.
 const WORDS: usize = 12;
 
+/// u32 words of one source-LKI snapshot in `choices`: the 12 `ChEntry` words
+/// followed by the source's pre-batch `attached` host (`ObjRef::NONE` when
+/// unattached; CR 113.7a, 608.2h). With an event-group word appended last, the
+/// run is `SNAP_WORDS + 1` (`WORDS + 2`) words.
+const SNAP_WORDS: usize = WORDS + 1;
+
 /// Maximum stack abilities snapshotted in one batch (the largest layout's
-/// `choices` pool holds `256 / 12 = 21` runs).
+/// `choices` pool holds `256 / 13 = 19` runs).
 const MAX_SNAPS: usize = 24;
 
 /// Byte offsets of `ChEntry.gen` and `ChEntry.changed` (derived dirty
@@ -156,19 +163,21 @@ pub(super) fn with_hosts<G: EmitStore + ?Sized>(
     f(g, hosts.get(..n).unwrap_or(&[]))
 }
 
-/// One stack ability's captured source `ChEntry` (and its preserved event-group
-/// word when the ability already held a 1-word group handle in `choices`).
+/// One stack ability's captured source `ChEntry` and pre-batch `attached` host
+/// word (`words[WORDS]`, `ObjRef::NONE` when unattached), plus its preserved
+/// event-group word when the ability already held a 1-word group handle in
+/// `choices`.
 #[derive(Clone, Copy)]
 pub(super) struct Snap {
     stack_obj: u32,
-    words: [u32; WORDS],
+    words: [u32; SNAP_WORDS],
     group_word: u32,
 }
 
 impl Snap {
     const ZERO: Self = Self {
         stack_obj: 0,
-        words: [0; WORDS],
+        words: [0; SNAP_WORDS],
         group_word: 0,
     };
 }
@@ -224,32 +233,35 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool
     })
 }
 
-/// Packs a 48-byte `ChEntry` slice into 12 u32 words, zeroing the derived
-/// dirty counters (`gen`, `changed`) so LKI bytes are canonical, then writing
-/// the departing slot's `kicks` into `changed` (CR 702.33d).
-fn pack_entry(raw: &[u8], kicks: u16) -> [u32; WORDS] {
+/// Packs a 48-byte `ChEntry` slice into 12 u32 words (zeroing the derived
+/// dirty counters `gen`, `changed` so LKI bytes are canonical, then writing the
+/// departing slot's `kicks` into `changed`; CR 702.33d) followed by the
+/// pre-batch `attached` `host` word (`ObjRef::NONE` when unattached; CR 113.7a,
+/// 608.2h).
+fn pack_entry(raw: &[u8], kicks: u16, host: u32) -> [u32; SNAP_WORDS] {
     let mut bytes = [0u8; 48];
     bytes.copy_from_slice(raw);
     if let Some(dirty) = bytes.get_mut(DIRTY_START..DIRTY_END) {
         dirty.fill(0);
     }
     write_copy_kicks(&mut bytes, kicks);
-    let mut words = [0u32; WORDS];
+    let mut words = [0u32; SNAP_WORDS];
     let (chunks, _) = bytes.as_chunks::<4>();
     for (w, &chunk) in words.iter_mut().zip(chunks) {
         *w = u32::from_le_bytes(chunk);
     }
+    words[WORDS] = host;
     words
 }
 
 /// Appends snapshots for every stack ability awaiting LKI for moving object
-/// `src` with packed characteristics `words`.
+/// `src` with packed characteristics and host word `words`.
 fn record_for(
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
     choices: &[u32],
     stack: &[u16],
     src: u32,
-    words: [u32; WORDS],
+    words: [u32; SNAP_WORDS],
     snaps: &mut [Snap; MAX_SNAPS],
     n: &mut usize,
 ) {
@@ -313,7 +325,15 @@ where
             let Some(src_si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
                 continue;
             };
-            let kicks = r.slots.get(usize::from(src_si)).map_or(0, slot_kicks);
+            let src_slot = r.slots.get(usize::from(src_si));
+            let kicks = src_slot.map_or(0, slot_kicks);
+            let host = src_slot
+                .map(|s| s.attached)
+                .filter(|&h| {
+                    h != ObjRef::NONE.to_u32()
+                        && gx_state::store::resolve(r.slots, ObjRef::from_u32(h)).is_some()
+                })
+                .unwrap_or(ObjRef::NONE.to_u32());
             let at = 48 * usize::from(src_si);
             if let Some(raw) = v.chars.get(at..at + 48) {
                 record_for(
@@ -321,7 +341,7 @@ where
                     r.choices,
                     stack,
                     ev.a,
-                    pack_entry(raw, kicks),
+                    pack_entry(raw, kicks, host),
                     &mut snaps,
                     &mut n,
                 );
@@ -349,9 +369,9 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
                 .with_a(snap.stack_obj)
                 .with_c(rel);
             emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
-            WORDS + 1
+            SNAP_WORDS + 1
         } else {
-            WORDS
+            SNAP_WORDS
         };
         for (i, &w) in snap.words.iter().enumerate() {
             let c = stack_word::c(stack_word::CHOICES, i as u8, total as u8);
@@ -362,7 +382,7 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
             emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
         }
         if snap.group_word != 0 {
-            let c = stack_word::c(stack_word::CHOICES, WORDS as u8, total as u8);
+            let c = stack_word::c(stack_word::CHOICES, SNAP_WORDS as u8, total as u8);
             let ev = Event::new(K::StackWord, batch)
                 .with_a(snap.stack_obj)
                 .with_b(snap.group_word)
@@ -395,7 +415,7 @@ pub(crate) fn ability_source_lki<G: EmitStore + ?Sized>(
         return Some(chars::from_bytes(&l.chars_copy));
     }
     let (first, count) = stack_word::run(obj.choice_at)?;
-    if count != WORDS && count != WORDS + 1 {
+    if count != SNAP_WORDS && count != SNAP_WORDS + 1 {
         return None;
     }
     let words = r.choices.get(first..first + WORDS)?;
@@ -517,9 +537,26 @@ fn top_source_lki_row<G: EmitStore + ?Sized>(
         .filter(|l| l.old == src)
 }
 
-/// Last-known host (`Lki.attached`) of a departed ability source or
-/// event-group member (CR 113.7a, 603.10c, 608.2h), returned only when that
-/// host resolves and is phased in now (CR 400.7, 702.26b).
+/// Last-known host word recorded in the top stack ability's source-LKI
+/// `choices` snapshot (word `WORDS` of a `SNAP_WORDS` or `SNAP_WORDS + 1` run;
+/// CR 113.7a, 608.2h).
+fn top_source_snap_host<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u32> {
+    let r = g.regions();
+    let top = usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?);
+    let obj = r.slots.get(top)?;
+    if obj.stack_source != src {
+        return None;
+    }
+    let (first, count) = stack_word::run(obj.choice_at)?;
+    if count != SNAP_WORDS && count != SNAP_WORDS + 1 {
+        return None;
+    }
+    r.choices.get(first + WORDS).copied()
+}
+
+/// Last-known host (`Lki.attached` or source-snapshot host word) of a departed
+/// ability source or event-group member (CR 113.7a, 603.10c, 608.2h), returned
+/// only when that host resolves and is phased in now (CR 400.7, 702.26b).
 #[cold]
 #[inline(never)]
 pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
@@ -528,8 +565,13 @@ pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
     obj: u32,
 ) -> Option<u32> {
     let host = top_source_lki_row(g, obj)
-        .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))?
-        .attached;
+        .map(|l| l.attached)
+        .or_else(|| top_source_snap_host(g, obj))
+        .or_else(|| {
+            group
+                .and_then(|at| group_lki_row(g, at, obj))
+                .map(|l| l.attached)
+        })?;
     let r = g.regions();
     let ok = host != 0
         && gx_state::store::resolve(r.slots, ObjRef::from_u32(host))

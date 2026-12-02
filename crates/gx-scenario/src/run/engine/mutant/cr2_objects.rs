@@ -42,8 +42,8 @@ group! {
     /// An object off the battlefield and the stack keeps a controller that is
     /// not its owner (CR 108.4, 108.4a).
     GraveyardControllerNotOwner,
-    /// Live LKI rows drop their captured `attached` host after the batch
-    /// (CR 603.10c, 608.2h).
+    /// Live LKI rows and source-LKI snapshots drop their captured `attached`
+    /// host after the batch (CR 113.7a, 603.10c, 608.2h).
     LkiHostForgotten,
     /// `triggered unattached` is compiled as plain `On::Leave`, firing even
     /// when the leaving permanent was unattached (CR 603.10c).
@@ -74,12 +74,16 @@ pub const ALL: &[(M, &[&str])] = &[
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::LkiHostForgotten,
     &["603.10c", "608.2h"],
-    &["an-equipment-that-leaves-reads-its-host-by-look-back"],
+    &[
+        "an-equipment-that-leaves-reads-its-host-by-look-back",
+        "attached-to-routine-get-read",
+    ],
 )];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
 pub const HOMES: &[(M, &str)] = &[
     (M::LkiHostForgotten, "gx-core::trigger"),
+    (M::LkiHostForgotten, "gx-core::exec"),
     (M::UnattachedIsLeave, "gx-core::trigger"),
 ];
 
@@ -143,6 +147,23 @@ impl super::hooks::Hooks for M {
             for (i, row) in r.lki.iter_mut().enumerate() {
                 if !zone::bit(r.lki_free, i) {
                     row.attached = 0;
+                }
+            }
+            let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+            for &slot in stack {
+                let Some(s) = r.slots.get(usize::from(slot)) else {
+                    continue;
+                };
+                if s.stack_source == 0 {
+                    continue;
+                }
+                let Some((first, count)) = gx_state::event::stack_word::run(s.choice_at) else {
+                    continue;
+                };
+                if (count == 13 || count == 14)
+                    && let Some(host_word) = r.choices.get_mut(first + 12)
+                {
+                    *host_word = 0;
                 }
             }
             return Ok(());

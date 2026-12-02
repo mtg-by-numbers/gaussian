@@ -174,7 +174,7 @@ impl<G: Layout> Game<G> {
                     let Some((first, count)) = stack_word::run(s.choice_at) else {
                         continue;
                     };
-                    if count != 12 && count != 13 {
+                    if count != 13 && count != 14 {
                         continue;
                     }
                     let Some(words) = r.choices.get_mut(first..first + 4) else {

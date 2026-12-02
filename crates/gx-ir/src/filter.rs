@@ -105,8 +105,9 @@ pub enum ObjRef {
     Source,
     /// The ability's target `i`, in announcement order (CR 115.1, 601.2c).
     Target(u8),
-    /// The object the ability's source is attached to now (CR 301.5, 303.4),
-    /// with no last-known fallback when unattached or departed.
+    /// The object the ability's source is attached to (CR 301.5, 303.4),
+    /// using the source's last-known attachment when the source has left its
+    /// zone (CR 113.7a, 603.10c, 608.2h).
     AttachedToSource,
 }
 
