@@ -9,11 +9,12 @@ use std::path::{Path, PathBuf};
 /// The kind lists `lowered()` consults besides [`LOWERED`], formatted for the key.
 fn kinds_key() -> String {
     format!(
-        "{:?}|{:?}|{:?}|{:?}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}",
         statics::KINDS,
         tokens::KINDS,
         effects::KINDS,
-        mech::LOWERED
+        mech::LOWERED,
+        mech::MECHANICS,
     )
 }
 
@@ -50,8 +51,8 @@ fn cache_key(source: &str, kinds: &str) -> String {
 mod key_tests {
     use super::*;
 
-    fn lists(s: [&str; 5], t: [&str; 5], e: [&str; 5], m: &[&str]) -> String {
-        format!("{s:?}|{t:?}|{e:?}|{m:?}")
+    fn lists(s: [&str; 5], t: [&str; 5], e: [&str; 5], m: &[&str], ms: &[&str]) -> String {
+        format!("{s:?}|{t:?}|{e:?}|{m:?}|{ms:?}")
     }
 
     #[test]
@@ -69,19 +70,30 @@ mod key_tests {
         let base = ["a"; 5];
         let wide = ["b"; 5];
         let m: &[&str] = &["m"];
-        let same = cache_key(SOURCE, &lists(base, base, base, m));
-        assert_eq!(same, cache_key(SOURCE, &lists(base, base, base, m)));
-        assert_ne!(same, cache_key(SOURCE, &lists(wide, base, base, m)));
-        assert_ne!(same, cache_key(SOURCE, &lists(base, wide, base, m)));
-        assert_ne!(same, cache_key(SOURCE, &lists(base, base, wide, m)));
+        let ms: &[&str] = &["x"];
+        let same = cache_key(SOURCE, &lists(base, base, base, m, ms));
+        assert_eq!(same, cache_key(SOURCE, &lists(base, base, base, m, ms)));
+        assert_ne!(same, cache_key(SOURCE, &lists(wide, base, base, m, ms)));
+        assert_ne!(same, cache_key(SOURCE, &lists(base, wide, base, m, ms)));
+        assert_ne!(same, cache_key(SOURCE, &lists(base, base, wide, m, ms)));
         assert_ne!(
             same,
-            cache_key(SOURCE, &lists(base, base, base, &["m", "n"]))
+            cache_key(SOURCE, &lists(base, base, base, &["m", "n"], ms))
+        );
+        assert_ne!(
+            same,
+            cache_key(SOURCE, &lists(base, base, base, m, &["x", "y"]))
         );
         // The live key reads the live lists.
         assert_eq!(
             kinds_key(),
-            lists(statics::KINDS, tokens::KINDS, effects::KINDS, mech::LOWERED)
+            lists(
+                statics::KINDS,
+                tokens::KINDS,
+                effects::KINDS,
+                mech::LOWERED,
+                &mech::MECHANICS
+            )
         );
     }
 }

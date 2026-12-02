@@ -85,6 +85,10 @@ pub enum Keyword {
     Devoid,
     /// 702.19c: trample over planeswalkers.
     TrampleOverPlaneswalkers,
+    /// 702.37a: morph (turn-face-up mana cost).
+    Morph(ManaCost),
+    /// 702.168a: disguise (turn-face-up mana cost; face-down spell has ward {2}).
+    Disguise(ManaCost),
 }
 
 impl Keyword {

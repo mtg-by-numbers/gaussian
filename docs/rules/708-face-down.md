@@ -19,7 +19,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 708.2a | Turned face down with no profile stated: plain 2/2 nameless creature | `gx-prog::table` plain profile | `table` | follows |
 | 708.2b | A face-down permanent cannot be turned face down again | `gx-core::exec` `TurnFaceDown` check | `op` | follows |
 | 708.3 | Put onto the battlefield face down: turned face down first, so no enters abilities of the card apply | `gx-state::zone` `ZoneMove` sets `down` before entry replacements and triggers | `event` | follows |
-| 708.4 | Cast face down: turned face down before it is put on the stack | `gx-core::control::cast` lists the cast (`cast_as::FACE_DOWN`) and prices it {3}; `PushSpell`'s fold sets `down`; scenario program; real cards need an owner decision on `gx-bench` | `frame` | follows |
+| 708.4 | Cast face down: turned face down before it is put on the stack | `gx-core::control::cast` lists the cast (`cast_as::FACE_DOWN`) and prices it {3}; `PushSpell`'s fold sets `down`; keyword lowers and compiles (#1073a); the face-down cast is #1073b; real cards cast it only once `RealBook` serves the fact (owner question) | `frame` | partial |
 | 708.5 | You may look at your own face-down spells and permanents | `gx-view::seat_view` controller sees the face | `view` | follows |
 | 708.6 | Face-down objects must be distinguishable | `gx-view::seat_view` stable per-object identity in the seat view | `view` | n/a: object ids distinguish |
 | 708.7 | Turning face up when the rules allow; spells usually cannot be turned up | `gx-core::control::priority` turn-face-up special action (116.2b) per profile | `frame` | partial: only morph-like |
