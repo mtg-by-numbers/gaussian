@@ -267,7 +267,13 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
         Some("ControlledBy") => Filter::Controller(relation(a)?),
-        Some("OwnedBy") => Filter::Owner(relation(a)?),
+        Some("OwnedBy") => match player_set(a)? {
+            // CR 108.3, 111.2: every object has an owner.
+            PlayerSet::All => Filter::Any,
+            PlayerSet::One(PlayerRef::You) => Filter::Owner(Relation::You),
+            PlayerSet::Opponents(PlayerRef::You) => Filter::Owner(Relation::Opponent),
+            _ => return Err(shape("relation")),
+        },
         Some("SameObject") => Filter::SameObject(obj_ref(a)?),
         Some("Property") => {
             let p = prop(a.get("property").unwrap_or(&Value::Null))?;
