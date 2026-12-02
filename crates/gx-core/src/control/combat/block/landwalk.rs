@@ -4,6 +4,7 @@
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::zone::status;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::Buffer;
 
@@ -25,7 +26,7 @@ pub(super) fn basic_land_filter(prog: &dyn gx_view::ce::part::Program) -> ([u16;
 }
 
 /// Basic land type bits (0..=4) slot `p` contributes when `seat` controls it
-/// as a land (CR 205.3, 613.1d, 702.14c).
+/// as a phased-in land (CR 205.3, 613.1d, 702.14c, 702.26b).
 pub(super) fn land_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     p: usize,
@@ -33,6 +34,15 @@ pub(super) fn land_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     basic: &[u16; 5],
 ) -> u8 {
     const LAND: u16 = 1 << 8;
+    if cx
+        .g
+        .regions()
+        .slots
+        .get(p)
+        .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+    {
+        return 0;
+    }
     let prog = cx.env.derive.prog;
     let v = cx.d.view();
     let Some(e) = chars::get(&v, p) else {

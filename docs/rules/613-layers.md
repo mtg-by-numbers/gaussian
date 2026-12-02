@@ -42,7 +42,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.7d | Entering a zone stamps the object | `gx-state::event` `ZoneMove` | `event` | follows |
 | 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-state::event` `Attach` (`fold_attach` assigns a fresh timestamp) | `event` | follows |
 | 613.7f | Turning face up or down stamps the permanent | `gx-state::event` `TurnFaceUp`, `TurnFaceDown` (`fold_turn_face_up`, `fold_turn_face_down` assign a fresh timestamp) | `event` | follows |
-| 613.7g | Transforming or converting stamps the permanent | `gx-state::event` `Transform`, `Convert` | `event` | follows |
+| 613.7g | Transforming or converting stamps the permanent | `gx-state::event` `SetFace` (`fold_set_face` assigns a fresh timestamp for transform and convert) | `event` | follows |
 | 613.7h | Plane, phenomenon and scheme cards are stamped when turned face up | `gx-state::event` `TurnFaceUp` in the command zone | `event` | unknown: variant cards |
 | 613.7i | Vanguard cards are stamped at game start | `gx-core::control::game` start | `event` | unknown |
 | 613.7j | Conspiracies are stamped at game start and again when turned face up | `gx-core::control::game` start; `TurnFaceUp` | `event` | unknown |
@@ -77,7 +77,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 12 rows</summary>
+<summary>Full numbers: scenarios, 13 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -90,6 +90,7 @@ xychart-beta
 | Two Auras attached at once by one player in a chosen order | 613.7e, 613.7m |
 | Re-attaching an Equipment to a second host gives it a newer timestamp than a static that entered meanwhile | 613.7e |
 | Turning a face-down permanent face up gives it a newer timestamp than a static that entered while it was face down | 613.7f |
+| Transforming a double-faced permanent gives it a newer timestamp than a static that entered beforehand | 613.7g |
 | A permanent that enters with a characteristic-setting effect and its own static | 613.7n, 611.2e |
 | Player hexproof granted by a static, then removed | 613.10 |
 | Maximum hand size changed by two effects | 613.11 |

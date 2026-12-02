@@ -1,0 +1,48 @@
+# A double-faced permanent receives a new timestamp each time it transforms or
+# converts (CR 613.7g). A transforming creature enters the battlefield first;
+# its front face has no static ability. A set-subtype enchantment then enters
+# with a newer timestamp and overrides the other creature's subtype. When the
+# double-faced permanent transforms, its back face's set-subtype static takes
+# the fresh timestamp from transforming, newer than the enchantment's, so its
+# subtype overrides the enchantment's.
+scenario transforming-restamps-the-permanent
+cites 613.7g
+source cr-rule 613.7g
+seats 2
+format duel
+tag layer subtype faces
+def "Dusk Bearer" creature 1/1 back "Night Bearer" layout transforming
+def "Night Bearer" creature 2/2 static set-subtype Golem other-creatures
+def "Mist Cloak" enchantment static set-subtype Spirit creatures
+def "Grove Elf" creature 1/1 subtype Elf
+
+[setup]
+card p1 battlefield "Dusk Bearer" as @d
+card p1 battlefield "Grove Elf" as @elf
+card p1 hand "Mist Cloak" as @mist
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @d 1
+subtype @elf Elf
+not-subtype @elf Golem
+
+[actions]
+p1 op MOVE @mist battlefield
+
+[expect]
+subtype @elf Spirit
+not-subtype @elf Elf
+not-subtype @elf Golem
+
+[actions]
+p1 op SET_FACE @d 0 0
+
+[expect]
+power @d 2
+subtype @elf Golem
+not-subtype @elf Spirit
+not-subtype @elf Elf

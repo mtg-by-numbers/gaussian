@@ -347,6 +347,7 @@ where
 
 /// Stages the proposed events of an inherent triggered ability on the stack
 /// (CR 726.2, 727.2, 701.54c), returning how many events were written to `out`.
+/// The level-3 end-of-combat sacrifice skips a phased-out blocker (CR 702.26b).
 pub(super) fn resolve_effect(
     slots: &[gx_state::store::d01_store_identity_zones::Slot],
     seats: &[gx_state::store::d01_store_identity_zones::Seat],
@@ -376,7 +377,8 @@ pub(super) fn resolve_effect(
     if ability == RING_EOC_SAC {
         if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source))
             && let Some(s) = slots.get(usize::from(si))
-            && s.zone == zone::battlefield(n)
+            && s.zone == zone::battlefield(seats.len())
+            && s.status & zone::status::PHASED_OUT == 0
         {
             let gy = zone::graveyard(usize::from(s.owner()));
             put(Event::zone_move(
