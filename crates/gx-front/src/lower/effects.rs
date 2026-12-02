@@ -67,9 +67,8 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         }),
         Some("GrantKeyword") => {
             let n = kind(a).unwrap_or("?");
-            Keyword::of(n)
-                .map(Change::GrantKeyword)
-                .ok_or_else(|| format!("Keyword::{n}"))
+            let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
+            super::statics::grantable(k).map(Change::GrantKeyword)
         }
         Some("SetController") => match kind(a) {
             Some("AbilityController") => Ok(Change::Control),

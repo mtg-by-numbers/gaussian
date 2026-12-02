@@ -78,6 +78,16 @@ fn amount(v: &Value) -> Result<Amount, Refusal> {
     }
 }
 
+/// A keyword a static or effect may grant. Devoid (CR 702.114a) is a
+/// characteristic-defining ability (CR 604.3, 613.3) and the engine builds no
+/// granted ones, so a grant of it refuses.
+pub(super) fn grantable(k: Keyword) -> Result<Keyword, Refusal> {
+    if k == Keyword::Devoid {
+        return Err("engine:granted devoid".into());
+    }
+    Ok(k)
+}
+
 /// One `Change`.
 fn change(c: &Value) -> Result<Change, Refusal> {
     let a = args(c);
@@ -88,9 +98,8 @@ fn change(c: &Value) -> Result<Change, Refusal> {
         }),
         Some("GrantKeyword") => {
             let n = kind(super::ability::keyword_node(a)).unwrap_or("?");
-            Keyword::of(n)
-                .map(Change::GrantKeyword)
-                .ok_or_else(|| format!("Keyword::{n}"))
+            let k = Keyword::of(n).ok_or_else(|| format!("Keyword::{n}"))?;
+            grantable(k).map(Change::GrantKeyword)
         }
         // Layer 2 (CR 613.1b): the static's controller controls the object.
         Some("SetController") => match kind(a) {
