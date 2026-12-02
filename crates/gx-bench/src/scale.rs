@@ -9,6 +9,10 @@ use crate::scale_prog::{self as sp, Point, ScaleBook, ScaleOp};
 const SCALE_LIB: usize = 60;
 /// Passes walked from the first decision before the board is built.
 const SCALE_DRIVE: usize = 120;
+/// Alternating clear Tap/Untap events per `act_clear` / `emit_clear` unit (even so the state is unchanged).
+const CLEAR_EVENTS: u32 = 64;
+/// Attackers and blockers paired in `scale_combat` (10 against 10).
+const COMBAT_PAIR: u32 = 10;
 
 /// A world over the scaling program.
 pub struct ScaleWorld {
@@ -116,6 +120,191 @@ impl ScaleWorld {
         })
         .ok_or_else(|| Error::at("legal", "no posing frame"))
     }
+
+    fn find_legal(
+        &mut self,
+        d: &Decision,
+        pred: impl Fn(u32) -> bool,
+    ) -> Result<Option<u16>, Error> {
+        self.with(|cx| {
+            let f = cx.frame(d.frame)?;
+            let n = gx_core::legal::fill(cx, f, d.kind) as usize;
+            let list = cx.env.legal.get(..n.min(cx.env.legal.len()))?;
+            Some(list.iter().position(|&c| pred(c)).map(|i| i as u16))
+        })
+        .ok_or_else(|| Error::at("scale_combat: legal", d.kind))
+    }
+
+    fn run_layers(&mut self, seat: u8) -> Result<(), Error> {
+        for _ in 0..8 {
+            self.create_in(seat, sp::ANTHEM, zone::battlefield(N))?;
+        }
+        self.create_in(seat, sp::SETTER, zone::battlefield(N))?;
+        self.step()?;
+        Ok(())
+    }
+
+    fn run_act_clear(&mut self, tap: u32) -> Result<(), Error> {
+        for i in 0..CLEAR_EVENTS {
+            let kind = if i % 2 == 0 { K::Tap } else { K::Untap };
+            self.act(&[Event::new(kind, 0).with_a(tap)])?;
+        }
+        Ok(())
+    }
+
+    fn run_emit_clear(&mut self, tap: u32) -> Result<(), Error> {
+        for i in 0..CLEAR_EVENTS {
+            let kind = if i % 2 == 0 { K::Tap } else { K::Untap };
+            emit::<NoJournal, (), St>(
+                &mut self.g,
+                &mut self.d,
+                &mut (),
+                &Event::new(kind, 0).with_a(tap),
+                &[],
+            )
+            .map_err(Error::of("emit"))?;
+        }
+        Ok(())
+    }
+
+    /// Walks pass-only turns from `seat`'s precombat main phase until `seat`'s
+    /// next precombat main phase priority so creatures lose summoning sickness.
+    fn advance_full_turn(&mut self, mut d: Decision, seat: u8) -> Result<Decision, Error> {
+        let mut left_main = false;
+        for _ in 0..10_000 {
+            let i = self.pass_answer(&d);
+            d = decision(self.apply(&d, i)?, "scale_combat: turn")?;
+            let active = self.g.header.seat_fields[2];
+            let cursor = EmitStore::regions(&mut *self.g).turn_plan.cursor;
+            if active != seat || cursor != gx_core::control::step::id::MAIN1 {
+                left_main = true;
+            }
+            if left_main
+                && d.kind == DecisionKind::Priority
+                && d.seat == seat
+                && active == seat
+                && cursor == gx_core::control::step::id::MAIN1
+            {
+                return Ok(d);
+            }
+        }
+        Err(Error::at("scale_combat: turn", "no next main1"))
+    }
+
+    fn combat_pass_until(
+        &mut self,
+        mut d: Decision,
+        want: DecisionKind,
+        at: &'static str,
+    ) -> Result<Decision, Error> {
+        for _ in 0..64 {
+            if d.kind == want {
+                return Ok(d);
+            }
+            if d.kind != DecisionKind::Priority {
+                return Err(Error::at(at, d.kind));
+            }
+            d = decision(self.apply(&d, 0)?, at)?;
+        }
+        Err(Error::at(at, d.kind))
+    }
+
+    fn combat_declare_attackers(
+        &mut self,
+        mut d: Decision,
+        def: u8,
+    ) -> Result<(Decision, u32), Error> {
+        use gx_core::control::combat::split;
+        use gx_core::legal::{arg_of, class, class_of};
+        let target = u32::from(def);
+        let mut attacked = 0u32;
+        while d.kind == DecisionKind::DeclareAttackers && attacked < COMBAT_PAIR {
+            let Some(idx) = self.find_legal(&d, |c| {
+                class_of(c) == class::ATTACK && split(arg_of(c)).1 == target
+            })?
+            else {
+                break;
+            };
+            d = decision(self.apply(&d, idx)?, "scale_combat: attack")?;
+            attacked += 1;
+        }
+        if d.kind == DecisionKind::DeclareAttackers {
+            let done = self
+                .find_legal(&d, |c| class_of(c) == class::DONE)?
+                .ok_or_else(|| Error::at("scale_combat: attack done", d.kind))?;
+            d = decision(self.apply(&d, done)?, "scale_combat: attack done")?;
+        }
+        if attacked == 0 {
+            return Err(Error::at("scale_combat: no attackers", d.kind));
+        }
+        Ok((d, attacked))
+    }
+
+    fn combat_declare_blockers(
+        &mut self,
+        mut d: Decision,
+        attacked: u32,
+    ) -> Result<(Decision, u32), Error> {
+        use gx_core::control::combat::split;
+        use gx_core::legal::{arg_of, class, class_of};
+        let mut blocked = 0u32;
+        for row in 0..attacked {
+            if d.kind != DecisionKind::DeclareBlockers {
+                break;
+            }
+            let Some(idx) = self.find_legal(&d, |c| {
+                class_of(c) == class::BLOCK && split(arg_of(c)).1 == row
+            })?
+            else {
+                break;
+            };
+            d = decision(self.apply(&d, idx)?, "scale_combat: block")?;
+            blocked += 1;
+        }
+        if d.kind == DecisionKind::DeclareBlockers {
+            let done = self
+                .find_legal(&d, |c| class_of(c) == class::DONE)?
+                .ok_or_else(|| Error::at("scale_combat: block done", d.kind))?;
+            d = decision(self.apply(&d, done)?, "scale_combat: block done")?;
+        }
+        Ok((d, blocked))
+    }
+
+    fn combat_to_damage(&mut self, mut d: Decision) -> Result<Decision, Error> {
+        for _ in 0..64 {
+            if d.kind != DecisionKind::Priority {
+                return Err(Error::at("scale_combat: damage", d.kind));
+            }
+            if EmitStore::regions(&mut *self.g).turn_plan.cursor
+                == gx_core::control::step::id::DAMAGE
+            {
+                return Ok(d);
+            }
+            d = decision(self.apply(&d, 0)?, "scale_combat: damage")?;
+        }
+        Err(Error::at("scale_combat: no damage step", d.kind))
+    }
+
+    fn run_combat(&mut self, d: Decision, seat: u8, seats: u8) -> Result<u64, Error> {
+        let def = (seat + 1) % seats;
+        let d = self.combat_pass_until(
+            d,
+            DecisionKind::DeclareAttackers,
+            "scale_combat: to attack",
+        )?;
+        let (d, attacked) = self.combat_declare_attackers(d, def)?;
+        let d = self.combat_pass_until(
+            d,
+            DecisionKind::DeclareBlockers,
+            "scale_combat: to block",
+        )?;
+        let (d, blocked) = self.combat_declare_blockers(d, attacked)?;
+        if blocked != attacked {
+            return Err(Error::at("scale_combat: blocked", blocked));
+        }
+        self.combat_to_damage(d)?;
+        Ok(u64::from(attacked))
+    }
 }
 
 /// The position of point `p`: a pass-only game of `p.seats` seats walked
@@ -195,10 +384,31 @@ pub fn scale_position(p: &Point) -> Result<(ScaleWorld, Decision, u32), Error> {
 
 /// Runs op `op` `n` times at point `p`'s position.
 pub fn scale_run(op: ScaleOp, p: &Point, n: u64) -> Result<Run, Error> {
-    let (mut w, d, tap) = scale_position(p)?;
+    let (mut w, mut d, tap) = scale_position(p)?;
+    let seat = d.seat;
+    match op {
+        ScaleOp::Combat => {
+            if p.triggers > 0 || p.replacements > 0 {
+                return Err(Error::at(
+                    "scale_combat: point",
+                    "triggers or replacements present",
+                ));
+            }
+            d = w.advance_full_turn(d, seat)?;
+        }
+        ScaleOp::Restore
+        | ScaleOp::Pass
+        | ScaleOp::Turn
+        | ScaleOp::Tap
+        | ScaleOp::Anthem
+        | ScaleOp::Enter
+        | ScaleOp::Legal
+        | ScaleOp::Layers
+        | ScaleOp::ActClear
+        | ScaleOp::EmitClear => {}
+    }
     let mut snap = ScaleWorld::blank()?;
     snap.copy_from(&w);
-    let seat = d.seat;
     armed(|| {
         let mut work = 0u64;
         let mut cur = d;
@@ -239,6 +449,12 @@ pub fn scale_run(op: ScaleOp, p: &Point, n: u64) -> Result<Run, Error> {
                 ScaleOp::Legal => {
                     work = u64::from(black_box(w.enumerate(&d)?));
                 }
+                ScaleOp::Layers => w.run_layers(seat)?,
+                ScaleOp::ActClear => w.run_act_clear(tap)?,
+                ScaleOp::EmitClear => w.run_emit_clear(tap)?,
+                ScaleOp::Combat => {
+                    work = w.run_combat(d, seat, p.seats)?;
+                }
             }
         }
         Ok(work)
@@ -278,4 +494,20 @@ pub fn scale_enter(n: u64) -> Result<Run, Error> {
 /// `scale_legal` at the base point.
 pub fn scale_legal(n: u64) -> Result<Run, Error> {
     scale_run(ScaleOp::Legal, &SCALE_BASE, n)
+}
+/// `scale_layers` at the base point.
+pub fn scale_layers(n: u64) -> Result<Run, Error> {
+    scale_run(ScaleOp::Layers, &SCALE_BASE, n)
+}
+/// `scale_act_clear` at the base point.
+pub fn scale_act_clear(n: u64) -> Result<Run, Error> {
+    scale_run(ScaleOp::ActClear, &SCALE_BASE, n)
+}
+/// `scale_emit_clear` at the base point.
+pub fn scale_emit_clear(n: u64) -> Result<Run, Error> {
+    scale_run(ScaleOp::EmitClear, &SCALE_BASE, n)
+}
+/// `scale_combat` at the base point.
+pub fn scale_combat(n: u64) -> Result<Run, Error> {
+    scale_run(ScaleOp::Combat, &SCALE_BASE, n)
 }
