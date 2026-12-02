@@ -32,10 +32,12 @@ pub const KINDS: &[&str] = &[
     "Condition::AllOf",
     "Condition::AnyOf",
     "EventSpec::Filtered",
+    "ObjectFilter::State",
+    "ObjectState::Kicked",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "flow/1";
+pub const VERSION: &str = "flow/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -140,7 +142,7 @@ pub fn check_event(event: &TriggerEvent, effects: &[Effect]) -> Result<(), Refus
 fn tests_source(e: &Effect) -> bool {
     fn cond(c: &Cond) -> bool {
         match c {
-            Cond::Is(ObjRef::Source, _) => true,
+            Cond::Is(ObjRef::Source, _) | Cond::Kicked => true,
             Cond::Is(..) | Cond::Compare(..) => false,
             // Tested only when the event occurs, while the source exists.
             Cond::OnEvent(_) => false,
@@ -205,7 +207,19 @@ pub fn condition(c: &Value) -> Result<Cond, Refusal> {
         }
         Some("ObjectMatches") => {
             let o = field(a, "object");
-            Cond::Is(obj_ref(o)?, filter(field(a, "filter"))?)
+            let f = field(a, "filter");
+            if kind(o) == Some("Source") {
+                if kind(f) == Some("State") && args(f).str() == Some("Kicked") {
+                    return Ok(Cond::Kicked);
+                }
+                if kind(f) == Some("Not") {
+                    let inner = args(f);
+                    if kind(inner) == Some("State") && args(inner).str() == Some("Kicked") {
+                        return Ok(Cond::Not(Box::new(Cond::Kicked)));
+                    }
+                }
+            }
+            Cond::Is(obj_ref(o)?, filter(f)?)
         }
         Some("Not") => Cond::Not(Box::new(condition(a)?)),
         Some("AllOf") => Cond::All(all(a)?),

@@ -133,7 +133,7 @@ fn cond(c: &Cond, hi: &mut u8) {
                 cond(x, hi);
             }
         }
-        Cond::Paid(_) => {}
+        Cond::Paid(_) | Cond::Kicked => {}
     }
 }
 
