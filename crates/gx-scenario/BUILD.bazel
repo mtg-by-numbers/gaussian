@@ -99,6 +99,11 @@ rust_test(
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_scenario",
+    compile_data = [
+        "src/lib.rs",
+        "//:rule_docs",
+        "//:cr_ids",
+    ],
     data = {
         "engine_core": LEDGER_DATA,
         "ledger": LEDGER_DATA,

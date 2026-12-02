@@ -577,3 +577,6 @@ fn add_pair_arcs(
 pub(super) fn pair_is_free(active: &Active, u: &Unit, a: &Unit) -> bool {
     checks::is_zero(&active.block_cost(u, a))
 }
+
+#[cfg(test)]
+mod tests;
