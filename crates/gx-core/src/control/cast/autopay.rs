@@ -16,14 +16,21 @@
 //!    cost and no other cost, no target, and an effect of constant
 //!    `ADD_MANA` ops only. Every other mana ability (a mana cost, a side
 //!    effect, an amount read from a register) is never chosen by the rule.
-//! 2. While the pool plus the mana the chosen sources add does not pay:
-//!    if a coloured pip (W, U, B, R, G, C, in that order) has fewer
-//!    unrestricted units of its type than pips, choose for it the source
-//!    whose mechanical abilities add the fewest types, ties by lowest
-//!    slot, using its lowest-index ability that adds that type; otherwise
-//!    (generic and snow pips) choose the source adding the fewest types,
-//!    ties by lowest slot, with its lowest-index mechanical ability. A
-//!    source is chosen at most once (one `{T}`).
+//! 2. Among all subsets of ready mechanical sources whose mana, together
+//!    with the pool, pays the locked total, choose the subset smallest by,
+//!    in order:
+//!    (a) fewest creature sources (Layer-4-aware types from `chars`);
+//!    (b) fewest sources in total;
+//!    (c) the ascending list of their slots, compared element by element,
+//!    lowest first ([`plan::best`], bounded by [`plan::MAX_CANDS`]
+//!    candidates and [`plan::MAX_NODES`] search nodes).
+//!    Activate the lowest-slot source of the chosen set (each source is
+//!    chosen at most once, one `{T}`): at the next opening its mana is in
+//!    the pool and the optimal subset is the same set minus that source.
+//!    When the candidate cap, node budget, or a non-uniform multi-ability
+//!    source makes the bounded search return `None`, fall back to the
+//!    greedy loop (fewest types, ties by lowest slot, coloured pips
+//!    W, U, B, R, G, C first, then generic and snow).
 //! 3. When no source is left to choose, a mana ability whose only extra
 //!    cost is sacrificing its own source, with constant `ADD_MANA` ops only
 //!    (rule 1's op check), is activated if the pool, the mechanical
@@ -371,6 +378,45 @@ pub fn next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
+/// Canonical subset payment step (rule 2 of the module doc; D-XPAR1):
+/// collects ready mechanical sources (excluding `reserved`), runs
+/// [`plan::best`], and returns [`Auto::Activate`] for the lowest-slot chosen
+/// source. Returns `None` when the candidate cap or node budget is exceeded,
+/// a non-uniform multi-ability source is present, or no subset pays, so
+/// [`mechanical_step`] falls back to its greedy loop.
+fn canonical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    pips: &Pips,
+    cells: &[u32; unit::CELLS],
+    reserved: Option<u16>,
+) -> Option<Auto> {
+    let mut cands = [plan::Cand::EMPTY; plan::MAX_CANDS];
+    let n = plan::collect(cx, seat, reserved, &mut cands)?;
+    let slice = cands.get(..n)?;
+    let mut chosen = [false; plan::MAX_CANDS];
+    let out = chosen.get_mut(..n)?;
+    plan::best(cells, pips, slice, out)?;
+    let (idx, cand) = slice
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| out.get(i).copied().unwrap_or(false))
+        .min_by_key(|&(_, c)| c.key)?;
+    let abil = match cand.yield_ {
+        plan::Yield::Fixed { abil, .. } => abil,
+        plan::Yield::Flex { .. } => {
+            let mut assigned = [unit::NO_TYPE; plan::MAX_CANDS];
+            let types = assigned.get_mut(..n)?;
+            if !plan::assign(cells, pips, slice, out, types) {
+                return None;
+            }
+            let ty = types.get(idx).copied()?;
+            cand.ability_for(ty)?
+        }
+    };
+    Some(Auto::Activate(cand.key as u16, abil))
+}
+
 /// The mechanical part of [`next_except`] (rules 1 to 3 of the module doc).
 fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -390,6 +436,9 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return a;
         }
         taken = flex;
+    }
+    if let Some(a) = canonical_step(cx, seat, pips, &cells, reserved) {
+        return a;
     }
     if let Some(r) = reserved
         && let Some(w) = taken.get_mut(usize::from(r) / 32)

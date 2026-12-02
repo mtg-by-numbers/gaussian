@@ -301,22 +301,21 @@ fn plan_keys(
 
 /// Main D-XPAR1 rule test: Spore Mage (creature, `{T}: add {G}`) at a LOWER
 /// slot than Moss Flat (land, `{T}: add {G}`), cost `{G}`.
-/// Today's greedy `autopay::next` picks Spore Mage (the lower slot); the
-/// canonical planner chooses Moss Flat (rule key 1: fewest creature sources).
+/// Both `autopay::next` and the canonical planner choose Moss Flat (rule
+/// key 1: fewest creature sources).
 #[test]
 fn land_beats_lower_slot_creature() {
     let mut w = World::new(COST_G, &[SPORE_MAGE, MOSS_FLAT]);
     let armed = gx_alloc::check::arm();
     let d = w.until_cast();
     let seat = d.seat;
-    // Pin today's greedy behavior (not yet wired until XP-pay-b):
-    let greedy = w.with(|cx| autopay::next(cx, seat, &COST_G));
+    let chosen = w.with(|cx| autopay::next(cx, seat, &COST_G));
     let (count, keys, abils) = plan_keys(&mut w, seat, &COST_G);
     let allocs = armed.disarm();
     assert_eq!(
-        greedy,
-        Auto::Activate(src(seat, 0) as u16, 0),
-        "today's greedy picks the lower-slot creature"
+        chosen,
+        Auto::Activate(src(seat, 1) as u16, 0),
+        "autopay::next follows the canonical planner and picks Moss Flat"
     );
     assert_eq!(count, Some(1));
     assert_eq!(

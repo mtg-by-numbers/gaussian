@@ -222,6 +222,18 @@ pub fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 mask: m.mask & TYPE_BITS,
                 abil: m.abil,
             }
+        } else if m.units
+            && m.mask.count_ones() == 1
+            && let Some(rest) = m.rest
+        {
+            let mut words = [0u32; MAX_WORDS];
+            let t = m.mask.trailing_zeros() as u8;
+            words[0] = unit::word(rest | (u16::from(t) << 8), 1);
+            Yield::Fixed {
+                words,
+                len: 1,
+                abil: first,
+            }
         } else if m.multi && !m.units {
             return None;
         } else {

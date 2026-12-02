@@ -81,7 +81,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 605.1b | Triggered mana ability criteria | `gx-compile::routine` bit on a trigger from a mana ability | `compile` | partial: tap-for-mana shape only, no triggered mana |
 | 605.2 | Still a mana ability when it can produce nothing | `gx-compile::routine` bit is static | `compile` | follows |
 | 605.3 | Activating a mana ability follows 602.2 with exceptions | `gx-core::control::activate` `no_stack` | `frame` | follows |
-| 605.3a | When a mana ability may be activated | `gx-core::legal` lists them at priority, in Cast stage 6, in Activate stage 9 (`control::pay`) and in resolution payments; `control::activate::potential` credits guaranteed minimum yield across conditional branches | `decision` | partial: window gated |
+| 605.3a | When a mana ability may be activated | `gx-core::legal` lists them at priority, in Cast stage 6, in Activate stage 9 (`control::pay`) and in resolution payments; `control::activate::potential` credits guaranteed minimum yield across conditional branches; automatic payment (`control::cast::autopay`) follows the canonical set rule | `decision` | partial: window gated |
 | 605.3b | No stack; resolves at once | `control::activate` `no_stack` runs the routine inline | `frame` | follows |
 | 605.3c | Not again until it has resolved | `control::activate` active bit on the ability instance | `check` | follows |
 | 605.4 | Triggered mana abilities follow trigger rules with exceptions | `gx-core::trigger` mana-trigger bit | `index` | follows |

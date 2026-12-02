@@ -262,11 +262,11 @@ fn mana_code(slot: u32, i: u8) -> u32 {
     )
 }
 
-/// The rule (05 "Automatic payment"): `{R}` from the source that adds only
-/// red (the stone, not the lower-slot two-colour moss), generic from the
-/// source adding the fewest types (the moss stone over the two-colour one),
-/// in slot order; the cast needs no payment decision (601.2g, 601.2h), the
-/// caster gets priority (117.3c) and the pool is empty.
+/// The canonical rule (05 "Automatic payment"; D-XPAR1): all three sources
+/// are non-creatures, so key 3 (lowest ascending slots) chooses `{Ember Moss,
+/// Ember Stone}` (slots 0 and 1, keeping the higher-slot Moss Stone) in slot
+/// order; the cast needs no payment decision (601.2g, 601.2h), the caster gets
+/// priority (117.3c) and the pool is empty.
 #[test]
 fn autopay_casts_with_no_payment_decision() {
     let mut w = World::new(RED_ONE, true, &[DUAL, STONE, MOSS]);
@@ -280,23 +280,26 @@ fn autopay_casts_with_no_payment_decision() {
     let allocs = armed.disarm();
     assert_eq!(
         first,
-        Auto::Activate(src(seat, 1) as u16, 0),
-        "the stone first"
+        Auto::Activate(src(seat, 0) as u16, 0),
+        "lowest-slot source of the canonical pair first"
     );
     assert_eq!(
         (p.kind, p.seat),
         (DecisionKind::Priority, seat),
         "no mana window"
     );
-    assert!(!w.tapped(src(seat, 0)), "the two-colour source is kept");
-    assert!(w.tapped(src(seat, 1)) && w.tapped(src(seat, 2)));
+    assert!(w.tapped(src(seat, 0)) && w.tapped(src(seat, 1)));
+    assert!(
+        !w.tapped(src(seat, 2)),
+        "the higher-slot moss stone is kept"
+    );
     assert_eq!(w.pool_units(seat as usize), 0);
     assert_eq!(w.g.history[seat as usize][3], 1, "cast committed");
     assert_eq!(allocs, 0);
 }
 
 /// The same cast answered by hand through the window in the rule's order
-/// (the stone, the moss stone, then `DONE`) reaches the same store bytes,
+/// (the dual, the stone, then `DONE`) reaches the same store bytes,
 /// but for the option bit and the decision record the window wrote.
 #[test]
 fn autopay_matches_the_explicit_path_answered_by_its_rule() {
@@ -317,8 +320,8 @@ fn autopay_matches_the_explicit_path_answered_by_its_rule() {
     let mut o = hand.apply(&dh, at);
     let mut windows = 0;
     for want in [
+        mana_code(src(seat, 0), 0),
         mana_code(src(seat, 1), 0),
-        mana_code(src(seat, 2), 0),
         code(class::DONE, 0),
     ] {
         let win = decision(o);
