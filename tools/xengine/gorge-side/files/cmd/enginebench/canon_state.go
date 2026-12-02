@@ -200,18 +200,28 @@ func (d *canonDeal) checkDealt(g *state.Game) error {
 }
 
 // ref is the canonical ref of object id. ok is false when the object has no
-// ref (a created object past the u16 range).
+// ref (an invalid/out-of-range id or a created object past the u16 range).
 func (d *canonDeal) ref(id state.ObjID) (uint16, bool) {
 	if id == 0 {
 		return xcanon.RefNone, true
 	}
 	if seat, isPlayer := id.PlayerRef(); isPlayer {
+		if id != state.PlayerRef(seat) || int(seat) >= xcanon.MaxSeats {
+			return xcanon.RefNone, false
+		}
 		return xcanon.SeatRef(uint8(seat)), true
 	}
-	if int(id) <= d.nDealt {
-		return d.dealt[id-1], true
+	idx := int(id)
+	if idx < 1 {
+		return xcanon.RefNone, false
 	}
-	n := int(id) - d.nDealt - 1
+	if idx <= d.nDealt {
+		if idx > len(d.dealt) {
+			return xcanon.RefNone, false
+		}
+		return d.dealt[idx-1], true
+	}
+	n := idx - d.nDealt - 1
 	if n > int(xcanon.RefNone-xcanon.CreatedBase)-1 {
 		return xcanon.RefNone, false
 	}

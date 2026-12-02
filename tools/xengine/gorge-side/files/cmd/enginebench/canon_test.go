@@ -7,6 +7,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -14,6 +16,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/adams-shaun/gorge/engine/decision"
+	"github.com/adams-shaun/gorge/engine/rules"
+	"github.com/adams-shaun/gorge/engine/state"
 	"github.com/adams-shaun/gorge/internal/xcanon"
 	"github.com/adams-shaun/gorge/testkit/testutil"
 )
@@ -211,4 +216,374 @@ func checkCanonTrace(t *testing.T, policy, trace string, games int) {
 		t.Fatalf("%s: trace has %d D, %d S and %d E records (want %d games):\n%s", policy, d, s, e, games, trace)
 	}
 	t.Logf("%s: %d D, %d S, %d E records", policy, d, s, e)
+}
+
+func newTestCanonGame(nDealt int) (*canonGame, *bytes.Buffer) {
+	g := state.NewGame([]string{"p0", "p1"})
+	g.Turn = 1
+	g.Step = state.StepMain2
+	g.Active = 0
+	g.Priority = 0
+	dealt := make([]uint16, nDealt)
+	for i := 0; i < nDealt; i++ {
+		dealt[i] = xcanon.DealtRef(0, uint8(i))
+	}
+	var buf bytes.Buffer
+	pol := []xcanon.CanonPolicy{xcanon.NewCanonFixed(), xcanon.NewCanonFixed()}
+	for s := range pol {
+		pol[s].Reset(1, uint8(s))
+	}
+	c := &canonGame{
+		deal:    &canonDeal{nDealt: nDealt, dealt: dealt},
+		e:       &rules.Engine{G: g},
+		game:    0,
+		seed:    1,
+		pol:     pol,
+		sink:    &canonSink{w: bufio.NewWriter(&buf)},
+		verbose: true,
+		st:      &canonStats{},
+	}
+	return c, &buf
+}
+
+// TestCanonSingleOpeningSync checks that a game trace emits exactly one S g 0
+// record (and one P g 0 in verbose mode), never a duplicate opening sync.
+func TestCanonSingleOpeningSync(t *testing.T) {
+	w, pod := canonTestPod(t)
+	dir := t.TempDir()
+	startPath := filepath.Join(dir, "start.jsonl")
+	writeCanonStarts(t, startPath, canonTestStarts(pod, 1))
+	sf, err := loadStartFile(startPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracePath := filepath.Join(dir, "single-s0.trace")
+	var r result
+	if err := runCanon(&r, w, canonRunOpts{
+		pair: "fdc-common", policy: "canon-fixed", start: sf.canon,
+		games: 1, trace: tracePath, verbose: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(tracePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s0, p0 int
+	for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+		if strings.HasPrefix(line, "S\t0\t0\t") {
+			s0++
+		}
+		if strings.HasPrefix(line, "P\t0\t0\t") {
+			p0++
+		}
+	}
+	if s0 != 1 || p0 != 1 {
+		t.Fatalf("opening sync at k=0: got %d S and %d P records, want 1 and 1", s0, p0)
+	}
+}
+
+// TestCanonPriorityUncoveredZeroCostCast checks that a "cast" priority option
+// with no covering PaymentAction (e.g. a {0}-cost spell) is offered as ActCast
+// instead of being silently dropped, while a covered cast is not duplicated.
+func TestCanonPriorityUncoveredZeroCostCast(t *testing.T) {
+	c, buf := newTestCanonGame(2)
+	d := &decision.Decision{
+		Seq:    1,
+		Player: 0,
+		Kind:   decision.KPriority,
+		Min:    1,
+		Max:    1,
+		Options: []decision.Option{
+			{Index: 0, Kind: "pass"},
+			{Index: 1, Kind: "cast", Obj: 1, AltCostIndex: 0},
+		},
+	}
+	c.priority(d)
+	_ = c.sink.w.Flush()
+	wantCast := xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 0), 0, 0, 0)
+	wantHex := strconv.FormatUint(wantCast, 16)
+	for len(wantHex) < 16 {
+		wantHex = "0" + wantHex
+	}
+	trace := buf.String()
+	if c.canon != 1 {
+		t.Fatalf("uncovered {0}-cost cast: posed %d canonical decisions (elided=%d), want 1; trace:\n%s", c.canon, c.elided, trace)
+	}
+	if !strings.Contains(trace, "O\t0\t0\t") || !strings.Contains(trace, wantHex) {
+		t.Fatalf("uncovered {0}-cost cast: options line missing ActCast %s; trace:\n%s", wantHex, trace)
+	}
+	if c.ctxAct != xcanon.ActCast || c.ctxSrc != 1 {
+		t.Fatalf("uncovered {0}-cost cast: ctx=(act=%#x, src=%d), want (ActCast, 1)", c.ctxAct, c.ctxSrc)
+	}
+
+	// A cast option already covered by a non-empty PaymentAction must not be
+	// offered a second time (which would collide in pose).
+	c2, buf2 := newTestCanonGame(2)
+	baseIdx := 1
+	d2 := &decision.Decision{
+		Seq:    1,
+		Player: 0,
+		Kind:   decision.KPriority,
+		Min:    1,
+		Max:    1,
+		Options: []decision.Option{
+			{Index: 0, Kind: "pass"},
+			{Index: 1, Kind: "cast", Obj: 1, AltCostIndex: 0},
+		},
+		PaymentActions: []decision.PaymentAction{
+			{
+				ID:              "pa-1",
+				Cast:            decision.PlannedCast{Object: 1, Origin: "hand"},
+				BaseOptionIndex: &baseIdx,
+				Plans:           []decision.PaymentPlan{{ID: "p0"}},
+			},
+		},
+	}
+	c2.priority(d2)
+	_ = c2.sink.w.Flush()
+	if c2.canon != 1 {
+		t.Fatalf("covered cast: posed %d canonical decisions, want 1; trace:\n%s", c2.canon, buf2.String())
+	}
+}
+
+// TestCanonCanonicalPlanMultiManaAndFloat checks that canonicalPlan retains
+// surplus and secondary colours from multi-mana sources, spends floating pool
+// mana first, and that an unmatched fallback does not emit an X unencodable
+// record mid-game.
+func TestCanonCanonicalPlanMultiManaAndFloat(t *testing.T) {
+	// 1. Multi-mana {C}{C} source paying {C}{1} (surplus {C} pays generic {1})
+	// and {2}.
+	c, _ := newTestCanonGame(4)
+	paCC := &decision.PaymentAction{
+		ID:   "cc",
+		Cast: decision.PlannedCast{Object: 4, Origin: "hand"},
+		Plans: []decision.PaymentPlan{
+			{
+				ID:   "two-lands",
+				Cost: decision.PaymentCost{Generic: 1, Mana: decision.ManaAmount{0, 0, 0, 0, 0, 1}},
+				Activations: []decision.PaymentActivation{
+					{Source: 2, Produces: decision.ManaAmount{0, 0, 0, 0, 0, 1}},
+					{Source: 3, Produces: decision.ManaAmount{0, 0, 0, 0, 0, 1}},
+				},
+			},
+			{
+				ID:   "double-source",
+				Cost: decision.PaymentCost{Generic: 1, Mana: decision.ManaAmount{0, 0, 0, 0, 0, 1}},
+				Activations: []decision.PaymentActivation{
+					{Source: 1, Produces: decision.ManaAmount{0, 0, 0, 0, 0, 2}},
+				},
+			},
+		},
+	}
+	if pi, ok := c.canonicalPlan(paCC); !ok || pi != 1 {
+		t.Fatalf("2-mana {C}{C} for {C}{1}: got (pi=%d, ok=%v), want (1, true)", pi, ok)
+	}
+
+	// 2. Dual-mana {W}{U} source paying {W}{U} (secondary colour preserved).
+	paDual := &decision.PaymentAction{
+		ID:   "dual",
+		Cast: decision.PlannedCast{Object: 4, Origin: "hand"},
+		Plans: []decision.PaymentPlan{
+			{
+				ID:   "two-basics",
+				Cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
+				Activations: []decision.PaymentActivation{
+					{Source: 2, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
+					{Source: 3, Produces: decision.ManaAmount{0, 1, 0, 0, 0, 0}},
+				},
+			},
+			{
+				ID:   "one-dual",
+				Cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
+				Activations: []decision.PaymentActivation{
+					{Source: 1, Produces: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
+				},
+			},
+		},
+	}
+	if pi, ok := c.canonicalPlan(paDual); !ok || pi != 1 {
+		t.Fatalf("dual {W}{U} for {W}{U}: got (pi=%d, ok=%v), want (1, true)", pi, ok)
+	}
+
+	// 3. Floating pool {R} pays {R} pip before tapping sources for {1}.
+	c.e.G.Players[0].Pool[state.MR] = 1
+	paFloat := &decision.PaymentAction{
+		ID:   "float",
+		Cast: decision.PlannedCast{Object: 4, Origin: "hand"},
+		Plans: []decision.PaymentPlan{
+			{
+				ID:   "tap-two",
+				Cost: decision.PaymentCost{Generic: 1, Mana: decision.ManaAmount{0, 0, 0, 1, 0, 0}},
+				Activations: []decision.PaymentActivation{
+					{Source: 1, Produces: decision.ManaAmount{0, 0, 0, 1, 0, 0}},
+					{Source: 2, Produces: decision.ManaAmount{0, 0, 0, 0, 1, 0}},
+				},
+			},
+			{
+				ID:   "use-float-and-lowest",
+				Cost: decision.PaymentCost{Generic: 1, Mana: decision.ManaAmount{0, 0, 0, 1, 0, 0}},
+				Activations: []decision.PaymentActivation{
+					{Source: 1, Produces: decision.ManaAmount{0, 0, 0, 1, 0, 0}},
+				},
+			},
+		},
+	}
+	if pi, ok := c.canonicalPlan(paFloat); !ok || pi != 1 {
+		t.Fatalf("floating {R} for {R}{1}: got (pi=%d, ok=%v), want (1, true)", pi, ok)
+	}
+
+	// 4. Unmatched plan fallback increments PaymentNotes without emitting a
+	// mid-game X unencodable record.
+	cUnm, bufUnm := newTestCanonGame(5)
+	dUnm := &decision.Decision{
+		Seq:     1,
+		Player:  0,
+		Kind:    decision.KPriority,
+		Min:     1,
+		Max:     1,
+		Options: []decision.Option{{Index: 0, Kind: "pass"}},
+		PaymentActions: []decision.PaymentAction{
+			{
+				ID:   "unmatched",
+				Cast: decision.PlannedCast{Object: 5, Origin: "hand"},
+				Plans: []decision.PaymentPlan{
+					{
+						ID:   "p0",
+						Cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
+						Activations: []decision.PaymentActivation{
+							{Source: 1, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
+							{Source: 3, Produces: decision.ManaAmount{0, 1, 0, 0, 0, 0}},
+						},
+					},
+					{
+						ID:   "p1",
+						Cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
+						Activations: []decision.PaymentActivation{
+							{Source: 2, Produces: decision.ManaAmount{0, 1, 0, 0, 0, 0}},
+							{Source: 4, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
+						},
+					},
+				},
+			},
+		},
+	}
+	cUnm.priority(dUnm)
+	_ = cUnm.sink.w.Flush()
+	if cUnm.st.PaymentNotes != 1 {
+		t.Fatalf("unmatched fallback: PaymentNotes=%d, want 1", cUnm.st.PaymentNotes)
+	}
+	if strings.Contains(bufUnm.String(), "payment-plan:") {
+		t.Fatalf("unmatched fallback emitted X payment-plan record mid-game:\n%s", bufUnm.String())
+	}
+}
+
+// TestCanonPickListUnlimitedMax checks that pickList treats d.Max == 0 as
+// unlimited (len(d.Options)), and that attackers/blockers enforce GroupAdmits
+// and blockers enforces d.Max > 0.
+func TestCanonPickListUnlimitedMax(t *testing.T) {
+	c, buf := newTestCanonGame(3)
+	d := &decision.Decision{
+		Seq:    1,
+		Player: 0,
+		Kind:   decision.KTarget,
+		Min:    0,
+		Max:    0, // unlimited
+		Options: []decision.Option{
+			{Index: 0, Kind: "target", Obj: 1},
+			{Index: 1, Kind: "target", Obj: 2},
+		},
+	}
+	c.pickList(d, func(i int) (uint64, bool) {
+		o := &d.Options[i]
+		return xcanon.Pack(xcanon.ActTarget, 0, c.ref(o.Obj), 0, c.ownerFlags(o.Obj)), true
+	})
+	_ = c.sink.w.Flush()
+	if c.canon == 0 {
+		t.Fatalf("pickList with d.Max==0 posed 0 canonical decisions, want >= 1; trace:\n%s", buf.String())
+	}
+
+	// Attackers with a shared exclusivity Group: after creature 1 attacks in
+	// group "g1", creature 2 must not be offered ActAttack in group "g1".
+	cAtk, bufAtk := newTestCanonGame(3)
+	dAtk := &decision.Decision{
+		Seq:    1,
+		Player: 0,
+		Kind:   decision.KAttackers,
+		Min:    0,
+		Max:    2,
+		Options: []decision.Option{
+			{Index: 0, Kind: "attack", Obj: 1, Player: 1, Group: "g1"},
+			{Index: 1, Kind: "attack", Obj: 2, Player: 1, Group: "g1"},
+		},
+	}
+	cAtk.attackers(dAtk)
+	_ = cAtk.sink.w.Flush()
+	// Creature 1 is posed (ActAttack vs ActNoAttack, canon-fixed attacks);
+	// creature 2 then has only ActNoAttack (elided!).
+	if cAtk.canon != 1 || cAtk.elided != 1 {
+		t.Fatalf("attackers GroupAdmits: got canon=%d elided=%d, want 1 and 1; trace:\n%s", cAtk.canon, cAtk.elided, bufAtk.String())
+	}
+
+	// Blockers with d.Max == 1 and required first blocker: creature 1 blocks
+	// (elided because BlockMust), then creature 2 must only see ActNoBlock
+	// (elided because d.Max == 1 is reached).
+	cBlk, bufBlk := newTestCanonGame(4)
+	dBlk := &decision.Decision{
+		Seq:    1,
+		Player: 0,
+		Kind:   decision.KBlockers,
+		Min:    0,
+		Max:    1,
+		Options: []decision.Option{
+			{Index: 0, Kind: "block", Obj: 1, Attacker: 3, BlockMust: true},
+			{Index: 1, Kind: "block", Obj: 2, Attacker: 3},
+		},
+	}
+	cBlk.blockers(dBlk)
+	_ = cBlk.sink.w.Flush()
+	if cBlk.canon != 0 || cBlk.elided != 2 {
+		t.Fatalf("blockers d.Max==1: got canon=%d elided=%d, want 0 and 2; trace:\n%s", cBlk.canon, cBlk.elided, bufBlk.String())
+	}
+}
+
+// TestCanonStartFileLoadsWithLeadingComment checks that loadStartFile skips
+// leading '#' comment lines and blank lines when detecting canonical start files.
+func TestCanonStartFileLoadsWithLeadingComment(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "commented-start.jsonl")
+	lines := "# generated canonical start file\n\n" +
+		`{"schema":1,"game":0,"seed":7,"first":0,"life":40,"seats":[` +
+		`{"deck":"a.json","commanders":[0],"hand":[1,2],"library":[3]},` +
+		`{"deck":"b.json","commanders":[0],"hand":[2,1],"library":[3]}]}` + "\n"
+	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sf, err := loadStartFile(path)
+	if err != nil {
+		t.Fatalf("loadStartFile with leading comment: %v", err)
+	}
+	if sf.canon == nil || len(sf.canon.games) != 1 || len(sf.entries) != 1 {
+		t.Fatalf("commented canonical file: canon=%v entries=%d", sf.canon, len(sf.entries))
+	}
+}
+
+// TestCanonDealRefInvalidObjID checks that invalid high-bit non-player ObjIDs
+// (such as the uint32 bit-pattern of -999) and out-of-range player refs return
+// (xcanon.RefNone, false) instead of panicking or aliasing dealt/seat refs.
+func TestCanonDealRefInvalidObjID(t *testing.T) {
+	d := &canonDeal{
+		nDealt: 2,
+		dealt:  []uint16{xcanon.DealtRef(0, 0), xcanon.DealtRef(0, 1)},
+	}
+	badIDs := []state.ObjID{
+		^state.ObjID(998), // 0xFFFFFC19 (two's-complement -999)
+		state.PlayerRef(state.PlayerID(xcanon.MaxSeats)), // seat 8 out of 0..7
+	}
+	for _, id := range badIDs {
+		r, ok := d.ref(id)
+		if ok || r != xcanon.RefNone {
+			t.Fatalf("d.ref(%#x) = (%#x, %v), want (%#x, false)", uint32(id), r, ok, xcanon.RefNone)
+		}
+	}
 }

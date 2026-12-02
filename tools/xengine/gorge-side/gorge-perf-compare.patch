@@ -1,9 +1,9 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..222cf8f461
+index 0000000000..3d14566059
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,530 @@
+@@ -0,0 +1,544 @@
 +// The canonical-policy row: gorge plays a shared start under canon-fixed,
 +// canon-random or canon-heuristic and writes the same trace every engine of the
 +// cross-engine comparison writes (design: the gaussian repository's
@@ -14,10 +14,11 @@ index 0000000000..222cf8f461
 +// canonical decision names (payment windows, the starting-player ask) are
 +// answered here, beneath the canonical surface. Grain rules as implemented:
 +//
-+//   - Mana abilities are never options; a cast is offered only through an
-+//     auto-pay payment plan (decision.PaymentAction with plans), the plan
-+//     chosen being the one that matches the canonical payment rule when
-+//     several are offered (else the first, with an X record).
++//   - Mana abilities are never options; a cast is offered through its
++//     auto-pay payment plan (decision.PaymentAction with plans) when one is
++//     available (choosing the plan matching the canonical payment rule, else
++//     the first, counted in PaymentNotes), or directly from a "cast" option
++//     not covered by a payment plan (such as a {0}-cost spell).
 +//   - A decision with one option is elided and counted.
 +//   - Attackers and blockers are asked one creature at a time in ascending
 +//     ref; gorge's whole declaration is built from the picks.
@@ -114,21 +115,22 @@ index 0000000000..222cf8f461
 +	verbose   bool
 +	st        *canonStats
 +
-+	k       uint32
-+	canon   uint32
-+	native  uint32
-+	elided  uint32
-+	stopped bool
-+	ctxAct  uint8
-+	ctxSrc  state.ObjID
-+	chance0 uint64
-+	noted   bool
-+	line    []byte
-+	pbuf    []byte
-+	vbuf    []byte
-+	optsBuf []uint64
-+	view    xcanon.BotView
-+	bfObjs  []bfObj
++	k         uint32
++	canon     uint32
++	native    uint32
++	elided    uint32
++	lastSyncK int
++	stopped   bool
++	ctxAct    uint8
++	ctxSrc    state.ObjID
++	chance0   uint64
++	noted     bool
++	line      []byte
++	pbuf      []byte
++	vbuf      []byte
++	optsBuf   []uint64
++	view      xcanon.BotView
++	bfObjs    []bfObj
 +}
 +
 +// emit writes the record in c.line to the sink.
@@ -185,6 +187,7 @@ index 0000000000..222cf8f461
 +		c.line = xcanon.AppendProjectionBytes(c.line[:0], c.game, c.k, c.pbuf)
 +		c.emit()
 +	}
++	c.lastSyncK = int(c.k)
 +}
 +
 +// ctx is the policy context at the current state.
@@ -281,7 +284,7 @@ index 0000000000..222cf8f461
 +		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 +		return cand{}, false
 +	}
-+	if kind == xcanon.KindPriority {
++	if kind == xcanon.KindPriority && (c.k > 0 || c.lastSyncK != 0) {
 +		c.emitSync()
 +	}
 +	if c.heuristic {
@@ -381,13 +384,23 @@ index 0000000000..222cf8f461
 +				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.e.G.Turn, x))
 +			}
 +		}()
++		c.lastSyncK = -1
 +		c.e.Advance()
 +		if err := c.deal.checkDealt(c.e.G); err != nil {
 +			c.stop(xcanon.ClassError, "start: "+err.Error())
 +			return
 +		}
++		for !c.stopped && !c.e.G.Over {
++			d := c.e.Pending()
++			if d == nil || d.Kind != decision.KStartingPlayer {
++				break
++			}
++			c.internal(d)
++		}
 +		c.chance0 = c.e.RNGDraws()
-+		c.emitSync()
++		if !c.stopped {
++			c.emitSync()
++		}
 +		c.loop()
 +	}()
 +	g := c.e.G
@@ -504,6 +517,7 @@ index 0000000000..222cf8f461
 +			deal: deals[g], game: sg.Game, seed: sg.Seed,
 +			facts: o.facts, heuristic: heuristic,
 +			sink: sink, verbose: o.verbose, st: &st,
++			lastSyncK: -1,
 +		}
 +		if !heuristic {
 +			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
@@ -536,10 +550,10 @@ index 0000000000..222cf8f461
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..96abd44a3f
+index 0000000000..4c59adccb5
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,661 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -704,7 +718,7 @@ index 0000000000..96abd44a3f
 +// once the minimum is met. The picks, in order, answer the gorge decision.
 +func (c *canonGame) pickList(d *decision.Decision, mk func(i int) (uint64, bool)) {
 +	limit := d.Max
-+	if limit > len(d.Options) {
++	if limit <= 0 || limit > len(d.Options) {
 +		limit = len(d.Options)
 +	}
 +	var chosen []int
@@ -843,6 +857,7 @@ index 0000000000..96abd44a3f
 +func (c *canonGame) attackers(d *decision.Decision) {
 +	var picks []int
 +	var declared []xcanon.Pick
++	var used map[string]int
 +	bud := budget{d: d}
 +	for _, cr := range c.byCreature(d) {
 +		var cands []cand
@@ -850,7 +865,7 @@ index 0000000000..96abd44a3f
 +		for _, i := range cr.opts {
 +			o := &d.Options[i]
 +			required = required || o.Required
-+			if (d.Max > 0 && len(picks) >= d.Max) || !bud.admits(o) {
++			if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
 +				continue
 +			}
 +			def, flags := xcanon.SeatRef(uint8(o.Player)), uint8(0)
@@ -869,6 +884,12 @@ index 0000000000..96abd44a3f
 +		if ch.idx >= 0 {
 +			bud.take(&d.Options[ch.idx])
 +			picks = append(picks, ch.idx)
++			if g := d.Options[ch.idx].Group; g != "" {
++				if used == nil {
++					used = map[string]int{}
++				}
++				used[g]++
++			}
 +			u := xcanon.Unpack(ch.code)
 +			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 +		}
@@ -880,6 +901,7 @@ index 0000000000..96abd44a3f
 +func (c *canonGame) blockers(d *decision.Decision) {
 +	var picks []int
 +	var declared []xcanon.Pick
++	var used map[string]int
 +	bud := budget{d: d}
 +	for _, cr := range c.byCreature(d) {
 +		var cands []cand
@@ -888,7 +910,7 @@ index 0000000000..96abd44a3f
 +		for _, i := range cr.opts {
 +			o := &d.Options[i]
 +			required = required || o.BlockMust
-+			if !bud.admits(o) {
++			if (d.Max > 0 && len(picks) >= d.Max) || (o.Group != "" && !d.GroupAdmits(used, o.Group)) || !bud.admits(o) {
 +				continue
 +			}
 +			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActBlock, cr.ref, c.ref(o.Attacker), 0, flags), idx: i})
@@ -903,6 +925,12 @@ index 0000000000..96abd44a3f
 +		if ch.idx >= 0 {
 +			bud.take(&d.Options[ch.idx])
 +			picks = append(picks, ch.idx)
++			if g := d.Options[ch.idx].Group; g != "" {
++				if used == nil {
++					used = map[string]int{}
++				}
++				used[g]++
++			}
 +			u := xcanon.Unpack(ch.code)
 +			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 +		}
@@ -929,11 +957,41 @@ index 0000000000..96abd44a3f
 +}
 +
 +// priority poses the priority decision: pass, play a land, cast through an
-+// auto-pay plan, or activate a non-mana ability.
++// auto-pay plan (or directly for uncovered casts such as {0}-cost spells), or
++// activate a non-mana ability.
 +func (c *canonGame) priority(d *decision.Decision) {
 +	c.ctxAct, c.ctxSrc = 0, 0
 +	c.e.EnsurePaymentActions()
++	type castKey struct {
++		obj state.ObjID
++		x   uint16
++	}
++	var coveredOpt map[int]bool
++	var coveredCast map[castKey]bool
 +	var cands []cand
++	for i := range d.PaymentActions {
++		pa := &d.PaymentActions[i]
++		if len(pa.Plans) == 0 {
++			continue
++		}
++		x := uint16(pa.Cast.Face)
++		if pa.BaseOptionIndex != nil && x == 0 {
++			if b := *pa.BaseOptionIndex; b >= 0 && b < len(d.Options) {
++				x = uint16(d.Options[b].AltCostIndex)
++			}
++		}
++		if pa.BaseOptionIndex != nil {
++			if coveredOpt == nil {
++				coveredOpt = map[int]bool{}
++			}
++			coveredOpt[*pa.BaseOptionIndex] = true
++		}
++		if coveredCast == nil {
++			coveredCast = map[castKey]bool{}
++		}
++		coveredCast[castKey{obj: pa.Cast.Object, x: x}] = true
++		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, x, c.ownerFlags(pa.Cast.Object)), idx: -1, aux: i})
++	}
 +	for i := range d.Options {
 +		o := &d.Options[i]
 +		switch o.Kind {
@@ -949,26 +1007,17 @@ index 0000000000..96abd44a3f
 +			}
 +			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActActivate, c.ref(o.Obj), 0, x, c.ownerFlags(o.Obj)), idx: i})
 +		case "cast":
-+			// Offered through its payment plans below, when it has one.
++			x := uint16(o.AltCostIndex)
++			if coveredOpt[i] || coveredCast[castKey{obj: o.Obj, x: x}] {
++				continue
++			}
++			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(o.Obj), 0, x, c.ownerFlags(o.Obj)), idx: i, aux: -1})
 +		case "activate", "concede":
 +			// A mana ability is never an option; conceding is no play.
 +		default:
 +			c.unencodable("priority option of kind %q", o.Kind)
 +			return
 +		}
-+	}
-+	for i := range d.PaymentActions {
-+		pa := &d.PaymentActions[i]
-+		if len(pa.Plans) == 0 {
-+			continue
-+		}
-+		x := uint16(pa.Cast.Face)
-+		if pa.BaseOptionIndex != nil && x == 0 {
-+			if b := *pa.BaseOptionIndex; b >= 0 && b < len(d.Options) {
-+				x = uint16(d.Options[b].AltCostIndex)
-+			}
-+		}
-+		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActCast, c.ref(pa.Cast.Object), 0, x, c.ownerFlags(pa.Cast.Object)), idx: -1, aux: i})
 +	}
 +	if c.stopped {
 +		return
@@ -979,17 +1028,21 @@ index 0000000000..96abd44a3f
 +	}
 +	u := xcanon.Unpack(ch.code)
 +	if u.Act == xcanon.ActCast {
-+		pa := &d.PaymentActions[ch.aux]
-+		pi, matched := c.canonicalPlan(pa)
-+		if !matched {
-+			c.st.PaymentNotes++
-+			c.exception(xcanon.ClassUnencodable, fmt.Sprintf("payment-plan: no plan matches the canonical payment rule for object %d; the first plan is used", pa.Cast.Object))
++		if ch.aux >= 0 {
++			pa := &d.PaymentActions[ch.aux]
++			pi, matched := c.canonicalPlanFor(d.Player, pa)
++			if !matched {
++				c.st.PaymentNotes++
++			}
++			c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
++			c.submit(d, decision.Intent{
++				Seq: d.Seq, Player: d.Player,
++				Payment: &decision.PaymentSelection{ActionID: pa.ID, Plan: decision.ClonePaymentPlan(pa.Plans[pi])},
++			})
++			return
 +		}
-+		c.ctxAct, c.ctxSrc = xcanon.ActCast, pa.Cast.Object
-+		c.submit(d, decision.Intent{
-+			Seq: d.Seq, Player: d.Player,
-+			Payment: &decision.PaymentSelection{ActionID: pa.ID, Plan: decision.ClonePaymentPlan(pa.Plans[pi])},
-+		})
++		c.ctxAct, c.ctxSrc = xcanon.ActCast, d.Options[ch.idx].Obj
++		c.choose(d, ch.idx)
 +		return
 +	}
 +	if u.Act == xcanon.ActActivate {
@@ -1038,13 +1091,25 @@ index 0000000000..96abd44a3f
 +	return true
 +}
 +
-+// canonicalPlan picks the payment plan of pa that matches the canonical
-+// payment rule: coloured symbols first in W, U, B, R, G order, then colourless
-+// and generic, each paid from the unused source with the lowest ref that
-+// produces it. Candidate sources are those the offered plans tap. It returns
-+// the index of the matching plan (the plan tapping the same sources and
-+// mana, else the same sources), or the first plan and false.
++// canonicalPlan picks the payment plan of pa for the current priority player
++// that matches the canonical payment rule.
 +func (c *canonGame) canonicalPlan(pa *decision.PaymentAction) (int, bool) {
++	var player state.PlayerID
++	if c.e != nil && c.e.G != nil {
++		player = c.e.G.Priority
++	}
++	return c.canonicalPlanFor(player, pa)
++}
++
++// canonicalPlanFor picks the payment plan of pa for player that matches the
++// canonical payment rule: spend floating pool mana first, then coloured
++// symbols in W, U, B, R, G order, then colourless and generic, each paid from
++// the unused source with the lowest ref that produces it while keeping any
++// surplus or secondary mana in the floating pool. Candidate sources are those
++// the offered plans tap. It returns the index of the matching plan (the plan
++// tapping the same sources and mana, else the same sources), or the first plan
++// and false.
++func (c *canonGame) canonicalPlanFor(player state.PlayerID, pa *decision.PaymentAction) (int, bool) {
 +	if len(pa.Plans) == 1 {
 +		return 0, true
 +	}
@@ -1064,10 +1129,19 @@ index 0000000000..96abd44a3f
 +		}
 +	}
 +	sort.Slice(pool, func(i, j int) bool { return lessProducer(pool[i], pool[j]) })
++	var floatPool [6]int64
++	if c.e != nil && c.e.G != nil && int(player) < len(c.e.G.Players) {
++		pl := c.e.G.Players[player].Pool
++		for i := 0; i < 6; i++ {
++			if pl[i] > 0 {
++				floatPool[i] = int64(pl[i])
++			}
++		}
++	}
 +	cost := pa.Plans[0].Cost
 +	used := make([]bool, len(pool))
 +	var picked []producer
-+	take := func(match func(p producer) bool) bool {
++	take := func(match func(p producer) bool) (producer, bool) {
 +		for i, p := range pool {
 +			if used[i] || !match(p) {
 +				continue
@@ -1078,31 +1152,58 @@ index 0000000000..96abd44a3f
 +				}
 +			}
 +			picked = append(picked, p)
-+			return true
++			return p, true
 +		}
-+		return false
++		return producer{}, false
++	}
++	addProd := func(p producer) {
++		for col := 0; col < 6; col++ {
++			floatPool[col] += int64(p.prod[col])
++		}
++	}
++	spendFloat := func(colour int, need *int64) {
++		if floatPool[colour] <= 0 || *need <= 0 {
++			return
++		}
++		use := floatPool[colour]
++		if use > *need {
++			use = *need
++		}
++		floatPool[colour] -= use
++		*need -= use
++	}
++	spendGenericFloat := func(need *int64) {
++		for col := 0; col < 6 && *need > 0; col++ {
++			spendFloat(col, need)
++		}
 +	}
 +	for colour := 0; colour < 6; colour++ {
-+		for need := int64(cost.Mana[colour]); need > 0; {
-+			var got uint32
-+			if !take(func(p producer) bool { got = p.prod[colour]; return got > 0 }) {
++		need := int64(cost.Mana[colour])
++		spendFloat(colour, &need)
++		for need > 0 {
++			p, ok := take(func(p producer) bool { return p.prod[colour] > 0 })
++			if !ok {
 +				return 0, false
 +			}
-+			need -= int64(got)
++			addProd(p)
++			spendFloat(colour, &need)
 +		}
 +	}
-+	for need := int64(cost.Generic); need > 0; {
-+		var got uint32
-+		if !take(func(p producer) bool {
-+			got = 0
++	need := int64(cost.Generic)
++	spendGenericFloat(&need)
++	for need > 0 {
++		p, ok := take(func(p producer) bool {
++			var sum uint32
 +			for _, v := range p.prod {
-+				got += v
++				sum += v
 +			}
-+			return got > 0
-+		}) {
++			return sum > 0
++		})
++		if !ok {
 +			return 0, false
 +		}
-+		need -= int64(got)
++		addProd(p)
++		spendGenericFloat(&need)
 +	}
 +	sort.Slice(picked, func(i, j int) bool { return lessProducer(picked[i], picked[j]) })
 +	for _, refsOnly := range []bool{false, true} {
@@ -1116,10 +1217,10 @@ index 0000000000..96abd44a3f
 +}
 diff --git a/cmd/enginebench/canon_state.go b/cmd/enginebench/canon_state.go
 new file mode 100644
-index 0000000000..9c669fb54e
+index 0000000000..9b21dcd0b3
 --- /dev/null
 +++ b/cmd/enginebench/canon_state.go
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,390 @@
 +// Canonical-start loading, object refs and the sync-point projection of the
 +// canonical policies' adapter (canon.go). The vocabulary is internal/xcanon,
 +// the same contract every engine of the cross-engine comparison speaks.
@@ -1322,18 +1423,28 @@ index 0000000000..9c669fb54e
 +}
 +
 +// ref is the canonical ref of object id. ok is false when the object has no
-+// ref (a created object past the u16 range).
++// ref (an invalid/out-of-range id or a created object past the u16 range).
 +func (d *canonDeal) ref(id state.ObjID) (uint16, bool) {
 +	if id == 0 {
 +		return xcanon.RefNone, true
 +	}
 +	if seat, isPlayer := id.PlayerRef(); isPlayer {
++		if id != state.PlayerRef(seat) || int(seat) >= xcanon.MaxSeats {
++			return xcanon.RefNone, false
++		}
 +		return xcanon.SeatRef(uint8(seat)), true
 +	}
-+	if int(id) <= d.nDealt {
-+		return d.dealt[id-1], true
++	idx := int(id)
++	if idx < 1 {
++		return xcanon.RefNone, false
 +	}
-+	n := int(id) - d.nDealt - 1
++	if idx <= d.nDealt {
++		if idx > len(d.dealt) {
++			return xcanon.RefNone, false
++		}
++		return d.dealt[idx-1], true
++	}
++	n := idx - d.nDealt - 1
 +	if n > int(xcanon.RefNone-xcanon.CreatedBase)-1 {
 +		return xcanon.RefNone, false
 +	}
@@ -1502,10 +1613,10 @@ index 0000000000..9c669fb54e
 +}
 diff --git a/cmd/enginebench/canon_test.go b/cmd/enginebench/canon_test.go
 new file mode 100644
-index 0000000000..b32eedce4e
+index 0000000000..cbd455d218
 --- /dev/null
 +++ b/cmd/enginebench/canon_test.go
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,589 @@
 +// Tests for the canonical-policy row of cmd/enginebench: canonical start
 +// lines load, and a short game from a two-line start plays to its end twice
 +// with byte-equal traces.
@@ -1515,6 +1626,8 @@ index 0000000000..b32eedce4e
 +package main
 +
 +import (
++	"bufio"
++	"bytes"
 +	"encoding/json"
 +	"os"
 +	"path/filepath"
@@ -1522,6 +1635,9 @@ index 0000000000..b32eedce4e
 +	"strings"
 +	"testing"
 +
++	"github.com/adams-shaun/gorge/engine/decision"
++	"github.com/adams-shaun/gorge/engine/rules"
++	"github.com/adams-shaun/gorge/engine/state"
 +	"github.com/adams-shaun/gorge/internal/xcanon"
 +	"github.com/adams-shaun/gorge/testkit/testutil"
 +)
@@ -1719,6 +1835,376 @@ index 0000000000..b32eedce4e
 +		t.Fatalf("%s: trace has %d D, %d S and %d E records (want %d games):\n%s", policy, d, s, e, games, trace)
 +	}
 +	t.Logf("%s: %d D, %d S, %d E records", policy, d, s, e)
++}
++
++func newTestCanonGame(nDealt int) (*canonGame, *bytes.Buffer) {
++	g := state.NewGame([]string{"p0", "p1"})
++	g.Turn = 1
++	g.Step = state.StepMain2
++	g.Active = 0
++	g.Priority = 0
++	dealt := make([]uint16, nDealt)
++	for i := 0; i < nDealt; i++ {
++		dealt[i] = xcanon.DealtRef(0, uint8(i))
++	}
++	var buf bytes.Buffer
++	pol := []xcanon.CanonPolicy{xcanon.NewCanonFixed(), xcanon.NewCanonFixed()}
++	for s := range pol {
++		pol[s].Reset(1, uint8(s))
++	}
++	c := &canonGame{
++		deal:    &canonDeal{nDealt: nDealt, dealt: dealt},
++		e:       &rules.Engine{G: g},
++		game:    0,
++		seed:    1,
++		pol:     pol,
++		sink:    &canonSink{w: bufio.NewWriter(&buf)},
++		verbose: true,
++		st:      &canonStats{},
++	}
++	return c, &buf
++}
++
++// TestCanonSingleOpeningSync checks that a game trace emits exactly one S g 0
++// record (and one P g 0 in verbose mode), never a duplicate opening sync.
++func TestCanonSingleOpeningSync(t *testing.T) {
++	w, pod := canonTestPod(t)
++	dir := t.TempDir()
++	startPath := filepath.Join(dir, "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(pod, 1))
++	sf, err := loadStartFile(startPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	tracePath := filepath.Join(dir, "single-s0.trace")
++	var r result
++	if err := runCanon(&r, w, canonRunOpts{
++		pair: "fdc-common", policy: "canon-fixed", start: sf.canon,
++		games: 1, trace: tracePath, verbose: true,
++	}); err != nil {
++		t.Fatal(err)
++	}
++	raw, err := os.ReadFile(tracePath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var s0, p0 int
++	for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
++		if strings.HasPrefix(line, "S\t0\t0\t") {
++			s0++
++		}
++		if strings.HasPrefix(line, "P\t0\t0\t") {
++			p0++
++		}
++	}
++	if s0 != 1 || p0 != 1 {
++		t.Fatalf("opening sync at k=0: got %d S and %d P records, want 1 and 1", s0, p0)
++	}
++}
++
++// TestCanonPriorityUncoveredZeroCostCast checks that a "cast" priority option
++// with no covering PaymentAction (e.g. a {0}-cost spell) is offered as ActCast
++// instead of being silently dropped, while a covered cast is not duplicated.
++func TestCanonPriorityUncoveredZeroCostCast(t *testing.T) {
++	c, buf := newTestCanonGame(2)
++	d := &decision.Decision{
++		Seq:    1,
++		Player: 0,
++		Kind:   decision.KPriority,
++		Min:    1,
++		Max:    1,
++		Options: []decision.Option{
++			{Index: 0, Kind: "pass"},
++			{Index: 1, Kind: "cast", Obj: 1, AltCostIndex: 0},
++		},
++	}
++	c.priority(d)
++	_ = c.sink.w.Flush()
++	wantCast := xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 0), 0, 0, 0)
++	wantHex := strconv.FormatUint(wantCast, 16)
++	for len(wantHex) < 16 {
++		wantHex = "0" + wantHex
++	}
++	trace := buf.String()
++	if c.canon != 1 {
++		t.Fatalf("uncovered {0}-cost cast: posed %d canonical decisions (elided=%d), want 1; trace:\n%s", c.canon, c.elided, trace)
++	}
++	if !strings.Contains(trace, "O\t0\t0\t") || !strings.Contains(trace, wantHex) {
++		t.Fatalf("uncovered {0}-cost cast: options line missing ActCast %s; trace:\n%s", wantHex, trace)
++	}
++	if c.ctxAct != xcanon.ActCast || c.ctxSrc != 1 {
++		t.Fatalf("uncovered {0}-cost cast: ctx=(act=%#x, src=%d), want (ActCast, 1)", c.ctxAct, c.ctxSrc)
++	}
++
++	// A cast option already covered by a non-empty PaymentAction must not be
++	// offered a second time (which would collide in pose).
++	c2, buf2 := newTestCanonGame(2)
++	baseIdx := 1
++	d2 := &decision.Decision{
++		Seq:    1,
++		Player: 0,
++		Kind:   decision.KPriority,
++		Min:    1,
++		Max:    1,
++		Options: []decision.Option{
++			{Index: 0, Kind: "pass"},
++			{Index: 1, Kind: "cast", Obj: 1, AltCostIndex: 0},
++		},
++		PaymentActions: []decision.PaymentAction{
++			{
++				ID:              "pa-1",
++				Cast:            decision.PlannedCast{Object: 1, Origin: "hand"},
++				BaseOptionIndex: &baseIdx,
++				Plans:           []decision.PaymentPlan{{ID: "p0"}},
++			},
++		},
++	}
++	c2.priority(d2)
++	_ = c2.sink.w.Flush()
++	if c2.canon != 1 {
++		t.Fatalf("covered cast: posed %d canonical decisions, want 1; trace:\n%s", c2.canon, buf2.String())
++	}
++}
++
++// TestCanonCanonicalPlanMultiManaAndFloat checks that canonicalPlan retains
++// surplus and secondary colours from multi-mana sources, spends floating pool
++// mana first, and that an unmatched fallback does not emit an X unencodable
++// record mid-game.
++func TestCanonCanonicalPlanMultiManaAndFloat(t *testing.T) {
++	// 1. Multi-mana {C}{C} source paying {C}{1} (surplus {C} pays generic {1})
++	// and {2}.
++	c, _ := newTestCanonGame(4)
++	paCC := &decision.PaymentAction{
++		ID:   "cc",
++		Cast: decision.PlannedCast{Object: 4, Origin: "hand"},
++		Plans: []decision.PaymentPlan{
++			{
++				ID:   "two-lands",
++				Cost: decision.PaymentCost{Generic: 1, Mana: decision.ManaAmount{0, 0, 0, 0, 0, 1}},
++				Activations: []decision.PaymentActivation{
++					{Source: 2, Produces: decision.ManaAmount{0, 0, 0, 0, 0, 1}},
++					{Source: 3, Produces: decision.ManaAmount{0, 0, 0, 0, 0, 1}},
++				},
++			},
++			{
++				ID:   "double-source",
++				Cost: decision.PaymentCost{Generic: 1, Mana: decision.ManaAmount{0, 0, 0, 0, 0, 1}},
++				Activations: []decision.PaymentActivation{
++					{Source: 1, Produces: decision.ManaAmount{0, 0, 0, 0, 0, 2}},
++				},
++			},
++		},
++	}
++	if pi, ok := c.canonicalPlan(paCC); !ok || pi != 1 {
++		t.Fatalf("2-mana {C}{C} for {C}{1}: got (pi=%d, ok=%v), want (1, true)", pi, ok)
++	}
++
++	// 2. Dual-mana {W}{U} source paying {W}{U} (secondary colour preserved).
++	paDual := &decision.PaymentAction{
++		ID:   "dual",
++		Cast: decision.PlannedCast{Object: 4, Origin: "hand"},
++		Plans: []decision.PaymentPlan{
++			{
++				ID:   "two-basics",
++				Cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
++				Activations: []decision.PaymentActivation{
++					{Source: 2, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
++					{Source: 3, Produces: decision.ManaAmount{0, 1, 0, 0, 0, 0}},
++				},
++			},
++			{
++				ID:   "one-dual",
++				Cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
++				Activations: []decision.PaymentActivation{
++					{Source: 1, Produces: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
++				},
++			},
++		},
++	}
++	if pi, ok := c.canonicalPlan(paDual); !ok || pi != 1 {
++		t.Fatalf("dual {W}{U} for {W}{U}: got (pi=%d, ok=%v), want (1, true)", pi, ok)
++	}
++
++	// 3. Floating pool {R} pays {R} pip before tapping sources for {1}.
++	c.e.G.Players[0].Pool[state.MR] = 1
++	paFloat := &decision.PaymentAction{
++		ID:   "float",
++		Cast: decision.PlannedCast{Object: 4, Origin: "hand"},
++		Plans: []decision.PaymentPlan{
++			{
++				ID:   "tap-two",
++				Cost: decision.PaymentCost{Generic: 1, Mana: decision.ManaAmount{0, 0, 0, 1, 0, 0}},
++				Activations: []decision.PaymentActivation{
++					{Source: 1, Produces: decision.ManaAmount{0, 0, 0, 1, 0, 0}},
++					{Source: 2, Produces: decision.ManaAmount{0, 0, 0, 0, 1, 0}},
++				},
++			},
++			{
++				ID:   "use-float-and-lowest",
++				Cost: decision.PaymentCost{Generic: 1, Mana: decision.ManaAmount{0, 0, 0, 1, 0, 0}},
++				Activations: []decision.PaymentActivation{
++					{Source: 1, Produces: decision.ManaAmount{0, 0, 0, 1, 0, 0}},
++				},
++			},
++		},
++	}
++	if pi, ok := c.canonicalPlan(paFloat); !ok || pi != 1 {
++		t.Fatalf("floating {R} for {R}{1}: got (pi=%d, ok=%v), want (1, true)", pi, ok)
++	}
++
++	// 4. Unmatched plan fallback increments PaymentNotes without emitting a
++	// mid-game X unencodable record.
++	cUnm, bufUnm := newTestCanonGame(5)
++	dUnm := &decision.Decision{
++		Seq:     1,
++		Player:  0,
++		Kind:    decision.KPriority,
++		Min:     1,
++		Max:     1,
++		Options: []decision.Option{{Index: 0, Kind: "pass"}},
++		PaymentActions: []decision.PaymentAction{
++			{
++				ID:   "unmatched",
++				Cast: decision.PlannedCast{Object: 5, Origin: "hand"},
++				Plans: []decision.PaymentPlan{
++					{
++						ID:   "p0",
++						Cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
++						Activations: []decision.PaymentActivation{
++							{Source: 1, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
++							{Source: 3, Produces: decision.ManaAmount{0, 1, 0, 0, 0, 0}},
++						},
++					},
++					{
++						ID:   "p1",
++						Cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
++						Activations: []decision.PaymentActivation{
++							{Source: 2, Produces: decision.ManaAmount{0, 1, 0, 0, 0, 0}},
++							{Source: 4, Produces: decision.ManaAmount{1, 0, 0, 0, 0, 0}},
++						},
++					},
++				},
++			},
++		},
++	}
++	cUnm.priority(dUnm)
++	_ = cUnm.sink.w.Flush()
++	if cUnm.st.PaymentNotes != 1 {
++		t.Fatalf("unmatched fallback: PaymentNotes=%d, want 1", cUnm.st.PaymentNotes)
++	}
++	if strings.Contains(bufUnm.String(), "payment-plan:") {
++		t.Fatalf("unmatched fallback emitted X payment-plan record mid-game:\n%s", bufUnm.String())
++	}
++}
++
++// TestCanonPickListUnlimitedMax checks that pickList treats d.Max == 0 as
++// unlimited (len(d.Options)), and that attackers/blockers enforce GroupAdmits
++// and blockers enforces d.Max > 0.
++func TestCanonPickListUnlimitedMax(t *testing.T) {
++	c, buf := newTestCanonGame(3)
++	d := &decision.Decision{
++		Seq:    1,
++		Player: 0,
++		Kind:   decision.KTarget,
++		Min:    0,
++		Max:    0, // unlimited
++		Options: []decision.Option{
++			{Index: 0, Kind: "target", Obj: 1},
++			{Index: 1, Kind: "target", Obj: 2},
++		},
++	}
++	c.pickList(d, func(i int) (uint64, bool) {
++		o := &d.Options[i]
++		return xcanon.Pack(xcanon.ActTarget, 0, c.ref(o.Obj), 0, c.ownerFlags(o.Obj)), true
++	})
++	_ = c.sink.w.Flush()
++	if c.canon == 0 {
++		t.Fatalf("pickList with d.Max==0 posed 0 canonical decisions, want >= 1; trace:\n%s", buf.String())
++	}
++
++	// Attackers with a shared exclusivity Group: after creature 1 attacks in
++	// group "g1", creature 2 must not be offered ActAttack in group "g1".
++	cAtk, bufAtk := newTestCanonGame(3)
++	dAtk := &decision.Decision{
++		Seq:    1,
++		Player: 0,
++		Kind:   decision.KAttackers,
++		Min:    0,
++		Max:    2,
++		Options: []decision.Option{
++			{Index: 0, Kind: "attack", Obj: 1, Player: 1, Group: "g1"},
++			{Index: 1, Kind: "attack", Obj: 2, Player: 1, Group: "g1"},
++		},
++	}
++	cAtk.attackers(dAtk)
++	_ = cAtk.sink.w.Flush()
++	// Creature 1 is posed (ActAttack vs ActNoAttack, canon-fixed attacks);
++	// creature 2 then has only ActNoAttack (elided!).
++	if cAtk.canon != 1 || cAtk.elided != 1 {
++		t.Fatalf("attackers GroupAdmits: got canon=%d elided=%d, want 1 and 1; trace:\n%s", cAtk.canon, cAtk.elided, bufAtk.String())
++	}
++
++	// Blockers with d.Max == 1 and required first blocker: creature 1 blocks
++	// (elided because BlockMust), then creature 2 must only see ActNoBlock
++	// (elided because d.Max == 1 is reached).
++	cBlk, bufBlk := newTestCanonGame(4)
++	dBlk := &decision.Decision{
++		Seq:    1,
++		Player: 0,
++		Kind:   decision.KBlockers,
++		Min:    0,
++		Max:    1,
++		Options: []decision.Option{
++			{Index: 0, Kind: "block", Obj: 1, Attacker: 3, BlockMust: true},
++			{Index: 1, Kind: "block", Obj: 2, Attacker: 3},
++		},
++	}
++	cBlk.blockers(dBlk)
++	_ = cBlk.sink.w.Flush()
++	if cBlk.canon != 0 || cBlk.elided != 2 {
++		t.Fatalf("blockers d.Max==1: got canon=%d elided=%d, want 0 and 2; trace:\n%s", cBlk.canon, cBlk.elided, bufBlk.String())
++	}
++}
++
++// TestCanonStartFileLoadsWithLeadingComment checks that loadStartFile skips
++// leading '#' comment lines and blank lines when detecting canonical start files.
++func TestCanonStartFileLoadsWithLeadingComment(t *testing.T) {
++	dir := t.TempDir()
++	path := filepath.Join(dir, "commented-start.jsonl")
++	lines := "# generated canonical start file\n\n" +
++		`{"schema":1,"game":0,"seed":7,"first":0,"life":40,"seats":[` +
++		`{"deck":"a.json","commanders":[0],"hand":[1,2],"library":[3]},` +
++		`{"deck":"b.json","commanders":[0],"hand":[2,1],"library":[3]}]}` + "\n"
++	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	sf, err := loadStartFile(path)
++	if err != nil {
++		t.Fatalf("loadStartFile with leading comment: %v", err)
++	}
++	if sf.canon == nil || len(sf.canon.games) != 1 || len(sf.entries) != 1 {
++		t.Fatalf("commented canonical file: canon=%v entries=%d", sf.canon, len(sf.entries))
++	}
++}
++
++// TestCanonDealRefInvalidObjID checks that invalid high-bit non-player ObjIDs
++// (such as the uint32 bit-pattern of -999) and out-of-range player refs return
++// (xcanon.RefNone, false) instead of panicking or aliasing dealt/seat refs.
++func TestCanonDealRefInvalidObjID(t *testing.T) {
++	d := &canonDeal{
++		nDealt: 2,
++		dealt:  []uint16{xcanon.DealtRef(0, 0), xcanon.DealtRef(0, 1)},
++	}
++	badIDs := []state.ObjID{
++		^state.ObjID(998), // 0xFFFFFC19 (two's-complement -999)
++		state.PlayerRef(state.PlayerID(xcanon.MaxSeats)), // seat 8 out of 0..7
++	}
++	for _, id := range badIDs {
++		r, ok := d.ref(id)
++		if ok || r != xcanon.RefNone {
++			t.Fatalf("d.ref(%#x) = (%#x, %v), want (%#x, false)", uint32(id), r, ok, xcanon.RefNone)
++		}
++	}
 +}
 diff --git a/cmd/enginebench/canon_view.go b/cmd/enginebench/canon_view.go
 new file mode 100644
@@ -2795,10 +3281,10 @@ index 888c25c321..dc81e0e144 100644
  		return nil, err
 diff --git a/cmd/enginebench/fixed.go b/cmd/enginebench/fixed.go
 new file mode 100644
-index 0000000000..3ab2cd9254
+index 0000000000..4f224270f2
 --- /dev/null
 +++ b/cmd/enginebench/fixed.go
-@@ -0,0 +1,844 @@
+@@ -0,0 +1,853 @@
 +// Fixed policy, scripted start loader, and per-game digest writer for
 +// cross-engine Commander pod benchmarking.
 +//
@@ -2893,9 +3379,18 @@ index 0000000000..3ab2cd9254
 +	if len(trimmed) == 0 {
 +		return nil, fmt.Errorf("%s: empty start file", path)
 +	}
++	var firstData []byte
++	for _, line := range bytes.Split(trimmed, []byte("\n")) {
++		line = bytes.TrimSpace(line)
++		if len(line) == 0 || line[0] == '#' {
++			continue
++		}
++		firstData = line
++		break
++	}
 +	var entries []startEntryJSON
 +	var canon *canonStartFile
-+	if first, _, _ := bytes.Cut(trimmed, []byte("\n")); xcanon.IsStartLine(first) {
++	if xcanon.IsStartLine(firstData) {
 +		if canon, err = parseCanonStartFile(path, raw); err != nil {
 +			return nil, err
 +		}
@@ -11640,7 +12135,7 @@ index 0000000000..1d568c0bf4
 +	}
 +}
 diff --git a/scripts/perf-compare-build.sh b/scripts/perf-compare-build.sh
-new file mode 100755
+new file mode 100644
 index 0000000000..83adc3057f
 --- /dev/null
 +++ b/scripts/perf-compare-build.sh
@@ -11857,7 +12352,7 @@ index 0000000000..83adc3057f
 +PY
 +printf 'perf-compare-build: binaries in %s (source %s/env.sh before running)\n' "$out" "$out"
 diff --git a/scripts/perf-compare-check-test.sh b/scripts/perf-compare-check-test.sh
-new file mode 100755
+new file mode 100644
 index 0000000000..d994da1d93
 --- /dev/null
 +++ b/scripts/perf-compare-check-test.sh
@@ -11990,7 +12485,7 @@ index 0000000000..d994da1d93
 +
 +printf 'perf-compare-check-test: PASS (5/5 checks)\n'
 diff --git a/scripts/perf-compare-common-decks.py b/scripts/perf-compare-common-decks.py
-new file mode 100755
+new file mode 100644
 index 0000000000..395f8d8194
 --- /dev/null
 +++ b/scripts/perf-compare-common-decks.py
@@ -12215,7 +12710,7 @@ index 0000000000..395f8d8194
 +if __name__ == "__main__":
 +    main()
 diff --git a/scripts/perf-compare-decks-test.sh b/scripts/perf-compare-decks-test.sh
-new file mode 100755
+new file mode 100644
 index 0000000000..5637fa0ef7
 --- /dev/null
 +++ b/scripts/perf-compare-decks-test.sh
@@ -12417,7 +12912,7 @@ index 0000000000..5637fa0ef7
 +
 +printf 'perf-compare-decks-test: PASS (5/5 checks)\n'
 diff --git a/scripts/perf-compare-decks.sh b/scripts/perf-compare-decks.sh
-new file mode 100755
+new file mode 100644
 index 0000000000..192345365c
 --- /dev/null
 +++ b/scripts/perf-compare-decks.sh
@@ -13153,7 +13648,7 @@ index 0000000000..192345365c
 +
 +main "$@"
 diff --git a/scripts/perf-compare-run.py b/scripts/perf-compare-run.py
-new file mode 100755
+new file mode 100644
 index 0000000000..92cffd45c8
 --- /dev/null
 +++ b/scripts/perf-compare-run.py
@@ -14970,7 +15465,7 @@ index 0000000000..92cffd45c8
 +if __name__ == "__main__":
 +    main()
 diff --git a/scripts/perf-compare.sh b/scripts/perf-compare.sh
-new file mode 100755
+new file mode 100644
 index 0000000000..5405c297a5
 --- /dev/null
 +++ b/scripts/perf-compare.sh
