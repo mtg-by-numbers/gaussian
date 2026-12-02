@@ -16,6 +16,9 @@ rust_library(
 gx_tests(
     lib = ":gx_compile",
     compile_data = ["src/lib.rs", "tests/census.counts", "tests/census.ids"],
+    data = {
+        "keyword_contract": ["//scenarios:corpus"],
+    },
     deps = [
         "//crates/gx-front:gx_front",
         "//crates/gx-ir:gx_ir",
