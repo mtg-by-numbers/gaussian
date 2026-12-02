@@ -12,3 +12,4 @@ __pycache__/
 .agy-pr.md
 .agy-*.md
 .pr-*.md
+tools/xengine/third-party/local.env

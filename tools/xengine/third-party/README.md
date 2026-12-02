@@ -13,4 +13,4 @@ that is never committed.
   crate and builds it there. The four-engine runbook is `tools/xengine/runbook.md`.
 
 Run timed runs only on a quiet box; numbers from a loaded machine are provisional. The engine's bench plays two seats with its own random seat; see
-`tools/xengine/third-party/cantrip-local.md` and `tools/xengine/runbook.md`.
+`tools/xengine/third-party/third-party-local.md` and `tools/xengine/runbook.md`.

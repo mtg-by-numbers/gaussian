@@ -6,8 +6,8 @@
 
 This document specifies the shared binary flag contract, scripted start format, per-game
 digest format, fixed policy, deck preparation script, and runner used to compare gorge,
-dirac, gaussian, and cantrip-rs on the same two-seat games. Four-seat rows stay out of the
-common comparison until cantrip-rs can seat four decks; four-seat paths (`--seats 4`) remain
+dirac, gaussian, and the third-party engine on the same two-seat games. Four-seat rows stay out of the
+common comparison until the third-party engine can seat four decks; four-seat paths (`--seats 4`) remain
 supported in gorge and dirac where they already exist.
 
 ## Shared binary flag contract
@@ -131,7 +131,7 @@ Strictly one tab-separated line per game (no header line), with 7 fields:
 
 ```sh
 scripts/perf-compare-decks.sh --out OUT_DIR [--seats 2] [--pair A|B] [--decks SRC_DIR] \
-    [--cards .cards] [--dpod BIN] [--gaussian BIN] [--cantrip|--third-party BIN] [--refusals ENGINE=FILE]
+    [--cards .cards] [--dpod BIN] [--gaussian BIN] [--third-party BIN] [--refusals ENGINE=FILE]
 ```
 
 - **Zero stand-ins:** every engine plays the identical, unmodified deck lists. There are no
@@ -140,7 +140,7 @@ scripts/perf-compare-decks.sh --out OUT_DIR [--seats 2] [--pair A|B] [--decks SR
   and deck 2; or up to 16 decks from `--decks SRC_DIR`, labelled in name order) under `OUT_DIR` (never into the repo
   tree and never under `/tmp`).
 - Runs each configured engine's refusal check (`dpod -seats 2`, optional
-  `--gaussian --check --seats 2 --decks DIR`, optional `--cantrip --check --seats 2 --decks DIR`,
+  `--gaussian --check --seats 2 --decks DIR`, optional `--third-party --check --seats 2 --decks DIR`,
   plus any `--refusals ENGINE=FILE`).
 - Prints per-engine refused-card counts per deck (`deck 1..K`), the surviving deck count and
   the survivors' labels.

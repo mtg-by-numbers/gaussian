@@ -1,7 +1,7 @@
-# Four-seat throughput: gaussian, gorge, dirac, cantrip-rs (plan)
+# Four-seat throughput: gaussian, gorge, dirac, the third-party engine (plan)
 
 Plan only; nothing has been built or run. Pins read: gorge `28d54c578e` (HEAD = origin/main), gaussian origin/main
-`b06ac16ec4` (via `git show`), cantrip-rs `bf480c7c26` (GitHub API, read as data), four-yay fleet-live `fa9523d4e2`.
+`b06ac16ec4` (via `git show`), the third-party engine `bf480c7c26` (GitHub API, read as data), four-yay fleet-live `fa9523d4e2`.
 Paths are `repo:path:line`. **INFERRED** marks anything not read in code.
 
 ## 1. What the existing numbers measure
@@ -29,7 +29,7 @@ Paths are `repo:path:line`. **INFERRED** marks anything not read in code.
 (`methods.md:5-38`). Its gorge and dirac columns come from untracked driver copies and are "not reproducible from this
 repository" (`README.md:100`).
 
-## 2. A common workload (OWNER 12-01: two seats only; cantrip-rs seats two decks. Read "four seats" below as a later row.)
+## 2. A common workload (OWNER 12-01: two seats only; the third-party engine seats two decks. Read "four seats" below as a later row.)
 
 **What each engine can run today.**
 
@@ -38,21 +38,21 @@ repository" (`README.md:100`).
 | gorge | yes: `-pair fdc` plays precons as printed | most of Forge's corpus | `cmd/enginebench`, `-start` exists via `rules.Config.Start` (`engine/rules/engine.go:108-113`) |
 | dirac | yes, `dpod`; refuses 2 FDC copies (`index.md:161`) | its supported list | `dirac/cmd/dpod`; StartSpec via `dirac/zone_start.go` |
 | gaussian | yes: `real_cmdr` gives every seat a commander (`crates/gx-bench/src/real_cmdr.rs:1-21`); `gx-bench --decks LIST... --play N` plays any four pasted lists (`bin/gx-bench.rs:9-12`, `real_cmdr/names.rs:422-428`). "Two of four seats" holds only for the search-sim decks (`methods.md:901`) | 6,897 of 31,593 compile (`docs/roadmap.md:61`) | `gx-bench`, `Policy::Commander` (`real_game.rs:21-34`) |
-| cantrip-rs | in the engine: `deal_with` with `Outside{commander, commanders, variant}` (`crates/cantrip-engine/src/lib.rs:56-66,95`); its bench seats two (`cantrip-bench/src/main.rs:60-74`) | about 8,600 card files plus vanilla cards (exact support INFERRED) | `cantrip-bench`, random seat |
+| the third-party engine | in the engine: `deal_with` with `Outside{commander, commanders, variant}` (`crates/$THIRD_PARTY_CRATE/src/lib.rs:56-66,95`); its bench seats two (`$THIRD_PARTY_PKG/src/main.rs:60-74`) | about 8,600 card files plus vanilla cards (exact support INFERRED) | `$THIRD_PARTY_PKG`, random seat |
 
 **Decks: `fdc-common`.** Start from the five FDC precons, which are in gorge's tree and already the four-seat workload of three
 engines. Each engine reports the cards it refuses: dirac `dpod -write`; gaussian `gx-bench --decks` (it keeps names in memory only,
-which fits gaussian's no-names rule); cantrip a `--check` mode in the adapter; gorge none expected. Every refused nonland card is
+which fits gaussian's no-names rule); the third-party engine a `--check` mode in the adapter; gorge none expected. Every refused nonland card is
 replaced by its deck's basic land, as `fdc-sub` does already. A deck whose commander is refused anywhere leaves the rotation.
 **Accept only if** at least four decks remain and each keeps at least 60% of its nonland cards. Otherwise fall back to gaussian's
 four `real_cmdr` decks, exported as name lists outside every repository, and run the same refusal pass.
 
 **Policy: a fixed policy is the fair one.** Each engine's own random policy is not: gorge's manual-tap random player plays about
-twice the turns, dirac answers single options in place, and cantrip's random seat skips mana abilities (`cantrip-bench/src/lib.rs:1-3`),
+twice the turns, dirac answers single options in place, and the third-party engine's random seat skips mana abilities (`$THIRD_PARTY_PKG/src/lib.rs:1-3`),
 so random games differ in length and work. The primary policy is gaussian's `Policy::Commander`, every engine auto-paying: lowest-slot
 land at first main; commander when listed; lowest-slot castable spell at postcombat main; first listed ability at most 4 a turn;
 attack with everything at the lowest live opponent; never block; first target, mode or order. A slot is `seat*100 + library position after the deal` (`methods.md:538`), so the order is the cards', not the engine's. gaussian
-deals; the others get the same libraries, opening hands and first player as a scripted start (cantrip: `shuffle=false`,
+deals; the others get the same libraries, opening hands and first player as a scripted start (the third-party engine: `shuffle=false`,
 `opening_chooser`). Every seat keeps its hand. Each engine's random policy stays as a secondary row, labelled "per-engine price,
 not the same game".
 
@@ -62,7 +62,7 @@ digests match on all four engines are "identical". The first divergence is repor
 **What the comparison does not show.** Card coverage (a deck all four play is mostly simple cards); rules correctness (all four
 may agree and be wrong); search or bot quality; start-up and card-database load (excluded from throughput, included in RSS);
 two-seat play; stack-heavy play (fixed-policy games are short and creature-heavy, and may rank engines differently). Build
-profiles differ: gaussian fat LTO, 1 CGU; cantrip release 16 CGUs, no LTO (`Cargo.toml:44-47`); Go `-trimpath`. A cantrip
+profiles differ: gaussian fat LTO, 1 CGU; the third-party engine release 16 CGUs, no LTO (`Cargo.toml:44-47`); Go `-trimpath`. A the third-party engine
 fat-LTO build is a labelled second row.
 
 ## 3. Metrics, method, adapters
@@ -74,7 +74,7 @@ median, min and max of process CPU over the play loop, cross-checked by `/usr/bi
 load1 and core contention as `xengine-bench.sh` does. `perf stat -e instructions:u` where EC2 exposes the PMU (INFERRED), else
 Callgrind for 2 games.
 
-| Metric | gorge | dirac | gaussian | cantrip-rs |
+| Metric | gorge | dirac | gaussian | the third-party engine |
 |---|---|---|---|---|
 | games/s/core; turns/s/core | `enginebench -pair fdc-common -policy fixed -games G` | `dpod -policy fixed -games G` | `gx-bench --decks D/*.txt --play G --autopay --no-record` | adapter `xengine --pod D -games G` |
 | games/s at N cores | N pinned processes at once, N = 1, 8, all physical cores; aggregate ÷ N | same | same | same (its `--scaling` threads, `main.rs:171`, as an extra row) |
@@ -87,16 +87,16 @@ Callgrind for 2 games.
 
 **Adapters, owner side and file.**
 - **gorge** (agentctl ticket): `-policy fixed -start -games -digest`, `-pair fdc-common`, pod clone row in
-  `cmd/enginebench/{play,decks,clone}.go`; `gaussian_run`, `cantrip_run`, core sweep in `scripts/xengine-bench.sh`, KINDs in
+  `cmd/enginebench/{play,decks,clone}.go`; `gaussian_run`, `third_party_run`, core sweep in `scripts/xengine-bench.sh`, KINDs in
   `xengine-bench-summarize.py`.
 - **dirac** (gorge repo): the same flags in `dirac/cmd/dpod/main.go`; `BenchmarkCloneEDH4` and a state-bytes log in
   `dirac/benchedh_test.go`. Driver and tests only; `dirac.State` untouched.
 - **gaussian** (PROTECTED `crates/gx-bench/src/`): `--autopay --no-record --policy random --start-out FILE --digest` in
   `real_cmdr/names.rs`, `playable.rs`; today `play` always records and arms the checking allocator (`playable.rs:529-565`).
-- **cantrip** (ours, in gorge, as the mtg-kernel precedent `methodology.md:157-176`): `cmd/enginebench/scripts/xengine/cantrip/`
-  `xengine.rs` + `apply.py`, built as an example inside the cantrip checkout on the box. Nothing from cantrip is committed.
+- **the third-party engine** (ours, in gorge, as the mtg-kernel precedent `methodology.md:157-176`): `cmd/enginebench/scripts/xengine/third-party/`
+  `xengine.rs` + `apply.py`, built as an example inside the the third-party engine checkout on the box. Nothing from the third-party engine is committed.
 
-## 4. cantrip-rs isolation (nothing runs until the owner approves this section)
+## 4. the third-party engine isolation (nothing runs until the owner approves this section)
 
 **Do not use the CI spot box:** `gx-spot.sh launch` registers GitHub runners on it (`ops/fleet/remote/gx-spot.sh:18-22,56-58`).
 A new verb, `perf-spot.sh`, reuses its launch, cap and watcher pattern with: no `worker.sh`, no gh auth, no credentials; the stock
@@ -108,21 +108,21 @@ security group per launch (SSH from the owner's IP only, egress 443 only while f
 1. Owner runs `aws login`. Launch on c7a.32xlarge (no SMT: INFERRED, checked with `lscpu`).
 2. As user `bench`: build gorge, dirac and gaussian at their pins, then run all of their rows.
 3. Create user `cbench`: no sudo, no `authorized_keys`, home mode 0700. As `cbench`:
-   `git clone https://github.com/cantrip-rs/cantrip-rs`, `git checkout bf480c7c26`, then `cargo fetch --locked`. This downloads
+   `git clone "$THIRD_PARTY_URL"`, `git checkout bf480c7c26`, then `cargo fetch --locked`. This downloads
    sources and runs nothing. Install the adapter.
 4. Before building, verify and save as text (any surprise stops the run):
    - `Cargo.lock`: 189 packages, 175 from crates.io, no git sources; no `.cargo/config*` or `rust-toolchain` file (read 2026-12-01);
-   - `cargo tree -p cantrip-bench -e normal,build --locked --offline` and `cargo metadata`: every `custom-build` and `proc-macro`
-     target in the graph. Expected: `build.rs` of `cantrip-cards`, `-oracle`, `-script` (read: repo files in, `OUT_DIR` out, no
-     network) and serde_json's chain (INFERRED). Must be absent: `cantrip-ai/build.rs` (runs `git`), `ort` `download-binaries`
-     (fetches onnxruntime at build, optional: `cantrip-ai/Cargo.toml:19`), C builds `ring`, `zstd-sys`, `libmimalloc-sys`;
+   - `cargo tree -p $THIRD_PARTY_PKG -e normal,build --locked --offline` and `cargo metadata`: every `custom-build` and `proc-macro`
+     target in the graph. Expected: `build.rs` of the cards, oracle and script crates (read: repo files in, `OUT_DIR` out, no
+     network) and serde_json's chain (INFERRED). Must be absent: the ai crate's `build.rs` (runs `git`), `ort` `download-binaries`
+     (fetches onnxruntime at build, optional: the ai crate's `Cargo.toml:19`), C builds `ring`, `zstd-sys`, `libmimalloc-sys`;
    - grep each graph `build.rs` for `Command`, `net`, `http`, `env::var`, absolute paths.
 5. Revoke all security-group egress. Then, as `cbench`, run
-   `cargo build --release --offline --locked -p cantrip-bench --example xengine` with rustc 1.98.0 (gaussian's pin), and run its rows.
+   `cargo build --release --offline --locked -p $THIRD_PARTY_PKG --example xengine` with rustc 1.98.0 (gaussian's pin), and run its rows.
 6. Pull results as plain text only:
    `ssh box cat out/results.txt | head -c 1000000 | tr -cd '\11\12\15\40-\176' > /mnt/sata/gorge-training/perf-compare/<date>/`.
    Then stop: terminate the box and delete the key and the security group.
-7. Our rows ran before cantrip's code existed on the box. They are also checked against the owner-box rows (ratio sanity).
+7. Our rows ran before the third-party engine's code existed on the box. They are also checked against the owner-box rows (ratio sanity).
 
 ## 5. Where it is reported
 
@@ -143,13 +143,13 @@ PROTECTED) and a link for wall time; its "not reproducible" caveat drops for row
 | 1 | gorge fixed policy, start, digest and `-games` in enginebench; pod clone row | gorge | no | no | no |
 | 2 | dpod fixed policy, start and digest; `BenchmarkCloneEDH4` and the state-bytes log | gorge (dirac) | no | no | no |
 | 3 | gx-bench `--autopay --no-record --policy --start-out --digest` | gaussian | **gx-bench/src** | no | review |
-| 4 | cantrip adapter source (`xengine.rs`, `apply.py`, `--check`), written from its API as data | gorge | no | no | no |
+| 4 | the third-party engine adapter source (`xengine.rs`, `apply.py`, `--check`), written from its API as data | gorge | no | no | no |
 | 5 | `fdc-common` census over gorge, dirac and gaussian; substitution list (needs 1-3) | gorge | no | no | no |
-| 6 | Harness: `gaussian_run`, `cantrip_run`, core sweep, rotation, summarizer (needs 1-5) | gorge | no | no | no |
+| 6 | Harness: `gaussian_run`, `third_party_run`, core sweep, rotation, summarizer (needs 1-5) | gorge | no | no | no |
 | 7 | `perf-spot.sh` quarantine verb plus test in `ops/fleet/land/tests` | four-yay | no | no | approve design |
-| 8 | Spot run per section 4, including cantrip's refusals feeding back into 5 | - | no | **yes** | **approve + aws login** |
+| 8 | Spot run per section 4, including the third-party engine's refusals feeding back into 5 | - | no | **yes** | **approve + aws login** |
 | 9 | gorge page, `perf.json`, figures | gorge | no | no | no |
 | 10 | gaussian `real_cmdr_common` bench row and docs link | gaussian | **gx-bench/src, baseline** | no | review |
 
 Owner decisions: approve section 4; the combined page in gorge, instructions only in gaussian; the 60% retention threshold;
-cantrip's fat-LTO second row.
+the third-party engine's fat-LTO second row.

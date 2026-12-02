@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use cantrip_engine::*;
+use third_party_engine::*;
 
 const MAX_TURNS: u32 = 300;
 const MAX_DECISIONS: u64 = 200_000;
