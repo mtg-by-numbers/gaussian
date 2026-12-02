@@ -15,7 +15,7 @@
 use std::collections::BTreeSet;
 
 use gx_core::control::Topic;
-use gx_core::legal::operand::{self, Action, Ref};
+use gx_core::legal::operand::{self as legal_operand, Action, Ref};
 use gx_core::legal::{class, class_of};
 use gx_state::event::emit::commander as cmdr;
 use gx_state::event::stack_word;
@@ -31,6 +31,8 @@ use crate::posed::Posed;
 
 use crate::json::Out;
 use crate::session::{N, St};
+
+mod operand;
 
 /// Status bits every seat sees (`gx-view::seat_view`).
 pub use gx_view::seat_view::PUBLIC_STATUS;
@@ -582,7 +584,7 @@ pub const fn action_name(a: Action) -> &'static str {
 pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32, topic: Topic) {
     o.obj();
     o.int("id", i64::from(code));
-    let act = operand::decode(code);
+    let act = legal_operand::decode(code);
     o.str("act", action_name(act));
     match act {
         Action::PlayLand { slot, .. } | Action::TurnFaceUp { slot } | Action::Cast { slot, .. } => {
@@ -603,7 +605,7 @@ pub fn write_option(o: &mut Out, f: &mut For<'_>, prog: &dyn Program, code: u32,
             src(o, f, slot);
             o.int("attacker_row", i64::from(attacker_row));
         }
-        Action::Choose { n } => choose(o, f, n, topic),
+        Action::Choose { n } => operand::choose(o, f, n, topic),
         Action::Order { row } => {
             o.int("n", i64::from(row));
             let src = EmitStore::regions(f.g)
@@ -631,55 +633,6 @@ fn ref_of(o: &mut Out, f: &mut For<'_>, k: &str, r: Ref) {
     match r {
         Ref::Seat(s) => obj_ref(o, f, k, u32::from(s)),
         Ref::Object(slot) => obj_ref(o, f, k, obj_of(u32::from(slot))),
-    }
-}
-
-/// A `CHOOSE` option: its operand `n`, and for a target (topic `Target`,
-/// CR 601.2c) the seat or object it names. `own` is the owner of the
-/// object the option names, which every seat knows: a target's object
-/// (`operand::target`), or for a hand or permanent choice (CR 701.9,
-/// 701.21) the slot the operand carries. An option that names no object (a
-/// seat, an amount, a mode, an answer) has no `own`.
-fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
-    o.int("n", i64::from(n));
-    let slot = match topic {
-        Topic::Target => match operand::target(n) {
-            Ref::Object(slot) => Some(slot),
-            Ref::Seat(_) => None,
-        },
-        Topic::Hand | Topic::Permanent => n
-            .checked_sub(object_base(f.g, topic))
-            .and_then(|s| u16::try_from(s).ok()),
-        _ => None,
-    };
-    if let Some(slot) = slot {
-        let own = EmitStore::regions(f.g)
-            .slots
-            .get(usize::from(slot))
-            .map_or(u8::MAX, |s| s.owner());
-        o.int("own", i64::from(own));
-    }
-    if topic == Topic::Target {
-        ref_of(o, f, "target", operand::target(n));
-    }
-}
-
-/// What the engine adds to a slot to make a hand or permanent operand: 0
-/// for a `Choose` frame (`control/choose.rs`), `operand::OBJECT_BASE` for
-/// the cost stage of an `Activate` frame (`control/activate/costs.rs`).
-/// Cost: one frame header read.
-fn object_base(g: &mut St, topic: Topic) -> u32 {
-    use gx_core::control::{FrameKind, frame_at};
-    if topic != Topic::Permanent {
-        return 0;
-    }
-    let r = EmitStore::regions(g);
-    let top = (r.control.depth != 0)
-        .then(|| frame_at(r.frames, r.control.used, r.control.top))
-        .flatten();
-    match top {
-        Some(f) if f.kind == FrameKind::Activate => operand::OBJECT_BASE,
-        _ => 0,
     }
 }
 

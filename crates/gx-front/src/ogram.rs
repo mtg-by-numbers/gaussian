@@ -406,7 +406,7 @@ pub struct FaceRec {
     pub status: String,
     /// Readings the parser kept.
     pub readings: usize,
-    /// The first reading's card IR (`readings[0].card`), else `Null`.
+    /// The selected (or first) reading's card IR (`readings[k].card`), else `Null`.
     pub card: Value,
     /// Its printed power and toughness kind (`Known`, `Absent`, ...).
     pub printed_pt: String,
@@ -415,8 +415,13 @@ pub struct FaceRec {
 }
 
 impl FaceRec {
-    /// A face from one parsed line (`pool` false).
-    pub fn of(mut v: Value) -> Self {
+    /// A face from one parsed line (`pool` false), applying [`crate::readings::committed`].
+    pub fn of(v: Value) -> Self {
+        Self::of_with(crate::readings::committed(), v)
+    }
+
+    /// A face from one parsed line (`pool` false), applying `selection`.
+    pub fn of_with(selection: &crate::readings::Selection, mut v: Value) -> Self {
         let s = |v: &Value, path: &[&str]| -> String {
             let mut x = v;
             for k in path {
@@ -427,13 +432,24 @@ impl FaceRec {
             }
             x.str().unwrap_or_default().to_owned()
         };
-        let readings = v.get("readings").and_then(Value::arr).map_or(0, <[_]>::len);
+        let oracle_id = s(&v, &["identity", "provider_id"]);
+        let face_index = v
+            .get("identity")
+            .and_then(|i| i.get("face_index"))
+            .and_then(Value::int)
+            .unwrap_or(0);
+        let raw_readings = v.get("readings").and_then(Value::arr).map_or(0, <[_]>::len);
+        let selected = (raw_readings > 1)
+            .then(|| selection.reading(&oracle_id, face_index))
+            .flatten()
+            .filter(|&k| k < raw_readings);
+        let idx = selected.unwrap_or(0);
         let card = match &mut v {
             Value::Obj(m) => m
                 .iter_mut()
                 .find(|(k, _)| k == "readings")
                 .and_then(|(_, r)| match r {
-                    Value::Arr(a) => a.first_mut(),
+                    Value::Arr(a) => a.get_mut(idx),
                     _ => None,
                 })
                 .and_then(|r| match r {
@@ -443,16 +459,17 @@ impl FaceRec {
                 .map_or(Value::Null, |(_, c)| core::mem::replace(c, Value::Null)),
             _ => Value::Null,
         };
+        let (readings, status) = if selected.is_some() {
+            (1, "unique".to_owned())
+        } else {
+            (raw_readings, s(&v, &["status"]))
+        };
         Self {
-            oracle_id: s(&v, &["identity", "provider_id"]),
-            face_index: v
-                .get("identity")
-                .and_then(|i| i.get("face_index"))
-                .and_then(Value::int)
-                .unwrap_or(0),
+            oracle_id,
+            face_index,
             layout: s(&v, &["identity", "layout"]),
             pool: false,
-            status: s(&v, &["status"]),
+            status,
             readings,
             card,
             printed_pt: s(&v, &["context", "printed_power_toughness", "kind"]),

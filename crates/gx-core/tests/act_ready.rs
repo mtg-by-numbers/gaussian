@@ -18,12 +18,16 @@ use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Env, StoreRng};
 use gx_core::legal::{Sink, class, code};
 use gx_prog::spell::{Ability, Spell, Timing};
-use gx_state::event::{Event, mana};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, face_change, record_to_words};
+use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::{FullLog, FullLogError, FullMark, NoJournal};
 use gx_state::rng::Xoshiro256;
 use gx_state::store::ObjRef;
+use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, copy_val, layer};
+use gx_view::chars;
+use gx_view::derive::{Buffer, ViewId};
 
 type J = NoJournal;
 
@@ -42,6 +46,10 @@ const CALLER: u16 = 5;
 const TWIN: u16 = 6;
 /// "Watch Idol": an artifact, `{T}`: an effect.
 const IDOL: u16 = 7;
+
+/// Resolution CE routines: layer-2 control change and layer-1a copy.
+const CONTROL: u16 = 100;
+const COPY: u16 = 105;
 
 const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
 const CONSTS: [u32; 1] = [RED];
@@ -77,12 +85,16 @@ impl Book {
     fn calls(&self) -> u32 {
         self.calls.swap(0, Ordering::Relaxed)
     }
-    fn read(card: u16, i: u8) -> Option<Ability<'static>> {
-        Some(match (card, i) {
-            (FIELD | CALLER, 0) | (TWIN, 1) => ab(true, true, 0),
-            (ADEPT | IDOL | TWIN, 0) => ab(false, true, 0),
-            (GOLEM, 0) => ab(false, false, 0),
-            (TWIN, 2) => ab(false, false, 1),
+    fn read(card: u16, face: u8, i: u8) -> Option<Ability<'static>> {
+        Some(match (card, face, i) {
+            // Front face (face 0).
+            (FIELD | CALLER, 0, 0) | (TWIN, 0, 1) => ab(true, true, 0),
+            (ADEPT | IDOL | TWIN, 0, 0) => ab(false, true, 0),
+            (GOLEM, 0, 0) => ab(false, false, 0),
+            (TWIN, 0, 2) => ab(false, false, 1),
+            // Back face (face 1): distinct abilities for `SetFace` coverage.
+            (FIELD | IDOL, 1, 0) => ab(false, false, 0),
+            (ADEPT, 1, 0) => ab(true, true, 0),
             _ => return None,
         })
     }
@@ -106,12 +118,34 @@ impl Program for Book {
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
     }
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        Some(match (routine, i) {
+            (CONTROL, 0) => Part {
+                layer: layer::L2,
+                op: Op::Control,
+                arg: Part::EFFECT_CONTROLLER,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter::SELF,
+            },
+            (COPY, 0) => Part {
+                layer: layer::L1A,
+                op: Op::Copy,
+                arg: 0,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter::SELF,
+            },
+            _ => return None,
+        })
     }
-    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
         self.calls.fetch_add(1, Ordering::Relaxed);
-        Self::read(card, i)
+        Self::read(card, face, i)
     }
 }
 
@@ -257,16 +291,75 @@ macro_rules! suite {
                     out[..n].to_vec()
                 }
 
+                fn emit(&mut self, ev: impl FnOnce(u16) -> Event, payload: &[u16]) {
+                    self.with(|cx| {
+                        let b = cx.batch().unwrap();
+                        cx.emit_with(&ev(b), payload).unwrap();
+                    });
+                }
+
+                fn ce_add(&mut self, o: ObjRef, routine: u16, regs: [i16; 3], ctl: u8) -> usize {
+                    let k = (0..self.g.ce.len())
+                        .find(|&k| self.g.ce_free[k / 32] & (1 << (k % 32)) != 0)
+                        .expect("free ce record");
+                    let mut r = CeRecord {
+                        src: o.to_u32(),
+                        scope: o.to_u32(),
+                        routine,
+                        regs,
+                        dur_kind: dur::END_OF_TURN,
+                        ..CeRecord::ZERO
+                    };
+                    r.set_controller(ctl);
+                    r.set_flags(ce_flag::LOCKED);
+                    let mut payload = [0u16; RECORD_WORDS];
+                    assert!(record_to_words(&r, &mut payload));
+                    self.emit(
+                        |b| Event::new(K::CeAdd, b).with_a(0).with_c(k as u32),
+                        &payload,
+                    );
+                    k
+                }
+
+                fn ce_end(&mut self, k: usize) {
+                    self.emit(|b| Event::new(K::CeEnd, b).with_c(k as u32), &[]);
+                }
+
+                fn check_all(&mut self, what: &str) {
+                    for seat in 0..N as u8 {
+                        for cls in [class::ACTIVATE, class::MANA] {
+                            assert_eq!(
+                                self.listed(seat, cls),
+                                self.defined(seat, cls),
+                                "{what}: seat {seat} class {cls}"
+                            );
+                        }
+                    }
+                }
+
                 /// The list by definition: every slot, every ability.
                 fn defined(&mut self, seat: u8, cls: u8) -> Vec<u32> {
-                    let faces: Vec<(u16, u8)> =
-                        self.g.slots[..S].iter().map(|s| (s.card, s.face)).collect();
                     let mana_class = cls == class::MANA;
                     let mut want = Vec::new();
                     self.with(|cx| {
-                        for (slot, &(card, _)) in faces.iter().enumerate() {
+                        cx.pull(ViewId::Chars).unwrap();
+                        for slot in 0..S {
+                            let (card, face) = {
+                                let v = cx.d.view();
+                                let copies = chars::copies(v.ce_orders);
+                                let Some(cf) = chars::ability_face(
+                                    cx.env.derive.prog,
+                                    copies,
+                                    &cx.g.slots[slot],
+                                    v.chars,
+                                    slot,
+                                ) else {
+                                    continue;
+                                };
+                                cf
+                            };
                             for i in 0..activate::MAX_ABILITIES {
-                                let Some(a) = Book::read(card, i) else {
+                                let Some(a) = Book::read(card, face, i) else {
                                     break;
                                 };
                                 let slot = slot as u16;
@@ -357,6 +450,97 @@ macro_rules! suite {
                 let want = code(class::ACTIVATE, activate::operand(adept.slot, 0));
                 assert_eq!(w.listed(0, class::ACTIVATE), [want]);
                 assert_eq!(w.book.calls(), 1, "the untapped adept's one ability");
+            }
+
+            /// The listing follows incremental face-down/face-up turns,
+            /// `SetFace`, control changes (`CeAdd`/`CeEnd`), and copy effects
+            /// (`CeAdd`/`CeEnd`), matching the definition for both classes and
+            /// every seat after each emitted event.
+            #[test]
+            fn the_listing_follows_a_face_change_a_control_change_and_an_ended_copy() {
+                let mut w = World::new();
+                w.board();
+                w.check_all("initial board");
+
+                // (a) Turn an untapped Twin Engine (both classes) face down
+                // and back face up (CR 708.2a, 708.8).
+                let twin = w.g.obj((BASE + 8) as u16).unwrap();
+                let twin_act = code(class::ACTIVATE, activate::operand(twin.slot, 0));
+                let twin_mana = code(class::MANA, activate::operand(twin.slot, 1));
+                w.emit(
+                    |b| Event::new(K::TurnFaceDown, b).with_a(twin.to_u32()),
+                    &[],
+                );
+                w.check_all("after TurnFaceDown");
+                assert!(!w.listed(0, class::ACTIVATE).contains(&twin_act));
+                assert!(!w.listed(0, class::MANA).contains(&twin_mana));
+
+                w.emit(|b| Event::new(K::TurnFaceUp, b).with_a(twin.to_u32()), &[]);
+                w.check_all("after TurnFaceUp");
+                assert!(w.listed(0, class::ACTIVATE).contains(&twin_act));
+                assert!(w.listed(0, class::MANA).contains(&twin_mana));
+
+                // (b) `SetFace` on an untapped Crag Field: front has `{T}` mana,
+                // back has `{0}` non-mana (CR 712.6d).
+                let field = w.g.obj(BASE as u16).unwrap();
+                let field_act = code(class::ACTIVATE, activate::operand(field.slot, 0));
+                let field_mana = code(class::MANA, activate::operand(field.slot, 0));
+                w.emit(
+                    |b| {
+                        Event::new(K::SetFace, b)
+                            .with_a(field.to_u32())
+                            .with_c(1)
+                            .with_cause(face_change::TRANSFORM)
+                    },
+                    &[],
+                );
+                w.check_all("after SetFace to back");
+                assert!(w.listed(0, class::ACTIVATE).contains(&field_act));
+                assert!(!w.listed(0, class::MANA).contains(&field_mana));
+
+                w.emit(
+                    |b| {
+                        Event::new(K::SetFace, b)
+                            .with_a(field.to_u32())
+                            .with_c(0)
+                            .with_cause(face_change::TRANSFORM)
+                    },
+                    &[],
+                );
+                w.check_all("after SetFace to front");
+                assert!(!w.listed(0, class::ACTIVATE).contains(&field_act));
+                assert!(w.listed(0, class::MANA).contains(&field_mana));
+
+                // (c) Give an untapped Watch Idol from seat 0 to seat 1 via a
+                // layer-2 control record and end it with `CeEnd` (CR 613.1b).
+                let idol = w.g.obj((BASE + 11) as u16).unwrap();
+                let idol_act = code(class::ACTIVATE, activate::operand(idol.slot, 0));
+                let ctl_k = w.ce_add(idol, CONTROL, [0; 3], 1);
+                w.check_all("after control CeAdd");
+                assert!(!w.listed(0, class::ACTIVATE).contains(&idol_act));
+                assert!(w.listed(1, class::ACTIVATE).contains(&idol_act));
+
+                w.ce_end(ctl_k);
+                w.check_all("after control CeEnd");
+                assert!(w.listed(0, class::ACTIVATE).contains(&idol_act));
+                assert!(!w.listed(1, class::ACTIVATE).contains(&idol_act));
+
+                // (d) Make Crag Field a copy of Twin Engine (CR 707.2, 613.2a)
+                // and end the copy with `CeEnd`.
+                let regs = copy_val::to_regs(copy_val::pack(TWIN, 0, 0));
+                let copy_k = w.ce_add(field, COPY, regs, 0);
+                w.check_all("after copy CeAdd");
+                assert!(w.listed(0, class::ACTIVATE).contains(&field_act));
+                assert!(
+                    w.listed(0, class::MANA)
+                        .contains(&code(class::MANA, activate::operand(field.slot, 1)))
+                );
+                assert!(!w.listed(0, class::MANA).contains(&field_mana));
+
+                w.ce_end(copy_k);
+                w.check_all("after copy CeEnd");
+                assert!(!w.listed(0, class::ACTIVATE).contains(&field_act));
+                assert!(w.listed(0, class::MANA).contains(&field_mana));
             }
         }
     };

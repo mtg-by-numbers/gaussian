@@ -295,3 +295,167 @@ fn a_target_option_still_carries_the_targets_owner() {
     assert!(tally.named > 0, "{tally:?}");
     assert!(tally.opponents > 0, "{tally:?}");
 }
+
+/// Server (`view::write_option`'s `"own"`) and encoder (`SeatView::options`'s
+/// `Act::subject`) name the same slot for a hand choice, a permanent choice,
+/// and an activation cost choice (issues #642, #771).
+#[test]
+fn server_and_encoder_agree_on_object_operand_slots() {
+    use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, activate, frame_size};
+    use gx_core::legal::operand::{CHOOSE_BASE, OBJECT_BASE};
+    use gx_core::legal::{class, code};
+    use gx_encode::view::{Board, Named, Pending, SeatView};
+    use gx_server::json::Out;
+    use gx_server::session::{Dv, St};
+    use gx_server::view::{Defs, For, write_option};
+    use gx_state::event::emit::frame;
+    use gx_state::event::{EmitStore, Event, emit};
+    use gx_state::journal::NoJournal;
+    use gx_state::zone::{self, Cause, Pos, pack_dest};
+
+    let put = |g: &mut St, d: &mut Dv, slot: u32, z: u8, owner: u8, card: u32| {
+        let ev = Event::zone_move(0, slot, pack_dest(z, Pos::Bottom), Cause::Create)
+            .with_b(card | u32::from(owner) << 24);
+        assert!(emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).is_ok());
+    };
+
+    let pose_top = |g: &mut St, kind: FrameKind, pc: u16| -> u16 {
+        let r = g.regions();
+        let size = frame_size(kind, r.slots.len(), 0);
+        let at = 0usize;
+        let f = r.frames.get_mut(at..at + size).expect("room for a frame");
+        f.fill(0);
+        f[frame::KIND] = kind as u8;
+        f[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(size as u16).to_le_bytes());
+        f[frame::PC..frame::PC + 2].copy_from_slice(&pc.to_le_bytes());
+        f[frame::BELOW..frame::BELOW + 2].copy_from_slice(&frame::NONE_BELOW.to_le_bytes());
+        r.control.depth = 1;
+        r.control.top = at as u16;
+        r.control.used = (at + size) as u16;
+        at as u16
+    };
+
+    let prog = book();
+
+    // Populate slots 0..60 with distinct owners across slot - 16, slot, and
+    // slot + 16 so any base disagreement resolves to a different owner and card.
+    // Slot 20 is in seat 0's hand (owner 0); slots 4 and 36 are on the
+    // battlefield with owners 1 and 2.
+    let mut g = Box::new(St::EMPTY);
+    let mut dv = Box::new(Dv::ZERO);
+    for i in 0..60u32 {
+        let (z, owner) = if i == 20 {
+            (zone::hand(0), 0u8)
+        } else if i == 4 {
+            (zone::battlefield(N), 1u8)
+        } else if i == 36 {
+            (zone::battlefield(N), 2u8)
+        } else {
+            (zone::battlefield(N), ((i / 16 + i) % 4) as u8)
+        };
+        put(&mut g, &mut dv, i, z, owner, 100 + i);
+    }
+
+    let cases: [(&str, FrameKind, u16, Topic, u32, u32, u8); 3] = [
+        (
+            "hand choice",
+            FrameKind::Choose,
+            0,
+            Topic::Hand,
+            20,
+            CHOOSE_BASE,
+            0,
+        ),
+        (
+            "permanent choice",
+            FrameKind::Choose,
+            0,
+            Topic::Permanent,
+            37,
+            CHOOSE_BASE,
+            ((37 / 16 + 37) % 4) as u8,
+        ),
+        (
+            "activation cost choice",
+            FrameKind::Activate,
+            activate::stage::COSTS,
+            Topic::Permanent,
+            37,
+            OBJECT_BASE,
+            ((37 / 16 + 37) % 4) as u8,
+        ),
+    ];
+
+    for (label, kind, pc, topic, slot, base, expected_owner) in cases {
+        // Sanity check that shifted slots carry distinct owners.
+        let r = EmitStore::regions(&mut *g);
+        assert_ne!(
+            r.slots[(slot - 16) as usize].owner(),
+            expected_owner,
+            "{label}: slot - 16 must differ in owner"
+        );
+        assert_ne!(
+            r.slots[(slot + 16) as usize].owner(),
+            expected_owner,
+            "{label}: slot + 16 must differ in owner"
+        );
+
+        let at = pose_top(&mut g, kind, pc);
+        let c = code(class::CHOOSE, slot + base);
+
+        let mut out = Out::new();
+        let mut defs = Defs::default();
+        {
+            let mut f = For {
+                g: &mut g,
+                seat: 0,
+                defs: &mut defs,
+            };
+            write_option(&mut out, &mut f, &prog, c, topic);
+        }
+        let line = out.finish();
+        let v = wire::read(&line).unwrap_or_else(|e| panic!("{label}: {e}"));
+        let server_own = wire::int(&v, "own");
+
+        let dec = Decision {
+            seat: 0,
+            answerer: 0,
+            kind: DecisionKind::Choose,
+            topic,
+            frame: at,
+            count: 1,
+            tag: 0,
+        };
+        let codes = [c];
+        let pending = Pending::of(&dec, &codes);
+        let sv = SeatView::new(Board::new(&mut *g, None), 0);
+        let act = sv
+            .options(&pending)
+            .expect("seat 0 answers")
+            .get(0)
+            .expect("one option");
+        let Named::Object(pos) = act.subject else {
+            panic!("{label}: expected Named::Object, got {:?}", act.subject);
+        };
+        let enc_obj = sv
+            .objects()
+            .nth(usize::from(pos))
+            .unwrap_or_else(|| panic!("{label}: missing object at {pos}"));
+
+        assert_eq!(
+            enc_obj.card,
+            (100 + slot) as u16,
+            "{label}: encoder resolved wrong slot"
+        );
+        assert_eq!(
+            server_own,
+            Some(i64::from(expected_owner)),
+            "{label}: server resolved wrong slot"
+        );
+        assert_eq!(
+            server_own,
+            Some(i64::from(enc_obj.owner)),
+            "{label}: server own and encoder subject disagree"
+        );
+    }
+}

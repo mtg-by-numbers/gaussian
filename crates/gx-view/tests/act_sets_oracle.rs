@@ -14,12 +14,12 @@
 gx_alloc::install!();
 
 use gx_prog::spell::{Ability, Spell};
-use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, face_change, record_to_words};
 use gx_state::event::{Event, EventKind, emit, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
 use gx_state::store::d06_layers::CeRecord;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, copy_val, layer};
 use gx_view::derive::Buffer;
 use gx_view::{act_sets, chars, sba_cand};
@@ -100,10 +100,10 @@ impl Program for Prog {
             ..Face::default()
         }
     }
-    fn statics(&self, card: u16, _: u8) -> &[Static] {
-        match card {
-            2 => &LORD,
-            3 => &REMOVER,
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        match (card, face) {
+            (2, 0) => &LORD,
+            (3, 0) => &REMOVER,
             _ => &[],
         }
     }
@@ -120,12 +120,19 @@ impl Program for Prog {
             _ => return None,
         })
     }
-    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
-        match (card, i) {
-            (2, 0) | (6, 0) => Some(ability(false, true)),
-            (5, 0) | (6, 2) => Some(ability(false, false)),
-            (4, 0) | (5, 1) => Some(ability(true, true)),
-            (6, 1) => Some(ability(true, false)),
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
+        match (card, face, i) {
+            // Front face (face 0).
+            (2, 0, 0) | (6, 0, 0) => Some(ability(false, true)),
+            (5, 0, 0) | (6, 0, 2) => Some(ability(false, false)),
+            (4, 0, 0) | (5, 0, 1) => Some(ability(true, true)),
+            (6, 0, 1) => Some(ability(true, false)),
+            // Back face (face 1): different ability set from face 0 so
+            // `SetFace` moves every card's activation masks and sets.
+            (1, 1, 0) => Some(ability(true, true)),
+            (3, 1, 0) => Some(ability(false, false)),
+            (4, 1, 0) | (6, 1, 0) => Some(ability(false, true)),
+            (5, 1, 0) => Some(ability(true, false)),
             _ => None,
         }
     }
@@ -191,7 +198,7 @@ macro_rules! suite {
                     bf.get(rng.below(bf.len().max(1) as u32) as usize).copied()
                 };
                 let seat = rng.below(N as u32);
-                Some(match rng.below(13) {
+                Some(match rng.below(16) {
                     0..=2 => {
                         let slot =
                             (0..S as u32).find(|&s| g.slots[s as usize].zone == zone::NONE)?;
@@ -244,6 +251,36 @@ macro_rules! suite {
                     10 => {
                         let o = g.obj(pick(rng)?)?.to_u32();
                         Event::new(EventKind::TurnFaceDown, 0).with_a(o)
+                    }
+                    11 => {
+                        // Turn a face-down permanent back face up (CR 708.8).
+                        let n_fd = bf
+                            .iter()
+                            .filter(|&&s| g.slots[s as usize].status & status::FACE_DOWN != 0)
+                            .count();
+                        let s = bf
+                            .iter()
+                            .copied()
+                            .filter(|&s| g.slots[s as usize].status & status::FACE_DOWN != 0)
+                            .nth(rng.below(n_fd.max(1) as u32) as usize)?;
+                        Event::new(EventKind::TurnFaceUp, 0).with_a(g.obj(s)?.to_u32())
+                    }
+                    12 => {
+                        // Transform between face 0 and face 1 (CR 701.27, 712.6d).
+                        let s = pick(rng)?;
+                        let o = g.obj(s)?.to_u32();
+                        let next = u32::from(g.slots[s as usize].face == 0);
+                        Event::new(EventKind::SetFace, 0)
+                            .with_a(o)
+                            .with_c(next)
+                            .with_cause(face_change::TRANSFORM)
+                    }
+                    13 => {
+                        // Store controller change (CR 613.1b, 701.12).
+                        let o = g.obj(pick(rng)?)?.to_u32();
+                        Event::new(EventKind::ControlChange, 0)
+                            .with_a(o)
+                            .with_seat(seat as u8)
                     }
                     _ => Event::untap(0, g.obj(pick(rng)?)?.to_u32()),
                 })
@@ -349,6 +386,7 @@ macro_rules! suite {
                 let mut full = Box::new(Dv::ZERO);
                 let mut payload = [0u16; RECORD_WORDS];
                 let (mut members, mut moved) = (0usize, 0usize);
+                let (mut face_up, mut set_face, mut ctl_chg) = (0usize, 0usize, 0usize);
                 for seed in 1..=3u64 {
                     *g = St::EMPTY;
                     *d = Dv::ZERO;
@@ -382,6 +420,14 @@ macro_rules! suite {
                                         em::<NoJournal>(&mut g, &mut d, ev, &payload)
                                     };
                                     moved += usize::from(ok);
+                                    if ok {
+                                        match EventKind::from_u8(ev.kind) {
+                                            Some(EventKind::TurnFaceUp) => face_up += 1,
+                                            Some(EventKind::SetFace) => set_face += 1,
+                                            Some(EventKind::ControlChange) => ctl_chg += 1,
+                                            _ => {}
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -400,6 +446,9 @@ macro_rules! suite {
                 }
                 assert!(moved > 300, "events applied: {moved}");
                 assert!(members > 300, "members compared: {members}");
+                assert!(face_up > 0, "TurnFaceUp events applied: {face_up}");
+                assert!(set_face > 0, "SetFace events applied: {set_face}");
+                assert!(ctl_chg > 0, "ControlChange events applied: {ctl_chg}");
             }
 
             /// A fork copies the sets: the forked `derived` reads the same

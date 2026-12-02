@@ -32,7 +32,7 @@
 
 use core::mem::offset_of;
 
-use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, activate, choose, frame_at};
+use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, choose, frame_at};
 use gx_core::legal::operand::{self, Action, Ref};
 use gx_core::legal::{class, class_of};
 use gx_state::event::mana;
@@ -58,10 +58,6 @@ pub const MAX_SEATS: usize = 8;
 /// The most zones a view lists: four shared zones, a graveyard per seat,
 /// the viewer's hand.
 pub const LISTED: usize = 4 + MAX_SEATS + 1;
-
-/// An activation's cost choice lists `CHOOSE | slot + 16`:
-/// `crates/gx-core/src/control/activate/costs.rs` (`SLOT_BASE`, `enumerate`).
-const COST_BASE: u32 = 16;
 
 /// The `Sba` frame's open check byte (`crates/gx-core/src/control/sba.rs`
 /// `CHOICE`): [`obj::LEGEND`] or [`obj::COMMANDER_RETURN`].
@@ -202,13 +198,10 @@ pub enum Operand {
     /// plus it (`Topic::Target`: `control/cast.rs`,
     /// `control/activate/targets.rs`, `control/trigger/targets.rs`).
     Target,
-    /// An object: its slot plus `base`. `Topic::Hand` and
-    /// `Topic::Permanent` of a `Choose` frame (`control/choose.rs`, base
-    /// 0); `Topic::Permanent` of an `Activate` frame at its cost stage
-    /// (`control/activate/costs.rs`, base 16); the legend choice of an
-    /// `Sba` frame (`control/sba.rs`, base 0).
+    /// An object: its slot plus `base`, where `base` comes from
+    /// [`gx_core::legal::operand::object_base`].
     Object {
-        /// What the engine adds to the slot.
+        /// What the engine adds to the slot (`operand::object_base`).
         base: u32,
     },
     /// A card of a library, by its slot (`Topic::Library` of a `Choose`
@@ -533,25 +526,19 @@ impl<'a> SeatView<'a> {
         let Some(f) = frame_at(self.b.frames, self.b.used, p.frame) else {
             return Operand::Unknown;
         };
+        let sba_choice = (f.kind == FrameKind::Sba)
+            .then(|| self.b.frames.get(usize::from(f.at) + SBA_CHOICE).copied())
+            .flatten();
+        if let Some(base) = operand::object_base(p.topic, f.kind, f.pc, sba_choice.unwrap_or(0)) {
+            return Operand::Object { base };
+        }
         match (p.topic, f.kind) {
-            (Topic::Hand | Topic::Permanent, FrameKind::Choose) => Operand::Object { base: 0 },
             (Topic::Library, FrameKind::Choose) => Operand::Library,
-            (Topic::Permanent, FrameKind::Activate) if f.pc == activate::stage::COSTS => {
-                Operand::Object { base: COST_BASE }
-            }
-            (Topic::StateBased, FrameKind::Sba) => {
-                match self
-                    .b
-                    .frames
-                    .get(usize::from(f.at) + SBA_CHOICE)
-                    .map(|&c| usize::from(c))
-                {
-                    Some(obj::LEGEND) => Operand::Object { base: 0 },
-                    Some(obj::COMMANDER_RETURN) => Operand::Number,
-                    Some(obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL) => Operand::Seat,
-                    _ => Operand::Unknown,
-                }
-            }
+            (Topic::StateBased, FrameKind::Sba) => match sba_choice.map(usize::from) {
+                Some(obj::COMMANDER_RETURN) => Operand::Number,
+                Some(obj::PROTECTOR_NONE | obj::PROTECTOR_ILLEGAL) => Operand::Seat,
+                _ => Operand::Unknown,
+            },
             (Topic::Plain, FrameKind::Game | FrameKind::Resolve) => Operand::Seat,
             // An amount of combat damage (`control/combat/assign.rs`, CR 510.1c).
             (Topic::Plain, FrameKind::Choose)
