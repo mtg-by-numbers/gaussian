@@ -1,0 +1,22 @@
+   Compiling gx-core v0.1.0 (/work/target/redfirst/tree/crates/gx-core)
+   Compiling gx-scenario v0.1.0 (/work/target/redfirst/tree/crates/gx-scenario)
+warning: unused variable: `x`
+  --> crates/gx-scenario/src/run/engine/setup.rs:10:9
+   |
+10 |     let x = 1;
+   |         ^ help: if this is intentional, prefix it with an underscore: `_x`
+
+error[E0599]: no variant or associated item named `NewHook` found for enum `HookKind` in the current scope
+   --> crates/gx-scenario/src/run/engine/program.rs:142:21
+    |
+142 |     HookKind::NewHook => true,
+    |               ^^^^^^^ variant or associated item not found in `HookKind`
+
+error[E0425]: cannot find function `new_helper` in crate `gx_core`
+   --> crates/gx-scenario/src/run/engine/mutant.rs:88:5
+    |
+88  |     gx_core::new_helper();
+    |     ^^^^^^^^^^^^^^^^^^^ not found in `gx_core`
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `gx-scenario` (lib) due to 2 previous errors; 1 warning emitted

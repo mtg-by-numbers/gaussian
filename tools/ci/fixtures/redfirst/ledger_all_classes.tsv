@@ -1,0 +1,7 @@
+scenarios/700/alpha-expect-fails.scn	fail	expectation	line 24: life p2: got 20, want 18
+scenarios/700/beta-setup-fails.scn	fail	setup	line 12: unknown word `frob`
+scenarios/700/gamma-refused.scn	fail	refused	line 19: illegal action
+scenarios/700/delta-not-impl.scn	not-impl	-	line 15: not-impl: missing op
+scenarios/700/epsilon-invalid.scn	invalid	-	line 3: parse error
+scenarios/700/zeta-panic.scn	panic	panic	line 0: index out of bounds
+scenarios/700/eta-passes.scn	pass	-	-
