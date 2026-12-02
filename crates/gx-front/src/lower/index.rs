@@ -67,7 +67,33 @@ impl Index {
         if let Some(idx) = try_load(&path, &rel.schema) {
             return Ok(idx);
         }
-        Ok(from_cards(&path, &rel.schema, cards))
+        Ok(Self::from_cards(cards))
+    }
+
+    /// Builds an in-memory index directly from already-lowered cards (in
+    /// Oracle-id order) without a backing cache file.
+    pub fn from_cards(cards: Arc<Vec<Lowered>>) -> Self {
+        let mut entries = Vec::with_capacity(cards.len());
+        let mut by_id = BTreeMap::new();
+        let mut by_name = BTreeMap::new();
+        for (i, c) in cards.iter().enumerate() {
+            entries.push(Entry {
+                oracle_id: c.oracle_id.clone(),
+                name: c.name.clone(),
+                offset: 0,
+                len: 0,
+            });
+            by_id.entry(c.oracle_id.clone()).or_insert(i);
+            by_name.entry(c.name.clone()).or_insert(i);
+        }
+        Self {
+            path: PathBuf::new(),
+            schema: Value::Null,
+            entries,
+            by_id,
+            by_name,
+            fallback: Some(cards),
+        }
     }
 
     /// Number of indexed lowered cards.
@@ -108,8 +134,12 @@ impl Index {
             .get(name)
             .map(|&p| self.entries[p].oracle_id.as_str())
     }
-    /// Byte range (`start..end`) of `id`'s JSON line inside the cache file.
+    /// Byte range (`start..end`) of `id`'s JSON line inside the cache file, or
+    /// `None` if `id` is absent or the index is in-memory (fallback mode).
     pub fn byte_range(&self, id: &str) -> Option<Range<u64>> {
+        if self.fallback.is_some() {
+            return None;
+        }
         let e = &self.entries[*self.by_id.get(id)?];
         Some(e.offset..e.offset + e.len as u64)
     }
@@ -378,30 +408,6 @@ fn build_index(path: &Path, mut entries: Vec<Entry>, schema: &Value) -> Option<I
         by_name,
         fallback: None,
     })
-}
-
-fn from_cards(path: &Path, schema: &Value, cards: Arc<Vec<Lowered>>) -> Index {
-    let mut entries = Vec::with_capacity(cards.len());
-    let mut by_id = BTreeMap::new();
-    let mut by_name = BTreeMap::new();
-    for (i, c) in cards.iter().enumerate() {
-        entries.push(Entry {
-            oracle_id: c.oracle_id.clone(),
-            name: c.name.clone(),
-            offset: 0,
-            len: 0,
-        });
-        by_id.entry(c.oracle_id.clone()).or_insert(i);
-        by_name.entry(c.name.clone()).or_insert(i);
-    }
-    Index {
-        path: path.to_path_buf(),
-        schema: schema.clone(),
-        entries,
-        by_id,
-        by_name,
-        fallback: Some(cards),
-    }
 }
 
 fn escape_tsv(s: &str, out: &mut Vec<u8>) {

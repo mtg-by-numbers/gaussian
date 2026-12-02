@@ -15,8 +15,13 @@ over the `fixed`, `random` and `heuristic` baselines on seeds 1..=3:
   (b) Cycles (`perf stat -x, -e cycles:u,instructions:u`, pinned with
       `taskset -c 2`, never under `nice`):
       - Runs only when `load1 / nproc < 0.1` right before the timed run.
-      - If busy, waits up to `--quiet-wait` seconds (default 300, shared across
-        the run), then skips cycles and records `"busy"`.
+      - If `--skip-cycles` is passed, cycles are not run and record `"skipped"`
+        without waiting.
+      - If `perf` or `taskset` is absent, or a PMU counter reports
+        `<not supported>`, cycles record `"unavailable"` without waiting.
+      - If load is too high (the only case that waits), waits up to
+        `--quiet-wait` seconds (default 300, shared across the run), then
+        records `"busy"`.
       - Differences two repeat counts (`lo`, `hi`) for `--mode policy` and
         `--mode replay` so card-loading startup cancels cleanly.
 
@@ -60,6 +65,7 @@ PERF_PIN_CORE = 2
 DEFAULT_PERF_REPEATS = (2, 12)
 CALLGRIND_TIMEOUT_S = 540.0
 PERF_TIMEOUT_S = 120.0
+NON_OK_STATUSES = ("skipped", "unavailable", "busy")
 
 ANNOTATE_RE = re.compile(
     r"^\s*([\d,]+)\s+(?:\([^)]*\)\s+)?(\S.*?)(?:\s+\[[^\]]*\])?\s*$"
@@ -177,7 +183,54 @@ def diff_perf_runs(lo_ev, hi_ev, dn, decisions):
     }
 
 
-def compute_seed_metrics(game, policy_ir, game_ir_with, game_ir_without, perf_policy=None, perf_replay=None):
+def perf_preflight_status(skip_cycles, has_perf, has_taskset):
+    """Return initial non-ok perf status before checking load, or None to run perf."""
+    if skip_cycles:
+        return "skipped"
+    if not (has_perf and has_taskset):
+        return "unavailable"
+    return None
+
+
+def perf_counters_available(perf_policy, perf_replay):
+    """True when both perf runs returned usable counter values (not `<not supported>`)."""
+    if perf_policy is None or perf_replay is None:
+        return False
+    for p in (perf_policy, perf_replay):
+        if p.get("cycles_per_game") is None or p.get("cycles_per_decision") is None:
+            return False
+        if "instructions_per_game" in p and p["instructions_per_game"] is None:
+            return False
+    return True
+
+
+def summarize_perf_status(rows):
+    """Summarize raw row perf statuses into one status word for the policy summary."""
+    statuses = []
+    for r in rows:
+        st = r.get("perf", {}).get("status")
+        if st is None:
+            v = r.get("cycles_per_decision")
+            st = "ok" if isinstance(v, (int, float)) else (v or "unavailable")
+        statuses.append(st)
+    non_ok = [s for s in statuses if s != "ok"]
+    if not non_ok:
+        return "ok"
+    for candidate in NON_OK_STATUSES:
+        if candidate in non_ok:
+            return candidate
+    return non_ok[0]
+
+
+def compute_seed_metrics(
+    game,
+    policy_ir,
+    game_ir_with,
+    game_ir_without,
+    perf_policy=None,
+    perf_replay=None,
+    perf_status=None,
+):
     """Assemble one raw `(policy, seed)` row from Callgrind and optional perf stat counts."""
     decisions = int(game["decisions"])
     if decisions <= 0:
@@ -205,24 +258,36 @@ def compute_seed_metrics(game, policy_ir, game_ir_with, game_ir_without, perf_po
         "policy_share_pct": round(100.0 * policy_ir / game_ir_with, 2) if game_ir_with > 0 else 0.0,
     }
     if perf_policy is not None and perf_replay is not None:
-        p_cyc = perf_policy.get("cycles_per_game")
-        r_cyc = perf_replay.get("cycles_per_game")
-        delta_cyc_game = (p_cyc - r_cyc) if (p_cyc is not None and r_cyc is not None) else None
-        row["perf"] = {
-            "status": "ok",
-            "with_policy": perf_policy,
-            "without_policy": perf_replay,
-            "delta_cycles_per_game": round(delta_cyc_game, 1) if delta_cyc_game is not None else None,
-            "delta_cycles_per_decision": (
-                round(delta_cyc_game / decisions, 2) if delta_cyc_game is not None else None
-            ),
-        }
-        row["cycles_per_decision"] = perf_policy.get("cycles_per_decision")
-        row["delta_cycles_per_decision"] = row["perf"]["delta_cycles_per_decision"]
+        if perf_counters_available(perf_policy, perf_replay):
+            p_cyc = perf_policy["cycles_per_game"]
+            r_cyc = perf_replay["cycles_per_game"]
+            delta_cyc_game = p_cyc - r_cyc
+            row["perf"] = {
+                "status": "ok",
+                "with_policy": perf_policy,
+                "without_policy": perf_replay,
+                "delta_cycles_per_game": round(delta_cyc_game, 1),
+                "delta_cycles_per_decision": round(delta_cyc_game / decisions, 2),
+            }
+            row["cycles_per_decision"] = perf_policy["cycles_per_decision"]
+            row["delta_cycles_per_decision"] = row["perf"]["delta_cycles_per_decision"]
+        else:
+            row["perf"] = {
+                "status": "unavailable",
+                "with_policy": perf_policy,
+                "without_policy": perf_replay,
+                "delta_cycles_per_game": None,
+                "delta_cycles_per_decision": None,
+            }
+            row["cycles_per_decision"] = "unavailable"
+            row["delta_cycles_per_decision"] = "unavailable"
     else:
-        row["perf"] = {"status": "busy"}
-        row["cycles_per_decision"] = "busy"
-        row["delta_cycles_per_decision"] = "busy"
+        status = "busy" if perf_status is None else perf_status
+        if status not in NON_OK_STATUSES:
+            raise ValueError(f"invalid non-ok perf status {status!r}")
+        row["perf"] = {"status": status}
+        row["cycles_per_decision"] = status
+        row["delta_cycles_per_decision"] = status
     return row
 
 
@@ -239,6 +304,15 @@ def aggregate_policy(policy, rows):
     ]
     all_cyc = len(cyc_vals) == len(mine)
     all_dcyc = len(dcyc_vals) == len(mine)
+    raw_status = summarize_perf_status(mine)
+    if raw_status == "ok" and all_cyc and all_dcyc:
+        perf_status = "ok"
+        cyc_summary = round(median(cyc_vals), 1)
+        dcyc_summary = round(median(dcyc_vals), 1)
+    else:
+        perf_status = raw_status if raw_status != "ok" else "unavailable"
+        cyc_summary = perf_status
+        dcyc_summary = perf_status
     return {
         "policy": policy,
         "seeds": [r["seed"] for r in mine],
@@ -250,8 +324,9 @@ def aggregate_policy(policy, rows):
         "delta_ir_per_game": round(median([r["delta_ir_per_game"] for r in mine]), 1),
         "delta_ir_per_decision": round(median([r["delta_ir_per_decision"] for r in mine]), 1),
         "policy_share_pct": round(median([r["policy_share_pct"] for r in mine]), 2),
-        "cycles_per_decision": round(median(cyc_vals), 1) if all_cyc else "busy",
-        "delta_cycles_per_decision": round(median(dcyc_vals), 1) if all_dcyc else "busy",
+        "perf_status": perf_status,
+        "cycles_per_decision": cyc_summary,
+        "delta_cycles_per_decision": dcyc_summary,
     }
 
 
@@ -453,14 +528,18 @@ def measure_perf_seed(bin_path, policy, seed, turn_cap, lo, hi):
 def format_table(summary_rows):
     lines = [
         f"{'policy':10} {'dec/game':>9} {'Ir/dec (pol)':>13} {'Ir/game (pol)':>14} "
-        f"{'Ir/game (rep)':>14} {'delta Ir/dec':>13} {'cyc/dec':>10} {'d-cyc/dec':>10}"
+        f"{'Ir/game (rep)':>14} {'delta Ir/dec':>13} {'cyc/dec':>11} {'d-cyc/dec':>11}"
     ]
     for r in summary_rows:
-        cyc = f"{r['cycles_per_decision']:>10,.1f}" if isinstance(r["cycles_per_decision"], (int, float)) else f"{r['cycles_per_decision']:>10}"
+        cyc = (
+            f"{r['cycles_per_decision']:>11,.1f}"
+            if isinstance(r["cycles_per_decision"], (int, float))
+            else f"{r['cycles_per_decision']:>11}"
+        )
         dcyc = (
-            f"{r['delta_cycles_per_decision']:>10,.1f}"
+            f"{r['delta_cycles_per_decision']:>11,.1f}"
             if isinstance(r["delta_cycles_per_decision"], (int, float))
-            else f"{r['delta_cycles_per_decision']:>10}"
+            else f"{r['delta_cycles_per_decision']:>11}"
         )
         lines.append(
             f"{r['policy']:10} {r['decisions_per_game']:>9,.1f} {r['ir_per_decision']:>13,.1f} "
@@ -468,6 +547,87 @@ def format_table(summary_rows):
             f"{r['delta_ir_per_decision']:>13,.1f} {cyc} {dcyc}"
         )
     return "\n".join(lines)
+
+
+def collect_perf(
+    policies,
+    seeds,
+    skip_cycles,
+    has_perf,
+    has_taskset,
+    quiet_wait,
+    nproc,
+    measure_fn,
+    load_fn=None,
+    sleep_fn=time.sleep,
+    clock_fn=time.monotonic,
+    log_fn=None,
+):
+    """Collect optional perf stat results and load readings for each `(policy, seed)`.
+
+    Only high load waits; `--skip-cycles` records `"skipped"` and missing
+    `perf`/`taskset` or `<not supported>` counters record `"unavailable"`.
+    """
+    load_fn = load_fn or (lambda: os.getloadavg()[0])
+    preflight = perf_preflight_status(skip_cycles, has_perf, has_taskset)
+    perf_results = {}
+    load_readings = []
+    if preflight is not None:
+        for policy in policies:
+            for seed in seeds:
+                perf_results[(policy, seed)] = (None, None, preflight)
+        return perf_results, load_readings
+
+    remaining_wait = max(0.0, quiet_wait)
+    perf_aborted_busy = False
+    for policy in policies:
+        for seed in seeds:
+            key = (policy, seed)
+            if perf_aborted_busy:
+                load1 = round(float(load_fn()), 2)
+                load_readings.append({
+                    "policy": policy,
+                    "seed": seed,
+                    "load1": load1,
+                    "nproc": nproc,
+                    "load_per_core": round(load1 / nproc, 4),
+                    "waited_s": 0.0,
+                    "status": "busy",
+                })
+                perf_results[key] = (None, None, "busy")
+                continue
+            quiet, load1, waited, remaining_wait = wait_for_quiet(
+                remaining_wait,
+                nproc=nproc,
+                load_fn=load_fn,
+                sleep_fn=sleep_fn,
+                clock_fn=clock_fn,
+            )
+            entry = {
+                "policy": policy,
+                "seed": seed,
+                "load1": load1,
+                "nproc": nproc,
+                "load_per_core": round(load1 / nproc, 4),
+                "waited_s": waited,
+                "status": "ok" if quiet else "busy",
+            }
+            load_readings.append(entry)
+            if not quiet:
+                perf_aborted_busy = True
+                perf_results[key] = (None, None, "busy")
+                if log_fn:
+                    log_fn(
+                        f"policy_cost: cycles skipped (busy: load1={load1} on {nproc} cores after {waited:.1f}s)"
+                    )
+                continue
+            if log_fn:
+                log_fn(f"policy_cost: perf {policy} seed={seed} (load1={load1} on {nproc} cores)")
+            p_pol, p_rep = measure_fn(policy, seed)
+            row_status = "ok" if perf_counters_available(p_pol, p_rep) else "unavailable"
+            entry["status"] = row_status
+            perf_results[key] = (p_pol, p_rep, row_status)
+    return perf_results, load_readings
 
 
 def env_metadata(commit_override=None):
@@ -512,57 +672,17 @@ def main(argv=None):
 
     # Step (b) FIRST: timed perf stat while machine may be quiet (never under nice).
     nproc = os.cpu_count() or 1
-    can_perf = (not a.skip_cycles) and bool(shutil.which("perf")) and bool(shutil.which("taskset"))
-    perf_results = {}
-    load_readings = []
-    remaining_wait = max(0.0, a.quiet_wait)
-    perf_aborted_busy = False
-
-    for policy in policies:
-        for seed in seeds:
-            key = (policy, seed)
-            if not can_perf:
-                perf_results[key] = (None, None)
-                continue
-            if perf_aborted_busy:
-                load1 = round(os.getloadavg()[0], 2)
-                load_readings.append({
-                    "policy": policy,
-                    "seed": seed,
-                    "load1": load1,
-                    "nproc": nproc,
-                    "load_per_core": round(load1 / nproc, 4),
-                    "waited_s": 0.0,
-                    "status": "busy",
-                })
-                perf_results[key] = (None, None)
-                continue
-            quiet, load1, waited, remaining_wait = wait_for_quiet(remaining_wait, nproc=nproc)
-            entry = {
-                "policy": policy,
-                "seed": seed,
-                "load1": load1,
-                "nproc": nproc,
-                "load_per_core": round(load1 / nproc, 4),
-                "waited_s": waited,
-                "status": "ok" if quiet else "busy",
-            }
-            load_readings.append(entry)
-            if not quiet:
-                perf_aborted_busy = True
-                perf_results[key] = (None, None)
-                print(
-                    f"policy_cost: cycles skipped (busy: load1={load1} on {nproc} cores after {waited:.1f}s)",
-                    file=sys.stderr,
-                    flush=True,
-                )
-                continue
-            print(
-                f"policy_cost: perf {policy} seed={seed} (load1={load1} on {nproc} cores)",
-                file=sys.stderr,
-                flush=True,
-            )
-            perf_results[key] = measure_perf_seed(bin_path, policy, seed, a.turn_cap, perf_lo, perf_hi)
+    perf_results, load_readings = collect_perf(
+        policies=policies,
+        seeds=seeds,
+        skip_cycles=a.skip_cycles,
+        has_perf=bool(shutil.which("perf")),
+        has_taskset=bool(shutil.which("taskset")),
+        quiet_wait=a.quiet_wait,
+        nproc=nproc,
+        measure_fn=lambda p, s: measure_perf_seed(bin_path, p, s, a.turn_cap, perf_lo, perf_hi),
+        log_fn=lambda msg: print(msg, file=sys.stderr, flush=True),
+    )
 
     # Step (a) SECOND: Callgrind Ir (deterministic, load-independent, parallel across workers).
     tasks = [(p, s) for p in policies for s in seeds]
@@ -572,8 +692,8 @@ def main(argv=None):
     def cg_one(pair):
         policy, seed = pair
         game, pol_ir, with_ir, without_ir = measure_callgrind_seed(bin_path, policy, seed, a.turn_cap)
-        p_pol, p_rep = perf_results.get((policy, seed), (None, None))
-        row = compute_seed_metrics(game, pol_ir, with_ir, without_ir, p_pol, p_rep)
+        p_pol, p_rep, p_status = perf_results.get((policy, seed), (None, None, "busy"))
+        row = compute_seed_metrics(game, pol_ir, with_ir, without_ir, p_pol, p_rep, perf_status=p_status)
         print(
             f"policy_cost: cg {policy} seed={seed} dec={row['decisions']} "
             f"ir/dec={row['ir_per_decision']} with={row['ir_per_game_with_policy']} "

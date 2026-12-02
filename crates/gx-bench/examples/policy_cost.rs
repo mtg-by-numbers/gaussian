@@ -316,14 +316,15 @@ fn policy_call(
     dec: &Decision,
     codes: &[u32],
     cx: &PolCtx,
-) -> u16 {
+) -> Result<u16, String> {
     let chars = if pol.info().needs_chars {
-        let _ = gx_view::chars::pull(&*bufs.g, &mut *bufs.d, book, &mut *bufs.x);
+        gx_view::chars::pull(&*bufs.g, &mut *bufs.d, book, &mut *bufs.x)
+            .map_err(|e| format!("chars pull: {e:?}"))?;
         Some(bufs.d.view())
     } else {
         None
     };
-    answer(pol, &mut *bufs.g, chars, dec, codes, cx)
+    Ok(answer(pol, &mut *bufs.g, chars, dec, codes, cx))
 }
 
 /// Plays one four-seat Commander game with all four seats under `base_pol`,
@@ -377,7 +378,7 @@ fn play_policy_game(
             turn,
         };
         ords[s] = ords[s].saturating_add(1);
-        let ans = policy_call(&mut pols[s], bufs, &cmdr.book, &dec, codes, &cx);
+        let ans = policy_call(&mut pols[s], bufs, &cmdr.book, &dec, codes, &cx)?;
         if record {
             answers.push(ans);
         }
@@ -493,6 +494,10 @@ fn check_match(policy: &str, seed: u64, pol: GameResult, rep: GameResult) -> Res
     Ok(())
 }
 
+fn new_answers() -> Vec<u16> {
+    Vec::with_capacity(MAX_DECISIONS as usize)
+}
+
 fn run(args: &Args) -> Result<(), String> {
     let base_pol =
         baseline(&args.policy).ok_or_else(|| format!("unknown baseline {}", args.policy))?;
@@ -501,7 +506,7 @@ fn run(args: &Args) -> Result<(), String> {
         gx_bench::real::Missing::Broken(b) => b,
     })?;
     let mut bufs = Buffers::new();
-    let mut answers = Vec::with_capacity(4096);
+    let mut answers = new_answers();
 
     for &seed in &args.seeds {
         let mut pol_res = None;
@@ -509,6 +514,7 @@ fn run(args: &Args) -> Result<(), String> {
         match args.mode {
             Mode::Both => {
                 for _ in 0..args.repeats {
+                    answers.clear();
                     let p = play_policy_game(
                         &mut bufs,
                         &cmdr,
@@ -526,6 +532,7 @@ fn run(args: &Args) -> Result<(), String> {
             }
             Mode::Policy => {
                 for _ in 0..args.repeats {
+                    answers.clear();
                     let p = play_policy_game(
                         &mut bufs,
                         &cmdr,
@@ -539,6 +546,7 @@ fn run(args: &Args) -> Result<(), String> {
                 }
             }
             Mode::Replay => {
+                answers.clear();
                 let p = play_policy_game(
                     &mut bufs,
                     &cmdr,
@@ -592,6 +600,9 @@ fn main() -> ExitCode {
 }
 
 #[cfg(test)]
+gx_alloc::install!();
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -643,5 +654,54 @@ mod tests {
         cl.restore(m0).expect("restore");
         assert_eq!(cl.tail, 0);
         assert_eq!(cl.hash, gxlog::SEED);
+    }
+
+    #[test]
+    fn answers_buffer_reuses_capacity_up_to_decision_cap_without_allocating() {
+        let mut answers = new_answers();
+        let armed = gx_alloc::check::arm();
+        for game in 0..2u16 {
+            answers.clear();
+            for i in 0..MAX_DECISIONS {
+                answers.push((i as u16).wrapping_add(game));
+            }
+            assert_eq!(answers.len(), MAX_DECISIONS as usize);
+        }
+        assert_eq!(armed.disarm(), 0);
+    }
+
+    #[test]
+    fn measured_games_do_not_allocate() {
+        let cmdr = match real_cmdr::load_fixed() {
+            Ok(c) => c,
+            Err(gx_bench::real::Missing::Absent) => {
+                println!("policy_cost: SKIP: {}", gx_front::ogram::ABSENT);
+                return;
+            }
+            Err(gx_bench::real::Missing::Broken(b)) => panic!("{b}"),
+        };
+        let base_pol = baseline("random").expect("random baseline");
+        let mut bufs = Buffers::new();
+        let mut answers = new_answers();
+
+        let armed_pol = gx_alloc::check::arm();
+        let pol = play_policy_game(
+            &mut bufs,
+            &cmdr,
+            base_pol,
+            1,
+            DEFAULT_TURN_CAP,
+            &mut answers,
+            true,
+        )
+        .expect("policy game");
+        assert_eq!(armed_pol.disarm(), 0, "play_policy_game allocated");
+
+        let armed_rep = gx_alloc::check::arm();
+        let rep =
+            play_replay_game(&mut bufs, &cmdr, 1, DEFAULT_TURN_CAP, &answers).expect("replay game");
+        assert_eq!(armed_rep.disarm(), 0, "play_replay_game allocated");
+
+        check_match("random", 1, pol, rep).expect("replay match");
     }
 }
