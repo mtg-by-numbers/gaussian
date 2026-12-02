@@ -546,15 +546,15 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     abandon_casts(cx)?;
-    let keys = super::replace::Keys::before(cx)?;
+    let mut keys = super::replace::Keys::before(cx)?;
     let lead = Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask));
     if let Batch::Done(_) = batch(cx, Leavers { mask, skip: &[] }, Some(lead), live & !mask)? {
         rest(cx)?;
-        withdraw(cx, &keys)?;
+        withdraw(cx, keys.as_mut())?;
         super::step::departed(cx)?;
         return drop_mana_abilities(cx).map(|()| true);
     }
-    withdraw(cx, &keys)?;
+    withdraw(cx, keys.as_mut())?;
     // A cleanup's open 514.3a pass checks again after it (#503).
     super::step::departed(cx).map(|()| true)
 }

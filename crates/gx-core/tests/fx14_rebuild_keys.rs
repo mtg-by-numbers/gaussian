@@ -25,6 +25,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
+use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, layer};
@@ -147,6 +148,8 @@ fn decision(o: Outcome) -> Decision {
         other => panic!("{other:?}"),
     }
 }
+
+type RunApplied = (usize, usize, Vec<usize>);
 
 impl W {
     /// A four-seat Commander game at its first priority decision.
@@ -292,6 +295,58 @@ impl W {
                 .collect()
         })
     }
+
+    /// Reads the open four-seat `Replace` frame's `(cursor, cursor_applied, runs)`
+    /// directly from the control stack, each applied set as ascending entry indices.
+    fn frame_applied(&mut self, d: &Decision) -> (usize, Vec<usize>, Vec<RunApplied>) {
+        use core::mem::offset_of;
+        let sets = n4::S / 4 / 8;
+        let r = self.g.regions();
+        let f = frame_at(r.frames, r.control.used, d.frame).expect("the frame");
+        assert_eq!(f.kind, FrameKind::Replace);
+        let base = f.at as usize;
+        let u16_at = |off: usize| -> usize {
+            usize::from(u16::from_le_bytes([
+                r.frames[base + off],
+                r.frames[base + off + 1],
+            ]))
+        };
+        let bits = |off: usize| -> Vec<usize> {
+            let mut m = repl_index::from_bytes(&r.frames[base + off..base + off + sets]);
+            let mut out = Vec::new();
+            while let Some(i) = repl_index::first(&m) {
+                repl_index::remove(&mut m, i);
+                out.push(i);
+            }
+            out
+        };
+        let cursor = u16_at(offset_of!(ReplaceFrame, cursor));
+        let k = u16_at(offset_of!(ReplaceFrame, count));
+        let m = usize::from(r.frames[base + offset_of!(ReplaceFrame, runs)]);
+        let cur_applied = bits(offset_of!(ReplaceFrame, applied));
+        let rows_off = offset_of!(ReplaceFrame, rows);
+        let run_size = 4 + sets;
+        let mut runs = Vec::with_capacity(m);
+        for j in 0..m {
+            let at = rows_off + 16 * k + j * run_size;
+            let first = u16_at(at);
+            let len = u16_at(at + 2);
+            runs.push((first, len, bits(at + 4)));
+        }
+        (cursor, cur_applied, runs)
+    }
+
+    /// Deterministic FNV-1a digest of every event logged so far.
+    fn log_digest(&self) -> (usize, u64) {
+        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        for ev in &self.log.0[..self.log.1] {
+            for b in ev.to_bytes() {
+                h ^= u64::from(b);
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        (self.log.1, h)
+    }
 }
 
 /// CR 614.5, 616.1, 903.9b, 800.4a: a commander carrying a card
@@ -375,4 +430,120 @@ fn a_departure_that_returns_a_commanders_ability_keeps_its_rules_entry_applied()
         z == zone::exile(n4::N) || z == zone::command(n4::N),
         "exiled, not bounced: zone {z}"
     );
+}
+
+/// Behaviour-pinning test (CR 800.4a, 614.5, 616.1): two departures while a
+/// `Replace` frame is open, both under the armed allocator.
+/// 1. Seat B owns two earlier replacement sources (entries 0 and 1); seat A
+///    applies its first optional draw replacement (entry 2), creating a
+///    waiting child row in a run that inherits `{2}`. Seat B concedes,
+///    removing entries 0 and 1 and shifting A's sources down by 2: both the
+///    cursor applied set and the run's applied set translate `{2} -> {0}`.
+/// 2. Seat A applies its second optional draw replacement (now entry 1),
+///    producing two distinct runs (`{0, 1}` and `{0}`). Pure bystander seat D
+///    concedes: every applied set stays unchanged and the batch finishes with
+///    the exact same event log as origin/main.
+#[test]
+fn open_frame_departures_preserve_applied_sets_and_log() {
+    let (mut w, pending) = W::new(79);
+    let a = pending.seat;
+    let (b, c, d_seat) = ((a + 1) % 4, (a + 2) % 4, (a + 3) % 4);
+    w.bf(stub::GAIN_PLUS_ONE, b);
+    w.bf(stub::MAY_EXILE_LEAVING, b);
+    let s1 = w.bf(stub::MAY_DRAW_TWO, a);
+    let s2 = w.bf(stub::MAY_DRAW_TWO, a);
+    let s3 = w.bf(stub::MAY_DRAW_TWO, a);
+    w.bf(stub::GAIN_PLUS_ONE, c);
+
+    let log_start = w.log.1;
+    let draw = Event::new(K::Draw, 0).with_seat(a);
+    let acted = w.with(|cx| {
+        let env = &mut *cx.env;
+        act::act::<Full, Log, St>(cx.g, cx.d, cx.log, &mut env.derive, &[draw], &[], &[])
+    });
+    assert!(matches!(acted, Ok(Acted::Suspended { .. })), "{acted:?}");
+    w.with(|cx| cx.answer(pending.frame, code(class::PASS, 0)).unwrap());
+    let dec = decision(w.step());
+    assert_eq!(w.posing(&dec), Some(FrameKind::Replace));
+    let offered0 = w.offered(&dec);
+    assert_eq!(offered0.len(), 3, "{offered0:?}");
+    let (pick_s1, _, _) = *offered0
+        .iter()
+        .find(|&&(_, src, _)| src == s1.to_u32())
+        .expect("s1 offered");
+
+    // Apply s1 (entry 2): batch now has 2 draw rows, both with applied = {2}.
+    let dec = decision(w.apply(&dec, pick_s1));
+    assert_eq!(w.posing(&dec), Some(FrameKind::Replace));
+    assert_eq!(w.frame_applied(&dec), (0, vec![2], vec![(1, 1, vec![2])]));
+
+    // Departure 1: seat B concedes, removing earlier entries 0 and 1.
+    assert_eq!(w.concede(1 << b), Ok(true));
+    let armed = gx_alloc::check::arm();
+    let o = w.try_step().expect("choice re-posed after departure 1");
+    assert_eq!(armed.disarm(), 0);
+    let dec = decision(o);
+    assert_eq!(w.posing(&dec), Some(FrameKind::Replace));
+    assert_eq!(w.frame_applied(&dec), (0, vec![0], vec![(1, 1, vec![0])]));
+    let offered1 = w.offered(&dec);
+    assert_eq!(
+        offered1.iter().map(|&(_, src, _)| src).collect::<Vec<_>>(),
+        vec![s2.to_u32(), s3.to_u32()],
+        "614.5: s1 stays applied; s2 and s3 remain offered: {offered1:?}"
+    );
+
+    // Apply s2 (now entry 1): batch has 3 draw rows across two distinct runs.
+    let (pick_s2, _, _) = *offered1
+        .iter()
+        .find(|&&(_, src, _)| src == s2.to_u32())
+        .expect("s2 offered");
+    let armed = gx_alloc::check::arm();
+    let o = w.try_apply(&dec, pick_s2).expect("apply s2");
+    assert_eq!(armed.disarm(), 0);
+    let dec = decision(o);
+    assert_eq!(w.posing(&dec), Some(FrameKind::Replace));
+    assert_eq!(
+        w.frame_applied(&dec),
+        (0, vec![0, 1], vec![(1, 1, vec![0, 1]), (2, 1, vec![0])])
+    );
+
+    // Departure 2: pure bystander seat D concedes; applied sets stay identical.
+    assert_eq!(w.concede(1 << d_seat), Ok(true));
+    let armed = gx_alloc::check::arm();
+    let o = w.try_step().expect("choice re-posed after departure 2");
+    assert_eq!(armed.disarm(), 0);
+    let dec = decision(o);
+    assert_eq!(w.posing(&dec), Some(FrameKind::Replace));
+    assert_eq!(
+        w.frame_applied(&dec),
+        (0, vec![0, 1], vec![(1, 1, vec![0, 1]), (2, 1, vec![0])])
+    );
+    let offered2 = w.offered(&dec);
+    assert_eq!(
+        offered2.iter().map(|&(_, src, _)| src).collect::<Vec<_>>(),
+        vec![s3.to_u32()],
+        "only s3 remains offered on row 0: {offered2:?}"
+    );
+
+    // Decline every remaining optional offer (last entry in each legal list)
+    // under the armed allocator until the Replace frame finishes.
+    let mut o = Outcome::Decision(dec);
+    while let Outcome::Decision(ref cur) = o {
+        if w.posing(cur) != Some(FrameKind::Replace) {
+            break;
+        }
+        let decline = cur.count - 1;
+        let armed = gx_alloc::check::arm();
+        o = w.try_apply(cur, decline).expect("decline optional");
+        assert_eq!(armed.disarm(), 0);
+    }
+    assert!(matches!(o, Outcome::Decision(_)));
+    let draws: Vec<u8> = w.log.0[log_start..w.log.1]
+        .iter()
+        .filter(|e| e.event_kind() == Some(K::Draw))
+        .map(Event::seat)
+        .collect();
+    assert_eq!(draws, vec![a, a, a]);
+    // Pinned against origin/main (198 events, FNV-1a over every Event::to_bytes).
+    assert_eq!(w.log_digest(), (198, 6_346_758_657_208_806_729));
 }

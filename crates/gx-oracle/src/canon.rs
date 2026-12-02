@@ -52,9 +52,17 @@
 //!
 //! 1. Mana abilities are never listed as options.
 //! 2. Payment uses the engine's auto-pay or, where the adapter must pay, the
-//!    canonical payment rule: colored symbols first in `W, U, B, R, G` order,
-//!    then generic; each paid from the untapped source with the lowest ref
-//!    that produces it.
+//!    canonical payment rule. Among all sets of untapped sources whose mana,
+//!    with the pool, pays the locked cost, choose the set that is smallest by,
+//!    in order: (a) fewest creature sources (a land or other non-creature
+//!    source is always preferred to a creature that could pay the same);
+//!    (b) fewest sources in total; (c) the ascending list of their keys,
+//!    compared element by element, lowest first (the key is the object ref in
+//!    the parity drivers and the slot in the engine's own autopay). A
+//!    non-creature non-land source (a rock) has no preference over a land:
+//!    they tie on (a) and (b) and fall to (c). Then the chosen sources are
+//!    tapped in ascending key order, each for the mana the set was proved
+//!    with. Surplus mana a multi-mana source adds stays in the pool.
 //! 3. A decision with one option is elided (glossary: decision elision) and
 //!    counted.
 //! 4. Attackers and blockers are asked one creature at a time in ascending ref.

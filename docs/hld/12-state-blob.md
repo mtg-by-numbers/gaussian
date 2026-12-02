@@ -240,7 +240,7 @@ distinct timestamps.
 flowchart LR
   P["step 1<br/>position in library,<br/>graveyard, stack"] --> K0["step 2<br/>key0: the record alone,<br/>plus a mark per pool row"]
   K0 --> R1["round 1"] --> R2["round 2"] --> R3["round 3"] --> R4["round 4"]
-  E[("edges: attached, stack source,<br/>targets, triggers, shields,<br/>effects, attacks, LKI")]:::data -. "both directions" .-> R1 & R2 & R3 & R4
+  E[("edges: attached, stack source,<br/>snapshot host, targets, triggers,<br/>shields, effects, attacks, LKI")]:::data -. "both directions" .-> R1 & R2 & R3 & R4
   R4 --> RK["step 4<br/>ranks by (timestamp, key)"]
   RK --> SO["step 5<br/>sort by (free, zone,<br/>position, key, rank)"]
   SO --> RW["step 6<br/>rewrite references,<br/>timestamps to ranks"]:::key
@@ -267,7 +267,8 @@ drop the copy; a one-multiply word hash would cut the keys by more than half. No
 open undo mark) is refused, since frame payloads and undo records carry
 slot references; pool row order (pending, `ce`, LKI, counter spill and the
 others) is still the engine's; incarnations are not renumbered; `choices`
-values are opaque.
+values are opaque except for a stack ability's source-LKI snapshot host, which
+is followed as a `SNAP_HOST` reference edge and rewritten to its host's CIx.
 
 **Intents between sync points (D22).**
 

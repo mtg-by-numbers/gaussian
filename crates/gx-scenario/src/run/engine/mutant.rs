@@ -201,7 +201,7 @@ groups! {
     cr2_choose::Cr2Choose,
     cr2_objects::Cr2Objects + HOMES + SCOPED,
     cr2_delayed::Cr2Delayed + SCOPED,
-    cr2_layers::Cr2Layers,
+    cr2_layers::Cr2Layers + SCOPED,
     cr2_costs::Cr2Costs + SCOPED,
     cr2_queries::Cr2Queries,
     cr2_tokens::Cr2Tokens + HOMES,

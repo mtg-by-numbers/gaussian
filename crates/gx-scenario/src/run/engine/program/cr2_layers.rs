@@ -57,6 +57,15 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
             };
             (lay, Op::SetPt, 0, p, t)
         }
+        LayerOp::SetPtCount(_) if w == Some(M::CdaCountDropped) => return None,
+        LayerOp::SetPtCount(arg) => {
+            let lay = if w == Some(M::SetPtLate) {
+                layer::L7D
+            } else {
+                layer::L7A
+            };
+            (lay, Op::SetPtCount, arg, 1, 1)
+        }
         LayerOp::Switch => {
             let lay = if w == Some(M::SwitchEarly) {
                 layer::L7A

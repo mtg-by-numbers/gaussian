@@ -2,6 +2,7 @@
 //! every stored reference to CIx and every timestamp to its rank (12
 //! "Algorithms": the order hook), over the copy `canon` writes.
 
+use super::choice_edges::snap_host_at;
 use super::{Parts, W, item, until_is_obj, used};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
@@ -69,6 +70,7 @@ pub(super) struct PartsMut<'a> {
     pub(super) locked: &'a mut [u32],
     pub(super) combatants: &'a mut [Combatant],
     pub(super) targets: &'a mut [ObjRef],
+    pub(super) choices: &'a mut [u32],
     pub(super) counters: &'a mut [CounterCell],
     pub(super) links: &'a mut [LinkedAbilityRecord],
     pub(super) piles: &'a mut [Pile],
@@ -85,6 +87,12 @@ pub(super) fn rewrite_slots(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
         s.stack_source = re(s.stack_source, inv);
         s.attach_head = re1(s.attach_head, inv);
         s.attach_next = re1(s.attach_next, inv);
+        if s.stack_source != 0
+            && let Some(idx) = snap_host_at(s.choice_at, o.choices)
+            && let Some(cell) = o.choices.get_mut(idx)
+        {
+            *cell = re(*cell, inv);
+        }
         if s.timestamp != 0 && s.zone != zone::NONE {
             s.timestamp = *r;
         }

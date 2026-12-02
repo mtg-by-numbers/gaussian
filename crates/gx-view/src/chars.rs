@@ -356,7 +356,7 @@ impl Walk<'_, '_> {
             self.nfixed += 1;
         }
         let ctl = effect_controller(self.f, self.walk, e);
-        if p.op == Op::ModPtCount {
+        if p.op.is_pt_count() {
             self.apply_mod_pt_count(&p, mem, ctl);
             derive::put(self.started, e.effect as usize, true);
             return Ok(());

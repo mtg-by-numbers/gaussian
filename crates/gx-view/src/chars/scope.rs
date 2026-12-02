@@ -12,8 +12,8 @@
 //! program lookup per entry per walk, then one filter test per slot in R (at
 //! most four clause compares; a subtype atom adds one program lookup).
 
-use super::{ChEntry, Walk, effect_controller, field, r_slots, sig, sig_of};
-use crate::ce::part::{Part, Rel, zone_bit};
+use super::{ChEntry, Walk, effect_controller, field, has_subtype, r_slots, sig, sig_of};
+use crate::ce::part::{COUNT_HAND, Op, Part, Rel, zone_bit};
 use crate::derive;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::event::emit::ce_scope;
@@ -146,16 +146,25 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// Layer-7c dynamic count pump (`Op::ModPtCount`, CR 613.4c): counts
-    /// non-phased battlefield permanents matching `p.arg` (low 16 bits
-    /// `types_any`, bits 16..18 controller relation: 0 any, 1 you, 2 opponent)
-    /// and adds `(p.p * n, p.t * n)` to every member in `mem`.
-    #[cold]
-    #[inline(never)]
-    pub(super) fn apply_mod_pt_count(&mut self, p: &Part, mem: &[u32], ctl: u8) {
-        let types_any = p.arg as u16;
-        let rel = (p.arg >> 16) as u8;
+    /// Counts the objects a counted P/T part (`Op::ModPtCount` or
+    /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], cards in `ctl`'s hand;
+    /// else non-phased battlefield permanents matching `p.arg`'s low-16-bit
+    /// card types (0 any), bits 16..18 controller relation (0 any, 1 you, 2
+    /// opponent), and bits 32..48 subtype id (0 none).
+    fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
         let mut n = 0i32;
+        if p.arg & COUNT_HAND != 0 {
+            let hand = gx_state::zone::hand(usize::from(ctl));
+            for si in 0..self.f.slot_high {
+                if self.f.slots.get(si).is_some_and(|slot| slot.zone == hand) {
+                    n += 1;
+                }
+            }
+            return n;
+        }
+        let types_any = p.arg as u16;
+        let rel = ((p.arg >> 16) & 3) as u8;
+        let subtype = (p.arg >> 32) as u16;
         for si in 0..self.f.slot_high {
             let Some(slot) = self.f.slots.get(si) else {
                 continue;
@@ -178,17 +187,33 @@ impl Walk<'_, '_> {
                 2 => w.controller() != ctl,
                 _ => true,
             };
-            if ok {
+            if ok && (subtype == 0 || has_subtype(self.prog, w, subtype)) {
                 n += 1;
             }
         }
+        n
+    }
+
+    /// Dynamic counted P/T (`Op::ModPtCount` in 7c, `Op::SetPtCount` in 7a):
+    /// multiplies `(p.p, p.t)` by [`Self::pt_count`] and adds to (7c) or sets
+    /// (7a) every member in `mem`.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn apply_mod_pt_count(&mut self, p: &Part, mem: &[u32], ctl: u8) {
+        let n = self.pt_count(p, ctl);
         let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
         let dp = clamp(i32::from(p.p).saturating_mul(n));
         let dt = clamp(i32::from(p.t).saturating_mul(n));
+        let set = p.op == Op::SetPtCount;
         for o in derive::members(mem) {
             if let Some(x) = self.walk.get_mut(o) {
-                x.power = x.power.saturating_add(dp);
-                x.toughness = x.toughness.saturating_add(dt);
+                if set {
+                    x.power = dp;
+                    x.toughness = dt;
+                } else {
+                    x.power = x.power.saturating_add(dp);
+                    x.toughness = x.toughness.saturating_add(dt);
+                }
             }
         }
     }

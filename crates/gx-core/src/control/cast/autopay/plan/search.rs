@@ -1,0 +1,357 @@
+//! Internal branch-and-bound search over up to [`MAX_CANDS`] candidates.
+
+use gx_prog::spell::{GENERIC, Pips, SNOW};
+use gx_state::event::mana as unit;
+
+use super::{Cand, MAX_CANDS, MAX_NODES, TYPE_BITS, Yield, add_cand, sort_by_key};
+use crate::mana::{self, Supply};
+
+/// Accumulated admitted-mana upper bounds for a pool or subset.
+#[derive(Clone, Copy)]
+pub(super) struct Acc {
+    units: u16,
+    snow: u16,
+    by_type: [u16; unit::TYPES],
+}
+
+impl Acc {
+    const ZERO: Self = Self {
+        units: 0,
+        snow: 0,
+        by_type: [0; unit::TYPES],
+    };
+
+    pub(super) fn of_pool(pool: &[u32; unit::CELLS]) -> Self {
+        let mut a = Self::ZERO;
+        for &c in pool {
+            a.note_word(unit::key_of(c), unit::count(c));
+        }
+        a
+    }
+
+    fn note_word(&mut self, k: u16, n: u16) {
+        let t = usize::from(unit::ty(k));
+        if n == 0 || unit::class(k) != 0 || t >= unit::TYPES {
+            return;
+        }
+        self.units = self.units.saturating_add(n);
+        if unit::attr(k) & unit::SNOW != 0 {
+            self.snow = self.snow.saturating_add(n);
+        }
+        if let Some(bt) = self.by_type.get_mut(t) {
+            *bt = bt.saturating_add(n);
+        }
+    }
+
+    fn add(&self, other: &Self) -> Self {
+        let mut out = *self;
+        out.units = out.units.saturating_add(other.units);
+        out.snow = out.snow.saturating_add(other.snow);
+        for (dst, &src) in out.by_type.iter_mut().zip(&other.by_type) {
+            *dst = dst.saturating_add(src);
+        }
+        out
+    }
+}
+
+/// Per-candidate admitted-mana summary for upper-bound pruning.
+#[derive(Clone, Copy)]
+pub(super) struct Stats {
+    pub(super) orig: u8,
+    creature: bool,
+    useful: u16,
+    mana: Acc,
+}
+
+impl Stats {
+    const ZERO: Self = Self {
+        orig: 0,
+        creature: false,
+        useful: 0,
+        mana: Acc::ZERO,
+    };
+
+    fn of(cand: &Cand, orig: u8, want_types: u8) -> Self {
+        let mut s = Self {
+            orig,
+            creature: cand.creature,
+            ..Self::ZERO
+        };
+        match cand.yield_ {
+            Yield::Fixed { words, len, .. } => {
+                for &w in words.iter().take(usize::from(len)) {
+                    let k = unit::key_of(w);
+                    let n = ((w >> 16) & 0xff) as u16;
+                    let t = usize::from(unit::ty(k));
+                    s.mana.note_word(k, n);
+                    if unit::class(k) == 0 && t < unit::TYPES && want_types & (1 << t) != 0 {
+                        s.useful = s.useful.saturating_add(n);
+                    }
+                }
+            }
+            Yield::Flex { rest, mask, .. } => {
+                let m = mask & TYPE_BITS;
+                if unit::class(rest) == 0 && m != 0 {
+                    s.mana.units = 1;
+                    s.useful = u16::from(m & want_types != 0);
+                    s.mana.snow = u16::from(unit::attr(rest) & unit::SNOW != 0);
+                    for (t, bt) in s.mana.by_type.iter_mut().enumerate() {
+                        *bt = u16::from(m & (1 << t) != 0);
+                    }
+                }
+            }
+        }
+        s
+    }
+}
+
+/// Suffix sum and single-candidate maximum for one bounded quantity.
+#[derive(Clone, Copy)]
+struct Cap {
+    sum: u16,
+    max: u16,
+}
+
+impl Cap {
+    const ZERO: Self = Self { sum: 0, max: 0 };
+
+    fn add(&mut self, v: u16) {
+        self.sum = self.sum.saturating_add(v);
+        self.max = self.max.max(v);
+    }
+
+    fn bound(self, rem: u8) -> u16 {
+        self.sum.min(self.max.saturating_mul(u16::from(rem)))
+    }
+}
+
+fn pair_bound(a: Cap, b: Cap, rem: [u8; 2]) -> u16 {
+    a.bound(rem[0]).saturating_add(b.bound(rem[1]))
+}
+
+/// Suffix upper bounds over one kind (non-creature or creature) in `idx..n`.
+#[derive(Clone, Copy)]
+struct Bounds {
+    count: u8,
+    units: Cap,
+    useful: Cap,
+    snow: Cap,
+    by_type: [Cap; unit::TYPES],
+}
+
+impl Bounds {
+    const ZERO: Self = Self {
+        count: 0,
+        units: Cap::ZERO,
+        useful: Cap::ZERO,
+        snow: Cap::ZERO,
+        by_type: [Cap::ZERO; unit::TYPES],
+    };
+
+    fn include(&mut self, s: &Stats) {
+        self.count += 1;
+        self.units.add(s.mana.units);
+        self.useful.add(s.useful);
+        self.snow.add(s.mana.snow);
+        for (bt, &v) in self.by_type.iter_mut().zip(&s.mana.by_type) {
+            bt.add(v);
+        }
+    }
+}
+
+enum Step {
+    Found(u32),
+    Miss,
+    Budget,
+}
+
+pub(super) struct Search<'a> {
+    pool: &'a [u32; unit::CELLS],
+    pips: &'a Pips,
+    cands: &'a [Cand],
+    pub(super) stats: [Stats; MAX_CANDS],
+    suf: [[Bounds; 2]; MAX_CANDS + 1],
+    total_pips: u16,
+    need_snow: u16,
+    nodes: u32,
+}
+
+impl<'a> Search<'a> {
+    pub(super) fn new(pool: &'a [u32; unit::CELLS], pips: &'a Pips, cands: &'a [Cand]) -> Self {
+        let n = cands.len();
+        let mut order = [0u8; MAX_CANDS];
+        for (i, slot) in order.iter_mut().enumerate().take(n) {
+            *slot = i as u8;
+        }
+        if let Some(slice) = order.get_mut(..n) {
+            sort_by_key(cands, slice);
+        }
+        let mut want_types = 0u8;
+        let need_snow = u16::from(pips.get(SNOW).copied().unwrap_or(0));
+        let mut total_pips =
+            u16::from(pips.get(GENERIC).copied().unwrap_or(0)).saturating_add(need_snow);
+        for (t, &p) in pips.iter().enumerate().take(unit::TYPES) {
+            if p > 0 {
+                want_types |= 1 << t;
+                total_pips = total_pips.saturating_add(u16::from(p));
+            }
+        }
+        let mut stats = [Stats::ZERO; MAX_CANDS];
+        for (dst, &orig) in stats.iter_mut().zip(&order).take(n) {
+            if let Some(c) = cands.get(usize::from(orig)) {
+                *dst = Stats::of(c, orig, want_types);
+            }
+        }
+        let mut suf = [[Bounds::ZERO; 2]; MAX_CANDS + 1];
+        for i in (0..n).rev() {
+            let mut cur = suf.get(i + 1).copied().unwrap_or([Bounds::ZERO; 2]);
+            if let Some(st) = stats.get(i)
+                && let Some(b) = cur.get_mut(usize::from(st.creature))
+            {
+                b.include(st);
+            }
+            if let Some(dst) = suf.get_mut(i) {
+                *dst = cur;
+            }
+        }
+        Self {
+            pool,
+            pips,
+            cands,
+            stats,
+            suf,
+            total_pips,
+            need_snow,
+            nodes: 0,
+        }
+    }
+
+    fn group_can_pay(&self, include_creatures: bool) -> bool {
+        let mut s = Supply::of(*self.pool);
+        let mut exact = true;
+        for st in self.stats.iter().take(self.cands.len()) {
+            if (include_creatures || !st.creature)
+                && let Some(c) = self.cands.get(usize::from(st.orig))
+            {
+                exact &= add_cand(&mut s, c);
+            }
+        }
+        !exact || mana::pays(&s, self.pips, 0)
+    }
+
+    fn feasible(&self, cur: &Acc, idx: usize, rem: [u8; 2]) -> bool {
+        let Some(&[b0, b1]) = self.suf.get(idx) else {
+            return false;
+        };
+        if rem[0] > b0.count || rem[1] > b1.count {
+            return false;
+        }
+        if cur
+            .units
+            .saturating_add(pair_bound(b0.units, b1.units, rem))
+            < self.total_pips
+        {
+            return false;
+        }
+        if self.need_snow > 0
+            && cur.snow.saturating_add(pair_bound(b0.snow, b1.snow, rem)) < self.need_snow
+        {
+            return false;
+        }
+        self.types_feasible(cur, (&b0, &b1), rem)
+    }
+
+    fn types_feasible(&self, cur: &Acc, (b0, b1): (&Bounds, &Bounds), rem: [u8; 2]) -> bool {
+        let mut deficit = 0u16;
+        for (t, &need_u8) in self.pips.iter().enumerate().take(unit::TYPES) {
+            if need_u8 == 0 {
+                continue;
+            }
+            let need = u16::from(need_u8);
+            let have = cur.by_type.get(t).copied().unwrap_or(0);
+            let c0 = b0.by_type.get(t).copied().unwrap_or(Cap::ZERO);
+            let c1 = b1.by_type.get(t).copied().unwrap_or(Cap::ZERO);
+            if have.saturating_add(pair_bound(c0, c1, rem)) < need {
+                return false;
+            }
+            deficit = deficit.saturating_add(need.saturating_sub(have));
+        }
+        deficit <= pair_bound(b0.useful, b1.useful, rem)
+    }
+
+    fn pays_mask(&self, mut mask: u32) -> bool {
+        let mut s = Supply::of(*self.pool);
+        while mask != 0 {
+            let i = mask.trailing_zeros() as usize;
+            mask &= mask - 1;
+            if let Some(st) = self.stats.get(i)
+                && let Some(c) = self.cands.get(usize::from(st.orig))
+            {
+                let _ = add_cand(&mut s, c);
+            }
+        }
+        mana::pays(&s, self.pips, 0)
+    }
+
+    fn dfs(&mut self, idx: usize, rem: [u8; 2], mask: u32, cur: Acc) -> Step {
+        if self.nodes >= MAX_NODES {
+            return Step::Budget;
+        }
+        self.nodes += 1;
+        if !self.feasible(&cur, idx, rem) {
+            return Step::Miss;
+        }
+        if rem == [0, 0] {
+            return if self.pays_mask(mask) {
+                Step::Found(mask)
+            } else {
+                Step::Miss
+            };
+        }
+        let Some(st) = self.stats.get(idx).copied() else {
+            return Step::Miss;
+        };
+        let ci = usize::from(st.creature);
+        if rem.get(ci).copied().unwrap_or(0) > 0 {
+            let mut next_rem = rem;
+            if let Some(r) = next_rem.get_mut(ci) {
+                *r -= 1;
+            }
+            match self.dfs(idx + 1, next_rem, mask | (1u32 << idx), cur.add(&st.mana)) {
+                Step::Miss => {}
+                done => return done,
+            }
+        }
+        self.dfs(idx + 1, rem, mask, cur)
+    }
+
+    pub(super) fn run(&mut self, pool_acc: Acc) -> Option<(u32, usize)> {
+        if !self.group_can_pay(true) {
+            return None;
+        }
+        let n = self.cands.len() as u8;
+        let nc = self.suf.first().map_or(0, |b| b[0].count);
+        let cr = self.suf.first().map_or(0, |b| b[1].count);
+        for target_c in 0..=cr {
+            if target_c == 0 && !self.group_can_pay(false) {
+                continue;
+            }
+            for target_k in target_c.max(1)..=n {
+                let target_nc = target_k - target_c;
+                if target_nc > nc {
+                    continue;
+                }
+                let rem = [target_nc, target_c];
+                if !self.feasible(&pool_acc, 0, rem) {
+                    continue;
+                }
+                match self.dfs(0, rem, 0, pool_acc) {
+                    Step::Found(mask) => return Some((mask, usize::from(target_k))),
+                    Step::Budget => return None,
+                    Step::Miss => {}
+                }
+            }
+        }
+        None
+    }
+}
