@@ -9,16 +9,20 @@ record, so the first line where two traces differ is where a live lockstep run w
 stopped. This tool only reads traces; it never runs an engine. Output is deterministic (sorted
 keys, no clock). A measured parity.json or report is never committed.
 
-Classes of the first divergence (a game's pair record stream is its D, S, E and X lines in file
-order; O and P lines are side data keyed by game and k):
+Classes of the first divergence (a game's pair record stream is its D, S, B, E and X lines in file
+order; O, P and U lines are side data keyed by game and k):
 
   start        the first S (k = 0) differs
   sequence     a different record kind, k, seat, kind or purpose at the same place
   options      same decision, different options hash or count (with O: the options one side lists)
-  policy       same decision and options hash, different chosen index (or action)
+  policy       same decision, options and bot view: the bot copies disagree (detail.repro is the missing golden row)
   projection   decisions equal, an S hash differs (with P: the differing field names)
+  botview      the bot's input differs (B), with U: the differing field names
   payment      a projection whose differing fields are only tapped flags or pool
   terminal     the E record differs, or one trace ends where the other goes on
+
+For `policy` when both sides have O and U at k, `detail.repro` carries the inputs of the missing
+heuristic.tsv row (the seed comes from game g's start line, which parity.py does not read).
 
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable or error sits at or before the divergence (or anywhere in an identical game) on
@@ -30,7 +34,7 @@ import struct
 import sys
 
 EXCLUDE = ("chance", "stall", "unencodable", "refused", "error", "missing")
-CLASSES = ("start", "sequence", "options", "policy", "projection", "payment", "terminal")
+CLASSES = ("start", "sequence", "options", "policy", "projection", "botview", "payment", "terminal")
 X_CLASSES = ("chance", "stall", "unencodable", "error")
 KEEP = 10
 SCHEMA = "parity/1"
@@ -108,9 +112,20 @@ def _projection(f):
     return ("P", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), bytes.fromhex(raw))
 
 
+def _botview(f):
+    return ("B", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), _hex(f[2]))
+
+
+def _view_bytes(f):
+    raw = f[2]
+    if len(raw) % 2 or any(c not in "0123456789abcdef" for c in raw):
+        raise ValueError("invalid lowercase hex field")
+    return ("U", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), bytes.fromhex(raw))
+
+
 # tag -> (field count after the tag, constructor)
 RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _exception),
-           "O": (3, _options), "P": (3, _projection)}
+           "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes)}
 
 
 def parse_line(line):
@@ -150,8 +165,8 @@ def parse_trace(path, text=None):
                 raise ValueError("record before the header line")
         except ValueError as e:
             raise ParseError(f"{path}:{no}: {e}") from None
-        game = games.setdefault(rec[1], {"stream": [], "O": {}, "P": {}})
-        if rec[0] in ("O", "P"):
+        game = games.setdefault(rec[1], {"stream": [], "O": {}, "P": {}, "U": {}})
+        if rec[0] in ("O", "P", "U"):
             game[rec[0]][rec[2]] = rec[3]
         else:
             game["stream"].append(rec)
@@ -163,12 +178,12 @@ def parse_trace(path, text=None):
 # ---------------------------------------------------------------- projection fields
 
 def _decode_projection(b):
-    """Projection bytes (canon.rs layout) to a flat {field name: value} dict."""
+    """Projection bytes (canon.rs layout) to (flat {field name: value} dict, end offset)."""
     pos = 0
 
     def take(fmt):
         nonlocal pos
-        size = struct.calcsize(fmt)
+        size = struct.calcsize("<" + fmt)
         vals = struct.unpack_from("<" + fmt, b, pos)
         pos += size
         return vals if len(vals) > 1 else vals[0]
@@ -191,18 +206,15 @@ def _decode_projection(b):
         entries.append(take("HBBHHHHH"))
     out["battlefield"] = entries
     out["stack"] = tuple(u16_list())
-    return out
+    return out, pos
 
 
 BF_FIELDS = ("ref", "controller", "tapped", "damage", "plus_one", "minus_one", "loyalty", "attached_to")
+VIEW_VERSION = 1
+PERM_FIELDS = ("power", "toughness", "types", "keywords", "status", "combat")
 
 
-def projection_fields(a, b):
-    """Sorted names of the fields in which two projection byte strings differ."""
-    try:
-        fa, fb = _decode_projection(a), _decode_projection(b)
-    except struct.error:
-        return ["bytes"]
+def _diff_projection(fa, fb):
     names = set()
     for key in set(fa) | set(fb):
         if key == "battlefield":
@@ -217,12 +229,75 @@ def projection_fields(a, b):
             for i, name in enumerate(BF_FIELDS):
                 if x[i] != y[i]:
                     names.add("battlefield." + name)
+    return names
+
+
+def projection_fields(a, b):
+    """Sorted names of the fields in which two projection byte strings differ."""
+    try:
+        (fa, _), (fb, _) = _decode_projection(a), _decode_projection(b)
+    except struct.error:
+        return ["bytes"]
+    return sorted(_diff_projection(fa, fb))
+
+
+def _decode_view(b):
+    """Bot view bytes (canon/view.rs layout) to a dict of decoded fields."""
+    proj, pos = _decode_projection(b)
+
+    def take(fmt):
+        nonlocal pos
+        size = struct.calcsize("<" + fmt)
+        vals = struct.unpack_from("<" + fmt, b, pos)
+        pos += size
+        return vals if len(vals) > 1 else vals[0]
+
+    version = take("B")
+    if version != VIEW_VERSION:
+        raise ValueError(f"unsupported bot view version {version}")
+    seat, mulligans = take("B"), take("B")
+    hand = [take("HBB") for _ in range(take("H"))]
+    castable = [take("HBB") for _ in range(take("H"))]
+    perm = [take("hhBBBH") for _ in range(take("H"))]
+    declared = [take("HH") for _ in range(take("H"))]
+    if pos != len(b):
+        raise ValueError("trailing bot view bytes")
+    return {
+        "projection": proj,
+        "version": version,
+        "seat": seat,
+        "mulligans": mulligans,
+        "hand": hand,
+        "castable": castable,
+        "perm": perm,
+        "declared": declared,
+    }
+
+
+def view_fields(a, b):
+    """Sorted names of the fields in which two bot view byte strings differ."""
+    try:
+        va, vb = _decode_view(a), _decode_view(b)
+    except (struct.error, ValueError):
+        return ["bytes"]
+    names = _diff_projection(va["projection"], vb["projection"])
+    for key in ("seat", "mulligans", "hand", "castable", "declared"):
+        if va[key] != vb[key]:
+            names.add(key)
+    pa, pb = va["perm"], vb["perm"]
+    if len(pa) != len(pb):
+        names.add("perm")
+    else:
+        for x, y in zip(pa, pb):
+            for i, name in enumerate(PERM_FIELDS):
+                if x[i] != y[i]:
+                    names.add("perm." + name)
     return sorted(names)
 
 
 # ---------------------------------------------------------------- one pair, one game
 
-def _pair_field(tag, ra, rb):
+def _pair_field(tag, ra, rb, ga=None, gb=None):
     """Class and field text for the first differing records ra, rb (non-X)."""
     if ra is None or rb is None:
         present = ra or rb
@@ -236,6 +311,12 @@ def _pair_field(tag, ra, rb):
         return "sequence", "k"
     if tag == "S":
         return None
+    if tag == "B":
+        ua = ga.get("U", {}).get(ra[2]) if ga else None
+        ub = gb.get("U", {}).get(rb[2]) if gb else None
+        if ua is None or ub is None:
+            return "botview", "view_hash"
+        return "botview", ",".join(view_fields(ua, ub)) or "bytes"
     seq = [n for n, x, y in zip(("seat", "kind", "purpose"), ra[3:6], rb[3:6]) if x != y]
     if seq:
         return "sequence", ",".join(seq)
@@ -300,7 +381,7 @@ def compare_game(ga, gb):
     ra = sa[i] if i < len(sa) else None
     rb = sb[i] if i < len(sb) else None
     tag = (ra or rb)[0]
-    found = _pair_field(tag, ra, rb)
+    found = _pair_field(tag, ra, rb, ga, gb)
     if found is None:
         cls, field = _sync_class(ga, gb, ra, i)
     else:
@@ -311,7 +392,12 @@ def compare_game(ga, gb):
     else:
         k = ra[2]
     res = {"status": "diverged", "class": cls, "k": k, "field": field}
-    detail = _option_detail(ga, gb, ra, rb) if cls == "options" else None
+    if cls == "options":
+        detail = _option_detail(ga, gb, ra, rb)
+    elif cls == "policy":
+        detail = _policy_detail(ga, gb, ra, rb)
+    else:
+        detail = None
     if detail:
         res["detail"] = detail
     res["depth"] = round(min(1.0, k / _total(sa, sb)), 6)
@@ -324,6 +410,22 @@ def _option_detail(ga, gb, ra, rb):
     if oa is None or ob is None:
         return None
     return {"only_left": sorted(set(oa) - set(ob)), "only_right": sorted(set(ob) - set(oa))}
+
+
+def _policy_detail(ga, gb, ra, rb):
+    k = ra[2]
+    oa, ob = ga.get("O", {}).get(k), gb.get("O", {}).get(k)
+    ua, ub = ga.get("U", {}).get(k), gb.get("U", {}).get(k)
+    if oa is None or ob is None or ua is None or ub is None:
+        return None
+    return {"repro": {
+        "kind": ra[4],
+        "purpose": ra[5],
+        "options": ",".join(oa),
+        "view_hex": ua.hex(),
+        "left_chosen": ra[8],
+        "right_chosen": rb[8],
+    }}
 
 
 # ---------------------------------------------------------------- aggregation

@@ -118,6 +118,8 @@ struct Row {
     /// Def carries `ascend` (CR 702.131b; kept even when a mutant suppresses
     /// `TEN_PERMANENTS` so mutation fixtures can identify Ascend permanents).
     ascend: bool,
+    /// Hand-zone activated abilities mask (bit per index; CR 702.29a).
+    hand_abilities: u8,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -206,8 +208,9 @@ pub struct ScenarioProgram {
     no_cloak_ward: bool,
     /// Under `SiegeNotSiege`, the Siege subtype id reads as 0 (CR 310.12a).
     no_siege: bool,
-    no_subtype_kinds: bool, // `SubtypeKindsUnread` (CR 205.3d)
-    ward_costs: Vec<Pips>,  // `program::ward`
+    no_subtype_kinds: bool,  // `SubtypeKindsUnread` (CR 205.3d)
+    no_hand_abilities: bool, // `CyclingHandIgnored` (CR 702.29a)
+    ward_costs: Vec<Pips>,   // `program::ward`
 }
 
 /// The `Program::has_*` facts of the rows' lane-filled fields
@@ -222,6 +225,7 @@ struct Has {
     class_levels: bool,
     static_conds: bool,
     ascend: bool,
+    hand_abilities: bool,
 }
 
 /// Target `i`'s spec with its `where` words compiled into its filter (02
@@ -250,6 +254,8 @@ impl ScenarioProgram {
             no_cloak_ward: mutation == Mutation::Cr2Tokens(mutant::cr2_tokens::M::CloakNoWard),
             no_siege: mutation == Mutation::Cr2Pwbattle(mutant::cr2_pwbattle::M::SiegeNotSiege),
             no_subtype_kinds: mutation == Mutation::SubtypeKindsUnread,
+            no_hand_abilities: mutation
+                == Mutation::Cr2Keywords(mutant::cr2_keywords::M::CyclingHandIgnored),
             ..Self::default()
         };
         let mut ids = Ids::default();
@@ -318,6 +324,7 @@ impl ScenarioProgram {
                 r.static_conds
                     .contains(&gx_view::ce::part::static_cond::TEN_PERMANENTS)
             }),
+            hand_abilities: any(|r| r.hand_abilities != 0),
         };
         self.faced |= any(|r| r.face_down_cast);
         self.triggers = any(|r| !r.triggers.is_empty());
@@ -513,6 +520,7 @@ impl ScenarioProgram {
                 ..Spell::EMPTY
             },
             costs: &a.legs,
+            zone: a.zone,
             ..Ability::default()
         })
     }
@@ -702,6 +710,14 @@ impl Program for ScenarioProgram {
     }
     fn has_ascend(&self) -> bool {
         self.has.ascend
+    }
+    fn has_hand_abilities(&self) -> bool {
+        self.has.hand_abilities
+    }
+    fn hand_abilities(&self, card: u16, face: u8) -> u8 {
+        self.face_at(card, face)
+            .filter(|_| !self.no_hand_abilities)
+            .map_or(0, |r| r.hand_abilities)
     }
 }
 

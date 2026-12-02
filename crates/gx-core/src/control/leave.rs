@@ -61,8 +61,12 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use super::{Ctx, GameStore, StepError};
 
 mod designations;
+mod grantees;
+mod shields;
 mod withdraw;
 
+use grantees::grantees;
+pub use shields::{shield_ends, stage_shield_ends};
 pub use withdraw::WITHDRAWN;
 use withdraw::{abandon_casts, drop_mana_abilities, withdraw};
 
@@ -115,30 +119,6 @@ fn seat_in(mask: u8, s: u8) -> bool {
 fn own_zone(z: u8, s: u8) -> bool {
     let s = usize::from(s);
     z == zone::library(s) || z == zone::hand(s) || z == zone::graveyard(s)
-}
-
-/// The seats a `ce` record's layer-2 parts give control to (CR 613.1b):
-/// a part's seat operand, its `regs` seat, or the effect's controller. The
-/// record's parts run from its first part to the routine's last (06).
-fn grantees(
-    prog: &dyn gx_view::ce::part::Program,
-    routine: u16,
-    part: u8,
-    ctl: u8,
-    regs: [i16; 3],
-) -> u8 {
-    use gx_view::ce::part::{Op, Part};
-    (0..8u8)
-        .map_while(|i| gx_view::ce::part_of(prog, routine, part.wrapping_add(i)))
-        .filter(|p| p.op == Op::Control)
-        .fold(0u8, |m, p| {
-            let seat = match (p.from_regs, p.arg) {
-                (true, _) => regs[0] as u8,
-                (false, Part::EFFECT_CONTROLLER) => ctl,
-                (false, a) => a as u8,
-            };
-            m | 1u8.checked_shl(u32::from(seat)).unwrap_or(0)
-        })
 }
 
 /// Stages the rows of seats `mask` leaving the game (13 "Leave", CR
@@ -528,60 +508,6 @@ impl Leavers<'_> {
     }
 }
 
-/// Calls `push` with one `ShieldEnd` per prevention shield in use (CR 514.2,
-/// 615.1; 07 "Shield lifetime"): every one at cleanup (`leavers` none; a
-/// shield made by a resolving effect lasts until end of turn, and nothing
-/// makes a static one yet), or, for seats `leavers` leaving (800.4a), those
-/// whose recipient is a leaver or is owned by one. A leaver owning only the
-/// source ends nothing: its resolved effects last (800.4a). Cost: the free mask's words while the pool is empty (one compare each),
-/// else one pass over the S/16 rows.
-pub fn shield_ends<G: GameStore>(
-    g: &G,
-    leavers: Option<u8>,
-    mut push: impl FnMut(Event) -> Result<(), StepError>,
-) -> Result<(), StepError> {
-    let f = g.facts();
-    if super::step::none_used(f.shields_free, f.shields.len()) {
-        return Ok(());
-    }
-    let owner = |v: u32| {
-        gx_state::store::resolve(f.slots, ObjRef::from_u32(v))
-            .and_then(|si| f.slots.get(usize::from(si)))
-            .map(|s| s.owner())
-    };
-    for (k, sh) in f.shields.iter().enumerate() {
-        if !word_used(f.shields_free, k) {
-            continue;
-        }
-        let ends = leavers.is_none_or(|m| {
-            let seat = (sh.recipient < crate::exec::SEAT_LIMIT).then_some(sh.recipient as u8);
-            [seat, owner(sh.recipient)]
-                .into_iter()
-                .flatten()
-                .any(|s| seat_in(m, s))
-        });
-        if ends {
-            push(Event::new(EventKind::ShieldEnd, 0).with_c(k as u32))?;
-        }
-    }
-    Ok(())
-}
-
-/// [`shield_ends`] at cleanup (CR 514.2), staged into `env.staged` from row
-/// `from`; returns the next free row.
-pub fn stage_shield_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    from: usize,
-) -> Result<usize, StepError> {
-    let mut rows = Rows {
-        out: cx.env.staged.get_mut(from..).unwrap_or(&mut []),
-        n: 0,
-        count_only: false,
-    };
-    shield_ends(&*cx.g, None, |ev| rows.push(ev))?;
-    Ok(from + rows.n)
-}
-
 /// The `GameOver` row once seats `rest` are all that remain (CR 104.2a: the
 /// last seat wins; 104.4a: none left is a draw), else none.
 pub fn game_over_row(rest: u8) -> Option<Event> {
@@ -726,10 +652,14 @@ pub fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// the last of them when at most one seat remains (104.2a, 104.4a), as one
 /// batch through `act`, then the rest of a split departure at once
 /// ([`rest`]). Nothing when `mask` is none or the game is over. Returns
-/// whether a batch waits in a `Replace` frame.
+/// whether a batch waits in a `Replace` frame. `stamp` is a frame byte and
+/// the value to write there: written once the first batch is in or waits, so
+/// a stall before it leaves the caller's stage unchanged and the next step
+/// stages the tail again (#429).
 pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
+    stamp: (usize, u8),
 ) -> Result<bool, StepError> {
     if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
         return Ok(false);
@@ -737,8 +667,14 @@ pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let live = cx.live_mask();
     let waits = match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
         Batch::Empty => return Ok(false),
-        Batch::Done(_) => rest(cx)?,
-        Batch::Waits => true,
+        Batch::Done(_) => {
+            cx.set(stamp.0, 1, u64::from(stamp.1))?;
+            rest(cx)?
+        }
+        Batch::Waits => {
+            cx.set(stamp.0, 1, u64::from(stamp.1))?;
+            true
+        }
     };
     Ok(waits)
 }

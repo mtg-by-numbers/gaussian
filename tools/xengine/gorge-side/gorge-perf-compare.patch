@@ -10254,10 +10254,10 @@ index 0000000000..192345365c
 +main "$@"
 diff --git a/scripts/perf-compare-run.py b/scripts/perf-compare-run.py
 new file mode 100755
-index 0000000000..525f0c8cab
+index 0000000000..51aab0c282
 --- /dev/null
 +++ b/scripts/perf-compare-run.py
-@@ -0,0 +1,1500 @@
+@@ -0,0 +1,1657 @@
 +#!/usr/bin/env python3
 +"""perf-compare-run.py: cross-engine parity and timed throughput runner, one results file.
 +
@@ -10299,12 +10299,12 @@ index 0000000000..525f0c8cab
 +import sys
 +import time
 +
-+SCHEMA = "perf-compare/2"
++SCHEMA = "perf-compare/3"
 +WARNING = "Numbers collected on a loaded machine are not valid benchmark results."
 +METRICS = [
 +    "wall_ns_per_game", "wall_ns_per_decision", "wall_ns_per_turn", "cpu_ns_per_game",
-+    "instructions_per_game", "instructions_per_decision", "turns_per_game", "decisions_per_game",
-+    "self_ns_per_game",
++    "instructions_per_game", "instructions_per_decision", "cycles_per_game", "ipc",
++    "turns_per_game", "decisions_per_game", "self_ns_per_game",
 +]
 +PARITY_POLICIES = ("canon-fixed", "canon-random")
 +POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random"}
@@ -10423,7 +10423,7 @@ index 0000000000..525f0c8cab
 +    perf_out = out_prefix + ".perf"
 +    cmd = ["taskset", "-c", str(core)]
 +    if use_perf:
-+        cmd += ["perf", "stat", "-x,", "-e", "instructions:u", "-o", perf_out, "--"]
++        cmd += ["perf", "stat", "-x,", "-e", "instructions:u,cycles:u", "-o", perf_out, "--"]
 +    cmd += [binary] + args
 +    env = dict(os.environ, GOMAXPROCS="1")
 +    if extra_env:
@@ -10438,16 +10438,20 @@ index 0000000000..525f0c8cab
 +        die(f"{' '.join(cmd)} exited {code}: {open(out_prefix + '.stderr').read()[-2000:]}")
 +    stats = last_json(open(out_prefix + ".stdout").read())
 +    instr = None
++    cyc = None
 +    if use_perf and os.path.isfile(perf_out):
 +        for line in open(perf_out):
 +            f = line.split(",")
 +            if len(f) > 2 and "instructions" in f[2] and f[0].strip().isdigit():
 +                instr = int(f[0])
++            if len(f) > 2 and "cycles" in f[2] and f[0].strip().isdigit():
++                cyc = int(f[0])
 +    return {
 +        "wall_ns": t1 - t0,
 +        "cpu_ns": int((ru.ru_utime + ru.ru_stime) * 1e9),
 +        "maxrss_kb": ru.ru_maxrss,
 +        "instructions": instr,
++        "cycles": cyc,
 +        "games": stats.get("games"),
 +        "turns": stats.get("turns"),
 +        "decisions": stats.get("decisions"),
@@ -11308,7 +11312,7 @@ index 0000000000..525f0c8cab
 +                "manifest": manifest, "parity": True, "parity_only": True,
 +            },
 +            "parity": parity_doc,
-+            "floor": {}, "warm": {}, "runs": [], "rounds": [], "sweep": [], "summary": {}, "digests": {},
++            "floor": {}, "warm": {}, "startup": {}, "runs": [], "rounds": [], "sweep": [], "summary": {}, "digests": {},
 +        }
 +        with open(os.path.join(out, "results.json"), "w") as fh:
 +            json.dump(doc, fh, indent=1)
@@ -11337,12 +11341,12 @@ index 0000000000..525f0c8cab
 +        if a.parity:
 +            fargs = canon_args(name, seats, active_decks_dir, 0, "canon-fixed",
 +                               warm_seeds, parity_info["start_path"])
-+            floor[name] = run_once(core, binary, fargs, pre, False,
++            floor[name] = run_once(core, binary, fargs, pre, use_perf,
 +                                   extra_env=engine_env(name, manifest, parity_info["start_sha256"]))
 +            w = parity_info["parity_runs"]["canon-fixed"][name]
 +            w_games = parity_info["games"]
 +        else:
-+            floor[name] = run_once(core, binary, fixed_args(0, warm_seeds, pre + ".tsv"), pre, False)
++            floor[name] = run_once(core, binary, fixed_args(0, warm_seeds, pre + ".tsv"), pre, use_perf)
 +            pre = os.path.join(work, f"warm-{name}")
 +            w = run_once(core, binary, fixed_args(a.warm_games, warm_seeds, pre + ".tsv"), pre, False)
 +            w_games = a.warm_games
@@ -11447,6 +11451,8 @@ index 0000000000..525f0c8cab
 +                            canon_dig[name] = lines
 +                        common = min(len(lines), len(canon_dig[name]))
 +                        m["deterministic"] = lines[:common] == canon_dig[name][:common]
++                        if m["deterministic"] and len(lines) > len(canon_dig[name]):
++                            canon_dig[name] = lines
 +                    runs.append(m)
 +                    res[tag] = m
 +                gg, g3 = res["g"], res["3g"]
@@ -11455,6 +11461,7 @@ index 0000000000..525f0c8cab
 +                dturns = diff(gg, g3, "turns")
 +                dwall = diff(gg, g3, "wall_ns")
 +                dinstr = diff(gg, g3, "instructions")
++                dcyc = diff(gg, g3, "cycles")
 +                self_ns = (g3["self_secs"] * 1e9 / (3 * g)) if (g3["self_secs"] is not None) else None
 +                rnd_rec = {
 +                    "engine": name, "round": r, "order_pos": pos, "games_g": g, "quiet": quiet, "load1": l1,
@@ -11464,6 +11471,8 @@ index 0000000000..525f0c8cab
 +                    "cpu_ns_per_game": diff(gg, g3, "cpu_ns") / dg,
 +                    "instructions_per_game": ratio(dinstr, dg),
 +                    "instructions_per_decision": ratio(dinstr, ddec),
++                    "cycles_per_game": ratio(dcyc, dg),
++                    "ipc": ratio(dinstr, dcyc),
 +                    "turns_per_game": ratio(dturns, dg),
 +                    "decisions_per_game": ratio(ddec, dg),
 +                    "self_ns_per_game": self_ns,
@@ -11485,7 +11494,7 @@ index 0000000000..525f0c8cab
 +                      + (f", {dinstr / dg / 1e6:.2f} M instr/game" if dinstr is not None else "") + note,
 +                      flush=True)
 +
-+    # 3. Core sweep: N pinned copies at once, G games each.
++    # 3. Core sweep: N pinned copies at once, G and 3G games each (differenced over 2G so start-up cancels).
 +    sweep = []
 +    levels = []
 +    for tok in a.sweep.split():
@@ -11493,41 +11502,61 @@ index 0000000000..525f0c8cab
 +        if 1 <= n <= len(phys) and n not in levels:
 +            levels.append(n)
 +    sweep_policy = perf_policies[0]
++
++    def run_sweep_batch(name, binary, n_cores, n_games, tag):
++        procs = []
++        t0 = time.monotonic_ns()
++        for w in range(n_cores):
++            pre = os.path.join(work, f"sweep-{name}-c{n_cores}-{tag}-w{w}")
++            if a.parity:
++                sargs = canon_args(name, seats, active_decks_dir, n_games, sweep_policy, seeds, start_path)
++                env = dict(os.environ, GOMAXPROCS="1", **engine_env(name, manifest, start_sha))
++            else:
++                sargs = fixed_args(n_games, seeds, pre + ".tsv")
++                env = dict(os.environ, GOMAXPROCS="1")
++            cmd = ["taskset", "-c", str(phys[w]), binary] + sargs
++            so, se = open(pre + ".stdout", "w"), open(pre + ".stderr", "w")
++            procs.append((subprocess.Popen(cmd, stdout=so, stderr=se, env=env), pre, so, se))
++        ok = True
++        for p, pre, so, se in procs:
++            ok &= p.wait() == 0
++            so.close()
++            se.close()
++        t1 = time.monotonic_ns()
++        if not ok:
++            die(f"sweep failed: {name} at {n_cores} cores ({tag})")
++        if a.parity:
++            exp_n = expected_hashes[sweep_policy][name].get(n_games)
++            det = all(last_json(open(pre + ".stdout").read()).get("trace_hash") == exp_n
++                      for _, pre, _, _ in procs)
++        else:
++            ref = canon_dig[name][:n_games] if name in canon_dig else digest_lines(procs[0][1] + ".tsv")
++            det = all(digest_lines(pre + ".tsv") == ref for _, pre, _, _ in procs)
++        return (t1 - t0) / 1e9, det
++
 +    for name, binary in engines:
 +        g = games_g[name]
 +        for n in sorted(levels):
-+            procs = []
-+            t0 = time.monotonic_ns()
-+            for w in range(n):
-+                pre = os.path.join(work, f"sweep-{name}-c{n}-w{w}")
-+                if a.parity:
-+                    sargs = canon_args(name, seats, active_decks_dir, g, sweep_policy, seeds, start_path)
-+                    env = dict(os.environ, GOMAXPROCS="1", **engine_env(name, manifest, start_sha))
-+                else:
-+                    sargs = fixed_args(g, seeds, pre + ".tsv")
-+                    env = dict(os.environ, GOMAXPROCS="1")
-+                cmd = ["taskset", "-c", str(phys[w]), binary] + sargs
-+                so, se = open(pre + ".stdout", "w"), open(pre + ".stderr", "w")
-+                procs.append((subprocess.Popen(cmd, stdout=so, stderr=se, env=env), pre, so, se))
-+            ok = True
-+            for p, pre, so, se in procs:
-+                ok &= p.wait() == 0
-+                so.close()
-+                se.close()
-+            t1 = time.monotonic_ns()
-+            if not ok:
-+                die(f"sweep failed: {name} at {n} cores")
-+            if a.parity:
-+                exp_g = expected_hashes[sweep_policy][name].get(g)
-+                det = all(last_json(open(pre + ".stdout").read()).get("trace_hash") == exp_g
-+                          for _, pre, _, _ in procs)
-+            else:
-+                first = canon_dig[name][:g]
-+                det = all(digest_lines(pre + ".tsv") == first for _, pre, _, _ in procs)
-+            wall = (t1 - t0) / 1e9
-+            sweep.append({"engine": name, "cores": n, "games_per_worker": g, "wall_s": wall,
-+                          "aggregate_games_per_s": n * g / wall, "per_core_games_per_s": g / wall, "deterministic": det})
-+            print(f"sweep {name} x{n}: {n * g / wall:.1f} games/s aggregate", flush=True)
++            wall_g, det_g = run_sweep_batch(name, binary, n, g, "g")
++            wall_3g, det_3g = run_sweep_batch(name, binary, n, 3 * g, "3g")
++            dwall = wall_3g - wall_g
++            dg = 2 * g
++            play_per_core = (dg / dwall) if dwall > 0 else None
++            play_agg = (n * dg / dwall) if dwall > 0 else None
++            play_us = (dwall * 1e6 / dg) if dwall > 0 else None
++            sweep.append({
++                "engine": name, "cores": n, "games_per_worker": g,
++                "wall_s": wall_g, "wall_g_s": wall_g, "wall_3g_s": wall_3g,
++                "play_games_per_worker": dg, "play_wall_s": dwall,
++                "play_aggregate_games_per_s": play_agg,
++                "play_per_core_games_per_s": play_per_core,
++                "play_us_per_game": play_us,
++                "aggregate_games_per_s": n * g / wall_g,
++                "per_core_games_per_s": g / wall_g,
++                "deterministic": det_g and det_3g,
++            })
++            play_str = f"{play_agg:.1f} play" if play_agg is not None else "n/a play"
++            print(f"sweep {name} x{n}: {play_str}, {n * g / wall_g:.1f} raw games/s aggregate", flush=True)
 +
 +    summary_by_policy = {}
 +    if a.parity:
@@ -11559,6 +11588,7 @@ index 0000000000..525f0c8cab
 +            sw = [s for s in sweep if s["engine"] == name]
 +            summary[name] = make_summary_row(rs, floor[name]["maxrss_kb"], sw, games_g[name])
 +
++    startup = build_startup(floor, runs, sweep, games_g, [n for n, _ in engines])
 +    host["load1_after"] = load1()
 +    active_files = sorted(f for f in os.listdir(active_decks_dir) if f.endswith(".txt"))
 +    doc = {
@@ -11571,7 +11601,7 @@ index 0000000000..525f0c8cab
 +            "engines": [{"name": n, "bin": b, "bin_sha256": sha256(b)} for n, b in engines],
 +            "manifest": manifest, "parity": a.parity,
 +        },
-+        "floor": floor, "warm": warm, "runs": runs, "rounds": rounds, "sweep": sweep, "summary": summary,
++        "floor": floor, "warm": warm, "startup": startup, "runs": runs, "rounds": rounds, "sweep": sweep, "summary": summary,
 +        "digests": {} if a.parity else {n: os.path.join(out, "digests", f"r0-fixed-{n}-3g.tsv") for n, _ in engines},
 +    }
 +    if a.parity:
@@ -11597,6 +11627,62 @@ index 0000000000..525f0c8cab
 +    print(f"perf-compare: wrote {os.path.join(out, 'results.json')}")
 +
 +
++def build_startup(floor, runs, sweep, games_g, engines_order=None):
++    """Per-engine start-up metrics: floor wall, floor instructions, floor RSS, share of G-game run."""
++    if not floor:
++        return {}
++    names = list(engines_order) if engines_order else list(floor.keys())
++    out = {}
++    for name in names:
++        fl = floor.get(name)
++        if not fl:
++            continue
++        fl_wall = fl["wall_ns"] / 1e9 if fl.get("wall_ns") is not None else None
++        fl_rss_kb = fl.get("maxrss_kb")
++        fl_rss_mb = (fl_rss_kb / 1024.0) if fl_rss_kb is not None else None
++        fl_instr = fl.get("instructions")
++        fl_cyc = fl.get("cycles")
++
++        # G-run median wall and (3*I(G) - I(3G))/2 instruction intercept from paired runs.
++        g_walls = []
++        by_pair = {}
++        for r in (runs or []):
++            if r.get("engine") != name:
++                continue
++            tag = r.get("run")
++            if tag == "g" and r.get("wall_ns") is not None:
++                g_walls.append(r["wall_ns"] / 1e9)
++            if tag in ("g", "3g") and r.get("instructions") is not None:
++                key = (r.get("policy"), r.get("round"))
++                by_pair.setdefault(key, {})[tag] = r["instructions"]
++        intercepts = [
++            (3 * pair["g"] - pair["3g"]) / 2.0
++            for pair in by_pair.values()
++            if "g" in pair and "3g" in pair
++        ]
++        intercept_instr = statistics.median(intercepts) if intercepts else None
++
++        sw1 = next((s for s in (sweep or []) if s.get("engine") == name and s.get("cores") == 1), None)
++        sw1_wall = sw1.get("wall_s") if sw1 else None
++        g_wall = statistics.median(g_walls) if g_walls else sw1_wall
++        share_g = (fl_wall / g_wall) if (fl_wall is not None and g_wall) else None
++        share_sw1 = (fl_wall / sw1_wall) if (fl_wall is not None and sw1_wall) else None
++        out[name] = {
++            "floor_wall_s": fl_wall,
++            "floor_instructions": fl_instr,
++            "floor_cycles": fl_cyc,
++            "intercept_instructions": intercept_instr,
++            "floor_rss_kb": fl_rss_kb,
++            "floor_rss_mb": fl_rss_mb,
++            "games_g": (games_g or {}).get(name),
++            "g_run_wall_s": g_wall,
++            "startup_share_of_g": share_g,
++            "sweep_1c_wall_s": sw1_wall,
++            "startup_share_of_sweep_1c": share_sw1,
++        }
++    return out
++
++
 +def fmt(s, scale=1.0, unit=""):
 +    if not s:
 +        return "-"
@@ -11612,20 +11698,21 @@ index 0000000000..525f0c8cab
 +        print()
 +    has_hash = any("trace_hash" in s or "status" in s for s in summary.values())
 +    if has_hash:
-+        print("| Engine | status | trace_hash | us/game | ns/decision | M instr/game | instr/decision | turns/game | decisions/game | self-timed us/game | peak RSS MB | floor RSS MB | det. | quiet |")
-+        print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
++        print("| Engine | status | trace_hash | us/game | ns/decision | M instr/game | instr/decision | IPC | turns/game | decisions/game | self-timed us/game | peak RSS MB | floor RSS MB | det. | quiet |")
++        print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 +    else:
-+        print("| Engine | us/game | ns/decision | M instr/game | instr/decision | turns/game | decisions/game | self-timed us/game | peak RSS MB | floor RSS MB | det. | quiet |")
-+        print("|---|---|---|---|---|---|---|---|---|---|---|---|")
++        print("| Engine | us/game | ns/decision | M instr/game | instr/decision | IPC | turns/game | decisions/game | self-timed us/game | peak RSS MB | floor RSS MB | det. | quiet |")
++        print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 +    for name, s in summary.items():
 +        if s.get("status") == "different game" or s.get("valid") is False:
 +            th = s.get("trace_hash") or "-"
-+            print(f"| {name} | **different game** | `{th}` | - | - | - | - | - | - | - | - | - | NO | - |")
++            print(f"| {name} | **different game** | `{th}` | - | - | - | - | - | - | - | - | - | - | NO | - |")
 +            continue
 +        peak = f"{s['peak_rss_kb'] / 1024:.0f}" if s.get("peak_rss_kb") is not None else "-"
 +        flr = f"{s['floor_rss_kb'] / 1024:.0f}" if s.get("floor_rss_kb") is not None else "-"
 +        core_cells = (f"{fmt(s['wall_ns_per_game'], 1e3)} | {fmt(s['wall_ns_per_decision'])} | "
 +                      f"{fmt(s['instructions_per_game'], 1e6)} | {fmt(s['instructions_per_decision'])} | "
++                      f"{fmt(s.get('ipc'))} | "
 +                      f"{fmt(s['turns_per_game'])} | {fmt(s['decisions_per_game'])} | "
 +                      f"{fmt(s['self_ns_per_game'], 1e3)} | {peak} | {flr} | "
 +                      f"{'yes' if s['deterministic'] else 'NO'} | {'yes' if s['all_rounds_quiet'] else 'NO'}")
@@ -11635,6 +11722,80 @@ index 0000000000..525f0c8cab
 +            print(f"| {name} | {st} | `{th}` | {core_cells} |")
 +        else:
 +            print(f"| {name} | {core_cells} |")
++
++
++def print_startup_section(doc):
++    startup = doc.get("startup")
++    if not startup:
++        startup = build_startup(
++            doc.get("floor"), doc.get("runs"), doc.get("sweep"),
++            (doc.get("config") or {}).get("games_g"),
++        )
++    if not startup:
++        return
++    print()
++    print("## Start-up")
++    print()
++    print("| Engine | floor wall s | floor G instr | floor RSS MB | G games | G-run wall s | start-up share of G |")
++    print("|---|---:|---:|---:|---:|---:|---:|")
++    for name, st in startup.items():
++        w = f"{st['floor_wall_s']:.3f}" if st.get("floor_wall_s") is not None else "-"
++        if st.get("floor_instructions") is not None:
++            ins = f"{st['floor_instructions'] / 1e9:.2f}"
++        elif st.get("intercept_instructions") is not None:
++            ins = f"{st['intercept_instructions'] / 1e9:.2f} (intercept)"
++        else:
++            ins = "-"
++        rss = f"{st['floor_rss_mb']:.0f}" if st.get("floor_rss_mb") is not None else "-"
++        g = str(st["games_g"]) if st.get("games_g") is not None else "-"
++        gw = f"{st['g_run_wall_s']:.3f}" if st.get("g_run_wall_s") is not None else "-"
++        sh = f"{100.0 * st['startup_share_of_g']:.1f}%" if st.get("startup_share_of_g") is not None else "-"
++        print(f"| {name} | {w} | {ins} | {rss} | {g} | {gw} | {sh} |")
++
++
++def print_sweep_section(doc):
++    sweep = doc.get("sweep")
++    if not sweep:
++        return
++    floor = doc.get("floor") or {}
++    has_diff = any("wall_3g_s" in s or "play_per_core_games_per_s" in s for s in sweep)
++    has_floor_sub = (not has_diff) and any(
++        s.get("wall_s") is not None and s.get("games_per_worker")
++        and (floor.get(s["engine"]) or {}).get("wall_ns") is not None
++        for s in sweep
++    )
++    print()
++    print("## Core sweep")
++    print()
++    if has_diff:
++        print("Play-only columns are differenced across 3G and G runs at each core count (2G games per worker); raw columns are the G-game wall rate including start-up.")
++        print()
++    elif has_floor_sub:
++        print("Play-only columns subtract the 1-core floor wall time from the G-game sweep wall time (legacy results without G/3G sweep runs; multi-core play-only rates are approximate until re-measured with a G/3G sweep).")
++        print()
++    print("| Engine | cores | play agg games/s | play per-core games/s | play us/game | raw agg games/s (incl. start-up) | raw per-core games/s (incl. start-up) | det. |")
++    print("|---|---:|---:|---:|---:|---:|---:|---|")
++    for s in sweep:
++        if "wall_3g_s" in s or "play_per_core_games_per_s" in s:
++            play_agg = s.get("play_aggregate_games_per_s")
++            play_pc = s.get("play_per_core_games_per_s")
++            play_us = s.get("play_us_per_game")
++        else:
++            play_agg = play_pc = play_us = None
++            fl = floor.get(s["engine"]) or {}
++            if s.get("wall_s") is not None and s.get("games_per_worker") and fl.get("wall_ns") is not None:
++                play_wall = s["wall_s"] - fl["wall_ns"] / 1e9
++                if play_wall > 0:
++                    g = s["games_per_worker"]
++                    play_pc = g / play_wall
++                    play_agg = s["cores"] * play_pc
++                    play_us = play_wall * 1e6 / g
++        pa = f"{play_agg:.1f}" if play_agg is not None else "-"
++        pp = f"{play_pc:.1f}" if play_pc is not None else "-"
++        pu = f"{play_us:.1f}" if play_us is not None else "-"
++        print(f"| {s['engine']} | {s['cores']} | {pa} | {pp} | {pu} | "
++              f"{s['aggregate_games_per_s']:.1f} | {s['per_core_games_per_s']:.1f} | "
++              f"{'yes' if s['deterministic'] else 'NO'} |")
 +
 +
 +def print_parity_section(par):
@@ -11710,12 +11871,8 @@ index 0000000000..525f0c8cab
 +    elif doc.get("summary"):
 +        print()
 +        print_perf_table(doc["summary"])
-+    if doc.get("sweep"):
-+        print()
-+        print("| Engine | cores | aggregate games/s | per core games/s | det. |")
-+        print("|---|---|---|---|---|")
-+        for s in doc["sweep"]:
-+            print(f"| {s['engine']} | {s['cores']} | {s['aggregate_games_per_s']:.1f} | {s['per_core_games_per_s']:.1f} | {'yes' if s['deterministic'] else 'NO'} |")
++    print_startup_section(doc)
++    print_sweep_section(doc)
 +    if doc.get("parity"):
 +        print_parity_section(doc["parity"])
 +    lines = {n: digest_lines(p) for n, p in (doc.get("digests") or {}).items() if os.path.isfile(p)}
@@ -11748,7 +11905,7 @@ index 0000000000..525f0c8cab
 +        die("usage: perf-compare-run.py run|report ...")
 +    if sys.argv[1] == "run":
 +        cmd_run(sys.argv[2:])
-+    elif sys.argv[1] == "report":
++    elif sys.argv[1] in ("report", "--report"):
 +        cmd_report(sys.argv[2:])
 +    elif sys.argv[1].startswith("-"):
 +        cmd_run(sys.argv[1:])
