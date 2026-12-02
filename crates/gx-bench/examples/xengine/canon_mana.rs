@@ -1,0 +1,420 @@
+//! Canonical mana payment for `CanonSession` (D-XPAR1; CR 601.2g, 601.2h, 605.3a).
+//!
+//! Runs with `game::Options { autopay: false }`: at the first mana window of a
+//! cast or activation, computes the canonical paying subset over offered
+//! `Action::Mana` mechanical sources via `gx_core::control::cast::autopay::plan::best`,
+//! keyed by canonical object ref (`self.refs.ref_of`) with `creature` from the
+//! object's current layer-derived types, storing the chosen refs in a fixed
+//! `[u16; MAX_CANDS]` array on `CanonSession` (zero heap allocations).
+
+use std::mem::offset_of;
+
+use gx_compile::layout::types;
+use gx_core::control::cast::autopay::plan::{self, Cand as PlanCand, MAX_CANDS};
+use gx_core::control::cast::autopay::{mechanical, pure_ops};
+use gx_core::control::{Decision, FrameKind, Outcome, StepError, frame_at};
+use gx_core::legal::operand::{Action, decode};
+use gx_oracle::canon::REF_NONE;
+use gx_oracle::trace::ExceptionClass;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::spell::Ability;
+use gx_state::event::{EmitStore, mana as unit};
+use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_view::ce::part::Program;
+use gx_view::chars;
+use gx_view::derive::Buffer;
+
+use super::CanonSession;
+
+/// Fixed-capacity, allocation-free payment plan for one cast/activation's mana
+/// window (`refs` holds up to [`MAX_CANDS`] = 24 chosen canonical object refs).
+pub(super) struct ManaPlan {
+    frame: u16,
+    fallback: bool,
+    len: u8,
+    refs: [u16; MAX_CANDS],
+    abils: [u8; MAX_CANDS],
+    used: u32,
+}
+
+impl ManaPlan {
+    pub(super) const fn empty() -> Self {
+        Self {
+            frame: u16::MAX,
+            fallback: false,
+            len: 0,
+            refs: [0; MAX_CANDS],
+            abils: [u8::MAX; MAX_CANDS],
+            used: 0,
+        }
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.frame = u16::MAX;
+        self.fallback = false;
+        self.len = 0;
+        self.used = 0;
+    }
+}
+
+/// Decodes a constant or immediate `ADD_MANA` op's mana word.
+fn yield_of(op: Op, consts: &[u32]) -> Option<u32> {
+    if op.opcode != Opcode::AddMana as u8 {
+        return None;
+    }
+    let ins = Instr::decode(op).ok()?;
+    match ins.args.get(1)? {
+        Arg::Const(k) => consts.get(usize::from(*k)).copied(),
+        Arg::Imm(v) => Some(u32::from(*v)),
+        _ => None,
+    }
+}
+
+/// Returns the mana key of `ab` when it adds exactly one unit of one valid type.
+fn one_unit_of(ab: &Ability<'_>) -> Option<u16> {
+    let mut out = None;
+    for &op in ab.effect.ops {
+        if let Some(w) = yield_of(op, ab.effect.consts) {
+            let k = unit::key_of(w);
+            if out.is_some() || ((w >> 16) & 0xff) != 1 || usize::from(unit::ty(k)) >= unit::TYPES {
+                return None;
+            }
+            out = Some(k);
+        }
+    }
+    out
+}
+
+/// Builds a fixed-yield `PlanCand` from a mechanical ability's constant ops.
+fn fixed_cand_of(key: u32, creature: bool, ab: &Ability<'_>, abil: u8) -> Option<PlanCand> {
+    let mut words = [0u32; 16];
+    let mut n = 0usize;
+    for &op in ab.effect.ops {
+        if let Some(w) = yield_of(op, ab.effect.consts) {
+            *words.get_mut(n)? = w;
+            n += 1;
+        }
+    }
+    PlanCand::fixed(key, creature, &words[..n], abil)
+}
+
+/// Per-slot accumulator for mechanical abilities offered in the mana window.
+struct SlotMech {
+    slot: u16,
+    first: Option<u8>,
+    multi: bool,
+    units: bool,
+    rest: Option<u16>,
+    mask: u8,
+    abil: [u8; unit::TYPES],
+}
+
+impl SlotMech {
+    const fn new(slot: u16) -> Self {
+        Self {
+            slot,
+            first: None,
+            multi: false,
+            units: true,
+            rest: None,
+            mask: 0,
+            abil: [u8::MAX; unit::TYPES],
+        }
+    }
+
+    fn note(&mut self, ab_idx: u8, ab: &Ability<'_>) {
+        if self.first.is_some() {
+            self.multi = true;
+        } else {
+            self.first = Some(ab_idx);
+        }
+        match one_unit_of(ab) {
+            Some(k) if self.units && self.rest.is_none_or(|r| r == k & 0xf0ff) => {
+                self.rest = Some(k & 0xf0ff);
+                let t = unit::ty(k);
+                if let Some(a) = self.abil.get_mut(usize::from(t)).filter(|a| **a == u8::MAX) {
+                    *a = ab_idx;
+                }
+                self.mask |= 1 << t;
+            }
+            _ => self.units = false,
+        }
+    }
+}
+
+impl<P: Program> CanonSession<'_, P> {
+    pub(super) fn handle_mana_window(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        let mut buf = [0u32; 1024];
+        let n = self.list_codes(&d, &mut buf);
+        let codes = &buf[..n];
+        if let Some(i) = codes
+            .iter()
+            .position(|&c| matches!(decode(c), Action::Done))
+        {
+            self.mana_plan.clear();
+            return self.apply_native(&d, i as u16);
+        }
+        if self.mana_plan.frame != d.frame {
+            self.mana_plan.clear();
+            if !self.compute_mana_plan(&d, codes) {
+                self.note_mana_fallback(d.frame);
+            }
+        }
+        if !self.mana_plan.fallback {
+            if let Some(idx) = self.next_planned_mana(codes) {
+                return self.apply_native(&d, idx);
+            }
+            self.note_mana_fallback(d.frame);
+        }
+        let want = self
+            .locked_pips(&d)
+            .and_then(|p| self.short_mana_type(d.seat, &p));
+        if let Some((idx, code)) = self.pick_canonical_mana(codes, want) {
+            self.used_mana.push(code);
+            return self.apply_native(&d, idx);
+        }
+        self.mana_plan.clear();
+        let fallback = codes
+            .iter()
+            .position(|&c| matches!(decode(c), Action::Abandon))
+            .unwrap_or(0) as u16;
+        self.apply_native(&d, fallback)
+    }
+
+    fn note_mana_fallback(&mut self, frame: u16) {
+        self.mana_plan.frame = frame;
+        self.mana_plan.fallback = true;
+        self.out
+            .exception(self.k, ExceptionClass::Unencodable, "mana plan fallback");
+    }
+
+    fn slot_ability_face(&mut self, slot: u16) -> Option<(u16, u8, bool)> {
+        let sl = *EmitStore::regions(self.g).slots.get(usize::from(slot))?;
+        let ch = self.d.view();
+        let copies = chars::copies(ch.ce_orders);
+        let (card, face) =
+            chars::ability_face(self.book, copies, &sl, ch.chars, usize::from(slot))?;
+        let creature = chars::get(&ch, usize::from(slot))
+            .is_some_and(|e| chars::types(&e) & types::CREATURE != 0);
+        Some((card, face, creature))
+    }
+
+    fn push_slot_cand(
+        &mut self,
+        m: &SlotMech,
+        out: &mut [PlanCand; MAX_CANDS],
+        n: &mut usize,
+    ) -> Option<()> {
+        let Some(first) = m.first else {
+            return Some(());
+        };
+        let obj_ref = self.refs.ref_of(self.g, m.slot)?;
+        let (card, face, creature) = self.slot_ability_face(m.slot)?;
+        let cand = if m.units && m.mask.count_ones() >= 2 {
+            PlanCand::flex(
+                u32::from(obj_ref),
+                creature,
+                m.rest.unwrap_or(0),
+                m.mask,
+                m.abil,
+            )
+        } else if m.multi && !m.units {
+            return None;
+        } else {
+            let ab = self.book.ability(card, face, first)?;
+            fixed_cand_of(u32::from(obj_ref), creature, &ab, first)?
+        };
+        *out.get_mut(*n)? = cand;
+        *n += 1;
+        Some(())
+    }
+
+    fn collect_window_cands(
+        &mut self,
+        codes: &[u32],
+        out: &mut [PlanCand; MAX_CANDS],
+    ) -> Option<usize> {
+        chars::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
+        let mut n = 0usize;
+        let mut cur: Option<SlotMech> = None;
+        for &c in codes {
+            let Action::Mana { slot, ability } = decode(c) else {
+                continue;
+            };
+            let Some((card, face, _)) = self.slot_ability_face(slot) else {
+                continue;
+            };
+            let Some(ab) = self.book.ability(card, face, ability) else {
+                continue;
+            };
+            if mechanical(&ab) == 0 {
+                continue;
+            }
+            if let Some(cm) = cur.as_mut() {
+                if cm.slot == slot {
+                    cm.note(ability, &ab);
+                    continue;
+                }
+                self.push_slot_cand(cm, out, &mut n)?;
+            }
+            let mut next = SlotMech::new(slot);
+            next.note(ability, &ab);
+            cur = Some(next);
+        }
+        if let Some(cm) = cur.as_ref() {
+            self.push_slot_cand(cm, out, &mut n)?;
+        }
+        Some(n)
+    }
+
+    fn compute_mana_plan(&mut self, d: &Decision, codes: &[u32]) -> bool {
+        let Some(pips) = self.locked_pips(d) else {
+            return false;
+        };
+        let mut cands = [PlanCand::EMPTY; MAX_CANDS];
+        let Some(n) = self.collect_window_cands(codes, &mut cands) else {
+            return false;
+        };
+        let pool = gx_core::mana::pool(self.g, d.seat);
+        let mut chosen = [false; MAX_CANDS];
+        let Some(count) = plan::best(&pool, &pips, &cands[..n], &mut chosen[..n]) else {
+            return false;
+        };
+        if count == 0 {
+            return false;
+        }
+        let mut assigned = [unit::NO_TYPE; MAX_CANDS];
+        if !plan::assign(&pool, &pips, &cands[..n], &chosen[..n], &mut assigned[..n]) {
+            return false;
+        }
+        self.store_mana_plan(d.frame, &cands[..n], &chosen[..n], &assigned[..n])
+    }
+
+    fn store_mana_plan(
+        &mut self,
+        frame: u16,
+        cands: &[PlanCand],
+        chosen: &[bool],
+        assigned: &[u8],
+    ) -> bool {
+        let mut pairs = [(0u16, u8::MAX); MAX_CANDS];
+        let mut k = 0usize;
+        for i in 0..cands.len() {
+            if !chosen[i] {
+                continue;
+            }
+            let Some(ab) = cands[i].ability_for(assigned[i]) else {
+                return false;
+            };
+            let Ok(r) = u16::try_from(cands[i].key) else {
+                return false;
+            };
+            pairs[k] = (r, ab);
+            k += 1;
+        }
+        if k == 0 {
+            return false;
+        }
+        pairs[..k].sort_unstable_by_key(|&(r, _)| r);
+        self.mana_plan.frame = frame;
+        self.mana_plan.fallback = false;
+        self.mana_plan.len = k as u8;
+        self.mana_plan.used = 0;
+        for (i, &(r, ab)) in pairs[..k].iter().enumerate() {
+            self.mana_plan.refs[i] = r;
+            self.mana_plan.abils[i] = ab;
+        }
+        true
+    }
+
+    fn next_planned_mana(&mut self, codes: &[u32]) -> Option<u16> {
+        let len = usize::from(self.mana_plan.len);
+        for pi in 0..len {
+            if self.mana_plan.used & (1u32 << pi) != 0 {
+                continue;
+            }
+            let want_ref = self.mana_plan.refs[pi];
+            let want_ab = self.mana_plan.abils[pi];
+            for (ci, &c) in codes.iter().enumerate() {
+                let Action::Mana { slot, ability } = decode(c) else {
+                    continue;
+                };
+                if ability == want_ab && self.refs.ref_of(self.g, slot) == Some(want_ref) {
+                    self.mana_plan.used |= 1u32 << pi;
+                    return Some(ci as u16);
+                }
+            }
+        }
+        None
+    }
+
+    fn pick_canonical_mana(&mut self, codes: &[u32], want: Option<u8>) -> Option<(u16, u32)> {
+        let mut best_match: Option<(bool, u16, u8, u16, u32)> = None;
+        let mut best_any: Option<(bool, u16, u8, u16, u32)> = None;
+        for (i, &c) in codes.iter().enumerate() {
+            if self.used_mana.contains(&c) {
+                continue;
+            }
+            let Action::Mana { slot, ability } = decode(c) else {
+                continue;
+            };
+            let (card, face) = EmitStore::regions(self.g)
+                .slots
+                .get(usize::from(slot))
+                .map_or((0, 0), |s| (s.card, s.face));
+            let Some(ab) = self.book.ability(card, face, ability) else {
+                continue;
+            };
+            let key = (
+                ab.cost != [0; 8],
+                self.refs.ref_of(self.g, slot).unwrap_or(REF_NONE),
+                ability,
+                i as u16,
+                c,
+            );
+            if best_any.is_none_or(|b| (key.0, key.1, key.2) < (b.0, b.1, b.2)) {
+                best_any = Some(key);
+            }
+            if want.is_some_and(|t| pure_ops(&ab) & (1 << t) != 0)
+                && best_match.is_none_or(|b| (key.0, key.1, key.2) < (b.0, b.1, b.2))
+            {
+                best_match = Some(key);
+            }
+        }
+        best_match.or(best_any).map(|(_, _, _, i, c)| (i, c))
+    }
+
+    fn locked_pips(&mut self, d: &Decision) -> Option<[u8; 8]> {
+        let r = EmitStore::regions(self.g);
+        let f = frame_at(r.frames, r.control.used, d.frame)?;
+        let off = match f.kind {
+            FrameKind::Cast | FrameKind::Activate => {
+                usize::from(f.at) + offset_of!(CastFrame, plan)
+            }
+            _ => return None,
+        };
+        let mut pips = [0u8; 8];
+        pips.copy_from_slice(r.frames.get(off..off + 8)?);
+        Some(pips)
+    }
+
+    fn short_mana_type(&mut self, seat: u8, pips: &[u8; 8]) -> Option<u8> {
+        let cells = gx_core::mana::pool(self.g, seat);
+        (0..unit::TYPES as u8).find(|&t| {
+            let have: u32 = cells
+                .iter()
+                .filter(|&&c| {
+                    let k = unit::key_of(c);
+                    unit::class(k) == 0 && unit::ty(k) == t
+                })
+                .map(|&c| u32::from(unit::count(c)))
+                .sum();
+            u32::from(pips[usize::from(t)]) > have
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "canon_mana_tests.rs"]
+mod tests;
