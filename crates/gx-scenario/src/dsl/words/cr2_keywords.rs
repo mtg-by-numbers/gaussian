@@ -22,6 +22,11 @@
 //!
 //! `cycling MANA`: `[cost], discard this card: draw a card`, activated only
 //! while this card is in its owner's hand (CR 702.29a).
+//!
+//! `amass N "NAME"`: if you control no Army creature, create a token of def
+//! NAME; then choose an Army creature you control and put N +1/+1 counters on
+//! it (CR 701.47, 701.47a, 701.47b). A hand-written routine, not compiled from
+//! IR.
 
 use super::{Def, Problem, Word};
 use crate::dsl::{Cur, err, is_mana};
@@ -51,6 +56,15 @@ pub struct Scale {
     pub times: u8,
 }
 
+/// One `amass N "NAME"` word (CR 701.47a, 701.47b).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Amass {
+    /// How many +1/+1 counters to put on the chosen Army.
+    pub n: u16,
+    /// The def whose face the created Army token uses.
+    pub name: String,
+}
+
 /// What the `keywords` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Cr2KeywordsWords {
@@ -62,6 +76,8 @@ pub struct Cr2KeywordsWords {
     pub proliferate: bool,
     /// `cycling MANA`: a cycling ability that works only from a hand (CR 702.29a).
     pub cycling: Option<String>,
+    /// `amass N "NAME"`: amass N using token def NAME (CR 701.47).
+    pub amass: Option<Amass>,
 }
 
 fn scales(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -107,6 +123,20 @@ fn cycling(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn amass(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if d.cr2_keywords.amass.is_some() {
+        return err(line, "a def has at most one amass word");
+    }
+    let raw = c.uint("an amass count")?;
+    let Ok(n) = u16::try_from(raw) else {
+        return err(line, "amass count out of range");
+    };
+    let name = c.string("the Army token's def name")?;
+    d.cr2_keywords.amass = Some(Amass { n, name });
+    Ok(())
+}
+
 /// The `keywords` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -129,6 +159,11 @@ pub const WORDS: &[Word] = &[
         parse: cycling,
         help: "cycling MANA: [cost], discard this card: draw a card, only from a hand (CR 702.29a)",
     },
+    Word {
+        name: "amass",
+        parse: amass,
+        help: "amass N \"NAME\": create token NAME if you control no Army, then put N +1/+1 counters on an Army you control (CR 701.47)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `keywords` lane adds; the
@@ -142,17 +177,18 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     }
     let writers = usize::from(!d.cr2_keywords.scales.is_empty())
         + usize::from(d.cr2_keywords.clash)
-        + usize::from(d.cr2_keywords.proliferate);
+        + usize::from(d.cr2_keywords.proliferate)
+        + usize::from(d.cr2_keywords.amass.is_some());
     if writers > 1 {
         return err(
             line,
-            "a def has at most one of scales, clash and proliferate",
+            "a def has at most one of scales, clash, proliferate and amass",
         );
     }
-    if writers > 0 && (d.does.is_some() || !d.effects.list.is_empty()) {
+    if writers > 0 && (d.does.is_some() || !d.effects.list.is_empty() || d.token.is_some()) {
         return err(
             line,
-            "scales, clash and proliferate write the routine: no does or effect word",
+            "scales, clash, proliferate and amass write the routine: no does, effect or token word",
         );
     }
     Ok(())

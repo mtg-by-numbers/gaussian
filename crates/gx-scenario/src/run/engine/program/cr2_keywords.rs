@@ -11,7 +11,7 @@ mod proliferate;
 
 use super::ability::{ABILITIES, AbilityRow};
 use super::{Ids, Row, ScenarioProgram, TriggerWord, pips, regs_of, routine, words};
-use crate::dsl::Def;
+use crate::dsl::{Def, Where};
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_keywords::M;
 use gx_prog::filter::{Atom, Filter as ProgFilter, MAX_WORDS, atom, cmp};
@@ -235,15 +235,94 @@ pub(super) fn row(
     Ok(())
 }
 
+/// The routine text of an `amass N "NAME"` word (CR 701.47a, 701.47b):
+/// 0..2: count your Army creatures (filter `#0`); unless you control one
+/// (dropped under `AmassAlwaysCreates`), create token `card`.
+/// 3..13: re-count your Armies; if at most one, load it via `FOR_EACH_OBJ`,
+/// else let the controller choose one via `CHOOSE_OBJ`, then put `n` +1/+1
+/// counters on it (0 under `AmassNoCounters`).
+fn amass_text(card: u16, n: u16, w: Option<M>) -> String {
+    let skip_create = if w == Some(M::AmassAlwaysCreates) {
+        "LOAD r1, #0"
+    } else {
+        "JUMP_IF r1, #3"
+    };
+    let count = if w == Some(M::AmassNoCounters) { 0 } else { n };
+    format!(
+        "COUNT r1, #0; \
+         {skip_create}; \
+         CREATE_TOKEN r0, #{card}, ctx.controller; \
+         COUNT r2, #0; \
+         LE r3, r2, #1; \
+         JUMP_IF r3, #11; \
+         CHOOSE_OBJ r0, #0, ctx.controller; \
+         FOR_EACH_IN r1, s0, #10; \
+         ADD_COUNTERS r1, #{PLUS_ONE}, #{count}; \
+         NEXT #7; \
+         RET; \
+         FOR_EACH_OBJ r0, #0, #13; \
+         ADD_COUNTERS r0, #{PLUS_ONE}, #{count}; \
+         RET"
+    )
+}
+
+/// Compiles every def's `amass N "NAME"` word and binds its token face id.
+fn link_amass(
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
+    ids: &mut Ids,
+    w: Option<M>,
+) -> Result<(), (usize, String)> {
+    let army = Where::Subtype("Army".to_owned());
+    let mine = Where::YouControl;
+    for (i, d) in defs.iter().enumerate() {
+        let Some(a) = &d.cr2_keywords.amass else {
+            continue;
+        };
+        let face = p
+            .def_of(&a.name)
+            .ok_or_else(|| (i, format!("amass {:?} has no def", a.name)))?;
+        let card = p
+            .token_face(&a.name)
+            .ok_or_else(|| (i, "too many defs for amass token faces".to_owned()))?;
+        p.bind(card, face).map_err(|e| (i, e))?;
+        let wheres: Vec<&Where> = if w == Some(M::AmassCountsOpponentsArmy) {
+            vec![&army]
+        } else {
+            vec![&mine, &army]
+        };
+        let f = words::filter(
+            words::CREATURE,
+            &wheres,
+            zone_bit::BATTLEFIELD,
+            ids,
+            Mutation::None,
+        )
+        .map_err(|e| (i, e))?;
+        let mut consts = vec![0u32; MAX_WORDS];
+        f.encode(&mut consts);
+        let ops = routine(Some(&amass_text(card, a.n, w))).map_err(|e| (i, e))?;
+        if let Some(r) = p.rows.get_mut(i) {
+            r.consts = consts;
+            r.ops = ops;
+            r.regs = (1 << 4) | 4;
+            r.spell = true;
+        }
+    }
+    Ok(())
+}
+
 /// The `keywords` lane's links between rows, after every row is built: the
-/// continuous effect of each P/T `scales` word.
+/// continuous effect of each P/T `scales` word and each `amass` spell's
+/// bound token face and Army filter.
 pub(super) fn link(
     p: &mut ScenarioProgram,
     defs: &[&Def],
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     let w = wrong(mutation);
+    link_amass(p, defs, ids, w)?;
     for (i, d) in defs.iter().enumerate() {
         if !d
             .cr2_keywords

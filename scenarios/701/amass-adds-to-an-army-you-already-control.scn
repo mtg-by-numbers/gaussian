@@ -1,0 +1,47 @@
+# Amass N when you already control an Army creature creates no token and puts
+# N +1/+1 counters on the Army you control (CR 701.47, 701.47a, 701.47b).
+# Amass 0 with an existing Army creates no token and leaves its counters alone.
+scenario amass-adds-to-an-army-you-already-control
+cites 701.47 701.47a 701.47b
+source cr-rule 701.47b
+seats 2
+format duel
+tag counters token
+def "Army Piece" creature 0/0 colour B subtype Army
+def "Old Guard" creature 0/0 subtype Army
+def "Swell the Host" sorcery cost {B} amass 3 "Army Piece"
+def "Quiet Call" sorcery cost {B} amass 0 "Army Piece"
+
+[setup]
+card p1 battlefield "Old Guard" as @guard counter +1/+1 1
+card p1 hand "Swell the Host" as @swell
+card p1 hand "Quiet Call" as @zero
+mana p1 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @swell
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 0 creature
+counter @guard +1/+1 4
+power @guard 4
+toughness @guard 4
+zone @swell graveyard
+
+[actions]
+p1 cast @zero
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 0 creature
+counter @guard +1/+1 4
+power @guard 4
+toughness @guard 4
+zone @zero graveyard

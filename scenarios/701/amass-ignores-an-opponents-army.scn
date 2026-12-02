@@ -1,0 +1,46 @@
+# An Army creature controlled by an opponent, or a phased-out Army you control,
+# does not count as an Army you control (CR 701.47, 701.47a, 702.26b): amass
+# creates a new Army token for you and puts the counters on it while the
+# opponent's Army keeps zero counters.
+scenario amass-ignores-an-opponents-army
+cites 701.47 701.47a
+source cr-rule 701.47a
+seats 2
+format duel
+tag counters token
+def "Army Piece" creature 0/0 colour B subtype Army
+def "West Banner" creature 1/1 subtype Army
+def "Mist Banner" creature 0/0 subtype Army keywords phasing
+def "Soot Lens" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Raise the Host" sorcery cost {B} amass 2 "Army Piece"
+
+[setup]
+card p2 battlefield "West Banner" as @rival
+card p1 battlefield "Mist Banner" as @ghost counter +1/+1 1
+card p1 battlefield "Soot Lens" as @lens
+card p1 hand "Raise the Host" as @raise
+await @army "Army Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 pass
+p1 pass
+p1 pass-to p1 main1
+p1 activate @lens
+p1 cast @raise
+p1 pass
+p2 pass
+
+[expect]
+phased-out @ghost
+tokens p1 1 creature
+counter @army +1/+1 2
+power @army 2
+toughness @army 2
+counter @rival +1/+1 0
+power @rival 1
+toughness @rival 1
+zone @raise graveyard
