@@ -42,6 +42,12 @@ group! {
     /// An object off the battlefield and the stack keeps a controller that is
     /// not its owner (CR 108.4, 108.4a).
     GraveyardControllerNotOwner,
+    /// Live LKI rows drop their captured `attached` host after the batch
+    /// (CR 603.10c, 608.2h).
+    LkiHostForgotten,
+    /// `triggered unattached` is compiled as plain `On::Leave`, firing even
+    /// when the leaving permanent was unattached (CR 603.10c).
+    UnattachedIsLeave,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -60,6 +66,21 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ForcedLandCounted, &["305.4"]),
     (M::MovedKeepsCounters, &["122.2"]),
     (M::GraveyardControllerNotOwner, &["108.4", "108.4a"]),
+    (M::UnattachedIsLeave, &["603.10c"]),
+];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::LkiHostForgotten,
+    &["603.10c", "608.2h"],
+    &["an-equipment-that-leaves-reads-its-host-by-look-back"],
+)];
+
+/// The module each declared wrong engine breaks (`Mutation::homes`).
+pub const HOMES: &[(M, &str)] = &[
+    (M::LkiHostForgotten, "gx-core::trigger"),
+    (M::UnattachedIsLeave, "gx-core::trigger"),
 ];
 
 /// Counters a moved object had, by handle: `(handle, kind, count)`.
@@ -117,6 +138,15 @@ impl super::hooks::Hooks for M {
         b: &Before,
         saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
+        if self == M::LkiHostForgotten {
+            let r = g.g.regions();
+            for (i, row) in r.lki.iter_mut().enumerate() {
+                if !zone::bit(r.lki_free, i) {
+                    row.attached = 0;
+                }
+            }
+            return Ok(());
+        }
         let n = g.n();
         for si in moved(g, b) {
             let old = b.slots[si];

@@ -517,7 +517,8 @@ pub fn carries_group(on: &On) -> bool {
         | On::Cast
         | On::Discard
         | On::Transforms
-        | On::TurnedFaceUp => true,
+        | On::TurnedFaceUp
+        | On::Unattached => true,
         On::Step(_)
         | On::Draw
         | On::GainLife

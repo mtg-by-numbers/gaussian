@@ -317,15 +317,24 @@ pub enum On {
     /// The Ring tempts a player (CR 701.54d): an `Act` event of action
     /// `RING_TEMPTS`. Appended.
     RingTempts,
+    /// An attached permanent becomes unattached (CR 603.10c; covers the
+    /// attached object leaving the battlefield). Appended.
+    Unattached,
 }
 
 impl On {
-    /// The event leaves the battlefield, so the ability looks back in time
-    /// (CR 603.10a): it is matched against the state before the event.
+    /// The event leaves the battlefield or unattaches by leaving, so the
+    /// ability looks back in time (CR 603.10a, 603.10c): it is matched against
+    /// the state before the event.
     pub const fn looks_back(self) -> bool {
         matches!(
             self,
-            Self::Die | Self::Leave | Self::LeaveToExile | Self::LeaveToHand | Self::ToGraveyard
+            Self::Die
+                | Self::Leave
+                | Self::LeaveToExile
+                | Self::LeaveToHand
+                | Self::ToGraveyard
+                | Self::Unattached
         )
     }
 }

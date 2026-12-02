@@ -153,7 +153,7 @@ const fn zone_classes(on: On) -> u16 {
     match on {
         On::Enter => b(ZoneClass::Enter),
         On::Die => b(ZoneClass::Die),
-        On::Leave => {
+        On::Leave | On::Unattached => {
             b(ZoneClass::Die)
                 | b(ZoneClass::LeaveExile)
                 | b(ZoneClass::LeaveHand)
@@ -173,9 +173,13 @@ const fn zone_classes(on: On) -> u16 {
 /// so the observe step tests the subject with the program's row.
 pub fn program_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let (kind, qualifier) = match t.on {
-        On::Enter | On::Die | On::Leave | On::LeaveToExile | On::LeaveToHand | On::ToGraveyard => {
-            (EventKind::ZoneMove, 0)
-        }
+        On::Enter
+        | On::Die
+        | On::Leave
+        | On::LeaveToExile
+        | On::LeaveToHand
+        | On::ToGraveyard
+        | On::Unattached => (EventKind::ZoneMove, 0),
         On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
         On::Attacks => (EventKind::DeclareAttacker, 0),
         On::Blocks => (EventKind::DeclareBlocker, 0),
