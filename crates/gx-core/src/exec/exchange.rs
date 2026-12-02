@@ -1,6 +1,7 @@
 //! `gx-core::exec` `EXCHANGE_CONTROL` (CR 701.12, 701.12a, 701.12b): swaps
 //! control of two battlefield permanents controlled by different players via
-//! two indefinite layer-2 continuous control effects in the current batch.
+//! two indefinite layer-2 continuous control effects in the current batch
+//! (reclaimed by the duration watch when the permanent leaves, CR 400.7).
 //!
 //! If either permanent is missing, stale, not on the battlefield, or phased
 //! out (701.12a, 702.26b), or if both have the same layer-2 controller

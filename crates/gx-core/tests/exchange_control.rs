@@ -323,6 +323,29 @@ impl<'a, J: Journal, L: FullLog> World<'a, J, L> {
         )
         .map(|_| ())
     }
+
+    fn end_all_check(&mut self) -> usize {
+        let mut ended = 0;
+        loop {
+            let mut pcx = PullCx::new(self.book, &mut *self.x);
+            pcx.pull(&*self.g, &mut *self.d, ViewId::Chars).unwrap();
+            let mut out = [0u16; 2];
+            let r = gx_view::ce::watch(
+                &*self.g,
+                &self.d.view(),
+                gx_view::ce::Point::Check,
+                &mut out,
+            );
+            for &k in &out[..r.written] {
+                let ev = Event::new(K::CeEnd, 0).with_c(k as u32);
+                emit::<J, L, St>(&mut *self.g, &mut *self.d, &mut self.log, &ev, &[]).unwrap();
+            }
+            ended += r.written;
+            if r.total == r.written {
+                return ended;
+            }
+        }
+    }
 }
 
 /// CR 701.12, 701.12b: exchanging control creates two indefinite layer-2
@@ -540,4 +563,37 @@ fn exchange_control_rollback_and_replay_byte_equal() {
     let mut replayed = Box::new(St::EMPTY);
     let mut rd = Box::new(Dv::ZERO);
     verify_into(&w2.log, &*w2.g, &mut *replayed, &mut *rd).unwrap();
+}
+
+/// CR 400.7, 611.2a, 701.12b: repeated exchanges whose permanents leave the
+/// battlefield reclaim their `CeRecord` rows through the duration watch at
+/// `Point::Check`, never exhausting the `ce` pool.
+#[test]
+fn exchange_control_reclaims_ce_rows_when_permanents_leave() {
+    let book = Book::new();
+    let bf = zone::battlefield(n4::N);
+    let mut w = World::<Full, CountLog>::new(14, &book, CountLog::new());
+
+    for round in 0..100 {
+        let a = w.put(HOUND, 0, bf);
+        let b = w.put(HOUND, 1, bf);
+        w.exec_swap(a.to_u32(), b.to_u32())
+            .unwrap_or_else(|e| panic!("round {round} failed: {e:?}"));
+        for (obj, owner) in [(a, 0usize), (b, 1usize)] {
+            let mv = Event::zone_move(
+                0,
+                obj.to_u32(),
+                pack_dest(zone::graveyard(owner), Pos::Top),
+                Cause::Destroy,
+            );
+            emit::<Full, CountLog, St>(&mut *w.g, &mut *w.d, &mut w.log, &mv, &[]).unwrap();
+        }
+        w.end_all_check();
+    }
+
+    assert_eq!(w.log.of(K::CeEnd), 200);
+    assert!(
+        (0..w.g.ce.len()).all(|k| w.g.ce_free[k / 32] & (1 << (k % 32)) != 0),
+        "every ce row must be free after all exchanged permanents leave"
+    );
 }

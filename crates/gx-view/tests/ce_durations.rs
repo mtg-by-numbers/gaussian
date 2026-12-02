@@ -7,7 +7,7 @@
 
 gx_alloc::install!();
 
-use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, ce_scope, dur, record_to_words};
 use gx_state::event::{Event, EventKind, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
@@ -227,4 +227,88 @@ fn simultaneous_stamps_are_apnap_then_chosen() {
     let layers = [1 << 10, 1 << 10, 1 << 3, 0];
     assert!(needs_choice(&items, &layers, 2));
     assert!(!needs_choice(&items, &layers, 0));
+}
+
+/// CR 400.7, 611.2a, 611.2c, 702.26d: an `INDEFINITE` record scoped to one
+/// object survives phasing out and non-battlefield zones (such as exile), and
+/// ends at `Point::Check` once that object changes zones (new incarnation);
+/// unscoped (`scope = 0`) and locked-set `INDEFINITE` records never end.
+#[test]
+fn indefinite_scoped_record_ends_when_object_leaves_zone() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    for s in 0..2 {
+        let ev = Event::zone_move(0, s, bf, Cause::Create).with_b(1);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    }
+    let ex = pack_dest(zone::exile(n4::N), Pos::Top);
+    let ev = Event::zone_move(0, 2, ex, Cause::Create).with_b(1);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+
+    let a = g.obj(0).unwrap().to_u32();
+    let b = g.obj(1).unwrap().to_u32();
+    let c = g.obj(2).unwrap().to_u32();
+    let armed = gx_alloc::check::arm();
+
+    // Record 0: INDEFINITE scoped to battlefield object `b`.
+    add(&mut g, &mut d, 0, b, dur::INDEFINITE, 0, 0);
+    // Record 1: INDEFINITE with `scope = 0` (unscoped).
+    add(&mut g, &mut d, 1, 0, dur::INDEFINITE, 0, 0);
+    // Record 2: INDEFINITE scoped to exiled object `c` (non-battlefield zone).
+    add(&mut g, &mut d, 2, c, dur::INDEFINITE, 0, 0);
+    // Record 3: INDEFINITE with a locked-set scope (CR 611.2c).
+    {
+        let mut r = CeRecord {
+            src: a,
+            scope: ce_scope::SET,
+            routine: 100,
+            dur_kind: dur::INDEFINITE,
+            ..CeRecord::ZERO
+        };
+        r.set_flags(ce_flag::LOCKED);
+        let mut p = [0u16; RECORD_WORDS + n4::S / 16];
+        assert!(record_to_words(&r, &mut p[..RECORD_WORDS]));
+        let ev = Event::new(EventKind::CeAdd, 0).with_c(3);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &p).unwrap();
+    }
+    assert_eq!(live(&g), 4);
+    assert_eq!(
+        end_all(&mut g, &mut d, Point::Check),
+        0,
+        "all scoped objects still exist in their zones"
+    );
+
+    // Phasing `b` out keeps its incarnation (CR 702.26d): nothing ends.
+    let phase = Event::new(EventKind::PhaseOut, 0).with_a(b);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &phase, &[]).unwrap();
+    assert_eq!(
+        end_all(&mut g, &mut d, Point::Check),
+        0,
+        "phased-out object keeps its incarnation"
+    );
+    assert_eq!(live(&g), 4);
+
+    // Moving `b` to a graveyard gives it a new incarnation (CR 400.7): only record 0 ends.
+    let mv = Event::zone_move(
+        0,
+        b,
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Destroy,
+    );
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mv, &[]).unwrap();
+    assert_eq!(
+        end_all(&mut g, &mut d, Point::Check),
+        1,
+        "scoped indefinite record ends when its object leaves its zone"
+    );
+    assert_ne!(g.ce_free[0] & 1 << 0, 0, "record 0 ended");
+    assert_eq!(g.ce_free[0] & 1 << 1, 0, "scope = 0 record never ends");
+    assert_eq!(g.ce_free[0] & 1 << 2, 0, "exiled object record still live");
+    assert_eq!(g.ce_free[0] & 1 << 3, 0, "locked-set record never ends");
+    assert_eq!(live(&g), 3);
+    assert_eq!(end_all(&mut g, &mut d, Point::Check), 0);
+    assert_eq!(end_all(&mut g, &mut d, Point::Cleanup), 0);
+    assert_eq!(live(&g), 3);
+    assert_eq!(armed.disarm(), 0);
 }
