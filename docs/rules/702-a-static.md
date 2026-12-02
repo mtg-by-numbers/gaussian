@@ -97,7 +97,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.26g-702.26i | Phasing: attachments phase out indirectly and return attached | `PhaseOut` cascades to attachments with an indirect flag | `event` | follows |
 | 702.26j | Phasing: no attach or unattach triggers | `PhaseOut` and `PhaseIn` are not attach events for `trig_index` | `index` | follows |
 | 702.26k | Phasing: a departing owner's phased-out permanents leave too | `gx-core::control::game` player departure | `frame` | follows |
-| 702.26m | Phasing: a skipped untap step skips phasing | untap prelude runs only inside the untap step | `frame` | not-impl: needs the turns lane's SKIP_NEXT |
+| 702.26m | Phasing: a skipped untap step skips phasing | untap prelude runs only inside the untap step | `frame` | follows |
 | 702.26n | Phasing: multiplayer departures may exile phased-out permanents | `gx-core::control::game` departure rules (CR 800.4) | `frame` | unknown: (helper) |
 | 702.26p | Phasing: redundant instances | sig bit, instances `redundant` | `compile` | follows |
 | 702.61-702.61c | Split second: no casting or non-mana activation while it is on the stack; triggers and special actions still happen | `gx-core::legal` stack check over a stack-zone keyword count | `check` | follows |

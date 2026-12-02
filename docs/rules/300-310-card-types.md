@@ -52,7 +52,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 300.2a | Land and another type: played only as a land | `gx-view::cast_cand` excludes casting when the land bit is set | `check` | follows |
 | 300.2b | Kindred follows its other type | `gx-prog::table` kindred row has no timing of its own | `table` | follows |
 | 301 | Group title | none | `definition` | none |
-| 301.1 | Artifacts: sorcery-speed cast | `gx-view::cast_cand` timing from the type table | `check` | follows: sorcery-speed cast |
+| 301.1 | Artifacts: sorcery-speed cast | `gx-core::control::cast` (`Timing::Sorcery` gate, `cast.rs:268`); timing set in `gx-compile::layout` (`layout.rs:637`) | `check` | follows: sorcery-speed cast |
 | 301.2 | Artifact spells resolve onto the battlefield | `gx-core::control::resolve` permanent spell path | `frame` | follows |
 | 301.3 | Artifact subtypes | `gx-prog::table` subtype sets | `table` | follows |
 | 301.4 | No artifact-specific characteristics | none | `definition` | definition |
@@ -68,7 +68,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 301.7a | Vehicle P/T only while a creature | `gx-view::chars` P/T gated by the creature bit | `view` | follows |
 | 301.7b | A Vehicle that becomes a creature has its printed P/T | `gx-view::chars` | `view` | follows |
 | 302 | Group title | none | `definition` | none |
-| 302.1 | Creatures: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
+| 302.1 | Creatures: sorcery-speed cast | `gx-core::control::cast` (`Timing::Sorcery` gate, `cast.rs:268`); timing set in `gx-compile::layout` (`layout.rs:637`) | `check` | follows |
 | 302.2 | Creature spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
 | 302.3 | Creature subtypes | `gx-prog::table` | `table` | follows |
 | 302.4 | Only creatures have P/T | `gx-view::chars` | `view` | partial: as 208.3 |
@@ -79,7 +79,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 302.6 | Summoning sickness | `gx-view::chars` summoning-sick signature bit; `gx-core::control::activate` and `control::combat` checks | `check` | follows |
 | 302.7 | Marked damage and lethal damage | `gx-core::control::sba` (704.5g) | `check` | follows |
 | 303 | Group title | none | `definition` | none |
-| 303.1 | Enchantments: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
+| 303.1 | Enchantments: sorcery-speed cast | `gx-core::control::cast` (`Timing::Sorcery` gate, `cast.rs:268`); timing set in `gx-compile::layout` (`layout.rs:637`) | `check` | follows |
 | 303.2 | Enchantment spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows |
 | 303.3 | Enchantment subtypes | `gx-prog::table` | `table` | follows |
 | 303.4 | Auras attach to what their enchant ability allows | `gx-compile::keyword` enchant row (702.5) | `compile` | follows |

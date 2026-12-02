@@ -130,7 +130,7 @@ groups! {
     mana::Mana,
     flow::Flow,
     cr_1a::Cr1a,
-    cr_1b::Cr1b,
+    cr_1b::Cr1b + HOMES,
     cr_2_3::Cr23 + HOMES,
     cr_4_5::Cr45,
     cr_60::Cr60,

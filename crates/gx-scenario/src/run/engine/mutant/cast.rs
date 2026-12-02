@@ -37,9 +37,9 @@ group! {
     /// runs on what it can (CR 608.2b).
     NoTargetRecheck,
     /// A step that gives priority gives it first to the seat after the
-    /// active one: the active seat passes at once (CR 117.3a).
+    /// active one: the active seat passes at once (CR 117.3a, 117.3).
     StepPassesPriority,
-    /// A pass gives priority to the seat after the next: the next seat passes at once (CR 117.3d).
+    /// A pass gives priority to the seat after the next: the next seat passes at once (CR 117.3d, 117.3).
     PassSkipsSeat,
     /// The active seat's pass with an empty stack ends the step: the others pass at once (CR 500.2).
     OnePassEndsStep,
@@ -58,8 +58,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CastPassesPriority, &["117.3c"]),
     (M::ResolvePassesPriority, &["117.3b"]),
     (M::NoTargetRecheck, &["608.2b"]),
-    (M::StepPassesPriority, &["117.3a"]),
-    (M::PassSkipsSeat, &["117.3d"]),
+    (M::StepPassesPriority, &["117.3a", "117.3"]),
+    (M::PassSkipsSeat, &["117.3d", "117.3"]),
     (M::OnePassEndsStep, &["500.2"]),
     (M::SorceryAnyTime, &["307.1", "505.6a"]),
     (M::AnnounceIgnored, &["107.3a"]),

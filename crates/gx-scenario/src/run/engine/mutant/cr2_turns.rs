@@ -107,6 +107,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ExtraTurnLost, &["500.7"]),
     (M::AddedStepLost, &["500.8", "500.9", "500.10"]),
     (M::SkipForgotten, &["500.11", "614.10a"]),
+    (M::SkipForgotten, &["702.26m"]),
     (M::EnteredAttackerDropped, &["508.4", "508.4c"]),
     (M::EnteredAttackerBlocked, &["508.4d", "506.3d"]),
     (M::AttackedRemovalDropsAttackers, &["506.4c"]),

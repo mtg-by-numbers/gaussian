@@ -1,0 +1,40 @@
+# Four seats: an effect creating an emblem puts it into the command zone
+# (CR 408.2), owned by its creator (here p3), never onto the battlefield and
+# not into any other seat's command zone.
+scenario an-emblem-is-created-in-the-command-zone
+cites 408.2
+source cr-rule 408.2
+seats 4
+format duel
+tag token zone
+def "Sworn Vow" sorcery cost {W} emblem "Vow Mark"
+def "Vow Mark" emblem-face
+
+[setup]
+card p3 hand "Sworn Vow" as @vow
+mana p3 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @vow
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @vow graveyard
+emblem p3 1
+count p3 command 1
+count p3 battlefield 0
+count p3 graveyard 1
+emblem p1 0
+count p1 command 0
+emblem p2 0
+emblem p4 0
+decision p3 priority main1

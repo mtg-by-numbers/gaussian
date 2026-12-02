@@ -31,7 +31,7 @@ group! {
     /// A card put onto the battlefield face down is face up as it enters,
     /// so its enters-the-battlefield ability triggers (CR 708.3).
     ManifestEntersFaceUp,
-    /// An effect that gives an emblem gives none (CR 114.1, 114.2).
+    /// An effect that gives an emblem gives none (CR 114.1, 114.2, 408.2).
     EmblemNoneMade,
     /// An emblem has a card type, so it is a card in the command zone
     /// (CR 114.3, 114.5).
@@ -116,7 +116,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
     (M::FaceDownKnownToAll, &["708.5"]),
     (M::ManifestEntersFaceUp, &["708.3"]),
-    (M::EmblemNoneMade, &["114.1", "114.2"]),
+    (M::EmblemNoneMade, &["114.1", "114.2", "408.2"]),
     (M::EmblemIsCard, &["114.3", "114.4", "114.5"]),
     (M::EmblemHasColour, &["114.3"]),
     (M::EmblemInert, &["114.4"]),
