@@ -11,8 +11,8 @@
 //   - Mana abilities are never options; a cast is offered through its
 //     auto-pay payment plan (decision.PaymentAction with plans) when one is
 //     available (choosing the plan matching the canonical payment rule, else
-//     the first, counted in PaymentNotes), or directly from a "cast" option
-//     not covered by a payment plan (such as a {0}-cost spell).
+//     the minimal offered plan, counted in PaymentNotes), or directly from a
+//     "cast" option not covered by a payment plan (such as a {0}-cost spell).
 //   - A decision with one option is elided and counted.
 //   - Attackers and blockers are asked one creature at a time in ascending
 //     ref; gorge's whole declaration is built from the picks.

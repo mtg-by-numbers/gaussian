@@ -495,44 +495,172 @@ func (c *canonGame) priority(d *decision.Decision) {
 	c.choose(d, ch.idx)
 }
 
-// producer is one mana source a payment plan taps, with what it adds.
-type producer struct {
-	ref  uint16
-	prod decision.ManaAmount
+// planRank is the canonical payment key of an offered plan or candidate subset
+// (XP-pay-a): fewest battlefield creature sources, fewest distinct activated
+// sources, then the ascending list of their canonical refs compared
+// lexicographically.
+type planRank struct {
+	creatures int
+	sources   int
+	refs      []uint16
 }
 
-func lessProducer(a, b producer) bool {
-	if a.ref != b.ref {
-		return a.ref < b.ref
+func lessPlanRank(a, b planRank) bool {
+	if a.creatures != b.creatures {
+		return a.creatures < b.creatures
 	}
-	for i := range a.prod {
-		if a.prod[i] != b.prod[i] {
-			return a.prod[i] < b.prod[i]
+	if a.sources != b.sources {
+		return a.sources < b.sources
+	}
+	n := len(a.refs)
+	if len(b.refs) < n {
+		n = len(b.refs)
+	}
+	for i := 0; i < n; i++ {
+		if a.refs[i] != b.refs[i] {
+			return a.refs[i] < b.refs[i]
 		}
 	}
-	return false
+	return len(a.refs) < len(b.refs)
 }
 
-func (c *canonGame) planProducers(p *decision.PaymentPlan) []producer {
-	out := make([]producer, 0, len(p.Activations))
-	for i := range p.Activations {
-		a := &p.Activations[i]
-		out = append(out, producer{ref: c.ref(a.Source), prod: a.Produces})
-	}
-	sort.Slice(out, func(i, j int) bool { return lessProducer(out[i], out[j]) })
-	return out
-}
-
-func sameProducers(a, b []producer, refsOnly bool) bool {
-	if len(a) != len(b) {
+// isBattlefieldCreature reports whether id is a creature on the battlefield
+// according to the engine's current layer-derived types.
+func (c *canonGame) isBattlefieldCreature(id state.ObjID) bool {
+	if c.e == nil || c.e.G == nil {
 		return false
 	}
-	for i := range a {
-		if a[i].ref != b[i].ref || (!refsOnly && a[i].prod != b[i].prod) {
-			return false
+	o := c.e.G.Obj(id)
+	if o == nil || o.Zone != state.ZBattlefield {
+		return false
+	}
+	if c.e.L == nil {
+		return o.Face() != nil && o.Face().IsCreature()
+	}
+	return c.e.IsCreature(id)
+}
+
+func (c *canonGame) rankPlan(p *decision.PaymentPlan) planRank {
+	seen := make([]state.ObjID, 0, len(p.Activations))
+	refs := make([]uint16, 0, len(p.Activations))
+	creatures := 0
+	for i := range p.Activations {
+		src := p.Activations[i].Source
+		if c.isBattlefieldCreature(src) {
+			creatures++
+		}
+		dup := false
+		for _, prev := range seen {
+			if prev == src {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			seen = append(seen, src)
+			refs = append(refs, c.ref(src))
 		}
 	}
-	return true
+	sort.Slice(refs, func(i, j int) bool { return refs[i] < refs[j] })
+	return planRank{creatures: creatures, sources: len(seen), refs: refs}
+}
+
+// planSource is one distinct mana source appearing in any offered plan of a
+// PaymentAction, together with each distinct mana vector it produces across
+// those plans.
+type planSource struct {
+	id       state.ObjID
+	ref      uint16
+	creature bool
+	alts     []decision.ManaAmount
+	maxCol   [6]int64
+	maxTot   int64
+}
+
+// canPayCost reports whether pool (floating pool plus activated sources, with
+// surplus and secondary colours retained in the pool) pays cost.
+func canPayCost(cost decision.PaymentCost, pool [6]int64) bool {
+	var surplus int64
+	for col := 0; col < 6; col++ {
+		need := int64(cost.Mana[col])
+		if pool[col] < need {
+			return false
+		}
+		surplus += pool[col] - need
+	}
+	return surplus >= int64(cost.Generic)
+}
+
+const maxCanonPlanSearchNodes = 4096
+
+// hasBetterCanonicalSubset reports whether any subset of sources (each tapped
+// at most once, choosing one of its offered production alternatives), combined
+// with floatPool, pays cost with a planRank strictly less than best.
+func hasBetterCanonicalSubset(sources []planSource, floatPool [6]int64, cost decision.PaymentCost, best planRank) bool {
+	n := len(sources)
+	remCol := make([][6]int64, n+1)
+	remTot := make([]int64, n+1)
+	for i := n - 1; i >= 0; i-- {
+		for col := 0; col < 6; col++ {
+			remCol[i][col] = remCol[i+1][col] + sources[i].maxCol[col]
+		}
+		remTot[i] = remTot[i+1] + sources[i].maxTot
+	}
+	costTot := int64(cost.Generic)
+	for col := 0; col < 6; col++ {
+		costTot += int64(cost.Mana[col])
+	}
+	var floatTot int64
+	for col := 0; col < 6; col++ {
+		floatTot += floatPool[col]
+	}
+	nodes := maxCanonPlanSearchNodes
+	picked := make([]uint16, 0, n)
+	var dfs func(idx, creatures int, pool [6]int64, poolTot int64) bool
+	dfs = func(idx, creatures int, pool [6]int64, poolTot int64) bool {
+		if canPayCost(cost, pool) {
+			return lessPlanRank(planRank{creatures: creatures, sources: len(picked), refs: picked}, best)
+		}
+		if idx >= n || nodes <= 0 {
+			return false
+		}
+		if creatures > best.creatures || (creatures == best.creatures && len(picked) >= best.sources) {
+			return false
+		}
+		if poolTot+remTot[idx] < costTot {
+			return false
+		}
+		for col := 0; col < 6; col++ {
+			if pool[col]+remCol[idx][col] < int64(cost.Mana[col]) {
+				return false
+			}
+		}
+		nodes--
+		s := &sources[idx]
+		nextC := creatures
+		if s.creature {
+			nextC++
+		}
+		if nextC < best.creatures || (nextC == best.creatures && len(picked)+1 <= best.sources) {
+			picked = append(picked, s.ref)
+			for _, alt := range s.alts {
+				np := pool
+				nt := poolTot
+				for col := 0; col < 6; col++ {
+					v := int64(alt[col])
+					np[col] += v
+					nt += v
+				}
+				if dfs(idx+1, nextC, np, nt) {
+					picked = picked[:len(picked)-1]
+					return true
+				}
+			}
+			picked = picked[:len(picked)-1]
+		}
+		return dfs(idx+1, creatures, pool, poolTot)
+	}
+	return dfs(0, 0, floatPool, floatTot)
 }
 
 // canonicalPlan picks the payment plan of pa for the current priority player
@@ -545,34 +673,79 @@ func (c *canonGame) canonicalPlan(pa *decision.PaymentAction) (int, bool) {
 	return c.canonicalPlanFor(player, pa)
 }
 
-// canonicalPlanFor picks the payment plan of pa for player that matches the
-// canonical payment rule: spend floating pool mana first, then coloured
-// symbols in W, U, B, R, G order, then colourless and generic, each paid from
-// the unused source with the lowest ref that produces it while keeping any
-// surplus or secondary mana in the floating pool. Candidate sources are those
-// the offered plans tap. It returns the index of the matching plan (the plan
-// tapping the same sources and mana, else the same sources), or the first plan
-// and false.
+// canonicalPlanFor picks the offered payment plan of pa minimal under the
+// canonical payment rule: (battlefield creatures activated, distinct activated
+// sources, ascending source refs lexicographic). Floating pool mana and
+// surplus/secondary mana from multi-mana sources are accounted for when
+// checking whether the union of offered sources admits a strictly better
+// canonical subset than any offered plan; if so, it returns the minimal
+// offered plan and false (counted in PaymentNotes without emitting an X
+// record).
 func (c *canonGame) canonicalPlanFor(player state.PlayerID, pa *decision.PaymentAction) (int, bool) {
+	if len(pa.Plans) == 0 {
+		return 0, false
+	}
 	if len(pa.Plans) == 1 {
 		return 0, true
 	}
-	var pool []producer
+	bestIdx := 0
+	bestRank := c.rankPlan(&pa.Plans[0])
+	for i := 1; i < len(pa.Plans); i++ {
+		r := c.rankPlan(&pa.Plans[i])
+		if lessPlanRank(r, bestRank) {
+			bestIdx = i
+			bestRank = r
+		}
+	}
+	var sources []planSource
 	for i := range pa.Plans {
-		for _, p := range c.planProducers(&pa.Plans[i]) {
+		for j := range pa.Plans[i].Activations {
+			a := &pa.Plans[i].Activations[j]
+			si := -1
+			for k := range sources {
+				if sources[k].id == a.Source {
+					si = k
+					break
+				}
+			}
+			if si < 0 {
+				si = len(sources)
+				sources = append(sources, planSource{
+					id:       a.Source,
+					ref:      c.ref(a.Source),
+					creature: c.isBattlefieldCreature(a.Source),
+				})
+			}
+			s := &sources[si]
 			dup := false
-			for _, q := range pool {
-				if q == p {
+			for _, prev := range s.alts {
+				if prev == a.Produces {
 					dup = true
 					break
 				}
 			}
 			if !dup {
-				pool = append(pool, p)
+				s.alts = append(s.alts, a.Produces)
+				var tot int64
+				for col := 0; col < 6; col++ {
+					v := int64(a.Produces[col])
+					if v > s.maxCol[col] {
+						s.maxCol[col] = v
+					}
+					tot += v
+				}
+				if tot > s.maxTot {
+					s.maxTot = tot
+				}
 			}
 		}
 	}
-	sort.Slice(pool, func(i, j int) bool { return lessProducer(pool[i], pool[j]) })
+	sort.Slice(sources, func(i, j int) bool {
+		if sources[i].ref != sources[j].ref {
+			return sources[i].ref < sources[j].ref
+		}
+		return sources[i].id < sources[j].id
+	})
 	var floatPool [6]int64
 	if c.e != nil && c.e.G != nil && int(player) < len(c.e.G.Players) {
 		pl := c.e.G.Players[player].Pool
@@ -582,80 +755,8 @@ func (c *canonGame) canonicalPlanFor(player state.PlayerID, pa *decision.Payment
 			}
 		}
 	}
-	cost := pa.Plans[0].Cost
-	used := make([]bool, len(pool))
-	var picked []producer
-	take := func(match func(p producer) bool) (producer, bool) {
-		for i, p := range pool {
-			if used[i] || !match(p) {
-				continue
-			}
-			for j := range pool { // a source taps once, whatever it could add
-				if pool[j].ref == p.ref {
-					used[j] = true
-				}
-			}
-			picked = append(picked, p)
-			return p, true
-		}
-		return producer{}, false
+	if hasBetterCanonicalSubset(sources, floatPool, pa.Plans[0].Cost, bestRank) {
+		return bestIdx, false
 	}
-	addProd := func(p producer) {
-		for col := 0; col < 6; col++ {
-			floatPool[col] += int64(p.prod[col])
-		}
-	}
-	spendFloat := func(colour int, need *int64) {
-		if floatPool[colour] <= 0 || *need <= 0 {
-			return
-		}
-		use := floatPool[colour]
-		if use > *need {
-			use = *need
-		}
-		floatPool[colour] -= use
-		*need -= use
-	}
-	spendGenericFloat := func(need *int64) {
-		for col := 0; col < 6 && *need > 0; col++ {
-			spendFloat(col, need)
-		}
-	}
-	for colour := 0; colour < 6; colour++ {
-		need := int64(cost.Mana[colour])
-		spendFloat(colour, &need)
-		for need > 0 {
-			p, ok := take(func(p producer) bool { return p.prod[colour] > 0 })
-			if !ok {
-				return 0, false
-			}
-			addProd(p)
-			spendFloat(colour, &need)
-		}
-	}
-	need := int64(cost.Generic)
-	spendGenericFloat(&need)
-	for need > 0 {
-		p, ok := take(func(p producer) bool {
-			var sum uint32
-			for _, v := range p.prod {
-				sum += v
-			}
-			return sum > 0
-		})
-		if !ok {
-			return 0, false
-		}
-		addProd(p)
-		spendGenericFloat(&need)
-	}
-	sort.Slice(picked, func(i, j int) bool { return lessProducer(picked[i], picked[j]) })
-	for _, refsOnly := range []bool{false, true} {
-		for i := range pa.Plans {
-			if sameProducers(c.planProducers(&pa.Plans[i]), picked, refsOnly) {
-				return i, true
-			}
-		}
-	}
-	return 0, false
+	return bestIdx, true
 }
