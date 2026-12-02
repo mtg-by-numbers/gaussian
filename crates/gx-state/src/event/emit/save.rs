@@ -56,8 +56,34 @@ impl<B: MarkOps> Regions<'_, B> {
         if !self.mb.is_open() {
             return Ok(());
         }
+        // A word field is read alone, not through the whole image (#392).
+        if len == 2
+            && let Some(w) = self.header_word(off)
+        {
+            let b = w.to_le_bytes();
+            return self.save(region::HEADER, 0, off, &b, ev);
+        }
+        if (off, len) == (header_at::NEXT_TS, 4) {
+            let b = self.next_ts.to_le_bytes();
+            return self.save(region::HEADER, 0, off, &b, ev);
+        }
         let b = self.header_image();
         self.save(region::HEADER, 0, off, &b[off..off + len], ev)
+    }
+
+    /// The header's u16 field at byte `off` past the seat fields, if one
+    /// starts there: `save_header` and the header restore read and write it
+    /// alone (01-header.toml).
+    pub(super) fn header_word(&mut self, off: usize) -> Option<&mut u16> {
+        let [clock, watch] = &mut self.ce_live;
+        match off {
+            header_at::BATCH_NEXT => Some(&mut *self.batch_next),
+            header_at::SLOT_HIGH => Some(&mut *self.slot_high),
+            header_at::CE_CLOCK => Some(&mut **clock),
+            header_at::CE_WATCH => Some(&mut **watch),
+            header_at::DAMAGED => Some(&mut *self.damaged),
+            _ => None,
+        }
     }
 
     pub(super) fn save_word(

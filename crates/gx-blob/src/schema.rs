@@ -211,7 +211,7 @@ record! {
     Header = Header::ZERO => {
         seat_fields, rng, next_ts, batch_next, spells_prev_active, spells_prev_max,
         day_night, options, planar_ctl, nest_depth, markers, marker_drop, slot_high, ce_clock,
-        ce_watch, reserve
+        ce_watch, damaged
     }
     Seat = Seat::ZERO => {
         mana_pool, commander, life, poison, rad, energy, speed, designations, flags,
@@ -384,6 +384,7 @@ macro_rules! store_sections {
                 let (clock, watch) = gx_state::event::verify::ce_live(&store.ce, &store.ce_free);
                 store.header.ce_clock = clock;
                 store.header.ce_watch = watch;
+                store.header.damaged = gx_state::event::verify::damaged_of(&store.slots, SEATS as usize);
                 Ok(())
             }
 

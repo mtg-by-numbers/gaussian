@@ -168,6 +168,10 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     /// The header's live `ce` records that end only at a named point and
     /// those tested at every check (06 "Durations", `dur::is_clock`).
     pub ce_live: [&'a mut u16; 2],
+    /// The header's count of slots with marked damage or the deathtouch
+    /// mark (CR 514.2, 702.2b): cleanup walks the battlefield only when it
+    /// is not zero.
+    pub damaged: &'a mut u16,
     /// The seat records.
     pub seats: &'a mut [Seat],
     /// The counter spill cells.
@@ -319,6 +323,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         b[56..58].copy_from_slice(&self.slot_high.to_le_bytes());
         b[58..60].copy_from_slice(&self.ce_live[0].to_le_bytes());
         b[60..62].copy_from_slice(&self.ce_live[1].to_le_bytes());
+        b[62..64].copy_from_slice(&self.damaged.to_le_bytes());
         b
     }
 
@@ -330,6 +335,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         *self.slot_high = u16::from_le_bytes([b[56], b[57]]);
         *self.ce_live[0] = u16::from_le_bytes([b[58], b[59]]);
         *self.ce_live[1] = u16::from_le_bytes([b[60], b[61]]);
+        *self.damaged = u16::from_le_bytes([b[62], b[63]]);
     }
 
     // ------------------------------------------------ resolve

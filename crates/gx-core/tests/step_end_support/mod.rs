@@ -84,11 +84,16 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| Book);
 
 pub struct Log {
     n: usize,
+    /// `ClearDamage` rows appended.
+    pub clears: usize,
 }
 
 impl FullLog for Log {
-    fn append(&mut self, _ev: &Event) {
+    fn append(&mut self, ev: &Event) {
         self.n += 1;
+        if ev.kind == K::ClearDamage as u8 {
+            self.clears += 1;
+        }
     }
     fn mark(&self) -> FullMark {
         FullMark::ZERO
@@ -125,7 +130,7 @@ impl W {
             g,
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            log: Box::new(Log { n: 0 }),
+            log: Box::new(Log { n: 0, clears: 0 }),
             next: 500,
         };
         let deck = [CARD; 12];
@@ -233,6 +238,31 @@ impl W {
     }
 
     /// Runs the step end at `at` under the top frame.
+    /// `ClearDamage` rows logged so far.
+    pub fn clears(&self) -> usize {
+        self.log.clears
+    }
+
+    /// Answers `d` and every later decision with its first entry until the
+    /// turn number passes `turn` (the cleanup of that turn has run).
+    pub fn past_turn(&mut self, d: Decision, turn: u32) -> Decision {
+        let mut o = self.apply(&d, 0);
+        for _ in 0..2000 {
+            let d = decision(o);
+            if self.g.turn_plan.turn_no > turn {
+                return d;
+            }
+            o = self.apply(&d, 0);
+        }
+        panic!("the turn did not end");
+    }
+
+    /// Marks `n` damage on `o` through `emit` (CR 120.3).
+    pub fn hurt(&mut self, o: ObjRef, n: u32) {
+        let ev = Event::new(K::MarkDamage, 0).with_a(o.to_u32()).with_c(n);
+        emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &[]).unwrap();
+    }
+
     pub fn end(&mut self, at: Point) -> bool {
         self.with(|cx| {
             let f = cx.top().expect("a frame").at;

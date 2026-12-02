@@ -159,7 +159,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
-| header | seat fields (with `winners` and `game_over`), RNG, next timestamp, `batch_next`, day and night, slot high-water mark (u16, from the reserve), live-duration counts (2 x u16, from the reserve) | [01](#store-header), seat fields [13](13-multiplayer.md), mark [01](#slot-high-water-mark) | 64 B | 64 | 64 | one line of game-wide fields; the end of a game is state (CR 104.2); the mark is 2 of the 8 reserve bytes, so every slot-sized walk and the fork cost what the game uses, not S (no layout per seat count); the live-duration counts are 4 more, so a step end with nothing to end is two compares ([06](06-layers.md)) |
+| header | seat fields (with `winners` and `game_over`), RNG, next timestamp, `batch_next`, day and night, slot high-water mark (u16, from the reserve), live-duration counts (2 x u16, from the reserve), damaged-permanent count (u16, the last of the reserve) | [01](#store-header), seat fields [13](13-multiplayer.md), mark [01](#slot-high-water-mark) | 64 B | 64 | 64 | one line of game-wide fields; the end of a game is state (CR 104.2); the mark is 2 of the 8 reserve bytes, so every slot-sized walk and the fork cost what the game uses, not S (no layout per seat count); the live-duration counts are 4 more, so a step end with nothing to end is two compares ([06](06-layers.md)), and the damaged count the last 2, so a cleanup with nothing damaged walks no slot |
 | seat records | mana pool, commander part, life, `SEAT_COUNTERS`, lands played, speed | [01](#seat-record); pool [05](05-cast-resolve.md), commander [13](13-multiplayer.md) | 96 B x N | 384 | 768 | one per seat (CR 102.1) |
 | commander damage | `cmd_damage[victim][2 x owner + index]` | [13](13-multiplayer.md) | 1 B x N x 2N | 32 | 128 | per victim, per commander, two a seat (CR 903.10a, 702.124) |
 | padding | slots start on a 64-byte line | 01 | to 64 B | 32 | 0 | hot regions on lines ([14](14-speed-alloc.md#hot-region-layout)) |
@@ -344,7 +344,7 @@ each reservation is for. The ledger above already counts them.
 |---|---|---:|---:|---|
 | zone headers: ante, subgame held, extra stacks 2 to 4 (one each); Attraction deck, junkyard, scheme deck, planar deck, Contraption deck, scrapheap (one each per seat) | zone headers; numbers 64 to 68 and 16-number blocks from 80 ([03](03-events-journal.md)) | 116 | 212 | CR 407, 730, 807.5, 718, 701.51 and 701.52, 314, 311 and 901, 701.45 |
 | team (seat), range (u8), hand-size modifier (i8), life modifier (i16) | seat record, 7 reserve bytes, 2 left | 0 | 0 | CR 801, 805 to 810 (teams, range), 902 (Vanguard modifiers) |
-| options, planar controller, nest depth, turn markers, markers to drop | store header, 15 reserve bytes, 2 left (the slot mark and the live-duration counts took 6) | 0 | 0 | CR 801 to 807, 311, 901, 730 |
+| options, planar controller, nest depth, turn markers, markers to drop | store header, 15 reserve bytes, none left (the slot mark, the live-duration counts and the damaged count took 8) | 0 | 0 | CR 801 to 807, 311, 901, 730 |
 | subgame `origin` (u16) | slot reserve | 0 | 0 | CR 730.2, 730.5 |
 | `ctl_base` (u4): the controller layer 2 starts from while the store controller follows a control effect (06 "Control follow") | slot reserve byte 59, 4 bits left in it | 0 | 0 | CR 110.2, 613.1b |
 | sticker pool, 8 records per seat (32 at four seats, 64 at eight) and a free mask | store | 516 | 1,032 | CR 123 stickers |
@@ -412,8 +412,12 @@ Bytes 58 to 61 are `ce_clock` and `ce_watch`, the live `ce` records whose
 duration ends only at a named point and those tested at every check
 ([06](06-layers.md)); `CeAdd` and `CeEnd` keep them, rollback restores them
 with the header, and a blob decode recomputes them from the records.
-`verify` maps every header byte up to the 2-byte reserve to its facet, and
-`verify::CeCounts` recounts the two against the records.
+Bytes 62 and 63 are `damaged`, the permanents with marked damage or the
+deathtouch mark (CR 514.2, 702.2b): the damage folds and a move off the
+battlefield keep it, and cleanup walks the battlefield only when it is not
+zero. The header has no reserve left. `verify` maps every header byte to its
+facet, and `verify::CeCounts` and `verify::Damaged` recount the three
+against the records and the slots.
 
 ![Store header, 64 bytes](img/01-header.svg)
 

@@ -18,5 +18,5 @@ fields = [
   { name = "slot_high", short = "slot hw", bytes = 2, type = "u16", kind = "objects", note = "slot high-water mark: one past the highest slot allocated this game; every slot at or above it is a never-used free slot (01 \"Slot high-water mark\")" },
   { name = "ce_clock", short = "ce clk", bytes = 2, type = "u16", kind = "status", note = "live ce records whose duration ends only at a named point (end of turn, until a step, until your next turn, end of combat); kept by CeAdd and CeEnd (06 \"Durations\", D-P3)" },
   { name = "ce_watch", short = "ce wat", bytes = 2, type = "u16", kind = "status", note = "live ce records tested at every check (indefinite, while on the battlefield, while controlled); kept by CeAdd and CeEnd (06 \"Durations\", D-P3)" },
-  { name = "reserve", bytes = 2, kind = "reserve" },
+  { name = "damaged", short = "dmg", bytes = 2, type = "u16", kind = "counters", note = "permanents with marked damage or the deathtouch mark; kept by MarkDamage, ClearDamage, DeathtouchSeen and a move off the battlefield, so cleanup walks the battlefield only when one is damaged (CR 514.2, D-P3)" },
 ]

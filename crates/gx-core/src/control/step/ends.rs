@@ -169,16 +169,20 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
 ) -> Result<bool, StepError> {
-    let bf = zone::battlefield(cx.layout_seats());
     let mut n = 0;
-    let mut i = 0;
-    while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
-        i += 1;
-        if dmg == 0 && st & status::DEATHTOUCHED == 0 {
-            continue;
+    // The header's damaged count (D-P3): with no slot damaged or marked,
+    // the battlefield walk is skipped; otherwise it is as before.
+    if *cx.g.regions().damaged != 0 {
+        let bf = zone::battlefield(cx.layout_seats());
+        let mut i = 0;
+        while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
+            i += 1;
+            if dmg == 0 && st & status::DEATHTOUCHED == 0 {
+                continue;
+            }
+            stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
+            n += 1;
         }
-        stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;
-        n += 1;
     }
     n = super::super::trigger::expire_delayed(cx, n)?;
     n = super::super::leave::stage_shield_ends(cx, n)?;

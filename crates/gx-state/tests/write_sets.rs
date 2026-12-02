@@ -19,7 +19,7 @@ use gx_state::event::emit::{
     pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::facet;
-use gx_state::event::verify::StoreFacets;
+use gx_state::event::verify::{StoreFacets, damaged_of};
 use gx_state::event::{
     EmitError, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, WRITES, counter,
     designation, emit,
@@ -156,6 +156,9 @@ fn loaded() -> (Box<St>, Box<Dv>, [u32; 8]) {
         g.slots[i].known = 0b1111;
     }
     g.slots[22].status |= status::DEATHTOUCHED;
+    // The damage written above outside a fold: the header's count follows
+    // it, as the damage folds keep it (D-P3).
+    g.header.damaged = damaged_of(&g.slots, n4::N);
     g.slots[21].attached = objs[0];
     g.slots[20].attach_head = 22;
     g.seats[1].poison = 2;
@@ -404,7 +407,6 @@ const UNREACHED: &[(K, &[&str])] = &[
         &[
             "LKI",
             "CONTROL_SINCE",
-            "DEATHTOUCHED",
             "ATTACH",
             "DESIGNATION",
             "PILE",
@@ -444,8 +446,6 @@ const UNREACHED: &[(K, &[&str])] = &[
     (K::TurnFaceDown, &["CHARS_BASE"]),
     (K::SetFace, &["DESIGNATION", "PILE"]),
     (K::ControlChange, &["TIMESTAMP", "CONTROL_SINCE", "COMBAT"]),
-    (K::MarkDamage, &["DEATHTOUCHED"]),
-    (K::ClearDamage, &["DEATHTOUCHED"]),
     (K::DamageDealt, &["TALLY", "CMDR_DAMAGE"]),
     (
         K::PushSpell,

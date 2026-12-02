@@ -32,10 +32,10 @@ fn game_over_and_winners_are_the_game_facet() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// Byte ranges agree with the field compare, and cover the header up to its
-/// 2-byte reserve (bytes 48 to 61: day and night, options, planar
-/// controller, nest depth, markers, the slot high-water mark, the
-/// live-duration counts).
+/// Byte ranges agree with the field compare, and cover the whole header,
+/// which has no reserve left (bytes 48 to 63: day and night, options,
+/// planar controller, nest depth, markers, the slot high-water mark, the
+/// live-duration counts, the damaged count).
 #[test]
 fn every_mutable_header_byte_has_its_facet() {
     assert_eq!(header_range_facets(5, 1), facet::GAME);
@@ -46,14 +46,10 @@ fn every_mutable_header_byte_has_its_facet() {
     assert_eq!(header_range_facets(50, 1), facet::TURN);
     assert_eq!(header_range_facets(51, 1), facet::NEST);
     assert_eq!(header_range_facets(52, 4), facet::MARKERS);
-    for off in 0..62 {
+    for off in 0..64 {
         assert_ne!(header_range_facets(off, 1), 0, "header byte {off}");
     }
-    assert_eq!(
-        header_range_facets(62, 2),
-        0,
-        "the reserve is never written"
-    );
+    assert_eq!(header_range_facets(62, 2), facet::DEATHTOUCHED, "damaged");
 }
 
 /// REVIEW-main-f7b03ba F8: the slot high-water mark (bytes 56 and 57, 01

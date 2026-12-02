@@ -139,7 +139,7 @@ pub fn seat_range_facets(off: usize, len: usize) -> FacetSet {
 /// bytes 56 and 57 are `slot_high`, written only by the allocating move
 /// (ZONE; 01 "Slot high-water mark", REVIEW-main-f7b03ba F8).
 pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
-    const R: [(usize, usize, FacetSet); 16] = [
+    const R: [(usize, usize, FacetSet); 17] = [
         (0, 4, facet::TURN | facet::CONTROL),
         (4, 5, facet::SEAT_STATUS),
         (5, 6, facet::GAME),
@@ -156,8 +156,9 @@ pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
         (52, 56, facet::MARKERS),
         (56, 58, facet::ZONE),
         (58, 62, facet::CE),
+        (62, 64, facet::DEATHTOUCHED),
     ];
-    // The ranges tile the header from byte 0 to the reserve, in order, so
+    // The ranges tile the header from byte 0 to its end, in order, so
     // no restorable byte is left without a facet (01 "store header").
     const _: () = assert!(tiles(&R, super::emit::header_at::END));
     let end = off + len;
@@ -349,9 +350,11 @@ fn header_tail_facets(a: &Header, b: &Header) -> FacetSet {
     if ca != cb || wa != wb {
         f |= facet::CE;
     }
-    let (ra, rb) = (a.reserve, b.reserve);
-    if ra != rb {
-        f |= facet::ALL;
+    // `damaged` (CR 514.2, 702.2b): every fold that changes it writes
+    // `DEATHTOUCHED` (`MarkDamage`, `ClearDamage`, `DeathtouchSeen`, a move).
+    let (da, db) = (a.damaged, b.damaged);
+    if da != db {
+        f |= facet::DEATHTOUCHED;
     }
     f
 }
@@ -474,6 +477,9 @@ pub trait CeCounts {
     /// `Ok` when `ce_clock` and `ce_watch` equal [`ce_live`] of the records;
     /// otherwise the recount.
     fn ce_counts(&self) -> Result<(), (u16, u16)>;
+    /// Sets the two counts to the recount: for a writer outside `emit` (a
+    /// blob decode, a test's deliberately wrong engine), never a fold.
+    fn recount_ce(&mut self);
 }
 
 macro_rules! ce_counts {
@@ -484,9 +490,60 @@ macro_rules! ce_counts {
                 let h = (self.header.ce_clock, self.header.ce_watch);
                 if n == h { Ok(()) } else { Err(n) }
             }
+            fn recount_ce(&mut self) {
+                (self.header.ce_clock, self.header.ce_watch) = ce_live(&self.ce, &self.ce_free);
+            }
         }
     };
 }
 
 ce_counts!(n4);
 ce_counts!(n8);
+
+/// Whether slot `s` counts in the header's `damaged` at `n` seats: a
+/// permanent with marked damage or the deathtouch mark, exactly what
+/// cleanup's battlefield walk clears (CR 514.2, 702.2b). Every move makes a
+/// new object with neither (CR 400.7), so only the damage folds and a move
+/// off the battlefield change it.
+pub const fn is_damaged(s: &Slot, n: usize) -> bool {
+    s.zone == zone::battlefield(n) && (s.damage != 0 || s.status & status::DEATHTOUCHED != 0)
+}
+
+/// The slots [`is_damaged`] holds for, recounted.
+pub fn damaged_of(slots: &[Slot], n: usize) -> u16 {
+    slots
+        .iter()
+        .filter(|s| is_damaged(s, n))
+        .fold(0u16, |k, _| k.wrapping_add(1))
+}
+
+/// The header's damaged-permanent count against a recount of the slots.
+pub trait Damaged {
+    /// `Ok` when `damaged` equals [`damaged_of`] the slots; otherwise the
+    /// recount.
+    fn damaged(&self) -> Result<(), u16>;
+    /// Sets the count to the recount: for a writer outside `emit` (a blob
+    /// decode, a test's deliberately wrong engine), never a fold.
+    fn recount_damaged(&mut self);
+}
+
+macro_rules! damaged {
+    ($m:ident) => {
+        impl Damaged for crate::store::$m::Store {
+            fn damaged(&self) -> Result<(), u16> {
+                let n = damaged_of(&self.slots, crate::store::$m::N);
+                if n == self.header.damaged {
+                    Ok(())
+                } else {
+                    Err(n)
+                }
+            }
+            fn recount_damaged(&mut self) {
+                self.header.damaged = damaged_of(&self.slots, crate::store::$m::N);
+            }
+        }
+    };
+}
+
+damaged!(n4);
+damaged!(n8);

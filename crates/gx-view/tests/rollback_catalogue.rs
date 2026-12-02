@@ -233,6 +233,9 @@ fn loaded() -> (Box<St>, Box<Dv>, [u32; 8]) {
         g.slots[i].known = 0b1111;
     }
     g.slots[22].status |= status::DEATHTOUCHED;
+    // The damage written above outside a fold: the header's count follows
+    // it, as the damage folds keep it (D-P3).
+    g.header.damaged = gx_state::event::verify::damaged_of(&g.slots, n4::N);
     g.slots[21].attached = objs[0];
     g.slots[20].attach_head = 22;
     g.seats[1].poison = 2;

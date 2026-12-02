@@ -26,6 +26,7 @@ gx_tests(
         "combat_options_legal": ["tests/combat_support/mod.rs"],
         "step_end_counts": ["tests/step_end_support/mod.rs"],
         "step_end_pulls": ["tests/step_end_support/mod.rs"],
+        "wear_off_skip": ["tests/step_end_support/mod.rs"],
     },
     deps = [
         "//crates/gx-compile:gx_compile",
