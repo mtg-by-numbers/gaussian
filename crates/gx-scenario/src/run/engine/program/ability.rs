@@ -162,6 +162,8 @@ pub(super) struct AbilityRow {
     pub(super) regs: u8,
     /// Cost parts past mana and `{T}` (CR 602.2b).
     pub(super) legs: Vec<Leg>,
+    /// Zone the ability works from: 0 battlefield, `1 | 0x80` cycling in hand (CR 702.29a).
+    pub(super) zone: u8,
 }
 
 /// Routine ids of activated abilities: `ABILITY_ROUTINES + row * 8 + i`,
@@ -258,6 +260,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
         regs: regs_of(Some(&a.does)),
         ops,
         legs: words::legs(a, ids, mutation)?,
+        zone: 0,
         targets,
         timing: if (a.sorcery
             && !loyalty_drop_timing

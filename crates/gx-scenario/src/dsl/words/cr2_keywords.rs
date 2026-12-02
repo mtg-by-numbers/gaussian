@@ -19,9 +19,12 @@
 //! counter-holding player), then adds one counter of each kind already present
 //! on each chosen one in a single batch (CR 701.34, 701.34a). A hand-written
 //! routine, not compiled from IR.
+//!
+//! `cycling MANA`: `[cost], discard this card: draw a card`, activated only
+//! while this card is in its owner's hand (CR 702.29a).
 
 use super::{Def, Problem, Word};
-use crate::dsl::{Cur, err};
+use crate::dsl::{Cur, err, is_mana};
 
 /// `scales`' KIND codes.
 pub mod kind {
@@ -57,6 +60,8 @@ pub struct Cr2KeywordsWords {
     pub clash: bool,
     /// Whether the def has the `proliferate` word.
     pub proliferate: bool,
+    /// `cycling MANA`: a cycling ability that works only from a hand (CR 702.29a).
+    pub cycling: Option<String>,
 }
 
 fn scales(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -89,6 +94,19 @@ fn proliferate(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn cycling(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let m = c.word("a cycling cost")?;
+    if !is_mana(m) {
+        return err(line, format!("bad cycling cost {m:?}"));
+    }
+    if d.cr2_keywords.cycling.is_some() {
+        return err(line, "a def has at most one cycling word");
+    }
+    d.cr2_keywords.cycling = Some(m.to_string());
+    Ok(())
+}
+
 /// The `keywords` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -105,6 +123,11 @@ pub const WORDS: &[Word] = &[
         name: "proliferate",
         parse: proliferate,
         help: "proliferate: choose permanents and players with counters, then add one of each kind (CR 701.34)",
+    },
+    Word {
+        name: "cycling",
+        parse: cycling,
+        help: "cycling MANA: [cost], discard this card: draw a card, only from a hand (CR 702.29a)",
     },
 ];
 

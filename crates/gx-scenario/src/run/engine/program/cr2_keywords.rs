@@ -9,11 +9,13 @@
 mod clash;
 mod proliferate;
 
-use super::{Ids, Row, ScenarioProgram, TriggerWord, routine, words};
+use super::ability::{ABILITIES, AbilityRow};
+use super::{Ids, Row, ScenarioProgram, TriggerWord, pips, regs_of, routine, words};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_keywords::M;
-use gx_prog::filter::MAX_WORDS;
+use gx_prog::filter::{Atom, Filter as ProgFilter, MAX_WORDS, atom, cmp};
+use gx_prog::spell::{Leg, leg};
 use gx_state::event::counter::POISON as POISON_ID;
 use gx_view::ce::part::{Filter, Op, Part, layer, zone_bit};
 use gx_view::sba_cand::counter::PLUS_ONE;
@@ -132,6 +134,34 @@ pub(super) fn row(
         row.ops = proliferate::build(wrong(mutation))?;
         // One set register: the chosen permanents to proliferate.
         row.regs = 1 << 4 | 1;
+    }
+    if let Some(cost) = &d.cr2_keywords.cycling {
+        let i = row.abilities.len();
+        if i >= ABILITIES {
+            return Err(format!("at most {ABILITIES} activated abilities"));
+        }
+        let mut filter = ProgFilter::ANY;
+        filter.atoms[0] = Atom {
+            kind: atom::SOURCE,
+            cmp: cmp::EQ,
+            value: 1,
+            clauses: 0,
+        };
+        filter.atoms_n = 1;
+        row.abilities.push(AbilityRow {
+            cost: pips(cost, false)?,
+            ops: routine(Some("DRAW ctx.controller, #1; RET"))?,
+            regs: regs_of(None),
+            legs: vec![Leg {
+                kind: leg::DISCARD,
+                n: 1,
+                filter: filter.with_reads(),
+            }],
+            // `gx_compile::cycling::HAND` (1) | `CYCLING` (0x80) (CR 702.29a, 702.29c).
+            zone: 1 | 0x80,
+            ..AbilityRow::default()
+        });
+        row.hand_abilities |= 1 << i;
     }
     // CR 701.39a: bolster puts counters on the least-toughness creature you
     // control; flip to greatest toughness under `BolsterWrongCreature`.

@@ -116,6 +116,8 @@ group! {
     /// An exerted creature untaps during its controller's next untap step
     /// anyway (CR 701.43, 701.43a).
     ExertUntapsAnyway,
+    /// A cycling ability works nowhere: no hand ability is listed (CR 702.29a).
+    CyclingHandIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -157,6 +159,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ExploreLandGetsCounter, &["701.44", "701.44a"]),
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
+    (M::CyclingHandIgnored, &["702.29a"]),
 ];
 
 impl M {

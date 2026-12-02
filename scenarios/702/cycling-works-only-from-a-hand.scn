@@ -1,0 +1,53 @@
+# Cycling is an activated ability that functions only while the card with
+# cycling is in a player's hand: pay its mana cost and discard this card to
+# draw a card, at instant speed. It is not offered from the battlefield, a
+# graveyard, an opponent's hand, or when its mana cost cannot be paid
+# (CR 702.29a).
+scenario cycling-works-only-from-a-hand
+cites 702.29a
+source cr-rule 702.29a
+seats 2
+format duel
+tag keyword
+def "Travel Notes" sorcery cost {3}{U} cycling {1}
+def "Wayfarer Atlas" sorcery cost {3}{U} cycling {1}{U}
+def "Road Compass" artifact cycling {1}
+def "Idle Rock" artifact
+
+[setup]
+card p1 hand "Travel Notes" as @notes
+card p1 hand "Wayfarer Atlas" as @atlas
+card p1 battlefield "Road Compass" as @bf_compass
+card p1 graveyard "Road Compass" as @gy_compass
+card p2 hand "Road Compass" as @p2_compass
+card p1 battlefield "Idle Rock" as @rock
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+offered activate @notes
+not-offered activate @atlas
+not-offered activate @bf_compass
+not-offered activate @gy_compass
+not-offered activate @p2_compass
+
+[actions]
+p1 activate @notes discard @notes
+
+[expect]
+zone @notes graveyard
+count p1 hand 1
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @notes graveyard
+count p1 hand 2
+pool p1 0
+not-offered activate @atlas
