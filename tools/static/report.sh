@@ -2,15 +2,21 @@
 # Report-only static checks: they print and never fail. Not part of tools/gate.sh;
 # CI runs them in the `report` job (.github/workflows/report.yml), not a required check.
 #
-#   tools/static/report.sh [coverage|mutants|advisories|all]   # default: all
+#   tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|all]   # default: all
 #
-#   coverage    cargo-llvm-cov over the workspace's tests, lines covered per crate
-#   mutants     cargo-mutants over the code changed since the merge base with
-#               BASE (default origin/main), at most MUTANTS_MAX mutants; prints survivors
-#   advisories  cargo-deny's advisory database (needs the network)
+#   coverage       cargo-llvm-cov over the workspace's tests, lines covered per crate
+#   mutants        cargo-mutants over core crate changes since the merge base with
+#                  BASE (default origin/main), at most MUTANTS_MAX mutants, judged by
+#                  `cargo test -p gx-scenario --test real`
+#   mutants-sweep  rotating whole-engine sweep over crates/gx-core/src and
+#                  crates/gx-view/src, shard K/N derived from HEAD's committer date
+#                  (N=${MUTANTS_SWEEP_SHARDS:-48}), judged by `gx-scenario --test real`
+#   advisories     cargo-deny's advisory database (needs the network)
 #
-# REPORT_DIFF=FILE gives mutants a diff to use instead of asking git for one; REPORT_NO_TOOLS=1
-# skips the tool install (the tests set it).
+# REPORT_DIFF=FILE gives mutants a diff to use instead of asking git for one;
+# REPORT_HEAD_TIME=EPOCH overrides HEAD's committer timestamp for mutants-sweep;
+# REPORT_OUT=DIR overrides the output directory (default target/static-report);
+# REPORT_NO_TOOLS=1 skips the tool install (the tests set it).
 #
 # cargo-mutants copies the whole source tree into $TMPDIR before it builds, and /tmp can be RAM on
 # a CI host; a run cancelled or killed mid-way never removes its copy.
@@ -21,9 +27,11 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 export PATH="$HOME/.cargo/bin:$PATH"
-OUT=target/static-report
+OUT=${REPORT_OUT:-target/static-report}
 BASE=${BASE:-origin/main}
 MUTANTS_MAX=${MUTANTS_MAX:-150}
+MUTANTS_SWEEP_SHARDS=${MUTANTS_SWEEP_SHARDS:-48}
+MUTANTS_DEADLINE=${MUTANTS_DEADLINE:-480}
 SCRATCH=${REPORT_SCRATCH:-$PWD/target/mutants-scratch}
 LEGACY_TMP=${LEGACY_TMP:-/tmp}
 MUTANTS_PID=
@@ -95,6 +103,90 @@ print(f"coverage: total        {t['covered']:6}/{t['count']:<6} lines {t['percen
 EOF
 }
 
+# Run a command in its own process group under an inner deadline, redirecting to a log file.
+run_with_deadline() {
+	local secs=$1 log=$2
+	shift 2
+	local cmd=("$@")
+	if [ "$secs" -gt 0 ] && command -v timeout >/dev/null 2>&1; then
+		cmd=(timeout --signal=TERM --kill-after=20 "$secs" "${cmd[@]}")
+	fi
+	# In the background, so a signal is handled at once rather than after the run; its own
+	# process group, so the cleanup stops cargo's children too.
+	if command -v setsid >/dev/null 2>&1; then
+		setsid "${cmd[@]}" >"$log" 2>&1 &
+	else
+		"${cmd[@]}" >"$log" 2>&1 &
+	fi
+	MUTANTS_PID=$!
+	wait "$MUTANTS_PID"
+	local rc=$?
+	MUTANTS_PID=
+	return "$rc"
+}
+
+# Run baseline (`cargo test -p gx-scenario --test real`), then cargo-mutants judged by the
+# scenario corpus (`--test-package gx-scenario --cargo-arg=--test --cargo-arg=real`).
+# cargo-mutants 27.1.0 ignores `--test-package` during its own Baseline scenario (running the
+# mutated crate instead, which has no `real` target), so we verify the unmutated corpus
+# baseline ourselves and pass `--baseline skip` to cargo-mutants.
+run_mutants_corpus() {
+	local shard=$1 expected=$2
+	shift 2
+	local t0=$SECONDS
+	rm -rf "$OUT/mutants.out" "$OUT/mutants.out.old" "$OUT/baseline.log" "$OUT/mutants.log"
+	mkdir -p "$SCRATCH"
+	sweep_scratch
+	sweep_legacy
+	export TMPDIR=$SCRATCH
+	trap cleanup_mutants EXIT
+	trap 'cleanup_mutants; exit 143' TERM
+	trap 'cleanup_mutants; exit 130' INT
+
+	local rem base_rc=0
+	rem=$((MUTANTS_DEADLINE - (SECONDS - t0)))
+	[ "$rem" -gt 0 ] || rem=1
+	run_with_deadline "$rem" "$OUT/baseline.log" cargo test -p gx-scenario --test real
+	base_rc=$?
+	if [ "$base_rc" -ne 0 ]; then
+		sweep_scratch
+		python3 -I tools/static/mutants_report.py \
+			--out-dir "$OUT" \
+			--shard "$shard" \
+			--expected "$expected" \
+			--baseline-failed \
+			--tsv "$OUT/mutants-survivors.tsv"
+		return 0
+	fi
+
+	rem=$((MUTANTS_DEADLINE - (SECONDS - t0)))
+	local rc=0 extra=()
+	if [ "$rem" -le 0 ]; then
+		extra+=(--timed-out)
+	else
+		run_with_deadline "$rem" "$OUT/mutants.log" \
+			cargo mutants "$@" \
+			--shard "$shard" \
+			--timeout 120 \
+			--baseline skip \
+			--test-package gx-scenario \
+			--cargo-arg=--test \
+			--cargo-arg=real \
+			--output "$OUT"
+		rc=$?
+		if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ] || [ "$rc" -eq 143 ]; then
+			extra+=(--timed-out)
+		fi
+	fi
+	sweep_scratch
+	python3 -I tools/static/mutants_report.py \
+		--out-dir "$OUT" \
+		--shard "$shard" \
+		--expected "$expected" \
+		--tsv "$OUT/mutants-survivors.tsv" \
+		"${extra[@]}"
+}
+
 mutants() {
 	echo "== mutants [tier: report]"
 	local diff=${REPORT_DIFF:-$OUT/mutants.diff}
@@ -104,44 +196,64 @@ mutants() {
 			echo "mutants: no merge base with $BASE; skipped"
 			return 0
 		}
-		git diff "$base" -- 'crates/*.rs' >"$diff"
+		git diff "$base" -- \
+			'crates/gx-core/src/*.rs' \
+			'crates/gx-view/src/*.rs' \
+			'crates/gx-state/src/*.rs' \
+			'crates/gx-prog/src/*.rs' >"$diff"
 	fi
 	if [ ! -s "$diff" ]; then
-		echo "mutants: no Rust change since the merge base; nothing to mutate"
+		echo "mutants: no core Rust change since the merge base; nothing to mutate"
 		return 0
 	fi
-	mkdir -p "$SCRATCH"
-	sweep_scratch
-	sweep_legacy
-	export TMPDIR=$SCRATCH
-	trap cleanup_mutants EXIT
-	trap 'cleanup_mutants; exit 143' TERM
-	trap 'cleanup_mutants; exit 130' INT
-	local crates n shards
+	local crates n shards shard_count
 	crates=$(grep -oE '^\+\+\+ b/crates/[^/]+' "$diff" | sort -u | sed 's|.*/||' | tr '\n' ' ')
 	echo "mutants: changed crates: $crates"
 	n=$(cargo mutants --in-diff "$diff" --list 2>/dev/null | wc -l)
+	if [ "$n" -eq 0 ]; then
+		echo "mutants: 0 mutants in the diff; nothing to mutate"
+		return 0
+	fi
 	shards=$(((n + MUTANTS_MAX - 1) / MUTANTS_MAX))
 	[ "$shards" -ge 1 ] || shards=1
+	shard_count=$(((n + shards - 1) / shards))
 	echo "mutants: $n mutants in the diff; running shard 0/$shards (at most $MUTANTS_MAX)"
-	# In the background, so a signal is handled at once rather than after the run; its own
-	# process group, so the cleanup stops cargo's children too.
-	if command -v setsid >/dev/null 2>&1; then
-		setsid cargo mutants --in-diff "$diff" --shard "0/$shards" --timeout 120 --output "$OUT" >"$OUT/mutants.log" 2>&1 &
-	else
-		cargo mutants --in-diff "$diff" --shard "0/$shards" --timeout 120 --output "$OUT" >"$OUT/mutants.log" 2>&1 &
+	run_mutants_corpus "0/$shards" "$shard_count" --in-diff "$diff"
+}
+
+mutants_sweep() {
+	echo "== mutants-sweep [tier: report]"
+	local n_shards=${MUTANTS_SWEEP_SHARDS:-48}
+	if ! [[ "$n_shards" =~ ^[1-9][0-9]*$ ]]; then
+		echo "mutants-sweep: invalid MUTANTS_SWEEP_SHARDS=$n_shards; skipped"
+		return 0
 	fi
-	MUTANTS_PID=$!
-	wait "$MUTANTS_PID"
-	MUTANTS_PID=
-	sweep_scratch
-	tail -3 "$OUT/mutants.log"
-	if [ -s "$OUT/mutants.out/missed.txt" ]; then
-		echo "mutants: survivors (a test should have caught each):"
-		sed 's/^/  /' "$OUT/mutants.out/missed.txt"
+	local ct
+	if [ -n "${REPORT_HEAD_TIME:-}" ]; then
+		ct=$REPORT_HEAD_TIME
 	else
-		echo "mutants: no survivors"
+		ct=$(git show -s --format=%ct HEAD 2>/dev/null) || {
+			echo "mutants-sweep: cannot read HEAD committer date; skipped"
+			return 0
+		}
 	fi
+	if ! [[ "$ct" =~ ^[0-9]+$ ]]; then
+		echo "mutants-sweep: invalid HEAD committer timestamp '$ct'; skipped"
+		return 0
+	fi
+	local days k shard total shard_count
+	days=$((ct / 86400))
+	k=$((days % n_shards))
+	shard="$k/$n_shards"
+	local scope=(-p gx-core -p gx-view --file 'crates/gx-core/src/**' --file 'crates/gx-view/src/**')
+	total=$(cargo mutants "${scope[@]}" --list 2>/dev/null | wc -l)
+	shard_count=$(cargo mutants "${scope[@]}" --shard "$shard" --list 2>/dev/null | wc -l)
+	echo "mutants-sweep: HEAD day $days -> shard $shard ($shard_count of $total mutants in gx-core/src and gx-view/src)"
+	if [ "$shard_count" -eq 0 ]; then
+		echo "mutants-sweep: 0 mutants in shard $shard; nothing to mutate"
+		return 0
+	fi
+	run_mutants_corpus "$shard" "$shard_count" "${scope[@]}"
 }
 
 advisories() {
@@ -153,13 +265,14 @@ advisories() {
 case "${1:-all}" in
 coverage) coverage ;;
 mutants) mutants ;;
+mutants-sweep) mutants_sweep ;;
 advisories) advisories ;;
 all)
 	coverage
 	mutants
 	advisories
 	;;
-*) echo "usage: tools/static/report.sh [coverage|mutants|advisories|all]" ;;
+*) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|all]" ;;
 esac
 echo "report: done (report-only; never fails)"
 exit 0

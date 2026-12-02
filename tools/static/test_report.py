@@ -1,25 +1,85 @@
-"""Tests for tools/static/report.sh's mutants section: where cargo-mutants' scratch copy goes,
-what is swept, and what a SIGTERM leaves behind. A stub `cargo` stands in for cargo-mutants.
+"""Tests for tools/static/report.sh's mutants and mutants-sweep sections:
+disk scratch, sweeping, SIGTERM cleanup, baseline failure handling (never
+reporting "no survivors"), corpus flags, outcomes/TSV output, inner deadline,
+and deterministic HEAD-date sharding. A stub `cargo` (and optional stub `git`)
+stands in for cargo-mutants.
 
-    python3 -m unittest tools/static/test_report.py
+    python3 -I -m unittest tools/static/test_report.py
 """
-import os, shutil, signal, subprocess, tempfile, time, unittest
+import json
+import os
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 REPORT = os.path.join(ROOT, "tools", "static", "report.sh")
-DIFF = "--- a/crates/x/src/lib.rs\n+++ b/crates/x/src/lib.rs\n@@ -1 +1 @@\n-a\n+b\n"
+DIFF = "--- a/crates/gx-core/src/lib.rs\n+++ b/crates/gx-core/src/lib.rs\n@@ -1 +1 @@\n-a\n+b\n"
 
-# `cargo mutants ... --list` prints one mutant; a real run records TMPDIR, leaves a copy of the
-# tree there, and (STUB_HANG=1) then waits to be killed.
-STUB = """#!/usr/bin/env bash
+# Stub `cargo`:
+# - `cargo test ...`: succeeds unless STUB_CARGO_TEST_FAIL=1 (then prints a failing test and exits 101).
+# - `cargo mutants ... --list`: prints STUB_LIST_COUNT lines (default 1).
+# - `cargo mutants ...`: records TMPDIR and argv, creates a scratch copy, optionally writes
+#   outcomes.json / missed.txt / stdout log, and optionally hangs until SIGTERM.
+STUB_CARGO = """#!/usr/bin/env bash
+if [ "${1:-}" = "test" ]; then
+    [ -n "${STUB_TEST_ARGS:-}" ] && printf '%s\\n' "$@" >"$STUB_TEST_ARGS"
+    if [ -n "${STUB_CARGO_TEST_FAIL:-}" ]; then
+        echo "running 1 test"
+        echo "test every_scenario_runs_on_the_core_engine ... FAILED"
+        exit 101
+    fi
+    exit 0
+fi
 case " $* " in
-*" --list "*) echo m1; exit 0 ;;
+*" --list "*)
+    n=${STUB_LIST_COUNT:-1}
+    i=1
+    while [ "$i" -le "$n" ]; do
+        echo "m$i"
+        i=$((i + 1))
+    done
+    exit 0
+    ;;
 esac
-echo "$TMPDIR" >"$STUB_LOG"
+[ -n "${STUB_LOG:-}" ] && echo "$TMPDIR" >"$STUB_LOG"
+[ -n "${STUB_ARGS:-}" ] && printf '%s\\n' "$@" >"$STUB_ARGS"
 mkdir -p "$TMPDIR/cargo-mutants-stub-AAAAAA.tmp"
 echo x >"$TMPDIR/cargo-mutants-stub-AAAAAA.tmp/file"
+out=""
+prev=""
+for a in "$@"; do
+    if [ "$prev" = "--output" ]; then
+        out="$a"
+        break
+    fi
+    prev="$a"
+done
+if [ -n "$out" ]; then
+    mkdir -p "$out/mutants.out"
+    if [ -n "${STUB_OUTCOMES_SRC:-}" ]; then
+        cp "$STUB_OUTCOMES_SRC" "$out/mutants.out/outcomes.json"
+    fi
+    if [ -n "${STUB_MISSED_SRC:-}" ]; then
+        cp "$STUB_MISSED_SRC" "$out/mutants.out/missed.txt"
+    fi
+fi
+if [ -n "${STUB_STDOUT_SRC:-}" ]; then
+    cat "$STUB_STDOUT_SRC"
+fi
 [ -n "${STUB_HANG:-}" ] && exec sleep 60
-exit 0
+exit "${STUB_EXIT:-0}"
+"""
+
+STUB_GIT = """#!/usr/bin/env bash
+if [ "${1:-}" = "show" ] && [ -n "${STUB_GIT_CT:-}" ]; then
+    echo "$STUB_GIT_CT"
+    exit 0
+fi
+exec /usr/bin/git "$@"
 """
 
 
@@ -29,6 +89,22 @@ def spike():
     return d
 
 
+def make_mutant_outcome(fpath, line, col, desc, summary="MissedMutant"):
+    return {
+        "scenario": {
+            "Mutant": {
+                "name": f"{fpath}:{line}:{col}: {desc}",
+                "package": "gx-core",
+                "file": fpath,
+                "span": {"start": {"line": line, "column": col}, "end": {"line": line, "column": col + 1}},
+                "replacement": "==",
+                "genre": "BinaryOperator",
+            }
+        },
+        "summary": summary,
+    }
+
+
 class ReportMutants(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="report-test-", dir=spike())
@@ -36,34 +112,69 @@ class ReportMutants(unittest.TestCase):
         self.bin = os.path.join(self.d, "bin")
         os.makedirs(self.bin)
         cargo = os.path.join(self.bin, "cargo")
-        with open(cargo, "w") as f:
-            f.write(STUB)
+        with open(cargo, "w", encoding="utf-8") as f:
+            f.write(STUB_CARGO)
         os.chmod(cargo, 0o755)
+        git = os.path.join(self.bin, "git")
+        with open(git, "w", encoding="utf-8") as f:
+            f.write(STUB_GIT)
+        os.chmod(git, 0o755)
         self.diff = os.path.join(self.d, "m.diff")
-        with open(self.diff, "w") as f:
+        with open(self.diff, "w", encoding="utf-8") as f:
             f.write(DIFF)
         self.scratch = os.path.join(self.d, "scratch")
         self.legacy = os.path.join(self.d, "legacy")
+        self.out = os.path.join(self.d, "out")
         os.makedirs(self.legacy)
+        os.makedirs(self.out)
         self.log = os.path.join(self.d, "tmpdir.txt")
+        self.args_file = os.path.join(self.d, "args.txt")
+        self.test_args_file = os.path.join(self.d, "test_args.txt")
 
     def env(self, **extra):
-        e = dict(os.environ, REPORT_NO_TOOLS="1", REPORT_DIFF=self.diff, REPORT_SCRATCH=self.scratch,
-                 LEGACY_TMP=self.legacy, STUB_LOG=self.log, HOME=self.d)
+        e = dict(
+            os.environ,
+            REPORT_NO_TOOLS="1",
+            REPORT_DIFF=self.diff,
+            REPORT_SCRATCH=self.scratch,
+            REPORT_OUT=self.out,
+            LEGACY_TMP=self.legacy,
+            STUB_LOG=self.log,
+            STUB_ARGS=self.args_file,
+            STUB_TEST_ARGS=self.test_args_file,
+            HOME=self.d,
+        )
         e["PATH"] = self.bin + ":" + os.environ["PATH"]
         e.update(extra)
         return e
 
+    def write_file(self, name, content):
+        p = os.path.join(self.d, name)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(content)
+        return p
+
     def copies(self, d):
         return sorted(n for n in os.listdir(d) if n.startswith("cargo-mutants-")) if os.path.isdir(d) else []
 
-    def run_report(self, **extra):
-        return subprocess.run(["bash", REPORT, "mutants"], env=self.env(**extra), capture_output=True, text=True, timeout=60)
+    def run_report(self, cmd="mutants", **extra):
+        return subprocess.run(
+            ["bash", REPORT, cmd],
+            env=self.env(**extra),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def read_tsv(self):
+        tsv = os.path.join(self.out, "mutants-survivors.tsv")
+        with open(tsv, encoding="utf-8") as f:
+            return [line.split("\t") for line in f.read().splitlines()]
 
     def test_tool_gets_a_disk_scratch_and_nothing_is_left(self):
         p = self.run_report()
         self.assertEqual(p.returncode, 0, p.stderr)
-        with open(self.log) as f:
+        with open(self.log, encoding="utf-8") as f:
             self.assertEqual(f.read().strip(), self.scratch)
         self.assertTrue(self.scratch.startswith(os.path.join(ROOT, ".spike")))
         self.assertEqual(self.copies(self.scratch), [])
@@ -78,8 +189,14 @@ class ReportMutants(unittest.TestCase):
         self.assertTrue(os.path.exists(keep))
 
     def test_sigterm_removes_the_copy(self):
-        p = subprocess.Popen(["bash", REPORT, "mutants"], env=self.env(STUB_HANG="1"),
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        p = subprocess.Popen(
+            ["bash", REPORT, "mutants"],
+            env=self.env(STUB_HANG="1"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
         end = time.time() + 30
         while time.time() < end and not self.copies(self.scratch):
             time.sleep(0.05)
@@ -92,8 +209,11 @@ class ReportMutants(unittest.TestCase):
         left, alive = self.copies(self.scratch), p.poll() is None
         if alive:
             p.kill()
-        self.assertEqual((left, alive), ([], False),
-                         "waited 60 s for the copy to be removed and the process to exit after SIGTERM")
+        self.assertEqual(
+            (left, alive),
+            ([], False),
+            "waited 60 s for the copy to be removed and the process to exit after SIGTERM",
+        )
         p.communicate()
 
     def test_legacy_copies_swept_unless_in_use(self):
@@ -113,6 +233,219 @@ class ReportMutants(unittest.TestCase):
         self.assertTrue(os.path.exists(busy))
         self.assertTrue(os.path.exists(other))
         self.assertIn("removed 1 leaked", p.stdout)
+
+    def test_baseline_failed_in_mutants_log_never_reports_no_survivors(self):
+        stub_log = self.write_file(
+            "baseline_fail.log",
+            "Found 4 mutants to test\n"
+            "FAILED   Unmutated baseline in 2s build + 1s test\n"
+            "test corpus_check_damage ... FAILED\n"
+            "ERROR cargo test failed in an unmutated tree, so no mutants were tested\n",
+        )
+        p = self.run_report(STUB_STDOUT_SRC=stub_log, STUB_EXIT="4")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("mutants: BASELINE FAILED; 0 mutants tested", p.stdout)
+        self.assertIn("corpus_check_damage", p.stdout)
+        self.assertNotIn("no survivors", p.stdout)
+
+    def test_baseline_failed_in_cargo_test_never_reports_no_survivors(self):
+        p = self.run_report(STUB_CARGO_TEST_FAIL="1")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("mutants: BASELINE FAILED; 0 mutants tested", p.stdout)
+        self.assertIn("every_scenario_runs_on_the_core_engine", p.stdout)
+        self.assertNotIn("no survivors", p.stdout)
+        self.assertFalse(os.path.exists(self.args_file), "cargo mutants should not run after baseline failure")
+
+    def test_zero_tested_never_reports_no_survivors(self):
+        outcomes = self.write_file(
+            "zero.json",
+            json.dumps(
+                {
+                    "outcomes": [],
+                    "total_mutants": 0,
+                    "caught": 0,
+                    "missed": 0,
+                    "unviable": 0,
+                    "timeout": 0,
+                }
+            ),
+        )
+        p = self.run_report(STUB_OUTCOMES_SRC=outcomes)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("mutants: 0 tested, 0 caught, 0 missed, 0 unviable, 0 timeout", p.stdout)
+        self.assertNotIn("no survivors", p.stdout)
+
+    def test_two_missed_written_to_tsv_and_grouped_by_file(self):
+        outcomes = self.write_file(
+            "two_missed.json",
+            json.dumps(
+                {
+                    "outcomes": [
+                        make_mutant_outcome("crates/gx-core/src/exec.rs", 228, 12, "replace && with || in step_each"),
+                        make_mutant_outcome("crates/gx-view/src/chars.rs", 413, 18, "replace == with != in calc"),
+                        make_mutant_outcome("crates/gx-core/src/act.rs", 50, 9, "delete ! in enter", "CaughtMutant"),
+                    ],
+                    "total_mutants": 5,
+                    "caught": 2,
+                    "missed": 2,
+                    "unviable": 1,
+                    "timeout": 0,
+                }
+            ),
+        )
+        p = self.run_report(STUB_OUTCOMES_SRC=outcomes, STUB_EXIT="2")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("mutants: 5 tested, 2 caught, 2 missed, 1 unviable, 0 timeout", p.stdout)
+        self.assertNotIn("no survivors", p.stdout)
+        self.assertIn("  crates/gx-core/src/exec.rs:\n    L228: replace && with || in step_each", p.stdout)
+        self.assertIn("  crates/gx-view/src/chars.rs:\n    L413: replace == with != in calc", p.stdout)
+
+        rows = self.read_tsv()
+        self.assertEqual(
+            rows,
+            [
+                ["file", "line", "operator", "shard"],
+                ["crates/gx-core/src/exec.rs", "228", "replace && with || in step_each", "0/1"],
+                ["crates/gx-view/src/chars.rs", "413", "replace == with != in calc", "0/1"],
+            ],
+        )
+
+        with open(self.test_args_file, encoding="utf-8") as f:
+            test_args = f.read().splitlines()
+        self.assertEqual(test_args, ["test", "-p", "gx-scenario", "--test", "real"])
+
+        with open(self.args_file, encoding="utf-8") as f:
+            cm_args = f.read().splitlines()
+        self.assertIn("--test-package", cm_args)
+        self.assertEqual(cm_args[cm_args.index("--test-package") + 1], "gx-scenario")
+        self.assertIn("--cargo-arg=--test", cm_args)
+        self.assertIn("--cargo-arg=real", cm_args)
+        self.assertIn("--timeout", cm_args)
+        self.assertEqual(cm_args[cm_args.index("--timeout") + 1], "120")
+
+    def test_all_caught_reports_no_survivors(self):
+        outcomes = self.write_file(
+            "all_caught.json",
+            json.dumps(
+                {
+                    "outcomes": [
+                        make_mutant_outcome("crates/gx-core/src/act.rs", 50, 9, "delete ! in enter", "CaughtMutant"),
+                    ],
+                    "total_mutants": 3,
+                    "caught": 3,
+                    "missed": 0,
+                    "unviable": 0,
+                    "timeout": 0,
+                }
+            ),
+        )
+        p = self.run_report(STUB_OUTCOMES_SRC=outcomes)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("mutants: 3 tested, 3 caught, 0 missed, 0 unviable, 0 timeout", p.stdout)
+        self.assertIn("mutants: no survivors", p.stdout)
+        self.assertEqual(self.read_tsv(), [["file", "line", "operator", "shard"]])
+
+    def test_sweep_shard_is_deterministic_from_stub_head_date(self):
+        outcomes = self.write_file(
+            "sweep.json",
+            json.dumps(
+                {
+                    "outcomes": [
+                        make_mutant_outcome("crates/gx-core/src/mana.rs", 99, 5, "replace < with <= in pay"),
+                    ],
+                    "total_mutants": 2,
+                    "caught": 1,
+                    "missed": 1,
+                    "unviable": 0,
+                    "timeout": 0,
+                }
+            ),
+        )
+        # 1796198400 / 86400 == 20789; 20789 % 48 == 5
+        p1 = self.run_report(
+            "mutants-sweep",
+            STUB_GIT_CT="1796198400",
+            MUTANTS_SWEEP_SHARDS="48",
+            STUB_LIST_COUNT="10",
+            STUB_OUTCOMES_SRC=outcomes,
+        )
+        self.assertEqual(p1.returncode, 0, p1.stderr)
+        with open(self.args_file, encoding="utf-8") as f:
+            args1 = f.read().splitlines()
+
+        p2 = self.run_report(
+            "mutants-sweep",
+            STUB_GIT_CT="1796198400",
+            MUTANTS_SWEEP_SHARDS="48",
+            STUB_LIST_COUNT="10",
+            STUB_OUTCOMES_SRC=outcomes,
+        )
+        self.assertEqual(p2.returncode, 0, p2.stderr)
+        with open(self.args_file, encoding="utf-8") as f:
+            args2 = f.read().splitlines()
+
+        self.assertEqual(args1, args2)
+        self.assertEqual(args1[args1.index("--shard") + 1], "5/48")
+        self.assertNotIn("--in-diff", args1)
+        self.assertIn("crates/gx-core/src/**", args1)
+        self.assertIn("crates/gx-view/src/**", args1)
+        self.assertEqual(
+            self.read_tsv(),
+            [
+                ["file", "line", "operator", "shard"],
+                ["crates/gx-core/src/mana.rs", "99", "replace < with <= in pay", "5/48"],
+            ],
+        )
+
+        # Next day advances shard to 6/48.
+        p3 = self.run_report(
+            "mutants-sweep",
+            STUB_GIT_CT=str(1796198400 + 86400),
+            MUTANTS_SWEEP_SHARDS="48",
+            STUB_LIST_COUNT="10",
+            STUB_OUTCOMES_SRC=outcomes,
+        )
+        self.assertEqual(p3.returncode, 0, p3.stderr)
+        with open(self.args_file, encoding="utf-8") as f:
+            args3 = f.read().splitlines()
+        self.assertEqual(args3[args3.index("--shard") + 1], "6/48")
+
+    def test_inner_deadline_reports_reached_and_writes_partial_survivors(self):
+        outcomes = self.write_file(
+            "partial.json",
+            json.dumps(
+                {
+                    "outcomes": [
+                        make_mutant_outcome("crates/gx-core/src/verify.rs", 20, 14, "replace < with == in frames"),
+                    ],
+                    "total_mutants": 1,
+                    "caught": 0,
+                    "missed": 1,
+                    "unviable": 0,
+                    "timeout": 0,
+                }
+            ),
+        )
+        p = self.run_report(
+            "mutants-sweep",
+            STUB_GIT_CT="1796198400",
+            MUTANTS_SWEEP_SHARDS="48",
+            MUTANTS_DEADLINE="1",
+            STUB_LIST_COUNT="10",
+            STUB_OUTCOMES_SRC=outcomes,
+            STUB_HANG="1",
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("mutants: deadline reached after 1/10 mutants in shard 5/48", p.stdout)
+        self.assertIn("mutants: 1 tested, 0 caught, 1 missed, 0 unviable, 0 timeout", p.stdout)
+        self.assertEqual(self.copies(self.scratch), [])
+        self.assertEqual(
+            self.read_tsv(),
+            [
+                ["file", "line", "operator", "shard"],
+                ["crates/gx-core/src/verify.rs", "20", "replace < with == in frames", "5/48"],
+            ],
+        )
 
 
 if __name__ == "__main__":
