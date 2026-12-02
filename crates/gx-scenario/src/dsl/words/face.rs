@@ -23,6 +23,8 @@ pub struct FaceWords {
     pub hexproof_from_colours: u8,
     /// `hexproof-from ...`: card-type bits mask (CR 702.11d).
     pub hexproof_from_types: u16,
+    /// `trample-over-planeswalkers`: printed trample over planeswalkers (CR 702.19c).
+    pub trample_over_planeswalkers: bool,
 }
 
 /// A keyword's mask by its scenario word: 02-signature's `[[keyword]]`
@@ -126,6 +128,12 @@ fn landwalk(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn trample_over_planeswalkers(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.face.trample_over_planeswalkers = true;
+    d.face.keywords |= keyword("trample").unwrap_or(0);
+    Ok(())
+}
+
 /// The face words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -157,5 +165,10 @@ pub const WORDS: &[Word] = &[
         name: "hexproof-from",
         parse: hexproof_from,
         help: "hexproof-from Q...: hexproof from colours or card types (CR 702.11d)",
+    },
+    Word {
+        name: "trample-over-planeswalkers",
+        parse: trample_over_planeswalkers,
+        help: "trample-over-planeswalkers: excess past a planeswalker's loyalty to its controller (CR 702.19c)",
     },
 ];

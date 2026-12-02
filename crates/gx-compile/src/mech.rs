@@ -57,6 +57,8 @@ pub struct Mech {
     /// Basic land types the face has landwalk for (Plains, Island, Swamp,
     /// Mountain, Forest bits 0 to 4).
     pub landwalk: u8,
+    /// Printed trample over planeswalkers (CR 702.19c, 702.19e).
+    pub trample_over_planeswalkers: bool,
 }
 
 /// The signature bit of a parameterised keyword, 0 for one with none.
@@ -132,6 +134,11 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
         }
         Keyword::Devoid => {
             row.colours = 0;
+            return Ok(());
+        }
+        Keyword::TrampleOverPlaneswalkers => {
+            row.keywords |= kw::TRAMPLE;
+            row.mech.trample_over_planeswalkers = true;
             return Ok(());
         }
         Keyword::Enchant(h) => {

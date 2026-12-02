@@ -101,6 +101,7 @@ pub const LOWERED: &[&str] = &[
     "Keyword::Deathtouch",
     "Keyword::Lifelink",
     "Keyword::Trample",
+    "Keyword::TrampleOverPlaneswalkers",
     "Keyword::Vigilance",
     "Keyword::Haste",
     "Keyword::Menace",

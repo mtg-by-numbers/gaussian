@@ -1,0 +1,29 @@
+# A creature with trample over planeswalkers attacking a planeswalker unblocked
+# assigns damage equal to the planeswalker's loyalty to it and the excess to
+# the planeswalker's controller (CR 702.19c): 5 power into 2 loyalty puts 2 on
+# the planeswalker (sending it to the graveyard) and 3 on its controller.
+scenario trample-over-planeswalkers-excess-goes-to-its-controller
+cites 702.19 702.19c
+source cr-rule 702.19c
+seats 2
+format duel
+tag combat keyword
+def "Moor Stomper" creature 5/5 trample-over-planeswalkers
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Moor Stomper" as @stomper
+card p2 battlefield "Ash Seer" as @seer counter loyalty 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stomper @seer
+p1 pass-to p1 main2
+
+[expect]
+zone @seer graveyard
+life p2 17

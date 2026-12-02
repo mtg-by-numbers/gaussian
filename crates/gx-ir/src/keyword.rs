@@ -83,6 +83,8 @@ pub enum Keyword {
     Fortify(ManaCost),
     /// 702.114a: devoid.
     Devoid,
+    /// 702.19c: trample over planeswalkers.
+    TrampleOverPlaneswalkers,
 }
 
 impl Keyword {
@@ -113,6 +115,7 @@ impl Keyword {
             "Hexproof" => K::Hexproof,
             "Shroud" => K::Shroud,
             "Devoid" => K::Devoid,
+            "TrampleOverPlaneswalkers" => K::TrampleOverPlaneswalkers,
             _ => return None,
         })
     }

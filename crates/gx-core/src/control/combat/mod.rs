@@ -22,8 +22,10 @@
 //! Landwalk (702.14c) refuses blockers of a printed landwalker
 //! (`block::can_block`, 10 "Landwalk"). A blocked attacker's controller
 //! divides its damage among its blockers, and a trampler's past them, one
-//! `Choose` per open amount ([`assign`], 510.1c, 702.19b). Not built:
-//! banding, flanking, trample over planeswalkers (no keyword bit).
+//! `Choose` per open amount ([`assign`], 510.1c, 702.19b). Printed trample
+//! over planeswalkers (702.19c, 702.19e) spills past a planeswalker's loyalty
+//! (or all excess when it left combat) to its controller (`Face::trample_over_planeswalkers`).
+//! Not built: banding, flanking.
 
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{combat_at, combat_header_flag, combat_role, protector_of};

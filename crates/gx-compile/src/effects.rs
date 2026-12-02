@@ -126,10 +126,16 @@ fn parts(
                         from_regs: true,
                     }
                 }
-                Change::GrantKeyword(k) => EffectPart {
-                    op: Op::AddKeywords(keyword_bit(k)),
-                    from_regs: false,
-                },
+                Change::GrantKeyword(k) => {
+                    let m = keyword_bit(k);
+                    if m == 0 {
+                        return Err("engine:keyword bit".to_owned());
+                    }
+                    EffectPart {
+                        op: Op::AddKeywords(m),
+                        from_regs: false,
+                    }
+                }
                 Change::Control => EffectPart {
                     op: Op::Control,
                     from_regs: false,

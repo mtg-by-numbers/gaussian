@@ -1,0 +1,48 @@
+# When a planeswalker attacked by a creature with trample over planeswalkers
+# is removed from combat before combat damage, the attacker assigns lethal to
+# its blockers and may assign the excess to that planeswalker's controller
+# (CR 702.19e): 6/6 blocked by 2/2 puts 2 on the blocker and 4 on p2.
+scenario trample-over-planeswalkers-hits-controller-when-planeswalker-leaves
+cites 702.19e
+source cr-rule 702.19e
+seats 2
+format duel
+tag combat keyword
+def "Moor Stomper" creature 6/6 trample-over-planeswalkers
+def "Filler Bear" creature 2/2
+def "Ash Seer" planeswalker
+def "Recall Charm" artifact activated {T} "REMOVE_FROM_COMBAT r0; RET" target permanent
+
+[setup]
+card p1 battlefield "Moor Stomper" as @stomper
+card p1 battlefield "Recall Charm" as @charm
+card p2 battlefield "Filler Bear" as @bear
+card p2 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stomper @seer
+p1 pass
+p2 pass
+p2 block @bear @stomper
+p1 activate @charm target @seer
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+zone @bear graveyard
+counter @seer loyalty 5
+life p2 16

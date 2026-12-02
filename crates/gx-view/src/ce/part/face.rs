@@ -35,6 +35,9 @@ pub struct Face {
     pub landwalk: u8,
     /// The face has no mana cost (CR 118.6, 202.1b): unpayable, unlike `{0}`.
     pub no_cost: bool,
+    /// Printed trample over planeswalkers (CR 702.19c, 702.19e), read with
+    /// `kw::TRAMPLE`.
+    pub trample_over_planeswalkers: bool,
 }
 
 /// Face-down profiles (`Slot.down`, `TurnFaceDown.cause`, CR 708.2, 701.40,
@@ -63,6 +66,7 @@ impl Face {
         protection: 0,
         landwalk: 0,
         no_cost: true,
+        trample_over_planeswalkers: false,
     };
 
     /// The cloaked face-down profile (CR 701.58a, 702.168b): a 2/2 creature

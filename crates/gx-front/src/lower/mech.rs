@@ -52,7 +52,14 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 5] = ["Outlast", "Fortify", "Soulshift", "Reinforce", "Afterlife"];
+pub const MECHANICS: [&str; 6] = [
+    "Outlast",
+    "Fortify",
+    "Soulshift",
+    "Reinforce",
+    "Afterlife",
+    "TrampleOverPlaneswalkers",
+];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
 /// kinds that does not lower (a name is vocabulary, `Mechanic::<name>`).
@@ -308,6 +315,13 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // battlefield, create N 1/1 white and black Spirit creature tokens
         // with flying."
         "Afterlife" => afterlife(x, &refused),
+        // CR 702.19c: trample over planeswalkers.
+        "TrampleOverPlaneswalkers" => {
+            if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
+                return Err(refused());
+            }
+            Ok(Ability::Keyword(Keyword::TrampleOverPlaneswalkers))
+        }
         _ => Err(refused()),
     }
 }
