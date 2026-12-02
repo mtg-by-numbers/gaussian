@@ -123,6 +123,101 @@ pub fn any_ring_emblem<G: gx_state::event::EmitStore + ?Sized>(g: &mut G) -> boo
         .any(|(i, rec)| is_ring_emblem_row(&r, cmd, i, rec, None))
 }
 
+/// Seats a goad or Ring-bearer set can name.
+const SEATS: usize = 8;
+
+/// The object ids of creatures currently carrying a Ring-bearer designation
+/// for one combat check: each seat has at most one Ring-bearer (CR 701.54a),
+/// so eight seats give at most eight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RingBearers {
+    objs: [u32; SEATS],
+    n: u8,
+}
+
+impl RingBearers {
+    /// Empty Ring-bearer set.
+    pub const EMPTY: Self = Self {
+        objs: [0; SEATS],
+        n: 0,
+    };
+
+    /// Whether `obj` is in this Ring-bearer set.
+    #[inline]
+    pub fn has(&self, obj: gx_state::store::ObjRef) -> bool {
+        self.has_raw(obj.to_u32())
+    }
+
+    #[inline]
+    fn has_raw(&self, raw: u32) -> bool {
+        if self.n == 0 {
+            return false;
+        }
+        self.objs
+            .iter()
+            .take(usize::from(self.n))
+            .any(|&o| o == raw)
+    }
+
+    fn push(&mut self, raw: u32) {
+        if !self.has_raw(raw)
+            && let Some(dst) = self.objs.get_mut(usize::from(self.n))
+        {
+            *dst = raw;
+            self.n += 1;
+        }
+    }
+}
+
+/// Collects the object ids of every live Ring-bearer in one pass over `ce`
+/// (CR 701.54a, 701.54b). Returns [`RingBearers::EMPTY`] in O(1) when no
+/// `CeRecord` is live or no Ring emblem exists in the command zone (CR 701.54c).
+#[inline]
+pub fn ring_bearers<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+) -> RingBearers {
+    let r = g.regions();
+    if crate::control::step::none_used(r.ce_free, r.ce.len())
+        || crate::control::step::none_used(r.links_free, r.links.len())
+    {
+        return RingBearers::EMPTY;
+    }
+    ring_bearers_slow(g, prog)
+}
+
+#[cold]
+#[inline(never)]
+fn ring_bearers_slow<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+) -> RingBearers {
+    if !any_ring_emblem(g) {
+        return RingBearers::EMPTY;
+    }
+    let r = g.regions();
+    let mut set = RingBearers::EMPTY;
+    for (k, rec) in r.ce.iter().enumerate() {
+        let free = r
+            .ce_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0);
+        if free || set.has_raw(rec.scope) {
+            continue;
+        }
+        if prog
+            .part(rec.routine, rec.part)
+            .is_some_and(|p| is_ring_bearer(&p))
+        {
+            set.push(rec.scope);
+            if usize::from(set.n) == SEATS {
+                break;
+            }
+        }
+    }
+    set
+}
+
 /// Whether `obj` has a live Ring-bearer record (CR 701.54b), optionally
 /// restricted to `seat` as the tempting player (CR 701.54e). Returns `false`
 /// in O(1) when no `CeRecord` is live.
@@ -150,9 +245,6 @@ pub fn is_ring_bearer_obj<G: gx_state::event::EmitStore + ?Sized>(
                 .is_some_and(|p| is_ring_bearer(&p))
     })
 }
-
-/// Seats a goad can name.
-const SEATS: usize = 8;
 
 /// Whether creature `u` attacks each combat if able (CR 508.1d).
 #[inline]
