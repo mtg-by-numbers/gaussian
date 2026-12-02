@@ -20,6 +20,8 @@ use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, position, zone_of};
 
+mod random;
+
 /// `SET_OP`'s `c` codes (02 "Planned ops": clear, copy, union, difference,
 /// intersection).
 pub mod set_op {
@@ -52,6 +54,10 @@ pub mod cast_flag {
     /// Cast transformed: face 1 with `cast_as::TRANSFORMED` (CR 712.8a, 310.12b).
     pub const TRANSFORMED: u16 = 32;
 }
+
+/// `TAKE_TOP`'s count flag: only the one card at that depth (bit 16; a
+/// register value, as `LOAD r, #256` then `MUL r, r, #256` makes it).
+pub const TAKE_ONE: u32 = 0x1_0000;
 
 /// The geometry of the frame's set tail.
 #[derive(Clone, Copy)]
@@ -325,6 +331,10 @@ impl Exec<'_> {
     /// is set, as the library stands now. The set is one bit per slot, so
     /// its members come back in slot order; a count of 1 names the one card
     /// the library order picks. A count past the library takes all of it.
+    /// With [`TAKE_ONE`] (bit 16, every higher bit clear) the register holds
+    /// only the card at depth `c` (the `c`th from the top, 1 the top card),
+    /// none past the library: one card at a time for "reveal until" (CR
+    /// 701.20a).
     fn take_top<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -346,8 +356,9 @@ impl Exec<'_> {
             Self::put_word::<J, L, G>(g, d, log, reg + w, 0, pc)?;
         }
         let from_bottom = n & 0x8000 != 0;
+        let one = n >> 16 == TAKE_ONE >> 16;
         let n = (n & 0x7fff) as usize;
-        for i in 0..n {
+        for i in if one { n.saturating_sub(1)..n } else { 0..n } {
             let slot = {
                 let r = g.regions();
                 let lib = zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
@@ -400,7 +411,8 @@ impl Exec<'_> {
         let pos = match (zop >> 8) as u8 {
             position::TOP => Pos::Top,
             position::BOTTOM => Pos::Bottom,
-            // Positions 2 to 4 (shuffled in, owner orders, random) are not built.
+            // Positions 2 and 3 (shuffled in, owner orders) are not built;
+            // 4, random, is `random`'s (routed there before this op).
             _ => return Err(ExecError::Unsupported(op)),
         };
         let n = g.regions().n;

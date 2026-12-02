@@ -197,6 +197,20 @@ fn library(l: &Library, seen: &mut Seen) {
             player_ref(*p, seen);
             value(n, seen);
         }
+        Library::LookTake {
+            player, n, pick, ..
+        } => {
+            player_ref(*player, seen);
+            value(n, seen);
+            filter(pick, seen);
+        }
+        Library::RevealUntil {
+            player, filter: f, ..
+        } => {
+            player_ref(*player, seen);
+            filter(f, seen);
+        }
+        Library::RevealFound(_) => {}
     }
 }
 

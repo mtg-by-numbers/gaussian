@@ -169,7 +169,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellCopyTokenCreates, &["111.5", "304.4", "307.4"]),
     (M::SpellTypesUnread, &["400.4a", "304.4", "307.4"]),
     (M::TokenReturnsAfterLeaving, &["111.8"]),
-    (M::StaleTokenCopyCreates, &["111.12"]),
     (M::ManifestIgnoresCantEnter, &["701.40f"]),
     (M::SpellTurnsFaceUp, &["701.40g"]),
     (M::CloakNoWard, &["701.58a"]),
@@ -193,6 +192,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LanderEntersUntapped, &["111.10u"]),
     (M::ExploreCounterOnLand, &["111.10s"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::StaleTokenCopyCreates,
+    &["111.12"],
+    &["a-token-copy-of-a-gone-object-creates-nothing"],
+)];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`); required
 /// for mutations that kill a scenario citing a section-303 id (`cite_homes`).

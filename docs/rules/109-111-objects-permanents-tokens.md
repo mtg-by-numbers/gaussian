@@ -45,7 +45,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 111.9 | Legendary tokens | `gx-compile::routine` token definition supertype | `compile` | unknown: not reached; gx follows (1 scn) |
 | 111.10-111.10x | Predefined tokens (Treasure, Food, Clue, Roles and the rest) | `gx-prog::table` predefined token definitions | `table` | partial: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Map, Lander, Mutagen, and Monster, Cursed, Royal, Sorcerer, Virtuous, Wicked, and Young Hero Role tokens are scenario-proven faces in the scenario card table (Sorcerer and Young Hero carry their attack triggers on the Role face rather than granted to the enchanted creature; Map's explore uses raw ops; Incubator and Junk are not built; the gx-compile IR has no predefined-token words); gx follows (22 scn) |
 | 111.11 | A token created by name only | `gx-prog::table` token-by-name lookup | `table` | unknown: not reached; gx unbuilt |
-| 111.12 | A token copy of a nonexistent object creates nothing (unless using LKI) | `gx-core::exec` `CREATE_TOKEN_COPY` op skipping a nonexistent object | `op` | unknown: not reached; gx follows (1 scn) |
+| 111.12 | A token copy of a nonexistent object creates nothing (unless using LKI) | `gx-core::exec::faces` `CREATE_TOKEN_COPY` op skipping a nonexistent object, or reading `held_lki` for a departed source | `op` | unknown: not reached; gx follows (2 scn) |
 | 111.13 | A copy of a permanent spell becomes a token on resolution | `gx-core::control::resolve` | `frame` | unknown: not reached; gx follows (1 scn) |
 
 ## How the reference engines do it

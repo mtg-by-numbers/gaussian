@@ -56,7 +56,6 @@ fn rewrite(m: M, t: &str) -> String {
         M::UntargetedNeedsTarget
         | M::SameTargetRefused
         | M::EquipUntargeted
-        | M::RevealToFirstSeat
         | M::RevealMovesCard
         | M::RevealTwiceHides
         | M::LookAtFirstSeat
@@ -65,6 +64,16 @@ fn rewrite(m: M, t: &str) -> String {
             .replace("BATCH_OPEN;", "LOAD r5, #0;")
             .replace("BATCH_CLOSE;", "LOAD r5, #0;"),
         M::UnionArmsSplit => split_union_batch(t),
+        // A routine's `REVEAL o, mask` shows the card to the first seat only
+        // (an `op` action's mask is the mutation's `regs` hook).
+        M::RevealToFirstSeat => t
+            .split(';')
+            .map(|s| match s.trim_start().strip_prefix("REVEAL ") {
+                Some(rest) => format!(" REVEAL {}, #1", rest.split(',').next().unwrap_or("")),
+                None => s.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(";"),
         M::StopsWhenGone => t.replace("EXILE ctx.self;", "EXILE ctx.self; RET;"),
     }
 }

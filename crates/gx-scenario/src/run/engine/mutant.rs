@@ -193,6 +193,7 @@ groups! {
     cr_701_scry::Cr701Scry,
     cr_701_surveil::Cr701Surveil,
     cr_701_search::Cr701Search,
+    cr_401_order::Cr401Order,
     cr2_game::Cr2Game + SCOPED,
     cr2_turns::Cr2Turns,
     cr2_combat::Cr2Combat + HOMES,
@@ -204,7 +205,7 @@ groups! {
     cr2_layers::Cr2Layers + SCOPED,
     cr2_costs::Cr2Costs + SCOPED,
     cr2_queries::Cr2Queries,
-    cr2_tokens::Cr2Tokens + HOMES,
+    cr2_tokens::Cr2Tokens + HOMES + SCOPED,
     cr2_keywords::Cr2Keywords,
     cr2_layouts::Cr2Layouts,
 }
@@ -314,6 +315,7 @@ impl HookPlan {
             | Mutation::Cr701Scry(_)
             | Mutation::Cr701Surveil(_)
             | Mutation::Cr701Search(_)
+            | Mutation::Cr401Order(_)
             | Mutation::Cr2Layers(_)
             | Mutation::Life(life::M::DepartedLifeReadsZero)
             | Mutation::Attach(

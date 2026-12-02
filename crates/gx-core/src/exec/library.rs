@@ -12,6 +12,11 @@
 //!   land in set register `s0` (`control::choose::library`); a search for a
 //!   quality may find nothing even when a card could (CR 701.23b), so
 //!   `min` is 0 unless the search names no quality and an exact count.
+//!   With [`SEARCH_LOOK`] set in the counts the op is a look's choice, not
+//!   a search (CR 701.20e): the candidates are the cards of set register
+//!   `s1` (the looked-at cards a `TAKE_TOP` holds) that pass the filter, and
+//!   no `LookAt` of the whole library is made (the routine's `LOOK_AT` ops
+//!   showed the looked-at cards); `min` is then bits 8 to 14.
 //! - `PUT_ONTO_BATTLEFIELD o, seat, #flags`: one `ZoneMove` of `o` onto the
 //!   battlefield by an effect (CR 400.6, cause `Effect`) under `seat`'s
 //!   control (CR 110.2a). Flag bit 0: it enters tapped (CR 614.1d: the
@@ -42,6 +47,13 @@ use super::faces::SPELL_TYPES;
 
 mod scry;
 pub(crate) use scry::State as ScryState;
+
+/// `SEARCH`'s counts flag: a choice among the looked-at cards of `s1`
+/// (the module doc).
+pub const SEARCH_LOOK: u32 = 0x8000;
+
+/// The set register a [`SEARCH_LOOK`] choice offers the cards of.
+pub(crate) const LOOK_SET: u8 = 1;
 
 /// `PUT_ONTO_BATTLEFIELD`'s flag bits (`c`).
 pub mod put_flag {
@@ -92,7 +104,7 @@ impl Exec<'_> {
             return Err(bad);
         };
         let counts = self.val(routine, a, pc, op)?.ok_or(bad)?;
-        let (max, min) = (counts as u8, (counts >> 8) as u8);
+        let (max, min) = (counts as u8, (counts >> 8 & 0x7f) as u8);
         if min > max || counts > 0xffff {
             return Err(bad);
         }

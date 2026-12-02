@@ -61,10 +61,17 @@ impl<G: Layout> Game<G> {
                 let left = self.g.regions().seat_fields[4] & (1 << s.0) != 0;
                 check(left == matches!(e, Expect::Lost(_)), format!("left {left}"))
             }
-            Expect::Tapped(h) | Expect::Untapped(h) => self.on_live(h, |g, si| {
-                let t = g.g.regions().slots[si].status & status::TAPPED != 0;
-                check(t == matches!(e, Expect::Tapped(_)), format!("tapped {t}"))
-            }),
+            // A card that moved is read as its new object (CR 400.7), as
+            // `zone` reads it: "it enters tapped" is a fact of the new one.
+            Expect::Tapped(h) | Expect::Untapped(h) => {
+                match self.live_slot(h).or_else(|| self.follow(h)) {
+                    Some(si) => {
+                        let t = self.g.regions().slots[si].status & status::TAPPED != 0;
+                        check(t == matches!(e, Expect::Tapped(_)), format!("tapped {t}"))
+                    }
+                    None => Observed::Differs("no live object".into()),
+                }
+            }
             Expect::Damage(h, v) => self.on_live(h, |g, si| {
                 let d = u32::from(g.g.regions().slots[si].damage);
                 check(d == *v, format!("damage {d}"))

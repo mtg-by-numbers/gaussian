@@ -11,6 +11,11 @@
 //! `Scry` and `Surveil` are in the IR for the day the engine folds the
 //! library order they write; nothing lowers to them yet.
 //!
+//! [`Library::LookTake`] looks at the top cards and takes some of them,
+//! [`Library::RevealUntil`] reveals from the top until a card passes a
+//! filter; both put the rest on the bottom in a random order (CR 401.4).
+//! [`Library::RevealFound`] reveals what a search found (CR 701.20a).
+//!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::effect::Destination;
@@ -75,4 +80,41 @@ pub enum Library {
         /// Who controls it as it enters (only onto the battlefield).
         controller: PlayerRef,
     },
+    /// `player` looks at the top `n` cards of their library (CR 701.20e),
+    /// takes up to `upto` of them passing `pick`, each revealed when `reveal`
+    /// (CR 701.20a), to `to` (`tapped` onto the battlefield); the rest go to
+    /// the bottom in a random order (CR 401.4).
+    LookTake {
+        /// Who looks, and whose library.
+        player: PlayerRef,
+        /// How many cards from the top.
+        n: Value,
+        /// What a taken card must be.
+        pick: Filter,
+        /// The most cards taken.
+        upto: u8,
+        /// A taken card is revealed first.
+        reveal: bool,
+        /// Where a taken card goes.
+        to: Dest,
+        /// It enters tapped (only onto the battlefield).
+        tapped: bool,
+    },
+    /// `player` reveals cards from the top of their library until one passes
+    /// `filter` (CR 701.20a); it goes to `to` (`tapped` onto the
+    /// battlefield); the rest, and it too when no card passes, go to the
+    /// bottom in a random order (CR 401.4).
+    RevealUntil {
+        /// Who reveals, and whose library.
+        player: PlayerRef,
+        /// What the card searched for is.
+        filter: Filter,
+        /// Where it goes.
+        to: Dest,
+        /// It enters tapped (only onto the battlefield).
+        tapped: bool,
+    },
+    /// Reveal the cards the [`Library::Search`] with this `into` found
+    /// (CR 701.20a).
+    RevealFound(u8),
 }

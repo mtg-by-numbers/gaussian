@@ -238,7 +238,9 @@ impl Exec<'_> {
             let n = g.regions().n as u32;
             let m = self.val(routine, b, pc, op)?.ok_or(bad)?;
             let (kind, mask) = match op {
-                Opcode::Reveal => (K::Reveal, m),
+                // CR 701.20a: shown to every player; mask bits past the
+                // game's seats name nobody (`#255` is "all players").
+                Opcode::Reveal => (K::Reveal, m & ((1 << n) - 1)),
                 _ if m < n => (K::LookAt, 1 << m),
                 _ => return Err(bad),
             };

@@ -1,0 +1,32 @@
+# A token copy of an ability's sacrificed source uses its last-known
+# information rather than creating nothing (CR 111.12, 608.2h).
+scenario a-token-copy-of-a-sacrificed-source-uses-what-it-last-was
+cites 111.12 608.2h
+source cr-rule 111.12
+seats 4
+format duel
+tag token copy activate
+def "Echo Hare" creature 3/1 activated {0} "CREATE_TOKEN_COPY r0, ctx.self, ctx.controller; RET" cost sacrifice this
+
+[setup]
+card p1 battlefield "Echo Hare" as @hare
+await-copy @copy @hare
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hare
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+count p1 battlefield 1
+zone @hare graveyard
+stats @copy 3 1

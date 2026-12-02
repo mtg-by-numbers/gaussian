@@ -371,7 +371,7 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // What the choice offers: a search's cards that pass the filter its op
     // names, or a scry's or surveil's top cards still to place (the op's
     // own state, kept in `aux`).
-    let (filter, mask, source, ctl) = match posed_op(cx, f, last) {
+    let (filter, mask, source, ctl, within) = match posed_op(cx, f, last) {
         Some(op @ (Opcode::Scry | Opcode::Surveil)) => {
             let st = crate::exec::library::ScryState::decode(kept[1] as u32);
             let mask = if st.ordering {
@@ -379,15 +379,18 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             } else {
                 st.full()
             };
-            (None, mask, 0, 0)
+            (None, mask, 0, 0, None)
         }
         // CR 701.62a: manifest dread offers the top two cards of the library.
-        Some(Opcode::Manifest) => (None, 0b11, 0, 0),
+        Some(Opcode::Manifest) => (None, 0b11, 0, 0, None),
         _ => {
             let Some((filter, source, ctl)) = posed_filter(cx, f, last, Opcode::Search) else {
                 return Err(exec_error(e, last));
             };
-            (Some(filter), 0, source, ctl)
+            let Ok(within) = look_set(cx, f, last, regs) else {
+                return Err(exec_error(e, last));
+            };
+            (Some(filter), 0, source, ctl, within)
         }
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
@@ -412,7 +415,7 @@ fn library_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 0
             },
         };
-        crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx)?;
+        crate::control::choose::library::begin(cx, frame, seat, &filter, &fcx, within)?;
     } else {
         crate::control::choose::library::begin_top(cx, frame, seat, mask)?;
     }
@@ -425,6 +428,50 @@ fn posed_op<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     last: u16,
 ) -> Option<Opcode> {
+    posed_instr(cx, f, last).map(|i| i.op)
+}
+
+/// For a look's choice (`SEARCH` with `exec::library::SEARCH_LOOK` in its
+/// counts register, CR 701.20e), the frame byte offset of the `Resolve`
+/// frame `f`'s set register `LOOK_SET`, whose cards it offers; `None` for a
+/// search. A look in a frame with no such register is malformed (`Err`).
+fn look_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+    regs: &Regs,
+) -> Result<Option<usize>, ()> {
+    use crate::exec::library::{LOOK_SET, SEARCH_LOOK};
+    use gx_state::event::emit::set_tail;
+    use gx_state::store::d04_control_stack::FrameResolve;
+    let Some(Instr {
+        op: Opcode::Search,
+        args: [Arg::Reg(k), _, _],
+    }) = posed_instr(cx, f, last)
+    else {
+        return Ok(None);
+    };
+    if regs
+        .r
+        .get(usize::from(k))
+        .is_none_or(|&c| c & SEARCH_LOOK == 0)
+    {
+        return Ok(None);
+    }
+    let tail = usize::from(f.at) + FrameResolve::SIZE;
+    if cx.read(tail + set_tail::K, 1) <= u64::from(LOOK_SET) {
+        return Err(());
+    }
+    let len = cx.g.regions().slots.len() / 8;
+    Ok(Some(tail + set_tail::SETS + usize::from(LOOK_SET) * len))
+}
+
+/// The instruction at `last` of the `Resolve` frame `f`'s routine.
+fn posed_instr<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+) -> Option<Instr> {
     use gx_state::store::d04_control_stack::FrameResolve;
     let at = usize::from(f.at);
     let o = ObjRef::from_u32(cx.read(at + core::mem::offset_of!(FrameResolve, obj), 4) as u32);
@@ -434,7 +481,7 @@ fn posed_op<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let s = r.slots.get(usize::from(si))?;
     let spell = crate::control::resolve::effect_of(prog, s)?;
     let word = spell.ops.get(usize::from(last))?;
-    gx_prog::op::Instr::decode(*word).ok().map(|i| i.op)
+    gx_prog::op::Instr::decode(*word).ok()
 }
 
 /// The filter the instruction `op` at `last` of the `Resolve` frame `f`'s

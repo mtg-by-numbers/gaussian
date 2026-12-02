@@ -1,0 +1,99 @@
+# Look at the top six cards of your library, you may reveal an artifact card
+# from among them and put it into your hand, and put the rest on the bottom of
+# your library in a random order (CR 401.4). Only the looking player sees the
+# six and only matching cards are offered; the five others go under the cards
+# that were not looked at, in the order the random picks give, not in their
+# old top-down order. A second look that finds no artifact offers no choice
+# and puts all six on the bottom the same way. (The taken card's reveal is one `Reveal` row; the
+# move to the hand makes a new object, so who saw it is not observable after.)
+scenario look-take-one-rest-on-the-bottom-randomly
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag multiplayer decision
+def "Relic Glance" sorcery cost {0} filter "artifact in-library" does "TAKE_TOP s1, ctx.controller, #6; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; LOOK_AT r0, ctx.controller; NEXT #2; BATCH_CLOSE; LOAD r1, #32769; SEARCH r1, #0, ctx.controller; SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #13; REVEAL r0, #255; NEXT #10; BATCH_CLOSE; MOVE_SET s0, #1, #0; MOVE_SET s1, #1024, #0; RET"
+def "Hill Wolf" creature 2/2
+def "Cave Bear" creature 4/4
+def "Stone Idol" artifact
+def "Moss Plot" land
+def "River Fox" creature 1/1
+def "Stone Hare" creature 1/2
+def "Old Bat" creature 1/1
+def "Wild Boar" creature 3/2
+
+[setup]
+card p1 hand "Relic Glance" as @g1
+card p1 hand "Relic Glance" as @g2
+card p1 library "Hill Wolf" as @c1
+card p1 library "Cave Bear" as @c2
+card p1 library "Stone Idol" as @art
+card p1 library "Moss Plot" as @c4
+card p1 library "River Fox" as @c5
+card p1 library "Stone Hare" as @c6
+card p1 library "Old Bat" as @c7
+card p1 library "Wild Boar" as @c8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 5 3
+tape pick 4 0
+tape pick 3 2
+tape pick 2 1
+tape pick 6 2
+tape pick 5 4
+tape pick 4 0
+tape pick 3 1
+tape pick 2 1
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @art
+not-offered choose @c1
+not-offered choose @c7
+known @c1 p1
+known @c6 p1
+not-known @c7 p1
+not-known @c1 p2
+not-known @art p2
+events LookAt 6
+
+[actions]
+p1 choose @art
+
+[expect]
+decision p1 priority main1
+zone @art hand
+events Reveal 1
+not-known @c1 p2
+library p1 @c7 @c8 @c5 @c1 @c6 @c4 @c2
+count p1 library 7
+events Chance 4
+events LibraryOrder 1
+events Shuffle 0
+
+[actions]
+p1 cast @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+known @c7 p1
+not-known @c7 p2
+count p1 hand 1
+library p1 @c2 @c5 @c4 @c7 @c1 @c6 @c8
+count p1 library 7
+events Chance 9
+tape-empty

@@ -1,0 +1,74 @@
+# Reveal cards from the top of your library until you reveal a land card, put
+# it onto the battlefield tapped, and put the rest on the bottom of your
+# library in a random order (CR 701.20a, 401.4). Every revealed card is shown
+# to all players; the land enters tapped; the revealed nonland cards go to the
+# bottom in the order the random pick gives. Revealing a library with no land
+# reveals every card and puts them all on the bottom the same way.
+scenario reveal-until-a-land-puts-it-onto-the-battlefield
+cites 701.20a 401.4
+source cr-rule 701.20a
+seats 4
+format commander
+tag multiplayer zone
+def "Ground Call" sorcery cost {0} filter "land in-library" does "LOAD r0, #256; MUL r0, r0, #256; ADD r0, r0, #1; TAKE_TOP s0, ctx.controller, r0; FOR_EACH_IN r1, s0, #11; REVEAL r1, #255; SET_ADD s1, r1, #0; TEST r2, #0, r1; JUMP_IF_NOT r2, #2; SET_ADD s1, r1, #1; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; MOVE_SET s1, #1024, #0; RET"
+def "Hill Wolf" creature 2/2
+def "Cave Bear" creature 4/4
+def "Moss Plot" land
+def "River Fox" creature 1/1
+def "Stone Hare" creature 1/2
+
+[setup]
+card p1 hand "Ground Call" as @g1
+card p1 hand "Ground Call" as @g2
+card p1 library "Hill Wolf" as @n1
+card p1 library "Cave Bear" as @n2
+card p1 library "Moss Plot" as @land
+card p1 library "River Fox" as @n3
+card p1 library "Stone Hare" as @n4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 2 1
+tape pick 4 3
+tape pick 3 0
+tape pick 2 0
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @g1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @land battlefield
+tapped @land
+known @n1 p3
+known @n2 p4
+events Reveal 3
+not-known @n3 p2
+library p1 @n3 @n4 @n2 @n1
+count p1 library 4
+events Chance 1
+events LibraryOrder 1
+
+[actions]
+p1 cast @g2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+known @n3 p2
+known @n4 p3
+library p1 @n1 @n3 @n4 @n2
+count p1 library 4
+count p1 battlefield 1
+events Chance 4
+events LibraryOrder 2
+tape-empty
