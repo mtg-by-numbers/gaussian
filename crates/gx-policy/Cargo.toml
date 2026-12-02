@@ -17,6 +17,8 @@ gx-state = { path = "../gx-state" }
 # The derived `chars` view a board may carry.
 gx-view = { path = "../gx-view" }
 gx-alloc = { path = "../gx-alloc" }
+# The card type bits `chars` reports (`layout::types`), never copied.
+gx-compile = { path = "../gx-compile" }
 
 [dev-dependencies]
 # The four real Commander decks and their program the game tests play.

@@ -135,6 +135,7 @@ version = "0.0.0"
 dependencies = [
  "gx-alloc",
  "gx-bench",
+ "gx-compile",
  "gx-core",
  "gx-encode",
  "gx-front",

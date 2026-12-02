@@ -11,6 +11,7 @@ use gx_encode::{Pending, SeatView};
 
 use crate::first::{self, First};
 use crate::fixed::{self, Fixed};
+use crate::heuristic::{self, Heuristic};
 use crate::random::{self, Random};
 use crate::{Ctx, Info, Policy};
 
@@ -23,11 +24,13 @@ pub enum Baseline {
     Random(Random),
     /// [`Fixed`], plain or with the Commander extras.
     Fixed(Fixed),
+    /// [`Heuristic`].
+    Heuristic(Heuristic),
 }
 
 /// The registered names, in registry order.
 pub fn names() -> &'static [&'static str] {
-    &["first", "random", "fixed", "fixed-commander"]
+    &["first", "random", "fixed", "fixed-commander", "heuristic"]
 }
 
 /// The baseline called `name`, fresh.
@@ -37,6 +40,7 @@ pub fn baseline(name: &str) -> Option<Baseline> {
         "random" => Some(Baseline::Random(Random)),
         "fixed" => Some(Baseline::Fixed(Fixed::plain())),
         "fixed-commander" => Some(Baseline::Fixed(Fixed::commander())),
+        "heuristic" => Some(Baseline::Heuristic(Heuristic::new())),
         _ => None,
     }
 }
@@ -48,6 +52,7 @@ pub fn info(name: &str) -> Option<&'static Info> {
         "random" => Some(&random::INFO),
         "fixed" => Some(&fixed::PLAIN_INFO),
         "fixed-commander" => Some(&fixed::COMMANDER_INFO),
+        "heuristic" => Some(&heuristic::INFO),
         _ => None,
     }
 }
@@ -58,6 +63,7 @@ impl Policy for Baseline {
             Baseline::First(p) => p.info(),
             Baseline::Random(p) => p.info(),
             Baseline::Fixed(p) => p.info(),
+            Baseline::Heuristic(p) => p.info(),
         }
     }
     fn reset(&mut self, seed: u64, seat: u8) {
@@ -65,6 +71,7 @@ impl Policy for Baseline {
             Baseline::First(p) => p.reset(seed, seat),
             Baseline::Random(p) => p.reset(seed, seat),
             Baseline::Fixed(p) => p.reset(seed, seat),
+            Baseline::Heuristic(p) => p.reset(seed, seat),
         }
     }
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
@@ -72,6 +79,7 @@ impl Policy for Baseline {
             Baseline::First(q) => q.choose(v, p, cx),
             Baseline::Random(q) => q.choose(v, p, cx),
             Baseline::Fixed(q) => q.choose(v, p, cx),
+            Baseline::Heuristic(q) => q.choose(v, p, cx),
         }
     }
 }
