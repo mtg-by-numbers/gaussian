@@ -41,7 +41,19 @@ p2 keep
 decision p3 priority
 
 [actions]
-p3 pass-to p3 main1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 priority draw
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
 
 [expect]
 count p3 hand 8
