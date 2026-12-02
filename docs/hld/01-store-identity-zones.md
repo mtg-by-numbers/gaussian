@@ -223,6 +223,8 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 
 </details>
 
+Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 bytes at four seats and 7,872 of 17,664 at eight (`3 x N x (S/8 + 8) + 3 x S`), and with the battlefield face-down set (`S/8 + 8`: 88 B at four seats, 168 B at eight) `act_sets::bytes` takes 3,064 of 8,832 bytes at four seats and 8,040 of 17,664 at eight.
+
 **Scratch** (per thread, sized at the largest seat count the thread runs)
 
 <details>
