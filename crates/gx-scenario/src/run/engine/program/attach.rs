@@ -57,7 +57,32 @@ fn equip_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
     })
 }
 
-/// `equip`'s ability, after the activated ones (CR 702.6a).
+/// A fortify ability (CR 702.67a, 301.6): `cost`, sorcery timing, one target
+/// (a land its controller controls) and `ATTACH_TO` the source to it.
+fn fortify_row(cost: &str, mutation: Mutation) -> Result<AbilityRow, String> {
+    Ok(AbilityRow {
+        cost: pips(cost, false)?,
+        targets: vec![Target {
+            zones: zone_bit::BATTLEFIELD | Target::YOURS,
+            types: if mutation == Mutation::FortifyTargetsCreature {
+                (1 << 8) | (1 << 3)
+            } else {
+                1 << 8
+            },
+            ..Target::default()
+        }],
+        timing: if mutation == Mutation::FortifyAnyTime {
+            Timing::Instant
+        } else {
+            Timing::Sorcery
+        },
+        ops: routine(Some("ATTACH_TO ctx.self, r0; RET"))?,
+        regs: regs_of(None),
+        ..AbilityRow::default()
+    })
+}
+
+/// `equip` and `fortify` abilities, after the activated ones (CR 702.6a, 702.67a).
 pub(super) fn abilities(
     a: &AttachWords,
     m: Mutation,
@@ -65,6 +90,9 @@ pub(super) fn abilities(
 ) -> Result<(), String> {
     if let Some(c) = &a.equip {
         out.push(equip_row(c, m)?);
+    }
+    if let Some(c) = &a.fortify {
+        out.push(fortify_row(c, m)?);
     }
     Ok(())
 }
@@ -77,6 +105,7 @@ pub(super) fn face(face: &mut Face, a: &AttachWords, targets: &[Target], mutatio
         (1, Mutation::AuraNotAura) => attach::NONE,
         (2, Mutation::EquipmentAsAura) | (1, _) => attach::AURA,
         (2, _) => attach::EQUIPMENT,
+        (3, _) => attach::FORTIFICATION,
         _ => attach::NONE,
     };
     face.enchant = targets.first().map_or(0, |t| t.types);

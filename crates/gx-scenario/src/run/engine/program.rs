@@ -321,7 +321,7 @@ impl ScenarioProgram {
         }
         face.mana_value = cost.iter().sum();
         let choices = d.mana.choice.count_ones() as usize;
-        if d.activated.len() + usize::from(d.attach.equip.is_some()) + choices > ABILITIES {
+        if d.activated.len() + d.attach.ability_count() + choices > ABILITIES {
             return Err(format!("at most {ABILITIES} activated abilities"));
         }
         let mut abilities = ability::activated(&d.activated, ids, mutation)?;

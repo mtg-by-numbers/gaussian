@@ -1,0 +1,88 @@
+# A fortify ability, activated only as a sorcery for its mana cost, targets
+# a land its controller controls (never a creature or an opponent's land);
+# on resolution the Fortification attaches to that land and the land's
+# controller keeps control (CR 702.67a, 301.6).
+scenario fortify-attaches-to-a-land-at-sorcery-speed
+cites 702.67a 301.6
+source cr-rule 702.67a
+seats 2
+format duel
+tag attach keyword
+def "Stone Bastion" artifact fortification fortify {1}
+def "Sunlit Plain" land
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Field Hound" creature 2/2
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Stone Bastion" as @bastion
+card p1 battlefield "Sunlit Plain" as @plain
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Old Mill" as @mill2
+card p1 battlefield "Old Mill" as @mill3
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Sunlit Plain" as @opp_plain
+card p1 hand "Quick Spark" as @spark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[actions]
+p1 activate @mill
+
+[expect]
+pool p1 1
+not-offered activate @bastion
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @mill2
+p1 cast @spark
+
+[expect]
+pool p1 1
+not-offered activate @bastion
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+pool p1 1
+offered activate @bastion
+unattached @bastion
+
+[actions]
+p1 activate @bastion
+
+[expect]
+decision p1 choose
+offered target @plain
+not-offered target @hound
+not-offered target @opp_plain
+
+[actions]
+p1 choose target @plain
+p1 pass
+p2 pass
+
+[expect]
+attached @bastion @plain
+controller @plain p1
+controller @bastion p1
+pool p1 0
+decision p1 priority main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p1 activate @mill3
+
+[expect]
+pool p1 1
+not-offered activate @bastion

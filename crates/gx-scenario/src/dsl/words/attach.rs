@@ -1,5 +1,6 @@
-//! `gx-scenario::dsl::words::attach`: `aura`, `equipment`, `equip MANA` and
-//! `control-enchanted` (CR 303.4, 301.5, 702.6a, 613.1b).
+//! `gx-scenario::dsl::words::attach`: `aura`, `equipment`, `equip MANA`,
+//! `fortification`, `fortify MANA` and `control-enchanted` (CR 303.4, 301.5,
+//! 301.6, 702.6a, 702.67a, 613.1b).
 
 use super::Word;
 use crate::dsl::{Cur, Def, Problem, err, is_mana};
@@ -7,14 +8,24 @@ use crate::dsl::{Cur, Def, Problem, err, is_mana};
 /// A def's attachment words.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct AttachWords {
-    /// `aura` (1) or `equipment` (2): the face's attachment kind (gx-view
-    /// `ce::part::attach`, CR 303.4, 301.5); 0 for none.
+    /// `aura` (1), `equipment` (2) or `fortification` (3): the face's
+    /// attachment kind (gx-view `ce::part::attach`, CR 303.4, 301.5, 301.6);
+    /// 0 for none.
     pub kind: u8,
     /// `equip MANA`: an equip ability for that cost (CR 702.6a).
     pub equip: Option<String>,
+    /// `fortify MANA`: a fortify ability for that cost (CR 702.67a).
+    pub fortify: Option<String>,
     /// `control-enchanted`: an Aura's static, "you control enchanted
     /// permanent" (layer 2, CR 613.1b, 303.4m).
     pub control: bool,
+}
+
+impl AttachWords {
+    /// Number of keyword-expanded attachment abilities on this def.
+    pub fn ability_count(&self) -> usize {
+        usize::from(self.equip.is_some()) + usize::from(self.fortify.is_some())
+    }
 }
 
 fn aura(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -24,6 +35,11 @@ fn aura(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn equipment(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.attach.kind = 2;
+    Ok(())
+}
+
+fn fortification(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.attach.kind = 3;
     Ok(())
 }
 
@@ -42,8 +58,18 @@ fn equip(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn fortify(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let m = c.word("a fortify cost")?;
+    if !is_mana(m) {
+        return err(line, format!("bad fortify cost {m:?}"));
+    }
+    d.attach.fortify = Some(m.to_string());
+    Ok(())
+}
+
 /// The attachment words belong to the card types that carry them (CR 303.4,
-/// 301.5, 702.6a).
+/// 301.5, 301.6, 702.6a, 702.67a).
 pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     const ARTIFACT: u16 = 1;
     const ENCHANTMENT: u16 = 1 << 5;
@@ -56,6 +82,12 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     }
     if a.equip.is_some() && a.kind != 2 {
         return err(line, "equip belongs to equipment");
+    }
+    if (a.kind == 3 || a.fortify.is_some()) && d.types & ARTIFACT == 0 {
+        return err(line, "fortification and fortify belong to an artifact");
+    }
+    if a.fortify.is_some() && a.kind != 3 {
+        return err(line, "fortify belongs to a fortification");
     }
     if a.control && a.kind != 1 {
         return err(line, "control-enchanted belongs to an aura");
@@ -84,5 +116,15 @@ pub const WORDS: &[Word] = &[
         name: "equip",
         parse: equip,
         help: "equip MANA: an equip ability (CR 702.6a)",
+    },
+    Word {
+        name: "fortification",
+        parse: fortification,
+        help: "fortification: a Fortification (CR 301.6)",
+    },
+    Word {
+        name: "fortify",
+        parse: fortify,
+        help: "fortify MANA: a fortify ability (CR 702.67a)",
     },
 ];

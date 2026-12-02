@@ -28,6 +28,12 @@ group! {
     HexproofFromIgnored,
     /// The card table drops protection from everything (CR 702.16j).
     ProtectionEverythingIgnored,
+    /// The card table's fortify ability has instant timing (CR 702.67a).
+    FortifyAnyTime,
+    /// The card table's fortify ability drops the land test and allows targeting a creature (CR 702.67a, 301.6).
+    FortifyTargetsCreature,
+    /// The card table's outlast ability has instant timing (CR 702.107a).
+    OutlastAnyTime,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -49,6 +55,18 @@ pub const ALL: &[(M, &[&str])] = &[
         &["702.11d", "702.11e", "702.11f", "702.11g"],
     ),
     (M::ProtectionEverythingIgnored, &["702.16j"]),
+    (M::FortifyAnyTime, &["702.67a"]),
+    (M::FortifyTargetsCreature, &["702.67a", "301.6"]),
+    (M::OutlastAnyTime, &["702.107a"]),
+];
+
+/// The module each declared wrong engine breaks (`Mutation::homes`).
+pub const HOMES: &[(M, &str)] = &[
+    // Fortify timing check dropped (`program::attach`).
+    (M::FortifyAnyTime, "gx-core::control::activate"),
+    // Fortify land-only host check dropped (`program::attach`).
+    (M::FortifyTargetsCreature, "gx-core::control::activate"),
+    (M::FortifyTargetsCreature, "gx-core::exec"),
 ];
 
 impl Mutation {
