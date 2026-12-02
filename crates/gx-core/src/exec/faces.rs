@@ -357,6 +357,12 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         }
+        // CR 800.4b, 800.4d: a token that would be created under the control
+        // of (and owned by) a player who has left the game is not created.
+        if super::each::left(g, seat) {
+            self.kill(a);
+            return Ok(());
+        }
         // CR 111.1: each token is a new object. In an open batch the
         // slots its earlier creations staged are still free in the store,
         // so the search starts past them (REVIEW-main-f7b03ba F7).

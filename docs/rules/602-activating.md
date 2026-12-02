@@ -55,7 +55,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 602.4 | Cost changes do not reach abilities on the stack | `gx-core::cost` locked total | `check` | follows |
 | 602.5 | A prohibited ability cannot be begun | `gx-view::cast_cand` prohibition bits | `view` | follows |
 | 602.5a | Tap and untap abilities of creatures need no summoning sickness | `gx-compile::filter` restriction filter on `CONTROL_SINCE` | `filter` | follows |
-| 602.5b | Use restrictions keep counting after control changes | `gx-core::control::activate` per-permanent turn mark in `links`, keyed by object, not controller | `table` | follows |
+| 602.5b | Use restrictions keep counting after control changes | `gx-core::control::activate` per-permanent turn mark in `links`, keyed by object, not controller; compiled from card text (`gx-compile::layout::ability_row`) | `table` | follows |
 | 602.5c | A restriction on an acquired ability applies per acquiring object | `ACT_LOG` keyed by (object, ability instance id) | `table` | unknown: granted activated abilities not built in `gx-view::ce` |
 | 602.5d | "Only as a sorcery" | `gx-compile::filter` timing filter | `filter` | follows |
 | 602.5e | "Only as an instant" | `gx-prog::spell::leg::INSTANT_ONLY`, `gx-core::control::activate::ready_in` (real cards cannot carry the leg until `gx-ir` names the restriction) | `filter` | follows |

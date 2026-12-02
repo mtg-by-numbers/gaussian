@@ -116,9 +116,6 @@ fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Option<Flow>, StepError> {
-    if let Some(flow) = super::ascend::hook(cx)? {
-        return Ok(Some(flow));
-    }
     if let Some(flow) = sba_hook(cx)? {
         return Ok(Some(flow));
     }
@@ -155,6 +152,9 @@ pub(super) fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if super::step::end_durations(cx, top.at, gx_view::ce::Point::Check)? {
         cx.set(at, 1, (fl & !flag::LOOP_DONE) as u64)?;
         return Ok(Some(Flow::Continue));
+    }
+    if let Some(flow) = super::ascend::hook(cx)? {
+        return Ok(Some(flow));
     }
     if !sba::check(cx)? {
         return Ok(None);

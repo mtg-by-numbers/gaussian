@@ -7,7 +7,7 @@
 //! before checking for triggered abilities (CR 702.131d).
 //!
 //! When `!prog.has_ascend()`, both entry points ([`hook`] from
-//! `control::priority::before_priority` and [`grant_before_triggers`] from
+//! `control::priority::sba_hook` and [`grant_before_triggers`] from
 //! `trigger::after_write`) return immediately after one flag read.
 //!
 //! Design: [09-sba.md](../../../../docs/hld/09-sba.md), [06-layers.md](../../../../docs/hld/06-layers.md);
@@ -61,6 +61,9 @@ fn qualifying_seats<G: Source + ?Sized, D: Buffer + ?Sized>(
         return 0;
     }
     let v = d.view();
+    if gx_view::ce::watch(g, &v, gx_view::ce::Point::Check, &mut []).total != 0 {
+        return 0;
+    }
     let copies = chars::copies(v.ce_orders);
     let mut count = [0u16; 8];
     let mut has_ascend = 0u8;
@@ -100,9 +103,9 @@ fn qualifying_seats<G: Source + ?Sized, D: Buffer + ?Sized>(
     out
 }
 
-/// Seat-check hook run from [`super::priority::before_priority`] before SBAs
-/// and triggers (CR 702.131b, 117.5). Costs one flag read when the program has
-/// no Ascend permanent.
+/// Seat-check hook run from [`super::priority::sba_hook`] after durations and
+/// a departure's rest, before SBAs and triggers (CR 702.131b, 117.5). Costs
+/// one flag read when the program has no Ascend permanent.
 #[inline]
 pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

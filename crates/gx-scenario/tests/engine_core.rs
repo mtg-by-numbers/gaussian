@@ -627,3 +627,72 @@ fn search_filter_ignored_fails_at_not_offered_expectation() {
     );
     assert_eq!(why_ignored, Some(run::Failure::Expectation), "{ignored:?}");
 }
+
+/// #1268 (finding 6): `AskedFromWrongSeat` must reach `p2 cast @spell` and fail
+/// `apnap-each-player-sacrifices.scn` on the APNAP choice order (`decision p2 choose`,
+/// line 58), not earlier on `castable @spell` (line 48).
+#[test]
+fn asked_from_wrong_seat_fails_apnap_at_choose_decision() {
+    use gx_scenario::ledger;
+    use gx_scenario::run::{Failure, engine::Mutation as M};
+
+    let root = ledger::root().expect("repo root");
+    let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+    let path = root.join("scenarios/101/apnap-each-player-sacrifices.scn");
+
+    let clean = run::run_file(&root, &path, &pin, &mut CoreEngine::new());
+    assert_eq!(clean.outcome, Outcome::Pass);
+
+    let (bad, why) = run::run_file_traced(
+        &root,
+        &path,
+        &pin,
+        &mut CoreEngine::mutant(M::AskedFromWrongSeat),
+    );
+    assert_eq!(why, Some(Failure::Expectation), "{bad:?}");
+    let Outcome::Fail(ps) = &bad.outcome else {
+        panic!("expected Fail, got {:?}", bad.outcome);
+    };
+    assert_eq!(ps[0].line, 58, "must fail at decision p2 choose: {ps:?}");
+    assert_eq!(
+        ps[0].msg,
+        "expected Decision(Seat(1), \"choose\", None), engine has p3 choose in main1"
+    );
+}
+
+/// #1268 (finding 7): `ProtectorIsController` proves only CR 310.12a (not 310.9d)
+/// and still fails `siege-enters-with-chosen-opponent-protector.scn` at its
+/// protector `[expect]` fact (line 42).
+#[test]
+fn protector_is_controller_proves_only_310_12a() {
+    use gx_scenario::ledger;
+    use gx_scenario::run::{Failure, engine::Mutation as M};
+
+    let row = M::all()
+        .find(|(m, _)| *m == M::ProtectorIsController)
+        .expect("ProtectorIsController row");
+    assert_eq!(row.1, &["310.12a"]);
+
+    let root = ledger::root().expect("repo root");
+    let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+    let enters = root.join("scenarios/310/siege-enters-with-chosen-opponent-protector.scn");
+
+    let clean = run::run_file(&root, &enters, &pin, &mut CoreEngine::new());
+    assert_eq!(clean.outcome, Outcome::Pass);
+
+    let (bad, why) = run::run_file_traced(
+        &root,
+        &enters,
+        &pin,
+        &mut CoreEngine::mutant(M::ProtectorIsController),
+    );
+    assert_eq!(why, Some(Failure::Expectation), "{bad:?}");
+    let Outcome::Fail(ps) = &bad.outcome else {
+        panic!("expected Fail, got {:?}", bad.outcome);
+    };
+    assert_eq!(ps[0].line, 42, "must fail at protector @hold p3: {ps:?}");
+    assert!(
+        ps[0].msg.contains("protector") && ps[0].msg.contains("Some(0)"),
+        "unexpected failure: {ps:?}"
+    );
+}

@@ -10,7 +10,7 @@ seats 4
 format commander
 tag multiplayer apnap
 
-def "Hollow Tithe" sorcery cost {R} does "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "creature"
+def "Hollow Tithe" instant cost {R} does "LOAD r1, #255; CHOOSE_OBJ r0, #0, r1; MOVE_SET s0, #3, #2; RET" filter "creature"
 def "Fen Patch" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
 def "Bramble Cub" creature 1/1
 def "Ridge Cub" creature 1/1

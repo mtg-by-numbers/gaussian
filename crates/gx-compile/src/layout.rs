@@ -218,9 +218,6 @@ fn ability_row(
     st: &Subtypes,
     identity: u8,
 ) -> Result<AbilityRow, Refusal> {
-    if limits.once_each_turn {
-        return Err("engine:activate once each turn".into());
-    }
     let (mut p, mut tap): (Pips, bool) = ([0; 8], false);
     let mut legs = Vec::new();
     for part in &cost.parts {
@@ -239,6 +236,13 @@ fn ability_row(
             CostPart::RemoveCounters { .. } => return Err("engine:cost counters".into()),
             other => legs.push(leg(other, st)?),
         }
+    }
+    if limits.once_each_turn {
+        legs.push(spell::Leg {
+            kind: spell::leg::ONCE_PER_TURN,
+            n: 1,
+            filter: gx_prog::filter::Filter::ANY,
+        });
     }
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
