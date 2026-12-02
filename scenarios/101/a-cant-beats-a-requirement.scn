@@ -1,0 +1,65 @@
+# When an effect says a player can't do something and another says they can or
+# must, the "can't" wins (CR 101.2). A creature that both must attack and can't
+# attack is never offered as an attacker, while a creature with only the attack
+# requirement is forced to attack.
+scenario a-cant-beats-a-requirement
+cites 101.2
+source cr-rule 101.2
+seats 4
+format duel
+tag combat multiplayer
+def "Chained Ox" creature 3/3 must-attack self cant-attack self
+def "Loose Ox" creature 2/2
+def "Driven Ox" creature 3/3 must-attack self
+
+[setup]
+card p1 battlefield "Chained Ox" as @chained
+card p1 battlefield "Loose Ox" as @loose
+card p2 battlefield "Driven Ox" as @driven
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-offered
+not-offered attack @chained p2
+not-offered attack @chained p3
+not-offered attack @chained p4
+offered attack @loose p2
+
+[actions]
+p1 attack done
+
+[expect]
+untapped @chained
+out-of-combat @chained
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-not-offered
+offered attack @driven p1
+offered attack @driven p3
+offered attack @driven p4
+
+[actions]
+p2 attack @driven p3
+
+[expect]
+attacking @driven
+tapped @driven

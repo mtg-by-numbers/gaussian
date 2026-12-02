@@ -36,6 +36,9 @@ group! {
     MustAttackDropped,
     /// "Attacks each combat if able" reads as "can't attack" (CR 508.1d, 508.1c).
     MustAttackAsCant,
+    /// "Can't attack" yields to "must attack": when a creature has both, the
+    /// restriction is dropped so the requirement wins (CR 101.2).
+    CantYieldsToRequirement,
     /// A goad requires the creature to attack but not to avoid its goader
     /// (CR 701.15b).
     GoadAvoidsNoOne,
@@ -70,7 +73,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DamageReadAsBlocks, &["510.3a", "603.2a"]),
     (M::RulesAppliedEarly, &["613.11"]),
     (M::MustAttackDropped, &["508.1d"]),
-    (M::MustAttackAsCant, &["508.1d"]),
+    (M::MustAttackAsCant, &["508.1d", "101.2"]),
+    (M::CantYieldsToRequirement, &["101.2"]),
     // Each claims only the ids all of whose scenarios it fails: with its
     // goader the one player left a goaded creature has no one to avoid, so
     // 701.15b's scenarios fall to `GoadRequiresNothing` alone.
