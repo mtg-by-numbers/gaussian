@@ -16,7 +16,14 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 activate @stone target p2
+p1 activate @stone
+
+[expect]
+decision p1 choose
+offered choose p2
+
+[actions]
+p1 choose target p2
 
 [expect]
 tapped @stone

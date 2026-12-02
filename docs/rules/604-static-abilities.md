@@ -19,8 +19,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 604.3 | Characteristic-defining abilities | `gx-view::ce` `cda` flag, zone mask = all zones | `view` | follows |
 | 604.3a | The criteria that make a static a CDA | `gx-compile::routine` CDA classification from the IR | `compile` | unknown: not traced |
 | 604.4 | Attached permanents' statics modify the object they are attached to without targeting | `gx-compile::filter` "attached-to" filter on `ATTACH` | `filter` | follows: attachment statics don't target |
-| 604.5 | Statics that function while the spell is on the stack | `gx-compile::routine` zone mask names the stack | `compile` | follows: untested |
-| 604.6 | Statics that function in a zone the card could be cast or played from | `gx-compile::routine` zone mask names that zone | `compile` | follows: untested |
+| 604.5 | Statics that function while the spell is on the stack | `gx-compile::routine` zone mask names the stack | `compile` | follows; gx unproven (untested) |
+| 604.6 | Statics that function in a zone the card could be cast or played from | `gx-compile::routine` zone mask names that zone | `compile` | follows; gx unproven (untested) |
 | 604.7 | Statics never use last known information | `gx-view::ce` entry dies with its source; no LKI read path for statics | `view` | unknown: not traced |
 
 ## How the reference engines do it

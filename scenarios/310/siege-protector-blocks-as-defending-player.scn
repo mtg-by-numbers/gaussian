@@ -25,6 +25,11 @@ turn p1 begin-combat
 [actions]
 p1 pass
 p2 pass
+
+[expect]
+decision p3 priority begin-combat
+
+[actions]
 p3 pass
 p4 pass
 

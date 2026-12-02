@@ -93,7 +93,9 @@ impl<G: Layout> Game<G> {
         if self.mutation == Mutation::AskedFromWrongSeat {
             let seats = self.seats.max(1);
             let r = self.g.regions();
-            r.turn_plan.active = (r.turn_plan.active + 1) % seats;
+            let next = (r.turn_plan.active + 1) % seats;
+            r.turn_plan.active = next;
+            r.seat_fields[2] = next;
         }
     }
 

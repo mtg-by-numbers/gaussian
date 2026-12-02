@@ -135,7 +135,13 @@ impl ChanceSource for ScenarioTape {
         if let Some(s) = self.deal_next {
             self.deal_next = Some(s.saturating_add(1));
         }
-        if order.is_empty() || (self.skip_shuffles && self.deal) {
+        if order.is_empty() {
+            return Ok(());
+        }
+        if self.skip_shuffles && self.deal {
+            for (i, slot) in order.iter_mut().enumerate() {
+                *slot = i as u16;
+            }
             return Ok(());
         }
         let expected = Ask::shuffle(order.len());

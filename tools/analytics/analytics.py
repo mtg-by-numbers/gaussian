@@ -398,7 +398,7 @@ def put(data, new, replace):
             if replace:
                 new["date"] = new["date"] or r.get("date")
                 new["pr"] = new["pr"] or r.get("pr")
-                # a --no-run measurement keeps the census run of the same pinned counts
+                # a --no-run measurement keeps the census run of the same census floors
                 old, cur = r.get("census") or {}, new.get("census") or {}
                 same = all(old.get(k) == cur.get(k) for k in COUNTS)
                 if cur and "run" not in cur and "run" in old and same:

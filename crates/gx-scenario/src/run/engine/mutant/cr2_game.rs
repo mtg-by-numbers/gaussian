@@ -177,11 +177,13 @@ impl Hooks for M {
                     let a = usize::from(g.g.regions().turn_plan.active);
                     return move_one(g, a, false);
                 }
-                M::FirstTurnPassedOn if g.g.regions().turn_plan.cursor >= MAIN1 => {
+                M::FirstTurnPassedOn if g.g.regions().turn_plan.cursor >= 1 => {
                     let n = g.seats;
                     let a = g.g.regions().turn_plan.active;
                     if a == 2 {
-                        g.g.regions().turn_plan.active = (a + 1) % n;
+                        let next = (a + 1) % n;
+                        g.g.regions().turn_plan.active = next;
+                        g.g.regions().seat_fields[2] = next;
                     }
                 }
                 _ => {}

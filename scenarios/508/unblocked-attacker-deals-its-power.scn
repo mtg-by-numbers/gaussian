@@ -32,6 +32,11 @@ decision p1 attackers attackers
 
 [actions]
 p1 attack @bear p2
+
+[expect]
+attacking @bear
+
+[actions]
 p1 attack done
 
 [expect]
