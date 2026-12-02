@@ -248,23 +248,19 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
 }
 
 #[cfg(test)]
-extern crate std;
-
-#[cfg(test)]
 mod tests {
     use super::*;
     use crate::ce::part::NoProgram;
     use crate::derive::{Buffer, Source, Work};
     use gx_state::scratch::n4::Scratch;
     use gx_state::store::n4::{Derived, Store};
-    use std::boxed::Box;
 
     /// Seeds a fresh n4 world after `setup` poked its `ce_orders` and
     /// `ce_entries`; returns what [`seed`] found and whether `slot` is in R.
     fn seeded(full: bool, setup: impl FnOnce(&mut [u8], &mut [u8]), slot: usize) -> (Seeded, bool) {
-        let g = Box::new(Store::EMPTY);
-        let mut d = Box::new(Derived::ZERO);
-        let mut x = Box::new(Scratch::ZERO);
+        let g = Store::EMPTY;
+        let mut d = Derived::ZERO;
+        let mut x = Scratch::ZERO;
         let facts = g.facts();
         let mut parts = d.parts();
         let mut work = x.work();
