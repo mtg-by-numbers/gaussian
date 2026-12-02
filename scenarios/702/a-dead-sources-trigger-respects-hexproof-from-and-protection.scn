@@ -1,0 +1,44 @@
+# When a dies trigger is put on the stack, its source has already left the
+# battlefield; target listing and acceptance read the stack object's last-known
+# types and colours so hexproof from creatures (CR 702.11d) and protection from
+# black (CR 702.16b) still exclude matching permanents.
+scenario a-dead-sources-trigger-respects-hexproof-from-and-protection
+cites 702.11d 702.16b 603.3d
+source cr-rule 702.11d
+seats 2
+format duel
+tag keyword target trigger
+def "Mire Rodent" creature colour B 1/1 triggered dies this "DESTROY r0; RET" target creature
+def "Veiled Sentinel" creature 2/2 hexproof-from creature
+def "Ash Knight" creature 2/2 protection B
+def "Meadow Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Mire Rodent" as @rat
+card p2 battlefield "Veiled Sentinel" as @sentinel
+card p2 battlefield "Ash Knight" as @knight
+card p2 battlefield "Meadow Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @rat
+
+[expect]
+decision p1 choose
+not-offered target @sentinel
+not-offered target @knight
+offered target @bear
+
+[actions]
+p1 choose target @bear
+p1 pass
+p2 pass
+
+[expect]
+zone @rat graveyard
+zone @bear graveyard
+zone @sentinel battlefield
+zone @knight battlefield

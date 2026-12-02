@@ -10,9 +10,10 @@ use std::sync::LazyLock;
 
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, frame_at,
+    step, trigger,
 };
-use gx_core::legal::{self, arg_of, class, class_of};
+use gx_core::legal::{self, arg_of, class, class_of, code};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
@@ -41,9 +42,16 @@ const WATCH2: u16 = 322;
 const ZAPPER: u16 = 323;
 /// An instant costing {2} with "target creature".
 const BOLT: u16 = 324;
+/// A black creature with "When this creature dies, target creature".
+const RAT: u16 = 325;
+/// A creature with hexproof from creatures (CR 702.11d).
+const SENTINEL: u16 = 326;
+/// A creature with protection from black (CR 702.16b).
+const KNIGHT: u16 = 327;
 const ZAP_R: u16 = 33;
 const WATCH1_R: u16 = 31;
 const WATCH2_R: u16 = 32;
+const RAT_R: u16 = 34;
 /// `TriggerOrder`'s pc at target 0 (control/trigger/targets.rs `BASE`).
 const TARGET_PC: u16 = 0x100;
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT};
@@ -77,12 +85,29 @@ impl Program for Book {
             WATCH1 | WATCH2 | ZAPPER => ENCHANTMENT,
             _ => CREATURE,
         };
+        let colours = if card == RAT { 1 << 2 } else { 0 };
+        let keywords = match card {
+            SENTINEL => gx_view::chars::kw::HEXPROOF_FROM,
+            KNIGHT => gx_view::chars::kw::PROTECTION,
+            _ => 0,
+        };
+        let protection = if card == KNIGHT { 1 << 2 } else { 0 };
         Face {
             types,
+            colours,
+            keywords,
+            protection,
             power: 2,
             toughness: 2,
             name: 1,
             ..Face::default()
+        }
+    }
+    fn hexproof_from(&self, card: u16, _face: u8) -> (u8, u16) {
+        if card == SENTINEL {
+            (0, CREATURE)
+        } else {
+            (0, 0)
         }
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
@@ -130,6 +155,10 @@ impl Program for Book {
         match (card, i) {
             (WATCH1, 0) => Some(self.watcher(&ONE_CREATURE, WATCH1_R)),
             (WATCH2, 0) => Some(self.watcher(&TWO, WATCH2_R)),
+            (RAT, 0) => Some(Trigger {
+                this: this::SOURCE,
+                ..self.watcher(&ONE_CREATURE, RAT_R)
+            }),
             _ => None,
         }
     }
@@ -137,6 +166,10 @@ impl Program for Book {
         match r {
             WATCH1_R => Some(self.watcher(&ONE_CREATURE, r)),
             WATCH2_R => Some(self.watcher(&TWO, r)),
+            RAT_R => Some(Trigger {
+                this: this::SOURCE,
+                ..self.watcher(&ONE_CREATURE, r)
+            }),
             _ => None,
         }
     }
@@ -619,6 +652,59 @@ fn a_bystander_leaving_never_leaves_a_spell_target_with_no_action() {
     let next = w.depart((s + 1) % 4);
     assert!(next.count > 0, "a decision with no action: {next:?}");
     assert_ne!(w.posing(&next), Some(FrameKind::Cast));
+}
+
+/// CR 702.11d, 702.16b, 603.3d: a dies trigger's target listing, direct
+/// answer check, and stack-stage removal all read the stack object's LKI
+/// colours and card types when the source is dead.
+#[test]
+fn dead_source_trigger_respects_hexproof_from_and_protection() {
+    let mut w = W::new(38);
+    let s = decision(w.step()).seat;
+    let opp = (s + 1) % 4;
+    let rat = w.put(RAT, s);
+    let sentinel = w.put(SENTINEL, opp);
+    let knight = w.put(KNIGHT, opp);
+    let bear = w.put(CARD, opp);
+    let dmg = Event::new(K::MarkDamage, 0).with_a(rat.to_u32()).with_c(2);
+    emit::<Full, Log, St>(&mut w.g, &mut w.d, &mut *w.log, &dmg, &[]).unwrap();
+    let d = w.to(|w, d| w.posing(d) == Some(FrameKind::TriggerOrder));
+    assert_eq!((d.kind, d.answerer, d.count), (DecisionKind::Choose, s, 1));
+    let f = {
+        let r = w.g.regions();
+        frame_at(r.frames, r.control.used, d.frame).unwrap()
+    };
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*BOOK, &mut *w.x);
+        let mut cx =
+            Ctx::<Full, Log, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut *w.log, &mut env);
+        assert_eq!(
+            legal::nth(&mut cx, f, d.kind, 0),
+            Some(code(class::CHOOSE, 16 + u32::from(bear.slot)))
+        );
+    }
+    // Direct answer path (`trigger::targets::resume`) rejects both illegal targets.
+    for bad in [sentinel.slot, knight.slot] {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*BOOK, &mut *w.x);
+        let mut cx =
+            Ctx::<Full, Log, St, StoreRng>::new(&mut *w.g, &mut *w.d, &mut *w.log, &mut env);
+        let res = trigger::resume(&mut cx, f, d, code(class::CHOOSE, 16 + u32::from(bad)));
+        assert_eq!(res, Err(StepError::OutOfRange));
+    }
+    // Without a legal target, stage rechecks the stack object and drops it (CR 603.3d).
+    let mut w2 = W::new(39);
+    let s2 = decision(w2.step()).seat;
+    let opp2 = (s2 + 1) % 4;
+    let rat2 = w2.put(RAT, s2);
+    w2.put(SENTINEL, opp2);
+    w2.put(KNIGHT, opp2);
+    let dmg2 = Event::new(K::MarkDamage, 0).with_a(rat2.to_u32()).with_c(2);
+    emit::<Full, Log, St>(&mut w2.g, &mut w2.d, &mut *w2.log, &dmg2, &[]).unwrap();
+    let next = decision(w2.step());
+    assert_eq!(next.kind, DecisionKind::Priority);
+    assert_eq!(w2.stack_len(), 0);
 }
 
 impl W {
