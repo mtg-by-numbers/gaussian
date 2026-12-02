@@ -33,9 +33,9 @@ group! {
     PlainCardsTurn,
     /// An instant or sorcery face may be turned to (CR 701.27e, 701.28e).
     SpellFacesTurn,
-    /// A split card's mana value is its first half's alone (CR 709.4, 709.4b).
+    /// A split card's mana value is its first half's alone (CR 709.4, 709.4b, 202.3d).
     SplitHalfValue,
-    /// A split half is evaluated at the whole card's cost (CR 709.3a).
+    /// A split half is evaluated at the whole card's cost (CR 709.3a, 202.3d).
     SplitWholeCost,
     /// A modal double-faced card has one face to cast (CR 712.6e, 712.8b, 712.8c).
     ModalAsNormal,
@@ -111,6 +111,8 @@ group! {
     FaceDownResolvesUp,
     /// A card with no morph also lists the face-down cast (CR 702.37a).
     FaceDownFromAnyCard,
+    /// A transforming back face reads its own mana value instead of its front face's (CR 202.3b).
+    BackCostOwn,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -120,8 +122,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ConvertNoop, &["701.28", "701.28a", "701.28c"]),
     (M::PlainCardsTurn, &["701.27d", "701.28d", "712.7"]),
     (M::SpellFacesTurn, &["701.27e", "701.28e"]),
-    (M::SplitHalfValue, &["709.4", "709.4b"]),
-    (M::SplitWholeCost, &["709.3a"]),
+    (M::SplitHalfValue, &["709.4", "709.4b", "202.3d"]),
+    (M::SplitWholeCost, &["709.3a", "202.3d"]),
     (M::ModalAsNormal, &["712.6e", "712.8b", "712.8c"]),
     (
         M::BackShown,
@@ -156,6 +158,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownCostsPrinted, &["702.37b"]),
     (M::FaceDownResolvesUp, &["708.4"]),
     (M::FaceDownFromAnyCard, &["702.37a"]),
+    (M::BackCostOwn, &["202.3b"]),
 ];
 
 impl super::hooks::Hooks for M {

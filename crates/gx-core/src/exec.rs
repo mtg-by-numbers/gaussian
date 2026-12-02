@@ -841,21 +841,18 @@ impl<'w> Exec<'w> {
                     self.moved::<J, L, G>(g, d, log, a, obj, pc)?;
                 }
             }
-            // CR 701.6a, 113.7: a countered spell goes to its owner's
-            // graveyard; a countered ability leaves the stack and ceases to
-            // exist.
+            // CR 701.6a, 113.7, 702.34a: a countered spell goes to its owner's
+            // graveyard (or exile if cast with flashback); a countered ability
+            // leaves the stack and ceases to exist.
             Opcode::Counter => {
                 let Some(si) = live(g, get!(a)) else {
                     return Ok(None);
                 };
                 let n = g.regions().n;
-                let Some((inc, zn, owner, ability)) = g.regions().slots.get(si).map(|s| {
-                    (
-                        s.incarnation,
-                        s.zone,
-                        s.owner() as usize,
-                        s.stack_source != 0,
-                    )
+                let Some((inc, zn, dest, ability)) = g.regions().slots.get(si).map(|s| {
+                    let to = crate::control::cast::origin::leave_to_slot(s, n)
+                        .unwrap_or_else(|| zone::graveyard(s.owner() as usize));
+                    (s.incarnation, s.zone, to, s.stack_source != 0)
                 }) else {
                     return Ok(None);
                 };
@@ -876,7 +873,7 @@ impl<'w> Exec<'w> {
                             Event::zone_move(
                                 0,
                                 obj.to_u32(),
-                                pack_dest(zone::graveyard(owner), Pos::Top),
+                                pack_dest(dest, Pos::Top),
                                 Cause::Counter,
                             ),
                             pc,

@@ -87,9 +87,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.2f | Effects change colour | `gx-view::ce` layer 5 | `view` | follows |
 | 202.3 | Mana value | `gx-view::chars` mana value | `view` | partial: subrule gaps |
 | 202.3a | No mana cost: 0, except DFC back faces and melded permanents | `gx-view::chars` | `view` | follows |
-| 202.3b | A transforming back face uses its front face's cost | `gx-view::chars` reads the front face of the card definition | `view` | follows |
+| 202.3b | A transforming back face uses its front face's cost | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the front face of the card definition | `view` | follows |
 | 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' card definitions | `view` | follows |
-| 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars` per layout and zone | `view` | follows |
+| 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars::copy` `layer0` (`copy.rs:34`) reads the face per layout and zone | `view` | follows |
 | 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars::base` `stack_mana_value` (`base.rs:79`) adds `cast_x` for spells on the stack | `view` | follows |
 | 202.3f | Hybrid: the largest component | `gx-compile::layout` precomputed face mana value | `compile` | follows |
 | 202.3g | Phyrexian symbols count 1 | `gx-compile::layout` precomputed face mana value | `compile` | follows |

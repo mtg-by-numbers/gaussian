@@ -1,0 +1,39 @@
+# Outside the stack a split card has the combined mana value of both halves;
+# cast as one half on the stack, it has only that half's mana value (CR 202.3d).
+# After resolution it returns to the combined mana value in the graveyard.
+scenario a-split-card-has-one-half-on-the-stack
+cites 202.3d
+source cr-rule 202.3d
+seats 2
+format duel
+tag faces cast
+def "Gale and Mire" instant sorcery cost {U}{B}{B} half "Gale Half" half "Mire Half" layout split
+def "Gale Half" instant cost {U} target player does "LOSE_LIFE r0, #1; RET"
+def "Mire Half" sorcery cost {B}{B} target player does "LOSE_LIFE r0, #2; RET"
+
+[setup]
+card p1 hand "Gale and Mire" as @card
+mana p1 {B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+mana-value @card 3
+
+[actions]
+p1 cast @card face 2 as half target p2
+
+[expect]
+zone @card stack
+mana-value @card 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+zone @card graveyard
+mana-value @card 3

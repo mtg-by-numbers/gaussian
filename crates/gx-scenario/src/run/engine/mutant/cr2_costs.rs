@@ -50,6 +50,8 @@ group! {
     KickerFlagLost,
     /// A spell's announced X is cleared on the stack (CR 202.3e).
     StackXForgotten,
+    /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
+    FlashbackStaysInGraveyard,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -80,13 +82,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::KickerCostFree, &["702.33a", "702.33b", "702.33c", "118.8b"]),
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
     (M::StackXForgotten, &["202.3e"]),
+    (M::FlashbackStaysInGraveyard, &["702.34a"]),
 ];
 
 impl super::hooks::Hooks for M {
     fn after<G: crate::run::engine::Layout>(
         self,
         g: &mut crate::run::engine::Game<G>,
-        _b: &super::Before,
+        b: &super::Before,
         _saved: Option<&dyn std::any::Any>,
     ) -> Result<(), crate::run::Refusal> {
         match self {
@@ -104,6 +107,23 @@ impl super::hooks::Hooks for M {
                     let s = g.g.regions().slots[si];
                     if s.zone == stack && s.stack_source == 0 && s.cast_x != 0 {
                         g.write_slot(si, |s| s.cast_x = 0);
+                    }
+                }
+            }
+            M::FlashbackStaysInGraveyard => {
+                let n = g.n();
+                let stack = gx_state::zone::stack(n);
+                let exile = gx_state::zone::exile(n);
+                for (i, old) in b.slots.iter().enumerate() {
+                    let Some(now) = g.g.regions().slots.get(i).copied() else {
+                        continue;
+                    };
+                    if old.zone == stack && now.zone == exile && old.cast_as == 8 {
+                        let to = gx_state::zone::graveyard(usize::from(now.owner()));
+                        g.g.regions()
+                            .parts()
+                            .move_slot(i as u16, now.zone, to, gx_state::zone::Pos::Top)
+                            .map_err(|e| crate::run::engine::refused(format!("{e:?}")))?;
                     }
                 }
             }
