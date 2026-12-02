@@ -100,6 +100,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PlainTrampleOverflows, &["702.19f"]),
 ];
 
+/// The module each declared wrong engine breaks (`Mutation::homes`).
+pub const HOMES: &[(M, &str)] = &[(M::AbilitySourceLkiDropped, "gx-state::store")];
+
 impl super::hooks::Hooks for M {
     fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
         match self {
@@ -157,7 +160,7 @@ pub(super) fn drop_ability_source_lki<G: Layout>(g: &mut Game<G>) -> Result<(), 
             };
             if s.stack_source != 0
                 && let Some((_, count)) = stack_word::run(s.choice_at)
-                && count >= 12
+                && count >= 13
             {
                 let obj = gx_state::store::ObjRef {
                     slot,

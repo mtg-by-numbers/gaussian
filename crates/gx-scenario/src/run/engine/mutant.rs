@@ -194,7 +194,7 @@ groups! {
     cr_701_surveil::Cr701Surveil,
     cr2_game::Cr2Game,
     cr2_turns::Cr2Turns,
-    cr2_combat::Cr2Combat,
+    cr2_combat::Cr2Combat + HOMES,
     cr2_pwbattle::Cr2Pwbattle,
     cr2_status::Cr2Status + SCOPED,
     cr2_choose::Cr2Choose,

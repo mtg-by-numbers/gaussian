@@ -1,8 +1,10 @@
 # A routine GET of prop::ATTACHED (#10) resolves the source permanent's live
-# attachment link (CR 301.5f, 303.4m) and leaves the destination register dead
-# when unattached or after leaving the battlefield (CR 400.7, no LKI fallback).
+# attachment link (CR 301.5a, 303.4b), leaves the destination register dead
+# when unattached, and reads the source snapshot's last-known host when the
+# source leaves the battlefield while the ability is on the stack
+# (CR 113.7a, 400.7, 608.2h).
 scenario attached-to-routine-get-read
-cites 303.4b 301.5a 400.7
+cites 303.4b 301.5a 400.7 113.7a 608.2h
 source cr-rule 301.5a
 seats 2
 format duel
@@ -50,4 +52,4 @@ p2 pass
 [expect]
 stale @halo
 zone @halo graveyard
-zone @bystander battlefield
+zone @bystander graveyard

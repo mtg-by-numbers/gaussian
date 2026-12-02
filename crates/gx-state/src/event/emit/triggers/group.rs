@@ -7,7 +7,7 @@
 //! (`08-pending.toml`), with `pflag::GROUP_LKI` set when each member holds a
 //! reference-counted `Lki` row. On `TriggerPut` onto stack object `si`, the
 //! handle moves into a 1-word `choices` pool run tagged with [`GROUP_TAG`]
-//! (or word 12 of a 13-word run when `act::lki` later snapshots a departing
+//! (or word 13 of a 14-word run when `act::lki` later snapshots a departing
 //! source onto the same ability). `TriggerPut(DROP)` and `PopStack` free the
 //! `targets` pool run and release the aggregated LKI references; `CopyStack`
 //! clones the run and takes its own LKI references.
@@ -24,8 +24,9 @@ pub const GROUP_TAG_MASK: u32 = 0xFF00_0000;
 /// reference that `PopStack` releases (and `CopyStack` clones).
 pub const GROUP_LKI_BIT: u32 = 1 << 16;
 
-/// Word count of a source-LKI snapshot in `choices` (`gx-core::act::lki`).
-const SNAP_WORDS: usize = 12;
+/// Word count of a source-LKI snapshot in `choices` (`gx-core::act::lki`:
+/// 12 `ChEntry` words plus 1 pre-batch host word).
+const SNAP_WORDS: usize = 13;
 
 /// Encodes `(group_at, has_lki)` as a tagged `choices` pool word.
 pub const fn encode_group(group_at: u16, has_lki: bool) -> u32 {
@@ -45,7 +46,7 @@ pub const fn decode_group(word: u32) -> Option<(u16, bool)> {
 }
 
 /// Word offset within a triggered ability's `choices` run that holds its
-/// event-group word (0 for a 1-word group-only run, 12 for a 13-word
+/// event-group word (0 for a 1-word group-only run, 13 for a 14-word
 /// source-LKI + group run), if any.
 pub fn ability_group_word_offset(slots: &[Slot], choices: &[u32], si: usize) -> Option<usize> {
     let s = slots.get(si)?;

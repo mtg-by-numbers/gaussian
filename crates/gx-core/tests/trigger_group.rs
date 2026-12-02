@@ -583,7 +583,8 @@ fn source_leaving_while_grouped_trigger_is_on_stack_promotes_choices_run() {
         1
     );
 
-    // Exiling the source while on the stack promotes the 1-word choices run to 13 words.
+    // Exiling the source while on the stack promotes the 1-word choices run to 14 words
+    // (12 ChEntry words + 1 host word + 1 trailing event-group word).
     let exile_watch = Event::zone_move(
         0,
         watch.to_u32(),
@@ -594,13 +595,13 @@ fn source_leaving_while_grouped_trigger_is_on_stack_promotes_choices_run() {
 
     assert_eq!(
         ability_group_word_offset(&w.g.slots, &w.g.choices, usize::from(trig_slot)),
-        Some(12)
+        Some(13)
     );
     assert_eq!(
         stack_word::run(w.g.slots[usize::from(trig_slot)].choice_at)
             .unwrap()
             .1,
-        13
+        14
     );
 
     let _ = w.drain_stack(dec);
