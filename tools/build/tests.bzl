@@ -8,7 +8,7 @@ A slow file is split into targets, one per shard letter (see `shards`).
 
 load("@rules_rust//rust:defs.bzl", "rust_test")
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}):
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}):
     """Declares a rust_test named after each tests/<name>.rs.
 
     Args:
@@ -22,6 +22,7 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}):
             Cargo runs them all in one binary. (rules_rust 0.75's rust_test has
             no sharding attribute and libtest ignores Bazel's shard variables,
             so the split is by libtest name filter.)
+        data: {"<test name>": [label, ...]} runtime data files for specific tests.
     """
     alloc = "//crates/gx-alloc:gx_alloc"
     base = [lib] if lib == ":gx_alloc" else [lib, alloc]
@@ -36,6 +37,9 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}):
             compile_data = compile_data,
             deps = base + [d for d in deps if d not in base],
         )
+        extra_data = data.get(name)
+        if extra_data:
+            common["data"] = extra_data
         skips = []
         for letter in letters:
             skips += ["--skip", "_shard_" + letter]

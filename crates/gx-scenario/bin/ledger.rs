@@ -7,7 +7,11 @@
 //! .bin/bazelisk run //crates/gx-scenario:gx_ledger          # the same through Bazel
 //! cargo run -p gx-scenario --bin gx-ledger -- --tickets .spike/tickets
 //! cargo run -p gx-scenario --bin gx-ledger -- --affected crates/gx-core/src/control/sba.rs
+//! cargo run -p gx-scenario --bin gx-ledger -- --run-only
 //! ```
+//!
+//! `--run-only` runs each scenario once on the real engine without mutation checks or
+//! ledger output; it is the corpus coverage input.
 //!
 //! Exit status 1 when a scenario is invalid or fails, or a rule map has a problem.
 //! Diagnostics go to stderr; stdout carries the summary, or with `--affected`
@@ -25,10 +29,12 @@ struct Args {
     out: Option<PathBuf>,
     tickets: Option<PathBuf>,
     affected: Vec<String>,
+    run_only: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut a = Args::default();
+    let mut affected_seen = false;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -37,9 +43,22 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 a.tickets = Some(PathBuf::from(it.next().ok_or("--tickets needs a path")?));
             }
             "--affected" => {
+                affected_seen = true;
                 a.affected.extend(it.by_ref().cloned());
             }
+            "--run-only" => a.run_only = true,
             other => return Err(format!("unknown argument {other:?}")),
+        }
+    }
+    if a.run_only {
+        if affected_seen {
+            return Err("--run-only cannot be combined with --affected".into());
+        }
+        if a.out.is_some() {
+            return Err("--run-only cannot be combined with --out".into());
+        }
+        if a.tickets.is_some() {
+            return Err("--run-only cannot be combined with --tickets".into());
         }
     }
     Ok(a)
@@ -119,11 +138,10 @@ fn main() -> ExitCode {
     for p in &inputs.problems {
         eprintln!("rule map: {p}");
     }
-    let files = run::files(&root);
     // `--affected` reads citations only: the dry engine runs nothing, so the
     // selection costs no engine run (16 "Affected scenarios"; REVIEW-228 F7).
     if !args.affected.is_empty() {
-        let results: Vec<run::RunResult> = files
+        let results: Vec<run::RunResult> = run::files(&root)
             .iter()
             .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::DryEngine))
             .collect();
@@ -134,11 +152,20 @@ fn main() -> ExitCode {
         }
         return status(bad);
     }
-    let results: Vec<run::RunResult> = files
-        .iter()
-        .map(|p| run::run_file(&root, p, &inputs.pin, &mut run::CoreEngine::new()))
-        .collect();
+    let results = run::run_real(&root, &inputs.pin);
     let bad = inputs.problems.len() + report(&results);
+    if args.run_only {
+        let pass = results
+            .iter()
+            .filter(|r| r.outcome == run::Outcome::Pass)
+            .count();
+        let not_passing = results.len() - pass;
+        println!(
+            "run-only: {} scenarios, {pass} pass, {not_passing} not passing",
+            results.len()
+        );
+        return status(bad);
+    }
     // Only the ids a mutation proves on an expectation count toward
     // `follows` (REVIEW-228 F4, #807).
     let proved = run::prove(&root, &inputs.pin, results.clone());
@@ -164,4 +191,28 @@ fn main() -> ExitCode {
     println!("{} scenarios; {}", results.len(), ledger::summary(&rows));
     println!("wrote {}", out.display());
     status(bad)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(items: &[&str]) -> Vec<String> {
+        items.iter().map(|x| (*x).to_string()).collect()
+    }
+
+    #[test]
+    fn parse_run_only_and_rejects_conflicts() {
+        let a = parse_args(&s(&["--run-only"])).expect("--run-only alone");
+        assert!(a.run_only);
+        assert!(a.out.is_none());
+        assert!(a.tickets.is_none());
+        assert!(a.affected.is_empty());
+
+        assert!(parse_args(&s(&["--run-only", "--affected", "a.rs"])).is_err());
+        assert!(parse_args(&s(&["--run-only", "--affected"])).is_err());
+        assert!(parse_args(&s(&["--run-only", "--out", "out.tsv"])).is_err());
+        assert!(parse_args(&s(&["--out", "out.tsv", "--run-only"])).is_err());
+        assert!(parse_args(&s(&["--run-only", "--tickets", "dir"])).is_err());
+    }
 }

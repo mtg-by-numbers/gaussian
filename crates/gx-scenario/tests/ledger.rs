@@ -406,3 +406,21 @@ fn follows_with_incomplete_note_is_a_lint_error() {
     assert!(problems[2].contains("docs/rules/x.md:5") && problems[2].contains("119.5"));
     assert!(problems[3].contains("docs/rules/x.md:6") && problems[3].contains("400.7a"));
 }
+
+#[test]
+fn run_real_runs_every_scenario_on_the_core_engine() {
+    let root = ledger::root().expect("repo root with tools/spike/cr-ids.txt");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let expected = run::files(&root);
+    let results = run::run_real(&root, &inputs.pin);
+    assert_eq!(results.len(), expected.len());
+    assert!(!results.is_empty(), "corpus has scenarios");
+    for r in &results {
+        assert_ne!(
+            r.outcome,
+            Outcome::Dry,
+            "{}: run_real must use the real engine",
+            r.path
+        );
+    }
+}
