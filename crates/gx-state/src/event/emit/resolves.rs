@@ -24,6 +24,18 @@ fn free(words: &[u32], k: usize) -> bool {
     words.get(k / 32).is_none_or(|w| w & (1 << (k % 32)) != 0)
 }
 
+/// Whether pool row `ev.c()` is in bounds and in use (bit clear in `words`).
+fn used_row(len: usize, words: &[u32], ev: &Event) -> bool {
+    let k = ev.c() as usize;
+    k < len && !free(words, k)
+}
+
+/// Whether pool row `ev.c()` is in bounds and free (bit set in `words`).
+fn free_row(len: usize, words: &[u32], ev: &Event) -> bool {
+    let k = ev.c() as usize;
+    k < len && free(words, k)
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     /// Whether every operand of `ev` that its fold or its meaning needs is
     /// live now: an object, a seat's source, a pool row (a continuous
@@ -67,28 +79,15 @@ impl<B: MarkOps> Regions<'_, B> {
             K::DeclareBlocker => live(ev.a) && live(ev.b),
             K::CombatSnap => ev.a == 0 || live(ev.a),
             K::CopyStack => live(ev.b),
-            K::CeEnd => {
-                let k = ev.c() as usize;
-                k < self.ce.len() && !free(self.ce_free, k)
-            }
-            K::ShieldUse | K::ShieldEnd => {
-                let k = ev.c() as usize;
-                k < self.shields.len() && !free(self.shields_free, k)
-            }
-            K::DelayedEnd => {
-                let k = ev.c() as usize;
-                k < self.delayed.len() && !free(self.delayed_free, k)
-            }
+            K::CeEnd => used_row(self.ce.len(), self.ce_free, ev),
+            K::ShieldAdd => free_row(self.shields.len(), self.shields_free, ev),
+            K::ShieldUse | K::ShieldEnd => used_row(self.shields.len(), self.shields_free, ev),
+            K::DelayedEnd => used_row(self.delayed.len(), self.delayed_free, ev),
             K::TriggerPut => {
-                let k = ev.c() as usize;
-                k < self.pending.len()
-                    && !free(self.pending_free, k)
+                used_row(self.pending.len(), self.pending_free, ev)
                     && (ev.cause != put::PUT || ev.a == 0 || live(ev.a))
             }
-            K::PendingLki => {
-                let k = ev.c() as usize;
-                k < self.pending.len() && !free(self.pending_free, k)
-            }
+            K::PendingLki => used_row(self.pending.len(), self.pending_free, ev),
             // Object refs inside these rows are read as last-known information
             // on purpose, so a ceased source or subject is harmless:
             // - `PushAbility`: `b` is the source read as LKI (sourceless keeps

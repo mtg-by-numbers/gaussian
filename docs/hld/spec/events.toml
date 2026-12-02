@@ -38,7 +38,7 @@ reserved = false
 note = "ordinary growth"
 
 [[free]]
-start = 86
+start = 87
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -722,3 +722,11 @@ group = "effect"
 writes = ["PENDING", "LKI"]
 payload = [{ operand = "c", width = 24, means = "pending record" }]
 names = "603.3, 608.2h, 702.33d: captures a source LKI image (32-word staged payload) onto a live pending trigger whose source_lki is NO_LKI when its source leaves its zone before TriggerPut"
+
+[[kind]]
+ordinal = 86
+name = "ShieldAdd"
+group = "effect"
+writes = ["SHIELDS"]
+payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }]
+names = "615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record"

@@ -82,6 +82,7 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
         }
         K::PendingLki => TRIG_LKI_WORDS,
         K::DelayedAdd => TRIG_RECORD_WORDS,
+        K::ShieldAdd => super::shields::SHIELD_WORDS,
         _ => return,
     };
     // The fold read these words, so they are present; a short payload hands

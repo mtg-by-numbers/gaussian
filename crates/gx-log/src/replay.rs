@@ -43,8 +43,8 @@
 
 use crate::log::{self, FullRing};
 use gx_state::event::emit::{
-    NO_BODY, RECORD_WORDS as CE_RECORD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, ce_scope, frame,
-    pend, record_from_words,
+    NO_BODY, RECORD_WORDS as CE_RECORD_WORDS, SHIELD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
+    ce_scope, frame, pend, record_from_words,
 };
 use gx_state::event::{
     EmitDerived, EmitError, EmitStore, Event, EventKind, Purpose, SourceFlag, emit, next_batch,
@@ -597,6 +597,7 @@ pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usiz
         }
         EventKind::PendingLki => Some(TRIG_LKI_WORDS),
         EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
+        EventKind::ShieldAdd => Some(SHIELD_WORDS),
         // The header word and the slot ids it counts (`staged` starts at it).
         EventKind::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
         _ => None,
@@ -696,6 +697,7 @@ fn apply<St: ReplayStore>(
             | EventKind::TriggerPend
             | EventKind::PendingLki
             | EventKind::DelayedAdd
+            | EventKind::ShieldAdd
             | EventKind::LibraryOrder,
         ) if ev.a != NO_BODY || ev.event_kind() != Some(EventKind::FramePush) => {
             let n = payload_words::<St>(&ev, cx.bodies).ok_or(bad)?;

@@ -4,9 +4,10 @@
 
 gx_alloc::install!();
 
-use gx_state::event::emit::shield_flag;
-use gx_state::event::{EmitError, Event, EventKind as K, emit};
-use gx_state::journal::NoJournal;
+use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
+use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
+use gx_state::journal::{NoJournal, Undo};
+use gx_state::store::d07_replacement::Shield;
 use gx_state::store::{ObjRef, n4};
 
 type St = n4::Store;
@@ -51,9 +52,6 @@ fn an_all_shield_without_once_stays() {
 /// and flags.
 #[test]
 fn a_freed_shield_row_is_zeroed_and_rolls_back_whole() {
-    use gx_state::event::{open_mark, rollback};
-    use gx_state::journal::Undo;
-    use gx_state::store::d07_replacement::Shield;
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
     let live = Shield {
@@ -83,4 +81,153 @@ fn a_freed_shield_row_is_zeroed_and_rolls_back_whole() {
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert!(g.shields[3] == live, "rollback restores the whole row");
     assert_eq!(g.shields_free[0] & (1 << 3), 0);
+}
+
+/// CR 615.1a, 615.7: `ShieldAdd` takes a free row, writes the staged 8-word
+/// record, clears its free bit, and rolls back byte-equal to before the mark.
+#[test]
+fn shield_add_takes_a_free_row_and_rolls_back() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let before = Box::new(*g);
+    let live = Shield {
+        recipient: 1,
+        source: 0x0001_0007,
+        remaining: 5,
+        source_filter: 9,
+        rider: 4,
+        bits_controller: 0x21,
+        flags: shield_flag::REGENERATION,
+    };
+    let mut words = [0u16; SHIELD_WORDS + 2];
+    assert!(shield_to_words(&live, &mut words[2..]));
+    let m = open_mark::<Undo, (), St>(&mut g, &()).unwrap();
+    let armed = gx_alloc::check::arm();
+    emit::<Undo, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::new(K::ShieldAdd, 1).with_a(2).with_c(3),
+        &words,
+    )
+    .unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(g.shields[3] == live, "staged row written");
+    assert_eq!(g.shields_free[0] & (1 << 3), 0, "free bit cleared");
+    rollback::<Undo, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert!(*g == *before, "rollback restores store byte-equal");
+}
+
+/// `ShieldAdd` refuses a row that is already in use, past the pool, with a
+/// short payload, or with `remaining == 0`.
+#[test]
+fn shield_add_refuses_a_used_row() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let sh = Shield {
+        recipient: 0,
+        remaining: 4,
+        ..Shield::ZERO
+    };
+    let mut words = [0u16; SHIELD_WORDS];
+    assert!(shield_to_words(&sh, &mut words));
+    let ev = Event::new(K::ShieldAdd, 1).with_a(0).with_c(3);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &words).unwrap();
+    let after = Box::new(*g);
+    assert_eq!(
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &words),
+        Err(EmitError::BadOperand(K::ShieldAdd))
+    );
+    assert!(*g == *after, "refused add leaves store untouched");
+    // Out-of-range row, short payload, and zero remaining are also refused.
+    let past = g.shields.len() as u32;
+    assert_eq!(
+        emit::<NoJournal, (), St>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &Event::new(K::ShieldAdd, 1).with_c(past),
+            &words,
+        ),
+        Err(EmitError::BadOperand(K::ShieldAdd))
+    );
+    assert_eq!(
+        emit::<NoJournal, (), St>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &Event::new(K::ShieldAdd, 1).with_c(0),
+            &words[..SHIELD_WORDS - 1],
+        ),
+        Err(EmitError::BadOperand(K::ShieldAdd))
+    );
+    let mut zero = [0u16; SHIELD_WORDS];
+    assert!(shield_to_words(&Shield::ZERO, &mut zero));
+    assert_eq!(
+        emit::<NoJournal, (), St>(
+            &mut g,
+            &mut d,
+            &mut (),
+            &Event::new(K::ShieldAdd, 1).with_c(0),
+            &zero,
+        ),
+        Err(EmitError::BadOperand(K::ShieldAdd))
+    );
+    assert!(*g == *after, "refused adds leave store untouched");
+}
+
+/// CR 615.1a, 615.7: a shield added by `ShieldAdd` is reduced and freed by
+/// `ShieldUse` 5, and another added row is freed by `ShieldEnd`.
+#[test]
+fn shield_add_then_use_then_end() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let sh = Shield {
+        recipient: 2,
+        remaining: 5,
+        ..Shield::ZERO
+    };
+    let mut words = [0u16; SHIELD_WORDS];
+    assert!(shield_to_words(&sh, &mut words));
+    let armed = gx_alloc::check::arm();
+    emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::new(K::ShieldAdd, 1).with_a(0).with_c(1),
+        &words,
+    )
+    .unwrap();
+    assert_eq!(g.shields_free[0] & (1 << 1), 0);
+    assert_eq!(g.shields[1].remaining, 5);
+    emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::new(K::ShieldUse, 2).with_b(5).with_c(1),
+        &[],
+    )
+    .unwrap();
+    assert_ne!(g.shields_free[0] & (1 << 1), 0, "ShieldUse 5 frees row");
+    assert!(g.shields[1] == Shield::ZERO);
+    // Re-add on the same row and end with ShieldEnd.
+    emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::new(K::ShieldAdd, 3).with_a(0).with_c(1),
+        &words,
+    )
+    .unwrap();
+    emit::<NoJournal, (), St>(
+        &mut g,
+        &mut d,
+        &mut (),
+        &Event::new(K::ShieldEnd, 4).with_c(1),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(g.shields_free[0] & (1 << 1), 0, "ShieldEnd frees row");
+    assert!(g.shields[1] == Shield::ZERO);
 }

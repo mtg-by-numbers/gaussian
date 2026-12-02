@@ -82,7 +82,7 @@ pub use marks::{
 pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
 pub use sets::{COLLECT_NONE, MAX_SETS, RESOLVE_KIND, tail as set_tail};
-pub use shields::shield_flag;
+pub use shields::{SHIELD_WORDS, shield_flag, shield_from_words, shield_to_words};
 pub use triggers::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, LKI_WORDS as TRIG_LKI_WORDS, NO_LKI,
     RECORD_WORDS as TRIG_RECORD_WORDS, ability_group, ability_group_word_offset, bytes_to_words,
@@ -408,6 +408,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::DropTurn => self.fold_drop_turn(ev),
             K::CeAdd => self.fold_ce_add(ev, payload),
             K::CeEnd => self.fold_ce_end(ev),
+            K::ShieldAdd => self.fold_shield_add(ev, payload),
             K::ShieldUse => self.fold_shield_use(ev),
             K::ShieldEnd => self.fold_shield_end(ev),
             K::SbaChecked => self.fold_sba_checked(ev),
@@ -498,6 +499,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::DropTurn.mask()
     | K::CeAdd.mask()
     | K::CeEnd.mask()
+    | K::ShieldAdd.mask()
     | K::ShieldUse.mask()
     | K::ShieldEnd.mask()
     | K::SbaChecked.mask()

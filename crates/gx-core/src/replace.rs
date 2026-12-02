@@ -29,6 +29,7 @@ mod shield;
 pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
 pub use phase1::phase1;
+pub use shield::add_event;
 pub(crate) use shield::shield_contested;
 use shield::{shield_serves, use_shield};
 

@@ -352,7 +352,9 @@ rewrite becomes the first entries those candidates apply.
 
 **Shields** (CR 615.7 to 615.11): a shield's routine prevents
 `min(amount, remaining)` and the reduced damage continues. A shield is
-created by `CeAdd` (a prevention effect is a continuous effect, CR 615.1a). A
+created by `ShieldAdd` (kind 86): a prevention effect is a continuous
+effect (CR 615.1a), but its shield row lives in the store's shield pool
+and the `ce` table is not involved. A
 use emits 03's `ShieldUse` with the amount used, which lowers `remaining` in
 place and ends a used-up shield. A "next
 time" shield (CR 615.8) is event-scoped: it serves every row of the source
@@ -455,7 +457,7 @@ colours are not read.
 | probe | `repl_index` (view); signature of the affected object and of the source (`CHARS_TYPES`, `CHARS_ABILITIES`, `CONTROLLER`, `ZONE` bits) plus each filter's `ctx_reads`; `SHIELDS` | none |
 | `Replace` frame | `CONTROLLER`, `OWNER` (decider), `TURN` (APNAP order) | `CONTROL` (frame push with the staged batch, registers, pop) |
 | entry routine | the routine's compiled read-set | the write-set of the events it emits |
-| shield use, end (`ShieldUse`, `ShieldEnd`; `CeAdd` and `CeEnd` write `CE` only) | `SHIELDS` | `SHIELDS` |
+| shield add, use, end (`ShieldAdd`, `ShieldUse`, `ShieldEnd`; `CeAdd` and `CeEnd` write `CE` only) | `SHIELDS` | `SHIELDS` |
 | index refresh for a slot | `SLOT_INPUTS` (`crates/gx-view/src/repl_index.rs`): `ZONE`, `INCARNATION`, `CHARS_BASE`, `PHASING`, `FACE_DOWN`, `DESIGNATION`; and `SEAT_INPUTS` (same file): `SHIELDS`, `CE` | `repl_index` (view) |
 
 ### Incremental behaviour
