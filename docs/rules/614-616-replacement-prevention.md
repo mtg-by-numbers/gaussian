@@ -53,10 +53,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.17d | "Can't" effects on entering | `gx-view::repl_index` can't replacement class on the to-battlefield bucket | `index` | follows |
 | 615 | Group title | none | `definition` | none |
 | 615.1 | Some continuous effects are prevention effects | `gx-core::replace` | `index` | follows |
-| 615.1a | "Prevent" effects are prevention effects | `gx-compile::routine` prevent routine | `compile` | follows |
+| 615.1a | "Prevent" effects are prevention effects | `gx-compile::routine` prevent routine; `gx-state::event` `ShieldAdd` | `compile` | follows |
 | 615.2 | Prevention of damage from a source (see 609.7) | `gx-view::repl_index` damage bucket, source filter | `filter` | follows |
 | 615.3 | No special restriction on casting a prevention source | none: no check exists | `definition` | follows |
-| 615.4 | Must exist before the damage event | `gx-core::replace` probe | `index` | follows: shields registered at resolution |
+| 615.4 | Must exist before the damage event | `gx-core::replace` probe; shields registered by `ShieldAdd` | `index` | follows: shields registered at resolution |
 | 615.5 | A prevention rider runs right after the prevention | `gx-core::control::replace` rider ops after the event | `frame` | partial: rider scope unbound |
 | 615.6 | Prevented damage never happens | `gx-state::event` no `DamageDealt` for prevented amounts | `event` | follows |
 | 615.7 | Shields of N damage; the recipient chooses among sources | `gx-core::control::replace` shield split decision | `decision` | partial: the shield's player chooses which source is served first (apply or decline per row); a finite shield's amount then follows greedily, no free split |

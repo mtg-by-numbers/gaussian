@@ -1,14 +1,20 @@
-//! `ShieldUse` (CR 615.7; 07 "Shields") lowers a prevention shield's
+//! `ShieldAdd`, `ShieldUse`, and `ShieldEnd` (CR 615.1a, 615.7, 615.8; 07
+//! "Shields"): `ShieldAdd` takes a free row of the shield pool and writes a
+//! staged 8-word `Shield` record. `ShieldUse` lowers a prevention shield's
 //! remaining amount in place and ends a used-up shield by freeing its row.
 //! An "all" shield (`0xFFFF`) keeps its amount; a "once" shield
 //! ([`shield_flag::ONCE`]) ends at its first use (CR 615.8). The prior `remaining` is
-//! journalled to [`pool::SHIELD_REMAINING`] and the free word to
-//! [`pool::SHIELD_FREE`] while a mark is open (D6). `ShieldEnd` (CR 514.2,
-//! 615.1, 800.4a) frees a row whose duration ended, or whose source owner or
-//! recipient left the game, through the same free path (07 "Shield lifetime").
+//! journalled to [`pool::SHIELD_REMAINING`], a full row to [`pool::SHIELD_ROW`],
+//! and the free word to [`pool::SHIELD_FREE`] while a mark is open (D6).
+//! `ShieldEnd` (CR 514.2, 615.1, 800.4a) frees a row whose duration ended, or
+//! whose source owner or recipient left the game, through the same free path
+//! (07 "Shield lifetime").
 
 use super::*;
 use crate::store::d07_replacement::Shield;
+
+/// u16 words of a staged shield record (07-shield.toml: 16 bytes = 8 words).
+pub const SHIELD_WORDS: usize = Shield::SIZE / 2;
 
 /// A shield's "prevent all" amount (07-shield.toml).
 const ALL: u16 = 0xFFFF;
@@ -26,6 +32,50 @@ pub mod shield_flag {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
+    /// `ShieldAdd` (CR 615.1a, 615.7; 07 "Shields"): `c` the shield row to
+    /// take (must be free), `a` the offset of the staged 8-word `Shield`
+    /// record in `payload` (`remaining` must be non-zero).
+    pub(super) fn fold_shield_add(
+        &mut self,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let bad = EmitError::BadOperand(K::ShieldAdd);
+        let k = ev.c() as usize;
+        let prior = *self.shields.get(k).ok_or(bad)?;
+        let free = self
+            .shields_free
+            .get(k / 32)
+            .is_some_and(|w| w & (1 << (k % 32)) != 0);
+        if !free {
+            return Err(bad);
+        }
+        let sh = payload
+            .get(ev.a as usize..)
+            .and_then(shield_from_words)
+            .filter(|s| s.remaining != 0)
+            .ok_or(bad)?;
+        // Journal, then write (a failed emit changes nothing).
+        self.save_word(pool::SHIELD_FREE, k / 32, ev.batch)?;
+        if self.mb.is_open() {
+            let bytes = row_bytes(&prior);
+            self.save(
+                region::POOLS,
+                pool::SHIELD_ROW,
+                Shield::SIZE * k,
+                &bytes,
+                ev.batch,
+            )?;
+        }
+        if let Some(row) = self.shields.get_mut(k) {
+            *row = sh;
+        }
+        if let Some(w) = self.shields_free.get_mut(k / 32) {
+            *w &= !(1 << (k % 32));
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
     /// `ShieldUse`: `c` the shield row, `b` the amount used.
     pub(super) fn fold_shield_use(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let bad = EmitError::BadOperand(K::ShieldUse);
@@ -161,4 +211,31 @@ pub(super) fn row_from_bytes(b: &[u8]) -> Option<Shield> {
         bits_controller: ctl,
         flags,
     })
+}
+
+/// The shield row from 8 staged u16 words (little-endian `row_bytes` order).
+pub fn shield_from_words(w: &[u16]) -> Option<Shield> {
+    let mut b = [0u8; Shield::SIZE];
+    for (pair, x) in b
+        .as_chunks_mut::<2>()
+        .0
+        .iter_mut()
+        .zip(w.get(..SHIELD_WORDS)?)
+    {
+        *pair = x.to_le_bytes();
+    }
+    row_from_bytes(&b)
+}
+
+/// Stages `sh` as 8 u16 words (the `ShieldAdd` payload, little-endian
+/// `row_bytes` order).
+pub fn shield_to_words(sh: &Shield, out: &mut [u16]) -> bool {
+    let b = row_bytes(sh);
+    let Some(dst) = out.get_mut(..SHIELD_WORDS) else {
+        return false;
+    };
+    for (x, pair) in dst.iter_mut().zip(b.as_chunks::<2>().0) {
+        *x = u16::from_le_bytes(*pair);
+    }
+    true
 }

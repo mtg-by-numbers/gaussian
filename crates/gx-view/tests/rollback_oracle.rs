@@ -17,9 +17,9 @@ gx_alloc::install!();
 
 use gx_state::event::emit::DEALT_COMBAT;
 use gx_state::event::emit::{
-    COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
-    bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, mana, pending_to_bytes,
-    record_to_words, set_tail,
+    COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, SHIELD_WORDS, TRIG_LKI_WORDS,
+    TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, mana,
+    pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::verify::GAME_OVER;
 use gx_state::event::{
@@ -31,6 +31,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d07_replacement::Shield;
 use gx_state::store::d08_triggers::{Delayed, Pending};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{self, Buffer, ViewId};
@@ -244,6 +245,15 @@ macro_rules! rollback_oracle {
                         };
                         assert!(bytes_to_words(&delayed_to_bytes(&rec), out));
                         TRIG_RECORD_WORDS
+                    }
+                    K::ShieldAdd => {
+                        let sh = Shield {
+                            recipient: 1,
+                            remaining: 5,
+                            ..Shield::ZERO
+                        };
+                        assert!(shield_to_words(&sh, out));
+                        SHIELD_WORDS
                     }
                     _ => {
                         for (i, w) in out.iter_mut().enumerate() {

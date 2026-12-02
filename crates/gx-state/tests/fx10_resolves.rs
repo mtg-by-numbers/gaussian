@@ -186,6 +186,21 @@ fn a_row_naming_a_pool_row_resolves_while_it_is_used() {
     assert!(!w.ok(&past, None), "past the pool");
 }
 
+/// `ShieldAdd` takes a free shield row (`c`), so it resolves while the row is
+/// free and fails once the row is in use or past the pool.
+#[test]
+fn a_shield_add_resolves_while_its_row_is_free() {
+    let mut w = World::new();
+    assert!(w.ok(&row(K::ShieldAdd).with_c(0), None), "free row");
+    w.g.shields_free[0] &= !1;
+    assert!(!w.ok(&row(K::ShieldAdd).with_c(0), None), "used row");
+    assert!(w.ok(&row(K::ShieldAdd).with_c(1), None), "other free row");
+    assert!(
+        !w.ok(&row(K::ShieldAdd).with_c(w.g.shields.len() as u32), None),
+        "past the pool"
+    );
+}
+
 /// A kind with no object or pool operand is always true.
 #[test]
 fn other_rows_name_nothing() {

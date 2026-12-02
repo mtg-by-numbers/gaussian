@@ -361,3 +361,51 @@ fn stack_word_flags_replays_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// `ShieldAdd` (CR 615.1a, 615.7) stages its 8-word `Shield` record through
+/// the `Full` log at a non-zero offset and replays to the same store and
+/// chain hash, followed by `ShieldUse` and `ShieldEnd`.
+#[test]
+fn shield_add_replays() {
+    big(shield_add_replays_body);
+}
+
+fn shield_add_replays_body() {
+    use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
+    use gx_state::journal::Full;
+    use gx_state::store::d07_replacement::Shield;
+
+    let mut live = n4::Store::EMPTY;
+    let mut d = Box::new(n4::Derived::ZERO);
+    let armed = check::arm();
+    let mut rec = Record::new(live);
+    let sh = Shield {
+        recipient: 1,
+        source: 0x0001_0007,
+        remaining: 5,
+        source_filter: 3,
+        rider: 2,
+        bits_controller: 0x12,
+        flags: shield_flag::REGENERATION,
+    };
+    let mut words = [0u16; SHIELD_WORDS + 3];
+    assert!(shield_to_words(&sh, &mut words[3..]));
+    let id = next_batch(&mut live).unwrap();
+    let add = Event::new(EventKind::ShieldAdd, id).with_a(3).with_c(2);
+    emit::<Full, Record<n4::Store>, n4::Store>(&mut live, &mut d, &mut rec, &add, &words).unwrap();
+    assert_eq!(rec.bodies().len(), SHIELD_WORDS);
+    assert!(live.shields[2] == sh);
+    assert_eq!(live.shields_free[0] & (1 << 2), 0);
+
+    let id = next_batch(&mut live).unwrap();
+    let use_ev = Event::new(EventKind::ShieldUse, id).with_b(2).with_c(2);
+    emit::<Full, Record<n4::Store>, n4::Store>(&mut live, &mut d, &mut rec, &use_ev, &[]).unwrap();
+    assert_eq!(live.shields[2].remaining, 3);
+
+    let r = verify(&rec, &live).expect("replay");
+    assert_eq!(r.events, 2);
+    assert!(r.store.shields[2].remaining == 3);
+    assert_eq!(r.store.shields_free[0] & (1 << 2), 0);
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}

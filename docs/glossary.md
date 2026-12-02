@@ -587,7 +587,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 
 | control | `FramePush`, `FramePop`, `FrameSet` |
 | turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn` |
 | combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat` |
-| effect | `CeAdd`, `CeEnd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `PendingLki`, `LinkSet`, `LinkClear` |
+| effect | `CeAdd`, `CeEnd`, `ShieldAdd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `PendingLki`, `LinkSet`, `LinkClear` |
 | random | `Chance` |
 | game | `SeatLeaves`, `GameOver`, `Restart`, `TailOwed` |
 | history | `Tally`, `Act` |

@@ -7,7 +7,8 @@ use super::{
     repl_index, result, source, with_amount,
 };
 use gx_state::event::EmitStore;
-use gx_state::event::emit::shield_flag;
+use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
+use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
 
 /// The amount `ShieldUse` rows already staged in `rows` take from shield
@@ -166,4 +167,35 @@ pub(crate) fn shield_contested<G: EmitStore + Source + ?Sized>(
         }
     }
     false
+}
+
+/// Builds a `ShieldAdd` event for `shield` in the lowest free row of `g`'s
+/// shield pool (CR 615.1a, 615.7; 07 "Shields"), staging its 8 little-endian
+/// words into `words[at..at + SHIELD_WORDS]`. Returns `None` when the shield
+/// pool is full or `words[at..]` cannot hold `SHIELD_WORDS` words.
+pub fn add_event<G: Source + ?Sized>(
+    g: &G,
+    shield: &Shield,
+    words: &mut [u16],
+    at: usize,
+    batch: u16,
+) -> Option<Event> {
+    let f = g.facts();
+    let row = f.shields_free.iter().enumerate().find_map(|(wi, &w)| {
+        if w == 0 {
+            return None;
+        }
+        let k = wi * 32 + w.trailing_zeros() as usize;
+        (k < f.shields.len()).then_some(k)
+    })?;
+    let end = at.checked_add(SHIELD_WORDS)?;
+    let dst = words.get_mut(at..end)?;
+    if !shield_to_words(shield, dst) {
+        return None;
+    }
+    Some(
+        Event::new(K::ShieldAdd, batch)
+            .with_a(at as u32)
+            .with_c(row as u32),
+    )
 }
