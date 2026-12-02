@@ -462,3 +462,49 @@ fn lki_keywords_dropped_fails_departed_member_lifelink_and_deathtouch_at_expect(
     let giant_dmg = bad_e.inspect(|r, _| r.slots.iter().map(|s| s.damage).max().unwrap_or(0));
     assert_eq!(giant_dmg, Some(1), "giant survives with 1 marked damage");
 }
+
+/// `EntryReadsTheOldFace` kills all three CR 614.12 scenarios at their
+/// `now-counter` `[expect]` facts (not by a refusal): the exiled face-down
+/// walker and battle lose their entry counters (0), and the manifested
+/// walker keeps its front face's printed loyalty counters (4).
+#[test]
+fn entry_reads_the_old_face_fails_614_12_scenarios_at_expect() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let cases = [
+        (
+            "scenarios/614/a-face-down-exiled-walker-enters-face-up-with-loyalty.scn",
+            29u32,
+            "expected Ext(ExtFact { group: \"cr2_objects\", word: \"now-counter\", args: [Handle(\"w\"), Word(\"loyalty\"), Int(3)] }), engine has 0 loyalty",
+        ),
+        (
+            "scenarios/614/a-face-down-exiled-battle-enters-face-up-with-defense.scn",
+            29u32,
+            "expected Ext(ExtFact { group: \"cr2_objects\", word: \"now-counter\", args: [Handle(\"b\"), Word(\"defense\"), Int(4)] }), engine has 0 defense",
+        ),
+        (
+            "scenarios/708/a-manifested-card-ignores-its-front-face-entry.scn",
+            32u32,
+            "expected Ext(ExtFact { group: \"cr2_objects\", word: \"now-counter\", args: [Handle(\"seer\"), Word(\"loyalty\"), Int(0)] }), engine has 4 loyalty",
+        ),
+    ];
+    for (rel, line, want) in cases {
+        let path = root.join(rel);
+        let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+        let (bad, why) = run::run_file_traced(
+            &root,
+            &path,
+            &inputs.pin,
+            &mut run::CoreEngine::mutant(M::EntryReadsTheOldFace),
+        );
+        assert_eq!(why, Some(run::Failure::Expectation), "{rel}: {bad:?}");
+        let run::Outcome::Fail(fails) = &bad.outcome else {
+            panic!("{rel}: expected Fail, got {:?}", bad.outcome);
+        };
+        assert_eq!(fails.len(), 1, "{rel}: expected one failure, got {fails:?}");
+        assert_eq!(fails[0].line, line, "{rel}: {fails:?}");
+        assert_eq!(fails[0].msg, want, "{rel}");
+    }
+}
