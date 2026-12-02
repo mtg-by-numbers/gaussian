@@ -1,0 +1,32 @@
+# An additional cost is not part of a spell's mana cost (CR 202.4): a spell
+# costing {1} with an additional {1} spends two mana to cast, yet its mana
+# value stays 1.
+scenario an-additional-cost-is-not-the-mana-cost
+cites 202.4
+source cr-rule 202.4
+seats 4
+format commander
+tag cast cost additional
+def "Tolled Spindle" artifact cost {1} additional "{1}"
+
+[setup]
+card p1 hand "Tolled Spindle" as @spindle
+mana p1 {C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @spindle
+mana-value @spindle 1
+
+[actions]
+p1 cast @spindle
+
+[expect]
+zone @spindle stack
+pool p1 0
+mana-value @spindle 1
