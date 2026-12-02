@@ -10,11 +10,16 @@ use gx_compile::layout::{MAX_ABILITIES, compile, types};
 use gx_compile::routine::assemble_text;
 use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
 use gx_ir::card::Card;
+use gx_ir::casting::Casting;
 use gx_ir::change::{Amount, Change};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::costred::{CostMod, Who};
 use gx_ir::effect::{Body, Effect};
+use gx_ir::enter::Entry;
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
-use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::keyword::Keyword;
+use gx_ir::scoped::{ScopeZone, Scoped};
+use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::Value;
 
 fn mana(generic: u8, pips: [u8; 6]) -> ManaCost {
@@ -356,4 +361,185 @@ fn mutant_shifted_first_index_changes_min_levels() {
         .expect("class rows present");
     assert_ne!(got_down, expected);
     assert_eq!(got_down.trigger_min, vec![3]);
+}
+
+/// Helper: two-level Class card with `level1` at level 1 and `level2` at level 2.
+fn class_with_level2(
+    level1: Vec<Ability>,
+    level2: Ability,
+    extra_subtypes: &[&str],
+) -> (Card, Vec<ClassBar>) {
+    let first = u16::try_from(level1.len()).expect("fits u16");
+    let mut abilities = level1;
+    abilities.push(level2);
+    let mut subtypes = vec!["Class".to_owned()];
+    subtypes.extend(extra_subtypes.iter().map(|s| (*s).to_owned()));
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        subtypes,
+        cost: Some(mana(0, [0, 0, 0, 1, 0, 0])),
+        abilities,
+        ..Card::default()
+    };
+    let bars = vec![ClassBar {
+        cost: mana(1, [0, 0, 0, 1, 0, 0]),
+        first,
+    }];
+    (card, bars)
+}
+
+/// CR 717.2a: level-2 and level-3 abilities that write outside the level-gated
+/// tables (`Row::{statics, triggers, abilities}`) must refuse instead of being
+/// installed ungated at level 1.
+#[test]
+fn compile_class_refuses_ungated_abilities_at_level_2_and_3() {
+    let st = Subtypes::default();
+    let cases: Vec<(&str, Ability, &[&str])> = vec![
+        (
+            "CostMod",
+            Ability::CostMod(Box::new(CostMod {
+                who: Who::You,
+                spells: Filter::Type(CardType::Creature),
+                pips: vec![(None, 1)],
+                increase: false,
+            })),
+            &[],
+        ),
+        (
+            "Casting",
+            Ability::Casting(Box::new(Casting::ReduceSelf(vec![(None, 1)]))),
+            &[],
+        ),
+        (
+            "Enter",
+            Ability::Enter(Box::new(Entry {
+                tapped: true,
+                ..Entry::default()
+            })),
+            &[],
+        ),
+        ("Keyword(Flying)", Ability::Keyword(Keyword::Flying), &[]),
+        ("Keyword(Devoid)", Ability::Keyword(Keyword::Devoid), &[]),
+        (
+            "Keyword(Protection)",
+            Ability::Keyword(Keyword::Protection(1)),
+            &[],
+        ),
+        (
+            "Keyword(Equip)",
+            Ability::Keyword(Keyword::Equip(mana(1, [0; 6]))),
+            &["Equipment"],
+        ),
+        (
+            "Spell",
+            Ability::Spell(Body {
+                targets: Vec::new(),
+                effects: vec![Effect::GainLife(
+                    PlayerSet::One(PlayerRef::You),
+                    Value::Fixed(1),
+                )],
+            }),
+            &[],
+        ),
+        (
+            "Scoped",
+            Ability::Scoped(Box::new(Scoped {
+                zone: ScopeZone::Hand,
+                cycling: true,
+                ability: activated_gain_life(1, 1),
+            })),
+            &[],
+        ),
+        (
+            "Prototype",
+            Ability::Prototype {
+                cost: mana(1, [0; 6]),
+                power: 1,
+                toughness: 1,
+            },
+            &[],
+        ),
+        (
+            "Static(Ascend)",
+            Ability::Static(StaticAbility {
+                scope: Scope::This,
+                changes: Vec::new(),
+                cond: Some(StaticCond::TenPermanents),
+            }),
+            &[],
+        ),
+    ];
+
+    for (label, ab, extra) in cases {
+        let (card, bars) = class_with_level2(vec![static_pump(1, 0)], ab.clone(), extra);
+        let err = compile_class(&card, &bars, &st)
+            .expect_err(&format!("level-2 {label} must be refused"));
+        assert!(
+            err.starts_with("engine:"),
+            "level-2 {label} refusal must be engine:, got {err}"
+        );
+        assert_eq!(err, "engine:class level-gated ability", "level-2 {label}");
+
+        // Same ability at level 3 must also be refused.
+        let mut subtypes = vec!["Class".to_owned()];
+        subtypes.extend(extra.iter().map(|s| (*s).to_owned()));
+        let card3 = Card {
+            types: vec![CardType::Enchantment],
+            subtypes,
+            cost: Some(mana(0, [0, 0, 0, 1, 0, 0])),
+            abilities: vec![static_pump(1, 0), upkeep_gain_life(1), ab],
+            ..Card::default()
+        };
+        let bars3 = vec![
+            ClassBar {
+                cost: mana(1, [0, 0, 0, 1, 0, 0]),
+                first: 1,
+            },
+            ClassBar {
+                cost: mana(2, [0, 0, 0, 1, 0, 0]),
+                first: 2,
+            },
+        ];
+        let err3 = compile_class(&card3, &bars3, &st)
+            .expect_err(&format!("level-3 {label} must be refused"));
+        assert_eq!(err3, "engine:class level-gated ability", "level-3 {label}");
+    }
+}
+
+/// Level-1 abilities are always active from entry, so face-wide variants
+/// (`Keyword`, `Enter`, `CostMod`, Ascend) still compile at level 1.
+#[test]
+fn compile_class_allows_face_wide_abilities_at_level_1() {
+    let st = Subtypes::default();
+    let level1 = vec![
+        Ability::Keyword(Keyword::Flying),
+        Ability::Enter(Box::new(Entry {
+            tapped: true,
+            ..Entry::default()
+        })),
+        Ability::CostMod(Box::new(CostMod {
+            who: Who::You,
+            spells: Filter::Type(CardType::Creature),
+            pips: vec![(None, 1)],
+            increase: false,
+        })),
+        Ability::Static(StaticAbility {
+            scope: Scope::This,
+            changes: Vec::new(),
+            cond: Some(StaticCond::TenPermanents),
+        }),
+    ];
+    let (card, bars) = class_with_level2(level1, upkeep_gain_life(1), &[]);
+    let row = compile_class(&card, &bars, &st).expect("level-1 face-wide abilities compile");
+    assert!(row.enter.tapped);
+    assert_eq!(row.cost_mods.mods.len(), 1);
+    assert!(row.ascend);
+    assert_eq!(
+        row.class,
+        Some(ClassRows {
+            static_min: vec![1],
+            trigger_min: vec![2],
+            ability_req: vec![(0, 2)],
+        })
+    );
 }

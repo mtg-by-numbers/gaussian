@@ -13,8 +13,10 @@
 //!
 //! Design: [11-copy-faces.md](../../../docs/hld/11-copy-faces.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::ManaCost;
+use gx_ir::statics::StaticCond;
 
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::{AbilityRow, MAX_ABILITIES, Row, compile_with, pips};
@@ -89,18 +91,52 @@ fn validate(bars: &[ClassBar], ability_count: usize) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Whether `ab` compiles solely into the level-gated tables
+/// (`Row::{statics, triggers, abilities}`) and touches no face-wide field.
+///
+/// Any ability that writes to face-wide fields (`Row::{keywords, colours, mech,
+/// enter, cost_mods, casting, ops, proto, ascend}`, or hand-scoped abilities)
+/// cannot be gated by [`ClassRows`] and must be refused at Class level 2+.
+fn level_gated_ok(ab: &Ability) -> bool {
+    match ab {
+        Ability::Static(s) => !(s.cond == Some(StaticCond::TenPermanents) && s.changes.is_empty()),
+        Ability::Triggered { .. } | Ability::Activated { .. } => true,
+        Ability::Keyword(_)
+        | Ability::Spell(_)
+        | Ability::Enter(_)
+        | Ability::CostMod(_)
+        | Ability::Scoped(_)
+        | Ability::Casting(_)
+        | Ability::Prototype { .. } => false,
+    }
+}
+
 /// Compiles a Class enchantment `c` with its post-level-1 level descriptors
 /// `bars` (level 2 at index 0, level 3 at index 1).
 ///
 /// Expands each ability through the same pipeline as [`crate::layout::compile`],
 /// records the minimum level of every static, trigger and activated row as it
 /// is produced, and appends one sorcery-speed level-up bar row per entry in
-/// `bars` onto `Row::abilities`.
+/// `bars` onto `Row::abilities`. Refuses any level-2+ ability that writes
+/// outside the level-gated tables (`engine:class level-gated ability`).
 pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, Refusal> {
     validate(bars, c.abilities.len())?;
+    for (idx, ab) in c.abilities.iter().enumerate() {
+        if level_of(idx, bars) >= 2 && !level_gated_ok(ab) {
+            return Err("engine:class level-gated ability".into());
+        }
+    }
     let mut class = ClassRows::default();
+    let mut gated_ascend = false;
     let mut row = compile_with(c, st, &mut |idx, s0, t0, a0, r| {
         let lvl = level_of(idx, bars);
+        if lvl >= 2
+            && r.statics
+                .get(s0..)
+                .is_some_and(|s| s.iter().any(|x| x.ascend))
+        {
+            gated_ascend = true;
+        }
         for _ in s0..r.statics.len() {
             class.static_min.push(lvl);
         }
@@ -111,6 +147,9 @@ pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, 
             class.ability_req.push((lvl, 0));
         }
     })?;
+    if gated_ascend {
+        return Err("engine:class level-gated ability".into());
+    }
     let ret = routine::assemble_text("RET")?;
     for (i, bar) in bars.iter().enumerate() {
         if row.abilities.len() == MAX_ABILITIES {
