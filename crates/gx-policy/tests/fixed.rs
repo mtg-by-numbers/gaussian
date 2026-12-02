@@ -93,7 +93,7 @@ impl Scan {
         let i = usize::from(i);
         let chosen = codes.get(i).copied().unwrap_or(0);
         let k = class_of(chosen);
-        if !(p.kind == DecisionKind::Choose && p.topic == Topic::Mana) {
+        if !(p.kind == DecisionKind::Choose && Self::first(codes, class::MANA).is_some()) {
             self.taken[s].clear();
         }
         match p.kind {
@@ -111,10 +111,9 @@ impl Scan {
                 assert_eq!(k, class::DONE, "block nothing");
                 self.seen.no_block += u32::from(Self::first(codes, class::BLOCK).is_some());
             }
-            DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, s, t, i),
-            DecisionKind::Choose if p.topic == Topic::Target => self.target(v, p, i),
-            DecisionKind::Choose | DecisionKind::TriggerOrder => {
-                assert_eq!(i, 0, "every other choose and trigger order: first listed");
+            DecisionKind::Choose => self.choose(v, p, s, t, i),
+            DecisionKind::TriggerOrder => {
+                assert_eq!(i, 0, "trigger order: first listed");
                 self.seen.other_first += 1;
             }
         }
@@ -190,39 +189,59 @@ impl Scan {
         }
     }
 
-    fn window(&mut self, p: &Pending<'_>, s: usize, t: u32, i: usize) {
+    /// Topic-blind `Choose` in the wire bot's order: `done`, `abandon`,
+    /// first untaken mana option, then the target rule, else first listed.
+    fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, s: usize, t: u32, i: usize) {
         let codes = p.codes;
         if let Some(d) = Self::at(codes, |c| decode(c) == Action::Done) {
-            assert_eq!(i, d, "a mana window: done when listed");
+            assert_eq!(i, d, "choose: done when listed");
             self.seen.done += 1;
-        } else if let Some(a) = Self::at(codes, |c| decode(c) == Action::Abandon) {
-            assert_eq!(i, a, "a mana window: abandon when listed");
+            return;
+        }
+        if let Some(a) = Self::at(codes, |c| decode(c) == Action::Abandon) {
+            assert_eq!(i, a, "choose: abandon when listed");
             self.no_cast[s] = t;
             self.seen.abandon += 1;
-        } else {
-            let taken = &self.taken[s];
-            let want = Self::at(codes, |c| class_of(c) == class::MANA && !taken.contains(&c));
-            if let Some(w) = want {
-                assert_eq!(i, w, "the first mana option not taken in this payment");
-                let first = Self::first(codes, class::MANA);
-                self.seen.skipped_taken += u32::from(first != Some(i));
-                self.taken[s].push(codes[i]);
-                self.seen.mana += 1;
-            } else {
-                assert_eq!(i, 0, "nothing payable is listed: first listed");
-            }
+            return;
         }
+        let taken = &self.taken[s];
+        if let Some(w) = Self::at(codes, |c| class_of(c) == class::MANA && !taken.contains(&c)) {
+            assert_eq!(i, w, "the first mana option not taken in this payment");
+            let first = Self::first(codes, class::MANA);
+            self.seen.skipped_taken += u32::from(first != Some(i));
+            self.taken[s].push(codes[i]);
+            self.seen.mana += 1;
+            return;
+        }
+        self.target(v, p, i);
     }
 
     fn target(&mut self, v: &SeatView<'_>, p: &Pending<'_>, i: usize) {
-        let o = v.options(p).expect("the answerer's list");
-        let by_seat = o
+        let seat = u32::from(v.seat());
+        let by_seat = p
+            .codes
             .iter()
-            .position(|a| matches!(a.target, Named::Seat(r) if r != 0));
+            .position(|&c| matches!(decode(c), Action::Choose { n } if n < 16 && n != seat));
+        let o = v.options(p).expect("the answerer's list");
+        let own_is_self = |named: Named| {
+            matches!(named, Named::Object(at)
+                if v.objects().nth(usize::from(at)).is_some_and(|x| x.owner == 0))
+        };
         let by_obj = || {
-            o.iter().position(|a| {
-                matches!(a.target, Named::Object(at)
-                    if v.objects().nth(usize::from(at)).is_some_and(|x| x.owner != 0))
+            p.codes.iter().enumerate().position(|(idx, &c)| {
+                let Action::Choose { n } = decode(c) else {
+                    return false;
+                };
+                if !(16..16 + 0xffff).contains(&n) {
+                    return false;
+                }
+                match p.topic {
+                    Topic::Target => o.get(idx).is_none_or(|a| !own_is_self(a.target)),
+                    Topic::Hand | Topic::Permanent => {
+                        o.get(idx).is_none_or(|a| !own_is_self(a.subject))
+                    }
+                    _ => true,
+                }
             })
         };
         match by_seat.or_else(by_obj) {
@@ -236,7 +255,11 @@ impl Scan {
             }
             None => {
                 assert_eq!(i, 0, "no opponent target: first listed");
-                self.seen.target_first += 1;
+                if p.topic == Topic::Target {
+                    self.seen.target_first += 1;
+                } else {
+                    self.seen.other_first += 1;
+                }
             }
         }
     }

@@ -134,12 +134,17 @@ pub struct Create {
 /// Seat kinds a table accepts.
 pub fn kind_ok(k: &str) -> bool {
     matches!(k, "human" | "fixed" | "random")
+        || k.strip_prefix("native-")
+            .is_some_and(|n| gx_policy::registry::names().contains(&n))
 }
 
 /// Why a seat kind is refused outright, when it is: a clairvoyant seat (a
 /// bot that reads every hidden zone, `gx-policy`'s `ClairvoyantPolicy`) is
-/// never seated at a live table, whatever its name after the prefix.
+/// never seated at a live table, whatever its name after the prefix (a
+/// `native-` seat holds a masked `gx_policy::Policy` only, so one that names
+/// a clairvoyant policy is refused the same way).
 pub fn refusal(k: &str) -> Option<&'static str> {
+    let k = k.strip_prefix("native-").unwrap_or(k);
     k.starts_with("clairvoyant")
         .then_some("a clairvoyant seat is refused at a live table")
 }

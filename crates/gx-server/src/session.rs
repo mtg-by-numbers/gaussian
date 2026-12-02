@@ -17,13 +17,14 @@
 use gx_core::control::game::{self, Options};
 use gx_core::control::{Decision, DecisionKind, Env, Outcome, StepError, StoreRng};
 use gx_core::legal;
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::EmitStore;
 use gx_state::journal::Full;
 use gx_state::rng::Xoshiro256;
 use gx_state::store::n4 as lay;
-use gx_state::zone;
 use gx_view::ce::part::Program;
-use gx_view::derive::Buffer;
+
+mod lines;
+mod native;
 
 use crate::deal::{Deal, Dealt};
 use crate::json::Out;
@@ -147,6 +148,7 @@ struct Snap {
     log: Collect,
     state: State,
     decisions: u64,
+    ordinals: [u32; N],
     dealt: Option<Dealt>,
 }
 
@@ -170,6 +172,8 @@ pub struct Session<P: Program> {
     out: [Vec<String>; N],
     seq: u64,
     decisions: u64,
+    /// Each seat's decisions answered (a native seat's `Ctx::ordinal`).
+    ordinals: [u32; N],
     /// The fixed deal's source, when the table has one (else the store's).
     dealt: Option<Dealt>,
 }
@@ -224,6 +228,7 @@ impl<P: Program> Session<P> {
             out: Default::default(),
             seq: 0,
             decisions: 0,
+            ordinals: [0; N],
             dealt,
         };
         s.start().map_err(|e| format!("start: {e:?}"))?;
@@ -393,6 +398,7 @@ impl<P: Program> Session<P> {
             log: self.log.clone(),
             state: self.state.clone(),
             decisions: self.decisions,
+            ordinals: self.ordinals,
             dealt: self.dealt.clone(),
         }
     }
@@ -405,6 +411,7 @@ impl<P: Program> Session<P> {
         self.log = s.log;
         self.state = s.state;
         self.decisions = s.decisions;
+        self.ordinals = s.ordinals;
         self.dealt = s.dealt;
         // A store copied in place clears the legal list's tag (04 "Flow").
         let mut src = StoreRng;
@@ -620,169 +627,11 @@ impl<P: Program> Session<P> {
             .map_err(|e| Refusal::Engine(format!("{e:?}")))?;
         self.answers.push(id);
         self.decisions += 1;
+        if let Some(n) = self.ordinals.get_mut(usize::from(seat)) {
+            *n += 1;
+        }
         self.settle(o);
         Ok(())
-    }
-
-    /// Writes this transition's messages: each seat's visible events, then
-    /// the decision to its answering seat or the result to every seat.
-    fn publish(&mut self) {
-        let rows = core::mem::take(&mut self.log.rows);
-        self.log.base += rows.len() as u64;
-        self.chain = self.log.hash;
-        let rolled = core::mem::take(&mut self.log.rolled_back);
-        self.seq += 1;
-        for s in 0..N as u8 {
-            if let Some(line) = self.update(s, &rows, rolled) {
-                self.push(s, line);
-            }
-        }
-        match self.state.clone() {
-            State::Posed(p) => {
-                let line = self.decision_line(&p);
-                self.push(p.decision.answerer, line);
-            }
-            State::Over | State::Halt(_) => {
-                let line = self.over_line();
-                for s in 0..N as u8 {
-                    self.push(s, line.clone());
-                }
-            }
-        }
-    }
-
-    fn push(&mut self, seat: u8, line: String) {
-        if let Some(q) = self.out.get_mut(usize::from(seat)) {
-            q.push(line);
-        }
-    }
-
-    fn header(&self, o: &mut Out, t: &str) {
-        o.obj();
-        o.str("t", t);
-        o.int("v", VERSION);
-        o.int("seq", self.seq as i64);
-    }
-
-    /// Seat `s`'s `update`: the events it may see, `None` when there are none.
-    fn update(&mut self, s: u8, rows: &[Event], rolled: bool) -> Option<String> {
-        let mut o = Out::new();
-        self.header(&mut o, "update");
-        if rolled {
-            o.bool("rollback", true);
-        }
-        o.arr_at("events");
-        let mut defs = core::mem::take(&mut self.defs[usize::from(s)]);
-        let mut sent = 0usize;
-        {
-            let mut f = For {
-                g: &mut self.g,
-                seat: s,
-                defs: &mut defs,
-            };
-            for ev in rows {
-                sent += usize::from(view::write_event(&mut o, &mut f, ev));
-            }
-        }
-        o.end_arr();
-        view::write_defs(&mut o, &mut defs, &self.prog, &self.names);
-        self.defs[usize::from(s)] = defs;
-        o.end_obj();
-        (sent > 0 || rolled).then(|| o.finish())
-    }
-
-    /// The `decision` message for the answering seat.
-    fn decision_line(&mut self, p: &Posed) -> String {
-        let d = p.decision;
-        let seat = d.answerer;
-        let mut o = Out::new();
-        self.header(&mut o, "decision");
-        o.int("tag", i64::from(d.tag));
-        o.int("seat", i64::from(d.seat));
-        o.int("answerer", i64::from(seat));
-        o.str("kind", kind_name(d.kind));
-        o.bool("multi", multi(d.kind));
-        let stack = {
-            let r = EmitStore::regions(&mut *self.g);
-            zone::segment(r.order, r.zones, r.index, zone::stack(N)).len()
-        };
-        o.int("stack", stack as i64);
-        let mut defs = core::mem::take(&mut self.defs[usize::from(seat) % N]);
-        let pulled = self.pull_chars();
-        {
-            let ch = self.d.view();
-            let mut f = For {
-                g: &mut self.g,
-                seat,
-                defs: &mut defs,
-            };
-            view::write_ask(&mut o, &mut f, &self.prog, p);
-            o.arr_at("options");
-            for &c in &p.codes {
-                view::write_option(&mut o, &mut f, &self.prog, c, p.topic);
-            }
-            o.end_arr();
-            view::write_view_with(&mut o, &mut f, pulled.then_some(&ch));
-        }
-        view::write_defs(&mut o, &mut defs, &self.prog, &self.names);
-        self.defs[usize::from(seat) % N] = defs;
-        o.end_obj();
-        o.finish()
-    }
-
-    /// Pulls `chars` current for a view's derived numbers (a cache the
-    /// engine pulls itself; no event, no store write). `false` when a layer
-    /// the view does not build is live: the view then sends none.
-    fn pull_chars(&mut self) -> bool {
-        gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.x).is_ok()
-    }
-
-    /// The `over` message: winners, life, turns, decisions, and why a halt.
-    fn over_line(&mut self) -> String {
-        let mut o = Out::new();
-        self.header(&mut o, "over");
-        o.int("winners", i64::from(self.winners()));
-        o.ints("life", self.life().iter().map(|&l| i64::from(l)));
-        let turns = self.turns();
-        o.int("turns", i64::from(turns));
-        o.int("decisions", self.decisions as i64);
-        if let State::Halt(why) = &self.state {
-            o.str("halt", why);
-        }
-        o.end_obj();
-        o.finish()
-    }
-
-    /// Seat `seat`'s full resync: its view and every definition it needs,
-    /// then the posed decision again when it is that seat's.
-    pub fn resync(&mut self, seat: u8) -> Vec<String> {
-        let Some(slot) = self.defs.get_mut(usize::from(seat)) else {
-            return Vec::new();
-        };
-        *slot = Defs::default();
-        let mut o = Out::new();
-        self.header(&mut o, "view");
-        let mut defs = core::mem::take(&mut self.defs[usize::from(seat)]);
-        let pulled = self.pull_chars();
-        {
-            let ch = self.d.view();
-            let mut f = For {
-                g: &mut self.g,
-                seat,
-                defs: &mut defs,
-            };
-            view::write_view_with(&mut o, &mut f, pulled.then_some(&ch));
-        }
-        view::write_defs(&mut o, &mut defs, &self.prog, &self.names);
-        self.defs[usize::from(seat)] = defs;
-        o.end_obj();
-        let mut lines = vec![o.finish()];
-        match self.state.clone() {
-            State::Posed(p) if p.decision.answerer == seat => lines.push(self.decision_line(&p)),
-            State::Posed(_) => {}
-            _ => lines.push(self.over_line()),
-        }
-        lines
     }
 
     /// The game as "setup plus answers and leaves", one JSON line (17,

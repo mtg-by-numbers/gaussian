@@ -24,6 +24,8 @@ gx-alloc = { path = "../gx-alloc" }
 gx-front = { path = "../gx-front" }
 # The real-card program and decks (`gx-bench::real`) the server hosts.
 gx-bench = { path = "../gx-bench" }
+# A native seat is a registered baseline policy answering from its seat view.
+gx-policy = { path = "../gx-policy" }
 
 [lints]
 workspace = true

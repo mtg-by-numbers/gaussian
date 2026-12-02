@@ -19,10 +19,11 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use gx_policy::registry::Baseline;
 use gx_view::ce::part::Program;
 
 use crate::bot::Policy;
-use crate::host::{Host, Key};
+use crate::host::{Host, Key, Native};
 use crate::session::State;
 use crate::wire;
 
@@ -411,6 +412,10 @@ pub fn spawn_bot<P: Program + Send + 'static>(
             seat,
         };
         let mut g = s.lock();
+        if let Policy::Native(b) = &mut policy {
+            native_loop(&s, g, gi, seat, b);
+            return;
+        }
         loop {
             if !g.has(gi) {
                 return;
@@ -445,4 +450,34 @@ pub fn spawn_bot<P: Program + Send + 'static>(
             s.changed.notify_all();
         }
     })
+}
+
+/// A native bot seat's loop: no wire line is read or written; each wakeup
+/// the host steps the seat's `gx_policy` baseline over the session's own
+/// store ([`Host::native_step`]). A panic in the policy closes the game,
+/// as one in [`Host::handle`] does.
+fn native_loop<P: Program>(
+    s: &Arc<Shared<P>>,
+    mut g: MutexGuard<'_, Host<P>>,
+    gi: Key,
+    seat: u8,
+    b: &mut Baseline,
+) {
+    loop {
+        let step = catch_unwind(AssertUnwindSafe(|| g.native_step(gi, seat, b)));
+        match step {
+            Ok(Native::Answered) => s.changed.notify_all(),
+            Ok(Native::Wait) => g = s.wait(g),
+            Ok(Native::Done) => {
+                g.leave(gi, seat);
+                s.changed.notify_all();
+                return;
+            }
+            Err(_) => {
+                g.games.remove(&gi);
+                s.changed.notify_all();
+                return;
+            }
+        }
+    }
 }
