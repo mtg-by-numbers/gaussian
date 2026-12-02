@@ -1,0 +1,54 @@
+# When a player gets the city's blessing from a static ability as their tenth
+# permanent enters, continuous effects are reapplied before checking for
+# triggered abilities (CR 702.131d). A ninth permanent (3/3) enters without
+# triggering the power<=2 watcher; the tenth permanent (3/3) grants the
+# blessing and receives -1/-1 from the blessing-gated static before the
+# watcher checks, so the watcher triggers and gains 5 life.
+scenario the-blessing-applies-before-the-entering-trigger-checks
+cites 702.131d
+source cr-rule 702.131d
+seats 2
+format duel
+tag status
+def "Sun Spire" artifact ascend
+def "Blessing Shroud" enchantment static pump -1/-1 your-creatures while-citys-blessing
+def "Watch Post" enchantment triggered enters from "creature power<=2" "GAIN_LIFE ctx.controller, #5; RET"
+def "Field Guard" creature 2/2
+def "Idle Rock" artifact
+def "Field Scout" creature 3/3 cost {0}
+
+[setup]
+card p1 battlefield "Sun Spire"
+card p1 battlefield "Blessing Shroud"
+card p1 battlefield "Watch Post"
+card p1 battlefield "Field Guard" as @guard
+card p1 battlefield "Idle Rock" x 4
+card p1 hand "Field Scout" as @scout9
+card p1 hand "Field Scout" as @scout10
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @scout9
+p1 pass
+p2 pass
+
+[expect]
+not-designated p1 citys-blessing
+power @guard 2
+life p1 20
+
+[actions]
+p1 cast @scout10
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+designated p1 citys-blessing
+power @guard 1
+toughness @guard 1
+life p1 25

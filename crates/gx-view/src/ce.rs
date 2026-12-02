@@ -34,7 +34,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use gx_state::zone::status;
 use part::{layer, zone_bit};
-use quiet::{any_monarch, cond_blocked, quiet};
+use quiet::{cond_blocked, cond_state, quiet};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
@@ -104,6 +104,8 @@ pub(crate) mod head {
         pub const CONTROL_REACHED: u16 = 16;
         /// Some seat is the monarch (recorded when `prog.has_static_conds()`, CR 726.5).
         pub const MONARCH: u16 = 32;
+        /// Shift of the 8-bit city's-blessing seat mask in `SPECIAL` (CR 702.131d).
+        pub const BLESSING_SHIFT: u32 = 8;
     }
     /// Header flag: the entry set changed since `chars` last consumed it.
     pub const CHANGED: u16 = 1;
@@ -500,8 +502,9 @@ fn add_statics(
     // face-down one has none of its printed abilities (708.2a).
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let conds = prog.has_static_conds();
-    let monarch = conds && any_monarch(f);
-    b.special |= u16::from(monarch) * head::special::MONARCH;
+    let (monarch, blessing) = cond_state(f, conds);
+    b.special |= (u16::from(monarch) * head::special::MONARCH)
+        | (u16::from(blessing) << head::special::BLESSING_SHIFT);
     let mut bases = 0u8;
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
@@ -541,7 +544,13 @@ fn add_statics(
             if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
                 continue;
             }
-            if conds && cond_blocked(prog, slot.card, face, idx as u8, monarch) {
+            if conds
+                && cond_blocked(
+                    prog,
+                    (slot.card, face, idx as u8),
+                    (monarch, blessing, slot.controller()),
+                )
+            {
                 continue;
             }
             let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);

@@ -72,7 +72,7 @@ not listed here does not exist.
 |---|---|---|---|
 | `gx-front` | `ogram` | Oracle text to IR through oracle-grammar | `front` |
 | | `readings` | the selection file and the refusal list | `front` |
-| `gx-ir` | `card`, `ability`, `effect`, `filter`, `cost`, `keyword`, `value` | the typed IR | `front` |
+| `gx-ir` | `card`, `ability`, `effect`, `filter`, `cost`, `keyword`, `value`, `statics` | the typed IR | `front` |
 | `gx-compile` | `filter` | filter to signature clauses + residual; read-sets | `compile` |
 | | `routine` | effects, costs, conditions to routines | `compile` |
 | | `mech` | the parameterised keywords of a face expanded into its row: protection, landwalk, enchant, equip, fortify, devoid | `compile` |
@@ -104,6 +104,7 @@ not listed here does not exist.
 | | `control::choose` | `Choose`: every player choice inside a frame | `frame`, `decision` |
 | | `control::trigger` | `TriggerOrder`: putting triggers on the stack (CR 603.3) | `frame` |
 | | `control::sba` | `Sba`: the state-based action loop (CR 704) | `frame`, `check` |
+| | `control::ascend` | Ascend on a permanent: seat check and pre-trigger grant (CR 702.131b, 702.131d) | `check` |
 | | `control::replace` | `Replace`: CR 616.1 order and choices | `frame`, `decision` |
 | | `control::combat` | `DeclareAttackers`, `DeclareBlockers`, `CombatDamage` (CR 506 to 511) | `frame` |
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |

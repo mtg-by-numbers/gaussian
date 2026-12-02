@@ -398,6 +398,10 @@ pub trait Program {
         let _ = (card, face, i);
         static_cond::NONE
     }
+    /// Whether any face carries Ascend on a permanent (CR 702.131b).
+    fn has_ascend(&self) -> bool {
+        false
+    }
 }
 
 /// Forwards every [`Program`] method to the program `$inner` names, so a
@@ -595,6 +599,9 @@ macro_rules! forward_program {
         }
         fn static_cond(&$s, card: u16, face: u8, i: u8) -> u8 {
             $inner.static_cond(card, face, i)
+        }
+        fn has_ascend(&$s) -> bool {
+            $inner.has_ascend()
         }
     };
 }

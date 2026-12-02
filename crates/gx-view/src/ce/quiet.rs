@@ -22,24 +22,51 @@ pub(super) fn any_monarch(f: &Facts<'_>) -> bool {
         .any(|s| s.designations & bit != 0)
 }
 
-/// Whether static `idx` of `(card, face)` is suppressed by its condition (CR 726.5).
+/// Current static-condition designation state `(any_monarch, blessing_mask)`,
+/// evaluated only when `conds` is true (CR 726.5, 702.131d).
+#[inline]
+pub(super) fn cond_state(f: &Facts<'_>, conds: bool) -> (bool, u8) {
+    if conds {
+        (any_monarch(f), blessing_mask(f))
+    } else {
+        (false, 0)
+    }
+}
+
+/// Bitmask of seats holding the city's blessing (CR 702.131c, 702.131d).
+#[cold]
+#[inline(never)]
+fn blessing_mask(f: &Facts<'_>) -> u8 {
+    let bit = 1u8 << gx_state::event::designation::CITYS_BLESSING;
+    let mut m = 0u8;
+    for (i, s) in f.seats.iter().take(f.n_seats.min(8)).enumerate() {
+        if s.designations & bit != 0 {
+            m |= 1u8 << i;
+        }
+    }
+    m
+}
+
+/// Whether static `idx` of `(card, face)` is suppressed by its condition
+/// (CR 726.5, 702.131b, 702.131d).
 #[cold]
 #[inline(never)]
 pub(super) fn cond_blocked(
     prog: &dyn Program,
-    card: u16,
-    face: u8,
-    idx: u8,
-    monarch: bool,
+    (card, face, idx): (u16, u8, u8),
+    (monarch, blessing, ctl): (bool, u8, u8),
 ) -> bool {
-    !part::static_cond::active(prog.static_cond(card, face, idx), monarch)
+    let blessed = ctl < 8 && blessing & (1u8 << ctl) != 0;
+    !part::static_cond::active(prog.static_cond(card, face, idx), monarch, blessed)
 }
 
-/// Whether the monarch static-condition bit differs from the last build (CR 726.5).
+/// Whether any static-condition designation bit differs from the last build
+/// (CR 726.5, 702.131d).
 #[cold]
 #[inline(never)]
 fn cond_changed(f: &Facts<'_>, sp: u16) -> bool {
     (sp & head::special::MONARCH != 0) != any_monarch(f)
+        || ((sp >> head::special::BLESSING_SHIFT) as u8) != blessing_mask(f)
 }
 
 /// Whether a rebuild would write the entries and header `ce` holds (06
@@ -126,7 +153,7 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
     let cases = prog.has_cases();
     let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
     let conds = prog.has_static_conds();
-    let monarch = conds && any_monarch(f);
+    let (monarch, blessing) = cond_state(f, conds);
     statics.iter().enumerate().any(|(idx, st)| {
         if level != 0 && level < prog.static_min_level(slot.card, face, idx as u8) {
             return false;
@@ -134,7 +161,13 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
         if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
             return false;
         }
-        if conds && cond_blocked(prog, slot.card, face, idx as u8, monarch) {
+        if conds
+            && cond_blocked(
+                prog,
+                (slot.card, face, idx as u8),
+                (monarch, blessing, slot.controller()),
+            )
+        {
             return false;
         }
         crate::emblem::static_zones(st.zones, slot, prog, f.n) & here != 0

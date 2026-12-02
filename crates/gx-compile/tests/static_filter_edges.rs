@@ -105,4 +105,42 @@ fn monarch_static_cond_compiles_and_keys() {
     let r_monarch = row(&monarch, &Subtypes::default()).expect("monarch");
     assert_eq!(r_plain.cond, cond::NONE);
     assert_eq!(r_monarch.cond, cond::MONARCH);
+    assert!(!r_plain.ascend && !r_monarch.ascend);
+}
+
+/// CR 702.131b: `StaticCond::TenPermanents` with an empty change list compiles
+/// to `cond::TEN_PERMANENTS` (2) with `ascend: true`, and `layout::compile`
+/// records `row.ascend`.
+#[test]
+fn ten_permanents_static_cond_compiles_as_ascend() {
+    use gx_compile::layout::compile;
+    use gx_ir::ability::Ability;
+    use gx_ir::card::Card;
+
+    let ascend = StaticAbility {
+        scope: Scope::This,
+        changes: vec![],
+        cond: Some(StaticCond::TenPermanents),
+    };
+    let monarch = StaticAbility {
+        scope: Scope::This,
+        changes: vec![],
+        cond: Some(StaticCond::Monarch),
+    };
+    assert!(monarch < ascend);
+    let r = row(&ascend, &Subtypes::default()).expect("ascend static");
+    assert!(r.parts.is_empty());
+    assert_eq!(r.cond, cond::TEN_PERMANENTS);
+    assert!(r.ascend);
+
+    let card = Card {
+        types: vec![CardType::Artifact],
+        abilities: vec![Ability::Static(ascend)],
+        ..Card::default()
+    };
+    let compiled = compile(&card, &Subtypes::default()).expect("compile ascend card");
+    assert!(compiled.ascend);
+    assert_eq!(compiled.statics.len(), 1);
+    assert_eq!(compiled.statics[0].cond, cond::TEN_PERMANENTS);
+    assert!(compiled.statics[0].ascend);
 }

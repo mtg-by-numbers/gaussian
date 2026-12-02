@@ -22,6 +22,12 @@ pub struct Cr2StatusWords {
     /// `while-monarch`: indices into `d.statics.list` of statics gated on some
     /// seat holding the monarch designation (CR 726.5).
     pub monarch_statics: Vec<usize>,
+    /// `while-citys-blessing`: indices into `d.statics.list` of statics gated on
+    /// the static's controller holding the city's blessing (CR 702.131d).
+    pub blessing_statics: Vec<usize>,
+    /// `ascend`: permanent static ability granting the city's blessing at ten
+    /// or more permanents (CR 702.131b).
+    pub ascend: bool,
 }
 
 fn suspect(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -52,6 +58,19 @@ fn while_monarch(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn while_citys_blessing(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-citys-blessing must follow a static word");
+    };
+    d.cr2_status.blessing_statics.push(idx);
+    Ok(())
+}
+
+fn ascend(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.ascend = true;
+    Ok(())
+}
+
 /// The `status` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -78,6 +97,16 @@ pub const WORDS: &[Word] = &[
         name: "while-monarch",
         parse: while_monarch,
         help: "while-monarch: gates the preceding static ability on some player being the monarch (CR 726.5)",
+    },
+    Word {
+        name: "while-citys-blessing",
+        parse: while_citys_blessing,
+        help: "while-citys-blessing: gates the preceding static ability on its controller having the city's blessing (CR 702.131d)",
+    },
+    Word {
+        name: "ascend",
+        parse: ascend,
+        help: "ascend: permanent static ability granting the city's blessing at ten permanents (CR 702.131b)",
     },
 ];
 

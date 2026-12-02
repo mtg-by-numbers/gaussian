@@ -115,6 +115,9 @@ struct Row {
     static_conds: Vec<u8>,
     /// May be cast face down for {3} (CR 708.4; `morph`).
     face_down_cast: bool,
+    /// Def carries `ascend` (CR 702.131b; kept even when a mutant suppresses
+    /// `TEN_PERMANENTS` so mutation fixtures can identify Ascend permanents).
+    ascend: bool,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -218,6 +221,7 @@ struct Has {
     entries: bool,
     class_levels: bool,
     static_conds: bool,
+    ascend: bool,
 }
 
 /// Target `i`'s spec with its `where` words compiled into its filter (02
@@ -310,6 +314,10 @@ impl ScenarioProgram {
             entries: any(|r| r.entry != Entry::NONE),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
+            ascend: any(|r| {
+                r.static_conds
+                    .contains(&gx_view::ce::part::static_cond::TEN_PERMANENTS)
+            }),
         };
         self.faced |= any(|r| r.face_down_cast);
         self.triggers = any(|r| !r.triggers.is_empty());
@@ -508,6 +516,10 @@ impl ScenarioProgram {
             ..Ability::default()
         })
     }
+    /// Whether `card` was defined with `ascend` (CR 702.131b).
+    pub(crate) fn is_ascend_card(&self, card: u16) -> bool {
+        self.at(card).is_some_and(|r| r.ascend)
+    }
 }
 
 impl Program for ScenarioProgram {
@@ -687,6 +699,9 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .and_then(|r| r.static_conds.get(usize::from(i)).copied())
             .unwrap_or(0)
+    }
+    fn has_ascend(&self) -> bool {
+        self.has.ascend
     }
 }
 

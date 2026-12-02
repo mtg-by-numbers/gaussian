@@ -196,6 +196,8 @@ pub struct Row {
     pub proto: Option<crate::proto::Proto>,
     /// Class enchantment per-ability minimum levels and level-up bars (CR 717.2a, 717.3; [`crate::class`]).
     pub class: Option<crate::class::ClassRows>,
+    /// Whether this face carries Ascend on a permanent (CR 702.131b).
+    pub ascend: bool,
 }
 
 pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
@@ -501,7 +503,9 @@ fn abilities<'a>(
                 if row.statics.len() == crate::statics::MAX_STATICS {
                     return Err("engine:static count".into());
                 }
-                row.statics.push(crate::statics::row(s, st)?);
+                let r = crate::statics::row(s, st)?;
+                row.ascend |= r.ascend;
+                row.statics.push(r);
             }
             Ability::Enter(x) => crate::enter::row(x, st, &mut row.enter)?,
             Ability::CostMod(x) => crate::costred::row(x, st, &mut row.cost_mods)?,

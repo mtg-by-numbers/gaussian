@@ -380,6 +380,9 @@ impl Program for NonDefault {
     fn static_cond(&self, _: u16, _: u8, _: u8) -> u8 {
         static_cond::MONARCH
     }
+    fn has_ascend(&self) -> bool {
+        true
+    }
 }
 
 struct Wrap(NonDefault);
@@ -430,6 +433,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.trigger_batch(1));
     assert!(p.has_static_conds());
     assert_eq!(p.static_cond(1, 0, 0), static_cond::MONARCH);
+    assert!(p.has_ascend());
 }
 
 #[test]
