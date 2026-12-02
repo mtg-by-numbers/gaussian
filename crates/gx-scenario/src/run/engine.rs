@@ -51,6 +51,7 @@ use gx_core::exec::{Context, Exec, ExecError, Routine, Work, zone_code};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{self as gop, Instr, Opcode};
 use gx_state::event::facet::{self, FacetSet};
+use gx_state::event::verify::CeCounts;
 use gx_state::event::{
     DerivedRegions, EmitDerived, EmitStore, Event, EventKind, Regions, counter, emit, verify,
 };
@@ -619,6 +620,14 @@ impl Engine for CoreEngine {
         }?;
         if n > 0 && self.mutation == Mutation::None {
             each!(self, g => seatview::check(g).map_err(refused), Ok(()))?;
+        }
+        // Every transition keeps the header's live-duration counts equal to
+        // a recount (06 "Durations", D-P3); a mutant may write records
+        // directly, so only the real engine is held to it.
+        if matches!(self.mutation, Mutation::None)
+            && let Some(Err(c)) = each!(self, g => Some(g.g.ce_counts()), None)
+        {
+            panic!("ce_clock and ce_watch disagree with the records: recount {c:?}");
         }
         Ok(n)
     }

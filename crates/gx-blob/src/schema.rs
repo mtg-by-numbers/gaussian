@@ -210,7 +210,8 @@ record! {
     }
     Header = Header::ZERO => {
         seat_fields, rng, next_ts, batch_next, spells_prev_active, spells_prev_max,
-        day_night, options, planar_ctl, nest_depth, markers, marker_drop, slot_high, reserve
+        day_night, options, planar_ctl, nest_depth, markers, marker_drop, slot_high, ce_clock,
+        ce_watch, reserve
     }
     Seat = Seat::ZERO => {
         mana_pool, commander, life, poison, rad, energy, speed, designations, flags,
@@ -378,6 +379,11 @@ macro_rules! store_sections {
                 crate::codec::get_all(&SECTIONS, &mut fields, r)?;
                 $( $pad.fill(0); )*
                 crate::codec::empty_marks($mark);
+                // The live-duration counts are a function of the records:
+                // recomputed, never trusted (06 "Durations", D-P3).
+                let (clock, watch) = gx_state::event::verify::ce_live(&store.ce, &store.ce_free);
+                store.header.ce_clock = clock;
+                store.header.ce_watch = watch;
                 Ok(())
             }
 

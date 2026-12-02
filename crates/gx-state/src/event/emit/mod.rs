@@ -165,6 +165,9 @@ pub struct Regions<'a, B: ?Sized = MarkBuffer> {
     pub batch_next: &'a mut u16,
     /// The header's slot high-water mark (01 "Slot high-water mark").
     pub slot_high: &'a mut u16,
+    /// The header's live `ce` records that end only at a named point and
+    /// those tested at every check (06 "Durations", `dur::is_clock`).
+    pub ce_live: [&'a mut u16; 2],
     /// The seat records.
     pub seats: &'a mut [Seat],
     /// The counter spill cells.
@@ -314,6 +317,8 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         b[40..44].copy_from_slice(&self.next_ts.to_le_bytes());
         b[44..46].copy_from_slice(&self.batch_next.to_le_bytes());
         b[56..58].copy_from_slice(&self.slot_high.to_le_bytes());
+        b[58..60].copy_from_slice(&self.ce_live[0].to_le_bytes());
+        b[60..62].copy_from_slice(&self.ce_live[1].to_le_bytes());
         b
     }
 
@@ -323,6 +328,8 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         *self.next_ts = u32::from_le_bytes([b[40], b[41], b[42], b[43]]);
         *self.batch_next = u16::from_le_bytes([b[44], b[45]]);
         *self.slot_high = u16::from_le_bytes([b[56], b[57]]);
+        *self.ce_live[0] = u16::from_le_bytes([b[58], b[59]]);
+        *self.ce_live[1] = u16::from_le_bytes([b[60], b[61]]);
     }
 
     // ------------------------------------------------ resolve

@@ -9,6 +9,7 @@
 use super::facet::{self, FacetSet};
 use super::tally;
 use crate::store::d01_store_identity_zones::{Header, Seat, Slot};
+use crate::store::d06_layers::CeRecord;
 use crate::zone::{self, status};
 
 /// The facet of each slot status bit (01 "Records"); undefined bits own nothing.
@@ -138,7 +139,7 @@ pub fn seat_range_facets(off: usize, len: usize) -> FacetSet {
 /// bytes 56 and 57 are `slot_high`, written only by the allocating move
 /// (ZONE; 01 "Slot high-water mark", REVIEW-main-f7b03ba F8).
 pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
-    const R: [(usize, usize, FacetSet); 15] = [
+    const R: [(usize, usize, FacetSet); 16] = [
         (0, 4, facet::TURN | facet::CONTROL),
         (4, 5, facet::SEAT_STATUS),
         (5, 6, facet::GAME),
@@ -154,6 +155,7 @@ pub fn header_range_facets(off: usize, len: usize) -> FacetSet {
         (51, 52, facet::NEST),
         (52, 56, facet::MARKERS),
         (56, 58, facet::ZONE),
+        (58, 62, facet::CE),
     ];
     // The ranges tile the header from byte 0 to the reserve, in order, so
     // no restorable byte is left without a facet (01 "store header").
@@ -342,6 +344,11 @@ fn header_tail_facets(a: &Header, b: &Header) -> FacetSet {
     if ha != hb {
         f |= facet::ZONE;
     }
+    // `ce_clock`, `ce_watch` (06 "Durations"): the `CeAdd` and `CeEnd` folds'.
+    let (ca, cb, wa, wb) = (a.ce_clock, b.ce_clock, a.ce_watch, b.ce_watch);
+    if ca != cb || wa != wb {
+        f |= facet::CE;
+    }
     let (ra, rb) = (a.reserve, b.reserve);
     if ra != rb {
         f |= facet::ALL;
@@ -443,3 +450,43 @@ macro_rules! touched {
 
 touched!(n4);
 touched!(n8);
+
+/// The live `ce` records of each class, recounted from the records: (end
+/// only at a named point, tested at every check), as the header's
+/// `ce_clock` and `ce_watch` hold them (06 "Durations", `dur::is_clock`).
+pub fn ce_live(ce: &[CeRecord], free: &[u32]) -> (u16, u16) {
+    let mut n = (0u16, 0u16);
+    for (k, r) in ce.iter().enumerate() {
+        if free.get(k / 32).is_some_and(|w| w & 1 << (k % 32) != 0) {
+            continue;
+        }
+        if super::emit::dur::is_clock(r.dur_kind) {
+            n.0 = n.0.wrapping_add(1);
+        } else {
+            n.1 = n.1.wrapping_add(1);
+        }
+    }
+    n
+}
+
+/// The header's live-duration counts against a recount of the records.
+pub trait CeCounts {
+    /// `Ok` when `ce_clock` and `ce_watch` equal [`ce_live`] of the records;
+    /// otherwise the recount.
+    fn ce_counts(&self) -> Result<(), (u16, u16)>;
+}
+
+macro_rules! ce_counts {
+    ($m:ident) => {
+        impl CeCounts for crate::store::$m::Store {
+            fn ce_counts(&self) -> Result<(), (u16, u16)> {
+                let n = ce_live(&self.ce, &self.ce_free);
+                let h = (self.header.ce_clock, self.header.ce_watch);
+                if n == h { Ok(()) } else { Err(n) }
+            }
+        }
+    };
+}
+
+ce_counts!(n4);
+ce_counts!(n8);

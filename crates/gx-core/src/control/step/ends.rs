@@ -12,9 +12,10 @@
 //! ([`rest`]), which ends only the records left: the rows staged first are
 //! never proposed again (329-F2, CR 614.5).
 //!
-//! Cost: per round, one free-mask scan while no record is live; otherwise a
-//! scan for a "for as long as you control" record, a `chars` pull only when
-//! one is live, and one watch walk. The fix adds one compare per round.
+//! Cost: per round, two header compares while no record can end at the
+//! point (the live counts, D-P3); otherwise a scan for a "for as long as you
+//! control" record, a `chars` pull only when one is live, and one watch
+//! walk. The fix adds one compare per round.
 
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -33,11 +34,9 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     from: usize,
     at: Point,
 ) -> Result<(usize, bool), StepError> {
-    // No live `CeRecord` (every free bit set): nothing can end, so neither
-    // `chars` nor the watch runs (REVIEW-main-1b83484 F35; #392: the mask's
-    // padding bits are never set, so whole words are not compared).
-    let r = cx.g.regions();
-    if none_used(r.ce_free, r.ce.len()) {
+    // No live record that can end at `at` (the header's counts, D-P3):
+    // neither `chars` nor the watch runs (REVIEW-main-1b83484 F35; #392).
+    if !can_end(cx.g, at) {
         return Ok((0, true));
     }
     // Only "for as long as you control" reads `chars` (611.2b, D12; #392):
@@ -57,6 +56,21 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage(cx, from + i, Event::new(K::CeEnd, 0).with_c(k as u32))?;
     }
     Ok((w.written, w.total == w.written))
+}
+
+/// Whether some live record can end at `at`, from the store header's two
+/// counts alone (06 "Durations", D-P3; #392): a plain check ends only the
+/// watched kinds (`ce_watch`), every named point the clock kinds too.
+#[inline]
+pub fn ce_can_end(clock: u16, watch: u16, at: Point) -> bool {
+    watch != 0 || (clock != 0 && at != Point::Check)
+}
+
+#[inline]
+fn can_end<G: GameStore>(g: &mut G, at: Point) -> bool {
+    let r = g.regions();
+    let [clock, watch] = &r.ce_live;
+    ce_can_end(**clock, **watch, at)
 }
 
 /// `CeEnd` rows one [`ce::watch`] call can return.
@@ -87,18 +101,17 @@ pub fn none_used(free: &[u32], rows: usize) -> bool {
 /// caller ends the rest once it pops ([`rest`]; an ended record is not live,
 /// so the watch returns only the rest).
 ///
-/// With no live record nothing is staged and nothing proposed, so the answer
-/// is `false` from the free-mask scan alone, here in the caller: the state-based
-/// check asks at every priority (611.2b) and must not pay [`end_after`]'s
-/// frame for it.
+/// With no live record that can end at `at` nothing is staged and nothing
+/// proposed, so the answer is `false` from the header's counts alone
+/// ([`ce_can_end`]), here in the caller: the state-based check asks at every
+/// priority (611.2b) and must not pay [`end_after`]'s frame for it.
 #[inline]
 pub fn end_durations<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
     at: Point,
 ) -> Result<bool, StepError> {
-    let r = cx.g.regions();
-    if none_used(r.ce_free, r.ce.len()) {
+    if !can_end(cx.g, at) {
         return Ok(false);
     }
     end_after(cx, f, 0, at)
