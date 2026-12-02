@@ -17,7 +17,7 @@ group! {
     /// An op over several objects emits one batch per object, so a leaving
     /// watcher no longer looks back at the others (CR 603.10a).
     BatchSplit,
-    /// State-based actions never see a life total of 0 or less (CR 704.2, 704.5a).
+    /// State-based actions never see a life total of 0 or less (CR 704.2, 704.5a, 119.6).
     SbaSkipped,
     /// One state-based action per check, not all of them at once (CR 704.3).
     SbaOneAtATime,
@@ -74,7 +74,7 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::BatchTriggerPerObject, &["603.2c"]),
     (M::BatchSplit, &["603.10a"]),
-    (M::SbaSkipped, &["704.5a"]),
+    (M::SbaSkipped, &["704.5a", "119.6"]),
     (M::SbaOneAtATime, &["704.3"]),
     (M::LethalIgnored, &["704.5g"]),
     (M::DeathtouchIgnored, &["704.5h"]),

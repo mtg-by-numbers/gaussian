@@ -1,0 +1,30 @@
+# A player whose life total drops below 0 through life loss stays in the game
+# until the next state-based check, then loses the game (CR 119.6, 704.5a).
+scenario negative-life-loses
+cites 119.6
+source cr-rule 119.6
+seats 3
+format duel
+tag life sba
+
+[setup]
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p2 25
+
+[expect]
+life p2 -5
+alive p2
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+alive p1
+alive p3
