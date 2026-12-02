@@ -1,18 +1,20 @@
-# CR 614.7a, 603.2g, 120.8: dealing 0 damage is no damage event. A triggered
-# ability watching for damage dealt to an opponent does not trigger on a
-# 0-damage DEAL_DAMAGE, and does trigger once on a positive damage event.
+# CR 614.7a, 603.2g, 120.8: dealing 0 damage is no damage event, so neither a
+# "+1 damage" replacement nor a damage trigger applies to a 0-damage
+# DEAL_DAMAGE. On a positive damage event (control), the replacement adds 1
+# damage (1 -> 2) and the trigger fires once.
 scenario zero-damage-fires-no-damage-trigger
 cites 614.7a 603.2g 120.8
 source cr-rule 614.7a
 seats 2
 format duel
-tag damage trigger
+tag damage replace trigger
 def "Spark Watcher" creature 2/2 triggered damage-opponent from "creature you-control" "GAIN_LIFE ctx.controller, #3; RET"
 def "Brass Imp" creature 1/1
 
 [setup]
 card p1 battlefield "Spark Watcher"
 card p1 battlefield "Brass Imp" as @imp
+card p1 battlefield "Stub Damage Plus One"
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
@@ -33,6 +35,6 @@ p1 pass
 p2 pass
 
 [expect]
-life p2 19
+life p2 18
 life p1 23
 events DamageDealt 1
