@@ -1,0 +1,49 @@
+# A creature spell may be cast only in a main phase of its controller's turn
+# with an empty stack (CR 302.1): not in the upkeep, not in the opponent's
+# main phase, castable in p1's own main phase, and not while a spell is on
+# the stack.
+scenario a-creature-waits-for-a-main-phase
+cites 302.1
+source cr-rule 302.1
+seats 2
+format duel
+tag cast
+def "Field Hound" creature 2/2 cost {1}
+def "Clear Spring" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Quick Spark" instant cost {0}
+
+[setup]
+card p1 hand "Field Hound" as @hound
+card p1 hand "Quick Spark" as @spark
+card p1 battlefield "Clear Spring" as @spring
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+[expect]
+decision p1 priority upkeep
+not-castable @hound
+
+[actions]
+p1 pass-to p2 main1
+p2 pass
+
+[expect]
+decision p1 priority main1
+not-castable @hound
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+castable @hound
+
+[actions]
+p1 cast @spark
+
+[expect]
+count p1 stack 1
+not-castable @hound
