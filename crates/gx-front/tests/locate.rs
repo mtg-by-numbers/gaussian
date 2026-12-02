@@ -69,6 +69,37 @@ fn absent_fails_when_required() {
     assert!(msg.contains(ABSENT) && msg.contains(NOWHERE), "{msg}");
 }
 
+fn absent_message(f: impl FnOnce() -> Option<PathBuf> + std::panic::UnwindSafe) -> String {
+    let r = std::panic::catch_unwind(f);
+    let msg = r.expect_err("a required release that is absent panics");
+    msg.downcast_ref::<String>().cloned().unwrap_or_default()
+}
+
+#[test]
+fn required_with_no_variable_and_no_workspace_release_fails() {
+    let msg = absent_message(|| locate(None, true, Path::new(NOWHERE)));
+    assert!(msg.contains(ABSENT), "{msg}");
+}
+
+#[test]
+fn required_with_a_missing_variable_dir_never_falls_back() {
+    let ws = scratch("locate-required-masked");
+    let d = ws.join(".cards/oracle-grammar");
+    std::fs::create_dir_all(&d).expect("dir");
+    std::fs::write(d.join("manifest.json"), b"{}").expect("manifest");
+    let msg = absent_message(|| locate(Some(Path::new(NOWHERE)), true, &ws));
+    assert!(msg.contains(ABSENT) && msg.contains(NOWHERE), "{msg}");
+}
+
+#[test]
+fn required_with_a_workspace_release_succeeds() {
+    let ws = scratch("locate-required-ws");
+    let d = ws.join(".cards/oracle-grammar");
+    std::fs::create_dir_all(&d).expect("dir");
+    std::fs::write(d.join("manifest.json"), b"{}").expect("manifest");
+    assert_eq!(locate(None, true, &ws), Some(d));
+}
+
 #[test]
 fn any_value_but_empty_or_zero_requires() {
     assert!(!required(None));
