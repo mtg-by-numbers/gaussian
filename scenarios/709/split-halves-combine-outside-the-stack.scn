@@ -23,6 +23,7 @@ priority p1
 
 [expect]
 mana-value @ef 2
+castable-face @ef 2 half
 
 [actions]
 p1 cast @ef face 2 as half target p2
