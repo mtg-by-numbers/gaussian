@@ -5,6 +5,7 @@ verdict lines, GITHUB_OUTPUT and the inner deadline, on stand-in steps (GATE_STE
 """
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -195,6 +196,74 @@ class GateScript(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         p = subprocess.run(["bash", "tools/gate.sh", "--group", "test", "--shard", "x"], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(p.returncode, 2)
+
+    def test_sitestep_routes_on_docs_and_site_paths(self):
+        """PR mode runs docs-site when docs/, tools/site/ or tools/spike/site.py change and skips otherwise;
+        full mode (merge queue) and unreadable bases always run it."""
+        with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, ".spike")) as d:
+            repo = os.path.join(d, "repo")
+            os.makedirs(os.path.join(repo, "tools", "site"))
+            os.makedirs(os.path.join(repo, "tools", "spike"))
+            os.makedirs(os.path.join(repo, "docs", "hld"))
+            os.makedirs(os.path.join(repo, "crates"))
+            shutil.copy(os.path.join(ROOT, "tools", "gate.sh"), os.path.join(repo, "tools", "gate.sh"))
+            stub = os.path.join(d, "steps.sh")
+            with open(stub, "w", encoding="utf-8") as fh:
+                fh.write("group_static() { sitestep docs-site bash -c 'echo DOCS_SITE_RAN'; }\n")
+
+            def git(*a):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                      cwd=repo, check=True, capture_output=True, text=True)
+
+            def write(rel, body):
+                p = os.path.join(repo, rel)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w", encoding="utf-8") as fh:
+                    fh.write(body)
+
+            def run_gate(*args):
+                env = dict(os.environ, GATE_STEPS_FILE=stub)
+                p = subprocess.run(["bash", os.path.join(repo, "tools", "gate.sh"), *args],
+                                   cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+                return p.returncode, p.stdout + p.stderr
+
+            git("init", "-q", "-b", "main")
+            write("crates/a.rs", "pub fn a() {}\n")
+            write("docs/hld/sample.md", "# Sample\n")
+            write("tools/site/nav.py", "# nav\n")
+            write("tools/spike/site.py", "# render\n")
+            git("add", "-A")
+            git("commit", "-qm", "base")
+            base = git("rev-parse", "HEAD").stdout.strip()
+
+            # Unrelated PR change: skipped in --pr mode, run in full mode.
+            write("crates/a.rs", "pub fn a() -> u8 { 1 }\n")
+            git("commit", "-qam", "crate only")
+            rc, out = run_gate("--group", "static", "--pr", "--base", base)
+            self.assertEqual(rc, 0, out)
+            self.assertIn("== docs-site: skipped", out)
+            self.assertNotIn("DOCS_SITE_RAN", out)
+            rc, out = run_gate("--group", "static", "--base", base)
+            self.assertEqual(rc, 0, out)
+            self.assertIn("DOCS_SITE_RAN", out)
+
+            # Unreadable base in --pr mode: fail-safe runs the check.
+            rc, out = run_gate("--group", "static", "--pr", "--base", "no-such-ref")
+            self.assertEqual(rc, 0, out)
+            self.assertIn("DOCS_SITE_RAN", out)
+
+            # Docs, tools/site, and tools/spike/site.py changes each enable docs-site in --pr mode.
+            for rel, body in (
+                ("docs/hld/sample.md", "# Sample\n\nUpdated.\n"),
+                ("tools/site/nav.py", "# nav updated\n"),
+                ("tools/spike/site.py", "# render updated\n"),
+            ):
+                git("checkout", "-q", base)
+                write(rel, body)
+                git("commit", "-qam", f"touch {rel}")
+                rc, out = run_gate("--group", "static", "--pr", "--base", base)
+                self.assertEqual(rc, 0, out)
+                self.assertIn("DOCS_SITE_RAN", out, f"expected docs-site to run for {rel}:\n{out}")
 
 
 if __name__ == "__main__":

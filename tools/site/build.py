@@ -2,6 +2,7 @@
 """Build the GitHub Pages site from docs/: one HTML page per markdown file.
 
   python3 tools/site/build.py OUT_DIR        # build the site; exit 1 on any failed check below
+  python3 tools/site/build.py --check        # run every check without writing files (offline waves unless WAVES_FILE is set)
   python3 tools/site/build.py --write-index  # refresh docs/reports/README.md's generated table and chart
 
 Five sections, in the top bar's order (tools/site/nav.py holds them, their groups and every
@@ -335,7 +336,7 @@ def mask_code(text):
 WAVES_MARK = "<!-- waves -->"
 
 
-def waves_text():
+def waves_text(offline=False):
     """The roadmap's Waves section: the file the pages workflow wrote (WAVES_FILE), else read live now.
     Generated at build time and never committed; offline it is a short note (tools/site/waves.py)."""
     path = os.environ.get("WAVES_FILE")
@@ -343,6 +344,8 @@ def waves_text():
         return open(path, encoding="utf-8").read()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import waves
+    if offline:
+        return waves.UNAVAILABLE + "\n"
     return waves.section()
 
 
@@ -374,8 +377,9 @@ def invariants():
 
 
 class Site:
-    def __init__(self, out):
+    def __init__(self, out=None, offline=False):
         self.out = out
+        self.offline = offline
         self.metas = reports()
         self.titles = all_titles()
         self.sections = plan(self.titles, self.metas)
@@ -430,7 +434,7 @@ class Site:
         if rel == "compliance.md":
             text = roadmap_dates(text)
         if rel == "roadmap.md":
-            text = text.replace(WAVES_MARK, waves_text())
+            text = text.replace(WAVES_MARK, waves_text(offline=self.offline))
         self.errors += nav.one_line_folds(rel, text)
         self.scan_links(rel, text)
         md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", TocExtension(slugify=gh_slug)])
@@ -622,7 +626,8 @@ class Site:
                 f'<ul class="home-secs">{"".join(secs)}</ul>')
         return self.page(None, "gaussian", body, "", wide=True)
 
-    def build(self):
+    def check(self):
+        """Run every build check and render all pages in memory without writing to disk."""
         stale = bench_page.check()
         if stale:
             raise SystemExit(f"site: {stale}")
@@ -630,10 +635,28 @@ class Site:
         for where, full, frag, target in self.anchor_checks:
             if frag not in self.anchors[full]:
                 self.errors.append(f"{where}: missing anchor #{frag} in {target}")
+        dsts = {out_path(rel) for rel in self.pages}
+        for old in MOVED:
+            if old in dsts:
+                self.errors.append(f"site: {old} is both a page and a redirect")
         if self.errors:
             for e in self.errors:
                 print(e)
             raise SystemExit(f"site: {len(self.errors)} failed checks (links, anchors, tables, nav titles, folds, headings)")
+        rendered, search = [], []
+        for rel in self.pages:
+            dst = out_path(rel)
+            root = "../" * dst.count("/")
+            sec, grp = self.section_of(rel), self.group_of(rel)
+            name = sec.name
+            crumbs = (f'<p class="crumbs"><a href="{root}{out_path(sec.first())}">{name}</a>'
+                      + (f'<span>{html.escape(grp.heading)}</span>' if grp.heading else "") + "</p>")
+            rendered.append((dst, self.page(rel, self.titles[rel], bodies[rel], root, self.headings[rel], crumbs, rel)))
+            search.append({"t": self.titles[rel], "u": dst, "s": name, "h": [[t, i] for lv, i, t in self.headings[rel] if lv == 2]})
+        return rendered, self.landing(), search
+
+    def build(self):
+        rendered, landing, search = self.check()
         real = os.path.realpath(self.out)
         if real in (os.path.realpath(ROOT), os.path.realpath(DOCS)) or os.path.realpath(ROOT).startswith(real + os.sep):
             raise SystemExit(f"site: refusing to replace {self.out}: pick an output directory of its own")
@@ -644,20 +667,12 @@ class Site:
             shutil.copy(os.path.join(ASSETS, name), os.path.join(self.out, "assets", name))
         with open(os.path.join(self.out, "assets/site.css"), "a") as f:
             f.write("\n/* byte-layout SVG tokens (tools/spike/site.py) */\n" + spike.svg_tokens() + "\n")
-        search = []
-        for rel in self.pages:
-            dst = out_path(rel)
-            root = "../" * dst.count("/")
-            sec, grp = self.section_of(rel), self.group_of(rel)
-            name = sec.name
-            crumbs = (f'<p class="crumbs"><a href="{root}{out_path(sec.first())}">{name}</a>'
-                      + (f'<span>{html.escape(grp.heading)}</span>' if grp.heading else "") + "</p>")
+        for dst, html_page in rendered:
             os.makedirs(os.path.dirname(os.path.join(self.out, dst)), exist_ok=True)
             with open(os.path.join(self.out, dst), "w", encoding="utf-8") as f:
-                f.write(self.page(rel, self.titles[rel], bodies[rel], root, self.headings[rel], crumbs, rel))
-            search.append({"t": self.titles[rel], "u": dst, "s": name, "h": [[t, i] for lv, i, t in self.headings[rel] if lv == 2]})
+                f.write(html_page)
         with open(os.path.join(self.out, "index.html"), "w", encoding="utf-8") as f:
-            f.write(self.landing())
+            f.write(landing)
         with open(os.path.join(self.out, "assets/search.js"), "w", encoding="utf-8") as f:
             f.write("window.GX_SEARCH=" + json.dumps(search, ensure_ascii=False, separators=(",", ":")) + ";\n")
         for old, (new, section) in MOVED.items():
@@ -682,6 +697,11 @@ class Site:
 def main():
     if sys.argv[1:] == ["--write-index"]:
         write_index()
+        return
+    if sys.argv[1:] == ["--check"]:
+        site = Site(offline=True)
+        site.check()
+        print(f"site: ok ({len(site.pages) + 1} pages checked, {len(site.metas)} reports)")
         return
     if len(sys.argv) != 2 or sys.argv[1].startswith("-"):
         raise SystemExit(__doc__)

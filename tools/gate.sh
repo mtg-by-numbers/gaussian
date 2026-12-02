@@ -176,6 +176,67 @@ toolstep() {
 	step "$@"
 }
 
+# sitestep NAME CMD...: a step that checks the docs site (tools/site/build.py). A pull request run
+# runs it when the diff since BASE touches docs/, tools/site/ or tools/spike/site.py (or when the
+# diff cannot be read); the merge group always runs it.
+sitestep() {
+	if [ "$GATE_MODE" = pr ]; then
+		local files
+		if files=$(git diff --name-only --no-renames "$BASE" HEAD 2>/dev/null) &&
+			! grep -qE '^(docs/|tools/site/|tools/spike/site\.py$)' <<<"$files"; then
+			echo "== $1: skipped (pull request, no docs/ or tools/site/ change)"
+			return 0
+		fi
+	fi
+	step "$@"
+}
+
+# The docs-site build check (tools/site/build.py --check), matching .github/workflows/pages.yml.
+# Uses the active python3 when markdown is already importable, else a cached --target dir under
+# $GX_TOOLS, else /usr/lib/python3/dist-packages when it holds the exact version pinned in
+# tools/site/requirements.txt (no network), else installs once into $GX_TOOLS with
+# --require-hashes --no-deps.
+docs_site() {
+	local want key dir tmp py_path=""
+	want=$(sed -n 's/^markdown==\([^ \\]*\).*/\1/p' tools/site/requirements.txt)
+	if ! python3 -c "import markdown" 2>/dev/null; then
+		key=$({
+			cat tools/site/requirements.txt
+			python3 --version
+		} | sha256sum | cut -c1-16)
+		dir="$GX_TOOLS/site-py-$key"
+		if [ -d "$dir/markdown" ]; then
+			py_path=$dir
+		elif [ -n "$want" ] && [ -d /usr/lib/python3/dist-packages/markdown ] &&
+			[ "$(PYTHONPATH=/usr/lib/python3/dist-packages python3 -c 'import markdown; print(markdown.__version__)' 2>/dev/null)" = "$want" ]; then
+			py_path=/usr/lib/python3/dist-packages
+		else
+			mkdir -p "$GX_TOOLS" || return 1
+			tmp=$(mktemp -d "$GX_TOOLS/.site-py-$key.XXXXXX") || return 1
+			if python3 -m pip install --quiet --require-hashes --no-deps --target "$tmp" -r tools/site/requirements.txt; then
+				if ! mv -T "$tmp" "$dir" 2>/dev/null && [ ! -d "$dir/markdown" ]; then
+					rm -rf "$tmp"
+					return 1
+				fi
+				rm -rf "$tmp"
+				py_path=$dir
+			else
+				rm -rf "$tmp"
+				if [ "${CI:-}" != true ]; then
+					echo "gate: SKIP docs-site: markdown ${want:-pinned} unavailable offline (CI fails here)"
+					return 0
+				fi
+				return 1
+			fi
+		fi
+	fi
+	if [ -n "$py_path" ]; then
+		PYTHONPATH="$py_path${PYTHONPATH:+:$PYTHONPATH}" python3 tools/site/build.py --check
+	else
+		python3 tools/site/build.py --check
+	fi
+}
+
 # The reference client at its pin with the overlay (tools/web/client.sh all: type check, lint,
 # unit tests in the Chromium it installs, bundle) on the pinned Node. A pass is remembered in the
 # tools cache under a key of everything it reads, so an unchanged client costs nothing. client.sh
@@ -313,7 +374,9 @@ group_static() {
 	# Lane claims (tools/ci/lanes.toml): a pull request outside a lane may not edit the lane's paths.
 	[ "$PR" != 1 ] || step lanes python3 tools/ci/lanes.py --base "$BASE"
 	step lanes-tests python3 -m unittest tools/ci/test_lanes.py
-	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py
+	# Docs-site build check (tools/site/build.py --check): matches pages.yml (links, anchors, tables, nav, folds, headings, bench/manifest counts).
+	sitestep docs-site docs_site
+	step site-tests python3 -m unittest tools/site/test_nav.py tools/site/test_waves.py tools/site/test_build.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
 	[ "$PR" != 1 ] || step pins python3 tools/ci/pins.py --base "$BASE"
 	step pins-tests python3 -m unittest tools/ci/test_pins.py

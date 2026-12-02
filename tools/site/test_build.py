@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Tests for the docs-site build check (tools/site/build.py --check) and bare-count rejection.
+
+    python3 -m unittest tools/site/test_build.py
+"""
+import glob
+import importlib.util
+import io
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SPIKE = os.path.join(ROOT, ".spike")
+
+sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
+import manifest  # noqa: E402
+
+
+def _pinned_markdown_version():
+    req = os.path.join(HERE, "requirements.txt")
+    with open(req, encoding="utf-8") as fh:
+        for line in fh:
+            m = re.match(r"^markdown==([^\s\\]+)", line.strip())
+            if m:
+                return m.group(1)
+    return ""
+
+
+def _resolve_markdown_path():
+    """Return a PYTHONPATH directory that provides markdown, '' if already importable, or None."""
+    if importlib.util.find_spec("markdown") is not None:
+        return ""
+    gx_tools = os.environ.get("GX_TOOLS") or os.path.expanduser("~/.cache/gaussian/tools")
+    for cand in sorted(glob.glob(os.path.join(gx_tools, "site-py-*"))):
+        if os.path.isdir(os.path.join(cand, "markdown")):
+            return cand
+    dist = "/usr/lib/python3/dist-packages"
+    if os.path.isdir(os.path.join(dist, "markdown")):
+        want = _pinned_markdown_version()
+        p = subprocess.run(
+            [sys.executable, "-c", "import markdown; print(markdown.__version__)"],
+            env={**os.environ, "PYTHONPATH": dist},
+            capture_output=True, text=True,
+        )
+        if p.returncode == 0 and (not want or p.stdout.strip() == want):
+            return dist
+    return None
+
+
+def _load_build():
+    """Import tools/site/build.py, resolving markdown from cache or system packages if needed."""
+    extra = _resolve_markdown_path()
+    if extra is None:
+        return None, None
+    if extra and extra not in sys.path:
+        sys.path.insert(0, extra)
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import build as site_build  # noqa: E402
+    return site_build, extra
+
+
+class BareCountCheck(unittest.TestCase):
+    """A docs page with an un-attributed instruction count fails the check (red-first)."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(SPIKE, exist_ok=True)
+
+    def test_bare_count_fails_manifest_check_and_attribution_clears_it(self):
+        with tempfile.TemporaryDirectory(dir=SPIKE) as d:
+            page = os.path.join(d, "hld", "sample.md")
+            os.makedirs(os.path.dirname(page), exist_ok=True)
+            with open(page, "w", encoding="utf-8") as fh:
+                fh.write("# Sample\n\nThe pass loop takes 98,765 instructions.\n")
+            bad = manifest.violations(root=d)
+            self.assertTrue(bad, "expected a bare un-attributed count to fail")
+            self.assertEqual(bad[0][2], "98,765")
+
+            with open(page, "w", encoding="utf-8") as fh:
+                fh.write("# Sample\n\nThe pass loop takes 98,765 instructions, measured at `921ff6e8f4`.\n")
+            self.assertEqual(manifest.violations(root=d), [])
+
+
+class SiteBuildCheck(unittest.TestCase):
+    """End-to-end checks for tools/site/build.py --check."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(SPIKE, exist_ok=True)
+        cls.build, cls.extra_py = _load_build()
+
+    def _require_markdown(self):
+        if self.build is None:
+            self.skipTest("markdown package unavailable in this Python environment")
+
+    def test_build_check_fails_on_bare_count_in_docs(self):
+        self._require_markdown()
+        bm = self.build.bench_page.manifest
+        orig_violations = bm.violations
+        with tempfile.TemporaryDirectory(dir=SPIKE) as d:
+            page = os.path.join(d, "hld", "sample.md")
+            os.makedirs(os.path.dirname(page), exist_ok=True)
+            with open(page, "w", encoding="utf-8") as fh:
+                fh.write("# Sample\n\nThe pass loop runs in 98,765 instructions.\n")
+            with mock.patch.object(bm, "violations", side_effect=lambda doc=None: orig_violations(doc, root=d)), \
+                    mock.patch.object(bm, "ALLOW", os.path.join(d, "allow.txt")):
+                with self.assertRaises(SystemExit) as ctx:
+                    self.build.Site(offline=True).check()
+            self.assertIn("98,765", str(ctx.exception))
+            self.assertIn("bench-manifest.json", str(ctx.exception))
+
+    def test_build_check_fails_on_broken_link_and_missing_anchor(self):
+        self._require_markdown()
+        with tempfile.TemporaryDirectory(dir=SPIKE) as d:
+            os.makedirs(os.path.join(d, "hld"), exist_ok=True)
+            with open(os.path.join(d, "hld", "a.md"), "w", encoding="utf-8") as fh:
+                fh.write("# Page A\n\nSee [missing](nope.md) and [bad anchor](#no-such-heading).\n")
+            out = io.StringIO()
+            with mock.patch.object(self.build, "DOCS", d), \
+                    mock.patch.object(self.build.bench_page, "check", return_value=None), \
+                    redirect_stdout(out):
+                with self.assertRaises(SystemExit) as ctx:
+                    self.build.Site(offline=True).check()
+            self.assertIn("failed checks", str(ctx.exception))
+            self.assertIn("broken link nope.md", out.getvalue())
+            self.assertIn("missing anchor #no-such-heading", out.getvalue())
+
+    def test_offline_waves_makes_no_network_call(self):
+        self._require_markdown()
+        import waves
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("WAVES_FILE", None)
+            with mock.patch.object(waves, "section", side_effect=AssertionError("should not fetch live waves")):
+                text = self.build.waves_text(offline=True)
+        self.assertEqual(text, waves.UNAVAILABLE + "\n")
+
+        with tempfile.TemporaryDirectory(dir=SPIKE) as d:
+            wf = os.path.join(d, "waves.md")
+            with open(wf, "w", encoding="utf-8") as fh:
+                fh.write("Custom waves\n")
+            with mock.patch.dict(os.environ, {"WAVES_FILE": wf}):
+                self.assertEqual(self.build.waves_text(offline=True), "Custom waves\n")
+
+    def test_cli_check_passes_repo_without_writing_site(self):
+        self._require_markdown()
+        env = dict(os.environ)
+        if self.extra_py:
+            env["PYTHONPATH"] = self.extra_py + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        p = subprocess.run(
+            [sys.executable, os.path.join(HERE, "build.py"), "--check"],
+            cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("site: ok (", p.stdout)
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "_site")))
+
+
+if __name__ == "__main__":
+    unittest.main()
