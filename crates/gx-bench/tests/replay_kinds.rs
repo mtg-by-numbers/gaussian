@@ -13,11 +13,14 @@
 //! field, so the tamper check applies to each.
 //!
 //! The exactness test at the end walks every folded, non-deferred kind and
-//! fails on any kind that has no replay test: here (`COVERED_HERE`), in
-//! another test (`COVERED_ELSEWHERE`, with a pointer), or still owed by
-//! brief I438b (`PENDING_B`).
+//! fails on any kind that has no replay test: here (`COVERED_HERE`, this
+//! file and its child `replay_kinds/control.rs`) or in another test
+//! (`COVERED_ELSEWHERE`, with a pointer).
 
 gx_alloc::install!();
+
+#[path = "replay_kinds/control.rs"]
+mod control;
 
 use gx_log::replay::{Record, ReplayError, verify};
 use gx_state::event::emit::library_order::order_head;
@@ -72,17 +75,29 @@ struct Bench {
     d: Box<n4::Derived>,
     rec: Box<Rec>,
     rows: Vec<(Event, Vec<u16>)>,
+    /// Store writes on top of `start()` before the record starts.
+    prep: fn(&mut St),
+    /// The object the last row made (`ObjRef::NONE` for most kinds).
+    made: u32,
 }
 
 impl Bench {
     fn new() -> Self {
-        let live = Box::new(start());
+        Self::with(|_| {})
+    }
+
+    /// A bench whose start is `start()` with `prep` written on top.
+    fn with(prep: fn(&mut St)) -> Self {
+        let mut live = Box::new(start());
+        prep(&mut live);
         let rec = Box::new(Record::new(*live));
         Self {
             live,
             d: Box::new(n4::Derived::ZERO),
             rec,
             rows: Vec::new(),
+            prep,
+            made: 0,
         }
     }
 
@@ -96,8 +111,9 @@ impl Bench {
     fn emit(&mut self, make: impl FnOnce(u16) -> Event, payload: &[u16]) -> Event {
         let batch = next_batch(&mut *self.live).expect("batch");
         let ev = make(batch);
-        emit::<Full, Rec, St>(&mut self.live, &mut self.d, &mut self.rec, &ev, payload)
+        let made = emit::<Full, Rec, St>(&mut self.live, &mut self.d, &mut self.rec, &ev, payload)
             .expect("emit");
+        self.made = made.to_u32();
         self.rows.push((ev, payload.to_vec()));
         ev
     }
@@ -110,10 +126,12 @@ impl Bench {
         }
     }
 
-    /// A record of `start()` fed the same rows with the last one replaced by
+    /// A record of the same start fed the same rows with the last one replaced by
     /// `ev` (payload `p`), verified against the live store.
     fn tampered(&self, ev: Event, p: &[u16]) -> Option<ReplayError> {
-        let mut rec = Box::new(Record::new(start()));
+        let mut base = start();
+        (self.prep)(&mut base);
+        let mut rec = Box::new(Record::new(base));
         let last = self.rows.len() - 1;
         for (i, (row, words)) in self.rows.iter().enumerate() {
             let (row, words) = if i == last {
@@ -337,6 +355,31 @@ const COVERED_HERE: &[&str] = &[
     "MarkDamage",
     "ClearDamage",
     "EmptyPool",
+    // replay_kinds/control.rs
+    "PushAbility",
+    "CopyStack",
+    "PopStack",
+    "AddTurn",
+    "SkipNext",
+    "DropTurn",
+    "DeclareBlocker",
+    "CeAdd",
+    "CeEnd",
+    "ShieldAdd",
+    "ShieldUse",
+    "ShieldEnd",
+    "DelayedEnd",
+    "TriggerPut",
+    "PendingLki",
+    "LinkSet",
+    "LinkClear",
+    "Restart",
+    "Tally",
+    "Act",
+    "TailOwed",
+    "SbaChecked",
+    "DeathtouchSeen",
+    "EmptyBatch",
 ];
 
 /// Folded kinds whose replay another test covers, each with its pointer.
@@ -382,35 +425,6 @@ const COVERED_ELSEWHERE: &[(&str, &str)] = &[
     ("TriggerPend", "replay.rs: the wipe's pending triggers"),
 ];
 
-/// Folded kinds still owed a replay test by brief I438b; it empties this
-/// list and deletes it.
-const PENDING_B: &[&str] = &[
-    "PushAbility",
-    "PopStack",
-    "AddTurn",
-    "SkipNext",
-    "DropTurn",
-    "DeclareBlocker",
-    "CeAdd",
-    "CeEnd",
-    "ShieldUse",
-    "ShieldAdd",
-    "ShieldEnd",
-    "DelayedEnd",
-    "TriggerPut",
-    "PendingLki",
-    "LinkSet",
-    "LinkClear",
-    "Restart",
-    "Tally",
-    "Act",
-    "CopyStack",
-    "SbaChecked",
-    "EmptyBatch",
-    "TailOwed",
-    "DeathtouchSeen",
-];
-
 /// Every folded kind (defined, not deferred) has a replay test, and every
 /// listed name is such a kind, listed once.
 #[test]
@@ -419,7 +433,6 @@ fn every_folded_kind_has_a_replay_test() {
         .iter()
         .copied()
         .chain(COVERED_ELSEWHERE.iter().map(|(k, _)| *k))
-        .chain(PENDING_B.iter().copied())
         .collect();
     let folded: Vec<&str> = K::ALL
         .iter()
