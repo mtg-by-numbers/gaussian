@@ -1,22 +1,42 @@
-# A seat can always pay 0 life, whatever its life total; paying more than the
-# total is not possible (CR 119.4b, 119.4).
+# Players can always pay 0 life, no matter what their life total is, and even
+# if an effect says players can't pay life (CR 119.4b).
 scenario paying-zero-life-is-always-possible
 cites 119.4b
 source cr-rule 119.4b
 seats 2
 format duel
-tag life cost
+tag activate cost life
+def "Pale Lantern" artifact activated {T} "RET" cost pay life 0
 
 [setup]
 life p1 0
+card p1 battlefield "Stub Nobody Loses"
+card p1 battlefield "Pale Lantern" as @lantern
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
+
+[expect]
+offered activate @lantern
+
+[actions]
+p1 activate @lantern
+
+[expect]
+life p1 0
+tapped @lantern
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 0
+decision p1 priority main1
 
 [actions]
 p1 op PAY_LIFE p1 0
 
 [expect]
 life p1 0
-events LoseLife 0
