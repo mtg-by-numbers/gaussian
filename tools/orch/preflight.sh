@@ -280,7 +280,9 @@ if bad:
     if len(bad) > 4:
         summary += f" (+{len(bad) - 4} more)"
     notes.append(f"touches claimed paths: {summary}")
-if notes:
+if bad:
+    print("FAIL\t" + "; ".join(notes))
+elif notes:
     print("WARN\t" + "; ".join(notes))
 else:
     print("OK\t")

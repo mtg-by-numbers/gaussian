@@ -193,6 +193,23 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("preflight: pins       FAIL", r.stdout)
         self.assertIn("census.counts", r.stdout)
 
+    def test_uncommitted_edit_under_another_lanes_claim_fails(self):
+        write_file(os.path.join(self.wt, "crates", "cr-only", "src", "lib.rs"), "pub fn other() {}\n")
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("preflight: lane       FAIL", r.stdout)
+        self.assertIn("crates/cr-only/src/lib.rs", r.stdout)
+        self.assertIn("preflight: FAIL (lane)", r.stdout)
+
+    def test_unmatched_branch_with_claimed_path_fails_with_both_notes(self):
+        self.git(self.wt, "checkout", "-q", "-b", "misc-work")
+        write_file(os.path.join(self.wt, "crates", "cr-only", "src", "lib.rs"), "pub fn other() {}\n")
+        r = self.run_preflight()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("preflight: lane       FAIL", r.stdout)
+        self.assertIn("branch 'misc-work' matches no lane glob; touches claimed paths: crates/cr-only/src/lib.rs (cr)", r.stdout)
+        self.assertIn("preflight: FAIL (lane)", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
