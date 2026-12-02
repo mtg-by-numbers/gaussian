@@ -349,6 +349,9 @@ group_static() {
 	# The analytics page and charts match docs/hld/spec/analytics.json (tools/analytics).
 	step analytics python3 tools/analytics/analytics.py --check
 	step analytics-tests python3 -m unittest tools/analytics/test_analytics.py
+	# The coverage page and charts match docs/hld/spec/coverage.json (tools/coverage).
+	step coverage-page python3 tools/coverage/coverage.py --check
+	step coverage-tests python3 -m unittest tools/coverage/test_*.py
 	# The demo image's files agree with the sources they name (no Docker needed).
 	step docker-image python3 -m unittest tools/docker/test_image.py
 	# Generated bench pages and article figures match their JSON (the site build refuses otherwise).
