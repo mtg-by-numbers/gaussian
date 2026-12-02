@@ -18,9 +18,9 @@
 //!   pool row (pending, delayed, trigger, shield, effect, combat, link,
 //!   pile, sticker, LKI) that names it, hashed without its references.
 //! - **Refinement.** At most four rounds over the reference edges (attached
-//!   to, stack source, targets, pending and delayed pairs, shields, effect
-//!   scopes and durations, attack targets, LKI old to new), both
-//!   directions: `key[r+1](o) = mix(key[r](o), sum of mix(kind, key[r](p)))`.
+//!   to, stack source, snapshot host, targets, pending and delayed pairs,
+//!   shields, effect scopes and durations, attack targets, LKI old to new),
+//!   both directions: `key[r+1](o) = mix(key[r](o), sum of mix(kind, key[r](p)))`.
 //!   The sum is a multiset hash, so no neighbour list is sorted. A store with
 //!   no edge runs no round.
 //! - **Ranks.** Objects, effects, keyword counters and stickers are sorted
@@ -50,7 +50,11 @@ use gx_state::store::d11_copy_faces::Pile;
 use gx_state::store::d15_everything_in::Sticker;
 use gx_state::zone::{self, END, ZoneHeader};
 
+mod choice_edges;
+mod key;
 mod rewrite;
+use choice_edges::snap_host_at;
+use key::{key0, positions};
 use rewrite::{PartsMut, rewrite_pools, rewrite_rest, rewrite_slots};
 
 /// Why a store has no canonical form here.
@@ -87,6 +91,7 @@ mod kind {
     pub const ATTACKS: u64 = 9;
     pub const DECLARED: u64 = 10;
     pub const LKI: u64 = 11;
+    pub const SNAP_HOST: u64 = 12;
     /// Set on the incoming end of an edge.
     pub const IN: u64 = 0x80;
 }
@@ -241,6 +246,7 @@ struct Parts<'a> {
     locked: &'a [u32],
     combatants: &'a [Combatant],
     targets: &'a [ObjRef],
+    choices: &'a [u32],
     counters: (&'a [CounterCell], &'a [u32]),
     links: (&'a [LinkedAbilityRecord], &'a [u32]),
     piles: (&'a [Pile], &'a [u32]),
@@ -358,82 +364,8 @@ impl W<'_> {
     }
 }
 
-/// Step 1: each object's position in an ordered zone (library, graveyard,
-/// stack: CR 401.2, 404.2, 405.1), `END` elsewhere.
-fn positions(p: &Parts<'_>, w: &mut W<'_>) {
-    w.pos.fill(END);
-    for z in 0..=u8::MAX {
-        if !zone::repositions(z, p.n) {
-            continue;
-        }
-        let seg = zone::header_of(p.index, z)
-            .and_then(|h| p.zones.get(h))
-            .and_then(|h| {
-                let s = usize::from(h.start);
-                p.order.get(s..s + usize::from(h.len))
-            })
-            .unwrap_or(&[]);
-        for (i, &s) in seg.iter().enumerate() {
-            if let Some(x) = w.pos.get_mut(usize::from(s)) {
-                *x = i as u16;
-            }
-        }
-    }
-}
-
-/// The spilled counters of `s`, hashed in chain order (kinds past three and
-/// keyword counters; the stamp only as present or not, since it is ranked).
-fn spilled(p: &Parts<'_>, s: &Slot) -> u64 {
-    let mut h = 0;
-    let mut at = s.spill;
-    for _ in 0..p.counters.0.len() {
-        let Some(c) = p.counters.0.get(usize::from(at)) else {
-            break;
-        };
-        h = mix(h, u64::from(c.cell) | u64::from(c.stamp != 0) << 32);
-        at = c.next;
-    }
-    h
-}
-
-/// Step 2: key0, what an object is alone (12 "Algorithms" step 2), packed
-/// into six words. References, pool indexes and the timestamp are left out:
-/// refinement and ranks carry them.
-fn key0(p: &Parts<'_>, s: &Slot, pos: u16) -> u64 {
-    let run = stack_word::run(s.targets_at).map_or(0, |(_, n)| n as u64);
-    let w = [
-        u64::from(s.incarnation)
-            | u64::from(s.card) << 16
-            | u64::from(s.face) << 32
-            | u64::from(s.zone) << 40
-            | u64::from(s.bits_owner) << 48
-            | u64::from(s.known) << 56,
-        u64::from(s.status)
-            | u64::from(s.damage) << 16
-            | u64::from(s.cast_x) << 32
-            | u64::from(s.cast_flags) << 48,
-        u64::from(s.counters_0) | u64::from(s.counters_1) << 32,
-        u64::from(s.counters_2) | u64::from(s.stack_ability) << 32 | run << 48,
-        u64::from(s.choice_at)
-            | u64::from(s.pile) << 16
-            | u64::from(s.cast_as) << 32
-            | u64::from(s.down) << 40
-            | u64::from(s.cmdr) << 48
-            | u64::from(s.ctl_base) << 56,
-        u64::from(s.base) | u64::from(s.origin) << 32 | u64::from(pos) << 48,
-    ];
-    let mut h = w.iter().fold(0x6b65_7930, |h, x| mix(h, *x));
-    if s.zone == zone::NONE {
-        // A free slot's timestamp is not ranked: it stays in its bytes.
-        h = mix(h, u64::from(s.timestamp));
-    }
-    match s.spill {
-        END => h,
-        _ => mix(h, spilled(p, s)),
-    }
-}
-
-/// Edges from the slot records: attached to, stack source, targets.
+/// Edges from the slot records: attached to, stack source, snapshot host,
+/// targets.
 fn slot_edges(p: &Parts<'_>, w: &mut W<'_>, hi: usize) -> Result<(), CanonError> {
     for (i, s) in p.slots.iter().enumerate().take(hi) {
         let me = ObjRef {
@@ -443,6 +375,12 @@ fn slot_edges(p: &Parts<'_>, w: &mut W<'_>, hi: usize) -> Result<(), CanonError>
         .to_u32();
         w.edge(p.slots, me, s.attached, kind::ATTACHED)?;
         w.edge(p.slots, me, s.stack_source, kind::STACK_SOURCE)?;
+        if s.stack_source != 0
+            && let Some(idx) = snap_host_at(s.choice_at, p.choices)
+            && let Some(&host) = p.choices.get(idx)
+        {
+            w.edge(p.slots, me, host, kind::SNAP_HOST)?;
+        }
         if let Some((first, n)) = stack_word::run(s.targets_at) {
             let run = p.targets.get(first..first + n).unwrap_or(&[]);
             for (k, t) in run.iter().enumerate() {
@@ -721,6 +659,7 @@ macro_rules! canon_layout {
                     locked: g.locked.as_flattened(),
                     combatants: &g.combatants,
                     targets: &g.targets,
+                    choices: &g.choices,
                     counters: (&g.counter_spill, &g.counter_free),
                     links: (&g.links, &g.links_free),
                     piles: (&g.piles, &g.piles_free),
@@ -743,6 +682,7 @@ macro_rules! canon_layout {
                     locked: g.locked.as_flattened_mut(),
                     combatants: &mut g.combatants,
                     targets: &mut g.targets,
+                    choices: &mut g.choices,
                     counters: &mut g.counter_spill,
                     links: &mut g.links,
                     piles: &mut g.piles,

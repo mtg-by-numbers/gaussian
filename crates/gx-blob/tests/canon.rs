@@ -8,6 +8,7 @@
 gx_alloc::install!();
 
 use gx_blob::{CanonError, StoreCodec};
+use gx_state::event::emit::stack_word;
 use gx_state::event::{Event, EventKind, emit, open_mark};
 use gx_state::journal::{NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
@@ -313,7 +314,107 @@ macro_rules! suite {
                         c.slot = to[c.slot as usize];
                     }
                 }
+                for s in g.slots.iter() {
+                    if s.stack_source != 0
+                        && let Some((first, count)) = stack_word::run(s.choice_at)
+                        && matches!(count, 13 | 14)
+                        && let Some(w) = q.choices.get_mut(first + 12)
+                    {
+                        *w = moved(*w, &to);
+                    }
+                }
                 q
+            }
+
+            /// A stack ability's source-LKI snapshot in `choices` (13 words, or
+            /// 14 with a trailing event-group word) stores the departed source's
+            /// `attached` host in word 12: canon follows it as an edge and
+            /// rewrites it to the host's CIx (issue #1268 finding 1).
+            #[test]
+            fn stack_ability_snap_host_follows_canon_and_rewrites() {
+                let build = |host: u32, run_len: usize| {
+                    let (mut g, mut d) = base();
+                    let (x, y, src, abil) = (FIRST, FIRST + 1, FIRST + 2, FIRST + 3);
+                    create(&mut g, &mut d, x, BF, 7, 0);
+                    create(&mut g, &mut d, y, BF, 7, 0);
+                    g.slots[x as usize].timestamp = 50;
+                    g.slots[y as usize].timestamp = 50;
+                    create(&mut g, &mut d, src, BF, 9, 0);
+                    let old_src = obj(&g, src);
+                    let host_ref = obj(&g, host);
+                    // Source leaves the battlefield before the ability resolves.
+                    let leave = Event::zone_move(
+                        1,
+                        old_src,
+                        pack_dest(zone::graveyard(0), Pos::Top),
+                        Cause::Effect,
+                    );
+                    em(&mut g, &mut d, leave);
+                    let push = Event::new(EventKind::PushAbility, 1)
+                        .with_seat(0)
+                        .with_a(abil)
+                        .with_b(old_src)
+                        .with_c(1);
+                    em(&mut g, &mut d, push);
+                    let abil_ref = obj(&g, abil);
+                    for i in 0..run_len {
+                        let word = match i {
+                            12 => host_ref,
+                            13 => 0x0001_0001,
+                            _ => (i as u32) + 1,
+                        };
+                        let ev = Event::new(EventKind::StackWord, 1)
+                            .with_a(abil_ref)
+                            .with_b(word)
+                            .with_c(stack_word::c(stack_word::CHOICES, i as u8, run_len as u8));
+                        em(&mut g, &mut d, ev);
+                    }
+                    (g, x, y, abil)
+                };
+
+                for run_len in [13usize, 14] {
+                    let (g, x, y, abil) = build(FIRST, run_len);
+                    let (blob, cix) = export(&g);
+
+                    let mut p = Pick(0x9E37_79B9_7F4A_7C15 ^ run_len as u64);
+                    let q = permuted(&g, &mut p);
+                    assert_ne!(
+                        q.slots[FIRST as usize].card, g.slots[FIRST as usize].card,
+                        "permutation moved the host slot"
+                    );
+                    assert!(
+                        export(&q).0 == blob,
+                        "run_len {run_len}: permuted store exports the same canonical bytes"
+                    );
+
+                    // Decode and perform a `held_lki_host`-style read of word 12.
+                    let mut f = Box::new(St::EMPTY);
+                    f.decode(&blob).unwrap();
+                    let top = f.slots[cix[abil as usize]];
+                    let (first, count) = stack_word::run(top.choice_at).unwrap();
+                    assert_eq!(count, run_len);
+                    let host_word = f.choices[first + 12];
+                    assert_eq!(
+                        gx_state::store::resolve(&f.slots, ObjRef::from_u32(host_word)),
+                        Some(cix[x as usize] as u16),
+                        "run_len {run_len}: decoded word 12 resolves to host's canonical slot"
+                    );
+
+                    // Refinement splits identical twins by the snapshot host edge.
+                    let mut w = Box::new(Work::ZERO);
+                    let mut out = Box::new(St::EMPTY);
+                    canon(&g, &mut w, &mut out).unwrap();
+                    assert_ne!(
+                        w.key(x as usize),
+                        w.key(y as usize),
+                        "run_len {run_len}: refinement separates identical twins by snap host"
+                    );
+                    let (g2, _, _, _) = build(FIRST + 1, run_len);
+                    assert!(
+                        export(&g2).0 == blob,
+                        "run_len {run_len}: which twin is snap host is noise"
+                    );
+                }
             }
 
             /// Generated stores (tests/codec.rs's events) with their slots
