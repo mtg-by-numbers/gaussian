@@ -5,12 +5,19 @@
 use super::*;
 use crate::event::push_ability::{ACTIVATED, LKI_MASK};
 
+/// Bit 13 of a triggered ability stack object's `cast_flags`: `cast_x` holds
+/// the seat of the player the triggering event was about, not an LKI row
+/// (D-M5, `slot.toml`, `08-triggers.md`).
+pub const SUBJECT_SEAT: u16 = 1 << 13;
+
 /// An ability object's LKI field for row `r`: `r + 1`, 0 for none.
+#[inline]
 pub(super) fn lki_ref(r: u16) -> u16 {
     if r == NO_LKI { 0 } else { r.wrapping_add(1) }
 }
 
 /// The LKI row of an ability object's field `v` ([`lki_ref`]'s inverse).
+#[inline]
 fn lki_row(v: u16) -> u16 {
     v.checked_sub(1).unwrap_or(NO_LKI)
 }
@@ -82,12 +89,19 @@ impl<B: MarkOps> Regions<'_, B> {
     }
 
     /// The LKI rows a triggered ability object at `si` holds (D17): its
-    /// subject's (`cast_x`) and its source's (`cast_flags` low bits), each
-    /// [`NO_LKI`] when none; an activated ability or a spell holds none.
+    /// subject's (`cast_x`, unless [`SUBJECT_SEAT`] is set, D-M5) and its
+    /// source's (`cast_flags` low bits), each [`NO_LKI`] when none; an
+    /// activated ability or a spell holds none.
+    #[inline]
     pub(in crate::event::emit) fn ability_lki(&self, si: usize) -> [u16; 2] {
         match self.slots.get(si) {
             Some(s) if s.stack_source != 0 && s.cast_flags & ACTIVATED == 0 => {
-                [lki_row(s.cast_x), lki_row(s.cast_flags & LKI_MASK)]
+                let sub = if s.cast_flags & SUBJECT_SEAT != 0 {
+                    NO_LKI
+                } else {
+                    lki_row(s.cast_x)
+                };
+                [sub, lki_row(s.cast_flags & LKI_MASK)]
             }
             _ => [NO_LKI; 2],
         }

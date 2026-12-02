@@ -67,6 +67,7 @@ struct KeyInputs<'a> {
     source_sha256: &'a str,
     schema_sha256: &'a str,
     header_version: &'a str,
+    ir_version: u32,
     sources: &'a [(&'a str, &'a str)],
     kinds: &'a str,
 }
@@ -77,6 +78,7 @@ fn live_inputs(kinds: &str) -> KeyInputs<'_> {
         source_sha256: crate::ogram::SOURCE_SHA256,
         schema_sha256: crate::ogram::SCHEMA_SHA256,
         header_version: HEADER_VERSION,
+        ir_version: gx_ir::IR_VERSION,
         sources: LOWER_SOURCES,
         kinds,
     }
@@ -109,8 +111,8 @@ fn kinds_key() -> String {
 }
 
 /// The 16-hex-character key of the current lowering cache (release hashes,
-/// header version, every lowering source file, kind lists and family keys),
-/// for sibling derived caches.
+/// header version, `gx-ir` version, every lowering source file, kind lists and
+/// family keys), for sibling derived caches.
 pub fn key() -> String {
     let kinds = kinds_key();
     cache_key(&live_inputs(&kinds))[..16].to_owned()
@@ -118,9 +120,10 @@ pub fn key() -> String {
 
 /// The lowerable-faces cache of this lowering in a release directory: its
 /// name carries a hash of the pinned release hashes, [`HEADER_VERSION`],
-/// every lowering source file ([`LOWER_SOURCES`]), [`LOWERED`], every list
-/// `lowered()` reads and every family's name, version and kinds
-/// ([`families::key`]), so a changed lowering never reads a stale cache.
+/// [`gx_ir::IR_VERSION`], every lowering source file ([`LOWER_SOURCES`]),
+/// [`LOWERED`], every list `lowered()` reads and every family's name, version
+/// and kinds ([`families::key`]), so a changed lowering or IR never reads a
+/// stale cache.
 pub(super) fn cache_path(dir: &Path) -> PathBuf {
     dir.join(format!("lowered-{}.jsonl", key()))
 }
@@ -130,16 +133,17 @@ pub(super) fn verdicts_cache_path(dir: &Path) -> PathBuf {
     dir.join(format!("verdicts-{}.tsv", key()))
 }
 
-/// The cache key for the given release hashes, header version, lowering
-/// sources and joined kind lists.
+/// The cache key for the given release hashes, header version, IR version,
+/// lowering sources and joined kind lists.
 fn cache_key(inputs: &KeyInputs<'_>) -> String {
     crate::sha256::hex(
         format!(
-            "{}|{}|{}|{}|{}|{LOWERED:?}|{LOWERED_PREFIX:?}|{}|{}",
+            "{}|{}|{}|{}|ir={}|{}|{LOWERED:?}|{LOWERED_PREFIX:?}|{}|{}",
             inputs.faces_sha256,
             inputs.source_sha256,
             inputs.schema_sha256,
             inputs.header_version,
+            inputs.ir_version,
             sources_digest(inputs.sources),
             inputs.kinds,
             families::key(),
@@ -331,6 +335,16 @@ mod key_tests {
         let mut header = live_inputs(&k);
         header.header_version = "2";
         assert_ne!(base, cache_key(&header));
+    }
+
+    #[test]
+    fn ir_version_is_in_the_cache_key() {
+        let k = kinds_key();
+        let base = cache_key(&live_inputs(&k));
+
+        let mut bumped = live_inputs(&k);
+        bumped.ir_version = bumped.ir_version.wrapping_add(1);
+        assert_ne!(base, cache_key(&bumped));
     }
 
     #[test]

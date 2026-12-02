@@ -39,6 +39,7 @@ pub mod inherent;
 pub(crate) mod link;
 pub use link::{delay, reflexive};
 pub mod keyword;
+mod player;
 mod program;
 mod resolving;
 pub mod siege;
@@ -534,7 +535,7 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
         controller: x.ctl & !group::BATCH_CONT,
         flags: fl,
         group_at: 0,
-        reserve: 0,
+        reserve: player::subject_byte(e, ev, x),
     }
 }
 
