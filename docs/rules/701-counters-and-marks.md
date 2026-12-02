@@ -56,7 +56,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.11-701.11c | Triple | `gx-compile::routine` lowering per tripled quantity | `compile` | n/a |
 | 701.12-701.12c | Exchange: all or nothing, control, life totals | Two indefinite layer-2 `CeAdd` (`BUILTIN_CONTROL_ROUTINE`, followed by `ControlChange`), or `GainLife` and `LoseLife` pair, after an all-or-nothing check in the op | `event` | deviates: one prevented side still lets the other apply |
 | 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `ZoneMove` pairs for zones, `CeAdd` for values, text (layer 3) and abilities (layer 6) | `event` | not-impl 3, partial 2 |
-| 701.14-701.14d | Fight: each deals damage equal to its power to the other | `gx-core::exec` two `DEAL_DAMAGE` in one event batch | `op` | follows |
+| 701.14-701.14d | Fight: each deals damage equal to its power to the other (701.14b and 701.14d proven by scenario) | `gx-core::exec` two `DEAL_DAMAGE` in one event batch | `op` | follows |
 | 701.15-701.15d | Goad: must attack, not the goading player if able | a rule part (`p == GOAD`) in an effect record lasting until the goader's next turn, one per goader; `combat::require` makes the goaded creature attack, and a player other than each goader if able | `event` | follows |
 | 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap` | `event` | follows |
 | 701.34-701.34b | Proliferate: one more of each kind already there | `gx-compile::keyword` routine: `control::choose` any number, then `AddCounters` | `compile` | follows |
@@ -88,13 +88,15 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 10 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | Exchange life totals when one player cannot gain life: no exchange | 701.12a |
 | Exchange control when one permanent leaves before resolution: no exchange | 701.12a |
 | Exchange control swaps two permanents indefinitely and ignores same controller | 701.12b |
+| Fight when either creature leaves the battlefield before resolution: no damage dealt | 701.14b |
+| Fight with a creature of power 0 or negative power: it deals no damage | 701.14d |
 | Proliferate a creature with +1/+1 and a player with poison: both grow | 701.34a |
 | Support targeting a hexproof creature an opponent controls is not allowed | 701.41a |
 | Goaded creature in a four-seat game attacks a player other than the goader | 701.15 |

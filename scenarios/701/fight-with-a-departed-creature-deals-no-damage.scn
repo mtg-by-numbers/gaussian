@@ -1,0 +1,73 @@
+# If either creature instructed to fight has left the battlefield before the
+# fight resolves, neither creature fights or deals damage (CR 701.14b).
+# In a four-seat game, p2 destroys the first target in response to the first
+# fight, then destroys the second target in response to the second fight:
+# each time the surviving creature takes no damage.
+scenario fight-with-a-departed-creature-deals-no-damage
+cites 701.14b
+source cr-rule 701.14b
+seats 4
+format commander
+tag damage
+def "Duel Cry" sorcery cost {R} target creature target creature does "GET r2, r0, #1; GET r3, r1, #1; DEAL_DAMAGE r0, r1, r2; DEAL_DAMAGE r1, r0, r3; RET"
+def "Quick Snap" instant cost {B} target creature does "DESTROY r0; RET"
+def "Big Cat" creature 3/3
+def "Stone Ox" creature 2/4
+
+[setup]
+card p1 hand "Duel Cry" as @cry1
+card p1 hand "Duel Cry" as @cry2
+card p2 hand "Quick Snap" as @snap1
+card p2 hand "Quick Snap" as @snap2
+card p1 battlefield "Big Cat" as @cat1
+card p2 battlefield "Stone Ox" as @ox1
+card p1 battlefield "Big Cat" as @cat2
+card p2 battlefield "Stone Ox" as @ox2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}
+mana p2 {B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cry1 target @cat1 target @ox1
+p1 pass
+p2 cast @snap1 target @cat1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cry1 graveyard
+zone @cat1 graveyard
+zone @ox1 battlefield
+damage @ox1 0
+events DamageDealt 0
+
+[actions]
+p1 cast @cry2 target @cat2 target @ox2
+p1 pass
+p2 cast @snap2 target @ox2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cry2 graveyard
+zone @ox2 graveyard
+zone @cat2 battlefield
+damage @cat2 0
+events DamageDealt 0
