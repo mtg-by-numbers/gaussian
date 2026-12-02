@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "doc": "docs/hld/19-analytics.md: one red-first row per merged pull request, counts only",
+  "rows": [
+    {"absent": 0, "commit": "0d770603aab3290441ce4caffd9e5481bb81be8f", "date": "2026-12-02T09:09:29+00:00", "pr": 1227, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"}
+  ]
+}
