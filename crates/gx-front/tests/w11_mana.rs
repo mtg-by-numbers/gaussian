@@ -81,13 +81,13 @@ fn mana_registers_its_kinds() {
             "ManaUse::Either",
         ]
     );
-    assert_eq!(mana::VERSION, "mana/1");
+    assert_eq!(mana::VERSION, "mana/2");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "mana")
         .expect("the family is registered");
     assert_eq!(f.kinds, mana::KINDS);
-    assert_eq!(f.version, "mana/1");
+    assert_eq!(f.version, "mana/2");
     assert!(families::lowered("ManaUse::Either"));
     assert!(!families::lowered("ManaProduction::CouldProduce"));
     assert!(!families::lowered("SpendAs::AnyColor"));
@@ -248,4 +248,45 @@ fn a_choice_of_two_colours_still_lowers() {
             identity: false,
         })
     );
+}
+
+#[test]
+fn a_repeated_choice_of_one_colour_twice_refuses() {
+    let choice = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("Red", 1),
+        amount("Red", 1)
+    );
+    let m = repeat("Once", &constant(2), &choice);
+    assert_eq!(lower(&m, "null"), Err("shape:mana choice".into()));
+}
+
+#[test]
+fn a_repeated_choice_of_zero_mana_refuses() {
+    let zero_choice = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("Red", 0),
+        amount("Green", 0)
+    );
+    let m = repeat("Once", &constant(2), &zero_choice);
+    assert_eq!(lower(&m, "null"), Err("shape:mana choice".into()));
+
+    let unit_choice = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("Red", 1),
+        amount("Green", 1)
+    );
+    let zero_repeat = repeat("Once", &constant(0), &unit_choice);
+    assert_eq!(
+        lower(&zero_repeat, "null"),
+        Err("shape:mana repeat amount".into())
+    );
+
+    let overflow_choice = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("Red", 2),
+        amount("Green", 2)
+    );
+    let overflow = repeat("Once", &constant(200), &overflow_choice);
+    assert_eq!(lower(&overflow, "null"), Err("shape:mana amount".into()));
 }

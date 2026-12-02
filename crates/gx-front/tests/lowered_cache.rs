@@ -3,7 +3,8 @@
 
 gx_alloc::install!();
 
-use gx_front::lower::cache::{seal, unseal, write_atomic};
+use gx_front::lower::cache::{LOWER_SOURCES, seal, unseal, write_atomic};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
 
@@ -30,6 +31,14 @@ fn has_tmp_file(dir: &Path) -> bool {
 fn a_sealed_body_reads_back() {
     assert_eq!(unseal(&seal(b"a\nb\n")), Some(&b"a\nb\n"[..]));
     assert_eq!(unseal(&seal(b"")), Some(&b""[..]));
+}
+
+#[test]
+fn a_sealed_body_without_trailing_newline_reads_back() {
+    assert_eq!(unseal(&seal(b"abc")), Some(&b"abc"[..]));
+    assert_eq!(unseal(&seal(b"a\nb")), Some(&b"a\nb"[..]));
+    let sealed = seal(b"abc");
+    assert_eq!(unseal(&sealed[..sealed.len() - 1]), None);
 }
 
 #[test]
@@ -117,4 +126,58 @@ fn a_write_into_a_missing_directory_leaves_nothing() {
     assert!(!path.exists());
     assert!(!missing_dir.exists());
     assert!(!has_tmp_file(&dir));
+}
+
+fn collect_rs(root: &Path, dir: &Path, out: &mut BTreeSet<String>) {
+    for entry in std::fs::read_dir(dir).expect("read lower dir") {
+        let entry = entry.expect("dir entry");
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rs(root, &path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            let rel = path
+                .strip_prefix(root)
+                .expect("relative path")
+                .to_str()
+                .expect("utf-8 path")
+                .replace('\\', "/");
+            if rel != "key_tests.rs" {
+                out.insert(rel);
+            }
+        }
+    }
+}
+
+#[test]
+fn every_lowering_source_is_in_lower_sources() {
+    let cargo_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lower");
+    let bazel_dir = Path::new("crates/gx-front/src/lower");
+    let lower_dir = if cargo_dir.is_dir() {
+        cargo_dir
+    } else if bazel_dir.is_dir() {
+        bazel_dir.to_path_buf()
+    } else {
+        panic!("src/lower directory not found at {cargo_dir:?} or {bazel_dir:?}");
+    };
+
+    let mut on_disk = BTreeSet::new();
+    collect_rs(&lower_dir, &lower_dir, &mut on_disk);
+    assert!(
+        !on_disk.is_empty(),
+        "expected lowering source files in {lower_dir:?}"
+    );
+
+    let mut listed = BTreeSet::new();
+    for &(name, text) in LOWER_SOURCES {
+        assert!(!text.is_empty(), "empty source for {name}");
+        assert!(
+            listed.insert(name.to_owned()),
+            "duplicate entry {name} in LOWER_SOURCES"
+        );
+    }
+    assert!(
+        listed.remove("../lower.rs"),
+        "../lower.rs missing from LOWER_SOURCES"
+    );
+    assert_eq!(listed, on_disk, "LOWER_SOURCES drifted from src/lower/");
 }
