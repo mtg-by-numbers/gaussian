@@ -48,9 +48,11 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::sba_cand::{self, OBJ_BUILT, OBJ_CHECKS, SEAT_CHECKS, SeatCheck, counter, obj};
 
 mod protector;
+mod resumed;
 mod rows;
 mod siege;
 
+pub use self::resumed::resumed;
 use self::rows::{Rows, from_elsewhere, has, losers, put_bit, stays, word_has};
 pub use self::rows::{bits, forget_left};
 use super::size::frame_size;
@@ -62,6 +64,10 @@ const H: usize = FrameHeader::SIZE;
 const STEP: usize = offset_of!(SbaFrame, step);
 const CHOICE: usize = offset_of!(SbaFrame, choice);
 const SEAT: usize = offset_of!(SbaFrame, seat);
+/// The head's `count` u16 holds the bookkeeping rows (`kept`) of the batch
+/// that went to `act`, written by `propose` before the call (09 "Pass"); a
+/// frame never reads it for pending actions.
+const COUNT: usize = offset_of!(SbaFrame, count);
 /// The object bitsets start after the 16-byte head (09-sba-frame-map).
 const SETS: usize = SbaFrame::SIZE;
 const PRIORITY_FLAGS: usize = offset_of!(FramePriority, flags);
@@ -85,8 +91,9 @@ pub mod stage {
     pub const PROPOSE: u8 = 2;
     /// The batch went to `act`; the frame pops.
     pub const DONE: u8 = 3;
-    /// The batch waited on a replacement choice and every row was then
-    /// dropped: the pass performed nothing (CR 704.3); the frame pops quiet.
+    /// The batch waited on a replacement choice and then emitted only
+    /// bookkeeping rows or none: the pass performed nothing (CR 704.3); the
+    /// frame pops quiet.
     pub const DROPPED: u8 = 4;
     /// The batch held `SeatLeaves`: the next entry stages the departure
     /// tail of the seats that left (800.4a).
@@ -224,32 +231,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::LEAVE => depart(cx, f),
         stage::DROPPED => finish(cx, false),
         _ => finish(cx, true),
-    }
-}
-
-/// Tells the `Sba` frame below a `Replace` frame that just finished how its
-/// pass ended (REVIEW-main-1b83484 F1): a batch that waited on a choice and
-/// then had every row dropped performed nothing, so the frame pops quiet
-/// and the 117.5 loop ends (CR 704.3) instead of gathering the same state.
-/// Any other frame, or a batch that emitted or waits again, is left as is.
-pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    acted: Acted,
-) -> Result<(), StepError> {
-    if !matches!(acted, Acted::Done { emitted: 0, .. }) {
-        return Ok(());
-    }
-    match cx.top() {
-        Some(f)
-            if f.kind == FrameKind::Sba
-                && matches!(
-                    cx.read(f.at as usize + STEP, 1) as u8,
-                    stage::DONE | stage::LEAVE
-                ) =>
-        {
-            cx.set(f.at as usize + STEP, 1, u64::from(stage::DROPPED))
-        }
-        _ => Ok(()),
     }
 }
 
@@ -708,6 +689,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if n == 0 {
         return finish(cx, false);
     }
+    cx.set(f.at as usize + COUNT, 2, kept as u64)?;
     let next = if losers != 0 {
         stage::LEAVE
     } else {

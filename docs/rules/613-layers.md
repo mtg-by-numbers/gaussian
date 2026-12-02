@@ -40,7 +40,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.7b | A resolution effect is stamped when created | `gx-state::event` `CeAdd` | `event` | follows |
 | 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-state::event` `AddCounters` keyword-counter stamps | `event` | partial: keyword counters at base |
 | 613.7d | Entering a zone stamps the object | `gx-state::event` `ZoneMove` | `event` | follows |
-| 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-state::event` `Attach` | `event` | follows |
+| 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-state::event` `Attach` (`fold_attach` assigns a fresh timestamp) | `event` | follows |
 | 613.7f | Turning face up or down stamps the permanent | `gx-state::event` `TurnFaceUp`, `TurnFaceDown` | `event` | follows |
 | 613.7g | Transforming or converting stamps the permanent | `gx-state::event` `Transform`, `Convert` | `event` | follows |
 | 613.7h | Plane, phenomenon and scheme cards are stamped when turned face up | `gx-state::event` `TurnFaceUp` in the command zone | `event` | unknown: variant cards |
@@ -77,7 +77,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 10 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -88,6 +88,7 @@ xychart-beta
 | Switch P/T after +1/+1 counters and a pump | 613.4c, 613.4d |
 | Base P/T set by an effect, then a pump, then a counter | 613.4b, 613.4c |
 | Two Auras attached at once by one player in a chosen order | 613.7e, 613.7m |
+| Re-attaching an Equipment to a second host gives it a newer timestamp than a static that entered meanwhile | 613.7e |
 | A permanent that enters with a characteristic-setting effect and its own static | 613.7n, 611.2e |
 | Player hexproof granted by a static, then removed | 613.10 |
 | Maximum hand size changed by two effects | 613.11 |

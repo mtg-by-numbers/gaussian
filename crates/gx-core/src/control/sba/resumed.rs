@@ -1,0 +1,37 @@
+//! The `Sba` frame below a `Replace` frame that just finished (CR 704.3,
+//! 514.3a, 117.5; 09 "Pass").
+
+use super::{COUNT, FrameKind, STEP, stage};
+use crate::act::Acted;
+use crate::control::{Ctx, GameStore, StepError};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+
+/// Tells the `Sba` frame below a `Replace` frame that just finished how its
+/// pass ended (REVIEW-main-1b83484 F1): a batch that waited on a choice and
+/// then emitted nothing, or only bookkeeping rows (the `count` of the frame
+/// head, written by `propose`), performed nothing, so the frame pops quiet
+/// and the 117.5 loop ends (CR 704.3) instead of gathering the same state;
+/// a cleanup `Step` below gets no `ACTED` (CR 514.3a). Any other frame, or a
+/// batch that performed an action or waits again, is left as is.
+pub fn resumed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    acted: Acted,
+) -> Result<(), StepError> {
+    let Acted::Done { emitted, .. } = acted else {
+        return Ok(());
+    };
+    match cx.top() {
+        Some(f)
+            if f.kind == FrameKind::Sba
+                && matches!(
+                    cx.read(f.at as usize + STEP, 1) as u8,
+                    stage::DONE | stage::LEAVE
+                )
+                && usize::from(emitted) <= cx.read(f.at as usize + COUNT, 2) as usize =>
+        {
+            cx.set(f.at as usize + STEP, 1, u64::from(stage::DROPPED))
+        }
+        _ => Ok(()),
+    }
+}

@@ -140,6 +140,7 @@ ext_groups! {
     cr2_keywords::Cr2Keywords,
     cr2_layouts::Cr2Layouts,
     cr_609_impossible::Cr609Impossible,
+    cr_613_stamp_attach::Cr613StampAttach,
 }
 
 #[cfg(test)]

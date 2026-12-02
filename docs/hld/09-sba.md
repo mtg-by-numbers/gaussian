@@ -218,6 +218,14 @@ leave:   left = losers whose left flag is set in the store                    # 
 done:    loop to gather while the pass performed anything (the first two rows are no action)
 ```
 
+The head's `count` u16 (pending actions are read from the bitsets, never from it)
+holds the batch's bookkeeping rows (`Undesignate`, `SbaChecked`, `DeathtouchSeen`)
+once the pass has candidates: `propose` writes it before `act`, so a batch that
+suspends in a `Replace` frame has it stored. When that frame finishes, a batch that
+then emitted no more rows than that count performed nothing, exactly as one that
+never waited: the frame pops quiet (CR 704.3) and a cleanup `Step` below is not
+marked as having acted (CR 514.3a). An empty check writes nothing.
+
 **The deathtouch mark is read once** (704.5h, 702.2b). The `DEATHTOUCHED` status
 bit says a deathtouch source dealt damage since the last check. The refresh sets
 a separate check bit for every creature on the battlefield that carries it,
