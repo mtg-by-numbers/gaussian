@@ -144,14 +144,21 @@ set read as different things even at the same width.
 
 ![Face, 48 bytes](img/02-face.svg)
 
-The figure's 4-byte `reserve` is the home of the attachment facts the layer
-walk reads at layer 0 (exactly 4 bytes): `attach` (u8, none, Aura, Equipment, Fortification; CR 301.5,
-301.6, 303.4), `enchant` (u16, the card types an Aura's host must have one of,
-0 for any permanent; CR 702.5a) and `protection` (u8, the colours the face has
-protection from; CR 702.16a). The face the layer walk reads (a `Program`
-supplies it as `gx_view::ce::part::Face`) already carries all three
-(`crates/gx-view/src/ce/part.rs:198-221`); no program table encodes the 48-byte
-record yet, and `layouts/02-face.toml` still lists those bytes as reserve.
+The figure's 4-byte `reserve` holds the layer-0 attachment and keyword-parameter
+facts in little-endian order: byte 0 (`mech`) packs `attach` in bits 0–1 (0
+none, 1 Aura, 2 Equipment, 3 Fortification; CR 301.5, 301.6, 303.4) and
+`landwalk` in bits 2–6 (the basic land type bitset in WUBRG order; CR 702.14a),
+leaving bit 7 free; bytes 1–2 hold `enchant` (u16, the card types an Aura's host
+must have one of, 0 for any permanent; CR 702.5a); byte 3 holds `protection`
+(u8, the colours the face has protection from; CR 702.16a). `landwalk` is the
+fifth byte of layer-0 facts (a fourth field beside `attach`, `enchant` and
+`protection`) and shares byte 0 with `attach` because `attach` has four values
+(2 bits) and `landwalk` covers five basic land types (5 bits), keeping the
+48-byte record unchanged. The face the layer walk reads
+(a `Program` supplies it as `gx_view::ce::part::Face`,
+`crates/gx-view/src/ce/part/face.rs`) keeps separate fields and packs or
+unpacks these four bytes through `Face::mech_bytes` and
+`Face::with_mech_bytes`; no program table encodes the 48-byte record yet.
 
 ![AbilityRec, 24 bytes](img/02-ability.svg)
 
