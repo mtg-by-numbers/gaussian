@@ -20,7 +20,10 @@ use gx_ir::effect::{
 use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::keyword::Keyword;
 
+mod parts;
 mod unions;
+
+pub use parts::effects_of;
 
 fn null_v() -> &'static Value {
     &Value::Null
@@ -177,7 +180,7 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
     {
         return Err(shape("target count"));
     }
-    let f = filter(field(t, "filter"))?;
+    let mut f = filter(field(t, "filter"))?;
     let tk = field(t, "kind");
     // The players a target may name: any player, or an opponent of the
     // controller ("target opponent", CR 102.2, 115.1c); any other set refuses.
@@ -217,6 +220,13 @@ fn target(t: &Value, at: usize) -> Result<Target, Refusal> {
             match field(obj, "kind").str() {
                 Some("Permanent") if z == gx_ir::filter::Zone::Battlefield => {}
                 Some("Card") if z != gx_ir::filter::Zone::Battlefield => {}
+                Some("Spell") if z == gx_ir::filter::Zone::Stack => {
+                    f = if f == Filter::Any {
+                        Filter::Spell
+                    } else {
+                        Filter::AllOf(vec![Filter::Spell, f])
+                    };
+                }
                 other => return Err(format!("ObjectKind::{}", other.unwrap_or("?"))),
             }
             TargetKind::Object(z)
@@ -327,6 +337,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         super::library::effect(k, a)
             .or_else(|| super::pay::effect(k, a))
             .or_else(|| super::discard::effect(k, a))
+            .or_else(|| super::counter::effect(k, a))
     }) {
         return r;
     }
@@ -377,35 +388,6 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
     })
-}
-
-fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
-    if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
-        return Err(shape("damage source"));
-    }
-    let parts = field(a, "parts").arr().unwrap_or(&[]);
-    if parts.is_empty() {
-        return Err(shape("damage parts"));
-    }
-    parts
-        .iter()
-        .map(|p| {
-            Ok(Effect::Damage {
-                to: recipient(field(p, "recipients"))?,
-                amount: number(field(p, "amount"))?,
-            })
-        })
-        .collect()
-}
-
-/// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`,
-/// `DealDamageParts` and `ObjectSet::Union` expand into one effect per entry).
-pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
-    match kind(op) {
-        Some("CreateTokens") => super::tokens::effects(args(op)),
-        Some("DealDamageParts") => deal_damage_parts(args(op)),
-        _ => unions::expand(op),
-    }
 }
 
 /// A `Program` of effect instructions.

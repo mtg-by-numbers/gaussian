@@ -51,7 +51,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.1 | Keyword actions are specialised verbs | `gx-ir::effect` keyword-action vocabulary | `front` | n/a |
 | 701.2-701.2a | Activate: put an activated ability on the stack and pay its costs | `gx-core::control::activate` | `frame` | follows |
 | 701.5-701.5b | Cast: take a spell, put it on the stack, pay its costs | `gx-core::control::cast` | `frame` | n/a |
-| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-state::event` `ZoneMove` stack to graveyard, cause Counter; `PopStack` for abilities | `event` | follows |
+| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-state::event` `ZoneMove` stack to graveyard, cause Counter; `PopStack` for abilities; `gx-compile::routine` `COUNTER` from `gx-ir::Effect::Counter` | `event` | follows |
 | 701.7-701.7c | Create a token | `gx-state::event` `ZoneMove` cause Create (a new token slot onto the battlefield) through `repl_index` | `event` | partial: Clone and Animate entry replacements skipped on tokens |
 | 701.8-701.8c | Destroy: move to the graveyard; regeneration and indestructible | `ZoneMove` cause Destroy | `event` | follows |
 | 701.9-701.9c | Discard: hand to graveyard | `ZoneMove` cause Discard; a player's discard (`DISCARD seat, n`) poses the discarding player a `HAND` choice of `min(n, hand)` cards (701.9b), or discards the whole hand with no choice (101.3); random discard through a `Chance` event, not built | `event` | follows 2, unknown 1 |

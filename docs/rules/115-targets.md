@@ -44,7 +44,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 115 | Group title | none | `definition` | none |
-| 115.1 | Some spells and abilities need targets, chosen as they are put on the stack | `gx-compile::routine` target slots; `gx-core::control::cast` | `frame` | partial: depth-2 and deeper chain targets are asked at resolution |
+| 115.1 | Some spells and abilities need targets, chosen as they are put on the stack | `gx-compile::routine` target slots (a spell target: status bit 11); `gx-core::control::cast` | `frame` | partial: depth-2 and deeper chain targets are asked at resolution |
 | 115.1a | Targeted instants and sorceries | `gx-front::ogram` target phrase to `gx-ir::filter` target | `front` | follows |
 | 115.1b | Auras target through enchant | `gx-compile::keyword` enchant row: a target slot on the Aura spell | `compile` | follows |
 | 115.1c | Targeted activated abilities | `gx-compile::routine` target slots on the ability | `compile` | follows |

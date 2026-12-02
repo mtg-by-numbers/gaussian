@@ -178,6 +178,8 @@ pub enum Effect {
     AddManaMore(Box<crate::mana::ManaMore>),
     /// Discarding cards (CR 701.9; `crate::discard`).
     Discard(Box<crate::discard::Discard>),
+    /// Counter a spell or ability (CR 701.6a).
+    Counter(ObjSet),
 }
 
 /// An ability's announced targets and its effects in order.

@@ -1,0 +1,54 @@
+//! `gx-front::lower::counter`: the counter lowering family: countering a spell
+//! on the stack to its owner's graveyard (CR 701.6a, 115.1, 112.1).
+//!
+//! | Operation / Target | Lowers to |
+//! |---|---|
+//! | `Counter { objects, destination: OwnersGraveyard { counters: [], states: [] }, destination_when: null }` | `Effect::Counter(objects)` |
+//! | `TargetKind::Object { kind: Spell, zones: [Stack] }` | `TargetKind::Object(Zone::Stack)` with `Filter::Spell` |
+//!
+//! Refused by name: any replacement destination (such as exile, or a
+//! conditional destination via `destination_when`) or arrival modifiers
+//! (`shape:counter destination`), and any object set the shared lowering
+//! refuses.
+//!
+//! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+use super::filter::set;
+use super::{Refusal, empty, null, shape};
+use crate::json::Value;
+use gx_ir::effect::Effect;
+
+/// The parser kinds this family lowers (joined to `super::lowered`).
+pub const KINDS: &[&str] = &["Operation::Counter", "ObjectKind::Spell"];
+
+/// Bumped whenever this family's lowering changes (`super::families::key`).
+pub const VERSION: &str = "counter/1";
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+    v.get(k).unwrap_or(&Value::Null)
+}
+
+fn plain_graveyard(d: &Value) -> bool {
+    let Some([(k, a)]) = d.obj() else {
+        return false;
+    };
+    if k != "OwnersGraveyard" {
+        return false;
+    }
+    let arr = a.get("arrival").unwrap_or(a);
+    arr.obj().is_some() && empty(arr.get("counters")) && empty(arr.get("states"))
+}
+
+/// The effect an operation of kind `kind` with arguments `a` lowers to, or
+/// `None` for today's arm and refusal (`super::ability::effect` asks for every op).
+pub fn effect(kind: &str, a: &Value) -> Option<Result<Effect, Refusal>> {
+    (kind == "Counter").then(|| counter(a))
+}
+
+/// A `Counter` operation (CR 701.6a): counters objects to their owner's graveyard.
+fn counter(a: &Value) -> Result<Effect, Refusal> {
+    if !null(a.get("destination_when")) || !plain_graveyard(field(a, "destination")) {
+        return Err(shape("counter destination"));
+    }
+    set(field(a, "objects")).map(Effect::Counter)
+}

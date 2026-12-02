@@ -36,6 +36,7 @@ pub mod modal;
 // Wave 11.
 pub mod casting;
 pub mod cda;
+pub mod counter;
 pub mod cycling;
 pub mod discard;
 pub mod dmgtrig;
@@ -660,20 +661,4 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
 }
 
 #[cfg(test)]
-mod key_tests {
-    use super::*;
-
-    #[test]
-    fn creature_types_lower_but_custom_variants_refuse() {
-        assert!(lowered("CreatureType::Stub"));
-        assert!(lowered("SubType::Stub"));
-        assert!(!lowered("CreatureType::Custom"));
-        assert!(!lowered("SubType::Custom"));
-        assert!(!lowered("CounterName::Custom"));
-        let custom = crate::json::parse(
-            br#"{"kind":"Subtype","args":{"Custom":{"domain":"Creature","name":"Stub"}}}"#,
-        )
-        .expect("json");
-        assert_eq!(filter::filter(&custom), Err("SubType::Custom".into()));
-    }
-}
+mod key_tests;

@@ -26,9 +26,9 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient, Target};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
-use gx_prog::filter::{prop, seats};
+use gx_prog::filter::prop;
 use gx_prog::op::REGS;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -37,6 +37,7 @@ use gx_prog::spell::On;
 use crate::filter::{self, Refusal, Site, Subtypes};
 
 mod guards;
+mod seats;
 mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
 // stubs that refuse by `engine:<family>` until each family fills its own.
@@ -51,6 +52,7 @@ mod players;
 mod targets;
 
 pub(crate) use guards::{emit_guards, eval_guards, patch_guards, set_filter, set_filter_owner};
+use seats::each_seat;
 
 /// Object counter ids (`gx-view::sba_cand::counter`, the ids state-based
 /// checks read; gx-bench's family test holds them equal).
@@ -215,7 +217,7 @@ pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<
     Ok(format!("#@F{off}"))
 }
 
-fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
+pub(super) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match p {
         PlayerRef::You => "ctx.controller".into(),
         PlayerRef::Target(i) => format!("r{i}"),
@@ -435,41 +437,6 @@ fn each_obj(
     Ok(())
 }
 
-/// [`each_obj`] for players: one seat, or a `FOR_EACH_SEAT` loop.
-fn each_seat(
-    p: &PlayerSet,
-    alone: bool,
-    t: &mut Text<'_>,
-    op: impl Fn(&str) -> String,
-) -> Result<(), Refusal> {
-    let code = match p {
-        PlayerSet::One(r) => {
-            let s = player(r, t)?;
-            t.lines.push(op(&s));
-            return Ok(());
-        }
-        PlayerSet::All => seats::ALL,
-        PlayerSet::Opponents(PlayerRef::You) => seats::OPPONENTS,
-        PlayerSet::Opponents(_) => return Err("engine:opponents of another player".into()),
-    };
-    let r = t.reg()?;
-    if !alone {
-        t.lines.push("BATCH_OPEN".into());
-    }
-    let head = t.pc();
-    t.lines.push(String::new());
-    t.lines.push(op(&format!("r{r}")));
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.pc();
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_SEAT r{r}, #{code}, #{end}");
-    }
-    if !alone {
-        t.lines.push("BATCH_CLOSE".into());
-    }
-    Ok(())
-}
-
 fn mana_index(m: Mana) -> u8 {
     m as u8
 }
@@ -558,6 +525,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::AddManaMore(x) => mana::line(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
+        Effect::Counter(s) => each_obj(s, alone, true, t, c, |o| format!("COUNTER {o}"))?,
     }
     Ok(())
 }

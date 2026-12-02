@@ -1,0 +1,142 @@
+//! The counter family (`gx_front::lower::counter`): countering a spell on the
+//! stack lowers to `Effect::Counter` and `TargetKind::Object(Zone::Stack)` with
+//! `Filter::Spell` (CR 701.6a, 115.1, 112.1).
+//!
+//! All samples are hand-written JSON literals in the parser's shape: no card text.
+
+gx_alloc::install!();
+
+use gx_front::ir::ability::Ability;
+use gx_front::ir::effect::{Body, Effect, Players, Target, TargetKind};
+use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, counter, families};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn spell_announcement(obj_kind: &str, filter_json: &str) -> Value {
+    json(&format!(
+        r#"{{"modes":null,"targets":[{{"slot":0,"kind":{{"Object":{{"kind":"{obj_kind}","zones":["Stack"]}}}},"filter":{filter_json},"count":{{"Exactly":{{"kind":"Constant","args":1}}}},"chooser":null,"constraints":[],"distribute":null,"players":null}}]}}"#
+    ))
+}
+
+fn counter_op(dest_json: &str, dest_when_json: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Counter","args":{{"objects":{{"kind":"One","args":{{"kind":"Target","args":{{"slot":0,"index":0}}}}}},"destination":{dest_json},"destination_when":{dest_when_json}}}}}"#
+    ))
+}
+
+const GRAVEYARD_DEST: &str = r#"{"OwnersGraveyard":{"counters":[],"states":[]}}"#;
+
+#[test]
+fn counter_registers_its_kinds() {
+    assert!(counter::KINDS.contains(&"Operation::Counter"));
+    assert!(counter::KINDS.contains(&"ObjectKind::Spell"));
+    assert_eq!(counter::VERSION, "counter/1");
+    let f = families::ALL
+        .iter()
+        .find(|f| f.name == "counter")
+        .expect("the counter family is registered");
+    assert_eq!(f.kinds, counter::KINDS);
+    assert_eq!(f.version, "counter/1");
+}
+
+/// CR 701.6a, 115.1: the three stack spell target shapes (`Any`,
+/// `Not(CardType Creature)`, `AnyOf([CardType Creature, CardType Planeswalker])`)
+/// and the `Counter` operation lower to the expected IR.
+#[test]
+fn spell_targets_and_counter_operation_lower() {
+    let cases = [
+        (r#"{"kind":"Any"}"#, Filter::Spell),
+        (
+            r#"{"kind":"Not","args":{"kind":"CardType","args":"Creature"}}"#,
+            Filter::AllOf(vec![
+                Filter::Spell,
+                Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+            ]),
+        ),
+        (
+            r#"{"kind":"AnyOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"CardType","args":"Planeswalker"}]}"#,
+            Filter::AllOf(vec![
+                Filter::Spell,
+                Filter::AnyOf(vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::Type(CardType::Planeswalker),
+                ]),
+            ]),
+        ),
+    ];
+
+    for (filter_json, expected_filter) in cases {
+        let ann = spell_announcement("Spell", filter_json);
+        let targets = ability::announcement(Some(&ann)).expect("spell target lowers");
+        assert_eq!(
+            targets,
+            vec![Target {
+                kind: TargetKind::Object(Zone::Stack),
+                filter: expected_filter.clone(),
+                players: Players::All,
+            }]
+        );
+
+        let spell = json(&format!(
+            r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[{{"slot":0,"kind":{{"Object":{{"kind":"Spell","zones":["Stack"]}}}},"filter":{filter_json},"count":{{"Exactly":{{"kind":"Constant","args":1}}}},"chooser":null,"constraints":[],"distribute":null,"players":null}}]}},"body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Counter","args":{{"objects":{{"kind":"One","args":{{"kind":"Target","args":{{"slot":0,"index":0}}}}}},"destination":{GRAVEYARD_DEST},"destination_when":null}}}}}}}}]}}}}}}"#
+        ));
+        assert_eq!(
+            ability::ability(&spell),
+            Ok(Ability::Spell(Body {
+                targets: vec![Target {
+                    kind: TargetKind::Object(Zone::Stack),
+                    filter: expected_filter,
+                    players: Players::All,
+                }],
+                effects: vec![Effect::Counter(ObjSet::One(ObjRef::Target(0)))],
+            }))
+        );
+    }
+
+    let op = counter_op(GRAVEYARD_DEST, "null");
+    assert_eq!(
+        ability::effect(&op),
+        Ok(Effect::Counter(ObjSet::One(ObjRef::Target(0))))
+    );
+}
+
+/// A `Counter` with an `Exile` destination or non-null `destination_when`
+/// refuses `shape:counter destination`; an `Ability` target still refuses.
+#[test]
+fn non_graveyard_counter_and_ability_target_refuse() {
+    let exile = counter_op(
+        r#"{"Exile":{"visibility":"FaceUp","counters":[],"states":[]}}"#,
+        "null",
+    );
+    assert_eq!(
+        ability::effect(&exile).err().as_deref(),
+        Some("shape:counter destination")
+    );
+
+    let conditional = counter_op(GRAVEYARD_DEST, r#"{"kind":"Always"}"#);
+    assert_eq!(
+        ability::effect(&conditional).err().as_deref(),
+        Some("shape:counter destination")
+    );
+
+    let with_counters = counter_op(
+        r#"{"OwnersGraveyard":{"counters":[{"kind":"Named"}],"states":[]}}"#,
+        "null",
+    );
+    assert_eq!(
+        ability::effect(&with_counters).err().as_deref(),
+        Some("shape:counter destination")
+    );
+
+    let ability_target = spell_announcement("Ability", r#"{"kind":"Any"}"#);
+    assert_eq!(
+        ability::announcement(Some(&ability_target))
+            .err()
+            .as_deref(),
+        Some("ObjectKind::Ability")
+    );
+}

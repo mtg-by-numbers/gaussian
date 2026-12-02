@@ -204,6 +204,8 @@ pub enum Filter {
     Permanent,
     /// It has the keyword (CR 702).
     Keyword(Keyword),
+    /// A spell: an object on the stack that is not an ability, a card or a copy (CR 112.1, 707.10).
+    Spell,
 }
 
 /// A set of objects (CR 109).
