@@ -76,6 +76,13 @@ class NavTitles(unittest.TestCase):
         proof = next(g for g in design.groups if g.heading == "Proof and speed")
         self.assertIn("hld/25-coverage.md", proof.rels())
 
+    def test_policy_cost_page_placed_with_bench(self):
+        _, sections = repo()
+        bench = next(s for s in sections if s.key == "bench")
+        items = {i.rel: i.label() for i in bench.items()}
+        self.assertIn("policy-cost.md", items)
+        self.assertEqual(items["policy-cost.md"], "Policy cost")
+
     def test_rule_numbers_and_report_titles(self):
         self.assertEqual(nav.rule_num("rules/614-616-replacement-prevention.md"), "614–616")
         self.assertEqual(nav.rule_num("rules/702-b-faces.md"), "702b")

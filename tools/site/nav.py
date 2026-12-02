@@ -84,6 +84,7 @@ TITLES = {
     "blog/12-from-reference-server-to-service.md": "Server to service",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
+    "policy-cost.md": "Policy cost",
 }
 
 # Design: each core topic's group, by its number.
@@ -273,7 +274,9 @@ def plan(exists, titles, reports):
     if rest:
         articles.append(Group("Other", [item(r, str(n + i + 1)) for i, r in enumerate(take(rest))]))
 
-    bench = [Group(None, [item(r) for r in take(["bench/README.md"] + [r for r in pages if r.startswith("bench/")])])]
+    bench = [Group(None, [item(r) for r in take(
+        ["bench/README.md"] + [r for r in pages if r.startswith("bench/")] + ["policy-cost.md"]
+    )])]
 
     other = [r for r in pages if r not in placed]
     if other:
