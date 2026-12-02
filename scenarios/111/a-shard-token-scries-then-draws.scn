@@ -1,0 +1,47 @@
+# A Shard token has "{2}, Sacrifice this token: Scry 1, then draw a card"
+# (CR 111.10e). The scry (CR 701.22a) is done before the draw:
+# bottoming the top card makes the next one the card drawn.
+scenario a-shard-token-scries-then-draws
+cites 111.10 111.10e 701.22a
+source cr-rule 111.10e
+seats 2
+format duel
+tag token decision
+def "Glass Bloom" sorcery cost {U} token 1 "Glass Piece"
+def "Glass Piece" token-kind Shard
+
+[setup]
+card p1 hand "Glass Bloom" as @bloom
+card p1 library "Top Card" as @a
+card p1 library "Next Card" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {U}{2}
+await @piece "Glass Piece"
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bloom
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 enchantment
+
+[actions]
+p1 activate @piece
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+tokens p1 0
+
+[actions]
+p1 choose @a
+
+[expect]
+zone @b hand
+zone @a library
+count p1 hand 1

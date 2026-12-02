@@ -17,13 +17,19 @@ pub const SEAT_BYTES: usize = seat_at::SIZE;
 pub const CELL_BYTES: usize = counter_cell_at::SIZE;
 
 fn put(b: &mut [u8], at: usize, x: &[u8]) {
-    b[at..at + x.len()].copy_from_slice(x);
+    if let Some(d) = b.get_mut(at..at + x.len()) {
+        d.copy_from_slice(x);
+    }
 }
 fn u16_at(b: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([b[at], b[at + 1]])
+    b.get(at..at + 2)
+        .and_then(|s| <[u8; 2]>::try_from(s).ok())
+        .map_or(0, u16::from_le_bytes)
 }
 fn u32_at(b: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
+    b.get(at..at + 4)
+        .and_then(|s| <[u8; 4]>::try_from(s).ok())
+        .map_or(0, u32::from_le_bytes)
 }
 
 /// The slot as its 64 spec bytes.

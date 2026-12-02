@@ -1,0 +1,65 @@
+# Proliferate chooses any number of permanents and/or players that have a
+# counter, then gives each one additional counter of each kind it already has
+# (CR 701.34, 701.34a). Permanents and players without counters are skipped;
+# unchosen ones are unchanged.
+#
+# The engine routine asks one yes/no decision per counter-holding permanent
+# (in slot order) and then per counter-holding player (in turn order), then
+# applies every addition in one batch.
+scenario proliferate-adds-one-of-each-kind-to-the-chosen
+cites 701.34 701.34a
+source cr-rule 701.34a
+seats 4
+format commander
+tag multiplayer counters decision
+def "Spread the Blight" sorcery cost {B} proliferate
+def "Moss Guard" creature 2/2
+def "Stone Warden" creature 3/3
+def "Ash Stalker" creature 3/3
+def "Plain Scout" creature 2/2
+
+[setup]
+card p1 battlefield "Moss Guard" as @a counter +1/+1 3
+card p1 battlefield "Stone Warden" as @b counter +1/+1 1 counter loyalty 1
+card p1 battlefield "Moss Guard" as @c counter +1/+1 2
+card p2 battlefield "Ash Stalker" as @d counter -1/-1 1
+card p1 battlefield "Plain Scout" as @e
+card p1 hand "Spread the Blight" as @spell
+mana p1 {B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 4
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+# Permanents with counters in slot order (@a, @b, @c, @d; @e has none and is skipped):
+p1 choose yes
+p1 choose yes
+p1 choose no
+p1 choose yes
+# Players with counters in turn order (p2; p1, p3, p4 have none and are skipped):
+p1 choose yes
+
+[expect]
+counter @a +1/+1 4
+counter @b +1/+1 2
+counter @b loyalty 2
+counter @c +1/+1 2
+counter @d -1/-1 2
+counter @e +1/+1 0
+poison p2 5
+poison p1 0
+zone @spell graveyard

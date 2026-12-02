@@ -7,13 +7,15 @@
 //! the registers, multiply wrongly or clamp negative values.
 
 mod clash;
+mod proliferate;
 
-use super::{Ids, Row, ScenarioProgram, TriggerWord, routine};
+use super::{Ids, Row, ScenarioProgram, TriggerWord, routine, words};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_keywords::M;
+use gx_prog::filter::MAX_WORDS;
 use gx_state::event::counter::POISON as POISON_ID;
-use gx_view::ce::part::{Filter, Op, Part, layer};
+use gx_view::ce::part::{Filter, Op, Part, layer, zone_bit};
 use gx_view::sba_cand::counter::PLUS_ONE;
 
 /// The `keywords` lane's `triggered` event words.
@@ -110,7 +112,7 @@ fn text(kind: u8, times: u8, m: Mutation) -> String {
 pub(super) fn row(
     d: &Def,
     _i: usize,
-    _ids: &mut Ids,
+    ids: &mut Ids,
     mutation: Mutation,
     row: &mut Row,
 ) -> Result<(), String> {
@@ -121,6 +123,15 @@ pub(super) fn row(
         row.ops = clash::build(wrong(mutation))?;
         // Two set registers: the card named, and the cards put on the bottom.
         row.regs = 2 << 4 | 1;
+    }
+    if d.cr2_keywords.proliferate {
+        let f = words::filter(0, &[], zone_bit::BATTLEFIELD, ids, Mutation::None)?;
+        let mut consts = vec![0u32; MAX_WORDS];
+        f.encode(&mut consts);
+        row.consts = consts;
+        row.ops = proliferate::build(wrong(mutation))?;
+        // One set register: the chosen permanents to proliferate.
+        row.regs = 1 << 4 | 1;
     }
     Ok(())
 }

@@ -37,9 +37,6 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/event.rs	Event::write_set
 panic:indexing_slicing	gx-state	crates/gx-state/src/event.rs	bucket::build
 panic:indexing_slicing	gx-state	crates/gx-state/src/event.rs	bucket::id
 panic:indexing_slicing	gx-state	crates/gx-state/src/event.rs	check_catalogue
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/bytes.rs	put
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/bytes.rs	u16_at
-panic:indexing_slicing	gx-state	crates/gx-state/src/event/bytes.rs	u32_at
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Regions::fold_add_step
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Regions::fold_choice_made
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/control.rs	Regions::fold_frame_pop
@@ -93,14 +90,6 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::rollb
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::truncate
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::write_header
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	full_from_bytes
-panic:indexing_slicing	gx-state	crates/gx-state/src/rng.rs	Recorder::words
-panic:indexing_slicing	gx-state	crates/gx-state/src/rng.rs	Seen::contains
-panic:indexing_slicing	gx-state	crates/gx-state/src/rng.rs	Seen::insert
-panic:indexing_slicing	gx-state	crates/gx-state/src/rng.rs	Xoshiro256::from_bytes
-panic:indexing_slicing	gx-state	crates/gx-state/src/rng.rs	Xoshiro256::from_seed
-panic:indexing_slicing	gx-state	crates/gx-state/src/rng.rs	Xoshiro256::to_bytes
-panic:indexing_slicing	gx-state	crates/gx-state/src/rng.rs	fisher_yates::FnMut(u32) -> Result
-panic:indexing_slicing	gx-state	crates/gx-state/src/rng.rs	permute
 panic:indexing_slicing	gx-state	crates/gx-state/src/store.rs	Store::EMPTY
 panic:indexing_slicing	gx-state	crates/gx-state/src/store.rs	Store::create
 panic:indexing_slicing	gx-state	crates/gx-state/src/store.rs	Store::obj

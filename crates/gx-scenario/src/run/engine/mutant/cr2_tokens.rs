@@ -95,6 +95,8 @@ group! {
     /// The "manifests dread" trigger listens for a permanent becoming tapped,
     /// so manifesting dread never triggers it (CR 701.62b).
     DreadTriggerSilent,
+    /// A Shard token's ability draws before it scries (CR 111.10e).
+    ShardDrawsFirst,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -102,12 +104,12 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (
         M::KindEffectsLost,
-        &["111.10a", "111.10b", "111.10c", "111.10f", "111.10g", "111.10x"],
+        &["111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10x"],
     ),
     (
         M::KindTypesLost,
         &[
-            "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10f", "111.10g", "111.10x",
+            "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g", "111.10x",
             "701.16", "701.16a", "701.7",
         ],
     ),
@@ -137,6 +139,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TurnUpAllowsSpell, &["701.58g"]),
     (M::DreadNoGraveyard, &["701.62", "701.62a"]),
     (M::DreadTriggerSilent, &["701.62b"]),
+    (M::ShardDrawsFirst, &["111.10e"]),
 ];
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.

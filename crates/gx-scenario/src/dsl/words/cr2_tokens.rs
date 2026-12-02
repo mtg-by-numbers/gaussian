@@ -36,6 +36,7 @@ pub struct Cr2TokensWords {
 /// Card type bits (02-signature order).
 const ARTIFACT: u16 = 1 << 0;
 const CREATURE: u16 = 1 << 3;
+const ENCHANTMENT: u16 = 1 << 5;
 
 /// Colour bits, W U B R G at 0 to 4.
 const BLACK: u8 = 1 << 2;
@@ -79,9 +80,9 @@ fn any_colour(cost: &str, tap: bool) -> Vec<Activated> {
 }
 
 /// The predefined token `name` (CR 111.10): a Treasure, Food, Gold, Walker,
-/// Clue, Blood or Heartwood token. The others (Shard, Powerstone,
+/// Clue, Blood, Heartwood or Shard token. The others (Powerstone,
 /// Incubator, the Roles, Map, Junk, Lander, Mutagen, Vibranium) need
-/// scry, mana restrictions, double faces, auras or searches the card
+/// mana restrictions, double faces, auras or searches the card
 /// table does not carry.
 fn kind(name: &str) -> Option<Kind> {
     let draw = "DRAW ctx.controller, #1; RET";
@@ -147,6 +148,21 @@ fn kind(name: &str) -> Option<Kind> {
                 ],
             )
         },
+        // CR 111.10e: a colourless Shard enchantment, "{2}, Sacrifice this
+        // token: Scry 1, then draw a card."
+        "Shard" => Kind {
+            types: ENCHANTMENT,
+            subtype: "Shard",
+            colours: 0,
+            pt: None,
+            abilities: vec![ability(
+                "{2}",
+                false,
+                true,
+                "SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; DRAW ctx.controller, #1; RET",
+                &[],
+            )],
+        },
         _ => return None,
     })
 }
@@ -155,11 +171,13 @@ fn kind(name: &str) -> Option<Kind> {
 fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let name =
-        c.word("a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Heartwood)")?;
+        c.word("a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Heartwood, Shard)")?;
     let Some(k) = kind(name) else {
         return err(
             line,
-            format!("token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood or Heartwood"),
+            format!(
+                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Heartwood or Shard"
+            ),
         );
     };
     d.types |= k.types;

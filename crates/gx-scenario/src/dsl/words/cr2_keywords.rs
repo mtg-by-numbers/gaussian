@@ -13,6 +13,12 @@
 //! put theirs on the bottom, and the cards move together; the caster gains 3
 //! life if their card has a higher mana value than every other revealed card
 //! (701.30d). A hand-written routine, not compiled from IR.
+//!
+//! `proliferate`: the caster chooses any number of permanents and players that
+//! have a counter (one yes/no choice per counter-holding permanent, then per
+//! counter-holding player), then adds one counter of each kind already present
+//! on each chosen one in a single batch (CR 701.34, 701.34a). A hand-written
+//! routine, not compiled from IR.
 
 use super::{Def, Problem, Word};
 use crate::dsl::{Cur, err};
@@ -49,6 +55,8 @@ pub struct Cr2KeywordsWords {
     pub scales: Vec<Scale>,
     /// Whether the def has the `clash` word.
     pub clash: bool,
+    /// Whether the def has the `proliferate` word.
+    pub proliferate: bool,
 }
 
 fn scales(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -76,6 +84,11 @@ fn clash(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn proliferate(_: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_keywords.proliferate = true;
+    Ok(())
+}
+
 /// The `keywords` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -88,6 +101,11 @@ pub const WORDS: &[Word] = &[
         parse: clash,
         help: "clash: every player clashes, and the caster gains 3 life on a win (CR 701.30)",
     },
+    Word {
+        name: "proliferate",
+        parse: proliferate,
+        help: "proliferate: choose permanents and players with counters, then add one of each kind (CR 701.34)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `keywords` lane adds; the
@@ -99,15 +117,20 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     if d.cr2_keywords.scales.len() > 1 {
         return err(line, "a def has at most one scales word");
     }
-    let writes = !d.cr2_keywords.scales.is_empty() || d.cr2_keywords.clash;
-    if writes && (d.does.is_some() || !d.effects.list.is_empty()) {
+    let writers = usize::from(!d.cr2_keywords.scales.is_empty())
+        + usize::from(d.cr2_keywords.clash)
+        + usize::from(d.cr2_keywords.proliferate);
+    if writers > 1 {
         return err(
             line,
-            "scales and clash write the routine: no does or effect word",
+            "a def has at most one of scales, clash and proliferate",
         );
     }
-    if d.cr2_keywords.clash && !d.cr2_keywords.scales.is_empty() {
-        return err(line, "a def has scales or clash, not both");
+    if writers > 0 && (d.does.is_some() || !d.effects.list.is_empty()) {
+        return err(
+            line,
+            "scales, clash and proliferate write the routine: no does or effect word",
+        );
     }
     Ok(())
 }
