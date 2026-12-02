@@ -49,6 +49,8 @@ pub enum Op {
     SetPower,
     /// Layer 7b: base toughness becomes `t` (CR 613.4b).
     SetToughness,
+    /// Layer 7c: P/T change by `p*n, t*n` for battlefield objects matching `arg` (low 16: types, 16..18: `Rel`).
+    ModPtCount,
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).

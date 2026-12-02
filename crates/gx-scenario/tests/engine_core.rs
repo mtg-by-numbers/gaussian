@@ -507,3 +507,65 @@ fn role_monster_and_cursed_faces_and_mutants() {
                def \"M\" token-kind RoleMonster\n[setup]\nturn p1 main1\n";
     assert!(dsl::parse(dup).is_err(), "duplicate target refused");
 }
+
+/// CR 111.10m, n, p, q, r: the five part-two Role faces (Royal, Sorcerer,
+/// Virtuous, Wicked, Young Hero) pass on the real engine and fail under every
+/// mutant targeting them.
+#[test]
+fn role_part_two_faces_and_mutants() {
+    use gx_scenario::ledger::root;
+    use gx_scenario::run::engine::Mutation;
+    let base = root().expect("repo root");
+    let pin = Pin::parse("111.10\n111.10m\n111.10n\n111.10p\n111.10q\n111.10r\n");
+    let cases: [(&str, &[&str]); 5] = [
+        (
+            "scenarios/111/a-wicked-role-pumps-and-drains-when-it-dies.scn",
+            &[
+                "RoleBonusLost",
+                "WickedNoDrain",
+                "KindEffectsLost",
+                "KindTypesLost",
+            ],
+        ),
+        (
+            "scenarios/111/a-virtuous-role-counts-your-enchantments.scn",
+            &[
+                "RoleBonusLost",
+                "VirtuousCountsNone",
+                "KindEffectsLost",
+                "KindTypesLost",
+            ],
+        ),
+        (
+            "scenarios/111/a-royal-role-pumps-and-gives-ward.scn",
+            &[
+                "RoleBonusLost",
+                "RoyalNoWard",
+                "KindEffectsLost",
+                "KindTypesLost",
+            ],
+        ),
+        (
+            "scenarios/111/a-sorcerer-role-scries-when-attacking.scn",
+            &["SorcererNoScry", "KindEffectsLost", "KindTypesLost"],
+        ),
+        (
+            "scenarios/111/a-young-hero-role-adds-counter-when-small.scn",
+            &["YoungHeroNoCounter", "KindEffectsLost", "KindTypesLost"],
+        ),
+    ];
+    for (rel, mutants) in cases {
+        let text = std::fs::read_to_string(base.join(rel)).expect(rel);
+        let sc = dsl::parse(&text).unwrap_or_else(|e| panic!("{rel}: {e:?}"));
+        assert_eq!(
+            run::run(&sc, &pin, &mut CoreEngine::new()),
+            Outcome::Pass,
+            "{rel} clean"
+        );
+        for name in mutants {
+            let m = Mutation::by_name(name).unwrap_or_else(|| panic!("missing {name}"));
+            let out = run::run(&sc, &pin, &mut CoreEngine::mutant(m));
+            assert!(is_fail(&out), "{rel} under {name}: {out:?}");
+        }
+    }
+}

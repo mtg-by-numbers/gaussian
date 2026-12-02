@@ -16,11 +16,11 @@
 //! reads it in `run::engine::program::cr2_tokens`. Parsing is tooling: it
 //! allocates.
 
-use super::ability::{Activated, LegWord, Owner};
+use super::ability::{Activated, FilterWords, LegWord, Owner, Triggered};
 use super::face::keyword;
 use super::statics::{Scope, SubOp, SubStatic};
 use super::{Def, Problem, Word};
-use crate::dsl::{Cur, TargetKind, err};
+use crate::dsl::{Cur, TargetKind, Where, err};
 
 /// What the `tokens` lane's words fill in a `def`.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -61,6 +61,7 @@ struct Kind {
     enchant: Option<TargetKind>,
     abilities: Vec<Activated>,
     statics: Vec<SubStatic>,
+    triggers: Vec<Triggered>,
 }
 
 /// `{COST}, [{T},] [extra]: ASM` as an activated ability, the mana words
@@ -89,30 +90,107 @@ fn any_colour(cost: &str, tap: bool) -> Vec<Activated> {
         .collect()
 }
 
-/// A predefined Role Aura enchantment token face (CR 111.10j, 111.10k).
+/// One triggered ability attached to the enchanted creature (`from "attached"`).
+fn attached_trigger(on: &str, does: &str) -> Triggered {
+    Triggered {
+        on: on.to_string(),
+        batch: false,
+        this: gx_prog::spell::this::ANY,
+        filter: Some(FilterWords {
+            wheres: vec![Where::Attached],
+            ..FilterWords::default()
+        }),
+        does: does.to_string(),
+        aim: Default::default(),
+    }
+}
+
+/// A predefined Role Aura enchantment token face (CR 111.10j, k, m, n, p, q, r;
+/// letter pairing is an unverified alphabetical guess).
 fn role_kind(name: &str) -> Option<Kind> {
-    let statics = match name {
-        // CR 111.10k (alphabetical guess): Monster Role Aura enchantment token,
-        // "Enchant creature" and "Enchanted creature gets +1/+1 and has trample."
-        "RoleMonster" => vec![
-            SubStatic {
-                op: SubOp::Pump(1, 1),
+    let pump = SubStatic {
+        op: SubOp::Pump(1, 1),
+        name: String::new(),
+        scope: Scope::Attached,
+    };
+    let (statics, triggers) = match name {
+        // CR 111.10k (alphabetical guess): Monster Role, "+1/+1 and trample."
+        "RoleMonster" => (
+            vec![
+                pump,
+                SubStatic {
+                    op: SubOp::Grant(keyword("trample").unwrap_or(0)),
+                    name: "trample".to_string(),
+                    scope: Scope::Attached,
+                },
+            ],
+            Vec::new(),
+        ),
+        // CR 111.10j (alphabetical guess): Cursed Role, "Enchanted creature is 1/1."
+        "RoleCursed" => (
+            vec![SubStatic {
+                op: SubOp::SetPt(1, 1),
                 name: String::new(),
                 scope: Scope::Attached,
-            },
-            SubStatic {
-                op: SubOp::Grant(keyword("trample").unwrap_or(0)),
-                name: "trample".to_string(),
+            }],
+            Vec::new(),
+        ),
+        // CR 111.10m (alphabetical guess): Royal Role, "+1/+1 and ward {1}."
+        "RoleRoyal" => (
+            vec![
+                pump,
+                SubStatic {
+                    op: SubOp::Grant(
+                        keyword("ward").unwrap_or(0) | (1u64 << gx_view::chars::WARD_ARG),
+                    ),
+                    name: "ward".to_string(),
+                    scope: Scope::Attached,
+                },
+            ],
+            Vec::new(),
+        ),
+        // CR 111.10n (alphabetical guess): Sorcerer Role, attack trigger: scry 1
+        // (held on the Role face via `from "attached"` because granted triggers are not built).
+        "RoleSorcerer" => (
+            Vec::new(),
+            vec![attached_trigger(
+                "attacks",
+                "SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; RET",
+            )],
+        ),
+        // CR 111.10p (alphabetical guess): Virtuous Role, "+1/+1 for each enchantment you control."
+        "RoleVirtuous" => (
+            vec![SubStatic {
+                op: SubOp::PumpPer(1, 1, ENCHANTMENT, 1),
+                name: String::new(),
                 scope: Scope::Attached,
-            },
-        ],
-        // CR 111.10j (alphabetical guess): Cursed Role Aura enchantment token,
-        // "Enchant creature" and "Enchanted creature is 1/1."
-        "RoleCursed" => vec![SubStatic {
-            op: SubOp::SetPt(1, 1),
-            name: String::new(),
-            scope: Scope::Attached,
-        }],
+            }],
+            Vec::new(),
+        ),
+        // CR 111.10q (alphabetical guess): Wicked Role, "+1/+1" and
+        // "When this token is put into a graveyard from the battlefield, each opponent loses 1 life."
+        "RoleWicked" => (
+            vec![pump],
+            vec![Triggered {
+                on: "dies".to_string(),
+                batch: false,
+                this: gx_prog::spell::this::SOURCE,
+                filter: None,
+                does: "BATCH_OPEN; FOR_EACH_SEAT r0, #1, #4; LOSE_LIFE r0, #1; NEXT #1; BATCH_CLOSE; RET"
+                    .to_string(),
+                aim: Default::default(),
+            }],
+        ),
+        // CR 111.10r (alphabetical guess): Young Hero Role, attack trigger:
+        // "if its toughness is 3 or less, put a +1/+1 counter on it" (on the Role face,
+        // paired with `cond::ATTACHED` in `program::cr2_tokens::link`).
+        "RoleYoungHero" => (
+            Vec::new(),
+            vec![attached_trigger(
+                "attacks",
+                "LOAD r2, #0; GET r0, ctx.self, #10; GET r1, r0, #2; LE r2, r1, #3; JUMP_IF_NOT r2, #6; ADD_COUNTERS r0, #1, #1; RET",
+            )],
+        ),
         _ => return None,
     };
     Some(Kind {
@@ -124,13 +202,15 @@ fn role_kind(name: &str) -> Option<Kind> {
         enchant: Some(TargetKind::Creature),
         abilities: Vec::new(),
         statics,
+        triggers,
     })
 }
 
 /// The predefined token `name` (CR 111.10): Treasure, Food, Gold, Walker,
-/// Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster or
-/// RoleCursed. The others (Incubator, the remaining Roles, Map, Junk, Lander,
-/// Mutagen) are not yet built in the scenario card table.
+/// Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster,
+/// RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or
+/// RoleYoungHero. The others (Incubator, Map, Junk, Lander, Mutagen) are not
+/// yet built in the scenario card table.
 fn kind(name: &str) -> Option<Kind> {
     if let Some(r) = role_kind(name) {
         return Some(r);
@@ -156,6 +236,7 @@ fn kind(name: &str) -> Option<Kind> {
         enchant: None,
         abilities,
         statics: Vec::new(),
+        triggers: Vec::new(),
     };
     Some(match name {
         // CR 111.10a: "{T}, Sacrifice this token: Add one mana of any color."
@@ -183,6 +264,7 @@ fn kind(name: &str) -> Option<Kind> {
             enchant: None,
             abilities: Vec::new(),
             statics: Vec::new(),
+            triggers: Vec::new(),
         },
         // CR 111.10f: "{2}, Sacrifice this token: Draw a card."
         "Clue" => artifact(&["Clue"], vec![ability("{2}", false, true, draw, &[])]),
@@ -237,6 +319,7 @@ fn kind(name: &str) -> Option<Kind> {
                 &[],
             )],
             statics: Vec::new(),
+            triggers: Vec::new(),
         },
         _ => return None,
     })
@@ -246,13 +329,13 @@ fn kind(name: &str) -> Option<Kind> {
 fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let name = c.word(
-        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster, RoleCursed)",
+        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
     )?;
     let Some(k) = kind(name) else {
         return err(
             line,
             format!(
-                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster or RoleCursed"
+                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
             ),
         );
     };
@@ -274,6 +357,10 @@ fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     for a in k.abilities {
         d.activated.push(a);
         d.last = Owner::Activated(d.activated.len() - 1);
+    }
+    for t in k.triggers {
+        d.triggered.push(t);
+        d.last = Owner::Triggered(d.triggered.len() - 1);
     }
     d.cr2_tokens.kind = Some(name.to_string());
     Ok(())

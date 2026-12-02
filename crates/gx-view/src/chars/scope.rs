@@ -145,4 +145,51 @@ impl Walk<'_, '_> {
             derive::put(out, o, member);
         }
     }
+
+    /// Layer-7c dynamic count pump (`Op::ModPtCount`, CR 613.4c): counts
+    /// non-phased battlefield permanents matching `p.arg` (low 16 bits
+    /// `types_any`, bits 16..18 controller relation: 0 any, 1 you, 2 opponent)
+    /// and adds `(p.p * n, p.t * n)` to every member in `mem`.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn apply_mod_pt_count(&mut self, p: &Part, mem: &[u32], ctl: u8) {
+        let types_any = p.arg as u16;
+        let rel = (p.arg >> 16) as u8;
+        let mut n = 0i32;
+        for si in 0..self.f.slot_high {
+            let Some(slot) = self.f.slots.get(si) else {
+                continue;
+            };
+            if slot.zone == gx_state::zone::NONE || slot.status & status::PHASED_OUT != 0 {
+                continue;
+            }
+            let Some(w) = self.walk.get(si) else {
+                continue;
+            };
+            let s = sig_of(w);
+            if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
+                continue;
+            }
+            if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
+                continue;
+            }
+            let ok = match rel {
+                1 => w.controller() == ctl,
+                2 => w.controller() != ctl,
+                _ => true,
+            };
+            if ok {
+                n += 1;
+            }
+        }
+        let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+        let dp = clamp(i32::from(p.p).saturating_mul(n));
+        let dt = clamp(i32::from(p.t).saturating_mul(n));
+        for o in derive::members(mem) {
+            if let Some(x) = self.walk.get_mut(o) {
+                x.power = x.power.saturating_add(dp);
+                x.toughness = x.toughness.saturating_add(dt);
+            }
+        }
+    }
 }

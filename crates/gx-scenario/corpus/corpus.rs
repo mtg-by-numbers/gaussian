@@ -508,3 +508,46 @@ fn entry_reads_the_old_face_fails_614_12_scenarios_at_expect() {
         assert_eq!(fails[0].msg, want, "{rel}");
     }
 }
+
+/// `DepartedLifeMoves` kills `a-departed-seat-gains-no-life` (CR 800.4i) at
+/// the direct `GAIN_LIFE` block's `life p2 40` expectation (p2 goes to 43),
+/// and leaves `a-choice-outlives-its-decider` untouched.
+#[test]
+fn departed_life_moves_fails_at_life_expectation() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+
+    let life = root.join("scenarios/800/a-departed-seat-gains-no-life.scn");
+    let good = run::run_file(&root, &life, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass);
+    let (bad, why) = run::run_file_traced(
+        &root,
+        &life,
+        &inputs.pin,
+        &mut run::CoreEngine::mutant(M::DepartedLifeMoves),
+    );
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let run::Outcome::Fail(problems) = &bad.outcome else {
+        panic!("expected failure, got {:?}", bad.outcome);
+    };
+    assert_eq!(problems[0].line, 43, "{problems:?}");
+    assert_eq!(
+        problems[0].msg, "expected Life(Seat(1), 40), engine has life 43",
+        "{problems:?}"
+    );
+    assert_eq!(problems[1].line, 44, "{problems:?}");
+    assert_eq!(
+        problems[1].msg, "expected Events(\"GainLife\", 0), engine has 1 GainLife",
+        "{problems:?}"
+    );
+
+    let choice = root.join("scenarios/800/a-choice-outlives-its-decider.scn");
+    let untouched = run::run_file(
+        &root,
+        &choice,
+        &inputs.pin,
+        &mut run::CoreEngine::mutant(M::DepartedLifeMoves),
+    );
+    assert_eq!(untouched.outcome, run::Outcome::Pass);
+}

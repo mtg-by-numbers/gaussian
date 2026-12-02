@@ -311,6 +311,132 @@ fn ward_cost_of(prog: &dyn Program, e: &gx_state::store::d06_layers::ChEntry) ->
     prog.ward_cost(copy_val::card(e.copy), face)
 }
 
+/// Borrowed store and derived views for inspecting granted ward entries.
+struct WardRead<'a> {
+    slots: &'a [gx_state::store::d01_store_identity_zones::Slot],
+    ce_recs: &'a [CeRecord],
+    locked: &'a [u32],
+    v: &'a gx_view::derive::View<'a>,
+    prog: &'a dyn Program,
+}
+
+/// Whether live layer-6 `ce_e` (with part `p`) applies to battlefield slot `si`
+/// (`e` its current `chars` entry).
+fn ce_reaches_slot(
+    rd: &WardRead<'_>,
+    ce_e: &gx_state::store::d06_layers::CeEntry,
+    p: &gx_view::ce::part::Part,
+    si: usize,
+    e: &gx_state::store::d06_layers::ChEntry,
+) -> bool {
+    use gx_state::event::emit::ce_scope;
+    use gx_view::ce::part::Rel;
+    if let Some(set) = ce_scope::set(ce_e.scope) {
+        let w = rd.slots.len() / 32;
+        return rd
+            .locked
+            .get(set * w..(set + 1) * w)
+            .is_some_and(|words| zone::bit(words, si));
+    }
+    if ce_e.scope != ce_scope::NONE {
+        return store::resolve(rd.slots, ObjRef::from_u32(ce_e.scope)).map(usize::from) == Some(si);
+    }
+    let fl = &p.filter;
+    let you = if ce_e.record == gx_view::ce::NO_RECORD {
+        let Some(src) = store::resolve(rd.slots, ObjRef::from_u32(ce_e.src)).map(usize::from)
+        else {
+            return false;
+        };
+        let Some(src_ch) = chars::get(rd.v, src) else {
+            return false;
+        };
+        if src_ch.flags & chars::ch_flag::LOST_ALL != 0 {
+            return false;
+        }
+        if fl.attached {
+            let linked = rd
+                .slots
+                .get(src)
+                .and_then(|x| store::resolve(rd.slots, ObjRef::from_u32(x.attached)))
+                .map(usize::from)
+                == Some(si);
+            if !linked {
+                return false;
+            }
+            if fl.types_any == 0 && fl.ctl == Rel::Any {
+                return true;
+            }
+        } else if fl.self_only {
+            return src == si;
+        }
+        if fl.other && src == si {
+            return false;
+        }
+        src_ch.controller()
+    } else {
+        rd.ce_recs
+            .get(usize::from(ce_e.record))
+            .map_or(0, |rec| rec.controller())
+    };
+    if fl.types_any != 0 && chars::types(e) & fl.types_any == 0 {
+        return false;
+    }
+    match fl.ctl {
+        Rel::Any => true,
+        Rel::You => e.controller() == you,
+        Rel::Opponent => e.controller() != you,
+    }
+}
+
+/// Appends every ward trigger for targeted opponent permanent `si` (`e` its
+/// `chars` entry, already verified to have `kw::WARD`): granted ward abilities
+/// from layer-6 `Op::AddKeywords` entries carrying a non-zero ward byte in
+/// `arg >> WARD_ARG`, plus printed/cloaked ward when not stripped by `LOST_ALL`.
+#[cold]
+#[inline(never)]
+fn collect_ward_triggers(
+    rd: &WardRead<'_>,
+    si: usize,
+    e: &gx_state::store::d06_layers::ChEntry,
+    fire: &mut [(u8, u16); 16],
+    nf: &mut usize,
+) -> Result<(), StepError> {
+    let ctl = e.controller();
+    let mut granted = 0usize;
+    for ce_e in gx_view::ce::entries(rd.v) {
+        if ce_e.layer != layer::L6 {
+            continue;
+        }
+        let Some(p) = gx_view::ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
+            continue;
+        };
+        if p.op != gx_view::ce::part::Op::AddKeywords || p.arg & kw::WARD == 0 {
+            continue;
+        }
+        let code = ((p.arg >> chars::WARD_ARG) & 0xFF) as u16;
+        if code != 0 && ce_reaches_slot(rd, &ce_e, &p, si, e) {
+            if let Some(dst) = fire.get_mut(*nf) {
+                *dst = (ctl, WARD_BASE | code);
+                *nf += 1;
+            }
+            granted += 1;
+        }
+    }
+    if e.flags & chars::ch_flag::LOST_ALL == 0 {
+        let printed = ward_cost_of(rd.prog, e);
+        if printed != [0; 8] || granted == 0 {
+            let Some(ab) = encode_ward(rd.prog, printed) else {
+                return Err(super::step_error(TrigError::Full));
+            };
+            if let Some(dst) = fire.get_mut(*nf) {
+                *dst = (ctl, ab);
+                *nf += 1;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// CR 702.21a, 603.2f: when stack object `stack_obj` controlled by `caster`
 /// becomes cast/activated/placed with targets, pends one Ward trigger for each
 /// distinct opponent-controlled permanent with `kw::WARD` among its targets.
@@ -355,7 +481,7 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(());
     }
     cx.pull(ViewId::Chars)?;
-    let mut fire = [(0u8, 0u16); 8];
+    let mut fire = [(0u8, 0u16); 16];
     let mut nf = 0usize;
     {
         let r = cx.g.regions();
@@ -377,13 +503,14 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 && chars::has(&e, kw::WARD)
                 && e.controller() != caster
             {
-                let Some(ab) = encode_ward(prog, ward_cost_of(prog, &e)) else {
-                    return Err(super::step_error(TrigError::Full));
+                let rd = WardRead {
+                    slots: r.slots,
+                    ce_recs: r.ce,
+                    locked: r.locked,
+                    v: &v,
+                    prog,
                 };
-                if let Some(dst) = fire.get_mut(nf) {
-                    *dst = (e.controller(), ab);
-                    nf += 1;
-                }
+                collect_ward_triggers(&rd, si, &e, &mut fire, &mut nf)?;
             }
         }
     }

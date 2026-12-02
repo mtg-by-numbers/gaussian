@@ -356,6 +356,11 @@ impl Walk<'_, '_> {
             self.nfixed += 1;
         }
         let ctl = effect_controller(self.f, self.walk, e);
+        if p.op == Op::ModPtCount {
+            self.apply_mod_pt_count(&p, mem, ctl);
+            derive::put(self.started, e.effect as usize, true);
+            return Ok(());
+        }
         let regs = (e.record != ce::NO_RECORD)
             .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
             .flatten();
@@ -450,6 +455,10 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
 /// Where an [`Op::AddKeywords`] part that grants protection holds its
 /// quality: `arg` bits 48 to 55, a colours mask (CR 702.16a).
 pub const PROTECTION_ARG: u32 = 48;
+
+/// Where an [`Op::AddKeywords`] part that grants ward (without protection)
+/// holds its compact ward code byte: `arg` bits 48 to 55 (CR 702.21a).
+pub const WARD_ARG: u32 = 48;
 
 /// Bit 5 of `protection: u8`: protection from everything (CR 702.16j).
 pub const PROTECTION_EVERYTHING: u8 = 1 << 5;

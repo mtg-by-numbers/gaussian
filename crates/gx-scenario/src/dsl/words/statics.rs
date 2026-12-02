@@ -25,6 +25,8 @@ pub enum SubOp {
     Set,
     SetPt(i16, i16),
     Pump(i16, i16),
+    /// Layer-7c dynamic pump `(p, t)` per battlefield permanent matching `(types_any, rel)`.
+    PumpPer(i16, i16, u16, u8),
     Grant(u64),
 }
 

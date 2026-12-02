@@ -88,6 +88,13 @@ pub(super) fn statics(
             SubOp::Set => (layer::L4, Op::SetSubtypes, u64::from(ids.id(&s.name)), 0, 0),
             SubOp::SetPt(p, t) => (layer::L7B, Op::SetPt, 0, p, t),
             SubOp::Pump(p, t) => (layer::L7C, Op::ModPt, 0, p, t),
+            SubOp::PumpPer(p, t, types, rel) => (
+                layer::L7C,
+                Op::ModPtCount,
+                u64::from(types) | (u64::from(rel) << 16),
+                p,
+                t,
+            ),
             SubOp::Grant(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
         };
         st.push(Static {
