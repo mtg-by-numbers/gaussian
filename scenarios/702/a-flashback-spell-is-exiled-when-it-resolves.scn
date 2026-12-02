@@ -1,0 +1,29 @@
+# Flashback lets a card be cast from its owner's graveyard for its flashback
+# cost, and exiles it instead of putting it anywhere else when it leaves the
+# stack after resolving (CR 702.34a).
+scenario a-flashback-spell-is-exiled-when-it-resolves
+cites 702.34a
+source cr-rule 702.34a
+seats 2
+format duel
+tag cast keyword flashback
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 graveyard "Ember Verse" as @verse
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse as flashback target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @verse exile
+count p1 graveyard 0
+pool p1 1

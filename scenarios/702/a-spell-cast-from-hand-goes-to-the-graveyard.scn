@@ -1,0 +1,42 @@
+# A card with flashback cast normally from hand (without paying the flashback
+# cost) goes to its owner's graveyard when it resolves; only a copy cast for
+# its flashback cost is exiled on leaving the stack (CR 702.34a).
+scenario a-spell-cast-from-hand-goes-to-the-graveyard
+cites 702.34a
+source cr-rule 702.34a
+seats 2
+format duel
+tag cast keyword flashback
+def "Ember Verse" sorcery cost {2}{R} alt-cost "{R}" target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 hand "Ember Verse" as @verse
+card p1 graveyard "Ember Verse" as @flash
+mana p1 {C}{C}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @verse target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 17
+zone @verse graveyard
+count p1 graveyard 2
+pool p1 1
+
+[actions]
+p1 cast @flash as flashback target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 14
+zone @verse graveyard
+zone @flash exile
+count p1 graveyard 1
+pool p1 0

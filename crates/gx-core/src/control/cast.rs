@@ -52,7 +52,7 @@ mod faces;
 mod flex;
 mod kick;
 pub(crate) mod modes;
-pub(super) mod origin;
+pub(crate) mod origin;
 mod targets;
 mod total;
 mod walk;

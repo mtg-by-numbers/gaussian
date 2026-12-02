@@ -259,17 +259,24 @@ pub(super) fn announce<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(None)
 }
 
-/// The zone spell `o` leaves the stack for instead of its owner's
+/// The zone a spell in slot `s` leaves the stack for instead of its owner's
 /// graveyard (CR 608.2n), when the way it was cast says so: exile for a
 /// spell cast with flashback (CR 702.34a), whether it resolved, was
 /// countered or had no legal target. A copy of such a spell was not cast
 /// (CR 707.10), so it keeps the graveyard (where it ceases to exist).
+pub(crate) fn leave_to_slot(
+    s: &gx_state::store::d01_store_identity_zones::Slot,
+    n: usize,
+) -> Option<u8> {
+    (s.cast_as == FLASHBACK && s.status & (status::TOKEN | status::COPY) == 0)
+        .then(|| zone::exile(n))
+}
+
+/// [`leave_to_slot`] for spell `o` in `cx`.
 pub(crate) fn leave_to<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
 ) -> Option<u8> {
     let r = cx.g.regions();
-    let s = r.slots.get(usize::from(o.slot))?;
-    (s.cast_as == FLASHBACK && s.status & (status::TOKEN | status::COPY) == 0)
-        .then(|| zone::exile(r.n))
+    leave_to_slot(r.slots.get(usize::from(o.slot))?, r.n)
 }

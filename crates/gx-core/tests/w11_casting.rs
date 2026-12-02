@@ -563,6 +563,49 @@ fn a_flashback_spell_that_fizzles_is_exiled() {
     assert_eq!(w.zone_of(slot), zone::exile(4));
 }
 
+/// CR 701.6a, 702.34a: a flashback spell countered by `COUNTER` is exiled,
+/// not put into its owner's graveyard.
+#[test]
+fn a_flashback_spell_that_is_countered_is_exiled() {
+    let mut w = World::new(true, false);
+    let mut graves = [0u32; 4];
+    for s in 0..4u8 {
+        w.board(s, &[STONE, STONE, STONE]);
+        graves[usize::from(s)] = w.grave(s, 0, SNAP);
+    }
+    let d = w.until_cast();
+    let seat = usize::from(d.seat);
+    let slot = graves[seat];
+    w.cast(&d, flash_code(slot));
+    assert_eq!(w.g.slots[slot as usize].cast_as, FLASHBACK, "on the stack");
+    let obj = ObjRef {
+        slot: slot as u16,
+        incarnation: w.g.slots[slot as usize].incarnation,
+    };
+    let mut ops = [Op::ZERO; 3];
+    assemble("COUNTER r0\nRET", &mut ops).unwrap();
+    let mut rng = StoreRng;
+    let mut env = Env::new(&mut rng, &w.book, &mut *w.x);
+    let mut ex = gx_core::exec::Exec::new(
+        gx_core::exec::Context::seats(d.seat, d.seat),
+        gx_core::exec::Work::from_env(&mut env),
+    );
+    ex.regs.r[0] = obj.to_u32();
+    let routine = gx_core::exec::Routine {
+        ops: &ops,
+        consts: &[],
+    };
+    let armed = gx_alloc::check::arm();
+    ex.run::<J, (), St, _>(&mut *w.g, &mut *w.d, &mut (), &mut StoreRng, &routine, 64)
+        .unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(
+        w.zone_of(slot),
+        zone::exile(4),
+        "countered flashback exiled"
+    );
+}
+
 /// D6, CR 734: a flashback cast under a caller's mark rolls back to a
 /// byte-equal store.
 #[test]
