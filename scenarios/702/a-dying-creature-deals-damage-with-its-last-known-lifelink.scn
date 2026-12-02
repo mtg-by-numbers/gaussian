@@ -1,0 +1,31 @@
+# CR 702.15c: when a batch dies trigger has a departed member of its event
+# group deal damage, the member's last known information supplies lifelink so
+# its controller still gains life. Because lifelink comes from a counter
+# removed when the creature dies, only LKI can supply it.
+scenario a-dying-creature-deals-damage-with-its-last-known-lifelink
+cites 702.15c
+source cr-rule 702.15c
+seats 2
+format duel
+tag keyword damage trigger batch
+def "Pyre Ledger" enchantment triggered dies batch "FOR_EACH_OBJ r0, #0, #3; DEAL_DAMAGE r0, ctx.controller, #2; NEXT #0; RET" filter "event-group"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 battlefield "Pyre Ledger"
+card p2 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @vole lifelink 1
+p1 op DESTROY @vole
+p1 pass
+p2 pass
+
+[expect]
+zone @vole graveyard
+life p1 18
+life p2 22

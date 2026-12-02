@@ -1,6 +1,7 @@
 //! `gx-core::act::lki`: last-known-information snapshots for stack abilities
 //! whose source leaves its zone while the ability is on the stack (CR 113.7a,
-//! 608.2h).
+//! 608.2h) and for departed members of a resolving batch trigger's event group
+//! (CR 603.10a, 608.2h, 702.15c, 702.2e).
 //!
 //! A triggered ability whose source had already left before `TriggerPut` holds
 //! an `Lki` row in `cast_flags & LKI_MASK` (D17). An activated ability—or a
@@ -287,16 +288,34 @@ pub(crate) fn ability_source_lki<G: EmitStore + ?Sized>(
     Some(chars::from_bytes(&bytes))
 }
 
+/// Last-known characteristics of departed event-group member `src` held by
+/// stack ability slot `si` (CR 603.10a, 608.2h, 702.15c, 702.2e).
+#[cold]
+#[inline(never)]
+fn top_group_lki<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -> Option<ChEntry> {
+    let (group_at, has_lki) = {
+        let r = g.regions();
+        gx_state::event::emit::ability_group(r.slots, r.choices, si)?
+    };
+    if !has_lki {
+        return None;
+    }
+    let l = group_lki_row(g, group_at, src)?;
+    Some(chars::from_bytes(&l.chars_copy))
+}
+
 /// The characteristics of departed source `src` as the resolving stack
-/// object holds them (the top of the stack, CR 113.7a, 608.2h), if it names
-/// `src`. Runs only when `src` no longer resolves: one stack read and one
-/// LKI or choices read, never a scan.
+/// object holds them (the top of the stack, CR 113.7a, 603.10a, 608.2h,
+/// 702.15c, 702.2e), either as the ability's own source or as a departed
+/// member of its event group. Runs only when `src` no longer resolves: one
+/// stack read and one LKI or choices read, falling back to the resolving
+/// ability's held event group on a miss.
 pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<ChEntry> {
     let top = {
         let r = g.regions();
-        *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?
+        usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?)
     };
-    ability_source_lki(g, usize::from(top), src)
+    ability_source_lki(g, top, src).or_else(|| top_group_lki(g, top, src))
 }
 
 /// Finds the held `Lki` row of `obj` directly from its stored LKI row index
