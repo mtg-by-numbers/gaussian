@@ -23,10 +23,10 @@
 use super::{Compiled, Text, amount, filter_ref, resolve_obj, set_filter};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::effect::{Body, Effect, Recipient};
-use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
-use gx_prog::filter::{cmp, prop};
+use gx_prog::filter::{cmp, prop, seats};
 use gx_prog::spell::{Cond, cond};
 
 /// Whether `Effect::If { cond, then, otherwise }` is a simultaneous union batch
@@ -69,6 +69,85 @@ fn batch_ones_of(arms: &[Effect]) -> Vec<ObjRef> {
     out
 }
 
+/// If `then` is a 2+-arm union of single-player `Draw` (or all `Mill`) with an
+/// identical amount expression, returns `(is_draw, arms)` for [`union_draw_or_mill`].
+fn draw_or_mill_union(then: &[Effect]) -> Option<(bool, Vec<(&PlayerRef, &Value)>)> {
+    if then.len() < 2 {
+        return None;
+    }
+    let (is_draw, first_n) = match then.first()? {
+        Effect::Draw(PlayerSet::One(_), n) => (true, n),
+        Effect::Mill(PlayerSet::One(_), n) => (false, n),
+        _ => return None,
+    };
+    let mut arms = Vec::with_capacity(then.len());
+    for e in then {
+        match (is_draw, e) {
+            (true, Effect::Draw(PlayerSet::One(p), n))
+            | (false, Effect::Mill(PlayerSet::One(p), n))
+                if n == first_n =>
+            {
+                arms.push((p, n));
+            }
+            _ => return None,
+        }
+    }
+    Some((is_draw, arms))
+}
+
+/// Compiles a union of single-player `Draw` or `Mill` arms (CR 121.2c, 608.2h):
+/// evaluates the shared amount once before any zone mutation, then walks live
+/// seats in APNAP order via `FOR_EACH_SEAT` so active player acts first and any
+/// runtime overlap (e.g. `Target(0) == ctx.controller`) acts once.
+fn union_draw_or_mill(
+    is_draw: bool,
+    arms: &[(&PlayerRef, &Value)],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let Some(&(_, n0)) = arms.first() else {
+        return Ok(());
+    };
+    c.library = true;
+    let amt = amount(n0, c, t)?;
+    let mut seen = Vec::with_capacity(arms.len());
+    let mut ops = Vec::with_capacity(arms.len());
+    for &(p, _) in arms {
+        if !seen.contains(p) {
+            seen.push(*p);
+            ops.push(super::player(p, t)?);
+        }
+    }
+    let r_s = t.reg()?;
+    let r_eq = t.reg()?;
+    let head = hole(t);
+    if ops.first().is_none_or(|op| op != "ctx.controller") {
+        t.lines.push(format!("LOAD r{r_eq}, #0"));
+    }
+    let mut jumps = Vec::with_capacity(ops.len());
+    for p_op in &ops {
+        t.lines.push(format!("EQ r{r_eq}, r{r_s}, {p_op}"));
+        jumps.push(hole(t));
+    }
+    let skip = hole(t);
+    let do_op = t.pc();
+    let name = if is_draw { "DRAW" } else { "MILL" };
+    t.lines.push(format!("{name} r{r_s}, {amt}"));
+    let next_pc = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    fill(
+        t,
+        head,
+        format!("FOR_EACH_SEAT r{r_s}, #{}, #{end}", seats::ALL),
+    );
+    for at in jumps {
+        fill(t, at, format!("JUMP_IF r{r_eq}, #{do_op}"));
+    }
+    fill(t, skip, format!("JUMP #{next_pc}"));
+    Ok(())
+}
+
 /// Compiles an `If`, `May` or `Intervening` effect `e` into `t`.
 pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     match e {
@@ -81,6 +160,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 for x in then {
                     super::line(x, c, t)?;
                 }
+            } else if let Some((is_draw, arms)) = draw_or_mill_union(then) {
+                union_draw_or_mill(is_draw, &arms, c, t)?;
             } else {
                 // CR 121.2: draws and mills are not grouped into one simultaneous batch.
                 let wrap = !then

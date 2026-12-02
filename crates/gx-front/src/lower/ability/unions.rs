@@ -70,6 +70,30 @@ fn recipients_list(r: &Value, out: &mut Vec<Recipient>) -> Result<(), Refusal> {
     }
 }
 
+/// Flattens a `Recipients` node (including nested `Union`), refusing unions
+/// that combine multiple `Players` arms when any of them is multi-player
+/// (e.g. `Opponents(You)` + `One(Target(0))`, or `All` + `One(You)`), because
+/// `FOR_EACH_SEAT` in a batch does not deduplicate against sibling seat arms
+/// (CR 608.2f).
+fn expand_recipients(r: &Value) -> Result<Vec<Recipient>, Refusal> {
+    let mut out = Vec::new();
+    recipients_list(r, &mut out)?;
+    let mut players = 0usize;
+    let mut multi_player = false;
+    for rec in &out {
+        if let Recipient::Players(ps) = rec {
+            players += 1;
+            if !matches!(ps, PlayerSet::One(_)) {
+                multi_player = true;
+            }
+        }
+    }
+    if players > 1 && multi_player {
+        return Err(shape("player set union"));
+    }
+    Ok(out)
+}
+
 /// Flattens a `PlayerSet::Union` into either one collapsed set or a list of
 /// single-player arms (refusing mixed multi-player unions that could overlap).
 fn expand_players(v: &Value) -> Result<Vec<PlayerSet>, Refusal> {
@@ -136,8 +160,7 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
                 return Err(shape("damage source"));
             }
             let amount = number(field(a, "amount"))?;
-            let mut tos = Vec::new();
-            recipients_list(field(a, "recipients"), &mut tos)?;
+            let tos = expand_recipients(field(a, "recipients"))?;
             Ok(batch(
                 tos.into_iter()
                     .map(|to| Effect::Damage {
