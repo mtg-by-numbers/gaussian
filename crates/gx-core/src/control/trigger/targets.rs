@@ -166,8 +166,10 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     }
 }
 
-/// Answers a target decision: the target is checked, written to the stack
-/// object by `StackWord`, and the cursor moves on (CR 603.3d, 601.2c).
+/// Answers a target decision: the target is checked against the stack
+/// object's colours and types (CR 702.16b, 702.11d, following LKI when the
+/// source has left), written to the stack object by `StackWord`, and the
+/// cursor moves on (CR 603.3d, 601.2c).
 pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -203,9 +205,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .to_u32()
     };
     // CR 115.5: never the ability itself.
-    // CR 702.16b: the ability's source's colours (REVIEW-main-f7b03ba F1).
+    // CR 702.16b, 702.11d: the stack object's colours and types
+    // (follows the ability's source live or via LKI; REVIEW-main-f7b03ba F1).
     let colours = target::stack_colours(cx, o.to_u32())?;
-    if v == o.to_u32() || !target::legal(cx, &spec, v, by, colours)? {
+    if v == o.to_u32() || !target::legal_from(cx, &spec, v, by, colours, o.to_u32())? {
         return Err(StepError::OutOfRange);
     }
     let b = cx.batch()?;

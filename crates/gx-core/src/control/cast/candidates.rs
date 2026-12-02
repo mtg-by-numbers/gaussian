@@ -25,19 +25,45 @@ fn single_shared_zone(zones: u8, layout: usize) -> Option<u8> {
     }
 }
 
-/// Resolves the effective source ObjRef and its colours once for protection checks.
+/// Resolves `(source, colours, q)` once for target legality checks: `source`
+/// is the spell's or ability's source ObjRef (fed to `FilterCx.source` for
+/// "another" and attachment atoms); when `me != u16::MAX` and slot `me`
+/// holds a stack ability (`stack_source != 0`), `q` is `me`'s ObjRef and
+/// `colours` comes from [`target::stack_colours`] (following the ability's
+/// source live or via LKI, CR 702.11d, 702.16b, 113.7a); otherwise `q` is
+/// `source` and `colours` comes from [`target::source_colours`].
 fn resolve_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u16,
     source: u32,
-) -> Result<(u32, u8), StepError> {
+) -> Result<(u32, u8, u32), StepError> {
+    let me_slot = (me != u16::MAX)
+        .then(|| {
+            cx.g.regions()
+                .slots
+                .get(usize::from(me))
+                .map(|s| (s.incarnation, s.stack_source))
+        })
+        .flatten();
+    if let Some((inc, stack_source)) = me_slot
+        && stack_source != 0
+    {
+        let q = ObjRef {
+            slot: me,
+            incarnation: inc,
+        }
+        .to_u32();
+        let source = if source != 0 { source } else { stack_source };
+        let colours = target::stack_colours(cx, q)?;
+        return Ok((source, colours, q));
+    }
     let source = if source != 0 {
         source
     } else {
-        cx.g.regions().slots.get(usize::from(me)).map_or(0, |s| {
+        me_slot.map_or(0, |(inc, _)| {
             ObjRef {
                 slot: me,
-                incarnation: s.incarnation,
+                incarnation: inc,
             }
             .to_u32()
         })
@@ -46,14 +72,16 @@ fn resolve_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         0 => 0,
         o => target::source_colours(cx, o)?,
     };
-    Ok((source, colours))
+    Ok((source, colours, source))
 }
 
 /// Candidate target codes for `spec` in ascending order (seats, then slots),
 /// never the spell or ability itself in slot `me` (CR 115.5; `u16::MAX`
 /// before it is on the stack), for one controlled by `by` whose source is
 /// `source` (an `ObjRef`, 0 for the object in `me`): a filter's "another"
-/// excludes the source too (CR 115.1 family).
+/// excludes the source too (CR 115.1 family), while protection (CR 702.16b)
+/// and hexproof-from (CR 702.11d) read the stack object's qualities when
+/// `me` holds an ability already on the stack.
 pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
@@ -81,7 +109,7 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     // Slots at or past `slot_high` are never-used free slots (zone::NONE).
     let slots = cx.g.facts().slot_high;
     let only_zone = single_shared_zone(spec.zones, layout);
-    let (source, colours) = resolve_source(cx, me, source)?;
+    let (source, colours, q) = resolve_source(cx, me, source)?;
     for i in 0..slots {
         let Some((z, inc)) = cx.g.regions().slots.get(i).map(|s| (s.zone, s.incarnation)) else {
             break;
@@ -100,7 +128,7 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             incarnation: inc,
         };
         if i as u16 != me
-            && target::legal(cx, spec, r.to_u32(), (by, source), colours)?
+            && target::legal_from(cx, spec, r.to_u32(), (by, source), colours, q)?
             && !each(SLOT_BASE + i as u32)
         {
             return Ok(());
@@ -137,7 +165,7 @@ pub(crate) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         if len == 0 {
             return Ok(None);
         }
-        let (source, colours) = resolve_source(cx, me, source)?;
+        let (source, colours, q) = resolve_source(cx, me, source)?;
         for k in 0..len {
             let slot_inc = {
                 let r = cx.g.regions();
@@ -156,7 +184,7 @@ pub(crate) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 slot: si,
                 incarnation: inc,
             };
-            if target::legal(cx, spec, r.to_u32(), (by, source), colours)? {
+            if target::legal_from(cx, spec, r.to_u32(), (by, source), colours, q)? {
                 return Ok(Some(SLOT_BASE + u32::from(si)));
             }
         }
