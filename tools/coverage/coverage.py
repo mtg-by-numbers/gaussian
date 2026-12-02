@@ -3,6 +3,9 @@
 
   python3 -I tools/coverage/coverage.py measure [--out DIR] [--inputs FILE] [--only NAME]
   python3 -I tools/coverage/coverage.py report [--out DIR] [--crate NAME] [--html]
+  python3 -I tools/coverage/coverage.py row --summary FILE [--data FILE]
+  python3 -I tools/coverage/coverage.py page [--data FILE] [--page FILE] [--img-dir DIR]
+  python3 -I tools/coverage/coverage.py --check [--data FILE] [--page FILE] [--img-dir DIR]
 
 Builds the instrumented engine drivers once under target/coverage/build/, runs each
 input from inputs.toml, merges profraw files into one .profdata per input plus an
@@ -606,12 +609,67 @@ def cmd_report(args, sysroot=None, host=None, commit_info=None, root=ROOT):
     return 0
 
 
+def _load_page_mod():
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import page as cov_page
+
+    return cov_page
+
+
+def cmd_row(args, root=ROOT):
+    """Execute the `row` subcommand."""
+    cov_page = _load_page_mod()
+    data_path = cov_page.resolve_data_path(args.data, root=root)
+    try:
+        row, replaced, row_bytes = cov_page.append_summary(args.summary, data_path=data_path)
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as e:
+        print(f"coverage: {e}", file=sys.stderr)
+        return 1
+    action = "replaced" if replaced else "appended"
+    print(f"coverage: {action} row {row['commit'][:10]} in {data_path} ({row_bytes} bytes)")
+    return 0
+
+
+def cmd_page(args, root=ROOT):
+    """Execute the `page` subcommand."""
+    cov_page = _load_page_mod()
+    data_path = cov_page.resolve_data_path(args.data, root=root)
+    page_path = Path(args.page) if args.page else (Path(root) / "docs" / "coverage.md")
+    img_dir = Path(args.img_dir) if args.img_dir else (Path(root) / "docs" / "img")
+    try:
+        out = cov_page.write_outputs(data_path=data_path, page_path=page_path, img_dir=img_dir)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        print(f"coverage: {e}", file=sys.stderr)
+        return 1
+    wrote = ", ".join(str(p) for p in sorted(out))
+    print(f"coverage: wrote {wrote}")
+    return 0
+
+
+def cmd_check(args, root=ROOT):
+    """Execute `--check`: exit 1 when docs/coverage.md or a chart is stale."""
+    cov_page = _load_page_mod()
+    data_path = cov_page.resolve_data_path(args.data, root=root)
+    page_path = Path(args.page) if args.page else (Path(root) / "docs" / "coverage.md")
+    img_dir = Path(args.img_dir) if args.img_dir else (Path(root) / "docs" / "img")
+    problems = cov_page.check_outputs(data_path=data_path, page_path=page_path, img_dir=img_dir)
+    for msg in problems:
+        print(msg)
+    return 1 if problems else 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(
         prog="coverage.py",
         description="Line coverage of the engine over the scenario corpus and sample games.",
     )
-    sub = p.add_subparsers(dest="cmd", required=True)
+    p.add_argument("--check", action="store_true", help="Exit 1 when docs/coverage.md or a chart is stale.")
+    p.add_argument("--data", help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
+    p.add_argument("--page", help="Path to coverage.md (default: docs/coverage.md).")
+    p.add_argument("--img-dir", help="Directory for coverage-*.svg charts (default: docs/img).")
+    sub = p.add_subparsers(dest="cmd")
 
     m = sub.add_parser("measure", help="Build instrumented drivers, run inputs, export lcov and summary.json.")
     m.add_argument("--out", help="Output directory (default: target/coverage/<commit 10 hex>/).")
@@ -623,16 +681,32 @@ def build_parser():
     r.add_argument("--crate", help="Limit uncovered.txt and --html to this crate's src/.")
     r.add_argument("--html", action="store_true", help="Render HTML report with llvm-cov show.")
     r.add_argument("--inputs", help="Path to inputs.toml (default: tools/coverage/inputs.toml).")
+
+    rw = sub.add_parser("row", help="Append or replace one history row in docs/hld/spec/coverage.json.")
+    rw.add_argument("--summary", required=True, help="Path to summary.json written by `measure`.")
+    rw.add_argument("--data", help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
+
+    pg = sub.add_parser("page", help="Write docs/coverage.md and docs/img/coverage-*.svg from coverage.json.")
+    pg.add_argument("--data", help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
+    pg.add_argument("--page", help="Path to coverage.md (default: docs/coverage.md).")
+    pg.add_argument("--img-dir", help="Directory for coverage-*.svg charts (default: docs/img).")
     return p
 
 
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.check:
+        return cmd_check(args)
     if args.cmd == "measure":
         return cmd_measure(args)
     if args.cmd == "report":
         return cmd_report(args)
+    if args.cmd == "row":
+        return cmd_row(args)
+    if args.cmd == "page":
+        return cmd_page(args)
+    parser.print_usage(sys.stderr)
     return 2
 
 

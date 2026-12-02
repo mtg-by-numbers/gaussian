@@ -66,6 +66,16 @@ class NavTitles(unittest.TestCase):
         self.assertEqual(design.groups[-1].heading, "Dev agent feedback")
         self.assertEqual(design.groups[-1].items[0].rel, "reports/README.md")
 
+    def test_coverage_pages_placed_in_roadmap_and_proof(self):
+        _, sections = repo()
+        roadmap = next(s for s in sections if s.key == "roadmap")
+        rels = [i.rel for i in roadmap.items()]
+        self.assertIn("coverage.md", rels)
+        self.assertEqual(rels.index("coverage.md"), rels.index("analytics.md") + 1)
+        design = next(s for s in sections if s.key == "design")
+        proof = next(g for g in design.groups if g.heading == "Proof and speed")
+        self.assertIn("hld/25-coverage.md", proof.rels())
+
     def test_rule_numbers_and_report_titles(self):
         self.assertEqual(nav.rule_num("rules/614-616-replacement-prevention.md"), "614–616")
         self.assertEqual(nav.rule_num("rules/702-b-faces.md"), "702b")

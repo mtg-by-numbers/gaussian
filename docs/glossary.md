@@ -374,7 +374,7 @@ flowchart LR
 Terms of the scenario, wire protocol, service, analytics and encoder docs.
 
 <details>
-<summary>Scenario, service, analytics and encoder terms: 28 rows</summary>
+<summary>Scenario, service, analytics and encoder terms: 30 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -401,6 +401,8 @@ Terms of the scenario, wire protocol, service, analytics and encoder docs.
 | **analytics row** | The measures of one commit on main, counts and kind names only. | | [19](hld/19-analytics.md) |
 | **sole kind** | A refusing kind that is the only gap on its cards; its count is the cards one engine gap unlocks. | | [19](hld/19-analytics.md) |
 | **card reach** | The pool cards that lower and compile; a measure, not the target. | | [19](hld/19-analytics.md) |
+| **ever covered** | Engine source lines executed on at least one measured commit in corpus line coverage. | | [25](hld/25-coverage.md) |
+| **lost coverage** | Engine source lines that were previously covered and still exist in the tree, but were not executed on the current commit. | | [25](hld/25-coverage.md) |
 | **schema hash** | An encoder schema's FNV-1a 64 digest; a net header carries it. | | [22](hld/22-encoders.md) |
 | **seat encoder** | An encoder over one seat's view; may be seated. | | [22](hld/22-encoders.md) |
 | **hidden encoder** | An encoder over the whole store; never resolved for a seat. | | [22](hld/22-encoders.md) |
