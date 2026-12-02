@@ -40,6 +40,8 @@ use gx_state::event::{mana as unit, verify};
 use super::*;
 use crate::control::activate::{self as act_, Bar, MAX_ABILITIES, SLOT_WORDS};
 
+pub mod plan;
+
 /// Per-game options chosen at setup and kept in the store (the seat
 /// header's `flags`, written by `GameSetup`), so replays and blobs carry
 /// them.

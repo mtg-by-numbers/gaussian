@@ -1,0 +1,376 @@
+//! `gx-core::control::cast::autopay::plan`: canonical payment planner
+//! (CR 601.2g, 601.2h, 605.3a; D-XPAR1).
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Automatic payment".
+//!
+//! Pure, allocation-free subset search over up to [`MAX_CANDS`] untapped
+//! mechanical mana sources, bounded by [`MAX_NODES`] search nodes and
+//! recursion depth at most [`MAX_CANDS`].
+//!
+//! Among all subsets whose mana, together with the pool, pays the locked cost,
+//! chooses the subset smallest by, in order:
+//!
+//! 1. fewest creature sources;
+//! 2. fewest sources in total;
+//! 3. the ascending list of their keys, compared element by element, lowest
+//!    first.
+//!
+//! Keys are supplied by the caller (permanent slots in the engine; object refs
+//! in parity drivers). When the candidate cap or node budget is exceeded (or
+//! the cost cannot be paid), [`best`] returns `None` so the caller keeps its
+//! fallback.
+
+use gx_prog::spell::Pips;
+use gx_state::event::mana as unit;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::{Buffer, ViewId};
+
+use super::{Ctx, GameStore, act_, mech};
+use crate::mana::{self, Supply};
+
+mod search;
+use search::{Acc, Search};
+
+/// Maximum candidates accepted by [`best`] (recursion depth is bounded by this).
+pub const MAX_CANDS: usize = 24;
+/// Maximum search nodes explored by [`best`] before returning `None`.
+pub const MAX_NODES: u32 = 4096;
+/// Maximum distinct constant `ADD_MANA` words recorded per fixed ability.
+pub const MAX_WORDS: usize = unit::TYPES;
+
+/// Bitmask of valid mana types (`W, U, B, R, G, C`).
+const TYPE_BITS: u8 = (1 << unit::TYPES) - 1;
+
+/// What one candidate source adds when tapped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Yield {
+    /// Fixed mana words added together by activating ability `abil` (unused
+    /// entries are 0).
+    Fixed {
+        words: [u32; MAX_WORDS],
+        len: u8,
+        abil: u8,
+    },
+    /// One flexible unit of restriction class and attributes `rest`
+    /// (`key & 0xf0ff`) choosing any mana type whose bit is set in `mask`,
+    /// via ability `abil[t]`.
+    Flex {
+        rest: u16,
+        mask: u8,
+        abil: [u8; unit::TYPES],
+    },
+}
+
+/// One candidate untapped mechanical mana source for [`best`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cand {
+    /// Caller-supplied sort key (slot in the engine; object ref in a driver).
+    pub key: u32,
+    /// Whether this source is a creature (rule key 1).
+    pub creature: bool,
+    /// Mana yield of this source's mechanical abilities.
+    pub yield_: Yield,
+}
+
+impl Cand {
+    /// Empty placeholder for stack-allocated candidate arrays.
+    pub const EMPTY: Self = Self {
+        key: 0,
+        creature: false,
+        yield_: Yield::Fixed {
+            words: [0; MAX_WORDS],
+            len: 0,
+            abil: 0,
+        },
+    };
+
+    /// A candidate adding one unrestricted, generic-capable unit of type `ty`.
+    pub const fn one(key: u32, creature: bool, ty: u8) -> Self {
+        let mut words = [0u32; MAX_WORDS];
+        words[0] = unit::word(unit::key(0, ty, unit::GENERIC), 1);
+        Self {
+            key,
+            creature,
+            yield_: Yield::Fixed {
+                words,
+                len: 1,
+                abil: 0,
+            },
+        }
+    }
+
+    /// A candidate adding the constant mana words in `words` via ability
+    /// `abil`. Returns `None` if more than [`MAX_WORDS`] distinct words are
+    /// needed.
+    pub fn fixed(key: u32, creature: bool, words: &[u32], abil: u8) -> Option<Self> {
+        let (mut buf, mut len) = ([0u32; MAX_WORDS], 0u8);
+        for &w in words {
+            push_word(&mut buf, &mut len, w)?;
+        }
+        let yield_ = Yield::Fixed {
+            words: buf,
+            len,
+            abil,
+        };
+        Some(Self {
+            key,
+            creature,
+            yield_,
+        })
+    }
+
+    /// A flexible one-unit candidate choosing any type in `mask`.
+    pub const fn flex(
+        key: u32,
+        creature: bool,
+        rest: u16,
+        mask: u8,
+        abil: [u8; unit::TYPES],
+    ) -> Self {
+        let yield_ = Yield::Flex {
+            rest,
+            mask: mask & TYPE_BITS,
+            abil,
+        };
+        Self {
+            key,
+            creature,
+            yield_,
+        }
+    }
+
+    /// The ability index to activate for this candidate, given the type
+    /// assigned to a flexible source by [`assign`].
+    pub fn ability_for(&self, assigned_ty: u8) -> Option<u8> {
+        match self.yield_ {
+            Yield::Fixed { abil, .. } => Some(abil),
+            Yield::Flex { abil, .. } => abil
+                .get(usize::from(assigned_ty))
+                .copied()
+                .filter(|&a| a != u8::MAX),
+        }
+    }
+}
+
+/// Records constant mana word `w` into `words[..*len]`, merging identical
+/// keys when their sum fits in one byte (as `mana::merge` reads bits 16..24).
+fn push_word(words: &mut [u32; MAX_WORDS], len: &mut u8, w: u32) -> Option<()> {
+    let key = unit::key_of(w);
+    let add = (w >> 16) & 0xff;
+    if add == 0 || usize::from(unit::ty(key)) >= unit::TYPES {
+        return Some(());
+    }
+    let cur_len = usize::from(*len);
+    for slot in words.iter_mut().take(cur_len) {
+        if unit::key_of(*slot) == key {
+            let cur = (*slot >> 16) & 0xff;
+            if cur + add <= 0xff {
+                *slot = u32::from(key) | ((cur + add) << 16);
+                return Some(());
+            }
+        }
+    }
+    *words.get_mut(cur_len)? = u32::from(key) | (add << 16);
+    *len += 1;
+    Some(())
+}
+
+/// Extracts the fixed yield of `slot`'s ability `abil`.
+fn fixed_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    abil: u8,
+) -> Option<Yield> {
+    let ab = act_::ability_of(cx.g, &*cx.d, cx.env.derive.prog, slot, abil)?;
+    let mut words = [0u32; MAX_WORDS];
+    let mut len = 0u8;
+    for &op in ab.effect.ops {
+        if let Some(w) = act_::yield_of(op, ab.effect.consts) {
+            push_word(&mut words, &mut len, w)?;
+        }
+    }
+    Some(Yield::Fixed { words, len, abil })
+}
+
+/// Collects `seat`'s ready mechanical mana sources (excluding `reserved`)
+/// into `out`, using each permanent's slot as its `key`.
+///
+/// Returns `None` if there are more than [`MAX_CANDS`] ready mechanical
+/// sources, or if a source has non-uniform multi-ability yields that cannot
+/// be represented as one fixed or flexible candidate.
+pub fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    reserved: Option<u16>,
+    out: &mut [Cand; MAX_CANDS],
+) -> Option<usize> {
+    let mine = act_::controlled(cx, seat, true);
+    let _ = cx.pull(ViewId::Chars);
+    let mut n = 0usize;
+    for slot in act_::bits(&mine) {
+        if reserved == Some(slot) {
+            continue;
+        }
+        let m = mech(cx, seat, slot);
+        let Some(first) = m.first else {
+            continue;
+        };
+        let yield_ = if m.units && m.mask.count_ones() >= 2 {
+            Yield::Flex {
+                rest: m.rest.unwrap_or(0),
+                mask: m.mask & TYPE_BITS,
+                abil: m.abil,
+            }
+        } else if m.multi && !m.units {
+            return None;
+        } else {
+            fixed_yield(cx, slot, first)?
+        };
+        let creature = gx_view::chars::get(&cx.d.view(), usize::from(slot))
+            .is_some_and(|e| gx_view::chars::types(&e) & crate::control::combat::ty::CREATURE != 0);
+        *out.get_mut(n)? = Cand {
+            key: u32::from(slot),
+            creature,
+            yield_,
+        };
+        n += 1;
+    }
+    Some(n)
+}
+
+fn sort_by_key(cands: &[Cand], order: &mut [u8]) {
+    order.sort_unstable_by_key(|&i| (cands.get(usize::from(i)).map_or(u32::MAX, |c| c.key), i));
+}
+
+/// Merges a candidate's yield into `supply`; returns `false` if a fixed word
+/// could not fit into `supply.cells` or `supply.flex` was full.
+fn add_cand(supply: &mut Supply, cand: &Cand) -> bool {
+    match cand.yield_ {
+        Yield::Fixed { words, len, .. } => words
+            .iter()
+            .take(usize::from(len))
+            .fold(true, |ok, &w| ok & merge_checked(&mut supply.cells, w)),
+        Yield::Flex { rest, mask, .. } => supply.flex.push(rest, mask),
+    }
+}
+
+fn merge_checked(cells: &mut [u32; unit::CELLS], w: u32) -> bool {
+    let key = unit::key_of(w);
+    if (w >> 16) & 0xff == 0 || unit::ty(key) == unit::NO_TYPE {
+        return true;
+    }
+    let fits = cells
+        .iter()
+        .any(|&c| unit::count(c) == 0 || unit::key_of(c) == key);
+    if fits {
+        mana::merge(cells, w);
+    }
+    fits
+}
+
+/// Finds the canonical paying subset of `cands` for `pips` given `pool`.
+///
+/// Writes `true` into `out[i]` for each chosen `cands[i]` (and `false`
+/// elsewhere) and returns the number of chosen candidates. Returns `None` if
+/// `cands.len() > MAX_CANDS`, `out.len() < cands.len()`, no subset pays, or
+/// the [`MAX_NODES`]-node search budget is exceeded.
+pub fn best(
+    pool: &[u32; unit::CELLS],
+    pips: &Pips,
+    cands: &[Cand],
+    out: &mut [bool],
+) -> Option<usize> {
+    if cands.len() > MAX_CANDS || out.len() < cands.len() {
+        return None;
+    }
+    for b in out.iter_mut() {
+        *b = false;
+    }
+    if mana::pays(&Supply::of(*pool), pips, 0) {
+        return Some(0);
+    }
+    if cands.is_empty() {
+        return None;
+    }
+    let mut search = Search::new(pool, pips, cands);
+    let (mut mask, count) = search.run(Acc::of_pool(pool))?;
+    while mask != 0 {
+        let i = mask.trailing_zeros() as usize;
+        mask &= mask - 1;
+        if let Some(st) = search.stats.get(i)
+            && let Some(slot) = out.get_mut(usize::from(st.orig))
+        {
+            *slot = true;
+        }
+    }
+    Some(count)
+}
+
+/// Assigns a mana type to each chosen flexible source in `chosen` (the witness
+/// the chosen set pays `pips` with, in ascending `key` order).
+///
+/// Writes the assigned mana type (`0..unit::TYPES`) into `types_out[i]` for
+/// each chosen flexible candidate `cands[i]`, and `unit::NO_TYPE` for fixed
+/// and unchosen candidates. Returns `true` iff `chosen` pays `pips` with
+/// `pool`.
+pub fn assign(
+    pool: &[u32; unit::CELLS],
+    pips: &Pips,
+    cands: &[Cand],
+    chosen: &[bool],
+    types_out: &mut [u8],
+) -> bool {
+    let n = cands.len();
+    if n > MAX_CANDS || chosen.len() < n || types_out.len() < n {
+        return false;
+    }
+    for t in types_out.iter_mut() {
+        *t = unit::NO_TYPE;
+    }
+    let mut order = [0u8; MAX_CANDS];
+    let mut k = 0usize;
+    for (i, &pick) in chosen.iter().enumerate().take(n) {
+        if pick && let Some(dst) = order.get_mut(k) {
+            *dst = i as u8;
+            k += 1;
+        }
+    }
+    if let Some(slice) = order.get_mut(..k) {
+        sort_by_key(cands, slice);
+    }
+    let mut supply = Supply::of(*pool);
+    let mut flex = [(0u8, 0u8); MAX_CANDS];
+    let mut flex_n = 0usize;
+    for &orig in order.iter().take(k) {
+        let Some(c) = cands.get(usize::from(orig)) else {
+            continue;
+        };
+        if let Yield::Flex { mask, .. } = c.yield_
+            && let Some(slot) = flex.get_mut(flex_n)
+        {
+            *slot = (orig, mask);
+            flex_n += 1;
+        }
+        let _ = add_cand(&mut supply, c);
+    }
+    let Some((_, ty)) = mana::plan_flex(&supply, pips, 0) else {
+        return false;
+    };
+    for (f, &(orig, mask)) in flex.iter().take(flex_n).enumerate() {
+        let assigned = ty.get(f).copied().unwrap_or(unit::NO_TYPE);
+        let fallback = if mask != 0 {
+            mask.trailing_zeros() as u8
+        } else {
+            unit::NO_TYPE
+        };
+        if let Some(dst) = types_out.get_mut(usize::from(orig)) {
+            *dst = if usize::from(assigned) < unit::TYPES {
+                assigned
+            } else {
+                fallback
+            };
+        }
+    }
+    true
+}
