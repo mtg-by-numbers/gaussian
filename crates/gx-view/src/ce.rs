@@ -679,7 +679,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 // ---------------------------------------------------------------- durations
 
 mod durations;
-pub use durations::{Point, Watch, watch};
+pub use durations::{Point, Watch, reads_chars, watch};
 
 /// Whether any entry needs a layer the walk does not build (1b, 3,
 /// player effects; 613.8 dependencies are not built either).

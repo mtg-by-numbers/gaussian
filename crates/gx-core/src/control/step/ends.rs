@@ -13,7 +13,8 @@
 //! never proposed again (329-F2, CR 614.5).
 //!
 //! Cost: per round, one free-mask scan while no record is live; otherwise a
-//! `chars` pull and one watch walk. The fix adds one compare per round.
+//! scan for a "for as long as you control" record, a `chars` pull only when
+//! one is live, and one watch walk. The fix adds one compare per round.
 
 use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
@@ -39,7 +40,12 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if none_used(r.ce_free, r.ce.len()) {
         return Ok((0, true));
     }
-    cx.pull(ViewId::Chars)?;
+    // Only "for as long as you control" reads `chars` (611.2b, D12; #392):
+    // with no such record the view may stay stale, and the watch never
+    // reads it for any other kind.
+    if ce::reads_chars(&*cx.g) {
+        cx.pull(ViewId::Chars)?;
+    }
     let mut out = [0u16; ENDS];
     let room = cx.env.staged.len().saturating_sub(from).min(ENDS);
     let w = {

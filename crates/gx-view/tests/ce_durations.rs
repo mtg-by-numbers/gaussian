@@ -312,3 +312,81 @@ fn indefinite_scoped_record_ends_when_object_leaves_zone() {
     assert_eq!(live(&g), 3);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// The indices `watch` writes at `at` over view `v`.
+fn ends(g: &St, d: &Dv, at: Point) -> ([u16; 16], usize) {
+    let mut out = [0u16; 16];
+    let w = ce::watch(g, &d.view(), at, &mut out);
+    assert_eq!(w.written, w.total);
+    (out, w.written)
+}
+
+/// #392 (CR 611.2b, D12): only "for as long as you control" reads `chars`.
+/// For every other duration kind the watch answers the same over a view
+/// never pulled as over a current one, at every point, before and after
+/// the records' objects leave; `reads_chars` holds exactly while a live
+/// record is `WHILE_CONTROLLED`.
+#[test]
+fn only_a_controlled_record_reads_chars() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let stale = Box::new(Dv::ZERO);
+    let bf = pack_dest(zone::battlefield(n4::N), Pos::Bottom);
+    for s in 0..3 {
+        let ev = Event::zone_move(0, s, bf, Cause::Create).with_b(1);
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    }
+    let a = g.obj(0).unwrap().to_u32();
+    let b = g.obj(1).unwrap().to_u32();
+    let c = g.obj(2).unwrap().to_u32();
+    assert!(!ce::reads_chars(&*g), "no record");
+    let kinds = [
+        dur::INDEFINITE,
+        dur::END_OF_TURN,
+        dur::UNTIL_STEP,
+        dur::WHILE_ON_BATTLEFIELD,
+        dur::UNTIL_YOUR_NEXT_TURN,
+        dur::END_OF_COMBAT,
+    ];
+    for (k, &kind) in kinds.iter().enumerate() {
+        let until = if kind == dur::UNTIL_STEP { 7 } else { b };
+        add(&mut g, &mut d, k as u32, a, kind, until, (k % 4) as u8);
+        add_routine(&mut g, &mut d, 8 + k as u32, c, 100, kind, until, 1);
+    }
+    assert!(!ce::reads_chars(&*g), "no record reads chars");
+    let points = [
+        Point::Cleanup,
+        Point::StepBegins(6),
+        Point::StepBegins(7),
+        Point::TurnBegins(0),
+        Point::TurnBegins(1),
+        Point::TurnBegins(3),
+        Point::Check,
+        Point::EndOfCombat,
+    ];
+    let mut w = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+    for leave in [None, Some(b), Some(c)] {
+        if let Some(o) = leave {
+            let to = pack_dest(zone::graveyard(0), Pos::Top);
+            let ev = Event::zone_move(0, o, to, Cause::Destroy);
+            emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+        }
+        chars::pull(&*g, &mut *d, &Prog, &mut *w).unwrap();
+        for at in points {
+            assert_eq!(ends(&g, &stale, at), ends(&g, &d, at), "{at:?} {leave:?}");
+        }
+    }
+    // A "for as long as you control" record, and seat 1 takes `a` by a
+    // layer-2 effect: only a current `chars` shows the new controller.
+    add(&mut g, &mut d, 20, a, dur::WHILE_CONTROLLED, a, 0);
+    assert!(ce::reads_chars(&*g), "a live controlled record");
+    add_routine(&mut g, &mut d, 21, a, 101, dur::INDEFINITE, 0, 1);
+    chars::pull(&*g, &mut *d, &Prog, &mut *w).unwrap();
+    let (fresh, n) = ends(&g, &d, Point::Check);
+    assert!(fresh[..n].contains(&20), "control changed: it ends");
+    let (old, n) = ends(&g, &stale, Point::Check);
+    assert!(!old[..n].contains(&20), "a stale view misses the change");
+    let ev = Event::new(EventKind::CeEnd, 0).with_c(20);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+    assert!(!ce::reads_chars(&*g), "the ended record no longer counts");
+}
