@@ -3,18 +3,25 @@ use std::collections::BTreeMap;
 use gx_bench::transition::n4::{Dv, St};
 use gx_compile::layout::types;
 use gx_oracle::canon::{
-    BattlefieldEntry, CREATED_BASE, PermFacts, Pick, REF_NONE, SeatProjection, StartGame, act,
-    dealt_ref, fnv1a64, kind, unpack, view_kw, view_status, view_types,
+    BattlefieldEntry, CREATED_BASE, CardFacts, PermFacts, Pick, REF_NONE, SeatProjection,
+    StartGame, VIEW_VERSION, act, dealt_ref, fnv1a64, kind, unpack, view_kw, view_status,
+    view_types,
 };
 use gx_oracle::trace::{ExceptionClass, Record, parse_hex_bytes_into, parse_line};
 use gx_prog::format::FormatId;
+use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, emit, record_to_words};
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
-use gx_state::zone::status;
+use gx_state::store::d06_layers::CeRecord;
+use gx_state::zone::{self, Cause, Pos, status};
+use gx_view::ce::BUILTIN_CONTROL_ROUTINE;
+use gx_view::ce::part::{Face, Filter, Op, Part, layer};
 use gx_view::chars::kw;
 
 use super::*;
 use crate::canon_adapter::{CanonKind, CanonRunCfg, play_canon};
-use crate::canon_state::SeatDeck;
+use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
 use crate::self_check::{StandInBook, standin_decks};
 
 fn seat_proj(life: i32, dmg: &[u16]) -> SeatProjection<'_> {
@@ -281,6 +288,94 @@ fn declaration_two_creatures_differs_only_in_declared() {
     assert_eq!(&bytes2[prefix_len..], &[1, 0, 20, 0, 150, 0]);
 }
 
+/// Walks a serialised `BotView` v1 byte slice from byte 0 and returns
+/// `(declared_offset, declared_picks)`.
+fn decode_declared(bytes: &[u8]) -> (usize, Vec<(u16, u16)>) {
+    let read_u16 = |pos: &mut usize| -> u16 {
+        let v = u16::from_le_bytes([bytes[*pos], bytes[*pos + 1]]);
+        *pos += 2;
+        v
+    };
+    let mut pos = 2 + 1 + 1 + 1; // turn, step, active, priority
+    let n_seats = usize::from(read_u16(&mut pos));
+    for _ in 0..n_seats {
+        pos += 4 + 1 + 1 + 2 + 2 + 1; // life, lost, poison, hand, lib, cmd_tax
+        let n_dmg = usize::from(read_u16(&mut pos));
+        pos += n_dmg * 2;
+    }
+    for elem_size in [2, 2, 2, BattlefieldEntry::BYTE_LEN, 2] {
+        let n = usize::from(read_u16(&mut pos));
+        pos += n * elem_size;
+    }
+    assert_eq!(bytes[pos], VIEW_VERSION, "unexpected BotView version");
+    pos += 3; // version, seat, mulligans
+    for elem_size in [
+        CardFacts::BYTE_LEN,
+        CardFacts::BYTE_LEN,
+        PermFacts::BYTE_LEN,
+    ] {
+        let n = usize::from(read_u16(&mut pos));
+        pos += n * elem_size;
+    }
+    let decl_off = pos;
+    let n_decl = usize::from(read_u16(&mut pos));
+    let mut picks = Vec::with_capacity(n_decl);
+    for _ in 0..n_decl {
+        let cr = read_u16(&mut pos);
+        let other = read_u16(&mut pos);
+        picks.push((cr, other));
+    }
+    assert_eq!(pos, bytes.len(), "trailing bytes after BotView declared");
+    (decl_off, picks)
+}
+
+#[test]
+fn decode_declared_handles_nonempty_declared() {
+    let z4 = [0u16; 4];
+    let mut vb = ViewBuffers::default();
+    vb.proj.turn = 6;
+    vb.proj.step = 6;
+    vb.proj.active = 1;
+    vb.proj.priority = 0;
+    vb.proj.set_seats_for_test(&[
+        seat_proj(40, &z4),
+        seat_proj(40, &z4),
+        seat_proj(40, &z4),
+        seat_proj(40, &z4),
+    ]);
+    vb.proj.battlefield = vec![bf_entry(20, 0, 0), bf_entry(21, 0, 0), bf_entry(150, 1, 1)];
+    vb.seat = 0;
+    vb.perm = vec![
+        creature_perm(3, 3, 0, REF_NONE),
+        creature_perm(3, 3, 0, REF_NONE),
+        creature_perm(2, 2, view_status::ATTACKING, 0),
+    ];
+    let opts = [0x8000_1500_9600_0001, 0x8100_1500_0000_0001];
+
+    vb.declared.clear();
+    let _ = vb.pick_and_hash(&opts, kind::BLOCK, 0, 0x2a, true);
+    let (off0, d0) = decode_declared(&vb.bytes);
+    assert!(d0.is_empty());
+
+    vb.declared = vec![Pick {
+        creature: 20,
+        other: 150,
+    }];
+    let _ = vb.pick_and_hash(&opts, kind::BLOCK, 0, 0x2a, true);
+    let (off1, d1) = decode_declared(&vb.bytes);
+    assert_eq!(off1, off0);
+    assert_eq!(d1, vec![(20, 150)]);
+
+    vb.declared.push(Pick {
+        creature: 21,
+        other: 150,
+    });
+    let _ = vb.pick_and_hash(&opts, kind::BLOCK, 0, 0x2a, true);
+    let (off2, d2) = decode_declared(&vb.bytes);
+    assert_eq!(off2, off0);
+    assert_eq!(d2, vec![(20, 150), (21, 150)]);
+}
+
 #[test]
 fn live_game_multi_creature_declaration_and_missing_facts() {
     let book = StandInBook::new();
@@ -359,6 +454,7 @@ fn live_game_multi_creature_declaration_and_missing_facts() {
         assert_eq!(b_hashes.get(&k).copied(), Some(fnv1a64(bytes)));
     }
     let mut checked_pair = false;
+    let mut checked_nonempty_pair = false;
     for w in decs.windows(2) {
         let (d0, d1) = (w[0], w[1]);
         let same_decl = d0.seat == d1.seat
@@ -375,21 +471,267 @@ fn live_game_multi_creature_declaration_and_missing_facts() {
         let b1 = &u_bytes[&d1.k];
         // b1 must grow by exactly one Pick (4 bytes) and keep identical prefix before declared count.
         assert_eq!(b1.len(), b0.len() + 4);
-        let n0 = u16::from_le_bytes([b0[b0.len() - 2], b0[b0.len() - 1]]) as usize;
-        let decl_off = b0.len() - 2 - n0 * 4;
-        if n0 == 0 {
-            assert_eq!(&b0[..decl_off], &b1[..decl_off]);
-            let n1 = u16::from_le_bytes([b1[decl_off], b1[decl_off + 1]]);
-            assert_eq!(n1, 1);
-            let cr = u16::from_le_bytes([b1[decl_off + 2], b1[decl_off + 3]]);
-            let other = u16::from_le_bytes([b1[decl_off + 4], b1[decl_off + 5]]);
-            assert_eq!((cr, other), (u0.a, u0.b));
-            checked_pair = true;
-            break;
+        let (decl_off0, decl0) = decode_declared(b0);
+        let (decl_off1, decl1) = decode_declared(b1);
+        assert_eq!(decl_off0, decl_off1);
+        assert_eq!(&b0[..decl_off0], &b1[..decl_off1]);
+        assert_eq!(decl1.len(), decl0.len() + 1);
+        assert_eq!(&decl1[..decl0.len()], decl0.as_slice());
+        assert_eq!(decl1[decl0.len()], (u0.a, u0.b));
+        checked_pair = true;
+        if !decl0.is_empty() {
+            checked_nonempty_pair = true;
         }
     }
     assert!(
-        checked_pair,
-        "expected at least one multi-creature declaration with ATTACK/BLOCK pick in stand-in game"
+        checked_pair && checked_nonempty_pair,
+        "expected consecutive multi-creature declaration pairs (including n0 >= 1) in stand-in game"
+    );
+}
+
+fn setup_started_game<'a>(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    book: &StandInBook,
+    seats: &'a [SeatDeck<'a>],
+) -> (StartGame, RefTable) {
+    let decks: Vec<&[u16]> = seats.iter().map(|s| s.main).collect();
+    let cmds: Vec<&[u16]> = seats.iter().map(|s| s.commanders).collect();
+    let mut rng = CountingRng::new(42);
+    {
+        let mut env = gx_core::control::Env::new(&mut rng, book, x);
+        let mut log = ();
+        let mut cx =
+            gx_core::control::Ctx::<NoJournal, (), St, CountingRng>::new(g, d, &mut log, &mut env);
+        let setup = gx_core::control::game::Setup {
+            decks: &decks,
+            life: 40,
+            format: FormatId::Commander as u8,
+        };
+        let opts = gx_core::control::game::Options { autopay: true };
+        gx_core::control::commander::start_with(&mut cx, &setup, &cmds, opts).expect("start");
+    }
+    snapshot_deal(g, 0, 42, seats, 40).expect("snapshot")
+}
+
+/// `#1269` item 2: Layer-2 `CeAdd` control change (without `follow::sync`) must
+/// be reflected in `buf.proj.battlefield[i].controller`.
+#[test]
+fn view_at_reflects_layer2_controller_without_follow_sync() {
+    let book = StandInBook::new();
+    let (cmd, main, expanded) = standin_decks();
+    let names = ["s0.txt", "s1.txt", "s2.txt", "s3.txt"];
+    let seats: Vec<SeatDeck<'_>> = names
+        .iter()
+        .map(|&name| SeatDeck {
+            file_name: name,
+            main: &main,
+            commanders: &cmd,
+            expanded: &expanded,
+        })
+        .collect();
+    let facts = FactsTable::from_decks(
+        &names
+            .iter()
+            .map(|&n| (n, expanded.as_slice()))
+            .collect::<Vec<_>>(),
+        &book,
+    );
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let (sg, mut refs) = setup_started_game(&mut g, &mut d, &mut x, &book, &seats);
+
+    // Move seat 0's commander onto the battlefield (still controlled by seat 0 in store).
+    let (cmd_obj, bf_zone) = {
+        let r = EmitStore::regions(&mut *g);
+        let sl = zone::segment(r.order, r.zones, r.index, zone::command(r.n))
+            .iter()
+            .copied()
+            .find(|&s| r.slots[usize::from(s)].owner() == 0)
+            .expect("seat 0 commander");
+        let inc = r.slots[usize::from(sl)].incarnation;
+        (
+            ObjRef {
+                slot: sl,
+                incarnation: inc,
+            },
+            zone::battlefield(r.n),
+        )
+    };
+    let mv = Event::new(K::ZoneMove, 0)
+        .with_cause(Cause::Effect as u8)
+        .with_a(cmd_obj.to_u32())
+        .with_c(zone::pack_dest(bf_zone, Pos::Top));
+    let bf_obj = emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &mv, &[]).expect("zone move");
+
+    // Add a Layer-2 control-changing CE giving control to seat 1, WITHOUT running follow::sync.
+    let mut rec = CeRecord {
+        src: bf_obj.to_u32(),
+        scope: bf_obj.to_u32(),
+        routine: BUILTIN_CONTROL_ROUTINE,
+        part: 0,
+        layer: layer::L2,
+        dur_kind: dur::INDEFINITE,
+        ..CeRecord::ZERO
+    };
+    rec.set_controller(1);
+    rec.set_flags(ce_flag::LOCKED);
+    let mut payload = [0u16; RECORD_WORDS];
+    assert!(record_to_words(&rec, &mut payload));
+    let ce_ev = Event::new(K::CeAdd, 0).with_a(0).with_c(0);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ce_ev, &payload).expect("ce add");
+
+    let mut vb = ViewBuffers::default();
+    let args = ViewAtArgs {
+        start: &sg,
+        facts: &facts,
+        n_seats: 4,
+        seat: 0,
+        mulligans: 0,
+        opts: &[],
+    };
+    view_at(&mut g, &mut d, &mut x, &book, &mut refs, &args, &mut vb).expect("view_at");
+    assert_eq!(vb.proj.battlefield.len(), 1);
+    assert_eq!(
+        vb.proj.battlefield[0].controller, 1,
+        "BotView projection controller must reflect Layer-2 chars, not stale raw slot controller"
+    );
+}
+
+/// `#1269` item 3: `view_at` must return `Err(ViewError::Derive)` (not `Ok(())`
+/// with zeroed `PermFacts`) when `chars::pull` returns `Err(DeriveError)`.
+#[test]
+fn view_at_propagates_chars_derive_error() {
+    struct UnbuiltLayerBook(StandInBook);
+    impl Program for UnbuiltLayerBook {
+        fn face(&self, card: u16, face: u8) -> Face {
+            self.0.face(card, face)
+        }
+        fn part(&self, routine: u16, part: u8) -> Option<Part> {
+            (routine == 999 && part == 0).then_some(Part {
+                layer: layer::L3,
+                op: Op::Control,
+                arg: 0,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter::SELF,
+            })
+        }
+    }
+
+    let base = StandInBook::new();
+    let (cmd, main, expanded) = standin_decks();
+    let names = ["s0.txt", "s1.txt", "s2.txt", "s3.txt"];
+    let seats: Vec<SeatDeck<'_>> = names
+        .iter()
+        .map(|&name| SeatDeck {
+            file_name: name,
+            main: &main,
+            commanders: &cmd,
+            expanded: &expanded,
+        })
+        .collect();
+    let facts = FactsTable::from_decks(
+        &names
+            .iter()
+            .map(|&n| (n, expanded.as_slice()))
+            .collect::<Vec<_>>(),
+        &base,
+    );
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let (sg, mut refs) = setup_started_game(&mut g, &mut d, &mut x, &base, &seats);
+
+    // Emit an unbuilt Layer-3 CE backed by `UnbuiltLayerBook::part(999, 0)` so
+    // `chars::pull` returns `Err(DeriveError::NotBuilt)`.
+    let rec = CeRecord {
+        src: 0,
+        scope: 0,
+        routine: 999,
+        part: 0,
+        layer: layer::L3,
+        dur_kind: dur::INDEFINITE,
+        ..CeRecord::ZERO
+    };
+    let mut payload = [0u16; RECORD_WORDS];
+    assert!(record_to_words(&rec, &mut payload));
+    let ce_ev = Event::new(K::CeAdd, 0).with_a(0).with_c(0);
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ce_ev, &payload).expect("ce add");
+
+    let unbuilt = UnbuiltLayerBook(base);
+    let mut vb = ViewBuffers::default();
+    let args = ViewAtArgs {
+        start: &sg,
+        facts: &facts,
+        n_seats: 4,
+        seat: 0,
+        mulligans: 0,
+        opts: &[],
+    };
+    let res = view_at(&mut g, &mut d, &mut x, &unbuilt, &mut refs, &args, &mut vb);
+    assert_eq!(
+        res,
+        Err(ViewError::Derive),
+        "view_at must return Err(ViewError::Derive) when chars::pull returns DeriveError"
+    );
+}
+
+/// `#1269` item 4: `FactsTable::get` must perform zero heap allocations.
+#[test]
+fn facts_table_get_zero_alloc() {
+    let book = StandInBook::new();
+    let (_, _, expanded) = standin_decks();
+    let facts = FactsTable::from_decks(&[("s0.txt", expanded.as_slice())], &book);
+    let armed = gx_alloc::check::arm();
+    let got = facts.get("s0.txt", 0);
+    let allocs = armed.disarm();
+    assert!(got.is_some());
+    assert_eq!(allocs, 0, "FactsTable::get allocated {allocs} time(s)");
+}
+
+/// `#1269` item 5: deck filename > 128 bytes with a multi-byte UTF-8 char
+/// straddling byte 128 must truncate on a char boundary identically in
+/// `snapshot_deal` and `FactsTable`.
+#[test]
+fn long_multibyte_deck_name_matches_between_start_and_facts() {
+    let book = StandInBook::new();
+    let (cmd, main, expanded) = standin_decks();
+    // 127 ASCII bytes + 2-byte UTF-8 'é' straddling byte 128 + ".txt"
+    let long_name = format!("{}é.txt", "a".repeat(127));
+    assert!(long_name.len() > MAX_DECK_NAME);
+    assert!(!long_name.is_char_boundary(MAX_DECK_NAME));
+
+    let names = [long_name.as_str(), "s1.txt", "s2.txt", "s3.txt"];
+    let seats: Vec<SeatDeck<'_>> = names
+        .iter()
+        .map(|&name| SeatDeck {
+            file_name: name,
+            main: &main,
+            commanders: &cmd,
+            expanded: &expanded,
+        })
+        .collect();
+    let facts = FactsTable::from_decks(
+        &names
+            .iter()
+            .map(|&n| (n, expanded.as_slice()))
+            .collect::<Vec<_>>(),
+        &book,
+    );
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let (sg, _refs) = setup_started_game(&mut g, &mut d, &mut x, &book, &seats);
+
+    assert_eq!(sg.seats[0].deck(), "a".repeat(127));
+    assert!(
+        facts.lookup_ref(&sg, dealt_ref(0, 0)).is_ok(),
+        "expected matching facts row for UTF-8-truncated deck name, got {:?}",
+        facts.lookup_ref(&sg, dealt_ref(0, 0))
     );
 }

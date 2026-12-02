@@ -23,7 +23,7 @@ use gx_state::zone;
 use gx_view::ce::part::Program;
 
 use crate::canon_state::{CountingRng, RefTable, SeatDeck, TraceOut, canon_step, snapshot_deal};
-use crate::canon_view::{FactsTable, ViewAtArgs, ViewBuffers, view_at};
+use crate::canon_view::{FactsTable, ViewAtArgs, ViewBuffers, ViewError, view_at};
 
 /// Which canonical policy a parity game runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +145,7 @@ pub(super) struct CanonSession<'a, P: Program> {
     pub(super) ctx_src: u16,
     pub(super) ctx_owner: Option<u8>,
     pub(super) used_mana: Vec<u32>,
+    opts: Vec<u64>,
     out: TraceOut,
     kinds: Option<&'a mut crate::Kinds>,
 }
@@ -216,6 +217,7 @@ pub fn play_canon<P: Program>(
         ctx_src: REF_NONE,
         ctx_owner: None,
         used_mana: Vec::new(),
+        opts: Vec::new(),
         out: TraceOut::new(cfg.game_idx, cfg.record_trace, cfg.verbose),
         kinds,
     };
@@ -364,9 +366,16 @@ impl<P: Program> CanonSession<'_, P> {
             .map(|s| s.owner())
     }
 
-    pub(super) fn capture_base_view(&mut self, seat: u8, opts: &[u64]) -> Result<(), &'static str> {
+    pub(super) fn stop_view_err(&mut self, err: ViewError) {
+        match err {
+            ViewError::Unencodable(detail) => self.stop_with(ExceptionClass::Unencodable, detail),
+            ViewError::Derive => self.stop_with(ExceptionClass::Stall, "chars derive"),
+        }
+    }
+
+    pub(super) fn capture_base_view(&mut self, seat: u8, opts: &[u64]) -> Result<(), ViewError> {
         let Some(facts) = self.facts else {
-            return Err("facts");
+            return Err(ViewError::Unencodable("facts"));
         };
         let args = ViewAtArgs {
             start: &self.start,
@@ -414,28 +423,48 @@ impl<P: Program> CanonSession<'_, P> {
             self.elided += 1;
             return Some(cands[0]);
         }
-        let opts: Vec<u64> = cands.iter().map(|c| c.code).collect();
+        let mut opts = std::mem::take(&mut self.opts);
+        opts.clear();
+        opts.extend(cands.iter().map(|c| c.code));
+        let res = self.pose_canon_opts(seat, dec_kind, purpose, &cands, &opts);
+        self.opts = opts;
+        res
+    }
+
+    fn pose_canon_opts(
+        &mut self,
+        seat: u8,
+        dec_kind: u8,
+        purpose: u64,
+        cands: &[Cand],
+        opts: &[u64],
+    ) -> Option<Cand> {
         let (chosen, view_hash) = if self.policy == CanonKind::Heuristic {
             let in_decl = dec_kind == kind::ATTACK || dec_kind == kind::BLOCK;
             if !in_decl || !self.views.decl_cached {
                 if !in_decl {
                     self.views.declared.clear();
                 }
-                if let Err(detail) = self.capture_base_view(seat, &opts) {
-                    self.stop_with(ExceptionClass::Unencodable, detail);
+                if let Err(err) = self.capture_base_view(seat, opts) {
+                    self.stop_view_err(err);
                     return None;
                 }
                 if in_decl {
                     self.views.decl_cached = true;
                 }
             }
-            let (ch, vh) =
-                self.views
-                    .pick_and_hash(&opts, dec_kind, purpose, self.seed, self.out.verbose);
-            (ch, Some(vh))
+            if self.out.record_trace {
+                let (ch, vh) =
+                    self.views
+                        .pick_and_hash(opts, dec_kind, purpose, self.seed, self.out.verbose);
+                (ch, Some(vh))
+            } else {
+                let ch = self.views.pick(opts, dec_kind, purpose, self.seed);
+                (ch, None)
+            }
         } else {
             let cx = self.canon_ctx(seat);
-            let ch = self.pols[usize::from(seat)].pick(&opts, dec_kind, purpose, &cx);
+            let ch = self.pols[usize::from(seat)].pick(opts, dec_kind, purpose, &cx);
             (ch, None)
         };
         if usize::from(chosen) >= cands.len() {
@@ -444,13 +473,19 @@ impl<P: Program> CanonSession<'_, P> {
             return None;
         }
         if dec_kind == kind::PRIORITY {
-            self.emit_sync();
+            if self.policy == CanonKind::Heuristic
+                && self.views.proj.priority == EmitStore::regions(self.g).seat_fields[3]
+            {
+                self.out.sync_from(self.k, &self.views.proj);
+            } else {
+                self.emit_sync();
+            }
         }
         if let Some(vh) = view_hash {
             self.out.bot_view(self.k, vh, &self.views.bytes);
         }
         self.out
-            .decision(self.k, seat, dec_kind, purpose, &opts, chosen);
+            .decision(self.k, seat, dec_kind, purpose, opts, chosen);
         self.k += 1;
         self.canon += 1;
         Some(cands[usize::from(chosen)])
@@ -470,7 +505,7 @@ impl<P: Program> CanonSession<'_, P> {
                     return o;
                 }
             };
-            if EmitStore::regions(self.g).turn_plan.turn_no > max_turns {
+            if EmitStore::regions(self.g).turn_plan.turn_no >= max_turns {
                 self.stop_with(ExceptionClass::Stall, "turns");
                 return o;
             }

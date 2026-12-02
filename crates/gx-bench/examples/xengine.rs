@@ -704,6 +704,9 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(test)]
+gx_alloc::install!();
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn xengine_self_checks() {

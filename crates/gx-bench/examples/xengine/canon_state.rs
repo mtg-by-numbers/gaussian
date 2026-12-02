@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use gx_bench::transition::n4::St;
 use gx_core::control::step::id as stepid;
 use gx_oracle::canon::{
-    BattlefieldEntry, CREATED_BASE, MAX_DECK_CARDS, MAX_DECK_NAME, MAX_SEATS, Projection, REF_NONE,
-    ROLLING_INIT, SeatProjection, StartGame, StartSeat, created_ref, dealt_ref, fnv1a64,
-    options_hash, rolling, step as cstep,
+    BattlefieldEntry, CREATED_BASE, MAX_DECK_CARDS, MAX_SEATS, Projection, REF_NONE, ROLLING_INIT,
+    SeatProjection, StartGame, StartSeat, created_ref, dealt_ref, fnv1a64, options_hash, rolling,
+    step as cstep,
 };
 use gx_oracle::trace::{
     BotViewRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, OptionsRec, ProjectionBytesRec,
@@ -184,10 +184,9 @@ fn fill_seat_start(
 ) -> Result<StartSeat, String> {
     let r = EmitStore::regions(g);
     let mut ss = StartSeat::empty();
-    let nb = cfg.file_name.as_bytes();
-    let nlen = nb.len().min(MAX_DECK_NAME);
-    ss.deck_buf[..nlen].copy_from_slice(&nb[..nlen]);
-    ss.deck_len = nlen as u8;
+    let nb = crate::canon_view::deck_key(cfg.file_name).as_bytes();
+    ss.deck_buf[..nb.len()].copy_from_slice(nb);
+    ss.deck_len = nb.len() as u8;
     let mut used = vec![false; cfg.expanded.len()];
     let mut pos = 0usize;
     let mut push_slot = |slot: u16| -> Result<(), String> {
@@ -499,37 +498,28 @@ impl ProjBuffers {
             self.cmd_dmg.extend_from_slice(s.commander_damage);
         }
     }
-}
-
-/// Computes the sync-point projection hash, optionally filling `pbuf` with the
-/// raw projection bytes when `want_bytes` is true.
-pub fn project_hash(
-    g: &mut St,
-    refs: &mut RefTable,
-    n_seats: usize,
-    want_bytes: bool,
-    pbuf: &mut Vec<u8>,
-) -> u64 {
-    let mut pb = ProjBuffers::default();
-    pb.capture(g, refs, n_seats, None);
-    let mut seats = [SeatProjection {
-        life: 0,
-        lost: 0,
-        poison: 0,
-        hand_count: 0,
-        library_count: 0,
-        commander_tax: 0,
-        commander_damage: &[],
-    }; MAX_SEATS];
-    let n = pb.seat_projs(&mut seats);
-    let proj = pb.as_projection(&seats[..n]);
-    if want_bytes {
-        pbuf.resize(proj.byte_len(), 0);
-        let written = proj.bytes(pbuf);
-        pbuf.truncate(written);
-        fnv1a64(pbuf)
-    } else {
-        proj.hash()
+    /// Hashes this captured projection, optionally filling `pbuf` with its raw
+    /// bytes when `want_bytes` is true.
+    pub fn hash_with(&self, want_bytes: bool, pbuf: &mut Vec<u8>) -> u64 {
+        let mut seats = [SeatProjection {
+            life: 0,
+            lost: 0,
+            poison: 0,
+            hand_count: 0,
+            library_count: 0,
+            commander_tax: 0,
+            commander_damage: &[],
+        }; MAX_SEATS];
+        let n = self.seat_projs(&mut seats);
+        let proj = self.as_projection(&seats[..n]);
+        if want_bytes {
+            pbuf.resize(proj.byte_len(), 0);
+            let written = proj.bytes(pbuf);
+            pbuf.truncate(written);
+            fnv1a64(pbuf)
+        } else {
+            proj.hash()
+        }
     }
 }
 
@@ -542,6 +532,7 @@ pub struct TraceOut {
     pub trace: String,
     line: String,
     pbuf: Vec<u8>,
+    proj: ProjBuffers,
 }
 
 impl TraceOut {
@@ -550,10 +541,11 @@ impl TraceOut {
             game_idx,
             rolling: ROLLING_INIT,
             record_trace,
-            verbose,
+            verbose: record_trace && verbose,
             trace: String::new(),
-            line: String::new(),
+            line: String::with_capacity(256),
             pbuf: Vec::with_capacity(512),
+            proj: ProjBuffers::default(),
         }
     }
 
@@ -579,8 +571,7 @@ impl TraceOut {
         self.emit_line();
     }
 
-    pub fn sync(&mut self, k: u32, g: &mut St, refs: &mut RefTable, n_seats: usize) {
-        let hash = project_hash(g, refs, n_seats, self.verbose, &mut self.pbuf);
+    fn emit_sync_hash(&mut self, k: u32, hash: u64) {
         self.line.clear();
         let _ = SyncRec {
             game: self.game_idx,
@@ -599,6 +590,17 @@ impl TraceOut {
             .write(&mut self.line);
             self.emit_line();
         }
+    }
+
+    pub fn sync(&mut self, k: u32, g: &mut St, refs: &mut RefTable, n_seats: usize) {
+        self.proj.capture(g, refs, n_seats, None);
+        let hash = self.proj.hash_with(self.verbose, &mut self.pbuf);
+        self.emit_sync_hash(k, hash);
+    }
+
+    pub fn sync_from(&mut self, k: u32, pb: &ProjBuffers) {
+        let hash = pb.hash_with(self.verbose, &mut self.pbuf);
+        self.emit_sync_hash(k, hash);
     }
 
     pub fn bot_view(&mut self, k: u32, view_hash: u64, bytes: &[u8]) {
