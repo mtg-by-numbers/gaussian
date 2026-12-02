@@ -1,0 +1,35 @@
+# A Prototype card may be cast normally rather than as a prototype (CR 719.3):
+# on the stack and on the battlefield it has its normal mana value, power and
+# toughness, and colour (719.4).
+scenario casting-a-prototype-card-normally-uses-its-normal-values
+cites 719.3 719.4
+source cr-rule 719.3
+seats 2
+format duel
+tag faces cast
+def "Quarry Hulk" artifact creature 4/4 cost {4} layout prototype back "Quarry Hulk Proto"
+def "Quarry Hulk Proto" artifact creature 2/2 cost {1}{G} colour G
+
+[setup]
+card p1 hand "Quarry Hulk" as @c
+mana p1 {4}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+
+[expect]
+zone @c stack
+mana-value @c 4
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @c battlefield
+stats @c 4 4
+colourless @c

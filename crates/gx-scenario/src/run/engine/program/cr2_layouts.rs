@@ -85,7 +85,7 @@ pub(super) fn link(
 /// The land card type bit (`gx_compile::layout::types::LAND`).
 const LAND: u16 = 1 << 8;
 
-/// The layout-shaped wrong engines, on every row with a layout (CR 709, 712, 716).
+/// The layout-shaped wrong engines, on every row with a layout (CR 709, 712, 716, 719).
 fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
     let Mutation::Cr2Layouts(m) = mutation else {
         return;
@@ -99,6 +99,7 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
             continue;
         };
         let face = other.face;
+        let other_cost = other.cost;
         let r = &mut p.rows[i];
         match (m, lay) {
             (M::SplitHalfValue, 1) => r.face.mana_value = face.mana_value,
@@ -126,6 +127,20 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
                 p.rows[first].face.mana_value = whole;
             }
             (M::AdventureShown, 6) => r.face.power = 9,
+            (M::PrototypeWholeCost, 7) => {
+                let whole = r.cost;
+                r.cost = other_cost;
+                p.rows[first].cost = whole;
+            }
+            (M::PrototypeStackWhole, 7) => {
+                let whole = r.face.mana_value;
+                p.rows[first].face.mana_value = whole;
+            }
+            (M::PrototypeShown, 7) => r.face.power = face.power,
+            (M::PrototypeAbilitiesLost, 7) => {
+                let proto_statics = p.rows[first].statics.clone();
+                p.rows[i].statics = proto_statics;
+            }
             _ => {}
         }
     }
