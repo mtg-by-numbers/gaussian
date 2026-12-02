@@ -90,7 +90,7 @@ not go red because main moved.
 ### The metrics
 
 <details>
-<summary>Every metric: source, computation, storage and question, 16 rows</summary>
+<summary>Every metric: source, computation, storage and question, 17 rows</summary>
 
 | Metric | Source of truth | Computed by | Stored | Question |
 |---|---|---|---|---|
@@ -110,6 +110,7 @@ not go red because main moved.
 | Findings by severity | `docs/reports/*.md` findings tables | count per severity | `reviews.findings` | How much was found? |
 | Latest main review | the newest `review-main-*` report | its blocker and fix-soon counts | `reviews.latest_main` | How healthy is main now? |
 | Merges per day | first-parent merges on main | count rows by date | `date`, `pr` per row | How fast does work land? |
+| Scenario strength | `redfirst.py --json`, `target/static-report/mutants-survivors.tsv`, mutant catalogue, `scenarios/**/*.scn` | `tools/analytics/proving.py`; the pins bot writes `strength.json`, the Pages publish job writes [proving](../proving.md) | `docs/hld/spec/strength.json`, `docs/proving.md`, `docs/img/proving-*.svg` | How strong is each rule's proof? |
 
 </details>
 

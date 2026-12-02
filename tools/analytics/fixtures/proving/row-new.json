@@ -1,0 +1,17 @@
+{
+  "base": "7777777777777777777777777777777777777777",
+  "counts": {
+    "absent": 0,
+    "red": 2,
+    "total": 2,
+    "unrevertable": 0,
+    "vacuous": 0
+  },
+  "date": "2026-11-25T10:00:00+00:00",
+  "head": "8888888888888888888888888888888888888888",
+  "pr": 1015,
+  "rows": [
+    {"cause": "expectation", "class": "red", "line": "life != 18", "scenario": "scenarios/119/sample.scn"}
+  ],
+  "verdict": "ok"
+}

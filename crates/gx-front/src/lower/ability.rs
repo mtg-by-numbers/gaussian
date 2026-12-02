@@ -455,7 +455,7 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     Ok(Ability::Triggered { event, body: b })
 }
 
-fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
+pub(super) fn limits(l: Option<&Value>) -> Result<Limits, Refusal> {
     let l = l.unwrap_or(null_v());
     if !(null(l.get("activators"))
         && null(l.get("condition"))

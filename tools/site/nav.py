@@ -30,6 +30,7 @@ TITLES = {
     "README.md": "How the docs work",
     "glossary.md": "Glossary",
     "compliance.md": "Overview",
+    "proving.md": "How a rule is proven",
     "roadmap.md": "Where the build is",
     "analytics.md": "Measures over time",
     "seeding.md": "Seeding",
@@ -249,7 +250,7 @@ def plan(exists, titles, reports):
     design.append(Group("Dev agent feedback", feedback, closed=True))
 
     rules = [r for r in pages if r.startswith("rules/")]
-    compliance = [Group(None, [item(r) for r in take(["compliance.md"])])]
+    compliance = [Group(None, [item(r) for r in take(["compliance.md", "proving.md"])])]
     for digit, name in CR_SECTIONS.items():
         rels = take([r for r in rules if os.path.basename(r).startswith(digit)])
         compliance.append(Group(name, [Item(r, RULES.get(os.path.basename(r)[:-3], titles.get(r, r)), rule_num(r))
