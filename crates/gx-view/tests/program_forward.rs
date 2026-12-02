@@ -296,6 +296,9 @@ impl Program for NonDefault {
     fn siege_subtype(&self) -> u16 {
         42
     }
+    fn role_subtype(&self) -> u16 {
+        43
+    }
     fn has_entries(&self) -> bool {
         true
     }
@@ -399,6 +402,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_landwalk());
     assert_eq!(p.basic_land_subtypes(), [10, 11, 12, 13, 14]);
     assert_eq!(p.siege_subtype(), 42);
+    assert_eq!(p.role_subtype(), 43);
     assert!(p.has_entries());
     assert_eq!(p.identity(1), 0b10101);
     assert!(p.has_flex_pips());

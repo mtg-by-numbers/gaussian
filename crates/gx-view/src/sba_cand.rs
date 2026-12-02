@@ -15,16 +15,19 @@
 
 use crate::act_sets::{self, ActSets};
 use crate::chars;
-use crate::derive::{
-    self, Buffer, DeriveError, Facts, Program, Refresh, Source, View, ViewId, Work, seat_bit,
-};
+use crate::derive::{DeriveError, Facts, Program, Refresh, Source, View, ViewId, seat_bit};
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, DREW_EMPTY, status};
 
 pub mod attach;
 pub mod battle;
+mod read;
+pub mod role;
 pub use battle::is_siege;
+use read::read_summary;
+pub use read::{SbaCand, pull, seat_summary_mask};
+pub use role::is_role;
 
 /// Object SBA checks (09 "Data"), in 09's order; summary bits 0 to 22.
 pub const OBJ_CHECKS: usize = 24;
@@ -232,6 +235,7 @@ pub const OBJ_BUILT: u32 = 1 << obj::TOKEN_GONE
     | 1 << obj::COUNTERS
     | 1 << obj::PROTECTOR_NONE
     | 1 << obj::PROTECTOR_ILLEGAL
+    | 1 << obj::ROLE
     | 1 << obj::COMMANDER_RETURN;
 
 /// Object counter kinds the checks read. The program owns counter kinds and
@@ -253,6 +257,7 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CONTROLLER
     | facet::PHASING
     | facet::ATTACH
+    | facet::TIMESTAMP
     | facet::DESIGNATION;
 
 /// The supertype byte of a `chars` entry (02-signature).
@@ -316,7 +321,7 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
         b |= 1 << obj::COUNTERS;
     }
-    b | attach::bits(f, v, prog, si, &e)
+    b | attach::bits(f, v, prog, si, &e) | role::bits(f, v, prog, si, s, &e)
 }
 
 mod commander;
@@ -399,6 +404,7 @@ fn retest_changed(
     (lay, prog, mut act, live): (Layout, &dyn Program, ActPut<'_, '_>, &mut u32),
 ) -> (u32, bool) {
     let (mut tested, mut legend) = (0u32, false);
+    let has_roles = prog.role_subtype() != 0;
     for k in 0..dr.slot_words() {
         // Owed slots (another view took their bit) re-test like dirty ones.
         let mut m = dr.take_chars_moved(k) | dr.owed_word(OWED, k);
@@ -428,12 +434,15 @@ fn retest_changed(
                 act.put(f, v, si);
             }
             // A changed host re-tests what is attached to it (704.5m to
-            // 704.5p): its slot's chain, empty for most slots.
+            // 704.5p, 704.5z): its slot's chain, empty for most slots.
             for x in gx_state::event::emit::chain_of(f.slots, si) {
                 let xb = obj_bits(f, v, prog, x);
                 put_slot(sc, lay, x, xb, *live);
                 *live |= xb;
                 tested += 1;
+            }
+            if has_roles {
+                tested += role::retest_siblings(f, sc, v, lay, prog, si, live);
             }
             legend |= legend_key(f, v, si).is_some();
             dr.take_slot(si, take);
@@ -669,78 +678,4 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 #[inline(always)]
 pub(crate) fn region_fits(len: usize, s: usize) -> bool {
     Layout::of(len).is_some_and(|l| l.set_bytes * 8 == s)
-}
-
-fn read_summary(b: &[u8]) -> u32 {
-    let mut w = [0u8; 4];
-    if let Some(s) = b.get(0..4) {
-        w.copy_from_slice(s);
-    }
-    u32::from_le_bytes(w)
-}
-
-/// A read of a current `sba_cand` (what the `Sba` frame gathers from).
-#[derive(Clone, Copy)]
-pub struct SbaCand<'a> {
-    bytes: &'a [u8],
-    lay: Layout,
-}
-
-impl SbaCand<'_> {
-    /// The summary word: a bit per non-empty SBA check; zero means no action (09).
-    pub fn summary(&self) -> u32 {
-        read_summary(self.bytes)
-    }
-    /// The seats that meet `check`, a bit per seat.
-    pub fn seats(&self, check: SeatCheck) -> u8 {
-        self.bytes
-            .get(self.lay.seat(check as usize))
-            .copied()
-            .unwrap_or(0)
-    }
-    /// Every seat mask, in [`SeatCheck`] order, with the seat summary bits.
-    pub fn seat_sets(&self) -> SeatSets {
-        let mut masks = [0u8; SEAT_CHECKS];
-        let at = self.lay.seat(0);
-        if let Some(src) = self.bytes.get(at..at + SEAT_CHECKS) {
-            masks.copy_from_slice(src);
-        }
-        SeatSets {
-            masks,
-            summary: self.summary() & seat_summary_mask(),
-        }
-    }
-    /// Object SBA check `check`'s slot set (S bits, little-endian bytes); empty until built.
-    pub fn slots(&self, check: usize) -> &[u8] {
-        if check >= OBJ_CHECKS {
-            return &[];
-        }
-        let at = self.lay.obj(check);
-        self.bytes.get(at..at + self.lay.set_bytes).unwrap_or(&[])
-    }
-}
-
-/// Summary bits of the seat checks.
-pub const fn seat_summary_mask() -> u32 {
-    ((1 << SEAT_CHECKS) - 1) << OBJ_CHECKS
-}
-
-/// Pulls `sba_cand` current (refreshing it if stale) and reads it: the
-/// `Sba` frame's one call (09 "Flow": pull, then one compare on the summary).
-pub fn pull<'d, G, D, P, W>(
-    g: &G,
-    d: &'d mut D,
-    p: &P,
-    w: &mut W,
-) -> Result<SbaCand<'d>, DeriveError>
-where
-    G: Source + ?Sized,
-    D: Buffer + ?Sized,
-    P: Program,
-    W: Work + ?Sized,
-{
-    derive::pull(g, d, p, w, ViewId::SbaCand)?;
-    let bytes = d.view().sba_cand;
-    let lay = Layout::of(bytes.len()).ok_or(DeriveError::Mismatch)?;
-    Ok(SbaCand { bytes, lay })
 }

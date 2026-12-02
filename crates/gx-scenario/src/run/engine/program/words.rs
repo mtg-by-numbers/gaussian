@@ -41,6 +41,63 @@ impl Ids {
             .iter()
             .find_map(|(k, &v)| (v == id).then_some(k.as_str()))
     }
+
+    /// Whether subtype `id` is a creature subtype (CR 205.3m).
+    pub(super) fn is_creature_subtype(&self, id: u16) -> bool {
+        const NON_CREATURE: &[&str] = &[
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Forest",
+            "Cave",
+            "Desert",
+            "Gate",
+            "Lair",
+            "Locus",
+            "Mine",
+            "Power-Plant",
+            "Sphere",
+            "Tower",
+            "Town",
+            "Urza's",
+            "Attraction",
+            "Blood",
+            "Bobblehead",
+            "Clue",
+            "Contraption",
+            "Equipment",
+            "Food",
+            "Fortification",
+            "Gold",
+            "Incubator",
+            "Junk",
+            "Map",
+            "Powerstone",
+            "Treasure",
+            "Vehicle",
+            "Vibranium",
+            "Aura",
+            "Background",
+            "Cartouche",
+            "Case",
+            "Class",
+            "Curse",
+            "Role",
+            "Room",
+            "Rune",
+            "Saga",
+            "Shard",
+            "Shrine",
+            "Adventure",
+            "Arcane",
+            "Lesson",
+            "Omen",
+            "Trap",
+            "Siege",
+        ];
+        id != 0 && self.name_of(id).is_some_and(|n| !NON_CREATURE.contains(&n))
+    }
 }
 
 /// One residual atom more, refused past `MAX_ATOMS` (REVIEW-328 F5).

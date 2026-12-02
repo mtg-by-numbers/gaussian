@@ -8,6 +8,7 @@ use crate::run::Refusal;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Pos};
 use gx_view::ce::part::{Program, attach};
+use gx_view::derive::Buffer;
 
 group! {
     Attach;
@@ -35,6 +36,11 @@ group! {
     AuraTargetNotRechecked,
     /// The card table's equip ability unattaches first: attaching to the same host attaches again (CR 701.3c).
     EquipReattaches,
+    /// The Role SBA keeps the oldest Role per controller on a permanent instead
+    /// of the newest (CR 704.5z).
+    RoleKeepsOldest,
+    /// The Role SBA ignores controller and keeps only one Role per permanent (CR 704.5z).
+    RolePerHostOnly,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -50,6 +56,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::IllegalAuraEnters, &["608.3e"]),
     (M::EquipReattaches, &["701.3c"]),
     (M::AuraTargetNotRechecked, &["608.3b"]),
+    (M::RoleKeepsOldest, &["704.5z"]),
+    (M::RolePerHostOnly, &["704.5z"]),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`); where
@@ -66,12 +74,83 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraEntersUnattached, "event"),
 ];
 
+/// State altered before an action by Role SBA mutations and restored afterwards.
+#[derive(Default)]
+pub(super) struct Saved {
+    ts: Vec<(usize, u16, u32)>,
+    ctl: Vec<(usize, u16, u8)>,
+}
+
 impl<G: Layout> Game<G> {
+    /// Applies Role SBA mutations before an action runs.
+    pub(super) fn attach_before(&mut self) -> Saved {
+        let mut saved = Saved::default();
+        if !matches!(
+            self.mutation,
+            Mutation::RoleKeepsOldest | Mutation::RolePerHostOnly
+        ) || self.prog.role_subtype() == 0
+        {
+            return saved;
+        }
+        gx_view::chars::pull(&*self.g, &mut *self.d, &self.prog, &mut *self.walk).ok();
+        let bf = zone::battlefield(self.n());
+        let roles: Vec<(usize, u16, u32, u8)> = {
+            let slots = self.g.regions().slots;
+            let v = self.d.view();
+            slots
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.zone == bf)
+                .filter_map(|(i, s)| {
+                    let e = gx_view::chars::get(&v, i)?;
+                    gx_view::sba_cand::is_role(&self.prog, &e)
+                        .then_some((i, s.incarnation, s.timestamp, s.controller()))
+                })
+                .collect()
+        };
+        for (i, inc, ts, ctl) in roles {
+            match self.mutation {
+                Mutation::RoleKeepsOldest => {
+                    saved.ts.push((i, inc, ts));
+                    self.write_slot(i, |s| s.timestamp = u32::MAX - ts);
+                }
+                Mutation::RolePerHostOnly => {
+                    saved.ctl.push((i, inc, ctl));
+                    self.write_slot(i, |s| s.set_controller(0));
+                }
+                _ => {}
+            }
+        }
+        saved
+    }
+
     /// Applies the attachment mutation after an action.
     pub(super) fn attach_after(&mut self, b: &Before) -> Result<(), Refusal> {
         let n = self.n();
         let none = ObjRef::NONE.to_u32();
         let (stack, bf) = (zone::stack(n), zone::battlefield(n));
+        for &(i, inc, ts) in &b.attach.ts {
+            if self
+                .g
+                .regions()
+                .slots
+                .get(i)
+                .is_some_and(|s| s.zone == bf && s.incarnation == inc)
+            {
+                self.write_slot(i, |s| s.timestamp = ts);
+            }
+        }
+        for &(i, inc, ctl) in &b.attach.ctl {
+            if self
+                .g
+                .regions()
+                .slots
+                .get(i)
+                .is_some_and(|s| s.zone == bf && s.incarnation == inc)
+            {
+                self.write_slot(i, |s| s.set_controller(ctl));
+            }
+        }
         for (i, old) in b.slots.iter().enumerate() {
             let Some(now) = self.g.regions().slots.get(i).copied() else {
                 continue;

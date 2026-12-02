@@ -1,0 +1,359 @@
+//! Compiling a Class enchantment's flat abilities and level ranges onto
+//! per-ability minimum levels and sorcery-speed level-up bars (CR 717.2a,
+//! 717.3; colour identity CR 903.4).
+
+gx_alloc::install!();
+
+use gx_compile::class::{ClassBar, ClassRows, compile_class};
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{MAX_ABILITIES, compile, types};
+use gx_compile::routine::assemble_text;
+use gx_ir::ability::{Ability, Limits, Step, TriggerEvent};
+use gx_ir::card::Card;
+use gx_ir::change::{Amount, Change};
+use gx_ir::cost::{Cost, CostPart, ManaCost};
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::value::Value;
+
+fn mana(generic: u8, pips: [u8; 6]) -> ManaCost {
+    ManaCost {
+        pips,
+        generic,
+        ..ManaCost::default()
+    }
+}
+
+fn static_pump(power: i16, toughness: i16) -> Ability {
+    Ability::Static(StaticAbility {
+        scope: Scope::Objects(ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Controller(Relation::You),
+            ]),
+        }),
+        changes: vec![Change::Pump {
+            power: Amount::Fixed(power),
+            toughness: Amount::Fixed(toughness),
+        }],
+        cond: None,
+    })
+}
+
+fn upkeep_gain_life(n: i32) -> Ability {
+    Ability::Triggered {
+        event: TriggerEvent::Step {
+            step: Step::Upkeep,
+            players: PlayerSet::One(PlayerRef::You),
+        },
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::GainLife(
+                PlayerSet::One(PlayerRef::You),
+                Value::Fixed(n),
+            )],
+        },
+    }
+}
+
+fn activated_gain_life(generic: u8, life: i32) -> Ability {
+    Ability::Activated {
+        cost: Cost {
+            parts: vec![CostPart::Mana(mana(generic, [0; 6]))],
+        },
+        limits: Limits::default(),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::GainLife(
+                PlayerSet::One(PlayerRef::You),
+                Value::Fixed(life),
+            )],
+        },
+    }
+}
+
+/// Invented three-level Class card:
+/// - level 1 (0..1): static (+1/+0 to creatures you control)
+/// - level 2 (1..2): trigger (your upkeep: gain 1 life), bar `{1}{R}`
+/// - level 3 (2..3): activated (`{1}`: gain 2 life), bar `{2}{R}`
+fn stub_class_card() -> (Card, Vec<ClassBar>) {
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        subtypes: vec!["Class".into()],
+        cost: Some(mana(0, [0, 0, 0, 1, 0, 0])), // {R}
+        abilities: vec![
+            static_pump(1, 0),
+            upkeep_gain_life(1),
+            activated_gain_life(1, 2),
+        ],
+        ..Card::default()
+    };
+    let bars = vec![
+        ClassBar {
+            cost: mana(1, [0, 0, 0, 1, 0, 0]), // {1}{R} -> level 2
+            first: 1,
+        },
+        ClassBar {
+            cost: mana(2, [0, 0, 0, 1, 0, 0]), // {2}{R} -> level 3
+            first: 2,
+        },
+    ];
+    (card, bars)
+}
+
+#[test]
+fn compile_class_maps_levels_and_appends_sorcery_bars() {
+    let st = Subtypes::default();
+    let (card, bars) = stub_class_card();
+    let row = compile_class(&card, &bars, &st).expect("class card compiles");
+    let ret = assemble_text("RET").expect("RET assembles");
+
+    assert_eq!(row.types, types::ENCHANTMENT);
+    assert_eq!(row.statics.len(), 1);
+    assert_eq!(row.triggers.len(), 1);
+    // One level-3 activated ability plus two level-up bar rows.
+    assert_eq!(row.abilities.len(), 3);
+    assert_eq!(row.tokens.abilities.len(), row.abilities.len());
+    assert_eq!(row.effects.abilities.len(), row.abilities.len());
+
+    assert_eq!(
+        row.class,
+        Some(ClassRows {
+            static_min: vec![1],
+            trigger_min: vec![2],
+            ability_req: vec![(3, 0), (0, 2), (0, 3)],
+        })
+    );
+
+    // Level-3 activated ability stays non-sorcery with its own cost and effect.
+    assert!(!row.abilities[0].sorcery);
+    assert_eq!(row.abilities[0].cost, [0, 0, 0, 0, 0, 0, 0, 1]);
+
+    // Level 2 bar: `{1}{R}`, sorcery speed, no effect ops beyond `RET` (CR 717.2a).
+    let bar2 = &row.abilities[1];
+    assert_eq!(bar2.cost, [0, 0, 0, 1, 0, 0, 0, 1]);
+    assert!(bar2.sorcery);
+    assert!(!bar2.tap);
+    assert!(!bar2.mana);
+    assert!(bar2.targets.is_empty());
+    assert!(bar2.legs.is_empty());
+    assert_eq!(bar2.ops, ret);
+    assert_eq!(bar2.regs, 1);
+    assert_eq!(bar2.zone, 0);
+
+    // Level 3 bar: `{2}{R}`, sorcery speed, no effect ops beyond `RET` (CR 717.2a).
+    let bar3 = &row.abilities[2];
+    assert_eq!(bar3.cost, [0, 0, 0, 1, 0, 0, 0, 2]);
+    assert!(bar3.sorcery);
+    assert!(!bar3.tap);
+    assert!(!bar3.mana);
+    assert!(bar3.targets.is_empty());
+    assert!(bar3.legs.is_empty());
+    assert_eq!(bar3.ops, ret);
+    assert_eq!(bar3.regs, 1);
+    assert_eq!(bar3.zone, 0);
+}
+
+#[test]
+fn compile_normal_card_has_no_class_rows() {
+    let st = Subtypes::default();
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        cost: Some(mana(1, [0, 0, 0, 1, 0, 0])),
+        abilities: vec![static_pump(1, 1)],
+        ..Card::default()
+    };
+    let row = compile(&card, &st).expect("normal enchantment compiles");
+    assert_eq!(row.class, None);
+}
+
+#[test]
+fn compile_class_refuses_backwards_or_out_of_bounds_ranges() {
+    let st = Subtypes::default();
+    let (card, _) = stub_class_card();
+
+    let backwards = vec![
+        ClassBar {
+            cost: mana(1, [0; 6]),
+            first: 2,
+        },
+        ClassBar {
+            cost: mana(2, [0; 6]),
+            first: 1,
+        },
+    ];
+    assert_eq!(
+        compile_class(&card, &backwards, &st).unwrap_err(),
+        "engine:class ranges"
+    );
+
+    let past_end = vec![ClassBar {
+        cost: mana(1, [0; 6]),
+        first: 4,
+    }];
+    assert_eq!(
+        compile_class(&card, &past_end, &st).unwrap_err(),
+        "engine:class ranges"
+    );
+
+    let second_past_end = vec![
+        ClassBar {
+            cost: mana(1, [0; 6]),
+            first: 1,
+        },
+        ClassBar {
+            cost: mana(2, [0; 6]),
+            first: 4,
+        },
+    ];
+    assert_eq!(
+        compile_class(&card, &second_past_end, &st).unwrap_err(),
+        "engine:class ranges"
+    );
+}
+
+#[test]
+fn compile_class_refuses_more_than_three_levels_or_no_bars() {
+    let st = Subtypes::default();
+    let (card, _) = stub_class_card();
+
+    // Four levels (3 bars) exceeds the three-level limit.
+    let four_levels = vec![
+        ClassBar {
+            cost: mana(1, [0; 6]),
+            first: 1,
+        },
+        ClassBar {
+            cost: mana(2, [0; 6]),
+            first: 2,
+        },
+        ClassBar {
+            cost: mana(3, [0; 6]),
+            first: 3,
+        },
+    ];
+    assert_eq!(
+        compile_class(&card, &four_levels, &st).unwrap_err(),
+        "engine:class levels"
+    );
+
+    // Zero bars is not a multi-level Class.
+    assert_eq!(
+        compile_class(&card, &[], &st).unwrap_err(),
+        "engine:class levels"
+    );
+}
+
+#[test]
+fn compile_class_handles_empty_level_and_bar_colour_identity() {
+    let st = Subtypes::default();
+    let card = Card {
+        types: vec![CardType::Enchantment],
+        subtypes: vec!["Class".into()],
+        cost: Some(mana(0, [0, 0, 0, 0, 1, 0])), // {G}
+        abilities: vec![static_pump(1, 0), static_pump(0, 2)],
+        ..Card::default()
+    };
+    // Level 1: 0..1, Level 2: 1..1 (empty), Level 3: 1..2.
+    let bars = vec![
+        ClassBar {
+            cost: mana(1, [0, 0, 0, 1, 0, 0]), // {1}{R}
+            first: 1,
+        },
+        ClassBar {
+            cost: mana(2, [0, 1, 0, 0, 0, 0]), // {2}{U}
+            first: 1,
+        },
+    ];
+    let row = compile_class(&card, &bars, &st).expect("empty middle level compiles");
+    assert_eq!(
+        row.class,
+        Some(ClassRows {
+            static_min: vec![1, 3],
+            trigger_min: Vec::new(),
+            ability_req: vec![(0, 2), (0, 3)],
+        })
+    );
+    // Commander colour identity includes mana symbols in level-up bars (CR 903.4).
+    assert_eq!(row.identity, (1 << 4) | (1 << 3) | (1 << 1));
+}
+
+#[test]
+fn compile_class_refuses_ability_overflow_and_x_bar_cost() {
+    let st = Subtypes::default();
+    let mut card = Card {
+        types: vec![CardType::Enchantment],
+        subtypes: vec!["Class".into()],
+        cost: Some(mana(1, [0; 6])),
+        abilities: Vec::new(),
+        ..Card::default()
+    };
+    for _ in 0..(MAX_ABILITIES - 1) {
+        card.abilities.push(activated_gain_life(1, 1));
+    }
+    let bars = vec![
+        ClassBar {
+            cost: mana(1, [0; 6]),
+            first: 1,
+        },
+        ClassBar {
+            cost: mana(2, [0; 6]),
+            first: 2,
+        },
+    ];
+    assert_eq!(
+        compile_class(&card, &bars, &st).unwrap_err(),
+        "engine:ability count"
+    );
+
+    let (base_card, _) = stub_class_card();
+    let x_bar = vec![ClassBar {
+        cost: ManaCost {
+            x: 1,
+            ..ManaCost::default()
+        },
+        first: 1,
+    }];
+    assert_eq!(
+        compile_class(&base_card, &x_bar, &st).unwrap_err(),
+        "engine:activated X"
+    );
+}
+
+/// Mutant check for #1071b: shifting one level bar's `first` index by one must
+/// change the compiled minimum levels so the assertions against the unmutated
+/// layout go red.
+#[test]
+fn mutant_shifted_first_index_changes_min_levels() {
+    let st = Subtypes::default();
+    let (card, bars) = stub_class_card();
+    let expected = compile_class(&card, &bars, &st)
+        .expect("unmutated class compiles")
+        .class
+        .expect("class rows present");
+
+    // Mutant A: shift level 2's `first` up by 1 (1 -> 2), moving the trigger
+    // from level 2 down into level 1.
+    let mut mutant_up = bars.clone();
+    mutant_up[0].first += 1;
+    let got_up = compile_class(&card, &mutant_up, &st)
+        .expect("shifted-up mutant compiles")
+        .class
+        .expect("class rows present");
+    assert_ne!(got_up, expected);
+    assert_eq!(got_up.trigger_min, vec![1]);
+
+    // Mutant B: shift level 3's `first` down by 1 (2 -> 1), moving the trigger
+    // from level 2 up into level 3.
+    let mut mutant_down = bars;
+    mutant_down[1].first -= 1;
+    let got_down = compile_class(&card, &mutant_down, &st)
+        .expect("shifted-down mutant compiles")
+        .class
+        .expect("class rows present");
+    assert_ne!(got_down, expected);
+    assert_eq!(got_down.trigger_min, vec![3]);
+}

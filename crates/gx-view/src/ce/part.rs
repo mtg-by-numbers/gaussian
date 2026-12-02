@@ -13,144 +13,11 @@ pub use codes::{attach, case_gate, layout, static_cond, zone_bit};
 mod face;
 pub use face::{Face, copy_val, face_down};
 
+mod op;
+pub use op::{Filter, Op, Part, Rel, Static};
+
 pub mod layer;
 pub mod level_src;
-
-/// What a layer part does to an object's working characteristics.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Op {
-    /// Layer 2: the controller becomes `arg` (a seat), or the effect's
-    /// controller when `arg` is [`Part::EFFECT_CONTROLLER`].
-    Control,
-    /// Layer 4: add the card types in `arg`'s low 16 bits.
-    AddTypes,
-    /// Layer 4: the card types become `arg`'s low 16 bits.
-    SetTypes,
-    /// Layer 4: remove the card types in `arg`.
-    RemoveTypes,
-    /// Layer 4: add the subtype ids packed in `arg`, 16 bits each, 0 an
-    /// empty cell (CR 613.1d, 205.3).
-    AddSubtypes,
-    /// Layer 4: remove the subtype ids packed in `arg`.
-    RemoveSubtypes,
-    /// Layer 4: the subtypes become the ids packed in `arg` (CR 205.1a).
-    SetSubtypes,
-    /// Layer 5: add the colours in `arg`.
-    AddColors,
-    /// Layer 5: the colours become `arg`.
-    SetColors,
-    /// Layer 6: gain the keywords in `arg` (48 bits).
-    AddKeywords,
-    /// Layer 6: lose the keywords in `arg`.
-    RemoveKeywords,
-    /// Layer 6: lose all abilities (statics too, CR 613.6).
-    RemoveAll,
-    /// Layers 7a, 7b: power and toughness become `p`, `t`.
-    SetPt,
-    /// Layer 7c: power and toughness change by `p`, `t`.
-    ModPt,
-    /// Layer 7d: switch power and toughness.
-    Switch,
-    /// Rules effects (CR 613.11): the rule bits in `arg`'s low four bits
-    /// (`ch_flag::CANT_ATTACK` and the others, shifted down by four).
-    Rule,
-    /// Layer 1a: the copiable values become the `CopyVal` in the record's
-    /// `regs` (`regs[0]` the card, `regs[1]` face | patch << 8; CR 707.2,
-    /// 613.2a). A face-down member keeps its profile (708.10).
-    Copy,
-    /// Layer 4: the creature types become the ids packed in `arg`; the
-    /// other subtypes stay (CR 205.3m), told by [`Program::subtype_types`].
-    SetCreatureSubtypes,
-    /// Layer 7b: base power becomes `p` (CR 613.4b).
-    SetPower,
-    /// Layer 7b: base toughness becomes `t` (CR 613.4b).
-    SetToughness,
-}
-
-/// Whom a part affects (02's filter, cut down to what the walk tests).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Filter {
-    /// Only the source itself (an aura's or a CDA's object is its own scope).
-    pub self_only: bool,
-    /// Card types the object must have one of (0: any).
-    pub types_any: u16,
-    /// Controller relation to the effect's controller.
-    pub ctl: Rel,
-    /// Excludes the source ("other creatures").
-    pub other: bool,
-    /// The object the source is attached to ("enchanted", "equipped";
-    /// CR 301.5f, 303.4m): the scope is the source's attached-to link.
-    pub attached: bool,
-}
-
-impl Filter {
-    /// The source only.
-    pub const SELF: Self = Self {
-        self_only: true,
-        types_any: 0,
-        ctl: Rel::Any,
-        other: false,
-        attached: false,
-    };
-    /// The object the source is attached to.
-    pub const ATTACHED: Self = Self {
-        self_only: false,
-        types_any: 0,
-        ctl: Rel::Any,
-        other: false,
-        attached: true,
-    };
-}
-
-/// A controller relation.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Rel {
-    /// Anyone's.
-    #[default]
-    Any,
-    /// The effect's controller's.
-    You,
-    /// An opponent's.
-    Opponent,
-}
-
-/// One layer part (06: one `CeEntry` per part).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Part {
-    /// Its layer code ([`layer`]).
-    pub layer: u8,
-    /// What it does.
-    pub op: Op,
-    /// Types, colours, keywords or a seat.
-    pub arg: u64,
-    /// Power operand.
-    pub p: i16,
-    /// Toughness operand.
-    pub t: i16,
-    /// Read `p`, `t` (or a seat) from the record's `regs` (CR 611.2d).
-    pub from_regs: bool,
-    /// A characteristic-defining ability (CR 604.3, 613.3): first in its layer.
-    pub cda: bool,
-    /// Whom it affects.
-    pub filter: Filter,
-}
-
-impl Part {
-    /// [`Op::Control`]'s `arg` for "the effect's controller".
-    pub const EFFECT_CONTROLLER: u64 = u64::MAX;
-}
-
-/// A static ability of a face (CR 604): a routine whose parts are layer parts.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Static {
-    /// Its routine.
-    pub routine: u16,
-    /// How many layer parts it has (parts `0..parts`).
-    pub parts: u8,
-    /// Zones it functions in, a bit per [`zone_bit`] (CR 604.5, 604.6);
-    /// 0 means the battlefield only.
-    pub zones: u8,
-}
 
 /// The program reads of `ce` and `chars` (F6): the one input besides the
 /// store, `derived` and `Scratch`.
@@ -262,6 +129,11 @@ pub trait Program {
     /// The program's subtype id (02 "Subtypes in faces and filters") of
     /// `Siege` (CR 310.12), or `0` when the program names no Siege subtype.
     fn siege_subtype(&self) -> u16 {
+        0
+    }
+    /// The program's subtype id (02 "Subtypes in faces and filters") of
+    /// `Role` (CR 111.10j, 704.5z), or `0` when the program names no Role subtype.
+    fn role_subtype(&self) -> u16 {
         0
     }
     /// Triggered ability `i` of face `face` of card `card`, in printed
@@ -594,6 +466,9 @@ macro_rules! forward_program {
         }
         fn siege_subtype(&$s) -> u16 {
             $inner.siege_subtype()
+        }
+        fn role_subtype(&$s) -> u16 {
+            $inner.role_subtype()
         }
         fn trigger(&$s, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Trigger<'_>> {
             $inner.trigger(card, face, i)

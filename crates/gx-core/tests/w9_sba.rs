@@ -205,7 +205,7 @@ fn reference(p: &Snap) -> Vec<Event> {
                         obj::TOKEN_GONE | obj::COPY_GONE => {
                             (pack_dest(zone::NONE, Pos::Top), Cause::Cease)
                         }
-                        obj::TOUGHNESS | obj::LOYALTY | obj::LEGEND | obj::AURA => {
+                        obj::TOUGHNESS | obj::LOYALTY | obj::LEGEND | obj::AURA | obj::ROLE => {
                             (grave, Cause::Sba)
                         }
                         obj::LETHAL | obj::DEATHTOUCH => (grave, Cause::Destroy),

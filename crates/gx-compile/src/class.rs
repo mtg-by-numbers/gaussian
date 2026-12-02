@@ -1,0 +1,134 @@
+//! `gx-compile::class`: compiling a Class enchantment's flat abilities and
+//! level ranges onto per-ability minimum levels and sorcery-speed level-up
+//! bars (CR 717.2a, 717.3).
+//!
+//! Lowering flattens a Class card's abilities in level order into
+//! `Card::abilities` and records each post-level-1 level's mana cost and
+//! starting ability index. Because this crate has no `gx-front` edge, callers
+//! pass those descriptors as plain [`ClassBar`] values. [`compile_class`]
+//! compiles the card through the same ability expansion as
+//! [`crate::layout::compile`], records the minimum level of every static,
+//! trigger and activated row as it is produced, and appends one sorcery-speed
+//! level-up bar row (`RET` only, `(0, N)`) per level into `Row::abilities`.
+//!
+//! Design: [11-copy-faces.md](../../../docs/hld/11-copy-faces.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
+
+use gx_ir::card::Card;
+use gx_ir::cost::ManaCost;
+
+use crate::filter::{Refusal, Subtypes};
+use crate::layout::{AbilityRow, MAX_ABILITIES, Row, compile_with, pips};
+use crate::routine;
+
+/// Maximum levels a compiled Class enchantment may have (levels 1 to 3; the
+/// engine's Class level designation is a two-bit field).
+pub const MAX_LEVELS: usize = 3;
+
+/// One Class level beyond level 1 (CR 717.2a): its level-up mana cost and the
+/// index in `Card::abilities` where its abilities begin.
+///
+/// Callers fill this from `gx_front::lower::Lowered::levels`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClassBar {
+    /// Mana cost to activate this level bar.
+    pub cost: ManaCost,
+    /// Index of this level's first ability in `Card::abilities`.
+    pub first: u16,
+}
+
+/// Per-ability Class level gates and level-up bar tags for one compiled face
+/// (CR 717.2a, 717.3).
+///
+/// Row-aligned with `Row::statics`, `Row::triggers` and `Row::abilities`,
+/// matching `Program::static_min_level`, `Program::trigger_min_level` and
+/// `Program::ability_level_req`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClassRows {
+    /// Minimum Class level (`1..=3`) for each entry of `Row::statics`.
+    pub static_min: Vec<u8>,
+    /// Minimum Class level (`1..=3`) for each entry of `Row::triggers`.
+    pub trigger_min: Vec<u8>,
+    /// `(min, up_to)` for each entry of `Row::abilities`: level-gated
+    /// abilities carry `(min, 0)` and level-up bars carry `(0, N)` with
+    /// `N >= 2`.
+    pub ability_req: Vec<(u8, u8)>,
+}
+
+/// The Class level (`1..=MAX_LEVELS`) owning `Card::abilities[idx]`.
+fn level_of(idx: usize, bars: &[ClassBar]) -> u8 {
+    let mut lvl = 1u8;
+    for bar in bars {
+        if idx >= usize::from(bar.first) {
+            lvl = lvl.saturating_add(1);
+        }
+    }
+    lvl
+}
+
+/// Validates `bars` against `ability_count` and checks each bar's mana cost.
+fn validate(bars: &[ClassBar], ability_count: usize) -> Result<(), Refusal> {
+    if bars.is_empty() || bars.len() + 1 > MAX_LEVELS {
+        return Err("engine:class levels".into());
+    }
+    let mut prev = 0usize;
+    for bar in bars {
+        let first = usize::from(bar.first);
+        if first < prev || first > ability_count {
+            return Err("engine:class ranges".into());
+        }
+        prev = first;
+    }
+    for bar in bars {
+        if bar.cost.x > 0 {
+            return Err("engine:activated X".into());
+        }
+        if !bar.cost.flex.is_empty() {
+            return Err("engine:flex pip in ability cost".into());
+        }
+    }
+    Ok(())
+}
+
+/// Compiles a Class enchantment `c` with its post-level-1 level descriptors
+/// `bars` (level 2 at index 0, level 3 at index 1).
+///
+/// Expands each ability through the same pipeline as [`crate::layout::compile`],
+/// records the minimum level of every static, trigger and activated row as it
+/// is produced, and appends one sorcery-speed level-up bar row per entry in
+/// `bars` onto `Row::abilities`.
+pub fn compile_class(c: &Card, bars: &[ClassBar], st: &Subtypes) -> Result<Row, Refusal> {
+    validate(bars, c.abilities.len())?;
+    let mut class = ClassRows::default();
+    let mut row = compile_with(c, st, &mut |idx, s0, t0, a0, r| {
+        let lvl = level_of(idx, bars);
+        for _ in s0..r.statics.len() {
+            class.static_min.push(lvl);
+        }
+        for _ in t0..r.triggers.len() {
+            class.trigger_min.push(lvl);
+        }
+        for _ in a0..r.abilities.len() {
+            class.ability_req.push((lvl, 0));
+        }
+    })?;
+    let ret = routine::assemble_text("RET")?;
+    for (i, bar) in bars.iter().enumerate() {
+        if row.abilities.len() == MAX_ABILITIES {
+            return Err("engine:ability count".into());
+        }
+        let up_to = u8::try_from(i + 2).map_err(|_| "engine:class levels")?;
+        row.abilities.push(AbilityRow {
+            cost: pips(&bar.cost),
+            ops: ret.clone(),
+            regs: 1,
+            sorcery: true,
+            ..AbilityRow::default()
+        });
+        row.tokens.abilities.push(Vec::new());
+        row.effects.abilities.push(Vec::new());
+        class.ability_req.push((0, up_to));
+        row.identity |= bar.cost.colour_mask();
+    }
+    row.class = Some(class);
+    Ok(row)
+}
