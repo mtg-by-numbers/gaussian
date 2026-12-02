@@ -1,0 +1,24 @@
+# A permanent that is both a creature and a planeswalker with lethal damage and
+# zero loyalty goes to its owner's graveyard by 704.5i (non-destroy), not exile
+# via its destroy-only replacement (CR 704.3, 704.5g, 704.5i).
+scenario zero-loyalty-beats-lethal-destroy-replacement
+cites 704.5i
+source cr-rule 704.5i
+seats 2
+format duel
+tag sba replace
+def "Wounded Seer" creature planeswalker 2/2 ability "Stub Destroy Self To Exile"
+
+[setup]
+card p1 battlefield "Wounded Seer" as @s counter loyalty 0 damage 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+
+[expect]
+zone @s graveyard
+decision p2 priority main1

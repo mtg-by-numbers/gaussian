@@ -14,6 +14,16 @@ pub(super) fn stays(c: usize) -> bool {
     matches!(c, obj::COUNTERS | obj::EQUIPMENT | obj::UNATTACHABLE)
 }
 
+/// Checks that propose `Cause::Destroy` (CR 704.5g, 704.5h), staged after
+/// every non-destroy leaving check so a destroy replacement cannot intercept
+/// a permanent that also leaves by a non-destroy SBA (CR 704.3).
+pub(super) const DESTROYS: [usize; 2] = [obj::LETHAL, obj::DEATHTOUCH];
+
+/// Whether check `c` proposes `Cause::Destroy` (CR 704.5g, 704.5h).
+pub(super) fn destroys(c: usize) -> bool {
+    matches!(c, obj::LETHAL | obj::DEATHTOUCH)
+}
+
 /// The staged batch being filled.
 pub(super) struct Rows<'a> {
     pub(super) out: &'a mut [Event],
