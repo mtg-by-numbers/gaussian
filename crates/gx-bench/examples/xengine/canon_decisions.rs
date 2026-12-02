@@ -10,7 +10,7 @@ use gx_core::control::{
     combat, frame_at,
 };
 use gx_core::legal::operand::{Action, Ref, decode, target};
-use gx_oracle::canon::{REF_NONE, act, kind, owner_flag, pack, seat_ref};
+use gx_oracle::canon::{Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::emit::combat_role;
 use gx_state::event::{EmitStore, mana as unit};
@@ -22,7 +22,7 @@ use gx_state::zone;
 use gx_view::ce::part::Program;
 use gx_view::sba_cand::obj as sba_obj;
 
-use super::{Cand, CanonSession};
+use super::{Cand, CanonKind, CanonSession};
 
 type AttackTarget = (u16, u32, Ref);
 type BlockOption = (u16, u32, u32);
@@ -139,19 +139,30 @@ impl<P: Program> CanonSession<'_, P> {
         }
         let max_slot = by_ref.keys().map(|&(_, sl)| sl).max();
         let mut chosen: Vec<(u16, u32)> = Vec::new();
+        self.views.begin_declaration();
         for ((cr_ref, slot), targets) in by_ref {
             let Some(cands) =
                 self.attacker_cands(cr_ref, slot, &targets, has_done, max_slot, &chosen)
             else {
+                self.views.end_declaration();
                 return Ok(Outcome::Decision(d));
             };
             let Some(ch) = self.pose_canon(d.answerer, kind::ATTACK, 0, cands) else {
+                self.views.end_declaration();
                 return Ok(Outcome::Decision(d));
             };
+            let u = unpack(ch.code);
+            if u.act == act::ATTACK {
+                self.views.push_declared(Pick {
+                    creature: u.a,
+                    other: u.b,
+                });
+            }
             if ch.native_idx != u16::MAX {
                 chosen.push((slot, ch.native_code));
             }
         }
+        self.views.end_declaration();
         chosen.sort_unstable_by_key(|&(sl, _)| sl);
         self.apply_chosen_attacks(d, &chosen, &mut buf)
     }
@@ -241,7 +252,14 @@ impl<P: Program> CanonSession<'_, P> {
         resolve(r.slots, ObjRef::from_u32(c.obj))
     }
 
-    pub(super) fn handle_blockers(&mut self, mut d: Decision) -> Result<Outcome, StepError> {
+    pub(super) fn handle_blockers(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        self.views.begin_declaration();
+        let res = self.handle_blockers_inner(d);
+        self.views.end_declaration();
+        res
+    }
+
+    fn handle_blockers_inner(&mut self, mut d: Decision) -> Result<Outcome, StepError> {
         let seat = d.answerer;
         let mut asked: Vec<u16> = Vec::new();
         let mut buf = [0u32; 1024];
@@ -268,7 +286,21 @@ impl<P: Program> CanonSession<'_, P> {
             let Some(ch) = self.pose_canon(seat, kind::BLOCK, 0, cands) else {
                 return Ok(Outcome::Decision(d));
             };
+            let u = unpack(ch.code);
+            if u.act == act::BLOCK {
+                self.views.push_declared(Pick {
+                    creature: u.a,
+                    other: u.b,
+                });
+            }
             if ch.native_idx != u16::MAX {
+                if self.policy == CanonKind::Heuristic && !last_unasked && !self.views.decl_cached {
+                    if let Err(detail) = self.capture_base_view(seat, &[]) {
+                        self.stop_with(ExceptionClass::Unencodable, detail);
+                        return Ok(Outcome::Decision(d));
+                    }
+                    self.views.decl_cached = true;
+                }
                 match self.apply_native(&d, ch.native_idx)? {
                     Outcome::Decision(nd)
                         if nd.kind == DecisionKind::DeclareBlockers && nd.answerer == seat =>

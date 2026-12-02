@@ -1,9 +1,10 @@
 # gaussian driver
 
 The gaussian cross-engine driver is `crates/gx-bench/examples/xengine.rs` (with its
-canonical parity adapter in `crates/gx-bench/examples/xengine/canon_adapter.rs`, outside
-the protected `crates/gx-bench/src`). It deals two-seat or four-seat games, exports the
-shared start file for the other engines (gorge, dirac, and the third-party engine), plays
+canonical parity adapter in `crates/gx-bench/examples/xengine/canon_adapter.rs` and bot-view
+builder in `crates/gx-bench/examples/xengine/canon_view.rs`, outside the protected
+`crates/gx-bench/src`). It deals two-seat or four-seat games, exports the shared start file
+and card facts file for the other engines (gorge, dirac, and the third-party engine), plays
 either a canonical parity policy (`gx_oracle::canon`) or a native `gx-policy` baseline,
 and writes the parity trace or perf-mode rolling hash.
 
@@ -25,11 +26,13 @@ and records the commit, toolchain, profile and sha256 in `bin/manifest.json`.
 | `--decks DIR` | Directory of `*.txt` deck lists (kept outside the repository). |
 | `--games G` | Number of games to play (`0` loads data, writes empty outputs, exits). |
 | `--seed-list FILE` | One `u64` seed per line (`#` comments ignored); game `g` uses `seeds[g % len]`. |
-| `--policy NAME` | `canon-fixed` or `canon-random` (canonical adapter), or native `gx-policy` baselines `fixed`, `random`, `first`, `heuristic` (default `fixed`). |
-| `--view masked\|clairvoyant` | View mode (`--view=masked` default). Native masked seats receive `SeatView`; clairvoyant seats receive `FullView`. Parity runs (`canon-*`, `--trace`, `--start-out`) are masked-only and refuse `--view=clairvoyant`. |
+| `--policy NAME` | `canon-fixed`, `canon-random`, or `canon-heuristic` (canonical adapter), or native `gx-policy` baselines `fixed`, `random`, `first`, `heuristic` (default `fixed`). |
+| `--view masked\|clairvoyant` | View mode (`--view=masked` default). Native masked seats receive `SeatView`; clairvoyant seats receive `FullView`. Parity runs (`canon-*`, `--trace`, `--start-out`, `--facts-out`, `--facts`) are masked-only and refuse `--view=clairvoyant`. |
 | `--start-out FILE` | Export one JSON Lines start deal per game after opening hands are drawn and kept. |
-| `--trace FILE` | Write the TSV parity trace (requires `canon-fixed` or `canon-random`). Without `--trace`, canonical runs operate in perf mode and report the run-level `trace_hash` and per-kind native decision counts in stdout JSON. |
-| `--trace-verbose` | Include `O` (sorted options) and `P` (raw projection bytes) records in `--trace`. |
+| `--facts-out FILE` | Export the `# facts/1` card facts table (`deck<TAB>index<TAB>mana_value<TAB>types-hex`) for every expanded index of every loaded deck, beside `--start-out`. |
+| `--facts FILE` | Read card facts from `FILE` instead of building them in memory; stops with an error if any row for a loaded deck differs from gaussian's own compiled front face. |
+| `--trace FILE` | Write the TSV parity trace (requires `canon-fixed`, `canon-random`, or `canon-heuristic`). Without `--trace`, canonical runs operate in perf mode and report the run-level `trace_hash` and per-kind native decision counts in stdout JSON. |
+| `--trace-verbose` | Include `O` (sorted options), `P` (raw projection bytes), and under `canon-heuristic` `U` (raw bot view bytes) records in `--trace`. |
 | `--digest FILE` | Write one per-game summary line (`seed`, turns, lands, casts, attackers, life totals, winner). |
 | `--kinds` | Include per-kind decision-size histograms in the stdout JSON report. |
 | `--check` | Report any refused cards per deck (`<deck>\t<card>\t<reason>`) without playing. |
@@ -40,22 +43,27 @@ Every game runs with `Options { autopay: true }` and every seat keeps its openin
 
 ## Start-file and trace formats
 
-The canonical vocabulary, object-ref numbering, grain rules, sync-point projection, and
-start-file JSON Lines schema are specified in `crates/gx-oracle/src/canon.rs` (`StartGame`,
-`Projection`, `Action`, `CanonFixed`, `CanonRandom`). Each start line records 0-based
-indices into the expanded deck list (`commanders`, `hand`, `library` top first); card
-names never appear in start files or traces.
+The canonical vocabulary, object-ref numbering, grain rules, sync-point projection,
+bot view, card facts file, and start-file JSON Lines schema are specified in
+`crates/gx-oracle/src/canon.rs` (`StartGame`, `Projection`, `Action`, `CanonFixed`,
+`CanonRandom`), `crates/gx-oracle/src/canon/view.rs` (`BotView`, `FactsRow`,
+`dealt_index`), and `crates/gx-oracle/src/canon/heuristic.rs` (`canon_heuristic`). Each
+start line records 0-based indices into the expanded deck list (`commanders`, `hand`,
+`library` top first); card names never appear in start files, facts files, or traces.
 
-The TSV trace header (`# engine=gaussian commit=... policy=... view=masked start=<sha256> seats=<N>`)
-and record types (`D`, `S`, `E`, `X`, and verbose `O`/`P`) are specified in
-`crates/gx-oracle/src/trace.rs` and compared by `tools/xengine/parity/parity.py`.
+The TSV trace header (`# engine=gaussian commit=... policy=... view=masked start=<sha256> seats=<N> trace=2`)
+and record types (`D`, `S`, `B`, `E`, `X`, and verbose `O`/`P`/`U`) are specified in
+`crates/gx-oracle/src/trace.rs` and compared by `tools/xengine/parity/parity.py`. Under
+`canon-heuristic`, each canonical decision writes `B` (and verbose `U`) after any `S` at
+the same `k` and before `D`; neither enters the rolling hash.
 
 ## Example
 
 ```sh
 target/release/examples/xengine \
   --seats 4 --decks /path/to/decks --games 20 --seed-list /path/to/seeds.txt \
-  --policy canon-fixed \
+  --policy canon-heuristic \
   --start-out /path/to/out/start.jsonl \
+  --facts-out /path/to/out/facts.tsv \
   --trace /path/to/out/gaussian.trace
 ```

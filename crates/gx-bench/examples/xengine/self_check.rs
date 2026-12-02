@@ -14,7 +14,7 @@ use gx_compile::layout::types;
 use gx_oracle::canon::{
     CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, StartGame, fnv1a64, options_hash,
 };
-use gx_oracle::trace::{parse_hex_bytes_into, parse_hex64, parse_line, parse_options_into};
+use gx_oracle::trace::{Record, parse_hex_bytes_into, parse_hex64, parse_line, parse_options_into};
 use gx_policy::ViewMode;
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -226,7 +226,7 @@ fn check_options_and_proj_golden(dir: &Path) -> Result<(usize, usize), String> {
 /// 2 = stand-in 2/2 creature ({1}{W})
 /// 3 = stand-in 3/3 legendary creature commander ({2}{W})
 /// 4 = stand-in 2-damage sorcery ({1}{W}, target player or creature)
-struct StandInBook {
+pub(crate) struct StandInBook {
     ret_ops: Vec<Op>,
     mana_ops: Vec<Op>,
     mana_consts: Vec<u32>,
@@ -236,7 +236,7 @@ struct StandInBook {
 }
 
 impl StandInBook {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut ret_ops = vec![Op::ZERO; 2];
         let rn = gx_prog::op::assemble("RET", &mut ret_ops).expect("assemble ret");
         ret_ops.truncate(rn);
@@ -367,7 +367,7 @@ impl Program for StandInBook {
     }
 }
 
-fn standin_decks() -> (Vec<u16>, Vec<u16>, Vec<u16>) {
+pub(crate) fn standin_decks() -> (Vec<u16>, Vec<u16>, Vec<u16>) {
     let cmd = vec![3u16];
     let mut main = Vec::with_capacity(59);
     main.extend(std::iter::repeat_n(1, 28));
@@ -405,6 +405,7 @@ fn check_canon_determinism(
         max_turns: crate::MAX_TURNS,
         max_decisions: crate::MAX_DECISIONS,
         seats: &seats,
+        facts: None,
     };
     let mut g = Box::new(St::EMPTY);
     let mut d = Box::new(Dv::ZERO);
@@ -434,14 +435,45 @@ fn check_canon_determinism(
     }
     StartGame::parse(&r1.start_line)
         .map_err(|e| format!("{}: start line failed to parse: {e}", policy.name()))?;
+    let mut b_hashes = std::collections::BTreeMap::new();
+    let mut u_count = 0usize;
+    let mut d_count = 0usize;
+    let mut u_buf = [0u8; 8192];
     for (no, line) in r1.trace_lines.lines().enumerate() {
-        parse_line(line).map_err(|e| {
+        let rec = parse_line(line).map_err(|e| {
             format!(
                 "{}: trace line {} failed to parse: {e}",
                 policy.name(),
                 no + 1
             )
         })?;
+        match rec {
+            Record::Decision(_) => d_count += 1,
+            Record::BotView(b) => {
+                b_hashes.insert((b.game, b.k), b.view_hash);
+            }
+            Record::ViewRaw { game, k, raw } => {
+                let n = parse_hex_bytes_into(raw, &mut u_buf)
+                    .map_err(|e| format!("{}: bad U hex at k={k}: {e}", policy.name()))?;
+                let got = fnv1a64(&u_buf[..n]);
+                let want = b_hashes.get(&(game, k)).copied();
+                if want != Some(got) {
+                    return Err(format!(
+                        "{}: U hash {got:016x} != B hash {want:?} at k={k}",
+                        policy.name()
+                    ));
+                }
+                u_count += 1;
+            }
+            _ => {}
+        }
+    }
+    if policy == CanonKind::Heuristic && (b_hashes.len() != d_count || u_count != d_count) {
+        return Err(format!(
+            "{}: expected B/U per D ({d_count}), got B={} U={u_count}",
+            policy.name(),
+            b_hashes.len()
+        ));
     }
     Ok((r1.canon, r1.native, r1.elided))
 }
@@ -488,6 +520,7 @@ fn check_view_modes(book: &StandInBook) -> Result<(), String> {
     for pol in [
         PolicyChoice::Canon(CanonKind::Fixed),
         PolicyChoice::Canon(CanonKind::Random),
+        PolicyChoice::Canon(CanonKind::Heuristic),
     ] {
         let mut a = crate::Args {
             seats: 4,
@@ -520,8 +553,9 @@ pub fn run_self_check() -> Result<String, String> {
     let book = StandInBook::new();
     let (fc, fnat, fel) = check_canon_determinism(&book, CanonKind::Fixed)?;
     let (rc, rnat, rel) = check_canon_determinism(&book, CanonKind::Random)?;
+    let (hc, hnat, hel) = check_canon_determinism(&book, CanonKind::Heuristic)?;
     check_view_modes(&book)?;
     Ok(format!(
-        "self-check: PASS (golden: policy={p_rows}, options={o_rows}, projection={pr_rows}; canon-fixed={fc}/{fnat}/{fel}; canon-random={rc}/{rnat}/{rel}; views=masked+clairvoyant)"
+        "self-check: PASS (golden: policy={p_rows}, options={o_rows}, projection={pr_rows}; canon-fixed={fc}/{fnat}/{fel}; canon-random={rc}/{rnat}/{rel}; canon-heuristic={hc}/{hnat}/{hel}; views=masked+clairvoyant)"
     ))
 }

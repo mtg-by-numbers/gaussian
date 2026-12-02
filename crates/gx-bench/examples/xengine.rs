@@ -1,13 +1,15 @@
 //! `xengine`: gaussian's cross-engine driver (2 or 4 seats) and parity dealer.
 //!
-//! Deals each game, exports `--start-out` for the other engines, translates
-//! decisions to `gx_oracle::canon` under `canon-fixed` / `canon-random`, or
-//! drives native `gx-policy` baselines (`fixed`, `random`, `first`,
-//! `heuristic`) under `--view=masked|clairvoyant`.
+//! Deals each game, exports `--start-out` and `--facts-out` for the other
+//! engines, translates decisions to `gx_oracle::canon` under `canon-fixed`,
+//! `canon-random`, or `canon-heuristic`, or drives native `gx-policy`
+//! baselines (`fixed`, `random`, `first`, `heuristic`) under
+//! `--view=masked|clairvoyant`.
 //!
 //! ```text
 //! xengine --seats 4 --decks DIR --games G --seed-list FILE \
-//!         --policy canon-fixed --start-out start.jsonl --trace gaussian.trace
+//!         --policy canon-heuristic --start-out start.jsonl \
+//!         --facts-out facts.tsv --trace gaussian.trace
 //! xengine --seats 2 --decks DIR --games G --seed-list FILE --digest FILE
 //! xengine --self-check
 //! xengine --check --decks DIR
@@ -18,6 +20,8 @@
 mod canon_adapter;
 #[path = "xengine/canon_state.rs"]
 mod canon_state;
+#[path = "xengine/canon_view.rs"]
+mod canon_view;
 #[path = "xengine/native.rs"]
 mod native;
 #[path = "xengine/self_check.rs"]
@@ -37,6 +41,7 @@ use gx_state::scratch::n4::Scratch;
 
 use canon_adapter::{CanonKind, CanonRunCfg, play_canon};
 use canon_state::SeatDeck;
+use canon_view::FactsTable;
 pub(crate) use native::{Kinds, NativeRunCfg, play_native_game};
 use self_check::{run_self_check, sha256_hex};
 
@@ -61,11 +66,12 @@ impl PolicyChoice {
         match s {
             "canon-fixed" => Ok(Self::Canon(CanonKind::Fixed)),
             "canon-random" => Ok(Self::Canon(CanonKind::Random)),
+            "canon-heuristic" => Ok(Self::Canon(CanonKind::Heuristic)),
             "fixed" | "fixed-commander" | "random" | "first" | "heuristic" => {
                 Ok(Self::Native(s.to_owned()))
             }
             _ => Err(format!(
-                "unknown --policy {s}: expected canon-fixed, canon-random, fixed, random, first, or heuristic"
+                "unknown --policy {s}: expected canon-fixed, canon-random, canon-heuristic, fixed, random, first, or heuristic"
             )),
         }
     }
@@ -90,6 +96,8 @@ pub(crate) struct Args {
     pub seeds: Option<PathBuf>,
     pub digest: Option<PathBuf>,
     pub start_out: Option<PathBuf>,
+    pub facts_out: Option<PathBuf>,
+    pub facts: Option<PathBuf>,
     pub trace: Option<PathBuf>,
     pub trace_verbose: bool,
     pub policy: PolicyChoice,
@@ -127,6 +135,8 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "seed-list" => a.seeds = Some(val()?.into()),
             "digest" => a.digest = Some(val()?.into()),
             "start-out" => a.start_out = Some(val()?.into()),
+            "facts-out" => a.facts_out = Some(val()?.into()),
+            "facts" => a.facts = Some(val()?.into()),
             "trace" => a.trace = Some(val()?.into()),
             "trace-verbose" => a.trace_verbose = true,
             "policy" => a.policy = PolicyChoice::parse(&val()?)?,
@@ -153,15 +163,22 @@ pub(crate) fn validate_args(a: &Args) -> Result<(), String> {
     if a.seats != 2 && a.seats != 4 {
         return Err(format!("--seats {}: expected 2 or 4", a.seats));
     }
-    let parity_mode = a.policy.is_canon() || a.trace.is_some() || a.start_out.is_some();
+    let parity_mode = a.policy.is_canon()
+        || a.trace.is_some()
+        || a.start_out.is_some()
+        || a.facts_out.is_some()
+        || a.facts.is_some();
     if a.view == ViewMode::Clairvoyant && parity_mode {
         return Err(
-            "--view=clairvoyant is not allowed in parity mode (canon-fixed, canon-random, --trace, --start-out); parity runs are masked-only"
+            "--view=clairvoyant is not allowed in parity mode (canon-*, --trace, --start-out, --facts-out, --facts); parity runs are masked-only"
                 .into(),
         );
     }
     if a.trace.is_some() && !a.policy.is_canon() {
-        return Err("--trace requires a canonical policy (canon-fixed or canon-random)".into());
+        return Err(
+            "--trace requires a canonical policy (canon-fixed, canon-random, or canon-heuristic)"
+                .into(),
+        );
     }
     Ok(())
 }
@@ -419,6 +436,27 @@ fn run(a: &Args) -> Result<(), String> {
     let games = a.games.ok_or("--games G is required")?;
     let seeds = read_seeds(a.seeds.as_deref(), games)?;
     let (book, loaded) = load_decks(dir, a.seats)?;
+    let need_facts = a.facts_out.is_some()
+        || a.facts.is_some()
+        || matches!(a.policy, PolicyChoice::Canon(CanonKind::Heuristic));
+    let own_facts = if need_facts {
+        let deck_refs: Vec<(&str, &[u16])> = loaded
+            .iter()
+            .map(|d| (d.file_name.as_str(), d.expanded.as_slice()))
+            .collect();
+        Some(FactsTable::from_decks(&deck_refs, &book))
+    } else {
+        None
+    };
+    let run_facts = if let Some(p) = &a.facts {
+        let f = FactsTable::read_file(p)?;
+        if let Some(own) = own_facts.as_ref() {
+            f.verify_against(own)?;
+        }
+        Some(f)
+    } else {
+        own_facts.clone()
+    };
     let has_cmd = a.seats > 2 || loaded.iter().any(|d| !d.commanders.is_empty());
     let (life, format) = if has_cmd {
         (40i32, FormatId::Commander as u8)
@@ -461,6 +499,7 @@ fn run(a: &Args) -> Result<(), String> {
             a,
             (&mut g, &mut d, &mut x),
             &book,
+            run_facts.as_ref(),
             (game_idx as u32, seed, life, format),
             &seat_decks,
             &mut buf,
@@ -470,7 +509,7 @@ fn run(a: &Args) -> Result<(), String> {
         (Some(a), Some(b)) => format!(",\"cpu_s\":{:.9}", b.saturating_sub(a) as f64 / 1e9),
         _ => String::new(),
     };
-    write_outputs(a, &digest, &start_buf, &trace_body)?;
+    write_outputs(a, &digest, &start_buf, own_facts.as_ref(), &trace_body)?;
     print_report(a, games, &tot, &cpu, fold, kinds.as_ref());
     Ok(())
 }
@@ -488,6 +527,7 @@ fn run_one_game(
     a: &Args,
     state: (&mut St, &mut Dv, &mut Scratch),
     book: &gx_bench::real::RealBook,
+    facts: Option<&FactsTable>,
     meta: (u32, u64, i32, u8),
     seat_decks: &[SeatDeck<'_>],
     out: &mut RunBuffers<'_>,
@@ -507,6 +547,7 @@ fn run_one_game(
                 max_turns: MAX_TURNS,
                 max_decisions: MAX_DECISIONS,
                 seats: seat_decks,
+                facts,
             };
             let r = play_canon(g, d, x, book, &cfg, out.kinds.as_deref_mut())?;
             out.tot.turns += u64::from(r.turns);
@@ -564,15 +605,26 @@ fn run_one_game(
     Ok(())
 }
 
-fn write_outputs(a: &Args, digest: &str, start_buf: &str, trace_body: &str) -> Result<(), String> {
+fn write_outputs(
+    a: &Args,
+    digest: &str,
+    start_buf: &str,
+    facts: Option<&FactsTable>,
+    trace_body: &str,
+) -> Result<(), String> {
+    let commit = std::env::var("XENGINE_ENGINE_COMMIT").unwrap_or_else(|_| "unknown".into());
     if let Some(p) = &a.digest {
         std::fs::write(p, digest).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     if let Some(p) = &a.start_out {
         std::fs::write(p, start_buf).map_err(|e| format!("{}: {e}", p.display()))?;
     }
+    if let Some(p) = &a.facts_out
+        && let Some(f) = facts
+    {
+        std::fs::write(p, f.format(&commit)).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
     if let Some(p) = &a.trace {
-        let commit = std::env::var("XENGINE_ENGINE_COMMIT").unwrap_or_else(|_| "unknown".into());
         let start_sha = sha256_hex(start_buf.as_bytes());
         let mut out = String::with_capacity(trace_body.len() + 160);
         let hdr = Header {
