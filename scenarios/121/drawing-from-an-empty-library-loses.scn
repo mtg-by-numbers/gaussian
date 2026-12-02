@@ -16,6 +16,12 @@ priority p1
 [actions]
 p1 op DRAW p1 1
 p1 op DRAW p2 1
+
+[expect]
+decision p2 priority
+lost p1
+
+[actions]
 p2 pass
 
 [expect]
