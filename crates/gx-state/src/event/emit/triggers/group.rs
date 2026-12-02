@@ -203,8 +203,9 @@ struct ParsedGroup {
 }
 
 impl<B: MarkOps> Regions<'_, B> {
-    /// Finds an existing matching LKI row under the refs ceiling, or the lowest
-    /// free row not already claimed as `fresh` in `claimed`.
+    /// Finds an existing matching row under the ceiling that the plan has not
+    /// already claimed, or the lowest free row not already claimed as `fresh`
+    /// in `claimed`.
     fn lki_find_not(&self, img: &[u8; Lki::SIZE], claimed: &[HoldSlot]) -> Option<(usize, bool)> {
         let rows = self.lki.len();
         let want = lki_from_bytes(img);
@@ -213,7 +214,9 @@ impl<B: MarkOps> Regions<'_, B> {
                 l.old == want.old && {
                     let mut w = want;
                     w.refs = l.refs;
-                    l.refs < u8::MAX - 1 && *l == w
+                    l.refs < u8::MAX - 1
+                        && *l == w
+                        && !claimed.iter().any(|c| !c.fresh && c.row == i)
                 }
             })
         });
