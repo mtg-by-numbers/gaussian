@@ -87,6 +87,12 @@
 //! card facts, current power and toughness, declared picks), its FNV-1a hash,
 //! and the facts-file row parser: contract in `canon/view.rs`.
 //!
+//! ## Policies
+//!
+//! - [`CanonFixed`] (`canon-fixed`): deterministic ref-order parity policy (`canon/policy.rs`).
+//! - [`CanonRandom`] (`canon-random`): stateless uniform draw parity policy (`canon/policy.rs`).
+//! - [`canon_heuristic`] ([`CANON_HEURISTIC`], `"canon-heuristic"`): stateless portable heuristic over [`BotView`] (`canon/heuristic.rs`).
+//!
 //! ## Start file (JSON Lines)
 //!
 //! One game per line:
@@ -100,6 +106,11 @@ mod policy {
     include!("canon/policy.rs");
 }
 pub use policy::{CanonCtx, CanonFixed, CanonPolicy, CanonRandom};
+
+mod heuristic {
+    include!("canon/heuristic.rs");
+}
+pub use heuristic::{CANON_HEURISTIC, FOCUS_SALT, canon_heuristic};
 
 mod start {
     include!("canon/start.rs");
