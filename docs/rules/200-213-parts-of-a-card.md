@@ -77,7 +77,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202 | Group title | none | `definition` | none |
 | 202.1 | Where the mana cost is printed | `gx-prog::card` face mana cost | `definition` | n/a |
 | 202.1a | The mana cost is what is spent to cast it | `gx-core::cost` (CR 601.2f) | `op` | follows |
-| 202.1b | Objects with no mana cost | `gx-prog::card` face mana cost none (distinct from {0}) | `table` | follows: no mana cost |
+| 202.1b | Objects with no mana cost | `gx-compile::layout` sets `Face::no_cost` (`layout.rs:634`), distinct from `{0}`, and `gx-core::control::cast` gates casting on it (`cast.rs:265`) | `table` | follows: no mana cost |
 | 202.2 | Colour comes from the mana cost's symbols | `gx-compile::layout` face colours from the cost | `compile` | follows |
 | 202.2a | The five colours and their symbols | `gx-prog::table` colours | `table` | follows |
 | 202.2b | No coloured symbol: colourless | `gx-compile::layout` | `compile` | follows |
@@ -90,10 +90,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.3b | A transforming back face uses its front face's cost | `gx-view::chars` reads the front face of the card definition | `view` | follows |
 | 202.3c | A melded permanent: the sum of its two front faces | `gx-view::chars` reads both pieces' card definitions | `view` | follows |
 | 202.3d | A split card off the stack or fused: combined costs | `gx-view::chars` per layout and zone | `view` | follows |
-| 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars` reads the stack object's X | `view` | follows |
+| 202.3e | X is 0 off the stack, the announced value on it | `gx-view::chars::base` `stack_mana_value` (`base.rs:79`) adds `cast_x` for spells on the stack | `view` | follows |
 | 202.3f | Hybrid: the largest component | `gx-compile::layout` precomputed face mana value | `compile` | follows |
 | 202.3g | Phyrexian symbols count 1 | `gx-compile::layout` precomputed face mana value | `compile` | follows |
-| 202.4 | Additional costs are not part of the mana cost | `gx-core::cost` keeps them apart from the mana cost in `CHARS_COPY` | `op` | follows |
+| 202.4 | Additional costs are not part of the mana cost | `gx-core::cost` keeps additional costs apart from the face's mana cost; `gx-view::chars::base` reads `face.mana_value` without them | `op` | follows |
 | 203 | Group title | none | `definition` | none |
 | 203.1 | The illustration has no game effect | none: printed-card detail, no game effect | `definition` | n/a |
 | 204 | Group title | none | `definition` | none |

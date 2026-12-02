@@ -6,7 +6,7 @@
 
 group! {
     Cr2Costs;
-    /// A {0} cost reads as {1}: the zero cost is not payable with nothing (CR 107.4d, 118.5).
+    /// A {0} cost reads as {1}: the zero cost is not payable with nothing (CR 107.4d, 118.5, 202.1b).
     ZeroCostCharged,
     /// A card's {X} counts as 2 off the stack (CR 107.3g, 202.3).
     XCountsOffStack,
@@ -30,7 +30,7 @@ group! {
     SnowReductionLost,
     /// An additional cost is not paid (CR 118.8).
     AdditionalDropped,
-    /// An additional cost counts in the spell's mana value (CR 118.8d).
+    /// An additional cost counts in the spell's mana value (CR 118.8d, 202.4).
     AdditionalInManaValue,
     /// An alternative cost is paid on top of the mana cost (CR 118.9).
     AltCostAdded,
@@ -38,7 +38,7 @@ group! {
     AltCostCompulsory,
     /// An alternative cost is the spell's mana value (CR 118.9c).
     AltCostIsManaValue,
-    /// A card with no mana cost reads as {0} and is castable (CR 118.6).
+    /// A card with no mana cost reads as {0} and is castable (CR 118.6, 202.1b).
     NoCostCastable,
     /// An additional cost makes a card with no mana cost castable (CR 118.6a).
     NoCostIncreaseCastable,
@@ -48,12 +48,17 @@ group! {
     KickerCostFree,
     /// Kicked status flags are cleared from spells before resolution (CR 702.33d-f).
     KickerFlagLost,
+    /// A spell's announced X is cleared on the stack (CR 202.3e).
+    StackXForgotten,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::ZeroCostCharged, &["107.4d", "118.5", "118.5a", "118.3c"]),
+    (
+        M::ZeroCostCharged,
+        &["107.4d", "118.5", "118.5a", "118.3c", "202.1b"],
+    ),
     (M::XCountsOffStack, &["107.3g"]),
     (M::CostPartDropped, &["118.1"]),
     (M::NoCostValueOne, &["202.3a"]),
@@ -65,15 +70,16 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ColourlessSurplusLost, &["118.7d"]),
     (M::SnowReductionLost, &["118.7g"]),
     (M::AdditionalDropped, &["118.8", "118.9d"]),
-    (M::AdditionalInManaValue, &["118.8d"]),
+    (M::AdditionalInManaValue, &["118.8d", "202.4"]),
     (M::AltCostAdded, &["118.9", "118.9a"]),
     (M::AltCostCompulsory, &["118.9b"]),
     (M::AltCostIsManaValue, &["118.9c"]),
-    (M::NoCostCastable, &["118.6"]),
+    (M::NoCostCastable, &["118.6", "202.1b"]),
     (M::NoCostIncreaseCastable, &["118.6a"]),
     (M::NoCostBlocksAlt, &["118.6a"]),
     (M::KickerCostFree, &["702.33a", "702.33b", "702.33c", "118.8b"]),
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
+    (M::StackXForgotten, &["202.3e"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -83,12 +89,25 @@ impl super::hooks::Hooks for M {
         _b: &super::Before,
         _saved: Option<&dyn std::any::Any>,
     ) -> Result<(), crate::run::Refusal> {
-        if self == M::KickerFlagLost {
-            for s in g.g.regions().slots.iter_mut() {
-                if s.stack_source == 0 {
-                    s.cast_flags &= !gx_prog::casting::kick::MASK;
+        match self {
+            M::KickerFlagLost => {
+                for s in g.g.regions().slots.iter_mut() {
+                    if s.stack_source == 0 {
+                        s.cast_flags &= !gx_prog::casting::kick::MASK;
+                    }
                 }
             }
+            M::StackXForgotten => {
+                let stack = gx_state::zone::stack(g.n());
+                let len = g.g.regions().slots.len();
+                for si in 0..len {
+                    let s = g.g.regions().slots[si];
+                    if s.zone == stack && s.stack_source == 0 && s.cast_x != 0 {
+                        g.write_slot(si, |s| s.cast_x = 0);
+                    }
+                }
+            }
+            _ => {}
         }
         Ok(())
     }

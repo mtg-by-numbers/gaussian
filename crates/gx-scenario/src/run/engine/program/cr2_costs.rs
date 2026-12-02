@@ -141,7 +141,11 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::NoCostIncreaseCastable
         | M::NoCostBlocksAlt
         | M::KickerCostFree => alt_and_no_cost_mutants(m, d, row),
-        M::ZeroCostCharged | M::XCountsOffStack | M::NoCostValueOne | M::KickerFlagLost => {}
+        M::ZeroCostCharged
+        | M::XCountsOffStack
+        | M::NoCostValueOne
+        | M::KickerFlagLost
+        | M::StackXForgotten => {}
     }
     Ok(())
 }

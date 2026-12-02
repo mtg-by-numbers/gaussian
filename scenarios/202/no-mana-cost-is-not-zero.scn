@@ -1,0 +1,25 @@
+# An object with no mana cost has none, which is distinct from a mana cost
+# of {0} (CR 202.1b): both have mana value 0, yet the {0} instant is castable
+# with an empty mana pool while the no-cost instant is not castable.
+scenario no-mana-cost-is-not-zero
+cites 202.1b
+source cr-rule 202.1b
+seats 2
+format duel
+tag cast cost
+def "Costless Jab" instant target player does "RET"
+def "Free Jab" instant cost {0} target player does "RET"
+
+[setup]
+card p1 hand "Costless Jab" as @costless
+card p1 hand "Free Jab" as @free
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @costless
+castable @free
+mana-value @costless 0
+mana-value @free 0
