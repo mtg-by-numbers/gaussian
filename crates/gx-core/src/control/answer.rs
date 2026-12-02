@@ -36,7 +36,7 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     };
     let code = match code {
         Some(c) => c,
-        None => legal::nth(cx, posing, dec.kind, index as u32).ok_or(StepError::OutOfRange)?,
+        None => legal::try_nth(cx, posing, dec.kind, index as u32)?.ok_or(StepError::OutOfRange)?,
     };
     legal::clear_tag(cx.env.legal_tag);
     answer_atomic(cx, dec, posing, code)

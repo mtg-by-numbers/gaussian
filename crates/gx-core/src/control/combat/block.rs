@@ -143,6 +143,7 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let here = cx.live_mask() & (1 << seat) != 0;
     let mut s = Sink::nth(0);
     if here {
+        super::pull(cx)?;
         options(cx, f, &mut s);
     }
     if s.found().is_some_and(|c| class_of(c) == class::BLOCK) {
@@ -178,7 +179,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<(), StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    super::pull(cx);
+    super::pull(cx)?;
     let active = checks::Active::collect(cx);
     let total = checks::declared_block_cost(cx, &active, seat);
     if checks::is_zero(&total) {
@@ -216,14 +217,15 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     _kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if f.pc == pc::MANA {
-        super::pay::window(cx, f, PAY_LAYOUT, sink);
-        return;
+        return super::pay::window(cx, f, PAY_LAYOUT, sink);
     }
+    super::pull(cx)?;
     if options(cx, f, sink) {
         sink.push(code(class::DONE, 0));
     }
+    Ok(())
 }
 
 /// Defending seat's candidate blockers, controlled basic land types (bits
@@ -353,13 +355,13 @@ fn second_affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     })
 }
 
+/// Caller pulled `chars`.
 fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
 ) -> bool {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    super::pull(cx);
     // CR 702.111b: a menace attacker blocked by one creature of this seat
     // takes this seat's next block, and the seat cannot finish before it.
     let owed = owed_menace(cx, seat);
@@ -614,7 +616,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return super::pay::answer(cx, f, PAY_LAYOUT, action);
     }
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    super::pull(cx);
+    super::pull(cx)?;
     match class_of(action) {
         class::DONE if owed_menace(cx, seat).is_some() || owes_blocks(cx, seat) => {
             Err(StepError::OutOfRange)
@@ -652,7 +654,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let (slot, row) = split(arg);
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    super::pull(cx);
+    super::pull(cx)?;
     let u = super::unit(cx, slot as usize).ok_or(StepError::OutOfRange)?;
     let owed = owed_menace(cx, seat);
     let mine = blockers(cx, seat);

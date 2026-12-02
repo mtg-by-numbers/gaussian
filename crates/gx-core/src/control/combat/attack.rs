@@ -111,6 +111,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match f.pc {
         pc::DECLARE => {
             let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+            super::pull(cx)?;
             let mut s = Sink::nth(0);
             options(cx, f, &mut s);
             if s.found().is_some_and(|c| class_of(c) == class::ATTACK) {
@@ -157,7 +158,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<(), StepError> {
-    super::pull(cx);
+    super::pull(cx)?;
     let active = checks::Active::collect(cx);
     let total = checks::declared_attack_cost(cx, &active);
     if checks::is_zero(&total) {
@@ -176,14 +177,15 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     _kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if f.pc == pc::MANA {
-        super::pay::window(cx, f, PAY_LAYOUT, sink);
-        return;
+        return super::pay::window(cx, f, PAY_LAYOUT, sink);
     }
+    super::pull(cx)?;
     if options(cx, f, sink) {
         sink.push(code(class::DONE, 0));
     }
+    Ok(())
 }
 
 /// Shared per-listing facts for `DeclareAttackers`.
@@ -212,7 +214,7 @@ impl Scan {
     }
 }
 
-/// Pushes every `ATTACK` code; `false` once the sink stopped.
+/// Pushes every `ATTACK` code; `false` once the sink stopped. Caller pulled `chars`.
 fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -220,7 +222,6 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> bool {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
-    super::pull(cx);
     // One pass over the battlefield for the candidates and one for the
     // planeswalkers they may attack, not a slot scan per candidate (F39).
     let field = super::field(cx);
@@ -359,7 +360,7 @@ fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether `ATTACK(arg)` is in the frame's current list: the same tests
-/// [`options`] runs, for one slot and one target.
+/// [`options`] runs, for one slot and one target. Caller pulled `chars`.
 fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -368,7 +369,6 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (slot, t) = split(arg);
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
-    super::pull(cx);
     let live = cx.live_mask();
     let Some(u) = super::unit(cx, slot as usize).filter(|u| candidate(cx, u, seat)) else {
         return false;
@@ -420,6 +420,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.pc == pc::MANA {
         return super::pay::answer(cx, f, PAY_LAYOUT, action);
     }
+    super::pull(cx)?;
     match class_of(action) {
         class::DONE if owes(cx, f) => Err(StepError::OutOfRange),
         class::DONE => cx.set_pc(f.at, pc::TAP),
@@ -429,14 +430,13 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether a required attacker has not attacked yet (CR 508.1d): the
-/// declaration cannot end.
+/// declaration cannot end. Caller pulled `chars`.
 fn owes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> bool {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let from = cx.read(f.at as usize + CURSOR, 2) as usize;
-    super::pull(cx);
     let field = super::field(cx);
     let scan = Scan::build(cx, seat, &field);
     required(cx, &field, from, &scan).is_some()
@@ -498,7 +498,7 @@ fn tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut declared_count = 0usize;
     let mut lone_obj = 0u32;
     // One pull for the whole batch: nothing is emitted until `propose` (F39).
-    super::pull(cx);
+    super::pull(cx)?;
     for i in 0..super::n_rows(cx.g) {
         let Some(c) = super::row(cx.g, i) else {
             continue;

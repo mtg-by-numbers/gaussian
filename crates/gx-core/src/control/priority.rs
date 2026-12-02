@@ -460,8 +460,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     _f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if kind == DecisionKind::Priority {
+        cx.pull(gx_view::derive::ViewId::SbaCand)?;
         sink.push(code(class::PASS, 0));
         let h = holder(cx.g);
         let stack_empty = {
@@ -491,4 +492,5 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             }
         }
     }
+    Ok(())
 }

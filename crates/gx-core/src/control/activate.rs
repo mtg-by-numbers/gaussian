@@ -182,9 +182,9 @@ pub(crate) fn bits(set: &[u32]) -> impl Iterator<Item = u16> + '_ {
     })
 }
 
-/// Whether the permanent in `slot` can pay a `{T}` cost: it is untapped
-/// (602.5a), and a creature is not summoning sick unless it has haste (CR
-/// 302.6, 702.10c). Only a sick permanent pulls `chars`.
+/// Whether the permanent in `slot` can pay a `{T}` cost: untapped (602.5a),
+/// and a creature not summoning sick unless it has haste (302.6, 702.10c).
+/// Reads the current `chars` view; callers pull `chars` first.
 fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
@@ -198,7 +198,6 @@ fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if st & status::SICK == 0 {
         return true;
     }
-    let _ = cx.pull(gx_view::derive::ViewId::Chars);
     let v = cx.d.view();
     gx_view::chars::get(&v, slot as usize).is_none_or(|e| {
         gx_view::chars::types(&e) & super::combat::ty::CREATURE == 0
@@ -302,21 +301,19 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     kind: super::DecisionKind,
     sink: &mut Sink,
-) {
-    if f.pc == stage::MANA {
-        if kind == super::DecisionKind::Choose {
-            super::pay::window(cx, f, sink);
-        }
-        return;
+) -> Result<(), StepError> {
+    if f.pc == stage::MANA && kind == super::DecisionKind::Choose {
+        return super::pay::window(cx, f, sink);
     }
-    if f.pc != stage::COSTS {
-        return targets::enumerate(cx, f, kind, sink);
-    }
-    if kind == super::DecisionKind::Choose
+    if f.pc != stage::COSTS && f.pc != stage::MANA {
+        targets::enumerate(cx, f, kind, sink);
+    } else if f.pc == stage::COSTS
+        && kind == super::DecisionKind::Choose
         && let Some(ab) = frame_ability(cx, f)
     {
         costs::enumerate(cx, f, &ab, sink);
     }
+    Ok(())
 }
 
 /// Answers an `Activate` frame's decision (see [`enumerate`]).
@@ -367,7 +364,7 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     i: u8,
 ) -> Result<Ready, StepError> {
     let prog = cx.env.derive.prog;
-    // `may_activate` pulls `chars` first, which `ability_of` reads.
+    cx.pull(ViewId::Chars)?;
     if !may_activate(cx, seat, slot) {
         return Err(StepError::OutOfRange);
     }
@@ -567,8 +564,11 @@ fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     src: ObjRef,
     ab: &Ability<'_>,
 ) -> Result<bool, StepError> {
-    if ab.tap && !can_tap(cx, src.slot) {
-        return Ok(false);
+    if ab.tap {
+        cx.pull(ViewId::Chars)?;
+        if !can_tap(cx, src.slot) {
+            return Ok(false);
+        }
     }
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
     let admit = super::admit::admit(cx, f);

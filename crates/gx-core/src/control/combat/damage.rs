@@ -123,7 +123,7 @@ fn snapshot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if flags & combat_header_flag::FIRST_STEP != 0 {
         return Ok(());
     }
-    super::pull(cx);
+    super::pull(cx)?;
     let mut k = 0;
     for i in 0..super::n_rows(cx.g) {
         let Some(c) = super::row(cx.g, i) else {
@@ -176,7 +176,7 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
 ) -> Result<Walk, StepError> {
     let step = step_of(cx, f.at);
-    super::pull(cx);
+    super::pull(cx)?;
     let mut k = 0;
     for i in 0..super::n_rows(cx.g) {
         let Some(c) = super::row(cx.g, i) else {

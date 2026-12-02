@@ -172,16 +172,20 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
     let prog = cx.env.derive.prog;
-    let can = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
+    let entry = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
         let key = entry_key(r, u16::from(min));
         let ab = crate::trigger::keyword::ward_cost_ability(prog, key)
             .or_else(|| prog.cost_ability(key))?;
         let live = (cx.live_mask() >> seat.min(7)) & 1 != 0;
-        (live && activate::ready(cx, seat, src.slot, &ab, false)).then_some((src, r))
+        live.then_some((src, r, ab))
     });
-    let Some((src, r)) = can else {
+    let Some((src, r, ab)) = entry else {
         return Ok(Flow::Continue);
     };
+    cx.pull(gx_view::derive::ViewId::Chars)?;
+    if !activate::ready(cx, seat, src.slot, &ab, false) {
+        return Ok(Flow::Continue);
+    }
     if max == 0 {
         let spec = choose::Spec {
             kind: kind::PAY,
