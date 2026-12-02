@@ -81,6 +81,8 @@ pub enum Where {
     Attached,
     /// Not the object the source is attached to now: the `ATTACHED` atom, `NE`.
     NotAttached,
+    /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
+    HasKeyword(u64),
 }
 
 /// One `def` line: an invented card's characteristics and abilities.

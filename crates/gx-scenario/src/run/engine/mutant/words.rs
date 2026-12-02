@@ -50,6 +50,8 @@ group! {
     /// A target filter's residual atoms are dropped: "with power 2 or less"
     /// holds for any power (CR 115.1).
     FilterResidualIgnored,
+    /// A filter's keyword test is dropped: every creature matches (CR 702.1d).
+    FilterKeywordIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -71,6 +73,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TargetZonesWidened, &["115.2", "109.2"]),
     (M::OpponentsAreEveryone, &["102.2"]),
     (M::FilterPatchIgnored, &["108.3", "110.2"]),
+    (M::FilterKeywordIgnored, &["702.1d"]),
 ];
 
 
