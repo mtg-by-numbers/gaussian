@@ -24,6 +24,7 @@ use core::mem::offset_of;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_view::derive::ViewId;
 
 use super::cast::{autopay, stage};
 use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
@@ -59,6 +60,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
 ) -> Result<Flow, StepError> {
     let bar = bar(cx, f);
+    cx.pull(ViewId::SbaCand)?;
     // 05 "Automatic payment": the option's rule pays when it can.
     if autopay::autopay_on(cx.g) {
         let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
@@ -92,7 +94,8 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
+    cx.pull(ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let bar = bar(cx, f);
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
@@ -102,6 +105,7 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else if stuck(cx, f, seat, &bar) {
         sink.push(code(class::DONE, ABANDON));
     }
+    Ok(())
 }
 
 /// Whether neither `seat`'s pool nor the mana abilities it could still
@@ -142,6 +146,7 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     action: u32,
 ) -> Result<(), StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
+    cx.pull(ViewId::Chars)?;
     match class_of(action) {
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));

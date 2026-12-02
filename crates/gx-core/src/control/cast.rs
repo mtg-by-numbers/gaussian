@@ -297,6 +297,7 @@ fn castable_card<
     // The pool and the mana abilities it could still activate (601.2g).
     // By reference: the supply is read in place, never copied per card.
     if !memo.has_pot {
+        cx.pull(gx_view::derive::ViewId::SbaCand)?;
         super::activate::potential_into(cx, seat, &mut memo.pot);
         memo.has_pot = true;
     }
@@ -641,23 +642,22 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if kind == DecisionKind::Choose && f.pc == stage::MANA {
-        pay::window(cx, f, sink);
-        return;
+        return pay::window(cx, f, sink);
     }
     if kind == DecisionKind::Choose && matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         announce_list(cx, f, sink);
-        return;
+        return Ok(());
     }
     if kind != DecisionKind::Choose || f.pc != stage::TARGETS {
-        return;
+        return Ok(());
     }
     let prog = cx.env.derive.prog;
     let o = obj(cx, f);
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
     let Some(spell) = spell_of(cx.g, prog, o.slot) else {
-        return;
+        return Ok(());
     };
     if let Some(spec) = spell.targets.get(i) {
         let by = controller(cx.g, o);
@@ -666,6 +666,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             true
         });
     }
+    Ok(())
 }
 
 /// Answers a target decision: the chosen target is written by `StackWord`

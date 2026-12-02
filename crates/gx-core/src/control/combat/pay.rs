@@ -92,6 +92,7 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     lay: Layout,
 ) -> Result<Flow, StepError> {
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
     if autopay::autopay_on(cx.g) {
         let t = load_plan(cx, f, lay);
         match autopay::next_except(cx, seat, &t, activate::Bar::NONE) {
@@ -118,7 +119,8 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     f: FrameRef,
     lay: Layout,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
     activate::list_paying_for(cx, seat, activate::Bar::NONE, &t, sink);
@@ -127,6 +129,7 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     } else if stuck(cx, seat, &t) {
         sink.push(code(class::DONE, ABANDON));
     }
+    Ok(())
 }
 
 /// Answers the mana window: activates a mana ability, pays, or abandons.
@@ -138,6 +141,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 ) -> Result<(), StepError> {
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
+    super::pull(cx)?;
     match class_of(action) {
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));

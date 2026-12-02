@@ -39,7 +39,7 @@ pub use gx_view::chars::kw;
 use gx_view::derive::Buffer;
 use gx_view::derive::ViewId;
 
-use super::{Ctx, GameStore};
+use super::{Ctx, GameStore, StepError};
 
 pub mod assign;
 pub mod attack;
@@ -174,11 +174,11 @@ impl Iterator for Members<'_> {
 }
 
 /// Pulls `chars` once for a declaration or a damage step (10: inputs are
-/// read at fixed points). A failed pull leaves the view as it was.
+/// read at fixed points). A failed pull is a counted stall.
 pub fn pull<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-) {
-    let _ = cx.pull(ViewId::Chars);
+) -> Result<(), StepError> {
+    cx.pull(ViewId::Chars).map(|_| ())
 }
 
 /// Slot `slot` when it is a live, phased-in battlefield permanent.
@@ -332,7 +332,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if rows == 0 {
         return Ok(super::step::Proposed::Done(0));
     }
-    pull(cx);
+    pull(cx)?;
     let active = super::step::active(cx.g);
     let def = defending(cx.g);
     let mut k = 0;

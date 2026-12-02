@@ -35,6 +35,7 @@ mod ops;
 mod program;
 #[cfg(test)]
 mod seams;
+mod seatview;
 mod setup;
 mod tape;
 mod verbs;
@@ -63,9 +64,15 @@ use tape::Rec;
 
 /// A store layout the engine can build: the empty store of its module. Its
 /// views are pulled by `act` (`gx_view::derive`, 07).
-pub trait Layout: EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive::Source {
+pub trait Layout:
+    Copy + EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive::Source + gx_blob::StoreCodec
+{
     /// Slots per store (S).
     const SLOTS: usize;
+    /// The blob layout for seat redaction (`gx-blob::redact`).
+    const BLOB: gx_blob::redact::Layout;
+    /// Bytes of the fixed store blob (`StoreCodec::BYTES`).
+    const BLOB_BYTES: usize;
     /// A boxed empty store.
     fn fresh() -> Box<Self>;
     /// A boxed zero `derived`.
@@ -74,12 +81,17 @@ pub trait Layout: EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive:
     type Walk: gx_view::derive::Work + gx_core::control::CoreScratch;
     /// A boxed zero walk `Scratch`.
     fn fresh_walk() -> Box<Self::Walk>;
+    /// Clears any open undo marks (for comparing `redact` and `seat_view`,
+    /// since `seat_view` redacts slots and links only).
+    fn clear_marks(&mut self);
 }
 
 macro_rules! layout {
-    ($m:ident) => {
+    ($m:ident, $blob:path) => {
         impl Layout for $m::Store {
             const SLOTS: usize = $m::S;
+            const BLOB: gx_blob::redact::Layout = $blob;
+            const BLOB_BYTES: usize = <$m::Store as gx_blob::StoreCodec>::BYTES;
             fn fresh() -> Box<Self> {
                 Box::new($m::Store::EMPTY)
             }
@@ -90,11 +102,14 @@ macro_rules! layout {
             fn fresh_walk() -> Box<Self::Walk> {
                 Box::new(gx_state::scratch::$m::Scratch::ZERO)
             }
+            fn clear_marks(&mut self) {
+                gx_blob::codec::empty_marks(&mut self.mark_buffer);
+            }
         }
     };
 }
-layout!(n4);
-layout!(n8);
+layout!(n4, gx_blob::redact::N4);
+layout!(n8, gx_blob::redact::N8);
 
 /// What a handle names: the setup ObjRef (it goes stale on a move, CR 400.7)
 /// and the card's own id (it follows the card through moves and shuffles).
@@ -135,6 +150,11 @@ pub struct Game<G: Layout> {
     decks: Vec<String>,
     /// An optional `op` waiting on its choice (`op ... may`, [`may`]).
     may: Option<may::MayOp>,
+    /// Scratch buffers for the per-transition seat-view agreement check (`seatview`).
+    copy: Box<G>,
+    whole: Box<[u8]>,
+    redacted: Box<[u8]>,
+    viewed: Box<[u8]>,
 }
 
 /// A refusal: the scenario fails at that line.
@@ -592,10 +612,15 @@ impl Engine for CoreEngine {
     }
     fn apply(&mut self, action: &Action) -> Result<u32, Refusal> {
         each!(self, g => g.rebind_commanders(), ());
-        if action.verb != Verb::Op {
-            return each!(self, g => g.decide(action), Err(refused("no game")));
+        let n = if action.verb != Verb::Op {
+            each!(self, g => g.decide(action), Err(refused("no game")))
+        } else {
+            each!(self, g => g.op(action), Err(refused("no game")))
+        }?;
+        if n > 0 && self.mutation == Mutation::None {
+            each!(self, g => seatview::check(g).map_err(refused), Ok(()))?;
         }
-        each!(self, g => g.op(action), Err(refused("no game")))
+        Ok(n)
     }
     fn observe(&mut self, expect: &Expect) -> Observed {
         each!(self, g => g.rebind_commanders(), ());

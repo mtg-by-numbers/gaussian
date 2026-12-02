@@ -21,7 +21,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use crate::control::{
-    Ctx, DecisionKind, FrameKind, FrameRef, GameStore, choose, game, priority, replace,
+    Ctx, DecisionKind, FrameKind, FrameRef, GameStore, StepError, choose, game, priority, replace,
 };
 
 /// Action classes: bits 24 to 31 of an action code. Canonical order sorts by
@@ -490,6 +490,36 @@ impl Default for Held {
     }
 }
 
+/// Runs the posing frame's enumerator over the whole context, propagating
+/// view-pool capacity stalls to `step` and `apply`.
+#[inline]
+pub(crate) fn try_enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    kind: DecisionKind,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    match posing.kind {
+        FrameKind::Game => game::enumerate(cx, posing, kind, sink),
+        FrameKind::Priority => priority::enumerate(cx, posing, kind, sink)?,
+        FrameKind::Resolve => crate::control::resolve::enumerate(cx, posing, kind, sink),
+        FrameKind::Choose => choose::enumerate(cx, posing, kind, sink),
+        FrameKind::Replace => replace::enumerate(cx, posing, kind, sink),
+        FrameKind::Sba => crate::control::sba::enumerate(cx, posing, kind, sink),
+        FrameKind::TriggerOrder => crate::control::trigger::enumerate(cx, posing, kind, sink),
+        FrameKind::Cast => crate::control::cast::enumerate(cx, posing, kind, sink)?,
+        FrameKind::Activate => crate::control::activate::enumerate(cx, posing, kind, sink)?,
+        FrameKind::DeclareAttackers => {
+            crate::control::combat::attack::enumerate(cx, posing, kind, sink)?;
+        }
+        FrameKind::DeclareBlockers => {
+            crate::control::combat::block::enumerate(cx, posing, kind, sink)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Runs the posing frame's enumerator over the whole context: the store,
 /// `derived` (views pulled through `cx.pull`) and the env (W3-1). Frame
 /// kinds with no enumerator yet enumerate nothing.
@@ -499,24 +529,22 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     kind: DecisionKind,
     sink: &mut Sink,
 ) {
-    match posing.kind {
-        FrameKind::Game => game::enumerate(cx, posing, kind, sink),
-        FrameKind::Priority => priority::enumerate(cx, posing, kind, sink),
-        FrameKind::Resolve => crate::control::resolve::enumerate(cx, posing, kind, sink),
-        FrameKind::Choose => choose::enumerate(cx, posing, kind, sink),
-        FrameKind::Replace => replace::enumerate(cx, posing, kind, sink),
-        FrameKind::Sba => crate::control::sba::enumerate(cx, posing, kind, sink),
-        FrameKind::TriggerOrder => crate::control::trigger::enumerate(cx, posing, kind, sink),
-        FrameKind::Cast => crate::control::cast::enumerate(cx, posing, kind, sink),
-        FrameKind::Activate => crate::control::activate::enumerate(cx, posing, kind, sink),
-        FrameKind::DeclareAttackers => {
-            crate::control::combat::attack::enumerate(cx, posing, kind, sink);
-        }
-        FrameKind::DeclareBlockers => {
-            crate::control::combat::block::enumerate(cx, posing, kind, sink);
-        }
-        _ => {}
-    }
+    let _ = try_enumerate(cx, posing, kind, sink);
+}
+
+/// [`fill`] propagating view-pool capacity stalls to `control::pose`.
+#[inline]
+pub(crate) fn try_fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    kind: DecisionKind,
+) -> Result<u32, StepError> {
+    let out = core::mem::take(&mut cx.env.legal);
+    let mut s = Sink::all(out);
+    let res = try_enumerate(cx, posing, kind, &mut s);
+    let n = s.count();
+    cx.env.legal = s.out;
+    res.map(|()| n)
 }
 
 /// Enumerates the whole list into `cx.env.legal` (as much as fits) and
@@ -526,12 +554,19 @@ pub fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     posing: FrameRef,
     kind: DecisionKind,
 ) -> u32 {
-    let out = core::mem::take(&mut cx.env.legal);
-    let mut s = Sink::all(out);
-    enumerate(cx, posing, kind, &mut s);
-    let n = s.count();
-    cx.env.legal = s.out;
-    n
+    try_fill(cx, posing, kind).unwrap_or(0)
+}
+
+/// [`nth`] propagating view-pool capacity stalls to `control::answer`.
+pub(crate) fn try_nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    kind: DecisionKind,
+    i: u32,
+) -> Result<Option<u32>, StepError> {
+    let mut s = Sink::nth(i);
+    try_enumerate(cx, posing, kind, &mut s)?;
+    Ok(s.found())
 }
 
 /// Rebuilds entry `i` of the list (04: `legal::nth`): one enumeration up to `i`.
@@ -541,9 +576,7 @@ pub fn nth<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     kind: DecisionKind,
     i: u32,
 ) -> Option<u32> {
-    let mut s = Sink::nth(i);
-    enumerate(cx, posing, kind, &mut s);
-    s.found()
+    try_nth(cx, posing, kind, i).ok().flatten()
 }
 
 /// Enumerates the whole list and returns (count, disorder): for tests and

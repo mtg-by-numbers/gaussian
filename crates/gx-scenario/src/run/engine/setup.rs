@@ -52,6 +52,10 @@ impl<G: Layout> Game<G> {
             decks: Vec::new(),
             may: None,
             abilities: sc.defs.iter().map(|d| d.item.ability.clone()).collect(),
+            copy: G::fresh(),
+            whole: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
+            redacted: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
+            viewed: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
         }
     }
 

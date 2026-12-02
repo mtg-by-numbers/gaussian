@@ -8,6 +8,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+gx-blob = { path = "../gx-blob" }
 gx-core = { path = "../gx-core" }
 gx-state = { path = "../gx-state" }
 gx-view = { path = "../gx-view" }

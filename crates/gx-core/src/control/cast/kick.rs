@@ -253,6 +253,7 @@ impl Pay {
         let addl = cx.read(at_off + ADDL_AT, 2) as u16;
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
         let (inc, red) = costmods::at_total(cx, o)?;
+        cx.pull(gx_view::derive::ViewId::SbaCand)?;
         let cells = super::super::activate::potential(cx, seat);
         let admit = super::super::admit::admit(cx, f);
         Ok(Some(Self {

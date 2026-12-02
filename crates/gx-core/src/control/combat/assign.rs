@@ -356,7 +356,7 @@ fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: u16,
 ) -> Result<Option<Ask>, StepError> {
     let step = damage::step_of(cx, at);
-    super::pull(cx);
+    super::pull(cx)?;
     for i in 0..super::n_rows(cx.g) {
         let Some(c) = super::row(cx.g, i) else {
             continue;

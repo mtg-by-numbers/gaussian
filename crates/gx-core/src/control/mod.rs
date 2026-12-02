@@ -26,19 +26,14 @@ mod answer;
 pub mod game;
 pub mod leave;
 
-pub mod turn;
-
-pub mod step;
-
-pub mod priority;
-
-pub mod cast;
-
-pub mod commander;
-
 pub mod activate;
+pub mod cast;
+pub mod commander;
 mod pay;
 pub(crate) mod phasing;
+pub mod priority;
+pub mod step;
+pub mod turn;
 pub(crate) mod turn_end;
 
 /// Playing a land, a special action (CR 116.2a, 305).
@@ -551,7 +546,20 @@ impl<'a, 'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
 
     /// Pulls view `v` through the env's program and walk (gx-view derive).
+    #[inline]
     pub fn pull(&mut self, v: gx_view::derive::ViewId) -> Result<gx_view::derive::Pull, StepError> {
+        if gx_view::derive::fresh_by_mask(&*self.d, v) {
+            return Ok(gx_view::derive::Pull::Fresh);
+        }
+        self.pull_slow(v)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn pull_slow(
+        &mut self,
+        v: gx_view::derive::ViewId,
+    ) -> Result<gx_view::derive::Pull, StepError> {
         self.env
             .derive
             .pull(&*self.g, &mut *self.d, v)
@@ -692,7 +700,7 @@ fn pose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     top: FrameRef,
     ask: Ask,
 ) -> Result<(), StepError> {
-    let n = legal::fill(cx, top, ask.kind);
+    let n = legal::try_fill(cx, top, ask.kind)?;
     let count = u16::try_from(n).map_err(|_| {
         stall(CapacityExceeded {
             what: gx_state::journal::Capacity::Record,
