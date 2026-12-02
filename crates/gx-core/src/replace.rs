@@ -25,6 +25,7 @@ mod entering;
 mod numbering;
 mod phase1;
 mod protection;
+mod regen;
 mod shield;
 pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
@@ -576,10 +577,10 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
     if let Some(a) = rows.applied.get_mut(at) {
         repl_index::insert(a, i);
     }
-    let bit = if routine::form(e.routine) == routine::SHIELD {
-        use_shield(g, rows, at, &e, amount)?
-    } else {
-        rewrite(g, ch, rows, at, e.routine)?
+    let bit = match routine::form(e.routine) {
+        routine::SHIELD => use_shield(g, rows, at, &e, amount)?,
+        routine::REGENERATE => regen::apply(g, rows, at, &e)?,
+        _ => rewrite(g, ch, rows, at, e.routine)?,
     };
     let prevent = e.flags() & flags::PREVENTION != 0;
     rows.result |= if prevent { result::PREVENTED } else { bit };

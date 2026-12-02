@@ -135,6 +135,10 @@ pub mod routine {
     /// A shield row's use: prevent up to the row's remaining amount and
     /// stage a `ShieldUse` with the amount used (CR 615.7; 07 "Shields").
     pub const SHIELD: u8 = 8;
+    /// A regeneration shield row's use: replace destruction (`ZoneMove`
+    /// cause `Destroy`) with `Tap`, `ClearDamage`, `RemoveFromCombat` (when
+    /// attacking or blocking) and `ShieldUse` (CR 614.8, 701.19; 07 "Shields").
+    pub const REGENERATE: u8 = 9;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
 
@@ -531,6 +535,22 @@ fn shield_def() -> ReplDef {
         class: class::OTHER,
         flags: flags::PREVENTION | flags::RULES,
         routine: routine::code(routine::SHIELD, 0),
+        affected: filter::SELF,
+        source: filter::ANY,
+    }
+}
+
+/// The regeneration shield entry of a row (`shield_flag::REGENERATION`):
+/// replaces destruction (`ZoneMove` cause `Destroy`) of its recipient
+/// (CR 614.8, 701.19; [`routine::REGENERATE`]).
+fn regen_def() -> ReplDef {
+    ReplDef {
+        kind: EventKind::ZoneMove,
+        zq: ZoneClass::Die.bit(),
+        qualifier: qual::DESTROYED,
+        class: class::OTHER,
+        flags: flags::RULES,
+        routine: routine::code(routine::REGENERATE, 0),
         affected: filter::SELF,
         source: filter::ANY,
     }

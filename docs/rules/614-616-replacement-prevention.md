@@ -28,7 +28,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.6 | A replaced event never happens; the modified one does | `gx-core::act` emits only the surviving event | `event` | follows |
 | 614.7 | A replacement of an event that does not happen does nothing | `gx-core::replace` probe runs only on proposed events | `index` | follows |
 | 614.7a | 0 damage is no event; increasing replacements do nothing | `gx-core::exec` `DEAL_DAMAGE` returns before staging at 0 (before `gx-core::replace` probes) | `op` | follows |
-| 614.8 | Regeneration is a destruction replacement | `gx-compile::keyword` regenerate shield entry on `ZoneMove` cause `Destroy` | `compile` | partial: fixed order, no choice |
+| 614.8 | Regeneration is a destruction replacement | `gx-core::replace::regen` (`gx-view::repl_index::routine::REGENERATE` on `ZoneMove` cause `Destroy`) | `index` | partial: the shield row exists (flags bit 0); no compile route creates one, no can't-be-regenerated (701.19c), no static regeneration (701.19b) |
 | 614.9 | Redirecting damage to another recipient | `gx-compile::routine` instead routine with a new recipient | `compile` | follows |
 | 614.10 | Skipping an event, step, phase or turn | `gx-core::control::step` begin proposals; skip routine | `frame` | partial: combat phases only |
 | 614.10a | Nothing scheduled for a skipped step happens | `gx-core::control::step` dropped proposal fires no step-begin trigger | `frame` | follows: a step queued after a skipped step never runs |
