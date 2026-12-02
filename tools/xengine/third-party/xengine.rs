@@ -1,10 +1,12 @@
 //! `xengine`: the cross-engine comparison's two-seat driver for the third-party engine.
 //!
-//! Written against that engine's public API only; nothing of it is copied here. `build.sh` copies this
-//! file into the engine's checkout as an example of its bench crate and builds it there, so it is never
-//! compiled in this repository.
+//! Written against that engine's public API only; nothing of it is copied here. `run.sh` copies this
+//! file, `canon_glue.rs`, `canon_map.rs` and gaussian's `canon.rs`, `canon/` and `trace.rs` into the
+//! engine's checkout as an example of its bench crate and builds it there (quarantine box only), so the
+//! driver is never compiled in this repository; `test_canon_map.rs` tests the engine-neutral part here.
 //!
 //!   xengine --seats 2 --decks DIR --games G --seed-list FILE --digest FILE
+//!   xengine --policy canon-fixed|canon-random --start FILE --decks DIR [--trace FILE [--trace-verbose]]
 //!   xengine --check --seats 2 --decks DIR      (one `<deck>\t<card>\t<reason>` line per refused card)
 //!   xengine --list-cards                       (every card name the engine plays, one a line)
 //!
@@ -21,14 +23,34 @@
 //! card's slot is `seat * 100 + position` after the deal (hand, then library top first), followed through
 //! every zone change; anything made later sorts after every dealt card.
 //!
+//! `--policy fixed` (the default) is the policy above. `--policy canon-fixed|canon-random` plays gaussian's
+//! canonical policy (`canon.rs`, one copy for both Rust engines) over canonical decisions (`canon_glue.rs`
+//! to `canon_map.rs`), paying by the canonical payment rule, and needs `--start FILE`: one game per start
+//! line, the engine dealing nothing (no-shuffle deal of each seat's hand then library, first player from
+//! the line). `--start` also works with `--policy fixed`. `--trace FILE` writes the trace.
+//!
 //! Stdout's last line is one JSON object: `games`, `turns`, `decisions`, `secs` (wall seconds of the
-//! play loop), `stalls`, `lands`, `casts`, `attackers`.
+//! play loop), `stalls`, `lands`, `casts`, `attackers`, and with a canonical policy `trace_hash`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use third_party_engine::*;
+
+#[allow(dead_code, unused_imports)]
+#[path = "canon.rs"]
+mod canon;
+#[path = "canon_glue.rs"]
+mod canon_glue;
+#[allow(dead_code)]
+#[path = "canon_map.rs"]
+mod canon_map;
+#[allow(dead_code)]
+#[path = "trace.rs"]
+mod trace;
+
+use canon_map::{Deal, PolicyName};
 
 const MAX_TURNS: u32 = 300;
 const MAX_DECISIONS: u64 = 200_000;
@@ -42,11 +64,16 @@ struct Args {
     digest: Option<PathBuf>,
     check: bool,
     list: bool,
+    /// `None`: the fixed policy; else a canonical one.
+    policy: Option<PolicyName>,
+    start: Option<PathBuf>,
+    trace: Option<PathBuf>,
+    trace_verbose: bool,
 }
 
 fn parse() -> Result<Args, String> {
     let argv: Vec<String> = std::env::args().skip(1).collect();
-    let mut a = Args { seats: 2, decks: None, games: None, seeds: None, digest: None, check: false, list: false };
+    let mut a = Args { seats: 2, decks: None, games: None, seeds: None, digest: None, check: false, list: false, policy: None, start: None, trace: None, trace_verbose: false };
     let mut it = argv.iter();
     while let Some(f) = it.next() {
         let mut val = || it.next().cloned().ok_or(format!("{f} wants a value"));
@@ -58,12 +85,24 @@ fn parse() -> Result<Args, String> {
             "digest" => a.digest = Some(val()?.into()),
             "check" => a.check = true,
             "list-cards" => a.list = true,
-            "start" => return Err("--start (scripted starts) is not supported by this driver".into()),
+            "policy" => {
+                let v = val()?;
+                a.policy = if v == "fixed" { None } else { Some(PolicyName::parse(&v).ok_or(format!("--policy {v}: fixed, canon-fixed or canon-random"))?) };
+            }
+            "start" => a.start = Some(val()?.into()),
+            "trace" => a.trace = Some(val()?.into()),
+            "trace-verbose" => a.trace_verbose = true,
             _ => return Err(format!("unknown flag {f}")),
         }
     }
     if a.seats != 2 {
         return Err(format!("--seats {}: this driver seats two", a.seats));
+    }
+    if a.policy.is_some() && a.start.is_none() && !a.check && !a.list {
+        return Err("--policy canon-fixed|canon-random needs --start FILE".into());
+    }
+    if (a.trace.is_some() || a.trace_verbose) && a.policy.is_none() && !a.check && !a.list {
+        return Err("--trace needs --policy canon-fixed|canon-random".into());
     }
     Ok(a)
 }
@@ -152,6 +191,8 @@ struct Policy {
     /// The spell or ability being paid for, and the casts given up this turn (never tried again then).
     paying: Option<ObjectId>,
     given_up: Vec<(u32, ObjectId)>,
+    /// The seat that goes first, when a start line says so.
+    first: Option<u8>,
 }
 
 impl Policy {
@@ -163,6 +204,7 @@ impl Policy {
             acts: [(u32::MAX, 0); 2],
             paying: None,
             given_up: Vec::new(),
+            first: None,
         };
         for seat in 0..2u8 {
             let s = PlayerId(seat);
@@ -448,7 +490,9 @@ fn decide(game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) ->
         }
         RequestKind::DiscardToHandSize { count, hand } => Answer::Cards(hand.iter().take(*count as usize).copied().collect()),
         RequestKind::Mulligan { .. } => Answer::No,
-        RequestKind::ChooseStartingPlayer { candidates } => Answer::Player(candidates[0]),
+        RequestKind::ChooseStartingPlayer { candidates } => {
+            Answer::Player(p.first.and_then(|f| candidates.iter().copied().find(|q| q.0 == f)).unwrap_or(candidates[0]))
+        }
         RequestKind::DistributeCards { cards, destinations, .. } => {
             Answer::Placements { placements: greedy_distribution(cards, destinations), shuffle: false }
         }
@@ -483,19 +527,57 @@ fn fitting(game: &Game, request: &Request, drawn: Vec<ObjectId>) -> Vec<ObjectId
     kept
 }
 
-/// Plays one game to its end, the turn cap or the decision cap.
-fn play(decks: &[Vec<String>; 2], seed: u64, swap: bool) -> Result<GameStats, String> {
-    let seated = if swap { vec![decks[1].clone(), decks[0].clone()] } else { vec![decks[0].clone(), decks[1].clone()] };
+/// One played game: its stats and, under a canonical policy, its trace text and rolling digest.
+struct Played {
+    st: GameStats,
+    trace: Option<(String, u64)>,
+}
+
+/// What a start line asks of `play`: the deal, the canonical policy (if any) and the verbose trace flag.
+struct Scripted<'a> {
+    deal: &'a Deal,
+    policy: Option<PolicyName>,
+    verbose: bool,
+}
+
+/// Plays one game to its end, the turn cap or the decision cap. With a start line the engine deals its
+/// no-shuffle hands from the seats' lists in start order (ASSUMPTION A1, README).
+fn play(seated: Vec<Vec<String>>, seed: u64, script: Option<Scripted>) -> Result<Played, String> {
     let mut game = deal(&seated, seed, true, None)?;
     let mut st = GameStats { winner: -1, ..GameStats::default() };
+    let mut script = script;
     let mut p: Option<Policy> = None;
+    let mut canon: Option<canon_glue::Canon> = None;
     while let Some(request) = game.pending().cloned() {
         if game.state.turn.number > MAX_TURNS || st.decisions >= MAX_DECISIONS {
             st.stalled = true;
+            if let Some(c) = canon.as_mut() {
+                c.sess.exception(trace::ExceptionClass::Stall, "turn or decision cap");
+            }
             break;
         }
-        let policy = p.get_or_insert_with(|| Policy::dealt(&game));
-        let answer = decide(&game, policy, &request, &mut st);
+        if p.is_none() {
+            // The dealt slots and refs are read at the first request, as the fixed policy always has.
+            let mut pol = Policy::dealt(&game);
+            if let Some(sc) = script.take() {
+                for (seat, s) in sc.deal.seats.iter().enumerate() {
+                    let held = game.state.zone(Zone::hand(PlayerId(seat as u8))).len();
+                    if held != s.hand_len {
+                        return Err(format!("start game {}: seat {seat} holds {held} cards, the start line deals {}", sc.deal.game, s.hand_len));
+                    }
+                }
+                pol.first = Some(sc.deal.first);
+                if let Some(name) = sc.policy {
+                    canon = Some(canon_glue::Canon::new(&game, sc.deal.clone(), name, sc.verbose));
+                }
+            }
+            p = Some(pol);
+        }
+        let policy = p.as_mut().expect("policy set above");
+        let answer = match canon.as_mut() {
+            Some(c) => c.answer(&game, policy, &request, &mut st),
+            None => decide(&game, policy, &request, &mut st),
+        };
         if let Err(Rejected(why)) = game.answer(request.id, request.player, answer) {
             // A refused answer: a pass where one is allowed, else the game stops here as a stall.
             let fallback = matches!(request.kind, RequestKind::Priority { .. })
@@ -503,6 +585,9 @@ fn play(decks: &[Vec<String>; 2], seed: u64, swap: bool) -> Result<GameStats, St
             if !fallback {
                 eprintln!("xengine: seed {seed}: answer refused: {why}");
                 st.stalled = true;
+                if let Some(c) = canon.as_mut() {
+                    c.sess.exception(trace::ExceptionClass::Error, "answer refused");
+                }
                 break;
             }
         }
@@ -517,7 +602,8 @@ fn play(decks: &[Vec<String>; 2], seed: u64, swap: bool) -> Result<GameStats, St
     {
         st.winner = i32::from(w.0);
     }
-    Ok(st)
+    let trace = canon.map(|c| c.sess.finish(st.winner as i8, st.turns));
+    Ok(Played { st, trace })
 }
 
 fn run(a: &Args) -> Result<(), String> {
@@ -549,23 +635,46 @@ fn run(a: &Args) -> Result<(), String> {
         }
         return Ok(());
     }
-    let games = a.games.ok_or("--games G is required")?;
     if files.len() < 2 {
         return Err(format!("{}: need two *.txt deck lists", dir.display()));
     }
+    let lists = canon_glue::lists_by_name(&files)?;
     let decks = [read_list(&files[0])?, read_list(&files[1])?];
     if let Some(bad) = decks.iter().flatten().find(|n| refusal(n).is_some()) {
         return Err(format!("a deck holds a card the engine refuses: {bad}"));
     }
+    let deals = a.start.as_deref().map(|p| canon_glue::read_start(p, a.games)).transpose()?;
+    let games = deals.as_ref().map(|d| d.len() as u64).or(a.games).ok_or("--games G is required")?;
     let seeds = read_seeds(a.seeds.as_deref(), games)?;
     let _ = cards();
-    let mut digest = String::new();
+    let (mut digest, mut trace) = (String::new(), String::new());
+    let mut trace_hash = canon_map::HASH_INIT;
+    if let (Some(name), Some(first)) = (a.policy, deals.as_ref().and_then(|d| d.first())) {
+        let commit = std::env::var("XENGINE_ENGINE_COMMIT").unwrap_or_else(|_| "unknown".into());
+        let start_sha = std::env::var("XENGINE_START_SHA256").unwrap_or_else(|_| "unknown".into());
+        trace += &canon_map::header_line("third-party", &commit, name, &start_sha, first.seats.len() as u8);
+    }
     let (mut turns, mut decisions, mut stalls) = (0u64, 0u64, 0u64);
     let (mut lands, mut casts, mut attackers) = (0u64, 0u64, 0u64);
     let t0 = Instant::now();
     for g in 0..games {
-        let seed = seeds[(g % seeds.len() as u64) as usize];
-        let s = play(&decks, seed, g % 2 == 1)?;
+        let (played, seed) = match &deals {
+            Some(d) => {
+                let deal = &d[g as usize];
+                let script = Scripted { deal, policy: a.policy, verbose: a.trace_verbose };
+                (play(canon_glue::seat_start(deal, &lists)?, deal.seed, Some(script))?, deal.seed)
+            }
+            None => {
+                let seed = seeds[(g % seeds.len() as u64) as usize];
+                let seated = if g % 2 == 1 { vec![decks[1].clone(), decks[0].clone()] } else { vec![decks[0].clone(), decks[1].clone()] };
+                (play(seated, seed, None)?, seed)
+            }
+        };
+        let s = played.st;
+        if let Some((text, roll)) = played.trace {
+            trace += &text;
+            trace_hash = canon_map::fold_hash(trace_hash, roll);
+        }
         turns += u64::from(s.turns);
         decisions += s.decisions;
         stalls += u64::from(s.stalled);
@@ -578,8 +687,12 @@ fn run(a: &Args) -> Result<(), String> {
     if let Some(p) = &a.digest {
         std::fs::write(p, digest).map_err(|e| format!("{}: {e}", p.display()))?;
     }
+    if let Some(p) = &a.trace {
+        std::fs::write(p, trace).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    let hash = if a.policy.is_some() { format!(",\"trace_hash\":\"{trace_hash:016x}\"") } else { String::new() };
     println!(
-        "{{\"engine\":\"third-party\",\"games\":{games},\"turns\":{turns},\"decisions\":{decisions},\"secs\":{secs:.9},\"stalls\":{stalls},\"lands\":{lands},\"casts\":{casts},\"attackers\":{attackers}}}"
+        "{{\"engine\":\"third-party\",\"games\":{games},\"turns\":{turns},\"decisions\":{decisions},\"secs\":{secs:.9},\"stalls\":{stalls},\"lands\":{lands},\"casts\":{casts},\"attackers\":{attackers}{hash}}}"
     );
     Ok(())
 }

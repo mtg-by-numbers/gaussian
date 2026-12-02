@@ -1,0 +1,360 @@
+//! The canonical policies' glue to the third-party engine: its requests to the plain records of
+//! `canon_map.rs`, and the chosen record back to an engine answer. Compiled only inside that engine's
+//! checkout on the quarantine box (it names the engine's API); everything it decides lives in
+//! `canon_map.rs` and `canon.rs`, which the development machine tests.
+//!
+//! Canonical decisions: priority (pass, play land, cast, activate), each mana payment step, each creature's
+//! attack declaration, each target. Every other request is answered by the fixed policy's native answer and
+//! counted native (README, "Not yet canonical").
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use third_party_engine::*;
+
+use crate::canon::{self, REF_NONE, act, kind, seat_ref};
+use crate::canon_map::*;
+use crate::trace::ExceptionClass;
+use crate::{GameStats, Policy, cost_of, find, first_filled, mana_ability};
+
+/// The `produces` bit of a mana's index (`W, U, B, R, G`, then colorless); ASSUMPTION A4: `Mana`'s
+/// discriminants run that way.
+fn bit(i: usize) -> u8 {
+    if i < 6 { 1 << i } else { 0 }
+}
+
+/// ASSUMPTION A5: `Obj::owner` is the owner's `PlayerId`. The one place an owner is read.
+fn owner_of(game: &Game, id: ObjectId) -> Option<u8> {
+    Some(game.state.obj(id).owner.0)
+}
+
+/// The colors one tap of a mana ability can make.
+fn produces(a: &ActivatedDef) -> u8 {
+    let mut m = 0u8;
+    for mana in Mana::ALL {
+        if a.adds.0[mana as usize] > 0 {
+            m |= bit(mana as usize);
+        }
+    }
+    if a.adds_any > 0 {
+        m |= 0b1_1111;
+    }
+    m
+}
+
+/// The cost as the rule's `Owed`; `None` for a hybrid cost (not in the canonical rule).
+fn owed(cost: &ManaCost) -> Option<Owed> {
+    if cost.hybrid.iter().flatten().next().is_some() {
+        return None;
+    }
+    let mut colored = [0u8; 5];
+    for (i, c) in colored.iter_mut().enumerate() {
+        *c = cost.symbols[i] as u8;
+    }
+    Some(Owed { colored, generic: cost.generic as u32 })
+}
+
+fn canon_step(s: Step) -> u8 {
+    match s {
+        Step::PrecombatMain => canon::step::PRECOMBAT_MAIN,
+        Step::PostcombatMain => canon::step::POSTCOMBAT_MAIN,
+        _ => STEP_OTHER,
+    }
+}
+
+fn at(game: &Game) -> At {
+    At {
+        turn: game.state.turn.number as u16,
+        step: canon_step(game.state.turn.step()),
+        active: game.state.turn.active.0,
+        stack_empty: game.state.zone(Zone::STACK).is_empty(),
+    }
+}
+
+/// An option's mana action, the color it makes being the one owed when it can make several.
+fn mana_action(o: &ActionOption, want: Option<usize>) -> Action {
+    let mut a = first_filled(o);
+    if let Some(w) = want
+        && let Some(col) = o.color_choices.iter().find(|c| *c as usize == w)
+    {
+        a.color = Some(col);
+    }
+    a
+}
+
+/// One game's canonical state: the session (policies, `k`, trace), the refs and the deal.
+pub struct Canon {
+    pub sess: Session,
+    refs: RefMap<ObjectId>,
+    pub deal: Deal,
+}
+
+impl Canon {
+    pub fn new(game: &Game, deal: Deal, policy: PolicyName, verbose: bool) -> Canon {
+        let mut refs = RefMap::default();
+        for seat in 0..deal.seats.len() {
+            let s = PlayerId(seat as u8);
+            let hand: Vec<ObjectId> = game.state.zone(Zone::hand(s)).to_vec();
+            let lib: Vec<ObjectId> = game.state.library_cards(s).collect();
+            for (i, id) in hand.into_iter().chain(lib).enumerate() {
+                refs.deal(id, deal.ref_of(seat, i));
+            }
+        }
+        let sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
+        Canon { sess, refs, deal }
+    }
+
+    fn follow(&mut self, game: &Game) {
+        self.refs.follow(|id| game.state.obj(id).became);
+    }
+
+    /// ASSUMPTION A6: a created object gets its ref the first time a request shows it (its true creation
+    /// order needs an engine event hook).
+    fn r(&mut self, id: Option<ObjectId>) -> u16 {
+        id.map_or(REF_NONE, |i| self.refs.get_or_create(i, 0))
+    }
+
+    fn pool_and_sources<'a>(&mut self, game: &Game, me: PlayerId, options: &'a [ActionOption]) -> (Vec<PaySource>, Vec<Option<&'a ActionOption>>) {
+        let mut srcs = Vec::new();
+        let mut opts = Vec::new();
+        for (i, n) in game.state.player(me).pool.0.iter().enumerate() {
+            for _ in 0..(*n as usize) {
+                srcs.push(PaySource { source: POOL_REF, produces: bit(i) });
+                opts.push(None);
+            }
+        }
+        for o in options {
+            match o.kind {
+                ActionKind::AssignMana => {
+                    if let Some(m) = o.mana {
+                        srcs.push(PaySource { source: POOL_REF, produces: bit(m as usize) });
+                        opts.push(Some(o));
+                    }
+                }
+                ActionKind::ActivateAbility => {
+                    if let Some(a) = mana_ability(game, o) {
+                        let source = self.r(o.source);
+                        srcs.push(PaySource { source, produces: produces(a) });
+                        opts.push(Some(o));
+                    }
+                }
+                _ => {}
+            }
+        }
+        (srcs, opts)
+    }
+
+    /// Whether the canonical rule pays the option's cost from the pool and the mana abilities on offer.
+    fn affordable(&mut self, game: &Game, me: PlayerId, options: &[ActionOption], o: &ActionOption) -> bool {
+        let Some(cost) = cost_of(game, o) else { return false };
+        let Some(ow) = owed(&cost) else {
+            self.sess.exception(ExceptionClass::Unencodable, "hybrid cost");
+            return false;
+        };
+        let (srcs, _) = self.pool_and_sources(game, me, options);
+        plan_payment(&ow, &srcs).is_some()
+    }
+
+    fn target_rec(&mut self, game: &Game, t: &Target) -> OptRec {
+        // ASSUMPTION A7: `Target` is `Player(PlayerId)` or `Object(ObjectId)`.
+        let (target, owner) = match t {
+            Target::Player(q) => (seat_ref(q.0), None),
+            Target::Object(id) => (self.r(Some(*id)), owner_of(game, *id)),
+            _ => (REF_NONE, None),
+        };
+        OptRec { kind: act::TARGET, target, owner, ..OptRec::default() }
+    }
+
+    /// Picks `n` of `candidates` one decision each, the chosen one leaving the list.
+    fn pick_targets(&mut self, game: &Game, me: PlayerId, source: u16, mut left: Vec<Target>, n: usize, at: &At) -> Vec<Target> {
+        let mut chosen = Vec::new();
+        for _ in 0..n.min(left.len()) {
+            let recs: Vec<OptRec> = left.iter().map(|t| self.target_rec(game, t)).collect();
+            let i = self.sess.decide(me.0, kind::CHOOSE, purpose(act::TARGET, source), &recs, at).unwrap_or(0);
+            chosen.push(left.remove(i));
+        }
+        chosen
+    }
+
+    fn filled(&mut self, game: &Game, me: PlayerId, o: &ActionOption, at: &At) -> Action {
+        let mut a = Action::of(o);
+        if o.targets_required > 0 && !o.target_candidates.is_empty() {
+            let src = self.r(o.source);
+            let left: Vec<Target> = o.target_candidates.iter().copied().collect();
+            a.targets = self.pick_targets(game, me, src, left, o.targets_required as usize, at).into_iter().collect();
+        }
+        if let Some(c) = o.color_choices.iter().next() {
+            a.color = Some(c);
+        }
+        a
+    }
+
+    fn priority(&mut self, game: &Game, p: &mut Policy, me: PlayerId, options: &[ActionOption], st: &mut GameStats) -> Answer {
+        p.paying = None;
+        self.follow(game);
+        let turn = game.state.turn.number;
+        let at = at(game);
+        let mut recs = vec![OptRec::new(act::PASS)];
+        let mut from: Vec<Option<&ActionOption>> = vec![None];
+        for o in options {
+            let (k, ability) = match o.kind {
+                ActionKind::PlayLand => (act::PLAY_LAND, 0),
+                ActionKind::CastSpell if mana_ability(game, o).is_none() => (act::CAST, o.index as u16),
+                ActionKind::ActivateAbility if mana_ability(game, o).is_none() => (act::ACTIVATE, o.index as u16),
+                ActionKind::ActivateAbility | ActionKind::AssignMana => continue,
+                _ => {
+                    self.sess.exception(ExceptionClass::Unencodable, "action kind");
+                    continue;
+                }
+            };
+            if o.source.is_some_and(|s| p.given_up.contains(&(turn, s))) {
+                continue;
+            }
+            if k != act::PLAY_LAND && !self.affordable(game, me, options, o) {
+                continue;
+            }
+            let source = self.r(o.source);
+            let owner = o.source.and_then(|s| owner_of(game, s));
+            recs.push(OptRec { kind: k, source, ability, owner, ..OptRec::default() });
+            from.push(Some(o));
+        }
+        let i = self.sess.decide(me.0, kind::PRIORITY, purpose(act::PASS, 0), &recs, &at).unwrap_or(0);
+        let Some(o) = from[i] else { return Answer::Pass };
+        match recs[i].kind {
+            act::PLAY_LAND => st.lands += 1,
+            act::CAST => {
+                st.casts += 1;
+                p.paying = o.source;
+            }
+            _ => p.paying = o.source,
+        }
+        Answer::Act(self.filled(game, me, o, &at))
+    }
+
+    fn pay(&mut self, game: &Game, p: &mut Policy, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> Answer {
+        let turn = game.state.turn.number;
+        if remaining.is_zero()
+            && let Some(o) = find(options, ActionKind::ConfirmCasting)
+        {
+            return Answer::Act(Action::of(o));
+        }
+        self.follow(game);
+        match owed(remaining) {
+            Some(ow) => {
+                let (srcs, opts) = self.pool_and_sources(game, me, options);
+                if let Pick::Source(i, sym) = next_payment(&ow, &srcs, &vec![false; srcs.len()])
+                    && let Some(o) = opts[i]
+                {
+                    return Answer::Act(mana_action(o, sym));
+                }
+            }
+            None => self.sess.exception(ExceptionClass::Unencodable, "hybrid cost"),
+        }
+        if let Some(s) = p.paying.take() {
+            p.given_up.push((turn, s));
+        }
+        match find(options, ActionKind::CancelCasting).or_else(|| find(options, ActionKind::ConfirmCasting)) {
+            Some(o) => Answer::Act(Action::of(o)),
+            None => Answer::Cancel,
+        }
+    }
+
+    fn attackers(&mut self, game: &Game, me: PlayerId, eligible: &[ObjectId], players: &[PlayerId], bars: &dyn Fn(ObjectId, PlayerId) -> bool, unpaid: &dyn Fn(&Vec<(ObjectId, Target)>) -> bool, st: &mut GameStats) -> Answer {
+        self.follow(game);
+        let at = at(game);
+        let mut opps: Vec<PlayerId> = players.to_vec();
+        opps.sort_by_key(|q| q.0);
+        let mut order: Vec<(u16, ObjectId)> = eligible.iter().map(|&a| (self.r(Some(a)), a)).collect();
+        order.sort_by_key(|&(r, a)| (r, a.0));
+        let mut kept: Vec<(ObjectId, Target)> = Vec::new();
+        for (r, a) in order {
+            let defs: Vec<(u16, Option<u8>)> =
+                opps.iter().filter(|&&q| !bars(a, q)).map(|q| (seat_ref(q.0), None)).collect();
+            let recs = attack_recs(r, owner_of(game, a), &defs);
+            let i = self.sess.decide(me.0, kind::ATTACK, purpose(act::ATTACK, r), &recs, &at).unwrap_or(0);
+            if recs[i].kind == act::ATTACK {
+                kept.push((a, Target::Player(PlayerId(recs[i].target as u8))));
+                if unpaid(&kept) {
+                    kept.pop();
+                }
+            }
+        }
+        st.attackers += kept.len() as u32;
+        Answer::Attack(kept)
+    }
+
+    /// The canonical answer to `request`; a request outside the canonical grain gets the native answer.
+    pub fn answer(&mut self, game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) -> Answer {
+        let me = request.player;
+        match &request.kind {
+            RequestKind::Priority { options } => self.priority(game, p, me, options, st),
+            RequestKind::PayCosts { announcing: false, remaining, options, .. } => self.pay(game, p, me, remaining, options),
+            RequestKind::DeclareAttackers { eligible, players, requirements, .. } => {
+                self.attackers(
+                    game,
+                    me,
+                    eligible,
+                    players,
+                    &|a, q| requirements.bars(a, Target::Player(q)),
+                    &|kept| requirements.unpaid(kept).is_some(),
+                    st,
+                )
+            }
+            RequestKind::ChooseTarget { source, candidates, least, count, together, .. } if together.is_none() => {
+                let n = (*least as usize).max(1.min(*count as usize)).min(candidates.len());
+                let src = self.r(Option::<ObjectId>::from(*source));
+                let left: Vec<Target> = candidates.iter().copied().collect();
+                Answer::Targets(self.pick_targets(game, me, src, left, n, &at(game)).into_iter().collect())
+            }
+            _ => {
+                self.sess.native += 1;
+                crate::decide(game, p, request, st)
+            }
+        }
+    }
+}
+
+/// Deck lists by file name, for the start lines' `deck` fields.
+pub fn lists_by_name(files: &[PathBuf]) -> Result<HashMap<String, Vec<String>>, String> {
+    let mut m = HashMap::new();
+    for f in files {
+        let name = f.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        m.insert(name, crate::read_list(f)?);
+    }
+    Ok(m)
+}
+
+/// The start file's lines, one deal each.
+pub fn read_start(path: &Path, games: Option<u64>) -> Result<Vec<Deal>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut deals = Vec::new();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        deals.push(canon_map::parse_start(line)?);
+    }
+    deals.truncate(games.map_or(usize::MAX, |g| g as usize));
+    if deals.is_empty() {
+        return Err(format!("{}: no start lines", path.display()));
+    }
+    Ok(deals)
+}
+
+/// Seats a deal's two decks in start order, refusing what this two-seat driver cannot deal.
+pub fn seat_start(deal: &Deal, lists: &HashMap<String, Vec<String>>) -> Result<Vec<Vec<String>>, String> {
+    if deal.seats.len() != 2 {
+        return Err(format!("start game {}: {} seats; this driver seats two", deal.game, deal.seats.len()));
+    }
+    let mut seated = Vec::new();
+    for s in &deal.seats {
+        if !s.commanders.is_empty() {
+            return Err(format!("start game {}: commanders are not dealt by this driver (ASSUMPTION A3, README)", deal.game));
+        }
+        let name = Path::new(&s.deck).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let list = lists.get(&name).ok_or(format!("start game {}: no deck list {name} under --decks", deal.game))?;
+        let names = canon_map::names_in_order(s, list)?;
+        if let Some(bad) = names.iter().find(|n| crate::refusal(n).is_some()) {
+            return Err(format!("a deck holds a card the engine refuses: {bad}"));
+        }
+        seated.push(names);
+    }
+    Ok(seated)
+}

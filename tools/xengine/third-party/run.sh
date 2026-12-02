@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build and measure the third-party engine's own benchmark. Meant for a QUIET box.
 #   run.sh CLONE_DIR OUT_DIR [CORE] [RUNS=5] [GAMES=256]      (SMOKE=1: build and one tiny run only)
+# The driver is built and run only on the quarantine box (tools/xengine/README.md); set GAUSSIAN_DIR and
+# THIRD_PARTY_EXAMPLES there to stage it (see stage_driver below; flags in tools/xengine/third-party/README.md).
 # Refuses to start timed runs when 1-minute load per core exceeds 0.1 (override: ALLOW_LOADED=1,
 # then every number is provisional and must be labelled NON-ISOLATED).
 set -euo pipefail
@@ -18,12 +20,28 @@ for v in THIRD_PARTY_URL THIRD_PARTY_PKG; do
     exit 2
   fi
 done
+# Stage the driver: THIRD_PARTY_EXAMPLES (a directory in the clone's bench crate where its examples live; an
+# assumption the quarantine run confirms) gets xengine.rs, canon_glue.rs and canon_map.rs from here and
+# canon.rs, canon/ and trace.rs from the gaussian checkout GAUSSIAN_DIR, so both Rust engines compile one
+# copy of the policy code. Unset: nothing is staged.
+stage_driver() {
+  local here gdir dst
+  here=$(dirname "$(readlink -f "$0")")
+  gdir=$(readlink -m "${GAUSSIAN_DIR:?GAUSSIAN_DIR (the gaussian checkout) is needed to stage the driver}")
+  dst="$CLONE/${THIRD_PARTY_EXAMPLES:?}"
+  mkdir -p "$dst/canon"
+  cp "$here/xengine.rs" "$here/canon_glue.rs" "$here/canon_map.rs" "$dst/"
+  cp "$gdir/crates/gx-oracle/src/canon.rs" "$gdir/crates/gx-oracle/src/trace.rs" "$dst/"
+  cp "$gdir"/crates/gx-oracle/src/canon/*.rs "$dst/canon/"
+  echo "staged the driver and the canonical policy code in $dst"
+}
 CLONE=$(readlink -m "${1:?clone dir}"); OUT=$(readlink -m "${2:?out dir}")
 CORE=${3:-$(( $(nproc) - 3 ))}; RUNS=${4:-5}; GAMES=${5:-256}
 export PATH="$HOME/.cargo/bin:$PATH"
 mkdir -p "$OUT"
 [ -d "$CLONE/.git" ] || git clone --depth 1 "$THIRD_PARTY_URL" "$CLONE"
 git -C "$CLONE" rev-parse HEAD > "$OUT/commit.txt"
+if [ -n "${THIRD_PARTY_EXAMPLES:-}" ]; then stage_driver; fi
 export CARGO_HOME="${CARGO_HOME:-$CLONE.cargo-home}" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}"
 # The engine's cards crate overflows rustc's default stack in LLVM; a larger one is needed.
 export RUST_MIN_STACK="${RUST_MIN_STACK:-536870912}"
