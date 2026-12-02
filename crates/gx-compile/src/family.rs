@@ -85,7 +85,9 @@ fn player_or_filtered(f: &Facts<'_>) -> bool {
 type Test = fn(&Facts<'_>) -> bool;
 
 /// The families, newest first: the first whose test holds names the card.
-const FAMILIES: [(&str, Test); 20] = [
+const FAMILIES: [(&str, Test); 21] = [
+    // A Prototype card (CR 719.1, 719.2).
+    ("prototype frame", |f| f.r.proto.is_some()),
     // An Aura, Equipment or Fortification face (CR 301.5, 303.4).
     ("Aura or Equipment", |f| f.r.mech.attach != 0),
     ("static ability", |f| !f.r.statics.is_empty()),

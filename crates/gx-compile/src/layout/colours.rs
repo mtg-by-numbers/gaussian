@@ -43,6 +43,7 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
                 .fold(0, |b, m| b | 1 << (m as u8)),
             Casting::Flashback(FlashCost::Printed) => 0,
         },
+        Ability::Prototype { cost, .. } => cost_colours(cost),
         _ => 0,
     }
 }

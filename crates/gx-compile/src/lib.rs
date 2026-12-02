@@ -20,6 +20,7 @@ pub mod layout;
 pub mod link;
 pub mod mech;
 pub mod pay;
+pub mod proto;
 pub mod routine;
 pub mod rule;
 pub mod statics;

@@ -19,6 +19,7 @@ pub mod effects;
 pub mod families;
 pub mod filter;
 pub mod mech;
+pub mod proto;
 pub mod statics;
 pub mod tokens;
 
@@ -67,6 +68,7 @@ pub const LOWERED: &[&str] = &[
     "Ability::WithPresentation",
     "Ability::Triggered",
     "Ability::Class",
+    "Ability::Prototype",
     // Trigger events (CR 603.1, 603.6, 500.1).
     "EventSpec::ZoneChange",
     "EventSpec::Turn",
@@ -373,6 +375,12 @@ fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
             Layout::Class,
             class::flatten_face(&mut card, one_shot, abs)?,
         )
+    } else if f.layout == "prototype" {
+        for a in abs {
+            push_ability(&mut card, one_shot, a)?;
+        }
+        proto::check_lowered(&card)?;
+        (Layout::Prototype, Vec::new())
     } else {
         for a in abs {
             push_ability(&mut card, one_shot, a)?;
@@ -410,7 +418,7 @@ pub struct Lowered {
     pub kinds: BTreeSet<String>,
     /// The card.
     pub card: Card,
-    /// Card-frame layout (`Layout::Normal` unless Class, CR 717.1).
+    /// Card-frame layout (`Layout::Normal` unless Class or Prototype, CR 717.1, 719.1).
     pub layout: Layout,
     /// Class levels beyond level 1 (`levels[0]` is level 2, CR 717.2a).
     pub levels: Vec<ClassLevel>,
@@ -669,7 +677,10 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     if f.status != "unique" || f.readings != 1 {
         return Err(vec![format!("Status::{}", f.status)]);
     }
-    if !(f.layout == "normal" || (f.layout == "class" && class::is_class_face(&f.card))) {
+    if !(f.layout == "normal"
+        || (f.layout == "class" && class::is_class_face(&f.card))
+        || (f.layout == "prototype" && proto::is_prototype_face(&f.card)))
+    {
         return Err(vec![format!("Layout::{}", f.layout)]);
     }
     let mut kinds = BTreeSet::new();

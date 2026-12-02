@@ -49,13 +49,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 718.5 | Visit abilities | `gx-compile::keyword` visit trigger | `compile` | not-impl |
 | 718.6, 718.6a | Astrotorium-back cards go to the junkyard pile instead | `gx-core::replace` zone replacement to the pile | `index` | not-impl |
 | 719 | Group title | none | `definition` | none |
-| 719.1, 719.2 | Prototype frame: alternative cost and P/T | `gx-compile::layout` prototype row | `compile` — proven by scenario + mutant in the scenario program; real cards do not lower yet (#1070b; real-card cast pending an owner decision) | follows |
+| 719.1, 719.2 | Prototype frame: alternative cost and P/T | `gx-compile::layout` prototype row | `compile` — proven by scenario + mutant in the scenario program; lowers from the parse (#1070b); a real-card cast needs `gx-bench` work (owner question) | follows |
 | 719.2a | The alternative values are copiable | `gx-view::chars` `CopyVal` | `view` | follows |
 | 719.3 | Choose normal or prototyped as you cast | `gx-core::control::cast` | `frame` — proven by scenario + mutant in the scenario program; real cards do not lower yet (#1070b; real-card cast pending an owner decision) | follows |
 | 719.3a, 719.3b | Only the prototype values are checked and kept, on the stack and battlefield | `gx-view::chars` layer 0 by `cast_as` | `view` — proven by scenario + mutant in the scenario program; real cards do not lower yet (#1070b; real-card cast pending an owner decision) | follows |
 | 719.3c, 719.3d | Copies of a prototyped spell or permanent are prototyped | `gx-view::chars` `CopyVal` names the prototype row | `view` | follows |
 | 719.4 | Elsewhere, and when not prototyped: normal values | `gx-state::zone` face reset | `event` — proven by scenario + mutant in the scenario program; real cards do not lower yet (#1070b; real-card cast pending an owner decision) | follows |
-| 719.5 | Other characteristics are shared | `gx-compile::layout` prototype row overrides cost, P/T, colour only | `compile` — proven by scenario + mutant in the scenario program; real cards do not lower yet (#1070b; real-card cast pending an owner decision) | follows |
+| 719.5 | Other characteristics are shared | `gx-compile::layout` prototype row overrides cost, P/T, colour only | `compile` — proven by scenario + mutant in the scenario program; lowers from the parse (#1070b); a real-card cast needs `gx-bench` work (owner question) | follows |
 | 720 | Group title | none | `definition` | none |
 | 720.1, 720.2 | Case frame; no rules meaning | none | `definition` | n/a |
 | 720.3, 720.3a | To solve: end-step trigger that solves it | `gx-compile::keyword` to-solve trigger | `compile` | follows |
