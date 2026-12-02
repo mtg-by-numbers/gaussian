@@ -13,11 +13,11 @@
 //! after it, a card table read wrongly, or the turn left in another step.
 //!
 //! Groups (scen-split, B40): each file under `mutant/` owns its `enum M`
-//! (made by [`group!`]), its `ALL` rows and the hooks that match on its
-//! variants. A new mutant is a variant and a row in one group file; a new
-//! group is one `file::Variant` pair in [`groups!`] below. Every variant
-//! is also an associated const of [`Mutation`] under its bare name
-//! (`Mutation::NoHaste`), so call sites and patterns read as before.
+//! (made by [`group!`]), its `ALL` rows (and optional `SCOPED` rows) and the
+//! hooks that match on its variants. A new mutant is a variant and a row in
+//! one group file; a new group is one `file::Variant` pair in [`groups!`]
+//! below. Every variant is also an associated const of [`Mutation`] under its
+//! bare name (`Mutation::NoHaste`), so call sites and patterns read as before.
 
 use std::fmt;
 
@@ -42,10 +42,43 @@ macro_rules! group {
     };
 }
 
-/// The group files, [`Mutation`] with one variant each, its name, parse
-/// and [`Mutation::all`] (rows in this order, each group's in its own).
+/// Expands optional `+ HOMES` and `+ SCOPED` markers on a [`groups!`] entry.
+macro_rules! group_opt {
+    (@check) => {};
+    (@check HOMES $($rest:ident)*) => {
+        group_opt!(@check $($rest)*);
+    };
+    (@check SCOPED $($rest:ident)*) => {
+        group_opt!(@check $($rest)*);
+    };
+    (@homes $var:ident $file:ident) => {
+        std::iter::empty()
+    };
+    (@homes $var:ident $file:ident HOMES $($rest:ident)*) => {
+        $file::HOMES.iter().map(|&(m, h)| (Mutation::$var(m), h))
+    };
+    (@homes $var:ident $file:ident $other:ident $($rest:ident)*) => {
+        group_opt!(@homes $var $file $($rest)*)
+    };
+    (@scoped $var:ident $file:ident) => {
+        std::iter::empty()
+    };
+    (@scoped $var:ident $file:ident SCOPED $($rest:ident)*) => {
+        $file::SCOPED
+            .iter()
+            .map(|&(m, ids, stems)| (Mutation::$var(m), ids, stems))
+    };
+    (@scoped $var:ident $file:ident $other:ident $($rest:ident)*) => {
+        group_opt!(@scoped $var $file $($rest)*)
+    };
+}
+
+/// The group files, [`Mutation`] with one variant each, its name, parse,
+/// [`Mutation::all`] and [`Mutation::scoped`] (rows in this order, each
+/// group's in its own).
 macro_rules! groups {
-    ($($file:ident :: $var:ident $(+ $homes:ident)?),* $(,)?) => {
+    ($($file:ident :: $var:ident $(+ $opt:ident)*),* $(,)?) => {
+        $(group_opt!(@check $($opt)*);)*
         $(pub mod $file;)*
 
         /// One way to break `CoreEngine`: the real engine, or one group's.
@@ -58,10 +91,21 @@ macro_rules! groups {
         }
 
         impl Mutation {
-            /// Every wrong engine, with the CR ids whose scenarios must fail on it.
+            /// Every rule-wide wrong engine, with the CR ids whose scenarios must fail on it.
             pub fn all() -> impl Iterator<Item = (Mutation, &'static [&'static str])> {
                 std::iter::empty()
                     $(.chain($file::ALL.iter().map(|&(m, ids)| (Mutation::$var(m), ids))))*
+            }
+
+            /// The claim-scoped wrong engines whose group file declares a
+            /// `SCOPED` table (the `+ SCOPED` mark below): each row names
+            /// its CR ids and the scenario file stems it must kill on an
+            /// `[expect]` fact.
+            pub fn scoped() -> impl Iterator<
+                Item = (Mutation, &'static [&'static str], &'static [&'static str]),
+            > {
+                std::iter::empty()
+                    $(.chain(group_opt!(@scoped $var $file $($opt)*)))*
             }
 
             /// The wrong engines whose group file declares a `HOMES` row
@@ -71,7 +115,7 @@ macro_rules! groups {
             /// rows of the ids its scenarios cite against it.
             pub fn homes() -> impl Iterator<Item = (Mutation, &'static str)> {
                 std::iter::empty()
-                    $($(.chain($file::$homes.iter().map(|&(m, h)| (Mutation::$var(m), h))))?)*
+                    $(.chain(group_opt!(@homes $var $file $($opt)*)))*
             }
 
             /// Every wrong engine a group file declares, in each file's
@@ -151,7 +195,7 @@ groups! {
     cr2_turns::Cr2Turns,
     cr2_combat::Cr2Combat,
     cr2_pwbattle::Cr2Pwbattle,
-    cr2_status::Cr2Status,
+    cr2_status::Cr2Status + SCOPED,
     cr2_choose::Cr2Choose,
     cr2_objects::Cr2Objects,
     cr2_delayed::Cr2Delayed,
@@ -180,6 +224,7 @@ impl Mutation {
         }
         Mutation::all()
             .map(|(m, _)| m)
+            .chain(Mutation::scoped().map(|(m, _, _)| m))
             .find(|m| m.to_string() == name)
     }
 }

@@ -210,7 +210,7 @@ fn a_mutant_gets_no_credit_for_an_id_it_does_not_break() {
         (M::B, &["400.7a"]),
         (M::C, &["101.4"]),
     ];
-    let out = run::prove_by(good, &mutants, |m, r| match (m, r.path.as_str()) {
+    let out = run::prove_by(good, &mutants, &[], |m, r| match (m, r.path.as_str()) {
         (M::A, "scenarios/119/a.scn") => Some(Failure::Expectation),
         (M::A, _) => None,
         (M::B, _) => Some(Failure::Refused),
@@ -363,7 +363,7 @@ fn reference_status_does_not_drive_ledger_status() {
         ("LifeMutant", &["119.3", "119.5"]),
         ("ZoneMutant", &["400.7", "400.7a", "400.7b", "400.7c"]),
     ];
-    let proved = run::prove_by(raw, &mutants, |m, r| match (m, r.path.as_str()) {
+    let proved = run::prove_by(raw, &mutants, &[], |m, r| match (m, r.path.as_str()) {
         ("LifeMutant", "scenarios/119/a.scn") => Some(Failure::Expectation),
         ("ZoneMutant", "scenarios/400/a.scn") => Some(Failure::Expectation),
         _ => None,
@@ -593,4 +593,84 @@ fn trample_over_pw_mutants_fail_at_expect() {
             assert!(msg.contains(n), "{rel} on {m}: expected {n:?} in {msg}");
         }
     }
+}
+
+/// A claim-scoped mutant row is tried only on its named scenario stems and
+/// credits only the ids of the row that each named scenario cites; other
+/// scenarios citing the same id are not tried or credited by it, while a
+/// rule-wide row continues to apply to every scenario citing its ids.
+#[test]
+fn scoped_mutant_credits_only_its_named_scenario() {
+    use run::Failure;
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum M {
+        Wide,
+        Scoped,
+    }
+    let good = vec![
+        result(
+            "scenarios/119/named.scn",
+            &["119.5", "119.3"],
+            2,
+            Outcome::Pass,
+        ),
+        result("scenarios/119/sibling.scn", &["119.5"], 2, Outcome::Pass),
+        result("scenarios/400/wide-a.scn", &["400.7a"], 2, Outcome::Pass),
+        result("scenarios/400/wide-b.scn", &["400.7a"], 2, Outcome::Pass),
+    ];
+    let mutants: [(M, &[&str]); 1] = [(M::Wide, &["400.7a"])];
+    let scoped: [(M, &[&str], &[&str]); 1] = [(M::Scoped, &["119.5", "119.1"], &["named"])];
+    let mut tried: Vec<(M, String)> = Vec::new();
+    let out = run::prove_by(good, &mutants, &scoped, |m, r| {
+        tried.push((m, r.path.clone()));
+        Some(Failure::Expectation)
+    });
+
+    // Scoped row was tried only on `named`, never on `sibling`.
+    assert_eq!(
+        tried,
+        vec![
+            (M::Scoped, "scenarios/119/named.scn".to_string()),
+            (M::Wide, "scenarios/400/wide-a.scn".to_string()),
+            (M::Wide, "scenarios/400/wide-b.scn".to_string()),
+        ]
+    );
+
+    // `named` proves 119.5 (cited & in scoped row) and leaves 119.3 unproven
+    // (not in scoped row); 119.1 (in scoped row but not cited) is not credited.
+    let named_pass: Vec<&str> = out
+        .iter()
+        .filter(|r| r.path == "scenarios/119/named.scn" && r.outcome == Outcome::Pass)
+        .flat_map(|r| r.cites.iter().map(String::as_str))
+        .collect();
+    assert_eq!(named_pass, vec!["119.5"]);
+    let named_unproven: Vec<&str> = out
+        .iter()
+        .filter(|r| r.path == "scenarios/119/named.scn" && matches!(r.outcome, Outcome::NotImpl(_)))
+        .flat_map(|r| r.cites.iter().map(String::as_str))
+        .collect();
+    assert_eq!(named_unproven, vec!["119.3"]);
+
+    // `sibling` cites 119.5 too, but is not named by the scoped row, so it is
+    // not credited.
+    assert!(
+        !out.iter()
+            .any(|r| r.path == "scenarios/119/sibling.scn" && r.outcome == Outcome::Pass)
+    );
+    assert!(out.iter().any(|r| {
+        r.path == "scenarios/119/sibling.scn"
+            && matches!(r.outcome, Outcome::NotImpl(_))
+            && r.cites == vec!["119.5"]
+    }));
+
+    // Rule-wide row still credits both scenarios citing 400.7a.
+    let wide_passes: Vec<&str> = out
+        .iter()
+        .filter(|r| r.outcome == Outcome::Pass && r.cites == vec!["400.7a"])
+        .map(|r| r.path.as_str())
+        .collect();
+    assert_eq!(
+        wide_passes,
+        vec!["scenarios/400/wide-a.scn", "scenarios/400/wide-b.scn"]
+    );
 }

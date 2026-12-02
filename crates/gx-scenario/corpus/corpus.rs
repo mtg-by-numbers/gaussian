@@ -115,7 +115,33 @@ fn the_corpus_runs_on_the_core_engine() {
     // what `prove` wrote, so an unproven citation could never fail it).
     let mut proven: Vec<(String, u8)> = Vec::new();
     for r in raw.iter().filter(|r| r.outcome == run::Outcome::Pass) {
+        let stem = std::path::Path::new(&r.path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&r.name);
         for (m, ids) in run::engine::Mutation::all() {
+            let hit: Vec<&String> = r
+                .cites
+                .iter()
+                .filter(|c| ids.contains(&c.as_str()))
+                .collect();
+            if hit.is_empty() {
+                continue;
+            }
+            let (_, why) = run::run_file_traced(
+                root,
+                &root.join(&r.path),
+                &inputs.pin,
+                &mut run::CoreEngine::mutant(m),
+            );
+            if why == Some(run::Failure::Expectation) {
+                proven.extend(hit.into_iter().map(|c| (c.clone(), r.seats)));
+            }
+        }
+        for (m, ids, stems) in run::engine::Mutation::scoped() {
+            if !stems.contains(&stem) {
+                continue;
+            }
             let hit: Vec<&String> = r
                 .cites
                 .iter()
@@ -214,6 +240,51 @@ fn mutation_shard(shard: usize) {
         }
         assert!(claims > 0, "{m:?}: no passing scenario claims {ids:?}");
         assert!(survivors.is_empty(), "{m:?} survives {survivors:?}");
+    }
+    for (m, ids, stems) in run::engine::Mutation::scoped()
+        .enumerate()
+        .filter(|(i, _)| i % SHARDS == shard)
+        .map(|(_, row)| row)
+    {
+        assert!(!ids.is_empty(), "{m:?}: scoped row names no CR ids");
+        assert!(!stems.is_empty(), "{m:?}: scoped row names no scenarios");
+        for &stem in stems {
+            let g = good
+                .iter()
+                .find(|g| {
+                    std::path::Path::new(&g.path)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        == Some(stem)
+                })
+                .unwrap_or_else(|| panic!("{m:?}: named scenario {stem:?} does not exist"));
+            assert_eq!(
+                g.outcome,
+                run::Outcome::Pass,
+                "{m:?}: named scenario {} did not pass on the real engine: {:?}",
+                g.path,
+                g.outcome
+            );
+            assert!(
+                g.cites.iter().any(|c| ids.contains(&c.as_str())),
+                "{m:?}: named scenario {} cites {:?}, none of {ids:?}",
+                g.path,
+                g.cites
+            );
+            let (b, why) = run::run_file_traced(
+                root,
+                &root.join(&g.path),
+                &inputs.pin,
+                &mut run::CoreEngine::mutant(m),
+            );
+            assert_eq!(
+                why,
+                Some(run::Failure::Expectation),
+                "{m:?}: named scenario {} failed with {why:?}, not expectation: {:?}",
+                g.path,
+                b.outcome
+            );
+        }
     }
 }
 
@@ -550,4 +621,33 @@ fn departed_life_moves_fails_at_life_expectation() {
         &mut run::CoreEngine::mutant(M::DepartedLifeMoves),
     );
     assert_eq!(untouched.outcome, run::Outcome::Pass);
+}
+
+/// #1110: `UntapBeforePhaseIn` kills `a-permanent-phases-in-and-untaps-in-the-same-step`
+/// (CR 703.4a) at the `untapped @idol` expectation after the untap step (line 34),
+/// not on the pre-untap expectations.
+#[test]
+fn untap_before_phase_in_fails_703_4a_at_untapped_expectation() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let path = root.join("scenarios/703/a-permanent-phases-in-and-untaps-in-the-same-step.scn");
+    let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass);
+    let (bad, why) = run::run_file_traced(
+        &root,
+        &path,
+        &inputs.pin,
+        &mut run::CoreEngine::mutant(M::UntapBeforePhaseIn),
+    );
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let run::Outcome::Fail(problems) = &bad.outcome else {
+        panic!("expected failure, got {:?}", bad.outcome);
+    };
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].line, 34, "{problems:?}");
+    assert_eq!(
+        problems[0].msg, "expected Untapped(\"idol\"), engine has tapped true",
+        "{problems:?}"
+    );
 }

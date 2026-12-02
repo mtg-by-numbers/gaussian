@@ -14,12 +14,22 @@ pub struct RunResult {
     pub outcome: Outcome,
 }
 
+/// The scenario file stem for a [`RunResult`], falling back to `r.name`.
+fn stem(r: &RunResult) -> &str {
+    Path::new(&r.path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&r.name)
+}
+
 /// The mutation check over the real engine's results (REVIEW-228 F4, #807):
-/// [`prove_by`] over every [`engine::Mutation`], each run on a fresh
-/// [`CoreEngine::mutant`]. A mutant that panics counts as [`Failure::Panic`].
+/// [`prove_by`] over every [`engine::Mutation`] (rule-wide and claim-scoped),
+/// each run on a fresh [`CoreEngine::mutant`]. A mutant that panics counts as
+/// [`Failure::Panic`].
 pub fn prove(root: &Path, pin: &Pin, good: Vec<RunResult>) -> Vec<RunResult> {
     let mutants: Vec<(engine::Mutation, &[&str])> = engine::Mutation::all().collect();
-    prove_by(good, &mutants, |m, r| {
+    let scoped: Vec<(engine::Mutation, &[&str], &[&str])> = engine::Mutation::scoped().collect();
+    prove_by(good, &mutants, &scoped, |m, r| {
         let path = root.join(&r.path);
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             run_file_traced(root, &path, pin, &mut CoreEngine::mutant(m)).1
@@ -31,15 +41,20 @@ pub fn prove(root: &Path, pin: &Pin, good: Vec<RunResult>) -> Vec<RunResult> {
 /// The mutation check (REVIEW-228 F4, #807): a passing scenario proves a
 /// cited id X only when some mutant whose row names X makes that scenario
 /// fail on an `[expect]` fact (`kill` returns [`Failure::Expectation`]). A
-/// refusal, a spent budget, an observation error, an open decision or a
-/// panic credits nothing, and a row's other ids are never credited by a kill
-/// of a scenario that does not cite them. Each pass is split in two: a
-/// `Pass` citing the proven ids, and a `NotImpl` citing the rest with the
-/// reason (and the non-crediting kills, by cause), which the ledger counts
-/// as `dry` (16 "Dry proves nothing"). Every other result is kept.
+/// rule-wide row (`mutants`) is tried on every passing scenario that cites
+/// any of its ids; a claim-scoped row (`scoped`) is tried only on its named
+/// scenario stems and credits only those scenarios for the ids of the row
+/// they cite. A refusal, a spent budget, an observation error, an open
+/// decision or a panic credits nothing, and a row's other ids are never
+/// credited by a kill of a scenario that does not cite them. Each pass is
+/// split in two: a `Pass` citing the proven ids, and a `NotImpl` citing the
+/// rest with the reason (and the non-crediting kills, by cause), which the
+/// ledger counts as `dry` (16 "Dry proves nothing"). Every other result is
+/// kept.
 pub fn prove_by<M: Copy + std::fmt::Debug>(
     good: Vec<RunResult>,
     mutants: &[(M, &[&str])],
+    scoped: &[(M, &[&str], &[&str])],
     mut kill: impl FnMut(M, &RunResult) -> Option<Failure>,
 ) -> Vec<RunResult> {
     let mut out = Vec::with_capacity(good.len());
@@ -52,6 +67,17 @@ pub fn prove_by<M: Copy + std::fmt::Debug>(
         let mut other: Vec<String> = Vec::new();
         for (m, ids) in mutants {
             if !r.cites.iter().any(|c| ids.contains(&c.as_str())) {
+                continue;
+            }
+            match kill(*m, &r) {
+                Some(Failure::Expectation) => killed.extend(ids.iter().copied()),
+                Some(f) => other.push(format!("{m:?}: {}", f.word())),
+                None => {}
+            }
+        }
+        let s = stem(&r);
+        for (m, ids, stems) in scoped {
+            if !stems.contains(&s) || !r.cites.iter().any(|c| ids.contains(&c.as_str())) {
                 continue;
             }
             match kill(*m, &r) {
