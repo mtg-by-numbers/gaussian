@@ -111,6 +111,15 @@ pub fn files(root: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Runs every scenario file under `root` once on a fresh [`CoreEngine`],
+/// without mutation checks or ledger output.
+pub fn run_real(root: &Path, pin: &Pin) -> Vec<RunResult> {
+    files(root)
+        .iter()
+        .map(|p| run_file(root, p, pin, &mut CoreEngine::new()))
+        .collect()
+}
+
 /// Parses and runs one file; layout problems (name, directory) count as invalid.
 pub fn run_file<E: Engine>(root: &Path, path: &Path, pin: &Pin, engine: &mut E) -> RunResult {
     run_file_traced(root, path, pin, engine).0
