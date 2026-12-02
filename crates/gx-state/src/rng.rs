@@ -128,66 +128,91 @@ impl Xoshiro256 {
 
     /// A generator from four state words; `None` for the all-zero state.
     pub const fn from_words(s: [u64; 4]) -> Option<Self> {
-        if s[0] | s[1] | s[2] | s[3] == 0 {
+        let [a, b, c, d] = s;
+        if a | b | c | d == 0 {
             None
         } else {
             Some(Self { s })
         }
     }
 
+    const fn splitmix(x: &mut u64) -> u64 {
+        *x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = *x;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
     /// A generator seeded from one `u64` through splitmix64, the seeding the
     /// algorithm's authors recommend; never all-zero.
     pub const fn from_seed(seed: u64) -> Self {
         let mut x = seed;
-        let mut s = [0u64; 4];
-        let mut i = 0;
-        while i < 4 {
-            x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
-            let mut z = x;
-            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-            s[i] = z ^ (z >> 31);
-            i += 1;
-        }
+        let s = [
+            Self::splitmix(&mut x),
+            Self::splitmix(&mut x),
+            Self::splitmix(&mut x),
+            Self::splitmix(&mut x),
+        ];
         // splitmix64 is a bijection over distinct inputs, so four outputs are never all zero.
         Self { s }
     }
 
     /// The state as the header's 32 bytes, four little-endian words.
     pub const fn to_bytes(&self) -> [u8; 32] {
-        let mut out = [0u8; 32];
-        let mut i = 0;
-        while i < 4 {
-            let w = self.s[i].to_le_bytes();
-            let mut j = 0;
-            while j < 8 {
-                out[i * 8 + j] = w[j];
-                j += 1;
-            }
-            i += 1;
-        }
-        out
+        let [s0, s1, s2, s3] = self.s;
+        let [b0, b1, b2, b3, b4, b5, b6, b7] = s0.to_le_bytes();
+        let [b8, b9, b10, b11, b12, b13, b14, b15] = s1.to_le_bytes();
+        let [b16, b17, b18, b19, b20, b21, b22, b23] = s2.to_le_bytes();
+        let [b24, b25, b26, b27, b28, b29, b30, b31] = s3.to_le_bytes();
+        [
+            b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b15, b16, b17, b18,
+            b19, b20, b21, b22, b23, b24, b25, b26, b27, b28, b29, b30, b31,
+        ]
     }
 
     /// The state from the header's 32 bytes; `None` when all zero.
     pub const fn from_bytes(b: &[u8; 32]) -> Option<Self> {
-        let mut s = [0u64; 4];
-        let mut i = 0;
-        while i < 4 {
-            let o = i * 8;
-            s[i] = u64::from_le_bytes([
-                b[o],
-                b[o + 1],
-                b[o + 2],
-                b[o + 3],
-                b[o + 4],
-                b[o + 5],
-                b[o + 6],
-                b[o + 7],
-            ]);
-            i += 1;
-        }
-        Self::from_words(s)
+        let &[
+            b0,
+            b1,
+            b2,
+            b3,
+            b4,
+            b5,
+            b6,
+            b7,
+            b8,
+            b9,
+            b10,
+            b11,
+            b12,
+            b13,
+            b14,
+            b15,
+            b16,
+            b17,
+            b18,
+            b19,
+            b20,
+            b21,
+            b22,
+            b23,
+            b24,
+            b25,
+            b26,
+            b27,
+            b28,
+            b29,
+            b30,
+            b31,
+        ] = b;
+        Self::from_words([
+            u64::from_le_bytes([b0, b1, b2, b3, b4, b5, b6, b7]),
+            u64::from_le_bytes([b8, b9, b10, b11, b12, b13, b14, b15]),
+            u64::from_le_bytes([b16, b17, b18, b19, b20, b21, b22, b23]),
+            u64::from_le_bytes([b24, b25, b26, b27, b28, b29, b30, b31]),
+        ])
     }
 
     /// The next 64-bit output.
@@ -224,16 +249,16 @@ fn fisher_yates<E>(
     order: &mut [u16],
     mut pick: impl FnMut(u32) -> Result<u32, E>,
 ) -> Result<(), E> {
-    let mut k = 0;
-    while k < order.len() {
-        order[k] = k as u16;
-        k += 1;
+    for (k, slot) in order.iter_mut().enumerate() {
+        *slot = k as u16;
     }
     let mut i = order.len();
     while i > 1 {
         i -= 1;
         let j = pick(i as u32 + 1)? as usize;
-        order.swap(i, j);
+        if j < i {
+            order.swap(i, j);
+        }
     }
     Ok(())
 }
@@ -247,13 +272,18 @@ impl Seen {
     }
     /// Sets bit `i`; false when it was already set.
     fn insert(&mut self, i: usize) -> bool {
-        let (w, b) = (i / 64, 1u64 << (i % 64));
-        let fresh = self.0[w] & b == 0;
-        self.0[w] |= b;
+        let Some(word) = self.0.get_mut(i / 64) else {
+            return false;
+        };
+        let b = 1u64 << (i % 64);
+        let fresh = *word & b == 0;
+        *word |= b;
         fresh
     }
     fn contains(&self, i: usize) -> bool {
-        self.0[i / 64] & (1u64 << (i % 64)) != 0
+        self.0
+            .get(i / 64)
+            .is_some_and(|&w| w & (1u64 << (i % 64)) != 0)
     }
 }
 
@@ -268,6 +298,30 @@ pub fn is_permutation(order: &[u16]) -> bool {
         .all(|&p| (p as usize) < order.len() && seen.insert(p as usize))
 }
 
+fn follow_cycle<T: Copy>(items: &mut [T], order: &[u16], done: &mut Seen, start: usize) {
+    let Some(&first) = items.get(start) else {
+        return;
+    };
+    let mut k = start;
+    while let Some(&from) = order.get(k) {
+        done.insert(k);
+        let from = from as usize;
+        let next = if from == start {
+            Some(first)
+        } else {
+            items.get(from).copied()
+        };
+        match (items.get_mut(k), next) {
+            (Some(dst), Some(v)) => *dst = v,
+            _ => return,
+        }
+        if from == start {
+            return;
+        }
+        k = from;
+    }
+}
+
 /// Applies a shuffle's order in place: afterwards `items[k]` is the item that
 /// was at `order[k]` (CR 701.24a; D20 permutes a slot's physical fields as one
 /// unit). Returns false, changing nothing, when `order` is not a permutation of
@@ -278,21 +332,8 @@ pub fn permute<T: Copy>(items: &mut [T], order: &[u16]) -> bool {
     }
     let mut done = Seen::new();
     for start in 0..items.len() {
-        if done.contains(start) {
-            continue;
-        }
-        // Follow the cycle: position k takes the item from order[k].
-        let first = items[start];
-        let mut k = start;
-        loop {
-            done.insert(k);
-            let from = order[k] as usize;
-            if from == start {
-                items[k] = first;
-                break;
-            }
-            items[k] = items[from];
-            k = from;
+        if !done.contains(start) {
+            follow_cycle(items, order, &mut done, start);
         }
     }
     true
@@ -526,7 +567,7 @@ impl<'a> Recorder<'a> {
 
     /// The words written so far.
     pub fn words(&self) -> &[u32] {
-        &self.buf[..self.len]
+        self.buf.get(..self.len).unwrap_or(self.buf)
     }
 
     fn put(&mut self, ws: &[u32]) -> Result<(), ChanceError> {
