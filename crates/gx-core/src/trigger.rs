@@ -248,9 +248,10 @@ struct Seen<'a> {
 }
 
 /// The object a row names (`a` of a zone move, a tap, an attack or block
-/// declaration or a spell becoming cast, `CastCommitted`, CR 601.2i): as it
-/// was (phase 2) or the object now in the same slot (phase 4, CR 400.7: a
-/// moved object is a new one); 0 for a player event.
+/// declaration, a spell becoming cast (`CastCommitted`, CR 601.2i), a face
+/// change, or an attach/unattach): as it was (phase 2) or the object now in
+/// the same slot (phase 4, CR 400.7: a moved object is a new one); 0 for a
+/// player event.
 fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
     if !matches!(
         ev.event_kind(),
@@ -262,6 +263,8 @@ fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: bool) -> u32 {
                 | K::CastCommitted
                 | K::SetFace
                 | K::TurnFaceUp
+                | K::Unattach
+                | K::Attach
         )
     ) {
         return 0;
@@ -552,11 +555,13 @@ where
         if x.ctl & group::BATCH_CONT != 0 {
             continue;
         }
-        let (e, mut p) = {
+        let (e, live_unattach, mut p) = {
             let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
             let e = idx.entry(x.entry as usize);
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
-            (e, record(&e, &ev, batch, x))
+            let live_unattach = e.flags & flags::LOOK_BACK != 0
+                && matches!(ev.event_kind(), Some(K::Unattach | K::Attach));
+            (e, live_unattach, record(&e, &ev, batch, x))
         };
         let named = link::named_of(g, &e, &mut p);
         if named != 0 {
@@ -570,7 +575,13 @@ where
         } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
             group::emit_grouped::<J, L, G>(g, d, log, (rows, hosts, batch), (m, mi), &p)?;
         } else {
-            let s = stage(g, &*d, &p, x.from, x.subject, (m, rows, hosts));
+            let s = stage(
+                g,
+                &*d,
+                &p,
+                (x.from, x.subject, live_unattach),
+                (m, rows, hosts),
+            );
             let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
             emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         }

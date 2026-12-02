@@ -107,13 +107,18 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if (rel == this::SOURCE && !same) || (rel == this::OTHER && same) {
         return false;
     }
-    // CR 603.10c: "whenever this becomes unattached" fires on leaving only if
-    // the leaving object was attached before the batch (store is pre-batch in
-    // phase 2).
-    if t.on == gx_prog::spell::On::Unattached
-        && super::attached_of(g.regions().slots, at.subject) == 0
-    {
-        return false;
+    // CR 603.10c: "whenever this becomes unattached" fires on leaving,
+    // unattaching, or re-attaching to a different host only if the permanent
+    // was attached before the batch (store is pre-batch in phase 2). Reading
+    // `s.attached` directly ensures SBA 704.5n/p unattaching after the host
+    // already left (stale `attached`) still triggers.
+    if t.on == gx_prog::spell::On::Unattached {
+        let prev = slot_of(g, at.subject)
+            .and_then(|si| g.regions().slots.get(si))
+            .map_or(0, |s| s.attached);
+        if prev == 0 || (ev.event_kind() == Some(K::Attach) && ev.b == prev) {
+            return false;
+        }
     }
     if t.seat == seat::ANY && t.filter.is_any() {
         return true;

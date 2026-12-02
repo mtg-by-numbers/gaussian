@@ -128,6 +128,38 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// Empties set register `reg` of the frame's set tail, if present, via
+    /// `FrameSet` (D6, D17). Used when `CHOOSE_OBJ` skips on a dead register
+    /// (CR 608.2b) so a subsequent `MOVE_SET` is a no-op even if an earlier op
+    /// wrote to `reg`.
+    pub(super) fn clear_set<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        reg: u8,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let Some(at) = self.sets else {
+            return Ok(());
+        };
+        let at = at as usize;
+        let r = g.regions();
+        let Some(&k) = r.frames.get(at + set_tail::K) else {
+            return Ok(());
+        };
+        let i = usize::from(reg);
+        if i >= usize::from(k) {
+            return Ok(());
+        }
+        let len = r.slots.len() / 8;
+        let base = at + set_tail::SETS + i * len;
+        for w in (0..len).step_by(8) {
+            Self::put_word::<J, L, G>(g, d, log, base + w, 0, pc)?;
+        }
+        Ok(())
+    }
+
     fn word<G: EmitStore + ?Sized>(g: &mut G, at: usize) -> u64 {
         g.regions()
             .frames

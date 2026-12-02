@@ -26,12 +26,14 @@ pub(super) struct Staged {
     pub(super) cause: u8,
 }
 
-/// Pre-batch resolved host recorded in phase 2 for moving object `obj`, or `0`
-/// when `obj` had no resolved host (CR 603.10c, 608.2h).
+/// Pre-batch resolved host recorded in phase 2 for moving or unattaching
+/// object `obj`, or `0` when `obj` had no resolved host (CR 603.10c, 608.2h).
 fn host_before(rows: &[Event], hosts: &[u32], obj: u32) -> u32 {
     rows.iter()
         .zip(hosts.iter())
-        .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
+        .find(|(ev, _)| {
+            matches!(ev.event_kind(), Some(K::ZoneMove | K::Unattach | K::Attach)) && ev.a == obj
+        })
         .map_or(0, |(_, &h)| h)
 }
 
@@ -90,8 +92,7 @@ pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
     d: &D,
     p: &Pending,
-    from: u8,
-    event_subject: u32,
+    (from, event_subject, live_unattach): (u8, u32, bool),
     before: Before<'_>,
 ) -> Staged {
     let mut s = Staged {
@@ -101,7 +102,7 @@ pub(super) fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     bytes_to_words(&pending_to_bytes(p), &mut s.w);
     let moved = |g: &mut G, r: u32| r != 0 && slot_of(g, r).is_none();
     let mut at = TRIG_RECORD_WORDS;
-    if p.subject == event_subject && moved(g, p.subject) {
+    if p.subject == event_subject && (moved(g, p.subject) || live_unattach) {
         let img = lki_image(g, d, p.subject, from, before);
         if let Some(dst) = s.w.get_mut(at..) {
             bytes_to_words(&img, dst);

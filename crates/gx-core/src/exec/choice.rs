@@ -40,7 +40,7 @@ use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 impl Exec<'_> {
-    /// Runs `TEST`, `CHOOSE_MAY` or `CHOOSE_OBJ`.
+    /// Runs `TEST` or `CHOOSE_MAY`.
     pub(super) fn choice_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -66,42 +66,6 @@ impl Exec<'_> {
                 let o = self.val(routine, c, pc, op)?.unwrap_or(0);
                 let yes = self.passes(g, d, &f, o);
                 self.set(a, u32::from(yes));
-            }
-            Opcode::ChooseObj => {
-                let Arg::Reg(reg) = a else {
-                    return Err(ExecError::Operand { pc, op });
-                };
-                // A suspension inside an open batch would split it (D4).
-                if self.open {
-                    return Err(ExecError::BatchNested(pc));
-                }
-                let s = self
-                    .val(routine, c, pc, op)?
-                    .ok_or(ExecError::Operand { pc, op })?;
-                // `ALL_SEATS`: every live seat chooses, the active seat
-                // first (CR 101.4); else the one seat named.
-                let all = s == ALL_SEATS;
-                let seat = if all {
-                    {
-                        let active = self
-                            .ctx
-                            .slots
-                            .get(Slot::Active as usize)
-                            .copied()
-                            .unwrap_or(0);
-                        Self::seat(g, active, pc, op)?
-                    }
-                } else {
-                    Self::seat(g, s, pc, op)?
-                };
-                return Err(ExecError::Choose {
-                    pc: pc.wrapping_add(1),
-                    kind: kind::OBJECT | if all { APNAP } else { 0 },
-                    seat,
-                    min: 1,
-                    max: 1,
-                    reg,
-                });
             }
             Opcode::ChooseMay => {
                 let Arg::Reg(reg) = a else {
@@ -129,6 +93,60 @@ impl Exec<'_> {
             other => return Err(ExecError::Unsupported(other)),
         }
         Ok(())
+    }
+
+    /// Runs `CHOOSE_OBJ` (CR 608.2b, 101.4, 701.21): when the player operand
+    /// reads from a dead register (an illegal target), clears set register
+    /// `reg` and skips without suspending.
+    pub(super) fn choose_obj_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, _, c] = ins.args;
+        let Arg::Reg(reg) = a else {
+            return Err(ExecError::Operand { pc, op });
+        };
+        // A suspension inside an open batch would split it (D4).
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
+        let Some(s) = self.val(routine, c, pc, op)? else {
+            self.clear_set::<J, L, G>(g, d, log, reg, pc)?;
+            return Ok(());
+        };
+        // `ALL_SEATS`: every live seat chooses, the active seat
+        // first (CR 101.4); else the one seat named.
+        let all = s == ALL_SEATS;
+        let seat = if all {
+            {
+                let active = self
+                    .ctx
+                    .slots
+                    .get(Slot::Active as usize)
+                    .copied()
+                    .unwrap_or(0);
+                Self::seat(g, active, pc, op)?
+            }
+        } else {
+            Self::seat(g, s, pc, op)?
+        };
+        Err(ExecError::Choose {
+            pc: pc.wrapping_add(1),
+            kind: kind::OBJECT | if all { APNAP } else { 0 },
+            seat,
+            min: 1,
+            max: 1,
+            reg,
+        })
     }
 
     /// Whether object `o` exists now (CR 400.7), is phased in (702.26b) and
@@ -481,7 +499,7 @@ fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     else {
         return Err(exec_error(e, last));
     };
-    let Some((filter, source, _)) = posed_filter(cx, f, last, Opcode::ChooseObj) else {
+    let Some((filter, source, ctl)) = posed_filter(cx, f, last, Opcode::ChooseObj) else {
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
@@ -496,7 +514,7 @@ fn object_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     let frame = crate::control::choose::push(cx, &spec)?;
     crate::control::resolve::put_set(cx, f.at, reg, None)?;
-    crate::control::choose::object::begin(cx, frame, &filter, source)?;
+    crate::control::choose::object::begin(cx, frame, &filter, source, ctl)?;
     Ok(Flow::Continue)
 }
 

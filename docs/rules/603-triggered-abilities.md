@@ -55,7 +55,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.10 | Normally the state after the event is checked | `gx-core::trigger` after-write probe | `index` | follows |
 | 603.10a | Leaving, sacrifice and similar triggers look back | `gx-core::trigger` look-back probe with LKI | `index` | partial: some modes only |
 | 603.10b | Phasing-out triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
-| 603.10c | Becomes-unattached triggers look back | `gx-core::trigger` look-back probe | `index` | follows |
+| 603.10c | Becomes-unattached triggers look back | `gx-view::trig_index` indexes `On::Unattached` on `ZoneMove`, `Unattach`, and host-change `Attach`; `gx-core::trigger` look-back probe captures pre-batch host LKI | `index` | follows |
 | 603.10d | Control-loss triggers look back | `gx-core::trigger` look-back probe | `index` | deviates: original controller unread |
 | 603.10e | Spell-countered triggers look back | `gx-core::trigger` look-back probe | `index` | not-impl: no countered mode |
 | 603.10f | Player-loses triggers look back | `gx-core::trigger` look-back probe | `index` | follows |

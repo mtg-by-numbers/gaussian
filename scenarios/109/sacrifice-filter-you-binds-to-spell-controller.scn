@@ -1,0 +1,50 @@
+# "You" and "opponent" in a CHOOSE_OBJ sacrifice filter bind to the spell's
+# controller (ctx.controller, CR 109.5), not to the permanent's controller.
+# When p1 casts a spell telling p2 to sacrifice a creature an opponent controls,
+# p2's creature passes (p2 is p1's opponent). When p1 casts one naming a
+# creature you control, p2 controls no creature that p1 controls, so p2 makes
+# no choice and keeps its creature.
+scenario sacrifice-filter-you-binds-to-spell-controller
+cites 109.5
+source cr-rule 109.5
+seats 2
+format duel
+tag cast filter
+
+def "Foe Edict" sorcery cost {0} target player does "CHOOSE_OBJ r0, #0, r0; MOVE_SET s0, #3, #2; RET" filter "creature opponent-controls"
+def "Self Edict" sorcery cost {0} target player does "CHOOSE_OBJ r0, #0, r0; MOVE_SET s0, #3, #2; RET" filter "creature you-control"
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Foe Edict" as @foe
+card p1 hand "Self Edict" as @self
+card p2 battlefield "Field Hound" as @hound
+card p2 battlefield "Field Hound" as @hound2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @foe target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+offered choose @hound
+
+[actions]
+p2 choose @hound
+
+[expect]
+zone @hound graveyard
+
+[actions]
+p1 cast @self target p2
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority main1
+zone @hound2 battlefield

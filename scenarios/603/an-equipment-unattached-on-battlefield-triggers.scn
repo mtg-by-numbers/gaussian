@@ -1,0 +1,72 @@
+# An Equipment with a "whenever this becomes unattached" trigger fires on
+# battlefield unattach (UNATTACH), on host-change re-attach (equipping onto a
+# different creature), and on SBA 704.5n unattaching after its host dies, while
+# attaching from unattached does not trigger (CR 603.10c). Live unattach and
+# host-change re-attach retain pre-batch host LKI at resolution.
+scenario an-equipment-unattached-on-battlefield-triggers
+cites 603.10c
+source cr-rule 603.10c
+seats 2
+format duel
+tag trigger attach lki
+def "Field Hound" creature cost {0} 2/2
+def "Tether Spur" artifact equipment cost {0} equip {0} triggered unattached this "GET r0, ctx.self, #10; DESTROY r0; DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Field Hound" as @h1
+card p1 battlefield "Field Hound" as @h2
+card p1 battlefield "Field Hound" as @h3
+card p1 battlefield "Field Hound" as @h4
+card p1 battlefield "Tether Spur" attached @h1 as @spur
+card p1 battlefield "Tether Spur" attached @h3 as @spur_sba
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op UNATTACH @spur
+p1 pass
+p2 pass
+
+[expect]
+zone @spur battlefield
+unattached @spur
+zone @h1 graveyard
+count p1 hand 1
+events TriggerPend 1
+
+[actions]
+p1 activate @spur target @h2
+p1 pass
+p2 pass
+
+[expect]
+attached @spur @h2
+count p1 hand 1
+events TriggerPend 1
+
+[actions]
+p1 activate @spur target @h4
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+attached @spur @h4
+zone @h2 graveyard
+count p1 hand 2
+events TriggerPend 2
+
+[actions]
+p1 op DESTROY @h3
+p1 pass
+p2 pass
+
+[expect]
+zone @h3 graveyard
+zone @spur_sba battlefield
+unattached @spur_sba
+count p1 hand 3
+events TriggerPend 3

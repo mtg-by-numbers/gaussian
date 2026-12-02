@@ -108,6 +108,26 @@ fn add_program_triggers(
             e.flags |= flags::BATCH;
         }
         b.add(&e, zq, Some(si))?;
+        // CR 603.10c: "whenever this becomes unattached" also fires on
+        // battlefield unattaching (`Unattach`) and host-change `Attach`.
+        if t.on == gx_prog::spell::On::Unattached {
+            b.add(
+                &TrigEntry {
+                    kind: EventKind::Unattach as u8,
+                    ..e
+                },
+                0,
+                Some(si),
+            )?;
+            b.add(
+                &TrigEntry {
+                    kind: EventKind::Attach as u8,
+                    ..e
+                },
+                0,
+                Some(si),
+            )?;
+        }
     }
     Ok(())
 }
