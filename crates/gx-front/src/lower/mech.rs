@@ -233,6 +233,19 @@ fn mana_only(c: &Cost) -> Option<ManaCost> {
     }
 }
 
+/// Equip's `Attach` operation attaches the source to its one target (CR 702.6a).
+fn attaches_source_to_target0(op: &Value) -> bool {
+    if kind(op) != Some("Attach") {
+        return false;
+    }
+    let op_args = args(op);
+    let attachments = op_args.get("attachments").unwrap_or(&Value::Null);
+    let host = op_args.get("host").unwrap_or(&Value::Null);
+    kind(attachments) == Some("One")
+        && super::filter::obj_ref(args(attachments)) == Ok(ObjRef::Source)
+        && super::filter::obj_ref(host) == Ok(ObjRef::Target(0))
+}
+
 /// Equip (CR 702.6a): its mana cost, sorcery timing, one target "creature
 /// you control", attach the source to it. Any other cost or target is a
 /// variant the engine does not run.
@@ -258,7 +271,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
         .and_then(Value::arr)
         .is_some_and(|i| {
             matches!(i, [e] if kind(e) == Some("Effect")
-                && kind(args(e).get("operation").unwrap_or(&Value::Null)) == Some("Attach"))
+                && attaches_source_to_target0(args(e).get("operation").unwrap_or(&Value::Null)))
         });
     (one && sorcery && attach)
         .then_some(Keyword::Equip(m))

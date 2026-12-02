@@ -1,6 +1,7 @@
 //! Refusals in `gx_front::lower::mech`: equip keeps only its sorcery limit
-//! with an `Effect` instruction carrying `Attach`, and empty quality/host
-//! lists refuse instead of folding to mask 0 ("any").
+//! with an `Effect` instruction carrying `Attach` (attaching source to target
+//! 0, CR 702.6a), and empty quality/host lists refuse instead of folding to
+//! mask 0 ("any").
 //!
 //! The samples are written by hand in the parser's shape: no card text.
 
@@ -28,7 +29,9 @@ const YOUR_CREATURE_TARGET: &str = r#"{"chooser":null,"constraints":[],"count":{
     "kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},
     "players":null,"slot":0}"#;
 
-const ATTACH_EFFECT: &str =
+const ATTACH_EFFECT: &str = r#"{"kind":"Effect","args":{"operation":{"kind":"Attach","args":{"attachments":{"kind":"One","args":{"kind":"Source"}},"host":{"kind":"Target","args":{"index":0,"slot":0}}}},"result":4294967295}}"#;
+
+const ATTACH_EFFECT_NO_OPERANDS: &str =
     r#"{"kind":"Effect","args":{"operation":{"kind":"Attach","args":{}},"result":4294967295}}"#;
 
 const SORCERY_ONLY_LIMITS: &str = r#"{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true}"#;
@@ -76,6 +79,35 @@ fn an_equip_whose_instruction_is_not_an_effect_refuses() {
         r#"{"kind":"If","args":{"operation":{"kind":"Attach","args":{}},"result":4294967295}}"#;
     assert_eq!(
         lower(&equip_ability(SORCERY_ONLY_LIMITS, non_effect)),
+        Err("engine:equip variant".to_owned())
+    );
+}
+
+#[test]
+fn an_equip_that_attaches_another_object_refuses() {
+    let wrong_attachments = r#"{"kind":"Effect","args":{"operation":{"kind":"Attach","args":{"attachments":{"kind":"One","args":{"kind":"Target","args":{"slot":0,"index":0}}},"host":{"kind":"Target","args":{"index":0,"slot":0}}}},"result":4294967295}}"#;
+    assert_eq!(
+        lower(&equip_ability(SORCERY_ONLY_LIMITS, wrong_attachments)),
+        Err("engine:equip variant".to_owned())
+    );
+}
+
+#[test]
+fn an_equip_that_attaches_to_something_other_than_its_target_refuses() {
+    let wrong_host = r#"{"kind":"Effect","args":{"operation":{"kind":"Attach","args":{"attachments":{"kind":"One","args":{"kind":"Source"}},"host":{"kind":"Source"}}},"result":4294967295}}"#;
+    assert_eq!(
+        lower(&equip_ability(SORCERY_ONLY_LIMITS, wrong_host)),
+        Err("engine:equip variant".to_owned())
+    );
+}
+
+#[test]
+fn an_equip_whose_attach_has_no_operands_refuses() {
+    assert_eq!(
+        lower(&equip_ability(
+            SORCERY_ONLY_LIMITS,
+            ATTACH_EFFECT_NO_OPERANDS
+        )),
         Err("engine:equip variant".to_owned())
     );
 }
