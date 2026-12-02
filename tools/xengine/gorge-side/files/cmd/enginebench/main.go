@@ -111,10 +111,11 @@ func main() {
 	cardsDir := flag.String("cards", ".cards", "corpus directory (or GORGE_CARDS env)")
 	secs := flag.Float64("secs", 20, "minimum timed wall seconds for game-playing and search rows")
 	games := flag.Int("games", -1, "exact number of games to play for fixed policy (0: load corpus/decks and exit for RSS floor)")
-	policy := flag.String("policy", "", "policy override: fixed (deterministic cross-engine policy, auto-pay always) | canon-fixed | canon-random (the canonical policies over refs, with a canonical trace; need canonical start lines)")
+	policy := flag.String("policy", "", "policy override: fixed (deterministic cross-engine policy, auto-pay always) | canon-fixed | canon-random | canon-heuristic (the canonical policies over refs, with a canonical trace; need canonical start lines; canon-heuristic also needs -facts)")
 	startPath := flag.String("start", "", "scripted start file (canonical start lines, or JSON/JSONL: libraries, opening hands, first_player)")
-	tracePath := flag.String("trace", "", "canon row: write the canonical trace (header, D, S, E and X records) here")
-	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O) and each sync point's projection bytes (P)")
+	factsPath := flag.String("facts", "", "canon-heuristic: card facts TSV file (deck, index, mana_value, types)")
+	tracePath := flag.String("trace", "", "canon row: write the canonical trace (header, D, S, B, E and X records) here")
+	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
 	digestPath := flag.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 	seedListPath := flag.String("seed-list", "", "file with one uint64 seed per line")
 	seed := flag.Uint64("seed", 1, "base seed; game g uses seed+g")
@@ -147,7 +148,7 @@ func main() {
 	if *policy == "fixed" && *row == "" {
 		*row = "fixed"
 	}
-	canonPolicy := *policy == "canon-fixed" || *policy == "canon-random"
+	canonPolicy := *policy == "canon-fixed" || *policy == "canon-random" || *policy == "canon-heuristic"
 	if canonPolicy && (*row == "" || *row == "fixed") {
 		*row = "canon"
 	}
@@ -182,14 +183,18 @@ func main() {
 		os.Exit(2)
 	}
 	if *policy != "" && *policy != "fixed" && !canonPolicy {
-		fmt.Fprintf(os.Stderr, "enginebench: unknown -policy %q (want fixed, canon-fixed or canon-random)\n", *policy)
+		fmt.Fprintf(os.Stderr, "enginebench: unknown -policy %q (want fixed, canon-fixed, canon-random or canon-heuristic)\n", *policy)
 		os.Exit(2)
 	}
 	if *policy == "fixed" {
 		*row = "fixed"
 	}
 	if *row == "canon" && !canonPolicy {
-		fmt.Fprintln(os.Stderr, "enginebench: -row canon needs -policy canon-fixed or canon-random")
+		fmt.Fprintln(os.Stderr, "enginebench: -row canon needs -policy canon-fixed, canon-random or canon-heuristic")
+		os.Exit(2)
+	}
+	if *policy == "canon-heuristic" && *factsPath == "" {
+		fmt.Fprintln(os.Stderr, "enginebench: -policy canon-heuristic needs -facts FILE")
 		os.Exit(2)
 	}
 	walkStatsFlag = *walkstats
@@ -289,10 +294,19 @@ func main() {
 			if sf == nil || sf.canon == nil {
 				return fmt.Errorf("-policy %s needs -start with canonical start lines", *policy)
 			}
+			var facts *canonFacts
+			if *policy == "canon-heuristic" {
+				var err error
+				facts, err = loadCanonFacts(*factsPath)
+				if err != nil {
+					return err
+				}
+			}
 			return runCanon(&r, w, canonRunOpts{
 				pair:    *pair,
 				policy:  *policy,
 				start:   sf.canon,
+				facts:   facts,
 				games:   *games,
 				trace:   *tracePath,
 				verbose: *traceVerbose,

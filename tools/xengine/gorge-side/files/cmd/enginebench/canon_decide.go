@@ -300,6 +300,7 @@ func (c *canonGame) byCreature(d *decision.Decision) []creatureOpts {
 // attackers asks one creature at a time: attack a defender, or not.
 func (c *canonGame) attackers(d *decision.Decision) {
 	var picks []int
+	var declared []xcanon.Pick
 	bud := budget{d: d}
 	for _, cr := range c.byCreature(d) {
 		var cands []cand
@@ -319,13 +320,15 @@ func (c *canonGame) attackers(d *decision.Decision) {
 		if !required || len(cands) == 0 {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoAttack, cr.ref, 0, 0, 0), idx: -1})
 		}
-		ch, ok := c.pose(d, xcanon.KindAttack, 0, cands)
+		ch, ok := c.poseDeclared(d, xcanon.KindAttack, 0, cands, declared)
 		if !ok {
 			return
 		}
 		if ch.idx >= 0 {
 			bud.take(&d.Options[ch.idx])
 			picks = append(picks, ch.idx)
+			u := xcanon.Unpack(ch.code)
+			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 		}
 	}
 	c.choose(d, picks...)
@@ -334,6 +337,7 @@ func (c *canonGame) attackers(d *decision.Decision) {
 // blockers asks one creature at a time: block an attacker, or not.
 func (c *canonGame) blockers(d *decision.Decision) {
 	var picks []int
+	var declared []xcanon.Pick
 	bud := budget{d: d}
 	for _, cr := range c.byCreature(d) {
 		var cands []cand
@@ -350,13 +354,15 @@ func (c *canonGame) blockers(d *decision.Decision) {
 		if !required || len(cands) == 0 {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoBlock, cr.ref, 0, 0, flags), idx: -1})
 		}
-		ch, ok := c.pose(d, xcanon.KindBlock, 0, cands)
+		ch, ok := c.poseDeclared(d, xcanon.KindBlock, 0, cands, declared)
 		if !ok {
 			return
 		}
 		if ch.idx >= 0 {
 			bud.take(&d.Options[ch.idx])
 			picks = append(picks, ch.idx)
+			u := xcanon.Unpack(ch.code)
+			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 		}
 	}
 	c.choose(d, picks...)
