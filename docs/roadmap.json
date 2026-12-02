@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-01T18:56",
+  "as_of": "2026-12-02T00:11",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -103,11 +103,25 @@
           "measure": "attach, protect, control change in"
         },
         {
+          "name": "Combat requirements and costs",
+          "start": "2026-12-01T20:00",
+          "end": "2026-12-01T20:29",
+          "state": "done",
+          "measure": "block-requirement solver, attack and block costs"
+        },
+        {
+          "name": "Exchange control",
+          "start": "2026-12-01T20:00",
+          "end": "2026-12-01T20:29",
+          "state": "done",
+          "measure": "two layer-2 control effects"
+        },
+        {
           "name": "Copies, faces, the remaining keywords",
           "start": "2026-11-29T13:50",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "parts 1 to 3, trample b and d",
+          "measure": "parts 1 to 3, trample b and d, signature-bit consumers",
           "open": true
         },
         {
@@ -130,6 +144,13 @@
           "end": "2026-12-09",
           "state": "active",
           "measure": "engine in; card lowering pending"
+        },
+        {
+          "name": "Battles and Sieges",
+          "start": "2026-12-01T20:00",
+          "end": "2026-12-01T22:06",
+          "state": "done",
+          "measure": "stored protector, zero-defense SBA, defeat trigger"
         }
       ]
     },
@@ -238,7 +259,7 @@
           "start": "2026-11-30T20:00",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "routine ops in; card pay.rs stub"
+          "measure": "kicker and multikicker in; card pay.rs stub"
         },
         {
           "name": "Casting from other zones, flashback",
@@ -294,7 +315,7 @@
           "start": "2026-12-01",
           "end": "2026-12-09",
           "state": "planned",
-          "measure": "design in; 556 cards"
+          "measure": "attached-to reading lowered; 556 cards"
         },
         {
           "name": "Target opponent",
@@ -306,9 +327,9 @@
         {
           "name": "Modal spells",
           "start": "2026-12-01",
-          "end": "2026-12-09",
-          "state": "planned",
-          "measure": "seams in; choose, lower, compile stubs"
+          "end": "2026-12-01T19:31",
+          "state": "done",
+          "measure": "choose one with a target per mode"
         }
       ]
     },
@@ -335,7 +356,7 @@
           "start": "2026-12-01T02:05",
           "end": "2026-12-05",
           "state": "active",
-          "measure": "seams in; lanes in work"
+          "measure": "lane scenarios and mutants landing"
         },
         {
           "name": "Reviews and audits of main",
