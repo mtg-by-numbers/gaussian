@@ -60,6 +60,17 @@
 //! 4. Attackers and blockers are asked one creature at a time in ascending ref.
 //! 5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
 //! 6. Trigger order is one placement per decision.
+//! 7. Within one attack or block declaration, every bot view is the state
+//!    before the declaration's first pick; `declared` lists the ATTACK
+//!    (creature, defender) or BLOCK (blocker, attacker) picks already made in
+//!    it. NO_ATTACK and NO_BLOCK picks are not listed.
+//! 8. Before each `D` record a bot-view policy answered, write `B` (after the
+//!    `S` at the same `k`, if any); with verbose tracing also `U`. Neither
+//!    enters `rolling` (`is_digest_line` stays `D`, `S`, `E`).
+//! 9. Card facts come from the run's facts file, never from the engine. A
+//!    dealt ref with no facts row stops the game with
+//!    `X g k unencodable facts`; a created object (`0x4000 + n`) has facts
+//!    (0, 0).
 //!
 //! ## Projection (at each sync point)
 //!
@@ -69,6 +80,12 @@
 //! (sorted), `command: [u16]` (sorted), `battlefield: [BattlefieldEntry]`
 //! (sorted by `obj_ref`), `stack: [u16]` (top first).
 //! `hash` is FNV-1a 64 over those bytes.
+//!
+//! ## Bot view
+//!
+//! The fixed byte layout a bot reads at each decision (projection plus hand,
+//! card facts, current power and toughness, declared picks), its FNV-1a hash,
+//! and the facts-file row parser: contract in `canon/view.rs`.
 //!
 //! ## Start file (JSON Lines)
 //!
@@ -88,6 +105,14 @@ mod start {
     include!("canon/start.rs");
 }
 pub use start::{StartGame, StartParseError, StartSeat};
+
+mod view {
+    include!("canon/view.rs");
+}
+pub use view::{
+    BotView, CardFacts, FactsParseError, FactsRow, PermFacts, Pick, VIEW_VERSION, dealt_index,
+    view_kw, view_status, view_types,
+};
 
 /// Maximum number of seats supported by the canonical vocabulary.
 pub const MAX_SEATS: usize = 8;

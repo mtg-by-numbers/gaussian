@@ -20,13 +20,15 @@
 //! | `X` | `X\tg\tk\tclass\tdetail` (`class` is `chance`, `stall`, `unencodable`, or `error`) |
 //! | `O` | `O\tg\tk\taction,action,...` (verbose extra: sorted options) |
 //! | `P` | `P\tg\tk\tprojection-bytes-hex` (verbose extra: raw projection bytes) |
+//! | `B` | `B\tg\tk\tview-hash` (bot view hash, before the `D` it informed) |
+//! | `U` | `U\tg\tk\tview-bytes-hex` (verbose extra: raw bot view bytes) |
 //!
 //! [`Header::write`] emits `trace=2`; parsing a v1 header without `trace=`
 //! yields `trace: 1`.
 //!
 //! Perf-mode rolling digests hash every `D`, `S`, and `E` line of a game
 //! (see `canon::rolling`). `rolling` stays over `D`, `S`, and `E` only:
-//! headers (`#`), exceptions (`X`), verbose extras (`O`, `P`), and trace v2
+//! headers (`#`), exceptions (`X`), bot view records (`B`, `U`), verbose extras (`O`, `P`), and trace v2
 //! observability records (`A`, `V`, `Q`, `K`, `W`, `R`, `H`, `T`, defined by
 //! `gx_policy::obs`) never enter it. Parity runs always use `view=masked`.
 
@@ -184,6 +186,22 @@ pub struct ProjectionBytesRec<'a> {
     pub bytes: &'a [u8],
 }
 
+/// Bot view hash record (`B`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BotViewRec {
+    pub game: u32,
+    pub k: u32,
+    pub view_hash: u64,
+}
+
+/// Verbose bot view bytes record (`U`) for formatting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewBytesRec<'a> {
+    pub game: u32,
+    pub k: u32,
+    pub bytes: &'a [u8],
+}
+
 /// Any parsed trace line (zero-allocation; `O` and `P` carry raw slices to
 /// decode into caller buffers via [`parse_options_into`] / [`parse_hex_bytes_into`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,6 +213,8 @@ pub enum Record<'a> {
     Exception(ExceptionRec<'a>),
     OptionsRaw { game: u32, k: u32, raw: &'a str },
     ProjectionRaw { game: u32, k: u32, raw: &'a str },
+    BotView(BotViewRec),
+    ViewRaw { game: u32, k: u32, raw: &'a str },
 }
 
 /// Error returned when parsing a trace line or payload.
@@ -294,6 +314,24 @@ impl SyncRec {
     }
 }
 
+impl BotViewRec {
+    /// Formats the `B` line (no trailing newline).
+    pub fn write<W: fmt::Write>(&self, out: &mut W) -> fmt::Result {
+        write!(out, "B\t{}\t{}\t{:016x}", self.game, self.k, self.view_hash)
+    }
+}
+
+impl ViewBytesRec<'_> {
+    /// Formats the `U` line (no trailing newline).
+    pub fn write<W: fmt::Write>(&self, out: &mut W) -> fmt::Result {
+        write!(out, "U\t{}\t{}\t", self.game, self.k)?;
+        for &b in self.bytes {
+            write!(out, "{b:02x}")?;
+        }
+        Ok(())
+    }
+}
+
 impl EndRec {
     /// Formats the `E` line (no trailing newline).
     pub fn write<W: fmt::Write>(&self, out: &mut W) -> fmt::Result {
@@ -368,6 +406,8 @@ pub fn parse_line(line: &str) -> Result<Record<'_>, TraceError> {
         "X" => parse_exception(&mut it).map(Record::Exception),
         "O" => parse_options_raw(&mut it),
         "P" => parse_projection_raw(&mut it),
+        "B" => parse_bot_view(&mut it).map(Record::BotView),
+        "U" => parse_view_raw(&mut it),
         _ => Err(TraceError::UnknownTag),
     }
 }
@@ -477,6 +517,24 @@ fn parse_options_raw<'a>(it: &mut core::str::Split<'a, char>) -> Result<Record<'
     let raw = next_field(it)?;
     ensure_end(it)?;
     Ok(Record::OptionsRaw { game, k, raw })
+}
+
+fn parse_bot_view(it: &mut core::str::Split<'_, char>) -> Result<BotViewRec, TraceError> {
+    let rec = BotViewRec {
+        game: parse_u32(next_field(it)?)?,
+        k: parse_u32(next_field(it)?)?,
+        view_hash: parse_hex64(next_field(it)?)?,
+    };
+    ensure_end(it)?;
+    Ok(rec)
+}
+
+fn parse_view_raw<'a>(it: &mut core::str::Split<'a, char>) -> Result<Record<'a>, TraceError> {
+    let game = parse_u32(next_field(it)?)?;
+    let k = parse_u32(next_field(it)?)?;
+    let raw = next_field(it)?;
+    ensure_end(it)?;
+    Ok(Record::ViewRaw { game, k, raw })
 }
 
 fn parse_projection_raw<'a>(it: &mut core::str::Split<'a, char>) -> Result<Record<'a>, TraceError> {
