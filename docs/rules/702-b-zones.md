@@ -83,51 +83,51 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.99 | Cipher: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.99a | Cipher: the encode spell ability and the encoded creature's cast-a-copy trigger | `gx-compile::routine` tail ops `EXILE` then `LINK`; trigger template in `gx-core::trigger` | `compile` | follows |
-| 702.99b-702.99c | Cipher: encoded; stays encoded while card exiled and creature on the battlefield | linked-ability record (`LinkSet`) owner = card, value = creature ObjRef; stale incarnation ends it | `table` | follows |
-| 702.127 | Aftermath: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.127a | Aftermath: cast that half only from the graveyard, the other not; exile on leaving the stack | `gx-view::cast_cand` zone permission per face; `gx-core::replace` stack-exit replacement (exile) | `check` | follows |
-| 702.128 | Embalm: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.128a | Embalm: exile from the graveyard, token copy white Zombie without mana cost | `gx-core::control::activate` from the graveyard; `CREATE_TOKEN` copy with patch | `op` | follows |
-| 702.128b | Embalm: embalmed token | `DESIGNATION` bit set by the token's creation routine | `event` | follows |
-| 702.129 | Eternalize: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.129a | Eternalize: exile from the graveyard, token copy black 4/4 Zombie without mana cost | `gx-core::control::activate` from the graveyard; `CREATE_TOKEN` copy with patch | `op` | follows |
-| 702.133 | Jump-start: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.133a | Jump-start: cast from the graveyard discarding a card; exile on leaving the stack | `gx-view::cast_cand` zone permission + additional cost; `gx-core::replace` stack-exit replacement (exile) | `check` | follows |
-| 702.138 | Escape: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.138a | Escape: cast from the graveyard for the escape cost | `gx-view::cast_cand` zone permission with alternative cost and an exile leg | `check` | follows |
-| 702.138b | Escape: escaped spell or permanent | cost plan `alt` copied to the permanent's `LINK` on entry | `table` | follows |
-| 702.138c | Escape: escapes with counters | `gx-core::replace` entry counters gated on escaped | `index` | follows |
-| 702.138d | Escape: escapes with an ability | `gx-view::ce` layer 6 entry gated on escaped | `view` | follows |
-| 702.141 | Encore: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.141a | Encore: exile from the graveyard, a hasty attacking token copy per opponent, sacrificed at end step | `gx-core::control::activate` from the graveyard; `CREATE_TOKEN` copy, attack requirement in `control::combat` | `op` | follows |
-| 702.143 | Foretell: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.143a-702.143b | Foretell: pay {2} during your turn to exile it face down; a special action; cast on a later turn | `gx-core::legal` special action of the `Priority` frame; `gx-view::cast_cand` zone permission reads the entry turn | `decision` | follows |
-| 702.143c-702.143d | Foretell: foretelling, foretold cards, a card that becomes foretold by an effect | `DESIGNATION` foretold on the exiled object; owner may look via `gx-view::seat_view` | `event` | follows |
-| 702.143e | Foretell: foretold cards kept distinguishable | `gx-view::seat_view` hidden-object ids per owner | `view` | follows |
-| 702.143f | Foretell: revealed when the owner leaves or the game ends | `gx-core::control::game` departure and end reveal | `frame` | follows |
-| 702.146 | Disturb: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.146a | Disturb: cast transformed from the graveyard for the disturb cost | `gx-view::cast_cand` zone permission with face = back (`gx-compile::layout` face table) | `check` | follows |
-| 702.146b | Disturb: enters back face up | `gx-state::zone` entry face from the cast plan | `event` | follows |
-| 702.170 | Plot: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.170a-702.170b | Plot: exile from the hand at sorcery timing for the plot cost; a special action | `gx-core::legal` special action of the `Priority` frame | `decision` | follows |
-| 702.170c | Plot: a card can become plotted by an effect | `DESIGNATION` plotted set by an op | `event` | follows |
-| 702.170d | Plot: cast without paying, main phase, empty stack, a later turn | `gx-view::cast_cand` zone permission reads the designation turn | `check` | follows |
-| 702.170e | Plot: plotting a card means the special action | `gx-state::event` `Act` (plotted) for `trig_index` | `event` | follows |
-| 702.170f | Plot: plot from another zone exiles from that zone | special action source zone parameter | `compile` | follows |
-| 702.180 | Harmonize: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.180a | Harmonize: cast from the graveyard; tap a creature to reduce by its power; exile on leaving the stack | `gx-view::cast_cand` zone permission + alternative cost; `gx-core::replace` stack-exit replacement (exile) | `check` | follows |
-| 702.180b | Harmonize: tap chosen at 601.2b, tapped at payment | `gx-core::cost` payment order | `op` | follows |
-| 702.185 | Warp: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.185a | Warp: cast from the hand for the warp cost; exiled at the next end step; castable later from exile | `gx-core::control::cast` alternative cost; `gx-core::trigger` delayed trigger; `gx-view::cast_cand` zone permission | `decision` | follows |
-| 702.185b | Warp: warped cards in exile | `DESIGNATION` warped set by the delayed trigger | `event` | follows |
-| 702.185c | Warp: a spell was warped this turn | `TALLY` warp casts this turn | `event` | follows |
-| 702.187 | Mayhem: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.187a-702.187b | Mayhem: cast from the graveyard if discarded this turn, for the mayhem cost | `gx-view::cast_cand` zone permission reads `HISTORY` discarded-this-turn | `check` | follows |
-| 702.187c | Mayhem without a cost: play it from the graveyard | `gx-view::cast_cand` zone permission also lists the land play | `check` | follows |
-| 702.192 | Paradigm: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.192a | Paradigm: first resolution of its name exiles it; each first main phase cast a copy | `gx-compile::routine` tail; `TALLY` resolutions by name; `gx-core::trigger` delayed trigger | `op` | follows |
+| 702.99 | Cipher: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.99a | Cipher: the encode spell ability and the encoded creature's cast-a-copy trigger | `gx-compile::routine` tail ops `EXILE` then `LINK`; trigger template in `gx-core::trigger` | `compile` | follows; gx unbuilt |
+| 702.99b-702.99c | Cipher: encoded; stays encoded while card exiled and creature on the battlefield | linked-ability record (`LinkSet`) owner = card, value = creature ObjRef; stale incarnation ends it | `table` | follows; gx unbuilt |
+| 702.127 | Aftermath: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.127a | Aftermath: cast that half only from the graveyard, the other not; exile on leaving the stack | `gx-view::cast_cand` zone permission per face; `gx-core::replace` stack-exit replacement (exile) | `check` | follows; gx unbuilt |
+| 702.128 | Embalm: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.128a | Embalm: exile from the graveyard, token copy white Zombie without mana cost | `gx-core::control::activate` from the graveyard; `CREATE_TOKEN` copy with patch | `op` | follows; gx unbuilt |
+| 702.128b | Embalm: embalmed token | `DESIGNATION` bit set by the token's creation routine | `event` | follows; gx unbuilt |
+| 702.129 | Eternalize: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.129a | Eternalize: exile from the graveyard, token copy black 4/4 Zombie without mana cost | `gx-core::control::activate` from the graveyard; `CREATE_TOKEN` copy with patch | `op` | follows; gx unbuilt |
+| 702.133 | Jump-start: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.133a | Jump-start: cast from the graveyard discarding a card; exile on leaving the stack | `gx-view::cast_cand` zone permission + additional cost; `gx-core::replace` stack-exit replacement (exile) | `check` | follows; gx unbuilt |
+| 702.138 | Escape: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.138a | Escape: cast from the graveyard for the escape cost | `gx-view::cast_cand` zone permission with alternative cost and an exile leg | `check` | follows; gx unbuilt |
+| 702.138b | Escape: escaped spell or permanent | cost plan `alt` copied to the permanent's `LINK` on entry | `table` | follows; gx unbuilt |
+| 702.138c | Escape: escapes with counters | `gx-core::replace` entry counters gated on escaped | `index` | follows; gx unbuilt |
+| 702.138d | Escape: escapes with an ability | `gx-view::ce` layer 6 entry gated on escaped | `view` | follows; gx unbuilt |
+| 702.141 | Encore: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.141a | Encore: exile from the graveyard, a hasty attacking token copy per opponent, sacrificed at end step | `gx-core::control::activate` from the graveyard; `CREATE_TOKEN` copy, attack requirement in `control::combat` | `op` | follows; gx unbuilt |
+| 702.143 | Foretell: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.143a-702.143b | Foretell: pay {2} during your turn to exile it face down; a special action; cast on a later turn | `gx-core::legal` special action of the `Priority` frame; `gx-view::cast_cand` zone permission reads the entry turn | `decision` | follows; gx unbuilt |
+| 702.143c-702.143d | Foretell: foretelling, foretold cards, a card that becomes foretold by an effect | `DESIGNATION` foretold on the exiled object; owner may look via `gx-view::seat_view` | `event` | follows; gx unbuilt |
+| 702.143e | Foretell: foretold cards kept distinguishable | `gx-view::seat_view` hidden-object ids per owner | `view` | follows; gx unbuilt |
+| 702.143f | Foretell: revealed when the owner leaves or the game ends | `gx-core::control::game` departure and end reveal | `frame` | follows; gx unbuilt |
+| 702.146 | Disturb: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.146a | Disturb: cast transformed from the graveyard for the disturb cost | `gx-view::cast_cand` zone permission with face = back (`gx-compile::layout` face table) | `check` | follows; gx unbuilt |
+| 702.146b | Disturb: enters back face up | `gx-state::zone` entry face from the cast plan | `event` | follows; gx unbuilt |
+| 702.170 | Plot: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.170a-702.170b | Plot: exile from the hand at sorcery timing for the plot cost; a special action | `gx-core::legal` special action of the `Priority` frame | `decision` | follows; gx unbuilt |
+| 702.170c | Plot: a card can become plotted by an effect | `DESIGNATION` plotted set by an op | `event` | follows; gx unbuilt |
+| 702.170d | Plot: cast without paying, main phase, empty stack, a later turn | `gx-view::cast_cand` zone permission reads the designation turn | `check` | follows; gx unbuilt |
+| 702.170e | Plot: plotting a card means the special action | `gx-state::event` `Act` (plotted) for `trig_index` | `event` | follows; gx unbuilt |
+| 702.170f | Plot: plot from another zone exiles from that zone | special action source zone parameter | `compile` | follows; gx unbuilt |
+| 702.180 | Harmonize: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.180a | Harmonize: cast from the graveyard; tap a creature to reduce by its power; exile on leaving the stack | `gx-view::cast_cand` zone permission + alternative cost; `gx-core::replace` stack-exit replacement (exile) | `check` | follows; gx unbuilt |
+| 702.180b | Harmonize: tap chosen at 601.2b, tapped at payment | `gx-core::cost` payment order | `op` | follows; gx unbuilt |
+| 702.185 | Warp: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.185a | Warp: cast from the hand for the warp cost; exiled at the next end step; castable later from exile | `gx-core::control::cast` alternative cost; `gx-core::trigger` delayed trigger; `gx-view::cast_cand` zone permission | `decision` | follows; gx unbuilt |
+| 702.185b | Warp: warped cards in exile | `DESIGNATION` warped set by the delayed trigger | `event` | follows; gx unbuilt |
+| 702.185c | Warp: a spell was warped this turn | `TALLY` warp casts this turn | `event` | follows; gx unbuilt |
+| 702.187 | Mayhem: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.187a-702.187b | Mayhem: cast from the graveyard if discarded this turn, for the mayhem cost | `gx-view::cast_cand` zone permission reads `HISTORY` discarded-this-turn | `check` | follows; gx unbuilt |
+| 702.187c | Mayhem without a cost: play it from the graveyard | `gx-view::cast_cand` zone permission also lists the land play | `check` | follows; gx unbuilt |
+| 702.192 | Paradigm: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.192a | Paradigm: first resolution of its name exiles it; each first main phase cast a copy | `gx-compile::routine` tail; `TALLY` resolutions by name; `gx-core::trigger` delayed trigger | `op` | follows; gx unbuilt |
 
 ## How the reference engines do it
 

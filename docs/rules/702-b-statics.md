@@ -63,35 +63,35 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.98 | Unleash: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.98a | Unleash: optional counter on entry; can't block while it has a +1/+1 counter | `gx-core::replace` entry counters; `BlockForbid` in `gx-core::control::combat` solver reading `COUNTERS` | `index` | follows |
-| 702.104 | Tribute: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.104a | Tribute: a chosen opponent may add N counters as it enters | `gx-core::replace` entry replacement with an opponent's `gx-core::control::choose` | `index` | follows |
-| 702.104b | Tribute: "if tribute wasn't paid" | intervening if reading the `LINK` bit written on entry | `filter` | follows |
-| 702.111 | Menace: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.111a-702.111b | Menace: an evasion ability; blocked only by two or more | minimum-blockers check in `gx-core::control::combat` solver (509.1c) | `check` | follows |
-| 702.111c | Menace: redundant instances | keyword bit | `compile` | follows |
-| 702.114 | Devoid: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.114a | Devoid: a colourless characteristic-defining ability everywhere | `gx-view::ce` layer 5 CDA entry (604.3, 613.3); a granted devoid is refused at lowering (`engine:granted devoid`); a devoid token face compiles colourless | `view` | follows |
-| 702.118 | Skulk: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.118a-702.118b | Skulk: an evasion ability; not blockable by greater power | `BlockForbid` in `gx-core::control::combat` solver on `CHARS_PT` | `check` | follows |
-| 702.118c | Skulk: redundant instances | keyword bit | `compile` | follows |
-| 702.136 | Riot: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.136a | Riot: a +1/+1 counter on entry, or haste | `gx-core::replace` entry choice; `gx-view::ce` layer 6 haste entry | `index` | follows |
-| 702.136b | Riot: instances work separately | keyword `independent` | `compile` | follows |
-| 702.147 | Decayed: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.147a | Decayed: can't block; sacrificed at end of combat after attacking | `BlockForbid` in `gx-core::control::combat` solver; `gx-core::trigger` delayed trigger | `check` | follows |
-| 702.154 | Enlist: group title | `gx-compile::keyword` keyword row | `compile` | deviates: No reflexive trigger, X frozen |
-| 702.154a-702.154b | Enlist: optional attack cost tapping a non-attacker; linked +X/+0 trigger | `gx-core::control::combat` solver attack cost (508.1g); linked-ability record (`LinkSet`) (607.2h) for X | `frame` | deviates: No reflexive trigger, X frozen |
-| 702.154c | Enlist: enlists; not itself | attack cost leg filter excludes self and attackers | `filter` | deviates: No reflexive trigger, X frozen |
-| 702.154d | Enlist: instances independent; each trigger reads its own payment | keyword `independent`, one linked-ability record per instance | `compile` | deviates: No reflexive trigger, X frozen |
-| 702.156 | Ravenous: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.156a | Ravenous: enters with X counters; draw if X is 5 or more | `gx-core::replace` entry counters; trigger on entry reading the cost plan X | `index` | follows |
+| 702.98 | Unleash: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.98a | Unleash: optional counter on entry; can't block while it has a +1/+1 counter | `gx-core::replace` entry counters; `BlockForbid` in `gx-core::control::combat` solver reading `COUNTERS` | `index` | follows; gx unbuilt |
+| 702.104 | Tribute: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.104a | Tribute: a chosen opponent may add N counters as it enters | `gx-core::replace` entry replacement with an opponent's `gx-core::control::choose` | `index` | follows; gx unbuilt |
+| 702.104b | Tribute: "if tribute wasn't paid" | intervening if reading the `LINK` bit written on entry | `filter` | follows; gx unbuilt |
+| 702.111 | Menace: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (2 scn) |
+| 702.111a-702.111b | Menace: an evasion ability; blocked only by two or more | minimum-blockers check in `gx-core::control::combat` solver (509.1c) | `check` | follows; gx follows (6 scn) |
+| 702.111c | Menace: redundant instances | keyword bit | `compile` | follows; gx follows (2 scn) |
+| 702.114 | Devoid: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (1 scn) |
+| 702.114a | Devoid: a colourless characteristic-defining ability everywhere | `gx-view::ce` layer 5 CDA entry (604.3, 613.3); a granted devoid is refused at lowering (`engine:granted devoid`); a devoid token face compiles colourless | `view` | follows; gx follows (1 scn) |
+| 702.118 | Skulk: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (2 scn) |
+| 702.118a-702.118b | Skulk: an evasion ability; not blockable by greater power | `BlockForbid` in `gx-core::control::combat` solver on `CHARS_PT` | `check` | follows; gx follows (3 scn) |
+| 702.118c | Skulk: redundant instances | keyword bit | `compile` | follows; gx follows (2 scn) |
+| 702.136 | Riot: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.136a | Riot: a +1/+1 counter on entry, or haste | `gx-core::replace` entry choice; `gx-view::ce` layer 6 haste entry | `index` | follows; gx unbuilt |
+| 702.136b | Riot: instances work separately | keyword `independent` | `compile` | follows; gx unbuilt |
+| 702.147 | Decayed: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.147a | Decayed: can't block; sacrificed at end of combat after attacking | `BlockForbid` in `gx-core::control::combat` solver; `gx-core::trigger` delayed trigger | `check` | follows; gx unbuilt |
+| 702.154 | Enlist: group title | `gx-compile::keyword` keyword row | `compile` | deviates: No reflexive trigger, X frozen; gx unbuilt |
+| 702.154a-702.154b | Enlist: optional attack cost tapping a non-attacker; linked +X/+0 trigger | `gx-core::control::combat` solver attack cost (508.1g); linked-ability record (`LinkSet`) (607.2h) for X | `frame` | deviates: No reflexive trigger, X frozen; gx unbuilt |
+| 702.154c | Enlist: enlists; not itself | attack cost leg filter excludes self and attackers | `filter` | deviates: No reflexive trigger, X frozen; gx unbuilt |
+| 702.154d | Enlist: instances independent; each trigger reads its own payment | keyword `independent`, one linked-ability record per instance | `compile` | deviates: No reflexive trigger, X frozen; gx unbuilt |
+| 702.156 | Ravenous: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.156a | Ravenous: enters with X counters; draw if X is 5 or more | `gx-core::replace` entry counters; trigger on entry reading the cost plan X | `index` | follows; gx unbuilt |
 | 702.161 | Living metal: group title | `gx-compile::keyword` keyword row | `compile` | none |
-| 702.161a | Living metal: an artifact creature during your turn | `gx-view::ce` layer 4 entry gated on the active seat | `view` | follows |
-| 702.164 | Toxic: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.164a-702.164b | Toxic N; total toxic value | `gx-view::chars` total toxic field (sum of instances) | `view` | follows |
-| 702.164c | Toxic: combat damage to a player also gives poison equal to the total | `gx-core::exec` `DEAL_DAMAGE` results stage ([120](120-damage.md)) | `op` | follows |
+| 702.161a | Living metal: an artifact creature during your turn | `gx-view::ce` layer 4 entry gated on the active seat | `view` | follows; gx unbuilt |
+| 702.164 | Toxic: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.164a-702.164b | Toxic N; total toxic value | `gx-view::chars` total toxic field (sum of instances) | `view` | follows; gx unbuilt |
+| 702.164c | Toxic: combat damage to a player also gives poison equal to the total | `gx-core::exec` `DEAL_DAMAGE` results stage ([120](120-damage.md)) | `op` | follows; gx unbuilt |
 
 ## How the reference engines do it
 

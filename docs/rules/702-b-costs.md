@@ -102,75 +102,75 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.109 | Dash: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.109a | Dash: alternative cost; haste and return to hand at the next end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::trigger` delayed trigger | `decision` | follows |
-| 702.113 | Awaken: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.113a | Awaken: alternative cost; the land-animating spell ability | `gx-core::control::cast` 601.2b alternative cost choice | `decision` | follows |
-| 702.113b | Awaken: the land target exists only if the awaken cost is chosen | `gx-core::control::cast` 601.2c target slots from the cost plan | `frame` | follows |
-| 702.117 | Surge: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.117a | Surge: alternative cost if you or a teammate cast another spell this turn | `gx-view::cast_cand` permission check on `CAST_TALLY` | `check` | follows |
-| 702.119 | Emerge: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.119a-702.119b | Emerge and emerge from a quality: alternative cost with a sacrifice, reduced by its mana value | `gx-core::control::cast` 601.2b alternative cost choice with an object leg | `decision` | follows |
-| 702.119c | Emerge: choose at 601.2b, sacrifice at 601.2h | `gx-core::cost` payment order | `op` | follows |
-| 702.120 | Escalate: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.120a | Escalate: an additional cost per extra mode | `gx-core::cost` total cost (601.2f) | `op` | follows |
-| 702.125 | Undaunted: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.125a-702.125b | Undaunted: {1} less per opponent; departed players not counted | `gx-core::cost` total cost (601.2f), reduction over live seats | `op` | follows |
-| 702.125c | Undaunted: instances are cumulative | keyword `independent` | `compile` | follows |
-| 702.126 | Improvise: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.126a-702.126b | Improvise: tap artifacts for generic after the total is locked; not an alternative or additional cost | `gx-core::mana` payment, artifact source class in `gx-view::mana_potential` | `op` | follows |
-| 702.126c | Improvise: instances are redundant | keyword `redundant` | `compile` | follows |
-| 702.132 | Assist: group title | `gx-compile::keyword` keyword row | `compile` | partial: follows with two seats; with more, every other seat is offered in APNAP order instead of |
-| 702.132a | Assist: another player may pay generic mana | `gx-core::control::choose` payer choice at 601.2g, then that seat's `mana` payment | `decision` | partial: follows with two seats; with more, every other seat is offered in APNAP order instead of |
-| 702.137 | Spectacle: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.137a | Spectacle: alternative cost if an opponent lost life this turn | `gx-view::cast_cand` permission check on life-lost `TALLY` | `check` | follows |
-| 702.148 | Cleave: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.148a | Cleave: alternative cost | `gx-core::control::cast` 601.2b alternative cost choice | `decision` | follows |
-| 702.148b | Cleave: the bracket removal is a text-changing effect | `gx-view::ce` layer 3 entry on the spell | `view` | follows |
-| 702.150 | Compleated: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.150a | Compleated: fewer loyalty counters for each Phyrexian pip paid with life | `gx-core::replace` entry-counters replacement reading the cost plan | `index` | follows |
-| 702.152 | Blitz: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.152a | Blitz: alternative cost; haste, dies-draw trigger, sacrifice at the next end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::trigger` delayed trigger | `decision` | follows |
-| 702.152b | Blitz: one instance per cast; each permanent instance reads its own payment | cost plan `alt` index + linked-ability record (`LinkSet`) per instance | `table` | follows |
-| 702.153 | Casualty: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.153a | Casualty: optional sacrifice of power N or more; copy the spell when cast | `gx-core::control::cast` 601.2b additional cost choice; cast trigger in `gx-core::trigger` | `decision` | follows |
-| 702.153b | Casualty: each instance paid and triggers on its own | keyword `independent`, one `addl` bit per instance | `compile` | follows |
-| 702.157 | Squad: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.157a | Squad: repeatable additional cost; entry trigger makes that many token copies | `gx-core::control::cast` 601.2b additional cost choice with a count; entry trigger | `decision` | follows |
-| 702.157b | Squad: instances paid and counted separately | linked-ability record (`LinkSet`) count per instance | `table` | follows |
-| 702.166 | Bargain: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.166a-702.166b | Bargain: optional sacrifice of an artifact, enchantment or token; the spell is bargained | `gx-core::control::cast` 601.2b additional cost choice; `bargained` link bit | `decision` | follows |
-| 702.166c | Bargain: abilities linked to the bargain ability | linked-ability record (`LinkSet`) (607) | `table` | follows |
-| 702.166d | Bargain: targets of a bargained-only part chosen only if bargained | `gx-core::control::cast` 601.2c target slots from the cost plan | `frame` | follows |
-| 702.172 | Spree: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.172a | Spree: choose one or more modes, pay each mode's additional cost | `gx-core::control::cast` 601.2b mode choice + `gx-core::cost` total cost (601.2f) | `decision` | follows |
-| 702.172b | Spree: the plus-sign symbols are reminders only | none | `definition` | follows |
-| 702.173 | Freerunning: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.173a | Freerunning: alternative cost after combat damage by an Assassin or commander you controlled | `gx-view::cast_cand` permission check on a combat-damage `TALLY` | `check` | follows |
-| 702.174 | Gift: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.174a-702.174b | Gift: optional additional cost of choosing an opponent; the gift effect on entry or first on resolution | `gx-core::control::cast` 601.2b additional cost choice; entry trigger or routine head | `decision` | follows |
-| 702.174c | Gift: "gives a gift" triggers on the gift resolving | `gx-state::event` `Act` (gift given) for `trig_index` | `event` | follows |
-| 702.174d-702.174i | Gift kinds: Food, card, tapped Fish, extra turn, Treasure, Octopus | `gx-compile::keyword` parameter table of gift routines | `compile` | follows |
-| 702.174j | Gift: the gift happens before the other spell abilities; nothing if the spell leaves first | `gx-compile::routine` ordering, routine head | `compile` | follows |
-| 702.174k, 702.174m | Gift: promised; targets of a promised-only part chosen only if promised | cost plan `addl` bit read by 601.2c target slots | `frame` | follows |
-| 702.175 | Offspring: group title | `gx-compile::keyword` keyword row | `compile` | partial: First instance only |
-| 702.175a | Offspring: optional additional cost; entry trigger creates a 1/1 token copy | `gx-core::control::cast` 601.2b additional cost choice; entry trigger | `decision` | partial: First instance only |
-| 702.175b | Offspring: instances paid and trigger separately | keyword `independent`, one `addl` bit per instance | `compile` | partial: First instance only |
-| 702.176 | Impending: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.176a | Impending: alternative cost, enter with time counters, not a creature while it has them, one removed each end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::replace` entry counters; `gx-view::ce` layer 4 entry | `decision` | follows |
-| 702.183 | Tiered: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.183a | Tiered: choose one mode, pay its additional cost | `gx-core::control::cast` 601.2b mode choice + `gx-core::cost` total cost (601.2f) | `decision` | follows |
-| 702.188 | Web-slinging: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.188a | Web-slinging: alternative cost returning a tapped creature you control | `gx-core::control::cast` 601.2b alternative cost choice with an object leg | `decision` | follows |
-| 702.190 | Sneak: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.190a | Sneak: cast in your declare blockers step by returning an unblocked attacker | `gx-view::cast_cand` permission check on the `Step` frame and the attacker set | `check` | follows |
-| 702.190b | Sneak: the permanent enters tapped and attacking the same defender | `gx-core::control::combat` add-attacker without declaring (506.3a) | `frame` | follows |
-| 702.194 | Teamwork: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.194a-702.194b | Teamwork: optional cost of tapping creatures with total power N; cast using teamwork | `gx-core::control::cast` 601.2b additional cost choice with an object leg; `teamwork` link bit | `decision` | follows |
-| 702.194c | Teamwork: targets of a teamwork-only part chosen only if used | cost plan `addl` bit read by 601.2c target slots | `frame` | follows |
-| 702.196 | Beam me up: group title (new at the 2026-11-06 pin) | `gx-compile::keyword` keyword row | `compile` | unknown: not located |
-| 702.196a | Beam me up: cast an instant or sorcery from the graveyard for an alternative cost plus returning a creature you control to hand; exiled instead of going anywhere else | `gx-view::cast_cand` graveyard permission; `gx-core::cost` alternative cost with an object leg; `gx-core::replace` exile-instead replacement | `decision` | unknown: not located |
-| 702.196b | Beam me up: a creature that can't be beamed up can't pay the return part | `gx-core::cost` object-leg candidate filter | `check` | unknown: not located |
+| 702.109 | Dash: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.109a | Dash: alternative cost; haste and return to hand at the next end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::trigger` delayed trigger | `decision` | follows; gx unbuilt |
+| 702.113 | Awaken: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.113a | Awaken: alternative cost; the land-animating spell ability | `gx-core::control::cast` 601.2b alternative cost choice | `decision` | follows; gx unbuilt |
+| 702.113b | Awaken: the land target exists only if the awaken cost is chosen | `gx-core::control::cast` 601.2c target slots from the cost plan | `frame` | follows; gx unbuilt |
+| 702.117 | Surge: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.117a | Surge: alternative cost if you or a teammate cast another spell this turn | `gx-view::cast_cand` permission check on `CAST_TALLY` | `check` | follows; gx unbuilt |
+| 702.119 | Emerge: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.119a-702.119b | Emerge and emerge from a quality: alternative cost with a sacrifice, reduced by its mana value | `gx-core::control::cast` 601.2b alternative cost choice with an object leg | `decision` | follows; gx unbuilt |
+| 702.119c | Emerge: choose at 601.2b, sacrifice at 601.2h | `gx-core::cost` payment order | `op` | follows; gx unbuilt |
+| 702.120 | Escalate: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.120a | Escalate: an additional cost per extra mode | `gx-core::cost` total cost (601.2f) | `op` | follows; gx unbuilt |
+| 702.125 | Undaunted: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.125a-702.125b | Undaunted: {1} less per opponent; departed players not counted | `gx-core::cost` total cost (601.2f), reduction over live seats | `op` | follows; gx unbuilt |
+| 702.125c | Undaunted: instances are cumulative | keyword `independent` | `compile` | follows; gx unbuilt |
+| 702.126 | Improvise: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.126a-702.126b | Improvise: tap artifacts for generic after the total is locked; not an alternative or additional cost | `gx-core::mana` payment, artifact source class in `gx-view::mana_potential` | `op` | follows; gx unbuilt |
+| 702.126c | Improvise: instances are redundant | keyword `redundant` | `compile` | follows; gx unbuilt |
+| 702.132 | Assist: group title | `gx-compile::keyword` keyword row | `compile` | partial: follows with two seats; with more, every other seat is offered in APNAP order instead of; gx unbuilt |
+| 702.132a | Assist: another player may pay generic mana | `gx-core::control::choose` payer choice at 601.2g, then that seat's `mana` payment | `decision` | partial: follows with two seats; with more, every other seat is offered in APNAP order instead of; gx unbuilt |
+| 702.137 | Spectacle: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.137a | Spectacle: alternative cost if an opponent lost life this turn | `gx-view::cast_cand` permission check on life-lost `TALLY` | `check` | follows; gx unbuilt |
+| 702.148 | Cleave: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.148a | Cleave: alternative cost | `gx-core::control::cast` 601.2b alternative cost choice | `decision` | follows; gx unbuilt |
+| 702.148b | Cleave: the bracket removal is a text-changing effect | `gx-view::ce` layer 3 entry on the spell | `view` | follows; gx unbuilt |
+| 702.150 | Compleated: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.150a | Compleated: fewer loyalty counters for each Phyrexian pip paid with life | `gx-core::replace` entry-counters replacement reading the cost plan | `index` | follows; gx unbuilt |
+| 702.152 | Blitz: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.152a | Blitz: alternative cost; haste, dies-draw trigger, sacrifice at the next end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::trigger` delayed trigger | `decision` | follows; gx unbuilt |
+| 702.152b | Blitz: one instance per cast; each permanent instance reads its own payment | cost plan `alt` index + linked-ability record (`LinkSet`) per instance | `table` | follows; gx unbuilt |
+| 702.153 | Casualty: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.153a | Casualty: optional sacrifice of power N or more; copy the spell when cast | `gx-core::control::cast` 601.2b additional cost choice; cast trigger in `gx-core::trigger` | `decision` | follows; gx unbuilt |
+| 702.153b | Casualty: each instance paid and triggers on its own | keyword `independent`, one `addl` bit per instance | `compile` | follows; gx unbuilt |
+| 702.157 | Squad: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.157a | Squad: repeatable additional cost; entry trigger makes that many token copies | `gx-core::control::cast` 601.2b additional cost choice with a count; entry trigger | `decision` | follows; gx unbuilt |
+| 702.157b | Squad: instances paid and counted separately | linked-ability record (`LinkSet`) count per instance | `table` | follows; gx unbuilt |
+| 702.166 | Bargain: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.166a-702.166b | Bargain: optional sacrifice of an artifact, enchantment or token; the spell is bargained | `gx-core::control::cast` 601.2b additional cost choice; `bargained` link bit | `decision` | follows; gx unbuilt |
+| 702.166c | Bargain: abilities linked to the bargain ability | linked-ability record (`LinkSet`) (607) | `table` | follows; gx unbuilt |
+| 702.166d | Bargain: targets of a bargained-only part chosen only if bargained | `gx-core::control::cast` 601.2c target slots from the cost plan | `frame` | follows; gx unbuilt |
+| 702.172 | Spree: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.172a | Spree: choose one or more modes, pay each mode's additional cost | `gx-core::control::cast` 601.2b mode choice + `gx-core::cost` total cost (601.2f) | `decision` | follows; gx unbuilt |
+| 702.172b | Spree: the plus-sign symbols are reminders only | none | `definition` | follows; gx unbuilt |
+| 702.173 | Freerunning: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.173a | Freerunning: alternative cost after combat damage by an Assassin or commander you controlled | `gx-view::cast_cand` permission check on a combat-damage `TALLY` | `check` | follows; gx unbuilt |
+| 702.174 | Gift: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.174a-702.174b | Gift: optional additional cost of choosing an opponent; the gift effect on entry or first on resolution | `gx-core::control::cast` 601.2b additional cost choice; entry trigger or routine head | `decision` | follows; gx unbuilt |
+| 702.174c | Gift: "gives a gift" triggers on the gift resolving | `gx-state::event` `Act` (gift given) for `trig_index` | `event` | follows; gx unbuilt |
+| 702.174d-702.174i | Gift kinds: Food, card, tapped Fish, extra turn, Treasure, Octopus | `gx-compile::keyword` parameter table of gift routines | `compile` | follows; gx unbuilt |
+| 702.174j | Gift: the gift happens before the other spell abilities; nothing if the spell leaves first | `gx-compile::routine` ordering, routine head | `compile` | follows; gx unbuilt |
+| 702.174k, 702.174m | Gift: promised; targets of a promised-only part chosen only if promised | cost plan `addl` bit read by 601.2c target slots | `frame` | follows; gx unbuilt |
+| 702.175 | Offspring: group title | `gx-compile::keyword` keyword row | `compile` | partial: First instance only; gx unbuilt |
+| 702.175a | Offspring: optional additional cost; entry trigger creates a 1/1 token copy | `gx-core::control::cast` 601.2b additional cost choice; entry trigger | `decision` | partial: First instance only; gx unbuilt |
+| 702.175b | Offspring: instances paid and trigger separately | keyword `independent`, one `addl` bit per instance | `compile` | partial: First instance only; gx unbuilt |
+| 702.176 | Impending: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.176a | Impending: alternative cost, enter with time counters, not a creature while it has them, one removed each end step | `gx-core::control::cast` 601.2b alternative cost choice; `gx-core::replace` entry counters; `gx-view::ce` layer 4 entry | `decision` | follows; gx unbuilt |
+| 702.183 | Tiered: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.183a | Tiered: choose one mode, pay its additional cost | `gx-core::control::cast` 601.2b mode choice + `gx-core::cost` total cost (601.2f) | `decision` | follows; gx unbuilt |
+| 702.188 | Web-slinging: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.188a | Web-slinging: alternative cost returning a tapped creature you control | `gx-core::control::cast` 601.2b alternative cost choice with an object leg | `decision` | follows; gx unbuilt |
+| 702.190 | Sneak: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.190a | Sneak: cast in your declare blockers step by returning an unblocked attacker | `gx-view::cast_cand` permission check on the `Step` frame and the attacker set | `check` | follows; gx unbuilt |
+| 702.190b | Sneak: the permanent enters tapped and attacking the same defender | `gx-core::control::combat` add-attacker without declaring (506.3a) | `frame` | follows; gx unbuilt |
+| 702.194 | Teamwork: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.194a-702.194b | Teamwork: optional cost of tapping creatures with total power N; cast using teamwork | `gx-core::control::cast` 601.2b additional cost choice with an object leg; `teamwork` link bit | `decision` | follows; gx unbuilt |
+| 702.194c | Teamwork: targets of a teamwork-only part chosen only if used | cost plan `addl` bit read by 601.2c target slots | `frame` | follows; gx unbuilt |
+| 702.196 | Beam me up: group title (new at the 2026-11-06 pin) | `gx-compile::keyword` keyword row | `compile` | unknown: not located; gx unbuilt |
+| 702.196a | Beam me up: cast an instant or sorcery from the graveyard for an alternative cost plus returning a creature you control to hand; exiled instead of going anywhere else | `gx-view::cast_cand` graveyard permission; `gx-core::cost` alternative cost with an object leg; `gx-core::replace` exile-instead replacement | `decision` | unknown: not located; gx unbuilt |
+| 702.196b | Beam me up: a creature that can't be beamed up can't pay the return part | `gx-core::cost` object-leg candidate filter | `check` | unknown: not located; gx unbuilt |
 
 </details>
 

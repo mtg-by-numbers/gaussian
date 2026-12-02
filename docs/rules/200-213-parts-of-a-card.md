@@ -103,11 +103,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.1 | The type line holds card types, subtypes and supertypes | `gx-prog::card` face type fields | `definition` | n/a |
 | 205.1a | Setting a card type replaces the old; correlated subtypes go with a removed type | `gx-view::chars` layer 4, subtype correlation table | `view` | partial: a removed type takes its correlated subtypes |
 | 205.1b | "Retains" a prior type | `gx-view::ce` layer 4 record flag | `view` | follows |
-| 205.2 | Card types heading | none | `definition` | definition |
+| 205.2 | Card types heading | none | `definition` | n/a |
 | 205.2a | The card type list | `gx-prog::table` card types; signature bits 0 to 15 | `table` | follows |
 | 205.2b | Several card types satisfy each | `gx-compile::filter` type atoms test single bits | `filter` | follows |
 | 205.2c | Tokens and copies have card types | `gx-view::chars` | `view` | follows |
-| 205.3 | Subtypes heading | none | `definition` | definition |
+| 205.3 | Subtypes heading | none | `definition` | n/a |
 | 205.3a | A card can have subtypes | `gx-prog::card` face subtype span | `table` | follows |
 | 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows |
 | 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table | `table` | follows |
@@ -115,7 +115,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose` over the subtype table | `decision` | partial: "Time Lord" handling |
 | 205.3f | Obsolete and retroactive subtypes: use Oracle | `gx-front::ogram` reads Oracle type lines only | `front` | follows |
 | 205.3g-205.3r | The subtype lists per card type (artifact, enchantment, land, planeswalker, spell, creature, planar, dungeon, battle; none for the rest) | `gx-prog::table` subtype table, one set per card type | `table` | follows for 205.3g to 205.3k; partial for 205.3m; n/a for 205.3n to 205.3r |
-| 205.4 | Supertypes heading | none | `definition` | definition |
+| 205.4 | Supertypes heading | none | `definition` | n/a |
 | 205.4a | The supertype list | `gx-prog::table` supertypes; signature bits 16 to 23 | `table` | follows |
 | 205.4b | Supertypes are independent of card type | `gx-view::chars` layer 4 changes them separately | `view` | follows |
 | 205.4c | Basic land | `gx-compile::filter` atom basic and land | `filter` | follows |

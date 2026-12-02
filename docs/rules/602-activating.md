@@ -43,7 +43,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 602.1 | Activated ability shape: cost, colon, effect, instructions | `gx-ir::ability` activated | `front` | follows |
 | 602.1a | The activation cost is everything before the colon | `gx-ir::cost` | `front` | follows |
 | 602.1b | Activation instructions after the colon | `gx-ir::ability` restriction list, compiled to filters | `compile` | follows |
-| 602.1c | Only activated abilities are activated | `gx-ir::ability` kind | `definition` | definition |
+| 602.1c | Only activated abilities are activated | `gx-ir::ability` kind | `definition` | n/a |
 | 602.1d | "Playing" an ability is now "activating" | none | `definition` | n/a |
 | 602.1e | Changes to how an "activation cost" may be paid | `gx-core::cost` total, stage 5 | `op` | unknown: not traced |
 | 602.2 | Activating: stack, then costs | `gx-core::control::activate` | `frame` | follows |

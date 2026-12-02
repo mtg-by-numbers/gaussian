@@ -55,7 +55,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 301.1 | Artifacts: sorcery-speed cast | `gx-core::control::cast` (`Timing::Sorcery` gate, `cast.rs:268`); timing set in `gx-compile::layout` (`layout.rs:637`) | `check` | follows: sorcery-speed cast |
 | 301.2 | Artifact spells resolve onto the battlefield | `gx-core::control::resolve` permanent spell path | `frame` | follows |
 | 301.3 | Artifact subtypes | `gx-prog::table` subtype sets | `table` | follows |
-| 301.4 | No artifact-specific characteristics | none | `definition` | definition |
+| 301.4 | No artifact-specific characteristics | none | `definition` | n/a |
 | 301.5 | Equipment attaches only to a creature | `gx-core::exec` attach op legality check | `check` | follows |
 | 301.5a | Equipped creature | `gx-compile::filter` atom attached-to | `filter` | follows |
 | 301.5b | Equipment enters unattached; equip; illegal attachments | `gx-core::exec::attach` and `gx-compile::keyword` equip row; `gx-core::control::sba` (704.5n) for illegal attachments | `check` | partial: an illegal attach moves, then the SBA unattaches |
@@ -95,9 +95,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 303.4j | Attaching an Aura illegally: it does not move | `gx-core::exec` attach op legality check first | `check` | follows |
 | 303.4k | An Aura turned face up and attaching | `gx-core::exec` face-up op with attach check | `op` | n/a |
 | 303.4m | "Enchanted" means whatever it is attached to | `gx-compile::filter` atom attached-to | `filter` | follows |
-| 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 715) | `compile` | definition |
-| 303.6 | Class subtype | `gx-compile::layout` Class levels (CR 717) | `compile` | definition |
-| 303.7 | Role subtype | `gx-prog::table` | `table` | definition |
+| 303.5 | Saga subtype | `gx-compile::layout` Saga chapters (CR 715) | `compile` | n/a |
+| 303.6 | Class subtype | `gx-compile::layout` Class levels (CR 717) | `compile` | n/a |
+| 303.7 | Role subtype | `gx-prog::table` | `table` | n/a |
 | 303.7a | Several Roles from one controller: only the newest stays | `gx-core::control::sba` (704.5z) | `check` | follows |
 | 304 | Group title | none | `definition` | none |
 | 304.1 | Instants: cast any time with priority | `gx-view::cast_cand` timing | `check` | follows |
@@ -181,7 +181,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 310.9g | The protector survives losing the battle type or becoming a copy | `gx-state::store` field kept across layer changes | `table` | follows |
 | 310.10 | A battle cannot be attached | `gx-core::exec` attach check; `gx-core::control::sba` attachment checks | `check` | follows |
 | 310.11 | No legal protector: the controller chooses again | `gx-core::control::sba` (704.5x, 704.5y) and `gx-core::control::leave` departure clear | `check` | partial: re-choice |
-| 310.12 | Siege subtype | `gx-prog::table` | `table` | definition |
+| 310.12 | Siege subtype | `gx-prog::table` | `table` | n/a |
 | 310.12a | A Siege's protector is an opponent | `gx-core::control::resolve` and `gx-core::control::sba` filtered to opponents | `decision` | follows |
 | 310.12b | Siege intrinsic defeat trigger | `gx-core::trigger::siege` intrinsic defeat trigger (up to 16 Sieges per batch, a counted stall beyond; defense added in the batch counts); `gx-core::control::cast` transformed cast | `index` | follows |
 

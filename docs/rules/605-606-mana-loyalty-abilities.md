@@ -76,7 +76,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 605 | Group title | none | `definition` | none |
-| 605.1 | Some activated and triggered abilities are mana abilities | `gx-compile::routine` mana-ability bit | `compile` | definition |
+| 605.1 | Some activated and triggered abilities are mana abilities | `gx-compile::routine` mana-ability bit | `compile` | n/a |
 | 605.1a | Activated mana ability criteria: no target, could add mana, not loyalty, and its own cost and effect move no card to or from a library; only self-replacement effects are considered | `gx-compile::routine` mana-ability bit from the IR, library test over the cost parts and routine ops | `compile` | follows: the library gate and its tests |
 | 605.1b | Triggered mana ability criteria | `gx-compile::routine` bit on a trigger from a mana ability | `compile` | partial: tap-for-mana shape only, no triggered mana |
 | 605.2 | Still a mana ability when it can produce nothing | `gx-compile::routine` bit is static | `compile` | follows |
@@ -90,7 +90,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 605.5a | An ability with a target is not a mana ability | `gx-compile::routine` targets clear the bit | `compile` | follows |
 | 605.5b | A spell is never a mana ability | `gx-compile::routine` | `compile` | follows |
 | 606 | Group title | none | `definition` | none |
-| 606.1 | Loyalty abilities are activated abilities | `gx-ir::ability` loyalty kind | `definition` | definition |
+| 606.1 | Loyalty abilities are activated abilities | `gx-ir::ability` loyalty kind | `definition` | n/a |
 | 606.2 | A loyalty symbol in the cost makes a loyalty ability | `gx-core::control::activate` loyalty legs (`LOYALTY_ADD`, `LOYALTY_REMOVE`) | `compile` | partial: +N, 0 and -N loyalty legs in exec and scenario layers; -X and gx-ir lowering not built |
 | 606.3 | Main phase, empty stack, once per turn per permanent | `gx-core::control::activate` sorcery timing plus per-permanent turn mark in `links` | `filter` | follows |
 | 606.4 | The cost adds or removes loyalty counters | `gx-core::control::activate` loyalty counter cost (`AddCounters`, `RemoveCounters`) | `op` | partial: +N, 0 and -N loyalty costs built; -X not built |

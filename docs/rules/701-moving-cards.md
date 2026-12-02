@@ -49,28 +49,28 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 701 | Group title | none | `definition` | none |
 | 701.1 | Keyword actions are specialised verbs | `gx-ir::effect` keyword-action vocabulary | `front` | n/a |
-| 701.2-701.2a | Activate: put an activated ability on the stack and pay its costs | `gx-core::control::activate` | `frame` | follows |
-| 701.5-701.5b | Cast: take a spell, put it on the stack, pay its costs | `gx-core::control::cast` | `frame` | n/a |
-| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-state::event` `ZoneMove` stack to graveyard, cause Counter; `PopStack` for abilities; `gx-compile::routine` `COUNTER` from `gx-ir::Effect::Counter` | `event` | follows |
-| 701.7-701.7c | Create a token | `gx-state::event` `ZoneMove` cause Create (a new token slot onto the battlefield) through `repl_index` | `event` | partial: Clone and Animate entry replacements skipped on tokens |
-| 701.8-701.8c | Destroy: move to the graveyard; regeneration and indestructible | `ZoneMove` cause Destroy | `event` | follows |
-| 701.9-701.9c | Discard: hand to graveyard | `ZoneMove` cause Discard; a player's discard (`DISCARD seat, n`) poses the discarding player a `HAND` choice of `min(n, hand)` cards (701.9b), or discards the whole hand with no choice (101.3); random discard through a `Chance` event, not built | `event` | follows 2, unknown 1 |
-| 701.13-701.13a | Exile | `ZoneMove` to exile | `event` | follows |
-| 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `ZoneMove` cause Create | `compile` | follows |
-| 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` event batch cause Mill | `event` | follows 3, unknown 1 |
-| 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3 |
-| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield as a `CeAdd` record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1 |
-| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice | `event` | partial: non-source targets lack the controller check |
-| 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order |
-| 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl |
-| 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-compile::keyword` routine | `compile` | follows |
-| 701.59-701.59c | Collect evidence: exile cards with total mana value N | `gx-core::cost` object leg with a sum constraint | `op` | follows |
-| 701.61-701.61a | Forage: exile three from graveyard or sacrifice a Food | `gx-compile::keyword` routine with a choice | `compile` | follows |
-| 701.65-701.65b | Airbend: exile, and the owner may cast it for a fixed cost | `ZoneMove` to exile plus a cast permission record | `event` | follows |
-| 701.70-701.70a | Recruit: draw, discard, maybe a token | `gx-compile::keyword` routine | `compile` | follows |
-| 701.71-701.71a | Empower Jace: create or grow a Jace token | `gx-compile::keyword` routine | `compile` | follows |
-| 701.72-701.72b | Assimilate: take control of a permanent, or put a card from another zone onto the battlefield, with a +1/+1 counter, as a Borg artifact creature (new at the 2026-11-06 pin) | `gx-compile::keyword` routine: `GainControl` or `ZoneMove`, `CounterAdd`, a layer 4 type entry in `gx-view::ce` | `compile` | unknown: not located |
-| 701.72c | Assimilate: "assimilated with this" refers only to permanents its own assimilate ability took | `gx-compile::routine` linked-ability set (607) | `compile` | unknown: not located |
+| 701.2-701.2a | Activate: put an activated ability on the stack and pay its costs | `gx-core::control::activate` | `frame` | follows; gx follows (1 scn) |
+| 701.5-701.5b | Cast: take a spell, put it on the stack, pay its costs | `gx-core::control::cast` | `frame` | n/a; gx follows (1 scn) |
+| 701.6-701.6b | Counter: cancel a spell or ability; a countered spell goes to the graveyard | `gx-state::event` `ZoneMove` stack to graveyard, cause Counter; `PopStack` for abilities; `gx-compile::routine` `COUNTER` from `gx-ir::Effect::Counter` | `event` | follows; gx follows (1 scn) |
+| 701.7-701.7c | Create a token | `gx-state::event` `ZoneMove` cause Create (a new token slot onto the battlefield) through `repl_index` | `event` | partial: Clone and Animate entry replacements skipped on tokens; gx follows (2 scn) |
+| 701.8-701.8c | Destroy: move to the graveyard; regeneration and indestructible | `ZoneMove` cause Destroy | `event` | follows; gx follows (2 scn) |
+| 701.9-701.9c | Discard: hand to graveyard | `ZoneMove` cause Discard; a player's discard (`DISCARD seat, n`) poses the discarding player a `HAND` choice of `min(n, hand)` cards (701.9b), or discards the whole hand with no choice (101.3); random discard through a `Chance` event, not built | `event` | follows 2, unknown 1; gx follows (2 scn) |
+| 701.13-701.13a | Exile | `ZoneMove` to exile | `event` | follows; gx follows (1 scn) |
+| 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `ZoneMove` cause Create | `compile` | follows; gx follows (1 scn) |
+| 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` event batch cause Mill | `event` | follows 3, unknown 1; gx follows (2 scn) |
+| 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3; gx follows (2 scn) |
+| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield as a `CeAdd` record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1; gx unproven |
+| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice | `event` | partial: non-source targets lack the controller check; gx follows (2 scn) |
+| 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order; gx follows (1 scn) |
+| 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl: learn discard-draw and outside-the-game Lesson pick absent; gx unbuilt |
+| 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-compile::keyword` routine | `compile` | follows; gx unbuilt |
+| 701.59-701.59c | Collect evidence: exile cards with total mana value N | `gx-core::cost` object leg with a sum constraint | `op` | follows; gx unbuilt |
+| 701.61-701.61a | Forage: exile three from graveyard or sacrifice a Food | `gx-compile::keyword` routine with a choice | `compile` | follows; gx unbuilt |
+| 701.65-701.65b | Airbend: exile, and the owner may cast it for a fixed cost | `ZoneMove` to exile plus a cast permission record | `event` | follows; gx unbuilt |
+| 701.70-701.70a | Recruit: draw, discard, maybe a token | `gx-compile::keyword` routine | `compile` | follows; gx unbuilt |
+| 701.71-701.71a | Empower Jace: create or grow a Jace token | `gx-compile::keyword` routine | `compile` | follows; gx unbuilt |
+| 701.72-701.72b | Assimilate: take control of a permanent, or put a card from another zone onto the battlefield, with a +1/+1 counter, as a Borg artifact creature (new at the 2026-11-06 pin) | `gx-compile::keyword` routine: `GainControl` or `ZoneMove`, `CounterAdd`, a layer 4 type entry in `gx-view::ce` | `compile` | unknown: not located; gx unbuilt |
+| 701.72c | Assimilate: "assimilated with this" refers only to permanents its own assimilate ability took | `gx-compile::routine` linked-ability set (607) | `compile` | unknown: not located; gx unbuilt |
 
 ## How the reference engines do it
 

@@ -56,13 +56,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.38-702.38b | Amplify: as it enters, reveal matching cards from hand for N counters each; instances separate | `gx-core::replace` with `gx-view::repl_index`, `ZoneMove` to battlefield | `index` | follows |
-| 702.44-702.44b | Sunburst: counters per colour spent, +1/+1 on creatures, charge otherwise | `gx-core::replace` with `gx-view::repl_index`, reads the spent-mana colours recorded on the stack object | `index` | follows |
-| 702.44c-702.44d | Sunburst: not cast means no counters; mana spent read from the spell as it was cast | stack object `spent_colors` record, kept on the enters event | `event` | follows 1 of 2; not-impl 702.44c: LOUD (coverage gate, through Modular) |
-| 702.54-702.54c | Bloodthirst: enters with N counters if an opponent was dealt damage this turn; bloodthirst X | `gx-core::replace` with `gx-view::repl_index` with a `HISTORY` condition | `index` | follows |
-| 702.64-702.64c | Absorb: prevent N damage from each source each time; instances separate | `gx-core::replace` with `gx-view::repl_index`, a prevention entry on proposed `DamageDealt` (CR 120.4b) | `index` | not-impl: SILENT (granted-only in corpus) |
-| 702.82-702.82c | Devour: as it enters, sacrifice creatures for N counters each; devour [type]; "devoured" creatures | `gx-core::replace` with `gx-view::repl_index` with a `Choose` and a linked-ability record of the devoured set | `index` | follows |
-| 702.89-702.89b | Umbra Armor: if the enchanted permanent would be destroyed, instead destroy this Aura and remove its damage | `gx-core::replace` with `gx-view::repl_index` on `Destroy`; several umbras: the affected player chooses (CR 616.1) | `index` | partial: two umbra Auras: first chosen, no CR 616.1 choice |
+| 702.38-702.38b | Amplify: as it enters, reveal matching cards from hand for N counters each; instances separate | `gx-core::replace` with `gx-view::repl_index`, `ZoneMove` to battlefield | `index` | follows; gx unbuilt |
+| 702.44-702.44b | Sunburst: counters per colour spent, +1/+1 on creatures, charge otherwise | `gx-core::replace` with `gx-view::repl_index`, reads the spent-mana colours recorded on the stack object | `index` | follows; gx unbuilt |
+| 702.44c-702.44d | Sunburst: not cast means no counters; mana spent read from the spell as it was cast | stack object `spent_colors` record, kept on the enters event | `event` | follows 1 of 2; not-impl 702.44c: LOUD (coverage gate, through Modular); gx unbuilt |
+| 702.54-702.54c | Bloodthirst: enters with N counters if an opponent was dealt damage this turn; bloodthirst X | `gx-core::replace` with `gx-view::repl_index` with a `HISTORY` condition | `index` | follows; gx unbuilt |
+| 702.64-702.64c | Absorb: prevent N damage from each source each time; instances separate | `gx-core::replace` with `gx-view::repl_index`, a prevention entry on proposed `DamageDealt` (CR 120.4b) | `index` | not-impl: SILENT (granted-only in corpus); gx unbuilt |
+| 702.82-702.82c | Devour: as it enters, sacrifice creatures for N counters each; devour [type]; "devoured" creatures | `gx-core::replace` with `gx-view::repl_index` with a `Choose` and a linked-ability record of the devoured set | `index` | follows; gx unbuilt |
+| 702.89-702.89b | Umbra Armor: if the enchanted permanent would be destroyed, instead destroy this Aura and remove its damage | `gx-core::replace` with `gx-view::repl_index` on `Destroy`; several umbras: the affected player chooses (CR 616.1) | `index` | partial: two umbra Auras: first chosen, no CR 616.1 choice; gx unbuilt |
 
 ## How the reference engines do it
 

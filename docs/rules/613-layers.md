@@ -15,47 +15,47 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 613 | Group title | none | `definition` | none |
-| 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` layer walk from layer-0 values | `view` | follows |
-| 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b | `view` | partial: copy as face swap |
-| 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER`; the store follows it through `ControlChange` (`gx-core::control::follow`, 06 "Control follow") | `view` | follows |
-| 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows |
-| 613.1d | Layer 4: types | `gx-view::derive` layer 4 | `view` | follows |
-| 613.1e | Layer 5: colours | `gx-view::derive` layer 5 | `view` | follows |
-| 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` layer 6; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp |
-| 613.1g | Layer 7: P/T | `gx-view::derive` sublayers 7a to 7d | `view` | partial: 7d gaps |
-| 613.2 | Sublayers of layer 1, each in timestamp order | `gx-view::ce` sublayer order for 1a, 1b | `view` | partial: as-enters copiable P/T unchecked |
-| 613.2a | 1a: copy effects and copiable-value changes | `gx-view::chars` sublayer 1a over `CopyVal` | `view` | partial |
-| 613.2b | 1b: face-down profile | `gx-view::chars` sublayer 1b | `view` | follows |
-| 613.2c | After layer 1, the result is the copiable values | `gx-view::chars` `CHARS_COPY` | `view` | follows |
-| 613.3 | Layers 2 to 6: CDAs first, then timestamp order | `gx-view::ce` layer order sort key (cda, ts, order) | `view` | follows |
-| 613.4 | Sublayers of layer 7, each in timestamp order | `gx-view::ce` sublayer order for 7a to 7d | `view` | partial: 7d gap |
-| 613.4a | 7a: CDA P/T | `gx-view::derive` sublayer 7a | `view` | follows |
-| 613.4b | 7b: set P/T, base P/T | `gx-view::derive` sublayer 7b | `view` | follows |
-| 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` sublayer 7c; counters as one entry per kind | `view` | follows |
-| 613.4d | 7d: switch | `gx-view::derive` sublayer 7d | `view` | follows |
-| 613.5 | The system is applied continuously and automatically | `gx-view::derive` pull refresh before any read; `gx-core::verify` | `view` | follows |
-| 613.6 | An effect with parts in several layers applies each in its own; once started it continues to the same objects | `gx-view::derive` `started` bit and fixed members across layers | `view` | partial |
-| 613.7 | Timestamp order within a layer | `gx-view::ce` layer order | `view` | follows |
-| 613.7a | A static's effect takes the later of its object's and its granting effect's stamps | `gx-view::ce` entry stamp; restamp keeps relative order | `view` | partial: grant's own stamp ignored |
-| 613.7b | A resolution effect is stamped when created | `gx-state::event` `CeAdd` | `event` | follows |
-| 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-state::event` `AddCounters` keyword-counter stamps | `event` | partial: keyword counters at base |
-| 613.7d | Entering a zone stamps the object | `gx-state::event` `ZoneMove` | `event` | follows |
-| 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-state::event` `Attach` (`fold_attach` assigns a fresh timestamp) | `event` | follows |
-| 613.7f | Turning face up or down stamps the permanent | `gx-state::event` `TurnFaceUp`, `TurnFaceDown` (`fold_turn_face_up`, `fold_turn_face_down` assign a fresh timestamp) | `event` | follows |
-| 613.7g | Transforming or converting stamps the permanent | `gx-state::event` `SetFace` (`fold_set_face` assigns a fresh timestamp for transform and convert) | `event` | follows |
-| 613.7h | Plane, phenomenon and scheme cards are stamped when turned face up | `gx-state::event` `TurnFaceUp` in the command zone | `event` | unknown: variant cards |
-| 613.7i | Vanguard cards are stamped at game start | `gx-core::control::game` start | `event` | unknown |
-| 613.7j | Conspiracies are stamped at game start and again when turned face up | `gx-core::control::game` start; `TurnFaceUp` | `event` | unknown |
-| 613.7k | Stickers are stamped when put on, and again when their object is | `gx-state::event` sticker record stamp | `event` | unknown |
-| 613.7m | Simultaneous stamps: APNAP, each player choosing their own order | `gx-core::control::choose` stamp order decision, then `gx-state::event` | `decision` | unknown |
-| 613.7n | An object's own statics are stamped before a simultaneous resolution effect on it | `gx-state::event` stamp assignment order | `event` | unknown |
-| 613.8 | Dependency can override timestamp order | `gx-view::ce` dependency graph per layer | `view` | partial |
-| 613.8a | What "depends on" means | `gx-view::ce` candidate mask from program read-sets and write-sets, confirmed by trial | `view` | partial: layer-2 control dependency not ordered (deferred scenario `a-later-control-effect-moves-an-earlier-control-aura`: seat 2's control Aura on seat 1's creature, then seat 3's control Aura on seat 2's Aura expects `controller @hound p3`; not added to corpus because the scenario DSL has no known-failing/partial status) |
-| 613.8b | Dependents wait for their providers; loops fall back to timestamp | `gx-view::ce` Tarjan SCC over the layer's dependency graph | `view` | partial: loops fall back to timestamp |
-| 613.8c | Re-evaluate after each application | `gx-view::derive` re-trial of candidate pairs after each pick | `view` | partial: layer 6 graph not re-evaluated |
-| 613.9 | One effect can override another by its result | `gx-view::derive` later application wins in the working values | `view` | follows |
-| 613.10 | Effects on players are applied after layers, in timestamp order | `gx-view::derive` `player` pass into seat characteristics | `view` | follows |
-| 613.11 | Effects on game rules, in timestamp order | `gx-view::chars` last sweep over rules parts into `ChEntry.flags` bits (combat only) | `view` | follows |
+| 613.1 | Characteristics start from the object and apply effects layer by layer | `gx-view::derive` layer walk from layer-0 values | `view` | follows; gx follows (2 scn) |
+| 613.1a | Layer 1: copiable values | `gx-view::chars` sublayers 1a and 1b | `view` | partial: copy as face swap; gx unbuilt |
+| 613.1b | Layer 2: control | `gx-view::derive` layer 2, output `CHARS_CONTROLLER`; the store follows it through `ControlChange` (`gx-core::control::follow`, 06 "Control follow") | `view` | follows; gx follows (2 scn) |
+| 613.1c | Layer 3: text | `gx-view::derive` layer 3, output text map | `view` | follows; gx unproven |
+| 613.1d | Layer 4: types | `gx-view::derive` layer 4 | `view` | follows; gx follows (2 scn) |
+| 613.1e | Layer 5: colours | `gx-view::derive` layer 5 | `view` | follows; gx follows (2 scn) |
+| 613.1f | Layer 6: abilities, keyword counters, can't-have | `gx-view::derive` layer 6; keyword counters as entries stamped by 613.7c | `view` | partial: keyword counters lose regardless of stamp; gx follows (1 scn) |
+| 613.1g | Layer 7: P/T | `gx-view::derive` sublayers 7a to 7d | `view` | partial: 7d gaps; gx follows (1 scn) |
+| 613.2 | Sublayers of layer 1, each in timestamp order | `gx-view::ce` sublayer order for 1a, 1b | `view` | partial: as-enters copiable P/T unchecked; gx unbuilt |
+| 613.2a | 1a: copy effects and copiable-value changes | `gx-view::chars` sublayer 1a over `CopyVal` | `view` | partial: as-enters copiable P/T unchecked; gx unproven |
+| 613.2b | 1b: face-down profile | `gx-view::chars` sublayer 1b | `view` | follows; gx unproven |
+| 613.2c | After layer 1, the result is the copiable values | `gx-view::chars` `CHARS_COPY` | `view` | follows; gx unproven |
+| 613.3 | Layers 2 to 6: CDAs first, then timestamp order | `gx-view::ce` layer order sort key (cda, ts, order) | `view` | follows; gx follows (1 scn) |
+| 613.4 | Sublayers of layer 7, each in timestamp order | `gx-view::ce` sublayer order for 7a to 7d | `view` | partial: 7d gap; gx follows (1 scn) |
+| 613.4a | 7a: CDA P/T | `gx-view::derive` sublayer 7a | `view` | follows; gx follows (1 scn) |
+| 613.4b | 7b: set P/T, base P/T | `gx-view::derive` sublayer 7b | `view` | follows; gx follows (1 scn) |
+| 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` sublayer 7c; counters as one entry per kind | `view` | follows; gx follows (3 scn) |
+| 613.4d | 7d: switch | `gx-view::derive` sublayer 7d | `view` | follows; gx follows (1 scn) |
+| 613.5 | The system is applied continuously and automatically | `gx-view::derive` pull refresh before any read; `gx-core::verify` | `view` | follows; gx unbuilt |
+| 613.6 | An effect with parts in several layers applies each in its own; once started it continues to the same objects | `gx-view::derive` `started` bit and fixed members across layers | `view` | partial: per-layer approximations for multi-layer effects; gx follows (1 scn) |
+| 613.7 | Timestamp order within a layer | `gx-view::ce` layer order | `view` | follows; gx follows (1 scn) |
+| 613.7a | A static's effect takes the later of its object's and its granting effect's stamps | `gx-view::ce` entry stamp; restamp keeps relative order | `view` | partial: grant's own stamp ignored; gx follows (1 scn) |
+| 613.7b | A resolution effect is stamped when created | `gx-state::event` `CeAdd` | `event` | follows; gx follows (1 scn) |
+| 613.7c | Counters are stamped; a new counter of a kind already present shares its stamp | `gx-state::event` `AddCounters` keyword-counter stamps | `event` | partial: keyword counters at base; gx unproven |
+| 613.7d | Entering a zone stamps the object | `gx-state::event` `ZoneMove` | `event` | follows; gx follows (1 scn) |
+| 613.7e | Attaching stamps the Aura, Equipment or Fortification | `gx-state::event` `Attach` (`fold_attach` assigns a fresh timestamp) | `event` | follows; gx follows (1 scn) |
+| 613.7f | Turning face up or down stamps the permanent | `gx-state::event` `TurnFaceUp`, `TurnFaceDown` (`fold_turn_face_up`, `fold_turn_face_down` assign a fresh timestamp) | `event` | follows; gx follows (1 scn) |
+| 613.7g | Transforming or converting stamps the permanent | `gx-state::event` `SetFace` (`fold_set_face` assigns a fresh timestamp for transform and convert) | `event` | follows; gx follows (1 scn) |
+| 613.7h | Plane, phenomenon and scheme cards are stamped when turned face up | `gx-state::event` `TurnFaceUp` in the command zone | `event` | unknown: variant cards; gx unbuilt |
+| 613.7i | Vanguard cards are stamped at game start | `gx-core::control::game` start | `event` | unknown: vanguard start-of-game timestamp untraced; gx unbuilt |
+| 613.7j | Conspiracies are stamped at game start and again when turned face up | `gx-core::control::game` start; `TurnFaceUp` | `event` | unknown: conspiracy start and turn-up timestamps untraced; gx unbuilt |
+| 613.7k | Stickers are stamped when put on, and again when their object is | `gx-state::event` sticker record stamp | `event` | unknown: sticker timestamp assignment untraced; gx unbuilt |
+| 613.7m | Simultaneous stamps: APNAP, each player choosing their own order | `gx-core::control::choose` stamp order decision, then `gx-state::event` | `decision` | unknown: APNAP ordering for simultaneous timestamps untraced; gx unproven |
+| 613.7n | An object's own statics are stamped before a simultaneous resolution effect on it | `gx-state::event` stamp assignment order | `event` | unknown: static-before-resolution simultaneous timestamp order untraced; gx unproven |
+| 613.8 | Dependency can override timestamp order | `gx-view::ce` dependency graph per layer | `view` | partial: layer-4 and layer-6 dependency ordering incomplete; gx unproven |
+| 613.8a | What "depends on" means | `gx-view::ce` candidate mask from program read-sets and write-sets, confirmed by trial | `view` | partial: layer-2 control dependency not ordered (deferred scenario `a-later-control-effect-moves-an-earlier-control-aura`: seat 2's control Aura on seat 1's creature, then seat 3's control Aura on seat 2's Aura expects `controller @hound p3`; not added to corpus because the scenario DSL has no known-failing/partial status); gx unproven |
+| 613.8b | Dependents wait for their providers; loops fall back to timestamp | `gx-view::ce` Tarjan SCC over the layer's dependency graph | `view` | partial: loops fall back to timestamp; gx unbuilt |
+| 613.8c | Re-evaluate after each application | `gx-view::derive` re-trial of candidate pairs after each pick | `view` | partial: layer 6 graph not re-evaluated; gx unbuilt |
+| 613.9 | One effect can override another by its result | `gx-view::derive` later application wins in the working values | `view` | follows; gx unbuilt |
+| 613.10 | Effects on players are applied after layers, in timestamp order | `gx-view::derive` `player` pass into seat characteristics | `view` | follows; gx unproven |
+| 613.11 | Effects on game rules, in timestamp order | `gx-view::chars` last sweep over rules parts into `ChEntry.flags` bits (combat only) | `view` | follows; gx follows (2 scn) |
 
 ## How the reference engines do it
 

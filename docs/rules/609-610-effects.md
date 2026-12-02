@@ -51,13 +51,13 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 609.4a | Two "as though" conditions for the same thing | `gx-core::legal` either permission suffices | `check` | unknown: not audited |
 | 609.4b | Spending mana "as though it were any type" | `gx-core::mana` accept mask widened per unit or per payment | `check` | unknown: not audited |
 | 609.5 | Ties are resolved by the card's own text | `gx-compile::routine` tie operand | `compile` | n/a |
-| 609.6 | Replacement and prevention effects are continuous effects | `gx-core::replace` | `index` | definition |
+| 609.6 | Replacement and prevention effects are continuous effects | `gx-core::replace` | `index` | n/a |
 | 609.7 | Effects that apply to damage from a source | `gx-core::replace` source filter | `index` | unknown |
 | 609.7a | Choosing a source of damage | `gx-core::control::choose` source choice filter | `decision` | unknown |
 | 609.7b | Resolved-effect source properties fixed at resolution | `gx-core::replace` source set captured at creation | `index` | follows |
 | 609.7c | Static-ability source properties read continuously | `gx-core::replace` filter read on each event | `index` | unknown |
 | 610 | Group title | none | `definition` | none |
-| 610.1 | One-shot effects happen once, no duration | `gx-core::exec` ops | `op` | definition |
+| 610.1 | One-shot effects happen once, no duration | `gx-core::exec` ops | `op` | n/a |
 | 610.2 | One-shot effects that create delayed triggers | `gx-core::trigger` `DelayedAdd` | `index` | unknown: deferred to 603.7 |
 | 610.3 | Zone change "until" an event, and the return | `gx-core::trigger` delayed return keyed on linked `ObjRef` (`LINK`, `DELAY`, `ctx.event_a`); `DELAY` consumes the link; the delayed trigger carries its object as a one-member event group to `ctx.event_a` | `index` | follows |
 | 610.3a | The event already happened (spell or activated ability): no change | `gx-core::exec` checks source live before moving | `op` | follows |

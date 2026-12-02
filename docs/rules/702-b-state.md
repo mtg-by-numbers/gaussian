@@ -82,48 +82,48 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.131 | Ascend: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.131a | Ascend on an instant or sorcery: blessing on resolution at ten permanents | `gx-compile::routine` head op `DESIGNATE` (the city's blessing) with the count condition | `op` | follows |
-| 702.131b | Ascend on a permanent: blessing any time you control ten permanents | `gx-core::control::ascend` seat check from `before_priority` (not a 704 action) and `gx-ir::statics` `StaticCond::TenPermanents`, counting phased-in permanents via `chars` | `check` | follows |
-| 702.131c | Ascend: the city's blessing is a player designation, permanent for the game | seat `DESIGNATION` bit; `Designate` event | `event` | follows |
-| 702.131d | Ascend: continuous effects reapplied before trigger checks | `gx-core::control::ascend` post-write check in `trigger::after_write` emits `Designate` before `gx-view::derive` refreshes `ce`, `chars` and `trig_index` | `view` | follows |
-| 702.145 | Daybound and nightbound: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.145a | Daybound and nightbound are on opposite faces of DFCs | `gx-compile::layout` face rows | `compile` | follows |
-| 702.145b | Daybound: enter transformed at night; can't transform except by day/night | `gx-core::replace` entry face; transform ban check in the `SetFace` (transform) op | `index` | follows |
-| 702.145c | Daybound: transform at night, immediately, not as an SBA | `gx-core::control::sba` immediate pass reading game `DESIGNATION` (day or night) | `check` | follows |
-| 702.145d | Daybound: neither day nor night with a daybound permanent: it becomes day | `gx-core::control::sba` immediate pass; `Designate` (day or night) | `check` | follows |
-| 702.145e | Nightbound: transform as it becomes day; can't transform otherwise | `gx-core::replace` on `Designate` (day or night); transform ban check | `index` | follows |
-| 702.145f | Nightbound: transform by day, immediately | `gx-core::control::sba` immediate pass | `check` | follows |
-| 702.145g | Nightbound: neither, no daybound permanents: it becomes night | `gx-core::control::sba` immediate pass; `Designate` (day or night) | `check` | follows |
-| 702.155 | Read ahead: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.155a-702.155b | Read ahead: choose a chapter as it enters, enter with that many lore counters; lower chapters don't trigger that turn | `gx-core::replace` entry counters with a choice; chapter trigger filter reads `HISTORY` entered this turn | `index` | follows |
-| 702.155c | Read ahead: redundant instances | keyword `redundant` | `compile` | follows |
-| 702.158 | Space sculptor: group title | `gx-compile::keyword` keyword row | `compile` | not-impl |
-| 702.158a-702.158b | Space sculptor: sector designations alpha, beta, gamma on permanents | object `DESIGNATION` sector (2 bits) | `table` | not-impl |
-| 702.158c | Space sculptor: creatures without a sector get one, chosen by their controllers | `gx-core::control::sba` immediate pass; `gx-core::control::choose` per controller | `check` | not-impl |
-| 702.158d-702.158e | Space sculptor: choosing a sector; same sector | `gx-compile::filter` sector atom | `filter` | not-impl |
-| 702.159 | Visit: group title | `gx-compile::keyword` keyword row | `compile` | not-impl |
-| 702.159a | Visit: triggers on a roll to visit matching a lit number | `gx-view::trig_index` entry on `Act` (roll to visit) ([718](715-723-card-frames.md)) | `index` | not-impl |
-| 702.159b | Visit: claim the prize | `gx-compile::routine` prize paragraph in the visit routine | `compile` | not-impl |
-| 702.169 | Solved: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.169a | Solved: the ability text forms a static, triggered or activated ability | `gx-compile::keyword` gate on the following ability | `compile` | follows |
-| 702.169b | Solved static: active only while solved | `gx-view::ce` entry condition on `DESIGNATION` solved | `view` | follows |
-| 702.169c | Solved trigger: triggers only while solved | `gx-view::trig_index` entry gated on `DESIGNATION` solved | `index` | follows |
-| 702.169d | Solved activated: activate only while solved | `gx-core::legal` restriction on `DESIGNATION` solved | `check` | follows |
-| 702.178 | Max speed: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.178a | Max speed: has the ability while your speed is 4 | `gx-view::ce` layer 6 entry gated on seat `DESIGNATION` (speed) = 4 | `view` | follows |
-| 702.178b | Max speed: functions from the granted ability's zones | `ce` entry zone set copied from the granted ability (113.6c) | `compile` | follows |
-| 702.179 | Start your engines!: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.179a | Start your engines!: no speed becomes 1, as an SBA | `gx-core::control::sba` seat check (704) | `check` | follows |
-| 702.179b-702.179c | Speed: none until set; increase from none sets it | seat speed `DESIGNATION`, 0 = none; `Designate` (speed) event | `event` | follows |
-| 702.179d | Speed: the inherent sourceless trigger on opponents losing life on your turn, once each turn | `gx-view::trig_index` seat-owned entry (no source object), once-per-turn bit in `TALLY` | `index` | follows |
-| 702.179e-702.179f | Max speed is 4; no speed reads as 0 | seat `DESIGNATION` (speed) accessors | `table` | follows |
-| 702.186 | Infinity: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.186a-702.186b | Infinity: has the ability while harnessed | `gx-view::ce` entry gated on the harnessed designation | `view` | follows |
-| 702.195 | Storied: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.195a | Storied: enduring story at three artifacts, Sagas or legendaries | `gx-core::control::sba` seat check pass, reads `CHARS_TYPES` counts | `check` | follows |
-| 702.195b | Storied: enduring story is a player designation | seat `DESIGNATION` bit | `event` | follows |
-| 702.195c | Storied: continuous effects reapplied before trigger checks | `gx-view::derive` refresh before `trig_index` | `view` | follows |
+| 702.131 | Ascend: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (1 scn) |
+| 702.131a | Ascend on an instant or sorcery: blessing on resolution at ten permanents | `gx-compile::routine` head op `DESIGNATE` (the city's blessing) with the count condition | `op` | follows; gx follows (1 scn) |
+| 702.131b | Ascend on a permanent: blessing any time you control ten permanents | `gx-core::control::ascend` seat check from `before_priority` (not a 704 action) and `gx-ir::statics` `StaticCond::TenPermanents`, counting phased-in permanents via `chars` | `check` | follows; gx follows (1 scn) |
+| 702.131c | Ascend: the city's blessing is a player designation, permanent for the game | seat `DESIGNATION` bit; `Designate` event | `event` | follows; gx follows (2 scn) |
+| 702.131d | Ascend: continuous effects reapplied before trigger checks | `gx-core::control::ascend` post-write check in `trigger::after_write` emits `Designate` before `gx-view::derive` refreshes `ce`, `chars` and `trig_index` | `view` | follows; gx follows (1 scn) |
+| 702.145 | Daybound and nightbound: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.145a | Daybound and nightbound are on opposite faces of DFCs | `gx-compile::layout` face rows | `compile` | follows; gx unbuilt |
+| 702.145b | Daybound: enter transformed at night; can't transform except by day/night | `gx-core::replace` entry face; transform ban check in the `SetFace` (transform) op | `index` | follows; gx unbuilt |
+| 702.145c | Daybound: transform at night, immediately, not as an SBA | `gx-core::control::sba` immediate pass reading game `DESIGNATION` (day or night) | `check` | follows; gx unbuilt |
+| 702.145d | Daybound: neither day nor night with a daybound permanent: it becomes day | `gx-core::control::sba` immediate pass; `Designate` (day or night) | `check` | follows; gx unbuilt |
+| 702.145e | Nightbound: transform as it becomes day; can't transform otherwise | `gx-core::replace` on `Designate` (day or night); transform ban check | `index` | follows; gx unbuilt |
+| 702.145f | Nightbound: transform by day, immediately | `gx-core::control::sba` immediate pass | `check` | follows; gx unbuilt |
+| 702.145g | Nightbound: neither, no daybound permanents: it becomes night | `gx-core::control::sba` immediate pass; `Designate` (day or night) | `check` | follows; gx unbuilt |
+| 702.155 | Read ahead: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.155a-702.155b | Read ahead: choose a chapter as it enters, enter with that many lore counters; lower chapters don't trigger that turn | `gx-core::replace` entry counters with a choice; chapter trigger filter reads `HISTORY` entered this turn | `index` | follows; gx unbuilt |
+| 702.155c | Read ahead: redundant instances | keyword `redundant` | `compile` | follows; gx unbuilt |
+| 702.158 | Space sculptor: group title | `gx-compile::keyword` keyword row | `compile` | not-impl: space sculptor keyword absent; gx unbuilt |
+| 702.158a-702.158b | Space sculptor: sector designations alpha, beta, gamma on permanents | object `DESIGNATION` sector (2 bits) | `table` | not-impl: sector designations (alpha, beta, gamma) absent; gx unbuilt |
+| 702.158c | Space sculptor: creatures without a sector get one, chosen by their controllers | `gx-core::control::sba` immediate pass; `gx-core::control::choose` per controller | `check` | not-impl: unassigned-creature sector choice check absent; gx unbuilt |
+| 702.158d-702.158e | Space sculptor: choosing a sector; same sector | `gx-compile::filter` sector atom | `filter` | not-impl: sector choice and same-sector filter absent; gx unbuilt |
+| 702.159 | Visit: group title | `gx-compile::keyword` keyword row | `compile` | not-impl: Attraction visit keyword absent; gx unbuilt |
+| 702.159a | Visit: triggers on a roll to visit matching a lit number | `gx-view::trig_index` entry on `Act` (roll to visit) ([718](715-723-card-frames.md)) | `index` | not-impl: roll-to-visit trigger matching lit numbers absent; gx unbuilt |
+| 702.159b | Visit: claim the prize | `gx-compile::routine` prize paragraph in the visit routine | `compile` | not-impl: claim-the-prize paragraph handling absent; gx unbuilt |
+| 702.169 | Solved: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.169a | Solved: the ability text forms a static, triggered or activated ability | `gx-compile::keyword` gate on the following ability | `compile` | follows; gx unbuilt |
+| 702.169b | Solved static: active only while solved | `gx-view::ce` entry condition on `DESIGNATION` solved | `view` | follows; gx unbuilt |
+| 702.169c | Solved trigger: triggers only while solved | `gx-view::trig_index` entry gated on `DESIGNATION` solved | `index` | follows; gx unbuilt |
+| 702.169d | Solved activated: activate only while solved | `gx-core::legal` restriction on `DESIGNATION` solved | `check` | follows; gx unbuilt |
+| 702.178 | Max speed: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.178a | Max speed: has the ability while your speed is 4 | `gx-view::ce` layer 6 entry gated on seat `DESIGNATION` (speed) = 4 | `view` | follows; gx unbuilt |
+| 702.178b | Max speed: functions from the granted ability's zones | `ce` entry zone set copied from the granted ability (113.6c) | `compile` | follows; gx unbuilt |
+| 702.179 | Start your engines!: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unproven |
+| 702.179a | Start your engines!: no speed becomes 1, as an SBA | `gx-core::control::sba` seat check (704) | `check` | follows; gx unbuilt |
+| 702.179b-702.179c | Speed: none until set; increase from none sets it | seat speed `DESIGNATION`, 0 = none; `Designate` (speed) event | `event` | follows; gx unbuilt |
+| 702.179d | Speed: the inherent sourceless trigger on opponents losing life on your turn, once each turn | `gx-view::trig_index` seat-owned entry (no source object), once-per-turn bit in `TALLY` | `index` | follows; gx unbuilt |
+| 702.179e-702.179f | Max speed is 4; no speed reads as 0 | seat `DESIGNATION` (speed) accessors | `table` | follows; gx unbuilt |
+| 702.186 | Infinity: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.186a-702.186b | Infinity: has the ability while harnessed | `gx-view::ce` entry gated on the harnessed designation | `view` | follows; gx unbuilt |
+| 702.195 | Storied: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
+| 702.195a | Storied: enduring story at three artifacts, Sagas or legendaries | `gx-core::control::sba` seat check pass, reads `CHARS_TYPES` counts | `check` | follows; gx unbuilt |
+| 702.195b | Storied: enduring story is a player designation | seat `DESIGNATION` bit | `event` | follows; gx unbuilt |
+| 702.195c | Storied: continuous effects reapplied before trigger checks | `gx-view::derive` refresh before `trig_index` | `view` | follows; gx unbuilt |
 
 ## How the reference engines do it
 

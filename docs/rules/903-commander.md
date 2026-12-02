@@ -52,49 +52,49 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 903 | Group title | none | `definition` | none |
-| 903.1 | A deck led by a commander | `gx-prog::format` Commander row | `table` | follows |
-| 903.2 | Two-player or multiplayer; default Free-for-All, attack multiple | `gx-prog::format` Commander row | `table` | follows: 2 to 8 seats |
-| 903.3 | The commander: a legendary creature, Vehicle or Spacecraft card | `gx-prog::format` deck check | `check` | follows |
-| 903.3a | "Can be your commander" abilities act at deck construction | `gx-compile::keyword` deck-construction flag | `compile` | follows |
-| 903.3b | A melded commander is the commander | `gx-state::zone` meld keeps the commander marker's card | `event` | follows |
-| 903.3c | A merged permanent with a commander is the commander | `gx-state::zone` merge keeps the commander marker's card | `event` | follows |
-| 903.3d | Controlling or casting "a commander" | `gx-compile::filter` commander predicate on the commander marker | `filter` | follows |
-| 903.3e | "Your commander" sees current characteristics in any zone | `gx-view::chars` read of the commander card wherever it is | `view` | follows |
-| 903.4 | Colour identity: colours and mana symbols in cost and text, including the mana a spell's own effect adds by name or as a choice among fewer than five colours; a commander's identity is written to its owner's seat at setup and limits "any colour in your commander's identity" mana | `gx-compile::layout` identity per card definition; `gx-core::control::commander::start_with`, `gx-state` `commander_mark`, `gx-core::control::activate::identity` | `compile`, `emit`, `ready` | follows |
-| 903.4a | Identity is fixed before the game | `gx-prog::card` identity in the deck facts per card definition | `table` | follows |
-| 903.4b | A colour chosen before the game applies to deck construction | `gx-prog::format` deck check reads the pre-game choice | `check` | partial: deck validator ignores the choice |
-| 903.4c | Reminder text is ignored | `gx-compile::layout` | `compile` | follows |
-| 903.4d | Back faces count | `gx-compile::layout` union over faces | `compile` | follows |
-| 903.4e | Alternative characteristics count | `gx-compile::layout` union over faces | `compile` | follows |
-| 903.4f | Identity is undefined without a commander: such a seat's identity mana abilities add nothing | `gx-core::control::activate::identity` (seat identity 0); `gx-core::exec` identity value op yields undefined | `ready`, `op` | follows |
-| 903.5 | Commander deck construction rules | `gx-prog::format` deck checks | `check` | follows |
-| 903.5a | Exactly 100 cards | `gx-prog::format` deck check | `check` | follows |
-| 903.5b | Singleton by English name, basics excepted | `gx-prog::format` deck check | `check` | follows |
-| 903.5c | Identity within the commander's | `gx-prog::format` deck check | `check` | follows |
-| 903.5d | Basic land types within the commander's identity | `gx-prog::format` deck check | `check` | follows |
-| 903.5e | A commander's own deck-construction abilities apply only while it is the deck's commander, before the game (new at the 2026-11-06 pin) | `gx-prog::format` deck check reads the commander's deck-construction ability (`DeckFacts::as_commander`) | `check` | follows |
-| 903.5f | No sideboards (was 903.5e before the 2026-11-06 pin) | `gx-prog::format` sideboard size 0 | `table` | follows |
-| 903.6 | Commander starts in the command zone; shuffle the rest | `gx-core::control::game` start | `frame` | follows |
-| 903.7 | Life 40, hand of seven | `gx-prog::format` starting life and hand | `table` | follows |
-| 903.8 | Cast from the command zone with tax {2} per previous cast | `gx-core::cost` tax from `CAST_TALLY` | `op` | follows |
-| 903.9 | A commander may return to the command zone | none | `definition` | partial |
-| 903.9a | From graveyard or exile, at state-based check time | `gx-core::control::sba` owner's choice | `check` | follows |
-| 903.9b | Instead of hand or library: a replacement | `gx-core::replace` with a rules entry in `gx-view::repl_index` | `index` | partial: always applied first |
-| 903.9c | A merged or melded commander returns with all components | `gx-core::replace` moves every component | `op` | unknown: not located |
-| 903.10 | Commander win and loss rules | none | `definition` | follows |
-| 903.10a | 21 combat damage from one commander: loss | `gx-core::control::sba` reads `CMDR_DAMAGE` (704.6c) | `check` | follows |
-| 903.11 | No cards from outside the game except by named rules | `gx-prog::format` outside-game pool empty | `table` | partial: wishes reach a sideboard |
-| 903.11a | A card brought in must match name and identity rules | `gx-core::control::choose` filter on identity and name | `check` | not-impl: no check |
+| 903.1 | A deck led by a commander | `gx-prog::format` Commander row | `table` | follows; gx follows (1 scn) |
+| 903.2 | Two-player or multiplayer; default Free-for-All, attack multiple | `gx-prog::format` Commander row | `table` | follows: 2 to 8 seats; gx follows (1 scn) |
+| 903.3 | The commander: a legendary creature, Vehicle or Spacecraft card | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
+| 903.3a | "Can be your commander" abilities act at deck construction | `gx-compile::keyword` deck-construction flag | `compile` | follows; gx unproven |
+| 903.3b | A melded commander is the commander | `gx-state::zone` meld keeps the commander marker's card | `event` | follows; gx unbuilt |
+| 903.3c | A merged permanent with a commander is the commander | `gx-state::zone` merge keeps the commander marker's card | `event` | follows; gx unbuilt |
+| 903.3d | Controlling or casting "a commander" | `gx-compile::filter` commander predicate on the commander marker | `filter` | follows; gx unbuilt |
+| 903.3e | "Your commander" sees current characteristics in any zone | `gx-view::chars` read of the commander card wherever it is | `view` | follows; gx unbuilt |
+| 903.4 | Colour identity: colours and mana symbols in cost and text, including the mana a spell's own effect adds by name or as a choice among fewer than five colours; a commander's identity is written to its owner's seat at setup and limits "any colour in your commander's identity" mana | `gx-compile::layout` identity per card definition; `gx-core::control::commander::start_with`, `gx-state` `commander_mark`, `gx-core::control::activate::identity` | `compile`, `emit`, `ready` | follows; gx follows (1 scn) |
+| 903.4a | Identity is fixed before the game | `gx-prog::card` identity in the deck facts per card definition | `table` | follows; gx unproven |
+| 903.4b | A colour chosen before the game applies to deck construction | `gx-prog::format` deck check reads the pre-game choice | `check` | partial: deck validator ignores the choice; gx unproven |
+| 903.4c | Reminder text is ignored | `gx-compile::layout` | `compile` | follows; gx unproven |
+| 903.4d | Back faces count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
+| 903.4e | Alternative characteristics count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
+| 903.4f | Identity is undefined without a commander: such a seat's identity mana abilities add nothing | `gx-core::control::activate::identity` (seat identity 0); `gx-core::exec` identity value op yields undefined | `ready`, `op` | follows; gx unproven |
+| 903.5 | Commander deck construction rules | `gx-prog::format` deck checks | `check` | follows; gx unproven |
+| 903.5a | Exactly 100 cards | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
+| 903.5b | Singleton by English name, basics excepted | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
+| 903.5c | Identity within the commander's | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
+| 903.5d | Basic land types within the commander's identity | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
+| 903.5e | A commander's own deck-construction abilities apply only while it is the deck's commander, before the game (new at the 2026-11-06 pin) | `gx-prog::format` deck check reads the commander's deck-construction ability (`DeckFacts::as_commander`) | `check` | follows; gx unproven |
+| 903.5f | No sideboards (was 903.5e before the 2026-11-06 pin) | `gx-prog::format` sideboard size 0 | `table` | follows; gx follows (1 scn) |
+| 903.6 | Commander starts in the command zone; shuffle the rest | `gx-core::control::game` start | `frame` | follows; gx follows (1 scn) |
+| 903.7 | Life 40, hand of seven | `gx-prog::format` starting life and hand | `table` | follows; gx follows (1 scn) |
+| 903.8 | Cast from the command zone with tax {2} per previous cast | `gx-core::cost` tax from `CAST_TALLY` | `op` | follows; gx follows (2 scn) |
+| 903.9 | A commander may return to the command zone | none | `definition` | partial: see 903.9a and 903.9b; gx unproven |
+| 903.9a | From graveyard or exile, at state-based check time | `gx-core::control::sba` owner's choice | `check` | follows; gx follows (1 scn) |
+| 903.9b | Instead of hand or library: a replacement | `gx-core::replace` with a rules entry in `gx-view::repl_index` | `index` | partial: always applied first; gx follows (1 scn) |
+| 903.9c | A merged or melded commander returns with all components | `gx-core::replace` moves every component | `op` | unknown: not located; gx unbuilt |
+| 903.10 | Commander win and loss rules | none | `definition` | follows; gx unbuilt |
+| 903.10a | 21 combat damage from one commander: loss | `gx-core::control::sba` reads `CMDR_DAMAGE` (704.6c) | `check` | follows; gx follows (1 scn) |
+| 903.11 | No cards from outside the game except by named rules | `gx-prog::format` outside-game pool empty | `table` | partial: wishes reach a sideboard; gx unproven |
+| 903.11a | A card brought in must match name and identity rules | `gx-core::control::choose` filter on identity and name | `check` | not-impl: no check; gx unbuilt |
 | 903.12 | Brawl option title | none | `definition` | none |
-| 903.12a | Brawl uses Commander rules with changes | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl |
-| 903.12b | Decks usually from Standard cards | `gx-prog::format` Brawl legal-set table, checked at deck build ([15](../hld/15-everything-in.md)) | `deferred` | not-impl |
-| 903.12c | Commander may also be a planeswalker | `gx-prog::format` Brawl deck check | `check` | not-impl |
-| 903.12d | Exactly 60 cards | `gx-prog::format` Brawl deck check | `check` | not-impl |
-| 903.12e | Colourless commander: basics of one type | `gx-prog::format` Brawl deck check | `check` | not-impl |
-| 903.12f | Life 25 in two-player, 30 in multiplayer | `gx-prog::format` Brawl row | `table` | not-impl |
-| 903.12g | First mulligan free | `gx-prog::format` Brawl row | `table` | not-impl |
-| 903.12h | No commander damage loss | `gx-prog::format` Brawl threshold none | `table` | not-impl |
-| 903.13-903.13g | Commander Draft | `gx-prog::format` Commander Draft row: deck from the draft pool, commander rules after ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no draft |
+| 903.12a | Brawl uses Commander rules with changes | `gx-prog::format` Brawl row | `table` | follows |
+| 903.12b | Decks usually from Standard cards | `gx-prog::format` Brawl legal-set table, checked at deck build ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no Brawl legal-set table; gx unproven |
+| 903.12c | Commander may also be a planeswalker | `gx-prog::format` Brawl deck check | `check` | follows |
+| 903.12d | Exactly 60 cards | `gx-prog::format` Brawl deck check | `check` | follows |
+| 903.12e | Colourless commander: basics of one type | `gx-prog::format` Brawl deck check | `check` | follows |
+| 903.12f | Life 25 in two-player, 30 in multiplayer | `gx-prog::format` Brawl row | `table` | follows |
+| 903.12g | First mulligan free | `gx-prog::format` Brawl row | `table` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.12h | No commander damage loss | `gx-prog::format` Brawl threshold none | `table` | not-impl: no Brawl; gx follows (1 scn) |
+| 903.13-903.13g | Commander Draft | `gx-prog::format` Commander Draft row: deck from the draft pool, commander rules after ([15](../hld/15-everything-in.md)) | `deferred` | not-impl: no draft; gx unbuilt |
 
 ## How the reference engines do it
 
