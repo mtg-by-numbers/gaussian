@@ -1,0 +1,80 @@
+# CR ids of variants and casual formats gaussian does not play (owner D-LG1, 12-02):
+# team games and the shared team turns option, Two-Headed Giant, Emperor, Archenemy and
+# its schemes, Planechase, Vanguard, supplementary decks and Power Play. The ledger reads
+# each one `n/a` (docs/hld/16-scenarios.md "Ledger derivation"), exactly as for
+# scenarios/unobservable.txt, and `n/a` is the one status that keeps a bare title id from
+# reading `partial` over them. One id, then its reason. An id may be listed here or in
+# unobservable.txt, never both. Remove a line when gaussian starts to play that variant.
+# The 8xx and 9xx groups need no line: their ids are already `deferred`.
+100.2d supplementary decks (nontraditional cards outside the main deck) are a casual-variant option gaussian does not play
+100.4c Two-Headed Giant is a team variant gaussian does not play
+102.3 a multiplayer game between teams: gaussian plays free-for-all pods with no teams
+103.1a the shared team turns option belongs to team games, which gaussian does not play
+103.1b Archenemy is a casual variant gaussian does not play
+103.1c one card (a Power Play card) sets the starting player; gaussian plays no such card
+103.3a supplementary decks (nontraditional cards outside the main deck) are a casual-variant option gaussian does not play
+103.4a Two-Headed Giant is a team variant gaussian does not play
+103.4b Vanguard is a casual variant gaussian does not play
+103.4e Archenemy is a casual variant gaussian does not play
+103.5a Vanguard is a casual variant gaussian does not play
+103.5d the shared team turns option belongs to team games, which gaussian does not play
+103.6c the shared team turns option belongs to team games, which gaussian does not play
+103.7 Planechase (planes, phenomena, the planar die) is a casual variant gaussian does not play
+103.8b Two-Headed Giant is a team variant gaussian does not play
+104.2c a multiplayer game between teams: gaussian plays free-for-all pods with no teams
+104.2d Emperor is a team variant gaussian does not play
+104.3g a multiplayer game between teams: gaussian plays free-for-all pods with no teams
+104.3i Emperor is a team variant gaussian does not play
+104.4d a multiplayer game between teams: gaussian plays free-for-all pods with no teams
+104.4g a multiplayer game between teams: gaussian plays free-for-all pods with no teams
+104.4h Emperor is a team variant gaussian does not play
+107.11 Planechase (planes, phenomena, the planar die) is a casual variant gaussian does not play
+107.12 Planechase (planes, phenomena, the planar die) is a casual variant gaussian does not play
+108.3a Planechase (planes, phenomena, the planar die) is a casual variant gaussian does not play
+109.2d Archenemy schemes are a casual variant gaussian does not play
+109.4d Planechase (planes, phenomena, the planar die) is a casual variant gaussian does not play
+109.4e Vanguard cards are a casual variant gaussian does not play
+109.4f Archenemy schemes are a casual variant gaussian does not play
+205.3n planar types belong to plane cards, a Planechase card type gaussian does not play
+205.4h Archenemy schemes are a casual variant gaussian does not play
+207.4 Planechase (planes, phenomena, the planar die) is a casual variant gaussian does not play
+211.1 Vanguard is a casual variant gaussian does not play
+212.1 Vanguard is a casual variant gaussian does not play
+311.1 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+311.3 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+311.4 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+311.5 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+311.6 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+311.7 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+312.1 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+312.3 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+312.4 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+312.5 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+312.6 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+312.7 plane and phenomenon cards belong to Planechase, a casual variant gaussian does not play
+313.1 vanguard cards belong to the Vanguard casual variant gaussian does not play
+313.3 vanguard cards belong to the Vanguard casual variant gaussian does not play
+313.4 vanguard cards belong to the Vanguard casual variant gaussian does not play
+313.5 vanguard cards belong to the Vanguard casual variant gaussian does not play
+313.6 vanguard cards belong to the Vanguard casual variant gaussian does not play
+313.7 vanguard cards belong to the Vanguard casual variant gaussian does not play
+314.1 scheme cards belong to Archenemy, a casual variant gaussian does not play
+314.3 scheme cards belong to Archenemy, a casual variant gaussian does not play
+314.4 scheme cards belong to Archenemy, a casual variant gaussian does not play
+314.5 scheme cards belong to Archenemy, a casual variant gaussian does not play
+314.6 scheme cards belong to Archenemy, a casual variant gaussian does not play
+314.7 scheme cards belong to Archenemy, a casual variant gaussian does not play
+506.2b the shared team turns option belongs to team games, which gaussian does not play
+603.10g Planechase (planes, phenomena, the planar die) is a casual variant gaussian does not play
+613.7h Planechase (planes, phenomena, the planar die) is a casual variant gaussian does not play
+613.7i Vanguard is a casual variant gaussian does not play
+701.31a planeswalking (a Planechase action) is a casual variant gaussian does not play
+701.31b planeswalking (a Planechase action) is a casual variant gaussian does not play
+701.31c planeswalking (a Planechase action) is a casual variant gaussian does not play
+701.31d planeswalking (a Planechase action) is a casual variant gaussian does not play
+701.32a setting a scheme in motion and abandoning one are Archenemy actions gaussian does not play
+701.32b setting a scheme in motion and abandoning one are Archenemy actions gaussian does not play
+701.32c setting a scheme in motion and abandoning one are Archenemy actions gaussian does not play
+701.33a setting a scheme in motion and abandoning one are Archenemy actions gaussian does not play
+701.33b setting a scheme in motion and abandoning one are Archenemy actions gaussian does not play
+701.34b Two-Headed Giant is a team variant gaussian does not play

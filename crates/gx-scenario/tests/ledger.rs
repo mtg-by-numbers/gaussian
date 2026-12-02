@@ -6,6 +6,8 @@ gx_alloc::install!();
 use gx_scenario::dsl::Problem;
 use gx_scenario::ledger::{self, Multiplayer, Pin, Status};
 use gx_scenario::run::{self, DryEngine, Outcome, RunResult};
+#[path = "ledger/variant_only.rs"]
+mod variant_only;
 
 const PIN: &str =
     "# ids\n101\n101.4\n119\n119.1\n119.1a\n119.3\n119.5\n400\n400.7\n400.7a\n400.7b\n400.7c\n";
@@ -305,8 +307,11 @@ fn titles_follow_their_subrules_and_unobservable_ids_are_na() {
     );
     assert_eq!(ledger::subrules(&pin, "119.1"), ["119.1a"]);
     assert!(ledger::subrules(&pin, "119.5").is_empty());
-    let (un, problems) =
-        ledger::Unobservable::parse("# why\n400.7c bits are OR'd\n999.1 x\n119.3\n", &pin);
+    let (un, problems) = ledger::Unobservable::parse(
+        "# why\n400.7c bits are OR'd\n999.1 x\n119.3\n",
+        &pin,
+        "scenarios/unobservable.txt",
+    );
     assert_eq!(problems.len(), 2, "{problems:?}");
     let multi = Multiplayer::default();
     let pass = |cites: &[&str]| result("scenarios/400/p.scn", cites, 2, Outcome::Pass);

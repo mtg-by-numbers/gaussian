@@ -29,12 +29,13 @@ use gx_compile::statics::{Op, Rel, Scope};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::{class, class_of};
+use gx_front::census::Schema;
 use gx_front::ir::ability::Ability;
-use gx_front::ir::card::Card;
 use gx_front::ir::filter::CardType;
 use gx_front::ir::statics::Scope as IrScope;
+use gx_front::json::Value;
 use gx_front::lower::{self, Lowered};
-use gx_front::ogram;
+use gx_front::ogram::{self, FaceRec};
 use gx_state::event::{Event, EventKind};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -257,9 +258,21 @@ fn lord<'a>(pool: &'a [Lowered], id: &str, other: bool) -> (&'a Lowered, (i16, i
     (l, pump)
 }
 
-/// The pinned Aura or Equipment face `id` (subtype `sub`) whose only static
-/// pumps the object it is attached to, lowered from its text with only that
-/// static (its enchant or equip ability is another family).
+/// Whether `a` is a `Static` ability (through any presentation wrapper).
+fn is_static(mut a: &Value) -> bool {
+    while a.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        a = a
+            .get("args")
+            .and_then(|x| x.get("ability"))
+            .unwrap_or(&Value::Null);
+    }
+    a.get("kind").and_then(Value::str) == Some("Static")
+}
+
+/// The pinned Aura or Equipment face `id` (subtype `sub`) whose every static
+/// lowers through `judge`, leaving one static that pumps the object it is
+/// attached to (its non-static abilities are stripped so the test exercises
+/// attachment via an `Attach` event).
 fn attachment(
     dir: &std::path::Path,
     id: &str,
@@ -267,6 +280,7 @@ fn attachment(
     ty: CardType,
 ) -> Option<(Lowered, (i16, i16))> {
     let rel = ogram::Release::open(dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
     let mut found = None;
     rel.faces(|f, _| {
         if found.is_some()
@@ -283,30 +297,48 @@ fn attachment(
             return;
         }
         let abilities = f.card.get("abilities").and_then(|a| a.arr()).unwrap_or(&[]);
-        let statics: Vec<Ability> = abilities
-            .iter()
-            .filter(|a| a.get("kind").and_then(|k| k.str()) == Some("Static"))
-            .filter_map(|a| lower::ability::ability(a).ok())
-            .collect();
-        let [Ability::Static(s)] = statics.as_slice() else {
+        let static_nodes: Vec<Value> = abilities.iter().filter(|a| is_static(a)).cloned().collect();
+        if static_nodes.is_empty() {
+            return;
+        }
+        let Some(obj) = f.card.obj() else {
+            return;
+        };
+        let card = Value::Obj(
+            obj.iter()
+                .map(|(k, v)| {
+                    let v = if k == "abilities" {
+                        Value::Arr(static_nodes.clone())
+                    } else {
+                        v.clone()
+                    };
+                    (k.clone(), v)
+                })
+                .collect(),
+        );
+        let g = FaceRec {
+            oracle_id: f.oracle_id.clone(),
+            face_index: f.face_index,
+            layout: f.layout.clone(),
+            pool: f.pool,
+            status: f.status.clone(),
+            readings: f.readings,
+            card,
+            printed_pt: f.printed_pt.clone(),
+            name: String::new(),
+        };
+        let Ok(l) = lower::judge(&schema, &g) else {
+            return;
+        };
+        if !l.card.is(ty) {
+            return;
+        }
+        let [Ability::Static(s)] = l.card.abilities.as_slice() else {
             return;
         };
         if s.scope != IrScope::Attached {
             return;
         }
-        let card = Card {
-            types: vec![ty],
-            subtypes: vec![sub.to_owned()],
-            abilities: statics.clone(),
-            ..Card::default()
-        };
-        let l = Lowered {
-            oracle_id: f.oracle_id.clone(),
-            name: String::new(),
-            kinds: Default::default(),
-            card,
-            ..Default::default()
-        };
         let Some(r) = compiled(&l) else {
             return;
         };

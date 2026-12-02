@@ -1,9 +1,10 @@
-# Scenario files, the multiplayer list and the unobservable list (docs/hld/16-scenarios.md).
+# Scenario files, the multiplayer list, the unobservable list and the variant-only list (docs/hld/16-scenarios.md).
 filegroup(
     name = "corpus",
     srcs = glob(["**/*.scn"]) + [
         "multiplayer.txt",
         "unobservable.txt",
+        "variant-only.txt",
     ],
     visibility = ["//visibility:public"],
 )

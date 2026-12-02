@@ -566,6 +566,15 @@ impl CoreEngine {
     ) -> Option<R> {
         each!(self, g => Some(f(g.g.regions().erased(), g.d.regions())), None)
     }
+
+    /// The current game's card table; `None` before a setup.
+    pub fn program(&self) -> Option<&ScenarioProgram> {
+        match &self.game {
+            Some(Either::N4(g)) => Some(&g.prog),
+            Some(Either::N8(g)) => Some(&g.prog),
+            None => None,
+        }
+    }
 }
 
 impl Engine for CoreEngine {

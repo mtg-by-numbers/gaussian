@@ -30,6 +30,7 @@ mod faces;
 mod flow;
 mod keyword_counters;
 mod mana;
+mod names;
 mod pips;
 mod routine;
 mod statics;
@@ -216,6 +217,7 @@ pub struct ScenarioProgram {
     no_subtype_kinds: bool,  // `SubtypeKindsUnread` (CR 205.3d)
     no_hand_abilities: bool, // `CyclingHandIgnored` (CR 702.29a)
     ward_costs: Vec<Pips>,   // `program::ward`
+    choosable: Vec<u32>,     // `program::names`
 }
 
 /// The `Program::has_*` facts of the rows' lane-filled fields
@@ -733,6 +735,9 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .filter(|_| !self.no_hand_abilities)
             .map_or(0, |r| r.hand_abilities)
+    }
+    fn choosable_names(&self) -> &[u32] {
+        &self.choosable
     }
 }
 
