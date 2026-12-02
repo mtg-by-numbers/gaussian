@@ -101,9 +101,32 @@ impl Pool {
             .as_ref()
     }
 
+    /// Lowers every unset slot in `positions` with one [`Index::lower`] call.
+    ///
+    /// On error leaves the slots untouched so [`Pool::lowered`] falls back
+    /// per card and isolates any unreadable entry to its own slot.
+    fn fill(&self, positions: impl IntoIterator<Item = usize>) {
+        let pending: Vec<usize> = positions
+            .into_iter()
+            .filter(|&i| self.slots.get(i).is_some_and(|s| s.get().is_none()))
+            .collect();
+        if pending.is_empty() {
+            return;
+        }
+        let ids = pending.iter().filter_map(|&i| self.index.id_at(i));
+        if let Ok(cards) = self.index.lower(ids) {
+            for (i, card) in pending.into_iter().zip(cards) {
+                if let Some(slot) = self.slots.get(i) {
+                    let _ = slot.set(Some(card));
+                }
+            }
+        }
+    }
+
     /// Every lowered card, in Oracle-id order (lowers them all: for the
     /// stand-in stock only).
     pub fn all(&self) -> impl Iterator<Item = &lower::Lowered> {
+        self.fill(0..self.slots.len());
         (0..self.slots.len()).filter_map(|i| self.lowered(i))
     }
 
@@ -114,7 +137,7 @@ impl Pool {
 
     /// How many cards have been lowered so far.
     pub fn lowered_count(&self) -> usize {
-        self.slots.iter().filter(|s| s.get().is_some()).count()
+        filled(&self.slots)
     }
 
     /// The Oracle id a list line names: itself when it is a pool card's
@@ -256,6 +279,7 @@ pub fn link(pool: &Pool, lists: &[List]) -> Result<Linked, Refused> {
             Vec::new(),
         ));
     }
+    pool.fill(chosen.iter().copied());
     for (&line, &id) in &seen {
         if let Some(id) = id.filter(|id| pool.position(id).is_some()) {
             let r = pool.reasons(id);
@@ -288,6 +312,7 @@ fn assemble(
     if let Some(n) = lists.iter().map(List::size).find(|&n| n > MAX_DECK) {
         return Err(Refused::one(OVERSIZE, n as usize, Vec::new()));
     }
+    pool.fill(chosen.iter().copied());
     let cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered(i)).collect();
     let book = RealBook::of(&cards)
         .map_err(|e| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]))?;
@@ -355,5 +380,50 @@ impl Linked {
             sideboard: &[],
         };
         gx_prog::format::check(format, &self.facts, &deck)
+    }
+}
+
+/// Counts slots holding a lowered value (`Some(Some(_))`), skipping unset
+/// slots and unreadable entries (`Some(None)`).
+fn filled<T>(slots: &[OnceLock<Option<T>>]) -> usize {
+    slots
+        .iter()
+        .filter(|s| matches!(s.get(), Some(Some(_))))
+        .count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lowered_count_skips_unreadable_slots() {
+        let slots: [OnceLock<Option<u8>>; 3] = [OnceLock::new(), OnceLock::new(), OnceLock::new()];
+        let _ = slots[0].set(Some(1));
+        let _ = slots[1].set(None);
+        assert_eq!(filled(&slots), 1);
+    }
+
+    #[test]
+    fn fill_matches_lazy_lowering() {
+        let batched = match Pool::load() {
+            Ok(p) => p,
+            Err(Missing::Absent) => {
+                println!("link: SKIP: {}", ogram::ABSENT);
+                return;
+            }
+            Err(Missing::Broken(e)) => panic!("{e}"),
+        };
+        let lazy = Pool::load().unwrap_or_else(|e| panic!("{e:?}"));
+        batched.fill(0..3);
+        assert_eq!(batched.lowered_count(), 3);
+        for i in 0..3 {
+            let a = batched.lowered(i).expect("batched slot");
+            let b = lazy.lowered(i).expect("lazy slot");
+            assert_eq!(a.oracle_id, b.oracle_id, "oracle_id at {i}");
+            assert_eq!(a.name, b.name, "name at {i}");
+            assert_eq!(a.card, b.card, "card at {i}");
+        }
+        assert_eq!(lazy.lowered_count(), 3);
     }
 }
