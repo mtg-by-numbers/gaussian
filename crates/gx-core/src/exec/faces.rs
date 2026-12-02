@@ -163,11 +163,18 @@ impl Exec<'_> {
         self.finish_copy(g, a, o.slot, tgts, pc)
     }
 
+    /// Marks register `dst` dead (CR 608.2b: an op that reads it skips).
+    pub(super) fn kill(&mut self, dst: Arg) {
+        if let Arg::Reg(r) = dst {
+            self.regs.dead |= 1 << r;
+        }
+    }
+
     /// Finishes a creation or stack copy after its batch ran: sets register
     /// `a` to `slot`'s current `ObjRef` when occupied, and requests
-    /// `NEW_TARGETS` when `tgts` is set (CR 707.10, 707.10c). A replaced-away
-    /// creation or copy leaves `slot` free, leaves `a` alone, and skips
-    /// `NEW_TARGETS`.
+    /// `NEW_TARGETS` when `tgts` is set (CR 707.10, 707.10c). No token made:
+    /// `a` is dead (608.2b: an op that reads it skips); a replaced-away
+    /// creation or copy leaves `slot` free and skips `NEW_TARGETS`.
     fn finish_copy<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
@@ -317,7 +324,8 @@ impl Exec<'_> {
 
     /// A token with copiable values `v` (its card and face; CR 111.4,
     /// 707.2), owned and controlled by `seat` (111.2), onto the
-    /// battlefield; register `a` holds it after (400.7). No free slot is a
+    /// battlefield; register `a` holds it after (400.7). No token made: `a`
+    /// is dead (608.2b: an op that reads it skips). No free slot is a
     /// capacity refusal.
     fn create_token<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
@@ -336,6 +344,7 @@ impl Exec<'_> {
         // CR 111.5, 304.4, 307.4: an instant or sorcery can't enter the
         // battlefield, so a token copy of one is not created.
         if self.prog_face(card, face).types & SPELL_TYPES != 0 {
+            self.kill(a);
             return Ok(());
         }
         // CR 111.1: each token is a new object. In an open batch the
@@ -358,6 +367,7 @@ impl Exec<'_> {
         )
         .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(seat) << 24)
         .with_flags(CREATE_TOKEN);
+        self.kill(a);
         self.stage(ev, pc)?;
         let o = ObjRef {
             slot: slot as u16,

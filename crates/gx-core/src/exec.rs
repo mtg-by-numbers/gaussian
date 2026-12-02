@@ -1285,7 +1285,7 @@ impl<'w> Exec<'w> {
             return Ok(());
         };
         let now = if self.open {
-            obj.incarnation.wrapping_add(1)
+            zone::next_incarnation(obj.incarnation)
         } else {
             self.flush::<J, L, G>(g, d, log, pc)?;
             let slot = obj.slot as usize;
