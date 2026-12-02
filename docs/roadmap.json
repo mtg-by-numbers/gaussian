@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-02T00:11",
+  "as_of": "2026-12-02T05:45",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -93,7 +93,7 @@
           "start": "2026-11-29T12:02",
           "end": "2026-12-03",
           "state": "active",
-          "measure": "identity, mana, 103.1, stand-ins"
+          "measure": "identity, mana, 103.1, format life, stand-ins"
         },
         {
           "name": "Attachments, control change, protection",
@@ -121,7 +121,7 @@
           "start": "2026-11-29T13:50",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "parts 1 to 3, trample b and d, signature-bit consumers",
+          "measure": "trample b-d, face-down, morph/disguise, role faces",
           "open": true
         },
         {
@@ -129,21 +129,21 @@
           "start": "2026-11-30",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "engine in; card lowering pending"
+          "measure": "prototype compiled, class lowered; case pending"
         },
         {
           "name": "Monarch and initiative designations",
           "start": "2026-11-30",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "engine in; card lowering pending"
+          "measure": "monarch statics compiled; initiative lowering pending"
         },
         {
           "name": "MDFC lands and DFC transform",
           "start": "2026-11-30",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "engine in; card lowering pending"
+          "measure": "engine + restamps in; card lowering pending"
         },
         {
           "name": "Battles and Sieges",
@@ -314,8 +314,8 @@
           "name": "Object properties",
           "start": "2026-12-01",
           "end": "2026-12-09",
-          "state": "planned",
-          "measure": "attached-to reading lowered; 556 cards"
+          "state": "active",
+          "measure": "attached-to lowered, host filters; 556 cards"
         },
         {
           "name": "Target opponent",
@@ -356,7 +356,7 @@
           "start": "2026-12-01T02:05",
           "end": "2026-12-05",
           "state": "active",
-          "measure": "lane scenarios and mutants landing"
+          "measure": "scenarios/mutants, red-first & coverage tools"
         },
         {
           "name": "Reviews and audits of main",
@@ -375,10 +375,10 @@
         },
         {
           "name": "Cross-engine harness (gx-oracle)",
-          "start": "2026-12-05",
+          "start": "2026-12-02",
           "end": "2026-12-17",
-          "state": "planned",
-          "measure": "six module stubs; no exporters yet"
+          "state": "active",
+          "measure": "canon/trace, golden vectors, parity.py; adapters next"
         },
         {
           "name": "Analytics: ledger, reach, speed over time",
@@ -429,6 +429,13 @@
           "measure": "new baseline; one row report-only"
         },
         {
+          "name": "Cross-engine performance comparison",
+          "start": "2026-12-02T02:30",
+          "end": "2026-12-02T04:58",
+          "state": "done",
+          "measure": "tools/xengine harness; four-engine wall-clock doc"
+        },
+        {
           "name": "Search tree and determinisation (gx-search)",
           "start": "2026-12-05",
           "end": "2026-12-31",
@@ -446,7 +453,14 @@
           "start": "2026-11-29T13:00",
           "end": "2026-12-03",
           "state": "active",
-          "measure": "lobby, art, toss, fixed deal"
+          "measure": "lobby, art, toss, in-process gx-policy bots"
+        },
+        {
+          "name": "Bot policies (gx-policy)",
+          "start": "2026-12-02T04:59",
+          "end": "2026-12-02T05:44",
+          "state": "done",
+          "measure": "trait, seeded draw, five baselines (through heuristic)"
         },
         {
           "name": "Browser WASM client (gx-client)",
