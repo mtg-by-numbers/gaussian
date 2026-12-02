@@ -92,19 +92,26 @@ fn begin_resolving_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some(spell) = super::faces::spell_at(cx.g, prog, card.slot, face) else {
         return Ok(());
     };
-    // CR 118.6, 118.6a: without an alternative cost ("without paying its mana
-    // cost"), a face with no mana cost has an unpayable cost and is not cast.
-    if !free
-        && cx
-            .g
-            .regions()
+    let Some(card_id) =
+        cx.g.regions()
             .slots
             .get(usize::from(card.slot))
-            .is_some_and(|s| prog.face(s.card, face).no_cost)
-    {
+            .map(|s| s.card)
+    else {
+        return Ok(());
+    };
+    let printed = prog.face(card_id, face);
+    // CR 118.6, 118.6a: without an alternative cost ("without paying its mana
+    // cost"), a face with no mana cost has an unpayable cost and is not cast.
+    if !free && printed.no_cost {
         return Ok(());
     }
     if !super::candidates::targets_feasible(cx, &spell, card.slot, seat)? {
+        return Ok(());
+    }
+    // CR 205.4e: a legendary instant or sorcery needs a controlled legendary
+    // creature or planeswalker even when cast during a resolution or for free.
+    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
         return Ok(());
     }
     // The flags go into the frame with its push: no write after the mark

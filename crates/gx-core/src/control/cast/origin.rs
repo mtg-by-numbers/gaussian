@@ -163,7 +163,7 @@ fn flashback_castable<
         return Ok(false);
     }
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
-    if !legendary_allowed(cx, seat, printed.types, printed.supertypes) {
+    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
         return Ok(false);
     }
     let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
@@ -189,87 +189,6 @@ fn flashback_castable<
     let admit = super::super::admit::listing(cx, seat, slot, None);
     let red = own_reduction(cx, seat, card, 0)?;
     Ok(mana::pays(&memo.pot, &locked_total(&spell, &red), admit))
-}
-
-/// Card types gated by CR 205.4e (legendary instants and sorceries).
-const LEGENDARY_SPELL: u16 =
-    gx_prog::subtype_kinds::ty::INSTANT | gx_prog::subtype_kinds::ty::SORCERY;
-
-/// `UNCASTABLE | LEGENDARY_SPELL`: one bitmask test on `printed.types` gates
-/// both uncastable card types and legendary instants/sorceries.
-pub(super) const TYPE_GATE: u16 = super::UNCASTABLE | LEGENDARY_SPELL;
-
-/// Permanent card types that satisfy CR 205.4e (legendary creature or planeswalker).
-const LEGENDARY_HOLDER: u16 =
-    gx_prog::subtype_kinds::ty::CREATURE | gx_prog::subtype_kinds::ty::PLANESWALKER;
-
-/// Checks `types` and `supertypes` once `types & TYPE_GATE != 0`: rejects
-/// uncastable types (CR 305.9, 311.2..315.3) and legendary instants/sorceries
-/// whose controller controls no phased-in legendary creature or planeswalker
-/// (CR 205.4e).
-#[cold]
-#[inline(never)]
-pub(super) fn type_gate_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    types: u16,
-    supertypes: u8,
-) -> bool {
-    if types & super::UNCASTABLE != 0 {
-        return false;
-    }
-    if supertypes & gx_view::sba_cand::ty::LEGENDARY != 0 {
-        return controls_legend(cx, seat);
-    }
-    true
-}
-
-/// Whether `seat` satisfies CR 205.4e for a spell of printed card types
-/// `types` and supertypes `supertypes` (used by the flashback listing).
-#[inline(always)]
-fn legendary_allowed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    types: u16,
-    supertypes: u8,
-) -> bool {
-    if supertypes & gx_view::sba_cand::ty::LEGENDARY != 0 && types & LEGENDARY_SPELL != 0 {
-        return controls_legend(cx, seat);
-    }
-    true
-}
-
-#[cold]
-#[inline(never)]
-fn controls_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-) -> bool {
-    use gx_view::derive::{Buffer, ViewId};
-    if cx.pull(ViewId::Chars).is_err() {
-        return false;
-    }
-    let v = cx.d.view();
-    let r = cx.g.regions();
-    let bf = zone::battlefield(r.n);
-    for &si in zone::segment(r.order, r.zones, r.index, bf) {
-        let Some(s) = r.slots.get(usize::from(si)) else {
-            continue;
-        };
-        if s.status & status::PHASED_OUT != 0 {
-            continue;
-        }
-        let Some(e) = chars::get(&v, usize::from(si)) else {
-            continue;
-        };
-        if e.controller() == seat
-            && gx_view::sba_cand::supertypes(&e) & gx_view::sba_cand::ty::LEGENDARY != 0
-            && chars::types(&e) & LEGENDARY_HOLDER != 0
-        {
-            return true;
-        }
-    }
-    false
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,

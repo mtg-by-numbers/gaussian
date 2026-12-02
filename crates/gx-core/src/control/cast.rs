@@ -52,6 +52,7 @@ mod facedown;
 mod faces;
 mod flex;
 mod kick;
+mod legend;
 pub(crate) mod modes;
 pub(crate) mod origin;
 mod targets;
@@ -255,15 +256,25 @@ fn castable_card<
     let Some(spell) = prog.spell(card, face).filter(|_| in_hand || command) else {
         return Ok(false);
     };
+    // The printed checks and locked total depend only on (card, face) and the
+    // board (fixed within a listing), so a second copy in hand reuses the
+    // previous answer and only re-checks target feasibility when payable.
+    if !command
+        && let Some((c, f, ok)) = memo.paid
+        && (c, f) == (card, face)
+    {
+        return Ok(ok && targets_feasible(cx, &spell, slot, seat)?);
+    }
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
     // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
     let printed = prog.face(card, face);
     if printed.no_cost {
         return Ok(false);
     }
-    if printed.types & origin::TYPE_GATE != 0
-        && !origin::type_gate_ok(cx, seat, printed.types, printed.supertypes)
-    {
+    if printed.types & UNCASTABLE != 0 {
+        return Ok(false);
+    }
+    if !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
         return Ok(false);
     }
     if spell.timing == Timing::Sorcery
@@ -278,14 +289,6 @@ fn castable_card<
     // have a mode whose targets are.
     if !targets_feasible(cx, &spell, slot, seat)? {
         return Ok(false);
-    }
-    // The locked total depends only on the card and face (and the board,
-    // fixed within a listing), so a copy of the last card has the same answer.
-    if !command
-        && let Some((c, f, ok)) = memo.paid
-        && (c, f) == (card, face)
-    {
-        return Ok(ok);
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
     if MODS {
@@ -349,9 +352,9 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let more = if cx.env.flex_pips {
         list_flex(cx, seat, sink, held)
     } else if prog.has_cost_mods() {
-        list_with(cx, seat, sink, Listing::<true, false>::new(), held)
+        list_with::<_, _, _, _, true, false>(cx, seat, sink, held)
     } else {
-        list_with(cx, seat, sink, Listing::<false, false>::new(), held)
+        list_with::<_, _, _, _, false, false>(cx, seat, sink, held)
     };
     match other {
         Some(mut h) if merged => {
@@ -375,14 +378,14 @@ fn list_flex<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     held: Option<&mut Held>,
 ) -> bool {
     if cx.env.derive.prog.has_cost_mods() {
-        list_with(cx, seat, sink, Listing::<true, true>::new(), held)
+        list_with::<_, _, _, _, true, true>(cx, seat, sink, held)
     } else {
-        list_with(cx, seat, sink, Listing::<false, true>::new(), held)
+        list_with::<_, _, _, _, false, true>(cx, seat, sink, held)
     }
 }
 
-/// [`list`] over `memo`.
-#[inline(always)]
+/// [`list`] over a fresh [`Listing`].
+#[inline(never)]
 fn list_with<
     J: Journal,
     L: FullLog + ?Sized,
@@ -394,9 +397,9 @@ fn list_with<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    mut memo: Listing<MODS, FLEX>,
     mut held: Option<&mut Held>,
 ) -> bool {
+    let mut memo = Listing::<MODS, FLEX>::new();
     // A program with no multi-faced card lists exactly as before faces
     // existed: one read of the program fact per listing (11, third build).
     let faced = cx.env.derive.prog.has_faces();
@@ -426,12 +429,6 @@ fn list_with<
         }
     }
     true
-}
-
-fn put(body: &mut [u8], at: usize, v: &[u8]) {
-    if let Some(b) = body.get_mut(at..at + v.len()) {
-        b.copy_from_slice(v);
-    }
 }
 
 fn obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -514,6 +511,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             if cx.read(at + FLAGS, 1) as u8 & flag::NEW_TARGETS != 0 {
                 return resolving::new_targets_chosen(cx, f);
+            }
+            if !legend::slot_allowed(cx, o.slot, seat) {
+                return abandon(cx, f);
             }
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
         }
