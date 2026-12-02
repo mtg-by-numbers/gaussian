@@ -1,0 +1,174 @@
+//! Census of compiled card data wired into [`RealBook`] (`Program`).
+//!
+//! Each class checks whether data [`gx_compile::layout::compile`] emits
+//! reaches the engine through `RealBook`'s [`Program`] methods. Classes in
+//! [`KNOWN_GAPS`] are pinned gaps that may only shrink; any other class with
+//! an unserved compiled card fails the test, and a pinned gap whose cards are
+//! all served fails as stale. Prints counts only (no card names or Oracle
+//! ids); skips, saying so, when the release is absent.
+
+gx_alloc::install!();
+
+use gx_bench::real::RealBook;
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{Row, compile};
+use gx_front::lower::{self, Lowered};
+use gx_front::ogram;
+use gx_view::derive::Program;
+
+/// Maximum compiled pool cards sampled per class (Oracle-id order) so one
+/// [`RealBook::of`] holds the whole sample without hitting routine-id caps.
+const SAMPLE_CAP: usize = 1_000;
+
+/// Pinned wiring gaps in [`RealBook`] (sorted). This list may only shrink;
+/// fixing a gap is `crates/gx-bench/src` work.
+const KNOWN_GAPS: &[&str] = &["face_down_cast", "flex_pips"];
+
+struct Class {
+    name: &'static str,
+    has: fn(&Row) -> bool,
+    served: fn(&RealBook, u16, &Row) -> bool,
+}
+
+const CLASSES: &[Class] = &[
+    Class {
+        name: "flex_pips",
+        has: |row| !row.flex.is_empty(),
+        served: |book, id, row| {
+            book.has_flex_pips() && book.flex_pips(id, 0) == row.flex.as_slice()
+        },
+    },
+    Class {
+        name: "static_conds",
+        has: |row| row.statics.iter().any(|s| s.cond != 0),
+        served: |book, id, row| {
+            book.has_static_conds()
+                && row
+                    .statics
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| s.cond != 0)
+                    .all(|(i, s)| {
+                        u8::try_from(i).is_ok_and(|idx| book.static_cond(id, 0, idx) == s.cond)
+                    })
+        },
+    },
+    Class {
+        name: "face_down_cast",
+        has: |row| row.mech.morph.is_some(),
+        served: |book, id, _| book.has_face_down_cast(id),
+    },
+    Class {
+        name: "class_levels",
+        has: |row| row.class.is_some(),
+        served: |book, _, _| book.has_class_levels(),
+    },
+    Class {
+        name: "casting",
+        has: |row| !row.casting.records.is_empty(),
+        served: |book, id, row| {
+            book.has_casting() && book.casting(id, 0) == row.casting.records.as_slice()
+        },
+    },
+    Class {
+        name: "landwalk",
+        has: |row| row.mech.landwalk != 0,
+        served: |book, _, _| book.has_landwalk(),
+    },
+];
+
+fn skip() {
+    println!("real_wiring: SKIP: {}", ogram::ABSENT);
+}
+
+fn check_known_gaps() {
+    assert!(
+        KNOWN_GAPS.windows(2).all(|w| w[0] < w[1]),
+        "KNOWN_GAPS must be strictly sorted"
+    );
+    for &name in KNOWN_GAPS {
+        assert!(
+            CLASSES.iter().any(|c| c.name == name),
+            "KNOWN_GAPS entry `{name}` is not a class in CLASSES"
+        );
+    }
+}
+
+fn check_class(class: &Class, pool: &[(&Lowered, Row)]) -> Option<String> {
+    let sample: Vec<(&Lowered, &Row)> = pool
+        .iter()
+        .filter(|(_, row)| (class.has)(row))
+        .take(SAMPLE_CAP)
+        .map(|(l, row)| (*l, row))
+        .collect();
+    if sample.is_empty() {
+        println!("real_wiring: {} vacuous", class.name);
+        return None;
+    }
+    let lowered: Vec<&Lowered> = sample.iter().map(|(l, _)| *l).collect();
+    let book = RealBook::of(&lowered)
+        .unwrap_or_else(|e| panic!("real_wiring: {}: RealBook::of failed: {e}", class.name));
+    assert_eq!(
+        book.len(),
+        sample.len(),
+        "real_wiring: {}: RealBook card count matches sample",
+        class.name
+    );
+    let mut unserved = 0usize;
+    for (k, (_, row)) in sample.iter().enumerate() {
+        let id = u16::try_from(k + 1).expect("sample index fits u16");
+        let book_row = book.row(id).expect("card id is in RealBook");
+        assert!(
+            book_row.types == row.types
+                && book_row.cost == row.cost
+                && book_row.mana_value == row.mana_value
+                && (class.has)(book_row),
+            "real_wiring: {}: card id {id} matches compiled row",
+            class.name
+        );
+        if !(class.served)(&book, id, row) {
+            unserved += 1;
+        }
+    }
+    println!(
+        "real_wiring: {} cards={} unserved={unserved}",
+        class.name,
+        sample.len()
+    );
+    let pinned = KNOWN_GAPS.binary_search(&class.name).is_ok();
+    if unserved > 0 && !pinned {
+        return Some(format!(
+            "real_wiring: {} cards={} unserved={unserved}: compiled data the real-card program ignores",
+            class.name,
+            sample.len()
+        ));
+    }
+    if unserved == 0 && pinned {
+        return Some(format!(
+            "real_wiring: {} cards={} unserved=0: stale: remove it from KNOWN_GAPS",
+            class.name,
+            sample.len()
+        ));
+    }
+    None
+}
+
+#[test]
+fn compiled_card_data_reaches_the_real_program() {
+    check_known_gaps();
+    let Some(dir) = ogram::default_dir() else {
+        return skip();
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let all = lower::cached(&rel).expect("the release lowers");
+    let st = Subtypes::default();
+    let pool: Vec<(&Lowered, Row)> = all
+        .iter()
+        .filter_map(|l| compile(&l.card, &st).ok().map(|r| (l, r)))
+        .collect();
+    let failures: Vec<String> = CLASSES
+        .iter()
+        .filter_map(|c| check_class(c, &pool))
+        .collect();
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
