@@ -19,11 +19,12 @@ else running. Total: about 30 minutes from login to results, under 45 with slow 
 | 5 copy out, stop the box | here | 1 min | under 1 MB down |
 
 ```sh
-# 0. Here: package both local branches (COMMIT records the commit).
-G=~/projects/gorge/.worktrees/perf-compare X=~/projects/gaussian/.worktrees/perf-compare
+# 0. Here: package both local branches (COMMIT records the commit) and the substituted names directory (untracked; never committed).
+G=~/projects/gorge/.worktrees/perf-compare X=~/projects/gaussian/.worktrees/perf-compare SUBS=~/pc-subs-names
 git -C $G archive --prefix=gorge/ --add-virtual-file=gorge/COMMIT:$(git -C $G rev-parse HEAD) HEAD | gzip > ~/pc-gorge.tgz
 git -C $X archive --prefix=gaussian/ --add-virtual-file=gaussian/COMMIT:$(git -C $X rev-parse HEAD) HEAD | gzip > ~/pc-gaussian.tgz
-scp ~/pc-gorge.tgz ~/pc-gaussian.tgz BOX:
+tar czf ~/pc-subs.tgz -C "$SUBS" .
+scp ~/pc-gorge.tgz ~/pc-gaussian.tgz ~/pc-subs.tgz BOX:
 
 # 1. Box: toolchains.
 sudo apt-get update -qq && sudo apt-get install -y -qq build-essential git curl python3 linux-tools-common "linux-tools-$(uname -r)"
@@ -31,7 +32,7 @@ sudo sysctl -w kernel.perf_event_paranoid=1
 curl -fsSL https://go.dev/dl/go1.26.3.linux-amd64.tar.gz | sudo tar -C /usr/local -xz
 curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.98.0
 export PATH=/usr/local/go/bin:$HOME/.cargo/bin:$PATH
-mkdir -p ~/pc && cd ~/pc && tar xzf ~/pc-gorge.tgz && tar xzf ~/pc-gaussian.tgz
+mkdir -p ~/pc/subs && cd ~/pc && tar xzf ~/pc-gorge.tgz && tar xzf ~/pc-gaussian.tgz && tar xzf ~/pc-subs.tgz -C ~/pc/subs
 
 # 1b. The third-party engine is named only on the box. From the owner's private notes, write
 # ~/pc/gaussian/tools/xengine/third-party/local.env with these three lines (values from the notes,
@@ -50,21 +51,31 @@ gorge/scripts/perf-compare-build.sh --out ~/pc/bin --gaussian ~/pc/gaussian --th
 # 3. Four-engine deck check: zero stand-ins; stops unless two decks survive on all four.
 gorge/scripts/perf-compare-common-decks.py --out ~/pc/decks --dpod bin/dpod \
   --gaussian bin/gaussian-xengine --third-party bin/third-party-xengine
+#    For four-seat parity on the substituted precon lists, check ~/pc/subs instead (zero stand-ins):
+gorge/scripts/perf-compare-decks.sh --out ~/pc/subs-check --seats 4 --decks ~/pc/subs \
+  --min-decks 4 --dpod bin/dpod --gaussian bin/gaussian-xengine
 
 # 4. Wait for load1 per physical core < 0.1 (the run refuses otherwise), then run parity + perf.
 timeout 900 bash -c 'until gorge/scripts/perf-compare.sh check >/dev/null 2>&1; do sleep 20; done'
 gorge/scripts/perf-compare.sh run --parity --out ~/pc/out --decks ~/pc/decks/check/decks --manifest bin/manifest.json \
   gorge=bin/enginebench dirac=bin/dpod gaussian=bin/gaussian-xengine third-party=bin/third-party-xengine
+#    Or four-seat parity on the substituted lists (exits 3 with a subs.py command if any engine refuses any card):
+# gorge/scripts/perf-compare.sh run --parity --seats 4 --out ~/pc/out --decks ~/pc/subs --manifest bin/manifest.json \
+#   gorge=bin/enginebench dirac=bin/dpod gaussian=bin/gaussian-xengine third-party=bin/third-party-xengine
 gorge/scripts/perf-compare.sh report --out ~/pc/out > ~/pc/out/report.md
 
-# 5. Here: copy the results out (never into this repository), then stop and delete the box.
-ssh BOX 'cd ~/pc && tar czf - out/results.json out/report.md out/parity-fixed.json out/parity-random.json out/excluded.tsv decks/check/report.json decks/candidates/index.tsv bin/manifest.json' \
+# 5. Here: copy the results and refusal files out (never into this repository), then stop and delete the box.
+ssh BOX 'cd ~/pc && tar czf - out/results.json out/report.md out/parity-fixed.json out/parity-random.json out/excluded.tsv decks/check/report.json decks/candidates/index.tsv subs-check/report.json subs-check/work/refusals bin/manifest.json' \
   > ~/pc-results-$(date +%F).tgz
 ```
 
 ## Parity phase
 
 Step 4 passes `--parity`, which runs before the timed rounds: the runner filters out any card that `--check` or the first parity pass reports as drawing a random result after the deal (replacing it with the deck's basic land and stopping if any deck drops below 60% nonland cards), has gaussian write `start.jsonl`, runs every active engine with `--start start.jsonl --policy canon-fixed --trace` and then `canon-random`, and compares each policy with `tools/xengine/parity/parity.py compare`. Timed rounds then play the same start in perf mode (rolling hash only); a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and left out of every comparison. Measured outputs stay on the box and in the owner's results directory, never in this repository.
+
+## Substituted precon lists
+
+For four-seat parity on the substituted precon lists, step 0 packs the untracked substituted names directory generated outside the repository and copies it to the box, and step 3 checks it with zero stand-ins. Passing `--decks ~/pc/subs` to `perf-compare.sh run --parity` re-runs the zero-stand-in check across every active engine and skips the card-dropping chance filter (chance cards are already out of the substitute pool, and any random draw after the deal is excluded by `parity.py` and counted per engine in `results.json`). If any engine refuses any card (including any data row in dirac's `substitutions.tsv`), the runner prints per-engine refusal counts and a `subs.py` command and exits before playing any game; copy the `work/refusals/*.tsv` files back, run the printed `subs.py` command here, repack and copy the substituted names archive to the box, and repeat for at most three rounds. Refusal files come back with step 5's archive.
 
 | Output (under `~/pc/out/`) | Contents |
 |---|---|

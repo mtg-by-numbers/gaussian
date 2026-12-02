@@ -37,3 +37,4 @@ Caveats:
   exposes the PMU; otherwise `results.json` says so and the instruction columns are empty.
 - Numbers are only meaningful on a quiet box (the run refuses above 0.1 load per physical core).
 - Third-party row uses that engine's own release profile (no LTO); `--third-party-lto` adds an LTO row.
+- Four-seat parity plays the substituted lists exactly; a refusal stops the run.

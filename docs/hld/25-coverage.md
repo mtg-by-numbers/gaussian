@@ -85,7 +85,7 @@ outputs under `target/coverage/` and are never committed. Only the input list, t
 rows, and the generated page and charts live in git.
 
 <details>
-<summary>Full numbers: file layout, 7 rows</summary>
+<summary>Full numbers: file layout, 8 rows</summary>
 
 | Path | Tracked | Written by | Contents |
 |---|---|---|---|
@@ -94,6 +94,7 @@ rows, and the generated page and charts live in git.
 | <code>target/<wbr>coverage/<wbr>&lt;commit&gt;/<wbr>*.profdata</code> | never | `coverage.py measure` | Sparse merged profiles per input plus `all.profdata` for one build |
 | <code>target/<wbr>coverage/<wbr>&lt;commit&gt;/<wbr>*.lcov</code> | never | `coverage.py measure` | Line-hit exports filtered to `crates/*/src/**` |
 | <code>target/<wbr>coverage/<wbr>&lt;commit&gt;/<wbr>uncovered.txt</code> and `html/` | never | `coverage.py report` | Local line ranges and `llvm-cov show` HTML for digging into misses |
+| <code>target/<wbr>coverage/<wbr>&lt;commit&gt;/<wbr>lost.txt</code> and `ever.json.gz` | never | `coverage.py ever` | Lost line ranges and deterministic gzip line-key state (also a CI artifact) |
 | `docs/hld/spec/coverage.json` | yes | pins workflow (`row`) | One compact row per measured commit (under 2 KB each) |
 | `docs/coverage.md` and `docs/img/coverage-*.svg` | yes | pins workflow (`page`) | Public summary page, stat tiles, crate bars and trend chart |
 
@@ -113,16 +114,24 @@ flowchart LR
   SM -.-> JN
 ```
 
-**Ever covered** is the set (and count) of engine source lines executed on at least one measured
-commit. **Lost coverage** is the set (and count) of lines that were covered on the previous
-measured commit (or ever covered) and are still present in the tree yet missed on the current commit.
-Until the tracking lane lands, `ever` and `lost` are stored as `null` in `coverage.json` and shown
-as pending on the page.
+**Ever covered** is the recent-history union of engine source lines under `crates/*/src/**`
+executed on at least one measured commit. Because LLVM profiles cannot merge across builds,
+`tools/coverage/ever.py` keys each covered line by
+`sha1(path, trimmed line text, 0-based occurrence of that text in the file)[:12]` and stores the
+state in a deterministic gzip JSON file (`{"schema": 1, "commit": ..., "keys": {path: {key: last_covered_commit}}}`)
+under `target/coverage/` or a CI artifact, never in git. On each run, `coverage.py ever` drops
+keys whose text vanished from the working tree (deleted, edited, or moved to another file; lines
+moved within the same file keep their key), unions with currently covered lines, writes `lost.txt`
+beside `uncovered.txt`, and puts `ever` and `lost` into `summary.json` so `row` carries them; when
+no prior ever file is supplied, it restarts from the current set and sets `ever_restarted: true`,
+which the page states.
 
-The ratchet starts in report-only mode so every run prints lost lines without blocking merges while
-baselines settle. Once stable, enforcing the ratchet on core crates (`gx-state`, `gx-view`,
-`gx-core`, `gx-prog`) blocks accidental drops in exercised code while ignoring lines deleted by a
-refactor.
+**Lost coverage** counts ever-covered lines still present in the tree that have no hits now.
+`coverage.py ratchet --base-ever FILE` compares the current measurement against lines covered at
+base (`last_covered_commit == base["commit"]`), printing per-file lost line ranges while excusing
+base-covered lines whose key vanished. Its mode comes from the repository variable
+`GX_COVERAGE_RATCHET` (unset or `report` always exits 0; `fail` exits 1 when any file lost
+coverage), staying report-only until the owner sets `GX_COVERAGE_RATCHET=fail`.
 
 Joining production mutant survivors (`target/static-report/mutants-survivors.tsv`, from
 [How a rule is proven](../proving.md)) against uncovered lines splits every survivor into two
@@ -151,18 +160,26 @@ by date then commit; writing a commit already present replaces its row in place.
 ```
 
 Crate counts are `[covered, total]` pairs, and `top_uncovered` keeps at most ten `[path, covered, total]`
-entries ordered by uncovered lines descending then path ascending. That compact shape holds each
-row under 2 KB even when all workspace crates and inputs report.
+entries ordered by uncovered lines descending then path ascending. When the ever-covered state
+restarts without a prior ever file, the row also carries `"ever_restarted": true`. That compact
+shape holds each row under 2 KB even when all workspace crates and inputs report.
 
 ### Commands
+
+<details>
+<summary>Full numbers: commands, 7 rows</summary>
 
 | Command | Does |
 |---|---|
 | `python3 -I tools/coverage/coverage.py measure` | builds instrumented drivers once, runs inputs, merges profdata, deletes raw files, writes LCOV and `summary.json` |
 | `python3 -I tools/coverage/coverage.py report` | writes `uncovered.txt` (and optional `--html`) from `all.lcov` |
+| `python3 -I tools/coverage/coverage.py ever [--ever IN] [--ever-out OUT]` | updates the ever-covered gzip JSON, writes `lost.txt`, and populates `ever`/`lost` in `summary.json` |
+| `python3 -I tools/coverage/coverage.py ratchet --base-ever FILE` | reports per-file lost lines against base (`GX_COVERAGE_RATCHET=report\|fail`, default `report`) |
 | `python3 -I tools/coverage/coverage.py row --summary FILE` | appends or replaces one compact row in `docs/hld/spec/coverage.json` |
 | `python3 -I tools/coverage/coverage.py page` | generates `docs/coverage.md` and `docs/img/coverage-*.svg` from `coverage.json` |
 | `python3 -I tools/coverage/coverage.py --check` | exits 1 when `coverage.json`, `docs/coverage.md` or a chart differs from generated output |
+
+</details>
 
 ## How the reference engines do it
 
@@ -171,8 +188,9 @@ Not applicable: this page designs line-coverage measurement of gaussian itself.
 ## Scenarios
 
 None. The tool is tested by `tools/coverage/test_coverage.py` (inputs, LCOV parsing, ranges, skip
-handling) and `tools/coverage/test_page.py` (history rows, size budget, empty and multi-row pages,
-`--check`).
+handling), `tools/coverage/test_ever.py` (line keys, moves, edits, deletes, lost ranges, restart
+path, report/fail ratchet modes), and `tools/coverage/test_page.py` (history rows, size budget,
+empty and multi-row pages, `--check`).
 
 ## References
 

@@ -144,4 +144,53 @@ if "$SCRIPT" --out /tmp/perf-compare-decks-forbidden --seats 2 --pair A --dpod "
 	die "t4 accepted --out under /tmp"
 fi
 
-printf 'perf-compare-decks-test: PASS (4/4 checks)\n'
+# 5. Four-seat *-sub.txt fixture lists (invented names, 100 cards each) are staged
+# unchanged into work/txt and work/in; a refusals file for one engine reports that deck.
+sub4_in="$out_abs/sub4-in"
+mkdir -p "$sub4_in"
+python3 -I - "$sub4_in" <<'PY'
+import json, os, sys
+
+dst = sys.argv[1]
+for idx, stem in enumerate(("001-sub", "002-sub"), 1):
+    cmd = f"Standin Leader {idx}"
+    cards = [{"count": 1, "name": cmd}] + [
+        {"count": 1, "name": f"Standin Card {idx}-{k:02d}"} for k in range(1, 100)
+    ]
+    txt_lines = ["Commander\n", f"1 {cmd}\n", "\n", "Deck\n"] + [
+        f"1 Standin Card {idx}-{k:02d}\n" for k in range(1, 100)
+    ]
+    with open(os.path.join(dst, f"{stem}.txt"), "w") as fh:
+        fh.writelines(txt_lines)
+    doc = {"name": stem, "format": "commander", "commander": cmd, "cards": cards}
+    with open(os.path.join(dst, f"{stem}.json"), "w") as fh:
+        json.dump(doc, fh, indent=2)
+        fh.write("\n")
+PY
+sub4_ref="$out_abs/sub4-refusal.tsv"
+printf 'deck-1\tStandin Card 1-01\tsynth\trefused\n' > "$sub4_ref"
+
+"$SCRIPT" --out "$out_abs/sub4-out" --seats 4 --decks "$sub4_in" --dpod "$dpod_bin" \
+	--refusals "synth=$sub4_ref" >"$out_abs/t5.out" 2>"$out_abs/t5.err" || true
+
+[[ -f "$out_abs/sub4-out/report.json" ]] || die "t5 wrote no report.json: $(cat "$out_abs/t5.err")"
+cmp -s "$sub4_in/001-sub.txt" "$out_abs/sub4-out/work/txt/deck-1.txt" ||
+	die "t5 work/txt/deck-1.txt was modified (expected verbatim 001-sub.txt)"
+cmp -s "$sub4_in/002-sub.txt" "$out_abs/sub4-out/work/txt/deck-2.txt" ||
+	die "t5 work/txt/deck-2.txt was modified (expected verbatim 002-sub.txt)"
+cmp -s "$sub4_in/001-sub.json" "$out_abs/sub4-out/work/in/deck-1.json" ||
+	die "t5 work/in/deck-1.json was modified (expected verbatim 001-sub.json)"
+cmp -s "$sub4_in/002-sub.json" "$out_abs/sub4-out/work/in/deck-2.json" ||
+	die "t5 work/in/deck-2.json was modified (expected verbatim 002-sub.json)"
+grep -q 'deck 1: DROPPED.*synth=1(nonland=1)' "$out_abs/t5.out" ||
+	die "t5 did not report synth refusal on deck 1: $(cat "$out_abs/t5.out")"
+python3 -I - "$out_abs/sub4-out/report.json" <<'PY'
+import json, sys
+rep = json.load(open(sys.argv[1]))
+assert rep["seats"] == 4, f"expected seats=4, got {rep['seats']}"
+assert rep["decks"][0]["status"] == "dropped", "deck 1 must be dropped"
+assert rep["decks"][0]["per_engine"]["synth"]["refused_total"] == 1, "deck 1 synth count != 1"
+assert rep["decks"][1]["per_engine"]["synth"]["refused_total"] == 0, "deck 2 synth count != 0"
+PY
+
+printf 'perf-compare-decks-test: PASS (5/5 checks)\n'

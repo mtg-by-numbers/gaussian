@@ -159,7 +159,7 @@ def row_from_summary(summary):
         }
     ever = summary.get("ever")
     lost = summary.get("lost")
-    return {
+    row = {
         "commit": commit,
         "date": date,
         "inputs": inputs_out,
@@ -168,6 +168,9 @@ def row_from_summary(summary):
         "lost": int(lost) if lost is not None else None,
         "top_uncovered": _normalize_top_uncovered(summary),
     }
+    if summary.get("ever_restarted"):
+        row["ever_restarted"] = True
+    return row
 
 
 def upsert_row(data, new_row):
@@ -383,6 +386,7 @@ def _tiles(now, earlier):
     eng_change = _delta_text(eng_cov, eng_before) if eng_before else "first measured row"
 
     ever = now.get("ever")
+    ever_restarted = bool(now.get("ever_restarted"))
     if ever is None:
         ever_val = "n/a"
         ever_unit = "lines executed on any commit"
@@ -390,8 +394,11 @@ def _tiles(now, earlier):
     else:
         ever_val = num(ever)
         ever_unit = "lines executed on any commit"
-        ever_before = _against(earlier, lambda r: r.get("ever"))
-        ever_change = _delta_text(ever, ever_before) if ever_before else "first tracked row"
+        if ever_restarted:
+            ever_change = "restarted on this commit"
+        else:
+            ever_before = _against(earlier, lambda r: r.get("ever"))
+            ever_change = _delta_text(ever, ever_before) if ever_before else "first tracked row"
 
     lost = now.get("lost")
     if lost is None:
@@ -401,7 +408,9 @@ def _tiles(now, earlier):
     else:
         lost_val = num(lost)
         lost_unit = "previously covered lines now missed"
-        if earlier:
+        if ever_restarted:
+            lost_change = "restarted on this commit"
+        elif earlier:
             lost_change = f"vs <code>{html.escape(earlier[-1]['commit'][:7])}</code>"
         else:
             lost_change = "first tracked row"
@@ -606,6 +615,11 @@ def render_page(data):
     else:
         hist = f"{len(rows):,} rows of history since `{first['commit'][:7]}`"
     out += [f"Latest row: commit `{now['commit'][:7]}`{date_part}; {hist}.", ""]
+    if now.get("ever_restarted"):
+        out += [
+            f"The ever-covered set was restarted on commit `{now['commit'][:7]}` (no prior ever file was supplied); ever-covered tracking begins fresh from this commit.",
+            "",
+        ]
     out += _tiles(now, rows[:-1]) + [""]
     out += [
         f"![Line coverage by crate and input](img/{BY_CRATE_SVG})",

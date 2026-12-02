@@ -4,7 +4,7 @@
 Called by `scripts/perf-compare.sh run` after its quietness check (load1 per physical core
 below 0.1, no other busy process of this user); never run timed rounds on a loaded box.
 
-  perf-compare-run.py run --out DIR --decks DIR [--seats 2|4] [--parity] [--parity-only]
+  perf-compare-run.py run --out DIR --decks DIR [--cards DIR] [--seats 2|4] [--parity] [--parity-only]
       [--parity-games N] [--parity-py PATH] [--seed-list FILE] [--trace-verbose]
       [--perf-policies "canon-fixed canon-random"] [--chance-exclude FILE]
       [--skip-engine NAME=REASON]... [--rounds 6] [--target-secs 3] [--min-games 40]
@@ -13,11 +13,11 @@ below 0.1, no other busy process of this user); never run timed rounds on a load
   perf-compare-run.py report --out DIR | --in FILE
 
 With `--parity` (default `--seats 4`), a parity phase runs first: gaussian deals `--start-out
-start.jsonl` over the seed list (after the chance filter, which drops any card reported by
-`--check` or the first parity pass as drawing a random result after the deal, lists it in
-`excluded.tsv`, and enforces the 60% nonland retention floor per deck); every active engine
-plays `start.jsonl` under `canon-fixed` then `canon-random` with full traces; `parity.py
-compare` compares each policy. Timed rounds then run each engine in perf mode on the same
+start.jsonl` over the seed list (for `*-sub.txt` substituted lists, runs the zero-stand-in deck
+check first, exits 3 with a `subs.py` command on any refusal, and skips the card-dropping chance
+filter; otherwise applies the chance filter, lists dropped cards in `excluded.tsv`, and enforces
+the 60% nonland retention floor per deck); every active engine plays `start.jsonl` under
+`canon-fixed` then `canon-random` with full traces; `parity.py compare` compares each policy. Timed rounds then run each engine in perf mode on the same
 start; a perf row is valid only when its `trace_hash` equals the parity run's for that engine
 and policy, else it is marked `different game` and left out of every comparison.
 
@@ -557,6 +557,177 @@ def engine_env(name, manifest, start_sha=""):
     return env
 
 
+def count_chance_games(trace_path):
+    """Count distinct games in a trace file that emitted an `X ... chance` record."""
+    games = set()
+    with open(trace_path) as fh:
+        for raw in fh:
+            line = raw.rstrip("\r\n")
+            if not line or line.startswith("# "):
+                continue
+            p = line.split("\t")
+            if p[0] == "X" and len(p) >= 5 and p[3] == "chance":
+                games.add(int(p[1]))
+    return len(games)
+
+
+def resolve_cards_dir(explicit=""):
+    """Locate the gorge corpus directory (with cardsfolder/) from --cards, GORGE_CARDS, or repo .cards."""
+    cands = []
+    if explicit:
+        cands.append(explicit)
+    env_cards = os.environ.get("GORGE_CARDS", "")
+    if env_cards:
+        cands.append(env_cards)
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands.append(os.path.join(os.path.dirname(here), ".cards"))
+    for c in cands:
+        if c and os.path.isdir(os.path.join(c, "cardsfolder")):
+            return os.path.realpath(c)
+    return ""
+
+
+def _read_refusal_rows(path):
+    """Read non-empty, non-header TSV rows from a refusals file."""
+    rows = []
+    if not os.path.isfile(path):
+        return rows
+    with open(path) as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if parts[0].lower() in ("deck", "deck_id") and len(parts) >= 2 and parts[1].lower() in ("card", "name"):
+                continue
+            rows.append(parts)
+    return rows
+
+
+def run_sub_deck_check(decks_dir, sub_files, seats, out, engines, explicit_cards=""):
+    """Run zero-stand-in deck check on *-sub.txt lists; on any refusal print counts + subs.py cmd and exit 3."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    decks_sh = os.path.join(here, "perf-compare-decks.sh")
+    if not os.path.isfile(decks_sh):
+        die(f"cannot locate {decks_sh}")
+    cards_dir = resolve_cards_dir(explicit_cards)
+    if not cards_dir:
+        die("gorge corpus missing for -sub deck check (pass --cards DIR or set GORGE_CARDS)")
+
+    check_dir = os.path.join(out, "deck-check")
+    if os.path.exists(check_dir):
+        shutil.rmtree(check_dir)
+
+    eng_map = dict(engines)
+    cmd = [
+        "bash", decks_sh, "--out", check_dir, "--seats", str(seats),
+        "--decks", decks_dir, "--cards", cards_dir, "--min-decks", str(len(sub_files)),
+    ]
+    if "dirac" in eng_map:
+        cmd += ["--dpod", eng_map["dirac"]]
+    if "gaussian" in eng_map:
+        cmd += ["--gaussian", eng_map["gaussian"]]
+    if "third-party" in eng_map:
+        cmd += ["--third-party", eng_map["third-party"]]
+    elif "third-party-lto" in eng_map:
+        cmd += ["--third-party", eng_map["third-party-lto"]]
+
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    rep_path = os.path.join(check_dir, "report.json")
+    if not os.path.isfile(rep_path):
+        die(f"deck check failed without report.json: {r.stderr.strip()[-2000:]}")
+    with open(rep_path) as fh:
+        rep = json.load(fh)
+
+    refusals_dir = os.path.join(check_dir, "work", "refusals")
+    os.makedirs(refusals_dir, exist_ok=True)
+
+    # Belt-and-suspenders: any data row in dirac's substitutions.tsv counts as a dirac refusal.
+    has_subst_rows = False
+    subst_path = os.path.join(check_dir, "work", "dpod-out", "substitutions.tsv")
+    if os.path.isfile(subst_path):
+        subst_rows = _read_refusal_rows(subst_path)
+        if subst_rows:
+            has_subst_rows = True
+            dirac_ref = os.path.join(refusals_dir, "dirac.tsv")
+            existing = _read_refusal_rows(dirac_ref)
+            seen = {(p[0], p[1].lower()) for p in existing if len(p) >= 2}
+            to_add = []
+            for p in subst_rows:
+                if len(p) >= 2 and (p[0], p[1].lower()) not in seen:
+                    seen.add((p[0], p[1].lower()))
+                    why = p[4] if len(p) >= 5 else "substituted"
+                    to_add.append(f"{p[0]}\t{p[1]}\tdirac\t{why}\n")
+            if to_add:
+                with open(dirac_ref, "a") as fh:
+                    fh.writelines(to_add)
+
+    engines_order = list(rep.get("engines") or [])
+    refused_counts = {}
+    non_empty_refusals = []
+    for eng in engines_order:
+        rpath = os.path.join(refusals_dir, f"{eng}.tsv")
+        rows = _read_refusal_rows(rpath)
+        distinct_cards = {p[1].strip().lower() for p in rows if len(p) >= 2 and p[1].strip()}
+        rep_total = sum(
+            d.get("per_engine", {}).get(eng, {}).get("refused_total", 0)
+            for d in rep.get("decks", [])
+        )
+        refused_counts[eng] = len(distinct_cards) if distinct_cards else rep_total
+        if rows:
+            non_empty_refusals.append((eng, rpath))
+
+    # Pick up any extra non-empty refusals file written under work/refusals.
+    seen_engs = {eng for eng, _ in non_empty_refusals}
+    if os.path.isdir(refusals_dir):
+        for fn in sorted(os.listdir(refusals_dir)):
+            if not fn.endswith(".tsv"):
+                continue
+            eng = fn[:-4]
+            if eng in seen_engs:
+                continue
+            rpath = os.path.join(refusals_dir, fn)
+            rows = _read_refusal_rows(rpath)
+            if rows:
+                non_empty_refusals.append((eng, rpath))
+                if eng not in refused_counts:
+                    distinct_cards = {p[1].strip().lower() for p in rows if len(p) >= 2 and p[1].strip()}
+                    refused_counts[eng] = len(distinct_cards) or len(rows)
+                    engines_order.append(eng)
+
+    any_refusal = (
+        rep.get("surviving_decks", 0) < rep.get("input_decks", len(sub_files))
+        or any(v > 0 for v in refused_counts.values())
+        or bool(non_empty_refusals)
+        or has_subst_rows
+    )
+    if any_refusal:
+        for eng in engines_order:
+            print(f"refused {eng}: {refused_counts.get(eng, 0)} cards", flush=True)
+        stems = ",".join(f[:-len("-sub.txt")] for f in sub_files)
+        subs_cmd = (
+            f"python3 -I tools/decks/subs.py --lists <precon ids dir> --stems {stems} "
+            f"--out <ids dir> --names-out <names dir> --carddb <file> "
+            f"--engines gorge,dirac --prev <ids dir>"
+        )
+        for _, rpath in non_empty_refusals:
+            subs_cmd += f" --exclude {rpath}"
+        print(subs_cmd, flush=True)
+        sys.exit(3)
+
+    if r.returncode != 0:
+        die(f"deck check exited {r.returncode} without refusals: {r.stderr.strip()[-2000:]}")
+
+    return {
+        "passed": True,
+        "check_dir": check_dir,
+        "report": rep_path,
+        "engines": engines_order,
+        "input_decks": rep.get("input_decks", len(sub_files)),
+        "surviving_decks": rep.get("surviving_decks", len(sub_files)),
+    }
+
+
 def run_parity_compare(parity_py, traces, out_json, perf_path=None):
     cmd = [sys.executable, "-I", parity_py, "compare"]
     for eng, path in sorted(traces.items()):
@@ -573,8 +744,8 @@ def run_parity_compare(parity_py, traces, out_json, perf_path=None):
 
 
 def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, manifest,
-                     seeds, n_parity):
-    """Run chance filter, start generation, canon-fixed/canon-random traces, and parity.py compare."""
+                     seeds, n_parity, skip_chance_filter=False):
+    """Run chance filter (unless skipped for -sub lists), start generation, traces, and parity.py compare."""
     parity_dir = os.path.join(out, "parity")
     os.makedirs(parity_dir, exist_ok=True)
     start_path = os.path.join(out, "start.jsonl")
@@ -582,22 +753,36 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
     parity_seeds_path = os.path.join(work, "seeds-parity.txt")
     write_seed_file(parity_seeds_path, seeds[:n_parity])
 
-    is_land = make_land_classifier()
-    excluded = load_chance_exclude(a.chance_exclude)
-    filtered_decks_dir = os.path.join(parity_dir, "decks")
     cur_decks_dir = os.path.realpath(a.decks)
     decks_by_stem = {d["stem"]: d for d in orig_decks}
+    excluded = {}
+    is_land = None
+    filtered_decks_dir = os.path.join(parity_dir, "decks")
 
-    # Static --check chance filter pass.
-    excluded.update(static_chance_check(engines, cur_decks_dir, seats, work))
-    decks_by_stem, cf_info = apply_chance_filter(orig_decks, excluded, filtered_decks_dir, seats, is_land)
-    write_excluded_tsv(excluded_path, excluded)
-    if not cf_info["passed_60pct"]:
-        bad = cf_info["below_60pct"][0]
-        die(f"chance filter dropped {bad['deck']} to {bad['retention_pct']:.1f}% nonland "
-            f"({bad['kept_nonland']}/{bad['orig_nonland']} < 60.0%): library shuffles need a shared "
-            f"random stream first (gaussian has Tape in crates/gx-state/src/rng.rs)")
-    cur_decks_dir = filtered_decks_dir
+    if skip_chance_filter:
+        cf_info = {
+            "skipped": True,
+            "reason": "substituted decks (chance cards excluded from substitute pool)",
+            "per_deck": [],
+            "excluded_count": 0,
+            "min_retention_pct": 100.0,
+            "passed_60pct": True,
+            "below_60pct": [],
+            "rounds": 0,
+        }
+    else:
+        is_land = make_land_classifier()
+        excluded = load_chance_exclude(a.chance_exclude)
+        # Static --check chance filter pass.
+        excluded.update(static_chance_check(engines, cur_decks_dir, seats, work))
+        decks_by_stem, cf_info = apply_chance_filter(orig_decks, excluded, filtered_decks_dir, seats, is_land)
+        write_excluded_tsv(excluded_path, excluded)
+        if not cf_info["passed_60pct"]:
+            bad = cf_info["below_60pct"][0]
+            die(f"chance filter dropped {bad['deck']} to {bad['retention_pct']:.1f}% nonland "
+                f"({bad['kept_nonland']}/{bad['orig_nonland']} < 60.0%): library shuffles need a shared "
+                f"random stream first (gaussian has Tape in crates/gx-state/src/rng.rs)")
+        cur_decks_dir = filtered_decks_dir
 
     # Ordered engine list: gaussian first so it writes start.jsonl before the others read it.
     ordered = [e for e in engines if e[0] == "gaussian"] + [e for e in engines if e[0] != "gaussian"]
@@ -607,8 +792,9 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
     parity_runs = {}
     start_sha = ""
     cf_rounds = 0
+    max_rounds = 1 if skip_chance_filter else MAX_CHANCE_ROUNDS
 
-    for flt_round in range(1, MAX_CHANCE_ROUNDS + 1):
+    for flt_round in range(1, max_rounds + 1):
         cf_rounds = flt_round
         traces_by_policy = {p: {} for p in PARITY_POLICIES}
         parity_hashes = {p: {} for p in PARITY_POLICIES}
@@ -642,6 +828,9 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
                 parity_runs[policy][name] = m
                 print(f"parity {policy} {name}: {n_parity} games, trace_hash={parity_hashes[policy][name]}", flush=True)
 
+        if skip_chance_filter:
+            break
+
         # Scan traces for any random draws after the deal and drop offending cards.
         new_chance = {}
         for policy in PARITY_POLICIES:
@@ -662,8 +851,13 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
                 f"({bad['kept_nonland']}/{bad['orig_nonland']} < 60.0%): library shuffles need a shared "
                 f"random stream first (gaussian has Tape in crates/gx-state/src/rng.rs)")
 
-    cf_info["rounds"] = cf_rounds
-    cf_info["excluded_tsv"] = excluded_path
+    if not skip_chance_filter:
+        cf_info["rounds"] = cf_rounds
+        cf_info["excluded_tsv"] = excluded_path
+    chance_excluded_by_engine = {
+        policy: {name: count_chance_games(tr_path) for name, tr_path in sorted(traces_by_policy[policy].items())}
+        for policy in PARITY_POLICIES
+    }
     parity_docs = {}
     for policy in PARITY_POLICIES:
         tag = POLICY_TAG[policy]
@@ -676,6 +870,7 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
         "start_sha256": start_sha,
         "games": n_parity,
         "chance_filter": cf_info,
+        "chance_excluded_by_engine": chance_excluded_by_engine,
         "traces": traces_by_policy,
         "parity_hashes": parity_hashes,
         "prefix_hashes": prefix_hashes,
@@ -709,6 +904,7 @@ def cmd_run(argv):
     ap = argparse.ArgumentParser(prog="perf-compare-run.py run")
     ap.add_argument("--out", required=True)
     ap.add_argument("--decks", required=True)
+    ap.add_argument("--cards", default="", help="gorge corpus directory (default GORGE_CARDS or .cards)")
     ap.add_argument("--seats", type=int, default=0, help="seat count (default 4 with --parity, else 2)")
     ap.add_argument("--parity", action="store_true", help="run parity phase first, then timed canon perf rows")
     ap.add_argument("--parity-only", action="store_true", help="run parity phase only (skip timed rounds)")
@@ -742,6 +938,10 @@ def cmd_run(argv):
         die(f"--out must never be under /tmp (got {out})")
     decks = os.path.realpath(a.decks)
     deck_files = sorted(f for f in os.listdir(decks) if f.endswith(".txt"))
+    sub_files = [f for f in deck_files if f.endswith("-sub.txt")]
+    is_sub_decks = bool(sub_files)
+    if is_sub_decks:
+        deck_files = sub_files
     if len(deck_files) < seats:
         die(f"--decks {decks}: need {seats} *.txt lists")
 
@@ -792,10 +992,13 @@ def cmd_run(argv):
 
     input_seeds = read_seed_file(a.seed_list) if a.seed_list else None
     parity_info = None
+    deck_check_info = None
     active_decks_dir = decks
     parity_py = find_parity_py(a.parity_py, engines) if a.parity else ""
 
     if a.parity:
+        if is_sub_decks:
+            deck_check_info = run_sub_deck_check(decks, sub_files, seats, out, engines, explicit_cards=a.cards)
         orig_decks = [parse_deck_txt(os.path.join(decks, f)) for f in deck_files]
         if a.parity_games > 0:
             n_parity = a.parity_games
@@ -811,7 +1014,8 @@ def cmd_run(argv):
         while len(p_seeds) < n_parity:
             p_seeds.append(p_seeds[-1] + 1)
         parity_info = run_parity_phase(a, out, work, core, engines, orig_decks, seats,
-                                       parity_py, manifest, p_seeds, n_parity)
+                                       parity_py, manifest, p_seeds, n_parity,
+                                       skip_chance_filter=is_sub_decks)
         active_decks_dir = parity_info["decks_dir"]
 
     if a.parity_only:
@@ -819,6 +1023,20 @@ def cmd_run(argv):
         write_seed_file(seeds_path, p_seeds[:parity_info["games"]])
         host["load1_after"] = load1()
         active_files = sorted(f for f in os.listdir(active_decks_dir) if f.endswith(".txt"))
+        parity_doc = {
+            "start_file": parity_info["start_path"],
+            "start_sha256": parity_info["start_sha256"],
+            "games": parity_info["games"],
+            "chance_filter": parity_info["chance_filter"],
+            "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
+            "skipped_engines": skipped_engines,
+            "traces": parity_info["traces"],
+            "trace_hashes": parity_info["parity_hashes"],
+            "canon-fixed": parity_info["docs"]["canon-fixed"],
+            "canon-random": parity_info["docs"]["canon-random"],
+        }
+        if deck_check_info is not None:
+            parity_doc["deck_check"] = deck_check_info
         doc = {
             "schema": SCHEMA, "warning": WARNING, "host": host,
             "config": {
@@ -829,17 +1047,7 @@ def cmd_run(argv):
                 "engines": [{"name": n, "bin": b, "bin_sha256": sha256(b)} for n, b in engines],
                 "manifest": manifest, "parity": True, "parity_only": True,
             },
-            "parity": {
-                "start_file": parity_info["start_path"],
-                "start_sha256": parity_info["start_sha256"],
-                "games": parity_info["games"],
-                "chance_filter": parity_info["chance_filter"],
-                "skipped_engines": skipped_engines,
-                "traces": parity_info["traces"],
-                "trace_hashes": parity_info["parity_hashes"],
-                "canon-fixed": parity_info["docs"]["canon-fixed"],
-                "canon-random": parity_info["docs"]["canon-random"],
-            },
+            "parity": parity_doc,
             "floor": {}, "warm": {}, "runs": [], "rounds": [], "sweep": [], "summary": {}, "digests": {},
         }
         with open(os.path.join(out, "results.json"), "w") as fh:
@@ -1108,17 +1316,21 @@ def cmd_run(argv):
     }
     if a.parity:
         doc["summary_by_policy"] = summary_by_policy
-        doc["parity"] = {
+        parity_doc = {
             "start_file": parity_info["start_path"],
             "start_sha256": parity_info["start_sha256"],
             "games": parity_info["games"],
             "chance_filter": parity_info["chance_filter"],
+            "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
             "skipped_engines": skipped_engines,
             "traces": parity_info["traces"],
             "trace_hashes": parity_info["parity_hashes"],
             "canon-fixed": parity_info["docs"]["canon-fixed"],
             "canon-random": parity_info["docs"]["canon-random"],
         }
+        if deck_check_info is not None:
+            parity_doc["deck_check"] = deck_check_info
+        doc["parity"] = parity_doc
     with open(os.path.join(out, "results.json"), "w") as fh:
         json.dump(doc, fh, indent=1)
         fh.write("\n")
@@ -1174,7 +1386,9 @@ def print_parity_section(par):
     for eng, reason in sorted(skipped.items()):
         print(f"- skipped `{eng}`: {reason}")
     cf = par.get("chance_filter") or {}
-    if cf.get("per_deck"):
+    if cf.get("skipped"):
+        print(f"- chance filter: skipped ({cf.get('reason', 'substituted decks')})")
+    elif cf.get("per_deck"):
         print()
         print("Chance filter (60% nonland floor):")
         print()
@@ -1183,6 +1397,12 @@ def print_parity_section(par):
         for r in cf["per_deck"]:
             print(f"| {r['deck']} | {r['orig_nonland']} | {r['dropped_copies']} | "
                   f"{r['dropped_nonland']} | {r['kept_nonland']} | {r['retention_pct']:.1f}% |")
+    ce = par.get("chance_excluded_by_engine") or {}
+    for pol in PARITY_POLICIES:
+        counts = ce.get(pol)
+        if counts:
+            parts = ", ".join(f"{e}={n}" for e, n in sorted(counts.items()))
+            print(f"- chance-excluded games ({pol}): {parts}")
     for pol in PARITY_POLICIES:
         pdoc = par.get(pol)
         if not pdoc:
