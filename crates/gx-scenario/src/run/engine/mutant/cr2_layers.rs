@@ -46,8 +46,8 @@ group! {
     ColourlessIsWhite,
     /// An effect that removes all abilities does nothing (CR 113.10, 613.1f).
     LoseAllDropped,
-    /// A card's colour indicator gives no colour: the colour word's colours are
-    /// dropped from the face, leaving the mana cost's (CR 204.2, 202.2e).
+    /// A card's colour indicator gives no colour: `program::face::build` drops
+    /// `w.colours` while preserving `cost_colours` (CR 204.2, 202.2e).
     IndicatorIgnored,
 }
 
@@ -86,7 +86,6 @@ impl super::hooks::Hooks for M {
             M::NoncreatureKeepsSize if d.pt.is_some() => face.types |= 1 << 3,
             M::FaceColoursDropped => face.colours = 0,
             M::ColourlessIsWhite if face.colours == 0 => face.colours = 1,
-            M::IndicatorIgnored => face.colours &= !d.face.colours,
             _ => {}
         }
     }

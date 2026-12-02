@@ -14,6 +14,7 @@ gx-prog = { path = "../gx-prog" }
 
 [dev-dependencies]
 gx-compile = { path = "../gx-compile" }
+gx-front = { path = "../gx-front" }
 gx-ir = { path = "../gx-ir" }
 gx-alloc = { path = "../gx-alloc" }
 gx-log = { path = "../gx-log" }

@@ -180,36 +180,14 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     }
 }
 
-/// Lowers `Operation::Keyword` (`KeywordAction::Investigate`, CR 701.16a;
-/// `KeywordAction::BecomeMonarch`, CR 726.2).
-pub fn keyword_action(a: &Value) -> Result<Effect, Refusal> {
-    let act = field(a, "action");
-    if act.str() == Some("BecomeMonarch") {
-        return match player_set(field(a, "actor"))? {
-            PlayerSet::One(p) => Ok(Effect::BecomeMonarch(p)),
-            _ => Err(super::shape("monarch actor")),
-        };
-    }
-    let Some(inv) = act.get("Investigate") else {
-        let name = act
-            .str()
-            .or_else(|| act.obj().and_then(|m| m.first().map(|(k, _)| k.as_str())))
-            .unwrap_or("?");
-        return Err(format!("KeywordAction::{name}"));
-    };
-    let count = match inv.get("times") {
-        None | Some(Value::Null) => Num::Fixed(1),
-        Some(t) => number(t)?,
-    };
-    let (who, seats) = match player_set(field(a, "actor"))? {
-        PlayerSet::One(p) => (p, None),
-        PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
-        PlayerSet::Opponents(PlayerRef::You) => {
-            (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::Opponents))
-        }
-        _ => return Err("engine:token controller".into()),
-    };
-    let clue = TokenFace {
+/// Maximum fixed count unrolled into sequential Clue creations for
+/// `KeywordAction::Investigate` (CR 701.16a).
+const MAX_INVESTIGATE_TIMES: i32 = 8;
+
+/// The Clue artifact token face created by `KeywordAction::Investigate`
+/// (CR 111.10f, 701.16a).
+fn clue_face() -> TokenFace {
+    TokenFace {
         types: vec![CardType::Artifact],
         supertypes: Vec::new(),
         subtypes: vec!["Clue".to_owned()],
@@ -234,20 +212,73 @@ pub fn keyword_action(a: &Value) -> Result<Effect, Refusal> {
                 effects: vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Num::Fixed(1))],
             },
         }],
+    }
+}
+
+/// Lowers `Operation::Keyword` (`KeywordAction::Investigate`, CR 701.16a;
+/// `KeywordAction::BecomeMonarch`, CR 726.2) into one or more sequential
+/// effects. Under CR 701.16a, investigating `N` times performs `N` separate
+/// sequential "Create a Clue token" actions rather than one simultaneous batch.
+pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
+    let act = field(a, "action");
+    if act.str() == Some("BecomeMonarch") {
+        return match player_set(field(a, "actor"))? {
+            PlayerSet::One(p) => Ok(vec![Effect::BecomeMonarch(p)]),
+            _ => Err(super::shape("monarch actor")),
+        };
+    }
+    let Some(inv) = act.get("Investigate") else {
+        let name = act
+            .str()
+            .or_else(|| act.obj().and_then(|m| m.first().map(|(k, _)| k.as_str())))
+            .unwrap_or("?");
+        return Err(format!("KeywordAction::{name}"));
     };
-    let make = Effect::CreateTokens(Box::new(CreateTokens {
-        count,
-        who,
-        face: clue,
-    }));
+    let count = match inv.get("times") {
+        None | Some(Value::Null) => Num::Fixed(1),
+        Some(t) => number(t)?,
+    };
+    let (who, seats) = match player_set(field(a, "actor"))? {
+        PlayerSet::One(p) => (p, None),
+        PlayerSet::All => (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::All)),
+        PlayerSet::Opponents(PlayerRef::You) => {
+            (PlayerRef::Bound(SYNTHETIC_BINDING), Some(Seats::Opponents))
+        }
+        _ => return Err("engine:token controller".into()),
+    };
+    let n = match count {
+        Num::Fixed(0) => return Ok(Vec::new()),
+        Num::Fixed(n) if (1..=MAX_INVESTIGATE_TIMES).contains(&n) => n,
+        _ => return Err("engine:investigate count".into()),
+    };
+    let clue = clue_face();
+    let makes: Vec<Effect> = (0..n)
+        .map(|_| {
+            Effect::CreateTokens(Box::new(CreateTokens {
+                count: Num::Fixed(1),
+                who,
+                face: clue.clone(),
+            }))
+        })
+        .collect();
     Ok(match seats {
-        Some(seats) => Effect::ForEachPlayer(Box::new(ForEach {
+        Some(seats) => vec![Effect::ForEachPlayer(Box::new(ForEach {
             binding: SYNTHETIC_BINDING,
             seats,
-            body: vec![make],
-        })),
-        None => make,
+            body: makes,
+        }))],
+        None => makes,
     })
+}
+
+/// One single-effect `Operation::Keyword`.
+pub fn keyword_action(a: &Value) -> Result<Effect, Refusal> {
+    let mut list = keyword_actions(a)?;
+    if list.len() == 1 {
+        Ok(list.remove(0))
+    } else {
+        Err("engine:keyword several".into())
+    }
 }
 
 /// Every `CreateTokens` operation under a value.

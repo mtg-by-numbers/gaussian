@@ -1,0 +1,230 @@
+//! `gx-core::control::activate::potential::branch`: cold guaranteed-minimum
+//! mana yield analyzer for branched conditional mana abilities (CR 605.3a,
+//! 601.2g, 106.1).
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
+//!
+//! Ordinary mana abilities have no control-flow jumps and never enter this
+//! module. For an ability whose ops contain `JUMP`, `JUMP_IF`, or
+//! `JUMP_IF_NOT`, [`branched_guaranteed`] recognizes the forward `if / else`
+//! layout emitted by `gx-compile::routine::flow` and sums unconditional
+//! prefix/suffix `ADD_MANA` ops together with the per-key minimum of both
+//! branches; any backward, out-of-bounds, nested, or unrecognised control flow
+//! conservatively returns empty cells so potential mana never over-approximates.
+
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_prog::spell::Ability;
+use gx_state::event::mana as unit;
+
+use super::yield_of;
+use crate::mana;
+
+/// Whether `opcode` is a control-flow jump (`JUMP`, `JUMP_IF`, `JUMP_IF_NOT`).
+#[inline]
+pub(super) const fn is_branch_op(opcode: u8) -> bool {
+    opcode == Opcode::Jump as u8
+        || opcode == Opcode::JumpIf as u8
+        || opcode == Opcode::JumpIfNot as u8
+}
+
+/// Whether `ops` contains any control-flow jump.
+#[inline]
+pub(super) fn has_branch(ops: &[Op]) -> bool {
+    ops.iter().any(|op| is_branch_op(op.opcode))
+}
+
+/// Adds `n` units of `key` to `cells` (same cell rule as [`mana::merge`], for
+/// `u16` counts produced by branch analysis).
+fn merge_units(cells: &mut [u32; unit::CELLS], key: u16, n: u16) {
+    if n == 0 || unit::ty(key) == unit::NO_TYPE {
+        return;
+    }
+    let at = cells
+        .iter()
+        .position(|&c| unit::count(c) > 0 && unit::key_of(c) == key)
+        .or_else(|| cells.iter().position(|&c| unit::count(c) == 0));
+    if let Some(c) = at.and_then(|i| cells.get_mut(i)) {
+        let total = u32::from(unit::count(*c))
+            .saturating_add(u32::from(n))
+            .min(0xffff);
+        *c = u32::from(key) | total << 16;
+    }
+}
+
+/// Subtracts `n` units of `key` from `cells`, returning `false` if absent or
+/// short.
+pub(super) fn unmerge_units(cells: &mut [u32; unit::CELLS], key: u16, n: u16) -> bool {
+    if n == 0 || unit::ty(key) == unit::NO_TYPE {
+        return true;
+    }
+    let Some(c) = cells
+        .iter_mut()
+        .find(|c| unit::count(**c) > 0 && unit::key_of(**c) == key)
+    else {
+        return false;
+    };
+    let cur = unit::count(*c);
+    if cur < n {
+        return false;
+    }
+    let rem = cur - n;
+    *c = if rem == 0 {
+        0
+    } else {
+        u32::from(key) | u32::from(rem) << 16
+    };
+    true
+}
+
+/// Sums constant `ADD_MANA` yields across a linear slice with no nested jumps
+/// or loops. When `allow_ret` is `true` (suffix), stops at `RET`/`RETURN`;
+/// otherwise an early return rejects the slice so the suffix is never
+/// over-approximated.
+fn sum_linear(ops: &[Op], consts: &[u32], allow_ret: bool) -> Option<[u32; unit::CELLS]> {
+    let mut out = [0u32; unit::CELLS];
+    for &op in ops {
+        if op.opcode == Opcode::Ret as u8 || op.opcode == Opcode::Return as u8 {
+            if allow_ret {
+                break;
+            }
+            return None;
+        }
+        if is_branch_op(op.opcode)
+            || op.opcode == Opcode::ForEachObj as u8
+            || op.opcode == Opcode::ForEachSeat as u8
+            || op.opcode == Opcode::ForEachIn as u8
+            || op.opcode == Opcode::Next as u8
+        {
+            return None;
+        }
+        if let Some(w) = yield_of(op, consts) {
+            mana::merge(&mut out, w);
+        }
+    }
+    Some(out)
+}
+
+/// Locates `(then_end, end_pc)` for a forward `if / else` whose conditional
+/// jump at `jump_pc` targets `else_pc`.
+fn branch_join(ops: &[Op], jump_pc: usize, else_pc: usize) -> Option<(usize, usize)> {
+    if else_pc > jump_pc + 1
+        && let Some(&last) = ops.get(else_pc - 1)
+        && last.opcode == Opcode::Jump as u8
+    {
+        let ins = Instr::decode(last).ok()?;
+        let Arg::Imm(pc) = ins.args.first().copied()? else {
+            return None;
+        };
+        let end_pc = usize::from(pc);
+        if end_pc < else_pc || end_pc > ops.len() {
+            return None;
+        }
+        return Some((else_pc - 1, end_pc));
+    }
+    Some((else_pc, else_pc))
+}
+
+/// Merges `min(a[key], b[key])` for every mana key present in both `a` and `b`.
+fn intersect_into(base: &mut [u32; unit::CELLS], a: &[u32; unit::CELLS], b: &[u32; unit::CELLS]) {
+    for &ca in a {
+        let na = unit::count(ca);
+        if na == 0 {
+            continue;
+        }
+        let key = unit::key_of(ca);
+        if let Some(&cb) = b
+            .iter()
+            .find(|&&c| unit::count(c) > 0 && unit::key_of(c) == key)
+        {
+            merge_units(base, key, na.min(unit::count(cb)));
+        }
+    }
+}
+
+/// Analyzes a single forward `if / else` starting at `jump_pc`, returning
+/// `None` for any unsupported, nested, backward or out-of-bounds control flow.
+fn analyze_if_else(ab: &Ability<'_>, jump_pc: usize) -> Option<[u32; unit::CELLS]> {
+    let ops = ab.effect.ops;
+    let consts = ab.effect.consts;
+    let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
+    let else_pc = match (ins.op, ins.args.get(1)) {
+        (Opcode::JumpIf | Opcode::JumpIfNot, Some(Arg::Imm(pc))) => usize::from(*pc),
+        _ => return None,
+    };
+    if else_pc <= jump_pc || else_pc > ops.len() {
+        return None;
+    }
+    let (then_end, end_pc) = branch_join(ops, jump_pc, else_pc)?;
+    let mut base = sum_linear(ops.get(..jump_pc)?, consts, false)?;
+    let a = sum_linear(ops.get(jump_pc + 1..then_end)?, consts, false)?;
+    let b = sum_linear(ops.get(else_pc..end_pc)?, consts, false)?;
+    let tail = sum_linear(ops.get(end_pc..)?, consts, true)?;
+    for c in tail {
+        merge_units(&mut base, unit::key_of(c), unit::count(c));
+    }
+    intersect_into(&mut base, &a, &b);
+    Some(base)
+}
+
+/// Guaranteed minimum mana yield of a branched ability (CR 605.3a, 601.2g).
+///
+/// For a single forward `if / else`, sums the unconditional prefix and suffix
+/// plus the per-key minimum of both branches. Any backward, out-of-bounds,
+/// nested, or unrecognised branch conservatively returns empty cells.
+#[cold]
+#[inline(never)]
+pub(super) fn branched_guaranteed(ab: &Ability<'_>) -> ([u32; unit::CELLS], bool) {
+    let Some(jump_pc) = ab.effect.ops.iter().position(|op| is_branch_op(op.opcode)) else {
+        return ([0; unit::CELLS], false);
+    };
+    (
+        analyze_if_else(ab, jump_pc).unwrap_or([0; unit::CELLS]),
+        true,
+    )
+}
+
+/// Cold path for [`super::merge_all`] on branched abilities.
+#[cold]
+#[inline(never)]
+pub(super) fn merge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
+    let (guaranteed, _) = branched_guaranteed(ab);
+    for c in guaranteed {
+        merge_units(cells, unit::key_of(c), unit::count(c));
+    }
+}
+
+/// Cold path for [`super::unmerge_all`] on branched abilities.
+#[cold]
+#[inline(never)]
+pub(super) fn unmerge_branched(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) -> bool {
+    let (guaranteed, _) = branched_guaranteed(ab);
+    let mut next = *cells;
+    for c in guaranteed {
+        if !unmerge_units(&mut next, unit::key_of(c), unit::count(c)) {
+            return false;
+        }
+    }
+    *cells = next;
+    true
+}
+
+/// Cold path for [`super::one_unit`] on branched abilities.
+#[cold]
+#[inline(never)]
+pub(super) fn one_unit_branched(ab: &Ability<'_>) -> Option<u16> {
+    let (guaranteed, _) = branched_guaranteed(ab);
+    let mut out = None;
+    for c in guaranteed {
+        let n = unit::count(c);
+        if n == 0 {
+            continue;
+        }
+        let k = unit::key_of(c);
+        if out.is_some() || n != 1 || usize::from(unit::ty(k)) >= unit::TYPES {
+            return None;
+        }
+        out = Some(k);
+    }
+    out
+}

@@ -321,9 +321,13 @@ fn counter(k: &Value) -> Result<Counter, Refusal> {
     }
 }
 
-/// One `Operation`, possibly expanded into a simultaneous union batch
-/// (`Recipients::Union`, `ObjectSet::Union`; CR 608.2f).
+/// One `Operation`, possibly expanded into multiple sequential effects
+/// (`Keyword`) or a simultaneous union batch (`Recipients::Union`,
+/// `ObjectSet::Union`; CR 608.2f).
 pub fn effects(op: &Value) -> Result<Vec<Effect>, Refusal> {
+    if kind(op) == Some("Keyword") {
+        return super::tokens::keyword_actions(args(op));
+    }
     unions::expand(op)
 }
 

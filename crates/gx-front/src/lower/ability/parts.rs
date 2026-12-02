@@ -23,11 +23,13 @@ fn deal_damage_parts(a: &Value) -> Result<Vec<Effect>, Refusal> {
 }
 
 /// One `Operation` as one or more IR effects (multi-recipe `CreateTokens`,
-/// `DealDamageParts` and `ObjectSet::Union` expand into one effect per entry).
+/// `DealDamageParts`, `Keyword`, and `ObjectSet::Union` expand into one effect
+/// per entry).
 pub fn effects_of(op: &Value) -> Result<Vec<Effect>, Refusal> {
     match kind(op) {
         Some("CreateTokens") => super::super::tokens::effects(args(op)),
         Some("DealDamageParts") => deal_damage_parts(args(op)),
+        Some("Keyword") => super::super::tokens::keyword_actions(args(op)),
         _ => unions::expand(op),
     }
 }
