@@ -56,7 +56,7 @@ Every stream derived from a decision seed passes through `child(parent, tag) = m
 | `SIMULATION` | `0x73696d756c617465` (`"simulate"`) | One search sim (`stream` index: simulation `j`) |
 | `REDEAL` | `0x72656465616c0000` (`"redeal\0\0"`) | One redeal of hidden cards (`stream` index: redeal `j`) |
 | `CHANCE` | `0x6368616e63650000` (`"chance\0\0"`) | A chance draw supplied by a driver |
-| `TIEBREAK` | `0x746965627265616b` (`"tiebreak"`) | Breaking ties between equal-valued options |
+| `TIEBREAK` | `0x746965627265616b` (`"tiebreak"`) | Breaking ties between equal-valued options; `canon-heuristic`'s focus opponent (ordinal = turn number) |
 | `RANDOM` | `0x72616e646f6d0000` (`"random\0\0"`) | The `random` baseline's choice |
 
 ## Golden vectors
