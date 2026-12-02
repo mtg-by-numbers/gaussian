@@ -24,6 +24,11 @@ priority p1
 
 [actions]
 p1 cast @bolt target @elf target @elf
+
+[expect]
+zone @bolt stack
+
+[actions]
 p1 cast @probe target @bolt
 p1 pass
 p2 pass

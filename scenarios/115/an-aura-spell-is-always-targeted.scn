@@ -22,7 +22,14 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 cast @ward target @theirs
+p1 cast @ward
+
+[expect]
+decision p1 choose
+offered target @theirs
+
+[actions]
+p1 choose target @theirs
 p1 pass
 p2 pass
 p3 pass

@@ -28,6 +28,7 @@ priority p1
 [expect]
 count p1 stack 0
 not-castable @ward
+offered activate @adept
 
 [actions]
 p1 activate @adept target @adept
