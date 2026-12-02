@@ -429,8 +429,12 @@ impl Exec<'_> {
         if p == prop::OWNER {
             return g.regions().slots.get(si).map(|s| u32::from(s.owner()));
         }
-        // CR 301.5, 303.4, 702.26b: live, phased-in attachment link (departed objects use held_lki_host above).
+        // CR 301.5, 303.4, 603.10c, 702.26b: a resolving live `Unattach`/re-`Attach`
+        // trigger reads its captured pre-batch host LKI; otherwise live, phased-in link.
         if p == prop::ATTACHED {
+            if let Some(host) = crate::act::lki::held_live_lki_host(g, v) {
+                return host;
+            }
             let host = crate::trigger::attached_of(g.regions().slots, v);
             return (host != 0).then_some(host);
         }

@@ -98,22 +98,31 @@ impl BeforeRow {
     /// from one slot lookup, and reports whether that slot has an attachment
     /// link (`attached != ObjRef::NONE`).
     pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (Self, bool) {
-        if ev.event_kind() != Some(K::ZoneMove) {
-            return (Self::NONE, false);
+        match ev.event_kind() {
+            Some(K::ZoneMove) => {
+                let r = g.regions();
+                gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+                    .and_then(|si| r.slots.get(usize::from(si)))
+                    .map_or((Self::NONE, false), |s| {
+                        (
+                            Self {
+                                zone: s.zone,
+                                owner: s.bits_owner,
+                                kicks: slot_kicks(s),
+                            },
+                            s.attached != ObjRef::NONE.to_u32(),
+                        )
+                    })
+            }
+            Some(K::Unattach | K::Attach) => {
+                let r = g.regions();
+                let att = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+                    .and_then(|si| r.slots.get(usize::from(si)))
+                    .is_some_and(|s| s.attached != ObjRef::NONE.to_u32());
+                (Self::NONE, att)
+            }
+            _ => (Self::NONE, false),
         }
-        let r = g.regions();
-        gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
-            .and_then(|si| r.slots.get(usize::from(si)))
-            .map_or((Self::NONE, false), |s| {
-                (
-                    Self {
-                        zone: s.zone,
-                        owner: s.bits_owner,
-                        kicks: slot_kicks(s),
-                    },
-                    s.attached != ObjRef::NONE.to_u32(),
-                )
-            })
     }
 
     /// Finds the pre-batch record phase 2 saved for moving object `obj`.
@@ -138,10 +147,11 @@ pub(super) fn lki_of<G: EmitStore + ?Sized>(
     r.slots.get(si as usize).copied()
 }
 
-/// Captures each `ZoneMove` row's pre-batch resolved `attached` host into a
-/// cold stack array and invokes `f` with `&hosts[..rows.len()]`. Kept `#[cold]`
-/// and `#[inline(never)]` so batches with no attached moving object pay zero
-/// stack space and zero memset (CR 603.10c, 608.2h).
+/// Captures each `ZoneMove`, `Unattach`, or `Attach` row's pre-batch resolved
+/// `attached` host into a cold stack array and invokes `f` with
+/// `&hosts[..rows.len()]`. Kept `#[cold]` and `#[inline(never)]` so batches
+/// with no attached moving or unattaching object pay zero stack space and zero
+/// memset (CR 603.10c, 608.2h).
 #[cold]
 #[inline(never)]
 pub(super) fn with_hosts<G: EmitStore + ?Sized>(
@@ -153,7 +163,7 @@ pub(super) fn with_hosts<G: EmitStore + ?Sized>(
     {
         let r = g.regions();
         for (dst, ev) in hosts.iter_mut().zip(rows) {
-            if ev.event_kind() != Some(K::ZoneMove) {
+            if !matches!(ev.event_kind(), Some(K::ZoneMove | K::Unattach | K::Attach)) {
                 continue;
             }
             let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
@@ -614,6 +624,15 @@ fn top_source_snap_host<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u3
     r.choices.get(first + WORDS).copied()
 }
 
+fn resolve_phased_in_host<G: EmitStore + ?Sized>(g: &mut G, host: u32) -> Option<u32> {
+    let r = g.regions();
+    let ok = host != 0
+        && gx_state::store::resolve(r.slots, ObjRef::from_u32(host))
+            .and_then(|hi| r.slots.get(usize::from(hi)))
+            .is_some_and(|s| s.status & zone::status::PHASED_OUT == 0);
+    ok.then_some(host)
+}
+
 /// Last-known host (`Lki.attached` or source-snapshot host word) of a departed
 /// ability source or event-group member (CR 113.7a, 603.10c, 608.2h), returned
 /// only when that host resolves and is phased in now (CR 400.7, 702.26b).
@@ -632,10 +651,22 @@ pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
                 .and_then(|at| group_lki_row(g, at, obj))
                 .map(|l| l.attached)
         })?;
-    let r = g.regions();
-    let ok = host != 0
-        && gx_state::store::resolve(r.slots, ObjRef::from_u32(host))
-            .and_then(|hi| r.slots.get(usize::from(hi)))
-            .is_some_and(|s| s.status & zone::status::PHASED_OUT == 0);
-    ok.then_some(host)
+    resolve_phased_in_host(g, host)
+}
+
+/// Pre-batch attached host held on the top stack ability's `Lki` row for a
+/// still-live source `obj` (a resolving `On::Unattached` trigger from
+/// `Unattach` or host-change `Attach`; CR 603.10c, 608.2h). Returns `None`
+/// when the top stack ability holds no LKI row for `obj` (caller reads live
+/// `attached_of`), `Some(Some(host))` when the captured host still resolves
+/// and is phased in, and `Some(None)` when the captured host is gone or phased
+/// out so a re-attached permanent does not fall back to its new host.
+#[cold]
+#[inline(never)]
+pub(crate) fn held_live_lki_host<G: EmitStore + ?Sized>(
+    g: &mut G,
+    obj: u32,
+) -> Option<Option<u32>> {
+    let l = top_source_lki_row(g, obj)?;
+    Some(resolve_phased_in_host(g, l.attached))
 }

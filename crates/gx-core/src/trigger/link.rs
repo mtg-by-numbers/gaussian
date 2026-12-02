@@ -132,7 +132,7 @@ pub(super) fn pend_named<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source 
 where
     G::Derived: Buffer,
 {
-    let s = stage(g, &*d, p, from, event_subject, before);
+    let s = stage(g, &*d, p, (from, event_subject, false), before);
     let images = usize::from(s.cause & pbit::SUBJECT_LKI != 0)
         + usize::from(s.cause & pbit::SOURCE_LKI != 0);
     let mut w = [0u16; MAX_GROUP_WORDS];
