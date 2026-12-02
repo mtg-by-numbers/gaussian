@@ -343,29 +343,27 @@ fn valid_cite(cite: &str) -> bool {
     false
 }
 
+/// A rule number: exactly three digits, 100 to 999, then optionally `.` and
+/// one or more digits, and a single lowercase letter only directly after
+/// that `.N` part (`603`, `603.2`, `603.2c`); nothing after.
 fn valid_cr_number(s: &str) -> bool {
     let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() && bytes[i].is_ascii_digit() {
-        i += 1;
-    }
-    if i == 0 {
+    if bytes.len() < 3 || !bytes[..3].iter().all(u8::is_ascii_digit) || bytes[0] == b'0' {
         return false;
     }
-    if i < bytes.len() && bytes[i] == b'.' {
-        i += 1;
-        let start = i;
-        while i < bytes.len() && bytes[i].is_ascii_digit() {
-            i += 1;
-        }
-        if i == start {
-            return false;
-        }
+    let rest = &bytes[3..];
+    let Some(sub) = rest.strip_prefix(b".") else {
+        return rest.is_empty();
+    };
+    let digits = sub.iter().take_while(|b| b.is_ascii_digit()).count();
+    if digits == 0 {
+        return false;
     }
-    if i < bytes.len() && bytes[i].is_ascii_lowercase() {
-        i += 1;
+    match &sub[digits..] {
+        [] => true,
+        [letter] => letter.is_ascii_lowercase(),
+        _ => false,
     }
-    i == bytes.len()
 }
 
 fn valid_ruling(s: &str) -> bool {

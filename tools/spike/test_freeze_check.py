@@ -403,6 +403,81 @@ fields = [
         self.assertIn("01-alpha.id", joined)
         self.assertIn("01-alpha.reserve", joined)
 
+    def test_changed_kind_fails_and_write_keeps_the_locked_kind(self):
+        root = self.make_tree()
+        fc.write(root)
+        before = self.read_lock(root)
+        # Same name, offset and width; only the kind changes.
+        rekinded = REC_B.replace('kind = "counters"', 'kind = "reserve"')
+        self.write_toml(root, "02-beta.toml", rekinded)
+        probs = fc.problems(root)
+        self.assertEqual(
+            probs,
+            [f"{fc.LOCK_PATH}:{before.splitlines().index('F 02-beta val off=16 bits=16 kind=counters') + 1}: "
+             "field 02-beta.val kind changed: locked kind=counters, now kind=reserve"],
+        )
+        # Repurposing a locked reserve without renaming it fails too.
+        self.write_toml(root, "02-beta.toml", REC_B)
+        repurposed = REC_A.replace(
+            '{ name = "reserve", bytes = 3, kind = "reserve" }',
+            '{ name = "reserve", bytes = 3, type = "u24", kind = "status" }',
+        )
+        self.write_toml(root, "01-alpha.toml", repurposed)
+        joined = "\n".join(fc.problems(root))
+        self.assertIn("field 01-alpha.reserve kind changed: locked kind=reserve, now kind=status", joined)
+        # --write refuses and never rewrites the locked kind.
+        with self.assertRaises(ValueError):
+            fc.write(root)
+        self.assertEqual(self.read_lock(root), before)
+
+    def test_middle_carve_with_a_repeated_reserve_name_round_trips(self):
+        rec = """\
+[record]
+name = "03-mid"
+title = "Mid: a four-byte reserve"
+size = 8
+fields = [
+  { name = "id", bytes = 4, type = "u32", kind = "identity" },
+  { name = "reserve", bytes = 4, kind = "reserve" },
+]
+"""
+        root = self.make_tree({"03-mid.toml": rec})
+        fc.write(root)
+        self.assertIn("F 03-mid reserve off=32 bits=32 kind=reserve", self.read_lock(root))
+        carved = rec.replace(
+            '  { name = "reserve", bytes = 4, kind = "reserve" },\n',
+            '  { name = "reserve", bits = 8, kind = "reserve" },\n'
+            '  { name = "mid", bits = 16, type = "u16", kind = "status" },\n'
+            '  { name = "reserve", bits = 8, kind = "reserve" },\n',
+        )
+        self.write_toml(root, "03-mid.toml", carved)
+        self.assertEqual(fc.problems(root), [])
+        fc.write(root)
+        lock = self.read_lock(root)
+        self.assertIn("F 03-mid reserve off=32 bits=8 kind=reserve", lock)
+        self.assertIn("F 03-mid mid off=40 bits=16 kind=status", lock)
+        self.assertIn("F 03-mid reserve off=56 bits=8 kind=reserve", lock)
+        self.assertNotIn("F 03-mid reserve off=32 bits=32 kind=reserve", lock)
+        self.assertEqual(fc.problems(root), [])
+        # A second --write leaves its own lock unchanged.
+        fc.write(root)
+        self.assertEqual(self.read_lock(root), lock)
+        # Carving the leading reserve again passes; moving the trailing one fails.
+        again = carved.replace(
+            '  { name = "reserve", bits = 8, kind = "reserve" },\n  { name = "mid"',
+            '  { name = "low", bits = 8, type = "u8", kind = "status" },\n  { name = "mid"',
+        )
+        self.write_toml(root, "03-mid.toml", again)
+        self.assertEqual(fc.problems(root), [])
+        swapped = carved.replace(
+            '  { name = "mid", bits = 16, type = "u16", kind = "status" },\n'
+            '  { name = "reserve", bits = 8, kind = "reserve" },\n',
+            '  { name = "reserve", bits = 8, kind = "reserve" },\n'
+            '  { name = "mid", bits = 16, type = "u16", kind = "status" },\n',
+        )
+        self.write_toml(root, "03-mid.toml", swapped)
+        self.assertIn("03-mid.mid", "\n".join(fc.problems(root)))
+
     def test_renumbered_event_kind_fails_and_names_it(self):
         root = self.make_tree(specs={"events.toml": EVENTS_BASE})
         fc.write(root)

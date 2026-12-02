@@ -22,10 +22,18 @@ const MAX_TMP_ATTEMPTS: usize = 16;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-/// Every lowering source file hashed into [`key`]: `lower.rs`, `readings.toml`,
-/// and every module under `src/lower/` except `key_tests.rs`.
+/// Every lowering source file hashed into [`key`]: `readings.toml` and every
+/// `src/**/*.rs` file except `src/lib.rs` (the module list), `src/sha256.rs`
+/// (the key's own hash: a change there changes every key already) and
+/// `src/lower/key_tests.rs`. Paths are relative to this file, so a file
+/// directly under `src/` is `../<name>.rs`.
 pub const LOWER_SOURCES: &[(&str, &str)] = &[
+    ("../census.rs", include_str!("../census.rs")),
+    ("../inflate.rs", include_str!("../inflate.rs")),
+    ("../json.rs", include_str!("../json.rs")),
     ("../lower.rs", SOURCE),
+    ("../ogram.rs", include_str!("../ogram.rs")),
+    ("../readings.rs", include_str!("../readings.rs")),
     ("../../readings.toml", include_str!("../../readings.toml")),
     ("ability.rs", include_str!("ability.rs")),
     ("ability/parts.rs", include_str!("ability/parts.rs")),

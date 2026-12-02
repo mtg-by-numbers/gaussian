@@ -19,6 +19,6 @@ rust_library(
 gx_tests(
     lib = ":gx_front",
     compile_data = ["src/lib.rs", "readings.toml"],
-    data = {"lowered_cache": glob(["src/lower/**/*.rs"])},
+    data = {"lowered_cache": glob(["src/**/*.rs"])},
     deps = ["//crates/gx-ir:gx_ir"],
 )

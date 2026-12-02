@@ -6,8 +6,10 @@
   python3 tools/spike/freeze_check.py --write --carve  # also carve locked reserved enum ranges (rewrites only X lines)
 
 Every [record] in docs/hld/layouts/*.toml is locked by record name, byte size, and each field's
-name, bit offset, bit width and kind. Moving, resizing, renaming or removing a locked field fails,
-except when a locked `reserve` field is carved into new fields sitting inside its bit span.
+name, bit offset, bit width and kind. Moving, resizing, renaming, removing or changing the kind of
+a locked field fails, except when a locked `reserve` field is carved into new fields sitting inside
+its bit span. Fields are keyed by (name, offset), so a record may repeat a name (two `reserve`s left
+by a middle carve).
 
 Every machine-readable enum under docs/hld/spec/ and docs/hld/layouts/ (`event_kind`, `facet_bit`,
 `chars_field`, `signature_bit`) is locked by `(name, ordinal)` in `E` lines and reserved ordinal
@@ -222,14 +224,33 @@ def _parse_lock(raw_lines):
     return records, fields, enums, reserved, locked_names, errors
 
 
-def _carve_fields(cfields, loff, lbits, rfname, locked_names):
-    """Return current fields carving locked reserve [loff, loff+lbits), or None if invalid."""
+def _locked_exact(fields):
+    """{record: {(name, offset, width), ...}} of the locked F lines."""
+    out = {}
+    for _lineno, rname, fname, off, bits, _kind in fields:
+        out.setdefault(rname, set()).add((fname, off, bits))
+    return out
+
+
+def _by_name_off(flist):
+    """{(name, offset): (width, kind)} of a record's current fields."""
+    return {(fname, off): (nb, kind) for fname, off, nb, kind in flist}
+
+
+def _carve_fields(cfields, loff, lbits, rfname, locked_names, locked_exact=frozenset()):
+    """Return current fields carving locked reserve [loff, loff+lbits), or None if invalid.
+
+    `locked_exact` holds the record's locked (name, offset, width) triples: a same-named current
+    field outside the span that matches one of them is that other locked field, not a move.
+    """
     lend = loff + lbits
     over = [f for f in cfields if f[1] < lend and f[1] + f[2] > loff]
     if not over:
         return None
     for fname, foff, fbits, _ in cfields:
         if fname == rfname and not (foff >= loff and foff + fbits <= lend):
+            if (fname, foff, fbits) in locked_exact:
+                continue
             return None
     total = 0
     for fname, foff, fbits, fkind in over:
@@ -297,10 +318,8 @@ def _problems(root=ROOT, ignore_reserved_ranges=False):
     records, fields, enums, reserved, locked_names, fails = _parse_lock(raw_lines)
     cur_list = read_records(root)
     cur_records = {rname: (size, flist) for rname, size, flist in cur_list}
-    cur_fields = {
-        rname: {fname: (off, nb, kind) for fname, off, nb, kind in flist}
-        for rname, _, flist in cur_list
-    }
+    cur_fields = {rname: _by_name_off(flist) for rname, _, flist in cur_list}
+    exact = _locked_exact(fields)
 
     for lineno, rname, lsize in records:
         if rname not in cur_records:
@@ -315,11 +334,21 @@ def _problems(root=ROOT, ignore_reserved_ranges=False):
             continue
         _, cflist = cur_records[rname]
         cmap = cur_fields[rname]
-        if fname in cmap:
-            coff, cbits, _ = cmap[fname]
-            if coff == loff and cbits == lbits:
-                continue
-            if lkind == "reserve" and _carve_fields(cflist, loff, lbits, fname, locked_names[rname]) is not None:
+        lexact = exact[rname]
+        same = cmap.get((fname, loff))
+        if same is not None and same[0] == lbits:
+            ckind = same[1]
+            if ckind != lkind:
+                fails.append(
+                    f"{LOCK_PATH}:{lineno}: field {rname}.{fname} kind changed: locked kind={lkind}, now kind={ckind}"
+                )
+            continue
+        # Name a same-named field that is not another locked field, if there is one.
+        named = [(off, nb) for n, off, nb, _ in cflist if n == fname]
+        named = [(off, nb) for off, nb in named if (fname, off, nb) not in lexact] or named
+        if named:
+            coff, cbits = named[0]
+            if lkind == "reserve" and _carve_fields(cflist, loff, lbits, fname, locked_names[rname], lexact) is not None:
                 continue
             if coff != loff and cbits != lbits:
                 fails.append(
@@ -335,7 +364,7 @@ def _problems(root=ROOT, ignore_reserved_ranges=False):
                     f"{LOCK_PATH}:{lineno}: field {rname}.{fname} width changed: locked bits={lbits}, now bits={cbits}"
                 )
         else:
-            if lkind == "reserve" and _carve_fields(cflist, loff, lbits, fname, locked_names[rname]) is not None:
+            if lkind == "reserve" and _carve_fields(cflist, loff, lbits, fname, locked_names[rname], lexact) is not None:
                 continue
             fails.append(
                 f"{LOCK_PATH}:{lineno}: field {rname}.{fname} is missing (locked off={loff} bits={lbits})"
@@ -371,13 +400,11 @@ def write(root=ROOT, carve=False):
 
     with open(lock_file, encoding="utf-8") as fh:
         raw_lines = fh.read().splitlines()
-    _, _, _, _, locked_names, _ = _parse_lock(raw_lines)
+    _, lfields, _, _, locked_names, _ = _parse_lock(raw_lines)
+    exact = _locked_exact(lfields)
     cur_list = read_records(root)
     cur_records = {rname: (size, flist) for rname, size, flist in cur_list}
-    cur_fields = {
-        rname: {fname: (off, nb, kind) for fname, off, nb, kind in flist}
-        for rname, _, flist in cur_list
-    }
+    cur_fields = {rname: _by_name_off(flist) for rname, _, flist in cur_list}
     cur_enums = read_enums(root)
     cur_rsv_ranges = {ename: rsv for ename, _, _, rsv in cur_enums}
 
@@ -400,16 +427,17 @@ def write(root=ROOT, carve=False):
         m = FLD_RE.match(s)
         if m:
             rname, fname, loff, lbits = m.group(1), m.group(2), int(m.group(3)), int(m.group(4))
-            cmap = cur_fields[rname]
-            if fname in cmap and cmap[fname][0] == loff and cmap[fname][1] == lbits:
+            same = cur_fields[rname].get((fname, loff))
+            if same is not None and same[0] == lbits:
+                # A locked line keeps its own kind: a kind drift stays visible to problems().
                 out.append(raw)
-                emitted_fields.add((rname, fname))
+                emitted_fields.add((rname, fname, loff))
             else:
                 _, cflist = cur_records[rname]
-                carved = _carve_fields(cflist, loff, lbits, fname, locked_names[rname])
+                carved = _carve_fields(cflist, loff, lbits, fname, locked_names[rname], exact[rname])
                 for cfname, coff, cbits, ckind in carved:
                     out.append(f"F {rname} {cfname} off={coff} bits={cbits} kind={ckind}")
-                    emitted_fields.add((rname, cfname))
+                    emitted_fields.add((rname, cfname, coff))
             continue
         m = ENUM_RE.match(s)
         if m:
@@ -437,7 +465,7 @@ def write(root=ROOT, carve=False):
                 out.append(f"F {rname} {fname} off={off} bits={nb} kind={kind}")
         else:
             for fname, off, nb, kind in flist:
-                if (rname, fname) not in emitted_fields:
+                if (rname, fname, off) not in emitted_fields:
                     out.append(f"F {rname} {fname} off={off} bits={nb} kind={kind}")
 
     for ename, entries, _used, rsv_ranges in cur_enums:

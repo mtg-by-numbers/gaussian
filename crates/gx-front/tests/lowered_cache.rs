@@ -128,8 +128,15 @@ fn a_write_into_a_missing_directory_leaves_nothing() {
     assert!(!has_tmp_file(&dir));
 }
 
+/// Files under `src/` that are not lowering inputs: the module list, the
+/// key's own hash (a change there changes every key already) and the key's
+/// tests.
+const NOT_LOWERING_INPUTS: [&str; 3] = ["lib.rs", "sha256.rs", "lower/key_tests.rs"];
+
+/// Every `.rs` file under `src/`, named the way [`LOWER_SOURCES`] names it:
+/// relative to `src/lower/`, so a file directly under `src/` is `../<name>.rs`.
 fn collect_rs(root: &Path, dir: &Path, out: &mut BTreeSet<String>) {
-    for entry in std::fs::read_dir(dir).expect("read lower dir") {
+    for entry in std::fs::read_dir(dir).expect("read src dir") {
         let entry = entry.expect("dir entry");
         let path = entry.path();
         if path.is_dir() {
@@ -141,30 +148,35 @@ fn collect_rs(root: &Path, dir: &Path, out: &mut BTreeSet<String>) {
                 .to_str()
                 .expect("utf-8 path")
                 .replace('\\', "/");
-            if rel != "key_tests.rs" {
-                out.insert(rel);
+            if NOT_LOWERING_INPUTS.contains(&rel.as_str()) {
+                continue;
             }
+            let name = match rel.strip_prefix("lower/") {
+                Some(inner) => inner.to_owned(),
+                None => format!("../{rel}"),
+            };
+            out.insert(name);
         }
     }
 }
 
 #[test]
 fn every_lowering_source_is_in_lower_sources() {
-    let cargo_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lower");
-    let bazel_dir = Path::new("crates/gx-front/src/lower");
-    let lower_dir = if cargo_dir.is_dir() {
+    let cargo_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let bazel_dir = Path::new("crates/gx-front/src");
+    let src_dir = if cargo_dir.join("lower").is_dir() {
         cargo_dir
-    } else if bazel_dir.is_dir() {
+    } else if bazel_dir.join("lower").is_dir() {
         bazel_dir.to_path_buf()
     } else {
-        panic!("src/lower directory not found at {cargo_dir:?} or {bazel_dir:?}");
+        panic!("src/lower directory not found under {cargo_dir:?} or {bazel_dir:?}");
     };
 
     let mut on_disk = BTreeSet::new();
-    collect_rs(&lower_dir, &lower_dir, &mut on_disk);
+    collect_rs(&src_dir, &src_dir, &mut on_disk);
     assert!(
-        !on_disk.is_empty(),
-        "expected lowering source files in {lower_dir:?}"
+        on_disk.contains("../lower.rs") && on_disk.contains("cache.rs"),
+        "expected lowering source files in {src_dir:?}"
     );
 
     let mut listed = BTreeSet::new();
@@ -176,12 +188,13 @@ fn every_lowering_source_is_in_lower_sources() {
         );
     }
     assert!(
-        listed.remove("../lower.rs"),
-        "../lower.rs missing from LOWER_SOURCES"
-    );
-    assert!(
         listed.remove("../../readings.toml"),
         "../../readings.toml missing from LOWER_SOURCES"
     );
-    assert_eq!(listed, on_disk, "LOWER_SOURCES drifted from src/lower/");
+    let missing: Vec<&String> = on_disk.difference(&listed).collect();
+    let extra: Vec<&String> = listed.difference(&on_disk).collect();
+    assert!(
+        missing.is_empty() && extra.is_empty(),
+        "LOWER_SOURCES drifted from src/: missing {missing:?}, not on disk {extra:?}"
+    );
 }

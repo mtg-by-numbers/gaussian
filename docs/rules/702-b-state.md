@@ -43,6 +43,7 @@ flowchart LR
 The `Designate` goes through `act`'s four phases. `emit` only sets the
 dirty bit; the `ce` entries gated on the blessing (702.131d) refresh when
 `chars` is next read, so the after-write trigger probe sees the new state.
+The gate is tested against the Layer-2 controller in the `chars` walk.
 
 | Facet | Read | Written |
 |---|---|---|
