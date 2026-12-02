@@ -481,8 +481,9 @@ events and by the `ZoneMove` and `ControlChange` folds, which also reach
 
 Landwalk costs, per declaration check, one load of the program fact
 `has_landwalk` (false in a game with no landwalk face, so nothing more); with
-it, one pass over the attacking rows for `kw::LANDWALK`, and only when an
-attacker of the defending seat has it, one 5-bit mask of the defending seat's
+it, one pass over the attacking rows for `kw::LANDWALK` (`any_landwalker`),
+before any land is read, and only when an attacker of the defending seat has it,
+one 5-bit mask of the defending seat's
 basic land types built inside the blocker pass over the battlefield's `chars`
 entries, plus per pair one keyword bit test (and for a landwalker one face
 read and bitmask test).

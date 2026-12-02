@@ -570,7 +570,9 @@ restored bytes: a restored `attached` link sets the host it names before and
 after dirty (`hosts_moved`, the function `emit` uses for `Attach`, `Unattach`
 and zone moves; a host whose chain the edit did not write holds no changed
 byte of its own), and restored game fields set the game's seats dirty with
-`GameSetup`'s write-set (`setup_seats`). A commit whose entry
+`GameSetup`'s write-set (`setup_seats`).
+
+A commit whose entry
 differs in a chars field sets that slot's bit in the **`chars` moves** (01 "slot
 summaries"), which `sba_cand` reads and clears
 ([09](09-sba.md#incremental-behaviour)); a commit that changes only status bits

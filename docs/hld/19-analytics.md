@@ -125,7 +125,7 @@ minus the report's Filed field.
 The census test prints its live counts (`cards`, `lowered`, `compiled`), and `snapshot`
 stores them in `census` with `census.source` set to `run`. A row from `backfill` has no
 run: it reads the counts in `crates/gx-compile/tests/census.counts` and sets
-`census.source` to `floors`. `census.floors` holds those pinned counts only when a run's
+`census.source` to `floors`. `census.floors` holds those census floors only when a run's
 live counts differ from them.
 
 The test's `census: kind` and `census: alone` lines are kept whole, every kind, in
