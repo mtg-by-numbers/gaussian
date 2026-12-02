@@ -85,7 +85,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -93,6 +93,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Lure attacker with menace and one able blocker: not blocking is legal | 509.1c, 702.111b |
 | "Blocks each combat if able" creature and a "must be blocked" attacker it cannot block: both requirements counted separately | 509.1c |
 | Block tax of {1}: not blocking is legal even with a requirement | 509.1c, 509.1d |
+| Menace attacker, block tax {1} per blocker, two blockers, one mana: no block offered | 509.1d, 702.111b |
 | Blocker removed: attacker stays blocked | 509.1h |
 | Creature blocking two attackers: "whenever blocks" once, "blocks a creature" twice | 509.3a, 509.3b |
 | Creature put onto the battlefield blocking: no "whenever blocks" trigger, "becomes blocked by a creature" does | 509.3d, 509.4 |

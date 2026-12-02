@@ -1,10 +1,10 @@
-//! Continuous-effect duration watch (06 "Durations", CR 611.2b, 511.3, 514.2).
+//! Continuous-effect duration watch (06 "Durations", CR 400.7, 611.2a, 611.2b, 511.3, 514.2).
 
 use gx_state::store::d06_layers::CeRecord;
 
 use crate::derive::{self, Facts, Source, View};
 
-use super::dur;
+use super::{ce_scope, dur};
 
 /// A point in the turn where durations end (CR 611.2b, 514.2).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -48,6 +48,15 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
         (dur::WHILE_CONTROLLED, _) => !on_bf(rec.until)
             .and_then(|s| crate::chars::get(v, s))
             .is_some_and(|e| e.controller() == rec.controller()),
+        // CR 400.7, 611.2a: an indefinite record scoped to a single object ends
+        // once that object leaves its zone (new incarnation; phasing keeps it,
+        // CR 702.26d). Unscoped (`NONE`) and locked-set (`SET..`) records stay
+        // indefinite (CR 611.2c).
+        (dur::INDEFINITE, _) => {
+            rec.scope != ce_scope::NONE
+                && ce_scope::set(rec.scope).is_none()
+                && f.resolve(rec.scope).is_none()
+        }
         _ => false,
     }
 }
@@ -59,7 +68,7 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
 /// `derived` (pull `chars` first): "for as long as you control" reads the
 /// layer-2 controller (D12). The caller emits one `CeEnd` for each, as one
 /// event batch. Every duration of CR 611.2 ends here; [`dur::INDEFINITE`]
-/// never does.
+/// ends only when its object no longer exists (CR 400.7).
 pub fn watch<G: Source + ?Sized>(g: &G, v: &View<'_>, at: Point, out: &mut [u16]) -> Watch {
     let f = g.facts();
     let mut w = Watch {

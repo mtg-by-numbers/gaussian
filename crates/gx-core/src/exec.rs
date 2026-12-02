@@ -1212,29 +1212,12 @@ impl<'w> Exec<'w> {
                     }
                 }
             }
-            // A creation the `Replace` frame finished: the token in its
-            // slot (`aux` is `slot + 1`, 0 none; CR 111.1) goes to register
-            // `a` at the slot's incarnation now (400.7; F7, REVIEW-338 F2);
-            // a creation replaced away leaves the slot free and the
-            // register alone.
-            Opcode::CreateToken | Opcode::CreateTokenCopy if self.aux != 0 => {
-                let slot = self.aux - 1;
-                let now = {
-                    let r = g.regions();
-                    let i = slot as usize;
-                    r.slots
-                        .get(i)
-                        .filter(|_| !zone::bit(r.free, i))
-                        .map(|s| s.incarnation)
-                };
-                if let (Arg::Reg(_), Some(incarnation)) = (a, now) {
-                    let o = ObjRef {
-                        slot: slot as u16,
-                        incarnation,
-                    };
-                    self.set(a, o.to_u32());
-                }
-                self.aux = 0;
+            // A token creation or stack copy the `Replace` frame finished
+            // (CR 111.1, 400.7, 707.10, 707.10c, 616.1; `faces::restart_copy`).
+            Opcode::CreateToken | Opcode::CreateTokenCopy | Opcode::CopyStackObject
+                if self.aux != 0 =>
+            {
+                return self.restart_copy(g, a, pc);
             }
             _ => {}
         }
