@@ -196,7 +196,7 @@ groups! {
     cr_401_order::Cr401Order,
     cr2_game::Cr2Game + SCOPED,
     cr2_turns::Cr2Turns,
-    cr2_combat::Cr2Combat + HOMES,
+    cr2_combat::Cr2Combat + HOMES + SCOPED,
     cr2_pwbattle::Cr2Pwbattle + SCOPED,
     cr2_status::Cr2Status + SCOPED,
     cr2_choose::Cr2Choose,
