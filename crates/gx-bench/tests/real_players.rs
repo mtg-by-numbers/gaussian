@@ -291,6 +291,7 @@ fn instant(effects: Vec<Effect>) -> Lowered {
                 effects,
             })],
         },
+        ..Default::default()
     }
 }
 

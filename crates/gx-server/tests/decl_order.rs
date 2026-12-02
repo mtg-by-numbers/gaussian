@@ -22,6 +22,7 @@ fn invented(id: &str, card: Card) -> Lowered {
         name: String::new(),
         kinds: Default::default(),
         card,
+        ..Default::default()
     }
 }
 

@@ -143,6 +143,7 @@ fn instant_costing(pips: [u8; 6]) -> Lowered {
                 )],
             })],
         },
+        ..Default::default()
     }
 }
 
@@ -551,6 +552,7 @@ fn choice_land_requires_land_and_two_colours() {
             pt: None,
             abilities,
         },
+        ..Default::default()
     };
     let non_land = make(
         vec![CardType::Artifact],

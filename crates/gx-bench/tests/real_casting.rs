@@ -130,6 +130,7 @@ fn a_real_instant_with_flashback_is_cast_from_a_graveyard_and_exiled() {
         name: base.name.clone(),
         kinds: base.kinds.clone(),
         card: base.card.clone(),
+        ..Default::default()
     };
     card.card
         .abilities
