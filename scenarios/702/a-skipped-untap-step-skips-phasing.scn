@@ -1,0 +1,37 @@
+# If an effect skips a player's untap step, the phasing event does not occur
+# that turn (CR 702.26m): p1's phasing permanent stays phased in when p1's
+# untap step is skipped, and phases out on p1's next turn once no skip is
+# pending.
+scenario a-skipped-untap-step-skips-phasing
+cites 702.26m 500.11
+source cr-rule 702.26m
+seats 2
+format duel
+tag status turn skip
+def "Drift Idol" artifact keywords phasing
+
+[setup]
+card p1 battlefield "Drift Idol" as @idol
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end
+priority p2
+
+[actions]
+p2 op SKIP_NEXT p1 untap
+p2 pass
+p1 pass
+
+[expect]
+decision p1 priority upkeep
+phased-in @idol
+events PhaseOut 0
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+phased-out @idol
+events PhaseOut 1
