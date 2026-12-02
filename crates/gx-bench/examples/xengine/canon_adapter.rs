@@ -1,0 +1,683 @@
+//! Canonical parity adapter for `xengine`: translates posed gaussian decisions
+//! into `gx_oracle::canon` decisions and emits `gx_oracle::trace` records.
+
+#[path = "canon_decisions.rs"]
+mod decisions;
+
+use gx_bench::transition::n4::{Dv, N, St};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StepError, Topic, apply, commander, game, step,
+};
+use gx_core::legal::operand::{Action, decode};
+use gx_core::legal::{self, class, class_of};
+use gx_oracle::canon::{
+    CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, REF_NONE, ROLLING_INIT, act,
+    flag_owner, kind, options_hash, owner_flag, pack, rolling, unpack,
+};
+use gx_oracle::trace::{
+    DecisionRec, EndRec, ExceptionClass, ExceptionRec, OptionsRec, ProjectionBytesRec, SyncRec,
+    is_digest_line,
+};
+use gx_state::event::EmitStore;
+use gx_state::journal::NoJournal;
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::zone;
+use gx_view::ce::part::Program;
+
+use crate::canon_state::{
+    CountingRng, RefTable, SeatDeck, canon_step, project_hash, snapshot_deal,
+};
+
+/// Which canonical policy a parity game runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CanonKind {
+    Fixed,
+    Random,
+}
+
+impl CanonKind {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Fixed => "canon-fixed",
+            Self::Random => "canon-random",
+        }
+    }
+}
+
+enum SeatPolicy {
+    Fixed(CanonFixed),
+    Random(CanonRandom),
+}
+
+impl SeatPolicy {
+    fn new(kind: CanonKind, seed: u64, seat: u8) -> Self {
+        match kind {
+            CanonKind::Fixed => {
+                let mut p = CanonFixed::new();
+                p.reset(seed, seat);
+                Self::Fixed(p)
+            }
+            CanonKind::Random => {
+                let mut p = CanonRandom;
+                p.reset(seed, seat);
+                Self::Random(p)
+            }
+        }
+    }
+
+    fn pick(&mut self, options: &[u64], k: u8, purpose: u64, cx: &CanonCtx) -> u16 {
+        match self {
+            Self::Fixed(p) => p.pick(options, k, purpose, cx),
+            Self::Random(p) => p.pick(options, k, purpose, cx),
+        }
+    }
+}
+
+/// Output of one canonical game.
+pub struct CanonGameOut {
+    pub turns: u32,
+    pub canon: u32,
+    pub native: u32,
+    pub elided: u32,
+    pub lands: u32,
+    pub casts: u32,
+    pub attackers: u32,
+    pub life: [i32; N],
+    pub winner: i8,
+    pub stalled: bool,
+    pub rolling: u64,
+    pub start_line: String,
+    pub trace_lines: String,
+}
+
+/// Options for running one canonical game.
+pub struct CanonRunCfg<'a> {
+    pub game_idx: u32,
+    pub seed: u64,
+    pub policy: CanonKind,
+    pub life: i32,
+    pub format: u8,
+    pub record_trace: bool,
+    pub verbose: bool,
+    pub max_turns: u32,
+    pub max_decisions: u64,
+    pub seats: &'a [SeatDeck<'a>],
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Cand {
+    pub code: u64,
+    pub native_idx: u16,
+    pub native_code: u32,
+}
+
+pub(super) struct CanonSession<'a, P: Program> {
+    pub(super) g: &'a mut St,
+    pub(super) d: &'a mut Dv,
+    pub(super) x: &'a mut Scratch,
+    pub(super) book: &'a P,
+    pub(super) rng: CountingRng,
+    seats: usize,
+    game_idx: u32,
+    seed: u64,
+    pols: Vec<SeatPolicy>,
+    pub(super) refs: RefTable,
+    commanders: [u8; MAX_SEATS],
+    k: u32,
+    canon: u32,
+    native: u32,
+    elided: u32,
+    lands: u32,
+    casts: u32,
+    pub(super) attackers: u32,
+    stopped: bool,
+    stalled: bool,
+    chance_noted: bool,
+    rng_after_deal: [u8; 32],
+    pub(super) ctx_act: u8,
+    pub(super) ctx_src: u16,
+    pub(super) ctx_owner: Option<u8>,
+    pub(super) used_mana: Vec<u32>,
+    rolling: u64,
+    record_trace: bool,
+    verbose: bool,
+    trace: String,
+    line: String,
+    pbuf: Vec<u8>,
+    kinds: Option<&'a mut crate::Kinds>,
+}
+
+/// Runs one game under a canonical policy and returns its summary and trace.
+pub fn play_canon<P: Program>(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    book: &P,
+    cfg: &CanonRunCfg<'_>,
+    kinds: Option<&mut crate::Kinds>,
+) -> Result<CanonGameOut, String> {
+    *g = St::EMPTY;
+    *d = Dv::ZERO;
+    *x = Scratch::ZERO;
+    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
+    let mut rng = CountingRng::new(cfg.seed);
+    let mut o = start_engine(g, d, x, book, &mut rng, cfg)?;
+    let (sg, refs) = snapshot_deal(g, cfg.game_idx, cfg.seed, cfg.seats, cfg.life)?;
+    let mut start_line = String::new();
+    let _ = sg.write(&mut start_line);
+    let mut commanders = [0u8; MAX_SEATS];
+    for (i, s) in cfg.seats.iter().enumerate() {
+        commanders[i] = s.commanders.len() as u8;
+    }
+    let pols = (0..cfg.seats.len())
+        .map(|s| SeatPolicy::new(cfg.policy, cfg.seed, s as u8))
+        .collect();
+    let mut sess = CanonSession {
+        g,
+        d,
+        x,
+        book,
+        rng,
+        seats: cfg.seats.len(),
+        game_idx: cfg.game_idx,
+        seed: cfg.seed,
+        pols,
+        refs,
+        commanders,
+        k: 0,
+        canon: 0,
+        native: 0,
+        elided: 0,
+        lands: 0,
+        casts: 0,
+        attackers: 0,
+        stopped: false,
+        stalled: false,
+        chance_noted: false,
+        rng_after_deal: [0; 32],
+        ctx_act: 0,
+        ctx_src: REF_NONE,
+        ctx_owner: None,
+        used_mana: Vec::new(),
+        rolling: ROLLING_INIT,
+        record_trace: cfg.record_trace,
+        verbose: cfg.verbose,
+        trace: String::new(),
+        line: String::new(),
+        pbuf: Vec::with_capacity(512),
+        kinds,
+    };
+    o = sess.keep_all_mulligans(o)?;
+    sess.rng.draws = 0;
+    sess.rng_after_deal = *EmitStore::regions(sess.g).rng;
+    sess.emit_sync();
+    o = sess.run_loop(o, cfg.max_turns, cfg.max_decisions);
+    if !sess.stopped && matches!(o, Outcome::Over) {
+        sess.emit_sync();
+    }
+    Ok(sess.finish(o, start_line))
+}
+
+fn start_engine<P: Program>(
+    g: &mut St,
+    d: &mut Dv,
+    x: &mut Scratch,
+    book: &P,
+    rng: &mut CountingRng,
+    cfg: &CanonRunCfg<'_>,
+) -> Result<Outcome, String> {
+    let decks: Vec<&[u16]> = cfg.seats.iter().map(|s| s.main).collect();
+    let cmds: Vec<&[u16]> = cfg.seats.iter().map(|s| s.commanders).collect();
+    let has_cmd = cfg.seats.len() > 2 || cmds.iter().any(|c| !c.is_empty());
+    {
+        let mut env = Env::new(rng, book, x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(g, d, &mut log, &mut env);
+        let setup = game::Setup {
+            decks: &decks,
+            life: cfg.life as u32,
+            format: cfg.format,
+        };
+        let opts = game::Options { autopay: true };
+        let res = if has_cmd {
+            commander::start_with(&mut cx, &setup, &cmds, opts)
+        } else {
+            game::start_with(&mut cx, &setup, opts)
+        };
+        res.map_err(|e| format!("start: {e:?}"))?;
+    }
+    let mut env = Env::new(rng, book, x);
+    step::<NoJournal, (), St, CountingRng>(g, d, &mut (), &mut env)
+        .map_err(|e| format!("first step: {e:?}"))
+}
+
+impl<P: Program> CanonSession<'_, P> {
+    fn emit_line(&mut self) {
+        if is_digest_line(&self.line) {
+            self.rolling = rolling(self.rolling, self.line.as_bytes());
+        }
+        if self.record_trace {
+            self.trace.push_str(&self.line);
+            self.trace.push('\n');
+        }
+    }
+
+    fn exception(&mut self, class: ExceptionClass, detail: &str) {
+        self.line.clear();
+        let _ = ExceptionRec {
+            game: self.game_idx,
+            k: self.k,
+            class,
+            detail,
+        }
+        .write(&mut self.line);
+        self.emit_line();
+    }
+
+    pub(super) fn stop_with(&mut self, class: ExceptionClass, detail: &str) {
+        if self.stopped {
+            return;
+        }
+        self.stopped = true;
+        if class == ExceptionClass::Stall {
+            self.stalled = true;
+        }
+        self.exception(class, detail);
+    }
+
+    pub(super) fn list_codes(&mut self, d: &Decision, out: &mut [u32; 1024]) -> usize {
+        if let Some(codes) = legal::posed(&*self.x, &*self.g, d)
+            && let Some(dst) = out.get_mut(..codes.len())
+        {
+            dst.copy_from_slice(codes);
+            return codes.len();
+        }
+        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
+        let Some(f) = cx.frame(d.frame) else { return 0 };
+        let n = usize::from(d.count).min(out.len());
+        let mut sink = legal::Sink::all(&mut out[..n]);
+        legal::enumerate(&mut cx, f, d.kind, &mut sink);
+        n
+    }
+
+    pub(super) fn apply_native(&mut self, d: &Decision, idx: u16) -> Result<Outcome, StepError> {
+        if let Some(k) = self.kinds.as_deref_mut() {
+            k.record(d, idx);
+        }
+        self.native += 1;
+        let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
+        apply::<NoJournal, (), St, CountingRng>(self.g, self.d, &mut (), &mut env, d.tag, idx)
+    }
+
+    fn keep_all_mulligans(&mut self, mut o: Outcome) -> Result<Outcome, String> {
+        while let Outcome::Decision(d) = o {
+            if d.kind != DecisionKind::Mulligan {
+                break;
+            }
+            let mut buf = [0u32; 1024];
+            let n = self.list_codes(&d, &mut buf);
+            let idx = buf[..n]
+                .iter()
+                .position(|&c| class_of(c) == class::KEEP)
+                .unwrap_or(0) as u16;
+            o = self
+                .apply_native(&d, idx)
+                .map_err(|e| format!("keep mulligan: {e:?}"))?;
+        }
+        Ok(o)
+    }
+
+    fn check_chance(&mut self) {
+        if self.chance_noted {
+            return;
+        }
+        let cur_rng = *EmitStore::regions(self.g).rng;
+        if self.rng.draws > 0 || cur_rng != self.rng_after_deal {
+            self.chance_noted = true;
+            let msg = format!("random result after the deal (draws={})", self.rng.draws);
+            self.exception(ExceptionClass::Chance, &msg);
+        }
+    }
+
+    fn emit_sync(&mut self) {
+        let hash = project_hash(
+            self.g,
+            &mut self.refs,
+            self.seats,
+            self.verbose,
+            &mut self.pbuf,
+        );
+        self.line.clear();
+        let _ = SyncRec {
+            game: self.game_idx,
+            k: self.k,
+            projection_hash: hash,
+        }
+        .write(&mut self.line);
+        self.emit_line();
+        if self.verbose {
+            self.line.clear();
+            let _ = ProjectionBytesRec {
+                game: self.game_idx,
+                k: self.k,
+                bytes: &self.pbuf,
+            }
+            .write(&mut self.line);
+            self.emit_line();
+        }
+    }
+
+    fn canon_ctx(&mut self, seat: u8) -> CanonCtx {
+        let r = EmitStore::regions(self.g);
+        let left = r.seat_fields[4];
+        let mut live = 0u8;
+        for s in 0..self.seats {
+            if left & (1 << s) == 0 {
+                live |= 1 << s;
+            }
+        }
+        CanonCtx {
+            seed: self.seed,
+            seat,
+            k: self.k,
+            turn: r.turn_plan.turn_no.min(u32::from(u16::MAX)) as u16,
+            step: canon_step(r.turn_plan.cursor),
+            active: r.seat_fields[2],
+            stack_empty: zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty(),
+            live,
+            commanders: self.commanders,
+        }
+    }
+
+    pub(super) fn owner_of(&mut self, slot: u16) -> Option<u8> {
+        EmitStore::regions(self.g)
+            .slots
+            .get(usize::from(slot))
+            .map(|s| s.owner())
+    }
+
+    pub(super) fn pose_canon(
+        &mut self,
+        seat: u8,
+        dec_kind: u8,
+        purpose: u64,
+        mut cands: Vec<Cand>,
+    ) -> Option<Cand> {
+        if self.stopped {
+            return None;
+        }
+        if cands.is_empty() {
+            self.stop_with(
+                ExceptionClass::Unencodable,
+                "decision has no canonical options",
+            );
+            return None;
+        }
+        cands.sort_unstable_by_key(|c| c.code);
+        if let Some(w) = cands.windows(2).find(|w| w[0].code == w[1].code) {
+            let msg = format!("duplicate canonical action {:016x}", w[0].code);
+            self.stop_with(ExceptionClass::Unencodable, &msg);
+            return None;
+        }
+        if cands.len() == 1 {
+            self.elided += 1;
+            return Some(cands[0]);
+        }
+        let opts: Vec<u64> = cands.iter().map(|c| c.code).collect();
+        let cx = self.canon_ctx(seat);
+        let chosen = self.pols[usize::from(seat)].pick(&opts, dec_kind, purpose, &cx);
+        if usize::from(chosen) >= cands.len() {
+            let msg = format!("policy chose {chosen} of {}", cands.len());
+            self.stop_with(ExceptionClass::Error, &msg);
+            return None;
+        }
+        if dec_kind == kind::PRIORITY {
+            self.emit_sync();
+        }
+        self.write_decision(seat, dec_kind, purpose, &opts, chosen);
+        self.k += 1;
+        self.canon += 1;
+        Some(cands[usize::from(chosen)])
+    }
+
+    fn write_decision(&mut self, seat: u8, dec_kind: u8, purpose: u64, opts: &[u64], chosen: u16) {
+        self.line.clear();
+        let _ = DecisionRec {
+            game: self.game_idx,
+            k: self.k,
+            seat,
+            kind: dec_kind,
+            purpose,
+            n: opts.len() as u16,
+            options_hash: options_hash(opts),
+            chosen,
+            action: opts[usize::from(chosen)],
+        }
+        .write(&mut self.line);
+        self.emit_line();
+        if self.verbose {
+            self.line.clear();
+            let _ = OptionsRec {
+                game: self.game_idx,
+                k: self.k,
+                options: opts,
+            }
+            .write(&mut self.line);
+            self.emit_line();
+        }
+    }
+
+    fn run_loop(&mut self, mut o: Outcome, max_turns: u32, max_decisions: u64) -> Outcome {
+        loop {
+            if self.stopped {
+                return o;
+            }
+            self.check_chance();
+            let d = match o {
+                Outcome::Decision(d) => d,
+                Outcome::Over => return o,
+                Outcome::Halt(k) => {
+                    self.stop_with(ExceptionClass::Stall, &format!("halt at {k:?} frame"));
+                    return o;
+                }
+            };
+            if EmitStore::regions(self.g).turn_plan.turn_no > max_turns {
+                self.stop_with(ExceptionClass::Stall, "turns");
+                return o;
+            }
+            if u64::from(self.native) >= max_decisions {
+                self.stop_with(ExceptionClass::Stall, "decisions");
+                return o;
+            }
+            self.refs.sync_created(self.g);
+            if d.topic != Topic::Mana {
+                self.used_mana.clear();
+            }
+            o = match self.handle_decision(d) {
+                Ok(next) => next,
+                Err(e) => {
+                    self.stop_with(ExceptionClass::Stall, &format!("apply: {e:?}"));
+                    return o;
+                }
+            };
+        }
+    }
+
+    fn handle_decision(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        match d.kind {
+            DecisionKind::Priority => self.handle_priority(d),
+            DecisionKind::DeclareAttackers => self.handle_attackers(d),
+            DecisionKind::DeclareBlockers => self.handle_blockers(d),
+            DecisionKind::TriggerOrder => self.handle_trigger_order(d),
+            DecisionKind::Mulligan => self.handle_mulligan(d),
+            DecisionKind::Choose if d.topic == Topic::Mana => self.handle_mana_window(d),
+            DecisionKind::Choose => self.handle_choose(d),
+        }
+    }
+
+    fn ability_ordinal(&mut self, slot: u16, ab_idx: u8) -> u16 {
+        let (card, face) = EmitStore::regions(self.g)
+            .slots
+            .get(usize::from(slot))
+            .map_or((0, 0), |s| (s.card, s.face));
+        (0..ab_idx)
+            .filter(|&i| self.book.ability(card, face, i).is_some_and(|a| !a.mana))
+            .count() as u16
+    }
+
+    fn encode_priority_code(&mut self, c: u32) -> Result<Option<u64>, String> {
+        match decode(c) {
+            Action::Mana { .. } => Ok(None),
+            Action::Pass => Ok(Some(pack(act::PASS, 0, 0, 0, 0))),
+            Action::PlayLand { slot, face } => {
+                let r = self.refs.ref_of(self.g, slot).ok_or("land has no ref")?;
+                Ok(Some(pack(
+                    act::PLAY_LAND,
+                    r,
+                    0,
+                    u16::from(face),
+                    owner_flag(self.owner_of(slot)),
+                )))
+            }
+            Action::Cast { slot, face, mode } => {
+                let r = self.refs.ref_of(self.g, slot).ok_or("spell has no ref")?;
+                let x = match (face, mode) {
+                    (f, 0) => u16::from(f),
+                    (0, m) => u16::from(m),
+                    (f, m) => (u16::from(m) << 4) | u16::from(f),
+                };
+                Ok(Some(pack(
+                    act::CAST,
+                    r,
+                    0,
+                    x,
+                    owner_flag(self.owner_of(slot)),
+                )))
+            }
+            Action::Activate { slot, ability } => {
+                let r = self.refs.ref_of(self.g, slot).ok_or("ability has no ref")?;
+                let x = self.ability_ordinal(slot, ability);
+                Ok(Some(pack(
+                    act::ACTIVATE,
+                    r,
+                    0,
+                    x,
+                    owner_flag(self.owner_of(slot)),
+                )))
+            }
+            other => Err(format!("priority action {other:?}")),
+        }
+    }
+
+    fn handle_priority(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        self.ctx_act = 0;
+        self.ctx_src = REF_NONE;
+        self.ctx_owner = None;
+        let mut buf = [0u32; 1024];
+        let n = self.list_codes(&d, &mut buf);
+        let mut cands = Vec::with_capacity(n);
+        for (i, &c) in buf[..n].iter().enumerate() {
+            match self.encode_priority_code(c) {
+                Ok(Some(code)) => cands.push(Cand {
+                    code,
+                    native_idx: i as u16,
+                    native_code: c,
+                }),
+                Ok(None) => {}
+                Err(msg) => {
+                    self.stop_with(ExceptionClass::Unencodable, &msg);
+                    return Ok(Outcome::Decision(d));
+                }
+            }
+        }
+        let Some(ch) = self.pose_canon(d.answerer, kind::PRIORITY, 0, cands) else {
+            return Ok(Outcome::Decision(d));
+        };
+        let u = unpack(ch.code);
+        match u.act {
+            act::PLAY_LAND => self.lands += 1,
+            act::CAST => {
+                self.casts += 1;
+                self.ctx_act = act::CAST;
+                self.ctx_src = u.a;
+                self.ctx_owner = flag_owner(u.flags);
+            }
+            act::ACTIVATE => {
+                self.ctx_act = act::ACTIVATE;
+                self.ctx_src = u.a;
+                self.ctx_owner = flag_owner(u.flags);
+            }
+            _ => {}
+        }
+        self.apply_native(&d, ch.native_idx)
+    }
+
+    fn handle_mulligan(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        let mut buf = [0u32; 1024];
+        let n = self.list_codes(&d, &mut buf);
+        let mut cands = Vec::with_capacity(n);
+        for (i, &c) in buf[..n].iter().enumerate() {
+            let code = match decode(c) {
+                Action::Keep => pack(act::KEEP, 0, 0, 0, 0),
+                Action::Mulligan => pack(act::MULLIGAN, 0, 0, 0, 0),
+                other => {
+                    self.stop_with(ExceptionClass::Unencodable, &format!("mulligan {other:?}"));
+                    return Ok(Outcome::Decision(d));
+                }
+            };
+            cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        let Some(ch) = self.pose_canon(d.answerer, kind::MULLIGAN, 0, cands) else {
+            return Ok(Outcome::Decision(d));
+        };
+        self.apply_native(&d, ch.native_idx)
+    }
+
+    fn finish(mut self, o: Outcome, start_line: String) -> CanonGameOut {
+        let r = EmitStore::regions(self.g);
+        let turns = r.turn_plan.turn_no;
+        let mut life = [0i32; N];
+        for (l, s) in life.iter_mut().zip(r.seats.iter()) {
+            *l = s.life;
+        }
+        let winners = r.seat_fields[5];
+        let winner = if !self.stopped && matches!(o, Outcome::Over) && winners.count_ones() == 1 {
+            winners.trailing_zeros() as i8
+        } else {
+            -1
+        };
+        self.line.clear();
+        let _ = EndRec {
+            game: self.game_idx,
+            winner,
+            turns,
+            canonical_decisions: self.canon,
+            native_decisions: self.native,
+            elided: self.elided,
+        }
+        .write(&mut self.line);
+        self.emit_line();
+        CanonGameOut {
+            turns,
+            canon: self.canon,
+            native: self.native,
+            elided: self.elided,
+            lands: self.lands,
+            casts: self.casts,
+            attackers: self.attackers,
+            life,
+            winner,
+            stalled: self.stalled,
+            rolling: self.rolling,
+            start_line,
+            trace_lines: self.trace,
+        }
+    }
+}
