@@ -35,6 +35,7 @@ struct Seen {
     attack_lethal: u32,
     attack_done: u32,
     block_kill: u32,
+    block_kill_with_larger: u32,
     block_chump: u32,
     block_done: u32,
     abandon: u32,
@@ -267,15 +268,14 @@ impl Scan {
             .filter(|b| b.place == Place::Battlefield && b.controller != 0)
             .filter(|b| b.status & status::ATTACKING != 0)
             .collect();
-        let max_p = force.iter().map(pw).max().unwrap_or(0);
-        let max_t = force
-            .iter()
-            .map(|b| i32::from(b.toughness))
-            .max()
-            .unwrap_or(0);
         let kills = |a: &Act| {
-            obj(v, a.subject).is_some_and(|b| i32::from(b.toughness) > max_p && pw(&b) >= max_t)
+            let (Some(b), Some(atk)) = (obj(v, a.subject), obj(v, a.attacker)) else {
+                return false;
+            };
+            i32::from(b.toughness) > pw(&atk) && pw(&b) >= i32::from(atk.toughness)
         };
+        let atk_pw = |a: &Act| obj(v, a.attacker).map_or(0, |b| pw(&b));
+        let blk_pw = |a: &Act| obj(v, a.subject).map_or(0, |b| pw(&b));
         match acts.get(i) {
             Some(a) if a.class == class::BLOCK => {
                 let forced = first_done_missing(p);
@@ -288,10 +288,40 @@ impl Scan {
                 assert!(free(a), "a row not blocked yet");
                 if kills(a) {
                     self.seen.block_kill += 1;
+                    if let Some(b) = obj(v, a.subject)
+                        && force.iter().any(|x| {
+                            pw(x) >= i32::from(b.toughness) || i32::from(x.toughness) > pw(&b)
+                        })
+                    {
+                        self.seen.block_kill_with_larger += 1;
+                    }
                 } else {
-                    // A chump: the whole attacking force is at least lethal.
+                    // A chump: the whole attacking force is at least lethal,
+                    // against the biggest open attacker with the weakest blocker for it.
                     let sum: i32 = force.iter().map(pw).sum();
                     assert!(sum >= v.seat_facts(0).life, "a chump block only for lethal");
+                    let top_atk = acts
+                        .iter()
+                        .filter(|act| free(act))
+                        .map(atk_pw)
+                        .max()
+                        .unwrap_or(0);
+                    assert_eq!(
+                        atk_pw(a),
+                        top_atk,
+                        "a chump block goes against the biggest open attacker"
+                    );
+                    let min_blk = acts
+                        .iter()
+                        .filter(|act| free(act) && act.value == a.value)
+                        .map(blk_pw)
+                        .min()
+                        .unwrap_or(0);
+                    assert_eq!(
+                        blk_pw(a),
+                        min_blk,
+                        "a chump block uses the weakest blocker for that attacker"
+                    );
                     self.seen.block_chump += 1;
                 }
                 self.blocked[s].1 |= 1 << row(a).expect("row");
@@ -299,7 +329,7 @@ impl Scan {
             _ => {
                 assert!(
                     !acts.iter().any(|a| free(a) && kills(a)),
-                    "done while a block that kills and survives is listed"
+                    "done while a block that kills and survives its own attacker is listed"
                 );
                 self.seen.block_done += 1;
             }
@@ -379,6 +409,11 @@ fn each_rule_holds_on_real_decisions() {
         ("pass", n.pass),
         ("attack", n.attack),
         ("attack done", n.attack_done),
+        (
+            "block kill with a larger attacker",
+            n.block_kill_with_larger,
+        ),
+        ("block chump", n.block_chump),
         ("other first", n.other_first),
     ] {
         assert!(k > 0, "never saw: {what}");

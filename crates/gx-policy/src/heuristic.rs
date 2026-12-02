@@ -18,7 +18,7 @@
 //! | priority, an opponent's end step, empty stack | cast the listed instant of the highest mana value | instants stay up through the opponents' turns | 601.2, 513.1 |
 //! | priority, anything else | pass | | 117.3d |
 //! | declare attackers | see [`combat::attack`] | a safe attack costs nothing, a lethal one wins | 508.1 |
-//! | declare blockers | see [`combat::block`] | a block that kills and survives is free, a chump saves a life | 509.1 |
+//! | declare blockers | see [`combat::block`] | a block that kills and survives its own attacker is free, a chump goes against the biggest attacker | 509.1 |
 //! | a mana window | done if listed, else abandon if listed, else the first | the engine pays | 601.2g, 601.2h |
 //! | a target | see [`target`] | read from what the list holds | 601.2c |
 //! | every other choose, every trigger order | the first listed | | 603.3b |
