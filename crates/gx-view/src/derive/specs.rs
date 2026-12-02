@@ -14,6 +14,7 @@ pub const SPECS: [Spec; COUNT] = [
         deps: 0,
         slot_inputs: crate::ce::SLOT_INPUTS,
         seat_inputs: 0,
+        header_inputs: 0,
         built: true,
     },
     Spec {
@@ -22,6 +23,7 @@ pub const SPECS: [Spec; COUNT] = [
         deps: ViewId::Ce.bit(),
         slot_inputs: crate::chars::SLOT_INPUTS,
         seat_inputs: 0,
+        header_inputs: crate::chars::HEADER_INPUTS,
         built: true,
     },
     // `trig_index` depends on `ce` and `chars` (08); its sources' triggered
@@ -32,6 +34,7 @@ pub const SPECS: [Spec; COUNT] = [
         deps: ViewId::Ce.bit() | ViewId::Chars.bit(),
         slot_inputs: crate::trig_index::SLOT_INPUTS,
         seat_inputs: crate::trig_index::SEAT_INPUTS,
+        header_inputs: 0,
         built: true,
     },
     // `repl_index` depends on `ce` and `chars` (07). Its sources' abilities
@@ -42,6 +45,7 @@ pub const SPECS: [Spec; COUNT] = [
         deps: ViewId::Ce.bit() | ViewId::Chars.bit(),
         slot_inputs: crate::repl_index::SLOT_INPUTS,
         seat_inputs: crate::repl_index::SEAT_INPUTS,
+        header_inputs: 0,
         built: true,
     },
     Spec {
@@ -51,6 +55,7 @@ pub const SPECS: [Spec; COUNT] = [
         deps: ViewId::Ce.bit() | ViewId::Chars.bit(),
         slot_inputs: crate::sba_cand::SLOT_INPUTS,
         seat_inputs: crate::sba_cand::SEAT_INPUTS,
+        header_inputs: 0,
         built: true,
     },
     stub(ViewId::ManaPotential, "mana_potential", ViewId::Chars.bit()),
@@ -91,11 +96,42 @@ pub(super) const SEAT_HOLDERS: u8 = {
 /// The input stamp of `spec` now: the wrapping sum of its input facets'
 /// generations and its dependencies' view generations (F1).
 pub fn stamp(dr: &DerivedRegions<'_>, spec: &Spec) -> u32 {
-    // Hoist the length check once: every facet bit is < 64 and every dep < 16.
-    if let Some(gens) = dr.generations.first_chunk::<{ 4 * (64 + VIEWS) }>() {
-        return stamp_words(gens.as_chunks::<4>().0, spec);
+    // Hoist the length check once and specialize on the built view's const
+    // facet/dep masks so the loop unrolls to straight-line loads.
+    if let Some(gens) = dr.generations.first_chunk::<{ 4 * (64 + VIEWS) }>()
+        && let Some(words) = gens.as_chunks::<4>().0.first_chunk::<{ 64 + VIEWS }>()
+    {
+        return match spec.id {
+            ViewId::Ce => stamp_const::<{ SPECS[0].inputs() }, { SPECS[0].deps }>(words),
+            ViewId::Chars => stamp_const::<{ SPECS[1].inputs() }, { SPECS[1].deps }>(words),
+            ViewId::TrigIndex => stamp_const::<{ SPECS[2].inputs() }, { SPECS[2].deps }>(words),
+            ViewId::ReplIndex => stamp_const::<{ SPECS[3].inputs() }, { SPECS[3].deps }>(words),
+            ViewId::SbaCand => stamp_const::<{ SPECS[4].inputs() }, { SPECS[4].deps }>(words),
+            _ => stamp_words(words, spec),
+        };
     }
     stamp_words(dr.generations.as_chunks::<4>().0, spec)
+}
+
+#[inline(always)]
+fn stamp_const<const M: u64, const DEPS: u8>(words: &[[u8; 4]; 64 + VIEWS]) -> u32 {
+    let mut m = M;
+    let mut sum = 0u32;
+    while m != 0 {
+        let bit = m.trailing_zeros() as usize;
+        sum = sum.wrapping_add(words.get(bit).map_or(0, |b| u32::from_le_bytes(*b)));
+        m &= m - 1;
+    }
+    let mut deps = DEPS;
+    while deps != 0 {
+        let d = match deps.trailing_zeros() as usize {
+            c if c == ViewId::Chars as usize => CHARS_OUT,
+            d => d,
+        };
+        sum = sum.wrapping_add(words.get(64 + d).map_or(0, |b| u32::from_le_bytes(*b)));
+        deps &= deps - 1;
+    }
+    sum
 }
 
 #[inline(always)]

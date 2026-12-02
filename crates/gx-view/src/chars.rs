@@ -57,6 +57,12 @@ pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CONTROL_SINCE
     | facet::STACK;
 
+/// Header-level store facets `chars` reads: `SEAT_STATUS` (13-seat-header
+/// `left` mask; CR 800.4a, 800.4b: layer-2 control effects ignore a departed
+/// seat). Invalidates `chars` on departure/rollback without holding per-seat
+/// dirty bits back from `sba_cand`.
+pub const HEADER_INPUTS: FacetSet = facet::SEAT_STATUS;
+
 /// Most slots of R the walk lists once; a larger R is read from its set.
 const RLIST: usize = 16;
 
@@ -370,13 +376,13 @@ impl Walk<'_, '_> {
                     (Op::Copy, Some(r)) => copy::apply(self.prog, x, copy_val::from_regs(r)),
                     (Op::Copy, None) => {}
                     (Op::SetTypes | Op::RemoveTypes, _) => {
-                        apply(&p, x, ctl, regs);
+                        apply(&p, x, (ctl, self.f.left), regs);
                         subtype::retain_fitting(self.prog, x, types(x));
                     }
                     (op, _) if subtype::is_op(op) => {
                         subtype::apply(self.prog, x, &p)?;
                     }
-                    _ => apply(&p, x, ctl, regs),
+                    _ => apply(&p, x, (ctl, self.f.left), regs),
                 }
             }
         }
@@ -385,7 +391,7 @@ impl Walk<'_, '_> {
     }
 }
 
-fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
+fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]>) {
     let (pp, tt) = match (p.from_regs, regs) {
         (true, Some(r)) => (r[0], r[1]),
         _ => (p.p, p.t),
@@ -401,6 +407,11 @@ fn apply(p: &Part, x: &mut ChEntry, ctl: u8, regs: Option<[i16; 3]>) {
                 (Part::EFFECT_CONTROLLER, _, _) => ctl,
                 (a, _, _) => a as u8,
             };
+            // CR 800.4a, 800.4b: a control effect for a departed seat changes
+            // nothing; keep the prior layer-2 controller.
+            if left & seat_bit(seat as usize) != 0 {
+                return;
+            }
             x.set_controller(seat);
             set_field(&mut s, sig::CTL, 8, seat_bit(seat as usize) as u64);
         }

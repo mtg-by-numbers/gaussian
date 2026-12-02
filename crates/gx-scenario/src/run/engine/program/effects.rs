@@ -26,7 +26,13 @@ pub(super) fn parts(d: &Def, row: usize, m: Mutation) -> Vec<((u16, u8), Part)> 
 
 fn part(e: &SubEffect, m: Mutation) -> Part {
     let (layer, op, arg, p, t) = match (e.control, e.op) {
-        (true, _) => (layer::L2, Op::Control, Part::EFFECT_CONTROLLER, 0, 0),
+        (true, _) => (
+            layer::L2,
+            Op::Control,
+            e.control_seat.map_or(Part::EFFECT_CONTROLLER, u64::from),
+            0,
+            0,
+        ),
         (_, SubOp::Pump(..)) if m == Mutation::PumpIgnored => (layer::L7C, Op::ModPt, 0, 0, 0),
         (_, SubOp::Pump(p, t)) => (layer::L7C, Op::ModPt, 0, p, t),
         (_, SubOp::Grant(k)) => (layer::L6, Op::AddKeywords, k, 0, 0),

@@ -21,7 +21,7 @@ use gx_log::replay::{Record, verify_into};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
 use gx_prog::spell::{Ability, GENERIC, Spell, Timing, mana_bit};
-use gx_state::event::{EmitStore, Event, EventKind as K, emit};
+use gx_state::event::{EmitDerived, EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::Full;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -639,7 +639,11 @@ fn a_bare_leavers_concession_still_splits() {
 }
 
 /// CR 704.5a, 800.4a, 613.1b: as above, the loss found by the `Sba` pass
-/// (0 life).
+/// (0 life). Because `SeatLeaves` lands in the SBA pass before `tail_batch`
+/// runs and layer 2 now ignores `clasp` for departed seat `u` (CR 800.4a-b),
+/// `bear` is already back under `s`; a permanent `lent` that `u` controls
+/// without a control effect exercises the SBA `TailOwed` split and is exiled
+/// in the second batch while `bear` stays.
 #[test]
 fn a_bare_leavers_state_based_loss_still_splits() {
     big(|| {
@@ -647,6 +651,11 @@ fn a_bare_leavers_state_based_loss_still_splits() {
         let s = d0.seat;
         let u = (s + 1) % 4;
         let (bear, clasp) = w.clasped(CARD, s, u);
+        let lent = w.put(CARD, s, BF);
+        w.g.slots[lent.slot as usize].set_controller(u);
+        w.d.regions()
+            .set_dirty_slot(lent.slot as usize, gx_state::event::facet::CONTROLLER);
+        w.d.regions().bump(gx_state::event::facet::CONTROLLER);
         w.bare(u);
         let from = w.rows();
         w.em(Event::lose_life(0, u, 40, 0));
@@ -661,6 +670,11 @@ fn a_bare_leavers_state_based_loss_still_splits() {
         assert_eq!(w.zone(clasp), zone::NONE);
         assert_eq!(w.zone(bear), BF, "800.4a: not exiled");
         assert_eq!(w.controller(bear), s);
+        assert_eq!(
+            w.zone(lent),
+            zone::exile(n4::N),
+            "800.4a: still-controlled permanent exiled"
+        );
         split_once(&w, from);
     });
 }

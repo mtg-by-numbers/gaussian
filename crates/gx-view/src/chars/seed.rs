@@ -45,6 +45,14 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
         return true;
     }
     let control_any = special & ce::head::special::CONTROL_ENTRY != 0;
+    // CR 800.4a, 800.4b: a seat's left-mask change (departure or rollback)
+    // can toggle any layer-2 control entry's effect on its members.
+    if control_any
+        && (0..r.facts.n)
+            .any(|seat| r.parts.dr.dirty_seat(seat) & gx_state::event::facet::SEAT_STATUS != 0)
+    {
+        return true;
+    }
     let mut dirty_reach = false;
     for i in 0..ce::count_raw(orders) {
         let src = ce::src_at(ents, i) as u16 as usize;
