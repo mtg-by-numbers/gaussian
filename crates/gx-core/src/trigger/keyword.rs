@@ -4,7 +4,9 @@
 //! - Flanking (CR 702.25, 702.25a, 702.25b): -1/-1 until end of turn to a
 //!   blocking creature without flanking.
 //! - Ward (CR 702.21, 702.21a; Cloak CR 701.58a): counter an opponent's
-//!   targeting spell or ability unless that player pays the ward cost.
+//!   targeting spell or ability unless that player pays the ward cost. The
+//!   code carries the whole cost: a compact form, else an index into the
+//!   program's ward table (`Program::ward_costs`).
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md),
 //! [06-layers.md](../../../../docs/hld/06-layers.md).
@@ -39,8 +41,10 @@ pub const EXALTED_PUMP: u16 = 0x7F34;
 pub const FLANKING_DEBUFF: u16 = 0x7F35;
 
 /// Base ability code for Ward triggers (`0x7E00..=0x7EFF`, CR 702.21a):
-/// bits 0..4 hold generic pips (0..=15), bits 4..7 hold an optional single
-/// non-generic pip index + 1 (`1..=7` for W, U, B, R, G, C, S; `0` none).
+/// bit 7 of the low byte clear: bits 0..4 hold generic pips (0..=15), bits 4..7
+/// an optional single non-generic pip index + 1 (`1..=7` for W, U, B, R, G, C, S;
+/// `0` none), each with count 1; bit 7 set: bits 0..7 index the program's
+/// `Program::ward_costs` table (at most 128 entries).
 /// `stack_source` holds the targeting spell or ability's `ObjRef`.
 pub const WARD_BASE: u16 = 0x7E00;
 
@@ -59,21 +63,42 @@ pub const fn is_keyword_trigger(ability: u16) -> bool {
     matches!(ability, EXALTED_PUMP | FLANKING_DEBUFF) || is_ward(ability)
 }
 
-/// Packs a ward mana cost into a [`WARD_BASE`] ability code.
-pub fn encode_ward(pips: Pips) -> u16 {
-    let generic = u16::from(pips.get(GENERIC).copied().unwrap_or(0).min(15));
-    let mut extra = 0u16;
-    for (i, &n) in pips.iter().take(GENERIC).enumerate() {
-        if n > 0 {
-            extra = (i as u16) + 1;
-            break;
-        }
+/// Bit 7 of a ward code's low byte: the cost is an index into
+/// `Program::ward_costs` (bits 0..7), not packed in the code.
+const WARD_TABLE: u16 = 0x80;
+
+/// Packs a ward mana cost into a [`WARD_BASE`] ability code, whole (CR 702.21a):
+/// the compact form when it round-trips exactly (generic at most 15, at most one
+/// other lane, with count 1), else the index of `pips` in `prog.ward_costs()`.
+/// `None` when the cost is in neither form.
+pub fn encode_ward(prog: &dyn Program, pips: Pips) -> Option<u16> {
+    let generic = pips.get(GENERIC).copied().unwrap_or(0);
+    let mut lanes = pips
+        .iter()
+        .take(GENERIC)
+        .enumerate()
+        .filter(|&(_, &n)| n > 0);
+    let first = lanes.next();
+    if generic <= 15 && lanes.next().is_none() && first.is_none_or(|(_, &n)| n == 1) {
+        let extra = first.map_or(0, |(i, _)| (i as u16) + 1);
+        return Some(WARD_BASE | u16::from(generic) | (extra << 4));
     }
-    WARD_BASE | generic | (extra << 4)
+    let i = prog.ward_costs().iter().position(|c| *c == pips)?;
+    u16::try_from(i)
+        .ok()
+        .filter(|&i| i < 128)
+        .map(|i| WARD_BASE | WARD_TABLE | i)
 }
 
 /// Unpacks a [`WARD_BASE`] ability code back into its [`Pips`] cost.
-pub fn ward_pips(ability: u16) -> Pips {
+pub fn ward_pips(prog: &dyn Program, ability: u16) -> Pips {
+    if ability & WARD_TABLE != 0 {
+        return prog
+            .ward_costs()
+            .get(usize::from(ability & 0x7F))
+            .copied()
+            .unwrap_or([0; 8]);
+    }
     let mut pips = [0u8; 8];
     if let Some(g) = pips.get_mut(GENERIC) {
         *g = (ability & 0xF) as u8;
@@ -158,12 +183,12 @@ pub fn ward_spell(ability: u16) -> Spell<'static> {
 }
 
 /// Synthetic cost-only `Ability` for paying Ward cost `key` (CR 702.21a).
-pub fn ward_cost_ability(key: u16) -> Option<Ability<'static>> {
+pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'static>> {
     if !is_ward(key) {
         return None;
     }
     Some(Ability {
-        cost: ward_pips(key),
+        cost: ward_pips(prog, key),
         tap: false,
         mana: false,
         effect: Spell {
@@ -352,7 +377,9 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 && chars::has(&e, kw::WARD)
                 && e.controller() != caster
             {
-                let ab = encode_ward(ward_cost_of(prog, &e));
+                let Some(ab) = encode_ward(prog, ward_cost_of(prog, &e)) else {
+                    return Err(super::step_error(TrigError::Full));
+                };
                 if let Some(dst) = fire.get_mut(nf) {
                     *dst = (e.controller(), ab);
                     nf += 1;

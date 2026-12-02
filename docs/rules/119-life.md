@@ -47,11 +47,11 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 119 | Group title | none | `definition` | none |
-| 119.1 | Starting life 20; variants differ | `gx-core::control::game` Start stage, reading `gx-prog::format` format table (`gx-scenario::run` setup) | `table` | follows |
+| 119.1 | Starting life 20; variants differ | `gx-core::control::game` `start_inner` reading `gx_prog::format::Format::life` | `table` | follows |
 | 119.1a | Two-Headed Giant team life 30 | `gx-core::control::game` start: team life in the seat record team field; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
 | 119.1b | Vanguard life modifier | `gx-core::control::game` start: the seat record life modifier; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
-| 119.1c | Commander starting life 40 | `gx-prog::format` format table (`gx-scenario::run` setup); `gx-core::control::game` Start stage | `table` | follows |
-| 119.1d | Brawl starting life | `gx-prog::format` format table (`gx-scenario::run` setup); `gx-core::control::game` Start stage | `table` | follows |
+| 119.1c | Commander starting life 40 | `gx-prog::format` format table (Commander row); `gx-core::control::game` `start_inner` | `table` | follows |
+| 119.1d | Brawl starting life | `gx-prog::format` format table (Brawl row); `gx-core::control::game` `start_inner` | `table` | follows |
 | 119.1e | Archenemy starting life | `gx-core::control::game` start: archenemy life; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
 | 119.2 | Damage to a player normally causes life loss | `gx-core::exec` `DEAL_DAMAGE` results stage (120.3a) | `op` | follows |
 | 119.3 | Gaining or losing life adjusts the total | `gx-state::event` `GainLife`, `LoseLife` | `event` | follows |

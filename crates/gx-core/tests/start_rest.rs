@@ -367,3 +367,43 @@ fn plain_start_keeps_the_random_result() {
     let d = r.step();
     assert_eq!((d.kind, d.seat), (DecisionKind::Mulligan, 1));
 }
+
+/// CR 103.4, 119.1, 119.1c, 119.1d: `Setup.life == 0` derives starting life
+/// from `Format::life(seats)`, while a nonzero value stays an explicit override.
+#[test]
+fn start_derives_format_life_when_zero_and_honours_override() {
+    use gx_prog::format::FormatId;
+    let cases = [
+        (FormatId::Standard as u8, 2usize, 0u32, 20i32),
+        (FormatId::Commander as u8, 4, 0, 40),
+        (FormatId::Brawl as u8, 2, 0, 25),
+        (FormatId::Brawl as u8, 4, 0, 30),
+        (FormatId::Commander as u8, 4, 17, 17),
+    ];
+    for (format, seats, life, want) in cases {
+        let mut src = Fixed { seat: 0 };
+        let mut x = Box::new(Scratch::ZERO);
+        let mut g = Box::new(St::EMPTY);
+        g.set_rng(&Xoshiro256::from_seed(5));
+        let mut d = Box::new(Dv::ZERO);
+        let mut log = Log::new();
+        let mut env = Env::new(&mut src, &NoProgram, &mut *x);
+        let decks: Vec<&[u16]> = vec![&DECK; seats];
+        let setup = Setup {
+            decks: &decks,
+            life,
+            format,
+        };
+        let armed = gx_alloc::check::arm();
+        let mut cx = Ctx::<Full, Log, St, Fixed>::new(&mut g, &mut d, &mut log, &mut env);
+        game::start(&mut cx, &setup).unwrap();
+        drop(armed);
+        for s in 0..seats {
+            assert_eq!(
+                g.seats[s].life, want,
+                "format {format} seats {seats} life {life}"
+            );
+            assert_eq!(g.history[s][tally::LIFE_GAINED], 0);
+        }
+    }
+}
