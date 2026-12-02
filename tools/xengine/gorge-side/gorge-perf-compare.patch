@@ -1,13 +1,14 @@
 diff --git a/cmd/enginebench/canon.go b/cmd/enginebench/canon.go
 new file mode 100644
-index 0000000000..eef0a61c78
+index 0000000000..222cf8f461
 --- /dev/null
 +++ b/cmd/enginebench/canon.go
-@@ -0,0 +1,487 @@
-+// The canonical-policy row: gorge plays a shared start under canon-fixed or
-+// canon-random and writes the same trace every engine of the cross-engine
-+// comparison writes (design: the gaussian repository's tools/xengine/ and
-+// crates/gx-oracle/src/{canon,trace}.rs; vocabulary: internal/xcanon).
+@@ -0,0 +1,530 @@
++// The canonical-policy row: gorge plays a shared start under canon-fixed,
++// canon-random or canon-heuristic and writes the same trace every engine of the
++// cross-engine comparison writes (design: the gaussian repository's
++// tools/xengine/ and crates/gx-oracle/src/{canon,trace}.rs; vocabulary:
++// internal/xcanon).
 +//
 +// One canonical decision is asked at a time; gorge's own decisions that no
 +// canonical decision names (payment windows, the starting-player ask) are
@@ -53,8 +54,9 @@ index 0000000000..eef0a61c78
 +// canonRunOpts configures runCanon.
 +type canonRunOpts struct {
 +	pair    string
-+	policy  string // canon-fixed | canon-random
++	policy  string // canon-fixed | canon-random | canon-heuristic
 +	start   *canonStartFile
++	facts   *canonFacts
 +	games   int // >= 0 caps the games played; < 0 plays every start line
 +	trace   string
 +	verbose bool
@@ -101,14 +103,16 @@ index 0000000000..eef0a61c78
 +
 +// canonGame is one game under a canonical policy.
 +type canonGame struct {
-+	deal    *canonDeal
-+	e       *rules.Engine
-+	game    uint32
-+	seed    uint64
-+	pol     []xcanon.CanonPolicy
-+	sink    *canonSink
-+	verbose bool
-+	st      *canonStats
++	deal      *canonDeal
++	e         *rules.Engine
++	game      uint32
++	seed      uint64
++	pol       []xcanon.CanonPolicy
++	facts     *canonFacts
++	heuristic bool
++	sink      *canonSink
++	verbose   bool
++	st        *canonStats
 +
 +	k       uint32
 +	canon   uint32
@@ -121,7 +125,10 @@ index 0000000000..eef0a61c78
 +	noted   bool
 +	line    []byte
 +	pbuf    []byte
++	vbuf    []byte
 +	optsBuf []uint64
++	view    xcanon.BotView
++	bfObjs  []bfObj
 +}
 +
 +// emit writes the record in c.line to the sink.
@@ -228,6 +235,12 @@ index 0000000000..eef0a61c78
 +// when it has one. It returns the chosen candidate, or false when the game
 +// stopped.
 +func (c *canonGame) pose(d *decision.Decision, kind uint8, purpose uint64, cands []cand) (cand, bool) {
++	return c.poseDeclared(d, kind, purpose, cands, nil)
++}
++
++// poseDeclared poses a canonical decision with the picks already made in the
++// current attack or block declaration.
++func (c *canonGame) poseDeclared(d *decision.Decision, kind uint8, purpose uint64, cands []cand, declared []xcanon.Pick) (cand, bool) {
 +	if c.stopped {
 +		return cand{}, false
 +	}
@@ -250,14 +263,30 @@ index 0000000000..eef0a61c78
 +	for _, x := range cands {
 +		c.optsBuf = append(c.optsBuf, x.code)
 +	}
-+	cx := c.ctx(d.Player)
-+	chosen := c.pol[d.Player].Pick(c.optsBuf, kind, purpose, &cx)
++	var chosen uint16
++	var viewHash uint64
++	if c.heuristic {
++		v := c.botView(d.Player, c.optsBuf, declared)
++		if v == nil || c.stopped {
++			return cand{}, false
++		}
++		c.vbuf = v.AppendBytes(c.vbuf[:0])
++		viewHash = xcanon.FNV1a64(c.vbuf)
++		chosen = xcanon.CanonHeuristic(v, c.optsBuf, kind, purpose, c.seed)
++	} else {
++		cx := c.ctx(d.Player)
++		chosen = c.pol[d.Player].Pick(c.optsBuf, kind, purpose, &cx)
++	}
 +	if int(chosen) >= len(cands) {
 +		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 +		return cand{}, false
 +	}
 +	if kind == xcanon.KindPriority {
 +		c.emitSync()
++	}
++	if c.heuristic {
++		c.line = xcanon.AppendBotView(c.line[:0], c.game, c.k, viewHash)
++		c.emit()
 +	}
 +	c.line = xcanon.AppendDecision(c.line[:0], xcanon.DecisionRec{
 +		Game: c.game, K: c.k, Seat: uint8(d.Player), Kind: kind, Purpose: purpose,
@@ -268,6 +297,10 @@ index 0000000000..eef0a61c78
 +	if c.verbose {
 +		c.line = xcanon.AppendOptions(c.line[:0], c.game, c.k, c.optsBuf)
 +		c.emit()
++		if c.heuristic {
++			c.line = xcanon.AppendViewBytes(c.line[:0], c.game, c.k, c.vbuf)
++			c.emit()
++		}
 +	}
 +	c.k++
 +	c.canon++
@@ -420,6 +453,10 @@ index 0000000000..eef0a61c78
 +	r.Row = "canon"
 +	r.Pair = o.pair
 +	r.Policy = o.policy
++	heuristic := o.policy == xcanon.CanonHeuristicName
++	if heuristic && o.facts == nil {
++		return fmt.Errorf("-policy %s needs -facts", xcanon.CanonHeuristicName)
++	}
 +	mk := func() xcanon.CanonPolicy { return xcanon.NewCanonFixed() }
 +	if o.policy == "canon-random" {
 +		mk = func() xcanon.CanonPolicy { return xcanon.CanonRandom{} }
@@ -463,11 +500,17 @@ index 0000000000..eef0a61c78
 +	t0, c0 := time.Now(), cpuNow()
 +	for g := 0; g < n; g++ {
 +		sg := deals[g].start
-+		c := &canonGame{deal: deals[g], game: sg.Game, seed: sg.Seed, sink: sink, verbose: o.verbose, st: &st}
-+		c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
-+		for s := range c.pol {
-+			c.pol[s] = mk()
-+			c.pol[s].Reset(sg.Seed, uint8(s))
++		c := &canonGame{
++			deal: deals[g], game: sg.Game, seed: sg.Seed,
++			facts: o.facts, heuristic: heuristic,
++			sink: sink, verbose: o.verbose, st: &st,
++		}
++		if !heuristic {
++			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
++			for s := range c.pol {
++				c.pol[s] = mk()
++				c.pol[s].Reset(sg.Seed, uint8(s))
++			}
 +		}
 +		sink.roll = xcanon.RollingInit
 +		c.play(&sparePool)
@@ -493,10 +536,10 @@ index 0000000000..eef0a61c78
 +}
 diff --git a/cmd/enginebench/canon_decide.go b/cmd/enginebench/canon_decide.go
 new file mode 100644
-index 0000000000..7494ba1f2e
+index 0000000000..96abd44a3f
 --- /dev/null
 +++ b/cmd/enginebench/canon_decide.go
-@@ -0,0 +1,568 @@
+@@ -0,0 +1,574 @@
 +// The canonical decisions of the canonical-policy row: how each gorge
 +// decision becomes canonical options, and how the chosen option answers it
 +// (see canon.go for the grain rules).
@@ -799,6 +842,7 @@ index 0000000000..7494ba1f2e
 +// attackers asks one creature at a time: attack a defender, or not.
 +func (c *canonGame) attackers(d *decision.Decision) {
 +	var picks []int
++	var declared []xcanon.Pick
 +	bud := budget{d: d}
 +	for _, cr := range c.byCreature(d) {
 +		var cands []cand
@@ -818,13 +862,15 @@ index 0000000000..7494ba1f2e
 +		if !required || len(cands) == 0 {
 +			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoAttack, cr.ref, 0, 0, 0), idx: -1})
 +		}
-+		ch, ok := c.pose(d, xcanon.KindAttack, 0, cands)
++		ch, ok := c.poseDeclared(d, xcanon.KindAttack, 0, cands, declared)
 +		if !ok {
 +			return
 +		}
 +		if ch.idx >= 0 {
 +			bud.take(&d.Options[ch.idx])
 +			picks = append(picks, ch.idx)
++			u := xcanon.Unpack(ch.code)
++			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 +		}
 +	}
 +	c.choose(d, picks...)
@@ -833,6 +879,7 @@ index 0000000000..7494ba1f2e
 +// blockers asks one creature at a time: block an attacker, or not.
 +func (c *canonGame) blockers(d *decision.Decision) {
 +	var picks []int
++	var declared []xcanon.Pick
 +	bud := budget{d: d}
 +	for _, cr := range c.byCreature(d) {
 +		var cands []cand
@@ -849,13 +896,15 @@ index 0000000000..7494ba1f2e
 +		if !required || len(cands) == 0 {
 +			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoBlock, cr.ref, 0, 0, flags), idx: -1})
 +		}
-+		ch, ok := c.pose(d, xcanon.KindBlock, 0, cands)
++		ch, ok := c.poseDeclared(d, xcanon.KindBlock, 0, cands, declared)
 +		if !ok {
 +			return
 +		}
 +		if ch.idx >= 0 {
 +			bud.take(&d.Options[ch.idx])
 +			picks = append(picks, ch.idx)
++			u := xcanon.Unpack(ch.code)
++			declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 +		}
 +	}
 +	c.choose(d, picks...)
@@ -1670,6 +1719,759 @@ index 0000000000..b32eedce4e
 +		t.Fatalf("%s: trace has %d D, %d S and %d E records (want %d games):\n%s", policy, d, s, e, games, trace)
 +	}
 +	t.Logf("%s: %d D, %d S, %d E records", policy, d, s, e)
++}
+diff --git a/cmd/enginebench/canon_view.go b/cmd/enginebench/canon_view.go
+new file mode 100644
+index 0000000000..c4c0c46118
+--- /dev/null
++++ b/cmd/enginebench/canon_view.go
+@@ -0,0 +1,256 @@
++// Bot view v1 builder and static card-facts table for the canon-heuristic
++// policy (contract: internal/xcanon/botview.go).
++package main
++
++import (
++	"bytes"
++	"fmt"
++	"os"
++	"sort"
++	"strings"
++
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++type factsKey struct {
++	deck  string
++	index uint16
++}
++
++type cardFactVal struct {
++	manaValue uint8
++	types     uint8
++}
++
++// canonFacts holds the run's static card facts loaded from a -facts file,
++// keyed by (deck string, expanded deck index).
++type canonFacts struct {
++	rows map[factsKey]cardFactVal
++}
++
++// loadCanonFacts reads and parses a facts TSV file from disk.
++func loadCanonFacts(path string) (*canonFacts, error) {
++	raw, err := os.ReadFile(path)
++	if err != nil {
++		return nil, err
++	}
++	return parseCanonFacts(path, raw)
++}
++
++// parseCanonFacts parses a facts TSV file. Comment and blank lines are
++// skipped; conflicting rows for the same (deck, index) return an error.
++func parseCanonFacts(path string, raw []byte) (*canonFacts, error) {
++	f := &canonFacts{rows: make(map[factsKey]cardFactVal)}
++	for n, line := range bytes.Split(raw, []byte{'\n'}) {
++		row, ok, err := xcanon.ParseFactsLine(line)
++		if err != nil {
++			return nil, fmt.Errorf("%s:%d: %w", path, n+1, err)
++		}
++		if !ok {
++			continue
++		}
++		k := factsKey{deck: row.Deck, index: row.Index}
++		v := cardFactVal{manaValue: row.ManaValue, types: row.Types}
++		if prev, dup := f.rows[k]; dup && prev != v {
++			return nil, fmt.Errorf("%s:%d: conflicting facts row for %s[%d]", path, n+1, row.Deck, row.Index)
++		}
++		f.rows[k] = v
++	}
++	return f, nil
++}
++
++// lookupRef joins ref r against start sg and returns (manaValue, types, ok).
++// Non-dealt refs (created objects) return (0, 0, true); a dealt ref with no
++// row returns (0, 0, false).
++func (f *canonFacts) lookupRef(sg *xcanon.StartGame, r uint16) (uint8, uint8, bool) {
++	if !xcanon.IsDealtRef(r) {
++		return 0, 0, true
++	}
++	seat, idx, ok := xcanon.DealtIndex(sg, r)
++	if !ok || f == nil {
++		return 0, 0, false
++	}
++	v, ok := f.rows[factsKey{deck: sg.Seats[seat].Deck, index: idx}]
++	if !ok {
++		return 0, 0, false
++	}
++	return v.manaValue, v.types, true
++}
++
++// canonTypes maps a gorge type-line slice to canonical bot view Types bits.
++func canonTypes(types []string) uint8 {
++	var out uint8
++	for _, t := range types {
++		switch {
++		case strings.EqualFold(t, "Land"):
++			out |= xcanon.TypeLand
++		case strings.EqualFold(t, "Creature"):
++			out |= xcanon.TypeCreature
++		case strings.EqualFold(t, "Artifact"):
++			out |= xcanon.TypeArtifact
++		case strings.EqualFold(t, "Enchantment"):
++			out |= xcanon.TypeEnchantment
++		case strings.EqualFold(t, "Planeswalker"):
++			out |= xcanon.TypePlaneswalker
++		case strings.EqualFold(t, "Instant"):
++			out |= xcanon.TypeInstant
++		case strings.EqualFold(t, "Sorcery"):
++			out |= xcanon.TypeSorcery
++		case strings.EqualFold(t, "Battle"):
++			out |= xcanon.TypeBattle
++		}
++	}
++	return out
++}
++
++func clampI16(v int32) int16 {
++	switch {
++	case v < -32768:
++		return -32768
++	case v > 32767:
++		return 32767
++	}
++	return int16(v)
++}
++
++func hasCardFact(list []xcanon.CardFacts, ref uint16) bool {
++	for i := range list {
++		if list[i].Card == ref {
++			return true
++		}
++	}
++	return false
++}
++
++// bfObj pairs a battlefield object's canonical ref with its gorge ObjID so
++// PermFacts can be populated in the projection's battlefield order.
++type bfObj struct {
++	ref uint16
++	id  state.ObjID
++}
++
++func (c *canonGame) factsMissDetail(r uint16) string {
++	if seat, idx, ok := xcanon.DealtIndex(c.deal.start, r); ok {
++		return fmt.Sprintf("facts missing row for %s[%d] (ref %d)", c.deal.start.Seats[seat].Deck, idx, r)
++	}
++	return fmt.Sprintf("facts missing dealt index for ref %d", r)
++}
++
++func (c *canonGame) permFacts(id state.ObjID) xcanon.PermFacts {
++	o := c.e.G.Obj(id)
++	var types uint8
++	if ch := c.e.Chars(id); ch != nil {
++		types = canonTypes(ch.Types)
++	}
++	var kw uint8
++	if c.e.HasKeyword(id, "Flying") {
++		kw |= xcanon.KwFlying
++	}
++	if c.e.HasKeyword(id, "Reach") {
++		kw |= xcanon.KwReach
++	}
++	if c.e.HasKeyword(id, "Deathtouch") {
++		kw |= xcanon.KwDeathtouch
++	}
++	if c.e.HasKeyword(id, "Menace") {
++		kw |= xcanon.KwMenace
++	}
++	if c.e.HasKeyword(id, "Haste") {
++		kw |= xcanon.KwHaste
++	}
++	if c.e.HasKeyword(id, "Defender") {
++		kw |= xcanon.KwDefender
++	}
++	var st uint8
++	combat := xcanon.RefNone
++	if o != nil {
++		if o.IsAttacking {
++			st |= xcanon.StatusAttacking
++			if o.AttackingBattle != 0 {
++				combat, _ = c.deal.ref(o.AttackingBattle)
++			} else {
++				combat = xcanon.SeatRef(uint8(o.Attacking))
++			}
++		}
++		if o.SummonSick {
++			st |= xcanon.StatusSick
++		}
++	}
++	return xcanon.PermFacts{
++		Power:     clampI16(c.e.Power(id)),
++		Toughness: clampI16(c.e.Toughness(id)),
++		Types:     types,
++		Keywords:  kw,
++		Status:    st,
++		Combat:    combat,
++	}
++}
++
++// botView builds the bot view v1 of the current decision into reused buffers
++// on c. If a dealt ref in hand or castable has no facts row, botView stops the
++// game with ClassUnencodable ("facts ...") and returns nil.
++func (c *canonGame) botView(seat state.PlayerID, opts []uint64, declared []xcanon.Pick) *xcanon.BotView {
++	g := c.e.G
++	p := c.deal.project(g)
++	p.Priority = uint8(seat)
++	c.view.Projection = p
++	c.view.Seat = uint8(seat)
++	c.view.Mulligans = 0
++
++	c.view.Hand = c.view.Hand[:0]
++	for _, id := range g.Zone(state.ZHand, seat) {
++		r, ok := c.deal.ref(id)
++		if !ok {
++			c.stop(xcanon.ClassUnencodable, fmt.Sprintf("hand object %d has no canonical ref", id))
++			return nil
++		}
++		mv, ty, ok := c.facts.lookupRef(c.deal.start, r)
++		if !ok {
++			c.stop(xcanon.ClassUnencodable, c.factsMissDetail(r))
++			return nil
++		}
++		c.view.Hand = append(c.view.Hand, xcanon.CardFacts{Card: r, ManaValue: mv, Types: ty})
++	}
++	sort.Slice(c.view.Hand, func(i, j int) bool { return c.view.Hand[i].Card < c.view.Hand[j].Card })
++
++	c.view.Castable = c.view.Castable[:0]
++	for _, code := range opts {
++		u := xcanon.Unpack(code)
++		if u.Act != xcanon.ActCast {
++			continue
++		}
++		if hasCardFact(c.view.Hand, u.A) || hasCardFact(c.view.Castable, u.A) {
++			continue
++		}
++		mv, ty, ok := c.facts.lookupRef(c.deal.start, u.A)
++		if !ok {
++			c.stop(xcanon.ClassUnencodable, c.factsMissDetail(u.A))
++			return nil
++		}
++		c.view.Castable = append(c.view.Castable, xcanon.CardFacts{Card: u.A, ManaValue: mv, Types: ty})
++	}
++	sort.Slice(c.view.Castable, func(i, j int) bool { return c.view.Castable[i].Card < c.view.Castable[j].Card })
++
++	c.bfObjs = c.bfObjs[:0]
++	for s := range g.Players {
++		for _, id := range g.Zone(state.ZBattlefield, state.PlayerID(s)) {
++			if g.Obj(id) == nil {
++				continue
++			}
++			r, ok := c.deal.ref(id)
++			if !ok {
++				continue
++			}
++			c.bfObjs = append(c.bfObjs, bfObj{ref: r, id: id})
++		}
++	}
++	sort.Slice(c.bfObjs, func(i, j int) bool { return c.bfObjs[i].ref < c.bfObjs[j].ref })
++	c.view.Perm = c.view.Perm[:0]
++	for _, b := range c.bfObjs {
++		c.view.Perm = append(c.view.Perm, c.permFacts(b.id))
++	}
++
++	c.view.Declared = append(c.view.Declared[:0], declared...)
++	return &c.view
++}
+diff --git a/cmd/enginebench/canon_view_test.go b/cmd/enginebench/canon_view_test.go
+new file mode 100644
+index 0000000000..45e52329f3
+--- /dev/null
++++ b/cmd/enginebench/canon_view_test.go
+@@ -0,0 +1,485 @@
++// Tests for the portable bot view (canon_view.go) and canon-heuristic policy:
++// facts-file joins, worked H8/H11/H13 hashes and choices through the adapter's
++// types, and deterministic B/U/D traces over the canonical start fixture.
++package main
++
++import (
++	"encoding/hex"
++	"fmt"
++	"os"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"testing"
++
++	"github.com/adams-shaun/gorge/engine/state"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++func TestCanonViewFactsJoin(t *testing.T) {
++	dir := t.TempDir()
++
++	// Worked vector: seat 0 deck "a.dck", commanders [0], hand [5,9,2],
++	// ref 17 -> DealtIndex (0, 5) -> row "a.dck\t5\t2\t02" -> CardFacts{17, 2, 0x02}.
++	workedPath := filepath.Join(dir, "worked.tsv")
++	workedRaw := "# facts/1 worked\n\n" +
++		"a.dck\t0\t4\t02\n" +
++		"a.dck\t5\t2\t02\n" +
++		"a.dck\t9\t0\t01\n" +
++		"a.dck\t2\t3\t40\n"
++	if err := os.WriteFile(workedPath, []byte(workedRaw), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	wf, err := loadCanonFacts(workedPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	workedStart := xcanon.StartGame{
++		Schema: 1, Game: 0, Seed: 0x2a, First: 0, Life: 40,
++		Seats: []xcanon.StartSeat{
++			{Deck: "a.dck", Commanders: []uint16{0}, Hand: []uint16{5, 9, 2}, Library: []uint16{1, 3, 4}},
++		},
++	}
++	seat, idx, ok := xcanon.DealtIndex(&workedStart, 17)
++	if !ok || seat != 0 || idx != 5 {
++		t.Fatalf("DealtIndex(17) = (%d, %d, %v), want (0, 5, true)", seat, idx, ok)
++	}
++	mv, ty, ok := wf.lookupRef(&workedStart, 17)
++	if !ok {
++		t.Fatal("lookupRef(17) missed")
++	}
++	got := xcanon.CardFacts{Card: 17, ManaValue: mv, Types: ty}
++	want := xcanon.CardFacts{Card: 17, ManaValue: 2, Types: 0x02}
++	if got != want {
++		t.Fatalf("ref 17 facts = %+v, want %+v", got, want)
++	}
++	// Created refs yield (0, 0), true.
++	if cmv, cty, cok := wf.lookupRef(&workedStart, xcanon.CreatedRef(0)); !cok || cmv != 0 || cty != 0 {
++		t.Fatalf("lookupRef(created) = (%d, %d, %v), want (0, 0, true)", cmv, cty, cok)
++	}
++	// Dealt ref with no row in the facts file yields ok=false (ref 20 = library[0] = deck index 1).
++	if _, _, mok := wf.lookupRef(&workedStart, xcanon.DealtRef(0, 4)); mok {
++		t.Fatal("lookupRef(missing dealt ref) = true, want false")
++	}
++
++	// BP8 two-line start fixture with a hand-written facts file.
++	startPath := filepath.Join(dir, "start.jsonl")
++	startLines := `{"schema":1,"game":0,"seed":7,"first":2,"life":40,"seats":[` +
++		`{"deck":"a.json","commanders":[0],"hand":[1,2],"library":[3]},` +
++		`{"deck":"b.json","commanders":[0],"hand":[2,1],"library":[3]}]}` + "\n" +
++		`{"schema":1,"game":1,"seed":8,"first":0,"life":40,"seats":[` +
++		`{"deck":"a.json","commanders":[3],"hand":[1,2],"library":[0]},` +
++		`{"deck":"b.json","commanders":[3],"hand":[2,1],"library":[0]}]}` + "\n"
++	if err := os.WriteFile(startPath, []byte(startLines), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	sf, err := loadStartFile(startPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	factsPath := filepath.Join(dir, "facts.tsv")
++	factsRaw := "# facts/1 fixture\n" +
++		"a.json\t0\t5\t02\n" +
++		"a.json\t1\t0\t01\n" +
++		"a.json\t2\t2\t20\n" +
++		"a.json\t3\t3\t04\n" +
++		"b.json\t0\t4\t10\n" +
++		"b.json\t1\t1\t40\n" +
++		"b.json\t2\t6\t08\n" +
++		"b.json\t3\t0\t01\n"
++	if err := os.WriteFile(factsPath, []byte(factsRaw), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	f, err := loadCanonFacts(factsPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	checks := []struct {
++		game int
++		ref  uint16
++		mv   uint8
++		ty   uint8
++	}{
++		{0, xcanon.DealtRef(0, 0), 5, 0x02}, // g0 s0 cmd[0]=a[0]
++		{0, xcanon.DealtRef(0, 1), 0, 0x01}, // g0 s0 hand[0]=a[1]
++		{0, xcanon.DealtRef(0, 2), 2, 0x20}, // g0 s0 hand[1]=a[2]
++		{0, xcanon.DealtRef(1, 1), 6, 0x08}, // g0 s1 hand[0]=b[2]
++		{1, xcanon.DealtRef(0, 0), 3, 0x04}, // g1 s0 cmd[0]=a[3]
++		{1, xcanon.DealtRef(1, 3), 4, 0x10}, // g1 s1 lib[0]=b[0]
++	}
++	for _, tc := range checks {
++		mv, ty, ok := f.lookupRef(&sf.canon.games[tc.game], tc.ref)
++		if !ok || mv != tc.mv || ty != tc.ty {
++			t.Errorf("game %d ref %d: got (%d, %02x, %v), want (%d, %02x, true)",
++				tc.game, tc.ref, mv, ty, ok, tc.mv, tc.ty)
++		}
++	}
++
++	// Conflicting duplicate rows are rejected.
++	badPath := filepath.Join(dir, "bad.tsv")
++	if err := os.WriteFile(badPath, []byte("a.json\t0\t1\t01\na.json\t0\t2\t01\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := loadCanonFacts(badPath); err == nil {
++		t.Fatal("expected error for conflicting facts rows")
++	}
++}
++
++func TestCanonViewWorkedVectors(t *testing.T) {
++	// Exercise adapter type/clamp helpers.
++	if got := canonTypes([]string{"Legendary", "Basic", "Artifact", "creature", "Land", "Enchantment", "Planeswalker", "Instant", "Sorcery", "Battle"}); got != 0xFF {
++		t.Fatalf("canonTypes(all) = %02x, want ff", got)
++	}
++	if got := clampI16(-40000); got != -32768 {
++		t.Fatalf("clampI16(-40000) = %d, want -32768", got)
++	}
++	if got := clampI16(40000); got != 32767 {
++		t.Fatalf("clampI16(40000) = %d, want 32767", got)
++	}
++
++	mkSeats := func(life [4]int32) []xcanon.SeatProjection {
++		out := make([]xcanon.SeatProjection, 4)
++		for i := range out {
++			out[i] = xcanon.SeatProjection{
++				Life: life[i], HandCount: 5, LibraryCount: 90,
++				CommanderDamage: []uint16{0, 0, 0, 0},
++			}
++		}
++		return out
++	}
++	mkBF := func(ref uint16, ctrl uint8, tapped bool) xcanon.BattlefieldEntry {
++		return xcanon.BattlefieldEntry{
++			ObjRef: ref, Controller: ctrl, Tapped: boolU8(tapped), AttachedTo: xcanon.RefNone,
++		}
++	}
++	mkPerm := func(p, to int32, attacking bool, combat uint16) xcanon.PermFacts {
++		var st uint8
++		if attacking {
++			st |= xcanon.StatusAttacking
++		}
++		return xcanon.PermFacts{
++			Power:     clampI16(p),
++			Toughness: clampI16(to),
++			Types:     canonTypes([]string{"Creature"}),
++			Status:    st,
++			Combat:    combat,
++		}
++	}
++	parseOpts := func(s string) []uint64 {
++		parts := strings.Split(s, ",")
++		out := make([]uint64, len(parts))
++		for i, p := range parts {
++			v, err := strconv.ParseUint(p, 16, 64)
++			if err != nil {
++				t.Fatalf("option %q: %v", p, err)
++			}
++			out[i] = v
++		}
++		return out
++	}
++
++	cases := []struct {
++		name     string
++		kind     uint8
++		view     xcanon.BotView
++		wantHash uint64
++		opts     string
++		wantPick uint16
++	}{
++		{
++			name: "H8",
++			kind: xcanon.KindAttack,
++			view: xcanon.BotView{
++				Projection: xcanon.Projection{
++					Turn:     clampU16(5),
++					Step:     canonStep(state.StepDeclareAttackers),
++					Active:   0,
++					Priority: 0,
++					Seats:    mkSeats([4]int32{40, 30, 25, 25}),
++					Battlefield: []xcanon.BattlefieldEntry{
++						mkBF(20, 0, false),
++						mkBF(280, 2, false),
++						mkBF(410, 3, false),
++					},
++				},
++				Seat: 0,
++				Perm: []xcanon.PermFacts{
++					mkPerm(3, 3, false, xcanon.RefNone),
++					mkPerm(2, 2, false, xcanon.RefNone),
++					mkPerm(1, 1, false, xcanon.RefNone),
++				},
++			},
++			wantHash: 0xe9e51a5a7735c965,
++			opts:     "7000140001000000,7000140002000000,7000140003000000,7100140000000000",
++			wantPick: 2,
++		},
++		{
++			name: "H11",
++			kind: xcanon.KindBlock,
++			view: xcanon.BotView{
++				Projection: xcanon.Projection{
++					Turn:     clampU16(6),
++					Step:     canonStep(state.StepDeclareBlockers),
++					Active:   1,
++					Priority: 0,
++					Seats:    mkSeats([4]int32{40, 40, 40, 40}),
++					Battlefield: []xcanon.BattlefieldEntry{
++						mkBF(20, 0, false),
++						mkBF(150, 1, true),
++						mkBF(151, 1, true),
++					},
++				},
++				Seat: 0,
++				Perm: []xcanon.PermFacts{
++					mkPerm(3, 3, false, xcanon.RefNone),
++					mkPerm(5, 5, true, xcanon.SeatRef(0)),
++					mkPerm(2, 2, true, xcanon.SeatRef(0)),
++				},
++			},
++			wantHash: 0xc8639448df406dec,
++			opts:     "8000140096000001,8000140097000001,8100140000000001",
++			wantPick: 1,
++		},
++		{
++			name: "H13",
++			kind: xcanon.KindBlock,
++			view: xcanon.BotView{
++				Projection: xcanon.Projection{
++					Turn:     clampU16(6),
++					Step:     canonStep(state.StepDeclareBlockers),
++					Active:   1,
++					Priority: 0,
++					Seats:    mkSeats([4]int32{40, 40, 40, 40}),
++					Battlefield: []xcanon.BattlefieldEntry{
++						mkBF(20, 0, false),
++						mkBF(21, 0, false),
++						mkBF(150, 1, true),
++					},
++				},
++				Seat: 0,
++				Perm: []xcanon.PermFacts{
++					mkPerm(3, 3, false, xcanon.RefNone),
++					mkPerm(3, 3, false, xcanon.RefNone),
++					mkPerm(2, 2, true, xcanon.SeatRef(0)),
++				},
++				Declared: []xcanon.Pick{{Creature: 20, Other: 150}},
++			},
++			wantHash: 0xfaa6b1eb93970ee0,
++			opts:     "8000150096000001,8100150000000001",
++			wantPick: 1,
++		},
++	}
++
++	for _, tc := range cases {
++		raw := tc.view.AppendBytes(nil)
++		if gotHash := xcanon.FNV1a64(raw); gotHash != tc.wantHash {
++			t.Errorf("%s: hash = %016x, want %016x", tc.name, gotHash, tc.wantHash)
++		}
++		if gotPick := xcanon.CanonHeuristic(&tc.view, parseOpts(tc.opts), tc.kind, 0, 0x2a); gotPick != tc.wantPick {
++			t.Errorf("%s: pick = %d, want %d", tc.name, gotPick, tc.wantPick)
++		}
++	}
++}
++
++func writeTestFacts(t *testing.T, path string, pod *fdc) {
++	t.Helper()
++	var b strings.Builder
++	b.WriteString("# facts/1 test\n")
++	for s := range pod.decks {
++		deckName := pod.names[s] + ".json"
++		for idx, card := range pod.decks[s] {
++			var mv uint8
++			var ty uint8
++			if len(card.Faces) > 0 && card.Faces[0] != nil {
++				mv = clampU8(card.Faces[0].ManaValue())
++				ty = canonTypes(card.Faces[0].Types)
++			}
++			fmt.Fprintf(&b, "%s\t%d\t%d\t%02x\n", deckName, idx, mv, ty)
++		}
++	}
++	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestCanonHeuristicDeterministicTrace(t *testing.T) {
++	w, pod := canonTestPod(t)
++	dir := t.TempDir()
++	startPath := filepath.Join(dir, "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(pod, 2))
++	sf, err := loadStartFile(startPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	factsPath := filepath.Join(dir, "facts.tsv")
++	writeTestFacts(t, factsPath, pod)
++	facts, err := loadCanonFacts(factsPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++
++	var traces [2][]byte
++	var hashes [2]string
++	for i := range traces {
++		path := filepath.Join(dir, "heur-"+strconv.Itoa(i)+".trace")
++		var r result
++		err := runCanon(&r, w, canonRunOpts{
++			pair: "fdc-common", policy: xcanon.CanonHeuristicName,
++			start: sf.canon, facts: facts, games: 1, trace: path, verbose: i == 0,
++		})
++		if err != nil {
++			t.Fatal(err)
++		}
++		if traces[i], err = os.ReadFile(path); err != nil {
++			t.Fatal(err)
++		}
++		hashes[i] = r.TraceHash
++	}
++	// Stripping verbose O, P, U from run 0 must match plain run 1 byte-for-byte.
++	var plain []string
++	for _, l := range strings.Split(string(traces[0]), "\n") {
++		if !strings.HasPrefix(l, "O\t") && !strings.HasPrefix(l, "P\t") && !strings.HasPrefix(l, "U\t") {
++			plain = append(plain, l)
++		}
++	}
++	if got := strings.Join(plain, "\n"); got != string(traces[1]) {
++		t.Fatal("canon-heuristic: verbose trace minus O, P, U differs from plain trace")
++	}
++	if hashes[0] != hashes[1] || len(hashes[0]) != 16 {
++		t.Fatalf("canon-heuristic: trace_hash %q vs %q", hashes[0], hashes[1])
++	}
++
++	// Second independent plain run must be byte-equal.
++	againPath := filepath.Join(dir, "heur-again.trace")
++	var r result
++	if err := runCanon(&r, w, canonRunOpts{
++		pair: "fdc-common", policy: xcanon.CanonHeuristicName,
++		start: sf.canon, facts: facts, games: 1, trace: againPath,
++	}); err != nil {
++		t.Fatal(err)
++	}
++	again, err := os.ReadFile(againPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if string(again) != string(traces[1]) {
++		t.Fatal("canon-heuristic: two runs of one game wrote different traces")
++	}
++	checkCanonTrace(t, xcanon.CanonHeuristicName, string(again), 1)
++
++	// Verify B/U correspondence, record ordering (S -> B -> D -> O -> U), and
++	// presence of B records for priority, attack and block decisions.
++	lines := strings.Split(strings.TrimRight(string(traces[0]), "\n"), "\n")
++	bHashes := map[uint64]string{}
++	uHashes := map[uint64]string{}
++	var bByKind [xcanon.KindOrder + 1]int
++	var lastBKey uint64
++	haveLastB := false
++	for idx, l := range lines[1:] {
++		f := strings.Split(l, "\t")
++		switch f[0] {
++		case "B":
++			if len(f) != 4 {
++				t.Fatalf("line %d: malformed B record %q", idx+2, l)
++			}
++			k, err := strconv.ParseUint(f[2], 10, 64)
++			if err != nil {
++				t.Fatalf("line %d: bad k in B record %q: %v", idx+2, l, err)
++			}
++			bHashes[k] = f[3]
++			lastBKey = k
++			haveLastB = true
++		case "D":
++			if len(f) != 10 {
++				t.Fatalf("line %d: malformed D record %q", idx+2, l)
++			}
++			k, err := strconv.ParseUint(f[2], 10, 64)
++			if err != nil {
++				t.Fatalf("line %d: bad k in D record %q: %v", idx+2, l, err)
++			}
++			if !haveLastB || lastBKey != k {
++				t.Fatalf("line %d: D at k=%d was not immediately preceded by B at k=%d", idx+2, k, k)
++			}
++			haveLastB = false
++			kind, err := strconv.ParseUint(f[4], 10, 8)
++			if err != nil {
++				t.Fatalf("line %d: bad kind in D record %q: %v", idx+2, l, err)
++			}
++			if int(kind) < len(bByKind) {
++				bByKind[kind]++
++			}
++		case "U":
++			if len(f) != 4 {
++				t.Fatalf("line %d: malformed U record %q", idx+2, l)
++			}
++			k, err := strconv.ParseUint(f[2], 10, 64)
++			if err != nil {
++				t.Fatalf("line %d: bad k in U record %q: %v", idx+2, l, err)
++			}
++			raw, err := hex.DecodeString(f[3])
++			if err != nil {
++				t.Fatalf("line %d: bad U hex at k=%d: %v", idx+2, k, err)
++			}
++			uHashes[k] = fmt.Sprintf("%016x", xcanon.FNV1a64(raw))
++		}
++	}
++	if len(bHashes) == 0 || len(bHashes) != len(uHashes) {
++		t.Fatalf("B count = %d, U count = %d", len(bHashes), len(uHashes))
++	}
++	for k := uint64(0); k < uint64(len(bHashes)); k++ {
++		bh, okB := bHashes[k]
++		uh, okU := uHashes[k]
++		if !okB || !okU {
++			t.Fatalf("missing B or U at k=%d (okB=%v, okU=%v)", k, okB, okU)
++		}
++		if bh != uh {
++			t.Fatalf("k=%d: B hash %s != FNV1a64(U) %s", k, bh, uh)
++		}
++	}
++	if bByKind[xcanon.KindPriority] == 0 {
++		t.Fatal("expected at least one priority B record")
++	}
++	if bByKind[xcanon.KindAttack] == 0 {
++		t.Fatal("expected at least one attack B record")
++	}
++	if bByKind[xcanon.KindBlock] == 0 {
++		t.Fatal("expected at least one block B record")
++	}
++	t.Logf("canon-heuristic B records by kind: priority=%d attack=%d block=%d choose=%d order=%d",
++		bByKind[xcanon.KindPriority], bByKind[xcanon.KindAttack], bByKind[xcanon.KindBlock],
++		bByKind[xcanon.KindChoose], bByKind[xcanon.KindOrder])
++}
++
++func TestCanonViewMissingFactsStopsGame(t *testing.T) {
++	w, pod := canonTestPod(t)
++	dir := t.TempDir()
++	startPath := filepath.Join(dir, "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(pod, 1))
++	sf, err := loadStartFile(startPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	emptyFactsPath := filepath.Join(dir, "empty.tsv")
++	if err := os.WriteFile(emptyFactsPath, []byte("# facts/1 empty\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	facts, err := loadCanonFacts(emptyFactsPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	tracePath := filepath.Join(dir, "missing.trace")
++	var r result
++	if err := runCanon(&r, w, canonRunOpts{
++		pair: "fdc-common", policy: xcanon.CanonHeuristicName,
++		start: sf.canon, facts: facts, games: 1, trace: tracePath,
++	}); err != nil {
++		t.Fatal(err)
++	}
++	raw, err := os.ReadFile(tracePath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !strings.Contains(string(raw), "\tunencodable\tfacts ") {
++		t.Fatalf("expected X unencodable facts record, got:\n%s", string(raw))
++	}
 +}
 diff --git a/cmd/enginebench/decks.go b/cmd/enginebench/decks.go
 index 888c25c321..dc81e0e144 100644
@@ -3242,7 +4044,7 @@ index 0000000000..24ca5e791b
 +	t.Logf("pair-common 2-seat fixed 2 games:\n%s", strings.TrimSpace(string(b1)))
 +}
 diff --git a/cmd/enginebench/main.go b/cmd/enginebench/main.go
-index 7fcf87b9e4..ed9d088294 100644
+index 7fcf87b9e4..edc4500ebb 100644
 --- a/cmd/enginebench/main.go
 +++ b/cmd/enginebench/main.go
 @@ -67,6 +67,12 @@ type result struct {
@@ -3258,7 +4060,7 @@ index 7fcf87b9e4..ed9d088294 100644
  	Games     int     `json:"games,omitempty"`
  	Turns     int     `json:"turns,omitempty"`
  	Decisions int     `json:"decisions,omitempty"`
-@@ -96,13 +102,21 @@ type result struct {
+@@ -96,13 +102,22 @@ type result struct {
  }
  
  func main() {
@@ -3276,16 +4078,17 @@ index 7fcf87b9e4..ed9d088294 100644
 +	cardsDir := flag.String("cards", ".cards", "corpus directory (or GORGE_CARDS env)")
  	secs := flag.Float64("secs", 20, "minimum timed wall seconds for game-playing and search rows")
 +	games := flag.Int("games", -1, "exact number of games to play for fixed policy (0: load corpus/decks and exit for RSS floor)")
-+	policy := flag.String("policy", "", "policy override: fixed (deterministic cross-engine policy, auto-pay always) | canon-fixed | canon-random (the canonical policies over refs, with a canonical trace; need canonical start lines)")
++	policy := flag.String("policy", "", "policy override: fixed (deterministic cross-engine policy, auto-pay always) | canon-fixed | canon-random | canon-heuristic (the canonical policies over refs, with a canonical trace; need canonical start lines; canon-heuristic also needs -facts)")
 +	startPath := flag.String("start", "", "scripted start file (canonical start lines, or JSON/JSONL: libraries, opening hands, first_player)")
-+	tracePath := flag.String("trace", "", "canon row: write the canonical trace (header, D, S, E and X records) here")
-+	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O) and each sync point's projection bytes (P)")
++	factsPath := flag.String("facts", "", "canon-heuristic: card facts TSV file (deck, index, mana_value, types)")
++	tracePath := flag.String("trace", "", "canon row: write the canonical trace (header, D, S, B, E and X records) here")
++	traceVerbose := flag.Bool("trace-verbose", false, "canon row: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
 +	digestPath := flag.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 +	seedListPath := flag.String("seed-list", "", "file with one uint64 seed per line")
  	seed := flag.Uint64("seed", 1, "base seed; game g uses seed+g")
  	autopay := flag.Bool("autopay", false, "bot row: the auto-pay bot (EnableAutoPayMana) instead of manual taps; random row: draw over the auto-pay candidates (plans, no mana taps), recorded as row random-autopay")
  	paidManaCensus := flag.Bool("paid-mana-census", true, "the paid-cost mana census (default on); =false sets rules.Config.DisablePaidManaCensus for every game")
-@@ -116,6 +130,68 @@ func main() {
+@@ -116,6 +131,72 @@ func main() {
  	walkstats := flag.Bool("walkstats", false, "random/bot rows: also print the priority legal-walk reuse table to stderr")
  	quietstats := flag.Bool("quietstats", false, "print the quiet-seat proof counters at exit (needs -ldflags \"-X github.com/adams-shaun/gorge/engine/rules.quietStatsFlag=1\")")
  	flag.Parse()
@@ -3306,7 +4109,7 @@ index 7fcf87b9e4..ed9d088294 100644
 +	if *policy == "fixed" && *row == "" {
 +		*row = "fixed"
 +	}
-+	canonPolicy := *policy == "canon-fixed" || *policy == "canon-random"
++	canonPolicy := *policy == "canon-fixed" || *policy == "canon-random" || *policy == "canon-heuristic"
 +	if canonPolicy && (*row == "" || *row == "fixed") {
 +		*row = "canon"
 +	}
@@ -3341,20 +4144,24 @@ index 7fcf87b9e4..ed9d088294 100644
 +		os.Exit(2)
 +	}
 +	if *policy != "" && *policy != "fixed" && !canonPolicy {
-+		fmt.Fprintf(os.Stderr, "enginebench: unknown -policy %q (want fixed, canon-fixed or canon-random)\n", *policy)
++		fmt.Fprintf(os.Stderr, "enginebench: unknown -policy %q (want fixed, canon-fixed, canon-random or canon-heuristic)\n", *policy)
 +		os.Exit(2)
 +	}
 +	if *policy == "fixed" {
 +		*row = "fixed"
 +	}
 +	if *row == "canon" && !canonPolicy {
-+		fmt.Fprintln(os.Stderr, "enginebench: -row canon needs -policy canon-fixed or canon-random")
++		fmt.Fprintln(os.Stderr, "enginebench: -row canon needs -policy canon-fixed, canon-random or canon-heuristic")
++		os.Exit(2)
++	}
++	if *policy == "canon-heuristic" && *factsPath == "" {
++		fmt.Fprintln(os.Stderr, "enginebench: -policy canon-heuristic needs -facts FILE")
 +		os.Exit(2)
 +	}
  	walkStatsFlag = *walkstats
  	quietStatsFlag = *quietstats
  	setupQuietStats()
-@@ -154,9 +230,13 @@ func main() {
+@@ -154,9 +235,13 @@ func main() {
  
  	r := result{Label: *label, Row: *row, Pair: *pair, Rep: *rep, Unix: time.Now().Unix(), Load1: load1(), Procs: runtime.GOMAXPROCS(0), provenance: readProvenance()}
  	err := func() error {
@@ -3371,7 +4178,7 @@ index 7fcf87b9e4..ed9d088294 100644
  		}
  		reg, err := openCorpus(*cardsDir, names)
  		if err != nil {
-@@ -173,12 +253,50 @@ func main() {
+@@ -173,12 +258,59 @@ func main() {
  		r.HeapObjects = int64(ms.HeapObjects)
  		r.Corpus = corpusMode
  		startProfiles()
@@ -3411,10 +4218,19 @@ index 7fcf87b9e4..ed9d088294 100644
 +			if sf == nil || sf.canon == nil {
 +				return fmt.Errorf("-policy %s needs -start with canonical start lines", *policy)
 +			}
++			var facts *canonFacts
++			if *policy == "canon-heuristic" {
++				var err error
++				facts, err = loadCanonFacts(*factsPath)
++				if err != nil {
++					return err
++				}
++			}
 +			return runCanon(&r, w, canonRunOpts{
 +				pair:    *pair,
 +				policy:  *policy,
 +				start:   sf.canon,
++				facts:   facts,
 +				games:   *games,
 +				trace:   *tracePath,
 +				verbose: *traceVerbose,
@@ -3450,13 +4266,13 @@ index aa908e5ee9..25c0f48b01 100644
  	for i := 0; i < b.N; i++ {
 diff --git a/dirac/cmd/dpod/canon.go b/dirac/cmd/dpod/canon.go
 new file mode 100644
-index 0000000000..1a902440c7
+index 0000000000..865c070aa2
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon.go
-@@ -0,0 +1,505 @@
+@@ -0,0 +1,567 @@
 +// Canonical-policy adapter for dirac/cmd/dpod: plays a shared canonical start
-+// file under canon-fixed or canon-random and writes the canonical trace format
-+// (internal/xcanon), matching cmd/enginebench/canon.go.
++// file under canon-fixed, canon-random or canon-heuristic and writes the
++// canonical trace format (internal/xcanon), matching cmd/enginebench/canon.go.
 +//
 +// Grain rules as implemented:
 +//
@@ -3492,12 +4308,13 @@ index 0000000000..1a902440c7
 +)
 +
 +const (
-+	policyCanonFixed  = "canon-fixed"
-+	policyCanonRandom = "canon-random"
++	policyCanonFixed     = "canon-fixed"
++	policyCanonRandom    = "canon-random"
++	policyCanonHeuristic = xcanon.CanonHeuristicName
 +)
 +
 +func isCanonPolicy(p string) bool {
-+	return p == policyCanonFixed || p == policyCanonRandom
++	return p == policyCanonFixed || p == policyCanonRandom || p == policyCanonHeuristic
 +}
 +
 +// canonCommit is stamped by -ldflags "-X main.canonCommitStamp=<sha>" or read
@@ -3530,8 +4347,9 @@ index 0000000000..1a902440c7
 +
 +// canonRunOpts configures runCanon.
 +type canonRunOpts struct {
-+	policy  string // canon-fixed | canon-random
++	policy  string // canon-fixed | canon-random | canon-heuristic
 +	start   *canonStartFile
++	facts   *canonFacts
 +	games   int // >= 0 caps the games played; < 0 plays every start line
 +	trace   string
 +	verbose bool
@@ -3580,31 +4398,39 @@ index 0000000000..1a902440c7
 +
 +// canonGame runs one game under a canonical policy.
 +type canonGame struct {
-+	deal    *canonDeal
-+	s       dirac.State
-+	d       dirac.Decision
-+	kp      dirac.Projection
-+	refs    refTracker
-+	game    uint32
-+	seed    uint64
-+	pol     []xcanon.CanonPolicy
-+	sink    *canonSink
-+	verbose bool
-+	st      *canonStats
++	deal      *canonDeal
++	s         dirac.State
++	d         dirac.Decision
++	kp        dirac.Projection
++	refs      refTracker
++	game      uint32
++	seed      uint64
++	pol       []xcanon.CanonPolicy
++	facts     *canonFacts
++	heuristic bool
++	sink      *canonSink
++	verbose   bool
++	st        *canonStats
 +
-+	haveDec bool
-+	k       uint32
-+	canon   uint32
-+	native  uint32
-+	elided  uint32
-+	stopped bool
-+	ctxAct  uint8
-+	ctxSrc  dirac.Obj
-+	chance0 uint64
-+	noted   bool
-+	line    []byte
-+	pbuf    []byte
-+	optsBuf []uint64
++	haveDec      bool
++	k            uint32
++	canon        uint32
++	native       uint32
++	elided       uint32
++	stopped      bool
++	ctxAct       uint8
++	ctxSrc       dirac.Obj
++	chance0      uint64
++	noted        bool
++	line         []byte
++	pbuf         []byte
++	vbuf         []byte
++	optsBuf      []uint64
++	view         xcanon.BotView
++	bfObjs       []bfObj
++	handObjs     []dirac.Obj
++	declCached   bool
++	declFactsErr string
 +}
 +
 +func (c *canonGame) emit() { c.sink.line(c.line) }
@@ -3706,8 +4532,14 @@ index 0000000000..1a902440c7
 +}
 +
 +// pose sorts cands, elides a single-option decision, or asks the policy and
-+// writes the D (and, for priority, preceding S) records.
++// writes the D (and, for priority, preceding S; for canon-heuristic, B) records.
 +func (c *canonGame) pose(kind uint8, purpose uint64, cands []cand) (cand, bool) {
++	return c.poseDeclared(kind, purpose, cands, nil)
++}
++
++// poseDeclared poses a canonical decision with the picks already made in the
++// current attack or block declaration.
++func (c *canonGame) poseDeclared(kind uint8, purpose uint64, cands []cand, declared []xcanon.Pick) (cand, bool) {
 +	if c.stopped {
 +		return cand{}, false
 +	}
@@ -3731,14 +4563,45 @@ index 0000000000..1a902440c7
 +		c.optsBuf = append(c.optsBuf, x.code)
 +	}
 +	seat := c.d.Player
-+	cx := c.ctx(seat)
-+	chosen := c.pol[seat].Pick(c.optsBuf, kind, purpose, &cx)
++	var chosen uint16
++	var viewHash uint64
++	if c.heuristic {
++		var v *xcanon.BotView
++		isDecl := kind == xcanon.KindAttack || kind == xcanon.KindBlock
++		if isDecl && c.declCached && c.view.Seat == seat {
++			if c.declFactsErr != "" {
++				c.stop(xcanon.ClassUnencodable, c.declFactsErr)
++				return cand{}, false
++			}
++			c.view.Declared = append(c.view.Declared[:0], declared...)
++			v = &c.view
++		} else {
++			v = c.botView(seat, c.optsBuf, declared)
++			if v == nil || c.stopped {
++				return cand{}, false
++			}
++			if isDecl {
++				c.declCached = true
++				c.declFactsErr = ""
++			}
++		}
++		c.vbuf = v.AppendBytes(c.vbuf[:0])
++		viewHash = xcanon.FNV1a64(c.vbuf)
++		chosen = xcanon.CanonHeuristic(v, c.optsBuf, kind, purpose, c.seed)
++	} else {
++		cx := c.ctx(seat)
++		chosen = c.pol[seat].Pick(c.optsBuf, kind, purpose, &cx)
++	}
 +	if int(chosen) >= len(cands) {
 +		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 +		return cand{}, false
 +	}
 +	if kind == xcanon.KindPriority {
 +		c.emitSync()
++	}
++	if c.heuristic {
++		c.line = xcanon.AppendBotView(c.line[:0], c.game, c.k, viewHash)
++		c.emit()
 +	}
 +	c.line = xcanon.AppendDecision(c.line[:0], xcanon.DecisionRec{
 +		Game: c.game, K: c.k, Seat: seat, Kind: kind, Purpose: purpose,
@@ -3749,6 +4612,10 @@ index 0000000000..1a902440c7
 +	if c.verbose {
 +		c.line = xcanon.AppendOptions(c.line[:0], c.game, c.k, c.optsBuf)
 +		c.emit()
++		if c.heuristic {
++			c.line = xcanon.AppendViewBytes(c.line[:0], c.game, c.k, c.vbuf)
++			c.emit()
++		}
 +	}
 +	c.k++
 +	c.canon++
@@ -3887,9 +4754,14 @@ index 0000000000..1a902440c7
 +	}
 +}
 +
-+// runCanon plays the canonical start lines under canon-fixed or canon-random,
-+// writes the trace (when o.trace is set), and fills sum (including trace_hash).
++// runCanon plays the canonical start lines under canon-fixed, canon-random or
++// canon-heuristic, writes the trace (when o.trace is set), and fills sum
++// (including trace_hash).
 +func runCanon(sum *summary, reg *cards.Registry, deckDir string, o canonRunOpts) error {
++	heuristic := o.policy == policyCanonHeuristic
++	if heuristic && o.facts == nil {
++		return fmt.Errorf("-policy %s needs -facts", policyCanonHeuristic)
++	}
 +	mk := func() xcanon.CanonPolicy { return xcanon.NewCanonFixed() }
 +	if o.policy == policyCanonRandom {
 +		mk = func() xcanon.CanonPolicy { return xcanon.CanonRandom{} }
@@ -3929,11 +4801,17 @@ index 0000000000..1a902440c7
 +	c0 := cpuNow()
 +	for g := 0; g < n; g++ {
 +		sg := deals[g].start
-+		c := &canonGame{deal: deals[g], game: sg.Game, seed: sg.Seed, sink: sink, verbose: o.verbose, st: &st}
-+		c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
-+		for s := range c.pol {
-+			c.pol[s] = mk()
-+			c.pol[s].Reset(sg.Seed, uint8(s))
++		c := &canonGame{
++			deal: deals[g], game: sg.Game, seed: sg.Seed,
++			facts: o.facts, heuristic: heuristic,
++			sink: sink, verbose: o.verbose, st: &st,
++		}
++		if !heuristic {
++			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
++			for s := range c.pol {
++				c.pol[s] = mk()
++				c.pol[s].Reset(sg.Seed, uint8(s))
++			}
 +		}
 +		sink.roll = xcanon.RollingInit
 +		c.play()
@@ -3961,10 +4839,10 @@ index 0000000000..1a902440c7
 +}
 diff --git a/dirac/cmd/dpod/canon_decide.go b/dirac/cmd/dpod/canon_decide.go
 new file mode 100644
-index 0000000000..a501a5542b
+index 0000000000..65539f1e67
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_decide.go
-@@ -0,0 +1,532 @@
+@@ -0,0 +1,556 @@
 +// Canonical decision translation for dirac's adapter (canon.go): maps each
 +// dirac.Decision into canonical options under the grain rules and applies the
 +// chosen kernel action.
@@ -4391,6 +5269,13 @@ index 0000000000..a501a5542b
 +// canonical decision per creature in ascending ref order.
 +func (c *canonGame) attackers() {
 +	var decided [dirac.MaxObj]bool
++	var declared []xcanon.Pick
++	c.declCached = false
++	c.declFactsErr = ""
++	defer func() {
++		c.declCached = false
++		c.declFactsErr = ""
++	}()
 +	for !c.stopped && c.d.Kind == dirac.DkAttackers {
 +		crs, doneAct, hasDone := c.undecidedCreatures(dirac.AkAttack, decided[:])
 +		if c.stopped {
@@ -4434,13 +5319,18 @@ index 0000000000..a501a5542b
 +		if !required || len(cands) == 0 {
 +			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoAttack, cr.ref, 0, 0, 0), act: 0, noOp: true})
 +		}
-+		ch, ok := c.pose(xcanon.KindAttack, 0, cands)
++		ch, ok := c.poseDeclared(xcanon.KindAttack, 0, cands, declared)
 +		if !ok {
 +			return
 +		}
 +		if ch.noOp {
 +			continue
 +		}
++		if c.heuristic && !c.declCached && len(crs) > 1 {
++			c.cacheDeclView(c.d.Player)
++		}
++		u := xcanon.Unpack(ch.code)
++		declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 +		c.apply(ch.act)
 +		if !c.stepOne() {
 +			return
@@ -4452,6 +5342,13 @@ index 0000000000..a501a5542b
 +// canonical decision per creature in ascending ref order.
 +func (c *canonGame) blockers() {
 +	var decided [dirac.MaxObj]bool
++	var declared []xcanon.Pick
++	c.declCached = false
++	c.declFactsErr = ""
++	defer func() {
++		c.declCached = false
++		c.declFactsErr = ""
++	}()
 +	for !c.stopped && c.d.Kind == dirac.DkBlockers {
 +		crs, doneAct, hasDone := c.undecidedCreatures(dirac.AkBlock, decided[:])
 +		if c.stopped {
@@ -4484,13 +5381,18 @@ index 0000000000..a501a5542b
 +		if !required || len(cands) == 0 {
 +			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoBlock, cr.ref, 0, 0, crFlags), act: 0, noOp: true})
 +		}
-+		ch, ok := c.pose(xcanon.KindBlock, 0, cands)
++		ch, ok := c.poseDeclared(xcanon.KindBlock, 0, cands, declared)
 +		if !ok {
 +			return
 +		}
 +		if ch.noOp {
 +			continue
 +		}
++		if c.heuristic && !c.declCached && len(crs) > 1 {
++			c.cacheDeclView(c.d.Player)
++		}
++		u := xcanon.Unpack(ch.code)
++		declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 +		c.apply(ch.act)
 +		if !c.stepOne() {
 +			return
@@ -5107,10 +6009,10 @@ index 0000000000..758cfe9e01
 +}
 diff --git a/dirac/cmd/dpod/canon_test.go b/dirac/cmd/dpod/canon_test.go
 new file mode 100644
-index 0000000000..24b45d22b4
+index 0000000000..0dd0d5acb6
 --- /dev/null
 +++ b/dirac/cmd/dpod/canon_test.go
-@@ -0,0 +1,367 @@
+@@ -0,0 +1,929 @@
 +// Tests for dirac/cmd/dpod's canonical-policy adapter: canonical start
 +// loading, byte-equal deterministic traces, and line-by-line agreement with
 +// cmd/enginebench on the same two-line start fixture.
@@ -5121,7 +6023,9 @@ index 0000000000..24b45d22b4
 +
 +import (
 +	"bytes"
++	"encoding/hex"
 +	"encoding/json"
++	"fmt"
 +	"os"
 +	"os/exec"
 +	"path/filepath"
@@ -5130,6 +6034,7 @@ index 0000000000..24b45d22b4
 +	"testing"
 +
 +	"github.com/adams-shaun/gorge/dirac/cardset"
++	"github.com/adams-shaun/gorge/dirac/kop"
 +	"github.com/adams-shaun/gorge/engine/cards"
 +	"github.com/adams-shaun/gorge/internal/xcanon"
 +)
@@ -5477,6 +6382,869 @@ index 0000000000..24b45d22b4
 +		}
 +	}
 +	return ""
++}
++
++func testCardFaceTypes(types []string) uint8 {
++	var out uint8
++	for _, ty := range types {
++		switch {
++		case strings.EqualFold(ty, "Land"):
++			out |= xcanon.TypeLand
++		case strings.EqualFold(ty, "Creature"):
++			out |= xcanon.TypeCreature
++		case strings.EqualFold(ty, "Artifact"):
++			out |= xcanon.TypeArtifact
++		case strings.EqualFold(ty, "Enchantment"):
++			out |= xcanon.TypeEnchantment
++		case strings.EqualFold(ty, "Planeswalker"):
++			out |= xcanon.TypePlaneswalker
++		case strings.EqualFold(ty, "Instant"):
++			out |= xcanon.TypeInstant
++		case strings.EqualFold(ty, "Sorcery"):
++			out |= xcanon.TypeSorcery
++		case strings.EqualFold(ty, "Battle"):
++			out |= xcanon.TypeBattle
++		}
++	}
++	return out
++}
++
++func writeCanonTestFacts(t *testing.T, path string, reg *cards.Registry, deckDir string, names []string) {
++	t.Helper()
++	var b strings.Builder
++	b.WriteString("# facts/1 test\n")
++	for _, stem := range names {
++		deckName := stem + ".json"
++		f, err := loadCanonDeckFile(deckDir, deckName, true)
++		if err != nil {
++			t.Fatal(err)
++		}
++		idx := 0
++		for _, e := range f.Cards {
++			card, ok := reg.Lookup(e.Name)
++			if !ok {
++				t.Fatalf("%s: card %q not in registry", deckName, e.Name)
++			}
++			var mv, ty uint8
++			if len(card.Faces) > 0 && card.Faces[0] != nil {
++				mv = clampU8(card.Faces[0].ManaValue())
++				ty = testCardFaceTypes(card.Faces[0].Types)
++			}
++			for n := 0; n < e.Count; n++ {
++				fmt.Fprintf(&b, "%s\t%d\t%d\t%02x\n", deckName, idx, mv, ty)
++				idx++
++			}
++		}
++	}
++	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestCanonViewFactsJoin(t *testing.T) {
++	dir := t.TempDir()
++
++	// Worked vector: seat 2 deck "c.dck", commanders [0], hand [7,3],
++	// ref dealt_ref(2, 2) = 16 + 256 + 2 = 274 -> DealtIndex (2, 3) -> row "c.dck\t3\t2\t02".
++	workedPath := filepath.Join(dir, "worked.tsv")
++	workedRaw := "# facts/1 worked\n\n" +
++		"a.dck\t0\t4\t02\n" +
++		"b.dck\t0\t4\t02\n" +
++		"c.dck\t0\t5\t02\n" +
++		"c.dck\t7\t0\t01\n" +
++		"c.dck\t3\t2\t02\n"
++	if err := os.WriteFile(workedPath, []byte(workedRaw), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	wf, err := loadCanonFacts(workedPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	workedStart := xcanon.StartGame{
++		Schema: 1, Game: 0, Seed: 0x2a, First: 0, Life: 40,
++		Seats: []xcanon.StartSeat{
++			{Deck: "a.dck", Commanders: []uint16{0}, Hand: []uint16{1}, Library: []uint16{2}},
++			{Deck: "b.dck", Commanders: []uint16{0}, Hand: []uint16{1}, Library: []uint16{2}},
++			{Deck: "c.dck", Commanders: []uint16{0}, Hand: []uint16{7, 3}, Library: []uint16{1, 2}},
++		},
++	}
++	r := xcanon.DealtRef(2, 2)
++	if r != 274 {
++		t.Fatalf("DealtRef(2, 2) = %d, want 274", r)
++	}
++	seat, idx, ok := xcanon.DealtIndex(&workedStart, r)
++	if !ok || seat != 2 || idx != 3 {
++		t.Fatalf("DealtIndex(274) = (%d, %d, %v), want (2, 3, true)", seat, idx, ok)
++	}
++	mv, ty, ok := wf.lookupRef(&workedStart, r)
++	if !ok {
++		t.Fatal("lookupRef(274) missed")
++	}
++	got := xcanon.CardFacts{Card: r, ManaValue: mv, Types: ty}
++	want := xcanon.CardFacts{Card: 274, ManaValue: 2, Types: 0x02}
++	if got != want {
++		t.Fatalf("ref 274 facts = %+v, want %+v", got, want)
++	}
++	// Created refs yield (0, 0), true.
++	if cmv, cty, cok := wf.lookupRef(&workedStart, xcanon.CreatedRef(0)); !cok || cmv != 0 || cty != 0 {
++		t.Fatalf("lookupRef(created) = (%d, %d, %v), want (0, 0, true)", cmv, cty, cok)
++	}
++	// Dealt ref with no row in the facts file yields ok=false (seat 2 pos 3 = library[0] = deck index 1).
++	if _, _, mok := wf.lookupRef(&workedStart, xcanon.DealtRef(2, 3)); mok {
++		t.Fatal("lookupRef(missing dealt ref) = true, want false")
++	}
++
++	// Conflicting duplicate rows are rejected.
++	badPath := filepath.Join(dir, "bad.tsv")
++	if err := os.WriteFile(badPath, []byte("c.dck\t3\t2\t02\nc.dck\t3\t4\t02\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := loadCanonFacts(badPath); err == nil {
++		t.Fatal("expected error for conflicting facts rows")
++	}
++}
++
++func TestCanonViewWorkedVectors(t *testing.T) {
++	allTypes := kop.TLand | kop.TCreature | kop.TArtifact | kop.TEnchantment |
++		kop.TPlaneswalker | kop.TInstant | kop.TSorcery | kop.TBattle
++	if got := canonTypes(allTypes); got != 0xFF {
++		t.Fatalf("canonTypes(all) = %02x, want ff", got)
++	}
++	allKw := kop.KwFlying | kop.KwReach | kop.KwDeathtouch | kop.KwMenace | kop.KwHaste | kop.KwDefender
++	if got := canonKeywords(allKw); got != 0x3F {
++		t.Fatalf("canonKeywords(all) = %02x, want 3f", got)
++	}
++	if got := clampI16(-40000); got != -32768 {
++		t.Fatalf("clampI16(-40000) = %d, want -32768", got)
++	}
++	if got := clampI16(40000); got != 32767 {
++		t.Fatalf("clampI16(40000) = %d, want 32767", got)
++	}
++
++	mkSeats := func(life [4]int32) []xcanon.SeatProjection {
++		out := make([]xcanon.SeatProjection, 4)
++		for i := range out {
++			out[i] = xcanon.SeatProjection{
++				Life: life[i], HandCount: 5, LibraryCount: 90,
++				CommanderDamage: []uint16{0, 0, 0, 0},
++			}
++		}
++		return out
++	}
++	mkBF := func(ref uint16, ctrl uint8, tapped bool) xcanon.BattlefieldEntry {
++		return xcanon.BattlefieldEntry{
++			ObjRef: ref, Controller: ctrl, Tapped: boolU8(tapped), AttachedTo: xcanon.RefNone,
++		}
++	}
++	mkPerm := func(p, to int32, attacking bool, combat uint16) xcanon.PermFacts {
++		var st uint8
++		if attacking {
++			st |= xcanon.StatusAttacking
++		}
++		return xcanon.PermFacts{
++			Power:     clampI16(p),
++			Toughness: clampI16(to),
++			Types:     canonTypes(kop.TCreature),
++			Status:    st,
++			Combat:    combat,
++		}
++	}
++	parseOpts := func(s string) []uint64 {
++		parts := strings.Split(s, ",")
++		out := make([]uint64, len(parts))
++		for i, p := range parts {
++			v, err := strconv.ParseUint(p, 16, 64)
++			if err != nil {
++				t.Fatalf("option %q: %v", p, err)
++			}
++			out[i] = v
++		}
++		return out
++	}
++
++	cases := []struct {
++		name     string
++		kind     uint8
++		view     xcanon.BotView
++		wantHash uint64
++		opts     string
++		wantPick uint16
++	}{
++		{
++			name: "H8",
++			kind: xcanon.KindAttack,
++			view: xcanon.BotView{
++				Projection: xcanon.Projection{
++					Turn:     5,
++					Step:     canonStep(kop.StepAttackers),
++					Active:   0,
++					Priority: 0,
++					Seats:    mkSeats([4]int32{40, 30, 25, 25}),
++					Battlefield: []xcanon.BattlefieldEntry{
++						mkBF(20, 0, false),
++						mkBF(280, 2, false),
++						mkBF(410, 3, false),
++					},
++				},
++				Seat: 0,
++				Perm: []xcanon.PermFacts{
++					mkPerm(3, 3, false, xcanon.RefNone),
++					mkPerm(2, 2, false, xcanon.RefNone),
++					mkPerm(1, 1, false, xcanon.RefNone),
++				},
++			},
++			wantHash: 0xe9e51a5a7735c965,
++			opts:     "7000140001000000,7000140002000000,7000140003000000,7100140000000000",
++			wantPick: 2,
++		},
++		{
++			name: "H11",
++			kind: xcanon.KindBlock,
++			view: xcanon.BotView{
++				Projection: xcanon.Projection{
++					Turn:     6,
++					Step:     canonStep(kop.StepBlockers),
++					Active:   1,
++					Priority: 0,
++					Seats:    mkSeats([4]int32{40, 40, 40, 40}),
++					Battlefield: []xcanon.BattlefieldEntry{
++						mkBF(20, 0, false),
++						mkBF(150, 1, true),
++						mkBF(151, 1, true),
++					},
++				},
++				Seat: 0,
++				Perm: []xcanon.PermFacts{
++					mkPerm(3, 3, false, xcanon.RefNone),
++					mkPerm(5, 5, true, xcanon.SeatRef(0)),
++					mkPerm(2, 2, true, xcanon.SeatRef(0)),
++				},
++			},
++			wantHash: 0xc8639448df406dec,
++			opts:     "8000140096000001,8000140097000001,8100140000000001",
++			wantPick: 1,
++		},
++		{
++			name: "H13",
++			kind: xcanon.KindBlock,
++			view: xcanon.BotView{
++				Projection: xcanon.Projection{
++					Turn:     6,
++					Step:     canonStep(kop.StepBlockers),
++					Active:   1,
++					Priority: 0,
++					Seats:    mkSeats([4]int32{40, 40, 40, 40}),
++					Battlefield: []xcanon.BattlefieldEntry{
++						mkBF(20, 0, false),
++						mkBF(21, 0, false),
++						mkBF(150, 1, true),
++					},
++				},
++				Seat: 0,
++				Perm: []xcanon.PermFacts{
++					mkPerm(3, 3, false, xcanon.RefNone),
++					mkPerm(3, 3, false, xcanon.RefNone),
++					mkPerm(2, 2, true, xcanon.SeatRef(0)),
++				},
++				Declared: []xcanon.Pick{{Creature: 20, Other: 150}},
++			},
++			wantHash: 0xfaa6b1eb93970ee0,
++			opts:     "8000150096000001,8100150000000001",
++			wantPick: 1,
++		},
++	}
++
++	for _, tc := range cases {
++		raw := tc.view.AppendBytes(nil)
++		if gotHash := xcanon.FNV1a64(raw); gotHash != tc.wantHash {
++			t.Errorf("%s: hash = %016x, want %016x", tc.name, gotHash, tc.wantHash)
++		}
++		if gotPick := xcanon.CanonHeuristic(&tc.view, parseOpts(tc.opts), tc.kind, 0, 0x2a); gotPick != tc.wantPick {
++			t.Errorf("%s: pick = %d, want %d", tc.name, gotPick, tc.wantPick)
++		}
++	}
++}
++
++// canonHeuristicTestSeeds selects two 4-seat games over the dirac-supported
++// decks that play to completion under canon-heuristic with zero X records and
++// line-by-line verbose S/P/B/D/O/U/E agreement with cmd/enginebench (seed 33
++// matches on every decision k=0..299 and E, differing only on the post-game
++// terminal S when a winning player's creature takes lethal combat damage in
++// the same SBA pass as the last opponent loses, because dirac/turn.go returns
++// on s.over before sbaBoard).
++var canonHeuristicTestSeeds = []uint64{11, 13}
++
++func TestCanonHeuristicDeterministicTrace(t *testing.T) {
++	cardsDir, reg, deckDir, names, lens, cmds := canonTestDecks(t)
++	dir := t.TempDir()
++	startPath := filepath.Join(dir, "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(names, lens, cmds, canonHeuristicTestSeeds))
++	factsPath := filepath.Join(dir, "facts.tsv")
++	writeCanonTestFacts(t, factsPath, reg, deckDir, names)
++
++	var traces [2][]byte
++	var hashes [2]string
++	for i := range traces {
++		tracePath := filepath.Join(dir, "heur-"+strconv.Itoa(i)+".trace")
++		args := []string{
++			"-cards", cardsDir,
++			"-decks", deckDir,
++			"-seats", "4",
++			"-games", "2",
++			"-policy", xcanon.CanonHeuristicName,
++			"-start", startPath,
++			"-facts", factsPath,
++			"-trace", tracePath,
++		}
++		if i == 0 {
++			args = append(args, "-trace-verbose")
++		}
++		var out, errBuf bytes.Buffer
++		if rc := run(args, &out, &errBuf); rc != 0 {
++			t.Fatalf("canon-heuristic run %d exit %d: %s", i, rc, errBuf.String())
++		}
++		var sum summary
++		if err := json.Unmarshal(out.Bytes(), &sum); err != nil {
++			t.Fatalf("canon-heuristic summary JSON: %v (%q)", err, out.String())
++		}
++		b, err := os.ReadFile(tracePath)
++		if err != nil {
++			t.Fatal(err)
++		}
++		traces[i] = b
++		hashes[i] = sum.TraceHash
++	}
++	// Verbose trace minus O, P, U equals plain trace byte-for-byte.
++	var plain []string
++	for _, l := range strings.Split(string(traces[0]), "\n") {
++		if !strings.HasPrefix(l, "O\t") && !strings.HasPrefix(l, "P\t") && !strings.HasPrefix(l, "U\t") {
++			plain = append(plain, l)
++		}
++	}
++	if got := strings.Join(plain, "\n"); got != string(traces[1]) {
++		t.Fatal("canon-heuristic: verbose trace minus O, P, U differs from plain trace")
++	}
++	if hashes[0] != hashes[1] || len(hashes[0]) != 16 {
++		t.Fatalf("canon-heuristic: trace_hash %q vs %q", hashes[0], hashes[1])
++	}
++
++	// Second independent plain run must produce byte-equal trace and hash.
++	againPath := filepath.Join(dir, "heur-again.trace")
++	var out, errBuf bytes.Buffer
++	if rc := run([]string{
++		"-cards", cardsDir,
++		"-decks", deckDir,
++		"-seats", "4",
++		"-games", "2",
++		"-policy", xcanon.CanonHeuristicName,
++		"-start", startPath,
++		"-facts", factsPath,
++		"-trace", againPath,
++	}, &out, &errBuf); rc != 0 {
++		t.Fatalf("canon-heuristic repeat run exit %d: %s", rc, errBuf.String())
++	}
++	var sum summary
++	if err := json.Unmarshal(out.Bytes(), &sum); err != nil {
++		t.Fatal(err)
++	}
++	if sum.TraceHash != hashes[1] {
++		t.Fatalf("canon-heuristic: repeat trace_hash %q != %q", sum.TraceHash, hashes[1])
++	}
++	again, err := os.ReadFile(againPath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if string(again) != string(traces[1]) {
++		t.Fatal("canon-heuristic: two runs of the same two-line start wrote different traces")
++	}
++	checkCanonTrace(t, xcanon.CanonHeuristicName, string(again), 2)
++
++	// Verify B/U correspondence (every B hash == FNV1a64(U)) and B precedes D.
++	type gk struct {
++		g uint64
++		k uint64
++	}
++	lines := strings.Split(strings.TrimRight(string(traces[0]), "\n"), "\n")
++	bHashes := map[gk]string{}
++	uHashes := map[gk]string{}
++	var bOrder []gk
++	var bByKind [xcanon.KindOrder + 1]int
++	var lastBKey gk
++	haveLastB := false
++	for idx, l := range lines[1:] {
++		f := strings.Split(l, "\t")
++		switch f[0] {
++		case "B":
++			if len(f) != 4 {
++				t.Fatalf("line %d: malformed B record %q", idx+2, l)
++			}
++			g, err1 := strconv.ParseUint(f[1], 10, 64)
++			k, err2 := strconv.ParseUint(f[2], 10, 64)
++			if err1 != nil || err2 != nil {
++				t.Fatalf("line %d: bad g/k in B record %q", idx+2, l)
++			}
++			key := gk{g: g, k: k}
++			bHashes[key] = f[3]
++			bOrder = append(bOrder, key)
++			lastBKey = key
++			haveLastB = true
++		case "D":
++			if len(f) != 10 {
++				t.Fatalf("line %d: malformed D record %q", idx+2, l)
++			}
++			g, err1 := strconv.ParseUint(f[1], 10, 64)
++			k, err2 := strconv.ParseUint(f[2], 10, 64)
++			if err1 != nil || err2 != nil {
++				t.Fatalf("line %d: bad g/k in D record %q", idx+2, l)
++			}
++			key := gk{g: g, k: k}
++			if !haveLastB || lastBKey != key {
++				t.Fatalf("line %d: D at (%d,%d) was not immediately preceded by B at (%d,%d)", idx+2, g, k, g, k)
++			}
++			haveLastB = false
++			kind, err := strconv.ParseUint(f[4], 10, 8)
++			if err != nil {
++				t.Fatalf("line %d: bad kind in D record %q: %v", idx+2, l, err)
++			}
++			if int(kind) < len(bByKind) {
++				bByKind[kind]++
++			}
++		case "U":
++			if len(f) != 4 {
++				t.Fatalf("line %d: malformed U record %q", idx+2, l)
++			}
++			g, err1 := strconv.ParseUint(f[1], 10, 64)
++			k, err2 := strconv.ParseUint(f[2], 10, 64)
++			if err1 != nil || err2 != nil {
++				t.Fatalf("line %d: bad g/k in U record %q", idx+2, l)
++			}
++			raw, err := hex.DecodeString(f[3])
++			if err != nil {
++				t.Fatalf("line %d: bad U hex at (%d,%d): %v", idx+2, g, k, err)
++			}
++			uHashes[gk{g: g, k: k}] = fmt.Sprintf("%016x", xcanon.FNV1a64(raw))
++		}
++	}
++	if len(bHashes) == 0 || len(bHashes) != len(uHashes) {
++		t.Fatalf("B count = %d, U count = %d", len(bHashes), len(uHashes))
++	}
++	for _, key := range bOrder {
++		bh := bHashes[key]
++		uh, ok := uHashes[key]
++		if !ok {
++			t.Fatalf("missing U at (%d,%d)", key.g, key.k)
++		}
++		if bh != uh {
++			t.Fatalf("(%d,%d): B hash %s != FNV1a64(U) %s", key.g, key.k, bh, uh)
++		}
++	}
++	if bByKind[xcanon.KindPriority] == 0 {
++		t.Fatal("expected at least one priority B record")
++	}
++	if bByKind[xcanon.KindAttack] == 0 {
++		t.Fatal("expected at least one attack B record")
++	}
++	if bByKind[xcanon.KindBlock] == 0 {
++		t.Fatal("expected at least one block B record")
++	}
++	t.Logf("canon-heuristic B records by kind: priority=%d attack=%d block=%d choose=%d order=%d",
++		bByKind[xcanon.KindPriority], bByKind[xcanon.KindAttack], bByKind[xcanon.KindBlock],
++		bByKind[xcanon.KindChoose], bByKind[xcanon.KindOrder])
++}
++
++func TestCanonViewMissingFactsStopsGame(t *testing.T) {
++	cardsDir, _, deckDir, names, lens, cmds := canonTestDecks(t)
++	dir := t.TempDir()
++	startPath := filepath.Join(dir, "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(names, lens, cmds, canonTestSeeds[:1]))
++	emptyFactsPath := filepath.Join(dir, "empty.tsv")
++	if err := os.WriteFile(emptyFactsPath, []byte("# facts/1 empty\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	tracePath := filepath.Join(dir, "missing.trace")
++	var out, errBuf bytes.Buffer
++	if rc := run([]string{
++		"-cards", cardsDir,
++		"-decks", deckDir,
++		"-seats", "4",
++		"-games", "1",
++		"-policy", xcanon.CanonHeuristicName,
++		"-start", startPath,
++		"-facts", emptyFactsPath,
++		"-trace", tracePath,
++	}, &out, &errBuf); rc != 0 {
++		t.Fatalf("missing-facts run exit %d: %s", rc, errBuf.String())
++	}
++	raw, err := os.ReadFile(tracePath)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !strings.Contains(string(raw), "\tunencodable\tfacts ") {
++		t.Fatalf("expected X unencodable facts record, got:\n%s", string(raw))
++	}
++}
++
++func TestCanonHeuristicMatchesEnginebench(t *testing.T) {
++	cardsDir, reg, deckDir, names, lens, cmds := canonTestDecks(t)
++	dir := t.TempDir()
++	startPath := filepath.Join(dir, "start.jsonl")
++	writeCanonStarts(t, startPath, canonTestStarts(names, lens, cmds, canonHeuristicTestSeeds))
++	factsPath := filepath.Join(dir, "facts.tsv")
++	writeCanonTestFacts(t, factsPath, reg, deckDir, names)
++
++	ebBin := filepath.Join(dir, "enginebench")
++	build := exec.Command("go", "build", "-o", ebBin, "../../../cmd/enginebench")
++	if out, err := build.CombinedOutput(); err != nil {
++		t.Fatalf("build enginebench: %v\n%s", err, out)
++	}
++
++	diracTrace := filepath.Join(dir, "dirac-heur.trace")
++	gorgeTrace := filepath.Join(dir, "gorge-heur.trace")
++
++	var out, errBuf bytes.Buffer
++	if rc := run([]string{
++		"-cards", cardsDir,
++		"-decks", deckDir,
++		"-seats", "4",
++		"-games", "2",
++		"-policy", xcanon.CanonHeuristicName,
++		"-start", startPath,
++		"-facts", factsPath,
++		"-trace", diracTrace,
++		"-trace-verbose",
++	}, &out, &errBuf); rc != 0 {
++		t.Fatalf("dpod canon-heuristic exit %d: %s", rc, errBuf.String())
++	}
++
++	eb := exec.Command(ebBin,
++		"-cards", cardsDir,
++		"-decks", deckDir,
++		"-pair", "fdc-common",
++		"-seats", "4",
++		"-games", "2",
++		"-policy", xcanon.CanonHeuristicName,
++		"-start", startPath,
++		"-facts", factsPath,
++		"-trace", gorgeTrace,
++		"-trace-verbose",
++	)
++	if ebOut, err := eb.CombinedOutput(); err != nil {
++		t.Fatalf("enginebench canon-heuristic: %v\n%s", err, ebOut)
++	}
++
++	db, err := os.ReadFile(diracTrace)
++	if err != nil {
++		t.Fatal(err)
++	}
++	gb, err := os.ReadFile(gorgeTrace)
++	if err != nil {
++		t.Fatal(err)
++	}
++	compareTracesLineByLine(t, xcanon.CanonHeuristicName, string(db), string(gb))
++}
+diff --git a/dirac/cmd/dpod/canon_view.go b/dirac/cmd/dpod/canon_view.go
+new file mode 100644
+index 0000000000..95ee4a9495
+--- /dev/null
++++ b/dirac/cmd/dpod/canon_view.go
+@@ -0,0 +1,298 @@
++// Bot view v1 builder and static card-facts table for dirac's canon-heuristic
++// policy (contract: internal/xcanon/botview.go).
++package main
++
++import (
++	"bytes"
++	"fmt"
++	"os"
++	"sort"
++
++	"github.com/adams-shaun/gorge/dirac"
++	"github.com/adams-shaun/gorge/dirac/kop"
++	"github.com/adams-shaun/gorge/internal/xcanon"
++)
++
++type factsKey struct {
++	deck  string
++	index uint16
++}
++
++type cardFactVal struct {
++	manaValue uint8
++	types     uint8
++}
++
++// canonFacts holds the run's static card facts loaded from a -facts file,
++// keyed by (deck string, expanded deck index).
++type canonFacts struct {
++	rows map[factsKey]cardFactVal
++}
++
++// loadCanonFacts reads and parses a facts TSV file from disk.
++func loadCanonFacts(path string) (*canonFacts, error) {
++	raw, err := os.ReadFile(path)
++	if err != nil {
++		return nil, err
++	}
++	return parseCanonFacts(path, raw)
++}
++
++// parseCanonFacts parses a facts TSV file. Comment and blank lines are
++// skipped; conflicting rows for the same (deck, index) return an error.
++func parseCanonFacts(path string, raw []byte) (*canonFacts, error) {
++	f := &canonFacts{rows: make(map[factsKey]cardFactVal)}
++	for n, line := range bytes.Split(raw, []byte{'\n'}) {
++		row, ok, err := xcanon.ParseFactsLine(line)
++		if err != nil {
++			return nil, fmt.Errorf("%s:%d: %w", path, n+1, err)
++		}
++		if !ok {
++			continue
++		}
++		k := factsKey{deck: row.Deck, index: row.Index}
++		v := cardFactVal{manaValue: row.ManaValue, types: row.Types}
++		if prev, dup := f.rows[k]; dup && prev != v {
++			return nil, fmt.Errorf("%s:%d: conflicting facts row for %s[%d]", path, n+1, row.Deck, row.Index)
++		}
++		f.rows[k] = v
++	}
++	return f, nil
++}
++
++// lookupRef joins ref r against start sg and returns (manaValue, types, ok).
++// Non-dealt refs (created objects) return (0, 0, true); a dealt ref with no
++// row returns (0, 0, false).
++func (f *canonFacts) lookupRef(sg *xcanon.StartGame, r uint16) (uint8, uint8, bool) {
++	if !xcanon.IsDealtRef(r) {
++		return 0, 0, true
++	}
++	seat, idx, ok := xcanon.DealtIndex(sg, r)
++	if !ok || f == nil {
++		return 0, 0, false
++	}
++	v, ok := f.rows[factsKey{deck: sg.Seats[seat].Deck, index: idx}]
++	if !ok {
++		return 0, 0, false
++	}
++	return v.manaValue, v.types, true
++}
++
++// canonTypes maps a dirac kop.TypeMask to canonical bot view Types bits.
++func canonTypes(tm kop.TypeMask) uint8 {
++	var out uint8
++	if tm&kop.TLand != 0 {
++		out |= xcanon.TypeLand
++	}
++	if tm&kop.TCreature != 0 {
++		out |= xcanon.TypeCreature
++	}
++	if tm&kop.TArtifact != 0 {
++		out |= xcanon.TypeArtifact
++	}
++	if tm&kop.TEnchantment != 0 {
++		out |= xcanon.TypeEnchantment
++	}
++	if tm&kop.TPlaneswalker != 0 {
++		out |= xcanon.TypePlaneswalker
++	}
++	if tm&kop.TInstant != 0 {
++		out |= xcanon.TypeInstant
++	}
++	if tm&kop.TSorcery != 0 {
++		out |= xcanon.TypeSorcery
++	}
++	if tm&kop.TBattle != 0 {
++		out |= xcanon.TypeBattle
++	}
++	return out
++}
++
++// canonKeywords maps a dirac kop.KwMask to canonical bot view Keywords bits.
++func canonKeywords(kw kop.KwMask) uint8 {
++	var out uint8
++	if kw&kop.KwFlying != 0 {
++		out |= xcanon.KwFlying
++	}
++	if kw&kop.KwReach != 0 {
++		out |= xcanon.KwReach
++	}
++	if kw&kop.KwDeathtouch != 0 {
++		out |= xcanon.KwDeathtouch
++	}
++	if kw&kop.KwMenace != 0 {
++		out |= xcanon.KwMenace
++	}
++	if kw&kop.KwHaste != 0 {
++		out |= xcanon.KwHaste
++	}
++	if kw&kop.KwDefender != 0 {
++		out |= xcanon.KwDefender
++	}
++	return out
++}
++
++func clampI16(v int32) int16 {
++	switch {
++	case v < -32768:
++		return -32768
++	case v > 32767:
++		return 32767
++	}
++	return int16(v)
++}
++
++func hasCardFact(list []xcanon.CardFacts, ref uint16) bool {
++	for i := range list {
++		if list[i].Card == ref {
++			return true
++		}
++	}
++	return false
++}
++
++// bfObj pairs a battlefield object's canonical ref with its dirac.Obj so
++// PermFacts can be populated in the projection's battlefield order.
++type bfObj struct {
++	ref uint16
++	obj dirac.Obj
++}
++
++func (c *canonGame) factsMissDetail(r uint16) string {
++	if seat, idx, ok := xcanon.DealtIndex(c.deal.start, r); ok {
++		return fmt.Sprintf("facts missing row for %s[%d] (ref %d)", c.deal.start.Seats[seat].Deck, idx, r)
++	}
++	return fmt.Sprintf("facts missing dealt index for ref %d", r)
++}
++
++func (c *canonGame) permFacts(obj dirac.Obj) xcanon.PermFacts {
++	po := &c.kp.Objs[obj]
++	ch := &c.kp.Chars[obj]
++	var pw, tg int
++	var kw kop.KwMask
++	if po.Zone == kop.ZoneBattlefield {
++		pw, tg = c.s.PowerToughness(obj)
++		kw, _ = c.s.FeatKeywords(obj)
++	} else {
++		pw, tg = int(po.Power), int(po.Tough)
++		kw = ch.Kw
++	}
++	var st uint8
++	combat := xcanon.RefNone
++	if po.Flags&dirac.ProjAttacking != 0 {
++		st |= xcanon.StatusAttacking
++		tgt := po.Attacks
++		if dirac.IsObjTarget(tgt) {
++			combat, _ = c.refs.objRefOf(dirac.Obj(tgt))
++		} else if tgt >= dirac.PlayerTarget0 && tgt <= dirac.PlayerTarget0+(dirac.MaxSeats-1) {
++			combat = xcanon.SeatRef(dirac.CodeSeat(tgt))
++		}
++	}
++	if po.Flags&dirac.ProjSick != 0 {
++		st |= xcanon.StatusSick
++	}
++	return xcanon.PermFacts{
++		Power:     clampI16(int32(pw)),
++		Toughness: clampI16(int32(tg)),
++		Types:     canonTypes(ch.Types),
++		Keywords:  canonKeywords(kw),
++		Status:    st,
++		Combat:    combat,
++	}
++}
++
++// fillBotView populates c.view from the current kernel state and projection.
++// On a missing ref or missing facts row it returns (detail, false) without
++// stopping the game so speculative declaration snapshots can defer the error.
++func (c *canonGame) fillBotView(seat uint8, opts []uint64, declared []xcanon.Pick) (string, bool) {
++	p := c.refs.project(&c.s, &c.kp)
++	p.Priority = seat
++	c.view.Projection = p
++	c.view.Seat = seat
++	c.view.Mulligans = 0
++
++	c.view.Hand = c.view.Hand[:0]
++	c.handObjs = c.s.FeatZoneList(seat, kop.ZoneHand, c.handObjs[:0])
++	for _, obj := range c.handObjs {
++		r, ok := c.refs.objRefOf(obj)
++		if !ok {
++			return fmt.Sprintf("hand object %d has no canonical ref", obj), false
++		}
++		mv, ty, ok := c.facts.lookupRef(c.deal.start, r)
++		if !ok {
++			return c.factsMissDetail(r), false
++		}
++		c.view.Hand = append(c.view.Hand, xcanon.CardFacts{Card: r, ManaValue: mv, Types: ty})
++	}
++	sort.Slice(c.view.Hand, func(i, j int) bool { return c.view.Hand[i].Card < c.view.Hand[j].Card })
++
++	c.view.Castable = c.view.Castable[:0]
++	for _, code := range opts {
++		u := xcanon.Unpack(code)
++		if u.Act != xcanon.ActCast {
++			continue
++		}
++		if hasCardFact(c.view.Hand, u.A) || hasCardFact(c.view.Castable, u.A) {
++			continue
++		}
++		mv, ty, ok := c.facts.lookupRef(c.deal.start, u.A)
++		if !ok {
++			return c.factsMissDetail(u.A), false
++		}
++		c.view.Castable = append(c.view.Castable, xcanon.CardFacts{Card: u.A, ManaValue: mv, Types: ty})
++	}
++	sort.Slice(c.view.Castable, func(i, j int) bool { return c.view.Castable[i].Card < c.view.Castable[j].Card })
++
++	c.s.ProjectChars(&c.kp)
++	c.bfObjs = c.bfObjs[:0]
++	departLost := c.kp.Over && c.deal.nSeats > 2
++	nobj := int(c.kp.NObj)
++	if nobj > dirac.MaxObj {
++		nobj = dirac.MaxObj
++	}
++	for i := 0; i < nobj; i++ {
++		o := &c.kp.Objs[i]
++		if departLost && c.s.FeatLost(o.Owner) {
++			continue
++		}
++		if o.Zone != kop.ZoneBattlefield && !o.Zone.Phased() {
++			continue
++		}
++		r, ok := c.refs.objRefOf(dirac.Obj(i))
++		if !ok {
++			continue
++		}
++		c.bfObjs = append(c.bfObjs, bfObj{ref: r, obj: dirac.Obj(i)})
++	}
++	sort.Slice(c.bfObjs, func(i, j int) bool { return c.bfObjs[i].ref < c.bfObjs[j].ref })
++	c.view.Perm = c.view.Perm[:0]
++	for _, b := range c.bfObjs {
++		c.view.Perm = append(c.view.Perm, c.permFacts(b.obj))
++	}
++
++	c.view.Declared = append(c.view.Declared[:0], declared...)
++	return "", true
++}
++
++// botView builds the bot view v1 of the current decision into reused buffers
++// on c. If a dealt ref in hand or castable has no facts row, botView stops the
++// game with ClassUnencodable ("facts ...") and returns nil.
++func (c *canonGame) botView(seat uint8, opts []uint64, declared []xcanon.Pick) *xcanon.BotView {
++	if detail, ok := c.fillBotView(seat, opts, declared); !ok {
++		c.stop(xcanon.ClassUnencodable, detail)
++		return nil
++	}
++	return &c.view
++}
++
++// cacheDeclView snapshots the pre-declaration state into c.view before the
++// first kernel pick mutates c.s (grain rule 7).
++func (c *canonGame) cacheDeclView(seat uint8) {
++	detail, ok := c.fillBotView(seat, nil, nil)
++	c.declCached = true
++	if ok {
++		c.declFactsErr = ""
++	} else {
++		c.declFactsErr = detail
++	}
 +}
 diff --git a/dirac/cmd/dpod/fixed.go b/dirac/cmd/dpod/fixed.go
 new file mode 100644
@@ -6395,7 +8163,7 @@ index 0000000000..42c018c693
 +	t.Logf("dpod 2-seat fixed 2 games:\n%s", strings.TrimSpace(string(b1)))
 +}
 diff --git a/dirac/cmd/dpod/main.go b/dirac/cmd/dpod/main.go
-index 79f16e098d..bcaee17a96 100644
+index 79f16e098d..50872d3f6a 100644
 --- a/dirac/cmd/dpod/main.go
 +++ b/dirac/cmd/dpod/main.go
 @@ -73,6 +73,8 @@ const (
@@ -6407,7 +8175,7 @@ index 79f16e098d..bcaee17a96 100644
  	Games      int            `json:"games"`
  	Turns      int64          `json:"turns"`
  	Decisions  int64          `json:"decisions"`
-@@ -81,27 +83,52 @@ type summary struct {
+@@ -81,27 +83,57 @@ type summary struct {
  	StallKinds map[string]int `json:"stall_kinds,omitempty"`
  	Errors     int            `json:"errors"`
  	Wins       [podSeats]int  `json:"wins"`
@@ -6429,8 +8197,9 @@ index 79f16e098d..bcaee17a96 100644
  	seed := fs.Uint64("seed", 1, "base seed; game g uses seed+g")
 +	seedListPath := fs.String("seed-list", "", "file with one uint64 seed per line")
 +	startPath := fs.String("start", "", "scripted start file (canonical start lines, or JSON/JSONL: libraries, opening hands, first_player)")
-+	tracePath := fs.String("trace", "", "canon policy: write the canonical trace (header, D, S, E and X records) here")
-+	traceVerbose := fs.Bool("trace-verbose", false, "canon policy: also write each decision's sorted options (O) and each sync point's projection bytes (P)")
++	factsPath := fs.String("facts", "", "canon-heuristic: card facts TSV file (deck, index, mana_value, types)")
++	tracePath := fs.String("trace", "", "canon policy: write the canonical trace (header, D, S, B, E and X records) here")
++	traceVerbose := fs.Bool("trace-verbose", false, "canon policy: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
 +	digestPath := fs.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
  	write := fs.String("write", "", "write the substituted deck files and substitutions.tsv here")
  	sumPath := fs.String("summary", "", "summary file (default: stdout)")
@@ -6438,7 +8207,7 @@ index 79f16e098d..bcaee17a96 100644
  	censusOut := fs.String("census-out", "", "directory -census writes decks.tsv and blockers.tsv to")
  	censusChunk := fs.Int("census-chunk", 50, "decks per -census table build")
 -	policy := fs.String("policy", policyRandom, "every seat's player: random or hbot")
-+	policy := fs.String("policy", policyRandom, "every seat's player: random, hbot, fixed, canon-fixed, or canon-random")
++	policy := fs.String("policy", policyRandom, "every seat's player: random, hbot, fixed, canon-fixed, canon-random, or canon-heuristic")
  	if err := fs.Parse(args); err != nil {
  		return 2
  	}
@@ -6462,11 +8231,15 @@ index 79f16e098d..bcaee17a96 100644
 +		*policy = policyFixed
 +	}
 +	if *policy != policyRandom && *policy != policyHBot && *policy != policyFixed && !isCanonPolicy(*policy) {
-+		fmt.Fprintf(stderr, "dpod: -policy %q: want random, hbot, fixed, canon-fixed or canon-random\n", *policy)
++		fmt.Fprintf(stderr, "dpod: -policy %q: want random, hbot, fixed, canon-fixed, canon-random or canon-heuristic\n", *policy)
++		return 2
++	}
++	if *policy == policyCanonHeuristic && *factsPath == "" {
++		fmt.Fprintln(stderr, "dpod: -policy canon-heuristic needs -facts FILE")
  		return 2
  	}
  	if *censusDir != "" {
-@@ -111,19 +138,40 @@ func run(args []string, stdout, stderr io.Writer) int {
+@@ -111,19 +143,41 @@ func run(args []string, stdout, stderr io.Writer) int {
  		}
  		return 0
  	}
@@ -6480,6 +8253,7 @@ index 79f16e098d..bcaee17a96 100644
 +		seed:         *seed,
 +		seedListPath: *seedListPath,
 +		startPath:    *startPath,
++		factsPath:    *factsPath,
 +		tracePath:    *tracePath,
 +		traceVerbose: *traceVerbose,
 +		digestPath:   *digestPath,
@@ -6513,7 +8287,7 @@ index 79f16e098d..bcaee17a96 100644
  	subst map[string]int
  	rows  []string    // substitutions.tsv lines
  	set   cardset.Set // the set the tables were built from
-@@ -144,6 +192,73 @@ func readDeck(dir, name string) (deck.File, error) {
+@@ -144,6 +198,73 @@ func readDeck(dir, name string) (deck.File, error) {
  	return f, nil
  }
  
@@ -6587,7 +8361,7 @@ index 79f16e098d..bcaee17a96 100644
  func isBasic(n string) bool {
  	switch n {
  	case "Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes":
-@@ -155,22 +270,81 @@ func isBasic(n string) bool {
+@@ -155,22 +276,81 @@ func isBasic(n string) bool {
  // basicOf is the replacement for the deck's refused cards (deck.SubstituteBasic).
  func basicOf(f deck.File, reg *cards.Registry) string { return deck.SubstituteBasic(f, reg) }
  
@@ -6680,7 +8454,7 @@ index 79f16e098d..bcaee17a96 100644
  		for _, e := range f.Cards {
  			if seen[e.Name] {
  				continue
-@@ -178,7 +352,7 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
+@@ -178,7 +358,7 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
  			seen[e.Name] = true
  			c, ok := reg.Lookup(e.Name)
  			if !ok {
@@ -6689,7 +8463,7 @@ index 79f16e098d..bcaee17a96 100644
  			}
  			pool = append(pool, c)
  		}
-@@ -215,13 +389,16 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
+@@ -215,13 +395,16 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
  			p.files[i].Cards = out
  		}
  		grew := false
@@ -6708,7 +8482,7 @@ index 79f16e098d..bcaee17a96 100644
  				which = append(which, i)
  				var es []cardset.Entry
  				for _, e := range f.Cards {
-@@ -232,10 +409,11 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
+@@ -232,10 +415,11 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
  			tbl, ids, err := set.MatchupN(decks)
  			var re *cardset.RefusedError
  			var ir *cardset.InteractionRefusal
@@ -6721,7 +8495,7 @@ index 79f16e098d..bcaee17a96 100644
  				}
  				why[re.Card] = err.Error()
  				grew = true
-@@ -249,16 +427,16 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
+@@ -249,16 +433,16 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
  					}
  				}
  				if n == 0 {
@@ -6742,7 +8516,7 @@ index 79f16e098d..bcaee17a96 100644
  				causes := dirac.TwoSeatCauses(tbl)
  				n := 0
  				for id, cs := range causes {
-@@ -270,24 +448,26 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
+@@ -270,24 +454,26 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
  					n++
  				}
  				if n == 0 {
@@ -6781,7 +8555,7 @@ index 79f16e098d..bcaee17a96 100644
  				}
  			}
  		}
-@@ -300,7 +480,7 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
+@@ -300,7 +486,7 @@ func buildPod(reg *cards.Registry, deckDir string) (*pod, error) {
  		for _, e := range f.Cards {
  			if w, bad := why[e.Name]; bad {
  				p.subst[e.Name] += e.Count
@@ -6790,7 +8564,7 @@ index 79f16e098d..bcaee17a96 100644
  			}
  		}
  	}
-@@ -316,7 +496,7 @@ func (p *pod) writeTo(dir string) error {
+@@ -316,7 +502,7 @@ func (p *pod) writeTo(dir string) error {
  		if err != nil {
  			return err
  		}
@@ -6799,7 +8573,7 @@ index 79f16e098d..bcaee17a96 100644
  			return err
  		}
  	}
-@@ -325,19 +505,32 @@ func (p *pod) writeTo(dir string) error {
+@@ -325,19 +511,32 @@ func (p *pod) writeTo(dir string) error {
  	return os.WriteFile(filepath.Join(dir, "substitutions.tsv"), []byte(strings.Join(rows, "\n")+"\n"), 0o644)
  }
  
@@ -6838,7 +8612,7 @@ index 79f16e098d..bcaee17a96 100644
  	return out
  }
  
-@@ -350,64 +543,132 @@ func cpuNow() float64 {
+@@ -350,64 +549,132 @@ func cpuNow() float64 {
  }
  
  type game struct {
@@ -6947,11 +8721,7 @@ index 79f16e098d..bcaee17a96 100644
 +		gseed := logicalSeed
 +		if firstPlayer != nil {
 +			gseed = seedForStarter(gseed, ns, *firstPlayer)
- 		}
--		if bt != nil {
--			gm.s.Apply(gm.d.Options[bt.Pick(&gm.s, &gm.d)])
--		} else {
--			gm.s.Apply(rnd.Pick(&gm.d))
++		}
 +		gm.s.InitNStart(p.tbls[podIdx], decks, uint8(ns), gseed, cfg, st)
 +		if gm.fixed {
 +			gm.fp.reset(&gm.s, &gm.proj)
@@ -6991,7 +8761,11 @@ index 79f16e098d..bcaee17a96 100644
 +				gm.s.Apply(rnd.Pick(&gm.d))
 +			}
 +			n++
-+		}
+ 		}
+-		if bt != nil {
+-			gm.s.Apply(gm.d.Options[bt.Pick(&gm.s, &gm.d)])
+-		} else {
+-			gm.s.Apply(rnd.Pick(&gm.d))
 +	}()
 +	life := make([]int, ns)
 +	for s := 0; s < ns; s++ {
@@ -7011,7 +8785,7 @@ index 79f16e098d..bcaee17a96 100644
  	}
  	if why := gm.s.StallReason(); why != dirac.StallNone && stall == "" {
  		stall = dirac.StallName(why)
-@@ -419,58 +680,198 @@ func (gm *game) playOne(p *pod, seed uint64, g int, sum *summary) {
+@@ -419,58 +686,210 @@ func (gm *game) playOne(p *pod, seed uint64, g int, sum *summary) {
  	sum.Games++
  	sum.Turns += int64(gm.s.Turn())
  	sum.Decisions += n
@@ -7047,6 +8821,7 @@ index 79f16e098d..bcaee17a96 100644
 +	seed         uint64
 +	seedListPath string
 +	startPath    string
++	factsPath    string
 +	tracePath    string
 +	traceVerbose bool
 +	digestPath   string
@@ -7090,10 +8865,21 @@ index 79f16e098d..bcaee17a96 100644
 +		if sf.canon == nil {
 +			return fmt.Errorf("-policy %s needs -start with canonical start lines", opts.policy)
 +		}
++		var facts *canonFacts
++		if opts.policy == policyCanonHeuristic {
++			if opts.factsPath == "" {
++				return fmt.Errorf("-policy %s needs -facts FILE", opts.policy)
++			}
++			facts, err = loadCanonFacts(opts.factsPath)
++			if err != nil {
++				return err
++			}
++		}
 +		var sum summary
 +		if err := runCanon(&sum, reg, opts.deckDir, canonRunOpts{
 +			policy:  opts.policy,
 +			start:   sf.canon,
++			facts:   facts,
 +			games:   opts.games,
 +			trace:   opts.tracePath,
 +			verbose: opts.traceVerbose,
@@ -7118,9 +8904,9 @@ index 79f16e098d..bcaee17a96 100644
 -		if err := p.writeTo(write); err != nil {
 +	if opts.write != "" {
 +		if err := p.writeTo(opts.write); err != nil {
- 			return err
- 		}
- 	}
++			return err
++		}
++	}
 +	var sf *startFile
 +	if opts.startPath != "" {
 +		sf, err = loadStartFile(opts.startPath)
@@ -7132,9 +8918,9 @@ index 79f16e098d..bcaee17a96 100644
 +	if opts.seedListPath != "" {
 +		seeds, err = loadSeedList(opts.seedListPath)
 +		if err != nil {
-+			return err
-+		}
-+	}
+ 			return err
+ 		}
+ 	}
 +	seedFor := func(g int) uint64 {
 +		if len(seeds) > 0 {
 +			return seeds[g%len(seeds)]
@@ -7153,16 +8939,16 @@ index 79f16e098d..bcaee17a96 100644
 +	if opts.games == 0 && opts.digestPath != "" {
 +		if err := os.WriteFile(opts.digestPath, nil, 0o644); err != nil {
 +			return err
-+		}
+ 		}
+-		gm := &game{cfg: dirac.LockstepConfig(dirac.SurfaceAutopay)}
+-		gm.cfg.Commander = true
+-		if policy == policyHBot {
 +	}
 +	if shouldPlay {
 +		gm := &game{
 +			cfg:   dirac.LockstepConfig(dirac.SurfaceAutopay),
 +			fixed: opts.policy == policyFixed,
- 		}
--		gm := &game{cfg: dirac.LockstepConfig(dirac.SurfaceAutopay)}
--		gm.cfg.Commander = true
--		if policy == policyHBot {
++		}
 +		gm.cfg.Commander = (opts.seats == podSeats)
 +		if opts.policy == policyHBot {
  			gm.useHBot(reg, p)
@@ -7230,10 +9016,10 @@ index 79f16e098d..bcaee17a96 100644
  }
 diff --git a/docs/site/performance/perf-compare.md b/docs/site/performance/perf-compare.md
 new file mode 100644
-index 0000000000..66eac6b6e4
+index 0000000000..3d1c3c8d41
 --- /dev/null
 +++ b/docs/site/performance/perf-compare.md
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,207 @@
 +# Cross-engine two-seat benchmark harness
 +
 +> **Warning:** Numbers collected on a loaded machine are not valid benchmark results.
@@ -7281,7 +9067,7 @@ index 0000000000..66eac6b6e4
 +  `dpod -write`, gorge through its corpus).
 +- `--list-cards` prints the cards the engine plays (gaussian: `name, mana value, colour identity,
 +  types, supertypes`; third party: names), for the common deck builder.
-+- `--start` is used by parity and canonical perf runs (`--policy canon-fixed|canon-random`): gaussian deals `--start-out start.jsonl` over the seed list and every other engine plays that deal from `--start start.jsonl` (in legacy `--policy fixed` runs without `--start`, each engine shuffles its own way).
++- `--start` is used by parity and canonical perf runs (`--policy canon-fixed|canon-random|canon-heuristic`): gaussian deals `--start-out start.jsonl --facts-out facts.tsv` over the seed list and every other engine plays that deal from `--start start.jsonl` (with `--facts`/`-facts facts.tsv` for `canon-heuristic`; in legacy `--policy fixed` runs without `--start`, each engine shuffles its own way).
 +
 +The two drivers outside this repository: gaussian's `crates/gx-bench/examples/xengine.rs`, and the
 +third-party engine's, kept in gaussian's `tools/xengine/third-party/xengine.rs` and built inside that
@@ -7404,16 +9190,19 @@ index 0000000000..66eac6b6e4
 +
 +## Parity phase (`--parity`)
 +
-+Passing `--parity` to `scripts/perf-compare.sh run` (default `--seats 4`, `fdc-common` decks) runs a parity phase before the timed rounds: the runner applies the chance filter (dropping any card reported by `--check` or the first parity pass as drawing a random result after the deal, replacing it with the deck's basic land, and stopping if any deck falls below 60% nonland cards), has gaussian deal `--start-out start.jsonl`, runs every active engine in trace mode under `canon-fixed` then `canon-random`, and invokes `tools/xengine/parity/parity.py compare` for each policy. The timed rounds then run each engine in perf mode (rolling digest only, no `--trace`) on the same start; a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and omitted from comparisons. Measured outputs stay on the box and in the owner's results directory, never in this repository.
++Passing `--parity` to `scripts/perf-compare.sh run` (default `--seats 4`, `fdc-common` decks) runs a parity phase before the timed rounds: the runner applies the chance filter (dropping any card reported by `--check` or the first parity pass as drawing a random result after the deal, replacing it with the deck's basic land, and stopping if any deck falls below 60% nonland cards), has gaussian deal `--start-out start.jsonl --facts-out facts.tsv`, runs every active engine in trace mode under `canon-fixed`, `canon-random`, and `canon-heuristic` (with `facts.tsv`), and invokes `tools/xengine/parity/parity.py compare` for each policy. The heuristic row compares gaussian, gorge, and dirac under `canon-heuristic`, where the first-divergence class `botview` names the bot-input fields that differ (the third-party engine is skipped for `canon-heuristic` until it has a bot view). The timed rounds then run each engine in perf mode (rolling digest only, no `--trace`) on the same start; a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and omitted from comparisons. Measured outputs stay on the box and in the owner's results directory, never in this repository.
 +
 +| Output (under `--out`) | Meaning |
 +|---|---|
 +| `start.jsonl` | Shared start deals written by gaussian (`--start-out`) for every other engine |
++| `facts.tsv` | Static card facts written by gaussian (`--facts-out`) and read by gaussian, gorge, and dirac under `canon-heuristic` |
 +| `excluded.tsv` | Cards dropped by the chance filter (`deck`, `card`, `engine`, `reason`) |
 +| `parity/<engine>.fixed.trace` | Full `canon-fixed` parity trace per active engine |
 +| `parity/<engine>.random.trace` | Full `canon-random` parity trace per active engine |
++| `parity/<engine>.heuristic.trace` | Full `canon-heuristic` parity trace for gaussian, gorge, and dirac |
 +| `parity-fixed.json` | `parity.py compare` output for `canon-fixed` (also embedded in `results.json["parity"]`) |
 +| `parity-random.json` | `parity.py compare` output for `canon-random` (also embedded in `results.json["parity"]`) |
++| `parity-heuristic.json` | `parity.py compare` output for `canon-heuristic` (also embedded in `results.json["parity"]`) |
 +| `results.json` | Perf rounds and summaries (with per-row `trace_hash` and `status`), plus `parity` |
 +
 +## Running and reporting (`scripts/perf-compare.sh`)
@@ -7438,6 +9227,1089 @@ index 0000000000..66eac6b6e4
 +
 +The fresh-box runbook (archives of the local branches, toolchains, builds, deck check, run, copy
 +out) is gaussian's `tools/xengine/runbook.md`.
+diff --git a/internal/xcanon/botview.go b/internal/xcanon/botview.go
+new file mode 100644
+index 0000000000..1f098f5b8f
+--- /dev/null
++++ b/internal/xcanon/botview.go
+@@ -0,0 +1,287 @@
++// The bot view: one record per decision that every engine can build and every
++// bot copy reads, ported line for line from crates/gx-oracle/src/canon/view.rs
++// of the gaussian repository (tools/xengine/parity/golden/botview.tsv holds
++// the golden vectors this port is tested against).
++//
++// # Contract
++//
++// Bytes are little endian with a uint16 count before every list. Hash is
++// FNV1a64 over all of them:
++//
++//  1. projection  exactly Projection.AppendBytes; the adapter sets Priority to
++//     the answering seat
++//  2. version     uint8 = ViewVersion = 1
++//  3. seat        uint8, the answering seat
++//  4. mulligans   uint8, mulligans the answering seat took this game (0 in
++//     parity runs)
++//  5. hand        uint16 n, then n x CardFacts { Card uint16, ManaValue uint8,
++//     Types uint8 } (4 bytes), ascending Card: every card in the
++//     answering seat's hand
++//  6. castable    uint16 n, then n x CardFacts, ascending, no duplicates: the
++//     A of every ActCast option whose card is not in Hand
++//  7. perm        uint16 n (equal to the projection's battlefield count), then
++//     n x PermFacts { Power int16, Toughness int16, Types uint8,
++//     Keywords uint8, Status uint8, Combat uint16 } (9 bytes), in
++//     the projection's battlefield order
++//  8. declared    uint16 n, then n x Pick { Creature uint16, Other uint16 }
++//     (4 bytes), in pick order
++//
++// Bit constants:
++//
++//   - Types: TypeLand 0x01, TypeCreature 0x02, TypeArtifact 0x04,
++//     TypeEnchantment 0x08, TypePlaneswalker 0x10, TypeInstant 0x20,
++//     TypeSorcery 0x40, TypeBattle 0x80.
++//   - Keywords (current, after every effect): KwFlying 0x01, KwReach 0x02,
++//     KwDeathtouch 0x04, KwMenace 0x08, KwHaste 0x10, KwDefender 0x20;
++//     bits 6-7 zero.
++//   - Status: StatusAttacking 0x01, StatusSick 0x02 (not continuously
++//     controlled by its controller since that player's most recent turn began,
++//     CR 302.6, whatever its keywords); bits 2-7 zero.
++//   - Combat: the defender ref (seat ref or the attacked object's ref) while
++//     attacking, else RefNone.
++//   - Power, Toughness: current values (CR 208.3, after layers, CR 613),
++//     clamped to int16.
++//
++// Facts file (facts.tsv, one per run, written by the driver, never committed):
++// lines starting with '#' are comments (the first is "# facts/1 ..."); rows
++// are deck<TAB>index<TAB>mana_value<TAB>types with deck the start line's deck
++// string exactly, index a decimal deck index (expanded list, as the start
++// file), mana_value decimal 0-255, types two lowercase hex digits. See
++// ParseFactsLine and DealtIndex.
++package xcanon
++
++import (
++	"bytes"
++	"encoding/binary"
++	"errors"
++)
++
++// ViewVersion is the bot view layout version (part 2).
++const ViewVersion uint8 = 1
++
++// Types bits of CardFacts and PermFacts.
++const (
++	TypeLand         uint8 = 0x01
++	TypeCreature     uint8 = 0x02
++	TypeArtifact     uint8 = 0x04
++	TypeEnchantment  uint8 = 0x08
++	TypePlaneswalker uint8 = 0x10
++	TypeInstant      uint8 = 0x20
++	TypeSorcery      uint8 = 0x40
++	TypeBattle       uint8 = 0x80
++)
++
++// Keywords bits of PermFacts (bits 6-7 stay zero).
++const (
++	KwFlying     uint8 = 0x01
++	KwReach      uint8 = 0x02
++	KwDeathtouch uint8 = 0x04
++	KwMenace     uint8 = 0x08
++	KwHaste      uint8 = 0x10
++	KwDefender   uint8 = 0x20
++)
++
++// Status bits of PermFacts (bits 2-7 stay zero).
++const (
++	StatusAttacking uint8 = 0x01
++	StatusSick      uint8 = 0x02
++)
++
++// Serialised byte lengths of bot view list entries.
++const (
++	CardFactsLen = 4
++	PermFactsLen = 9
++	PickLen      = 4
++)
++
++// CardFacts holds the static facts of one card, from the run's facts file.
++type CardFacts struct {
++	Card      uint16
++	ManaValue uint8
++	Types     uint8
++}
++
++// PermFacts holds the current facts of one battlefield permanent.
++type PermFacts struct {
++	Power     int16
++	Toughness int16
++	Types     uint8
++	Keywords  uint8
++	Status    uint8
++	Combat    uint16
++}
++
++// Pick is one declaration pick already made: (creature, defender) for an
++// attack, (blocker, attacker) for a block.
++type Pick struct {
++	Creature uint16
++	Other    uint16
++}
++
++// BotView is the bot view of one decision.
++type BotView struct {
++	Projection Projection
++	Seat       uint8
++	Mulligans  uint8
++	Hand       []CardFacts
++	Castable   []CardFacts
++	Perm       []PermFacts
++	Declared   []Pick
++}
++
++func appendCardFactsList(dst []byte, list []CardFacts) []byte {
++	dst = binary.LittleEndian.AppendUint16(dst, uint16(len(list)))
++	for i := range list {
++		c := &list[i]
++		dst = binary.LittleEndian.AppendUint16(dst, c.Card)
++		dst = append(dst, c.ManaValue, c.Types)
++	}
++	return dst
++}
++
++// AppendBytes appends the little-endian bot view bytes to dst.
++func (v *BotView) AppendBytes(dst []byte) []byte {
++	dst = v.Projection.AppendBytes(dst)
++	dst = append(dst, ViewVersion, v.Seat, v.Mulligans)
++	dst = appendCardFactsList(dst, v.Hand)
++	dst = appendCardFactsList(dst, v.Castable)
++	dst = binary.LittleEndian.AppendUint16(dst, uint16(len(v.Perm)))
++	for i := range v.Perm {
++		p := &v.Perm[i]
++		dst = binary.LittleEndian.AppendUint16(dst, uint16(p.Power))
++		dst = binary.LittleEndian.AppendUint16(dst, uint16(p.Toughness))
++		dst = append(dst, p.Types, p.Keywords, p.Status)
++		dst = binary.LittleEndian.AppendUint16(dst, p.Combat)
++	}
++	dst = binary.LittleEndian.AppendUint16(dst, uint16(len(v.Declared)))
++	for i := range v.Declared {
++		d := &v.Declared[i]
++		dst = binary.LittleEndian.AppendUint16(dst, d.Creature)
++		dst = binary.LittleEndian.AppendUint16(dst, d.Other)
++	}
++	return dst
++}
++
++// Hash is the FNV-1a 64-bit hash of the bot view bytes.
++func (v *BotView) Hash() uint64 {
++	return FNV1a64(v.AppendBytes(nil))
++}
++
++// Errors returned by ParseFactsLine.
++var (
++	ErrFactsMissingColumn = errors.New("facts: row has fewer than 4 columns")
++	ErrFactsExtraColumn   = errors.New("facts: row has more than 4 columns")
++	ErrFactsEmptyDeck     = errors.New("facts: row has an empty deck")
++	ErrFactsBadIndex      = errors.New("facts: index is not a decimal 0..=65535")
++	ErrFactsBadManaValue  = errors.New("facts: mana_value is not a decimal 0..=255")
++	ErrFactsBadTypes      = errors.New("facts: types is not two lowercase hex digits")
++)
++
++// FactsRow is one data row of a facts file.
++type FactsRow struct {
++	Deck      string
++	Index     uint16
++	ManaValue uint8
++	Types     uint8
++}
++
++func parseFactsDecimal(b []byte, max uint32) (uint32, bool) {
++	if len(b) == 0 {
++		return 0, false
++	}
++	var v uint32
++	for _, c := range b {
++		if c < '0' || c > '9' {
++			return 0, false
++		}
++		d := uint32(c - '0')
++		if v > (max-d)/10 {
++			return 0, false
++		}
++		v = v*10 + d
++	}
++	return v, true
++}
++
++func lowerHexNibble(c byte) (uint8, bool) {
++	switch {
++	case c >= '0' && c <= '9':
++		return c - '0', true
++	case c >= 'a' && c <= 'f':
++		return c - 'a' + 10, true
++	default:
++		return 0, false
++	}
++}
++
++// ParseFactsLine parses one facts-file line (a trailing \n or \r\n is
++// ignored). It returns ok=false, err=nil for a blank line or a '#' comment.
++func ParseFactsLine(line []byte) (FactsRow, bool, error) {
++	line = bytes.TrimSuffix(line, []byte{'\n'})
++	line = bytes.TrimSuffix(line, []byte{'\r'})
++	if len(bytes.TrimSpace(line)) == 0 || line[0] == '#' {
++		return FactsRow{}, false, nil
++	}
++	cols := bytes.Split(line, []byte{'\t'})
++	if len(cols) < 4 {
++		return FactsRow{}, false, ErrFactsMissingColumn
++	}
++	if len(cols) > 4 {
++		return FactsRow{}, false, ErrFactsExtraColumn
++	}
++	if len(cols[0]) == 0 {
++		return FactsRow{}, false, ErrFactsEmptyDeck
++	}
++	idx, ok := parseFactsDecimal(cols[1], 0xFFFF)
++	if !ok {
++		return FactsRow{}, false, ErrFactsBadIndex
++	}
++	mv, ok := parseFactsDecimal(cols[2], 0xFF)
++	if !ok {
++		return FactsRow{}, false, ErrFactsBadManaValue
++	}
++	if len(cols[3]) != 2 {
++		return FactsRow{}, false, ErrFactsBadTypes
++	}
++	hi, okHi := lowerHexNibble(cols[3][0])
++	lo, okLo := lowerHexNibble(cols[3][1])
++	if !okHi || !okLo {
++		return FactsRow{}, false, ErrFactsBadTypes
++	}
++	return FactsRow{
++		Deck:      string(cols[0]),
++		Index:     uint16(idx),
++		ManaValue: uint8(mv),
++		Types:     (hi << 4) | lo,
++	}, true, nil
++}
++
++// DealtIndex returns the seat and deck index of dealt ref r in sg, or
++// ok=false when r is not a dealt ref or sg does not deal that card.
++func DealtIndex(sg *StartGame, r uint16) (seat uint8, index uint16, ok bool) {
++	if sg == nil {
++		return 0, 0, false
++	}
++	s, ok := DealtSeat(r)
++	if !ok || int(s) >= len(sg.Seats) {
++		return 0, 0, false
++	}
++	p, ok := DealtPos(r)
++	if !ok {
++		return 0, 0, false
++	}
++	pos := int(p)
++	st := &sg.Seats[s]
++	if pos < len(st.Commanders) {
++		return s, st.Commanders[pos], true
++	}
++	pos -= len(st.Commanders)
++	if pos < len(st.Hand) {
++		return s, st.Hand[pos], true
++	}
++	pos -= len(st.Hand)
++	if pos < len(st.Library) {
++		return s, st.Library[pos], true
++	}
++	return 0, 0, false
++}
+diff --git a/internal/xcanon/heuristic.go b/internal/xcanon/heuristic.go
+new file mode 100644
+index 0000000000..46718cc568
+--- /dev/null
++++ b/internal/xcanon/heuristic.go
+@@ -0,0 +1,452 @@
++// Portable canon-heuristic bot policy: one pure function of BotView, sorted
++// canonical options, and game seed, ported line for line from
++// crates/gx-oracle/src/canon/heuristic.rs of the gaussian repository
++// (tools/xengine/parity/golden/heuristic.tsv holds the golden vectors this
++// port is tested against).
++//
++// # Rules (in order; the first that yields an index answers)
++//
++//   - KindMulligan: count Hand entries with TypeLand; first ActKeep if
++//     v.Mulligans >= 1 or 2 <= lands <= 5, else first ActMulligan; else 0.
++//   - KindPriority: pass = first ActPass, else 0. Non-empty stack -> pass.
++//     Active == seat and StepPrecombatMain | StepPostcombatMain: first
++//     ActPlayLand, else ActCast whose fact(A) lacks TypeInstant with highest
++//     ManaValue, else pass. Active != seat and StepEnd: ActCast whose fact(A)
++//     has TypeInstant with highest ManaValue, else pass. Otherwise pass.
++//     Never ActActivate.
++//   - KindAttack: na = first ActNoAttack, else 0. Focus F: live opponent with
++//     lowest Life (ties broken in ascending seat order by
++//     Draw(seed, seat, uint64(turn), FocusSalt, count)). ai = first ActAttack
++//     with B == F. If c = row(options[0].A) has pw(c) > 0 and either lethal
++//     untapped non-defender non-sick-or-haste friendly power >= Life(F) or no
++//     untapped F blocker can block, survive, and kill c, answer ai; else na.
++//   - KindBlock: nb = first ActNoBlock, else 0. Candidates: ActBlock options
++//     whose attacker has a row, is not in Declared's Other, and lacks
++//     KwMenace. (1) candidate where blocker survives and kills attacker,
++//     highest pw; (2) if unblocked incoming attacking seat >= Life(seat),
++//     candidate with highest pw; (3) nb.
++//   - KindChoose: if any ActTarget option: (1) live opponent seat with lowest
++//     Life; (2) opponent creature with highest pw; (3) own creature with
++//     highest pw; else 0.
++//   - KindOrder, any other: 0.
++//
++// # Deliberately not done
++//
++// Activated abilities, responses on a non-empty stack, X and modes (index 0),
++// trigger order, planeswalker or battle attacks, double blocks, first strike,
++// double strike, trample, lifelink, indestructible, effect prediction, keeping
++// blockers home, memory between decisions.
++package xcanon
++
++// CanonHeuristicName is the canonical policy name for CanonHeuristic.
++const CanonHeuristicName = "canon-heuristic"
++
++// FocusSalt is the domain-separation salt for canon-heuristic's focus-opponent
++// tiebreak (the eight big-endian ASCII bytes "tiebreak", matching
++// gx_policy::seed::tag::TIEBREAK).
++const FocusSalt uint64 = 0x746965627265616b
++
++// Draw is the stateless salted draw matching gaussian's canon::seed::draw:
++// Reduce(Child(DecisionSeed(gameSeed, seat, ordinal), salt), bound).
++func Draw(gameSeed uint64, seat uint8, ordinal, salt uint64, bound uint32) uint32 {
++	return Reduce(Child(DecisionSeed(gameSeed, seat, ordinal), salt), bound)
++}
++
++// CanonHeuristic is the stateless portable heuristic over a BotView, sorted
++// canonical options, decision kind, unused purpose (kept for symmetry with
++// CanonPolicy.Pick), and game seed.
++//
++// Integer only, no allocation, never panics. Returns 0 when options is empty
++// or v is nil; otherwise always returns an index strictly below len(options).
++//
++// Deliberately not done: activated abilities, responses on a non-empty stack,
++// X and modes (index 0), trigger order, planeswalker or battle attacks, double
++// blocks, first strike, double strike, trample, lifelink, indestructible,
++// effect prediction, keeping blockers home, memory between decisions.
++func CanonHeuristic(v *BotView, options []uint64, kind uint8, purpose uint64, seed uint64) uint16 {
++	_ = purpose
++	if v == nil || len(options) == 0 {
++		return 0
++	}
++	switch kind {
++	case KindMulligan:
++		return heuristicMulligan(v, options)
++	case KindPriority:
++		return heuristicPriority(v, options)
++	case KindAttack:
++		return heuristicAttack(v, options, seed)
++	case KindBlock:
++		return heuristicBlock(v, options)
++	case KindChoose:
++		return heuristicChoose(v, options)
++	default:
++		return 0
++	}
++}
++
++func firstAct(options []uint64, targetAct uint8) (uint16, bool) {
++	for i, code := range options {
++		if Unpack(code).Act == targetAct {
++			if i > 0xFFFF {
++				return 0, false
++			}
++			return uint16(i), true
++		}
++	}
++	return 0, false
++}
++
++func rowCount(v *BotView) int {
++	n := len(v.Projection.Battlefield)
++	if len(v.Perm) < n {
++		n = len(v.Perm)
++	}
++	return n
++}
++
++func findRow(v *BotView, objRef uint16) (int, bool) {
++	n := rowCount(v)
++	for i := 0; i < n; i++ {
++		if v.Projection.Battlefield[i].ObjRef == objRef {
++			return i, true
++		}
++	}
++	return 0, false
++}
++
++func isLive(v *BotView, seat int) bool {
++	return seat >= 0 && seat < len(v.Projection.Seats) && v.Projection.Seats[seat].Lost == 0
++}
++
++func permPower(v *BotView, i int) int32 {
++	return int32(v.Perm[i].Power)
++}
++
++func permRemainingToughness(v *BotView, i int) int32 {
++	return int32(v.Perm[i].Toughness) - int32(v.Projection.Battlefield[i].Damage)
++}
++
++func permHasKw(v *BotView, i int, mask uint8) bool {
++	return (v.Perm[i].Keywords & mask) != 0
++}
++
++func permIsCreature(v *BotView, i int) bool {
++	return (v.Perm[i].Types & TypeCreature) != 0
++}
++
++func permIsUntapped(v *BotView, i int) bool {
++	return v.Projection.Battlefield[i].Tapped == 0
++}
++
++func permController(v *BotView, i int) uint8 {
++	return v.Projection.Battlefield[i].Controller
++}
++
++func cardFact(v *BotView, card uint16) (uint8, uint8) {
++	for i := range v.Hand {
++		if v.Hand[i].Card == card {
++			return v.Hand[i].ManaValue, v.Hand[i].Types
++		}
++	}
++	for i := range v.Castable {
++		if v.Castable[i].Card == card {
++			return v.Castable[i].ManaValue, v.Castable[i].Types
++		}
++	}
++	return 0, 0
++}
++
++func permSurvives(v *BotView, x, y int) bool {
++	py := permPower(v, y)
++	return py <= 0 || (!permHasKw(v, y, KwDeathtouch) && py < permRemainingToughness(v, x))
++}
++
++func permKills(v *BotView, x, y int) bool {
++	px := permPower(v, x)
++	return px > 0 && (permHasKw(v, x, KwDeathtouch) || px >= permRemainingToughness(v, y))
++}
++
++func isDeclaredAttacker(v *BotView, attackerRef uint16) bool {
++	for i := range v.Declared {
++		if v.Declared[i].Other == attackerRef {
++			return true
++		}
++	}
++	return false
++}
++
++func heuristicMulligan(v *BotView, options []uint64) uint16 {
++	lands := 0
++	for i := range v.Hand {
++		if (v.Hand[i].Types & TypeLand) != 0 {
++			lands++
++		}
++	}
++	want := ActMulligan
++	if v.Mulligans >= 1 || (lands >= 2 && lands <= 5) {
++		want = ActKeep
++	}
++	idx, _ := firstAct(options, want)
++	return idx
++}
++
++func bestCast(v *BotView, options []uint64, wantInstant bool) (uint16, bool) {
++	var bestMV uint8
++	var bestIdx uint16
++	have := false
++	for i, code := range options {
++		u := Unpack(code)
++		if u.Act != ActCast || i > 0xFFFF {
++			continue
++		}
++		mv, types := cardFact(v, u.A)
++		isInstant := (types & TypeInstant) != 0
++		if isInstant == wantInstant && (!have || mv > bestMV) {
++			bestMV = mv
++			bestIdx = uint16(i)
++			have = true
++		}
++	}
++	return bestIdx, have
++}
++
++func heuristicPriority(v *BotView, options []uint64) uint16 {
++	pass, _ := firstAct(options, ActPass)
++	p := &v.Projection
++	if len(p.Stack) != 0 {
++		return pass
++	}
++	if p.Active == v.Seat && (p.Step == StepPrecombatMain || p.Step == StepPostcombatMain) {
++		if i, ok := firstAct(options, ActPlayLand); ok {
++			return i
++		}
++		if i, ok := bestCast(v, options, false); ok {
++			return i
++		}
++		return pass
++	}
++	if p.Active != v.Seat && p.Step == StepEnd {
++		if i, ok := bestCast(v, options, true); ok {
++			return i
++		}
++		return pass
++	}
++	return pass
++}
++
++func focusOpponent(v *BotView, seed uint64) (int, bool) {
++	me := int(v.Seat)
++	have := false
++	var minLife int32
++	var count uint32
++	first := 0
++	for s := range v.Projection.Seats {
++		sp := &v.Projection.Seats[s]
++		if s == me || sp.Lost != 0 {
++			continue
++		}
++		if !have || sp.Life < minLife {
++			minLife = sp.Life
++			have = true
++			count = 1
++			first = s
++		} else if sp.Life == minLife {
++			if count < 0xFFFFFFFF {
++				count++
++			}
++		}
++	}
++	if !have {
++		return 0, false
++	}
++	if count == 1 {
++		return first, true
++	}
++	pick := Draw(seed, v.Seat, uint64(v.Projection.Turn), FocusSalt, count)
++	var seen uint32
++	for s := range v.Projection.Seats {
++		sp := &v.Projection.Seats[s]
++		if s == me || sp.Lost != 0 || sp.Life != minLife {
++			continue
++		}
++		if seen == pick {
++			return s, true
++		}
++		seen++
++	}
++	return first, true
++}
++
++func isLethalAttack(v *BotView, focus int) bool {
++	n := rowCount(v)
++	var total int64
++	for i := 0; i < n; i++ {
++		ready := (v.Perm[i].Status&StatusSick) == 0 || permHasKw(v, i, KwHaste)
++		if permController(v, i) == v.Seat &&
++			permIsCreature(v, i) &&
++			permIsUntapped(v, i) &&
++			!permHasKw(v, i, KwDefender) &&
++			ready {
++			p := permPower(v, i)
++			if p > 0 {
++				total += int64(p)
++			}
++		}
++	}
++	return total >= int64(v.Projection.Seats[focus].Life)
++}
++
++func isSafeAttack(v *BotView, c, focus int) bool {
++	n := rowCount(v)
++	atkFlying := permHasKw(v, c, KwFlying)
++	for j := 0; j < n; j++ {
++		if int(permController(v, j)) != focus || !permIsCreature(v, j) || !permIsUntapped(v, j) {
++			continue
++		}
++		canBlock := !atkFlying || permHasKw(v, j, KwFlying) || permHasKw(v, j, KwReach)
++		if canBlock && permSurvives(v, j, c) && permKills(v, j, c) {
++			return false
++		}
++	}
++	return true
++}
++
++func heuristicAttack(v *BotView, options []uint64, seed uint64) uint16 {
++	na, _ := firstAct(options, ActNoAttack)
++	focus, ok := focusOpponent(v, seed)
++	if !ok || focus > 0xFFFF {
++		return na
++	}
++	focusRef := uint16(focus)
++	var ai uint16
++	haveAI := false
++	for i, code := range options {
++		u := Unpack(code)
++		if u.Act == ActAttack && u.B == focusRef && i <= 0xFFFF {
++			ai = uint16(i)
++			haveAI = true
++			break
++		}
++	}
++	if !haveAI {
++		return na
++	}
++	c, ok := findRow(v, Unpack(options[0]).A)
++	if !ok {
++		return na
++	}
++	if permPower(v, c) <= 0 {
++		return na
++	}
++	if isLethalAttack(v, focus) || isSafeAttack(v, c, focus) {
++		return ai
++	}
++	return na
++}
++
++func incomingDamage(v *BotView) int64 {
++	meRef := uint16(v.Seat)
++	n := rowCount(v)
++	var total int64
++	for i := 0; i < n; i++ {
++		if (v.Perm[i].Status&StatusAttacking) != 0 &&
++			v.Perm[i].Combat == meRef &&
++			!isDeclaredAttacker(v, v.Projection.Battlefield[i].ObjRef) {
++			p := permPower(v, i)
++			if p > 0 {
++				total += int64(p)
++			}
++		}
++	}
++	return total
++}
++
++func heuristicBlock(v *BotView, options []uint64) uint16 {
++	nb, _ := firstAct(options, ActNoBlock)
++	b, ok := findRow(v, Unpack(options[0]).A)
++	if !ok {
++		return nb
++	}
++	var bestFreePw, bestAnyPw int32
++	var bestFreeIdx, bestAnyIdx uint16
++	haveFree, haveAny := false, false
++	for i, code := range options {
++		u := Unpack(code)
++		if u.Act != ActBlock || isDeclaredAttacker(v, u.B) || i > 0xFFFF {
++			continue
++		}
++		t, ok := findRow(v, u.B)
++		if !ok || permHasKw(v, t, KwMenace) {
++			continue
++		}
++		pt := permPower(v, t)
++		if permSurvives(v, b, t) && permKills(v, b, t) && (!haveFree || pt > bestFreePw) {
++			bestFreePw = pt
++			bestFreeIdx = uint16(i)
++			haveFree = true
++		}
++		if !haveAny || pt > bestAnyPw {
++			bestAnyPw = pt
++			bestAnyIdx = uint16(i)
++			haveAny = true
++		}
++	}
++	if haveFree {
++		return bestFreeIdx
++	}
++	if int(v.Seat) < len(v.Projection.Seats) &&
++		incomingDamage(v) >= int64(v.Projection.Seats[v.Seat].Life) &&
++		haveAny {
++		return bestAnyIdx
++	}
++	return nb
++}
++
++func heuristicChoose(v *BotView, options []uint64) uint16 {
++	me := v.Seat
++	var oppSeatLife, oppCrePw, ownCrePw int32
++	var oppSeatIdx, oppCreIdx, ownCreIdx uint16
++	haveOppSeat, haveOppCre, haveOwnCre := false, false, false
++	for i, code := range options {
++		u := Unpack(code)
++		if u.Act != ActTarget || i > 0xFFFF {
++			continue
++		}
++		if IsSeatRef(u.B) {
++			s := int(u.B)
++			if u.B != uint16(me) && isLive(v, s) {
++				life := v.Projection.Seats[s].Life
++				if !haveOppSeat || life < oppSeatLife {
++					oppSeatLife = life
++					oppSeatIdx = uint16(i)
++					haveOppSeat = true
++				}
++			}
++		} else if r, ok := findRow(v, u.B); ok && permIsCreature(v, r) {
++			p := permPower(v, r)
++			if permController(v, r) != me {
++				if !haveOppCre || p > oppCrePw {
++					oppCrePw = p
++					oppCreIdx = uint16(i)
++					haveOppCre = true
++				}
++			} else {
++				if !haveOwnCre || p > ownCrePw {
++					ownCrePw = p
++					ownCreIdx = uint16(i)
++					haveOwnCre = true
++				}
++			}
++		}
++	}
++	if haveOppSeat {
++		return oppSeatIdx
++	}
++	if haveOppCre {
++		return oppCreIdx
++	}
++	if haveOwnCre {
++		return ownCreIdx
++	}
++	return 0
++}
+diff --git a/internal/xcanon/heuristic_test.go b/internal/xcanon/heuristic_test.go
+new file mode 100644
+index 0000000000..d0c2bf5402
+--- /dev/null
++++ b/internal/xcanon/heuristic_test.go
+@@ -0,0 +1,326 @@
++package xcanon
++
++import (
++	"bytes"
++	"encoding/hex"
++	"encoding/json"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++type cardFactsJSON struct {
++	Ref       uint16 `json:"ref"`
++	ManaValue uint8  `json:"mana_value"`
++	Types     uint8  `json:"types"`
++}
++
++type permFactsJSON struct {
++	Power     int16  `json:"power"`
++	Toughness int16  `json:"toughness"`
++	Types     uint8  `json:"types"`
++	Keywords  uint8  `json:"keywords"`
++	Status    uint8  `json:"status"`
++	Combat    uint16 `json:"combat"`
++}
++
++type pickJSON struct {
++	Creature uint16 `json:"creature"`
++	Other    uint16 `json:"other"`
++}
++
++type botViewJSON struct {
++	Projection projJSON        `json:"projection"`
++	Seat       uint8           `json:"seat"`
++	Mulligans  uint8           `json:"mulligans"`
++	Hand       []cardFactsJSON `json:"hand"`
++	Castable   []cardFactsJSON `json:"castable"`
++	Perm       []permFactsJSON `json:"perm"`
++	Declared   []pickJSON      `json:"declared"`
++}
++
++func (j *botViewJSON) botView() BotView {
++	v := BotView{
++		Projection: j.Projection.projection(),
++		Seat:       j.Seat,
++		Mulligans:  j.Mulligans,
++	}
++	for _, c := range j.Hand {
++		v.Hand = append(v.Hand, CardFacts{Card: c.Ref, ManaValue: c.ManaValue, Types: c.Types})
++	}
++	for _, c := range j.Castable {
++		v.Castable = append(v.Castable, CardFacts{Card: c.Ref, ManaValue: c.ManaValue, Types: c.Types})
++	}
++	for _, p := range j.Perm {
++		v.Perm = append(v.Perm, PermFacts{
++			Power: p.Power, Toughness: p.Toughness,
++			Types: p.Types, Keywords: p.Keywords, Status: p.Status, Combat: p.Combat,
++		})
++	}
++	for _, d := range j.Declared {
++		v.Declared = append(v.Declared, Pick{Creature: d.Creature, Other: d.Other})
++	}
++	return v
++}
++
++func TestGoldenBotView(t *testing.T) {
++	rows := goldenRows(t, "botview.tsv")
++	for n, c := range rows {
++		if len(c) != 4 {
++			t.Fatalf("row %d: %d columns, want 4", n, len(c))
++		}
++		name := c[0]
++		var bj botViewJSON
++		if err := json.Unmarshal([]byte(c[1]), &bj); err != nil {
++			t.Fatalf("row %d (%s): json: %v", n, name, err)
++		}
++		v := bj.botView()
++		wantBytes, err := hex.DecodeString(c[2])
++		if err != nil {
++			t.Fatalf("row %d (%s): view_hex: %v", n, name, err)
++		}
++		got := v.AppendBytes(nil)
++		if !bytes.Equal(got, wantBytes) {
++			t.Errorf("row %d (%s): BotView bytes\n got %x\nwant %x", n, name, got, wantBytes)
++		}
++		wantHash := mustHex64(t, c[3])
++		if h := FNV1a64(wantBytes); h != wantHash {
++			t.Errorf("row %d (%s): FNV1a64(golden bytes) = %016x, want %016x", n, name, h, wantHash)
++		}
++		if h := v.Hash(); h != wantHash {
++			t.Errorf("row %d (%s): BotView.Hash = %016x, want %016x", n, name, h, wantHash)
++		}
++	}
++	if len(rows) < 12 {
++		t.Errorf("botview.tsv has %d rows, want at least 12", len(rows))
++	}
++	t.Logf("checked %d botview.tsv golden rows", len(rows))
++}
++
++func TestGoldenHeuristic(t *testing.T) {
++	rows := goldenRows(t, "heuristic.tsv")
++	var seenKinds [KindOrder + 1]bool
++	for n, c := range rows {
++		if len(c) != 8 {
++			t.Fatalf("row %d: %d columns, want 8", n, len(c))
++		}
++		name := c[0]
++		seed := mustHex64(t, c[1])
++		kind := uint8(mustUint(t, c[2], 8))
++		purpose := mustHex64(t, c[3])
++		opts := parseOptions(t, c[4])
++		wantHash := mustHex64(t, c[5])
++		want := uint16(mustUint(t, c[6], 16))
++		var bj botViewJSON
++		if err := json.Unmarshal([]byte(c[7]), &bj); err != nil {
++			t.Fatalf("row %d (%s): json: %v", n, name, err)
++		}
++		v := bj.botView()
++		if h := v.Hash(); h != wantHash {
++			t.Errorf("row %d (%s): BotView.Hash = %016x, want %016x", n, name, h, wantHash)
++		}
++		if got := CanonHeuristic(&v, opts, kind, purpose, seed); got != want {
++			t.Errorf("row %d (%s): CanonHeuristic = %d, want %d", n, name, got, want)
++		}
++		if int(kind) < len(seenKinds) {
++			seenKinds[kind] = true
++		}
++	}
++	if len(rows) < 40 {
++		t.Errorf("heuristic.tsv has %d rows, want at least 40", len(rows))
++	}
++	for k, ok := range seenKinds {
++		if !ok {
++			t.Errorf("decision kind %d is not covered by heuristic.tsv", k)
++		}
++	}
++	t.Logf("checked %d heuristic.tsv golden rows", len(rows))
++}
++
++func TestDrawSeedRows(t *testing.T) {
++	if CanonHeuristicName != "canon-heuristic" {
++		t.Fatalf("CanonHeuristicName = %q, want %q", CanonHeuristicName, "canon-heuristic")
++	}
++	if FocusSalt != 0x746965627265616b {
++		t.Fatalf("FocusSalt = %016x, want 746965627265616b", FocusSalt)
++	}
++	path := filepath.Join(goldenDir(t), "..", "..", "..", "..", "crates", "gx-policy", "golden", "seed.tsv")
++	raw, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatalf("read seed.tsv: %v", err)
++	}
++	drawRows := 0
++	sawTiebreak := false
++	for ln, line := range strings.Split(string(raw), "\n") {
++		line = strings.TrimSpace(line)
++		if line == "" || strings.HasPrefix(line, "#") {
++			continue
++		}
++		fields := strings.Fields(line)
++		switch fields[0] {
++		case "tag":
++			if len(fields) == 3 && fields[1] == "tiebreak" {
++				want := mustHex64(t, strings.TrimPrefix(fields[2], "0x"))
++				if FocusSalt != want {
++					t.Errorf("line %d: FocusSalt = %016x, want %016x", ln+1, FocusSalt, want)
++				}
++				sawTiebreak = true
++			}
++		case "draw":
++			if len(fields) != 7 {
++				t.Fatalf("line %d: draw row has %d fields, want 7", ln+1, len(fields))
++			}
++			gameSeed := mustHex64(t, strings.TrimPrefix(fields[1], "0x"))
++			seat := uint8(mustUint(t, fields[2], 8))
++			ordinal := mustHex64(t, strings.TrimPrefix(fields[3], "0x"))
++			salt := mustHex64(t, strings.TrimPrefix(fields[4], "0x"))
++			bound := uint32(mustUint(t, fields[5], 32))
++			want := uint32(mustHex64(t, strings.TrimPrefix(fields[6], "0x")))
++			if got := Draw(gameSeed, seat, ordinal, salt, bound); got != want {
++				t.Errorf("line %d: Draw(%016x, %d, %016x, %016x, %d) = %08x, want %08x",
++					ln+1, gameSeed, seat, ordinal, salt, bound, got, want)
++			}
++			drawRows++
++		}
++	}
++	if !sawTiebreak {
++		t.Error("seed.tsv missing tag tiebreak row")
++	}
++	if drawRows < 6 {
++		t.Errorf("seed.tsv had %d draw rows, want at least 6", drawRows)
++	}
++	if got := Draw(0x2a, 0, 5, FocusSalt, 2); got != 1 {
++		t.Errorf("H8 tiebreak Draw = %d, want 1", got)
++	}
++	if got := Draw(0x123456789abcdef0, 2, 7, FocusSalt, 4); got != 3 {
++		t.Errorf("8-seat tiebreak Draw = %d, want 3", got)
++	}
++	t.Logf("checked %d seed.tsv draw rows", drawRows)
++}
++
++func TestBotViewRecords(t *testing.T) {
++	bLine := string(AppendBotView(nil, 0, 1, 0xa2ee2988d040694c))
++	if want := "B\t0\t1\ta2ee2988d040694c"; bLine != want {
++		t.Errorf("AppendBotView = %q, want %q", bLine, want)
++	}
++	if got, want := string(AppendBotView(nil, 2, 7, 0xab)), "B\t2\t7\t00000000000000ab"; got != want {
++		t.Errorf("AppendBotView padded = %q, want %q", got, want)
++	}
++	uLine := string(AppendViewBytes(nil, 0, 1, []byte{0x03, 0x00, 0xab}))
++	if want := "U\t0\t1\t0300ab"; uLine != want {
++		t.Errorf("AppendViewBytes = %q, want %q", uLine, want)
++	}
++	if got, want := string(AppendViewBytes(nil, 1, 2, nil)), "U\t1\t2\t"; got != want {
++		t.Errorf("AppendViewBytes empty = %q, want %q", got, want)
++	}
++	if IsDigestLine([]byte(bLine)) || IsDigestLine([]byte(uLine)) {
++		t.Error("B and U records must not be digest lines")
++	}
++
++	base := []string{
++		"S\t0\t1\tfedcba9876543210",
++		"D\t0\t1\t0\t0\t0000000000000000\t2\t1111222233334444\t0\t0100000000000000",
++		"E\t0\t0\t5\t2\t2\t0",
++	}
++	with := []string{base[0], bLine, uLine, base[1], base[2]}
++	digest := func(lines []string) uint64 {
++		h := RollingInit
++		for _, l := range lines {
++			if IsDigestLine([]byte(l)) {
++				h = Rolling(h, []byte(l))
++			}
++		}
++		return h
++	}
++	if hBase := digest(base); hBase == RollingInit || digest(with) != hBase {
++		t.Errorf("B/U lines altered rolling digest: base=%016x with=%016x", hBase, digest(with))
++	}
++}
++
++func TestParseFactsLine(t *testing.T) {
++	for _, line := range []string{"", "\n", "   ", "\r\n", "# facts/1 deck list\n"} {
++		row, ok, err := ParseFactsLine([]byte(line))
++		if err != nil || ok || row != (FactsRow{}) {
++			t.Errorf("ParseFactsLine(%q) = (%+v, %v, %v), want zero/false/nil", line, row, ok, err)
++		}
++	}
++	good := []struct {
++		line string
++		want FactsRow
++	}{
++		{"deck_a.txt\t12\t4\t02\n", FactsRow{Deck: "deck_a.txt", Index: 12, ManaValue: 4, Types: 0x02}},
++		{"d\t65535\t255\tff\r\n", FactsRow{Deck: "d", Index: 65535, ManaValue: 255, Types: 0xff}},
++		{"d\t0\t0\ta0", FactsRow{Deck: "d", Index: 0, ManaValue: 0, Types: 0xa0}},
++	}
++	for _, tc := range good {
++		row, ok, err := ParseFactsLine([]byte(tc.line))
++		if err != nil || !ok || row != tc.want {
++			t.Errorf("ParseFactsLine(%q) = (%+v, %v, %v), want (%+v, true, nil)", tc.line, row, ok, err, tc.want)
++		}
++	}
++	bad := []struct {
++		line string
++		want error
++	}{
++		{"d\t1\t2", ErrFactsMissingColumn},
++		{"d", ErrFactsMissingColumn},
++		{"d\t1\t2\t01\textra", ErrFactsExtraColumn},
++		{"\t1\t2\t01", ErrFactsEmptyDeck},
++		{"d\t65536\t2\t01", ErrFactsBadIndex},
++		{"d\t-1\t2\t01", ErrFactsBadIndex},
++		{"d\t+1\t2\t01", ErrFactsBadIndex},
++		{"d\tx\t2\t01", ErrFactsBadIndex},
++		{"d\t\t2\t01", ErrFactsBadIndex},
++		{"d\t99999999999999999999\t2\t01", ErrFactsBadIndex},
++		{"d\t1\t256\t01", ErrFactsBadManaValue},
++		{"d\t1\tx\t01", ErrFactsBadManaValue},
++		{"d\t1\t2\tFF", ErrFactsBadTypes},
++		{"d\t1\t2\t0g", ErrFactsBadTypes},
++		{"d\t1\t2\t1", ErrFactsBadTypes},
++		{"d\t1\t2\t001", ErrFactsBadTypes},
++		{"d\t1\t2\t", ErrFactsBadTypes},
++		{"d\t1\t2\t\xc3\xa9", ErrFactsBadTypes},
++	}
++	for _, tc := range bad {
++		_, ok, err := ParseFactsLine([]byte(tc.line))
++		if ok || err != tc.want {
++			t.Errorf("ParseFactsLine(%q) = (ok=%v, err=%v), want (false, %v)", tc.line, ok, err, tc.want)
++		}
++	}
++}
++
++func TestDealtIndex(t *testing.T) {
++	line := `{"schema":1,"game":7,"seed":123456789,"first":2,"life":40,"seats":[` +
++		`{"deck":"deck_a.txt","commanders":[0],"hand":[1,2,3],"library":[4,5]},` +
++		`{"deck":"deck_b.txt","library":[9,8],"hand":[7],"commanders":[6]}]}`
++	g, err := ParseStart([]byte(line))
++	if err != nil {
++		t.Fatalf("ParseStart: %v", err)
++	}
++	wantGood := []struct {
++		r    uint16
++		seat uint8
++		idx  uint16
++	}{
++		{DealtRef(0, 0), 0, 0},
++		{DealtRef(0, 2), 0, 2},
++		{DealtRef(0, 5), 0, 5},
++		{DealtRef(1, 0), 1, 6},
++		{DealtRef(1, 3), 1, 8},
++	}
++	for _, tc := range wantGood {
++		seat, idx, ok := DealtIndex(&g, tc.r)
++		if !ok || seat != tc.seat || idx != tc.idx {
++			t.Errorf("DealtIndex(%d) = (%d, %d, %v), want (%d, %d, true)", tc.r, seat, idx, ok, tc.seat, tc.idx)
++		}
++	}
++	for _, r := range []uint16{DealtRef(0, 6), DealtRef(2, 0), DealtRef(7, 127), CreatedRef(0), SeatRef(0), RefNone} {
++		if seat, idx, ok := DealtIndex(&g, r); ok {
++			t.Errorf("DealtIndex(%d) = (%d, %d, true), want false", r, seat, idx)
++		}
++	}
++	if _, _, ok := DealtIndex(nil, DealtRef(0, 0)); ok {
++		t.Error("DealtIndex(nil, ...) = true, want false")
++	}
++}
 diff --git a/internal/xcanon/policy.go b/internal/xcanon/policy.go
 new file mode 100644
 index 0000000000..eacb5b05c3
@@ -7896,10 +10768,10 @@ index 0000000000..45e1bc0e6b
 +}
 diff --git a/internal/xcanon/trace.go b/internal/xcanon/trace.go
 new file mode 100644
-index 0000000000..b308f8c553
+index 0000000000..a604e2e5a2
 --- /dev/null
 +++ b/internal/xcanon/trace.go
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,229 @@
 +package xcanon
 +
 +import "strconv"
@@ -7916,6 +10788,8 @@ index 0000000000..b308f8c553
 +//	X g k class detail          (class: chance, stall, unencodable, error)
 +//	O g k action,action,...     (verbose: sorted options)
 +//	P g k projection-bytes-hex  (verbose: raw projection bytes)
++//	B g k view-hash             (bot view hash, before the D it informed)
++//	U g k view-bytes-hex        (verbose: raw bot view bytes)
 +
 +// Exception classes of an X record.
 +const (
@@ -8086,6 +10960,32 @@ index 0000000000..b308f8c553
 +func AppendProjectionBytes(dst []byte, game, k uint32, b []byte) []byte {
 +	const digits = "0123456789abcdef"
 +	dst = append(dst, "P\t"...)
++	dst = appendUint(dst, uint64(game))
++	dst = append(dst, '\t')
++	dst = appendUint(dst, uint64(k))
++	dst = append(dst, '\t')
++	for _, c := range b {
++		dst = append(dst, digits[c>>4], digits[c&0x0F])
++	}
++	return dst
++}
++
++// AppendBotView appends a B record (bot view hash, never part of the rolling
++// digest).
++func AppendBotView(dst []byte, game, k uint32, viewHash uint64) []byte {
++	dst = append(dst, "B\t"...)
++	dst = appendUint(dst, uint64(game))
++	dst = append(dst, '\t')
++	dst = appendUint(dst, uint64(k))
++	dst = append(dst, '\t')
++	return appendHex16(dst, viewHash)
++}
++
++// AppendViewBytes appends a U record (verbose raw bot view bytes, never part
++// of the rolling digest).
++func AppendViewBytes(dst []byte, game, k uint32, b []byte) []byte {
++	const digits = "0123456789abcdef"
++	dst = append(dst, "U\t"...)
 +	dst = appendUint(dst, uint64(game))
 +	dst = append(dst, '\t')
 +	dst = appendUint(dst, uint64(k))
@@ -10254,10 +13154,10 @@ index 0000000000..192345365c
 +main "$@"
 diff --git a/scripts/perf-compare-run.py b/scripts/perf-compare-run.py
 new file mode 100755
-index 0000000000..51aab0c282
+index 0000000000..92cffd45c8
 --- /dev/null
 +++ b/scripts/perf-compare-run.py
-@@ -0,0 +1,1657 @@
+@@ -0,0 +1,1811 @@
 +#!/usr/bin/env python3
 +"""perf-compare-run.py: cross-engine parity and timed throughput runner, one results file.
 +
@@ -10265,7 +13165,7 @@ index 0000000000..51aab0c282
 +below 0.1, no other busy process of this user); never run timed rounds on a loaded box.
 +
 +  perf-compare-run.py run --out DIR --decks DIR [--cards DIR] [--seats 2|4] [--parity] [--parity-only]
-+      [--parity-games N] [--parity-py PATH] [--seed-list FILE] [--trace-verbose]
++      [--dry-run] [--parity-games N] [--parity-py PATH] [--seed-list FILE] [--trace-verbose]
 +      [--perf-policies "canon-fixed canon-random"] [--chance-exclude FILE]
 +      [--skip-engine NAME=REASON]... [--rounds 6] [--target-secs 3] [--min-games 40]
 +      [--max-games 20000] [--core N] [--sweep "1 8 all"] [--instructions auto|perf|none]
@@ -10273,13 +13173,15 @@ index 0000000000..51aab0c282
 +  perf-compare-run.py report --out DIR | --in FILE
 +
 +With `--parity` (default `--seats 4`), a parity phase runs first: gaussian deals `--start-out
-+start.jsonl` over the seed list (for `*-sub.txt` substituted lists, runs the zero-stand-in deck
-+check first, exits 3 with a `subs.py` command on any refusal, and skips the card-dropping chance
-+filter; otherwise applies the chance filter, lists dropped cards in `excluded.tsv`, and enforces
-+the 60% nonland retention floor per deck); every active engine plays `start.jsonl` under
-+`canon-fixed` then `canon-random` with full traces; `parity.py compare` compares each policy. Timed rounds then run each engine in perf mode on the same
-+start; a perf row is valid only when its `trace_hash` equals the parity run's for that engine
-+and policy, else it is marked `different game` and left out of every comparison.
++start.jsonl --facts-out facts.tsv` over the seed list (for `*-sub.txt` substituted lists, runs the
++zero-stand-in deck check first, exits 3 with a `subs.py` command on any refusal, and skips the
++card-dropping chance filter; otherwise applies the chance filter, lists dropped cards in
++`excluded.tsv`, and enforces the 60% nonland retention floor per deck); every active engine plays
++`start.jsonl` under `canon-fixed`, `canon-random`, and `canon-heuristic` (gaussian, gorge, and
++dirac with `facts.tsv`; third-party skipped for `canon-heuristic`) with full traces; `parity.py
++compare` self-checks and compares each policy. Timed rounds then run each engine in perf mode on
++the same start; a perf row is valid only when its `trace_hash` equals the parity run's for that
++engine and policy, else it is marked `different game` and left out of every comparison.
 +
 +Everything goes to DIR/results.json (one file); per-run artefacts under DIR/work, DIR/digests,
 +and DIR/parity. Never under /tmp.
@@ -10292,6 +13194,7 @@ index 0000000000..51aab0c282
 +import os
 +import platform
 +import re
++import shlex
 +import shutil
 +import statistics
 +import struct
@@ -10306,8 +13209,10 @@ index 0000000000..51aab0c282
 +    "instructions_per_game", "instructions_per_decision", "cycles_per_game", "ipc",
 +    "turns_per_game", "decisions_per_game", "self_ns_per_game",
 +]
-+PARITY_POLICIES = ("canon-fixed", "canon-random")
-+POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random"}
++PARITY_POLICIES = ("canon-fixed", "canon-random", "canon-heuristic")
++POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random", "canon-heuristic": "heuristic"}
++THIRD_PARTY_ENGINES = ("third-party", "third-party-lto")
++THIRD_PARTY_HEURISTIC_SKIP = "two-seat driver, no bot view yet; owner question D-XB2"
 +FNV1A_OFFSET = 0xCBF29CE484222325
 +FNV1A_PRIME = 0x00000100000001B3
 +MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -10792,17 +13697,23 @@ index 0000000000..51aab0c282
 +
 +
 +def canon_args(name, seats, decks_dir, games, policy, seeds_path, start_path, trace_path="",
-+               start_out="", verbose=False, digest_path=""):
++               start_out="", facts_out="", facts_path="", verbose=False, digest_path=""):
 +    """Build engine-specific CLI flags for a canonical parity or perf-mode invocation."""
 +    args = ["--seats", str(seats), "--decks", decks_dir, "--games", str(games), "--policy", policy]
 +    if name == "gaussian":
 +        args += ["--seed-list", seeds_path]
 +        if start_out:
 +            args += ["--start-out", start_out]
++        if facts_out:
++            args += ["--facts-out", facts_out]
++        if facts_path:
++            args += ["--facts", facts_path]
 +        if digest_path:
 +            args += ["--digest", digest_path]
 +    else:
 +        args += ["--start", start_path]
++        if facts_path:
++            args += ["-facts", facts_path]
 +    if trace_path:
 +        args += ["--trace", trace_path]
 +        if verbose:
@@ -10992,7 +13903,7 @@ index 0000000000..51aab0c282
 +    }
 +
 +
-+def run_parity_compare(parity_py, traces, out_json, perf_path=None):
++def run_parity_compare(parity_py, traces, out_json, perf_path=None, skipped=None):
 +    cmd = [sys.executable, "-I", parity_py, "compare"]
 +    for eng, path in sorted(traces.items()):
 +        cmd += ["--trace", f"{eng}={path}"]
@@ -11004,15 +13915,91 @@ index 0000000000..51aab0c282
 +        die(f"parity.py compare failed: {r.stderr.strip()[-2000:]}")
 +    if r.stdout.strip():
 +        print(r.stdout.strip(), flush=True)
-+    return json.load(open(out_json))
++    with open(out_json, encoding="utf-8") as fh:
++        doc = json.load(fh)
++    if skipped:
++        doc["skipped_engines"] = dict(sorted(skipped.items()))
++        with open(out_json, "w", encoding="utf-8") as fh:
++            json.dump(doc, fh, indent=1, sort_keys=True)
++            fh.write("\n")
++    return doc
++
++
++def self_check_parity_trace(parity_py, policy, traces, work):
++    """Verify a trace compared with itself is 100% identical (once per policy)."""
++    if not traces:
++        return
++    eng = "gaussian" if "gaussian" in traces else sorted(traces)[0]
++    tr_path = traces[eng]
++    tag = POLICY_TAG[policy]
++    out_json = os.path.join(work, f"selfcheck-{tag}.json")
++    cmd = [
++        sys.executable, "-I", parity_py, "compare",
++        "--trace", f"self-a={tr_path}",
++        "--trace", f"self-b={tr_path}",
++        "--out", out_json,
++    ]
++    r = subprocess.run(cmd, capture_output=True, text=True)
++    if r.returncode != 0:
++        die(f"parity self-check failed for {policy} ({eng}): {r.stderr.strip()[-2000:]}")
++    with open(out_json, encoding="utf-8") as fh:
++        doc = json.load(fh)
++    a = doc["all"]
++    ok = (
++        a["identical"] == a["games_compared"]
++        and not a["class_histogram"]
++        and (a["games_compared"] == 0 or a["identical_rate"] == 1.0)
++    )
++    if not ok:
++        die(
++            f"parity self-check failed for {policy} ({eng}): "
++            f"{a['identical']}/{a['games_compared']} identical, classes={a['class_histogram']}"
++        )
++
++
++def print_parity_dry_run(a, out, decks_dir, engines, seats, parity_py, seeds_path, n_parity):
++    """Print the parity phase's planned engine and compare commands without running engines."""
++    ordered = [e for e in engines if e[0] == "gaussian"] + [e for e in engines if e[0] != "gaussian"]
++    start_path = os.path.join(out, "start.jsonl")
++    facts_path = os.path.join(out, "facts.tsv")
++    parity_dir = os.path.join(out, "parity")
++    for policy in PARITY_POLICIES:
++        tag = POLICY_TAG[policy]
++        traces = {}
++        saw_tp = False
++        for name, binary in ordered:
++            if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                saw_tp = saw_tp or (name == "third-party")
++                print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
++                continue
++            tr_path = os.path.join(parity_dir, f"{name}.{tag}.trace")
++            traces[name] = tr_path
++            want_start_out = start_path if (name == "gaussian" and policy == "canon-fixed") else ""
++            want_facts_out = facts_path if (name == "gaussian" and policy == "canon-fixed") else ""
++            want_facts = facts_path if policy == "canon-heuristic" else ""
++            args = canon_args(
++                name, seats, decks_dir, n_parity, policy, seeds_path, start_path,
++                trace_path=tr_path, start_out=want_start_out, facts_out=want_facts_out,
++                facts_path=want_facts, verbose=a.trace_verbose,
++            )
++            print(shlex.join([binary] + args), flush=True)
++        if policy == "canon-heuristic" and not saw_tp:
++            print(f"third-party: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
++        out_json = os.path.join(out, f"parity-{tag}.json")
++        cmp_cmd = ["python3", "-I", parity_py, "compare"]
++        for eng, path in sorted(traces.items()):
++            cmp_cmd += ["--trace", f"{eng}={path}"]
++        cmp_cmd += ["--out", out_json]
++        print(shlex.join(cmp_cmd), flush=True)
 +
 +
 +def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, manifest,
 +                     seeds, n_parity, skip_chance_filter=False):
-+    """Run chance filter (unless skipped for -sub lists), start generation, traces, and parity.py compare."""
++    """Run chance filter (unless skipped for -sub lists), start/facts generation, traces, and parity.py compare."""
 +    parity_dir = os.path.join(out, "parity")
 +    os.makedirs(parity_dir, exist_ok=True)
 +    start_path = os.path.join(out, "start.jsonl")
++    facts_path = os.path.join(out, "facts.tsv")
 +    excluded_path = os.path.join(out, "excluded.tsv")
 +    parity_seeds_path = os.path.join(work, "seeds-parity.txt")
 +    write_seed_file(parity_seeds_path, seeds[:n_parity])
@@ -11048,13 +14035,15 @@ index 0000000000..51aab0c282
 +                f"random stream first (gaussian has Tape in crates/gx-state/src/rng.rs)")
 +        cur_decks_dir = filtered_decks_dir
 +
-+    # Ordered engine list: gaussian first so it writes start.jsonl before the others read it.
++    # Ordered engine list: gaussian first so it writes start.jsonl and facts.tsv before the others read them.
 +    ordered = [e for e in engines if e[0] == "gaussian"] + [e for e in engines if e[0] != "gaussian"]
 +    traces_by_policy = {}
 +    parity_hashes = {}
 +    prefix_hashes = {}
 +    parity_runs = {}
++    policy_skipped = {}
 +    start_sha = ""
++    facts_sha = ""
 +    cf_rounds = 0
 +    max_rounds = 1 if skip_chance_filter else MAX_CHANCE_ROUNDS
 +
@@ -11064,17 +14053,26 @@ index 0000000000..51aab0c282
 +        parity_hashes = {p: {} for p in PARITY_POLICIES}
 +        prefix_hashes = {p: {} for p in PARITY_POLICIES}
 +        parity_runs = {p: {} for p in PARITY_POLICIES}
++        policy_skipped = {}
 +        start_games = []
 +
 +        for policy in PARITY_POLICIES:
 +            tag = POLICY_TAG[policy]
++            pol_skips = {}
 +            for name, binary in ordered:
++                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                    pol_skips[name] = THIRD_PARTY_HEURISTIC_SKIP
++                    print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
++                    continue
 +                tr_path = os.path.join(parity_dir, f"{name}.{tag}.trace")
 +                pre = os.path.join(work, f"parity-{name}-{tag}")
 +                want_start_out = start_path if (name == "gaussian" and policy == "canon-fixed") else ""
++                want_facts_out = facts_path if (name == "gaussian" and policy == "canon-fixed") else ""
++                want_facts = facts_path if policy == "canon-heuristic" else ""
 +                args = canon_args(name, seats, cur_decks_dir, n_parity, policy,
 +                                  parity_seeds_path, start_path, trace_path=tr_path,
-+                                  start_out=want_start_out, verbose=a.trace_verbose)
++                                  start_out=want_start_out, facts_out=want_facts_out,
++                                  facts_path=want_facts, verbose=a.trace_verbose)
 +                m = run_once(core, binary, args, pre, False, extra_env=engine_env(name, manifest, start_sha))
 +                if want_start_out:
 +                    start_sha = sha256(start_path)
@@ -11082,6 +14080,10 @@ index 0000000000..51aab0c282
 +                        start_games = [json.loads(ln) for ln in sfh if ln.strip()]
 +                    if len(start_games) != n_parity:
 +                        die(f"gaussian wrote {len(start_games)} start lines, expected {n_parity}")
++                if want_facts_out:
++                    if not os.path.isfile(facts_path):
++                        die(f"gaussian did not write {facts_path}")
++                    facts_sha = sha256(facts_path)
 +                ph = trace_prefix_hashes(tr_path, n_parity)
 +                reported = m.get("trace_hash")
 +                if reported and reported != ph[n_parity]:
@@ -11091,6 +14093,11 @@ index 0000000000..51aab0c282
 +                prefix_hashes[policy][name] = ph
 +                parity_runs[policy][name] = m
 +                print(f"parity {policy} {name}: {n_parity} games, trace_hash={parity_hashes[policy][name]}", flush=True)
++            if policy == "canon-heuristic" and "third-party" not in pol_skips:
++                pol_skips["third-party"] = THIRD_PARTY_HEURISTIC_SKIP
++                print(f"third-party: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
++            if pol_skips:
++                policy_skipped[policy] = pol_skips
 +
 +        if skip_chance_filter:
 +            break
@@ -11125,16 +14132,22 @@ index 0000000000..51aab0c282
 +    parity_docs = {}
 +    for policy in PARITY_POLICIES:
 +        tag = POLICY_TAG[policy]
++        self_check_parity_trace(parity_py, policy, traces_by_policy[policy], work)
 +        out_json = os.path.join(out, f"parity-{tag}.json")
-+        parity_docs[policy] = run_parity_compare(parity_py, traces_by_policy[policy], out_json)
++        parity_docs[policy] = run_parity_compare(
++            parity_py, traces_by_policy[policy], out_json, skipped=policy_skipped.get(policy)
++        )
 +
 +    return {
 +        "decks_dir": cur_decks_dir,
 +        "start_path": start_path,
 +        "start_sha256": start_sha,
++        "facts_path": facts_path,
++        "facts_sha256": facts_sha,
 +        "games": n_parity,
 +        "chance_filter": cf_info,
 +        "chance_excluded_by_engine": chance_excluded_by_engine,
++        "policy_skipped": policy_skipped,
 +        "traces": traces_by_policy,
 +        "parity_hashes": parity_hashes,
 +        "prefix_hashes": prefix_hashes,
@@ -11172,6 +14185,7 @@ index 0000000000..51aab0c282
 +    ap.add_argument("--seats", type=int, default=0, help="seat count (default 4 with --parity, else 2)")
 +    ap.add_argument("--parity", action="store_true", help="run parity phase first, then timed canon perf rows")
 +    ap.add_argument("--parity-only", action="store_true", help="run parity phase only (skip timed rounds)")
++    ap.add_argument("--dry-run", action="store_true", help="print planned parity commands without running engines")
 +    ap.add_argument("--parity-games", type=int, default=0, help="games for parity traces (0: auto)")
 +    ap.add_argument("--parity-py", default="", help="path to tools/xengine/parity/parity.py")
 +    ap.add_argument("--seed-list", default="", help="input seed list file (one u64 per line)")
@@ -11219,14 +14233,14 @@ index 0000000000..51aab0c282
 +        name, _, path = spec.partition("=")
 +        if not name or not path:
 +            die(f"bad engine spec: {spec}")
-+        if a.parity and seats != 2 and name in ("third-party", "third-party-lto"):
++        if a.parity and seats != 2 and name in THIRD_PARTY_ENGINES:
 +            reason = f"driver seats 2 only (run uses --seats {seats})"
 +            skipped_engines[name] = reason
 +            print(f"parity: skipping {name}: {reason}", flush=True)
 +            continue
-+        if not os.access(path, os.X_OK):
++        if not a.dry_run and not os.access(path, os.X_OK):
 +            die(f"binary not executable: {spec}")
-+        engines.append((name, os.path.realpath(path)))
++        engines.append((name, path if a.dry_run else os.path.realpath(path)))
 +    if a.parity and not any(n == "third-party" for n, _ in engines) and "third-party" not in skipped_engines:
 +        skipped_engines["third-party"] = "not provided (quarantine box only)"
 +        print("parity: skipping third-party: not provided (quarantine box only)", flush=True)
@@ -11234,6 +14248,24 @@ index 0000000000..51aab0c282
 +        die("no active engine binaries left to run")
 +    if a.parity and not any(n == "gaussian" for n, _ in engines):
 +        die("--parity requires gaussian=<path> to deal start.jsonl")
++    if a.dry_run:
++        if not a.parity:
++            die("--dry-run requires --parity or --parity-only")
++        input_seeds = read_seed_file(a.seed_list) if a.seed_list else None
++        if a.parity_games > 0:
++            n_parity = a.parity_games
++        elif input_seeds is not None:
++            n_parity = len(input_seeds)
++        elif a.parity_only:
++            n_parity = a.games if a.games > 0 else 10
++        elif a.games > 0:
++            n_parity = 3 * a.games
++        else:
++            n_parity = max(a.min_games, 40)
++        parity_py = find_parity_py(a.parity_py, engines)
++        seeds_path = os.path.realpath(a.seed_list) if a.seed_list else os.path.join(out, "work", "seeds-parity.txt")
++        print_parity_dry_run(a, out, decks, engines, seats, parity_py, seeds_path, n_parity)
++        return
 +
 +    phys = physical_cores()
 +    core = a.core if a.core >= 0 else phys[-1]
@@ -11290,15 +14322,18 @@ index 0000000000..51aab0c282
 +        parity_doc = {
 +            "start_file": parity_info["start_path"],
 +            "start_sha256": parity_info["start_sha256"],
++            "facts_file": parity_info["facts_path"],
++            "facts_sha256": parity_info["facts_sha256"],
 +            "games": parity_info["games"],
 +            "chance_filter": parity_info["chance_filter"],
 +            "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
 +            "skipped_engines": skipped_engines,
++            "skipped_by_policy": parity_info["policy_skipped"],
 +            "traces": parity_info["traces"],
 +            "trace_hashes": parity_info["parity_hashes"],
-+            "canon-fixed": parity_info["docs"]["canon-fixed"],
-+            "canon-random": parity_info["docs"]["canon-random"],
 +        }
++        for pol in PARITY_POLICIES:
++            parity_doc[pol] = parity_info["docs"][pol]
 +        if deck_check_info is not None:
 +            parity_doc["deck_check"] = deck_check_info
 +        doc = {
@@ -11392,14 +14427,17 @@ index 0000000000..51aab0c282
 +    if a.parity:
 +        for policy in perf_policies:
 +            tag = POLICY_TAG[policy]
++            want_facts = parity_info["facts_path"] if policy == "canon-heuristic" else ""
 +            for name, binary in engines:
++                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                    continue
 +                need = 3 * games_g[name]
 +                if need <= parity_info["games"]:
 +                    continue
 +                ref_tr = os.path.join(work, f"ref-{name}-{tag}.trace")
 +                pre = os.path.join(work, f"ref-{name}-{tag}")
 +                args = canon_args(name, seats, active_decks_dir, need, policy,
-+                                  seeds, start_path, trace_path=ref_tr)
++                                  seeds, start_path, trace_path=ref_tr, facts_path=want_facts)
 +                m = run_once(core, binary, args, pre, False,
 +                             extra_env=engine_env(name, manifest, start_sha))
 +                ph = trace_prefix_hashes(ref_tr, need)
@@ -11419,14 +14457,17 @@ index 0000000000..51aab0c282
 +            quiet = l1 / len(phys) < 0.1
 +            for pos in range(len(engines)):
 +                name, binary = engines[(pos + r) % len(engines)]
++                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                    continue
 +                g = games_g[name]
 +                res = {}
++                want_facts = parity_info["facts_path"] if (a.parity and policy == "canon-heuristic") else ""
 +                for tag, n in (("g", g), ("3g", 3 * g)):
 +                    pre = os.path.join(work, f"r{r}-{ptag}-{name}-{tag}")
 +                    dig = os.path.join(out, "digests", f"r{r}-{ptag}-{name}-{tag}.tsv")
 +                    if a.parity:
 +                        args = canon_args(name, seats, active_decks_dir, n, policy,
-+                                          seeds, start_path,
++                                          seeds, start_path, facts_path=want_facts,
 +                                          digest_path=dig if name == "gaussian" else "")
 +                        m = run_once(core, binary, args, pre, use_perf,
 +                                     extra_env=engine_env(name, manifest, start_sha))
@@ -11509,7 +14550,9 @@ index 0000000000..51aab0c282
 +        for w in range(n_cores):
 +            pre = os.path.join(work, f"sweep-{name}-c{n_cores}-{tag}-w{w}")
 +            if a.parity:
-+                sargs = canon_args(name, seats, active_decks_dir, n_games, sweep_policy, seeds, start_path)
++                want_facts = parity_info["facts_path"] if sweep_policy == "canon-heuristic" else ""
++                sargs = canon_args(name, seats, active_decks_dir, n_games, sweep_policy, seeds, start_path,
++                                   facts_path=want_facts)
 +                env = dict(os.environ, GOMAXPROCS="1", **engine_env(name, manifest, start_sha))
 +            else:
 +                sargs = fixed_args(n_games, seeds, pre + ".tsv")
@@ -11580,7 +14623,9 @@ index 0000000000..51aab0c282
 +                json.dump({"summary": valid_only}, fh)
 +            out_json = os.path.join(out, f"parity-{tag}.json")
 +            parity_info["docs"][policy] = run_parity_compare(
-+                parity_py, parity_info["traces"][policy], out_json, perf_path=tmp_perf)
++                parity_py, parity_info["traces"][policy], out_json, perf_path=tmp_perf,
++                skipped=parity_info["policy_skipped"].get(policy),
++            )
 +    else:
 +        summary = {}
 +        for name, _ in engines:
@@ -11609,15 +14654,18 @@ index 0000000000..51aab0c282
 +        parity_doc = {
 +            "start_file": parity_info["start_path"],
 +            "start_sha256": parity_info["start_sha256"],
++            "facts_file": parity_info["facts_path"],
++            "facts_sha256": parity_info["facts_sha256"],
 +            "games": parity_info["games"],
 +            "chance_filter": parity_info["chance_filter"],
 +            "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
 +            "skipped_engines": skipped_engines,
++            "skipped_by_policy": parity_info["policy_skipped"],
 +            "traces": parity_info["traces"],
 +            "trace_hashes": parity_info["parity_hashes"],
-+            "canon-fixed": parity_info["docs"]["canon-fixed"],
-+            "canon-random": parity_info["docs"]["canon-random"],
 +        }
++        for pol in PARITY_POLICIES:
++            parity_doc[pol] = parity_info["docs"][pol]
 +        if deck_check_info is not None:
 +            parity_doc["deck_check"] = deck_check_info
 +        doc["parity"] = parity_doc
@@ -11803,6 +14851,8 @@ index 0000000000..51aab0c282
 +    print("## Parity")
 +    print()
 +    print(f"- start file sha256: `{par.get('start_sha256', '-')}` ({par.get('games', 0)} games)")
++    if par.get("facts_sha256"):
++        print(f"- facts file sha256: `{par['facts_sha256']}`")
 +    skipped = par.get("skipped_engines") or {}
 +    for eng, reason in sorted(skipped.items()):
 +        print(f"- skipped `{eng}`: {reason}")
@@ -11834,6 +14884,10 @@ index 0000000000..51aab0c282
 +        print()
 +        print(f"### Parity: {pol}")
 +        print()
++        for eng, reason in sorted((pdoc.get("skipped_engines") or {}).items()):
++            print(f"- skipped `{eng}`: {reason}")
++        if pdoc.get("skipped_engines"):
++            print()
 +        print(f"All engines ({', '.join(pdoc['engines'])}): **{a['identical']}/{a['games_compared']}** "
 +              f"identical ({rate}), mean agreement depth {depth}, {a['games_excluded']} excluded.")
 +        print()
@@ -11917,10 +14971,10 @@ index 0000000000..51aab0c282
 +    main()
 diff --git a/scripts/perf-compare.sh b/scripts/perf-compare.sh
 new file mode 100755
-index 0000000000..6a1d19252a
+index 0000000000..5405c297a5
 --- /dev/null
 +++ b/scripts/perf-compare.sh
-@@ -0,0 +1,258 @@
+@@ -0,0 +1,259 @@
 +#!/usr/bin/env bash
 +# perf-compare.sh: cross-engine two-seat throughput harness (four-seat rows
 +# stay out until the third-party engine can seat four; --seats 4 remains supported where
@@ -11935,15 +14989,16 @@ index 0000000000..6a1d19252a
 +#       Exits 1 unless load1/core < 0.1 and no process of this user other than
 +#       the shell is above 5% CPU (checked via `ps -eo`).
 +#
-+#   run --out DIR --decks DIR [--seats 2|4] [--parity] [--parity-only]
++#   run --out DIR --decks DIR [--seats 2|4] [--parity] [--parity-only] [--dry-run]
 +#       [--parity-games N] [--parity-py PATH] [--seed-list FILE] [--trace-verbose]
 +#       [--perf-policies "canon-fixed canon-random"] [--rounds 6] [--target-secs 3]
 +#       [--core N] [--sweep "1 8 all"] [--instructions auto|perf|none]
 +#       [--manifest FILE] name=path [name=path ...]
 +#       Runs `check` (no override), then scripts/perf-compare-run.py. With
 +#       --parity (default --seats 4), runs a parity phase first (gaussian deals
-+#       start.jsonl after the chance filter, each engine writes canon-fixed and
-+#       canon-random traces, parity.py compares), then runs timed perf rounds on
++#       start.jsonl and facts.tsv after the chance filter, each engine writes
++#       canon-fixed, canon-random, and canon-heuristic traces with third-party
++#       skipped for canon-heuristic, and parity.py compares), then runs timed perf rounds on
 +#       the same start (rows are valid only when their trace_hash matches the
 +#       parity run's). Otherwise runs per-engine 0-game floor, warm sizing, R
 +#       rotated rounds of G and 3G games pinned to one core (GOMAXPROCS=1) under

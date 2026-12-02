@@ -5,7 +5,7 @@ Called by `scripts/perf-compare.sh run` after its quietness check (load1 per phy
 below 0.1, no other busy process of this user); never run timed rounds on a loaded box.
 
   perf-compare-run.py run --out DIR --decks DIR [--cards DIR] [--seats 2|4] [--parity] [--parity-only]
-      [--parity-games N] [--parity-py PATH] [--seed-list FILE] [--trace-verbose]
+      [--dry-run] [--parity-games N] [--parity-py PATH] [--seed-list FILE] [--trace-verbose]
       [--perf-policies "canon-fixed canon-random"] [--chance-exclude FILE]
       [--skip-engine NAME=REASON]... [--rounds 6] [--target-secs 3] [--min-games 40]
       [--max-games 20000] [--core N] [--sweep "1 8 all"] [--instructions auto|perf|none]
@@ -13,13 +13,15 @@ below 0.1, no other busy process of this user); never run timed rounds on a load
   perf-compare-run.py report --out DIR | --in FILE
 
 With `--parity` (default `--seats 4`), a parity phase runs first: gaussian deals `--start-out
-start.jsonl` over the seed list (for `*-sub.txt` substituted lists, runs the zero-stand-in deck
-check first, exits 3 with a `subs.py` command on any refusal, and skips the card-dropping chance
-filter; otherwise applies the chance filter, lists dropped cards in `excluded.tsv`, and enforces
-the 60% nonland retention floor per deck); every active engine plays `start.jsonl` under
-`canon-fixed` then `canon-random` with full traces; `parity.py compare` compares each policy. Timed rounds then run each engine in perf mode on the same
-start; a perf row is valid only when its `trace_hash` equals the parity run's for that engine
-and policy, else it is marked `different game` and left out of every comparison.
+start.jsonl --facts-out facts.tsv` over the seed list (for `*-sub.txt` substituted lists, runs the
+zero-stand-in deck check first, exits 3 with a `subs.py` command on any refusal, and skips the
+card-dropping chance filter; otherwise applies the chance filter, lists dropped cards in
+`excluded.tsv`, and enforces the 60% nonland retention floor per deck); every active engine plays
+`start.jsonl` under `canon-fixed`, `canon-random`, and `canon-heuristic` (gaussian, gorge, and
+dirac with `facts.tsv`; third-party skipped for `canon-heuristic`) with full traces; `parity.py
+compare` self-checks and compares each policy. Timed rounds then run each engine in perf mode on
+the same start; a perf row is valid only when its `trace_hash` equals the parity run's for that
+engine and policy, else it is marked `different game` and left out of every comparison.
 
 Everything goes to DIR/results.json (one file); per-run artefacts under DIR/work, DIR/digests,
 and DIR/parity. Never under /tmp.
@@ -32,6 +34,7 @@ import math
 import os
 import platform
 import re
+import shlex
 import shutil
 import statistics
 import struct
@@ -46,8 +49,10 @@ METRICS = [
     "instructions_per_game", "instructions_per_decision", "cycles_per_game", "ipc",
     "turns_per_game", "decisions_per_game", "self_ns_per_game",
 ]
-PARITY_POLICIES = ("canon-fixed", "canon-random")
-POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random"}
+PARITY_POLICIES = ("canon-fixed", "canon-random", "canon-heuristic")
+POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random", "canon-heuristic": "heuristic"}
+THIRD_PARTY_ENGINES = ("third-party", "third-party-lto")
+THIRD_PARTY_HEURISTIC_SKIP = "two-seat driver, no bot view yet; owner question D-XB2"
 FNV1A_OFFSET = 0xCBF29CE484222325
 FNV1A_PRIME = 0x00000100000001B3
 MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -532,17 +537,23 @@ def write_excluded_tsv(path, excluded):
 
 
 def canon_args(name, seats, decks_dir, games, policy, seeds_path, start_path, trace_path="",
-               start_out="", verbose=False, digest_path=""):
+               start_out="", facts_out="", facts_path="", verbose=False, digest_path=""):
     """Build engine-specific CLI flags for a canonical parity or perf-mode invocation."""
     args = ["--seats", str(seats), "--decks", decks_dir, "--games", str(games), "--policy", policy]
     if name == "gaussian":
         args += ["--seed-list", seeds_path]
         if start_out:
             args += ["--start-out", start_out]
+        if facts_out:
+            args += ["--facts-out", facts_out]
+        if facts_path:
+            args += ["--facts", facts_path]
         if digest_path:
             args += ["--digest", digest_path]
     else:
         args += ["--start", start_path]
+        if facts_path:
+            args += ["-facts", facts_path]
     if trace_path:
         args += ["--trace", trace_path]
         if verbose:
@@ -732,7 +743,7 @@ def run_sub_deck_check(decks_dir, sub_files, seats, out, engines, explicit_cards
     }
 
 
-def run_parity_compare(parity_py, traces, out_json, perf_path=None):
+def run_parity_compare(parity_py, traces, out_json, perf_path=None, skipped=None):
     cmd = [sys.executable, "-I", parity_py, "compare"]
     for eng, path in sorted(traces.items()):
         cmd += ["--trace", f"{eng}={path}"]
@@ -744,15 +755,91 @@ def run_parity_compare(parity_py, traces, out_json, perf_path=None):
         die(f"parity.py compare failed: {r.stderr.strip()[-2000:]}")
     if r.stdout.strip():
         print(r.stdout.strip(), flush=True)
-    return json.load(open(out_json))
+    with open(out_json, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    if skipped:
+        doc["skipped_engines"] = dict(sorted(skipped.items()))
+        with open(out_json, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=1, sort_keys=True)
+            fh.write("\n")
+    return doc
+
+
+def self_check_parity_trace(parity_py, policy, traces, work):
+    """Verify a trace compared with itself is 100% identical (once per policy)."""
+    if not traces:
+        return
+    eng = "gaussian" if "gaussian" in traces else sorted(traces)[0]
+    tr_path = traces[eng]
+    tag = POLICY_TAG[policy]
+    out_json = os.path.join(work, f"selfcheck-{tag}.json")
+    cmd = [
+        sys.executable, "-I", parity_py, "compare",
+        "--trace", f"self-a={tr_path}",
+        "--trace", f"self-b={tr_path}",
+        "--out", out_json,
+    ]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        die(f"parity self-check failed for {policy} ({eng}): {r.stderr.strip()[-2000:]}")
+    with open(out_json, encoding="utf-8") as fh:
+        doc = json.load(fh)
+    a = doc["all"]
+    ok = (
+        a["identical"] == a["games_compared"]
+        and not a["class_histogram"]
+        and (a["games_compared"] == 0 or a["identical_rate"] == 1.0)
+    )
+    if not ok:
+        die(
+            f"parity self-check failed for {policy} ({eng}): "
+            f"{a['identical']}/{a['games_compared']} identical, classes={a['class_histogram']}"
+        )
+
+
+def print_parity_dry_run(a, out, decks_dir, engines, seats, parity_py, seeds_path, n_parity):
+    """Print the parity phase's planned engine and compare commands without running engines."""
+    ordered = [e for e in engines if e[0] == "gaussian"] + [e for e in engines if e[0] != "gaussian"]
+    start_path = os.path.join(out, "start.jsonl")
+    facts_path = os.path.join(out, "facts.tsv")
+    parity_dir = os.path.join(out, "parity")
+    for policy in PARITY_POLICIES:
+        tag = POLICY_TAG[policy]
+        traces = {}
+        saw_tp = False
+        for name, binary in ordered:
+            if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
+                saw_tp = saw_tp or (name == "third-party")
+                print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
+                continue
+            tr_path = os.path.join(parity_dir, f"{name}.{tag}.trace")
+            traces[name] = tr_path
+            want_start_out = start_path if (name == "gaussian" and policy == "canon-fixed") else ""
+            want_facts_out = facts_path if (name == "gaussian" and policy == "canon-fixed") else ""
+            want_facts = facts_path if policy == "canon-heuristic" else ""
+            args = canon_args(
+                name, seats, decks_dir, n_parity, policy, seeds_path, start_path,
+                trace_path=tr_path, start_out=want_start_out, facts_out=want_facts_out,
+                facts_path=want_facts, verbose=a.trace_verbose,
+            )
+            print(shlex.join([binary] + args), flush=True)
+        if policy == "canon-heuristic" and not saw_tp:
+            print(f"third-party: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
+        out_json = os.path.join(out, f"parity-{tag}.json")
+        cmp_cmd = ["python3", "-I", parity_py, "compare"]
+        for eng, path in sorted(traces.items()):
+            cmp_cmd += ["--trace", f"{eng}={path}"]
+        cmp_cmd += ["--out", out_json]
+        print(shlex.join(cmp_cmd), flush=True)
 
 
 def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, manifest,
                      seeds, n_parity, skip_chance_filter=False):
-    """Run chance filter (unless skipped for -sub lists), start generation, traces, and parity.py compare."""
+    """Run chance filter (unless skipped for -sub lists), start/facts generation, traces, and parity.py compare."""
     parity_dir = os.path.join(out, "parity")
     os.makedirs(parity_dir, exist_ok=True)
     start_path = os.path.join(out, "start.jsonl")
+    facts_path = os.path.join(out, "facts.tsv")
     excluded_path = os.path.join(out, "excluded.tsv")
     parity_seeds_path = os.path.join(work, "seeds-parity.txt")
     write_seed_file(parity_seeds_path, seeds[:n_parity])
@@ -788,13 +875,15 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
                 f"random stream first (gaussian has Tape in crates/gx-state/src/rng.rs)")
         cur_decks_dir = filtered_decks_dir
 
-    # Ordered engine list: gaussian first so it writes start.jsonl before the others read it.
+    # Ordered engine list: gaussian first so it writes start.jsonl and facts.tsv before the others read them.
     ordered = [e for e in engines if e[0] == "gaussian"] + [e for e in engines if e[0] != "gaussian"]
     traces_by_policy = {}
     parity_hashes = {}
     prefix_hashes = {}
     parity_runs = {}
+    policy_skipped = {}
     start_sha = ""
+    facts_sha = ""
     cf_rounds = 0
     max_rounds = 1 if skip_chance_filter else MAX_CHANCE_ROUNDS
 
@@ -804,17 +893,26 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
         parity_hashes = {p: {} for p in PARITY_POLICIES}
         prefix_hashes = {p: {} for p in PARITY_POLICIES}
         parity_runs = {p: {} for p in PARITY_POLICIES}
+        policy_skipped = {}
         start_games = []
 
         for policy in PARITY_POLICIES:
             tag = POLICY_TAG[policy]
+            pol_skips = {}
             for name, binary in ordered:
+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
+                    pol_skips[name] = THIRD_PARTY_HEURISTIC_SKIP
+                    print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
+                    continue
                 tr_path = os.path.join(parity_dir, f"{name}.{tag}.trace")
                 pre = os.path.join(work, f"parity-{name}-{tag}")
                 want_start_out = start_path if (name == "gaussian" and policy == "canon-fixed") else ""
+                want_facts_out = facts_path if (name == "gaussian" and policy == "canon-fixed") else ""
+                want_facts = facts_path if policy == "canon-heuristic" else ""
                 args = canon_args(name, seats, cur_decks_dir, n_parity, policy,
                                   parity_seeds_path, start_path, trace_path=tr_path,
-                                  start_out=want_start_out, verbose=a.trace_verbose)
+                                  start_out=want_start_out, facts_out=want_facts_out,
+                                  facts_path=want_facts, verbose=a.trace_verbose)
                 m = run_once(core, binary, args, pre, False, extra_env=engine_env(name, manifest, start_sha))
                 if want_start_out:
                     start_sha = sha256(start_path)
@@ -822,6 +920,10 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
                         start_games = [json.loads(ln) for ln in sfh if ln.strip()]
                     if len(start_games) != n_parity:
                         die(f"gaussian wrote {len(start_games)} start lines, expected {n_parity}")
+                if want_facts_out:
+                    if not os.path.isfile(facts_path):
+                        die(f"gaussian did not write {facts_path}")
+                    facts_sha = sha256(facts_path)
                 ph = trace_prefix_hashes(tr_path, n_parity)
                 reported = m.get("trace_hash")
                 if reported and reported != ph[n_parity]:
@@ -831,6 +933,11 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
                 prefix_hashes[policy][name] = ph
                 parity_runs[policy][name] = m
                 print(f"parity {policy} {name}: {n_parity} games, trace_hash={parity_hashes[policy][name]}", flush=True)
+            if policy == "canon-heuristic" and "third-party" not in pol_skips:
+                pol_skips["third-party"] = THIRD_PARTY_HEURISTIC_SKIP
+                print(f"third-party: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
+            if pol_skips:
+                policy_skipped[policy] = pol_skips
 
         if skip_chance_filter:
             break
@@ -865,16 +972,22 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
     parity_docs = {}
     for policy in PARITY_POLICIES:
         tag = POLICY_TAG[policy]
+        self_check_parity_trace(parity_py, policy, traces_by_policy[policy], work)
         out_json = os.path.join(out, f"parity-{tag}.json")
-        parity_docs[policy] = run_parity_compare(parity_py, traces_by_policy[policy], out_json)
+        parity_docs[policy] = run_parity_compare(
+            parity_py, traces_by_policy[policy], out_json, skipped=policy_skipped.get(policy)
+        )
 
     return {
         "decks_dir": cur_decks_dir,
         "start_path": start_path,
         "start_sha256": start_sha,
+        "facts_path": facts_path,
+        "facts_sha256": facts_sha,
         "games": n_parity,
         "chance_filter": cf_info,
         "chance_excluded_by_engine": chance_excluded_by_engine,
+        "policy_skipped": policy_skipped,
         "traces": traces_by_policy,
         "parity_hashes": parity_hashes,
         "prefix_hashes": prefix_hashes,
@@ -912,6 +1025,7 @@ def cmd_run(argv):
     ap.add_argument("--seats", type=int, default=0, help="seat count (default 4 with --parity, else 2)")
     ap.add_argument("--parity", action="store_true", help="run parity phase first, then timed canon perf rows")
     ap.add_argument("--parity-only", action="store_true", help="run parity phase only (skip timed rounds)")
+    ap.add_argument("--dry-run", action="store_true", help="print planned parity commands without running engines")
     ap.add_argument("--parity-games", type=int, default=0, help="games for parity traces (0: auto)")
     ap.add_argument("--parity-py", default="", help="path to tools/xengine/parity/parity.py")
     ap.add_argument("--seed-list", default="", help="input seed list file (one u64 per line)")
@@ -959,14 +1073,14 @@ def cmd_run(argv):
         name, _, path = spec.partition("=")
         if not name or not path:
             die(f"bad engine spec: {spec}")
-        if a.parity and seats != 2 and name in ("third-party", "third-party-lto"):
+        if a.parity and seats != 2 and name in THIRD_PARTY_ENGINES:
             reason = f"driver seats 2 only (run uses --seats {seats})"
             skipped_engines[name] = reason
             print(f"parity: skipping {name}: {reason}", flush=True)
             continue
-        if not os.access(path, os.X_OK):
+        if not a.dry_run and not os.access(path, os.X_OK):
             die(f"binary not executable: {spec}")
-        engines.append((name, os.path.realpath(path)))
+        engines.append((name, path if a.dry_run else os.path.realpath(path)))
     if a.parity and not any(n == "third-party" for n, _ in engines) and "third-party" not in skipped_engines:
         skipped_engines["third-party"] = "not provided (quarantine box only)"
         print("parity: skipping third-party: not provided (quarantine box only)", flush=True)
@@ -974,6 +1088,24 @@ def cmd_run(argv):
         die("no active engine binaries left to run")
     if a.parity and not any(n == "gaussian" for n, _ in engines):
         die("--parity requires gaussian=<path> to deal start.jsonl")
+    if a.dry_run:
+        if not a.parity:
+            die("--dry-run requires --parity or --parity-only")
+        input_seeds = read_seed_file(a.seed_list) if a.seed_list else None
+        if a.parity_games > 0:
+            n_parity = a.parity_games
+        elif input_seeds is not None:
+            n_parity = len(input_seeds)
+        elif a.parity_only:
+            n_parity = a.games if a.games > 0 else 10
+        elif a.games > 0:
+            n_parity = 3 * a.games
+        else:
+            n_parity = max(a.min_games, 40)
+        parity_py = find_parity_py(a.parity_py, engines)
+        seeds_path = os.path.realpath(a.seed_list) if a.seed_list else os.path.join(out, "work", "seeds-parity.txt")
+        print_parity_dry_run(a, out, decks, engines, seats, parity_py, seeds_path, n_parity)
+        return
 
     phys = physical_cores()
     core = a.core if a.core >= 0 else phys[-1]
@@ -1030,15 +1162,18 @@ def cmd_run(argv):
         parity_doc = {
             "start_file": parity_info["start_path"],
             "start_sha256": parity_info["start_sha256"],
+            "facts_file": parity_info["facts_path"],
+            "facts_sha256": parity_info["facts_sha256"],
             "games": parity_info["games"],
             "chance_filter": parity_info["chance_filter"],
             "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
             "skipped_engines": skipped_engines,
+            "skipped_by_policy": parity_info["policy_skipped"],
             "traces": parity_info["traces"],
             "trace_hashes": parity_info["parity_hashes"],
-            "canon-fixed": parity_info["docs"]["canon-fixed"],
-            "canon-random": parity_info["docs"]["canon-random"],
         }
+        for pol in PARITY_POLICIES:
+            parity_doc[pol] = parity_info["docs"][pol]
         if deck_check_info is not None:
             parity_doc["deck_check"] = deck_check_info
         doc = {
@@ -1132,14 +1267,17 @@ def cmd_run(argv):
     if a.parity:
         for policy in perf_policies:
             tag = POLICY_TAG[policy]
+            want_facts = parity_info["facts_path"] if policy == "canon-heuristic" else ""
             for name, binary in engines:
+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
+                    continue
                 need = 3 * games_g[name]
                 if need <= parity_info["games"]:
                     continue
                 ref_tr = os.path.join(work, f"ref-{name}-{tag}.trace")
                 pre = os.path.join(work, f"ref-{name}-{tag}")
                 args = canon_args(name, seats, active_decks_dir, need, policy,
-                                  seeds, start_path, trace_path=ref_tr)
+                                  seeds, start_path, trace_path=ref_tr, facts_path=want_facts)
                 m = run_once(core, binary, args, pre, False,
                              extra_env=engine_env(name, manifest, start_sha))
                 ph = trace_prefix_hashes(ref_tr, need)
@@ -1159,14 +1297,17 @@ def cmd_run(argv):
             quiet = l1 / len(phys) < 0.1
             for pos in range(len(engines)):
                 name, binary = engines[(pos + r) % len(engines)]
+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
+                    continue
                 g = games_g[name]
                 res = {}
+                want_facts = parity_info["facts_path"] if (a.parity and policy == "canon-heuristic") else ""
                 for tag, n in (("g", g), ("3g", 3 * g)):
                     pre = os.path.join(work, f"r{r}-{ptag}-{name}-{tag}")
                     dig = os.path.join(out, "digests", f"r{r}-{ptag}-{name}-{tag}.tsv")
                     if a.parity:
                         args = canon_args(name, seats, active_decks_dir, n, policy,
-                                          seeds, start_path,
+                                          seeds, start_path, facts_path=want_facts,
                                           digest_path=dig if name == "gaussian" else "")
                         m = run_once(core, binary, args, pre, use_perf,
                                      extra_env=engine_env(name, manifest, start_sha))
@@ -1249,7 +1390,9 @@ def cmd_run(argv):
         for w in range(n_cores):
             pre = os.path.join(work, f"sweep-{name}-c{n_cores}-{tag}-w{w}")
             if a.parity:
-                sargs = canon_args(name, seats, active_decks_dir, n_games, sweep_policy, seeds, start_path)
+                want_facts = parity_info["facts_path"] if sweep_policy == "canon-heuristic" else ""
+                sargs = canon_args(name, seats, active_decks_dir, n_games, sweep_policy, seeds, start_path,
+                                   facts_path=want_facts)
                 env = dict(os.environ, GOMAXPROCS="1", **engine_env(name, manifest, start_sha))
             else:
                 sargs = fixed_args(n_games, seeds, pre + ".tsv")
@@ -1320,7 +1463,9 @@ def cmd_run(argv):
                 json.dump({"summary": valid_only}, fh)
             out_json = os.path.join(out, f"parity-{tag}.json")
             parity_info["docs"][policy] = run_parity_compare(
-                parity_py, parity_info["traces"][policy], out_json, perf_path=tmp_perf)
+                parity_py, parity_info["traces"][policy], out_json, perf_path=tmp_perf,
+                skipped=parity_info["policy_skipped"].get(policy),
+            )
     else:
         summary = {}
         for name, _ in engines:
@@ -1349,15 +1494,18 @@ def cmd_run(argv):
         parity_doc = {
             "start_file": parity_info["start_path"],
             "start_sha256": parity_info["start_sha256"],
+            "facts_file": parity_info["facts_path"],
+            "facts_sha256": parity_info["facts_sha256"],
             "games": parity_info["games"],
             "chance_filter": parity_info["chance_filter"],
             "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
             "skipped_engines": skipped_engines,
+            "skipped_by_policy": parity_info["policy_skipped"],
             "traces": parity_info["traces"],
             "trace_hashes": parity_info["parity_hashes"],
-            "canon-fixed": parity_info["docs"]["canon-fixed"],
-            "canon-random": parity_info["docs"]["canon-random"],
         }
+        for pol in PARITY_POLICIES:
+            parity_doc[pol] = parity_info["docs"][pol]
         if deck_check_info is not None:
             parity_doc["deck_check"] = deck_check_info
         doc["parity"] = parity_doc
@@ -1543,6 +1691,8 @@ def print_parity_section(par):
     print("## Parity")
     print()
     print(f"- start file sha256: `{par.get('start_sha256', '-')}` ({par.get('games', 0)} games)")
+    if par.get("facts_sha256"):
+        print(f"- facts file sha256: `{par['facts_sha256']}`")
     skipped = par.get("skipped_engines") or {}
     for eng, reason in sorted(skipped.items()):
         print(f"- skipped `{eng}`: {reason}")
@@ -1574,6 +1724,10 @@ def print_parity_section(par):
         print()
         print(f"### Parity: {pol}")
         print()
+        for eng, reason in sorted((pdoc.get("skipped_engines") or {}).items()):
+            print(f"- skipped `{eng}`: {reason}")
+        if pdoc.get("skipped_engines"):
+            print()
         print(f"All engines ({', '.join(pdoc['engines'])}): **{a['identical']}/{a['games_compared']}** "
               f"identical ({rate}), mean agreement depth {depth}, {a['games_excluded']} excluded.")
         print()

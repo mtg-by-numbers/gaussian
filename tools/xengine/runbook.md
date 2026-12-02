@@ -65,13 +65,13 @@ gorge/scripts/perf-compare.sh run --parity --out ~/pc/out --decks ~/pc/decks/che
 gorge/scripts/perf-compare.sh report --out ~/pc/out > ~/pc/out/report.md
 
 # 5. Here: copy the results and refusal files out (never into this repository), then stop and delete the box.
-ssh BOX 'cd ~/pc && tar czf - out/results.json out/report.md out/parity-fixed.json out/parity-random.json out/excluded.tsv decks/check/report.json decks/candidates/index.tsv subs-check/report.json subs-check/work/refusals bin/manifest.json' \
+ssh BOX 'cd ~/pc && tar czf - out/results.json out/report.md out/parity-fixed.json out/parity-random.json out/parity-heuristic.json out/excluded.tsv decks/check/report.json decks/candidates/index.tsv subs-check/report.json subs-check/work/refusals bin/manifest.json' \
   > ~/pc-results-$(date +%F).tgz
 ```
 
 ## Parity phase
 
-Step 4 passes `--parity`, which runs before the timed rounds: the runner filters out any card that `--check` or the first parity pass reports as drawing a random result after the deal (replacing it with the deck's basic land and stopping if any deck drops below 60% nonland cards), has gaussian write `start.jsonl`, runs every active engine with `--start start.jsonl --policy canon-fixed --trace` and then `canon-random`, and compares each policy with `tools/xengine/parity/parity.py compare`. Timed rounds then play the same start in perf mode (rolling hash only); a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and left out of every comparison. Measured outputs stay on the box and in the owner's results directory, never in this repository.
+Step 4 passes `--parity`, which runs before the timed rounds: the runner filters out any card that `--check` or the first parity pass reports as drawing a random result after the deal (replacing it with the deck's basic land and stopping if any deck drops below 60% nonland cards), has gaussian write `start.jsonl` and `facts.tsv`, runs every active engine with `--start start.jsonl --policy canon-fixed --trace`, `canon-random`, and `canon-heuristic` (gaussian, gorge, and dirac with `facts.tsv`), and compares each policy with `tools/xengine/parity/parity.py compare`. The heuristic row compares gaussian, gorge, and dirac under `canon-heuristic`, where the first-divergence class `botview` names the bot-input fields that differ (the third-party engine is skipped for `canon-heuristic` until it has a bot view). Timed rounds then play the same start in perf mode (rolling hash only); a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and left out of every comparison. Measured outputs stay on the box and in the owner's results directory, never in this repository.
 
 ## Substituted precon lists
 
@@ -80,12 +80,15 @@ For four-seat parity on the substituted precon lists, step 0 packs the untracked
 | Output (under `~/pc/out/`) | Contents |
 |---|---|
 | `start.jsonl` | Shared deal lines emitted by gaussian (`--start-out`) |
+| `facts.tsv` | Static card facts emitted by gaussian (`--facts-out`) for `canon-heuristic` |
 | `excluded.tsv` | Cards dropped by the chance filter (`deck`, `card`, `engine`, `reason`) |
 | `parity/<engine>.fixed.trace` | Full `canon-fixed` trace per engine |
 | `parity/<engine>.random.trace` | Full `canon-random` trace per engine |
+| `parity/<engine>.heuristic.trace` | Full `canon-heuristic` trace for gaussian, gorge, and dirac |
 | `parity-fixed.json` | Pairwise and all-engine `canon-fixed` parity summary |
 | `parity-random.json` | Pairwise and all-engine `canon-random` parity summary |
-| `results.json` | Timed perf rows (`trace_hash`, validity status) plus `parity` (`canon-fixed`, `canon-random`) |
+| `parity-heuristic.json` | Pairwise and all-engine `canon-heuristic` parity summary |
+| `results.json` | Timed perf rows (`trace_hash`, validity status) plus `parity` (`canon-fixed`, `canon-random`, `canon-heuristic`) |
 | `report.md` | Rendered Markdown tables for perf, chance filter, and parity |
 
 Notes. The run sizes each engine's game count so G games take about 3 s, then plays G and 3G per
