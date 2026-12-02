@@ -37,7 +37,7 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-12-02 12:02 UTC.
+As of 2026-12-02 16:41 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
@@ -55,7 +55,7 @@ As of 2026-12-02 12:02 UTC.
 | Rules machinery | Attachments, control change, protection | done | Nov 29 13:40 | Nov 29 21:56 | attach, protect, control change in |
 | Rules machinery | Combat requirements and costs | done | Dec 01 20:00 | Dec 01 20:29 | block-requirement solver, attack and block costs |
 | Rules machinery | Exchange control | done | Dec 01 20:00 | Dec 01 20:29 | two layer-2 control effects |
-| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | roles+SBA, phase-in, affinity, ascend, morph/disguise |
+| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | roles+SBA, phase-in, ward L6, affinity, ascend, morph |
 | Rules machinery | Class, Case and Prototype layouts | in work | Nov 30 | Dec 09 | prototype and class compiled; case pending |
 | Rules machinery | Monarch and initiative designations | in work | Nov 30 | Dec 09 | monarch statics compiled; initiative lowering pending |
 | Rules machinery | MDFC lands and DFC transform | in work | Nov 30 | Dec 09 | engine + restamps in; card lowering pending |
@@ -74,7 +74,7 @@ As of 2026-12-02 12:02 UTC.
 | Wave 11 and 12 | Seams: nine families in their own files | done | Nov 30 20:00 | Nov 30 21:59 | nine files, no behaviour change |
 | Wave 11 and 12 | Cycling: abilities from a hand | done | Nov 30 20:00 | Dec 01 01:17 | cycling and hand abilities in |
 | Wave 11 and 12 | Characteristic-defining and type-changing | in work | Nov 30 20:00 | Dec 09 | lowered; gx-compile cda.rs refuses |
-| Wave 11 and 12 | Optional payments | in work | Nov 30 20:00 | Dec 09 | kicker, LKI kick bits & lowering in; pay.rs stub |
+| Wave 11 and 12 | Optional payments | in work | Nov 30 20:00 | Dec 09 | kicker, PendingLki & lowering in; pay.rs stub |
 | Wave 11 and 12 | Casting from other zones, flashback | done | Nov 30 20:00 | Nov 30 23:02 | flashback, own reductions |
 | Wave 11 and 12 | For each player | done | Nov 30 20:00 | Nov 30 23:04 | each player, each opponent |
 | Wave 11 and 12 | More mana, restricted mana | done | Nov 30 20:00 | Dec 01 01:17 | chosen type, restricted mana |
@@ -87,12 +87,13 @@ As of 2026-12-02 12:02 UTC.
 | Wave 11 and 12 | Modal spells | done | Dec 01 | Dec 01 19:31 | choose one with a target per mode |
 | Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 600 of 3,329 rule ids |
 | Proof | CR compliance wave 1: twelve lanes | done | Nov 30 23:00 | Dec 01 01:59 | 273 more rule ids follow |
-| Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | CR bundles, rulemap truth, expect & mutant sweeps |
+| Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | CR bundles, rule-map gx status, expect & mutant sweeps |
 | Proof | Proof strength: red-first, scoped & prod mutants | done | Dec 02 02:23 | Dec 02 09:11 | red-first gate, scoped & prod mutants, proving page |
 | Proof | Corpus line coverage (tools/coverage) | done | Dec 02 05:00 | Dec 02 11:07 | LCOV, ever-covered ratchet, mutant join, pins & page |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review sweeps and audit fixes |
 | Proof | Cross-engine state comparison | in work | Nov 29 22:16 | Dec 17 | canonical order, facet diff |
-| Proof | Cross-engine harness (gx-oracle) | in work | Dec 02 | Dec 17 | four adapters, parity runner, BotView & heuristic |
+| Proof | Cross-engine harness (gx-oracle) | in work | Dec 02 | Dec 17 | four adapters, parity runner, canon-heuristic row |
+| Proof | Portable heuristic and BotView (xengine) | done | Dec 02 10:16 | Dec 02 15:19 | BotView v1, Rust & Go xcanon, 3 adapters, parity row |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | tiles per measure, keyed rows, proving & coverage |
 | Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 10,583 instr. per decision |
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
@@ -100,10 +101,10 @@ As of 2026-12-02 12:02 UTC.
 | Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 30 20:34 | 15 rows, Ir only, in queue |
 | Speed | Bench baseline over the wave-11 families | done | Nov 30 23:53 | Dec 01 02:14 | new baseline; real_cmdr_game@4 gated |
 | Speed | Cross-engine performance comparison | done | Dec 02 02:30 | Dec 02 04:58 | tools/xengine harness; four-engine wall-clock doc |
-| Speed | Profiling and lazy card loading | in work | Dec 02 06:09 | Dec 09 | startup, game & heap profilers; lazy card index |
+| Speed | Profiling and lazy card loading | in work | Dec 02 06:09 | Dec 09 | profilers, lazy card index, real_cmdr_whole@4 row |
 | Speed | Search tree and determinisation (gx-search) | planned | Dec 05 | Dec 31 and on | determinise, fork, tree stubs |
 | Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | lobby, art, toss, in-process gx-policy bots |
-| Play | Bot policies (gx-policy) | done | Dec 02 04:59 | Dec 02 10:51 | five baselines, obs sinks, policy-cost & hub docs |
+| Play | Bot policies (gx-policy) | done | Dec 02 04:59 | Dec 02 12:15 | five baselines, obs sinks, policy-cost rows & hub docs |
 | Play | Browser WASM client (gx-client) | planned | Dec 05 | Dec 31 and on | term.rs built; wasm.rs stub |
 | Play | Four-seat Commander games, real decks | in work | Nov 29 18:22 | Dec 31 | fixed 4-deck bench, M1 verdict & sub lists, browser |
 
