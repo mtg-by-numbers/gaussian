@@ -30,8 +30,7 @@
 use core::mem::offset_of;
 
 use gx_prog::spell::{Pips, Spell, Timing};
-use gx_state::event::{EmitStore, Event};
-use gx_state::event::{EventKind as K, close_mark, rollback, stack_word};
+use gx_state::event::{EmitStore, Event, EventKind as K, close_mark, rollback, stack_word};
 use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -48,6 +47,7 @@ mod announce;
 pub mod autopay;
 pub(super) mod candidates;
 mod costmods;
+mod facedown;
 mod faces;
 mod flex;
 mod kick;

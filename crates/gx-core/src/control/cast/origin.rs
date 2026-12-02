@@ -221,6 +221,10 @@ pub(super) fn base<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     else {
         return Some(spell.cost);
     };
+    // CR 708.4: a face-down cast costs {3} whatever the card's own cost.
+    if as_ == gx_state::event::emit::cast_as::FACE_DOWN {
+        return Some(super::facedown::COST);
+    }
     let no_cost = prog.face(card, face).no_cost;
     if as_ == FLASHBACK
         && let Some(c) = chars::casting_active(prog, card, face).find(|c| c.flashback())

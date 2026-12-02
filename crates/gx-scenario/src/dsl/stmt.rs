@@ -291,6 +291,14 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
             _ => (Verb::Attack, Arg::Seat(c.seat()?)),
         },
         "block" => (Verb::Block, Arg::Handle(c.handle()?)),
+        // `cast @h [as face-down]`: the cast listed, in a cast-as mode (CR 708.4).
+        "cast" if c.done() => (Verb::Cast, Arg::Int(0)),
+        "cast" => {
+            if c.word("as")? != "as" || c.word("face-down")? != "face-down" {
+                return err(line, "offered cast @h: nothing, or as face-down");
+            }
+            (Verb::Cast, Arg::Int(6))
+        }
         "activate" if c.done() => (Verb::Activate, Arg::Int(0)),
         "activate" => (Verb::Activate, Arg::Int(c.int("an ability index")?)),
         // The pending target decision's candidates (CR 115.1, 115.5).
@@ -298,7 +306,7 @@ fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
         v => {
             return err(
                 line,
-                format!("offered {v:?}: attack, block, activate or target"),
+                format!("offered {v:?}: attack, block, activate, cast or target"),
             );
         }
     };

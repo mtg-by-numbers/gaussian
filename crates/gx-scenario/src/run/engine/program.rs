@@ -30,6 +30,7 @@ mod faces;
 mod flow;
 mod mana;
 mod pips;
+mod routine;
 mod statics;
 mod tokens;
 mod words;
@@ -41,7 +42,6 @@ use gx_prog::casting::Casting;
 use gx_prog::combat::Check as CombatCheck;
 use gx_prog::costmod::CostMod;
 use gx_prog::enter::Entry;
-use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static, layer};
@@ -50,6 +50,7 @@ use std::collections::BTreeMap;
 use words::Ids;
 
 pub use pips::pips;
+use routine::{regs_of, routine};
 
 /// Ops per scenario spell routine, the terminator included.
 const OPS: usize = 32;
@@ -109,6 +110,8 @@ struct Row {
     hexproof_from: (u8, u16),
     /// Class level gates on statics, triggers and abilities (CR 717.2a).
     class_levels: cr2_layouts::ClassLevels,
+    /// May be cast face down for {3} (CR 708.4; `morph`).
+    face_down_cast: bool,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -218,37 +221,6 @@ fn filtered(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Targ
     Ok(t)
 }
 
-/// A routine's `regs` byte (gx-prog `Spell::regs`): one scalar register in
-/// the low nibble, and in the high nibble the set registers its text names
-/// (`s0` to `s5`), so the `Resolve` frame gets its set tail (02 "Set
-/// registers"; without one every set op is refused).
-fn regs_of(text: Option<&str>) -> u8 {
-    let raw = text.unwrap_or("");
-    let sets = raw
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter_map(|w| w.strip_prefix('s')?.parse::<u8>().ok())
-        .filter(|&i| i < 6)
-        .map(|i| i + 1)
-        .max()
-        .unwrap_or(0);
-    // `MANIFEST` `#2` (manifest dread, CR 701.62a) delivers its library pick into `s0`.
-    let sets = if raw.contains("MANIFEST") {
-        sets.max(1)
-    } else {
-        sets
-    };
-    sets << 4 | 1
-}
-
-/// A def's effect: `;`-separated assembly, then the zero terminator.
-fn routine(text: Option<&str>) -> Result<Vec<Op>, String> {
-    let mut ops = vec![Op::ZERO; OPS];
-    let src = text.unwrap_or("RET").replace(';', "\n");
-    let n = assemble(&src, &mut ops).map_err(|e| format!("does: {e:?}"))?;
-    ops.truncate(n + 1);
-    Ok(ops)
-}
-
 impl ScenarioProgram {
     /// The table of a scenario's `def` lines, as `mutation` reads it: each
     /// group of words compiled by its own file (`program::<group>`).
@@ -318,6 +290,7 @@ impl ScenarioProgram {
             entries: any(|r| r.entry != Entry::NONE),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
         };
+        self.faced |= any(|r| r.face_down_cast);
     }
 
     fn row(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Row, String> {
@@ -699,6 +672,9 @@ impl Program for ScenarioProgram {
     }
     fn has_casting(&self) -> bool {
         self.has.casting
+    }
+    fn has_face_down_cast(&self, card: u16) -> bool {
+        self.at(card).is_some_and(|r| r.face_down_cast)
     }
     fn casting(&self, card: u16, face: u8) -> &[Casting] {
         self.face_at(card, face)

@@ -1,0 +1,27 @@
+# A card with a face-down cast can still be cast face up for its own cost
+# (CR 708.4): the printed cast stays listed and resolves face up.
+scenario a-card-with-a-face-down-cast-can-still-be-cast-normally
+cites 702.37
+source cr-rule 702.37
+seats 2
+format duel
+tag faces cast
+def "Hollow Brute" creature 6/6 cost {4}{G}{G} morph {2}{G}
+
+[setup]
+card p1 hand "Hollow Brute" as @c
+mana p1 {4}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c
+p1 pass
+p2 pass
+
+[expect]
+zone @c battlefield
+face-up @c
+stats @c 6 6

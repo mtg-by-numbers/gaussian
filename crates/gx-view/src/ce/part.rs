@@ -194,7 +194,9 @@ pub trait Program {
         layout::NORMAL
     }
     /// Whether any card of the program has a layout other than normal
-    /// (split, flip, double-faced, meld, Adventurer): a fact of the program,
+    /// (split, flip, double-faced, meld, Adventurer) or a card with a
+    /// face-down cast ([`has_face_down_cast`](Self::has_face_down_cast)): a
+    /// fact of the program,
     /// computed when it is built, never by a scan at play. False lets the
     /// cast and land listings skip all face work (11 "Built decisions,
     /// third build"); the default suits a program with no [`layout`] method.
@@ -391,6 +393,12 @@ pub trait Program {
     /// ([`casting`](Self::casting)): a fact of the program (the w11-casting
     /// brief fills it; CR 601.2b). False by default.
     fn has_casting(&self) -> bool {
+        false
+    }
+    /// Whether card `card` may be cast face down for {3} (CR 708.4; morph,
+    /// megamorph, disguise). False by default.
+    fn has_face_down_cast(&self, card: u16) -> bool {
+        let _ = card;
         false
     }
     /// The ways to cast face `face` of card `card` besides the printed one
@@ -629,6 +637,9 @@ macro_rules! forward_program {
         }
         fn has_casting(&$s) -> bool {
             $inner.has_casting()
+        }
+        fn has_face_down_cast(&$s, card: u16) -> bool {
+            $inner.has_face_down_cast(card)
         }
         fn casting(&$s, card: u16, face: u8) -> &[gx_prog::casting::Casting] {
             $inner.casting(card, face)

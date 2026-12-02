@@ -6,6 +6,9 @@
 //! - `level-up {COST}`: sorcery-speed Class level bar raising the permanent from
 //!   `N - 1` to `N` (`N >= 2`, one per level).
 //!
+//! - `morph {COST}`: the turn-up cost; the card may be cast face down for {3}
+//!   (CR 708.4, 702.37b).
+//!
 //! `Def::cr2_layouts` ([`Cr2LayoutsWords`]) holds what they fill; the engine
 //! reads it in `run::engine::program::cr2_layouts`.
 
@@ -38,6 +41,8 @@ pub struct Cr2LayoutsWords {
     pub marks: Vec<LevelMark>,
     /// `level-up {COST}` bars in order of appearance (one per level, `level >= 2`).
     pub bars: Vec<LevelBar>,
+    /// `morph {COST}`: the turn-up cost, which also gives the card a face-down cast.
+    pub morph: Option<String>,
 }
 
 impl Cr2LayoutsWords {
@@ -109,6 +114,18 @@ fn level_up(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn morph(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let cost = c.word("a morph cost")?;
+    if !is_mana(cost) {
+        return err(line, format!("bad morph cost {cost:?}"));
+    }
+    if d.cr2_layouts.morph.replace(cost.to_string()).is_some() {
+        return err(line, "a second morph");
+    }
+    Ok(())
+}
+
 /// The `layouts` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -120,6 +137,11 @@ pub const WORDS: &[Word] = &[
         name: "level-up",
         parse: level_up,
         help: "level-up COST: sorcery-speed Class level bar raising the permanent to the current level (CR 717.2a)",
+    },
+    Word {
+        name: "morph",
+        parse: morph,
+        help: "morph COST: the turn-up cost; the card may be cast face down for {3} (CR 708.4)",
     },
 ];
 
