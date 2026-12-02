@@ -59,7 +59,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 119.4a | Two-Headed Giant team life payment | `gx-core::cost` team life payment; plan: [15](../hld/15-everything-in.md) | `deferred` | follows |
 | 119.4b | Paying 0 life is always possible | `gx-core::cost` life-payment check, zero branch | `check` | follows |
 | 119.5 | Setting a life total is a gain or loss of the difference | `gx-core::exec` `SET_LIFE` op emits the difference | `op` | follows |
-| 119.6 | 0 or less life loses as a state-based action | `gx-core::control::sba` (704.5a) | `check` | follows |
+| 119.6 | 0 or less life loses as a state-based action | `gx-core::control::sba` (`sba/rows.rs:113`, 704.5a) | `check` | follows |
 | 119.7 | Can't gain life: no exchange raising the total | `gx-core::exec` `EXCHANGE_LIFE` probes both events for a can't effect first | `op` | follows: the exchange is refused whole when a can't-gain effect stops its gain |
 | 119.8 | Can't lose life: no exchange lowering the total | `gx-core::exec` `EXCHANGE_LIFE` checks both directions first | `op` | follows: the exchange is refused whole when a can't-lose effect stops its loss |
 | 119.9 | "Whenever a player gains life" triggers once per gain event | `gx-core::trigger` one match per `GainLife` | `index` | follows |

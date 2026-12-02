@@ -1,0 +1,34 @@
+# Damage that reduces a player's life total to 0 does not end the game until
+# state-based actions are checked before the next player receives priority
+# (CR 119.6, 704.5a).
+scenario damage-to-zero-loses-at-the-next-check
+cites 119.6
+source cr-rule 119.6
+seats 2
+format duel
+tag damage life sba
+def "Ember Imp" creature 1/1
+
+[setup]
+card p1 battlefield "Ember Imp" as @src
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 priority main1
+
+[actions]
+p1 op DEAL_DAMAGE @src p2 20
+
+[expect]
+life p2 0
+alive p2
+
+[actions]
+p1 pass
+
+[expect]
+lost p2
+winner p1
