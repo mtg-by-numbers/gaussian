@@ -135,16 +135,20 @@ fn refused_sacrifice_shapes_report_named_reasons() {
         Some("engine:sacrifice players")
     );
 
-    let one_opponents = Body {
-        targets: Vec::new(),
+    let one_opponents_target = Body {
+        targets: vec![Target {
+            kind: TargetKind::Player,
+            filter: Filter::Any,
+            players: Players::All,
+        }],
         effects: vec![Effect::Sacrifice {
-            players: PlayerSet::Opponents(PlayerRef::You),
+            players: PlayerSet::Opponents(PlayerRef::Target(0)),
             set: creatures_on_battlefield(),
             one: true,
         }],
     };
     assert_eq!(
-        compile_err(&one_opponents).as_deref(),
+        compile_err(&one_opponents_target).as_deref(),
         Some("engine:sacrifice players")
     );
 

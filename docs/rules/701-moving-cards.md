@@ -60,7 +60,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` event batch cause Mill | `event` | follows 3, unknown 1; gx follows (2 scn) |
 | 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3; gx follows (2 scn) |
 | 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield as a `CeAdd` record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1; gx unproven |
-| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice | `event` | partial: non-source targets lack the controller check; gx follows (2 scn) |
+| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice (all, single seat, and `Opponents(You)` form conjoining opponent-controls) | `event` | partial: non-source targets lack the controller check; gx follows (2 scn) |
 | 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order; gx follows (1 scn) |
 | 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl: learn discard-draw and outside-the-game Lesson pick absent; gx unbuilt |
 | 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-compile::keyword` routine | `compile` | follows; gx unbuilt |
@@ -83,10 +83,16 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Populate with two different creature tokens: the seat chooses which | 701.36a |
 | Destroy a regenerating creature: tapped, removed from combat, damage cleared | 701.19, 701.8 |
 | "Sacrifice target artifact" aimed at an opponent's artifact does nothing | 701.21a |
+| Each opponent sacrifices a creature in four-seat Commander (`scenarios/701/each-opponent-sacrifices-a-creature.scn`) | 701.21a, 101.4, 102.3, 109.5 |
 | Counter an ability: removed from the stack, no graveyard move | 701.6 |
 | Mill five with a "whenever a card is put into a graveyard" trigger: five triggers from one event batch | 701.17 |
+
+</details>

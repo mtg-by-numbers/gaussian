@@ -687,3 +687,31 @@ fn spell_entry_mutants_fail_move_and_token_parts() {
         assert_eq!(fails[0].line, 33, "{rel}: {fails:?}");
     }
 }
+
+/// M1D-1b: `FilterPatchIgnored` (CR 109.5) drops `opponent-controls` from
+/// `Grave Levy`'s filter, so p1 gets a candidate and is asked to choose first,
+/// failing `each-opponent-sacrifices-a-creature` at `decision p2 choose`.
+#[test]
+fn filter_patch_ignored_fails_each_opponent_sacrifices_at_decision_p2() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let path = root.join("scenarios/701/each-opponent-sacrifices-a-creature.scn");
+    let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass);
+    let (bad, why) = run::run_file_traced(
+        &root,
+        &path,
+        &inputs.pin,
+        &mut run::CoreEngine::mutant(M::FilterPatchIgnored),
+    );
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let run::Outcome::Fail(fails) = &bad.outcome else {
+        panic!("expected Fail, got {:?}", bad.outcome);
+    };
+    assert_eq!(fails[0].line, 53, "{fails:?}");
+    assert_eq!(
+        fails[0].msg, "expected Decision(Seat(1), \"choose\", None), engine has p1 choose in main1",
+        "{fails:?}"
+    );
+}
