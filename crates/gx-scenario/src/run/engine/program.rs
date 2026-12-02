@@ -33,6 +33,7 @@ mod pips;
 mod routine;
 mod statics;
 mod tokens;
+mod ward;
 mod words;
 
 use super::mutant::{self, Mutation};
@@ -193,6 +194,7 @@ pub struct ScenarioProgram {
     no_cloak_ward: bool,
     /// Under `SiegeNotSiege`, the Siege subtype id reads as 0 (CR 310.12a).
     no_siege: bool,
+    ward_costs: Vec<Pips>, // `program::ward`
 }
 
 /// The `Program::has_*` facts of the rows' lane-filled fields
@@ -272,6 +274,7 @@ impl ScenarioProgram {
         ext_link(&mut p, defs, &mut ids, mutation)?;
         p.flex = mana::flex(&p, mutation);
         p.restricted = mana::restricted(&p, mutation);
+        p.ward_costs = ward::intern(&p.rows).map_err(|e| (0, e))?;
         p.ids = ids;
         p.facts();
         Ok(p)
@@ -627,6 +630,9 @@ impl Program for ScenarioProgram {
                 .ids
                 .name_of(id)
                 .is_some_and(|n| !NON_CREATURE.contains(&n))
+    }
+    fn ward_costs(&self) -> &[Pips] {
+        &self.ward_costs
     }
     fn ward_cost(&self, card: u16, face: u8) -> Pips {
         self.face_row(card, face)

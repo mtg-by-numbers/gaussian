@@ -494,6 +494,11 @@ pub trait Program {
             id != 0 && !self.basic_land_subtypes().contains(&id)
         }
     }
+    /// The program's ward table: costs a ward code holds by index when the
+    /// compact form cannot (CR 702.21a); at most 128 entries.
+    fn ward_costs(&self) -> &[gx_prog::spell::Pips] {
+        &[]
+    }
     /// Printed ward mana cost of `(card, face)` (CR 702.21a); all zero if none.
     fn ward_cost(&self, card: u16, face: u8) -> gx_prog::spell::Pips {
         let _ = (card, face);
@@ -697,6 +702,9 @@ macro_rules! forward_program {
         }
         fn is_creature_subtype(&$s, id: u16) -> bool {
             $inner.is_creature_subtype(id)
+        }
+        fn ward_costs(&$s) -> &[gx_prog::spell::Pips] {
+            $inner.ward_costs()
         }
         fn ward_cost(&$s, card: u16, face: u8) -> gx_prog::spell::Pips {
             $inner.ward_cost(card, face)

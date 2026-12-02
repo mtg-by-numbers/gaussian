@@ -174,8 +174,8 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let prog = cx.env.derive.prog;
     let can = stack(cx, f).filter(|&(r, _)| r < J).and_then(|(r, src)| {
         let key = entry_key(r, u16::from(min));
-        let ab =
-            crate::trigger::keyword::ward_cost_ability(key).or_else(|| prog.cost_ability(key))?;
+        let ab = crate::trigger::keyword::ward_cost_ability(prog, key)
+            .or_else(|| prog.cost_ability(key))?;
         let live = (cx.live_mask() >> seat.min(7)) & 1 != 0;
         (live && activate::ready(cx, seat, src.slot, &ab, false)).then_some((src, r))
     });

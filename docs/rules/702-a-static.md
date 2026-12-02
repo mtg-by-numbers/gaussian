@@ -89,7 +89,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.16m | Protection: redundant instances | one check per distinct quality | `compile` | none |
 | 702.16n-702.16p | Protection: "this effect doesn't remove" exceptions for Auras and other permanents | attach filter exception operand | `filter` | unknown: "doesn't remove" Auras not located |
 | 702.18-702.18b | Shroud: can't be the target of spells or abilities; redundant instances | `gx-core::target` `TargetForbid` check | `check` | follows |
-| 702.21-702.21b | Ward: triggered counter-unless-paid on becoming a target; ward cost timing | `gx-core::trigger` `BecameTarget` entry in `gx-view::trig_index` | `index` | follows 1 of 3; unknown 702.21b: ward {X} timing not located |
+| 702.21-702.21b | Ward: triggered counter-unless-paid on becoming a target; the ward cost is carried whole: a compact code, else the program's ward table; ward cost timing | `gx-core::trigger` `BecameTarget` entry in `gx-view::trig_index` | `index` | follows 1 of 3; unknown 702.21b: ward {X} timing not located |
 | 702.26-702.26a | Phasing: untap-step phase in and out | `gx-core::control::step` untap prelude emits `PhaseOut` and `PhaseIn` | `frame` | follows |
 | 702.26b-702.26c | Phasing: phased-out status; treated as nonexistent | `PHASING` bit on the object; `gx-view::chars` and every filter skip it; event-group iteration and attached-to reads skip a phased-out permanent; the combat check removes a phased-out combatant in the batch of its `PhaseOut` (506.4) | `view` | follows |
 | 702.26d | Phasing: no zone change or control change | `PhaseOut` write-set excludes `ZONE` and `CONTROLLER`; no incarnation bump | `event` | follows |
