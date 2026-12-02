@@ -8,7 +8,9 @@ use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
 use gx_state::event::{Event, EventKind};
-use gx_view::ce::part::{Face, attach};
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, status};
+use gx_view::ce::part::{Face, Program, attach};
 use gx_view::derive::Buffer;
 use gx_view::sba_cand::counter;
 use std::any::Any;
@@ -64,6 +66,11 @@ group! {
     /// Transforming back faces lose their spell row so Sieges cannot be cast
     /// transformed by their defeat trigger (CR 310.12b).
     SiegeBackFaceUncastable,
+    /// Entering replacements see the object as it was before the move, not as
+    /// it will exist on the battlefield: a card turned face up as it enters
+    /// skips its own entry, a card turned face down as it enters keeps its
+    /// front face's (CR 614.12).
+    EntryReadsTheOldFace,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -95,6 +102,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EnterCountersIgnored, &["614.1c", "122.6"]),
     (M::EnterXIgnored, &["107.3m"]),
     (M::EnterTappedIgnored, &["614.1d"]),
+    (M::EntryReadsTheOldFace, &["614.12"]),
 ];
 
 impl Hooks for M {
@@ -119,9 +127,12 @@ impl Hooks for M {
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
-        _b: &Before,
+        b: &Before,
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
+        if self == M::EntryReadsTheOldFace {
+            return entry_reads_old_face(g, b);
+        }
         let (bit, id) = match self {
             M::ProtectorMoved
             | M::ProtectorCleared
@@ -132,7 +143,7 @@ impl Hooks for M {
         };
         gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk).ok();
         let n = g.n();
-        let bf = gx_state::zone::battlefield(n);
+        let bf = zone::battlefield(n);
         for si in 0..g.g.regions().slots.len() {
             let s = g.g.regions().slots[si];
             let typed = s.zone == bf
@@ -157,7 +168,7 @@ impl Hooks for M {
                     x.cmdr = gx_state::event::emit::with_protector(x.cmdr, Some(ctl));
                 });
             } else if gx_view::sba_cand::counters_in(g.g.facts().counter_spill, &s, id) > 0 {
-                let o = gx_state::store::ObjRef {
+                let o = ObjRef {
                     slot: si as u16,
                     incarnation: s.incarnation,
                 };
@@ -170,4 +181,63 @@ impl Hooks for M {
         }
         Ok(())
     }
+}
+
+/// For each slot that entered the battlefield from another zone and changed
+/// face-down status during the move: strip printed loyalty/defense when it was
+/// face down before, or add its front face's printed loyalty/defense when it
+/// was face up before (CR 614.12 broken).
+fn entry_reads_old_face<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let bf = zone::battlefield(g.n());
+    let moved: Vec<(usize, bool)> = {
+        let now = g.g.regions().slots;
+        b.slots
+            .iter()
+            .zip(now.iter())
+            .enumerate()
+            .filter(|(_, (was, is))| was.zone != zone::NONE && was.zone != bf && is.zone == bf)
+            .filter_map(|(si, (was, is))| {
+                let was_down = was.status & status::FACE_DOWN != 0;
+                let is_down = is.status & status::FACE_DOWN != 0;
+                (was_down != is_down).then_some((si, was_down))
+            })
+            .collect()
+    };
+    for (si, was_down) in moved {
+        if was_down {
+            for id in [counter::LOYALTY, counter::DEFENSE] {
+                let s = g.g.regions().slots[si];
+                if gx_view::sba_cand::counters_in(g.g.facts().counter_spill, &s, id) > 0 {
+                    let o = ObjRef {
+                        slot: si as u16,
+                        incarnation: s.incarnation,
+                    };
+                    let ev = Event::new(EventKind::RemoveCounters, 0)
+                        .with_a(o.to_u32())
+                        .with_c(u32::from(id) | 0xFFFF << 8);
+                    g.emit(ev)?;
+                }
+            }
+        } else {
+            let s = g.g.regions().slots[si];
+            let o = ObjRef {
+                slot: si as u16,
+                incarnation: s.incarnation,
+            };
+            let face = g.prog.face(s.card, 0);
+            let entry = g.prog.entry(s.card, 0);
+            for k in 0..2 {
+                if let Some((id, n)) = entry.counter(k, 0)
+                    && ((id == counter::LOYALTY && face.types & PLANESWALKER != 0)
+                        || (id == counter::DEFENSE && face.types & BATTLE != 0))
+                {
+                    let ev = Event::new(EventKind::AddCounters, 0)
+                        .with_a(o.to_u32())
+                        .with_c(u32::from(id) | u32::from(n) << 8);
+                    g.emit(ev)?;
+                }
+            }
+        }
+    }
+    Ok(())
 }
