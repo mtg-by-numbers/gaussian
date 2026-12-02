@@ -69,6 +69,12 @@ fn mutate_kind(kind: &str, d: &Def, mutation: Mutation, row: &mut Row) -> Result
                 ))?;
             }
         }
+        ("Lander", M::LanderAtSorcerySpeed) => {
+            if let Some(a) = row.abilities.first_mut() {
+                // CR 111.10u broken: the ability is activated only as a sorcery.
+                a.timing = gx_prog::spell::Timing::Sorcery;
+            }
+        }
         ("Map", M::ExploreCounterOnLand) => {
             if let (Some(a), Some(def_a)) = (row.abilities.first_mut(), d.activated.first()) {
                 // CR 111.10s broken: a land on top wrongly puts a +1/+1 counter
