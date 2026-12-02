@@ -36,7 +36,7 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, live};
 use super::At;
 use crate::control::combat::require::{
-    OBJ_SUSPECT, RING_LEVEL_LINK, RING_TEMPT_ACT, RING_TEMPT_STEP,
+    EXERT_LINK, OBJ_EXERT, OBJ_SUSPECT, RING_LEVEL_LINK, RING_TEMPT_ACT, RING_TEMPT_STEP,
 };
 
 impl Exec<'_> {
@@ -94,6 +94,9 @@ impl Exec<'_> {
                 if x >= SEAT_LIMIT {
                     if op == Opcode::Undesignate && id as u8 == OBJ_SUSPECT {
                         return self.unsuspect(g, x, pc);
+                    }
+                    if op == Opcode::Designate && id as u8 == OBJ_EXERT {
+                        return self.exert(g, x, v, pc);
                     }
                     return Err(ExecError::Unsupported(op));
                 }
@@ -391,5 +394,57 @@ impl Exec<'_> {
             .with_a(emblem)
             .with_b(u32::from(RING_LEVEL_LINK) | u32::from(next) << 16);
         self.stage(ev, pc)
+    }
+
+    /// `DESIGNATE obj, OBJ_EXERT, seat` (CR 701.43, 701.43a): marks a live,
+    /// phased-in battlefield permanent exerted so it does not untap during
+    /// `seat`'s next untap step, stored as a seat bitmask in [`EXERT_LINK`].
+    fn exert<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        obj: u32,
+        seat: u32,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let s = Self::seat(g, seat, pc, Opcode::Designate)?;
+        let Some(si) = live(g, obj) else {
+            return Ok(());
+        };
+        let (target, ok, prev) = {
+            let r = g.regions();
+            let Some(sl) = r.slots.get(si) else {
+                return Ok(());
+            };
+            let target = ObjRef {
+                slot: si as u16,
+                incarnation: sl.incarnation,
+            }
+            .to_u32();
+            let ok = sl.zone == zone::battlefield(r.n) && sl.status & status::PHASED_OUT == 0;
+            let prev = r
+                .links
+                .iter()
+                .enumerate()
+                .find_map(|(i, rec)| {
+                    let free = r
+                        .links_free
+                        .get(i / 32)
+                        .is_some_and(|w| w & (1 << (i % 32)) != 0);
+                    (!free && rec.owner == target && rec.link == EXERT_LINK).then_some(rec.value)
+                })
+                .unwrap_or(0);
+            (target, ok, prev)
+        };
+        let bit = 1u16 << s;
+        if !ok || prev & bit != 0 {
+            return Ok(());
+        }
+        let mask = prev | bit;
+        self.stage(
+            Event::new(K::LinkSet, 0)
+                .with_a(target)
+                .with_b(u32::from(EXERT_LINK) | (u32::from(mask) << 16)),
+            pc,
+        )
     }
 }

@@ -39,16 +39,19 @@ const STAG: u16 = 11; // 3/3 creature
 const WATCH_COUNT_SUM: u16 = 20; // enchantment: batch dies -> gain count*10 + sum(power)
 const WATCH_SUM_WITH_SELF: u16 = 21; // 4/4 creature: batch dies -> gain self.power*100 + sum(power)
 const WATCH_ENTERS: u16 = 22; // enchantment: batch enters -> +1/+1 counter on each entering
+const WATCH_DAMAGE_SELF: u16 = 23; // enchantment: batch dies -> each dying member deals 2 to controller
 const DECK: [u16; 30] = [FILL; 30];
 
 const RT_COUNT_SUM: u16 = 101;
 const RT_SUM_WITH_SELF: u16 = 102;
 const RT_ENTERS: u16 = 103;
+const RT_DAMAGE_SELF: u16 = 104;
 
 struct Book {
     count_sum: [Instr; 12],
     sum_with_self: [Instr; 12],
     enters: [Instr; 6],
+    damage_self: [Instr; 6],
     group_consts: [u32; MAX_WORDS],
     group_consts_len: usize,
 }
@@ -80,12 +83,20 @@ impl Book {
         )
         .expect("enters ops");
 
+        let mut damage_self = [Instr::ZERO; 6];
+        assemble(
+            "FOR_EACH_OBJ r0, #0, #3\nDEAL_DAMAGE r0, ctx.controller, #2\nNEXT #0\nRET",
+            &mut damage_self,
+        )
+        .expect("damage_self ops");
+
         let mut group_consts = [0u32; MAX_WORDS];
         let group_consts_len = Filter::EVENT_GROUP.encode(&mut group_consts);
         Self {
             count_sum,
             sum_with_self,
             enters,
+            damage_self,
             group_consts,
             group_consts_len,
         }
@@ -109,6 +120,7 @@ impl Book {
                 self.enters.as_slice(),
                 1,
             ),
+            RT_DAMAGE_SELF => (On::Die, Filter::ANY, self.damage_self.as_slice(), 1),
             _ => return None,
         };
         Some(Trigger {
@@ -132,7 +144,7 @@ impl Program for Book {
         let (types, power, toughness) = match card {
             VOLE => (CREATURE, 2, 2),
             STAG => (CREATURE, 3, 3),
-            WATCH_COUNT_SUM | WATCH_ENTERS => (ENCHANTMENT, 0, 0),
+            WATCH_COUNT_SUM | WATCH_ENTERS | WATCH_DAMAGE_SELF => (ENCHANTMENT, 0, 0),
             WATCH_SUM_WITH_SELF => (CREATURE, 4, 4),
             _ => return Face::default(),
         };
@@ -161,6 +173,7 @@ impl Program for Book {
             WATCH_COUNT_SUM => self.trig_of(RT_COUNT_SUM),
             WATCH_SUM_WITH_SELF => self.trig_of(RT_SUM_WITH_SELF),
             WATCH_ENTERS => self.trig_of(RT_ENTERS),
+            WATCH_DAMAGE_SELF => self.trig_of(RT_DAMAGE_SELF),
             _ => None,
         }
     }
@@ -170,7 +183,10 @@ impl Program for Book {
     }
 
     fn trigger_batch(&self, routine: u16) -> bool {
-        matches!(routine, RT_COUNT_SUM | RT_SUM_WITH_SELF | RT_ENTERS)
+        matches!(
+            routine,
+            RT_COUNT_SUM | RT_SUM_WITH_SELF | RT_ENTERS | RT_DAMAGE_SELF
+        )
     }
 }
 
@@ -406,6 +422,35 @@ fn members_are_read_as_they_last_existed() {
     assert_eq!(armed.disarm(), 0);
     // 2 creatures died, total LKI power = 2 + 5 = 7 -> 2*10 + 7 = 27 life gained.
     assert_eq!(w.g.seats[usize::from(s0)].life, 20 + 27);
+    assert_eq!(w.pools_empty(), (true, true, true));
+}
+
+/// CR 603.10a, 608.2h, 702.15c: a departed event-group member dealing damage
+/// during its batch trigger's resolution reads lifelink from its held LKI row.
+#[test]
+fn a_departed_member_deals_damage_with_its_last_known_lifelink() {
+    let book = Book::new();
+    let bf = zone::battlefield(n4::N);
+    let mut w = World::<NoJournal, ()>::new(2, &book, ());
+    let (s0, s1) = w.main1();
+    w.spawn(s0, WATCH_DAMAGE_SELF, bf, false);
+    let vole = w.spawn(s1, VOLE, bf, false);
+
+    // Grant lifelink via a keyword counter (CR 122.1b) so only LKI retains it after dying.
+    let bit = gx_view::chars::kw::LIFELINK.trailing_zeros();
+    let kind = u32::from(gx_state::event::counter::KEYWORD_FROM) + bit;
+    let grant = Event::new(K::AddCounters, 0)
+        .with_a(vole.to_u32())
+        .with_c(kind | (1 << 8));
+    w.act_evs(&[grant]).expect("add lifelink counter");
+
+    let armed = gx_alloc::check::arm();
+    w.destroy_all(&[vole]).expect("destroy vole");
+    let dec = w.put_pending_on_stack();
+    let _ = w.drain_stack(dec);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(w.g.seats[usize::from(s0)].life, 18);
+    assert_eq!(w.g.seats[usize::from(s1)].life, 22);
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 

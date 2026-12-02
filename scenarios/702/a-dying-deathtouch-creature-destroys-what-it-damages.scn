@@ -1,0 +1,38 @@
+# CR 702.2e: when a batch dies trigger has a departed member of its event
+# group deal damage, the member's last known information supplies deathtouch
+# so one point of damage still destroys a 4/4 creature. Because deathtouch
+# comes from a counter removed when the creature dies, only LKI can supply it.
+scenario a-dying-deathtouch-creature-destroys-what-it-damages
+cites 702.2e
+source cr-rule 702.2e
+seats 2
+format duel
+tag keyword damage trigger batch sba
+def "Venom Ledger" enchantment triggered dies batch "FOR_EACH_OBJ r1, #0, #3; DEAL_DAMAGE r1, r0, #1; NEXT #0; RET" filter "event-group" target creature
+def "Marsh Vole" creature 2/2
+def "Filler Giant" creature 4/4
+
+[setup]
+card p1 battlefield "Venom Ledger"
+card p2 battlefield "Marsh Vole" as @vole
+card p2 battlefield "Filler Giant" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @vole deathtouch 1
+p1 op DESTROY @vole
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target @giant
+p1 pass
+p2 pass
+
+[expect]
+zone @vole graveyard
+zone @giant graveyard

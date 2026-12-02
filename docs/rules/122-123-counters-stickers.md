@@ -63,7 +63,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |
 | 122.4 | "Can't have more than N" counters: the excess is removed | `gx-core::control::sba` (704.5r) | `check` | not-impl |
 | 122.5 | Moving a counter | `gx-core::exec` `MOVE_COUNTERS` op (remove then put, one event each) | `op` | partial: exotic shapes |
-| 122.6-122.6a | Counters "put on" include entering with counters | `gx-core::act::entering`: an entry's counters are `AddCounters` rows in the entering batch, naming the object the move makes | `event` | follows |
+| 122.6 | Counters "put on" include entering with counters | `gx-core::act::entering`: an entry's counters (`enters-with KIND N\|x`) are `AddCounters` rows in the entering batch, naming the object the move makes | `event` | follows |
+| 122.6a | Entering with counters, by the replacement's own text | `gx-core::act::entering`, as 122.6 | `event` | follows |
 | 122.7 | "When the Nth counter is put on" triggers | `gx-core::trigger` threshold match on the before and after counts | `index` | unknown: not reached |
 | 122.8 | A trigger puts a departed object's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |
 | 122.9 | An activated ability puts its source's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |

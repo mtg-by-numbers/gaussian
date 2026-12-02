@@ -85,8 +85,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlockReqDropped, &["509.1c"]),
     (M::AttackCostDropped, &["508.1g", "508.1h", "508.1i", "508.1j"]),
     (M::BlockCostDropped, &["509.1d", "509.1e", "509.1f"]),
+    // `702.15c` and `702.2e` span both snapshotted ability sources and departed
+    // event-group members, so `keyword::LkiKeywordsDropped` claims those ids.
     (M::AbilitySourceLkiDropped, &["113.7a"]),
-    (M::AbilitySourceLkiDropped, &["702.15c", "702.2e"]),
 ];
 
 impl super::hooks::Hooks for M {

@@ -54,6 +54,10 @@ group! {
     ProtectorIsController,
     /// The Siege subtype is ignored (CR 310.7, 310.12, 310.12a, 310.12b, 704.5v).
     SiegeNotSiege,
+    /// A def's `enters-with` counters are left off its entry (CR 614.1c, 122.6).
+    EnterCountersIgnored,
+    /// An `enters-with ... x` amount reads 0, not the spell's X (CR 107.3m).
+    EnterXIgnored,
     /// Transforming back faces lose their spell row so Sieges cannot be cast
     /// transformed by their defeat trigger (CR 310.12b).
     SiegeBackFaceUncastable,
@@ -85,6 +89,8 @@ pub const ALL: &[(M, &[&str])] = &[
         &["310.7", "310.12", "310.12a", "310.12b", "704.5v"],
     ),
     (M::SiegeBackFaceUncastable, &["310.12b"]),
+    (M::EnterCountersIgnored, &["614.1c", "122.6"]),
+    (M::EnterXIgnored, &["107.3m"]),
 ];
 
 impl Hooks for M {

@@ -195,6 +195,7 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
             continue;
         }
         match w {
+            "in-library" => f.zone = 1,
             "in-hand" => f.zone = 2,
             "in-graveyard" => f.zone = 8,
             "in-exile" => f.zone = 32,

@@ -8,8 +8,9 @@
 
 use super::super::{Game, Layout};
 use super::Mutation;
-use gx_state::zone::status;
-use gx_view::chars::kw;
+use gx_state::event::stack_word;
+use gx_state::zone::{self, status};
+use gx_view::chars::{kw, sig};
 
 group! {
     Keyword;
@@ -57,6 +58,9 @@ group! {
     /// Landwalk is unconditional: a landwalker can't be blocked even when the
     /// defending player controls no matching land (CR 702.14c).
     LandwalkAlways,
+    /// A departed object's last known information carries no keywords
+    /// (CR 702.15c, 702.2e broken).
+    LkiKeywordsDropped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -83,6 +87,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MenaceLoneBlock, &["702.111b"]),
     (M::LandwalkIgnored, &["702.14c"]),
     (M::LandwalkAlways, &["702.14c"]),
+    (M::LkiKeywordsDropped, &["702.15c", "702.2e"]),
 ];
 
 impl Mutation {
@@ -111,25 +116,83 @@ impl Mutation {
     }
 }
 
+/// Clears the 48 signature keyword bits of a 16-byte little-endian `ChEntry` signature.
+fn clear_sig_keywords(sig_bytes: &mut [u8]) {
+    let Some(dst) = sig_bytes.get_mut(..16) else {
+        return;
+    };
+    let mut arr = [0u8; 16];
+    arr.copy_from_slice(dst);
+    let mask = !(((1u128 << 48) - 1) << sig::KEYWORDS);
+    let cleared = u128::from_le_bytes(arr) & mask;
+    dst.copy_from_slice(&cleared.to_le_bytes());
+}
+
 impl<G: Layout> Game<G> {
     /// Whether the `sick` setup flag writes `status::SICK` (CR 302.6).
     pub(in crate::run::engine) fn sickness_kept(&self) -> bool {
         self.mutation != Mutation::SicknessIgnored
     }
 
-    /// CR 302.6 broken: no permanent stays summoning sick past an action.
+    /// Post-action hooks for `keyword`:
+    /// - `SicknessIgnored`: CR 302.6 broken — no permanent stays summoning sick past an action.
+    /// - `LkiKeywordsDropped`: CR 702.15c, 702.2e broken — every departed object's held LKI
+    ///   (`Lki.chars_copy` rows and stack-ability `choices` snapshots) loses its 48 signature
+    ///   keyword bits.
     pub(in crate::run::engine) fn keyword_after(&mut self) {
-        if self.mutation != Mutation::SicknessIgnored {
-            return;
-        }
-        let sick: Vec<usize> = {
-            let r = self.g.regions();
-            (0..r.slots.len())
-                .filter(|&i| r.slots.get(i).is_some_and(|s| s.status & status::SICK != 0))
-                .collect()
-        };
-        for si in sick {
-            self.write_slot(si, |s| s.status &= !status::SICK);
+        match self.mutation {
+            Mutation::SicknessIgnored => {
+                let sick: Vec<usize> = {
+                    let r = self.g.regions();
+                    (0..r.slots.len())
+                        .filter(|&i| r.slots.get(i).is_some_and(|s| s.status & status::SICK != 0))
+                        .collect()
+                };
+                for si in sick {
+                    self.write_slot(si, |s| s.status &= !status::SICK);
+                }
+            }
+            Mutation::LkiKeywordsDropped => {
+                let r = self.g.regions();
+                for (row, l) in r.lki.iter_mut().enumerate() {
+                    let free = r
+                        .lki_free
+                        .get(row / 32)
+                        .is_none_or(|w| w & (1 << (row % 32)) != 0);
+                    if !free {
+                        clear_sig_keywords(&mut l.chars_copy);
+                    }
+                }
+                let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+                for &slot in stack {
+                    let Some(s) = r.slots.get(usize::from(slot)) else {
+                        continue;
+                    };
+                    if s.stack_source == 0 {
+                        continue;
+                    }
+                    let Some((first, count)) = stack_word::run(s.choice_at) else {
+                        continue;
+                    };
+                    if count != 12 && count != 13 {
+                        continue;
+                    }
+                    let Some(words) = r.choices.get_mut(first..first + 4) else {
+                        continue;
+                    };
+                    let mut bytes = [0u8; 16];
+                    let (chunks, _) = bytes.as_chunks_mut::<4>();
+                    for (dst, &w) in chunks.iter_mut().zip(words.iter()) {
+                        *dst = w.to_le_bytes();
+                    }
+                    clear_sig_keywords(&mut bytes);
+                    let (chunks, _) = bytes.as_chunks::<4>();
+                    for (w, &c) in words.iter_mut().zip(chunks) {
+                        *w = u32::from_le_bytes(c);
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }

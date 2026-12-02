@@ -163,6 +163,30 @@ pub(super) fn row(
             }
         }
     }
+    // CR 701.44a: explore puts a +1/+1 counter on the creature only when a
+    // nonland (or no card) is revealed, never when a land is revealed; flip
+    // the counter to the land branch under `ExploreLandGetsCounter`.
+    if mutation == Mutation::Cr2Keywords(M::ExploreLandGetsCounter)
+        && let Some(t) = d.does.as_deref()
+        && t.contains("MOVE r1, #1, #0; RET; ADD_COUNTERS r0, #1, #1; CHOOSE_MAY")
+    {
+        let bad = t
+            .replace("JUMP_IF_NOT r2, #7;", "JUMP_IF_NOT r2, #8;")
+            .replace(
+                "MOVE r1, #1, #0; RET; ADD_COUNTERS r0, #1, #1; CHOOSE_MAY",
+                "MOVE r1, #1, #0; ADD_COUNTERS r0, #1, #1; RET; CHOOSE_MAY",
+            );
+        row.ops = routine(Some(&bad))?;
+    }
+    // CR 701.50a: connive adds a +1/+1 counter only when a nonland card is
+    // discarded; count any discarded card under `ConniveCountsLand`.
+    if mutation == Mutation::Cr2Keywords(M::ConniveCountsLand)
+        && let Some(t) = d.does.as_deref()
+        && t.contains("SUB r5, r3, r4;")
+    {
+        let bad = t.replace("SUB r5, r3, r4;", "LOAD r5, r3;");
+        row.ops = routine(Some(&bad))?;
+    }
     Ok(())
 }
 

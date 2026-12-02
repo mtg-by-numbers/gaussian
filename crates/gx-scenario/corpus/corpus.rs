@@ -428,3 +428,37 @@ fn ability_source_lki_dropped_fails_lifelink_and_deathtouch_at_expect() {
     let giant_dmg = bad_e.inspect(|r, _| r.slots.iter().map(|s| s.damage).max().unwrap_or(0));
     assert_eq!(giant_dmg, Some(1), "giant survives with 1 marked damage");
 }
+
+/// #839: `LkiKeywordsDropped` kills the departed event-group member lifelink
+/// (CR 702.15c) and deathtouch (CR 702.2e) scenarios on their `[expect]` facts:
+/// damage is still dealt, and only the keyword effect is lost.
+#[test]
+fn lki_keywords_dropped_fails_departed_member_lifelink_and_deathtouch_at_expect() {
+    use run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+
+    let lifelink =
+        root.join("scenarios/702/a-dying-creature-deals-damage-with-its-last-known-lifelink.scn");
+    let good = run::run_file(&root, &lifelink, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass);
+    let mut bad_e = run::CoreEngine::mutant(M::LkiKeywordsDropped);
+    let (bad, why) = run::run_file_traced(&root, &lifelink, &inputs.pin, &mut bad_e);
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let msg = format!("{:?}", bad.outcome);
+    assert!(msg.contains("Life") && msg.contains("20"), "{msg}");
+    let p1_life = bad_e.inspect(|r, _| r.seats[0].life);
+    assert_eq!(p1_life, Some(18), "damage is still dealt to p1");
+
+    let deathtouch =
+        root.join("scenarios/702/a-dying-deathtouch-creature-destroys-what-it-damages.scn");
+    let good = run::run_file(&root, &deathtouch, &inputs.pin, &mut run::CoreEngine::new());
+    assert_eq!(good.outcome, run::Outcome::Pass);
+    let mut bad_e = run::CoreEngine::mutant(M::LkiKeywordsDropped);
+    let (bad, why) = run::run_file_traced(&root, &deathtouch, &inputs.pin, &mut bad_e);
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let msg = format!("{:?}", bad.outcome);
+    assert!(msg.contains("Zone") && msg.contains("Battlefield"), "{msg}");
+    let giant_dmg = bad_e.inspect(|r, _| r.slots.iter().map(|s| s.damage).max().unwrap_or(0));
+    assert_eq!(giant_dmg, Some(1), "giant survives with 1 marked damage");
+}

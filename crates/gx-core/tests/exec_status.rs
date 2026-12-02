@@ -214,3 +214,73 @@ fn designating_an_object_is_unsupported() {
         Err(ExecError::Unsupported(gx_prog::op::Opcode::Designate))
     );
 }
+
+/// CR 701.43, 701.43a: `DESIGNATE obj, OBJ_EXERT, seat` marks a live, phased-in
+/// battlefield permanent via `EXERT_LINK`, merges distinct exerting seats into
+/// one bitmask, is idempotent for the same seat, and ignores non-battlefield,
+/// phased-out and stale objects.
+#[test]
+fn designate_exert_marks_battlefield_permanents_and_handles_edges() {
+    use gx_core::control::combat::require::{EXERT_LINK, OBJ_EXERT};
+    use gx_state::event::EmitStore;
+
+    let mut t = Game::new();
+    let a = t.bf(0);
+    let hand = t.card(0, zone::hand(0));
+    let out = t.bf(0);
+    t.run("PHASE_OUT r0\nRET", &[out.to_u32()]).unwrap();
+
+    // Exert `a` for seat 0: writes one LinkSet with bit 0.
+    t.run(
+        &format!("DESIGNATE r0, #{OBJ_EXERT}, #0\nRET"),
+        &[a.to_u32()],
+    )
+    .unwrap();
+    // Repeat for seat 0: idempotent, no second LinkSet.
+    let before = t.log.0[K::LinkSet as usize];
+    t.run(
+        &format!("DESIGNATE r0, #{OBJ_EXERT}, #0\nRET"),
+        &[a.to_u32()],
+    )
+    .unwrap();
+    assert_eq!(t.log.0[K::LinkSet as usize], before);
+    // Exert `a` for seat 2 too: merges bit 2 into the same record.
+    t.run(
+        &format!("DESIGNATE r0, #{OBJ_EXERT}, #2\nRET"),
+        &[a.to_u32()],
+    )
+    .unwrap();
+    let mask = {
+        let r = t.g.regions();
+        r.links.iter().enumerate().find_map(|(i, rec)| {
+            let free = r
+                .links_free
+                .get(i / 32)
+                .is_some_and(|w| w & (1 << (i % 32)) != 0);
+            (!free && rec.owner == a.to_u32() && rec.link == EXERT_LINK).then_some(rec.value)
+        })
+    };
+    assert_eq!(mask, Some((1 << 0) | (1 << 2)));
+
+    // Non-battlefield, phased-out, and stale objects do nothing.
+    let count = t.log.0[K::LinkSet as usize];
+    let stale = ObjRef {
+        slot: a.slot,
+        incarnation: a.incarnation.wrapping_add(1),
+    };
+    for o in [hand, out, stale] {
+        t.run(
+            &format!("DESIGNATE r0, #{OBJ_EXERT}, #0\nRET"),
+            &[o.to_u32()],
+        )
+        .unwrap();
+    }
+    assert_eq!(t.log.0[K::LinkSet as usize], count);
+
+    // Invalid seat is an operand error.
+    let bad = t.run(
+        &format!("DESIGNATE r0, #{OBJ_EXERT}, #9\nRET"),
+        &[a.to_u32()],
+    );
+    assert!(matches!(bad, Err(ExecError::Operand { .. })));
+}

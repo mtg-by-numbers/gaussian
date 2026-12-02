@@ -48,8 +48,13 @@ pub const OBJ_SUSPECT: u8 = 11;
 pub const RING_TEMPT_STEP: u8 = 12;
 /// `DESIGNATE` seat id that emits `Act(RING_TEMPTS)` (CR 701.54d).
 pub const RING_TEMPT_ACT: u8 = 13;
+/// `DESIGNATE` object id that exerts a permanent (CR 701.43, 701.43a).
+pub const OBJ_EXERT: u8 = 14;
 /// `LinkSet` link id on a seat's Ring emblem holding its tempt count (CR 701.54c).
 pub const RING_LEVEL_LINK: u16 = 0x7F54;
+/// `LinkSet` link id on an exerted permanent holding the bitmask of seats
+/// whose next untap step skips untapping it (CR 701.43a).
+pub const EXERT_LINK: u16 = 0x7F43;
 
 /// Whether `p` is part of a suspect designation (CR 701.60).
 #[inline]

@@ -3,6 +3,8 @@
 //!
 //! - `loyalty N`: printed loyalty, entering with N loyalty counters (CR 209.1, 306.5b).
 //! - `defense N`: printed defense, entering with N defense counters (CR 210.1, 310.4b).
+//! - `enters-with KIND N|x`: it enters with N counters of KIND, or X of them
+//!   (CR 614.1c, 122.6, 107.3m).
 //!
 //! `Def::cr2_pwbattle` ([`Cr2PwbattleWords`]) holds what they fill; the engine
 //! reads it in `run::engine::program::cr2_pwbattle`. Parsing is tooling: it
@@ -18,6 +20,9 @@ pub struct Cr2PwbattleWords {
     pub loyalty: Option<u8>,
     /// `defense N`: printed defense, entering with N defense counters (CR 210.1, 310.4b).
     pub defense: Option<u8>,
+    /// `enters-with KIND N|x`: (kind name, count; `None` for the spell's X),
+    /// at most two per def (CR 614.1c, 122.6, 107.3m).
+    pub enters_with: Vec<(String, Option<u8>)>,
 }
 
 /// A non-negative counter count fitting in `u8` (`Entry::counters`).
@@ -40,6 +45,18 @@ fn defense(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn enters_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let kind = c.word("a counter kind")?.to_string();
+    let n = if c.peek_word() == Some("x") {
+        c.i += 1;
+        None
+    } else {
+        Some(count(c, "an enters-with count")?)
+    };
+    d.cr2_pwbattle.enters_with.push((kind, n));
+    Ok(())
+}
+
 /// The `pwbattle` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -51,6 +68,11 @@ pub const WORDS: &[Word] = &[
         name: "defense",
         parse: defense,
         help: "defense N: enters with N defense counters (CR 210.1, 310.4b)",
+    },
+    Word {
+        name: "enters-with",
+        parse: enters_with,
+        help: "enters-with KIND N|x: enters with N (or X) counters of KIND (CR 614.1c, 122.6, 107.3m)",
     },
 ];
 
