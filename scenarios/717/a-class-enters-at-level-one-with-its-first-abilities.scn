@@ -1,0 +1,29 @@
+# A Class enchantment enters the battlefield at level 1 (CR 717.1, 717.2d): its
+# level 1 static ability applies immediately while its level 2 static ability
+# does not.
+scenario a-class-enters-at-level-one-with-its-first-abilities
+cites 717.1 717.2d
+source cr-rule 717.2d
+seats 2
+format duel
+tag faces layouts
+def "Ember Class" enchantment cost {1}{R} layout class static pump +1/+1 your-creatures level 2 level-up {1}{R} static pump +2/+0 your-creatures
+def "Plain Squire" creature 1/1
+
+[setup]
+card p1 battlefield "Plain Squire" as @squire
+card p1 hand "Ember Class" as @cls
+mana p1 {1}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cls
+p1 pass
+p2 pass
+
+[expect]
+zone @cls battlefield
+stats @squire 2 2

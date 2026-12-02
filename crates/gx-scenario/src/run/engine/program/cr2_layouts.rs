@@ -1,14 +1,52 @@
 //! `gx-scenario::run::engine::program::cr2_layouts`: the `layouts` lane's card-table
-//! words compiled for the engine. Seams stub: nothing yet. `row` runs for
+//! words compiled for the engine (CR 709, 710, 712, 716, 717, 719). `row` runs for
 //! every def after the base row is built; `link` once after the base links;
 //! `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_layouts::TRIGGERS`).
 
+use super::ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, TRIGGER_ROUTINES};
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_layouts::M;
-use gx_prog::spell::{On, seat};
+use gx_prog::spell::{On, Timing, seat};
+use gx_view::ce::part::layout;
+
+/// Class level gates on one card row (CR 717.2a).
+#[derive(Default)]
+pub(super) struct ClassLevels {
+    /// Minimum Class level of static `i` (`0`/`1` = always, `N >= 2`).
+    pub(super) statics: Vec<u8>,
+    /// Minimum Class level of trigger `i` (`0`/`1` = always, `N >= 2`).
+    pub(super) triggers: Vec<u8>,
+    /// `(min, up_to)` of activated ability `i` (bar = `(0, N)`, gated = `(M, 0)`).
+    pub(super) abilities: Vec<(u8, u8)>,
+}
+
+impl ClassLevels {
+    pub(super) fn static_min(&self, i: u8) -> u8 {
+        self.statics.get(usize::from(i)).copied().unwrap_or(0)
+    }
+
+    pub(super) fn trigger_min(&self, i: u8) -> u8 {
+        self.triggers.get(usize::from(i)).copied().unwrap_or(0)
+    }
+}
+
+/// Class level requirement `(min, up_to)` of activated ability `routine` (CR 717.2a).
+pub(super) fn ability_level_req(p: &ScenarioProgram, routine: u16) -> (u8, u8) {
+    let Some(k) = routine.checked_sub(ABILITY_ROUTINES).map(usize::from) else {
+        return (0, 0);
+    };
+    if routine >= TRIGGER_ROUTINES {
+        return (0, 0);
+    }
+    p.rows
+        .get(k / ABILITIES)
+        .and_then(|r| r.class_levels.abilities.get(k % ABILITIES))
+        .copied()
+        .unwrap_or((0, 0))
+}
 
 /// The `layouts` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[
@@ -26,6 +64,43 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     },
 ];
 
+/// Records Class level gates and appends sorcery-speed `level-up` bars as
+/// activated abilities on a `layout class` row (CR 717.2a).
+fn class_row(d: &Def, row: &mut Row) -> Result<(), String> {
+    let cl = &d.cr2_layouts;
+    if d.attach.control {
+        row.class_levels.statics.push(1);
+    }
+    for idx in 0..d.statics.list.len() {
+        row.class_levels.statics.push(cl.static_level(idx));
+    }
+    for idx in 0..d.triggered.len() {
+        row.class_levels.triggers.push(cl.triggered_level(idx));
+    }
+    for idx in 0..d.activated.len() {
+        row.class_levels
+            .abilities
+            .push((cl.activated_level(idx), 0));
+    }
+    while row.class_levels.abilities.len() < row.abilities.len() {
+        row.class_levels.abilities.push((0, 0));
+    }
+    for bar in &cl.bars {
+        row.abilities.push(AbilityRow {
+            cost: super::pips(&bar.cost, false)?,
+            timing: Timing::Sorcery,
+            ops: super::routine(Some("RET"))?,
+            regs: 1,
+            ..AbilityRow::default()
+        });
+        row.class_levels.abilities.push((0, bar.level));
+    }
+    if row.abilities.len() > ABILITIES {
+        return Err(format!("at most {ABILITIES} activated abilities"));
+    }
+    Ok(())
+}
+
 /// The `layouts` lane's part of def `i`'s row.
 pub(super) fn row(
     d: &Def,
@@ -34,6 +109,9 @@ pub(super) fn row(
     mutation: Mutation,
     row: &mut Row,
 ) -> Result<(), String> {
+    if row.layout == layout::CLASS {
+        class_row(d, row)?;
+    }
     // A face-change op the wrong engine never runs (CR 701.27, 701.28, 710):
     // `SET_FACE r0, #code, #face` becomes a bare `RET`.
     let (Mutation::Cr2Layouts(m), Some(t)) = (mutation, d.does.as_deref()) else {
@@ -85,13 +163,49 @@ pub(super) fn link(
 /// The land card type bit (`gx_compile::layout::types::LAND`).
 const LAND: u16 = 1 << 8;
 
-/// The layout-shaped wrong engines, on every row with a layout (CR 709, 712, 716, 719).
+/// Mutates a `layout class` row under Class wrong engines (CR 717.1, 717.2a, 717.2d).
+fn mutate_class(r: &mut Row, m: M) {
+    match m {
+        M::ClassLevelsIgnored => {
+            r.class_levels.statics.fill(0);
+        }
+        M::ClassStartsAtZero => {
+            for lvl in &mut r.class_levels.statics {
+                if *lvl <= 1 {
+                    *lvl = 2;
+                }
+            }
+        }
+        M::ClassBarAtInstantSpeed => {
+            for (ab, req) in r.abilities.iter_mut().zip(&mut r.class_levels.abilities) {
+                if req.1 == 2 {
+                    ab.timing = Timing::Instant;
+                    req.1 = 0;
+                }
+            }
+        }
+        M::ClassBarSkipsLevels => {
+            for req in &mut r.class_levels.abilities {
+                if req.1 > 2 {
+                    req.1 = 2;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The layout-shaped wrong engines, on every row with a layout (CR 709, 712, 716, 717, 719).
 fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
     let Mutation::Cr2Layouts(m) = mutation else {
         return;
     };
     for i in 0..p.rows.len() {
         let lay = p.rows[i].layout;
+        if lay == layout::CLASS {
+            mutate_class(&mut p.rows[i], m);
+            continue;
+        }
         let Some(&first) = p.rows[i].faces.first() else {
             continue;
         };
@@ -143,5 +257,56 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ScenarioProgram;
+    use crate::dsl::{self, Def};
+    use crate::run::engine::Mutation;
+    use gx_prog::spell::Timing;
+    use gx_view::ce::part::Program;
+
+    fn parse_def(line: &str) -> Result<Def, dsl::Problem> {
+        let src = format!(
+            "scenario t\ncites 717.2a\nsource cr-rule 717.2a\nseats 2\nformat duel\n{line}\n"
+        );
+        let mut s = dsl::parse(&src)?;
+        Ok(s.defs.remove(0).item)
+    }
+
+    #[test]
+    fn class_def_populates_level_methods_and_bars() {
+        let d = parse_def(
+            r#"def "Test Class" enchantment cost {1}{R} layout class static pump +1/+1 your-creatures triggered upkeep "RET" level 2 level-up {1}{R} static pump +2/+0 your-creatures activated {0} "RET" level 3 level-up {2}{R} triggered upkeep "RET""#,
+        )
+        .expect("class def parses");
+        let mut p = ScenarioProgram::new(&[&d], Mutation::None).expect("program builds");
+        p.bind(10, 0).expect("bind");
+        assert!(p.has_class_levels());
+        assert_eq!(p.layout(10), 8);
+        assert_eq!(p.static_min_level(10, 0, 0), 1);
+        assert_eq!(p.static_min_level(10, 0, 1), 2);
+        assert_eq!(p.trigger_min_level(10, 0, 0), 1);
+        assert_eq!(p.trigger_min_level(10, 0, 1), 3);
+        let ab0 = p.ability(10, 0, 0).expect("gated activated ability");
+        assert_eq!(p.ability_level_req(ab0.effect.routine), (2, 0));
+        let bar2 = p.ability(10, 0, 1).expect("level 2 bar");
+        assert_eq!(bar2.effect.timing, Timing::Sorcery);
+        assert_eq!(p.ability_level_req(bar2.effect.routine), (0, 2));
+        let bar3 = p.ability(10, 0, 2).expect("level 3 bar");
+        assert_eq!(bar3.effect.timing, Timing::Sorcery);
+        assert_eq!(p.ability_level_req(bar3.effect.routine), (0, 3));
+    }
+
+    #[test]
+    fn class_words_reject_invalid_forms() {
+        assert!(parse_def(r#"def "Bad" enchantment level 2"#).is_err());
+        assert!(parse_def(r#"def "Bad" enchantment layout class level-up {1}"#).is_err());
+        assert!(
+            parse_def(r#"def "Bad" enchantment layout class level 2 level-up {1} level-up {2}"#)
+                .is_err()
+        );
     }
 }
