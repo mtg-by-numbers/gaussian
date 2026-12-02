@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::cr2_layouts`: the wrong engines of the
-//! wave-2 `layouts` lane (CR 701.27, 701.28, 709, 710, 712, 716). Most effects
+//! wave-2 `layouts` lane (CR 701.27, 701.28, 709, 710, 712, 716, 719). Most effects
 //! are made in the card table (`program::cr2_layouts`) and in the face row
 //! ([`Hooks::row`](super::hooks::Hooks::row)); `StaleTransformRuns` edits the
 //! store after an action, outside `emit` (a fixture, never a game). Only this
@@ -80,6 +80,19 @@ group! {
     /// A modal double-faced card played as its back land enters front face up
     /// (CR 712.9).
     MdfcBackLandEntersFront,
+    /// A Prototype card swaps its normal and prototype cast costs so each face
+    /// is evaluated at the other's cost (CR 719.2, 719.3).
+    PrototypeWholeCost,
+    /// A Prototype spell on the stack has the normal card's mana value (CR 719.3a).
+    PrototypeStackWhole,
+    /// A Prototype card shows the prototype's power outside the stack (CR 719.4).
+    PrototypeShown,
+    /// A resolved prototyped permanent loses `cast_as` and shows its normal
+    /// face on the battlefield (CR 719.3b).
+    PrototypeIgnoredOnBattlefield,
+    /// A prototyped permanent reads only the prototype face's static abilities
+    /// instead of keeping the normal face's printed abilities (CR 719.5).
+    PrototypeAbilitiesLost,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -113,6 +126,11 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TransformsReadAsTapped, &["701.27f"]),
     (M::MdfcBackLandUnplayable, &["712.9"]),
     (M::MdfcBackLandEntersFront, &["712.9"]),
+    (M::PrototypeWholeCost, &["719.2", "719.3"]),
+    (M::PrototypeStackWhole, &["719.3a"]),
+    (M::PrototypeShown, &["719.4"]),
+    (M::PrototypeIgnoredOnBattlefield, &["719.3b"]),
+    (M::PrototypeAbilitiesLost, &["719.5"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -146,6 +164,9 @@ impl super::hooks::Hooks for M {
         }
         if self == M::MdfcBackLandEntersFront {
             return reset_modal_land_face(g, b);
+        }
+        if self == M::PrototypeIgnoredOnBattlefield {
+            return reset_prototype_on_battlefield(g, b);
         }
         if self != M::StaleTransformRuns {
             return Ok(());
@@ -258,6 +279,35 @@ fn reset_modal_land_face<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), R
     };
     for i in reset {
         g.write_slot(i, |s| s.face = 0);
+    }
+    Ok(())
+}
+
+/// The `PrototypeIgnoredOnBattlefield` fixture: any permanent that entered the
+/// battlefield as a prototype (CR 719.3b) loses `cast_as` and resets to its
+/// normal face.
+fn reset_prototype_on_battlefield<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let bf = zone::battlefield(g.n());
+    let reset: Vec<usize> = {
+        let r = g.g.regions();
+        b.slots
+            .iter()
+            .enumerate()
+            .take(r.slots.len())
+            .filter_map(|(i, was)| {
+                let now = r.slots[i];
+                (was.zone != bf
+                    && now.zone == bf
+                    && now.cast_as == gx_state::event::emit::cast_as::PROTOTYPE)
+                    .then_some(i)
+            })
+            .collect()
+    };
+    for i in reset {
+        g.write_slot(i, |s| {
+            s.cast_as = 0;
+            s.face = 0;
+        });
     }
     Ok(())
 }

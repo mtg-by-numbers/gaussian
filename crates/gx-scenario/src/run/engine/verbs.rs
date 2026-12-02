@@ -117,7 +117,10 @@ impl<G: Layout> Game<G> {
                     let m = match it.next() {
                         Some(Arg::Word(w)) if w == "half" => 1,
                         Some(Arg::Word(w)) if w == "inset" => 3,
-                        other => return Err(refused(format!("as {other:?}: half or inset"))),
+                        Some(Arg::Word(w)) if w == "prototype" => 4,
+                        other => {
+                            return Err(refused(format!("as {other:?}: half, inset or prototype")));
+                        }
                     };
                     p.face |= m << 4;
                 }

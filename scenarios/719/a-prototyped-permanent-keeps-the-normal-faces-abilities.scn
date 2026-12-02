@@ -1,0 +1,29 @@
+# A prototyped permanent keeps all other characteristics of the normal card,
+# including its printed abilities (CR 719.5): a static ability on the normal
+# face still applies to the prototyped creature on the battlefield.
+scenario a-prototyped-permanent-keeps-the-normal-faces-abilities
+cites 719.5
+source cr-rule 719.5
+seats 2
+format duel
+tag faces cast
+def "Quarry Hulk" artifact creature 4/4 cost {4} layout prototype back "Quarry Hulk Proto" static pump +1/+1 self
+def "Quarry Hulk Proto" artifact creature 2/2 cost {1}{G} colour G
+
+[setup]
+card p1 hand "Quarry Hulk" as @c
+mana p1 {1}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c face 1 as prototype
+p1 pass
+p2 pass
+
+[expect]
+zone @c battlefield
+stats @c 3 3
+colour @c G
