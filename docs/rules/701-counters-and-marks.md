@@ -53,30 +53,30 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-state::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach |
-| 701.10-701.10g | Double: life, counters, power and toughness, mana, damage | `gx-compile::routine` lowering per doubled quantity | `compile` | follows |
-| 701.11-701.11c | Triple | `gx-compile::routine` lowering per tripled quantity | `compile` | n/a |
-| 701.12-701.12c | Exchange: all or nothing, control, life totals | Two indefinite layer-2 `CeAdd` (`BUILTIN_CONTROL_ROUTINE`, followed by `ControlChange`), or `GainLife` and `LoseLife` pair, after an all-or-nothing check in the op | `event` | deviates: one prevented side still lets the other apply |
-| 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `ZoneMove` pairs for zones, `CeAdd` for values, text (layer 3) and abilities (layer 6) | `event` | not-impl 3, partial 2 |
-| 701.14-701.14d | Fight: each deals damage equal to its power to the other (701.14b and 701.14d proven by scenario) | `gx-core::exec` two `DEAL_DAMAGE` in one event batch | `op` | follows |
-| 701.15-701.15d | Goad: must attack, not the goading player if able | a rule part (`p == GOAD`) in an effect record lasting until the goader's next turn, one per goader; `combat::require` makes the goaded creature attack, and a player other than each goader if able | `event` | follows |
-| 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap` | `event` | follows |
-| 701.34-701.34b | Proliferate: one more of each kind already there | `gx-core::exec` `COUNT_COUNTERS`/`ADD_COUNTERS` with `control::choose` | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; per-candidate `CHOOSE_MAY` decisions instead of one mixed any-number pick (`CHOOSE_OBJ` is single-pick controller-only, `CHOOSE_SEAT` and `CHOOSE_OBJS` unbuilt); 701.34b (Two-Headed Giant shared poison) deferred |
-| 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl |
-| 701.37-701.37c | Monstrosity: counters and the monstrous designation | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never designates monstrous |
-| 701.39-701.39a | Bolster: counters on your creature with least toughness | `gx-core::exec` ops (`GET`, `MIN`, `ADD_COUNTERS`, `control::choose`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; tie choice unbuilt (`CHOOSE_OBJ` takes a static filter) |
-| 701.41-701.41a | Support: counters on other creatures, targeted | `gx-core::exec` ops (`ADD_COUNTERS`, `control::choose`, `target` `where another`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word |
-| 701.43-701.43d | Exert: does not untap during your next untap step | `gx-core::exec` `DESIGNATE` exerted (`OBJ_EXERT` / `LinkSet` `EXERT_LINK`); `gx-core::control::step` untap reads and clears it | `event` | follows |
-| 701.46-701.46a | Adapt: counters if it has none | `gx-core::exec` ops (`COUNT_COUNTERS`, `ADD_COUNTERS`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word |
-| 701.47-701.47d | Amass: counters on an Army, creating one if needed | `gx-compile::keyword` routine with `ZoneMove` cause Create, `AddCounters` | `compile` | follows 2, partial 1, deviates 1: no Army choice |
-| 701.54-701.54e | The Ring tempts you: choose a Ring-bearer, level the emblem | command-zone Ring emblem with `LinkSet` tempt count, two-part Ring-bearer effect record (`p == RING_BEARER`, `WHILE_CONTROLLED`, layer-4 legendary and combat blockability), inherent triggers for levels 2-4 (the level-3 sacrifice skips a phased-out blocker), `Act(RING_TEMPTS)` and `cond::RING_BEARER` | `event` | follows |
-| 701.60-701.60d | Suspect: menace and cannot block, until it leaves | two-part effect record (`p == SUSPECT`, `WHILE_ON_BATTLEFIELD`) granting menace (layer 6) and `CANT_BLOCK` (rules); `UNDESIGNATE` ends it | `event` | follows |
-| 701.63-701.63b | Endure: counters or an N/N Spirit token | `gx-compile::keyword` routine with a choice | `compile` | partial: Spirit 0/0 plus rider |
-| 701.64-701.64b | Harness: becomes harnessed | `Designate` harnessed | `event` | follows |
-| 701.66-701.66b | Earthbend: land becomes a 0/0 creature with counters and a return trigger | `gx-compile::keyword` routine: `CeAdd`, `AddCounters`, `DelayedAdd` | `compile` | deviates: returns under owner, not the earthbender |
-| 701.67-701.67c | Waterbend: pay a cost, tapping artifacts or creatures for generic | `gx-core::cost` object leg that pays generic pips, coupled in `mana_potential` | `op` | follows |
-| 701.68-701.68d | Blight: -1/-1 counters on a creature you control | `gx-compile::keyword` routine with `AddCounters` | `compile` | follows 2, unknown 1 |
-| 701.69-701.69a | Heal: remove marked damage | `gx-state::event` `ClearDamage` with an amount | `event` | follows |
+| 701.3-701.3d | Attach, unattach, illegal and same-bearer attaches | `gx-state::event` `Attach`; `gx-core::target` legality | `event` | follows 2, partial 2: non-attachment objects not checked; player-leaves unattach; gx follows (4 scn) |
+| 701.10-701.10g | Double: life, counters, power and toughness, mana, damage | `gx-compile::routine` lowering per doubled quantity | `compile` | follows; gx follows (5 scn) |
+| 701.11-701.11c | Triple | `gx-compile::routine` lowering per tripled quantity | `compile` | n/a; gx follows (2 scn) |
+| 701.12-701.12c | Exchange: all or nothing, control, life totals | Two indefinite layer-2 `CeAdd` (`BUILTIN_CONTROL_ROUTINE`, followed by `ControlChange`), or `GainLife` and `LoseLife` pair, after an all-or-nothing check in the op | `event` | deviates: one prevented side still lets the other apply; gx follows (4 scn) |
+| 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `ZoneMove` pairs for zones, `CeAdd` for values, text (layer 3) and abilities (layer 6) | `event` | not-impl 3, partial 2; gx unbuilt |
+| 701.14-701.14d | Fight: each deals damage equal to its power to the other (701.14b and 701.14d proven by scenario) | `gx-core::exec` two `DEAL_DAMAGE` in one event batch | `op` | follows; gx follows (4 scn) |
+| 701.15-701.15d | Goad: must attack, not the goading player if able | a rule part (`p == GOAD`) in an effect record lasting until the goader's next turn, one per goader; `combat::require` makes the goaded creature attack, and a player other than each goader if able | `event` | follows; gx follows (5 scn) |
+| 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap` | `event` | follows; gx follows (1 scn) |
+| 701.34-701.34b | Proliferate: one more of each kind already there | `gx-core::exec` `COUNT_COUNTERS`/`ADD_COUNTERS` with `control::choose` | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; per-candidate `CHOOSE_MAY` decisions instead of one mixed any-number pick (`CHOOSE_OBJ` is single-pick controller-only, `CHOOSE_SEAT` and `CHOOSE_OBJS` unbuilt); 701.34b (Two-Headed Giant shared poison) deferred; gx follows (2 scn) |
+| 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl: detain restriction and duration absent; gx unbuilt |
+| 701.37-701.37c | Monstrosity: counters and the monstrous designation | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never designates monstrous; gx unproven |
+| 701.39-701.39a | Bolster: counters on your creature with least toughness | `gx-core::exec` ops (`GET`, `MIN`, `ADD_COUNTERS`, `control::choose`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; tie choice unbuilt (`CHOOSE_OBJ` takes a static filter); gx follows (1 scn) |
+| 701.41-701.41a | Support: counters on other creatures, targeted | `gx-core::exec` ops (`ADD_COUNTERS`, `control::choose`, `target` `where another`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; gx follows (1 scn) |
+| 701.43-701.43d | Exert: does not untap during your next untap step | `gx-core::exec` `DESIGNATE` exerted (`OBJ_EXERT` / `LinkSet` `EXERT_LINK`); `gx-core::control::step` untap reads and clears it | `event` | follows; gx follows (1 scn) |
+| 701.46-701.46a | Adapt: counters if it has none | `gx-core::exec` ops (`COUNT_COUNTERS`, `ADD_COUNTERS`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; gx follows (1 scn) |
+| 701.47-701.47d | Amass: counters on an Army, creating one if needed | `gx-compile::keyword` routine with `ZoneMove` cause Create, `AddCounters` | `compile` | follows 2, partial 1, deviates 1: no Army choice; gx unbuilt |
+| 701.54-701.54e | The Ring tempts you: choose a Ring-bearer, level the emblem | command-zone Ring emblem with `LinkSet` tempt count, two-part Ring-bearer effect record (`p == RING_BEARER`, `WHILE_CONTROLLED`, layer-4 legendary and combat blockability), inherent triggers for levels 2-4 (the level-3 sacrifice skips a phased-out blocker), `Act(RING_TEMPTS)` and `cond::RING_BEARER` | `event` | follows; gx follows (6 scn) |
+| 701.60-701.60d | Suspect: menace and cannot block, until it leaves | two-part effect record (`p == SUSPECT`, `WHILE_ON_BATTLEFIELD`) granting menace (layer 6) and `CANT_BLOCK` (rules); `UNDESIGNATE` ends it | `event` | follows; gx follows (3 scn) |
+| 701.63-701.63b | Endure: counters or an N/N Spirit token | `gx-compile::keyword` routine with a choice | `compile` | partial: Spirit 0/0 plus rider; gx unbuilt |
+| 701.64-701.64b | Harness: becomes harnessed | `Designate` harnessed | `event` | follows; gx unbuilt |
+| 701.66-701.66b | Earthbend: land becomes a 0/0 creature with counters and a return trigger | `gx-compile::keyword` routine: `CeAdd`, `AddCounters`, `DelayedAdd` | `compile` | deviates: returns under owner, not the earthbender; gx unbuilt |
+| 701.67-701.67c | Waterbend: pay a cost, tapping artifacts or creatures for generic | `gx-core::cost` object leg that pays generic pips, coupled in `mana_potential` | `op` | follows; gx unbuilt |
+| 701.68-701.68d | Blight: -1/-1 counters on a creature you control | `gx-compile::keyword` routine with `AddCounters` | `compile` | follows 2, unknown 1; gx unbuilt |
+| 701.69-701.69a | Heal: remove marked damage | `gx-state::event` `ClearDamage` with an amount | `event` | follows; gx unproven |
 
 ## How the reference engines do it
 

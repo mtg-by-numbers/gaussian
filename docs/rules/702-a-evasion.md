@@ -61,36 +61,36 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.3-702.3a | Defender: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.3b | Defender: can't attack | `AttackForbid` check in `gx-core::control::combat::solver` | `check` | follows |
-| 702.3c | Defender: redundant instances | sig bit, instances `redundant` | `compile` | follows |
-| 702.9-702.9a | Flying: an evasion ability | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.9b | Flying: blockable only by flying or reach | `BlockForbid` check: blocker signature mask | `check` | follows |
-| 702.9c | Flying: redundant instances | sig bit, instances `redundant` | `compile` | follows |
-| 702.10-702.10a | Haste: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.10b-702.10c | Haste: attacks and pays {T} or {Q} without continuous control | `gx-core::control::combat` candidate filter and `gx-core::cost` {T} check, both read `CONTROL_SINCE` | `check` | follows |
-| 702.10d | Haste: redundant instances | sig bit, instances `redundant` | `compile` | follows |
-| 702.13-702.13a | Intimidate: an evasion ability | `gx-compile::keyword` sig bit | `compile` | partial: artifact test reads printed face (bf.IsArtifact), colour derived |
-| 702.13b | Intimidate: blockable only by artifact creatures and creatures sharing a colour | `BlockForbid` check: blocker signature mask on `chars` types and colours | `check` | partial: artifact test reads printed face (bf.IsArtifact), colour derived |
-| 702.13c | Intimidate: redundant instances | sig bit, instances `redundant` | `compile` | partial: artifact test reads printed face (bf.IsArtifact), colour derived |
-| 702.14-702.14b | Landwalk: the generic term, an evasion ability | `gx-compile::keyword` keyword with a land filter operand | `compile` | follows |
-| 702.14c-702.14d | Landwalk: unblockable while the defending player controls a matching land; kinds do not cancel | `BlockForbid` check with a per-defender land filter; a phased-out land does not count | `check` | follows |
-| 702.14e | Landwalk: redundant instances of one kind | one bit per landwalk kind | `compile` | follows |
-| 702.17-702.17a | Reach: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.17b | Reach: may block flying creatures | read by the flying `BlockForbid` mask | `check` | follows |
-| 702.17c | Reach: redundant instances | sig bit, instances `redundant` | `compile` | follows |
-| 702.20-702.20a | Vigilance: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.20b | Vigilance: attacking does not tap it | `DeclareAttackers` tap step (508.1f) | `check` | follows |
-| 702.20c | Vigilance: redundant instances | sig bit, instances `redundant` | `compile` | follows |
-| 702.28-702.28a | Shadow: an evasion ability | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.28b | Shadow: blocks and is blocked only by shadow creatures | two `BlockForbid` checks: attacker and blocker masks | `check` | follows |
-| 702.28c | Shadow: redundant instances | sig bit, instances `redundant` | `compile` | follows |
-| 702.31-702.31a | Horsemanship: an evasion ability | `gx-compile::keyword` sig bit | `compile` | follows |
-| 702.31b | Horsemanship: blockable only by horsemanship creatures | `BlockForbid` check: blocker signature mask | `check` | follows |
-| 702.31c | Horsemanship: redundant instances | sig bit, instances `redundant` | `compile` | follows |
-| 702.36-702.36a | Fear: an evasion ability | `gx-compile::keyword` sig bit | `compile` | partial: artifact test reads printed face (helper) |
-| 702.36b | Fear: blockable only by artifact or black creatures | `BlockForbid` check: blocker signature mask on `chars` | `check` | partial: artifact test reads printed face (helper) |
-| 702.36c | Fear: redundant instances | sig bit, instances `redundant` | `compile` | partial: artifact test reads printed face (helper) |
+| 702.3-702.3a | Defender: a static ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
+| 702.3b | Defender: can't attack | `AttackForbid` check in `gx-core::control::combat::solver` | `check` | follows; gx follows (1 scn) |
+| 702.3c | Defender: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.9-702.9a | Flying: an evasion ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
+| 702.9b | Flying: blockable only by flying or reach | `BlockForbid` check: blocker signature mask | `check` | follows; gx follows (1 scn) |
+| 702.9c | Flying: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.10-702.10a | Haste: a static ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
+| 702.10b-702.10c | Haste: attacks and pays {T} or {Q} without continuous control | `gx-core::control::combat` candidate filter and `gx-core::cost` {T} check, both read `CONTROL_SINCE` | `check` | follows; gx follows (2 scn) |
+| 702.10d | Haste: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.13-702.13a | Intimidate: an evasion ability | `gx-compile::keyword` sig bit | `compile` | partial: artifact test reads printed face (bf.IsArtifact), colour derived; gx follows (1 scn) |
+| 702.13b | Intimidate: blockable only by artifact creatures and creatures sharing a colour | `BlockForbid` check: blocker signature mask on `chars` types and colours | `check` | partial: artifact test reads printed face (bf.IsArtifact), colour derived; gx follows (1 scn) |
+| 702.13c | Intimidate: redundant instances | sig bit, instances `redundant` | `compile` | partial: artifact test reads printed face (bf.IsArtifact), colour derived; gx follows (1 scn) |
+| 702.14-702.14b | Landwalk: the generic term, an evasion ability | `gx-compile::keyword` keyword with a land filter operand | `compile` | follows; gx follows (1 scn) |
+| 702.14c-702.14d | Landwalk: unblockable while the defending player controls a matching land; kinds do not cancel | `BlockForbid` check with a per-defender land filter; a phased-out land does not count | `check` | follows; gx follows (4 scn) |
+| 702.14e | Landwalk: redundant instances of one kind | one bit per landwalk kind | `compile` | follows; gx follows (1 scn) |
+| 702.17-702.17a | Reach: a static ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
+| 702.17b | Reach: may block flying creatures | read by the flying `BlockForbid` mask | `check` | follows; gx follows (1 scn) |
+| 702.17c | Reach: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.20-702.20a | Vigilance: a static ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
+| 702.20b | Vigilance: attacking does not tap it | `DeclareAttackers` tap step (508.1f) | `check` | follows; gx follows (1 scn) |
+| 702.20c | Vigilance: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.28-702.28a | Shadow: an evasion ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
+| 702.28b | Shadow: blocks and is blocked only by shadow creatures | two `BlockForbid` checks: attacker and blocker masks | `check` | follows; gx follows (1 scn) |
+| 702.28c | Shadow: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.31-702.31a | Horsemanship: an evasion ability | `gx-compile::keyword` sig bit | `compile` | follows; gx follows (1 scn) |
+| 702.31b | Horsemanship: blockable only by horsemanship creatures | `BlockForbid` check: blocker signature mask | `check` | follows; gx follows (1 scn) |
+| 702.31c | Horsemanship: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.36-702.36a | Fear: an evasion ability | `gx-compile::keyword` sig bit | `compile` | partial: artifact test reads printed face (helper); gx follows (1 scn) |
+| 702.36b | Fear: blockable only by artifact or black creatures | `BlockForbid` check: blocker signature mask on `chars` | `check` | partial: artifact test reads printed face (helper); gx follows (1 scn) |
+| 702.36c | Fear: redundant instances | sig bit, instances `redundant` | `compile` | partial: artifact test reads printed face (helper); gx follows (1 scn) |
 
 ## How the reference engines do it
 

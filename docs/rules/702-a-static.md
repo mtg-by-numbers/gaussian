@@ -67,41 +67,41 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 702 | Group title | none | `definition` | none |
-| 702.1 | Keywords name abilities defined in the rules | `gx-compile::keyword` expansion table | `compile` | follows |
-| 702.1a | "[Keyword] cost" means only that keyword's variable costs | `gx-ir::cost` keyword-cost tag on the expanded cost | `front` | follows |
-| 702.1b | A granted keyword's variable is reevaluated continuously | `gx-view::chars` keyword operands as live values (no snapshot) | `view` | unknown: variable-in-granted-keyword reevaluation unchecked |
-| 702.1c | "The same is true for" lists of keywords with variants or counters | `gx-ir::ability` list grant expanded per keyword | `front` | unknown: variable-in-granted-keyword reevaluation unchecked |
-| 702.1d | "With [keyword]" means with that ability | signature keyword bit in `gx-compile::filter` | `compile` | follows |
-| 702.5-702.5b | Enchant: restricts what an Aura targets and can be attached to | `gx-compile::keyword` Aura target and attach filters | `compile` | follows |
+| 702.1 | Keywords name abilities defined in the rules | `gx-compile::keyword` expansion table | `compile` | follows; gx unproven |
+| 702.1a | "[Keyword] cost" means only that keyword's variable costs | `gx-ir::cost` keyword-cost tag on the expanded cost | `front` | follows; gx unbuilt |
+| 702.1b | A granted keyword's variable is reevaluated continuously | `gx-view::chars` keyword operands as live values (no snapshot) | `view` | unknown: variable-in-granted-keyword reevaluation unchecked; gx unbuilt |
+| 702.1c | "The same is true for" lists of keywords with variants or counters | `gx-ir::ability` list grant expanded per keyword | `front` | unknown: variable-in-granted-keyword reevaluation unchecked; gx unbuilt |
+| 702.1d | "With [keyword]" means with that ability | signature keyword bit in `gx-compile::filter` | `compile` | follows; gx follows (1 scn) |
+| 702.5-702.5b | Enchant: restricts what an Aura targets and can be attached to | `gx-compile::keyword` Aura target and attach filters | `compile` | follows; gx follows (1 scn) |
 | 702.5c | Enchant: several instances all apply | attach filter is the conjunction of instances | `compile` | n/a: no corpus face prints two enchant instances |
-| 702.5d | Enchant: player Auras target and attach only to players | attach filter object kind | `filter` | follows |
-| 702.11-702.11a | Hexproof: a static ability | `gx-compile::keyword` sig bit | `compile` | none |
-| 702.11b-702.11d | Hexproof: permanents, players, "hexproof from [quality]" | `gx-core::target` `TargetForbid` check; hexproof from a card type is checked again on resolution, against the stack object's source, live or last known | `check` | none |
-| 702.11e | Hexproof: losing hexproof loses every "hexproof from" | `gx-view::chars` ability-removal rule (layer 6) removes every "hexproof from" with it | `view` | unknown: losing hexproof removes hexproof-from: removal path unchecked |
-| 702.11f-702.11h | Hexproof: shorthand forms and redundancy | `gx-compile::keyword` expands to one check per quality | `compile` | none |
-| 702.12-702.12c | Indestructible: not destroyed by effects or lethal damage; redundant instances | `gx-core::exec` `DESTROY` and `control::sba` read the keyword bit | `check` | follows |
-| 702.16-702.16a | Protection: a static ability "from [quality]" | `gx-compile::keyword` with a quality filter operand | `compile` | none |
-| 702.16b | Protection: can't be targeted by matching spells or abilities | `gx-core::target` `TargetForbid` check | `check` | none |
-| 702.16c-702.16d | Protection: matching Auras, Equipment, Fortifications can't attach and fall off | attach filter, enforced by `gx-core::control::sba` (704.5m, 704.5n) | `check` | none |
-| 702.16e | Protection: damage from matching sources is prevented | `gx-core::replace` phase 1 built-in prevention on `DamageDealt` (always on, no index entry) | `check` | none |
-| 702.16f | Protection: can't be blocked by matching creatures | `BlockForbid` check in the combat solver | `check` | none |
-| 702.16g-702.16k | Protection: shorthand forms, "from everything", "from a player" | `gx-compile::keyword` expands to one quality filter each | `compile` | unknown: protection from a player not located |
-| 702.16m | Protection: redundant instances | one check per distinct quality | `compile` | none |
-| 702.16n-702.16p | Protection: "this effect doesn't remove" exceptions for Auras and other permanents | attach filter exception operand | `filter` | unknown: "doesn't remove" Auras not located |
-| 702.18-702.18b | Shroud: can't be the target of spells or abilities; redundant instances | `gx-core::target` `TargetForbid` check | `check` | follows |
-| 702.21-702.21b | Ward: triggered counter-unless-paid on becoming a target; the ward cost is carried whole: a compact code, else the program's ward table; ward cost timing | `gx-core::trigger` `BecameTarget` entry in `gx-view::trig_index` | `index` | follows 1 of 3; unknown 702.21b: ward {X} timing not located |
-| 702.26-702.26a | Phasing: untap-step phase in and out | `gx-core::control::step` untap prelude emits `PhaseOut` and `PhaseIn` | `frame` | follows |
-| 702.26b-702.26c | Phasing: phased-out status; treated as nonexistent | `PHASING` bit on the object; `gx-view::chars` and every filter skip it; event-group iteration and attached-to reads skip a phased-out permanent; the combat check removes a phased-out combatant in the batch of its `PhaseOut` (506.4) | `view` | follows |
-| 702.26d | Phasing: no zone change or control change | `PhaseOut` write-set excludes `ZONE` and `CONTROLLER`; no incarnation bump | `event` | follows |
-| 702.26e-702.26f | Phasing: continuous effects still apply on return; may expire meanwhile | `gx-view::ce` keeps the affected set; durations expire normally; `PHASE_IN` phases a permanent in mid-turn | `view` | follows |
-| 702.26g-702.26i | Phasing: attachments phase out indirectly and return attached | `PhaseOut` cascades to attachments with an indirect flag | `event` | follows |
-| 702.26j | Phasing: no attach or unattach triggers | `PhaseOut` and `PhaseIn` emit no `Attach` or `Unattach` events (no attach trigger exists in `gx-view::trig_index` yet) | `event` (no event; no attach trigger exists in the engine) | partial: proven only as no `Attach`/`Unattach` event on phase out or phase in; no attach trigger class exists yet |
-| 702.26k | Phasing: a departing owner's phased-out permanents leave too | `gx-core::control::game` player departure | `frame` | follows |
-| 702.26m | Phasing: a skipped untap step skips phasing | untap prelude runs only inside the untap step | `frame` | follows |
-| 702.26n | Phasing: multiplayer departures may exile phased-out permanents | `gx-core::control::game` departure rules (CR 800.4) | `frame` | unknown: departure emits identical `ZoneMove` events whether phased in or out (`Cease` for owned, `Leave` for controlled), and no `leaves` trigger word exists in `gx-scenario` |
-| 702.26p | Phasing: redundant instances | sig bit, instances `redundant` | `compile` | follows |
-| 702.61-702.61c | Split second: no casting or non-mana activation while it is on the stack; triggers and special actions still happen | `gx-core::legal` stack check over a stack-zone keyword count | `check` | follows |
-| 702.73-702.73a | Changeling: has every creature type in all zones | `gx-view::chars` layer 4 characteristic-defining entry in `ce` | `view` | follows |
+| 702.5d | Enchant: player Auras target and attach only to players | attach filter object kind | `filter` | follows; gx unbuilt |
+| 702.11-702.11a | Hexproof: a static ability | `gx-compile::keyword` sig bit | `compile` | none; gx follows (1 scn) |
+| 702.11b-702.11d | Hexproof: permanents, players, "hexproof from [quality]" | `gx-core::target` `TargetForbid` check; hexproof from a card type is checked again on resolution, against the stack object's source, live or last known | `check` | none; gx follows (5 scn) |
+| 702.11e | Hexproof: losing hexproof loses every "hexproof from" | `gx-view::chars` ability-removal rule (layer 6) removes every "hexproof from" with it | `view` | unknown: losing hexproof removes hexproof-from: removal path unchecked; gx unproven |
+| 702.11f-702.11h | Hexproof: shorthand forms and redundancy | `gx-compile::keyword` expands to one check per quality | `compile` | none; gx follows (1 scn) |
+| 702.12-702.12c | Indestructible: not destroyed by effects or lethal damage; redundant instances | `gx-core::exec` `DESTROY` and `control::sba` read the keyword bit | `check` | follows; gx follows (3 scn) |
+| 702.16-702.16a | Protection: a static ability "from [quality]" | `gx-compile::keyword` with a quality filter operand | `compile` | none; gx follows (1 scn) |
+| 702.16b | Protection: can't be targeted by matching spells or abilities | `gx-core::target` `TargetForbid` check | `check` | none; gx follows (2 scn) |
+| 702.16c-702.16d | Protection: matching Auras, Equipment, Fortifications can't attach and fall off | attach filter, enforced by `gx-core::control::sba` (704.5m, 704.5n) | `check` | none; gx follows (2 scn) |
+| 702.16e | Protection: damage from matching sources is prevented | `gx-core::replace` phase 1 built-in prevention on `DamageDealt` (always on, no index entry) | `check` | none; gx follows (1 scn) |
+| 702.16f | Protection: can't be blocked by matching creatures | `BlockForbid` check in the combat solver | `check` | none; gx follows (1 scn) |
+| 702.16g-702.16k | Protection: shorthand forms, "from everything", "from a player" | `gx-compile::keyword` expands to one quality filter each | `compile` | unknown: protection from a player not located; gx follows (3 scn) |
+| 702.16m | Protection: redundant instances | one check per distinct quality | `compile` | none; gx follows (1 scn) |
+| 702.16n-702.16p | Protection: "this effect doesn't remove" exceptions for Auras and other permanents | attach filter exception operand | `filter` | unknown: "doesn't remove" Auras not located; gx unbuilt |
+| 702.18-702.18b | Shroud: can't be the target of spells or abilities; redundant instances | `gx-core::target` `TargetForbid` check | `check` | follows; gx follows (2 scn) |
+| 702.21-702.21b | Ward: triggered counter-unless-paid on becoming a target; the ward cost is carried whole: a compact code, else the program's ward table; ward cost timing | `gx-core::trigger` `BecameTarget` entry in `gx-view::trig_index` | `index` | follows 1 of 3; unknown 702.21b: ward {X} timing not located; gx follows (3 scn) |
+| 702.26-702.26a | Phasing: untap-step phase in and out | `gx-core::control::step` untap prelude emits `PhaseOut` and `PhaseIn` | `frame` | follows; gx follows (2 scn) |
+| 702.26b-702.26c | Phasing: phased-out status; treated as nonexistent | `PHASING` bit on the object; `gx-view::chars` and every filter skip it; event-group iteration and attached-to reads skip a phased-out permanent; the combat check removes a phased-out combatant in the batch of its `PhaseOut` (506.4) | `view` | follows; gx follows (6 scn) |
+| 702.26d | Phasing: no zone change or control change | `PhaseOut` write-set excludes `ZONE` and `CONTROLLER`; no incarnation bump | `event` | follows; gx follows (1 scn) |
+| 702.26e-702.26f | Phasing: continuous effects still apply on return; may expire meanwhile | `gx-view::ce` keeps the affected set; durations expire normally; `PHASE_IN` phases a permanent in mid-turn | `view` | follows; gx follows (2 scn) |
+| 702.26g-702.26i | Phasing: attachments phase out indirectly and return attached | `PhaseOut` cascades to attachments with an indirect flag | `event` | follows; gx follows (4 scn) |
+| 702.26j | Phasing: no attach or unattach triggers | `PhaseOut` and `PhaseIn` emit no `Attach` or `Unattach` events (no attach trigger exists in `gx-view::trig_index` yet) | `event` (no event; no attach trigger exists in the engine) | partial: proven only as no `Attach`/`Unattach` event on phase out or phase in; no attach trigger class exists yet; gx follows (1 scn) |
+| 702.26k | Phasing: a departing owner's phased-out permanents leave too | `gx-core::control::game` player departure | `frame` | follows; gx follows (1 scn) |
+| 702.26m | Phasing: a skipped untap step skips phasing | untap prelude runs only inside the untap step | `frame` | follows; gx follows (1 scn) |
+| 702.26n | Phasing: multiplayer departures may exile phased-out permanents | `gx-core::control::game` departure rules (CR 800.4) | `frame` | unknown: departure emits identical `ZoneMove` events whether phased in or out (`Cease` for owned, `Leave` for controlled), and no `leaves` trigger word exists in `gx-scenario`; gx unbuilt |
+| 702.26p | Phasing: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
+| 702.61-702.61c | Split second: no casting or non-mana activation while it is on the stack; triggers and special actions still happen | `gx-core::legal` stack check over a stack-zone keyword count | `check` | follows; gx follows (1 scn) |
+| 702.73-702.73a | Changeling: has every creature type in all zones | `gx-view::chars` layer 4 characteristic-defining entry in `ce` | `view` | follows; gx follows (1 scn) |
 
 ## How the reference engines do it
 

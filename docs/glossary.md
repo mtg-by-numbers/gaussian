@@ -314,7 +314,7 @@ flowchart LR
 ## Blob and correctness
 
 <details>
-<summary>Blob and correctness terms: 22 rows</summary>
+<summary>Blob and correctness terms: 25 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -340,6 +340,8 @@ flowchart LR
 | **scenario** | A test: a starting state, actions, expected results and the CR ids it proves. | | [README](README.md) |
 | **ledger** | The generated table of every CR id with a status computed from scenarios. | the byte ledger in [01](hld/01-store-identity-zones.md) | [README](README.md) |
 | **follows / partial / deviates / absent** | A rule's status in an engine, from evidence; *not established* when there is none. | | [README](README.md) |
+| **rule-map reference status** | The leading word of a rule map's `Reference status` cell, from the eight-word set: `follows` (reference matches the rule), `partial` (missing clause named), `deviates` (divergence named), `not-impl` (absent in reference), `unknown` (untraced), `n/a` (definitional or outside the game), `none` (title with no operative rule text), `deferred` (planned in [15](hld/15-everything-in.md)). | gaussian's ledger status | [README](README.md) |
+| **gaussian suffix (`; gx ...`)** | Optional tail on a rule-map `Reference status` cell summarising gaussian's own state beside the reference word: `; gx follows (N scn)` when N scenarios on main cite an id in the row, `; gx unproven` when only engine code cites it, `; gx unbuilt` when neither does. Informational; the generated ledger stays the sole status source. | a second status column | [16](hld/16-scenarios.md) |
 
 | **intent tape** | The intents of a replay between sync points, which each harness translates into its engine's own decisions. | | [12](hld/12-state-blob.md) |
 </details>

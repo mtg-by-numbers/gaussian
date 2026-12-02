@@ -27,7 +27,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 600 | Group title: spells, abilities and effects | none | `definition` | none |
 | 601 | Group title | none | `definition` | none |
-| 601.1 | "Playing" a spell is now "casting" | none | `definition` | definition |
+| 601.1 | "Playing" a spell is now "casting" | none | `definition` | n/a |
 | 601.1a | "Playing a card": play a land or cast a spell | `gx-ir::effect` play lowers to land play or cast | `front` | n/a |
 | 601.2 | Casting: stack, then costs; the steps in order | `gx-core::control::cast` | `frame` | follows: step machine |
 | 601.2a | Propose: move to the stack, become the top object | `control::cast` stage 0, `PushSpell` with the proposal flag | `frame` | follows |
