@@ -10,6 +10,8 @@
 
 gx_alloc::install!();
 
+use std::cell::Cell;
+
 use gx_compile::layout::types::{CREATURE, LAND};
 use gx_core::act;
 use gx_core::control::combat::operand;
@@ -596,4 +598,78 @@ fn landwalk_with_menace_respects_defender_lands() {
     let o = w2.attack_all(&[mw2], def2);
     assert!(!matches!(o, Outcome::Decision(d) if d.kind == DecisionKind::DeclareBlockers));
     assert_eq!(w2.life(def2 as usize), 18);
+}
+
+struct CountingProg {
+    calls: Cell<u32>,
+}
+
+impl Program for CountingProg {
+    fn face(&self, card: u16, face: u8) -> Face {
+        Cards.face(card, face)
+    }
+
+    fn subtypes(&self, card: u16, face: u8) -> Subtypes {
+        self.calls.set(self.calls.get() + 1);
+        Cards.subtypes(card, face)
+    }
+
+    fn has_landwalk(&self) -> bool {
+        Cards.has_landwalk()
+    }
+
+    fn basic_land_subtypes(&self) -> [u16; 5] {
+        Cards.basic_land_subtypes()
+    }
+
+    fn statics(&self, card: u16, face: u8) -> &[Static] {
+        Cards.statics(card, face)
+    }
+
+    fn part(&self, routine: u16, part: u8) -> Option<Part> {
+        Cards.part(routine, part)
+    }
+}
+
+/// CR 702.14c and `docs/hld/10-combat.md` "Landwalk": when the program has
+/// landwalk faces (`has_landwalk() == true`) but no attacker attacking the
+/// defending seat has landwalk, enumerating `DeclareBlockers` skips the
+/// basic-land subtype scan (`subtypes()` is called 0 times for the defender's
+/// lands).
+#[test]
+fn no_landwalker_attacking_reads_no_land_subtypes() {
+    let mut w = W::new(31);
+    let a = w.active();
+    let def = next(a);
+    let van = w.create(BEAR, a);
+    let b0 = w.create(BEAR, def);
+    let _bog = w.create(BOG, def);
+    let _crag = w.create(CRAG, def);
+
+    let Outcome::Decision(d) = w.attack_all(&[van], def) else {
+        panic!("expected DeclareBlockers decision");
+    };
+    assert_eq!(d.kind, DecisionKind::DeclareBlockers);
+    assert_eq!(d.seat, def);
+
+    let prog = CountingProg {
+        calls: Cell::new(0),
+    };
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &prog, &mut *w.x);
+    let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
+    let f = cx.frame(d.frame).unwrap();
+    let armed = gx_alloc::check::arm();
+    let n = gx_core::legal::fill(&mut cx, f, d.kind) as usize;
+    assert_eq!(armed.disarm(), 0, "legal::fill allocated");
+    assert_eq!(
+        &cx.env.legal[..n],
+        &[block_code(b0.slot, 0), done_code()],
+        "vanilla attacker is still blockable"
+    );
+    assert_eq!(
+        prog.calls.get(),
+        0,
+        "DeclareBlockers enumeration read land subtypes despite no landwalk attacker"
+    );
 }

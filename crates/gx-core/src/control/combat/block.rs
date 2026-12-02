@@ -34,6 +34,8 @@ use crate::control::{
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use gx_prog::spell::Pips;
 
+mod landwalk;
+
 /// The frame's stages (its header `pc`).
 pub mod pc {
     /// Offer one more blocker for the current seat, or finish it (CR 509.1a-509.1c).
@@ -225,7 +227,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Defending seat's candidate blockers and controlled basic land types (bits
-/// 0..=4; 0 when the program has no landwalk face) for one declaration check.
+/// 0..=4; 0 when no landwalk applies) for one declaration check.
 struct Blockers {
     seat: u8,
     slots: SlotSet,
@@ -406,9 +408,10 @@ fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     if !evasion_allows(a, b) {
         return false;
     }
-    // 702.14c: `lands` is 0 when the program has no landwalk face or the
-    // defending seat controls no basic land type (10 "Landwalk").
-    !(a.any(kw::LANDWALK) && lands != 0 && landwalked(cx, a, lands))
+    // 702.14c: `lands` is 0 when no landwalk applies (the program has no
+    // landwalk face, no attacker of `seat` has landwalk, or the defending seat
+    // controls no basic land type; 10 "Landwalk").
+    !(a.any(kw::LANDWALK) && lands != 0 && landwalk::landwalked(cx, a, lands))
 }
 
 /// Whether `u` may block attacker row `row` now: the row attacks `seat`,
@@ -442,8 +445,9 @@ fn can_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The creatures on the battlefield that may block for `seat` now (CR 509.1a)
-/// and, when the program has a landwalk face, the 5-bit mask of basic land
-/// types `seat` controls (CR 702.14c), from one pass over the battlefield.
+/// and, when the program has a landwalk face and some attacker of `seat` has
+/// landwalk, the 5-bit mask of basic land types `seat` controls (CR 702.14c),
+/// from one pass over the battlefield.
 #[inline(never)]
 fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -451,7 +455,11 @@ fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Blockers {
     let field = super::field(cx);
     let mut slots = [0u32; super::super::activate::SLOT_WORDS];
-    let (basic, want_mask) = basic_land_filter(cx.env.derive.prog);
+    let (basic, want_mask) = if cx.env.derive.prog.has_landwalk() && any_landwalker(cx, seat) {
+        landwalk::basic_land_filter(cx.env.derive.prog)
+    } else {
+        ([0; 5], 0)
+    };
     let mut lands = 0u8;
     for p in super::members(&field, 0) {
         if super::unit(cx, p).is_some_and(|u| blocker(&u, seat))
@@ -460,56 +468,20 @@ fn blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             *w |= 1 << (p % 32);
         }
         if lands != want_mask {
-            lands |= land_mask(cx, p, seat, &basic);
+            lands |= landwalk::land_mask(cx, p, seat, &basic);
         }
     }
     Blockers { seat, slots, lands }
 }
 
-/// The program's basic land subtype ids and mask of nonzero entries, or zeros
-/// when the program has no landwalk face.
-fn basic_land_filter(prog: &dyn gx_view::ce::part::Program) -> ([u16; 5], u8) {
-    if !prog.has_landwalk() {
-        return ([0; 5], 0);
-    }
-    let basic = prog.basic_land_subtypes();
-    let mask = basic
-        .iter()
-        .enumerate()
-        .fold(0u8, |m, (i, &id)| m | u8::from(id != 0) << i);
-    (basic, mask)
-}
-
-/// Basic land type bits (0..=4) slot `p` contributes when `seat` controls it
-/// as a land (CR 205.3, 613.1d, 702.14c).
-fn land_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Whether any live attacker row attacking `seat` (or a permanent `seat`
+/// controls) has the landwalk keyword (CR 702.14c).
+fn any_landwalker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    p: usize,
     seat: u8,
-    basic: &[u16; 5],
-) -> u8 {
-    use gx_view::chars;
-    use gx_view::derive::Buffer;
-    const LAND: u16 = 1 << 8;
-    let prog = cx.env.derive.prog;
-    let v = cx.d.view();
-    let Some(e) = chars::get(&v, p) else {
-        return 0;
-    };
-    if e.controller() != seat || chars::types(&e) & LAND == 0 {
-        return 0;
-    }
-    let mut mask = 0u8;
-    for id in chars::subtypes(prog, &e) {
-        if id != 0 {
-            for (i, &bid) in basic.iter().enumerate() {
-                if id == bid {
-                    mask |= 1 << i;
-                }
-            }
-        }
-    }
-    mask
+) -> bool {
+    (0..super::n_rows(cx.g))
+        .any(|row| attacker_unit(cx, row, seat).is_some_and(|a| a.any(kw::LANDWALK)))
 }
 
 /// Row `row`'s attacker when it is live and attacks `seat` or a permanent
@@ -528,36 +500,6 @@ fn attacker_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         gx_state::store::ObjRef::from_u32(c.obj),
     )?;
     super::unit(cx, s as usize)
-}
-
-/// CR 702.14c: whether attacker `a` can't be blocked because the defending
-/// player controls a land with a basic land type (`lands`, bits 0..=4) its
-/// face has landwalk for (702.14a). Printed landwalk only: the face is the
-/// one whose abilities the attacker has (`chars::ability_face`), and an
-/// attacker that lost all abilities (613.1f) has none; `lands` is built once
-/// per declaration from `chars` (205.3, 613.1d), so a type-changing effect
-/// counts.
-fn landwalked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    a: &Unit,
-    lands: u8,
-) -> bool {
-    use gx_view::chars::{self, ch_flag};
-    use gx_view::derive::Buffer;
-    if lands == 0 {
-        return false;
-    }
-    let prog = cx.env.derive.prog;
-    let si = usize::from(a.obj.slot);
-    let Some(s) = cx.g.regions().slots.get(si).copied() else {
-        return false;
-    };
-    let v = cx.d.view();
-    let walks = chars::get(&v, si)
-        .filter(|e| e.flags & ch_flag::LOST_ALL == 0)
-        .and_then(|_| chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, si))
-        .map_or(0, |(card, face)| prog.face(card, face).landwalk);
-    walks & lands != 0
 }
 
 /// CR 509.1b and the evasion keywords: whether `b` may block `a`.
