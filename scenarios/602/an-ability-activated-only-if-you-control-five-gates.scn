@@ -1,0 +1,67 @@
+# "Activate only if you control five or more Gates": four are not enough,
+# five are, and the source counts when it is a Gate itself. An opponent's
+# Gates and a phased-out Gate do not count.
+scenario an-ability-activated-only-if-you-control-five-gates
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction
+def "Toll Lantern" artifact activated {T} "GAIN_LIFE ctx.controller, #3; RET" activate-only-if-controls 5 "you-control subtype Gate"
+def "Lantern Arch" land subtype Gate activated {T} "GAIN_LIFE ctx.controller, #2; RET" activate-only-if-controls 5 "you-control subtype Gate"
+def "Rampart Arch" land subtype Gate
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+
+[setup]
+card p1 battlefield "Toll Lantern" as @lantern
+card p1 battlefield "Lantern Arch" as @arch1
+card p1 battlefield "Rampart Arch" x 2
+card p1 battlefield "Rampart Arch" as @gate3
+card p2 battlefield "Rampart Arch" x 5
+card p1 hand "Rampart Arch" as @arch5
+card p1 hand "Phase Bolt" as @phase
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Four Gates, the Lantern Arch one of them (the opponent's five do not
+# count).
+[expect]
+not-offered activate @lantern
+not-offered activate @arch1
+
+# A fifth Gate: both offered; the Lantern Arch counts itself.
+[actions]
+p1 play @arch5
+
+[expect]
+zone @arch5 battlefield
+offered activate @lantern
+offered activate @arch1
+
+[actions]
+p1 activate @arch1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @arch1
+life p1 42
+
+# One of the five phased out: four again.
+[actions]
+p1 cast @phase target @gate3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @gate3
+not-offered activate @lantern
+decision p1 priority main1

@@ -69,6 +69,8 @@ pub enum Where {
     OpponentControls,
     /// "With power N or less": a residual atom (`power<=N`).
     PowerAtMost(i16),
+    /// "With power N or greater": a residual atom (`power>=N`).
+    PowerAtLeast(i16),
     /// "You own" (CR 108.3): the `OWNER_EQ` patch.
     YouOwn,
     /// "Another": not the ability's source (the `SOURCE` atom, `NE`).

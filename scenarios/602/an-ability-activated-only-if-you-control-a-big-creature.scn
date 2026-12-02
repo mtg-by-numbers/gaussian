@@ -1,0 +1,96 @@
+# "Activate only if you control a creature with power 4 or greater": the
+# ability is offered only while its activator controls such a creature.
+# A 3-power creature of its own, a phased-out 4-power one and an
+# opponent's 5-power one do not count. The instruction restricts only the
+# activation: once the ability is on the stack, the creature may leave and
+# the ability still resolves.
+scenario an-ability-activated-only-if-you-control-a-big-creature
+cites 602.1b 602.5
+source cr-rule 602.1b
+seats 4
+format commander
+tag activate restriction
+def "Sounding Well" artifact activated {T} "DRAW ctx.controller, #1; RET" activate-only-if-controls 1 "creature you-control power>=4"
+def "Field Hound" creature 3/3
+def "Tall Brute" creature 4/4
+def "Huge Brute" creature 5/5
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+
+[setup]
+card p1 battlefield "Sounding Well" as @well1
+card p1 battlefield "Sounding Well" as @well2
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Tall Brute" as @brute1
+card p1 battlefield "Tall Brute" as @brute2
+card p2 battlefield "Huge Brute" as @theirs
+card p1 hand "Phase Bolt" as @phase
+card p1 hand "Break Bolt" as @bolt1
+card p1 hand "Break Bolt" as @bolt2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Two 4-power creatures: offered.
+[expect]
+offered activate @well1
+offered activate @well2
+
+# One of them phased out: the other is enough.
+[actions]
+p1 cast @phase target @brute1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @brute1
+offered activate @well1
+
+# Activate, then destroy the last phased-in 4-power creature in response.
+[actions]
+p1 activate @well1
+p1 cast @bolt1 target @brute2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @brute2 graveyard
+tapped @well1
+count p1 stack 1
+count p1 hand 1
+# A 3-power creature, a phased-out 4-power one and an opponent's 5-power
+# one: the second Well is not offered.
+not-offered activate @well2
+
+# The ability on the stack resolves although the condition no longer holds.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+count p1 hand 2
+not-offered activate @well2
+
+# No creature of its own at all: still not offered.
+[actions]
+p1 cast @bolt2 target @hound
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hound graveyard
+zone @theirs battlefield
+not-offered activate @well2
+decision p1 priority main1

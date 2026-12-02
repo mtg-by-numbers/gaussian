@@ -69,6 +69,10 @@ pub enum LegWord {
     LoyaltyRemove(u16),
     /// `once-each-turn`: activate only once each turn per permanent (CR 602.5b).
     OncePerTurn,
+    /// `activate-only-if-controls N "FILTER"`: activate only while its
+    /// controller controls at least N permanents that pass the filter (CR
+    /// 602.1b, 602.5); a restriction, never paid.
+    RequiresControl(u16, FilterWords),
 }
 
 /// One `triggered EVENT [batch] [this|another] [from "FILTER"] "ASM"` ability (CR 603.1): a
@@ -174,7 +178,12 @@ fn where_of(
     let at = w
         .strip_prefix("power<=")
         .and_then(|n| n.parse().ok())
-        .map(Where::PowerAtMost);
+        .map(Where::PowerAtMost)
+        .or_else(|| {
+            w.strip_prefix("power>=")
+                .and_then(|n| n.parse().ok())
+                .map(Where::PowerAtLeast)
+        });
     Ok(match (w, at) {
         ("you-control", _) => Where::YouControl,
         ("opponent-controls", _) => Where::OpponentControls,
@@ -547,7 +556,9 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         .iter()
         .flat_map(|a| &a.costs)
         .filter_map(|l| match l {
-            LegWord::Sacrifice(_, f) | LegWord::Discard(_, f) => Some(f),
+            LegWord::Sacrifice(_, f) | LegWord::Discard(_, f) | LegWord::RequiresControl(_, f) => {
+                Some(f)
+            }
             _ => None,
         });
     let aims = d

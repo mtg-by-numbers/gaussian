@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -733,4 +734,296 @@ func TestCanonDealRefInvalidObjID(t *testing.T) {
 			t.Fatalf("d.ref(%#x) = (%#x, %v), want (%#x, false)", uint32(id), r, ok, xcanon.RefNone)
 		}
 	}
+}
+
+func parseStandinRegistry(t *testing.T, scripts ...string) *cards.Registry {
+	t.Helper()
+	reg := cards.NewRegistry()
+	for i, src := range scripts {
+		c, diags := cards.ParseBytes(fmt.Sprintf("standin_%d.txt", i), []byte(src))
+		if c != nil {
+			diags = append(diags, c.Link()...)
+		}
+		if c == nil || len(diags) > 0 {
+			t.Fatalf("parse standin %d: card=%v diags=%v", i, c, diags)
+		}
+		reg.Add(c)
+	}
+	return reg
+}
+
+func runStandinCanonTrace(t *testing.T, reg *cards.Registry, s0Names, s1Names []string) string {
+	return runStandinCanonTraceCmd(t, reg, s0Names, nil, s1Names, nil)
+}
+
+func runStandinCanonTraceCmd(t *testing.T, reg *cards.Registry, s0Names []string, s0Cmd []uint16, s1Names []string, s1Cmd []uint16) string {
+	t.Helper()
+	expand := func(names []string) []*cards.Card {
+		out := make([]*cards.Card, len(names))
+		for i, name := range names {
+			c, ok := reg.Lookup(name)
+			if !ok {
+				t.Fatalf("missing standin card %q", name)
+			}
+			out[i] = c
+		}
+		return out
+	}
+	seq := func(n int, cmds []uint16) ([]uint16, []uint16) {
+		isCmd := make([]bool, n)
+		for _, c := range cmds {
+			isCmd[c] = true
+		}
+		var rest []uint16
+		for i := 0; i < n; i++ {
+			if !isCmd[i] {
+				rest = append(rest, uint16(i))
+			}
+		}
+		return rest[:7], rest[7:]
+	}
+	h0, l0 := seq(len(s0Names), s0Cmd)
+	h1, l1 := seq(len(s1Names), s1Cmd)
+	sg := xcanon.StartGame{
+		Schema: 1, Game: 0, Seed: 1, First: 0, Life: 40,
+		Seats: []xcanon.StartSeat{
+			{Deck: "d0.json", Commanders: s0Cmd, Hand: h0, Library: l0},
+			{Deck: "d1.json", Commanders: s1Cmd, Hand: h1, Library: l1},
+		},
+	}
+	toInt := func(xs []uint16) []int {
+		if len(xs) == 0 {
+			return nil
+		}
+		out := make([]int, len(xs))
+		for i, x := range xs {
+			out[i] = int(x)
+		}
+		return out
+	}
+	d0, d1 := expand(s0Names), expand(s1Names)
+	c0, c1 := toInt(s0Cmd), toInt(s1Cmd)
+	pod := &fdc{
+		names: []string{"d0", "d1", "d2", "d3"},
+		decks: [][]*cards.Card{d0, d1, d1, d1},
+		cmds:  [][]int{c0, c1, c1, c1},
+	}
+	w := workload{reg: reg, paidManaCensus: true}
+	deal, err := resolveDeal(w, pod, &sg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	pol := []xcanon.CanonPolicy{xcanon.NewCanonFixed(), xcanon.NewCanonFixed()}
+	for s := range pol {
+		pol[s].Reset(sg.Seed, uint8(s))
+	}
+	c := &canonGame{
+		deal:      deal,
+		game:      sg.Game,
+		seed:      sg.Seed,
+		pol:       pol,
+		sink:      &canonSink{w: bufio.NewWriter(&buf)},
+		verbose:   true,
+		st:        &canonStats{},
+		lastSyncK: -1,
+	}
+	c.play(nil)
+	_ = c.sink.w.Flush()
+	return buf.String()
+}
+
+type parsedCanonDec struct {
+	kind    uint8
+	purpose string
+	action  uint64
+	opts    []uint64
+}
+
+func parseCanonDecisionsWithOpts(t *testing.T, trace string) []parsedCanonDec {
+	t.Helper()
+	var out []parsedCanonDec
+	for _, line := range strings.Split(strings.TrimRight(trace, "\n"), "\n") {
+		f := strings.Split(line, "\t")
+		switch f[0] {
+		case "D":
+			if len(f) != 10 {
+				t.Fatalf("malformed D record: %q", line)
+			}
+			k, err := strconv.ParseUint(f[4], 10, 8)
+			if err != nil {
+				t.Fatalf("D kind %q: %v", f[4], err)
+			}
+			act, err := strconv.ParseUint(f[9], 16, 64)
+			if err != nil {
+				t.Fatalf("D action %q: %v", f[9], err)
+			}
+			out = append(out, parsedCanonDec{kind: uint8(k), purpose: f[5], action: act})
+		case "O":
+			if len(out) == 0 || len(f) < 4 {
+				continue
+			}
+			parts := strings.Split(f[3], ",")
+			opts := make([]uint64, len(parts))
+			for i, p := range parts {
+				v, err := strconv.ParseUint(p, 16, 64)
+				if err != nil {
+					t.Fatalf("O opt %q: %v", p, err)
+				}
+				opts[i] = v
+			}
+			out[len(out)-1].opts = opts
+		}
+	}
+	return out
+}
+
+func allOptsHaveAct(opts []uint64, act uint8) bool {
+	if len(opts) == 0 {
+		return false
+	}
+	for _, o := range opts {
+		if xcanon.Unpack(o).Act != act {
+			return false
+		}
+	}
+	return true
+}
+
+// TestCanonPurpose checks the canonical purpose contract on gorge:
+// resolution choices carry purpose 0, trigger-placement target choices carry
+// Pack(ActOrder, sourceRef, 0, 0, ownerFlag) even right after a cast, and
+// cast-in-progress target choices carry Pack(ActCast, spellRef, 0, 0, ownerFlag).
+func TestCanonPurpose(t *testing.T) {
+	const (
+		pebbleSrc = "Name:Standin Pebble\nManaCost:9\nTypes:Artifact\n"
+		siftSrc   = "Name:Standin Sift\nManaCost:0\nTypes:Sorcery\nA:SP$ Discard | Defined$ You | NumCards$ 1 | Mode$ TgtChoose | SpellDescription$ Discard a card.\n"
+		watchSrc  = "Name:Standin Watcher\nManaCost:0\nTypes:Creature\nPT:1/1\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigPump | TriggerDescription$ When this enters, target creature gets +1/+1 until end of turn.\nSVar:TrigPump:DB$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature\n"
+		beaconSrc = "Name:Standin Beacon\nManaCost:0\nTypes:Creature\nPT:1/1\nT:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigPump | TriggerDescription$ Whenever you cast a spell, target creature gets +1/+1 until end of turn.\nSVar:TrigPump:DB$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature\n"
+		cubSrc    = "Name:Standin Cub\nManaCost:0\nTypes:Creature\nPT:1/1\n"
+		pingSrc   = "Name:Standin Ping\nManaCost:0\nTypes:Sorcery\nA:SP$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature\n"
+		choiceSrc = "Name:Standin Choice\nManaCost:0\nTypes:Creature\nPT:1/1\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigCharm | TriggerDescription$ When this enters, choose one.\nSVar:TrigCharm:DB$ Charm | Choices$ DBGain,DBDraw\nSVar:DBGain:DB$ GainLife | LifeAmount$ 1 | SpellDescription$ You gain 1 life.\nSVar:DBDraw:DB$ Draw | NumCards$ 1 | SpellDescription$ Draw a card.\n"
+		prodSrc   = "Name:Standin Prod\nManaCost:0\nTypes:Artifact\nA:AB$ Pump | Cost$ T | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature\n"
+		chiefSrc  = "Name:Standin Chief\nManaCost:0\nTypes:Legendary Creature\nPT:1/1\nA:AB$ GainLife | Cost$ Sac<1/CARDNAME> | LifeAmount$ 1\n"
+	)
+	reg := parseStandinRegistry(t, pebbleSrc, siftSrc, watchSrc, beaconSrc, cubSrc, pingSrc, choiceSrc, prodSrc, chiefSrc)
+	fill := func(head ...string) []string {
+		out := append([]string{}, head...)
+		for len(out) < 16 {
+			out = append(out, "Standin Pebble")
+		}
+		return out
+	}
+
+	t.Run("resolution_discard", func(t *testing.T) {
+		trace := runStandinCanonTrace(t, reg, fill("Standin Sift"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActPick) {
+				if d.purpose != "0000000000000000" {
+					t.Fatalf("resolution discard purpose = %s, want 0000000000000000", d.purpose)
+				}
+				return
+			}
+		}
+		t.Fatalf("expected resolution discard CHOOSE decision in trace:\n%s", trace)
+	})
+
+	t.Run("trigger_target_etb", func(t *testing.T) {
+		// Place the second Standin Watcher at hand pos 2 (ref 0x0012).
+		trace := runStandinCanonTrace(t, reg, fill("Standin Watcher", "Standin Pebble", "Standin Watcher"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActOrder, xcanon.DealtRef(0, 2), 0, 0, xcanon.OwnerFlag(0)))
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActTarget) {
+				if d.purpose != want {
+					t.Fatalf("ETB trigger target purpose = %s, want %s", d.purpose, want)
+				}
+				return
+			}
+		}
+		t.Fatalf("expected ETB trigger target CHOOSE decision in trace:\n%s", trace)
+	})
+
+	t.Run("trigger_target_on_cast", func(t *testing.T) {
+		// Standin Beacon at pos 0 (ref 0x0010) triggers on casting the second Standin Cub.
+		trace := runStandinCanonTrace(t, reg, fill("Standin Beacon", "Standin Cub", "Standin Cub"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActOrder, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0)))
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActTarget) {
+				if d.purpose != want {
+					t.Fatalf("cast trigger target purpose = %s, want %s", d.purpose, want)
+				}
+				return
+			}
+		}
+		t.Fatalf("expected cast trigger target CHOOSE decision in trace:\n%s", trace)
+	})
+
+	t.Run("cast_target", func(t *testing.T) {
+		// Standin Ping at pos 2 (ref 0x0012) targets one of two Standin Cubs while cast is in progress.
+		trace := runStandinCanonTrace(t, reg, fill("Standin Cub", "Standin Cub", "Standin Ping"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 2), 0, 0, xcanon.OwnerFlag(0)))
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActTarget) {
+				if d.purpose != want {
+					t.Fatalf("cast target purpose = %s, want %s", d.purpose, want)
+				}
+				return
+			}
+		}
+		t.Fatalf("expected cast target CHOOSE decision in trace:\n%s", trace)
+	})
+
+	t.Run("trigger_mode", func(t *testing.T) {
+		// Standin Choice at pos 0 (ref 0x0010) asks a modal choice on ETB trigger placement.
+		trace := runStandinCanonTrace(t, reg, fill("Standin Choice"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActOrder, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0)))
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActMode) {
+				if d.purpose != want {
+					t.Fatalf("trigger mode purpose = %s, want %s", d.purpose, want)
+				}
+				return
+			}
+		}
+		t.Fatalf("expected trigger mode CHOOSE decision in trace:\n%s", trace)
+	})
+
+	t.Run("activation_target", func(t *testing.T) {
+		// Standin Prod at pos 2 (ref 0x0012) activates targeting one of two Standin Cubs.
+		trace := runStandinCanonTrace(t, reg, fill("Standin Cub", "Standin Cub", "Standin Prod"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActActivate, xcanon.DealtRef(0, 2), 0, 0, xcanon.OwnerFlag(0)))
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActTarget) {
+				if d.purpose != want {
+					t.Fatalf("activation target purpose = %s, want %s", d.purpose, want)
+				}
+				return
+			}
+		}
+		t.Fatalf("expected activation target CHOOSE decision in trace:\n%s", trace)
+	})
+
+	t.Run("sba_commander_after_activation", func(t *testing.T) {
+		// Standin Chief (commander at pos 0, ref 0x0010) sacrifices itself to activate;
+		// the immediately following CR 903.9a SBA YES/NO choice must carry purpose 0.
+		trace := runStandinCanonTraceCmd(t, reg, fill("Standin Chief"), []uint16{0}, fill(), nil)
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		wantYes := xcanon.Pack(xcanon.ActYes, 0, 0, 0, 0)
+		wantNo := xcanon.Pack(xcanon.ActNo, 0, 0, 0, 0)
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && len(d.opts) == 2 && d.opts[0] == wantYes && d.opts[1] == wantNo {
+				if d.purpose != "0000000000000000" {
+					t.Fatalf("SBA commander choice purpose = %s, want 0000000000000000", d.purpose)
+				}
+				return
+			}
+		}
+		t.Fatalf("expected SBA commander YES/NO CHOOSE decision in trace:\n%s", trace)
+	})
 }

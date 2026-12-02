@@ -80,11 +80,7 @@ func (c *canonGame) yesNo(d *decision.Decision, yes, no string) {
 			return
 		}
 	}
-	var fallback state.ObjID
-	if len(d.Options) > 0 {
-		fallback = d.Options[0].Obj
-	}
-	if ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d, fallback), cands); ok {
+	if ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands); ok {
 		c.choose(d, ch.idx)
 	}
 }
@@ -192,7 +188,7 @@ func (c *canonGame) pickList(d *decision.Decision, mk func(i int) (uint64, bool)
 		if len(chosen) >= d.Min {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActDone, 0, 0, 0, 0), idx: -1})
 		}
-		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d, 0), cands)
+		ch, ok := c.pose(d, xcanon.KindChoose, c.purpose(d), cands)
 		if !ok {
 			return
 		}
@@ -217,6 +213,7 @@ func (c *canonGame) pickList(d *decision.Decision, mk func(i int) (uint64, bool)
 // triggerOrder places the simultaneous triggers one per decision; the first
 // placed is first in gorge's order (and resolves last).
 func (c *canonGame) triggerOrder(d *decision.Decision) {
+	c.ctxAct, c.ctxSrc = 0, 0
 	remaining := make([]int, len(d.Options))
 	occ := make([]uint16, len(d.Options))
 	for i := range d.Options {
@@ -252,6 +249,7 @@ func (c *canonGame) triggerOrder(d *decision.Decision) {
 }
 
 func (c *canonGame) mulligan(d *decision.Decision) {
+	c.ctxAct, c.ctxSrc = 0, 0
 	var cands []cand
 	for i := range d.Options {
 		switch d.Options[i].Kind {
@@ -299,6 +297,7 @@ func (c *canonGame) byCreature(d *decision.Decision) []creatureOpts {
 
 // attackers asks one creature at a time: attack a defender, or not.
 func (c *canonGame) attackers(d *decision.Decision) {
+	c.ctxAct, c.ctxSrc = 0, 0
 	var picks []int
 	var declared []xcanon.Pick
 	var used map[string]int
@@ -343,6 +342,7 @@ func (c *canonGame) attackers(d *decision.Decision) {
 
 // blockers asks one creature at a time: block an attacker, or not.
 func (c *canonGame) blockers(d *decision.Decision) {
+	c.ctxAct, c.ctxSrc = 0, 0
 	var picks []int
 	var declared []xcanon.Pick
 	var used map[string]int

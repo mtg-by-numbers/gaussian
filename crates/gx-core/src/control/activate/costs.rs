@@ -1,6 +1,8 @@
 //! `gx-core::control::activate::costs`: an activated ability's cost parts
 //! past mana and `{T}` (CR 602.2b, 601.2h, 118.3): sacrifice the source,
-//! sacrifice chosen permanents, discard chosen cards, pay life.
+//! sacrifice chosen permanents, discard chosen cards, pay life; and the
+//! activation restrictions carried as legs (loyalty timing, once each turn,
+//! only as an instant, only if you control ...: [`requires`]).
 //!
 //! They are paid at stage [`super::stage::COSTS`], after the mana and
 //! `{T}` (so those find the source where it was, 601.2h lets the parts be
@@ -37,6 +39,7 @@ use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 mod loyalty;
+mod requires;
 pub use loyalty::clear_turn_marks;
 
 const PART: usize = offset_of!(CastFrame, part);
@@ -276,6 +279,13 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
             leg::ONCE_PER_TURN => once = true,
             leg::INSTANT_ONLY => {}
+            // CR 602.1b, 602.5: checked as the activation begins, so a
+            // permanent a mana ability sacrifices later (`gone`) still counts.
+            leg::REQUIRES_CONTROL => {
+                if !requires::holds(cx, seat, slot, l) {
+                    return false;
+                }
+            }
             k if chosen(k) && usize::from(l.n) <= NIBBLE => picks += 1,
             _ => return false,
         }
@@ -394,7 +404,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         leg::LOYALTY_ADD => return loyalty::pay_loyalty(cx, f, src, true, l.n, nx),
         leg::LOYALTY_REMOVE => return loyalty::pay_loyalty(cx, f, src, false, l.n, nx),
         leg::ONCE_PER_TURN => return loyalty::pay_once(cx, f, src, ab.effect.routine, nx),
-        leg::INSTANT_ONLY => cx.set(at + PART, 1, next(i))?,
+        // An activation instruction, not a cost: it was checked when the
+        // ability was offered and is never paid; a permanent it counted may
+        // have gone to an earlier leg since (CR 602.1b, 602.5, 601.2h).
+        leg::INSTANT_ONLY | leg::REQUIRES_CONTROL => cx.set(at + PART, 1, next(i))?,
         _ if u16::from(k) >= l.n => cx.set(at + PART, 1, next(i))?,
         _ => {
             // A leg with fewer candidates than it still needs cannot be
