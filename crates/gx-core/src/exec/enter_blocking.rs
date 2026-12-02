@@ -29,7 +29,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::super::{Exec, ExecError, SEAT_LIMIT, live, seats};
+use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live, seats};
 use super::At;
 use crate::control::combat::{self, ty};
 
@@ -66,7 +66,10 @@ impl Exec<'_> {
         if already_paired(g, o, arow) {
             return Ok(());
         }
-        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
         let bf = zone::battlefield(g.regions().n);
         if !on_field_phased_in(g, ai, bf) || !on_field_phased_in(g, si, bf) {
             return Ok(());

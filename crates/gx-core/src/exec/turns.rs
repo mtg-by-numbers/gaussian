@@ -34,7 +34,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::super::{Exec, ExecError, SEAT_LIMIT, live, seats};
+use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live, seats};
 use super::At;
 use crate::control::combat::ty;
 use crate::control::step::{PHASE, id};
@@ -323,11 +323,11 @@ impl Exec<'_> {
     }
 
     /// The zone, status, controller and card types of slot `si`.
-    fn look<G: EmitStore + Source>(&mut self, g: &mut G, d: &mut G::Derived, si: usize) -> Look
+    /// Caller pulled `ViewId::Chars`.
+    fn look<G: EmitStore + Source>(&self, g: &mut G, d: &G::Derived, si: usize) -> Look
     where
         G::Derived: Buffer,
     {
-        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
         let n = g.regions().n;
         let (zn, status, protector) = g.regions().slots.get(si).map_or((u8::MAX, 0, None), |s| {
             (
@@ -349,10 +349,11 @@ impl Exec<'_> {
     /// Defending seat of target `t` of `ENTER_ATTACKING` when `active` may
     /// attack it (CR 506.3c, 508.4a, 310.9b, 310.9d): a live opponent, a
     /// planeswalker an opponent controls, or a battle an opponent protects.
+    /// Caller pulled `ViewId::Chars`.
     fn attackable<G: EmitStore + Source>(
-        &mut self,
+        &self,
         g: &mut G,
-        d: &mut G::Derived,
+        d: &G::Derived,
         t: u32,
         active: u8,
     ) -> Option<u8>
@@ -397,6 +398,10 @@ impl Exec<'_> {
             return Ok(());
         };
         let Some(si) = live(g, o) else { return Ok(()) };
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
         let active = g.regions().turn_plan.active;
         let l = self.look(g, d, si);
         // CR 506.3, 506.3a, 506.3b, 506.3f: a creature (and no battle) under the attacking
