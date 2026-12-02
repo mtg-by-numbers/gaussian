@@ -1,0 +1,640 @@
+#!/usr/bin/env python3
+"""Line coverage of the engine over the scenario corpus and sample games.
+
+  python3 -I tools/coverage/coverage.py measure [--out DIR] [--inputs FILE] [--only NAME]
+  python3 -I tools/coverage/coverage.py report [--out DIR] [--crate NAME] [--html]
+
+Builds the instrumented engine drivers once under target/coverage/build/, runs each
+input from inputs.toml, merges profraw files into one .profdata per input plus an
+all-inputs .profdata, deletes raw profiles, exports LCOV, and writes a compact,
+deterministic summary.json per commit.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_INPUTS = ROOT / "tools" / "coverage" / "inputs.toml"
+BUILD_DIR = ROOT / "target" / "coverage" / "build"
+SCHEMA_VERSION = 1
+TOP_UNCOVERED_LIMIT = 20
+IGNORE_FILENAME_REGEX = r"(^/rustc/|/\.rustup/|/\.cargo/registry/|/\.cargo/git/)"
+SKIP_LLVM_TOOLS_MSG = (
+    "coverage: SKIP llvm-tools missing: "
+    "rustup component add llvm-tools-preview (about 26 MB)"
+)
+
+
+def _cargo_env():
+    """Environment with ~/.cargo/bin on PATH if cargo/rustc is not already on PATH."""
+    env = dict(os.environ)
+    if shutil.which("rustc", path=env.get("PATH")) is None:
+        cargo_bin = Path.home() / ".cargo" / "bin"
+        if (cargo_bin / "rustc").is_file():
+            env["PATH"] = f"{cargo_bin}{os.pathsep}{env.get('PATH', '')}"
+    return env
+
+
+def rustc_info():
+    """Return (sysroot, host) from rustc, or (None, None) if unavailable."""
+    env = _cargo_env()
+    try:
+        sr = subprocess.run(
+            ["rustc", "--print", "sysroot"],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        vv = subprocess.run(
+            ["rustc", "-vV"],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+    except OSError:
+        return (None, None)
+    if sr.returncode != 0 or vv.returncode != 0:
+        return (None, None)
+    sysroot = sr.stdout.strip()
+    host = None
+    for line in vv.stdout.splitlines():
+        if line.startswith("host:"):
+            host = line.split(":", 1)[1].strip()
+            break
+    if not sysroot or not host:
+        return (None, None)
+    return (sysroot, host)
+
+
+def find_llvm_tools(sysroot=None, host=None):
+    """Locate (llvm-profdata, llvm-cov) under <sysroot>/lib/rustlib/<host>/bin/."""
+    if sysroot is None:
+        sysroot, detected_host = rustc_info()
+        if host is None:
+            host = detected_host
+    if not sysroot:
+        return None
+    rustlib = Path(sysroot) / "lib" / "rustlib"
+    if not rustlib.is_dir():
+        return None
+    if host is None:
+        _, host = rustc_info()
+    if not host:
+        return None
+    bin_dir = rustlib / host / "bin"
+    profdata = bin_dir / "llvm-profdata"
+    cov = bin_dir / "llvm-cov"
+    if (
+        profdata.is_file()
+        and os.access(profdata, os.X_OK)
+        and cov.is_file()
+        and os.access(cov, os.X_OK)
+    ):
+        return (str(profdata), str(cov))
+    return None
+
+
+def git_commit_info(root=ROOT, rev="HEAD"):
+    """Return (commit_sha, commit_date_iso) from git for rev."""
+    p = subprocess.run(
+        ["git", "-C", str(root), "show", "-s", "--format=%H%n%cI", rev],
+        capture_output=True,
+        text=True,
+    )
+    if p.returncode != 0:
+        raise RuntimeError(f"git show failed for {rev}: {p.stderr.strip()}")
+    lines = p.stdout.strip().splitlines()
+    if len(lines) < 2:
+        raise RuntimeError(f"unexpected git show output for {rev}: {p.stdout!r}")
+    return (lines[0].strip(), lines[1].strip())
+
+
+def load_inputs(path=DEFAULT_INPUTS):
+    """Read inputs.toml via tomllib and return the ordered dict of input configs."""
+    with open(path, "rb") as f:
+        data = tomllib.load(f)
+    inputs = {}
+    for name, cfg in data.items():
+        if not isinstance(cfg, dict):
+            raise ValueError(f"input {name!r} must be a table")
+        if "binary" not in cfg or "package" not in cfg:
+            raise ValueError(f"input {name!r} must specify 'package' and 'binary'")
+        inputs[name] = {
+            "package": str(cfg["package"]),
+            "binary": str(cfg["binary"]),
+            "args": [str(a) for a in cfg.get("args", [])],
+            "runs": [[str(x) for x in pair] for pair in cfg["runs"]] if "runs" in cfg else None,
+            "skip_marker": str(cfg["skip_marker"]) if "skip_marker" in cfg else None,
+        }
+    return inputs
+
+
+def normalize_crate_src_path(raw_path, root=ROOT):
+    """Return repo-relative 'crates/<crate>/src/...' path, or None if outside."""
+    norm = raw_path.replace("\\", "/")
+    root_str = str(root).replace("\\", "/").rstrip("/") + "/"
+    if norm.startswith(root_str):
+        rel = norm[len(root_str):]
+    elif norm.startswith("./"):
+        rel = norm[2:]
+    else:
+        rel = norm
+    parts = rel.split("/")
+    if len(parts) >= 4 and parts[0] == "crates" and parts[1] and parts[2] == "src":
+        return rel
+    return None
+
+
+def parse_lcov(text, root=ROOT):
+    """Parse LCOV text into {rel_path: {line_no: hits}} for crates/*/src/** only."""
+    files = {}
+    current = None
+    for raw_line in text.splitlines():
+        if raw_line.startswith("SF:"):
+            current = normalize_crate_src_path(raw_line[3:].strip(), root=root)
+        elif raw_line == "end_of_record":
+            current = None
+        elif current is not None and raw_line.startswith("DA:"):
+            body = raw_line[3:]
+            parts = body.split(",")
+            if len(parts) >= 2:
+                line_no = int(parts[0])
+                hits = int(parts[1])
+                rec = files.setdefault(current, {})
+                rec[line_no] = rec.get(line_no, 0) + hits
+    return files
+
+
+def summarize_lines(parsed):
+    """Compute per-crate and per-file [covered, total] maps from parse_lcov output."""
+    files = {}
+    crates = {}
+    for rel_path in sorted(parsed):
+        line_map = parsed[rel_path]
+        total = len(line_map)
+        covered = sum(1 for hits in line_map.values() if hits > 0)
+        files[rel_path] = [covered, total]
+        crate = rel_path.split("/")[1]
+        c, t = crates.get(crate, (0, 0))
+        crates[crate] = (c + covered, t + total)
+    crates_out = {k: [v[0], v[1]] for k, v in sorted(crates.items())}
+    return (crates_out, files)
+
+
+def top_uncovered_files(files, limit=TOP_UNCOVERED_LIMIT):
+    """Return up to `limit` files with the most uncovered lines, deterministic tie-break."""
+    ranked = []
+    for path, counts in files.items():
+        covered, total = counts
+        uncovered = total - covered
+        if uncovered > 0:
+            ranked.append((uncovered, path, covered, total))
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    return [
+        {"covered": c, "path": p, "total": t, "uncovered": u}
+        for u, p, c, t in ranked[:limit]
+    ]
+
+
+def build_summary(commit, date, input_results, all_crates, all_files):
+    """Assemble the summary.json object."""
+    return {
+        "schema": SCHEMA_VERSION,
+        "commit": commit,
+        "date": date,
+        "inputs": input_results,
+        "crates": all_crates,
+        "files": all_files,
+        "top_uncovered": top_uncovered_files(all_files),
+    }
+
+
+def dump_summary(summary):
+    """Serialize summary deterministically with sorted keys and compact separators."""
+    return json.dumps(summary, sort_keys=True, separators=(",", ":")) + "\n"
+
+
+def format_ranges(line_numbers):
+    """Format sorted or unsorted line numbers as compact ranges ('83-85 163 188-189')."""
+    nums = sorted(set(line_numbers))
+    if not nums:
+        return ""
+    ranges = []
+    start = end = nums[0]
+    for n in nums[1:]:
+        if n == end + 1:
+            end = n
+        else:
+            ranges.append(f"{start}-{end}" if start != end else str(start))
+            start = end = n
+    ranges.append(f"{start}-{end}" if start != end else str(start))
+    return " ".join(ranges)
+
+
+def format_uncovered(parsed, crate=None):
+    """Render uncovered.txt lines from parsed LCOV data, optionally filtered by crate."""
+    out_lines = []
+    prefix = f"crates/{crate}/src/" if crate else None
+    for path in sorted(parsed):
+        if prefix and not path.startswith(prefix):
+            continue
+        line_map = parsed[path]
+        total = len(line_map)
+        missed_lines = [ln for ln, hits in line_map.items() if hits == 0]
+        missed = len(missed_lines)
+        if missed == 0:
+            continue
+        out_lines.append(f"{path} ({missed} of {total}): {format_ranges(missed_lines)}")
+    return ("\n".join(out_lines) + "\n") if out_lines else ""
+
+
+def _object_args(binaries):
+    """Build llvm-cov object arguments for one or more binary paths."""
+    if not binaries:
+        return []
+    args = [str(binaries[0])]
+    for b in binaries[1:]:
+        args.extend(["-object", str(b)])
+    return args
+
+
+def _print_crate_table(crates):
+    for crate, (c, t) in sorted(crates.items()):
+        pct = 100.0 * c / t if t else 0.0
+        print(f"coverage: {crate:12} {c:6}/{t:<6} lines {pct:5.1f}%")
+    tc = sum(c for c, _ in crates.values())
+    tt = sum(t for _, t in crates.values())
+    tpct = 100.0 * tc / tt if tt else 0.0
+    print(f"coverage: {'total':12} {tc:6}/{tt:<6} lines {tpct:5.1f}%")
+
+
+def build_drivers(selected_inputs, root=ROOT, target_dir=BUILD_DIR):
+    """Build all unique driver binaries once with LLVM coverage instrumentation."""
+    targets = []
+    seen = set()
+    for cfg in selected_inputs.values():
+        key = (cfg["package"], cfg["binary"])
+        if key not in seen:
+            seen.add(key)
+            targets.append(key)
+    cmd = ["cargo", "build", "--release"]
+    for pkg, binary in targets:
+        cmd.extend(["-p", pkg, "--bin", binary])
+    env = _cargo_env()
+    env["RUSTFLAGS"] = "-C instrument-coverage"
+    env["CARGO_PROFILE_RELEASE_LTO"] = "off"
+    env["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] = "16"
+    env["CARGO_TARGET_DIR"] = str(target_dir)
+    # Build scripts compile with RUSTFLAGS too; keep their profraw out of crates/*.
+    build_prof_dir = target_dir / "build-profraw"
+    env["LLVM_PROFILE_FILE"] = str(build_prof_dir / "build-%p-%m.profraw")
+    if env.get("GX_JOBS"):
+        env["CARGO_BUILD_JOBS"] = env["GX_JOBS"]
+    t0 = time.monotonic()
+    try:
+        p = subprocess.run(cmd, cwd=str(root), env=env)
+    finally:
+        if build_prof_dir.exists():
+            shutil.rmtree(build_prof_dir)
+    elapsed = time.monotonic() - t0
+    print(f"coverage: step build {elapsed:.2f}s")
+    if p.returncode != 0:
+        raise RuntimeError(f"cargo build failed with exit code {p.returncode}")
+    return target_dir / "release"
+
+
+def _raw_profraws(raw_dir, name):
+    """Sorted profraw files belonging to input `name` (<name>-<pid>-<merge>.profraw)."""
+    prefix = f"{name}-"
+    return [
+        p
+        for p in sorted(raw_dir.glob(f"{prefix}*.profraw"))
+        if p.name[len(prefix) : len(prefix) + 1].isdigit()
+    ]
+
+
+def run_input(name, cfg, release_dir, raw_dir, root=ROOT):
+    """Run one corpus input, returning ('ok'|'skipped', binary_path)."""
+    bin_path = release_dir / cfg["binary"]
+    if not bin_path.is_file():
+        raise RuntimeError(f"built binary missing: {bin_path}")
+    invocations = (
+        [[str(bin_path), *cfg["args"], *pair] for pair in cfg["runs"]]
+        if cfg["runs"] is not None
+        else [[str(bin_path), *cfg["args"]]]
+    )
+    env = dict(os.environ)
+    env["LLVM_PROFILE_FILE"] = str(raw_dir / f"{name}-%p-%m.profraw")
+    marker = cfg.get("skip_marker")
+    t0 = time.monotonic()
+    skipped_line = None
+    for cmd in invocations:
+        p = subprocess.run(cmd, cwd=str(root), env=env, capture_output=True, text=True)
+        if p.returncode != 0:
+            if p.stdout:
+                sys.stderr.write(p.stdout[-2000:])
+            if p.stderr:
+                sys.stderr.write(p.stderr[-2000:])
+            raise RuntimeError(
+                f"input {name!r} failed (exit {p.returncode}): {' '.join(cmd)}"
+            )
+        combined = (p.stdout or "") + "\n" + (p.stderr or "")
+        if marker and marker in combined:
+            for line in combined.splitlines():
+                if marker in line:
+                    skipped_line = line.strip()
+                    break
+            break
+    elapsed = time.monotonic() - t0
+    if skipped_line is not None:
+        for stale in _raw_profraws(raw_dir, name):
+            stale.unlink(missing_ok=True)
+        print(f"coverage: SKIP input {name}: {skipped_line}")
+        print(f"coverage: step run:{name} {elapsed:.2f}s (skipped)")
+        return ("skipped", bin_path)
+    print(f"coverage: step run:{name} {elapsed:.2f}s")
+    return ("ok", bin_path)
+
+
+def merge_profdata(llvm_profdata, inputs_files, out_file):
+    """Run llvm-profdata merge -sparse on sorted input files."""
+    cmd = [llvm_profdata, "merge", "-sparse", *(str(p) for p in inputs_files), "-o", str(out_file)]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"llvm-profdata merge failed: {p.stderr.strip()}")
+
+
+def export_lcov(llvm_cov, profdata_path, binaries, out_lcov):
+    """Run llvm-cov export -format=lcov and write output to out_lcov."""
+    cmd = [
+        llvm_cov,
+        "export",
+        "-format=lcov",
+        f"-instr-profile={profdata_path}",
+        f"-ignore-filename-regex={IGNORE_FILENAME_REGEX}",
+        *_object_args(binaries),
+    ]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(f"llvm-cov export failed: {p.stderr.strip()}")
+    out_lcov.write_text(p.stdout, encoding="utf-8")
+    return p.stdout
+
+
+def cmd_measure(args, sysroot=None, host=None, commit_info=None, root=ROOT):
+    """Execute the `measure` subcommand."""
+    tools = find_llvm_tools(sysroot=sysroot, host=host)
+    if tools is None:
+        print(SKIP_LLVM_TOOLS_MSG)
+        return 3
+    llvm_profdata, llvm_cov = tools
+
+    inputs_path = Path(args.inputs) if args.inputs else DEFAULT_INPUTS
+    try:
+        all_inputs = load_inputs(inputs_path)
+    except (OSError, ValueError, tomllib.TOMLDecodeError) as e:
+        print(f"coverage: cannot load inputs {inputs_path}: {e}", file=sys.stderr)
+        return 2
+
+    if args.only:
+        if args.only not in all_inputs:
+            names = ", ".join(all_inputs)
+            print(f"coverage: unknown --only input {args.only!r} (have: {names})", file=sys.stderr)
+            return 2
+        selected = {args.only: all_inputs[args.only]}
+    else:
+        selected = all_inputs
+
+    try:
+        commit, date = commit_info if commit_info is not None else git_commit_info(root=root)
+    except RuntimeError as e:
+        print(f"coverage: {e}", file=sys.stderr)
+        return 1
+
+    out_dir = Path(args.out) if args.out else (root / "target" / "coverage" / commit[:10])
+    raw_dir = out_dir / "raw"
+    if raw_dir.exists():
+        shutil.rmtree(raw_dir)
+    raw_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        release_dir = build_drivers(selected, root=root)
+    except RuntimeError as e:
+        print(f"coverage: {e}", file=sys.stderr)
+        return 1
+
+    statuses = {}
+    ok_binaries = {}
+    for name, cfg in selected.items():
+        try:
+            status, bin_path = run_input(name, cfg, release_dir, raw_dir, root=root)
+        except RuntimeError as e:
+            print(f"coverage: {e}", file=sys.stderr)
+            return 1
+        statuses[name] = status
+        if status == "ok":
+            ok_binaries[name] = bin_path
+
+    t0 = time.monotonic()
+    ok_profdatas = []
+    try:
+        for name in selected:
+            if statuses[name] != "ok":
+                continue
+            raw_files = _raw_profraws(raw_dir, name)
+            if not raw_files:
+                raise RuntimeError(f"no profraw files written for input {name!r}")
+            prof_path = out_dir / f"{name}.profdata"
+            merge_profdata(llvm_profdata, raw_files, prof_path)
+            ok_profdatas.append(prof_path)
+        if ok_profdatas:
+            merge_profdata(llvm_profdata, ok_profdatas, out_dir / "all.profdata")
+    except RuntimeError as e:
+        print(f"coverage: {e}", file=sys.stderr)
+        return 1
+    finally:
+        if raw_dir.exists():
+            shutil.rmtree(raw_dir)
+    print(f"coverage: step merge {time.monotonic() - t0:.2f}s")
+
+    t0 = time.monotonic()
+    input_results = {}
+    try:
+        for name in selected:
+            if statuses[name] != "ok":
+                input_results[name] = {"status": "skipped", "crates": {}}
+                continue
+            lcov_text = export_lcov(
+                llvm_cov,
+                out_dir / f"{name}.profdata",
+                [ok_binaries[name]],
+                out_dir / f"{name}.lcov",
+            )
+            parsed = parse_lcov(lcov_text, root=root)
+            crates_map, _ = summarize_lines(parsed)
+            input_results[name] = {"status": "ok", "crates": crates_map}
+
+        if ok_profdatas:
+            unique_bins = sorted({str(p) for p in ok_binaries.values()})
+            all_lcov_text = export_lcov(
+                llvm_cov,
+                out_dir / "all.profdata",
+                unique_bins,
+                out_dir / "all.lcov",
+            )
+            all_parsed = parse_lcov(all_lcov_text, root=root)
+            all_crates, all_files = summarize_lines(all_parsed)
+        else:
+            (out_dir / "all.lcov").write_text("", encoding="utf-8")
+            all_crates, all_files = {}, {}
+    except RuntimeError as e:
+        print(f"coverage: {e}", file=sys.stderr)
+        return 1
+    print(f"coverage: step export {time.monotonic() - t0:.2f}s")
+
+    t0 = time.monotonic()
+    summary = build_summary(commit, date, input_results, all_crates, all_files)
+    summary_text = dump_summary(summary)
+    summary_path = out_dir / "summary.json"
+    summary_path.write_text(summary_text, encoding="utf-8")
+    print(f"coverage: step summary {time.monotonic() - t0:.2f}s")
+
+    _print_crate_table(all_crates)
+    print(f"coverage: wrote {summary_path} ({len(summary_text.encode('utf-8'))} bytes)")
+    return 0
+
+
+def _report_objects(out_dir, inputs_path, target_dir=BUILD_DIR):
+    """Collect built object binaries for llvm-cov show."""
+    all_inputs = load_inputs(inputs_path)
+    summary_path = out_dir / "summary.json"
+    ok_names = None
+    if summary_path.is_file():
+        doc = json.loads(summary_path.read_text(encoding="utf-8"))
+        ok_names = {
+            name
+            for name, info in doc.get("inputs", {}).items()
+            if info.get("status") == "ok"
+        }
+    release_dir = target_dir / "release"
+    bins = set()
+    for name, cfg in all_inputs.items():
+        if ok_names is not None and name not in ok_names:
+            continue
+        candidate = release_dir / cfg["binary"]
+        if candidate.is_file():
+            bins.add(str(candidate))
+    return sorted(bins)
+
+
+def cmd_report(args, sysroot=None, host=None, commit_info=None, root=ROOT):
+    """Execute the `report` subcommand."""
+    if args.out:
+        out_dir = Path(args.out)
+    else:
+        try:
+            commit, _ = commit_info if commit_info is not None else git_commit_info(root=root)
+        except RuntimeError as e:
+            print(f"coverage: {e}", file=sys.stderr)
+            return 1
+        out_dir = root / "target" / "coverage" / commit[:10]
+
+    lcov_path = out_dir / "all.lcov"
+    if not lcov_path.is_file():
+        print(f"coverage: missing {lcov_path}; run `measure` first", file=sys.stderr)
+        return 1
+
+    t0 = time.monotonic()
+    parsed = parse_lcov(lcov_path.read_text(encoding="utf-8"), root=root)
+    uncovered_text = format_uncovered(parsed, crate=args.crate)
+    uncovered_path = out_dir / "uncovered.txt"
+    uncovered_path.write_text(uncovered_text, encoding="utf-8")
+    n_files = len(uncovered_text.splitlines())
+    print(f"coverage: wrote {uncovered_path} ({n_files} files, {time.monotonic() - t0:.2f}s)")
+
+    if args.html:
+        tools = find_llvm_tools(sysroot=sysroot, host=host)
+        if tools is None:
+            print(SKIP_LLVM_TOOLS_MSG)
+            return 3
+        _, llvm_cov = tools
+        profdata_path = out_dir / "all.profdata"
+        if not profdata_path.is_file():
+            print(f"coverage: missing {profdata_path}; run `measure` first", file=sys.stderr)
+            return 1
+        inputs_path = Path(args.inputs) if args.inputs else DEFAULT_INPUTS
+        binaries = _report_objects(out_dir, inputs_path)
+        if not binaries:
+            print(
+                f"coverage: no built binaries found under {BUILD_DIR / 'release'}; run `measure` first",
+                file=sys.stderr,
+            )
+            return 1
+        source_scope = (
+            root / "crates" / args.crate / "src" if args.crate else root / "crates"
+        )
+        if not source_scope.exists():
+            print(f"coverage: source path does not exist: {source_scope}", file=sys.stderr)
+            return 1
+        html_dir = out_dir / "html"
+        if html_dir.exists():
+            shutil.rmtree(html_dir)
+        t0 = time.monotonic()
+        cmd = [
+            llvm_cov,
+            "show",
+            "-format=html",
+            f"-output-dir={html_dir}",
+            f"-instr-profile={profdata_path}",
+            f"-ignore-filename-regex={IGNORE_FILENAME_REGEX}",
+            *_object_args(binaries),
+            "--",
+            str(source_scope),
+        ]
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        if p.returncode != 0:
+            print(f"coverage: llvm-cov show failed: {p.stderr.strip()}", file=sys.stderr)
+            return 1
+        print(f"coverage: wrote {html_dir} ({time.monotonic() - t0:.2f}s)")
+    return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="coverage.py",
+        description="Line coverage of the engine over the scenario corpus and sample games.",
+    )
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    m = sub.add_parser("measure", help="Build instrumented drivers, run inputs, export lcov and summary.json.")
+    m.add_argument("--out", help="Output directory (default: target/coverage/<commit 10 hex>/).")
+    m.add_argument("--inputs", help="Path to inputs.toml (default: tools/coverage/inputs.toml).")
+    m.add_argument("--only", help="Run only the named input from inputs.toml.")
+
+    r = sub.add_parser("report", help="Write uncovered.txt (and optional HTML) from all.lcov.")
+    r.add_argument("--out", help="Measurement directory (default: target/coverage/<commit 10 hex>/).")
+    r.add_argument("--crate", help="Limit uncovered.txt and --html to this crate's src/.")
+    r.add_argument("--html", action="store_true", help="Render HTML report with llvm-cov show.")
+    r.add_argument("--inputs", help="Path to inputs.toml (default: tools/coverage/inputs.toml).")
+    return p
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.cmd == "measure":
+        return cmd_measure(args)
+    if args.cmd == "report":
+        return cmd_report(args)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

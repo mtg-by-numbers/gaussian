@@ -33,6 +33,15 @@ curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolch
 export PATH=/usr/local/go/bin:$HOME/.cargo/bin:$PATH
 mkdir -p ~/pc && cd ~/pc && tar xzf ~/pc-gorge.tgz && tar xzf ~/pc-gaussian.tgz
 
+# 1b. The third-party engine is named only on the box. From the owner's private notes, write
+# ~/pc/gaussian/tools/xengine/third-party/local.env with these three lines (values from the notes,
+# never from this repository; the file is untracked and never copied back):
+#   THIRD_PARTY_URL=   clone URL
+#   THIRD_PARTY_PKG=   bench package name
+#   THIRD_PARTY_CRATE= engine crate name
+# The build and run scripts exit 2 naming any variable still missing.
+${EDITOR:-vi} ~/pc/gaussian/tools/xengine/third-party/local.env
+
 # 2. Card data, then all four drivers (bin/manifest.json: commits, toolchains, profiles, sha256).
 (cd gorge && make fetch-cards compile-cards)
 gorge/scripts/perf-compare-build.sh --out ~/pc/bin --gaussian ~/pc/gaussian --third-party ~/pc/third-party
@@ -59,4 +68,4 @@ box hides the PMU, `results.json` says so and the instruction columns are empty.
 on the build adds a fat-LTO row for the third-party engine (about 5 min more). Decks: no published
 list is fully supported by all four engines, so step 3 builds five mono-colour 40-card decks from
 the cards all four play and keeps only those the check passes unmodified. Local smoke results and
-the third-party engine's own-bench numbers: `third-party/cantrip-local.md`.
+the third-party engine's own-bench numbers: `third-party/third-party-local.md`.

@@ -1,0 +1,309 @@
+"""Unit tests for tools/coverage/coverage.py (stdlib unittest, no cargo, no network).
+
+  python3 -I -m unittest tools/coverage/test_coverage.py
+"""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import coverage as cov  # noqa: E402
+
+FIXTURE_LCOV = HERE / "fixtures" / "sample.lcov"
+SYNTH_ROOT = Path("/repo")
+
+
+class WorkspaceTempDir:
+    """Context manager creating a temporary directory under .spike/ (never /tmp)."""
+
+    def __init__(self, tag):
+        self._base = cov.ROOT / ".spike"
+        self._path = self._base / f"test-cov-{tag}-{os.getpid()}"
+
+    def __enter__(self):
+        self._base.mkdir(parents=True, exist_ok=True)
+        if self._path.exists():
+            shutil.rmtree(self._path)
+        self._path.mkdir(parents=True, exist_ok=True)
+        return self._path
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._path.exists():
+            shutil.rmtree(self._path)
+
+
+class InputsTests(unittest.TestCase):
+    def test_load_repo_inputs_toml(self):
+        inputs = cov.load_inputs()
+        self.assertEqual(list(inputs.keys()), ["scenarios", "games"])
+        self.assertEqual(inputs["scenarios"]["package"], "gx-scenario")
+        self.assertEqual(inputs["scenarios"]["binary"], "gx-ledger")
+        self.assertEqual(inputs["scenarios"]["args"], ["--run-only"])
+        self.assertIsNone(inputs["scenarios"]["runs"])
+
+        self.assertEqual(inputs["games"]["package"], "gx-bench")
+        self.assertEqual(inputs["games"]["binary"], "gx-bench")
+        self.assertEqual(inputs["games"]["args"], ["--random-game"])
+        self.assertEqual(inputs["games"]["runs"], [["1", "20"], ["7", "200"]])
+        self.assertEqual(inputs["games"]["skip_marker"], "random_game: SKIP")
+
+
+class LcovParseTests(unittest.TestCase):
+    def test_fixture_sums_and_ignores_outside_crates_src(self):
+        text = FIXTURE_LCOV.read_text(encoding="utf-8")
+        parsed = cov.parse_lcov(text, root=SYNTH_ROOT)
+        crates, files = cov.summarize_lines(parsed)
+
+        # Files outside crates/*/src/** must be ignored:
+        # - /repo/crates/gx-core/tests/unit.rs
+        # - /repo/tools/helper/misc.rs
+        # - /rustc/deadbeef/library/core/src/option.rs
+        self.assertEqual(
+            sorted(files.keys()),
+            [
+                "crates/gx-core/src/alpha.rs",
+                "crates/gx-core/src/sub/beta.rs",
+                "crates/gx-state/src/gamma.rs",
+                "crates/gx-view/src/delta.rs",
+            ],
+        )
+
+        # alpha.rs: 9 lines, 3 covered (10, 11, 200), 6 uncovered (83-85, 163, 188-189)
+        self.assertEqual(files["crates/gx-core/src/alpha.rs"], [3, 9])
+        # beta.rs: two records merged -> line 2 becomes 0+3=3 (covered); line 4 stays 0
+        self.assertEqual(files["crates/gx-core/src/sub/beta.rs"], [3, 4])
+        # gamma.rs: all 3 lines covered
+        self.assertEqual(files["crates/gx-state/src/gamma.rs"], [3, 3])
+        # delta.rs: 1 of 3 covered
+        self.assertEqual(files["crates/gx-view/src/delta.rs"], [1, 3])
+
+        self.assertEqual(
+            crates,
+            {
+                "gx-core": [6, 13],
+                "gx-state": [3, 3],
+                "gx-view": [1, 3],
+            },
+        )
+
+
+class RangeWriterTests(unittest.TestCase):
+    def test_format_ranges(self):
+        self.assertEqual(cov.format_ranges([]), "")
+        self.assertEqual(cov.format_ranges([42]), "42")
+        self.assertEqual(cov.format_ranges([10, 11]), "10-11")
+        self.assertEqual(
+            cov.format_ranges([189, 84, 83, 163, 85, 188, 84]),
+            "83-85 163 188-189",
+        )
+
+    def test_format_uncovered_and_report_command(self):
+        text = FIXTURE_LCOV.read_text(encoding="utf-8")
+        parsed = cov.parse_lcov(text, root=SYNTH_ROOT)
+
+        all_uncovered = cov.format_uncovered(parsed)
+        self.assertEqual(
+            all_uncovered,
+            (
+                "crates/gx-core/src/alpha.rs (6 of 9): 83-85 163 188-189\n"
+                "crates/gx-core/src/sub/beta.rs (1 of 4): 4\n"
+                "crates/gx-view/src/delta.rs (2 of 3): 20-21\n"
+            ),
+        )
+
+        core_only = cov.format_uncovered(parsed, crate="gx-core")
+        self.assertEqual(
+            core_only,
+            (
+                "crates/gx-core/src/alpha.rs (6 of 9): 83-85 163 188-189\n"
+                "crates/gx-core/src/sub/beta.rs (1 of 4): 4\n"
+            ),
+        )
+
+        with WorkspaceTempDir("report") as out_dir:
+            (out_dir / "all.lcov").write_text(text, encoding="utf-8")
+            parser = cov.build_parser()
+            args = parser.parse_args(["report", "--out", str(out_dir), "--crate", "gx-core"])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cov.cmd_report(args, root=SYNTH_ROOT)
+            self.assertEqual(rc, 0)
+            written = (out_dir / "uncovered.txt").read_text(encoding="utf-8")
+            self.assertEqual(written, core_only)
+
+
+class SummaryTests(unittest.TestCase):
+    def test_summary_key_order_compact_and_commit_date(self):
+        text = FIXTURE_LCOV.read_text(encoding="utf-8")
+        parsed = cov.parse_lcov(text, root=SYNTH_ROOT)
+        crates, files = cov.summarize_lines(parsed)
+
+        commit = "0123456789abcdef0123456789abcdef01234567"
+        commit_date = "2026-11-30T15:42:00-07:00"
+        input_results = {
+            "scenarios": {"status": "ok", "crates": crates},
+            "games": {"status": "skipped", "crates": {}},
+        }
+        summary = cov.build_summary(commit, commit_date, input_results, crates, files)
+        raw = cov.dump_summary(summary)
+
+        # Compact separators: no ": " or ", "
+        self.assertNotIn(": ", raw)
+        self.assertNotIn(", ", raw)
+        self.assertTrue(raw.endswith("\n"))
+
+        # Exact sorted top-level key order
+        loaded = json.loads(raw)
+        self.assertEqual(
+            list(loaded.keys()),
+            ["commit", "crates", "date", "files", "inputs", "schema", "top_uncovered"],
+        )
+        self.assertEqual(loaded["schema"], 1)
+        self.assertEqual(loaded["commit"], commit)
+        self.assertEqual(loaded["date"], commit_date)
+        self.assertEqual(list(loaded["inputs"].keys()), ["games", "scenarios"])
+        self.assertEqual(loaded["inputs"]["games"], {"crates": {}, "status": "skipped"})
+
+        # top_uncovered ordered by uncovered desc, then path asc
+        self.assertEqual(
+            loaded["top_uncovered"],
+            [
+                {"covered": 3, "path": "crates/gx-core/src/alpha.rs", "total": 9, "uncovered": 6},
+                {"covered": 1, "path": "crates/gx-view/src/delta.rs", "total": 3, "uncovered": 2},
+                {"covered": 3, "path": "crates/gx-core/src/sub/beta.rs", "total": 4, "uncovered": 1},
+            ],
+        )
+
+    def test_top_uncovered_caps_at_20_with_tiebreak(self):
+        files = {f"crates/gx-core/src/f{i:02d}.rs": [0, 5] for i in range(25)}
+        files["crates/gx-core/src/biggest.rs"] = [1, 10]
+        top = cov.top_uncovered_files(files)
+        self.assertEqual(len(top), 20)
+        self.assertEqual(top[0]["path"], "crates/gx-core/src/biggest.rs")
+        self.assertEqual(top[0]["uncovered"], 9)
+        self.assertEqual(top[1]["path"], "crates/gx-core/src/f00.rs")
+        self.assertEqual(top[-1]["path"], "crates/gx-core/src/f18.rs")
+
+    def test_git_commit_info_reads_given_commit_date(self):
+        fake = mock.Mock(
+            returncode=0,
+            stdout="abcdef0123456789abcdef0123456789abcdef01\n2026-10-05T08:00:00+00:00\n",
+            stderr="",
+        )
+        with mock.patch.object(cov.subprocess, "run", return_value=fake) as run_mock:
+            sha, date = cov.git_commit_info(root=SYNTH_ROOT, rev="abcdef0123")
+        self.assertEqual(sha, "abcdef0123456789abcdef0123456789abcdef01")
+        self.assertEqual(date, "2026-10-05T08:00:00+00:00")
+        called_cmd = run_mock.call_args[0][0]
+        self.assertIn("--format=%H%n%cI", called_cmd)
+        self.assertEqual(called_cmd[-1], "abcdef0123")
+
+
+class MissingToolsSkipTests(unittest.TestCase):
+    def test_find_llvm_tools_missing_in_empty_sysroot(self):
+        with WorkspaceTempDir("empty-sysroot") as empty_dir:
+            self.assertIsNone(cov.find_llvm_tools(sysroot=str(empty_dir), host="x86_64-unknown-linux-gnu"))
+
+    def test_measure_skips_with_exit_3_when_tools_missing(self):
+        with WorkspaceTempDir("skip-measure") as empty_dir:
+            parser = cov.build_parser()
+            args = parser.parse_args(["measure", "--out", str(empty_dir / "out")])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cov.cmd_measure(
+                    args,
+                    sysroot=str(empty_dir),
+                    host="x86_64-unknown-linux-gnu",
+                )
+            self.assertEqual(rc, 3)
+            self.assertEqual(buf.getvalue().strip(), cov.SKIP_LLVM_TOOLS_MSG)
+
+    def test_run_input_records_skip_and_cleans_profraw(self):
+        with WorkspaceTempDir("skip-games") as tmp:
+            rel_dir = tmp / "release"
+            raw_dir = tmp / "raw"
+            rel_dir.mkdir()
+            raw_dir.mkdir()
+            fake_bin = rel_dir / "gx-bench"
+            fake_bin.write_text("", encoding="utf-8")
+            stale = raw_dir / "games-123-456.profraw"
+            stale.write_bytes(b"raw")
+
+            cfg = {
+                "package": "gx-bench",
+                "binary": "gx-bench",
+                "args": ["--random-game"],
+                "runs": [["1", "20"], ["7", "200"]],
+                "skip_marker": "random_game: SKIP",
+            }
+            fake_proc = mock.Mock(
+                returncode=0,
+                stdout="random_game: SKIP: card release missing\n",
+                stderr="",
+            )
+            buf = io.StringIO()
+            with mock.patch.object(cov.subprocess, "run", return_value=fake_proc) as run_mock:
+                with contextlib.redirect_stdout(buf):
+                    status, _ = cov.run_input("games", cfg, rel_dir, raw_dir, root=tmp)
+            self.assertEqual(status, "skipped")
+            self.assertEqual(run_mock.call_count, 1)
+            self.assertFalse(stale.exists())
+            self.assertIn("SKIP input games", buf.getvalue())
+            self.assertIn("random_game: SKIP", buf.getvalue())
+
+    def test_measure_rejects_unknown_only_input(self):
+        with WorkspaceTempDir("unknown-only") as tmp:
+            bin_dir = tmp / "lib" / "rustlib" / "x86_64-unknown-linux-gnu" / "bin"
+            bin_dir.mkdir(parents=True)
+            for name in ("llvm-profdata", "llvm-cov"):
+                p = bin_dir / name
+                p.write_text("#!/bin/sh\n", encoding="utf-8")
+                p.chmod(0o755)
+            parser = cov.build_parser()
+            args = parser.parse_args(["measure", "--only", "nope"])
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = cov.cmd_measure(
+                    args,
+                    sysroot=str(tmp),
+                    host="x86_64-unknown-linux-gnu",
+                )
+            self.assertEqual(rc, 2)
+            self.assertIn("unknown --only input 'nope'", err.getvalue())
+
+
+    def test_build_drivers_redirects_build_script_profraw(self):
+        with WorkspaceTempDir("build-env") as tmp:
+            target_dir = tmp / "target" / "coverage" / "build"
+            inputs = {
+                "scenarios": {
+                    "package": "gx-scenario",
+                    "binary": "gx-ledger",
+                    "args": ["--run-only"],
+                    "runs": None,
+                    "skip_marker": None,
+                },
+            }
+            fake = mock.Mock(returncode=0)
+            buf = io.StringIO()
+            with mock.patch.object(cov.subprocess, "run", return_value=fake) as run_mock:
+                with contextlib.redirect_stdout(buf):
+                    cov.build_drivers(inputs, root=tmp, target_dir=target_dir)
+            env = run_mock.call_args.kwargs["env"]
+            self.assertEqual(env["RUSTFLAGS"], "-C instrument-coverage")
+            self.assertEqual(env["CARGO_PROFILE_RELEASE_LTO"], "off")
+            self.assertEqual(env["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"], "16")
+            self.assertEqual(env["CARGO_TARGET_DIR"], str(target_dir))
+            self.assertTrue(env["LLVM_PROFILE_FILE"].startswith(str(target_dir)))
+
+
+if __name__ == "__main__":
+    unittest.main()

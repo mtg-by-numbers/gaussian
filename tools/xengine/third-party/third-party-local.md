@@ -8,10 +8,10 @@ pins a core, 5 repeats, median and spread).
 
 - Engine commit: bf480c7c269f840d7e98f2c9ee647dfc342c0f83 (shallow clone, 2026-12-01).
 - Hardware: AMD Ryzen 9 9950X 16-Core Processor, 32 logical cores.
-- Build: `cargo build --release --locked -p cantrip-bench`, 47 s, rustc 1.98. It needs
+- Build: `cargo build --release --locked -p $THIRD_PARTY_PKG`, 47 s, rustc 1.98. It needs
   `RUST_MIN_STACK=536870912`: without it rustc overflows its stack (SIGSEGV in LLVM) building the
-  engine's cards crate. No engine code was changed. The graph has no `cantrip-ai` crate.
-- Command: `taskset -c 29 ./target/release/cantrip-bench --games 8 --copies 2 --forks`
+  engine's cards crate. No engine code was changed. The graph has no ai crate.
+- Command: `taskset -c 29 ./target/release/$THIRD_PARTY_PKG --games 8 --copies 2 --forks`
 
 | Metric (smoke, provisional) | Value |
 |---|---|
@@ -40,7 +40,7 @@ scaling measured. Not comparable with the other engines' figures until the quiet
 
 User-space instructions do not depend on machine load, so these hold where the timings above do not.
 
-- Command: `perf stat -x, -e instructions:u taskset -c 29 ./target/release/cantrip-bench --games G --copies 0`,
+- Command: `perf stat -x, -e instructions:u taskset -c 29 ./target/release/$THIRD_PARTY_PKG --games G --copies 0`,
   built as above (same commit), G = 20 and G = 60, each run twice. The seed is fixed (shuffles from 1),
   so reruns play identical games.
 - Start-up and the bench's fixed phases cancel in the difference: Ir per game = (Ir60 - Ir20) / 40.
@@ -58,12 +58,12 @@ cycles, so IPC is about 3.3, which is plausible.
 
 | | Seats | Instructions per decision | Instructions per game |
 |---|---|---|---|
-| cantrip (this run) | 2 | about 282,000 | about 281 M (about 1,000 decisions) |
+| the third-party engine (this run) | 2 | about 282,000 | about 281 M (about 1,000 decisions) |
 | gaussian, published | 4 | 10,667 (pass-only, stub cards, `transition`) | 16.1 M (23 turns of real cards, 1,053 posed decisions) |
 
-Caveats: the workloads differ (cantrip: its own two-seat decks, a random seat, no mana abilities per its
+Caveats: the workloads differ (the third-party engine: its own two-seat decks, a random seat, no mana abilities per its
 docs, engine plus seat's choosing; gaussian: real decks, a fixed policy, four seats, the per-decision figure
-a pass-only walk with stub cards). Decision counts are not the same unit either (cantrip counts every
+a pass-only walk with stub cards). Decision counts are not the same unit either (the third-party engine counts every
 question it asks). So this is an order-of-magnitude comparison only: roughly 26x per decision and roughly
 17x per game, in gaussian's favour. Per-decision means are computed from rounded means in the bench output,
 so treat them as good to a few percent.

@@ -2,7 +2,7 @@
 
 Saved setup (owner order 12-01) for comparing four rules engines on the same two decks at two seats
 under one fixed policy: gaussian, gorge, dirac (gorge's machine-learning engine) and a third-party
-Rust engine (cantrip-rs). One runner reports wall ns per game and per decision, CPU ns,
+Rust engine (the third-party engine). One runner reports wall ns per game and per decision, CPU ns,
 `instructions:u` per game and per decision, median and spread over 6 rounds, in one `results.json`.
 
 | Path | What |
@@ -22,7 +22,7 @@ step 5 copies back under 1 MB of results, then the box is deleted.
 Re-applying the gorge side: in a gorge checkout at the matching `origin/main`,
 `git apply tools/xengine/gorge-side/gorge-perf-compare.patch`. The plain files under
 `gorge-side/files/` have their gaussian paths already updated to this directory (the patch keeps the
-original paths `tools/bench/cantrip/` and `docs/bench/perf-compare-runbook.md`; the build script reads
+original paths `tools/bench/third-party/` and `docs/bench/perf-compare-runbook.md`; the build script reads
 the third-party driver from `$DIR_GAUSSIAN/tools/xengine/third-party/xengine.rs` in the plain copy).
 
 Caveats:

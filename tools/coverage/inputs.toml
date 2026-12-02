@@ -1,0 +1,15 @@
+# Corpus inputs for tools/coverage/coverage.py.
+# Each table names one input: the workspace package and binary it runs, its
+# command arguments, and an optional fixed list of extra argument pairs.
+
+[scenarios]
+package = "gx-scenario"
+binary = "gx-ledger"
+args = ["--run-only"]
+
+[games]
+package = "gx-bench"
+binary = "gx-bench"
+args = ["--random-game"]
+runs = [[1, 20], [7, 200]]
+skip_marker = "random_game: SKIP"
