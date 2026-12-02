@@ -1,13 +1,24 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
     name = "gx_oracle",
     srcs = glob(["src/**/*.rs"]),
     compile_data = glob(["src/**"], exclude = ["src/**/*.rs"], allow_empty = True),
+    crate_features = ["std"],
     deps = [
         "//crates/gx-blob:gx_blob",
         "//crates/gx-scenario:gx_scenario",
         "//crates/gx-alloc:gx_alloc",
     ],
     visibility = ["//visibility:public"],
+)
+
+gx_tests(
+    lib = ":gx_oracle",
+    compile_data = [
+        "src/lib.rs",
+        "//:parity_golden",
+        "//crates/gx-policy:golden/seed.tsv",
+    ],
 )

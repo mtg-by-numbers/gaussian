@@ -1,0 +1,512 @@
+//! `gx-oracle::canon`: engine-neutral vocabulary for cross-engine parity runs.
+//!
+//! Design: [12-state-blob.md](../../../docs/hld/12-state-blob.md) (sync points,
+//! intents, [D22](../../../docs/hld/00-decisions.md)); module map row in
+//! [00-overview](../../../docs/hld/00-overview.md#module-map).
+//!
+//! This file imports nothing outside `core` so standalone adapters can compile
+//! it directly (`rustc --edition 2024 --crate-type lib canon.rs`).
+//!
+//! # Contract
+//!
+//! ## Object ref (`u16`)
+//!
+//! | Range | Meaning |
+//! |---|---|
+//! | `0..=7` | Seat `s` |
+//! | `16 + seat * 128 + pos` | Dealt card: `pos` counts the seat's commanders, then opening hand, then library top first, as listed in the start file |
+//! | `0x4000 + n` | `n`-th object created during play (simultaneous creations ordered by source ref, then the order the effect makes them) |
+//! | `0xFFFF` | Sentinel `REF_NONE` (not attached / no object) |
+//!
+//! ## Canonical action (`u64`)
+//!
+//! Packed as `act << 56 | a << 40 | b << 24 | x << 8 | flags`:
+//!
+//! | `act` | Hex | Operands |
+//! |---|---|---|
+//! | `PASS` | `0x00` | — |
+//! | `KEEP` | `0x01` | — |
+//! | `MULLIGAN` | `0x02` | — |
+//! | `PLAY_LAND` | `0x10` | `a` = card |
+//! | `CAST` | `0x30` | `a` = card, `x` = face or alternative-cost ordinal |
+//! | `ACTIVATE` | `0x40` | `a` = source, `x` = ability ordinal in printed order (never a mana ability) |
+//! | `ORDER` | `0x60` | `a` = source, `x` = occurrence |
+//! | `ATTACK` | `0x70` | `a` = creature, `b` = defender ref |
+//! | `NO_ATTACK` | `0x71` | `a` = creature |
+//! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |
+//! | `NO_BLOCK` | `0x81` | `a` = blocker |
+//! | `TARGET` | `0x90` | `b` = target |
+//! | `MODE` | `0x91` | `x` = mode ordinal |
+//! | `NUMBER` | `0x92` | `x` = chosen number |
+//! | `YES` | `0xA0` | — |
+//! | `NO` | `0xA1` | — |
+//! | `PICK` | `0xB0` | `a` = card |
+//! | `DONE` | `0xF0` | — |
+//!
+//! `flags` bits `0..=3` carry `owner_seat + 1` of the object in `a` (or `b`
+//! for `TARGET` and `ATTACK`), and `0` when not an object. Options of a
+//! decision are sorted ascending; the **choice index** is the position in that
+//! sorted list.
+//!
+//! ## Grain rules (adapters' obligations)
+//!
+//! 1. Mana abilities are never listed as options.
+//! 2. Payment uses the engine's auto-pay or, where the adapter must pay, the
+//!    canonical payment rule: colored symbols first in `W, U, B, R, G` order,
+//!    then generic; each paid from the untapped source with the lowest ref
+//!    that produces it.
+//! 3. A decision with one option is elided (glossary: decision elision) and
+//!    counted.
+//! 4. Attackers and blockers are asked one creature at a time in ascending ref.
+//! 5. Cast choices follow CR 601.2 order: modes, X, targets in order, division.
+//! 6. Trigger order is one placement per decision.
+//!
+//! ## Projection (at each sync point)
+//!
+//! Little-endian bytes, with a `u16` count before every list:
+//! `turn: u16`, `step: u8`, `active: u8`, `priority: u8`,
+//! `seats: [SeatProjection]`, `graveyard: [u16]` (sorted), `exile: [u16]`
+//! (sorted), `command: [u16]` (sorted), `battlefield: [BattlefieldEntry]`
+//! (sorted by `obj_ref`), `stack: [u16]` (top first).
+//! `hash` is FNV-1a 64 over those bytes.
+//!
+//! ## Start file (JSON Lines)
+//!
+//! One game per line:
+//! `{"schema":1,"game":g,"seed":S,"first":seat,"life":40,"seats":[{"deck":"<file>","commanders":[i...],"hand":[i...],"library":[i...]}]}`
+//! where each `i` is a 0-based index into the expanded deck list. Card names
+//! stay in deck files and never appear in a start file or trace.
+
+#![forbid(unsafe_code)]
+
+mod policy {
+    include!("canon/policy.rs");
+}
+pub use policy::{CanonCtx, CanonFixed, CanonPolicy, CanonRandom};
+
+mod start {
+    include!("canon/start.rs");
+}
+pub use start::{StartGame, StartParseError, StartSeat};
+
+/// Maximum number of seats supported by the canonical vocabulary.
+pub const MAX_SEATS: usize = 8;
+/// Maximum number of cards per seat in a start deal.
+pub const MAX_DECK_CARDS: usize = 128;
+/// Maximum byte length of a deck file name in a start line.
+pub const MAX_DECK_NAME: usize = 128;
+
+/// Base ref for dealt cards (`16 + seat * 128 + pos`).
+pub const DEALT_BASE: u16 = 16;
+/// Stride per seat in dealt-card refs.
+pub const DEALT_STRIDE: u16 = 128;
+/// Base ref for objects created during play (`0x4000 + n`).
+pub const CREATED_BASE: u16 = 0x4000;
+/// Sentinel ref meaning "none" (e.g. unattached permanent).
+pub const REF_NONE: u16 = 0xFFFF;
+
+/// Returns the object ref for seat `seat` (`0..8`).
+pub const fn seat_ref(seat: u8) -> u16 {
+    seat as u16
+}
+
+/// Returns `true` if `r` names a seat (`0..=7`).
+pub const fn is_seat_ref(r: u16) -> bool {
+    r < MAX_SEATS as u16
+}
+
+/// Returns the object ref for dealt card at `(seat, pos)`.
+pub const fn dealt_ref(seat: u8, pos: u8) -> u16 {
+    DEALT_BASE + (seat as u16) * DEALT_STRIDE + (pos as u16)
+}
+
+/// Returns `true` if `r` is a dealt-card ref.
+pub const fn is_dealt_ref(r: u16) -> bool {
+    r >= DEALT_BASE && r < DEALT_BASE + (MAX_SEATS as u16) * DEALT_STRIDE
+}
+
+/// Returns the owner seat of a dealt-card ref, or `None`.
+pub const fn dealt_seat(r: u16) -> Option<u8> {
+    if is_dealt_ref(r) {
+        Some(((r - DEALT_BASE) / DEALT_STRIDE) as u8)
+    } else {
+        None
+    }
+}
+
+/// Returns the deal position `pos` of a dealt-card ref, or `None`.
+pub const fn dealt_pos(r: u16) -> Option<u8> {
+    if is_dealt_ref(r) {
+        Some(((r - DEALT_BASE) % DEALT_STRIDE) as u8)
+    } else {
+        None
+    }
+}
+
+/// Returns the object ref for the `n`-th object created during play.
+pub const fn created_ref(n: u16) -> u16 {
+    CREATED_BASE.wrapping_add(n)
+}
+
+/// Returns `true` if `r` names a created object (excluding [`REF_NONE`]).
+pub const fn is_created_ref(r: u16) -> bool {
+    r >= CREATED_BASE && r != REF_NONE
+}
+
+/// Canonical action `act` byte values (bits `56..64`).
+pub mod act {
+    pub const PASS: u8 = 0x00;
+    pub const KEEP: u8 = 0x01;
+    pub const MULLIGAN: u8 = 0x02;
+    pub const PLAY_LAND: u8 = 0x10;
+    pub const CAST: u8 = 0x30;
+    pub const ACTIVATE: u8 = 0x40;
+    pub const ORDER: u8 = 0x60;
+    pub const ATTACK: u8 = 0x70;
+    pub const NO_ATTACK: u8 = 0x71;
+    pub const BLOCK: u8 = 0x80;
+    pub const NO_BLOCK: u8 = 0x81;
+    pub const TARGET: u8 = 0x90;
+    pub const MODE: u8 = 0x91;
+    pub const NUMBER: u8 = 0x92;
+    pub const YES: u8 = 0xA0;
+    pub const NO: u8 = 0xA1;
+    pub const PICK: u8 = 0xB0;
+    pub const DONE: u8 = 0xF0;
+}
+
+/// Canonical decision kinds.
+pub mod kind {
+    pub const PRIORITY: u8 = 0;
+    pub const MULLIGAN: u8 = 1;
+    pub const ATTACK: u8 = 2;
+    pub const BLOCK: u8 = 3;
+    pub const CHOOSE: u8 = 4;
+    pub const ORDER: u8 = 5;
+}
+
+/// Canonical turn steps (matching CR 500–514).
+pub mod step {
+    pub const UNTAP: u8 = 0;
+    pub const UPKEEP: u8 = 1;
+    pub const DRAW: u8 = 2;
+    pub const PRECOMBAT_MAIN: u8 = 3;
+    pub const BEGIN_COMBAT: u8 = 4;
+    pub const DECLARE_ATTACKERS: u8 = 5;
+    pub const DECLARE_BLOCKERS: u8 = 6;
+    pub const FIRST_STRIKE_DAMAGE: u8 = 7;
+    pub const COMBAT_DAMAGE: u8 = 8;
+    pub const END_COMBAT: u8 = 9;
+    pub const POSTCOMBAT_MAIN: u8 = 10;
+    pub const END: u8 = 11;
+    pub const CLEANUP: u8 = 12;
+}
+
+/// Unpacked fields of a canonical action `u64`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Action {
+    pub act: u8,
+    pub a: u16,
+    pub b: u16,
+    pub x: u16,
+    pub flags: u8,
+}
+
+/// Packs `(act, a, b, x, flags)` into a canonical action `u64`.
+pub const fn pack(act: u8, a: u16, b: u16, x: u16, flags: u8) -> u64 {
+    ((act as u64) << 56)
+        | ((a as u64) << 40)
+        | ((b as u64) << 24)
+        | ((x as u64) << 8)
+        | (flags as u64)
+}
+
+/// Unpacks a canonical action `u64` into its fields.
+pub const fn unpack(code: u64) -> Action {
+    Action {
+        act: (code >> 56) as u8,
+        a: ((code >> 40) & 0xFFFF) as u16,
+        b: ((code >> 24) & 0xFFFF) as u16,
+        x: ((code >> 8) & 0xFFFF) as u16,
+        flags: (code & 0xFF) as u8,
+    }
+}
+
+/// Encodes an owner seat into `flags` bits `0..=3` (`seat + 1`, or `0` for none).
+pub const fn owner_flag(owner_seat: Option<u8>) -> u8 {
+    match owner_seat {
+        Some(s) => (s + 1) & 0x0F,
+        None => 0,
+    }
+}
+
+/// Decodes the owner seat from `flags` bits `0..=3`, or `None` when `0`.
+pub const fn flag_owner(flags: u8) -> Option<u8> {
+    let v = flags & 0x0F;
+    if v == 0 { None } else { Some(v - 1) }
+}
+
+/// Sorts canonical action options ascending in place without allocating.
+pub fn sort_options(options: &mut [u64]) {
+    options.sort_unstable();
+}
+
+/// FNV-1a 64-bit offset basis.
+pub const FNV1A_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+/// FNV-1a 64-bit prime.
+pub const FNV1A_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+/// Updates an FNV-1a 64-bit hash state with `bytes`.
+pub const fn fnv1a64_update(mut h: u64, bytes: &[u8]) -> u64 {
+    let mut i = 0;
+    while i < bytes.len() {
+        h ^= bytes[i] as u64;
+        h = h.wrapping_mul(FNV1A_PRIME);
+        i += 1;
+    }
+    h
+}
+
+/// Computes the FNV-1a 64-bit hash of `bytes`.
+pub const fn fnv1a64(bytes: &[u8]) -> u64 {
+    fnv1a64_update(FNV1A_OFFSET, bytes)
+}
+
+/// Computes `options-hash`: FNV-1a 64 over sorted options' little-endian bytes.
+pub const fn options_hash(sorted_options: &[u64]) -> u64 {
+    let mut h = FNV1A_OFFSET;
+    let mut i = 0;
+    while i < sorted_options.len() {
+        h = fnv1a64_update(h, &sorted_options[i].to_le_bytes());
+        i += 1;
+    }
+    h
+}
+
+/// Initial state for [`rolling`].
+pub const ROLLING_INIT: u64 = FNV1A_OFFSET;
+
+/// Updates a game's perf-mode rolling digest with one trace line (`D`, `S`, or
+/// `E`, without trailing newline) followed by `b'\n'`.
+pub const fn rolling(state: u64, line: &[u8]) -> u64 {
+    let h = fnv1a64_update(state, line);
+    fnv1a64_update(h, b"\n")
+}
+
+/// Seeding contract: matches `gx-policy::seed` bit-for-bit, verified against
+/// `crates/gx-policy/golden/seed.tsv`.
+pub mod seed {
+    /// SplitMix64 golden-ratio increment.
+    pub const GOLDEN: u64 = 0x9e37_79b9_7f4a_7c15;
+
+    /// One SplitMix64 step from state `x`.
+    pub const fn splitmix64(x: u64) -> u64 {
+        let z = x.wrapping_add(GOLDEN);
+        let z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+
+    /// Combining step: `splitmix64(a ^ splitmix64(b))`.
+    pub const fn mix(a: u64, b: u64) -> u64 {
+        splitmix64(a ^ splitmix64(b))
+    }
+
+    /// Seat seed: `game_seed ^ (seat + 1)`.
+    pub const fn seat_seed(game_seed: u64, seat: u8) -> u64 {
+        game_seed ^ (seat as u64 + 1)
+    }
+
+    /// Decision seed: `mix(seat_seed(game_seed, seat), ordinal)`.
+    pub const fn decision_seed(game_seed: u64, seat: u8, ordinal: u64) -> u64 {
+        mix(seat_seed(game_seed, seat), ordinal)
+    }
+
+    /// Domain-separated child stream: `mix(parent, tag)`.
+    pub const fn child(parent: u64, tag: u64) -> u64 {
+        mix(parent, tag)
+    }
+
+    /// `j`-th stream of a family: `child(child(parent, tag), j)`.
+    pub const fn stream(parent: u64, tag: u64, j: u64) -> u64 {
+        child(child(parent, tag), j)
+    }
+
+    /// Reduces a 64-bit hash `h` into `0..bound` by multiply-shift (`0` if `bound == 0`).
+    pub const fn reduce(h: u64, bound: u32) -> u32 {
+        (((h >> 32) * (bound as u64)) >> 32) as u32
+    }
+
+    /// Stateless salted draw matching `gx_policy::draw`.
+    pub const fn draw(game_seed: u64, seat: u8, ordinal: u64, salt: u64, bound: u32) -> u32 {
+        let d = decision_seed(game_seed, seat, ordinal);
+        reduce(child(d, salt), bound)
+    }
+}
+
+/// One battlefield permanent in a sync-point [`Projection`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BattlefieldEntry {
+    pub obj_ref: u16,
+    pub controller: u8,
+    pub tapped: u8,
+    pub damage: u16,
+    pub plus_one: u16,
+    pub minus_one: u16,
+    pub loyalty: u16,
+    pub attached_to: u16,
+}
+
+impl BattlefieldEntry {
+    /// Serialised byte length of one entry.
+    pub const BYTE_LEN: usize = 14;
+
+    fn write_to(&self, sink: &mut impl ByteSink) {
+        sink.put_u16(self.obj_ref);
+        sink.put_u8(self.controller);
+        sink.put_u8(self.tapped);
+        sink.put_u16(self.damage);
+        sink.put_u16(self.plus_one);
+        sink.put_u16(self.minus_one);
+        sink.put_u16(self.loyalty);
+        sink.put_u16(self.attached_to);
+    }
+}
+
+/// Per-seat summary in a sync-point [`Projection`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeatProjection<'a> {
+    pub life: i32,
+    pub lost: u8,
+    pub poison: u8,
+    pub hand_count: u16,
+    pub library_count: u16,
+    pub commander_tax: u8,
+    pub commander_damage: &'a [u16],
+}
+
+impl SeatProjection<'_> {
+    fn byte_len(&self) -> usize {
+        4 + 1 + 1 + 2 + 2 + 1 + 2 + self.commander_damage.len() * 2
+    }
+
+    fn write_to(&self, sink: &mut impl ByteSink) {
+        sink.put_i32(self.life);
+        sink.put_u8(self.lost);
+        sink.put_u8(self.poison);
+        sink.put_u16(self.hand_count);
+        sink.put_u16(self.library_count);
+        sink.put_u8(self.commander_tax);
+        sink.put_u16_list(self.commander_damage);
+    }
+}
+
+/// Sync-point state projection. Callers sort `graveyard`, `exile`, `command`
+/// ascending and `battlefield` ascending by `obj_ref`; `stack` is top first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Projection<'a> {
+    pub turn: u16,
+    pub step: u8,
+    pub active: u8,
+    pub priority: u8,
+    pub seats: &'a [SeatProjection<'a>],
+    pub graveyard: &'a [u16],
+    pub exile: &'a [u16],
+    pub command: &'a [u16],
+    pub battlefield: &'a [BattlefieldEntry],
+    pub stack: &'a [u16],
+}
+
+trait ByteSink {
+    fn put_bytes(&mut self, b: &[u8]);
+    fn put_u8(&mut self, v: u8) {
+        self.put_bytes(&[v]);
+    }
+    fn put_u16(&mut self, v: u16) {
+        self.put_bytes(&v.to_le_bytes());
+    }
+    fn put_i32(&mut self, v: i32) {
+        self.put_bytes(&v.to_le_bytes());
+    }
+    fn put_u16_list(&mut self, list: &[u16]) {
+        self.put_u16(list.len() as u16);
+        for &v in list {
+            self.put_u16(v);
+        }
+    }
+}
+
+struct SliceSink<'a> {
+    out: &'a mut [u8],
+    pos: usize,
+}
+
+impl ByteSink for SliceSink<'_> {
+    fn put_bytes(&mut self, b: &[u8]) {
+        let end = self.pos + b.len();
+        self.out[self.pos..end].copy_from_slice(b);
+        self.pos = end;
+    }
+}
+
+struct HashSink(u64);
+
+impl ByteSink for HashSink {
+    fn put_bytes(&mut self, b: &[u8]) {
+        self.0 = fnv1a64_update(self.0, b);
+    }
+}
+
+impl Projection<'_> {
+    /// Exact byte length emitted by [`Self::bytes`].
+    pub fn byte_len(&self) -> usize {
+        let mut n = 2 + 1 + 1 + 1 + 2;
+        for s in self.seats {
+            n += s.byte_len();
+        }
+        n += 2 + self.graveyard.len() * 2;
+        n += 2 + self.exile.len() * 2;
+        n += 2 + self.command.len() * 2;
+        n += 2 + self.battlefield.len() * BattlefieldEntry::BYTE_LEN;
+        n += 2 + self.stack.len() * 2;
+        n
+    }
+
+    fn write_to(&self, sink: &mut impl ByteSink) {
+        sink.put_u16(self.turn);
+        sink.put_u8(self.step);
+        sink.put_u8(self.active);
+        sink.put_u8(self.priority);
+        sink.put_u16(self.seats.len() as u16);
+        for s in self.seats {
+            s.write_to(sink);
+        }
+        sink.put_u16_list(self.graveyard);
+        sink.put_u16_list(self.exile);
+        sink.put_u16_list(self.command);
+        sink.put_u16(self.battlefield.len() as u16);
+        for e in self.battlefield {
+            e.write_to(sink);
+        }
+        sink.put_u16_list(self.stack);
+    }
+
+    /// Writes the little-endian projection into `out` and returns the number
+    /// of bytes written, or `0` if `out` is smaller than [`Self::byte_len`].
+    pub fn bytes(&self, out: &mut [u8]) -> usize {
+        let needed = self.byte_len();
+        if out.len() < needed {
+            return 0;
+        }
+        let mut sink = SliceSink { out, pos: 0 };
+        self.write_to(&mut sink);
+        sink.pos
+    }
+
+    /// Returns the FNV-1a 64-bit hash of the projection bytes without a buffer.
+    pub fn hash(&self) -> u64 {
+        let mut sink = HashSink(FNV1A_OFFSET);
+        self.write_to(&mut sink);
+        sink.0
+    }
+}

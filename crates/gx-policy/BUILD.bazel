@@ -1,6 +1,11 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//tools/build:tests.bzl", "gx_tests")
 
+exports_files(
+    ["golden/seed.tsv"],
+    visibility = ["//crates/gx-oracle:__pkg__"],
+)
+
 DEPS = [
     "//crates/gx-encode:gx_encode",
     "//crates/gx-core:gx_core",
