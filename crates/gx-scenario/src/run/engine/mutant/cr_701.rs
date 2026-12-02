@@ -47,7 +47,6 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::DestroyKept, &["701.8", "701.8a"]),
-    (M::DestroyToControllersYard, &["701.8", "701.8a"]),
     (M::ExileOnlyFromPlay, &["701.13", "701.13a"]),
     (M::ExileToYard, &["701.13", "701.13a"]),
     (M::ActivationRefunded, &["701.2", "701.2a"]),
@@ -59,6 +58,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TapIgnored, &["701.26", "701.26a"]),
     (M::UntapIgnored, &["701.26", "701.26b"]),
 ];
+
+/// Claim-scoped wrong engines for clauses that only trigger on a specific
+/// setup (here a permanent whose controller differs from its owner).
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::DestroyToControllersYard,
+    &["701.8", "701.8a"],
+    &["destroy-moves-to-the-owners-graveyard"],
+)];
 
 /// The zone a moved card ends in under the mutation: `now.zone` when the
 /// mutation leaves the move alone. `milled` counts mill moves seen so far.

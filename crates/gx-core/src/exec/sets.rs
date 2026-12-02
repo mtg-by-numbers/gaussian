@@ -373,6 +373,8 @@ impl Exec<'_> {
     /// objects that batch put into the destination zone ("exiled this
     /// way"): the tail collects the batch (the sweep sets each moved slot's
     /// bit), and a member a replacement sent elsewhere (614.1a) is dropped.
+    /// For `Cause::Destroy`, only permanents on the battlefield that are not
+    /// indestructible are staged (CR 701.8a, 702.12b).
     fn move_set<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -402,15 +404,22 @@ impl Exec<'_> {
             _ => return Err(ExecError::Unsupported(op)),
         };
         let n = g.regions().n;
+        let destroy = cause == Cause::Destroy;
         let mut si = 0;
         while let Some(o) = Self::member_from(g, t, reg, si) {
             let r = ObjRef::from_u32(o);
             si = r.slot as usize + 1;
-            let owner = g
+            let (zn, owner) = g
                 .regions()
                 .slots
                 .get(r.slot as usize)
-                .map_or(0, |s| s.owner());
+                .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
+            // CR 701.8a, 702.12b: only a non-indestructible permanent is destroyed.
+            if destroy
+                && (zn != zone::battlefield(n) || self.indestructible(g, d, r.slot as usize, pc)?)
+            {
+                continue;
+            }
             let to = zone_of(zop as u8, owner as usize, n).ok_or(bad)?;
             self.stage(Event::zone_move(0, o, pack_dest(to, pos), cause), pc)?;
         }

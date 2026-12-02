@@ -715,3 +715,22 @@ fn filter_patch_ignored_fails_each_opponent_sacrifices_at_decision_p2() {
         "{fails:?}"
     );
 }
+
+/// M1D-1a: `NoIndestructible` kills `a-destroy-set-spares-an-indestructible-member`
+/// (CR 702.12b) at the `zone @post battlefield` expectation.
+#[test]
+fn no_indestructible_fails_destroy_set_at_post_zone() {
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let path = root.join("scenarios/702/a-destroy-set-spares-an-indestructible-member.scn");
+    let mut eng = run::CoreEngine::mutant(run::engine::Mutation::NoIndestructible);
+    let (bad, why) = run::run_file_traced(&root, &path, &inputs.pin, &mut eng);
+    assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+    let run::Outcome::Fail(fails) = &bad.outcome else {
+        panic!("expected Fail, got {:?}", bad.outcome);
+    };
+    assert_eq!(
+        fails[0].msg,
+        "expected Zone(\"post\", Battlefield), engine has zone Some(Graveyard)"
+    );
+}
