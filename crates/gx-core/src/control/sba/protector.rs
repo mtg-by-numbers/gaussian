@@ -57,6 +57,10 @@ pub(super) const fn legal_mask(live: u8, ctl: u8, siege: bool) -> u8 {
 
 /// Clears any battle currently being attacked from `body`'s 704.5x and 704.5y
 /// sets (CR 704.5x, 704.5y: only a battle "that isn't being attacked").
+///
+/// Exempts a battle only when some live `ATTACKER` row targets it (not by
+/// scanning `ATTACKED` rows, which stay in the combat table until end of combat
+/// even after every attacker targeting that battle has left combat).
 pub(super) fn filter_attacked<G: EmitStore>(g: &mut G, body: &mut [u8], sb: usize) {
     let n = combat::n_rows(g);
     if n == 0 {
@@ -64,10 +68,22 @@ pub(super) fn filter_attacked<G: EmitStore>(g: &mut G, body: &mut [u8], sb: usiz
     }
     let r = g.regions();
     for c in r.combatants.iter().take(n) {
-        if c.obj == 0 || c.flags & combat_role::MASK != combat_role::ATTACKED {
+        if c.obj == 0 || c.flags & combat_role::MASK != combat_role::ATTACKER {
             continue;
         }
-        let Some(slot) = gx_state::store::resolve(r.slots, ObjRef::from_u32(c.obj)) else {
+        let Some(atk_slot) = gx_state::store::resolve(r.slots, ObjRef::from_u32(c.obj)) else {
+            continue;
+        };
+        if r.slots
+            .get(usize::from(atk_slot))
+            .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+        {
+            continue;
+        }
+        if (c.target as usize) < r.n {
+            continue;
+        }
+        let Some(slot) = gx_state::store::resolve(r.slots, ObjRef::from_u32(c.target)) else {
             continue;
         };
         let si = usize::from(slot);
