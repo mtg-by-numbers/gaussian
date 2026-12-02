@@ -5,11 +5,20 @@
 
 gx_alloc::install!();
 
+use std::sync::LazyLock;
+
+use gx_compile::layout::types;
+use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, cast, frame_at, step,
 };
-use gx_state::event::{Event, EventKind as K, designation, emit, emit::EmitStore};
+use gx_core::legal::{self, arg_of, class, class_of, code};
+use gx_prog::casting::{self, Casting};
+use gx_prog::op::assemble;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Ability, Spell, Timing, mana_bit};
+use gx_state::event::{Event, EventKind as K, designation, emit, emit::EmitStore, mana};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -24,22 +33,82 @@ type St = n4::Store;
 type Dv = n4::Derived;
 
 const BEAR: u16 = 101;
+const GRAVE_WARDEN: u16 = 102;
+const DUAL_STONE: u16 = 103;
 const NOBODY_LOSES: u16 = stub::NOBODY_LOSES;
 const NOT_DESTROYED: u16 = stub::NOT_DESTROYED;
 
-/// Invented cards: a 2/2, a stub "players can't lose" artifact, and a 2/2
-/// stub "if this would be destroyed, it isn't".
-struct Cards;
+const WARDEN_ROUTINE: u16 = 7;
+const RED_COST: [u8; 8] = [0, 0, 0, 1, 0, 0, 0, 0];
+const RED: u32 = mana::word(mana::key(0, 3, mana::GENERIC), 1);
+const GREEN: u32 = mana::word(mana::key(0, 4, mana::GENERIC), 1);
+const KR: [u32; 1] = [RED];
+const KG: [u32; 1] = [GREEN];
+const FLASHBACK: [Casting; 1] = [Casting {
+    flags: casting::flag::FLASHBACK | casting::flag::PRINTED,
+    pips: [0; 8],
+}];
+
+/// Invented cards: a 2/2, a flashback commander costing `{R}`, a dual mana
+/// stone (`{T}: add {R}; {T}: add {G}`), a stub "players can't lose"
+/// artifact, and a 2/2 stub "if this would be destroyed, it isn't".
+struct Cards {
+    spell: [Op; 2],
+    add: [Op; 3],
+}
+
+impl Cards {
+    fn new() -> Self {
+        let mut spell = [Op::ZERO; 2];
+        assemble("RET", &mut spell).unwrap();
+        let mut add = [Op::ZERO; 3];
+        assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+        Self { spell, add }
+    }
+
+    fn warden_spell(&self) -> Spell<'_> {
+        Spell {
+            cost: RED_COST,
+            timing: Timing::Instant,
+            ops: &self.spell,
+            regs: 1,
+            routine: WARDEN_ROUTINE,
+            ..Spell::EMPTY
+        }
+    }
+
+    fn stone_ability(&self, i: u8) -> Option<Ability<'_>> {
+        let (consts, routine): (&[u32], u16) = match i {
+            0 => (&KR, 20),
+            1 => (&KG, 21),
+            _ => return None,
+        };
+        Some(Ability {
+            cost: [0; 8],
+            tap: true,
+            mana: mana_bit(false, true, false, false),
+            effect: Spell {
+                ops: &self.add,
+                consts,
+                routine,
+                ..Spell::EMPTY
+            },
+            costs: &[],
+            identity: 0,
+            zone: 0,
+        })
+    }
+}
 
 impl Program for Cards {
     fn face(&self, card: u16, _face: u8) -> Face {
-        let types = match card {
-            BEAR | NOT_DESTROYED => 1 << 3,
-            _ => 1,
+        let card_types = match card {
+            BEAR | GRAVE_WARDEN | NOT_DESTROYED => types::CREATURE,
+            _ => types::ARTIFACT,
         };
-        let pt = if types == 1 { 0 } else { 2 };
+        let pt = if card_types == types::ARTIFACT { 0 } else { 2 };
         Face {
-            types,
+            types: card_types,
             power: pt,
             toughness: pt,
             name: card as u32,
@@ -52,9 +121,35 @@ impl Program for Cards {
     fn part(&self, _routine: u16, _part: u8) -> Option<Part> {
         None
     }
+    fn spell(&self, card: u16, _face: u8) -> Option<Spell<'_>> {
+        (card == GRAVE_WARDEN).then(|| self.warden_spell())
+    }
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        (routine == WARDEN_ROUTINE).then(|| self.warden_spell())
+    }
+    fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
+        (card == DUAL_STONE)
+            .then(|| self.stone_ability(i))
+            .flatten()
+    }
+    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        (0..2)
+            .filter_map(|i| self.stone_ability(i))
+            .find(|a| a.effect.routine == routine)
+    }
+    fn has_casting(&self) -> bool {
+        true
+    }
+    fn casting(&self, card: u16, face: u8) -> &[Casting] {
+        if card == GRAVE_WARDEN && face == 0 {
+            &FLASHBACK
+        } else {
+            &[]
+        }
+    }
 }
 
-static PROG: Cards = Cards;
+static PROG: LazyLock<Cards> = LazyLock::new(Cards::new);
 
 /// A `Full` log of fixed size.
 struct Log {
@@ -70,12 +165,24 @@ impl FullLog for Log {
         self.n += 1;
     }
     fn mark(&self) -> FullMark {
-        FullMark::ZERO
+        FullMark {
+            ring_tail: self.n as u64,
+            chain_hash: 0,
+        }
     }
-    fn check(&self, _m: FullMark) -> Result<(), FullLogError> {
-        Ok(())
+    fn check(&self, m: FullMark) -> Result<(), FullLogError> {
+        if m.ring_tail <= self.n as u64 {
+            Ok(())
+        } else {
+            Err(FullLogError::Ahead {
+                mark: m.ring_tail,
+                tail: self.n as u64,
+            })
+        }
     }
-    fn restore(&mut self, _m: FullMark) -> Result<(), FullLogError> {
+    fn restore(&mut self, m: FullMark) -> Result<(), FullLogError> {
+        self.check(m)?;
+        self.n = m.ring_tail as usize;
         Ok(())
     }
 }
@@ -107,7 +214,7 @@ impl W {
         };
         let decks: [&[u16]; 4] = [&DECK; 4];
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &PROG, &mut *w.x);
+        let mut env = Env::new(&mut src, &*PROG, &mut *w.x);
         let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
         game::start(
             &mut cx,
@@ -125,13 +232,13 @@ impl W {
 
     fn step(&mut self) -> Outcome {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &PROG, &mut *self.x);
+        let mut env = Env::new(&mut src, &*PROG, &mut *self.x);
         step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut *self.log, &mut env).unwrap()
     }
 
     fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
         let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &PROG, &mut *self.x);
+        let mut env = Env::new(&mut src, &*PROG, &mut *self.x);
         apply::<Full, Log, St, StoreRng>(
             &mut self.g,
             &mut self.d,
@@ -141,6 +248,23 @@ impl W {
             i,
         )
         .unwrap()
+    }
+
+    fn code(&mut self, d: &Decision, i: u16) -> u32 {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*PROG, &mut *self.x);
+        let mut cx =
+            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+        let f = cx.frame(d.frame).unwrap();
+        legal::nth(&mut cx, f, d.kind, u32::from(i)).unwrap()
+    }
+
+    fn index_of(&mut self, d: &Decision, want: u32) -> Option<u16> {
+        (0..d.count).find(|&i| self.code(d, i) == want)
+    }
+
+    fn find(&mut self, d: &Decision, cls: u8) -> Option<u16> {
+        (0..d.count).find(|&i| class_of(self.code(d, i)) == cls)
     }
 
     /// Answers entry 0 until `stop` holds at a decision (returned) or the game ends.
@@ -413,32 +537,73 @@ fn the_return_clear_rides_with_its_move() {
     assert_eq!(Some(undo.batch), home.map(|e| e.batch), "{home:?}");
 }
 
-/// CR 903.9a (F20): a commander cast from its graveyard before the check is
-/// no longer offered the command zone: the clear is in the `PushSpell` batch.
+fn decision(o: Outcome) -> Decision {
+    match o {
+        Outcome::Decision(d) => d,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn mana_code(slot: u16, i: u8) -> u32 {
+    code(class::MANA, activate::operand(slot, i))
+}
+
+/// CR 903.9a, 734 (F20): a commander cast from its graveyard before the check
+/// through `apply` decisions clears its pending return in the `PushSpell`
+/// batch; rolling the cast back (CR 734) restores the pending return flag
+/// and the graveyard zone, and a committed cast clears it.
 #[test]
 fn a_cast_clears_a_pending_return() {
     let mut w = W::new(16);
-    let cmd = w.create(BEAR, 0, 0);
+    let o = w.step();
+    w.until(o, |_, d| d.kind == DecisionKind::Priority && d.seat == 0);
+    let dual = w.create(DUAL_STONE, 0, 0);
+    let cmd = w.create(GRAVE_WARDEN, 0, 0);
     w.em(Event::new(K::Designate, 0)
         .with_a(cmd.to_u32())
         .with_seat(15)
         .with_c(u32::from(designation::COMMANDER) | 1 << 8));
     let cmd = w.mv(cmd, zone::graveyard(0));
+    // Re-pose seat 0's open priority decision (whose LOOP_DONE is set) so its
+    // legal list sees the graveyard commander and the mana stone before SBA.
+    w.g.control.flags &= !emit::DECISION_PENDING;
+    legal::clear_tag(&mut w.x.legal_tag);
     let bit = emit::commander::return_bit(0);
     assert_ne!(emit::commander::flags(&w.g.seats[0]) & bit, 0, "pending");
     let from = w.log.n;
     let armed = gx_alloc::check::arm();
-    {
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &PROG, &mut *w.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(&mut w.g, &mut w.d, &mut *w.log, &mut env);
-        let top = cx.top().unwrap();
-        let ev = Event::new(K::PushSpell, 0)
-            .with_a(cmd.to_u32())
-            .with_seat(0);
-        cast::push_spell(&mut cx, top.at, ev).unwrap();
-    }
+    // 1. Cast via `apply`, then tap the dual stone for {G} so {R} cannot be
+    //    paid and the cast rolls back (CR 734).
+    let d = decision(w.step());
+    assert_eq!((d.kind, d.seat), (DecisionKind::Priority, 0));
+    let at = w.find(&d, class::CAST).expect("graveyard cast listed");
+    assert_eq!(cast::split(arg_of(w.code(&d, at))).0, cmd.slot);
+    let win = decision(w.apply(&d, at));
+    assert_eq!(win.kind, DecisionKind::Choose, "mana window");
+    assert_eq!(w.zone(cmd), zone::stack(n4::N));
+    assert_eq!(emit::commander::flags(&w.g.seats[0]) & bit, 0, "903.9a");
+    let push = w.rows(from, K::PushSpell).next().copied().unwrap();
+    let undo = w.rows(from, K::Undesignate).next().copied().unwrap();
+    assert_eq!(push.batch, undo.batch);
+    let green = w.index_of(&win, mana_code(dual.slot, 1)).expect("{G}");
+    let after_rb = decision(w.apply(&win, green));
+    assert_eq!((after_rb.kind, after_rb.seat), (DecisionKind::Priority, 0));
+    assert_eq!(w.zone(cmd), zone::graveyard(0), "734: back in graveyard");
+    assert_ne!(
+        emit::commander::flags(&w.g.seats[0]) & bit,
+        0,
+        "734: pending return restored"
+    );
+    assert_eq!(w.rows(from, K::PushSpell).count(), 0, "734: push undone");
+    assert_eq!(w.rows(from, K::Undesignate).count(), 0, "734: clear undone");
+    // 2. Cast again via `apply` and pay {R} to commit.
+    let at = w.find(&after_rb, class::CAST).expect("cast offered again");
+    let win = decision(w.apply(&after_rb, at));
+    assert_eq!(win.kind, DecisionKind::Choose, "mana window");
+    let red = w.index_of(&win, mana_code(dual.slot, 0)).expect("{R}");
+    let p = decision(w.apply(&win, red));
     assert_eq!(armed.disarm(), 0);
+    assert_eq!((p.kind, p.seat), (DecisionKind::Priority, 0));
     assert_eq!(w.zone(cmd), zone::stack(n4::N));
     assert_eq!(emit::commander::flags(&w.g.seats[0]) & bit, 0, "903.9a");
     let push = w.rows(from, K::PushSpell).next().copied().unwrap();
