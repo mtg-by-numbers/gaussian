@@ -342,6 +342,15 @@ stubs! {
         affected: filter::ANY,
         ..MAY_EXILE_LEAVING_DEF
     }];
+    /// "If a source would deal damage to an opponent, it deals that much plus 1
+    /// instead" (CR 614.1a, test card set only).
+    DAMAGE_PLUS_ONE = 0xF602, "Stub Damage Plus One" => [
+        def(
+            super::DAMAGE_KIND,
+            routine::code(routine::ADD, 1),
+            filter::OPPONENT,
+        ),
+    ];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [

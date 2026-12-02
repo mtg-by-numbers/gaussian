@@ -408,6 +408,29 @@ fn follows_with_incomplete_note_is_a_lint_error() {
 }
 
 #[test]
+fn a_reference_status_cell_names_no_mutant() {
+    use run::engine::Mutation;
+
+    let pin = Pin::parse(PIN);
+    let mutant = Mutation::NoHaste;
+    let doc = format!(
+        "\
+| CR | Subject | Home | Mechanism | Reference status |
+|---|---|---|---|---|
+| 119.1 | Clean | `gx-core::exec` | `op` | follows: reference checks life in apply_player.go |
+| 119.3 | Mutant | `gx-core::exec` | `op` | follows: proved (`{mutant}`) |
+"
+    );
+    let (_, problems) = ledger::rule_maps("docs/rules/x.md", &doc, &pin);
+    assert_eq!(
+        problems,
+        vec![format!(
+            "docs/rules/x.md:4: Reference status names this engine's mutant {mutant}"
+        )]
+    );
+}
+
+#[test]
 fn run_real_runs_every_scenario_on_the_core_engine() {
     let root = ledger::root().expect("repo root with tools/spike/cr-ids.txt");
     let inputs = ledger::inputs(&root).expect("ledger inputs");

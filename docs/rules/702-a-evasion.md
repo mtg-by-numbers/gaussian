@@ -74,7 +74,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.13b | Intimidate: blockable only by artifact creatures and creatures sharing a colour | `BlockForbid` check: blocker signature mask on `chars` types and colours | `check` | partial: artifact test reads printed face (bf.IsArtifact), colour derived |
 | 702.13c | Intimidate: redundant instances | sig bit, instances `redundant` | `compile` | partial: artifact test reads printed face (bf.IsArtifact), colour derived |
 | 702.14-702.14b | Landwalk: the generic term, an evasion ability | `gx-compile::keyword` keyword with a land filter operand | `compile` | follows |
-| 702.14c-702.14d | Landwalk: unblockable while the defending player controls a matching land; kinds do not cancel | `BlockForbid` check with a per-defender land filter | `check` | follows: proved with the land, without a matching land, and after a layer-4 subtype grant (`LandwalkIgnored`, `LandwalkAlways`, `LandwalkInstancesDropped`) |
+| 702.14c-702.14d | Landwalk: unblockable while the defending player controls a matching land; kinds do not cancel | `BlockForbid` check with a per-defender land filter | `check` | follows |
 | 702.14e | Landwalk: redundant instances of one kind | one bit per landwalk kind | `compile` | follows |
 | 702.17-702.17a | Reach: a static ability | `gx-compile::keyword` sig bit | `compile` | follows |
 | 702.17b | Reach: may block flying creatures | read by the flying `BlockForbid` mask | `check` | follows |
