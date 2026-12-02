@@ -573,8 +573,11 @@ pub fn emit<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     if let Some(s) = t.slot {
         dr.set_dirty_slot(s as usize, w);
     }
+    // Hosts of a moved/attached/unattached object only changed their attach
+    // chain, not their own zone/chars/timestamp/ce bytes (CR 613.7e, 704.5m):
+    // match rollback (`marks.rs`) and the cease walk above with `ATTACH` only.
     for h in t.hosts.into_iter().flatten() {
-        dr.set_dirty_slot(h as usize, w);
+        dr.set_dirty_slot(h as usize, facet::ATTACH);
     }
     let mut seats = t.seats;
     while seats != 0 {
