@@ -284,6 +284,21 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
     }
 }
 
+/// Under `SpellCopyNotASpell`, `target spell` requires `status::CARD`, so a
+/// copy of a spell on the stack (no card, CR 112.1a) is never offered.
+pub(super) fn spell_target_card_only(t: &mut Target, k: TargetKind, m: Mutation) {
+    if m == Mutation::SpellCopyNotASpell && k == TargetKind::Spell {
+        let bit = 1u128 << (sig::STATUS + gx_prog::filter::status::CARD);
+        if t.filter.n == 0 {
+            t.filter.n = 1;
+            t.filter.clauses[0] = Clause::default();
+        }
+        t.filter.clauses[0].mask |= bit;
+        t.filter.clauses[0].want |= bit;
+        t.filter = t.filter.with_reads();
+    }
+}
+
 /// An ability's or a trigger's targets with their `where` words; under
 /// `SourceNeverTarget` each object target also excludes the source.
 pub(super) fn ability_targets(
@@ -308,6 +323,7 @@ pub(super) fn ability_targets(
             if !ws.is_empty() {
                 t.filter = filter(0, &ws, 0, ids, m)?;
             }
+            spell_target_card_only(&mut t, k, m);
             Ok(t)
         })
         .collect()

@@ -63,6 +63,10 @@ group! {
     CountersStay,
     /// Moving counters copies them: the first object keeps its own (CR 122.5).
     MovedCountersCopied,
+    /// A token copy enters with the tapped status of the permanent it copied (CR 110.5a).
+    CopyKeepsStatus,
+    /// A spell copy on the stack is not offered as a `target spell` candidate (CR 112.1a).
+    SpellCopyNotASpell,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -91,6 +95,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PlusCountersIgnored, &["122.1a"]),
     (M::CountersStay, &["122.3"]),
     (M::MovedCountersCopied, &["122.5"]),
+    (M::CopyKeepsStatus, &["110.5a"]),
+    (M::SpellCopyNotASpell, &["112.1a"]),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
@@ -181,6 +187,7 @@ impl<G: Layout> Game<G> {
             Mutation::MovedCountersCopied if b.cr.op == Some(Opcode::MoveCounters) => {
                 self.restore_counters(b, true);
             }
+            Mutation::CopyKeepsStatus => self.copy_keeps_status(b),
             _ => {}
         }
     }
@@ -295,6 +302,29 @@ impl<G: Layout> Game<G> {
                     s.counters_1 = old.counters_1;
                     s.counters_2 = old.counters_2;
                 });
+            }
+        }
+    }
+
+    /// Every token that newly entered the battlefield takes the tapped status
+    /// of a same-card battlefield permanent that existed before the action
+    /// (CR 110.5a broken).
+    fn copy_keeps_status(&mut self, b: &Before) {
+        let bf = zone::battlefield(self.n());
+        let len = self.g.regions().slots.len().min(b.slots.len());
+        for i in 0..len {
+            let old = b.slots[i];
+            let now = self.g.regions().slots[i];
+            let entered = old.zone != bf && now.zone == bf && now.status & status::TOKEN != 0;
+            if !entered {
+                continue;
+            }
+            let tapped_src = b
+                .slots
+                .iter()
+                .any(|s| s.zone == bf && s.card == now.card && s.status & status::TAPPED != 0);
+            if tapped_src {
+                self.write_slot(i, |s| s.status |= status::TAPPED);
             }
         }
     }
