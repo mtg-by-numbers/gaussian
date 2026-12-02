@@ -564,7 +564,13 @@ kills by cause beside the unproven ids. Two rules follow the diagram: an id in
 redundant keyword instances, which the OR'd keyword bits make invisible) reads
 `n/a` whatever cites it, and a bare title id (one with lettered subrules) that
 would read `follows` reads `partial` while any subrule that is not `n/a` or
-`deferred` does not follow.
+`deferred` does not follow. A separate list, `scenarios/variant-only.txt`, holds
+rules that belong only to casual variants gaussian does not play (team games,
+Two-Headed Giant, Emperor, Archenemy, Planechase, Vanguard, supplementary decks
+and Power Play); it reads `n/a` the same way and stays separate from
+`unobservable.txt` because those rules are out-of-scope variants rather than
+rules no engine can be seen to break, so entries drop out if gaussian ever plays
+that variant.
 
 **Affected scenarios.** A changed path `crates/<crate>/src/<module>...` becomes
 `<crate>::<module>` (a `lib.rs` change becomes the whole crate); an id is hit
