@@ -85,6 +85,10 @@ impl<B: MarkOps> Regions<'_, B> {
                     && !free(self.pending_free, k)
                     && (ev.cause != put::PUT || ev.a == 0 || live(ev.a))
             }
+            K::PendingLki => {
+                let k = ev.c() as usize;
+                k < self.pending.len() && !free(self.pending_free, k)
+            }
             // Object refs inside these rows are read as last-known information
             // on purpose, so a ceased source or subject is harmless:
             // - `PushAbility`: `b` is the source read as LKI (sourceless keeps

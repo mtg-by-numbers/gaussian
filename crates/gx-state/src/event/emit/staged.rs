@@ -80,6 +80,7 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
             }
             n
         }
+        K::PendingLki => TRIG_LKI_WORDS,
         K::DelayedAdd => TRIG_RECORD_WORDS,
         _ => return,
     };

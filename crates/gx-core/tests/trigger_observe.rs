@@ -628,3 +628,105 @@ fn trigger_put_stalls_all_or_nothing() {
     assert!(stalls > 0 && puts > 0, "stalls {stalls}, puts {puts}");
     assert!(stalls > whole, "some stall hit the put itself");
 }
+
+/// CR 702.33d, 608.2h, 113.7a: when a permanent with a pending enters trigger
+/// dies to an SBA before `TriggerPut`, `PendingLki` snapshots its source LKI
+/// (preserving kick bits), replays byte-equal from a `Full` log, and rolls
+/// back cleanly both on batch failure and on an outer undo mark.
+#[test]
+fn pending_lki_captures_on_sba_death_replays_and_rolls_back() {
+    std::thread::Builder::new()
+        .stack_size(16 << 20)
+        .spawn(pending_lki_body)
+        .expect("spawn")
+        .join()
+        .expect("pending_lki_body");
+}
+
+fn pending_lki_body() {
+    use gx_log::replay::{Record, verify};
+    use gx_state::journal::Full;
+
+    let mut w = world(0);
+    let src = w.create(0, stub::ENTER_WATCH);
+    assert_eq!(w.n_pending(), 1);
+    assert_eq!(w.pending()[0].source, src.to_u32());
+    assert_eq!(w.pending()[0].source_lki, NO_LKI);
+    // Mark the permanent as kicked once (CR 702.33d) before it dies to SBA.
+    w.g.slots[src.slot as usize].cast_flags = 1;
+    let sba_kill = Event::zone_move(
+        0,
+        src.to_u32(),
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Sba,
+    );
+
+    // 1. Batch failure rolls back `PendingLki` emitted before `emit_rows`.
+    let before_fail = Box::new(*w.g);
+    let bad_row = Event::zone_move(
+        0,
+        ObjRef {
+            slot: 99,
+            incarnation: 99,
+        }
+        .to_u32(),
+        pack_dest(zone::graveyard(0), Pos::Top),
+        Cause::Sba,
+    );
+    let armed = gx_alloc::check::arm();
+    let mut pcx = PullCx::new(&Prog, &mut *w.x);
+    let res = act::act::<Undo, (), St>(
+        &mut w.g,
+        &mut w.d,
+        &mut (),
+        &mut pcx,
+        &[sba_kill, bad_row],
+        &[],
+        &[],
+    );
+    assert_eq!(armed.disarm(), 0);
+    assert!(res.is_err(), "stale second row must fail the batch");
+    assert!(*w.g == *before_fail, "failed batch rolls back PendingLki");
+
+    // 2. Outer undo mark rolls back `PendingLki` + `ZoneMove` byte-equal.
+    let before_undo = Box::new(*w.g);
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<Undo, (), St>(&mut w.g, &()).unwrap();
+    let mut pcx = PullCx::new(&Prog, &mut *w.x);
+    act::act::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), &mut pcx, &[sba_kill], &[], &[]).unwrap();
+    let p_after = w.g.pending[0];
+    rollback::<Undo, (), St>(&mut w.g, &mut w.d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert_ne!(
+        p_after.source_lki, NO_LKI,
+        "PendingLki captured before undo"
+    );
+    assert!(*w.g == *before_undo, "outer undo rollback is byte-equal");
+
+    // 3. Full log captures `PendingLki`, preserves kick bits, and replays byte-equal.
+    let mut rec = Box::new(Record::new(*w.g));
+    let armed = gx_alloc::check::arm();
+    let mut pcx = PullCx::new(&Prog, &mut *w.x);
+    act::act::<Full, Record<St>, St>(
+        &mut w.g,
+        &mut w.d,
+        &mut rec,
+        &mut pcx,
+        &[sba_kill],
+        &[],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(armed.disarm(), 0);
+    let p = w.pending();
+    assert_eq!(p.len(), 1);
+    assert_ne!(p[0].source_lki, NO_LKI, "source LKI captured on SBA death");
+    let lki = w.g.lki[p[0].source_lki as usize];
+    assert_eq!(lki.old, src.to_u32());
+    assert_eq!(lki.refs, 1);
+    assert_eq!(lki.from, zone::battlefield(4));
+    assert_eq!(lki.to, zone::graveyard(0));
+    let ch = gx_view::chars::from_bytes(&lki.chars_copy);
+    assert_eq!(ch.changed & gx_prog::casting::kick::MASK, 1);
+    verify(&rec, &w.g).expect("replay across PendingLki is byte-equal");
+}

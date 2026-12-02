@@ -162,6 +162,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::XCountsOffStack
         | M::NoCostValueOne
         | M::KickerFlagLost
+        | M::PendingLkiDropped
         | M::StackXForgotten
         | M::FlashbackStaysInGraveyard => {}
     }

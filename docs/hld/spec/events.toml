@@ -38,7 +38,7 @@ reserved = false
 note = "ordinary growth"
 
 [[free]]
-start = 85
+start = 86
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -714,3 +714,11 @@ group = "damage"
 writes = ["DEATHTOUCHED"]
 payload = [{ operand = "a", width = 32, means = "obj" }]
 names = "704.5h, 702.2b: the state-based check read the object's deathtouch mark; it clears the mark (damage stays marked), whether or not the destroy happens"
+
+[[kind]]
+ordinal = 85
+name = "PendingLki"
+group = "effect"
+writes = ["PENDING", "LKI"]
+payload = [{ operand = "c", width = 24, means = "pending record" }]
+names = "603.3, 608.2h, 702.33d: captures a source LKI image (32-word staged payload) onto a live pending trigger whose source_lki is NO_LKI when its source leaves its zone before TriggerPut"

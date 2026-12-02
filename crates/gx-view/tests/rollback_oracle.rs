@@ -233,6 +233,10 @@ macro_rules! rollback_oracle {
                         out[TRIG_RECORD_WORDS..TRIG_RECORD_WORDS + TRIG_LKI_WORDS].fill(7);
                         TRIG_RECORD_WORDS + TRIG_LKI_WORDS
                     }
+                    K::PendingLki => {
+                        out[..TRIG_LKI_WORDS].fill(7);
+                        TRIG_LKI_WORDS
+                    }
                     K::DelayedAdd => {
                         let rec = Delayed {
                             named_lki: NO_LKI,
@@ -353,6 +357,11 @@ macro_rules! rollback_oracle {
                         let n = payload(K::TriggerPend, w);
                         pre(g, Event::new(K::TriggerPend, 1).with_cause(1), &w[..n]);
                         Event::new(K::TriggerPut, 1).with_c(0)
+                    }
+                    K::PendingLki => {
+                        let n = payload(K::TriggerPend, w);
+                        pre(g, Event::new(K::TriggerPend, 1), &w[..n]);
+                        Event::new(K::PendingLki, 1).with_c(0)
                     }
                     K::DropTurn => {
                         pre(g, Event::new(K::AddTurn, 1).with_seat(1), &[]);
