@@ -1,0 +1,150 @@
+//! Refusals in `gx_front::lower::mech`: equip keeps only its sorcery limit
+//! with an `Effect` instruction carrying `Attach`, and empty quality/host
+//! lists refuse instead of folding to mask 0 ("any").
+//!
+//! The samples are written by hand in the parser's shape: no card text.
+
+gx_alloc::install!();
+
+use gx_front::ir::ability::Ability;
+use gx_front::ir::keyword::{Hosts, Keyword};
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, mech};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn lower(v: &Value) -> Result<Ability, String> {
+    mech::ability(v).unwrap_or_else(|| ability::ability(v))
+}
+
+const YOUR_CREATURE_TARGET: &str = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},
+    "distribute":null,
+    "filter":{"kind":"AllOf","args":[
+        {"kind":"CardType","args":"Creature"},
+        {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}
+    ]},
+    "kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},
+    "players":null,"slot":0}"#;
+
+const ATTACH_EFFECT: &str =
+    r#"{"kind":"Effect","args":{"operation":{"kind":"Attach","args":{}},"result":4294967295}}"#;
+
+const SORCERY_ONLY_LIMITS: &str = r#"{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true}"#;
+
+fn equip_ability(limits: &str, instruction: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Activated","args":{{"origin":"Equip",
+            "cost":{{"parts":[{{"Mana":[{{"Generic":2}}]}}]}},
+            "limits":{limits},
+            "announcement":{{"modes":null,"targets":[{YOUR_CREATURE_TARGET}]}},
+            "body":{{"instructions":[{instruction}]}}}}}}"#
+    ))
+}
+
+#[test]
+fn an_equip_with_only_its_sorcery_limit_lowers() {
+    let ab = lower(&equip_ability(SORCERY_ONLY_LIMITS, ATTACH_EFFECT)).expect("equip lowers");
+    assert!(
+        matches!(ab, Ability::Keyword(Keyword::Equip(_))),
+        "expected Equip keyword, got {ab:?}"
+    );
+}
+
+#[test]
+fn an_equip_once_each_turn_refuses() {
+    let limits = r#"{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":true,"sorcery":true}"#;
+    assert_eq!(
+        lower(&equip_ability(limits, ATTACH_EFFECT)),
+        Err("engine:equip variant".to_owned())
+    );
+}
+
+#[test]
+fn an_equip_with_a_condition_refuses() {
+    let limits = r#"{"activators":null,"condition":{"kind":"YourTurn"},"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true}"#;
+    assert_eq!(
+        lower(&equip_ability(limits, ATTACH_EFFECT)),
+        Err("shape:activation limits".to_owned())
+    );
+}
+
+#[test]
+fn an_equip_whose_instruction_is_not_an_effect_refuses() {
+    let non_effect =
+        r#"{"kind":"If","args":{"operation":{"kind":"Attach","args":{}},"result":4294967295}}"#;
+    assert_eq!(
+        lower(&equip_ability(SORCERY_ONLY_LIMITS, non_effect)),
+        Err("engine:equip variant".to_owned())
+    );
+}
+
+#[test]
+fn protection_from_an_empty_list_refuses() {
+    let empty_each = json(r#"{"kind":"Keyword","args":{"kind":"Protection","args":{"Each":[]}}}"#);
+    assert_eq!(
+        mech::ability(&empty_each),
+        Some(Err("engine:protection quality".to_owned()))
+    );
+
+    let empty_any_of = json(
+        r#"{"kind":"Keyword","args":{"kind":"Protection","args":{"Objects":{"kind":"Any","filter":{"kind":"AnyOf","args":[]}}}}}"#,
+    );
+    assert_eq!(
+        mech::ability(&empty_any_of),
+        Some(Err("engine:protection quality".to_owned()))
+    );
+}
+
+#[test]
+fn protection_from_colours_still_lowers() {
+    let each = json(
+        r#"{"kind":"Keyword","args":{"kind":"Protection","args":{"Each":[{"Objects":{"kind":"Any","filter":{"kind":"Color","args":"White"}}}]}}}"#,
+    );
+    assert_eq!(
+        mech::ability(&each),
+        Some(Ok(Ability::Keyword(Keyword::Protection(1))))
+    );
+
+    let any_of = json(
+        r#"{"kind":"Keyword","args":{"kind":"Protection","args":{"Objects":{"kind":"Any","filter":{"kind":"AnyOf","args":[{"kind":"Color","args":"White"},{"kind":"Color","args":"Blue"}]}}}}}"#,
+    );
+    assert_eq!(
+        mech::ability(&any_of),
+        Some(Ok(Ability::Keyword(Keyword::Protection(0b11))))
+    );
+}
+
+#[test]
+fn enchant_an_empty_any_of_refuses() {
+    let empty_any_of =
+        json(r#"{"kind":"Enchant","args":{"hosts":{"Permanents":{"kind":"AnyOf","args":[]}}}}"#);
+    assert_eq!(
+        mech::ability(&empty_any_of),
+        Some(Err("engine:enchant filter".to_owned()))
+    );
+}
+
+#[test]
+fn enchant_any_permanent_and_non_empty_any_of_still_lower() {
+    let any_perm = json(r#"{"kind":"Enchant","args":{"hosts":{"Permanents":{"kind":"Any"}}}}"#);
+    assert_eq!(
+        mech::ability(&any_perm),
+        Some(Ok(Ability::Keyword(Keyword::Enchant(Hosts {
+            types: 0,
+            controller: None,
+        }))))
+    );
+
+    let non_empty = json(
+        r#"{"kind":"Enchant","args":{"hosts":{"Permanents":{"kind":"AnyOf","args":[{"kind":"CardType","args":"Artifact"},{"kind":"CardType","args":"Creature"}]}}}}"#,
+    );
+    assert!(matches!(
+        mech::ability(&non_empty),
+        Some(Ok(Ability::Keyword(Keyword::Enchant(Hosts {
+            types,
+            controller: None,
+        })))) if types != 0
+    ));
+}

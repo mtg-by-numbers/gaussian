@@ -130,7 +130,13 @@ fn colours(p: &Value) -> Option<u8> {
         _ => return None,
     };
     match k {
-        "Each" => v.arr()?.iter().try_fold(0u8, |m, q| Some(m | colours(q)?)),
+        "Each" => {
+            let xs = v.arr()?;
+            if xs.is_empty() {
+                return None;
+            }
+            xs.iter().try_fold(0u8, |m, q| Some(m | colours(q)?))
+        }
         "Objects" if v.get("kind").and_then(Value::str) == Some("Any") => {
             filter_colours(v.get("filter")?)
         }
@@ -141,10 +147,13 @@ fn colours(p: &Value) -> Option<u8> {
 fn filter_colours(f: &Value) -> Option<u8> {
     match kind(f)? {
         "Color" => Some(1 << colour(args(f).str()?)? as u8),
-        "AnyOf" => args(f)
-            .arr()?
-            .iter()
-            .try_fold(0u8, |m, x| Some(m | filter_colours(x)?)),
+        "AnyOf" => {
+            let xs = args(f).arr()?;
+            if xs.is_empty() {
+                return None;
+            }
+            xs.iter().try_fold(0u8, |m, x| Some(m | filter_colours(x)?))
+        }
         _ => None,
     }
 }
@@ -172,6 +181,7 @@ fn host_types(f: &Filter) -> Option<u16> {
     match f {
         Filter::Any | Filter::Permanent => Some(0),
         Filter::Type(t) => Some(1 << *t as u16),
+        Filter::AnyOf(v) if v.is_empty() => None,
         Filter::AnyOf(v) => v.iter().try_fold(0u16, |m, x| match x {
             Filter::Type(t) => Some(m | 1 << *t as u16),
             _ => None,
@@ -230,16 +240,19 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
     ]);
     let one = matches!(targets.as_slice(),
         [t] if t.kind == TargetKind::Object(Zone::Battlefield) && t.filter == yours);
-    let sorcery = x
-        .get("limits")
-        .and_then(|l| l.get("sorcery"))
-        .is_some_and(|s| matches!(s, Value::Bool(true)));
+    let l = super::ability::limits(x.get("limits"))?;
+    let sorcery = l
+        == Limits {
+            sorcery: true,
+            once_each_turn: false,
+        };
     let attach = x
         .get("body")
         .and_then(|b| b.get("instructions"))
         .and_then(Value::arr)
         .is_some_and(|i| {
-            matches!(i, [e] if kind(args(e).get("operation").unwrap_or(&Value::Null)) == Some("Attach"))
+            matches!(i, [e] if kind(e) == Some("Effect")
+                && kind(args(e).get("operation").unwrap_or(&Value::Null)) == Some("Attach"))
         });
     (one && sorcery && attach)
         .then_some(Keyword::Equip(m))
