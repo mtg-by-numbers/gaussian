@@ -101,7 +101,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 204.2 | The colour indicator gives its colours | `gx-compile::layout` face colours | `compile` | follows |
 | 205 | Group title | none | `definition` | none |
 | 205.1 | The type line holds card types, subtypes and supertypes | `gx-prog::card` face type fields | `definition` | n/a |
-| 205.1a | Setting a card type replaces the old; correlated subtypes go with a removed type | `gx-view::chars` layer 4, subtype correlation table | `view` | partial: a removed type takes its correlated subtypes |
+| 205.1a | Setting a card type replaces the old; correlated subtypes go with a removed type | `gx-view::chars` layer 4, `gx-view::chars::subtype::apply` (per-kind replacement on `SetSubtypes`) and `retain_fitting` | `view` | partial: a removed type takes its correlated subtypes |
 | 205.1b | "Retains" a prior type | `gx-view::ce` layer 4 record flag | `view` | follows |
 | 205.2 | Card types heading | none | `definition` | n/a |
 | 205.2a | The card type list | `gx-prog::table` card types; signature bits 0 to 15 | `table` | follows |
@@ -111,7 +111,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.3a | A card can have subtypes | `gx-prog::card` face subtype span | `table` | follows |
 | 205.3b | Each word after the dash is a subtype (except creature and plane) | `gx-front::ogram` type line reader | `front` | follows |
 | 205.3c | Subtypes correlate to their card types | `gx-prog::table` subtype to subtype-set table | `table` | follows |
-| 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars::subtype::apply` (grants) and `retain_fitting` (type changes) | `view` | not-impl |
+| 205.3d | An object cannot gain a subtype that does not match its types | `gx-view::chars::subtype::apply` (grants and per-kind `SetSubtypes`) and `retain_fitting` (type changes) | `view` | not-impl |
 | 205.3e | Choosing a subtype: one existing subtype of the right kind | `gx-core::control::choose` over the subtype table | `decision` | partial: "Time Lord" handling |
 | 205.3f | Obsolete and retroactive subtypes: use Oracle | `gx-front::ogram` reads Oracle type lines only | `front` | follows |
 | 205.3g-205.3r | The subtype lists per card type (artifact, enchantment, land, planeswalker, spell, creature, planar, dungeon, battle; none for the rest) | `gx-prog::table` subtype table, one set per card type | `table` | follows for 205.3g to 205.3k; partial for 205.3m; n/a for 205.3n to 205.3r |

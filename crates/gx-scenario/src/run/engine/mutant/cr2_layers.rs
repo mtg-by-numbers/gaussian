@@ -25,8 +25,8 @@ group! {
     TypeAddDropped,
     /// An effect that adds a card type replaces the types the object had (CR 205.1b).
     TypeAddReplaces,
-    /// An effect that sets the card type adds it to the types the object
-    /// had (CR 205.1a).
+    /// An effect that sets a card type or subtype adds it to the ones the
+    /// object had instead of replacing them (CR 205.1a).
     TypeSetAdds,
     /// A spell's effect that sets power and toughness always applies before
     /// the statics' (it is the oldest, CR 613.7b).
