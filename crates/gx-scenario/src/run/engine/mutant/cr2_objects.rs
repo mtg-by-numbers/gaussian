@@ -23,6 +23,8 @@ group! {
     PlayableAnyTime,
     /// `play` of a card is always playing it as a land, never casting it (CR 701.18b).
     PlayAlwaysLand,
+    /// A face-down creature may be turned face up only with an empty stack (CR 116.2b).
+    TurnUpNeedsEmptyStack,
     /// A filter's zone word is ignored: the routine's own zone is read (CR 109.2a).
     FilterZoneWordIgnored,
     /// A filter with no zone word reads every zone, not the battlefield (CR 403.2).
@@ -49,6 +51,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PlayThenPass, &["116.3"]),
     (M::PlayableAnyTime, &["305.1", "305.3", "116.2a", "505.6b"]),
     (M::PlayAlwaysLand, &["701.18b"]),
+    (M::TurnUpNeedsEmptyStack, &["116.2b"]),
     (M::FilterZoneWordIgnored, &["109.2a", "109.2b"]),
     (M::UnzonedFilterAnyZone, &["403.2"]),
     (M::EntersTapped, &["110.5b"]),

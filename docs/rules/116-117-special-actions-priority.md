@@ -53,7 +53,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 116.1 | Special actions use no stack; not turn-based or state-based actions | `gx-core::legal` special-action rows of the Priority decision | `decision` | follows |
 | 116.2 | The list of special actions | `gx-core::legal` | `decision` | follows |
 | 116.2a | Playing a land; land-play count and timing | `gx-core::legal` land row with `cast_cand` timing and a `TALLY` land count | `decision` | follows |
-| 116.2b | Turning a face-down creature face up | `gx-compile::keyword` morph and disguise turn-up routine, `TurnFaceUp` event | `compile` | partial: manifest and cloak paths never reached |
+| 116.2b | Turning a face-down creature face up | `gx-core::control::special` `turn_face_up` (manifest, cloak, morph and disguise alike) and the `TurnFaceUp` event | `compile` | partial: manifest and cloak paths never reached |
 | 116.2c | Action that ends a continuous effect or stops a delayed trigger | `gx-compile::routine` "any player may" action row on the effect | `compile` | unknown: not reached |
 | 116.2d | Action to ignore a static ability for a duration | `gx-compile::routine` ignore-action row, `CeAdd` for the duration | `compile` | unknown: not reached |
 | 116.2e | The one card that may be discarded at instant speed | `gx-compile::keyword` card-specific special action | `compile` | unknown: not reached |
@@ -107,13 +107,14 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 6 rows</summary>
+<summary>Full numbers: scenarios, 7 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | Play a land in the main phase with an empty stack, then cast a sorcery without passing | 116.2a, 116.3, 117.1a |
 | Try to play a land with an ability on the stack: not offered | 116.2a, 117.1a |
 | Turn a morph face up in response to removal: no stack object, the removal still resolves | 116.2b, 116.1 |
+| Turn a face-down creature up with an empty stack, then again with a spell on the stack: no pass needed | 116.2b, 708.7 |
 | Three of four seats pass, the fourth casts an instant; all four must pass again | 117.4, 117.3c |
 | A creature dies to an SBA while a trigger waits: SBA, trigger put, then priority | 117.5, 117.2d |
 | Plot a card, then later cast it free on a later turn at sorcery timing | 116.2k |

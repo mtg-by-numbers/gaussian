@@ -1,0 +1,52 @@
+# A face-down creature may be turned face up any time its controller has
+# priority (CR 116.2b), by paying its mana cost; this is a special action
+# (CR 708.7). The first turn-up happens with nothing on the stack, the second
+# with a spell on the stack: the special action needs neither an empty stack
+# nor a pass, and it uses no stack object of its own.
+scenario a-face-down-creature-turns-up-at-any-priority
+cites 708.7 116.2b
+source cr-rule 116.2b
+seats 2
+format duel
+tag faces special
+def "Hidden Colossus" creature cost {1}{G} 5/6
+def "Spark Jab" instant cost {R} target player does "LOSE_LIFE r0, #3; RET"
+
+[setup]
+card p1 battlefield "Hidden Colossus" as @c face-down
+card p1 battlefield "Hidden Colossus" as @d face-down
+card p1 hand "Spark Jab" as @jab
+mana p1 {R}{R}{R}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+playable @c up
+face-down @c
+power @c 2
+
+[actions]
+p1 play @c up
+
+[expect]
+face-up @c
+power @c 5
+face-down @d
+events TurnFaceUp 1
+
+[actions]
+p1 cast @jab target p2
+
+[expect]
+zone @jab stack
+playable @d up
+
+[actions]
+p1 play @d up
+
+[expect]
+face-up @d
+zone @jab stack
+events TurnFaceUp 2
