@@ -17,6 +17,7 @@
 //! walked), and a checksum of the live records (the entries are compared one by one). The `ReadIndex`, member sets,
 //! dependency candidates and clusters (613.8) are not built.
 
+mod build;
 mod builtin;
 mod delta;
 pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
@@ -27,6 +28,7 @@ pub mod stamp;
 use crate::derive::{
     self, Buffer, DeriveError, Facts, Program, Pull, Refresh, Source, View, ViewId, Work,
 };
+use build::Builder;
 use delta::{Diff, compare};
 use gx_state::event::emit::{ce_flag, ce_scope, dur};
 use gx_state::event::facet::{self, FacetSet};
@@ -40,16 +42,18 @@ use quiet::{cond_blocked, cond_state, quiet};
 pub const ID: ViewId = ViewId::Ce;
 
 /// Store facets `ce` reads per slot (06 "Read-sets and write-sets": `ZONE`,
-/// `CE`, and the source's card, controller and stamp), `PHASING`: a
-/// phased-out source's statics do not function (CR 702.26b), `FACE_DOWN`:
-/// a face-down permanent has no printed abilities (CR 708.2a), and
-/// `DESIGNATION`: designation-gated statics refresh when designations move
-/// (CR 726.5).
+/// `CE`, and the source's card, controller and stamp), `ATTACH`: attachment
+/// changes re-decide `CONTROL_REACHED` while control entries are live
+/// (CR 613.1b), `PHASING`: a phased-out source's statics do not function
+/// (CR 702.26b), `FACE_DOWN`: a face-down permanent has no printed abilities
+/// (CR 708.2a), and `DESIGNATION`: designation-gated statics refresh when
+/// designations move (CR 726.5).
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::CE
     | facet::CHARS_BASE
     | facet::CONTROLLER
     | facet::TIMESTAMP
+    | facet::ATTACH
     | facet::PHASING
     | facet::FACE_DOWN
     | facet::DESIGNATION;
@@ -341,77 +345,6 @@ pub fn zone_bit_of(z: u8, n: usize) -> u8 {
     }
 }
 
-/// The sort key of walk order (613.3, 613.7).
-fn key(e: &CeEntry) -> (u8, u8, u32, u16, u8) {
-    (
-        e.layer,
-        (e.flags & flag::CDA == 0) as u8,
-        e.ts,
-        e.effect,
-        e.part,
-    )
-}
-
-struct Builder<'b> {
-    out: &'b mut [u8],
-    n: usize,
-    /// The [`head::special`] bits of the parts pushed (see `chars::seed`).
-    special: u16,
-}
-
-impl Builder<'_> {
-    /// Notes a pushed part's op in the header bits.
-    fn mark(&mut self, op: Option<part::Op>) {
-        use head::special as sp;
-        self.special |= match op {
-            Some(part::Op::Control) => sp::CONTROLS | sp::CONTROL_ENTRY,
-            Some(part::Op::RemoveAll) => sp::REMOVE_ALL,
-            Some(part::Op::Copy) => sp::COPY,
-            _ => 0,
-        };
-    }
-
-    fn push(&mut self, e: CeEntry) -> Result<(), DeriveError> {
-        let at = CeEntry::SIZE * self.n;
-        let dst = self
-            .out
-            .get_mut(at..at + CeEntry::SIZE)
-            .ok_or(DeriveError::Capacity(ID))?;
-        dst.copy_from_slice(&entry_to_bytes(&e));
-        self.n += 1;
-        Ok(())
-    }
-
-    /// Insertion sort into walk order; entries are few (S/2 at most).
-    fn sort(&mut self) {
-        for i in 1..self.n {
-            let mut j = i;
-            while j > 0 {
-                let (lo, hi) = self.out.split_at_mut(CeEntry::SIZE * j);
-                let (Some(a), Some(b)) = (
-                    lo.get_mut(CeEntry::SIZE * (j - 1)..),
-                    hi.get_mut(..CeEntry::SIZE),
-                ) else {
-                    break;
-                };
-                if key(&entry_from_bytes(a)) <= key(&entry_from_bytes(b)) {
-                    break;
-                }
-                a.swap_with_slice(b);
-                j -= 1;
-            }
-        }
-        for i in 0..self.n {
-            let at = CeEntry::SIZE * i;
-            if let Some(b) = self.out.get_mut(at..at + CeEntry::SIZE) {
-                let mut e = entry_from_bytes(b);
-                e.order = i as u16;
-                b.copy_from_slice(&entry_to_bytes(&e));
-            }
-        }
-    }
-}
-
 /// Layer parts of `rec`: its routine's parts from `rec.part` on, up to the
 /// first that is not a layer part (06: `CeRecord` 1 to 1..* `CeEntry`).
 fn record_parts(rec: &CeRecord, prog: &dyn Program) -> u8 {
@@ -480,7 +413,7 @@ fn add_records(
         let parts = record_parts(rec, prog);
         for i in 0..parts {
             if let Some(e) = record_entry(k, effect, rec, i, parts > 1, prog) {
-                b.mark(part_of(prog, e.routine, e.part).map(|p| p.op));
+                b.mark(part_of(prog, e.routine, e.part).map(|p| p.op), e.layer);
                 b.push(e)?;
             }
         }
@@ -571,7 +504,7 @@ fn add_statics(
                 if p.op.is_pt_count() {
                     flags |= flag::FULL_WALK;
                 }
-                b.mark(Some(p.op));
+                b.mark(Some(p.op), p.layer);
                 b.push(CeEntry {
                     src: src.to_u32(),
                     ts: slot.timestamp,

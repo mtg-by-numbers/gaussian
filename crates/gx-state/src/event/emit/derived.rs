@@ -49,6 +49,7 @@ pub const VIEW_READS: [FacetSet; VIEWS] = [
         | facet::CHARS_BASE
         | facet::CONTROLLER
         | facet::TIMESTAMP
+        | facet::ATTACH
         | facet::PHASING
         | facet::FACE_DOWN
         | facet::DESIGNATION,

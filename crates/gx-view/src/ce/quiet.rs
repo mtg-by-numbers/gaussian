@@ -72,36 +72,47 @@ fn cond_changed(f: &Facts<'_>, sp: u16) -> bool {
 /// Whether a rebuild would write the entries and header `ce` holds (06
 /// "Incremental behaviour", quiet refresh): built before; no record or
 /// locked set written since (the record-write count equals
-/// [`derive::CE_SEEN`]); no static entry's source has a dirty input; no
-/// dirty slot holds a functioning face with statics now, nor moves the
-/// header's control bit ([`ctl_base_moves`]); and, while a
-/// locked set is in use, no slot is dirty at all (a zone move takes the
-/// moved slot out of every locked set, CR 400.7, which the header's
-/// checksum reads). The dirty bits `ce` reads stay set while it is stale
-/// ([`derive::takeable`]), so every slot changed since the build is in the
-/// summary.
+/// [`derive::CE_SEEN`]); no static entry's source has a dirty non-attach
+/// input; no dirty slot holds a functioning face with statics now, nor moves
+/// the header's control bit ([`ctl_base_moves`]); when `CONTROL_REACHED` is
+/// set, no slot is dirty in `ATTACH` (and while `CONTROL_ENTRY` is set, no
+/// layer-2 entry's source is dirty in `ATTACH`, so a rollback of `Unattach`
+/// also re-decides `CONTROL_REACHED`); and, while a locked set is in use, no
+/// slot is dirty in the non-attach inputs (a zone move takes the moved slot
+/// out of every locked set, CR 400.7, which the header's checksum reads). The
+/// dirty bits `ce` reads stay set while it is stale ([`derive::takeable`]),
+/// so every slot changed since the build is in the summary.
 pub(super) fn quiet(r: &Refresh<'_, '_, '_>) -> bool {
     let dr = &r.parts.dr;
     if r.full || dr.view_generation(derive::CE_SEEN) != records(dr) {
         return false;
     }
-    let mut locked = false;
-    for i in 0..count_raw(r.parts.ce_orders) {
-        let e = entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
-        if e.record == NO_RECORD && dr.dirty_slot(e.src as u16 as usize) & SLOT_INPUTS != 0 {
-            return false;
-        }
-        locked |= ce_scope::set(e.scope).is_some();
-    }
-    // Both bits are the last build's, read once (not per dirty slot).
+    // Header bits are the last build's, read once (not per dirty slot).
     let sp = special(r.parts.ce_orders);
     if r.prog.has_static_conds() && cond_changed(r.facts, sp) {
         return false;
     }
     let ctl = sp & head::special::CONTROLS != 0;
     let entry = sp & head::special::CONTROL_ENTRY != 0;
-    !derive::any_dirty(dr, SLOT_INPUTS, |si| {
-        locked || functions(r.facts, r.prog, si) || ctl_base_moves(r, si, ctl, entry)
+    let reached = sp & head::special::CONTROL_REACHED != 0;
+    let base = SLOT_INPUTS & !facet::ATTACH;
+    let mut locked = false;
+    for i in 0..count_raw(r.parts.ce_orders) {
+        let e = entry_from_bytes(r.parts.ce_entries.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        let dirty = dr.dirty_slot(e.src as u16 as usize);
+        if (e.record == NO_RECORD && dirty & base != 0)
+            || (entry && e.layer == part::layer::L2 && dirty & facet::ATTACH != 0)
+        {
+            return false;
+        }
+        locked |= ce_scope::set(e.scope).is_some();
+    }
+    let watch = if reached { SLOT_INPUTS } else { base };
+    !derive::any_dirty(dr, watch, |si| {
+        (reached && dr.dirty_slot(si) & facet::ATTACH != 0)
+            || locked
+            || functions(r.facts, r.prog, si)
+            || ctl_base_moves(r, si, ctl, entry)
     })
 }
 

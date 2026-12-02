@@ -231,8 +231,9 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
 /// Whether control entry `y` can reach slot `x`, as `chars`' scope test
 /// reads it: its locked set or ObjRef, its source's host for an attached
 /// part, its source for a self part; any other filter may (CR 613.1b). An
-/// attached link moves only with `Attach`, which re-stamps the attachment
-/// and so rebuilds `ce` (CR 613.7e); a link `Unattach` cleared reaches less.
+/// attached link moves with `Attach` (which re-stamps the attachment and
+/// rebuilds `ce`, CR 613.7e) or `Unattach` (which sets `ATTACH` and makes
+/// `ce` rebuild when `CONTROL_REACHED` is set or a layer-2 source moved).
 fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) -> bool {
     if let Some(set) = ce_scope::set(y.scope) {
         let w = f.locked.len() / ce_scope::SETS as usize;
