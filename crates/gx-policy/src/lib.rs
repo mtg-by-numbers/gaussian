@@ -40,7 +40,7 @@
 //! # Modules
 //!
 //! [`seed`] is the seeding contract and [`draw`] the one draw; [`first`],
-//! [`random`] and [`replay`] are three baselines; [`registry`] finds the
+//! [`random`], [`replay`] and [`fixed`] are the baselines; [`registry`] finds the
 //! baselines by name; [`mode`] is the view mode; [`clairvoyant`] is the
 //! cheating trait and its call.
 
@@ -49,6 +49,7 @@
 pub mod clairvoyant;
 pub mod draw;
 pub mod first;
+pub mod fixed;
 pub mod mode;
 pub mod random;
 pub mod registry;
@@ -63,6 +64,7 @@ use gx_view::derive::View;
 pub use clairvoyant::{ClairvoyantPolicy, answer_clairvoyant};
 pub use draw::draw;
 pub use first::First;
+pub use fixed::Fixed;
 pub use mode::ViewMode;
 pub use random::Random;
 pub use registry::{Baseline, baseline, info, names};

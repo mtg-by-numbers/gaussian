@@ -1,0 +1,370 @@
+//! The `fixed` and `fixed-commander` baselines over real four-seat Commander
+//! games: each rule is checked on real decisions found by scanning games
+//! (the expectation is read from the seat view and the legal list, apart
+//! from the policy), whole games play to the end or the turn cap with no
+//! capacity stall and no allocation inside `answer`, with automatic payment
+//! off and on, and one seed gives one answer list. The real decks must be
+//! present: a missing release fails the test.
+
+gx_alloc::install!();
+
+#[path = "fixed/harness.rs"]
+mod harness;
+
+use gx_core::control::step::id as stepid;
+use gx_core::control::{DecisionKind, Topic};
+use gx_core::legal::operand::{Action, decode};
+use gx_core::legal::{class, class_of};
+use gx_encode::view::{Named, Place};
+use gx_encode::{Pending, SeatView};
+use gx_policy::{Baseline, Fixed, Policy, baseline, info, names};
+use harness::{N, load, play};
+
+/// Activations per turn at most (the bench's `ACTIVATIONS`).
+const CAP: u32 = 4;
+
+/// How many times each rule was seen applied to a real decision.
+#[derive(Debug, Default)]
+struct Seen {
+    keep: u32,
+    pass: u32,
+    land: u32,
+    no_land: u32,
+    commander: u32,
+    post_cast: u32,
+    activation: u32,
+    cap_pass: u32,
+    attack: u32,
+    no_block: u32,
+    done: u32,
+    abandon: u32,
+    mana: u32,
+    skipped_taken: u32,
+    target_seat: u32,
+    target_object: u32,
+    target_first: u32,
+    other_first: u32,
+}
+
+/// The scan's own record of each seat's turn: what the rules say next.
+struct Scan {
+    commander: bool,
+    seen: Seen,
+    land: [u32; N],
+    no_cast: [u32; N],
+    acts: [(u32, u32); N],
+    taken: [Vec<u32>; N],
+}
+
+impl Scan {
+    fn new(commander: bool) -> Self {
+        Scan {
+            commander,
+            seen: Seen::default(),
+            land: [u32::MAX; N],
+            no_cast: [u32::MAX; N],
+            acts: [(u32::MAX, 0); N],
+            taken: Default::default(),
+        }
+    }
+
+    fn at(codes: &[u32], f: impl Fn(u32) -> bool) -> Option<usize> {
+        codes.iter().position(|&c| f(c))
+    }
+
+    fn first(codes: &[u32], k: u8) -> Option<usize> {
+        Self::at(codes, |c| class_of(c) == k)
+    }
+
+    /// The first cast of a card in the command zone.
+    fn commander_cast(v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
+        let o = v.options(p).ok()?;
+        (0..p.codes.len()).find(|&i| {
+            class_of(p.codes[i]) == class::CAST
+                && matches!(o.get(i).map(|a| a.subject), Some(Named::Object(at))
+                    if v.objects().nth(usize::from(at)).is_some_and(|x| x.place == Place::Command))
+        })
+    }
+
+    fn observe(&mut self, v: &SeatView<'_>, p: &Pending<'_>, i: u16) {
+        let s = usize::from(v.seat());
+        let t = v.turn();
+        let codes = p.codes;
+        let i = usize::from(i);
+        let chosen = codes.get(i).copied().unwrap_or(0);
+        let k = class_of(chosen);
+        if !(p.kind == DecisionKind::Choose && p.topic == Topic::Mana) {
+            self.taken[s].clear();
+        }
+        match p.kind {
+            DecisionKind::Mulligan => {
+                assert_eq!(k, class::KEEP, "mulligan: keep");
+                self.seen.keep += 1;
+            }
+            DecisionKind::Priority => self.priority(v, p, s, t, i),
+            DecisionKind::DeclareAttackers => {
+                let want = Self::first(codes, class::ATTACK).or(Self::first(codes, class::DONE));
+                assert_eq!(Some(i), want, "attack with the first listed attacker");
+                self.seen.attack += u32::from(k == class::ATTACK);
+            }
+            DecisionKind::DeclareBlockers => {
+                assert_eq!(k, class::DONE, "block nothing");
+                self.seen.no_block += u32::from(Self::first(codes, class::BLOCK).is_some());
+            }
+            DecisionKind::Choose if p.topic == Topic::Mana => self.window(p, s, t, i),
+            DecisionKind::Choose if p.topic == Topic::Target => self.target(v, p, i),
+            DecisionKind::Choose | DecisionKind::TriggerOrder => {
+                assert_eq!(i, 0, "every other choose and trigger order: first listed");
+                self.seen.other_first += 1;
+            }
+        }
+    }
+
+    fn priority(&mut self, v: &SeatView<'_>, p: &Pending<'_>, s: usize, t: u32, i: usize) {
+        let codes = p.codes;
+        let step = v.step();
+        let pass = |this: &mut Self, why: &str| {
+            assert_eq!(class_of(codes[i]), class::PASS, "{why}: pass");
+            this.seen.pass += 1;
+        };
+        if v.active() != 0 || v.stack_len() != 0 {
+            return pass(self, "not the active seat's, or a stack");
+        }
+        if step == stepid::MAIN1 && self.land[s] != t {
+            self.land[s] = t;
+            return match Self::at(codes, |c| matches!(decode(c), Action::PlayLand { .. })) {
+                Some(l) => {
+                    assert_eq!(i, l, "land at the first main: the first listed land");
+                    self.seen.land += 1;
+                }
+                None => {
+                    assert_eq!(class_of(codes[i]), class::PASS, "no land listed: pass");
+                    self.seen.no_land += 1;
+                }
+            };
+        }
+        let main = step == stepid::MAIN1 || step == stepid::MAIN2;
+        let cast_ok = self.no_cast[s] != t;
+        if self.commander
+            && main
+            && cast_ok
+            && let Some(c) = Self::commander_cast(v, p)
+        {
+            assert_eq!(i, c, "the first listed commander cast");
+            self.seen.commander += 1;
+            return;
+        }
+        if step != stepid::MAIN2 {
+            return pass(self, "outside the postcombat main");
+        }
+        let cast = if cast_ok {
+            Self::first(codes, class::CAST)
+        } else {
+            None
+        };
+        if let Some(c) = cast {
+            assert_eq!(i, c, "postcombat main: the first listed spell");
+            self.seen.post_cast += 1;
+            return;
+        }
+        let act = Self::first(codes, class::ACTIVATE);
+        assert!(
+            self.commander || act != Some(i),
+            "plain never activates (picked {i} of {codes:?})"
+        );
+        match act {
+            Some(a) if self.commander => {
+                if self.acts[s].0 != t {
+                    self.acts[s] = (t, 0);
+                }
+                if self.acts[s].1 < CAP {
+                    assert_eq!(i, a, "the first listed ability");
+                    self.acts[s].1 += 1;
+                    self.seen.activation += 1;
+                } else {
+                    assert_eq!(class_of(codes[i]), class::PASS, "past the cap: pass");
+                    self.seen.cap_pass += 1;
+                }
+            }
+            _ => pass(self, "nothing to do"),
+        }
+    }
+
+    fn window(&mut self, p: &Pending<'_>, s: usize, t: u32, i: usize) {
+        let codes = p.codes;
+        if let Some(d) = Self::at(codes, |c| decode(c) == Action::Done) {
+            assert_eq!(i, d, "a mana window: done when listed");
+            self.seen.done += 1;
+        } else if let Some(a) = Self::at(codes, |c| decode(c) == Action::Abandon) {
+            assert_eq!(i, a, "a mana window: abandon when listed");
+            self.no_cast[s] = t;
+            self.seen.abandon += 1;
+        } else {
+            let taken = &self.taken[s];
+            let want = Self::at(codes, |c| class_of(c) == class::MANA && !taken.contains(&c));
+            if let Some(w) = want {
+                assert_eq!(i, w, "the first mana option not taken in this payment");
+                let first = Self::first(codes, class::MANA);
+                self.seen.skipped_taken += u32::from(first != Some(i));
+                self.taken[s].push(codes[i]);
+                self.seen.mana += 1;
+            } else {
+                assert_eq!(i, 0, "nothing payable is listed: first listed");
+            }
+        }
+    }
+
+    fn target(&mut self, v: &SeatView<'_>, p: &Pending<'_>, i: usize) {
+        let o = v.options(p).expect("the answerer's list");
+        let by_seat = o
+            .iter()
+            .position(|a| matches!(a.target, Named::Seat(r) if r != 0));
+        let by_obj = || {
+            o.iter().position(|a| {
+                matches!(a.target, Named::Object(at)
+                    if v.objects().nth(usize::from(at)).is_some_and(|x| x.owner != 0))
+            })
+        };
+        match by_seat.or_else(by_obj) {
+            Some(w) => {
+                assert_eq!(i, w, "an opponent seat, then an opponent's object");
+                if by_seat.is_some() {
+                    self.seen.target_seat += 1;
+                } else {
+                    self.seen.target_object += 1;
+                }
+            }
+            None => {
+                assert_eq!(i, 0, "no opponent target: first listed");
+                self.seen.target_first += 1;
+            }
+        }
+    }
+}
+
+fn team(commander: bool) -> [Fixed; N] {
+    core::array::from_fn(|_| {
+        if commander {
+            Fixed::commander()
+        } else {
+            Fixed::plain()
+        }
+    })
+}
+
+/// Scans games of `seeds` under `commander()` or `plain()`, autopay off
+/// (so mana windows are posed), and checks every decision.
+fn scan(commander: bool, seeds: core::ops::Range<u64>) -> Seen {
+    let c = load();
+    let mut all = Seen::default();
+    for seed in seeds {
+        let mut sc = Scan::new(commander);
+        let mut pols = team(commander);
+        play(&c, seed, false, &mut pols, &mut |v, p, i| {
+            sc.observe(v, p, i)
+        });
+        let s = sc.seen;
+        all.keep += s.keep;
+        all.pass += s.pass;
+        all.land += s.land;
+        all.no_land += s.no_land;
+        all.commander += s.commander;
+        all.post_cast += s.post_cast;
+        all.activation += s.activation;
+        all.cap_pass += s.cap_pass;
+        all.attack += s.attack;
+        all.no_block += s.no_block;
+        all.done += s.done;
+        all.abandon += s.abandon;
+        all.mana += s.mana;
+        all.skipped_taken += s.skipped_taken;
+        all.target_seat += s.target_seat;
+        all.target_object += s.target_object;
+        all.target_first += s.target_first;
+        all.other_first += s.other_first;
+    }
+    all
+}
+
+#[test]
+fn the_commander_rules_hold_on_real_decisions() {
+    let s = scan(true, 1..7);
+    println!("{s:?}");
+    assert!(s.keep > 0, "keep");
+    assert!(s.pass > 0, "pass");
+    assert!(s.land > 0, "a land at the first main");
+    assert!(s.commander > 0, "a commander cast");
+    assert!(s.post_cast > 0, "a postcombat cast");
+    assert!(s.activation > 0, "an activation");
+    assert!(s.cap_pass > 0, "the activation cap");
+    assert!(s.attack > 0, "an attack");
+    assert!(s.no_block > 0, "no block");
+    assert!(s.done > 0, "a mana window answered done");
+    assert!(s.mana > 0, "a mana option");
+    assert!(s.target_seat > 0, "a target: an opponent seat");
+    assert!(s.target_object > 0, "a target: an opponent's object");
+    assert!(s.other_first > 0, "another choose");
+}
+
+#[test]
+fn the_plain_rules_hold_on_real_decisions() {
+    let s = scan(false, 1..7);
+    println!("{s:?}");
+    assert!(s.land > 0 && s.post_cast > 0 && s.attack > 0 && s.no_block > 0);
+    assert_eq!(s.activation + s.cap_pass, 0, "plain never activates");
+}
+
+#[test]
+fn the_payment_rule_and_abandon_are_seen() {
+    let s = scan(true, 1..25);
+    println!("{s:?}");
+    assert!(s.abandon > 0, "an unpayable cast abandoned");
+    assert!(
+        s.skipped_taken > 0,
+        "a mana option listed again in its own window is skipped"
+    );
+}
+
+#[test]
+fn games_play_to_the_end_with_and_without_autopay() {
+    let c = load();
+    for autopay in [false, true] {
+        for commander in [false, true] {
+            for seed in [11u64, 12, 13] {
+                let mut pols = team(commander);
+                let p = play(&c, seed, autopay, &mut pols, &mut |_, _, _| {});
+                let n: usize = p.answers.iter().map(Vec::len).sum();
+                println!(
+                    "commander={commander} autopay={autopay} seed {seed}: {n} decisions, turn {}{}",
+                    p.turn,
+                    if p.capped { " (capped)" } else { "" }
+                );
+                assert!(n > 4, "a real game, not a stub");
+            }
+        }
+    }
+}
+
+#[test]
+fn one_seed_gives_one_answer_list() {
+    let c = load();
+    for commander in [false, true] {
+        let a = play(&c, 12, false, &mut team(commander), &mut |_, _, _| {});
+        let b = play(&c, 12, false, &mut team(commander), &mut |_, _, _| {});
+        assert_eq!(a, b, "commander={commander}");
+    }
+}
+
+#[test]
+fn the_registry_names_both() {
+    for (name, commander) in [("fixed", false), ("fixed-commander", true)] {
+        assert!(names().contains(&name));
+        let i = info(name).expect("registered");
+        assert_eq!(i.name, name);
+        assert!(!i.needs_autopay && !i.needs_chars);
+        let b = baseline(name).expect("registered");
+        assert_eq!(b.info(), i);
+        assert!(matches!(b, Baseline::Fixed(_)));
+        assert_eq!(Fixed::plain().info() == i, !commander);
+    }
+}
