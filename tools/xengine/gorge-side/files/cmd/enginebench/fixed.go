@@ -22,6 +22,7 @@ import (
 	"github.com/adams-shaun/gorge/engine/decision"
 	"github.com/adams-shaun/gorge/engine/rules"
 	"github.com/adams-shaun/gorge/engine/state"
+	"github.com/adams-shaun/gorge/internal/xcanon"
 	"github.com/adams-shaun/gorge/testkit/bench"
 )
 
@@ -72,9 +73,12 @@ type startEntryJSON struct {
 }
 
 // startFile holds one or more scripted starts loaded from -start FILE.
+// canon is set when the file holds canonical start lines (canon.go), which
+// entries then also carries in the older shape.
 type startFile struct {
 	entries []startEntryJSON
 	bySeed  map[uint64]int
+	canon   *canonStartFile
 }
 
 // loadStartFile parses a -start file containing a single JSON object, a JSON
@@ -89,12 +93,21 @@ func loadStartFile(path string) (*startFile, error) {
 		return nil, fmt.Errorf("%s: empty start file", path)
 	}
 	var entries []startEntryJSON
-	switch trimmed[0] {
-	case '[':
+	var canon *canonStartFile
+	if first, _, _ := bytes.Cut(trimmed, []byte("\n")); xcanon.IsStartLine(first) {
+		if canon, err = parseCanonStartFile(path, raw); err != nil {
+			return nil, err
+		}
+		entries = canon.entries()
+		trimmed = nil
+	}
+	switch {
+	case trimmed == nil:
+	case trimmed[0] == '[':
 		if err := json.Unmarshal(trimmed, &entries); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-	case '{':
+	case trimmed[0] == '{':
 		var single startEntryJSON
 		if err := json.Unmarshal(trimmed, &single); err == nil {
 			entries = []startEntryJSON{single}
@@ -124,7 +137,7 @@ func loadStartFile(path string) (*startFile, error) {
 	if len(entries) == 0 {
 		return nil, fmt.Errorf("%s: no start entries", path)
 	}
-	sf := &startFile{entries: entries, bySeed: map[uint64]int{}}
+	sf := &startFile{entries: entries, bySeed: map[uint64]int{}, canon: canon}
 	for i, e := range entries {
 		if e.Seed != nil {
 			sf.bySeed[*e.Seed] = i
