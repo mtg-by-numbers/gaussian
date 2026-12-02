@@ -424,3 +424,101 @@ fn run_real_runs_every_scenario_on_the_core_engine() {
         );
     }
 }
+
+#[test]
+fn verdict_line_formats_passing_and_failing_corpus_scenarios() {
+    use run::engine::Mutation;
+
+    let root = ledger::root().expect("repo root with tools/spike/cr-ids.txt");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+    let rel = "scenarios/119/a-duel-starts-at-twenty.scn";
+    let path = root.join(rel);
+
+    let (pass_res, pass_cause) =
+        run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+    let pass_line = run::verdict_line(&pass_res, pass_cause);
+    let pass_fields: Vec<&str> = pass_line.split('\t').collect();
+    assert_eq!(pass_fields, vec![rel, "pass", "-", "-"]);
+
+    let (fail_res, fail_cause) = run::run_file_traced(
+        &root,
+        &path,
+        &inputs.pin,
+        &mut run::CoreEngine::mutant(Mutation::StartThirty),
+    );
+    let fail_line = run::verdict_line(&fail_res, fail_cause);
+    let fail_fields: Vec<&str> = fail_line.split('\t').collect();
+    assert_eq!(fail_fields.len(), 4, "{fail_line:?}");
+    assert_eq!(fail_fields[0], rel);
+    assert_eq!(fail_fields[1], "fail");
+    assert_eq!(fail_fields[2], "expectation");
+    assert!(fail_fields[3].starts_with("line 22: "), "{fail_line:?}");
+    assert!(!fail_line.contains('\n'), "{fail_line:?}");
+}
+
+#[test]
+fn verdict_line_handles_other_outcomes_and_sanitizes_tabs_and_newlines() {
+    use run::Failure;
+
+    let dry = run::verdict_line(
+        &result("scenarios/119/a.scn", &["119.1"], 2, Outcome::Dry),
+        None,
+    );
+    assert_eq!(dry, "scenarios/119/a.scn\tdry\t-\t-");
+
+    let not_impl = run::verdict_line(
+        &result(
+            "scenarios/119/a.scn",
+            &["119.1"],
+            2,
+            Outcome::NotImpl(vec![Problem {
+                line: 7,
+                msg: "unbuilt\tverb\nnext".into(),
+            }]),
+        ),
+        None,
+    );
+    assert_eq!(
+        not_impl.split('\t').collect::<Vec<_>>(),
+        vec![
+            "scenarios/119/a.scn",
+            "not-impl",
+            "-",
+            "line 7: unbuilt verb next"
+        ]
+    );
+
+    let invalid = run::verdict_line(
+        &result(
+            "scenarios/119/a.scn",
+            &["119.1"],
+            2,
+            Outcome::Invalid(vec![Problem {
+                line: 2,
+                msg: "bad id".into(),
+            }]),
+        ),
+        None,
+    );
+    assert_eq!(
+        invalid.split('\t').collect::<Vec<_>>(),
+        vec!["scenarios/119/a.scn", "invalid", "-", "line 2: bad id"]
+    );
+
+    let panic = run::verdict_line(
+        &result(
+            "scenarios/119/a.scn",
+            &["119.1"],
+            2,
+            Outcome::Fail(vec![Problem {
+                line: 0,
+                msg: "boom\nline".into(),
+            }]),
+        ),
+        Some(Failure::Panic),
+    );
+    assert_eq!(
+        panic.split('\t').collect::<Vec<_>>(),
+        vec!["scenarios/119/a.scn", "panic", "panic", "line 0: boom line"]
+    );
+}

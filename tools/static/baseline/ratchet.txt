@@ -21,12 +21,6 @@ machete	gx-oracle	crates/gx-oracle/Cargo.toml	gx-scenario
 machete	gx-search	crates/gx-search/Cargo.toml	gx-alloc
 machete	gx-search	crates/gx-search/Cargo.toml	gx-core
 machete	gx-search	crates/gx-search/Cargo.toml	gx-infer
-panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Context::seats
-panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::flush
-panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::set
-panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::step
-panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::val
-panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	counters_on
 panic:indexing_slicing	gx-prog	<out>/gx-state/events.rs	EventKind::writes
 panic:indexing_slicing	gx-prog	<out>/gx-state/events.rs	_
 panic:indexing_slicing	gx-state	<out>/gx-state/events.rs	EventKind::writes

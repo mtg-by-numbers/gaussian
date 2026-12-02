@@ -89,11 +89,21 @@ pub struct Context {
 impl Context {
     /// A context with `controller` and `active` set and every other slot zero.
     pub const fn seats(controller: u8, active: u8) -> Self {
-        let mut slots = [0u32; 8];
-        slots[Ctx::Controller as usize] = controller as u32;
-        slots[Ctx::Owner as usize] = controller as u32;
-        slots[Ctx::Active as usize] = active as u32;
-        Self { slots }
+        const _: () = assert!(
+            Ctx::Controller as usize == 1 && Ctx::Owner as usize == 2 && Ctx::Active as usize == 3
+        );
+        Self {
+            slots: [
+                0,
+                controller as u32,
+                controller as u32,
+                active as u32,
+                0,
+                0,
+                0,
+                0,
+            ],
+        }
     }
 }
 
@@ -201,18 +211,19 @@ fn live<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
 /// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
 fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
     let r = g.regions();
-    let s = &r.slots[si];
+    let Some(s) = r.slots.get(si) else {
+        return 0;
+    };
     for c in [s.counters_0, s.counters_1, s.counters_2] {
         if c != 0 && c & 0xff == id as u32 {
             return c >> 8;
         }
     }
     let (mut cell, mut steps) = (s.spill, 0);
-    while cell != zone::END
-        && (cell as usize) < r.counter_spill.len()
-        && steps < r.counter_spill.len()
-    {
-        let c = r.counter_spill[cell as usize];
+    while cell != zone::END && steps < r.counter_spill.len() {
+        let Some(&c) = r.counter_spill.get(cell as usize) else {
+            break;
+        };
         if c.cell != 0 && c.cell & 0xff == id as u32 {
             return c.cell >> 8;
         }
@@ -325,11 +336,12 @@ impl<'w> Exec<'w> {
         Ok(match a {
             Arg::None => Some(0),
             Arg::Reg(r) => {
-                if self.regs.dead & (1 << r) != 0 {
-                    None
-                } else {
-                    Some(self.regs.r[r as usize])
-                }
+                let &v = self
+                    .regs
+                    .r
+                    .get(usize::from(r))
+                    .ok_or(ExecError::Operand { pc, op })?;
+                (self.regs.dead & (1 << r) == 0).then_some(v)
             }
             Arg::Imm(v) => Some(v as u32),
             Arg::Const(k) => Some(
@@ -338,7 +350,13 @@ impl<'w> Exec<'w> {
                     .get(k as usize)
                     .ok_or(ExecError::Operand { pc, op })?,
             ),
-            Arg::Ctx(c) => Some(self.ctx.slots[c as usize]),
+            Arg::Ctx(c) => Some(
+                *self
+                    .ctx
+                    .slots
+                    .get(c as usize)
+                    .ok_or(ExecError::Operand { pc, op })?,
+            ),
         })
     }
 
@@ -357,31 +375,15 @@ impl<'w> Exec<'w> {
     }
 
     fn set(&mut self, dst: Arg, v: u32) {
-        if let Arg::Reg(r) = dst {
-            self.regs.r[r as usize] = v;
+        if let Arg::Reg(r) = dst
+            && let Some(slot) = self.regs.r.get_mut(usize::from(r))
+        {
+            *slot = v;
             self.regs.dead &= !(1 << r);
         }
     }
 
     /// A seat operand: below the game's seat count.
-    /// Whether slot `si` has indestructible after layer 6 (02 "Keyword bits").
-    fn indestructible<G: EmitStore + Source + ?Sized>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        si: usize,
-    ) -> bool
-    where
-        G::Derived: Buffer,
-    {
-        let _ = self
-            .work
-            .derive
-            .pull(&*g, d, gx_view::derive::ViewId::Chars);
-        gx_view::chars::get(&d.view(), si)
-            .is_some_and(|e| gx_view::chars::has(&e, gx_view::chars::kw::INDESTRUCTIBLE))
-    }
-
     fn seat<G: EmitStore + ?Sized>(
         g: &mut G,
         v: u32,
@@ -427,7 +429,7 @@ impl<'w> Exec<'w> {
         // This batch is the op's next one, emitted or suspended: either way
         // a restart must not stage it again (W4-7).
         self.iter = self.iter.saturating_add(1);
-        let payload = &self.work.payload[..self.payload];
+        let payload = self.work.payload.get(..self.payload).unwrap_or(&[]);
         self.payload = 0;
         // The batch's draws are folded into the header generator now, or the
         // batch failed and they never happened: either way the store's
@@ -622,7 +624,7 @@ impl<'w> Exec<'w> {
             };
         }
         let bad = ExecError::Operand { pc, op };
-        let source = self.ctx.slots[Ctx::Source as usize];
+        let source = self.ctx_of(Ctx::Source);
         match op {
             // ---------------- control
             Opcode::Ret => return Ok(Some(0)),
@@ -701,7 +703,7 @@ impl<'w> Exec<'w> {
                 }
                 let n = if o < SEAT_LIMIT {
                     let s = Self::seat(g, o, pc, op)? as usize;
-                    let seat = &g.regions().seats[s];
+                    let seat = g.regions().seats.get(s).ok_or(bad)?;
                     match id as u8 {
                         counter::POISON => seat.poison as u32,
                         counter::RAD => seat.rad as u32,
@@ -727,7 +729,12 @@ impl<'w> Exec<'w> {
                 if id >= tally::COUNT {
                     return Err(bad);
                 }
-                let n = g.regions().history[s][id];
+                let &n = g
+                    .regions()
+                    .history
+                    .get(s)
+                    .and_then(|row| row.get(id))
+                    .ok_or(bad)?;
                 self.set(a, n as u32);
             }
             // ---------------- zone moves (CR 400, 701)
@@ -745,7 +752,9 @@ impl<'w> Exec<'w> {
                 let n = g.regions().n;
                 let (obj, owner) = {
                     let r = g.regions();
-                    let s = &r.slots[si];
+                    let Some(s) = r.slots.get(si) else {
+                        return Ok(None);
+                    };
                     (
                         ObjRef {
                             slot: si as u16,
@@ -785,7 +794,9 @@ impl<'w> Exec<'w> {
                 };
                 let n = g.regions().n;
                 let (inc, zn, owner) = {
-                    let s = &g.regions().slots[si];
+                    let Some(s) = g.regions().slots.get(si) else {
+                        return Ok(None);
+                    };
                     (s.incarnation, s.zone, s.owner() as usize)
                 };
                 // CR 701.21a: the sacrificing seat must control the permanent,
@@ -815,7 +826,7 @@ impl<'w> Exec<'w> {
                     // controls; the sacrificing seat is `ctx.controller` (F12).
                     Opcode::Sacrifice => (
                         zn == zone::battlefield(n)
-                            && u32::from(ctl) == self.ctx.slots[Ctx::Controller as usize],
+                            && u32::from(ctl) == self.ctx_of(Ctx::Controller),
                         zone::graveyard(owner),
                         Cause::Sacrifice,
                     ),
@@ -892,12 +903,13 @@ impl<'w> Exec<'w> {
                         let r = g.regions();
                         let lib =
                             zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
-                        match lib.get(i) {
-                            Some(&slot) => ObjRef {
-                                slot,
-                                incarnation: r.slots[slot as usize].incarnation,
-                            },
-                            None => break,
+                        let Some(&slot) = lib.get(i) else { break };
+                        let Some(sl) = r.slots.get(slot as usize) else {
+                            break;
+                        };
+                        ObjRef {
+                            slot,
+                            incarnation: sl.incarnation,
                         }
                     };
                     let to = pack_dest(zone::graveyard(s as usize), Pos::Top);
@@ -922,9 +934,11 @@ impl<'w> Exec<'w> {
                         let r = g.regions();
                         zone::segment(r.order, r.zones, r.index, zone::library(s as usize))
                             .first()
-                            .map(|&slot| ObjRef {
-                                slot,
-                                incarnation: r.slots[slot as usize].incarnation,
+                            .and_then(|&slot| {
+                                r.slots.get(slot as usize).map(|sl| ObjRef {
+                                    slot,
+                                    incarnation: sl.incarnation,
+                                })
                             })
                     };
                     self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
@@ -955,7 +969,9 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let (inc, zn, st) = {
-                    let s = &g.regions().slots[si];
+                    let Some(s) = g.regions().slots.get(si) else {
+                        return Ok(None);
+                    };
                     (s.incarnation, s.zone, s.status)
                 };
                 let n = g.regions().n;
@@ -1032,7 +1048,12 @@ impl<'w> Exec<'w> {
                 if n <= 0 {
                     return Ok(None);
                 }
-                if op == Opcode::PayLife && g.regions().seats[s as usize].life < n {
+                if op == Opcode::PayLife
+                    && g.regions()
+                        .seats
+                        .get(s as usize)
+                        .is_none_or(|st| st.life < n)
+                {
                     return Err(ExecError::CannotPay(pc));
                 }
                 let ev = if op == Opcode::GainLife {
@@ -1048,7 +1069,7 @@ impl<'w> Exec<'w> {
                 // A life total is signed (CR 107.1b allows a negative total);
                 // the difference is taken wide, so it never wraps.
                 let total = i64::from(get!(b) as i32);
-                let life = i64::from(g.regions().seats[s as usize].life);
+                let life = i64::from(g.regions().seats.get(s as usize).ok_or(bad)?.life);
                 let diff = total - life;
                 let n = u32::try_from(diff.unsigned_abs()).unwrap_or(u32::MAX);
                 if diff > 0 {
@@ -1080,7 +1101,7 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let n = amount(get!(b));
-                let have = g.regions().slots[si].damage as u32;
+                let have = g.regions().slots.get(si).map_or(0, |s| s.damage as u32);
                 // Removing no damage (or a negative amount, CR 107.1b) is nothing.
                 if have == 0 || n == 0 {
                     return Ok(None);
@@ -1301,28 +1322,6 @@ impl<'w> Exec<'w> {
             return Ok(());
         }
         self.stage(damage(src, to, n, false), pc)
-    }
-
-    /// `MODE` (CR 601.2b: the mode word, a bit per chosen mode) or
-    /// `TARGET_SHARE` of target `i` (601.2d) of the resolving object,
-    /// `ctx.self`; 0 for a stale object or one with no choice run (02 "Op
-    /// catalogue").
-    fn choice_word<G: EmitStore + ?Sized>(&self, g: &mut G, op: Opcode, i: usize) -> u32 {
-        let me = self
-            .ctx
-            .slots
-            .get(Ctx::Source as usize)
-            .copied()
-            .unwrap_or(0);
-        if me < SEAT_LIMIT || live(g, me).is_none() {
-            return 0;
-        }
-        let o = ObjRef::from_u32(me);
-        if op == Opcode::Mode {
-            crate::control::cast::mode_of(g, o)
-        } else {
-            u32::from(crate::control::cast::share_of(g, o, i))
-        }
     }
 }
 

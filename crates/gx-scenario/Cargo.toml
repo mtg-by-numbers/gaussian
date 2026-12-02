@@ -25,6 +25,10 @@ name = "corpus"
 path = "corpus/corpus.rs"
 
 [[test]]
+name = "real"
+path = "corpus/real.rs"
+
+[[test]]
 name = "trig_faces"
 path = "corpus/trig_faces.rs"
 

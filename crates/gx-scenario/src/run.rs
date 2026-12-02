@@ -12,7 +12,9 @@ pub mod engine;
 mod files;
 
 pub use engine::CoreEngine;
-pub use files::{RunResult, files, prove, prove_by, run_file, run_file_traced, run_real};
+pub use files::{
+    RunResult, files, prove, prove_by, run_file, run_file_traced, run_real, verdict_line,
+};
 
 use crate::dsl::{self, Arg, Expect, Lined, Problem, Scenario, Setup, Step, Verb};
 use crate::ledger::Pin;
