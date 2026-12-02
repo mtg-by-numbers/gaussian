@@ -94,7 +94,7 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     // A cost alone makes any card a spell: a permanent spell resolves onto
     // the battlefield with no effect of its own.
     let spellish = d.does.is_some() || !d.targets.is_empty();
-    let permanent = d.cost.is_some() && !spellish && !d.x && d.modes == 0 && d.divide == 0;
+    let permanent = d.cost.is_some() && !spellish && d.modes == 0 && d.divide == 0;
     let spell = d.types & (INSTANT | SORCERY) != 0 || d.attach.kind == 1 || permanent;
     if (spellish || d.x || d.modes > 0 || d.divide > 0) && !spell {
         return err(

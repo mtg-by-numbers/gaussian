@@ -10,7 +10,7 @@ use super::{Ids, PLANESWALKER, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_pwbattle::M;
-use gx_prog::enter::Entry;
+use gx_prog::enter::{Entry, flags};
 use gx_view::sba_cand::counter as obj;
 
 /// Battle card-type bit (02-signature `types` bit 1).
@@ -24,12 +24,42 @@ fn push_counter(entry: &mut Entry, id: u8, n: u8) -> Result<(), String> {
     if n == 0 {
         return Ok(());
     }
-    if let Some(slot) = entry.counters.iter_mut().find(|(_, count)| *count == 0) {
-        *slot = (id, n);
-        Ok(())
-    } else {
-        Err("a def has at most 2 entry counters".into())
+    let i = free(entry).ok_or("a def has at most 2 entry counters")?;
+    entry.counters[i] = (id, n);
+    Ok(())
+}
+
+/// The object counter kind a scenario name stands for (as `counter` expects).
+fn kind_id(name: &str) -> Option<u8> {
+    Some(match name {
+        "+1/+1" => obj::PLUS_ONE,
+        "-1/-1" => obj::MINUS_ONE,
+        "loyalty" => obj::LOYALTY,
+        "defense" => obj::DEFENSE,
+        _ => return None,
+    })
+}
+
+/// `enters-with KIND N|x`: the next free pair, X-flagged for `x` (CR 107.3m).
+fn push_enters_with(entry: &mut Entry, name: &str, n: Option<u8>) -> Result<(), String> {
+    let id = kind_id(name).ok_or_else(|| format!("enters-with: unknown counter kind {name}"))?;
+    match n {
+        Some(n) => push_counter(entry, id, n),
+        None => {
+            let i = free(entry).ok_or("a def has at most 2 entry counters")?;
+            entry.counters[i].0 = id;
+            entry.flags |= if i == 0 { flags::X0 } else { flags::X1 };
+            Ok(())
+        }
     }
+}
+
+/// The first entry counter pair holding nothing: no amount and no X flag.
+fn free(entry: &Entry) -> Option<usize> {
+    (0..2).find(|&k| {
+        let bit = if k == 0 { flags::X0 } else { flags::X1 };
+        entry.counters[k].1 == 0 && entry.flags & bit == 0
+    })
 }
 
 /// The `pwbattle` lane's part of def `i`'s row.
@@ -52,6 +82,17 @@ pub(super) fn row(
         && mutation != Mutation::Cr2Pwbattle(M::NoDefenseEntry)
     {
         push_counter(&mut row.entry, obj::DEFENSE, n)?;
+    }
+    for (name, n) in &w.enters_with {
+        if mutation == Mutation::Cr2Pwbattle(M::EnterCountersIgnored) {
+            continue;
+        }
+        let n = if mutation == Mutation::Cr2Pwbattle(M::EnterXIgnored) && n.is_none() {
+            Some(0)
+        } else {
+            *n
+        };
+        push_enters_with(&mut row.entry, name, n)?;
     }
     Ok(())
 }

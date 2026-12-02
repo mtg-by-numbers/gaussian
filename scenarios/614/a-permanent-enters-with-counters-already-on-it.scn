@@ -1,0 +1,28 @@
+# A permanent that enters with counters has them the moment it is on the
+# battlefield (CR 614.1c, 122.6): the +1/+1 counters count in its power.
+scenario a-permanent-enters-with-counters-already-on-it
+cites 614.1c 122.6
+source cr-rule 614.1c
+seats 2
+format duel
+tag cast resolve entry
+def "Tide Pup" creature 1/1 cost {1} enters-with +1/+1 2
+
+[setup]
+card p1 hand "Tide Pup" as @pup
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pup
+p1 pass
+p2 pass
+
+[expect]
+zone @pup battlefield
+new-object @pup
+counter @pup +1/+1 2
+power @pup 3
