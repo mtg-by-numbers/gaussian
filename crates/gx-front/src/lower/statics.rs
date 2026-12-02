@@ -10,8 +10,10 @@
 //! CR 613.1b). Everything else refuses by its kind name: another
 //! static kind (`StaticKind::*`), players or rules as the subject
 //! (`EffectSubjects::*`), another change (`Change::*`), a pump amount that is
-//! not a constant (`Expr::*`) and any other object reference
-//! (`ObjectRef::*`, `ObjectSet::*`). Whether the engine can run what lowers
+//! not a constant (`Expr::*`), any other object reference
+//! (`ObjectRef::*`, `ObjectSet::*`), and any unread key on the static
+//! object whose value is not null, empty, `false`, or `0`
+//! (`shape:static with an unread key: <key>`). Whether the engine can run what lowers
 //! is decided by `gx-compile::statics`.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
@@ -113,11 +115,37 @@ fn change(c: &Value) -> Result<Change, Refusal> {
     }
 }
 
+/// Whether an unread static field carries no information (`null`, `[]`, `{}`,
+/// `false`, or `0`).
+fn is_inert(v: &Value) -> bool {
+    match v {
+        Value::Null | Value::Bool(false) | Value::Int(0) | Value::Uint(0) => true,
+        Value::Arr(a) => a.is_empty(),
+        Value::Obj(o) => o.is_empty(),
+        _ => false,
+    }
+}
+
+/// Refuses any key on `x` other than `kind`, `affected` and `changes` unless
+/// its value is empty or inert.
+fn check_keys(x: &Value) -> Result<(), Refusal> {
+    let Some(entries) = x.obj() else {
+        return Ok(());
+    };
+    for (k, v) in entries {
+        if !matches!(k.as_str(), "kind" | "affected" | "changes") && !is_inert(v) {
+            return Err(shape(&format!("static with an unread key: {k}")));
+        }
+    }
+    Ok(())
+}
+
 /// The arguments of one `Ability::Static`.
 pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     if kind(x) != Some("Ordinary") {
         return Err(format!("StaticKind::{}", kind(x).unwrap_or("?")));
     }
+    check_keys(x)?;
     let scope = scope(x.get("affected").unwrap_or(&Value::Null))?;
     let changes = x
         .get("changes")
