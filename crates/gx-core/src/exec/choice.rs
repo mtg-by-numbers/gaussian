@@ -39,6 +39,8 @@ use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, derive_err, live};
 use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
+mod name;
+
 impl Exec<'_> {
     /// Runs `TEST` or `CHOOSE_MAY`.
     pub(super) fn choice_step<G: EmitStore + Source>(
@@ -90,6 +92,7 @@ impl Exec<'_> {
                     reg,
                 });
             }
+            Opcode::ChooseValue => self.choose_value_step(g, routine, ins, pc)?,
             other => return Err(ExecError::Unsupported(other)),
         }
         Ok(())
@@ -249,6 +252,9 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         ExecError::Choose {
             kind: kind::PAY, ..
         } => super::pay::pay_resolve(cx, f, e, regs, kept, last),
+        ExecError::Choose {
+            kind: kind::NAME, ..
+        } => name::name_resolve(cx, f, e, regs, kept, last),
         _ => Err(exec_error(e, last)),
     }
 }
