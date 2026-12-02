@@ -409,6 +409,8 @@ pub mod cond {
     pub const RING_BEARER: u8 = 3;
     /// The object the source is attached to now passes the filter (CR 301.5, 303.4).
     pub const ATTACHED: u8 = 4;
+    /// The source is a live object whose spell was kicked at least once (CR 702.33d).
+    pub const KICKED: u8 = 6;
 }
 
 /// One triggered ability of a card face as the trigger path reads it (CR

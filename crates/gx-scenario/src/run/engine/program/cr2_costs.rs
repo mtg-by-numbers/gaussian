@@ -5,13 +5,13 @@
 //! (`dsl::words::cr2_costs::TRIGGERS`).
 
 use super::pips::pips;
-use super::{Ids, Row, ScenarioProgram, TriggerWord, words};
+use super::{ABILITIES, Ids, Row, ScenarioProgram, TRIGGER_ROUTINES, TriggerWord, words};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting::{self, Casting};
 use gx_prog::costmod::{self, CostMod};
-use gx_prog::spell::GENERIC;
+use gx_prog::spell::{Cond, GENERIC, cond};
 
 /// The `costs` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[];
@@ -95,11 +95,30 @@ pub(super) fn row(
 
 /// The `costs` lane's links between rows, after every row is built.
 pub(super) fn link(
-    _p: &mut ScenarioProgram,
-    _defs: &[&Def],
+    p: &mut ScenarioProgram,
+    defs: &[&Def],
     _ids: &mut Ids,
-    _mutation: Mutation,
+    mutation: Mutation,
 ) -> Result<(), (usize, String)> {
+    for (i, d) in defs.iter().enumerate() {
+        if d.cr2_costs.if_kicked
+            && !matches!(
+                mutation,
+                Mutation::Cr2Costs(M::KickedCondIgnored) | Mutation::InterveningOnResolveOnly
+            )
+        {
+            for k in 0..d.triggered.len() {
+                let trig_rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
+                p.conds.insert(
+                    trig_rid,
+                    Cond {
+                        kind: cond::KICKED,
+                        ..Cond::NONE
+                    },
+                );
+            }
+        }
+    }
     Ok(())
 }
 
@@ -175,6 +194,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::XCountsOffStack
         | M::NoCostValueOne
         | M::KickerFlagLost
+        | M::KickedCondIgnored
         | M::PendingLkiDropped
         | M::StackXForgotten
         | M::FlashbackStaysInGraveyard => {}

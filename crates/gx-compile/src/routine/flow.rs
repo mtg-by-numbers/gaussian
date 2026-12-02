@@ -27,7 +27,7 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::{cmp, prop, seats};
-use gx_prog::spell::{Cond, cond};
+use gx_prog::spell::{Cond, On, cond};
 
 /// Whether `Effect::If { cond, then, otherwise }` is a simultaneous union batch
 /// sentinel (`Cond::OnEvent(Cond::All([]))` with empty `otherwise`, CR 608.2f).
@@ -329,6 +329,8 @@ enum Fold {
     Source(Filter),
     /// The object the source is attached to now passes the filter.
     Attached(Filter),
+    /// The source's spell was kicked at least once (CR 702.33d).
+    Kicked,
 }
 
 /// `cmp` with its operands swapped (`a < b` is `b > a`).
@@ -380,14 +382,19 @@ fn fold(k: &C) -> Result<Fold, Refusal> {
         }
         C::Is(ObjRef::Source, f) => Fold::Source(f.clone()),
         C::Is(ObjRef::AttachedToSource, f) => Fold::Attached(f.clone()),
+        C::Kicked => Fold::Kicked,
         C::Not(x) => match fold(x).or_else(|_| refuse(k))? {
             Fold::Count(s, op, n) => Fold::Count(s, negate(op), n),
             Fold::Source(f) => Fold::Source(Filter::Not(Box::new(f))),
             Fold::Attached(f) => Fold::Attached(Filter::Not(Box::new(f))),
+            Fold::Kicked => return refuse(k),
         },
         C::All(v) | C::Any(v) => {
             if let [one] = v.as_slice() {
-                return fold(one).or_else(|_| refuse(k));
+                return match fold(one) {
+                    Ok(Fold::Kicked) | Err(_) => refuse(k),
+                    ok => ok,
+                };
             }
             let mut fs = Vec::with_capacity(v.len());
             let mut attached = None;
@@ -436,7 +443,7 @@ fn code(c: Cmp) -> u8 {
 /// `Effect::Intervening`, CR 603.4, or a trigger event's condition,
 /// 603.2), for `routine::trigger_cond`: [`Cond::NONE`] for a body with
 /// none.
-pub(super) fn cond(b: &Body, st: &Subtypes) -> Result<Cond, Refusal> {
+pub(super) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
     let Some(Effect::Intervening(k)) = b.effects.first() else {
         return Ok(Cond::NONE);
     };
@@ -472,5 +479,14 @@ pub(super) fn cond(b: &Body, st: &Subtypes) -> Result<Cond, Refusal> {
             cmp: 0,
             value: 0,
         },
+        Fold::Kicked => {
+            if on.is_some_and(On::looks_back) {
+                return Err("engine:intervening if Kicked on leave".into());
+            }
+            Cond {
+                kind: cond::KICKED,
+                ..Cond::NONE
+            }
+        }
     })
 }

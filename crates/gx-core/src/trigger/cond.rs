@@ -115,6 +115,12 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
                 .is_some_and(|e| e.controller() == ctl);
             ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
         }
+        cond::KICKED => {
+            let r = g.regions();
+            gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
+                .and_then(|si| r.slots.get(usize::from(si)))
+                .is_some_and(|s| gx_prog::casting::kick::total(crate::act::lki::slot_kicks(s)) > 0)
+        }
         _ => false,
     }
 }

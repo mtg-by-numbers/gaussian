@@ -53,6 +53,9 @@ pub struct Cr2CostsWords {
     /// `reduce-by-power "TYPE"`: card-type bit masks per total-power reduction
     /// instance (CR 601.2f, 118.7a).
     pub reduce_by_power: Vec<u16>,
+    /// `if-kicked`: gates the def's triggered abilities on the source's spell
+    /// having been kicked (CR 702.33d, 603.4).
+    pub if_kicked: bool,
 }
 
 /// A quoted mana string, checked.
@@ -158,6 +161,11 @@ fn cost_increase(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     modifier(c, d, true)
 }
 
+fn if_kicked(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_costs.if_kicked = true;
+    Ok(())
+}
+
 /// The `costs` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -204,6 +212,11 @@ pub const WORDS: &[Word] = &[
         name: "reduce-by-power",
         parse: reduce_by_power,
         help: "reduce-by-power \"TYPE\": this spell costs {1} less per point of total power of TYPE permanents you control (CR 601.2f, 118.7a)",
+    },
+    Word {
+        name: "if-kicked",
+        parse: if_kicked,
+        help: "if-kicked: gates the def's triggered abilities on the source's spell having been kicked (CR 702.33d, 603.4)",
     },
 ];
 
