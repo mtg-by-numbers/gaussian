@@ -23,7 +23,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, live, seats};
+use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, derive_err, live, seats};
 
 /// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
 #[inline]
@@ -44,13 +44,17 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         si: usize,
-    ) -> bool
+        pc: u16,
+    ) -> Result<bool, ExecError>
     where
         G::Derived: Buffer,
     {
-        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
-        gx_view::chars::get(&d.view(), si)
-            .is_some_and(|e| gx_view::chars::has(&e, gx_view::chars::kw::INDESTRUCTIBLE))
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        Ok(gx_view::chars::get(&d.view(), si)
+            .is_some_and(|e| gx_view::chars::has(&e, gx_view::chars::kw::INDESTRUCTIBLE)))
     }
 
     /// The filter a `filter` operand names in the routine's constant pool.
