@@ -8,7 +8,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::cost::Cost;
+use crate::cost::{Cost, ManaCost};
 use crate::effect::Body;
 use crate::filter::{Filter, PlayerSet, Zone};
 use crate::keyword::Keyword;
@@ -128,4 +128,13 @@ pub enum Ability {
     Scoped(Box<crate::scoped::Scoped>),
     /// A way to cast a spell (CR 601.2b; `crate::casting`).
     Casting(Box<crate::casting::Casting>),
+    /// Prototype alternative mana cost and power/toughness (CR 719.1, 719.2).
+    Prototype {
+        /// Alternative mana cost in the prototype inset (CR 719.2).
+        cost: ManaCost,
+        /// Alternative power in the prototype inset (CR 719.2).
+        power: i16,
+        /// Alternative toughness in the prototype inset (CR 719.2).
+        toughness: i16,
+    },
 }

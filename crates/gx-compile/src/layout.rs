@@ -24,12 +24,12 @@
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
-use gx_ir::effect::{Body, Players, Target as IrTarget, TargetKind};
+use gx_ir::effect::Body;
 use gx_ir::filter::Filter;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{self, GENERIC, Pips, Timing};
 
-use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
+use crate::filter::{self, Refusal, Site, Subtypes};
 use crate::routine;
 use gx_ir::ability::{Step, TriggerEvent};
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet, Zone};
@@ -40,6 +40,8 @@ use colours::ability_colours;
 
 mod keyword;
 pub use keyword::keyword_bit;
+mod parts;
+use parts::{leg, target};
 /// Card type bits, 02-signature order.
 pub mod types;
 
@@ -190,39 +192,11 @@ pub struct Row {
     /// A modal spell's first target index of each mode, then the total
     /// (CR 700.2c, 601.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
+    /// Prototype inset characteristics (CR 719.2, 719.5; [`crate::proto`]).
+    pub proto: Option<crate::proto::Proto>,
 }
 
-fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::Target, Refusal> {
-    use types::{BATTLE, CREATURE, PLANESWALKER};
-    let battlefield = 1u8 << zone_code(gx_ir::filter::Zone::Battlefield);
-    // "Target opponent" (CR 102.2, 115.1c): the flag bit in `types`.
-    let opp = match t.players {
-        Players::All => 0,
-        Players::Opponents => spell::Target::OPPONENTS,
-    };
-    Ok(match t.kind {
-        TargetKind::Player if t.filter == Filter::Any => spell::Target::plain(0, opp, true),
-        TargetKind::Any if t.filter == Filter::Any => {
-            spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
-        }
-        // "Target player or planeswalker" and the like: a player, or an
-        // any-target object that also passes the filter (CR 115.4, 115.1).
-        TargetKind::Any => spell::Target {
-            filter: filter::compile(&t.filter, site, st)?,
-            ..spell::Target::plain(battlefield, CREATURE | PLANESWALKER | BATTLE | opp, true)
-        },
-        TargetKind::Player => return Err("compile:player target filter".into()),
-        TargetKind::Object(z) => {
-            let (types, rem) = filter::peel_types(&t.filter);
-            spell::Target {
-                filter: filter::compile(&rem, site, st)?,
-                ..spell::Target::plain(1 << zone_code(z), types, false)
-            }
-        }
-    })
-}
-
-fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
+pub(crate) fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
     let mut p: Pips = [0; 8];
     for (d, s) in p.iter_mut().zip(m.pips) {
         *d = s;
@@ -231,65 +205,6 @@ fn pips(m: &gx_ir::cost::ManaCost) -> Pips {
         *g = m.generic;
     }
     p
-}
-
-/// One cost part past mana and `{T}` as an engine leg (CR 118.3).
-fn leg(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
-    use gx_ir::filter::{ObjSet, PlayerRef, PlayerSet, Zone};
-    use spell::leg;
-    let other = Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)));
-    Ok(match part {
-        CostPart::Sacrifice {
-            set: ObjSet::One(ObjRef::Source),
-            ..
-        } => spell::Leg {
-            kind: leg::SACRIFICE_SELF,
-            n: 1,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        CostPart::Sacrifice {
-            set:
-                ObjSet::Zone {
-                    zone: Zone::Battlefield,
-                    players: None | Some(PlayerSet::One(PlayerRef::You)),
-                    filter: f,
-                },
-            count,
-        } => {
-            // "Another": the source is not a candidate.
-            let (kind, rest) = match f {
-                x if *x == other => (leg::SACRIFICE_OTHER, Filter::Any),
-                Filter::AllOf(v) if v.contains(&other) => (
-                    leg::SACRIFICE_OTHER,
-                    Filter::AllOf(v.iter().filter(|x| **x != other).cloned().collect()),
-                ),
-                x => (leg::SACRIFICE, x.clone()),
-            };
-            spell::Leg {
-                kind,
-                n: u16::from(*count),
-                filter: filter::compile(&rest, Site::Other, st)?,
-            }
-        }
-        CostPart::Sacrifice { .. } => return Err("engine:cost sacrifice".into()),
-        CostPart::Discard {
-            count,
-            filter: f,
-            random: false,
-        } => spell::Leg {
-            kind: leg::DISCARD,
-            n: u16::from(*count),
-            filter: filter::compile(f, Site::Other, st)?,
-        },
-        CostPart::Discard { .. } => return Err("engine:cost discard at random".into()),
-        CostPart::PayLife(gx_ir::value::Value::Fixed(n)) => spell::Leg {
-            kind: leg::LIFE,
-            n: u16::try_from(*n).map_err(|_| "compile:life".to_owned())?,
-            filter: gx_prog::filter::Filter::ANY,
-        },
-        CostPart::PayLife(_) => return Err("engine:cost life".into()),
-        _ => return Err("engine:cost part".into()),
-    })
 }
 
 fn ability_row(
@@ -588,6 +503,7 @@ fn abilities<'a>(c: &'a Card, st: &Subtypes, row: &mut Row) -> Result<Option<&'a
                 ta.push(t);
                 ea.push(e);
             }
+            Ability::Prototype { .. } => {}
         }
     }
     row.tokens.abilities = ta;
@@ -643,6 +559,7 @@ pub fn compile(c: &Card, st: &Subtypes) -> Result<Row, Refusal> {
         tokens: crate::tokens::rows(c, st)?,
         effects: crate::effects::rows(c, st)?,
         identity: crate::cmdr::identity(c),
+        proto: crate::proto::from_card(c)?,
         ..Row::default()
     };
     let spell_body = abilities(c, st, &mut row)?;
