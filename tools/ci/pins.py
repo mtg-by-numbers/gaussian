@@ -28,6 +28,7 @@ PINNED = (
     "crates/gx-compile/tests/census.ids",
     "docs/hld/spec/bench-baseline.json",
     "docs/hld/spec/analytics.json",
+    "docs/hld/spec/strength.json",
 )
 # Files regenerated from the pinned ones, which the workflow's pull request also carries.
 GENERATED = (
@@ -39,6 +40,9 @@ GENERATED = (
     "docs/img/analytics-*.svg",
     "docs/roadmap.md",
     "docs/img/roadmap.svg",
+    # the proving page and its charts are derived from strength.json
+    "docs/proving.md",
+    "docs/img/proving-*.svg",
 )
 
 

@@ -70,6 +70,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: card data
         run: tools/cards/fetch.sh
       - name: toolchain
@@ -79,6 +80,25 @@ jobs:
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
           GX_CENSUS_PIN=1 timeout --signal=TERM --kill-after=20 480 cargo test -q -p gx-compile --test census
+      - name: record red-first row
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          git rev-parse --verify -q HEAD^1 >/dev/null || exit 0
+          if git diff --name-only HEAD^1 HEAD | python3 -I tools/ci/pins.py --only-ours >/dev/null 2>&1; then
+            echo "pins: HEAD is a pins-only commit; skipping red-first row"
+            exit 0
+          fi
+          timeout --signal=TERM --kill-after=20 240 python3 -I tools/ci/redfirst.py --base HEAD^1 --head HEAD --json target/redfirst/row.json
+          if [ -f target/redfirst/row.json ]; then
+            sha=$(git rev-parse HEAD)
+            date=$(git log -1 --format=%cI)
+            pr=$(git log -1 --format=%s | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p')
+            args=(--row target/redfirst/row.json --commit "$sha" --date "$date")
+            [ -z "$pr" ] || args+=(--pr "$pr")
+            python3 -I tools/analytics/proving.py append "${args[@]}"
+            git add -N -- docs/hld/spec/strength.json
+          fi
       - name: changed
         id: d
         run: |

@@ -366,6 +366,87 @@ class Flow(unittest.TestCase):
         self.assertEqual((records[3]["base"], records[3]["head"], records[3]["verdict"]), ("c0", "c1", "ok"))
         self.assertEqual(records[3]["counts"]["red"], 1)
 
+    def test_strict_fails_only_on_none_red(self):
+        git_prod_scn = FakeGit(
+            diffs_by_pair={
+                ("BASE", "HEAD"): {
+                    "scenarios": ["scenarios/725/one-passes.scn", "scenarios/725/two-passes.scn"],
+                    "prod": ["crates/gx-core/src/exec.rs"],
+                }
+            },
+            ls_tree_by_base={"BASE": ["crates/gx-core/src/exec.rs"]},
+        )
+        # none-red (vacuous): report-only exits 0, --strict exits 1.
+        rc_rep, _, _, _ = self.run_cli(
+            ["--base", "BASE"],
+            git_prod_scn,
+            ledger_res=done(0, stdout=read_fixture("ledger_vacuous.tsv")),
+        )
+        self.assertEqual(rc_rep, 0)
+        rc_strict, _, _, _ = self.run_cli(
+            ["--base", "BASE", "--strict"],
+            git_prod_scn,
+            ledger_res=done(0, stdout=read_fixture("ledger_vacuous.tsv")),
+        )
+        self.assertEqual(rc_strict, 1)
+
+        # none-red (absent): --strict exits 1.
+        git_absent = FakeGit(
+            diffs_by_pair={
+                ("BASE", "HEAD"): {
+                    "scenarios": [
+                        "scenarios/509/one-absent.scn",
+                        "scenarios/509/two-absent.scn",
+                        "scenarios/509/three-absent.scn",
+                        "scenarios/509/four-absent.scn",
+                    ],
+                    "prod": ["crates/gx-core/src/exec.rs"],
+                }
+            },
+            ls_tree_by_base={"BASE": ["crates/gx-core/src/exec.rs"]},
+        )
+        rc_abs, _, _, _ = self.run_cli(
+            ["--base", "BASE", "--strict"],
+            git_absent,
+            ledger_res=done(0, stdout=read_fixture("ledger_absent.tsv")),
+        )
+        self.assertEqual(rc_abs, 1)
+
+        # ok (at least one red): --strict exits 0.
+        git_red = FakeGit(
+            diffs_by_pair={
+                ("BASE", "HEAD"): {
+                    "scenarios": ["scenarios/700/alpha-expect-fails.scn"],
+                    "prod": ["crates/gx-core/src/exec.rs"],
+                }
+            },
+            ls_tree_by_base={"BASE": ["crates/gx-core/src/exec.rs"]},
+        )
+        rc_ok, _, _, _ = self.run_cli(
+            ["--base", "BASE", "--strict"],
+            git_red,
+            ledger_res=done(0, stdout="scenarios/700/alpha-expect-fails.scn\tfail\texpectation\tline 10: differs\n"),
+        )
+        self.assertEqual(rc_ok, 0)
+
+        # unrevertable: --strict exits 0.
+        rc_unrev, _, _, _ = self.run_cli(
+            ["--base", "BASE", "--strict"],
+            git_red,
+            build_res=done(101, stderr=read_fixture("build_error.txt")),
+        )
+        self.assertEqual(rc_unrev, 0)
+
+        # SKIP (no new/changed scenario): --strict exits 0.
+        git_no_scn = FakeGit({("BASE", "HEAD"): {"scenarios": [], "prod": ["crates/gx-core/src/exec.rs"]}})
+        rc_skip1, _, _, _ = self.run_cli(["--base", "BASE", "--strict"], git_no_scn)
+        self.assertEqual(rc_skip1, 0)
+
+        # SKIP (scenario-only, no production change): --strict exits 0.
+        git_no_prod = FakeGit({("BASE", "HEAD"): {"scenarios": ["scenarios/700/a.scn"], "prod": []}})
+        rc_skip2, _, _, _ = self.run_cli(["--base", "BASE", "--strict"], git_no_prod)
+        self.assertEqual(rc_skip2, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

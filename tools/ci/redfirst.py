@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The red-first proof: does each new or changed scenario fail without the production change?
 
-    python3 -I tools/ci/redfirst.py --base SHA [--head REV] [--json OUT] [--keep]
-    python3 -I tools/ci/redfirst.py --history N [--head REV] [--json OUT]
+    python3 -I tools/ci/redfirst.py --base SHA [--head REV] [--json OUT] [--keep] [--strict]
+    python3 -I tools/ci/redfirst.py --history N [--head REV] [--json OUT] [--strict]
 
 For a diff BASE..HEAD that adds or modifies scenarios under `scenarios/*.scn` and changes
 production code under `crates/*/src/**` (excluding `crates/gx-scenario/**`), builds a detached
@@ -17,7 +17,8 @@ Each scenario is classified:
   vacuous       outcome `pass` (passes without the production change)
   unrevertable  `gx-ledger` failed to build once the production change was reverted
 
-Always exits 0 in report-only mode (SS6 decides when the gate may fail).
+Exits 0 in report-only mode; with `--strict`, exits 1 when the verdict is `none-red`
+(`ok`, `unrevertable` and SKIP cases still exit 0).
 """
 import argparse
 import json
@@ -460,6 +461,7 @@ def main(argv=None):
     ap.add_argument("--history", type=int, help="check the last N first-parent commits, appending JSONL to --json")
     ap.add_argument("--json", dest="json_out", help="write JSON result (or append JSONL with --history)")
     ap.add_argument("--keep", action="store_true", help="keep target/redfirst/tree after a successful run")
+    ap.add_argument("--strict", action="store_true", help="exit 1 when the verdict is none-red")
     ap.add_argument("--root", default=ROOT, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
 
@@ -473,17 +475,20 @@ def main(argv=None):
     root = os.path.abspath(a.root)
     if a.history is not None:
         pairs = history_commits(a.history, a.head, root)
+        failed = False
         for i, (base_sha, head_sha) in enumerate(pairs):
             keep_this = a.keep and (i == len(pairs) - 1)
             rec = check_diff(base_sha, head_sha, root, keep=keep_this)
             if a.json_out:
                 write_json(a.json_out, rec, append=True)
-        return 0
+            if a.strict and rec["verdict"] == "none-red":
+                failed = True
+        return 1 if failed else 0
 
     rec = check_diff(a.base, a.head, root, keep=a.keep)
     if a.json_out:
         write_json(a.json_out, rec, append=False)
-    return 0
+    return 1 if (a.strict and rec["verdict"] == "none-red") else 0
 
 
 if __name__ == "__main__":

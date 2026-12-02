@@ -150,6 +150,7 @@ jobs:
           BASE: ${{ needs.plan.outputs.base }}
           GH_TOKEN: ${{ github.token }}
           GX_PR_LABELS: ${{ github.event_name == 'pull_request' && toJSON(github.event.pull_request.labels.*.name) || '' }}
+          GX_RED_FIRST_TIER: ${{ vars.GX_RED_FIRST_TIER }}
         run: |
           args=(--group static --base "$BASE")
           [ "$MODE" != pr ] || args+=(--pr)
