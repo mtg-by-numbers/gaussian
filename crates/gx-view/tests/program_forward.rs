@@ -395,6 +395,12 @@ impl Program for NonDefault {
     fn static_cond(&self, _: u16, _: u8, _: u8) -> u8 {
         static_cond::MONARCH
     }
+    fn has_dynamic_static_conds(&self) -> bool {
+        true
+    }
+    fn static_cond_arg(&self, _: u16, _: u8, _: u8) -> (u16, u8) {
+        (0b100, 3)
+    }
     fn has_ascend(&self) -> bool {
         true
     }
@@ -453,6 +459,8 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.trigger_batch(1));
     assert!(p.has_static_conds());
     assert_eq!(p.static_cond(1, 0, 0), static_cond::MONARCH);
+    assert!(p.has_dynamic_static_conds());
+    assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));
     assert!(p.has_ascend());
     assert_eq!(p.choosable_names(), &[3, 7]);
 }

@@ -1,0 +1,50 @@
+# A static ability that says "as long as" this permanent is untapped applies
+# only while that holds (CR 611.3a, 604.1): the effect is not locked in. The
+# guard gets +2/+2 while untapped; tapping it turns the effect off at once,
+# and untapping a guard that started tapped turns it on again.
+scenario a-static-applies-only-while-its-source-is-untapped
+cites 611.3a 604.1
+source cr-rule 611.3a
+seats 4
+format duel
+tag layers
+def "Sleeping Guard" creature 1/1 static pump +2/+2 self while-untapped
+
+[setup]
+card p1 battlefield "Sleeping Guard" as @awake
+card p1 battlefield "Sleeping Guard" as @dozing tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @awake 3
+toughness @awake 3
+power @dozing 1
+toughness @dozing 1
+
+[actions]
+p1 op TAP @awake
+
+[expect]
+tapped @awake
+power @awake 1
+toughness @awake 1
+
+[actions]
+p1 op UNTAP @dozing
+
+[expect]
+untapped @dozing
+power @dozing 3
+toughness @dozing 3
+
+[actions]
+p1 op UNTAP @awake
+
+[expect]
+power @awake 3
+power @dozing 3

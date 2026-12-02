@@ -39,7 +39,7 @@ mod ward;
 mod words;
 
 use super::mutant::{self, Mutation};
-use crate::dsl::{Def, Where};
+use crate::dsl::Def;
 use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTINES, TriggerRow};
 use gx_prog::casting::Casting;
 use gx_prog::combat::Check as CombatCheck;
@@ -47,6 +47,7 @@ use gx_prog::costmod::CostMod;
 use gx_prog::enter::{Entry, Grant};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
+use gx_view::ce::part::static_cond::DYNAMIC;
 use gx_view::ce::part::{Face, Part, Program, Static, layer};
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
@@ -119,6 +120,8 @@ struct Row {
     class_levels: cr2_layouts::ClassLevels,
     /// Static condition codes (`gx_view::ce::part::static_cond`, CR 726.5).
     static_conds: Vec<u8>,
+    /// Static condition arguments `(type_mask, n)` (`Program::static_cond_arg`, CR 611.3a).
+    static_args: Vec<(u16, u8)>,
     /// May be cast face down for {3} (CR 708.4; `morph`).
     face_down_cast: bool,
     /// Def carries `ascend` (CR 702.131b; kept even when a mutant suppresses
@@ -232,27 +235,9 @@ struct Has {
     entry_grants: bool,
     class_levels: bool,
     static_conds: bool,
+    dynamic_static_conds: bool,
     ascend: bool,
     hand_abilities: bool,
-}
-
-/// Target `i`'s spec with its `where` words compiled into its filter (02
-/// "Filter form"): one clause with the controller or owner patch, the
-/// power, subtype and source atoms residual (`program::words::filter`).
-fn filtered(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Target, String> {
-    let k = d.targets.get(i).ok_or("no such target")?;
-    let mut t = words::target(*k, mutation);
-    let ws: Vec<&Where> = d
-        .wheres
-        .iter()
-        .filter(|(at, _)| usize::from(*at) == i)
-        .map(|(_, w)| w)
-        .collect();
-    if !ws.is_empty() {
-        t.filter = words::filter(0, &ws, 0, ids, mutation)?;
-    }
-    words::spell_target_card_only(&mut t, *k, mutation);
-    Ok(t)
 }
 
 impl ScenarioProgram {
@@ -330,6 +315,7 @@ impl ScenarioProgram {
             entry_grants: any(|r| !r.grants.is_empty()),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
+            dynamic_static_conds: any(|r| r.static_conds.iter().any(|&c| c >= DYNAMIC)),
             ascend: any(|r| {
                 r.static_conds
                     .contains(&gx_view::ce::part::static_cond::TEN_PERMANENTS)
@@ -378,7 +364,7 @@ impl ScenarioProgram {
         attach::abilities(&d.attach, mutation, &mut abilities)?;
         mana::abilities(&d.mana, mutation, &mut abilities)?;
         let targets: Vec<Target> = (0..d.targets.len())
-            .map(|i| filtered(d, i, ids, mutation))
+            .map(|i| words::filtered(d, i, ids, mutation))
             .collect::<Result<_, _>>()?;
         attach::face(&mut face, &d.attach, &targets, mutation);
         mutant::cr_2_3::face(&mut face, mutation);
@@ -724,6 +710,14 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .and_then(|r| r.static_conds.get(usize::from(i)).copied())
             .unwrap_or(0)
+    }
+    fn has_dynamic_static_conds(&self) -> bool {
+        self.has.dynamic_static_conds
+    }
+    fn static_cond_arg(&self, card: u16, face: u8, i: u8) -> (u16, u8) {
+        self.face_at(card, face)
+            .and_then(|r| r.static_args.get(usize::from(i)).copied())
+            .unwrap_or((0, 0))
     }
     fn has_ascend(&self) -> bool {
         self.has.ascend

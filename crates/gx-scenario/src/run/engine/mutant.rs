@@ -166,7 +166,7 @@ groups! {
     commander::Commander,
     attach::Attach + HOMES,
     owed::Owed + SCOPED,
-    control::Control,
+    control::Control + SCOPED,
     words::Words,
     statics::Statics + HOMES,
     tokens::Tokens,

@@ -26,8 +26,16 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::ControlNotFollowed, &["613.1b"]),
     (M::EntersUnderOwner, &["110.2a"]),
-    (M::ControlBaseLost, &["611.3a"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact: 611.3a is also
+/// cited by statics gated on board state, which no control change touches.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::ControlBaseLost,
+    &["611.3a"],
+    &["control-returns-when-the-aura-leaves"],
+)];
 
 impl<G: Layout> Game<G> {
     /// Applies the control mutation after an action.

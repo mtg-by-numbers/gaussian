@@ -60,6 +60,7 @@ pub(super) fn row(
             }
         }
     }
+    dynamic_conds(d, mutation, row);
     if d.cr2_status.suspect && d.effects.list.is_empty() && d.does.is_none() {
         // Duration code 3 (`WHILE_ON_BATTLEFIELD`, CR 701.60a); mutant ends at cleanup (1).
         let until = if mutation == Mutation::Cr2Status(M::SuspectEndsAtEot) {
@@ -101,6 +102,42 @@ pub(super) fn row(
         )))?;
     }
     Ok(())
+}
+
+/// The dynamic static conditions of def `d` (CR 611.3a): `while-untapped`
+/// (`SOURCE_UNTAPPED`) and `while-controls-at-least` (`CONTROLS_AT_LEAST`
+/// with its `(type_mask, n)` argument), as `mutation` reads them.
+fn dynamic_conds(d: &Def, mutation: Mutation, row: &mut Row) {
+    let w = &d.cr2_status;
+    if w.untapped_statics.is_empty() && w.controls_statics.is_empty() {
+        return;
+    }
+    let off = usize::from(d.attach.control);
+    let need = off + d.statics.list.len();
+    if row.static_conds.len() < need {
+        row.static_conds.resize(need, static_cond::NONE);
+    }
+    row.static_args.resize(row.static_conds.len(), (0, 0));
+    let untapped = if mutation == Mutation::Cr2Status(M::UntappedGateIgnored) {
+        static_cond::NONE
+    } else {
+        static_cond::SOURCE_UNTAPPED
+    };
+    for &idx in &w.untapped_statics {
+        if let Some(cell) = row.static_conds.get_mut(off + idx) {
+            *cell = untapped;
+        }
+    }
+    let extra = u8::from(mutation == Mutation::Cr2Status(M::ControlsCountOffByOne));
+    for &(idx, mask, n) in &w.controls_statics {
+        if let (Some(cell), Some(arg)) = (
+            row.static_conds.get_mut(off + idx),
+            row.static_args.get_mut(off + idx),
+        ) {
+            *cell = static_cond::CONTROLS_AT_LEAST;
+            *arg = (mask, n.saturating_add(extra));
+        }
+    }
 }
 
 /// Appends the 0-part `TEN_PERMANENTS` static row for every `ascend` def
