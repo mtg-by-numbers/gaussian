@@ -45,6 +45,7 @@ jobs:
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
           timeout --signal=TERM --kill-after=20 480 python3 -I tools/analytics/analytics.py snapshot --date "$(git log -1 --format=%cI)"
+          timeout --signal=TERM --kill-after=20 60 python3 -I tools/analytics/proving.py page
           git add -N -- docs
           git diff --stat -- docs
           git diff --name-only -- docs > live-docs.txt

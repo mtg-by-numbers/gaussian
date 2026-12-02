@@ -212,6 +212,9 @@ time. Unset, each falls back to today's behaviour, so the workflows can land bef
 variable exists. Only the batch size, the wait and the parallel-check count live in the
 queue's own configuration file and change by pull request.
 
+<details>
+<summary>Full numbers: settings, 6 rows</summary>
+
 | Variable | Holds | Unset means |
 |---|---|---|
 | `GX_BATCH_RUNS_ON` | label list for batch jobs, as JSON | `["self-hosted","gaussian"]` |
@@ -219,6 +222,9 @@ queue's own configuration file and change by pull request.
 | `GX_TEST_SHARDS` | number of `test` jobs | 1 |
 | `GX_BENCH_SHARDS` | number of `bench` jobs | 1 |
 | `QUEUE_ENGINE` | `native` or `batch` | `native` |
+| `GX_RED_FIRST_TIER` | tier of the pull request `red-first` step (`hard` blocks on `none-red`; set by the owner after the report-only week) | `report` (never blocks) |
+
+</details>
 
 `GX_PR_TEST_SHARDS` (default 1) sets the number of `test` jobs on a pull request run; a group uses `GX_TEST_SHARDS`.
 

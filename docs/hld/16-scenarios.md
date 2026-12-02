@@ -89,7 +89,7 @@ names its old test function in `source test`.
 ### Decisions
 
 <details>
-<summary>Full numbers: decisions, 15 rows</summary>
+<summary>Full numbers: decisions, 16 rows</summary>
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
@@ -108,6 +108,7 @@ names its old test function in `source test`.
 | Report | `.spike/ledger.tsv`, generated, never committed; a summary line on stdout | a committed TSV; a published page only | A committed report changes on every merge, so every concurrent change would edit it. TSV sorts, greps and diffs; the review page can render it. |
 | Tickets | one template, rendered per id from its row | hand-filed issues | Every ticket carries the rule id, home, mechanism, rule-map line and scenarios; filing is then mechanical. |
 | Affected scenarios | changed paths to modules, modules to ids by home, ids to citing scenarios | run all | Keeps the gate proportional to the change; a rules-doc or scenario edit selects its own cases. |
+| Red-first proof | a change's new scenarios run on the engine with its production paths at the base (`tools/ci/redfirst.py`); at least one must fail on an `[expect]` fact | harness mutants only; reviewer judgement | A harness mutant proves a scenario is wired to the rule, not that it needed the production change; running on the base engine catches vacuous and happy-path-only scenarios automatically. |
 
 </details>
 
@@ -725,7 +726,7 @@ implements the trait; today `DryEngine` allocates nothing.
 ### Failure modes
 
 <details>
-<summary>Full numbers: failure modes, 12 rows</summary>
+<summary>Full numbers: failure modes, 13 rows</summary>
 
 | Case | CR | Handling |
 |---|---|---|
@@ -741,6 +742,7 @@ implements the trait; today `DryEngine` allocates nothing.
 | An `op` action suspends at a replacement choice with batches still to emit (`DRAW n`, `DEAL_DAMAGE`) | 616.1 | `not-impl`: the one-op routine has no `Resolve` frame to restart it; a one-batch op (several objects included) ends with its batch. A resolving spell's op restarts through its `Resolve` frame, so a scenario casts a spell to prove a restart |
 | A setup line, tape result or action the engine cannot run yet | none | `Refusal::NotImpl`: the run is `not-impl` with the reason at that line, counted as `dry` |
 | A `def` the engine cannot hold: a cost part over 15 objects, over 15 cost parts, a filter over its atoms or with two patch words, over 1,024 `def` lines (each routine band, abilities `0x1000`, triggers `0x3000`, statics `0x5000`, holds 1,024 rows of 8), over 8 statics on one row | 602.2b | `invalid` at the `def` line (parse), or `fail` at that line (`ScenarioProgram::new`) |
+| Production and harness change a shared interface, so `gx-ledger` fails to build with production paths reverted to base (`unrevertable`) | none | reported with the first compiler error and location; exits 0 even under `--strict` so interface-changing pull requests are not falsely blocked |
 
 </details>
 
