@@ -32,6 +32,7 @@ use gx_prog::filter::{prop, seats};
 use gx_prog::op::REGS;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::On;
 
 use crate::filter::{self, Refusal, Site, Subtypes};
 
@@ -567,6 +568,35 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// until it builds one.
 pub fn trigger_cond(b: &Body, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refusal> {
     flow::cond(b, st)
+}
+
+/// Whether a batch trigger on `on` carries an event group of objects
+/// (CR 603.2c): mirrors `gx-core::trigger::subject_of`, which returns an
+/// object only for `ZoneMove`, `Tap`, `DeclareAttacker`, `DeclareBlocker`,
+/// `CastCommitted`, `SetFace` and `TurnFaceUp` rows.
+pub fn carries_group(on: &On) -> bool {
+    match on {
+        On::Enter
+        | On::Die
+        | On::Leave
+        | On::LeaveToExile
+        | On::LeaveToHand
+        | On::ToGraveyard
+        | On::Attacks
+        | On::Blocks
+        | On::Tapped
+        | On::Cast
+        | On::Discard
+        | On::Transforms
+        | On::TurnedFaceUp => true,
+        On::Step(_)
+        | On::Draw
+        | On::GainLife
+        | On::LoseLife
+        | On::Damage
+        | On::ManifestDread
+        | On::RingTempts => false,
+    }
 }
 
 /// Activated abilities a face may have (`gx-core` `MAX_ABILITIES`).

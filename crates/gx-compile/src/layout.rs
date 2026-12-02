@@ -390,8 +390,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if c.x {
         return Err("compile:X in a trigger".into());
     }
-    if c.reads_group && !batch {
-        return Err("engine:event group outside batch trigger".into());
+    if c.reads_group && !(batch && routine::carries_group(&on)) {
+        return Err("engine:event group without a batch of objects".into());
     }
     if !c.adds.is_empty() {
         return Err("engine:triggered mana ability".into());

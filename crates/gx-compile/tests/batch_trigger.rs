@@ -12,6 +12,7 @@ use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::cost::Cost;
+use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_ir::effect::{Body, Counter, Effect, Recipient};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::statics::{Scope, StaticAbility};
@@ -169,4 +170,71 @@ fn refuses_event_group_outside_batch_trigger() {
         cond: None,
     };
     assert!(statics::row(&stat, &st).is_err());
+}
+
+/// CR 603.2c: a batch trigger whose event row carries no object subject in
+/// `gx-core::trigger::subject_of` (damage, draw, life, step) cannot read
+/// `ObjSet::EventGroup`; a damage batch that does not read the group still
+/// compiles, as does an object-subject batch (dies).
+#[test]
+fn refuses_event_group_on_batch_damage_and_draw() {
+    let st = Subtypes::default();
+    let count_group = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::GainLife(
+            you(),
+            Value::Count(Box::new(ObjSet::EventGroup)),
+        )],
+    };
+    let damage_ev = TriggerEvent::Damage(Box::new(DamageEvent {
+        sources: Filter::Type(CardType::Creature),
+        recipients: Recipients::Players(PlayerSet::Opponents(PlayerRef::You)),
+        combat_only: true,
+        subject: Subject::Source,
+        per: Per::SourceRecipient,
+    }));
+
+    // Batch damage reading EventGroup must be refused.
+    let batch_damage = card_with(vec![Ability::Triggered {
+        event: TriggerEvent::Batch(Box::new(damage_ev.clone())),
+        body: count_group.clone(),
+    }]);
+    assert!(
+        layout::compile(&batch_damage, &st).is_err(),
+        "batch damage trigger reading EventGroup must be refused"
+    );
+
+    // Batch draw reading EventGroup must be refused.
+    let batch_draw = card_with(vec![Ability::Triggered {
+        event: TriggerEvent::Batch(Box::new(TriggerEvent::Draws(you()))),
+        body: count_group.clone(),
+    }]);
+    assert!(
+        layout::compile(&batch_draw, &st).is_err(),
+        "batch draw trigger reading EventGroup must be refused"
+    );
+
+    // Control: the same damage batch without an EventGroup read still compiles.
+    let plain_damage = card_with(vec![Ability::Triggered {
+        event: TriggerEvent::Batch(Box::new(damage_ev)),
+        body: Body {
+            targets: Vec::new(),
+            effects: vec![Effect::GainLife(you(), Value::Fixed(1))],
+        },
+    }]);
+    let row =
+        layout::compile(&plain_damage, &st).expect("damage batch without EventGroup compiles");
+    assert_eq!(row.triggers[0].on, On::Damage);
+    assert!(row.triggers[0].batch);
+    assert_eq!(row.triggers[0].this & this::GROUP, 0);
+
+    // Control: an object-subject batch (dies) reading EventGroup still compiles.
+    let batch_dies = card_with(vec![Ability::Triggered {
+        event: TriggerEvent::Batch(Box::new(dies_creature())),
+        body: count_group,
+    }]);
+    let dies_row =
+        layout::compile(&batch_dies, &st).expect("dies batch reading EventGroup compiles");
+    assert_eq!(dies_row.triggers[0].on, On::Die);
+    assert_ne!(dies_row.triggers[0].this & this::GROUP, 0);
 }

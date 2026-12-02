@@ -57,10 +57,36 @@ pub(super) const BAND_ROWS: usize = 1024;
 /// one band above every activated ability's.
 pub(super) const TRIGGER_ROUTINES: u16 = 0x3000;
 
-/// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
-/// test is dropped (CR 603.6a broken).
-fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<TriggerRow, String> {
-    let (on, seat) = match t.on.as_str() {
+/// Whether a batch trigger on `on` carries an event group of objects
+/// (CR 603.2c): mirrors `gx-core::trigger::subject_of`.
+fn carries_group(on: On) -> bool {
+    match on {
+        On::Enter
+        | On::Die
+        | On::Leave
+        | On::LeaveToExile
+        | On::LeaveToHand
+        | On::ToGraveyard
+        | On::Attacks
+        | On::Blocks
+        | On::Tapped
+        | On::Cast
+        | On::Discard
+        | On::Transforms
+        | On::TurnedFaceUp => true,
+        On::Step(_)
+        | On::Draw
+        | On::GainLife
+        | On::LoseLife
+        | On::Damage
+        | On::ManifestDread
+        | On::RingTempts => false,
+    }
+}
+
+/// Maps a scenario `triggered` event word to its `(On, seat)` pair.
+fn trigger_on(word: &str, mutation: Mutation) -> Result<(On, u8), String> {
+    Ok(match word {
         "enters" => (On::Enter, seat::ANY),
         "dies" => (On::Die, seat::ANY),
         "upkeep" => (On::Step(mutation.upkeep_trigger()), seat::YOU),
@@ -70,10 +96,26 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         // "Whenever you cast a spell" (CR 601.2i).
         "cast" => (mutation.cast_trigger_on(), seat::YOU),
         w => super::ext_trigger(w, mutation).ok_or_else(|| format!("triggered {w:?}"))?,
-    };
+    })
+}
+
+/// A `triggered` ability's row; under `TriggerSourceIgnored` its "this"
+/// test is dropped (CR 603.6a broken).
+fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<TriggerRow, String> {
+    let (on, seat) = trigger_on(&t.on, mutation)?;
+    let has_group = t.aim.filters.iter().any(|f| f.event_group);
+    if has_group {
+        let (raw_on, _) = trigger_on(&t.on, Mutation::None)?;
+        if !(t.batch && carries_group(raw_on)) {
+            return Err(format!(
+                "not-impl: event-group requires a batch trigger with an object subject, not {:?} (CR 603.2c)",
+                t.on
+            ));
+        }
+    }
     let on = mutation.cr61_on(on);
     let batch = t.batch && mutation != Mutation::BatchTriggerPerObject;
-    let reads_group = batch && t.aim.filters.iter().any(|f| f.event_group);
+    let reads_group = batch && has_group;
     let this = if mutation == Mutation::TriggerSourceIgnored {
         this::ANY
     } else {
