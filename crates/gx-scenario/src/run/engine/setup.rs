@@ -60,7 +60,11 @@ impl<G: Layout> Game<G> {
         let defs: Vec<&dsl::Def> = sc.defs.iter().map(|d| &d.item).collect();
         let prog = ScenarioProgram::new(&defs, mutation).map_err(|(i, e)| {
             let line = sc.defs.get(i).map_or(0, |d| d.line);
-            at(line)(refused(e))
+            let r = match e.strip_prefix("not-impl: ") {
+                Some(m) => not_impl(m),
+                None => refused(e),
+            };
+            at(line)(r)
         })?;
         let mut gm = Self::new(sc, mutation, prog);
         gm.tape.skip_shuffles = mutation == Mutation::ShuffleSkipped;
