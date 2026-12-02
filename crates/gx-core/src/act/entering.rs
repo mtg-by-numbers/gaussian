@@ -95,10 +95,11 @@ fn turned_face_down(rows: &[Event], ev: &Event) -> bool {
 /// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
 /// active at Class level 1 (CR 717.2a).
 #[inline]
-fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot) -> Option<Entry> {
-    // CR 708.2, 708.4, 614.12: an already face-down object enters without its
-    // hidden front face's own entry modifiers.
-    if s.status & zone::status::FACE_DOWN != 0 {
+fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot, n: usize) -> Option<Entry> {
+    // CR 708.2, 708.4, 614.12: an already face-down object on the stack enters
+    // face down without its hidden front face's own entry modifiers; a
+    // face-down object off the stack enters face up unless turned face down.
+    if s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n) {
         return None;
     }
     // The face it enters with: the move's, else the slot's (moves.rs
@@ -139,7 +140,7 @@ fn entry_of<G: EmitStore + ?Sized>(
     }
     let si = store::resolve(r.slots, ObjRef::from_u32(ev.a))? as usize;
     let s = r.slots.get(si)?;
-    entry_for(prog, ev, s).map(|e| (si, e))
+    entry_for(prog, ev, s, r.n).map(|e| (si, e))
 }
 
 /// Whether a non-`Create` `ZoneMove` `ev` of slot `s` would move a token that
@@ -191,7 +192,7 @@ fn scan_move<G: EmitStore + ?Sized>(
     if seen & Scan::ENTRIES == 0
         && zone::unpack_dest(ev.c()).0 == bf
         && prog.has_entries()
-        && entry_for(prog, ev, s).is_some()
+        && entry_for(prog, ev, s, r.n).is_some()
         && !turned_face_down(events, ev)
     {
         return Scan::ENTRIES;

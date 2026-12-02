@@ -46,3 +46,4 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Turn a morph face up with a pump on it: pump stays, no enters trigger | 708.8 |
 | Face-down creature dies: revealed to all | 708.9 |
 | Opponent's seat view shows two face-down creatures as distinct unknown objects | 708.5, 708.6 |
+| A card exiled face down, moved to the battlefield face up: its own entry applies | 614.12, 708.2 |
