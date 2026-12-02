@@ -76,7 +76,7 @@ fn arith_registers_its_kinds() {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
     assert_eq!(arith::KINDS.len(), 14);
-    assert_eq!(arith::VERSION, "arith/2");
+    assert_eq!(arith::VERSION, "arith/3");
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.

@@ -209,7 +209,15 @@ fn effects(list: &[Effect], hi: &mut u8) {
                 player_ref(k.who, hi);
                 value(&k.count, hi);
             }
-            Effect::Continuous(ce) => recipient(&ce.on, hi),
+            Effect::Continuous(ce) => {
+                recipient(&ce.on, hi);
+                for ch in &ce.changes {
+                    if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
+                        value(power, hi);
+                        value(toughness, hi);
+                    }
+                }
+            }
             Effect::If {
                 cond: c,
                 then,

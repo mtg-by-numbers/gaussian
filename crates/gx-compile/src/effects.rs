@@ -30,15 +30,18 @@
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::keyword_bit;
 use crate::routine::{
-    Compiled, emit_skips, event_group_filter_ref, filter_ref, patch_skips, set_filter,
+    Compiled, Text, amount as routine_amount, emit_skips, event_group_filter_ref, filter_ref,
+    patch_skips, set_filter,
 };
 use crate::statics::Op;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
 use gx_ir::effect::{Body, Effect, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::value::Value;
 use gx_prog::op::REGS;
 
 /// Part indices each effect owns in its routine's table.
@@ -116,7 +119,7 @@ fn parts(
                     op: Op::ModPt { p, t },
                     from_regs: false,
                 },
-                Change::Pump { .. } => {
+                Change::Pump { .. } | Change::PumpExpr { .. } => {
                     let (p, t) = regs.ok_or("engine:effect two X pumps")?;
                     EffectPart {
                         op: Op::ModPt {
@@ -153,20 +156,66 @@ fn parts(
         .collect()
 }
 
-/// The one X pump of an effect, if any; two different ones refuse.
-fn x_pump(x: &Continuous) -> Result<Option<(Amount, Amount)>, Refusal> {
-    let mut found = None;
+#[derive(PartialEq, Eq)]
+enum DynPump<'a> {
+    X(Amount, Amount),
+    Expr(&'a Value, &'a Value),
+}
+
+/// The one dynamic pump of an effect, if any; two different ones refuse.
+fn x_pump(x: &Continuous) -> Result<Option<DynPump<'_>>, Refusal> {
+    let mut found: Option<DynPump<'_>> = None;
     for c in &x.changes {
-        if let Change::Pump { power, toughness } = *c
-            && (power == Amount::X || toughness == Amount::X)
-        {
-            if found.is_some_and(|f| f != (power, toughness)) {
+        let cur = match c {
+            Change::Pump { power, toughness } if *power == Amount::X || *toughness == Amount::X => {
+                Some(DynPump::X(*power, *toughness))
+            }
+            Change::PumpExpr { power, toughness } => Some(DynPump::Expr(power, toughness)),
+            _ => None,
+        };
+        if let Some(cur) = cur {
+            if found.as_ref().is_some_and(|f| *f != cur) {
                 return Err("engine:effect two X pumps".into());
             }
-            found = Some((power, toughness));
+            found = Some(cur);
         }
     }
     Ok(found)
+}
+
+/// Signed number evaluation for dynamic pump deltas (CR 611.2d, 613.4c):
+/// supports negative constants, negative constant multipliers (`-N * expr`)
+/// and unclamped subtraction in addition to `routine::amount`.
+fn signed_amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
+    match v {
+        Value::Fixed(n) => i16::try_from(*n)
+            .map(|n| format!("#{}", n as u16))
+            .map_err(|_| "compile:pump amount".into()),
+        Value::Expr(e) => match &**e {
+            Expr::Mul(Value::Fixed(k), other) | Expr::Mul(other, Value::Fixed(k)) if *k < 0 => {
+                let x = signed_amount(other, c, t)?;
+                let pos = if *k == -1 {
+                    x
+                } else {
+                    let mag = u16::try_from(-*k).map_err(|_| "compile:pump amount")?;
+                    let r = t.reg()?;
+                    t.lines.push(format!("MUL r{r}, #{mag}, {x}"));
+                    format!("r{r}")
+                };
+                let r = t.reg()?;
+                t.lines.push(format!("SUB r{r}, #0, {pos}"));
+                Ok(format!("r{r}"))
+            }
+            Expr::Sub(a, b) => {
+                let (a, b) = (signed_amount(a, c, t)?, signed_amount(b, c, t)?);
+                let r = t.reg()?;
+                t.lines.push(format!("SUB r{r}, {a}, {b}"));
+                Ok(format!("r{r}"))
+            }
+            _ => routine_amount(v, c, t),
+        },
+        _ => routine_amount(v, c, t),
+    }
 }
 
 /// One body's table, in the order [`line`] numbers its effects, nested
@@ -200,85 +249,100 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
     Ok(r)
 }
 
-fn reg(next: &mut u8) -> Result<u8, Refusal> {
-    let r = *next;
-    if u16::from(r) >= REGS {
-        return Err("compile:registers".into());
-    }
-    *next += 1;
-    Ok(r)
-}
-
 /// Whether a routine's text names set register 0: its `regs` byte then
 /// asks for one set register (02 "Set registers").
 pub fn sets(lines: &[String]) -> u8 {
     u8::from(lines.iter().any(|l| l.contains(" s0,"))) << 4
 }
 
-/// Emits one effect's ops: the X registers, the set fill, `ADD_EFFECT`.
-/// `k` is the effect's index in its routine (count of earlier ones).
-pub(crate) fn line(
-    x: &Continuous,
-    c: &mut Compiled,
-    lines: &mut Vec<String>,
-    next: &mut u8,
-    st: &Subtypes,
-) -> Result<(), Refusal> {
-    let k = lines.iter().filter(|l| l.starts_with("ADD_EFFECT")).count();
+/// Emits one effect's ops: the set fill (if a set), the dynamic pump
+/// registers (if any), and `ADD_EFFECT`. `k` is the effect's index in its
+/// routine (count of earlier ones).
+pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let k = t
+        .lines
+        .iter()
+        .filter(|l| l.starts_with("ADD_EFFECT"))
+        .count();
     if k >= MAX_EFFECTS {
         return Err("engine:effect count".into());
     }
-    if let Some((p, t)) = x_pump(x)? {
-        let (rp, rt) = X_REGS;
-        if c.targets > rp {
-            return Err("engine:effect X registers".into());
-        }
-        c.x |= p == Amount::X || t == Amount::X;
-        lines.push(format!("LOAD r{rp}, {}", operand(p)));
-        lines.push(format!("LOAD r{rt}, {}", operand(t)));
-        *next = (*next).max(rt + 1);
-    }
     let part = k * SLOT;
     let dur = END_OF_TURN;
+    let emit_pump = |c: &mut Compiled, t: &mut Text<'_>| -> Result<(), Refusal> {
+        if let Some(dp) = x_pump(x)? {
+            let (rp, rt) = X_REGS;
+            if c.targets > rp {
+                return Err("engine:effect X registers".into());
+            }
+            let (p_op, t_op) = match dp {
+                DynPump::X(p, ta) => {
+                    c.x |= p == Amount::X || ta == Amount::X;
+                    (operand(p), operand(ta))
+                }
+                DynPump::Expr(p, ta) => {
+                    let po = signed_amount(p, c, t)?;
+                    let to = if p == ta {
+                        po.clone()
+                    } else {
+                        signed_amount(ta, c, t)?
+                    };
+                    (po, to)
+                }
+            };
+            if t.next > rp {
+                return Err("engine:effect X registers".into());
+            }
+            t.lines.push(format!("LOAD r{rp}, {p_op}"));
+            t.lines.push(format!("LOAD r{rt}, {t_op}"));
+            c.regs = c.regs.max(rt + 1);
+        }
+        Ok(())
+    };
     match &x.on {
-        Recipient::Target(i) => lines.push(format!("ADD_EFFECT #{part}, r{i}, #{dur}")),
+        Recipient::Target(i) => {
+            emit_pump(c, t)?;
+            t.lines.push(format!("ADD_EFFECT #{part}, r{i}, #{dur}"));
+        }
         Recipient::Objects(ObjSet::One(o)) => {
             let o = match o {
                 ObjRef::Source => "ctx.self".to_owned(),
                 ObjRef::Target(i) => format!("r{i}"),
                 ObjRef::AttachedToSource => {
-                    let r = reg(next)?;
-                    lines.push(format!(
+                    let r = t.reg()?;
+                    t.lines.push(format!(
                         "GET r{r}, ctx.self, #{}",
                         gx_prog::filter::prop::ATTACHED
                     ));
                     format!("r{r}")
                 }
             };
-            lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
+            emit_pump(c, t)?;
+            t.lines.push(format!("ADD_EFFECT #{part}, {o}, #{dur}"));
         }
         Recipient::Objects(s) => {
             let (f, excluded) = if matches!(s, ObjSet::EventGroup) {
                 (event_group_filter_ref(c), Vec::new())
             } else {
                 let (fl, ex) = set_filter(s)?;
-                (filter_ref(c, &fl, st)?, ex)
+                (filter_ref(c, &fl, t.st)?, ex)
             };
-            let r = reg(next)?;
-            lines.push("SET_OP s0, s0, #0".into());
-            let head = lines.len();
-            lines.push(String::new());
-            let skips = emit_skips(lines, next, r, &excluded)?;
-            lines.push(format!("SET_ADD s0, r{r}, #0"));
-            let nx = lines.len();
-            lines.push(format!("NEXT #{head}"));
-            let end = lines.len();
-            let a = part as u16 | SET_SCOPE;
-            lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
-            if let Some(l) = lines.get_mut(head) {
+            let r = t.reg()?;
+            t.lines.push("SET_OP s0, s0, #0".into());
+            let head = t.lines.len();
+            t.lines.push(String::new());
+            let skips = emit_skips(&mut t.lines, &mut t.next, r, &excluded)?;
+            t.lines.push(format!("SET_ADD s0, r{r}, #0"));
+            let nx = t.lines.len();
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.lines.len();
+            if let Some(l) = t.lines.get_mut(head) {
                 *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
             }
-            patch_skips(lines, &skips, nx);
+            patch_skips(&mut t.lines, &skips, nx);
+            emit_pump(c, t)?;
+            let a = part as u16 | SET_SCOPE;
+            t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
     }

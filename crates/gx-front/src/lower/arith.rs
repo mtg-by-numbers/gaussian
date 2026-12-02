@@ -42,7 +42,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/2";
+pub const VERSION: &str = "arith/3";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;

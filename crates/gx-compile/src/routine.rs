@@ -93,10 +93,10 @@ pub struct Compiled {
 /// Routine text under construction: lines (one op each, so a line's index
 /// is its pc) and the next free register.
 pub(crate) struct Text<'s> {
-    lines: Vec<String>,
-    next: u8,
+    pub(crate) lines: Vec<String>,
+    pub(crate) next: u8,
     /// The program's subtype ids (02 "Subtypes in faces and filters").
-    st: &'s Subtypes,
+    pub(crate) st: &'s Subtypes,
     /// The register of each for-each-player binding in scope
     /// ([`PlayerRef::Bound`]): (binding, register), innermost last.
     bound: Vec<(u8, u8)>,
@@ -119,7 +119,7 @@ pub(crate) struct Text<'s> {
 }
 
 impl Text<'_> {
-    fn reg(&mut self) -> Result<u8, Refusal> {
+    pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
         if u16::from(r) >= REGS {
             return Err("compile:registers".into());
@@ -461,7 +461,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         }
         Effect::CreateTokens(k) => tokens::line(k, c, t)?,
         Effect::CreateTokenAndAttach(k) => tokens::line_and_attach(k, t)?,
-        Effect::Continuous(x) => crate::effects::line(x, c, &mut t.lines, &mut t.next, t.st)?,
+        Effect::Continuous(x) => crate::effects::line(x, c, t)?,
         Effect::If { .. } | Effect::May(_) | Effect::Intervening(_) => flow::line(e, c, t)?,
         Effect::Library(x) => library::line(x, c, t)?,
         Effect::Modal(x) => modal::line(x, c, t)?,
@@ -624,7 +624,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         text.push_str(&l);
         text.push('\n');
     }
-    c.regs = t.next.max(1) | crate::effects::sets(&t.lines);
+    c.regs = c.regs.max(t.next).max(1) | crate::effects::sets(&t.lines);
     c.ops = assemble_text(text.trim_end())?;
     Ok(c)
 }
