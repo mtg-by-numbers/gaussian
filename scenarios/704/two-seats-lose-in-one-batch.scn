@@ -1,5 +1,5 @@
 # Two players at 0 life lose together: every state-based action of one
-# check is performed at once, as one event.
+# check is performed at once, in one batch (one SeatLeaves row per losing seat).
 scenario two-seats-lose-in-one-batch
 cites 704.3 704.5a
 source cr-rule 704.3
@@ -29,4 +29,4 @@ lost p2
 lost p3
 alive p1
 alive p4
-events SeatLeaves 1
+events SeatLeaves 2

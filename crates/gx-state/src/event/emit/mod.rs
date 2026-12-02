@@ -52,7 +52,7 @@ mod regions;
 mod resolves;
 mod save;
 mod seats;
-pub use seats::{protector_of, with_protector};
+pub use seats::{leave_cause, protector_of, with_protector};
 mod sets;
 mod shields;
 mod staged;

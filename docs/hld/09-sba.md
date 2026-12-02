@@ -157,7 +157,10 @@ to 28 the seat SBA checks in the order listed, and bits 29 to 31 are spare.
 704.5b reads `SEAT_STATUS`, the seat's drew-from-empty flag that 03's `Draw`
 sets from an empty library, never `DRAW_TALLY`. Each SBA check that reads a set
 flag clears it in its event batch, whether or not the loss happens, so a seat
-that could not lose then does not lose later. 704.6c compares
+that could not lose then does not lose later. The pass stages one `SeatLeaves`
+row per losing seat in ascending seat order (`b = 1 << seat`, `cause = 0` lose),
+so per-seat "can't lose" replacements match only their affected seat and CR 616.1
+hands ordering choices to the losing seat itself. 704.6c compares
 `cmd_damage` with the format row's commander damage threshold
 ([15](15-everything-in.md#card-coverage-by-format)): 21 for Commander, none
 for Brawl (CR 903.12h).
@@ -212,7 +215,7 @@ propose: batch = Undesignate(owner, CMDR_RETURN) per seat with a decided command
                + DeathtouchSeen(slot) per 704.5h mark read, indestructible or not   # clears the mark
                + one move per set bit, cease and non-destroy checks before 704.5g/704.5h,
                  each in check then slot order (no zone: skipped)
-               + SeatLeaves(losers)
+               + SeatLeaves(1 << seat, lose) per seat in losers, ascending
          #   set bits: built checks only, each set read in place in the frame, a u64 word
          #   at a time up to the slot high-water mark; a zero word costs one compare
          act(batch)                                 # the four phases of 03; may suspend in phase 1

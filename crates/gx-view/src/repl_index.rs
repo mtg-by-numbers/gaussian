@@ -169,6 +169,7 @@ pub mod filter {
 /// byte is 0 for "any" or `k` for row `k - 1`, a cause mask and from-zone
 /// and to-zone masks (one bit per [`zone::ZoneKind`]).
 pub mod qual {
+    use gx_state::event::emit::leave_cause;
     use gx_state::zone::{Cause, ZoneKind};
 
     /// One qualifier row.
@@ -192,10 +193,18 @@ pub mod qual {
     pub const CREATED: u8 = 2;
     /// Every cause but `Create`.
     pub const NOT_CREATED: u8 = 3;
+    /// `SeatLeaves` with cause `LOSE` only: "can't lose the game" does not stop
+    /// a concession (CR 104.3a, 104.3b).
+    pub const LOST: u8 = 4;
 
     const CREATE: u32 = 1 << Cause::Create as u32;
     /// Each row's causes; every row takes any from-zone and to-zone.
-    const CAUSES: [u32; 3] = [1 << Cause::Destroy as u32, CREATE, ALL & !CREATE];
+    const CAUSES: [u32; 4] = [
+        1 << Cause::Destroy as u32,
+        CREATE,
+        ALL & !CREATE,
+        1 << leave_cause::LOSE as u32,
+    ];
 
     /// Row `q`, or `None` for [`ANY`] and an id with no row.
     pub fn row(q: u8) -> Option<Row> {

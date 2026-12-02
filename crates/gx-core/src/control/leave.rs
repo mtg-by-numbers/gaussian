@@ -50,9 +50,7 @@
 //! a game-ending one finishes before `GameOver`. The owed rest is found from
 //! the store, never a scan: the header's flags byte.
 
-use core::mem::offset_of;
-
-use gx_state::event::{Event, EventKind, emit::DECISION_PENDING, verify::TAIL_OWED};
+use gx_state::event::{Event, EventKind, emit::leave_cause};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -60,11 +58,14 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::{Ctx, GameStore, StepError};
 
+mod batch;
 mod designations;
 mod grantees;
 mod shields;
 mod withdraw;
 
+use batch::{Batch, batch, header_flags, push_leaves, rest, tail_state};
+pub use batch::{leave_rest, owed, tail_batch};
 use grantees::grantees;
 pub use shields::{shield_ends, stage_shield_ends};
 pub use withdraw::WITHDRAWN;
@@ -153,7 +154,16 @@ pub fn stage_leave<G: GameStore>(
     skip: &[u8],
     out: &mut [Event],
 ) -> Result<usize, StepError> {
-    stage(g, d, pcx, Leavers { mask, skip }, out, false).map(|(n, _)| n)
+    stage(
+        g,
+        d,
+        pcx,
+        Leavers { mask, skip },
+        out,
+        false,
+        leave_cause::CONCEDE,
+    )
+    .map(|(n, _)| n)
 }
 
 /// [`stage_leave`] for the lose-the-game op (CR 104.3, 800.4a; #584): the
@@ -169,11 +179,20 @@ pub fn stage_first<G: GameStore>(
     mask: u8,
     out: &mut [Event],
 ) -> Result<(usize, bool), StepError> {
-    stage(g, d, pcx, Leavers { mask, skip: &[] }, out, true)
+    stage(
+        g,
+        d,
+        pcx,
+        Leavers { mask, skip: &[] },
+        out,
+        true,
+        leave_cause::LOSE,
+    )
 }
 
-/// `SeatLeaves` and [`stage_steps`] for `lv` into `out`: the rows written
-/// and whether they hold the whole departure.
+/// `SeatLeaves` (one row per seat, ascending, with `cause`) and [`stage_steps`]
+/// for `lv` into `out`: the rows written and whether they hold the whole
+/// departure.
 fn stage<G: GameStore>(
     g: &mut G,
     d: &mut G::Derived,
@@ -181,13 +200,14 @@ fn stage<G: GameStore>(
     lv: Leavers<'_>,
     out: &mut [Event],
     next: bool,
+    cause: u8,
 ) -> Result<(usize, bool), StepError> {
     let mut rows = Rows {
         out,
         n: 0,
         count_only: false,
     };
-    rows.push(Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(lv.mask)))?;
+    push_leaves(&mut rows, lv.mask, cause)?;
     let all = stage_steps(g, d, pcx, lv, &mut rows, next)?;
     Ok((rows.n, all))
 }
@@ -266,17 +286,6 @@ fn stage_steps<G: GameStore>(
 /// The `TailOwed` row: `owed` sets the tail-owed bit, else clears it.
 fn tail_owed(owed: bool) -> Event {
     Event::new(EventKind::TailOwed, 0).with_b(u32::from(owed))
-}
-
-/// The header's tail-owed bit and left mask (13-seat-header.toml).
-fn tail_state<G: GameStore>(g: &mut G) -> (bool, u8) {
-    use gx_state::store::d13_multiplayer::SeatHeader;
-    let r = g.regions();
-    let byte = |at: usize| r.seat_fields.get(at).copied().unwrap_or(0);
-    (
-        byte(offset_of!(SeatHeader, flags)) & TAIL_OWED != 0,
-        byte(offset_of!(SeatHeader, left)),
-    )
 }
 
 /// Which owned objects one [`Leavers::owned`] walk stages.
@@ -514,20 +523,6 @@ pub fn game_over_row(rest: u8) -> Option<Event> {
     (rest.count_ones() <= 1).then(|| Event::new(EventKind::GameOver, 0).with_b(u32::from(rest)))
 }
 
-/// The header's `flags` byte.
-fn header_flags<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> u8 {
-    let r = cx.g.regions();
-    r.seat_fields
-        .get(offset_of!(
-            gx_state::store::d13_multiplayer::SeatHeader,
-            flags
-        ))
-        .copied()
-        .unwrap_or(0)
-}
-
 /// Seats `mask` leave the game on their own (a concession, CR 104.3a, or
 /// any loss outside the `Sba` pass): `SeatLeaves` and the 800.4a steps,
 /// with `GameOver` after the last of them when at most one seat remains
@@ -547,8 +542,12 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     abandon_casts(cx)?;
     let mut keys = super::replace::Keys::before(cx)?;
-    let lead = Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask));
-    if let Batch::Done(_) = batch(cx, Leavers { mask, skip: &[] }, Some(lead), live & !mask)? {
+    if let Batch::Done(_) = batch(
+        cx,
+        Leavers { mask, skip: &[] },
+        Some((mask, leave_cause::CONCEDE)),
+        live & !mask,
+    )? {
         rest(cx)?;
         withdraw(cx, keys.as_mut())?;
         super::step::departed(cx)?;
@@ -557,144 +556,4 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     withdraw(cx, keys.as_mut())?;
     // A cleanup's open 514.3a pass checks again after it (#503).
     super::step::departed(cx).map(|()| true)
-}
-
-/// What [`batch`] did.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Batch {
-    /// Nothing was left to stage: no batch.
-    Empty,
-    /// The batch finished; whether it held the departure's last rows.
-    Done(bool),
-    /// The batch waits on a replacement choice its `Replace` frame poses.
-    Waits,
-}
-
-/// Proposes one departure batch of seats `lv` through `act`: `lead` (a
-/// concession's `SeatLeaves`), [`stage_steps`]' rows and, when they are the
-/// departure's last, `GameOver` once seats `rest` are all that remain (CR
-/// 104.2a, 104.4a; REVIEW-485 F2): a game-ending departure ends the game
-/// after its last batch, never before.
-fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    lv: Leavers<'_>,
-    lead: Option<Event>,
-    rest: u8,
-) -> Result<Batch, StepError> {
-    let env = &mut *cx.env;
-    let mut rows = Rows {
-        out: env.staged,
-        n: 0,
-        count_only: false,
-    };
-    if let Some(ev) = lead {
-        rows.push(ev)?;
-    }
-    let all = stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows, true)?;
-    if let Some(ev) = game_over_row(rest).filter(|_| all) {
-        rows.push(ev)?;
-    }
-    let n = rows.n;
-    if n == 0 {
-        // Owed but nothing fits: a stall, never an empty batch in a loop.
-        return if all {
-            Ok(Batch::Empty)
-        } else {
-            Err(StepError::Stall(full(0)))
-        };
-    }
-    let rows = env.staged.get(..n).ok_or(StepError::Derive)?;
-    match crate::act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, rows, &[], &[]) {
-        Ok(crate::act::Acted::Done { .. }) => Ok(Batch::Done(all)),
-        Ok(_) => Ok(Batch::Waits),
-        Err(e) => Err(super::game::act_error(e)),
-    }
-}
-
-/// The rest of a departure, proposed at once (module doc): while the
-/// tail-owed bit is set ([`owed`]), one more batch of every left seat (for
-/// a seat whose departure was whole it finds nothing), the last clearing
-/// the bit and, when at most one seat remains, with `GameOver`. Nothing of
-/// the rest depends on what a leaver owns (#499). Returns whether a batch
-/// waits on a choice: its `Replace` frame poses it, and [`leave_rest`]
-/// finds the rest once it is answered.
-fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<bool, StepError> {
-    for _ in 0..=u8::MAX {
-        if !owed(cx) {
-            return Ok(false);
-        }
-        let live = cx.live_mask();
-        let mask = ((1u16 << cx.seats()) - 1) as u8 & !live;
-        match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
-            Batch::Done(_) => {}
-            Batch::Empty => return Ok(false),
-            Batch::Waits => return Ok(true),
-        }
-    }
-    Err(StepError::Stall(full(0)))
-}
-
-/// Whether a split departure's rest is owed: the seat header's tail-owed
-/// bit, set by the departure's first batch and cleared by its last (module
-/// doc; #584), while the game is not over. One header byte, no scan.
-pub fn owed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> bool {
-    let flags = header_flags(cx);
-    flags & TAIL_OWED != 0 && flags & super::GAME_OVER_FLAG == 0
-}
-
-/// The departure tail of seats `mask`, whose `SeatLeaves` the `Sba` pass's
-/// batch already emitted (09 "Pass"; CR 704.5a to 704.5c with 800.4a): the
-/// 800.4a steps after `SeatLeaves` for those seats, with `GameOver` after
-/// the last of them when at most one seat remains (104.2a, 104.4a), as one
-/// batch through `act`, then the rest of a split departure at once
-/// ([`rest`]). Nothing when `mask` is none or the game is over. Returns
-/// whether a batch waits in a `Replace` frame. `stamp` is a frame byte and
-/// the value to write there: written once the first batch is in or waits, so
-/// a stall before it leaves the caller's stage unchanged and the next step
-/// stages the tail again (#429).
-pub fn tail_batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    mask: u8,
-    stamp: (usize, u8),
-) -> Result<bool, StepError> {
-    if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
-        return Ok(false);
-    }
-    let live = cx.live_mask();
-    let waits = match batch(cx, Leavers { mask, skip: &[] }, None, live)? {
-        Batch::Empty => return Ok(false),
-        Batch::Done(_) => {
-            cx.set(stamp.0, 1, u64::from(stamp.1))?;
-            rest(cx)?
-        }
-        Batch::Waits => {
-            cx.set(stamp.0, 1, u64::from(stamp.1))?;
-            true
-        }
-    };
-    Ok(waits)
-}
-
-/// The rest of a split departure still owed (module doc): after the
-/// lose-the-game op's first batch, or after a batch that waited on a
-/// choice. `control::step`'s loop calls it before its game-over check, and
-/// the `Priority` frame's SBA hook before priority: when [`owed`] finds the
-/// bit, no decision is pending and no `Replace` frame (a batch waiting on
-/// its choice) is on top, [`rest`] proposes the next batches at once.
-/// Returns whether a batch was proposed. Costs one header byte while
-/// nothing is owed.
-pub fn leave_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<bool, StepError> {
-    if !owed(cx) || cx.g.regions().control.flags & DECISION_PENDING != 0 {
-        return Ok(false);
-    }
-    if cx.top().is_none_or(|t| t.kind == super::FrameKind::Replace) {
-        return Ok(false);
-    }
-    rest(cx).map(|_| true)
 }

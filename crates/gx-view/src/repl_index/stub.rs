@@ -261,10 +261,11 @@ stubs! {
     /// battlefield's top: applied or declined, the object enters (a token
     /// creation keeps its move as staged).
     MAY_ENTER = 0xFF0F, "Stub May Enter" => [MAY_ENTER_DEF];
-    /// "Players can't lose the game" (a `SeatLeaves` drop, CR 104.3, 704.3;
-    /// test card set only).
+    /// "Players can't lose the game" (a `SeatLeaves` drop on loss only, CR
+    /// 104.3a, 104.3b, 704.3; test card set only).
     NOBODY_LOSES = 0xFF10, "Stub Nobody Loses" => [ReplDef {
         class: class::CANT,
+        qualifier: qual::LOST,
         ..def(K::SeatLeaves, routine::code(routine::DROP, 0), filter::ANY)
     }];
     /// "If this permanent would be destroyed, it isn't" (a `ZoneMove` drop
@@ -361,4 +362,11 @@ stubs! {
     SKIP_OPPONENT_STEP_GAIN = 0xF801, "Stub Skip Opponent Step Gain" => [
         def(K::StepBegin, routine::code(routine::GAIN_INSTEAD, 1), filter::OPPONENT),
     ];
+    /// "You can't lose the game" (a `SeatLeaves` drop on loss only, affecting
+    /// YOU, CR 104.3a, 104.3b, 704.3; test card set only).
+    SELF_CANT_LOSE = 0xF100, "Stub Self Cant Lose" => [ReplDef {
+        class: class::CANT,
+        qualifier: qual::LOST,
+        ..def(K::SeatLeaves, routine::code(routine::DROP, 0), filter::YOU)
+    }];
 }

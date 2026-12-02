@@ -366,8 +366,9 @@ fn loser_owns_object_dying_in_same_batch() {
 }
 
 /// CR 704.3, 704.5a, 800.4a: two seats at 0 or less life lose together in one
-/// `SeatLeaves` row, and one departure tail batch ceases both seats' owned
-/// objects (battlefield and own zones alike).
+/// SBA batch (one `SeatLeaves` row per loser, ascending), and one departure
+/// tail batch ceases both seats' owned objects (battlefield and own zones
+/// alike).
 #[test]
 fn several_losers_in_one_pass() {
     let mut w = W::new(32);
@@ -381,9 +382,17 @@ fn several_losers_in_one_pass() {
     assert_eq!(armed.disarm(), 0);
 
     let leaves = w.rows(from, K::SeatLeaves);
-    assert_eq!(leaves.len(), 1, "704.3: one SeatLeaves row: {leaves:?}");
-    assert_eq!(leaves[0].b, (1 << 2) | (1 << 3));
+    assert_eq!(
+        leaves.len(),
+        2,
+        "704.3: one SeatLeaves per loser: {leaves:?}"
+    );
+    assert_eq!(leaves[0].b, 1 << 2);
+    assert_eq!(leaves[1].b, 1 << 3);
+    assert_eq!(leaves[0].cause, emit::leave_cause::LOSE);
+    assert_eq!(leaves[1].cause, emit::leave_cause::LOSE);
     let b_sba = leaves[0].batch;
+    assert_eq!(leaves[1].batch, b_sba, "704.3: one SBA batch");
 
     let cease: Vec<Event> = w
         .rows(from, K::ZoneMove)
