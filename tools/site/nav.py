@@ -33,6 +33,7 @@ TITLES = {
     "proving.md": "How a rule is proven",
     "roadmap.md": "Where the build is",
     "analytics.md": "Measures over time",
+    "coverage.md": "Line coverage",
     "seeding.md": "Seeding",
     "state-encoding.md": "State encoding",
     "agents/README.md": "Agent skills",
@@ -66,6 +67,7 @@ TITLES = {
     "hld/22-encoders.md": "Encoders",
     "hld/23-merge-queue.md": "Merge queue",
     "hld/24-queue-runbook.md": "Queue runbook",
+    "hld/25-coverage.md": "Coverage",
     "blog/README.md": "All articles",
     "blog/00-series-map.md": "The crate map",
     "blog/01-gorge-lessons.md": "Lessons from gorge",
@@ -89,7 +91,7 @@ HLD_GROUPS = [
     ("Start", ["00-invariants", "00-decisions", "00-overview"]),
     ("Engine core", ["01", "02", "03", "04", "05"]),
     ("Rules machinery", ["06", "07", "08", "09", "10", "11", "13", "15"]),
-    ("Proof and speed", ["12", "14", "16", "19"]),
+    ("Proof and speed", ["12", "14", "16", "19", "25"]),
     ("Serving", ["17", "18", "20", "21", "22"]),
     ("Landing", ["23", "24"]),
 ]
@@ -256,7 +258,7 @@ def plan(exists, titles, reports):
         compliance.append(Group(name, [Item(r, RULES.get(os.path.basename(r)[:-3], titles.get(r, r)), rule_num(r))
                                        for r in rels], closed=True))
 
-    roadmap = [Group(None, [item(r) for r in take(["roadmap.md", "analytics.md", "seeding.md", "state-encoding.md"])])]
+    roadmap = [Group(None, [item(r) for r in take(["roadmap.md", "analytics.md", "coverage.md", "seeding.md", "state-encoding.md"])])]
 
     blog = [r for r in pages if r.startswith("blog/")]
     articles = [Group(None, [item(r) for r in take(["blog/README.md"])])]
