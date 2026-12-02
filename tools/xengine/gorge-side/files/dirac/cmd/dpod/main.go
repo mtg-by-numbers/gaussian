@@ -98,15 +98,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	seed := fs.Uint64("seed", 1, "base seed; game g uses seed+g")
 	seedListPath := fs.String("seed-list", "", "file with one uint64 seed per line")
 	startPath := fs.String("start", "", "scripted start file (canonical start lines, or JSON/JSONL: libraries, opening hands, first_player)")
-	tracePath := fs.String("trace", "", "canon policy: write the canonical trace (header, D, S, E and X records) here")
-	traceVerbose := fs.Bool("trace-verbose", false, "canon policy: also write each decision's sorted options (O) and each sync point's projection bytes (P)")
+	factsPath := fs.String("facts", "", "canon-heuristic: card facts TSV file (deck, index, mana_value, types)")
+	tracePath := fs.String("trace", "", "canon policy: write the canonical trace (header, D, S, B, E and X records) here")
+	traceVerbose := fs.Bool("trace-verbose", false, "canon policy: also write each decision's sorted options (O), sync-point projection bytes (P) and bot view bytes (U)")
 	digestPath := fs.String("digest", "", "write one per-game digest line here (seed, turns, lands, casts, attackers, life, winner)")
 	write := fs.String("write", "", "write the substituted deck files and substitutions.tsv here")
 	sumPath := fs.String("summary", "", "summary file (default: stdout)")
 	censusDir := fs.String("census", "", "census every Commander deck file in this directory instead of playing")
 	censusOut := fs.String("census-out", "", "directory -census writes decks.tsv and blockers.tsv to")
 	censusChunk := fs.Int("census-chunk", 50, "decks per -census table build")
-	policy := fs.String("policy", policyRandom, "every seat's player: random, hbot, fixed, canon-fixed, or canon-random")
+	policy := fs.String("policy", policyRandom, "every seat's player: random, hbot, fixed, canon-fixed, canon-random, or canon-heuristic")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -128,7 +129,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		*policy = policyFixed
 	}
 	if *policy != policyRandom && *policy != policyHBot && *policy != policyFixed && !isCanonPolicy(*policy) {
-		fmt.Fprintf(stderr, "dpod: -policy %q: want random, hbot, fixed, canon-fixed or canon-random\n", *policy)
+		fmt.Fprintf(stderr, "dpod: -policy %q: want random, hbot, fixed, canon-fixed, canon-random or canon-heuristic\n", *policy)
+		return 2
+	}
+	if *policy == policyCanonHeuristic && *factsPath == "" {
+		fmt.Fprintln(stderr, "dpod: -policy canon-heuristic needs -facts FILE")
 		return 2
 	}
 	if *censusDir != "" {
@@ -147,6 +152,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		seed:         *seed,
 		seedListPath: *seedListPath,
 		startPath:    *startPath,
+		factsPath:    *factsPath,
 		tracePath:    *tracePath,
 		traceVerbose: *traceVerbose,
 		digestPath:   *digestPath,
@@ -711,6 +717,7 @@ type playOpts struct {
 	seed         uint64
 	seedListPath string
 	startPath    string
+	factsPath    string
 	tracePath    string
 	traceVerbose bool
 	digestPath   string
@@ -752,10 +759,21 @@ func playWithOpts(opts playOpts, stdout io.Writer) error {
 		if sf.canon == nil {
 			return fmt.Errorf("-policy %s needs -start with canonical start lines", opts.policy)
 		}
+		var facts *canonFacts
+		if opts.policy == policyCanonHeuristic {
+			if opts.factsPath == "" {
+				return fmt.Errorf("-policy %s needs -facts FILE", opts.policy)
+			}
+			facts, err = loadCanonFacts(opts.factsPath)
+			if err != nil {
+				return err
+			}
+		}
 		var sum summary
 		if err := runCanon(&sum, reg, opts.deckDir, canonRunOpts{
 			policy:  opts.policy,
 			start:   sf.canon,
+			facts:   facts,
 			games:   opts.games,
 			trace:   opts.tracePath,
 			verbose: opts.traceVerbose,

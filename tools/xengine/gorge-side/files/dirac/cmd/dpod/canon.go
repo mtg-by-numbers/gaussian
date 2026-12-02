@@ -1,6 +1,6 @@
 // Canonical-policy adapter for dirac/cmd/dpod: plays a shared canonical start
-// file under canon-fixed or canon-random and writes the canonical trace format
-// (internal/xcanon), matching cmd/enginebench/canon.go.
+// file under canon-fixed, canon-random or canon-heuristic and writes the
+// canonical trace format (internal/xcanon), matching cmd/enginebench/canon.go.
 //
 // Grain rules as implemented:
 //
@@ -36,12 +36,13 @@ import (
 )
 
 const (
-	policyCanonFixed  = "canon-fixed"
-	policyCanonRandom = "canon-random"
+	policyCanonFixed     = "canon-fixed"
+	policyCanonRandom    = "canon-random"
+	policyCanonHeuristic = xcanon.CanonHeuristicName
 )
 
 func isCanonPolicy(p string) bool {
-	return p == policyCanonFixed || p == policyCanonRandom
+	return p == policyCanonFixed || p == policyCanonRandom || p == policyCanonHeuristic
 }
 
 // canonCommit is stamped by -ldflags "-X main.canonCommitStamp=<sha>" or read
@@ -74,8 +75,9 @@ func canonCommit() string {
 
 // canonRunOpts configures runCanon.
 type canonRunOpts struct {
-	policy  string // canon-fixed | canon-random
+	policy  string // canon-fixed | canon-random | canon-heuristic
 	start   *canonStartFile
+	facts   *canonFacts
 	games   int // >= 0 caps the games played; < 0 plays every start line
 	trace   string
 	verbose bool
@@ -124,31 +126,39 @@ type cand struct {
 
 // canonGame runs one game under a canonical policy.
 type canonGame struct {
-	deal    *canonDeal
-	s       dirac.State
-	d       dirac.Decision
-	kp      dirac.Projection
-	refs    refTracker
-	game    uint32
-	seed    uint64
-	pol     []xcanon.CanonPolicy
-	sink    *canonSink
-	verbose bool
-	st      *canonStats
+	deal      *canonDeal
+	s         dirac.State
+	d         dirac.Decision
+	kp        dirac.Projection
+	refs      refTracker
+	game      uint32
+	seed      uint64
+	pol       []xcanon.CanonPolicy
+	facts     *canonFacts
+	heuristic bool
+	sink      *canonSink
+	verbose   bool
+	st        *canonStats
 
-	haveDec bool
-	k       uint32
-	canon   uint32
-	native  uint32
-	elided  uint32
-	stopped bool
-	ctxAct  uint8
-	ctxSrc  dirac.Obj
-	chance0 uint64
-	noted   bool
-	line    []byte
-	pbuf    []byte
-	optsBuf []uint64
+	haveDec      bool
+	k            uint32
+	canon        uint32
+	native       uint32
+	elided       uint32
+	stopped      bool
+	ctxAct       uint8
+	ctxSrc       dirac.Obj
+	chance0      uint64
+	noted        bool
+	line         []byte
+	pbuf         []byte
+	vbuf         []byte
+	optsBuf      []uint64
+	view         xcanon.BotView
+	bfObjs       []bfObj
+	handObjs     []dirac.Obj
+	declCached   bool
+	declFactsErr string
 }
 
 func (c *canonGame) emit() { c.sink.line(c.line) }
@@ -250,8 +260,14 @@ func (c *canonGame) purpose(fallback dirac.Obj) uint64 {
 }
 
 // pose sorts cands, elides a single-option decision, or asks the policy and
-// writes the D (and, for priority, preceding S) records.
+// writes the D (and, for priority, preceding S; for canon-heuristic, B) records.
 func (c *canonGame) pose(kind uint8, purpose uint64, cands []cand) (cand, bool) {
+	return c.poseDeclared(kind, purpose, cands, nil)
+}
+
+// poseDeclared poses a canonical decision with the picks already made in the
+// current attack or block declaration.
+func (c *canonGame) poseDeclared(kind uint8, purpose uint64, cands []cand, declared []xcanon.Pick) (cand, bool) {
 	if c.stopped {
 		return cand{}, false
 	}
@@ -275,14 +291,45 @@ func (c *canonGame) pose(kind uint8, purpose uint64, cands []cand) (cand, bool) 
 		c.optsBuf = append(c.optsBuf, x.code)
 	}
 	seat := c.d.Player
-	cx := c.ctx(seat)
-	chosen := c.pol[seat].Pick(c.optsBuf, kind, purpose, &cx)
+	var chosen uint16
+	var viewHash uint64
+	if c.heuristic {
+		var v *xcanon.BotView
+		isDecl := kind == xcanon.KindAttack || kind == xcanon.KindBlock
+		if isDecl && c.declCached && c.view.Seat == seat {
+			if c.declFactsErr != "" {
+				c.stop(xcanon.ClassUnencodable, c.declFactsErr)
+				return cand{}, false
+			}
+			c.view.Declared = append(c.view.Declared[:0], declared...)
+			v = &c.view
+		} else {
+			v = c.botView(seat, c.optsBuf, declared)
+			if v == nil || c.stopped {
+				return cand{}, false
+			}
+			if isDecl {
+				c.declCached = true
+				c.declFactsErr = ""
+			}
+		}
+		c.vbuf = v.AppendBytes(c.vbuf[:0])
+		viewHash = xcanon.FNV1a64(c.vbuf)
+		chosen = xcanon.CanonHeuristic(v, c.optsBuf, kind, purpose, c.seed)
+	} else {
+		cx := c.ctx(seat)
+		chosen = c.pol[seat].Pick(c.optsBuf, kind, purpose, &cx)
+	}
 	if int(chosen) >= len(cands) {
 		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
 		return cand{}, false
 	}
 	if kind == xcanon.KindPriority {
 		c.emitSync()
+	}
+	if c.heuristic {
+		c.line = xcanon.AppendBotView(c.line[:0], c.game, c.k, viewHash)
+		c.emit()
 	}
 	c.line = xcanon.AppendDecision(c.line[:0], xcanon.DecisionRec{
 		Game: c.game, K: c.k, Seat: seat, Kind: kind, Purpose: purpose,
@@ -293,6 +340,10 @@ func (c *canonGame) pose(kind uint8, purpose uint64, cands []cand) (cand, bool) 
 	if c.verbose {
 		c.line = xcanon.AppendOptions(c.line[:0], c.game, c.k, c.optsBuf)
 		c.emit()
+		if c.heuristic {
+			c.line = xcanon.AppendViewBytes(c.line[:0], c.game, c.k, c.vbuf)
+			c.emit()
+		}
 	}
 	c.k++
 	c.canon++
@@ -431,9 +482,14 @@ func (c *canonGame) loop() {
 	}
 }
 
-// runCanon plays the canonical start lines under canon-fixed or canon-random,
-// writes the trace (when o.trace is set), and fills sum (including trace_hash).
+// runCanon plays the canonical start lines under canon-fixed, canon-random or
+// canon-heuristic, writes the trace (when o.trace is set), and fills sum
+// (including trace_hash).
 func runCanon(sum *summary, reg *cards.Registry, deckDir string, o canonRunOpts) error {
+	heuristic := o.policy == policyCanonHeuristic
+	if heuristic && o.facts == nil {
+		return fmt.Errorf("-policy %s needs -facts", policyCanonHeuristic)
+	}
 	mk := func() xcanon.CanonPolicy { return xcanon.NewCanonFixed() }
 	if o.policy == policyCanonRandom {
 		mk = func() xcanon.CanonPolicy { return xcanon.CanonRandom{} }
@@ -473,11 +529,17 @@ func runCanon(sum *summary, reg *cards.Registry, deckDir string, o canonRunOpts)
 	c0 := cpuNow()
 	for g := 0; g < n; g++ {
 		sg := deals[g].start
-		c := &canonGame{deal: deals[g], game: sg.Game, seed: sg.Seed, sink: sink, verbose: o.verbose, st: &st}
-		c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
-		for s := range c.pol {
-			c.pol[s] = mk()
-			c.pol[s].Reset(sg.Seed, uint8(s))
+		c := &canonGame{
+			deal: deals[g], game: sg.Game, seed: sg.Seed,
+			facts: o.facts, heuristic: heuristic,
+			sink: sink, verbose: o.verbose, st: &st,
+		}
+		if !heuristic {
+			c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
+			for s := range c.pol {
+				c.pol[s] = mk()
+				c.pol[s].Reset(sg.Seed, uint8(s))
+			}
 		}
 		sink.roll = xcanon.RollingInit
 		c.play()

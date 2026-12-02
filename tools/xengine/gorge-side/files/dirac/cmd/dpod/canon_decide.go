@@ -424,6 +424,13 @@ func (c *canonGame) undecidedCreatures(kind dirac.ActionKind, decided []bool) ([
 // canonical decision per creature in ascending ref order.
 func (c *canonGame) attackers() {
 	var decided [dirac.MaxObj]bool
+	var declared []xcanon.Pick
+	c.declCached = false
+	c.declFactsErr = ""
+	defer func() {
+		c.declCached = false
+		c.declFactsErr = ""
+	}()
 	for !c.stopped && c.d.Kind == dirac.DkAttackers {
 		crs, doneAct, hasDone := c.undecidedCreatures(dirac.AkAttack, decided[:])
 		if c.stopped {
@@ -467,13 +474,18 @@ func (c *canonGame) attackers() {
 		if !required || len(cands) == 0 {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoAttack, cr.ref, 0, 0, 0), act: 0, noOp: true})
 		}
-		ch, ok := c.pose(xcanon.KindAttack, 0, cands)
+		ch, ok := c.poseDeclared(xcanon.KindAttack, 0, cands, declared)
 		if !ok {
 			return
 		}
 		if ch.noOp {
 			continue
 		}
+		if c.heuristic && !c.declCached && len(crs) > 1 {
+			c.cacheDeclView(c.d.Player)
+		}
+		u := xcanon.Unpack(ch.code)
+		declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 		c.apply(ch.act)
 		if !c.stepOne() {
 			return
@@ -485,6 +497,13 @@ func (c *canonGame) attackers() {
 // canonical decision per creature in ascending ref order.
 func (c *canonGame) blockers() {
 	var decided [dirac.MaxObj]bool
+	var declared []xcanon.Pick
+	c.declCached = false
+	c.declFactsErr = ""
+	defer func() {
+		c.declCached = false
+		c.declFactsErr = ""
+	}()
 	for !c.stopped && c.d.Kind == dirac.DkBlockers {
 		crs, doneAct, hasDone := c.undecidedCreatures(dirac.AkBlock, decided[:])
 		if c.stopped {
@@ -517,13 +536,18 @@ func (c *canonGame) blockers() {
 		if !required || len(cands) == 0 {
 			cands = append(cands, cand{code: xcanon.Pack(xcanon.ActNoBlock, cr.ref, 0, 0, crFlags), act: 0, noOp: true})
 		}
-		ch, ok := c.pose(xcanon.KindBlock, 0, cands)
+		ch, ok := c.poseDeclared(xcanon.KindBlock, 0, cands, declared)
 		if !ok {
 			return
 		}
 		if ch.noOp {
 			continue
 		}
+		if c.heuristic && !c.declCached && len(crs) > 1 {
+			c.cacheDeclView(c.d.Player)
+		}
+		u := xcanon.Unpack(ch.code)
+		declared = append(declared, xcanon.Pick{Creature: u.A, Other: u.B})
 		c.apply(ch.act)
 		if !c.stepOne() {
 			return
