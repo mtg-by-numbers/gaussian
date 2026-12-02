@@ -1,5 +1,6 @@
 //! `gx-compile::routine::targets`: structural count of target registers read by
-//! a routine body (CR 115.1).
+//! a routine body (CR 115.1) and the mask of target indexes whose properties
+//! `Expr::Of` reads (CR 608.2h).
 //!
 //! Walks the body's own effects, values, filters, and conditions — never
 //! descending into a created token's `TokenFace::abilities`, whose targets
@@ -15,71 +16,85 @@ use gx_ir::flow::Cond;
 use gx_ir::library::{Chosen, Library};
 use gx_ir::value::Value;
 
+#[derive(Default)]
+struct Seen {
+    hi: u8,
+    of: u8,
+}
+
 /// One past the highest target index read by `b`'s own effects (CR 115.1).
 pub(super) fn used(b: &Body) -> u8 {
-    let mut hi = 0u8;
-    effects(&b.effects, &mut hi);
-    hi
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.hi
 }
 
-fn note(i: u8, hi: &mut u8) {
-    *hi = (*hi).max(i.saturating_add(1));
+/// Bit mask of target indexes `i` that appear as `Expr::Of(_, ObjRef::Target(i))`
+/// anywhere in `b`'s own effects (CR 608.2h).
+pub(super) fn read_of(b: &Body) -> u8 {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.of
 }
 
-fn obj_ref(o: ObjRef, hi: &mut u8) {
+fn note(i: u8, seen: &mut Seen) {
+    seen.hi = seen.hi.max(i.saturating_add(1));
+}
+
+fn obj_ref(o: ObjRef, seen: &mut Seen) {
     if let ObjRef::Target(i) = o {
-        note(i, hi);
+        note(i, seen);
     }
 }
 
-fn player_ref(p: PlayerRef, hi: &mut u8) {
+fn player_ref(p: PlayerRef, seen: &mut Seen) {
     match p {
-        PlayerRef::Target(i) => note(i, hi),
-        PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => obj_ref(o, hi),
+        PlayerRef::Target(i) => note(i, seen),
+        PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => obj_ref(o, seen),
         PlayerRef::You | PlayerRef::Bound(_) => {}
     }
 }
 
-fn player_set(p: &PlayerSet, hi: &mut u8) {
+fn player_set(p: &PlayerSet, seen: &mut Seen) {
     match p {
-        PlayerSet::One(x) | PlayerSet::Opponents(x) => player_ref(*x, hi),
+        PlayerSet::One(x) | PlayerSet::Opponents(x) => player_ref(*x, seen),
         PlayerSet::All => {}
     }
 }
 
-fn obj_set(s: &ObjSet, hi: &mut u8) {
+fn obj_set(s: &ObjSet, seen: &mut Seen) {
     match s {
-        ObjSet::One(o) => obj_ref(*o, hi),
+        ObjSet::One(o) => obj_ref(*o, seen),
         ObjSet::Zone {
             players, filter: f, ..
         } => {
             if let Some(p) = players {
-                player_set(p, hi);
+                player_set(p, seen);
             }
-            filter(f, hi);
+            filter(f, seen);
         }
         ObjSet::EventGroup => {}
     }
 }
 
-fn recipient(r: &Recipient, hi: &mut u8) {
+fn recipient(r: &Recipient, seen: &mut Seen) {
     match r {
-        Recipient::Target(i) => note(*i, hi),
-        Recipient::Objects(s) => obj_set(s, hi),
-        Recipient::Players(p) => player_set(p, hi),
+        Recipient::Target(i) => note(*i, seen),
+        Recipient::Objects(s) => obj_set(s, seen),
+        Recipient::Players(p) => player_set(p, seen),
     }
 }
 
-fn filter(f: &Filter, hi: &mut u8) {
+fn filter(f: &Filter, seen: &mut Seen) {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) => {
             for x in v {
-                filter(x, hi);
+                filter(x, seen);
             }
         }
-        Filter::Not(x) => filter(x, hi),
-        Filter::SameObject(o) => obj_ref(*o, hi),
-        Filter::Compare(_, _, v) => value(v, hi),
+        Filter::Not(x) => filter(x, seen),
+        Filter::SameObject(o) => obj_ref(*o, seen),
+        Filter::Compare(_, _, v) => value(v, seen),
         Filter::Any
         | Filter::Type(_)
         | Filter::Subtype(_)
@@ -101,55 +116,63 @@ fn filter(f: &Filter, hi: &mut u8) {
     }
 }
 
-fn value(v: &Value, hi: &mut u8) {
+fn value(v: &Value, seen: &mut Seen) {
     match v {
         Value::Fixed(_) | Value::X | Value::Bound(_) => {}
-        Value::Count(s) => obj_set(s, hi),
+        Value::Count(s) => obj_set(s, seen),
         Value::Expr(e) => match &**e {
             Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
-                value(a, hi);
-                value(b, hi);
+                value(a, seen);
+                value(b, seen);
             }
-            Expr::Most(_, s) | Expr::Sum(_, s) => obj_set(s, hi),
-            Expr::Players(p) => player_set(p, hi),
-            Expr::Life(p) => player_ref(*p, hi),
+            Expr::Most(_, s) | Expr::Sum(_, s) => obj_set(s, seen),
+            Expr::Players(p) => player_set(p, seen),
+            Expr::Life(p) => player_ref(*p, seen),
+            Expr::Of(_, o) => {
+                obj_ref(*o, seen);
+                if let ObjRef::Target(i) = *o
+                    && i < 8
+                {
+                    seen.of |= 1 << i;
+                }
+            }
         },
     }
 }
 
-fn cond(c: &Cond, hi: &mut u8) {
+fn cond(c: &Cond, seen: &mut Seen) {
     match c {
         Cond::Compare(a, _, b) => {
-            value(a, hi);
-            value(b, hi);
+            value(a, seen);
+            value(b, seen);
         }
         Cond::Is(o, f) => {
-            obj_ref(*o, hi);
-            filter(f, hi);
+            obj_ref(*o, seen);
+            filter(f, seen);
         }
-        Cond::Not(x) | Cond::OnEvent(x) => cond(x, hi),
+        Cond::Not(x) | Cond::OnEvent(x) => cond(x, seen),
         Cond::All(v) | Cond::Any(v) => {
             for x in v {
-                cond(x, hi);
+                cond(x, seen);
             }
         }
         Cond::Paid(_) | Cond::Kicked => {}
     }
 }
 
-fn cost(c: &Cost, hi: &mut u8) {
+fn cost(c: &Cost, seen: &mut Seen) {
     for p in &c.parts {
         match p {
             CostPart::Mana(_) | CostPart::Tap | CostPart::Untap => {}
-            CostPart::Sacrifice { set, .. } => obj_set(set, hi),
-            CostPart::Discard { filter: f, .. } => filter(f, hi),
-            CostPart::PayLife(v) => value(v, hi),
-            CostPart::RemoveCounters { from, .. } => obj_ref(*from, hi),
+            CostPart::Sacrifice { set, .. } => obj_set(set, seen),
+            CostPart::Discard { filter: f, .. } => filter(f, seen),
+            CostPart::PayLife(v) => value(v, seen),
+            CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
         }
     }
 }
 
-fn library(l: &Library, hi: &mut u8) {
+fn library(l: &Library, seen: &mut Seen) {
     match l {
         Library::Search {
             searcher,
@@ -157,64 +180,64 @@ fn library(l: &Library, hi: &mut u8) {
             filter: f,
             ..
         } => {
-            player_ref(*searcher, hi);
-            player_ref(*owner, hi);
-            filter(f, hi);
+            player_ref(*searcher, seen);
+            player_ref(*owner, seen);
+            filter(f, seen);
         }
-        Library::Shuffle(p) => player_set(p, hi),
+        Library::Shuffle(p) => player_set(p, seen),
         Library::Put {
             from, controller, ..
         } => {
             if let Chosen::Set(s) = from {
-                obj_set(s, hi);
+                obj_set(s, seen);
             }
-            player_ref(*controller, hi);
+            player_ref(*controller, seen);
         }
         Library::Scry(p, n) | Library::Surveil(p, n) => {
-            player_ref(*p, hi);
-            value(n, hi);
+            player_ref(*p, seen);
+            value(n, seen);
         }
     }
 }
 
-fn effects(list: &[Effect], hi: &mut u8) {
+fn effects(list: &[Effect], seen: &mut Seen) {
     for e in list {
         match e {
             Effect::Damage { to, amount } => {
-                recipient(to, hi);
-                value(amount, hi);
+                recipient(to, seen);
+                value(amount, seen);
             }
             Effect::Destroy(s)
             | Effect::Counter(s)
             | Effect::Tap(s)
             | Effect::Untap(s)
             | Effect::Move(s, _) => {
-                obj_set(s, hi);
+                obj_set(s, seen);
             }
             Effect::AddCounters { on, count, .. } => {
-                obj_set(on, hi);
-                value(count, hi);
+                obj_set(on, seen);
+                value(count, seen);
             }
             Effect::Draw(p, n)
             | Effect::GainLife(p, n)
             | Effect::LoseLife(p, n)
             | Effect::Mill(p, n) => {
-                player_set(p, hi);
-                value(n, hi);
+                player_set(p, seen);
+                value(n, seen);
             }
             Effect::AddMana(_) | Effect::AddManaChoice { .. } | Effect::AddManaMore(_) => {}
             // CR 111.1, 115.1: token abilities are compiled on the token face,
             // never in the enclosing routine's register frame.
             Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
-                player_ref(k.who, hi);
-                value(&k.count, hi);
+                player_ref(k.who, seen);
+                value(&k.count, seen);
             }
             Effect::Continuous(ce) => {
-                recipient(&ce.on, hi);
+                recipient(&ce.on, seen);
                 for ch in &ce.changes {
                     if let gx_ir::change::Change::PumpExpr { power, toughness } = ch {
-                        value(power, hi);
-                        value(toughness, hi);
+                        value(power, seen);
+                        value(toughness, seen);
                     }
                 }
             }
@@ -223,27 +246,27 @@ fn effects(list: &[Effect], hi: &mut u8) {
                 then,
                 otherwise,
             } => {
-                cond(c, hi);
-                effects(then, hi);
-                effects(otherwise, hi);
+                cond(c, seen);
+                effects(then, seen);
+                effects(otherwise, seen);
             }
-            Effect::May(v) => effects(v, hi),
-            Effect::Intervening(c) => cond(c, hi),
-            Effect::Library(l) => library(l, hi),
+            Effect::May(v) => effects(v, seen),
+            Effect::Intervening(c) => cond(c, seen),
+            Effect::Library(l) => library(l, seen),
             Effect::Modal(_) => {}
-            Effect::Pay(p) => cost(&p.cost, hi),
-            Effect::ForEachPlayer(x) => effects(&x.body, hi),
+            Effect::Pay(p) => cost(&p.cost, seen),
+            Effect::ForEachPlayer(x) => effects(&x.body, seen),
             Effect::Discard(d) => match &**d {
                 Discard::Cards { players, count, .. } => {
-                    player_set(players, hi);
-                    value(count, hi);
+                    player_set(players, seen);
+                    value(count, seen);
                 }
             },
-            Effect::BindValue(_, v) => value(v, hi),
-            Effect::BecomeMonarch(p) => player_ref(*p, hi),
+            Effect::BindValue(_, v) => value(v, seen),
+            Effect::BecomeMonarch(p) => player_ref(*p, seen),
             Effect::Sacrifice { players, set, .. } => {
-                player_set(players, hi);
-                obj_set(set, hi);
+                player_set(players, seen);
+                obj_set(set, seen);
             }
         }
     }

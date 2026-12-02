@@ -7,7 +7,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{ObjSet, PlayerRef, PlayerSet, Prop};
+use crate::filter::{ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use crate::value::Value;
 
 /// How a division rounds a fraction (CR 107.1a).
@@ -40,4 +40,7 @@ pub enum Expr {
     Players(PlayerSet),
     /// A player's life total (CR 119.1).
     Life(PlayerRef),
+    /// CR 608.2h, 208.1, 202.3: a characteristic of one object, as it is now
+    /// or, if it has left its zone, as it last existed.
+    Of(Prop, ObjRef),
 }

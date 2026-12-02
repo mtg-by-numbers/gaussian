@@ -72,11 +72,13 @@ fn arith_registers_its_kinds() {
         "PlayerNumber::Life",
         "Operation::BindValue",
         "Expr::BoundValue",
+        "Expr::ObjectProperty",
+        "Information::CurrentOrLastKnown",
     ] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::KINDS.len(), 14);
-    assert_eq!(arith::VERSION, "arith/3");
+    assert_eq!(arith::KINDS.len(), 16);
+    assert_eq!(arith::VERSION, "arith/4");
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.
