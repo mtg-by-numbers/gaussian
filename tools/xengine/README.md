@@ -38,3 +38,4 @@ Caveats:
 - Numbers are only meaningful on a quiet box (the run refuses above 0.1 load per physical core).
 - Third-party row uses that engine's own release profile (no LTO); `--third-party-lto` adds an LTO row.
 - Four-seat parity plays the substituted lists exactly; a refusal stops the run.
+- The `canon-heuristic` parity row compares gaussian, gorge and dirac using gaussian's `facts.tsv` (`botview` names differing bot-input fields); the third-party engine is skipped for `canon-heuristic` (two-seat driver, no bot view yet; owner question D-XB2).

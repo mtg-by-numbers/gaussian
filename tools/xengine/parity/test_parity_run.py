@@ -47,6 +47,12 @@ name = os.environ["MOCK_NAME"]
 cfg = json.loads(os.environ.get("MOCK_CFG", "{}"))
 
 args = sys.argv[1:]
+if cfg.get("argv_log"):
+    with open(cfg["argv_log"], "a") as fh:
+        fh.write(json.dumps({"name": name, "argv": args}) + "\n")
+if cfg.get("fail_if_run"):
+    print(f"mock {name}: must not run", file=sys.stderr)
+    sys.exit(99)
 opts = {}
 i = 0
 while i < len(args):
@@ -110,7 +116,26 @@ games = int(opts.get("games", "0"))
 policy = opts.get("policy", "canon-fixed")
 trace_path = opts.get("trace", "")
 start_out = opts.get("start-out", "")
+facts_out = opts.get("facts-out", "")
+facts_in = opts.get("facts", "")
 start_in = opts.get("start", "")
+
+if policy == "canon-heuristic" and name in ("third-party", "third-party-lto"):
+    print(f"mock {name}: canon-heuristic unsupported", file=sys.stderr)
+    sys.exit(2)
+if policy == "canon-heuristic":
+    if not facts_in or not os.path.isfile(facts_in):
+        print(f"mock {name}: canon-heuristic needs facts file", file=sys.stderr)
+        sys.exit(2)
+
+if facts_out:
+    flines = ["# facts/1 engine=gaussian commit=mock"]
+    for df in deck_files[:seats]:
+        cards = parse_deck(os.path.join(decks_dir, df))
+        for idx in range(len(cards)):
+            flines.append(f"{df}\t{idx}\t2\t02")
+    with open(facts_out, "w") as fh:
+        fh.write("\n".join(flines) + "\n")
 
 if start_out:
     lines = []
@@ -143,6 +168,12 @@ else:
     start_sha = "0" * 64
     start_games = []
 
+def mock_view_bytes(mulligans):
+    # Minimal valid BotView v1 bytes: 0-seat empty projection (turn,step,active,prio + 6 u16 counts)
+    # + version=1, seat=0, mulligans, 4 empty lists.
+    proj = struct.pack("<HBBBHHHHHH", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    return proj + struct.pack("<BBBHHHH", 1, 0, mulligans, 0, 0, 0, 0)
+
 decks_map = {os.path.splitext(f)[0]: parse_deck(os.path.join(decks_dir, f)) for f in deck_files}
 out_lines = [f"# engine={name} commit=mock policy={policy} view=masked start={start_sha} seats={seats}"]
 fold = FNV_OFF
@@ -151,6 +182,13 @@ for g in range(games):
     s0 = f"S\t{g}\t0\t0000000000000001"
     roll = roll_line(roll, s0)
     out_lines.append(s0)
+    if policy == "canon-heuristic":
+        mull = 1 if (cfg.get("diverge_botview") and g == 0) else 0
+        vb = mock_view_bytes(mull)
+        vh = fnv(FNV_OFF, vb)
+        out_lines.append(f"B\t{g}\t0\t{vh:016x}")
+        if opts.get("trace-verbose"):
+            out_lines.append(f"U\t{g}\t0\t{vb.hex()}")
     # Cast dealt card at seat 0 pos 1 (first card in hand) if present.
     ref = 16 + 1
     act = (0x30 << 56) | (ref << 40) | 1
@@ -295,10 +333,11 @@ class ParityRunTests(unittest.TestCase):
         self.assertIn("skipping third-party", r.stdout)
 
         # Verify expected parity artefacts.
-        for rel in ("start.jsonl", "excluded.tsv", "parity-fixed.json", "parity-random.json", "results.json"):
+        for rel in ("start.jsonl", "facts.tsv", "excluded.tsv",
+                    "parity-fixed.json", "parity-random.json", "parity-heuristic.json", "results.json"):
             self.assertTrue(os.path.isfile(os.path.join(out, rel)), f"missing {rel}")
         for eng in ("gaussian", "gorge", "dirac"):
-            for tag in ("fixed", "random"):
+            for tag in ("fixed", "random", "heuristic"):
                 self.assertTrue(os.path.isfile(os.path.join(out, "parity", f"{eng}.{tag}.trace")))
 
         with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
@@ -306,7 +345,10 @@ class ParityRunTests(unittest.TestCase):
         self.assertIn("parity", doc)
         self.assertEqual(doc["parity"]["canon-fixed"]["all"]["identical_rate"], 1.0)
         self.assertEqual(doc["parity"]["canon-random"]["all"]["class_histogram"], {"policy": 1})
+        self.assertEqual(doc["parity"]["canon-heuristic"]["all"]["identical_rate"], 1.0)
         self.assertIn("third-party", doc["parity"]["skipped_engines"])
+        self.assertIn("third-party", doc["parity"]["canon-heuristic"]["skipped_engines"])
+        self.assertEqual(sorted(doc["summary_by_policy"].keys()), ["canon-fixed", "canon-random"])
         for pol in ("canon-fixed", "canon-random"):
             for eng in ("gaussian", "gorge", "dirac"):
                 row = doc["summary_by_policy"][pol][eng]
@@ -320,6 +362,7 @@ class ParityRunTests(unittest.TestCase):
         self.assertIn("## Parity", rep.stdout)
         self.assertIn("canon-fixed", rep.stdout)
         self.assertIn("canon-random", rep.stdout)
+        self.assertIn("canon-heuristic", rep.stdout)
 
     def test_mismatched_trace_hash_marked_different_game(self):
         decks = os.path.join(self.root, "decks")
@@ -465,6 +508,169 @@ class ParityRunTests(unittest.TestCase):
         self.assertIn("refused dirac: 1 cards", r.stdout)
         self.assertIn("--exclude " + os.path.join(out, "deck-check", "work", "refusals", "dirac.tsv"), r.stdout)
         self.assertFalse(os.path.exists(os.path.join(out, "start.jsonl")))
+
+    def test_heuristic_invocations_facts_verbose_and_botview(self):
+        decks = os.path.join(self.root, "decks")
+        out = os.path.join(self.root, "out-plain")
+        out_v = os.path.join(self.root, "out-verbose")
+        argv_log = os.path.join(self.root, "argv.jsonl")
+        write_standin_decks(decks, seats=4)
+        gx = make_wrapper(self.root, "gaussian", {"argv_log": argv_log})
+        go = make_wrapper(self.root, "gorge", {"argv_log": argv_log})
+        di = make_wrapper(self.root, "dirac", {"argv_log": argv_log, "diverge_botview": True})
+
+        r = self.run_pcr(
+            "--parity-only", "--seats", "4", "--out", out, "--decks", decks,
+            "--parity-py", PARITY_PY, "--parity-games", "4",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        skip_line = "third-party: canon-heuristic skipped (two-seat driver, no bot view yet; owner question D-XB2)"
+        self.assertIn(skip_line, r.stdout)
+
+        # Verify invocation order and flags.
+        with open(argv_log, encoding="utf-8") as fh:
+            calls = [json.loads(ln) for ln in fh if ln.strip()]
+        parity_calls = [c for c in calls if "--policy" in c["argv"]]
+        self.assertEqual(
+            [(c["name"], c["argv"][c["argv"].index("--policy") + 1]) for c in parity_calls],
+            [
+                ("gaussian", "canon-fixed"), ("gorge", "canon-fixed"), ("dirac", "canon-fixed"),
+                ("gaussian", "canon-random"), ("gorge", "canon-random"), ("dirac", "canon-random"),
+                ("gaussian", "canon-heuristic"), ("gorge", "canon-heuristic"), ("dirac", "canon-heuristic"),
+            ],
+        )
+        # Dealing step emits both start.jsonl and facts.tsv.
+        deal_argv = parity_calls[0]["argv"]
+        self.assertIn("--start-out", deal_argv)
+        self.assertEqual(deal_argv[deal_argv.index("--start-out") + 1], os.path.join(out, "start.jsonl"))
+        self.assertIn("--facts-out", deal_argv)
+        self.assertEqual(deal_argv[deal_argv.index("--facts-out") + 1], os.path.join(out, "facts.tsv"))
+
+        # Heuristic step passes --facts to gaussian and -facts to gorge/dirac.
+        h_calls = {c["name"]: c["argv"] for c in parity_calls[6:9]}
+        facts_tsv = os.path.join(out, "facts.tsv")
+        self.assertEqual(h_calls["gaussian"][h_calls["gaussian"].index("--facts") + 1], facts_tsv)
+        self.assertEqual(h_calls["gorge"][h_calls["gorge"].index("-facts") + 1], facts_tsv)
+        self.assertEqual(h_calls["dirac"][h_calls["dirac"].index("-facts") + 1], facts_tsv)
+        for eng in ("gaussian", "gorge", "dirac"):
+            self.assertEqual(
+                h_calls[eng][h_calls[eng].index("--trace") + 1],
+                os.path.join(out, "parity", f"{eng}.heuristic.trace"),
+            )
+            self.assertNotIn("--trace-verbose", h_calls[eng])
+
+        # Plain run writes B records and no U records.
+        with open(os.path.join(out, "parity", "gaussian.heuristic.trace"), encoding="utf-8") as fh:
+            gx_trace = fh.read()
+        self.assertIn("\nB\t0\t0\t", gx_trace)
+        self.assertNotIn("\nU\t", gx_trace)
+
+        # parity-heuristic.json records botview divergence and third-party skip.
+        with open(os.path.join(out, "parity-heuristic.json"), encoding="utf-8") as fh:
+            ph = json.load(fh)
+        self.assertEqual(ph["all"]["class_histogram"], {"botview": 1})
+        self.assertEqual(
+            ph["skipped_engines"].get("third-party"),
+            "two-seat driver, no bot view yet; owner question D-XB2",
+        )
+
+        # Verbose run writes U records so parity.py names the differing botview field.
+        rv = self.run_pcr(
+            "--parity-only", "--seats", "4", "--trace-verbose", "--out", out_v, "--decks", decks,
+            "--parity-py", PARITY_PY, "--parity-games", "4",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(rv.returncode, 0, rv.stderr + "\n" + rv.stdout)
+        with open(os.path.join(out_v, "parity", "gaussian.heuristic.trace"), encoding="utf-8") as fh:
+            gx_vtrace = fh.read()
+        self.assertIn("\nU\t0\t0\t", gx_vtrace)
+        with open(os.path.join(out_v, "results.json"), encoding="utf-8") as fh:
+            vdoc = json.load(fh)
+        bv_first = vdoc["parity"]["canon-heuristic"]["all"]["first_divergences"]["botview"][0]
+        self.assertEqual(bv_first["field"], "mulligans")
+
+    def test_two_seat_third_party_skipped_only_for_heuristic(self):
+        decks = os.path.join(self.root, "decks2")
+        out = os.path.join(self.root, "out2")
+        write_standin_decks(decks, seats=2)
+        gx = make_wrapper(self.root, "gaussian", {})
+        go = make_wrapper(self.root, "gorge", {})
+        di = make_wrapper(self.root, "dirac", {})
+        tp = make_wrapper(self.root, "third-party", {})
+
+        r = self.run_pcr(
+            "--parity-only", "--seats", "2", "--out", out, "--decks", decks,
+            "--parity-py", PARITY_PY, "--parity-games", "4",
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}", f"third-party={tp}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        self.assertIn(
+            "third-party: canon-heuristic skipped (two-seat driver, no bot view yet; owner question D-XB2)",
+            r.stdout,
+        )
+        with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertIn("third-party", doc["parity"]["canon-fixed"]["engines"])
+        self.assertIn("third-party", doc["parity"]["canon-random"]["engines"])
+        self.assertNotIn("third-party", doc["parity"]["canon-heuristic"]["engines"])
+        self.assertIn("third-party", doc["parity"]["canon-heuristic"]["skipped_engines"])
+        self.assertFalse(os.path.exists(os.path.join(out, "parity", "third-party.heuristic.trace")))
+
+    def test_dry_run_prints_invocations_without_running_engines(self):
+        decks = os.path.join(self.root, "decks")
+        out = os.path.join(self.root, "out-dry")
+        seeds = os.path.join(self.root, "seeds.txt")
+        write_standin_decks(decks, seats=4)
+        with open(seeds, "w", encoding="utf-8") as fh:
+            fh.write("1\n2\n3\n4\n")
+        gx = make_wrapper(self.root, "gaussian", {"fail_if_run": True})
+        go = make_wrapper(self.root, "gorge", {"fail_if_run": True})
+        di = make_wrapper(self.root, "dirac", {"fail_if_run": True})
+
+        r = self.run_pcr(
+            "--parity", "--dry-run", "--seats", "4", "--seed-list", seeds,
+            "--out", out, "--decks", decks, "--parity-py", PARITY_PY,
+            f"gaussian={gx}", f"gorge={go}", f"dirac={di}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        txt = r.stdout
+        self.assertIn(f"--start-out {os.path.join(out, 'start.jsonl')}", txt)
+        self.assertIn(f"--facts-out {os.path.join(out, 'facts.tsv')}", txt)
+        self.assertIn(f"--policy canon-heuristic --seed-list", txt)
+        self.assertIn(f"--facts {os.path.join(out, 'facts.tsv')}", txt)
+        self.assertIn(f"-facts {os.path.join(out, 'facts.tsv')}", txt)
+        self.assertIn(
+            "third-party: canon-heuristic skipped (two-seat driver, no bot view yet; owner question D-XB2)",
+            txt,
+        )
+        self.assertIn(f"--trace gaussian={os.path.join(out, 'parity', 'gaussian.heuristic.trace')}", txt)
+        self.assertIn(f"--trace gorge={os.path.join(out, 'parity', 'gorge.heuristic.trace')}", txt)
+        self.assertIn(f"--trace dirac={os.path.join(out, 'parity', 'dirac.heuristic.trace')}", txt)
+        self.assertIn(f"--out {os.path.join(out, 'parity-heuristic.json')}", txt)
+        self.assertFalse(os.path.exists(os.path.join(out, "start.jsonl")))
+
+    def test_self_check_aborts_on_self_divergence(self):
+        decks = os.path.join(self.root, "decks")
+        out = os.path.join(self.root, "out-bad-self")
+        write_standin_decks(decks, seats=4)
+        gx = make_wrapper(self.root, "gaussian", {})
+        go = make_wrapper(self.root, "gorge", {})
+        bad_parity = os.path.join(self.root, "bad_parity.py")
+        with open(bad_parity, "w", encoding="utf-8") as fh:
+            fh.write(
+                "import json, sys\n"
+                "out = sys.argv[sys.argv.index('--out') + 1]\n"
+                "doc = {'all': {'games_compared': 1, 'identical': 0, 'identical_rate': 0.0, 'class_histogram': {'policy': 1}}}\n"
+                "json.dump(doc, open(out, 'w'))\n"
+            )
+        r = self.run_pcr(
+            "--parity-only", "--seats", "4", "--out", out, "--decks", decks,
+            "--parity-py", bad_parity, "--parity-games", "2",
+            f"gaussian={gx}", f"gorge={go}",
+        )
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("parity self-check failed", r.stderr)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@ Notes for corpus-backed binaries:
   `dpod -write`, gorge through its corpus).
 - `--list-cards` prints the cards the engine plays (gaussian: `name, mana value, colour identity,
   types, supertypes`; third party: names), for the common deck builder.
-- `--start` is used by parity and canonical perf runs (`--policy canon-fixed|canon-random`): gaussian deals `--start-out start.jsonl` over the seed list and every other engine plays that deal from `--start start.jsonl` (in legacy `--policy fixed` runs without `--start`, each engine shuffles its own way).
+- `--start` is used by parity and canonical perf runs (`--policy canon-fixed|canon-random|canon-heuristic`): gaussian deals `--start-out start.jsonl --facts-out facts.tsv` over the seed list and every other engine plays that deal from `--start start.jsonl` (with `--facts`/`-facts facts.tsv` for `canon-heuristic`; in legacy `--policy fixed` runs without `--start`, each engine shuffles its own way).
 
 The two drivers outside this repository: gaussian's `crates/gx-bench/examples/xengine.rs`, and the
 third-party engine's, kept in gaussian's `tools/xengine/third-party/xengine.rs` and built inside that
@@ -168,16 +168,19 @@ Output under `--out` only: `candidates/` (with `index.tsv`, labels and sources, 
 
 ## Parity phase (`--parity`)
 
-Passing `--parity` to `scripts/perf-compare.sh run` (default `--seats 4`, `fdc-common` decks) runs a parity phase before the timed rounds: the runner applies the chance filter (dropping any card reported by `--check` or the first parity pass as drawing a random result after the deal, replacing it with the deck's basic land, and stopping if any deck falls below 60% nonland cards), has gaussian deal `--start-out start.jsonl`, runs every active engine in trace mode under `canon-fixed` then `canon-random`, and invokes `tools/xengine/parity/parity.py compare` for each policy. The timed rounds then run each engine in perf mode (rolling digest only, no `--trace`) on the same start; a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and omitted from comparisons. Measured outputs stay on the box and in the owner's results directory, never in this repository.
+Passing `--parity` to `scripts/perf-compare.sh run` (default `--seats 4`, `fdc-common` decks) runs a parity phase before the timed rounds: the runner applies the chance filter (dropping any card reported by `--check` or the first parity pass as drawing a random result after the deal, replacing it with the deck's basic land, and stopping if any deck falls below 60% nonland cards), has gaussian deal `--start-out start.jsonl --facts-out facts.tsv`, runs every active engine in trace mode under `canon-fixed`, `canon-random`, and `canon-heuristic` (with `facts.tsv`), and invokes `tools/xengine/parity/parity.py compare` for each policy. The heuristic row compares gaussian, gorge, and dirac under `canon-heuristic`, where the first-divergence class `botview` names the bot-input fields that differ (the third-party engine is skipped for `canon-heuristic` until it has a bot view). The timed rounds then run each engine in perf mode (rolling digest only, no `--trace`) on the same start; a perf row is valid only when its `trace_hash` equals the parity run's for that engine and policy, else it is marked `different game` and omitted from comparisons. Measured outputs stay on the box and in the owner's results directory, never in this repository.
 
 | Output (under `--out`) | Meaning |
 |---|---|
 | `start.jsonl` | Shared start deals written by gaussian (`--start-out`) for every other engine |
+| `facts.tsv` | Static card facts written by gaussian (`--facts-out`) and read by gaussian, gorge, and dirac under `canon-heuristic` |
 | `excluded.tsv` | Cards dropped by the chance filter (`deck`, `card`, `engine`, `reason`) |
 | `parity/<engine>.fixed.trace` | Full `canon-fixed` parity trace per active engine |
 | `parity/<engine>.random.trace` | Full `canon-random` parity trace per active engine |
+| `parity/<engine>.heuristic.trace` | Full `canon-heuristic` parity trace for gaussian, gorge, and dirac |
 | `parity-fixed.json` | `parity.py compare` output for `canon-fixed` (also embedded in `results.json["parity"]`) |
 | `parity-random.json` | `parity.py compare` output for `canon-random` (also embedded in `results.json["parity"]`) |
+| `parity-heuristic.json` | `parity.py compare` output for `canon-heuristic` (also embedded in `results.json["parity"]`) |
 | `results.json` | Perf rounds and summaries (with per-row `trace_hash` and `status`), plus `parity` |
 
 ## Running and reporting (`scripts/perf-compare.sh`)

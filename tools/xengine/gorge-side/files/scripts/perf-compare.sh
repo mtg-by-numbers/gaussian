@@ -12,15 +12,16 @@
 #       Exits 1 unless load1/core < 0.1 and no process of this user other than
 #       the shell is above 5% CPU (checked via `ps -eo`).
 #
-#   run --out DIR --decks DIR [--seats 2|4] [--parity] [--parity-only]
+#   run --out DIR --decks DIR [--seats 2|4] [--parity] [--parity-only] [--dry-run]
 #       [--parity-games N] [--parity-py PATH] [--seed-list FILE] [--trace-verbose]
 #       [--perf-policies "canon-fixed canon-random"] [--rounds 6] [--target-secs 3]
 #       [--core N] [--sweep "1 8 all"] [--instructions auto|perf|none]
 #       [--manifest FILE] name=path [name=path ...]
 #       Runs `check` (no override), then scripts/perf-compare-run.py. With
 #       --parity (default --seats 4), runs a parity phase first (gaussian deals
-#       start.jsonl after the chance filter, each engine writes canon-fixed and
-#       canon-random traces, parity.py compares), then runs timed perf rounds on
+#       start.jsonl and facts.tsv after the chance filter, each engine writes
+#       canon-fixed, canon-random, and canon-heuristic traces with third-party
+#       skipped for canon-heuristic, and parity.py compares), then runs timed perf rounds on
 #       the same start (rows are valid only when their trace_hash matches the
 #       parity run's). Otherwise runs per-engine 0-game floor, warm sizing, R
 #       rotated rounds of G and 3G games pinned to one core (GOMAXPROCS=1) under
