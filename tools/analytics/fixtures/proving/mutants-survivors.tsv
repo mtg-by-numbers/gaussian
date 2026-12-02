@@ -1,0 +1,8 @@
+file	tried	survived
+crates/gx-core/src/act.rs	20	3
+crates/gx-core/src/replace.rs	15	2
+crates/gx-core/src/trigger.rs	12	1
+crates/gx-view/src/ce.rs	18	1
+crates/gx-view/src/chars.rs	10	1
+crates/gx-state/src/store.rs	25	1
+crates/gx-prog/src/lib.rs	20	0

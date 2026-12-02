@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "doc": "fixture strength.json for tools/analytics/test_proving.py",
+  "rows": [
+    {"absent": 2, "commit": "1111111111111111111111111111111111111111", "date": "2026-11-20T10:00:00+00:00", "pr": 1001, "red": 0, "unrevertable": 0, "vacuous": 2, "verdict": "none-red"},
+    {"absent": 0, "commit": "2222222222222222222222222222222222222222", "date": "2026-11-21T10:00:00+00:00", "pr": 1002, "red": 1, "unrevertable": 0, "vacuous": 0, "verdict": "ok"},
+    {"absent": 1, "commit": "3333333333333333333333333333333333333333", "date": "2026-11-28T09:00:00+00:00", "pr": 1010, "red": 2, "unrevertable": 0, "vacuous": 1, "verdict": "ok"},
+    {"absent": 0, "commit": "4444444444444444444444444444444444444444", "date": "2026-11-29T12:00:00+00:00", "pr": 1011, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
+    {"absent": 2, "commit": "5555555555555555555555555555555555555555", "date": "2026-11-30T15:00:00+00:00", "pr": 1012, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "none-red"},
+    {"absent": 0, "commit": "6666666666666666666666666666666666666666", "date": "2026-12-01T08:00:00+00:00", "pr": 1013, "red": 3, "unrevertable": 0, "vacuous": 1, "verdict": "ok"},
+    {"absent": 1, "commit": "7777777777777777777777777777777777777777", "date": "2026-12-01T12:00:00+00:00", "pr": 1014, "red": 1, "unrevertable": 0, "vacuous": 0, "verdict": "ok"}
+  ]
+}
