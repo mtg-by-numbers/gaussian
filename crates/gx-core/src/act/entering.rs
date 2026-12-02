@@ -8,9 +8,11 @@
 //! order arises. Each `ZoneMove` onto the battlefield (not a `Create`)
 //! whose card has a `Program::entry` is rewritten: `TAPPED` sets
 //! `enter_face::TAPPED` in its `b` (the fold sets the status, no `Tap`
-//! event), and each counter pair adds an `AddCounters` row naming the
-//! object the move makes, placed after the move and any `Attach` of that
-//! object (the pattern of `control::resolve`'s `entering_attach`).
+//! event), and each counter kind adds one `AddCounters` row naming the
+//! object the move makes (its own and granted counters of one kind merged:
+//! one event, CR 122.6, 616.1), placed after the move and any `Attach` or
+//! `TurnFaceDown` of that object (the pattern of `control::resolve`'s
+//! `entering_attach`).
 //!
 //! "Enters tapped unless ..." ([`flags::TAPPED_IF`]) tests the entry's
 //! conditions with the trigger path's evaluator (`trigger::cond::holds`), for
@@ -24,7 +26,10 @@
 //! (`Program::entry_grants`, child module [`grant`]; CR 614.1c, 614.12, 122.6).
 //! Each grant is tested on the entering face as it would exist — printed
 //! characteristics are used, which is exact unless another effect changes the
-//! entering object's subtypes as it enters — and scaling grants count phased-in
+//! entering object's subtypes as it enters; an object entering face down (a
+//! face-down spell, a move turned face down, a token copying a face-down
+//! profile) is a 2/2 creature with no subtypes (CR 708.2a, 707.2), with no own
+//! entry but still meeting grants — and scaling grants count phased-in
 //! permanents already on the battlefield before the batch is written, so
 //! neither the entering object nor anything entering with it is counted. When
 //! `has_entry_grants()` is false nothing new runs (one flag test per entering
@@ -102,17 +107,26 @@ fn made_ref(ev: &Event) -> u32 {
     .to_u32()
 }
 
-/// Whether `rows` holds a `TurnFaceDown` naming the object `ZoneMove` `ev`
-/// makes (CR 701.40a, 701.58a, 708.2, 614.12): a card put onto the
-/// battlefield face down skips its hidden front face's own entry modifiers.
+/// The face-down profile of a `TurnFaceDown` in `rows` naming the object
+/// `ZoneMove` `ev` makes (CR 701.40a, 701.58a, 708.2, 614.12), if any: a card
+/// put onto the battlefield face down skips its hidden front face's own entry
+/// modifiers and enters as that profile.
 #[inline]
-fn turned_face_down(rows: &[Event], ev: &Event) -> bool {
+fn face_down_profile(rows: &[Event], ev: &Event) -> Option<u8> {
     if rows.len() <= 1 {
-        return false;
+        return None;
     }
     let me = made_ref(ev);
     rows.iter()
-        .any(|r| r.event_kind() == Some(K::TurnFaceDown) && r.a == me)
+        .find(|r| r.event_kind() == Some(K::TurnFaceDown) && r.a == me)
+        .map(|r| r.cause)
+}
+
+/// Whether `rows` holds a `TurnFaceDown` naming the object `ZoneMove` `ev`
+/// makes ([`face_down_profile`]).
+#[inline]
+fn turned_face_down(rows: &[Event], ev: &Event) -> bool {
+    face_down_profile(rows, ev).is_some()
 }
 
 /// The face `ZoneMove` `ev` enters with: the move's, else the slot's
@@ -326,10 +340,13 @@ fn scan_move<G: EmitStore + ?Sized>(
     if is_departed_entry(ev, s, r.n, left) {
         return Scan::STRANDED;
     }
+    // A move turned face down has no own entry (CR 708.2a) but still meets
+    // entry grants as a face-down 2/2 creature (CR 614.1c, 614.12).
     if seen & Scan::ENTRIES == 0
-        && ((prog.has_entries() && entry_for(prog, ev, s, r.n).is_some())
-            || prog.has_entry_grants())
-        && !turned_face_down(events, ev)
+        && (prog.has_entry_grants()
+            || (prog.has_entries()
+                && entry_for(prog, ev, s, r.n).is_some()
+                && !turned_face_down(events, ev)))
     {
         return Scan::ENTRIES;
     }
@@ -442,7 +459,7 @@ fn insert_counter(
     at: usize,
     batch: u16,
     me: u32,
-    (id, n): (u8, u8),
+    (id, n): (u8, u16),
 ) -> Result<(), ReplError> {
     let c = u32::from(id) | u32::from(n) << 8;
     insert(
@@ -473,19 +490,28 @@ where
             i += 1;
             continue;
         };
-        if ev.cause != Cause::Create as u8 && turned_face_down(rows.rows(), &ev) {
+        // CR 708.2a, 614.12: a card turned face down as it enters has no own
+        // entry, but entry grants still see it (a 2/2 creature, no subtypes).
+        let down = if ev.cause == Cause::Create as u8 {
+            None
+        } else {
+            face_down_profile(rows.rows(), &ev)
+        };
+        let own = own.filter(|_| down.is_none());
+        if own.is_none() && !has_grants {
             i += 1;
             continue;
         }
         let me = made_ref_of(g, &ev, si);
         let mut at = i + 1;
-        while rows
-            .ev
-            .get(at)
-            .is_some_and(|r| at < rows.n && r.event_kind() == Some(K::Attach) && r.a == me)
-        {
+        while rows.ev.get(at).is_some_and(|r| {
+            at < rows.n && matches!(r.event_kind(), Some(K::Attach | K::TurnFaceDown)) && r.a == me
+        }) {
             at += 1;
         }
+        // CR 122.6, 616.1: the own entry's and the granted counters of one
+        // kind are one event, one `AddCounters` row per kind.
+        let mut acc: grant::Counters = [(0, 0); grant::KINDS];
         if let Some(e) = own {
             if tapped(g, d, pcx, (&e, si, ev.a))?
                 && let Some(r) = rows.ev.get_mut(i)
@@ -497,18 +523,19 @@ where
             let x = u8::try_from(x).unwrap_or(u8::MAX);
             for k in 0..2 {
                 if let Some((id, n)) = e.counter(k, x) {
-                    insert_counter(rows, at, ev.batch, me, (id, n))?;
-                    at += 1;
+                    grant::add_counter(&mut acc, id, u16::from(n))?;
                 }
             }
         }
-        if has_grants {
-            for (id, n) in grant::counters(g, d, pcx, si, &ev)? {
-                if n != 0 {
-                    insert_counter(rows, at, ev.batch, me, (id, n))?;
-                    at += 1;
-                }
+        if has_grants && let Some(ent) = grant::entering_info(g, pcx.prog, si, &ev, down) {
+            acc = grant::counters(g, d, pcx, (si, &ent), acc)?;
+        }
+        for (id, n) in acc {
+            if n == 0 {
+                break;
             }
+            insert_counter(rows, at, ev.batch, me, (id, n))?;
+            at += 1;
         }
         i = at;
     }

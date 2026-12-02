@@ -26,6 +26,7 @@ pub use words::ability::{Aim, FilterWords, LegWord, Owner};
 pub use words::cr2_combat::{Cant, Restriction};
 pub use words::cr2_delayed::{Lasting, Until, UntilAction, UntilOneShot, UntilWhen};
 pub use words::cr2_layers::{Cr2LayersWords, LayerOp, LayerPart, LayerScope};
+pub use words::cr2_pwbattle::GrantOn;
 pub use words::effects::{EffectScope, EffectWords, SubEffect};
 pub use words::flow::{CountWords, FlowWords, RoutineFlow};
 pub use words::statics::{Scope, StaticWords, SubOp, SubStatic};

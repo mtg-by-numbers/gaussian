@@ -2,7 +2,7 @@
 //! (CR 614.1c, 614.12, 122.6, 702.26b, 708.2): two objects entering in one
 //! batch each count only permanents already on the battlefield before the
 //! batch (neither counts the other), fixed and scaling grants, tokens,
-//! own-entry composition, phased-out and face-down exclusions, and saturating
+//! own-entry composition, phased-out and face-down exclusions, and merged
 //! addition across sources. Every engine call runs armed and allocates nothing.
 gx_alloc::install!();
 
@@ -261,7 +261,7 @@ fn two_angel_tokens_created_in_one_batch_do_not_count_each_other() {
 }
 
 #[test]
-fn fixed_grant_own_entry_two_kinds_and_saturating_addition() {
+fn fixed_grant_own_entry_two_kinds_and_merged_addition() {
     let (mut g, mut d, mut w) = new_world();
     let book = Book::default();
     let bf = zone::battlefield(4);
@@ -272,14 +272,15 @@ fn fixed_grant_own_entry_two_kinds_and_saturating_addition() {
     put(&mut g, &mut d, 0, bf, HUGE_GRANT);
     put(&mut g, &mut d, 0, bf, HUGE_GRANT);
 
-    // OWN_COUNTER_ANGEL has 2 own +1/+1 counters, plus fixed +2 and 2*200 (saturated to 255)
-    // granted +1/+1 counters, plus 3 granted defense counters.
+    // OWN_COUNTER_ANGEL has 2 own +1/+1 counters, plus fixed +2 and 2*200
+    // granted +1/+1 counters, merged into one row (CR 122.6, 616.1), plus 3
+    // granted defense counters.
     let a = put(&mut g, &mut d, 0, hand0, OWN_COUNTER_ANGEL);
     let ev = Event::zone_move(0, a.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
     run_batch(&mut g, &mut d, &mut w, &book, &[ev]);
 
-    // 2 own + 255 saturated grant = 257.
-    assert_eq!(counters_of(&g, usize::from(a.slot), counter::PLUS_ONE), 257);
+    // 2 own + 2 + 200 + 200 granted = 404 (u16 accumulator: nothing lost).
+    assert_eq!(counters_of(&g, usize::from(a.slot), counter::PLUS_ONE), 404);
     assert_eq!(counters_of(&g, usize::from(a.slot), counter::DEFENSE), 3);
 }
 
@@ -312,7 +313,9 @@ fn face_down_and_phased_out_exclusions_and_types_filter() {
     );
     assert_eq!(counters_of(&g, usize::from(a1.slot), counter::PLUS_ONE), 0);
 
-    // Face-down entering spell from the stack gets no grant counters even with a live source.
+    // A face-down entering spell from the stack is a 2/2 creature with no
+    // subtypes (CR 708.2a): it meets no Angel (subtype) grant. Creature and
+    // untyped grants do apply to it (entry_grants_face_down.rs).
     put(&mut g, &mut d, 0, bf, FONT_SERAPH);
     let fd_spell = put(&mut g, &mut d, 0, stack, DAWN_ANGEL);
     g.regions().slots[usize::from(fd_spell.slot)].status |= status::FACE_DOWN;
