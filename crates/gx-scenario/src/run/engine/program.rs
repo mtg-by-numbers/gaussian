@@ -107,6 +107,8 @@ struct Row {
     ward: Pips,
     /// Printed "hexproof from" `(colours, types)` masks (CR 702.11d).
     hexproof_from: (u8, u16),
+    /// Class level gates on statics, triggers and abilities (CR 717.2a).
+    class_levels: cr2_layouts::ClassLevels,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -195,6 +197,7 @@ struct Has {
     cost_mods: bool,
     casting: bool,
     entries: bool,
+    class_levels: bool,
 }
 
 /// Target `i`'s spec with its `where` words compiled into its filter (02
@@ -313,6 +316,7 @@ impl ScenarioProgram {
             cost_mods: any(|r| !r.cost_mods.is_empty()),
             casting: any(|r| !r.casting.is_empty()),
             entries: any(|r| r.entry != Entry::NONE),
+            class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
         };
     }
 
@@ -705,6 +709,20 @@ impl Program for ScenarioProgram {
     }
     fn entry(&self, card: u16, face: u8) -> Entry {
         self.face_at(card, face).map_or(Entry::NONE, |r| r.entry)
+    }
+    fn has_class_levels(&self) -> bool {
+        self.has.class_levels
+    }
+    fn static_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
+        self.face_at(card, face)
+            .map_or(0, |r| r.class_levels.static_min(i))
+    }
+    fn trigger_min_level(&self, card: u16, face: u8, i: u8) -> u8 {
+        self.face_at(card, face)
+            .map_or(0, |r| r.class_levels.trigger_min(i))
+    }
+    fn ability_level_req(&self, routine: u16) -> (u8, u8) {
+        cr2_layouts::ability_level_req(self, routine)
     }
 }
 

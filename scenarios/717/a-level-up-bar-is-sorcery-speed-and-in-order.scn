@@ -1,0 +1,36 @@
+# A Class level-up bar can be activated only at sorcery speed and only when the
+# permanent's level is immediately below the bar's target level (CR 717.2a): at
+# level 1 the level-3 bar is not offered, and with a spell on the stack the
+# level-2 bar is not offered either.
+scenario a-level-up-bar-is-sorcery-speed-and-in-order
+cites 717.2a
+source cr-rule 717.2a
+seats 2
+format duel
+tag faces layouts
+def "Ember Class" enchantment cost {1}{R} layout class static pump +1/+1 your-creatures level 2 level-up {1}{R} static pump +2/+0 your-creatures level 3 level-up {2}{R}
+def "Plain Squire" creature 1/1
+def "Cinder Wink" instant cost {0} does "RET"
+
+[setup]
+card p1 battlefield "Ember Class" as @cls
+card p1 battlefield "Plain Squire" as @squire
+card p1 hand "Cinder Wink" as @wink
+mana p1 {3}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+stats @squire 2 2
+offered activate @cls 0
+not-offered activate @cls 1
+
+[actions]
+p1 cast @wink
+
+[expect]
+zone @wink stack
+not-offered activate @cls 0
+not-offered activate @cls 1

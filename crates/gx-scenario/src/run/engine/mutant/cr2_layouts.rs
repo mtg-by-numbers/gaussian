@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::cr2_layouts`: the wrong engines of the
-//! wave-2 `layouts` lane (CR 701.27, 701.28, 709, 710, 712, 716, 719). Most effects
+//! wave-2 `layouts` lane (CR 701.27, 701.28, 709, 710, 712, 716, 717, 719). Most effects
 //! are made in the card table (`program::cr2_layouts`) and in the face row
 //! ([`Hooks::row`](super::hooks::Hooks::row)); `StaleTransformRuns` edits the
 //! store after an action, outside `emit` (a fixture, never a game). Only this
@@ -93,6 +93,17 @@ group! {
     /// A prototyped permanent reads only the prototype face's static abilities
     /// instead of keeping the normal face's printed abilities (CR 719.5).
     PrototypeAbilitiesLost,
+    /// A Class enchantment's statics ignore level gating and all apply at level 1
+    /// (CR 717.2a).
+    ClassLevelsIgnored,
+    /// A Class level-2 bar has instant timing and no sorcery bar gate (CR 717.2a).
+    ClassBarAtInstantSpeed,
+    /// A Class level-3 bar requires level 1 instead of level 2, so it skips
+    /// levels (CR 717.2a).
+    ClassBarSkipsLevels,
+    /// A Class enchantment's level-1 statics require level 2 instead of applying
+    /// at level 1 (CR 717.1, 717.2d).
+    ClassStartsAtZero,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -131,6 +142,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PrototypeShown, &["719.4"]),
     (M::PrototypeIgnoredOnBattlefield, &["719.3b"]),
     (M::PrototypeAbilitiesLost, &["719.5"]),
+    (M::ClassLevelsIgnored, &["717.2a"]),
+    (M::ClassBarAtInstantSpeed, &["717.2a"]),
+    (M::ClassBarSkipsLevels, &["717.2a"]),
+    (M::ClassStartsAtZero, &["717.1", "717.2d"]),
 ];
 
 impl super::hooks::Hooks for M {
