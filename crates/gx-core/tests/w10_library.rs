@@ -452,16 +452,21 @@ fn a_search_puts_the_found_land_onto_the_battlefield_tapped_and_shuffles() {
     want.sort_unstable();
     assert_eq!(offered, want, "its own library's lands, by slot");
     assert!(done, "a search for a quality may find nothing (701.23b)");
-    // CR 701.23a, 401.2: the searcher looks at the cards it may find, and
-    // no other seat does; a card it may not find stays hidden.
-    for &s in &offered {
+    // CR 701.23a, 401.2: the searcher looks at every card in its library,
+    // including non-matching ones, and no other seat does.
+    let lib = w.library(me);
+    assert!(
+        lib.iter().any(|s| !offered.contains(s)),
+        "library also holds non-matching cards"
+    );
+    for &s in &lib {
         assert_eq!(w.g.slots[usize::from(s)].known, 1 << me, "slot {s}");
     }
-    for s in w.library(me) {
-        if !offered.contains(&s) {
-            assert_eq!(w.g.slots[usize::from(s)].known, 0, "slot {s}");
-        }
-    }
+    assert_eq!(
+        w.logged(at, K::LookAt),
+        before,
+        "one LookAt row per library card"
+    );
     // Pick the first land offered: entry 0.
     let found = offered[0];
     let o = w.apply(&q, 0);
@@ -476,6 +481,13 @@ fn a_search_puts_the_found_land_onto_the_battlefield_tapped_and_shuffles() {
     assert_eq!(w.library(me).len(), before - 1);
     assert_eq!(w.logged(at, K::Shuffle), 1, "the library is shuffled once");
     assert_eq!(w.g.slots[usize::from(found)].owner(), me);
+    for s in w.library(me) {
+        assert_eq!(
+            w.g.slots[usize::from(s)].known,
+            0,
+            "shuffle clears known on slot {s}"
+        );
+    }
 }
 
 /// CR 701.23b, 701.24a: a seat that finds nothing (it answers `DONE`)
@@ -662,4 +674,39 @@ fn put_onto_the_battlefield_by_flag() {
         100,
     );
     assert!(matches!(r, Err(ExecError::Unsupported(_))), "{r:?}");
+}
+
+/// CR 701.23a: searching a library emits `LookAt` only for cards the searching
+/// seat does not already know, in zone order, all in one batch.
+#[test]
+fn search_skips_look_at_for_already_known_cards() {
+    let (mut w, d0) = W::new(11);
+    let (spell, d) = held_by_next(&mut w, d0, TRAIL);
+    let me = d.seat;
+    let lib = w.library(me);
+    assert!(lib.len() >= 2);
+    // Mark the top card as already known by the searcher.
+    w.g.slots[usize::from(lib[0])].known |= 1 << me;
+    let at = w.log.1;
+    let o = cast(&mut w, &d, spell.slot);
+    let _q = to_search(&mut w, o);
+    let looks: Vec<_> = w.log.0[at..]
+        .iter()
+        .filter(|e| e.kind == K::LookAt as u8)
+        .copied()
+        .collect();
+    assert_eq!(
+        looks.len(),
+        lib.len() - 1,
+        "already-known card gets no second LookAt row"
+    );
+    let batch = looks[0].batch;
+    for (ev, &slot) in looks.iter().zip(lib[1..].iter()) {
+        assert_eq!(ev.batch, batch, "all LookAt rows share one batch");
+        assert_eq!(ev.a & 0xFFFF, u32::from(slot), "zone order");
+        assert_eq!(ev.b, 1 << me);
+    }
+    for &s in &lib {
+        assert_eq!(w.g.slots[usize::from(s)].known, 1 << me);
+    }
 }

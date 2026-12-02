@@ -395,6 +395,11 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
                 n: *n,
                 filter: words_filter(fw, 0, ids, m)?,
             }),
+            LegWord::Life(0) if m == Mutation::ZeroLifePaymentRefused => Ok(Leg {
+                kind: leg::LIFE,
+                n: u16::MAX,
+                filter: Filter::ANY,
+            }),
             LegWord::Life(n) => Ok(Leg {
                 kind: leg::LIFE,
                 n: *n,

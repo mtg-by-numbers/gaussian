@@ -20,22 +20,39 @@ use gx_state::zone::{self, status};
 use gx_view::ce::part::copy_val;
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::super::{Exec, ExecError, SEAT_LIMIT, live};
+use super::super::{Exec, ExecError, SEAT_LIMIT, derive_err, live};
 use super::At;
 
 impl Exec<'_> {
-    /// The `chars` entry of the live object `v` names, if it has one.
-    fn query_entry<G: EmitStore + Source>(
+    /// Pulls `ViewId::Chars` for a query op, surfacing capacity stalls.
+    fn pull_chars<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        Ok(())
+    }
+
+    /// The `chars` entry of the live object `v` names, if it has one.
+    /// Caller pulled `ViewId::Chars`.
+    fn query_entry<G: EmitStore + Source>(
+        &self,
+        g: &mut G,
+        d: &G::Derived,
         v: u32,
     ) -> Option<gx_state::store::d06_layers::ChEntry>
     where
         G::Derived: Buffer,
     {
         let si = live(g, v)?;
-        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
         gx_view::chars::get(&d.view(), si)
     }
 
@@ -52,11 +69,11 @@ impl Exec<'_> {
     }
 
     /// The name ids of two objects (CR 201.2a): both must exist and have a
-    /// name (id 0 is none).
+    /// name (id 0 is none). Caller pulled `ViewId::Chars`.
     fn query_names<G: EmitStore + Source>(
-        &mut self,
+        &self,
         g: &mut G,
-        d: &mut G::Derived,
+        d: &G::Derived,
         x: u32,
         y: u32,
     ) -> Option<(u32, u32)>
@@ -102,10 +119,11 @@ impl Exec<'_> {
     }
 
     /// The first live object at or after slot `from` that passes `f`.
+    /// Caller pulled `ViewId::Chars`.
     fn query_next<G: EmitStore + Source>(
-        &mut self,
+        &self,
         g: &mut G,
-        d: &mut G::Derived,
+        d: &G::Derived,
         f: &pf::Filter,
         from: usize,
     ) -> Option<u32>
@@ -133,10 +151,11 @@ impl Exec<'_> {
     }
 
     /// Whether `t` (a target) passes filter `f` for the running ability.
+    /// Caller pulled `ViewId::Chars`.
     fn query_passes<G: EmitStore + Source>(
-        &mut self,
+        &self,
         g: &mut G,
-        d: &mut G::Derived,
+        d: &G::Derived,
         f: &pf::Filter,
         t: u32,
     ) -> bool
@@ -228,6 +247,38 @@ impl Exec<'_> {
         self.stage(ev, pc)
     }
 
+    /// CR 201.2b: whether every object passing `f` has a distinct non-zero name.
+    fn names_distinct<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        f: &pf::Filter,
+        pc: u16,
+        bad: ExecError,
+    ) -> Result<bool, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.pull_chars(g, d, pc)?;
+        let mut names = [0u32; 32];
+        let mut n = 0usize;
+        let mut all = true;
+        let mut from = 0usize;
+        while let Some(o) = self.query_next(g, d, f, from) {
+            from = usize::from(ObjRef::from_u32(o).slot) + 1;
+            let name = self.query_entry(g, d, o).map_or(0, |e| e.name);
+            if name == 0 || names.iter().take(n).any(|&x| x == name) {
+                all = false;
+            }
+            let Some(cell) = names.get_mut(n) else {
+                return Err(bad);
+            };
+            *cell = name;
+            n += 1;
+        }
+        Ok(all)
+    }
+
     /// Runs one of the query ops, LINK, NOTE, REVEAL, LOOK_AT (CR 113.6, 603.4, 701.20).
     pub(super) fn query_step<
         J: Journal,
@@ -256,16 +307,23 @@ impl Exec<'_> {
             // CR 205.3, 702.73a: the object has the subtype (changed sets and changeling count).
             Opcode::HasSubtype => {
                 let id = Self::imm(c);
-                let r = x
-                    .and_then(|o| self.query_entry(g, d, o))
-                    .map(|e| gx_view::chars::has_subtype(self.work.derive.prog, &e, id));
+                let r = if let Some(o) = x {
+                    self.pull_chars(g, d, pc)?;
+                    self.query_entry(g, d, o)
+                        .map(|e| gx_view::chars::has_subtype(self.work.derive.prog, &e, id))
+                } else {
+                    None
+                };
                 self.query_set(a, r);
             }
             // CR 201.2a, 201.2c: shares a name / has a different one.
             Opcode::NameShares | Opcode::NameDiffers => {
                 let y = self.val(routine, c, pc, op)?;
                 let r = match (x, y) {
-                    (Some(x), Some(y)) => self.query_names(g, d, x, y),
+                    (Some(x), Some(y)) => {
+                        self.pull_chars(g, d, pc)?;
+                        self.query_names(g, d, x, y)
+                    }
                     _ => None,
                 };
                 self.query_set(
@@ -279,28 +337,20 @@ impl Exec<'_> {
             // CR 201.2b: every matching object has a name no other has.
             Opcode::NamesDistinct => {
                 let f = Self::query_filter(routine, b, pc, op)?;
-                let mut names = [0u32; 32];
-                let mut n = 0usize;
-                let mut all = true;
-                let mut from = 0usize;
-                while let Some(o) = self.query_next(g, d, &f, from) {
-                    from = usize::from(ObjRef::from_u32(o).slot) + 1;
-                    let name = self.query_entry(g, d, o).map_or(0, |e| e.name);
-                    if name == 0 || names.iter().take(n).any(|&x| x == name) {
-                        all = false;
-                    }
-                    let Some(cell) = names.get_mut(n) else {
-                        return Err(bad);
-                    };
-                    *cell = name;
-                    n += 1;
-                }
+                let all = self.names_distinct(g, d, &f, pc, bad)?;
                 self.query_set(a, Some(all));
             }
             // CR 208.1: the printed power (index 0) or toughness (1) of the
             // object's face, ignoring what effects changed.
             Opcode::BasePt => {
-                let Some(e) = x.and_then(|o| self.query_entry(g, d, o)) else {
+                let e = match x {
+                    Some(o) => {
+                        self.pull_chars(g, d, pc)?;
+                        self.query_entry(g, d, o)
+                    }
+                    None => None,
+                };
+                let Some(e) = e else {
                     self.query_set(a, None);
                     return Ok(());
                 };
@@ -329,6 +379,9 @@ impl Exec<'_> {
                     self.query_set(a, None);
                     return Ok(());
                 };
+                if n > 0 {
+                    self.pull_chars(g, d, pc)?;
+                }
                 let mut hits = 0;
                 for &t in ts.iter().take(n) {
                     hits += usize::from(self.query_passes(g, d, &f, t));

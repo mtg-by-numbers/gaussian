@@ -73,18 +73,17 @@ impl Exec<'_> {
     }
 
     /// The first slot from `from` whose object passes `f` for the
-    /// ability's controller, as an ObjRef.
+    /// ability's controller, as an ObjRef. Caller pulled `ViewId::Chars`.
     fn first_match<G: EmitStore + Source + ?Sized>(
-        &mut self,
+        &self,
         g: &mut G,
-        d: &mut G::Derived,
+        d: &G::Derived,
         f: &pf::Filter,
         from: usize,
     ) -> Option<u32>
     where
         G::Derived: Buffer,
     {
-        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
         let source = self.ctx_of(Ctx::Source);
         let cx = FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
@@ -143,11 +142,11 @@ impl Exec<'_> {
     /// Whether event-group member `o` passes `f`: a live phased-out member is
     /// skipped (CR 702.26b); pure `EVENT_GROUP` passes any other live or
     /// departed member directly, while extra clauses/atoms test live `chars`
-    /// or held LKI.
+    /// or held LKI. Caller pulled `ViewId::Chars` when `f` has extra clauses/atoms.
     fn group_member_passes<G: EmitStore + Source + ?Sized>(
-        &mut self,
+        &self,
         g: &mut G,
-        d: &mut G::Derived,
+        d: &G::Derived,
         f: &pf::Filter,
         o: ObjRef,
     ) -> bool
@@ -179,7 +178,6 @@ impl Exec<'_> {
         };
         let prog = self.work.derive.prog;
         if let Some(si) = si {
-            let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
             let v = d.view();
             let Some(e) = gx_view::chars::get(&v, si) else {
                 return false;
@@ -218,20 +216,29 @@ impl Exec<'_> {
         d: &mut G::Derived,
         f: &pf::Filter,
         idx: usize,
-    ) -> Option<u32>
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
     where
         G::Derived: Buffer,
     {
-        let (first, count) = self.group_run(g)?;
+        let Some((first, count)) = self.group_run(g) else {
+            return Ok(None);
+        };
+        if idx < count && !(f.n == 0 && f.atoms_n == 1) {
+            self.work
+                .derive
+                .pull(&*g, d, ViewId::Chars)
+                .map_err(derive_err(pc))?;
+        }
         for i in idx..count {
             let Some(o) = Self::group_member_at(g, first + i) else {
                 continue;
             };
             if self.group_member_passes(g, d, f, o) {
-                return Some(o.to_u32());
+                return Ok(Some(o.to_u32()));
             }
         }
-        None
+        Ok(None)
     }
 
     /// Index of `raw` inside the resolving event group, if present. Falls back
@@ -265,17 +272,18 @@ impl Exec<'_> {
         g: &mut G,
         d: &mut G::Derived,
         f: &pf::Filter,
-    ) -> u32
+        pc: u16,
+    ) -> Result<u32, ExecError>
     where
         G::Derived: Buffer,
     {
         let Some((first, count)) = self.group_run(g) else {
-            return 0;
+            return Ok(0);
         };
         if f.n == 0 && f.atoms_n == 1 {
             let r = g.regions();
             let Some(members) = r.targets.get(first..first + count) else {
-                return 0;
+                return Ok(0);
             };
             let mut n = 0u32;
             for &t in members {
@@ -289,8 +297,12 @@ impl Exec<'_> {
                     n += 1;
                 }
             }
-            return n;
+            return Ok(n);
         }
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
         let mut n = 0u32;
         for i in 0..count {
             let Some(o) = Self::group_member_at(g, first + i) else {
@@ -300,7 +312,7 @@ impl Exec<'_> {
                 n += 1;
             }
         }
-        n
+        Ok(n)
     }
 
     /// Runs `FOR_EACH_OBJ`, `FOR_EACH_SEAT`, `COUNT` or `GET`.
@@ -321,8 +333,12 @@ impl Exec<'_> {
             Opcode::ForEachObj => {
                 let f = Self::filter_at(routine, b, pc, op)?;
                 let first = if f.is_event_group() {
-                    self.first_group_match(g, d, &f, 0)
+                    self.first_group_match(g, d, &f, 0, pc)?
                 } else {
+                    self.work
+                        .derive
+                        .pull(&*g, d, ViewId::Chars)
+                        .map_err(derive_err(pc))?;
                     self.first_match(g, d, &f, 0)
                 };
                 match first {
@@ -337,8 +353,12 @@ impl Exec<'_> {
             Opcode::Count => {
                 let f = Self::filter_at(routine, b, pc, op)?;
                 let n = if f.is_event_group() {
-                    self.count_group(g, d, &f)
+                    self.count_group(g, d, &f, pc)?
                 } else {
+                    self.work
+                        .derive
+                        .pull(&*g, d, ViewId::Chars)
+                        .map_err(derive_err(pc))?;
                     let (mut n, mut from) = (0u32, 0usize);
                     while let Some(o) = self.first_match(g, d, &f, from) {
                         n += 1;
@@ -355,7 +375,7 @@ impl Exec<'_> {
                     }
                     return Ok(());
                 };
-                match self.get(g, d, v, Self::imm(c) as u8) {
+                match self.get(g, d, v, Self::imm(c) as u8, pc)? {
                     Some(x) => self.set(a, x),
                     // CR 608.2b: an object that is gone leaves the register dead.
                     None => {
@@ -397,63 +417,72 @@ impl Exec<'_> {
         d: &mut G::Derived,
         v: u32,
         p: u8,
-    ) -> Option<u32>
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
     where
         G::Derived: Buffer,
     {
         if p == prop::LIFE {
-            return Self::life_of(g, v);
+            return Ok(Self::life_of(g, v));
         }
         let Some(si) = live(g, v) else {
             // CR 113.7a, 603.10a, 608.2h: a departed ability source or
             // event-group member reads its held LKI.
             if p == prop::OWNER {
-                return crate::act::held_lki_owner(g, self.group, v);
+                return Ok(crate::act::held_lki_owner(g, self.group, v));
             }
             if p == prop::ATTACHED {
-                return crate::act::lki::held_lki_host(g, self.group, v);
+                return Ok(crate::act::lki::held_lki_host(g, self.group, v));
             }
             if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
-                let f = crate::act::lki::held_lki_kicks(g, self.group, v)?;
-                return Some(Self::decode_kick(f, p));
+                return Ok(crate::act::lki::held_lki_kicks(g, self.group, v)
+                    .map(|f| Self::decode_kick(f, p)));
             }
-            let e = crate::act::held_lki(g, self.group, v)?;
-            return match p {
+            let Some(e) = crate::act::held_lki(g, self.group, v) else {
+                return Ok(None);
+            };
+            return Ok(match p {
                 prop::CONTROLLER => Some(u32::from(e.controller())),
                 prop::POWER => Some(e.power as i32 as u32),
                 prop::TOUGHNESS => Some(e.toughness as i32 as u32),
                 prop::MANA_VALUE => Some(u32::from(e.mana_value)),
                 _ => None,
-            };
+            });
         };
         if p == prop::OWNER {
-            return g.regions().slots.get(si).map(|s| u32::from(s.owner()));
+            return Ok(g.regions().slots.get(si).map(|s| u32::from(s.owner())));
         }
         // CR 301.5, 303.4, 603.10c, 702.26b: a resolving live `Unattach`/re-`Attach`
         // trigger reads its captured pre-batch host LKI; otherwise live, phased-in link.
         if p == prop::ATTACHED {
             if let Some(host) = crate::act::lki::held_live_lki_host(g, v) {
-                return host;
+                return Ok(host);
             }
             let host = crate::trigger::attached_of(g.regions().slots, v);
-            return (host != 0).then_some(host);
+            return Ok((host != 0).then_some(host));
         }
         if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
-            let sl = g.regions().slots.get(si)?;
-            return Some(Self::decode_kick(crate::act::lki::slot_kicks(sl), p));
+            return Ok(g
+                .regions()
+                .slots
+                .get(si)
+                .map(|sl| Self::decode_kick(crate::act::lki::slot_kicks(sl), p)));
         }
-        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
         let e = gx_view::chars::get(&d.view(), si);
-        match p {
-            prop::CONTROLLER => Some(match e {
-                Some(e) => u32::from(e.controller()),
-                None => u32::from(g.regions().slots.get(si)?.controller()),
-            }),
+        Ok(match p {
+            prop::CONTROLLER => match e {
+                Some(e) => Some(u32::from(e.controller())),
+                None => g.regions().slots.get(si).map(|s| u32::from(s.controller())),
+            },
             prop::POWER => e.map(|e| e.power as i32 as u32),
             prop::TOUGHNESS => e.map(|e| e.toughness as i32 as u32),
             prop::MANA_VALUE => e.map(|e| u32::from(e.mana_value)),
             _ => None,
-        }
+        })
     }
 
     /// `NEXT` over a `FOR_EACH_OBJ` or `FOR_EACH_SEAT` head `h` at `head`:
@@ -476,9 +505,16 @@ impl Exec<'_> {
         let next = if h.op == Opcode::ForEachObj {
             let f = Self::filter_at(routine, b, pc, Opcode::Next)?;
             if f.is_event_group() {
-                cur.and_then(|v| self.group_pos(g, v))
-                    .and_then(|pos| self.first_group_match(g, d, &f, pos + 1))
+                if let Some(pos) = cur.and_then(|v| self.group_pos(g, v)) {
+                    self.first_group_match(g, d, &f, pos + 1, pc)?
+                } else {
+                    None
+                }
             } else {
+                self.work
+                    .derive
+                    .pull(&*g, d, ViewId::Chars)
+                    .map_err(derive_err(pc))?;
                 let from = match cur {
                     Some(v) if v >= SEAT_LIMIT => usize::from(ObjRef::from_u32(v).slot) + 1,
                     _ => usize::MAX,

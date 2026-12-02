@@ -18,6 +18,8 @@ group! {
     CostLegsDropped,
     /// The card table drops life payments (CR 119.4).
     LifeFree,
+    /// A life payment of 0 is refused like a payment exceeding the life total (CR 119.4b).
+    ZeroLifePaymentRefused,
     /// A permanent sacrificed or a card discarded goes to exile, not its
     /// owner's graveyard (CR 701.21, 701.21a, 701.9, 701.9a).
     PaidToExile,
@@ -60,6 +62,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FilterResidualIgnored, &["115.1"]),
     (M::CostLegsDropped, &["602.2b"]),
     (M::LifeFree, &["119.4"]),
+    (M::ZeroLifePaymentRefused, &["119.4b"]),
     (M::PaidToExile, &["701.21", "701.21a", "701.9", "701.9a"]),
     (M::CostChoiceIgnored, &["701.9b"]),
     (M::ActivateAnyTime, &["602.5d"]),
@@ -97,5 +100,32 @@ impl<G: Layout> Game<G> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Mutation;
+    use crate::{ledger, run};
+
+    #[test]
+    fn zero_life_payment_refused_fails_at_offered_activate() {
+        let root = ledger::root().expect("repo root");
+        let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+        let path = root.join("scenarios/119/paying-zero-life-is-always-possible.scn");
+        let good = run::run_file(&root, &path, &pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, run::Outcome::Pass);
+        let m = Mutation::by_name("ZeroLifePaymentRefused").expect("mutant registered");
+        let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut run::CoreEngine::mutant(m));
+        assert_eq!(why, Some(run::Failure::Expectation), "{bad:?}");
+        let run::Outcome::Fail(ps) = &bad.outcome else {
+            panic!("expected Fail, got {:?}", bad.outcome);
+        };
+        assert_eq!(ps[0].line, 21, "unexpected failure: {ps:?}");
+        assert_eq!(
+            ps[0].msg,
+            "expected Offered(true, Activate, [Handle(\"lantern\"), Int(0)]), engine has offered false",
+            "unexpected failure: {ps:?}"
+        );
     }
 }

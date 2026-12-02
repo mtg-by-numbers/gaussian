@@ -35,7 +35,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::status;
 use gx_view::derive::{Buffer, Source, ViewId};
 
-use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, live};
+use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, derive_err, live};
 use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
@@ -64,7 +64,7 @@ impl Exec<'_> {
                     .ok_or(ExecError::Operand { pc, op })?;
                 // A dead register (CR 608.2b) reads as no object.
                 let o = self.val(routine, c, pc, op)?.unwrap_or(0);
-                let yes = self.passes(g, d, &f, o);
+                let yes = self.passes(g, d, &f, o, pc)?;
                 self.set(a, u32::from(yes));
             }
             Opcode::ChooseMay => {
@@ -158,21 +158,25 @@ impl Exec<'_> {
         d: &mut G::Derived,
         f: &pf::Filter,
         o: u32,
-    ) -> bool
+        pc: u16,
+    ) -> Result<bool, ExecError>
     where
         G::Derived: Buffer,
     {
         let Some(si) = live(g, o) else {
-            return false;
+            return Ok(false);
         };
         if g.regions()
             .slots
             .get(si)
             .is_none_or(|s| s.status & status::PHASED_OUT != 0)
         {
-            return false;
+            return Ok(false);
         }
-        let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
         let slot = |k: Slot| self.ctx.slots.get(k as usize).copied().unwrap_or(0);
         let source = slot(Slot::Source);
         let cx = FilterCx {
@@ -186,8 +190,8 @@ impl Exec<'_> {
         };
         let prog = self.work.derive.prog;
         let v = d.view();
-        gx_view::chars::get(&v, si)
-            .is_some_and(|e| pf::test(f, &gx_view::chars::candidate(prog, &e, o, f), &cx))
+        Ok(gx_view::chars::get(&v, si)
+            .is_some_and(|e| pf::test(f, &gx_view::chars::candidate(prog, &e, o, f), &cx)))
     }
 
     /// `MODE` (CR 601.2b: the mode word, a bit per chosen mode) or

@@ -563,7 +563,9 @@ with any member puts the source of every layer-2 entry in R only when the
 header's `CONTROL_REACHED` bit is set (see "Header bits" below): a source that
 no other control entry can reach keeps the controller it was committed with, so
 one control effect adds nothing. `ce` decides the bit at build, from layers 1
-and 2 only, so it costs nothing when no control effect is in play.
+and 2 only, so it costs nothing when no control effect is in play; when an
+attachment moves while `CONTROL_REACHED` is set (or on a layer-2 entry's source
+while `CONTROL_ENTRY` is set), `ce` rebuilds to re-decide it.
 
 **Rollback.** A rollback sets dirty what the forward event set dirty, from the
 restored bytes: a restored `attached` link sets the host it names before and
@@ -630,13 +632,17 @@ set was written since (view word 10, the **record-write count**, which `emit`
 bumps on `CeAdd` and `CeEnd` and rollback on every record, free-mask or
 locked-set restore, equals view word 11, the count at the last build; the
 `CE` facet cannot say this, being in every zone move's write-set); no static
-entry's source has a dirty input; no slot with a dirty input has a static
-that functions in its zone (CR 604.5, 604.6); no slot with a dirty
-controller or zone moves the header's control bit (`CONTROLS`, "Header bits"): its `ctl_base` set under a clear bit, or clear under a set bit that
-no layer-2 control entry holds; and, while some live record has
-a locked scope (CR 611.2c), no slot is dirty at all, since a zone move takes
-the moved slot out of every locked set (CR 400.7) and the header checksum
-reads the sets. The test walks the dirty summary, never S. A game with no
+entry's source has a dirty non-attach input; no slot with a dirty non-attach
+input has a static that functions in its zone (CR 604.5, 604.6); no slot with a
+dirty controller or zone moves the header's control bit (`CONTROLS`, "Header
+bits"): its `ctl_base` set under a clear bit, or clear under a set bit that no
+layer-2 control entry holds; while `CONTROL_REACHED` is set, no slot is dirty in
+`ATTACH` (and while `CONTROL_ENTRY` is set, no layer-2 entry's source is dirty
+in `ATTACH`), so attachment moves re-decide `CONTROL_REACHED` while boards with
+no control entries stay quiet; and, while some live record has a locked scope
+(CR 611.2c), no slot is dirty in the non-attach inputs, since a zone move takes
+the moved slot out of every locked set (CR 400.7) and the header checksum reads
+the sets. The test walks the dirty summary, never S. A game with no
 statics and no resolved effects never rebuilds `ce` after its first build.
 `incremental_oracle` proves the gate against a rebuild from zero, with
 statics, a CDA working in every zone, and plain and locked records.
@@ -672,8 +678,8 @@ build, so a refresh tests one u16 and never decodes the list.
 | `REMOVE_ALL` | 1 | some entry removes all abilities (CR 613.1f) | the seed's widening test: R is every slot, whatever is dirty |
 | `CONTROLS` | 2 | some entry changes control, or a slot's `ctl_base` is away from its base | control follow (`ce::controls`), and the quiet test of `ce` (a dirty slot whose `ctl_base` flips it) |
 | `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | `chars::copies`, which `act_sets` and `trig_index` call to decide whether a slot's abilities come from a copied face |
-| `CONTROL_ENTRY` | 8 | some layer-2 entry changes control | the seed's widening test (it decodes only layer-2 entries when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
-| `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R |
+| `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (it decodes only layer-2 entries when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
+| `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R; and the quiet test of `ce`, which rebuilds to re-decide the bit when an attachment moves while it is set |
 
 An effect whose filter or value reads a field that its own layer or a later
 layer writes, outside a candidate pair, carries `full_walk`: when it is live,
