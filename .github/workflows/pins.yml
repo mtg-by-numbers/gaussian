@@ -255,7 +255,7 @@ jobs:
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
           eval "$(tools/toolchain.sh env)"
-          if [ "$EVENT" = push ] && git rev-parse --verify -q HEAD^1 >/dev/null &&
+          if { [ "$EVENT" = push ] || [ "$EVENT" = schedule ]; } && git rev-parse --verify -q HEAD^1 >/dev/null &&
             git diff --name-only HEAD^1 HEAD | python3 -I tools/ci/pins.py --only-ours >/dev/null 2>&1; then
             echo "coverage: HEAD is a pins-only commit; skipping"
             echo "changed=0" >> "$GITHUB_OUTPUT"
