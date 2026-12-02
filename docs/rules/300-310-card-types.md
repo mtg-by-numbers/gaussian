@@ -58,7 +58,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 301.4 | No artifact-specific characteristics | none | `definition` | definition |
 | 301.5 | Equipment attaches only to a creature | `gx-core::exec` attach op legality check | `check` | follows |
 | 301.5a | Equipped creature | `gx-compile::filter` atom attached-to | `filter` | follows |
-| 301.5b | Equipment enters unattached; equip; illegal attachments | `gx-core::control::sba` (704.5n); `gx-compile::keyword` equip row | `check` | partial: an illegal attach moves, then the SBA unattaches |
+| 301.5b | Equipment enters unattached; equip; illegal attachments | `gx-core::exec::attach` and `gx-compile::keyword` equip row; `gx-core::control::sba` (704.5n) for illegal attachments | `check` | partial: an illegal attach moves, then the SBA unattaches |
 | 301.5c | An Equipment creature cannot equip (unless reconfigure); an illegal one becomes unattached | `gx-core::exec` attach check; `gx-core::control::sba` | `check` | partial: Equipment creature not detached |
 | 301.5d | Equipment controller is separate from the creature's | `gx-state::store` `CONTROLLER` per object | `table` | unknown: not reached |
 | 301.5e | Putting an Equipment onto the battlefield attached to an illegal object | `gx-core::exec` move op enters unattached | `op` | unknown |

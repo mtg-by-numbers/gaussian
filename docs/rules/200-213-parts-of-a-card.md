@@ -78,10 +78,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 202.1 | Where the mana cost is printed | `gx-prog::card` face mana cost | `definition` | n/a |
 | 202.1a | The mana cost is what is spent to cast it | `gx-core::cost` (CR 601.2f) | `op` | follows |
 | 202.1b | Objects with no mana cost | `gx-compile::layout` sets `Face::no_cost` (`layout.rs:634`), distinct from `{0}`, and `gx-core::control::cast` gates casting on it (`cast.rs:265`) | `table` | follows: no mana cost |
-| 202.2 | Colour comes from the mana cost's symbols | `gx-compile::layout` face colours from the cost | `compile` | follows |
-| 202.2a | The five colours and their symbols | `gx-prog::table` colours | `table` | follows |
-| 202.2b | No coloured symbol: colourless | `gx-compile::layout` | `compile` | follows |
-| 202.2c | Several colours: multicoloured | `gx-view::chars` multicoloured signature bit | `view` | follows |
+| 202.2 | Colour comes from the mana cost's symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`); scenario harness mirrors it in `program/face.rs` | `compile` | follows |
+| 202.2a | The five colours and their symbols | `gx-compile::layout` face colours from the cost (`layout.rs:621`, WUBRG bits); scenario harness mirrors it in `program/face.rs` | `table` | follows |
+| 202.2b | No coloured symbol: colourless | `gx-compile::layout` face colours from the cost (`layout.rs:621`, zero bits -> colourless); scenario harness mirrors it in `program/face.rs` | `compile` | follows |
+| 202.2c | Several colours: multicoloured | `gx-compile::layout` face colours from the cost (`layout.rs:621`, bit 6) and `gx-view::chars` multicoloured signature bit; scenario harness mirrors it in `program/face.rs` | `view` | follows |
 | 202.2d | Hybrid and Phyrexian symbols give all their colours | `gx-compile::layout` | `compile` | follows |
 | 202.2e | Colour indicator | `gx-compile::layout` face colours include the indicator | `compile` | follows |
 | 202.2f | Effects change colour | `gx-view::ce` layer 5 | `view` | follows |

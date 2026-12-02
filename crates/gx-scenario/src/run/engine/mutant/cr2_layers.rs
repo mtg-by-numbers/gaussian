@@ -64,8 +64,13 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoncreatureKeepsSize, &["208.3"]),
     (M::FaceSizeDropped, &["208.1"]),
     (M::NoSizeIsOne, &["208.5"]),
-    (M::FaceColoursDropped, &["105.1", "105.2", "105.2a", "105.2b"]),
-    (M::ColourlessIsWhite, &["105.2c"]),
+    (
+        M::FaceColoursDropped,
+        &[
+            "105.1", "105.2", "105.2a", "105.2b", "202.2", "202.2a", "202.2c",
+        ],
+    ),
+    (M::ColourlessIsWhite, &["105.2c", "202.2b"]),
     (M::LoseAllDropped, &["113.10", "113.10b", "113.10c"]),
 ];
 

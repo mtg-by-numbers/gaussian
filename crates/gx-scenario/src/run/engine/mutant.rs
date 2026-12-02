@@ -141,6 +141,7 @@ groups! {
     cr_702b::Cr702b + HOMES,
     cr_703_7::Cr7037,
     cr_8_903::Cr8903,
+    cr_608_copy_token::Cr608CopyToken,
     cr_609_impossible::Cr609Impossible,
     cr_613_stamp_attach::Cr613StampAttach,
     cr2_game::Cr2Game,

@@ -1,0 +1,57 @@
+# A resolving copy of a permanent spell becomes a token as it enters the
+# battlefield (CR 608.3f, 707.10f), while the original cast creature spell
+# enters as a non-token permanent: two creatures end on the battlefield, one
+# of them a token and the cast card not a token.
+scenario a-permanent-spell-copy-enters-as-a-token-permanent
+cites 608.3f 707.10f
+source cr-rule 608.3f
+seats 4
+format duel
+tag resolve copy token
+def "Marsh Vole" creature 2/2 cost {1} keywords flash
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+card p3 hand "Marsh Vole" as @vole
+card p3 hand "Echo Rite" as @echo
+mana p3 {1}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p3 main1
+priority p3
+
+[actions]
+p3 cast @vole
+p3 cast @echo target @vole
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 stack 2
+decision p3 priority main1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 battlefield 1
+count p3 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 battlefield 2
+count p3 stack 0
+tokens p3 1 creature
+zone @vole battlefield

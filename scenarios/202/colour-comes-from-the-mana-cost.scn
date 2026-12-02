@@ -1,0 +1,29 @@
+# A card's colour comes from the coloured mana symbols in its mana cost:
+# single-coloured, multicoloured for two or more, and colourless with none
+# (CR 202.2, 202.2a, 202.2b, 202.2c).
+scenario colour-comes-from-the-mana-cost
+cites 202.2 202.2a 202.2b 202.2c
+source cr-rule 202.2
+seats 2
+format duel
+tag colour cost
+def "Ember Hound" creature 2/1 cost {1}{R}
+def "Prism Drake" creature 2/2 cost {W}{U}
+def "Plain Golem" artifact creature 2/2 cost {3}
+def "Dusk Wyrm" creature 3/3 cost {B}{R}{G}
+
+[setup]
+card p1 battlefield "Ember Hound" as @hound
+card p1 battlefield "Prism Drake" as @drake
+card p1 battlefield "Plain Golem" as @golem
+card p1 battlefield "Dusk Wyrm" as @wyrm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @hound R
+colour @drake W U
+colourless @golem
+colour @wyrm B R G

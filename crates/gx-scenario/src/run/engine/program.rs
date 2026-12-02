@@ -295,6 +295,7 @@ impl ScenarioProgram {
 
     fn row(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Row, String> {
         let (power, toughness) = d.pt.unwrap_or((0, 0));
+        let mut cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
         let mut face = Face {
             types: d.types,
             supertypes: d.supertypes,
@@ -304,7 +305,7 @@ impl ScenarioProgram {
             no_cost: d.cost.is_none(),
             ..Face::default()
         };
-        face::build(&mut face, &d.face, mutation);
+        face::build(&mut face, &d.face, &cost, mutation);
         match mutation {
             Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
             Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
@@ -312,7 +313,6 @@ impl ScenarioProgram {
             Mutation::NoncreaturesAttack => face.types |= CREATURE,
             _ => {}
         }
-        let mut cost = pips(d.cost.as_deref().unwrap_or(""), false)?;
         if matches!(
             mutation,
             Mutation::ManaCostFree | Mutation::SpellCostDropped
