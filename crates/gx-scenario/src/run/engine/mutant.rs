@@ -156,7 +156,7 @@ groups! {
     moves::Moves + HOMES,
     start::Start,
     cast::Cast + SCOPED,
-    rules::Rules,
+    rules::Rules + SCOPED,
     replace::Replace + SCOPED,
     leave::Leave,
     combat::Combat,

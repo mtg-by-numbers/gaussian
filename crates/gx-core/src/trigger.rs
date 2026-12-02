@@ -380,13 +380,19 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 continue;
             }
             match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
-                EntryMatch::Leader(ctl) => out.push(Match {
-                    entry: i as u16,
-                    row: ri as u16,
-                    from,
-                    ctl,
-                    subject: at.subject,
-                })?,
+                EntryMatch::Leader(ctl) => {
+                    // CR 603.2, 510.2: a per-recipient damage row's later
+                    // occurrence to the same recipient joins its leader.
+                    let cont = ev.kind == K::DamageDealt as u8
+                        && dmgtrig::continues(prog, (&e, i as u16), rows, ev, out);
+                    out.push(Match {
+                        entry: i as u16,
+                        row: ri as u16,
+                        from,
+                        ctl: if cont { ctl | group::BATCH_CONT } else { ctl },
+                        subject: at.subject,
+                    })?
+                }
                 EntryMatch::GroupMember(ctl) => {
                     group::append_continuation(out, i as u16, ri as u16, from, ctl, at.subject)?;
                 }
@@ -562,7 +568,13 @@ where
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
             let live_unattach = e.flags & flags::LOOK_BACK != 0
                 && matches!(ev.event_kind(), Some(K::Unattach | K::Attach));
-            (e, live_unattach, record(&e, &ev, batch, x))
+            let mut p = record(&e, &ev, batch, x);
+            // CR 120.3: a per-recipient damage trigger's amount is the group's sum.
+            if ev.kind == K::DamageDealt as u8 {
+                let n = dmgtrig::amount(rows, m, mi, x);
+                p.amount = u16::try_from(n).unwrap_or(u16::MAX);
+            }
+            (e, live_unattach, p)
         };
         let named = link::named_of(g, &e, &mut p);
         if named != 0 {

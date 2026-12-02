@@ -405,6 +405,9 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         return Err("engine:triggered mana ability".into());
     }
     this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
+    if let T::Damage(x) = ev {
+        this |= crate::dmgtrig::this_bits(x);
+    }
     Ok(TriggerRow {
         on,
         seat,

@@ -4,16 +4,19 @@
 //! colours and landwalk types from its compiled row (`Row::mech`), and the
 //! two facts the block check reads, whether any face has landwalk and the
 //! subtype ids of the five basic land types (CR 301.5, 303.4, 702.5a,
-//! 702.14c, 702.16a).
+//! 702.14c, 702.16a); each face's printed ward cost and the program's ward
+//! table, the costs the compact ward code cannot hold (CR 702.21a).
 //!
 //! Cost: built once with the program; `Program::face` stays one copy of a
-//! prebuilt face, and the two facts are field reads. Nothing per event,
-//! per decision or per slot.
+//! prebuilt face, and the facts are field reads (a ward cost is one row
+//! read, asked only for a face with the ward bit). Nothing per event, per
+//! decision or per slot.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use gx_compile::filter::Subtypes;
 use gx_compile::layout::Row;
+use gx_prog::spell::{GENERIC, Pips};
 use gx_view::ce::part::Face;
 
 /// The basic land types in [`Facts::basics`] order (CR 305.6).
@@ -30,6 +33,45 @@ pub struct Facts {
     /// The card types of each subtype id (`Program::subtype_types`, CR
     /// 205.3g to 205.3q), by id.
     kinds: Vec<u16>,
+    /// The ward table (`Program::ward_costs`, [`ward_table`]).
+    ward: Vec<Pips>,
+}
+
+/// The most entries a ward code can index (CR 702.21a; the ward code's
+/// table index is 7 bits).
+const WARD_MAX: usize = 128;
+
+/// Whether the compact ward code holds `p` exactly: generic at most 15 and
+/// at most one other lane, with count 1 (the rule `encode_ward` packs by).
+fn compact(p: &Pips) -> bool {
+    let generic = p.get(GENERIC).copied().unwrap_or(0);
+    let mut lanes = p.iter().take(GENERIC).filter(|&&n| n > 0);
+    generic <= 15 && lanes.next().is_none_or(|&n| n == 1) && lanes.next().is_none()
+}
+
+/// Every distinct printed ward cost of `rows` the compact ward code cannot
+/// hold, in row order; an error past [`WARD_MAX`] entries.
+pub(super) fn ward_table(rows: &[Row]) -> Result<Vec<Pips>, String> {
+    let mut table: Vec<Pips> = Vec::new();
+    for w in rows.iter().filter_map(|r| r.mech.ward) {
+        if !compact(&w) && !table.contains(&w) {
+            table.push(w);
+        }
+    }
+    if table.len() > WARD_MAX {
+        return Err("ward table full".into());
+    }
+    Ok(table)
+}
+
+/// The printed ward cost of card id `card` (row `card - 1`), all zero when
+/// it has none (`Program::ward_cost`, CR 702.21a).
+pub(super) fn ward_cost(rows: &[Row], card: u16) -> Pips {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .and_then(|r| r.mech.ward)
+        .unwrap_or([0; 8])
 }
 
 impl Facts {
@@ -50,6 +92,7 @@ impl Facts {
             landwalk: rows.iter().any(|r| r.mech.landwalk != 0),
             basics,
             kinds,
+            ward: ward_table(rows)?,
         })
     }
 
@@ -67,6 +110,11 @@ impl Facts {
     /// Forest.
     pub fn basics(&self) -> [u16; 5] {
         self.basics
+    }
+
+    /// The ward table, built once ([`ward_table`]).
+    pub fn ward_costs(&self) -> &[Pips] {
+        &self.ward
     }
 }
 

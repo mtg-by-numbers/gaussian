@@ -43,4 +43,7 @@ pub enum Expr {
     /// CR 608.2h, 208.1, 202.3: a characteristic of one object, as it is now
     /// or, if it has left its zone, as it last existed.
     Of(Prop, ObjRef),
+    /// CR 603.2, 120.3: the amount of the triggering damage event, summed
+    /// over the group ("that much").
+    EventAmount,
 }

@@ -122,7 +122,8 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     } else {
         t.this
     } | if batch { this::BATCH } else { 0 }
-        | if reads_group { this::GROUP } else { 0 };
+        | if reads_group { this::GROUP } else { 0 }
+        | super::cr2_combat::this_bits(&t.on, mutation);
     let targets = if mutation == Mutation::TriggerTargetsDropped {
         Vec::new()
     } else {

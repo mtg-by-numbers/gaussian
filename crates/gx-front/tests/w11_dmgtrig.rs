@@ -41,15 +41,17 @@ fn refusal(ev: &str) -> String {
 
 #[test]
 fn registers_its_kinds_and_version() {
-    assert_eq!(dmgtrig::VERSION, "dmgtrig/2");
+    assert_eq!(dmgtrig::VERSION, "dmgtrig/3");
     assert!(dmgtrig::KINDS.contains(&"EventSpec::Damage"));
     assert!(dmgtrig::KINDS.contains(&"DamageRecipients::Players"));
+    assert!(dmgtrig::KINDS.contains(&"DamageGrouping::Recipient"));
+    assert!(dmgtrig::KINDS.contains(&"Expr::EventAmount"));
     let f = families::ALL
         .iter()
         .find(|f| f.name == "dmgtrig")
         .expect("the family is registered");
     assert_eq!(f.kinds, dmgtrig::KINDS);
-    assert_eq!(f.version, "dmgtrig/2");
+    assert_eq!(f.version, "dmgtrig/3");
 }
 
 /// CR 603.2, 510.2: "whenever this deals combat damage to a player".
@@ -116,14 +118,50 @@ fn any_recipient_is_either() {
     assert_eq!(d.recipients, Recipients::Either);
 }
 
-/// Refusals by name: grouped by recipient (counted for the later engine design), a chosen
-/// target, an event object, other kinds and groupings.
+/// CR 603.2, 510.2: damage grouped by recipient ("whenever one or more creatures you
+/// control deal combat damage to a player", "whenever this is dealt damage").
+#[test]
+fn grouped_by_recipient() {
+    let d = lower(&spec(ANY, PLAYERS, "Combat", "Recipient", "Source")).unwrap();
+    assert_eq!(d.per, Per::Recipient);
+    let o = format!(r#"{{"Objects":{SRC}}}"#);
+    let d = lower(&spec(ANY, &o, "Any", "Recipient", "Recipient")).unwrap();
+    assert_eq!((d.per, d.subject), (Per::Recipient, Subject::Recipient));
+}
+
+/// A whole ability: "whenever this is dealt damage, you gain that much life" lowers
+/// `EventAmount` to `Expr::EventAmount` (CR 603.2, 120.3); outside a damage trigger's
+/// body it refuses by its kind as before.
+#[test]
+fn that_much_lowers_in_a_damage_trigger_only() {
+    let gain = r#"{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"GainLife",
+        "args":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
+        "amount":{"kind":"EventAmount"}}}}}]}"#;
+    let o = format!(r#"{{"Objects":{SRC}}}"#);
+    let ev = spec(ANY, &o, "Any", "Recipient", "Recipient");
+    let a = |ev: &str| {
+        json(&format!(
+            r#"{{"kind":"Triggered","args":{{"intervening_if":null,"limits":{{}},
+            "announcement":{{"modes":null,"targets":[]}},"body":{gain},"event":{ev}}}}}"#
+        ))
+    };
+    let lowered = format!("{:?}", ability::ability(&a(&ev)).expect("lowers"));
+    assert!(lowered.contains("EventAmount"), "{lowered}");
+    let upkeep = r#"{"Turn":{"players":{"kind":"One","args":{"kind":"AbilityController"}},
+        "point":"UpkeepBegins"}}"#;
+    assert_eq!(
+        ability::ability(&a(upkeep)).err(),
+        Some("Expr::EventAmount".to_owned())
+    );
+    assert_eq!(
+        gx_front::lower::filter::number(&json(r#"{"kind":"EventAmount"}"#)).err(),
+        Some("Expr::EventAmount".to_owned())
+    );
+}
+
+/// Refusals by name: a chosen target, an event object, other kinds and groupings.
 #[test]
 fn refusals_by_shape() {
-    assert_eq!(
-        refusal(&spec(SRC, PLAYERS, "Combat", "Recipient", "Source")),
-        "shape:damage grouped by recipient"
-    );
     assert_eq!(
         refusal(&spec(SRC, PLAYERS, "Combat", "Batch", "Source")),
         "shape:damage grouping"

@@ -12,12 +12,17 @@
 //! | any | objects the filter accepts | the recipient | `ON_RECIPIENT` |
 //! | "this" | objects the filter accepts | the recipient | `ON_RECIPIENT`, `SRC_SELF` |
 //!
+//! Damage grouped by recipient (one trigger per recipient of a batch for every
+//! source that passes, CR 603.2, 510.2) sets [`this::PER_RECIPIENT`] on the row's
+//! `this` byte ([`this_bits`]): the `seat` byte has no free bit. Its body's
+//! `Expr::EventAmount` reads the sum dealt to that recipient (CR 120.3).
+//!
 //! Design: [08-triggers.md](../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::filter::Refusal;
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients};
 use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
-use gx_prog::spell::{On, seat};
+use gx_prog::spell::{On, seat, this};
 
 /// The extra bits of a damage row's `seat` byte (bits 0 and 1 are the
 /// [`seat`] relation of a player recipient). `gx-core::trigger::dmgtrig` has the same values.
@@ -41,9 +46,6 @@ pub mod bits {
 /// The program event, the `seat` byte ([`bits`]) and the filter on the
 /// event's object of a damage event `x` (CR 603.2).
 pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
-    if x.per != Per::SourceRecipient {
-        return Err("engine:damage grouped by recipient".into());
-    }
     let this = Filter::SameObject(ObjRef::Source);
     let attached = Filter::SameObject(ObjRef::AttachedToSource);
     let (class, rel, rec) = match &x.recipients {
@@ -61,6 +63,15 @@ pub fn row(x: &DamageEvent) -> Result<(On, u8, &Filter), Refusal> {
     };
     let combat = if x.combat_only { bits::COMBAT } else { 0 };
     Ok((On::Damage, rel | class | combat | extra, objects))
+}
+
+/// The extra bits of a damage row's `this` byte: [`this::PER_RECIPIENT`] for
+/// damage grouped by recipient (CR 603.2, 510.2), else none.
+pub fn this_bits(x: &DamageEvent) -> u8 {
+    match x.per {
+        Per::Recipient => this::PER_RECIPIENT,
+        Per::SourceRecipient => 0,
+    }
 }
 
 /// The player relation of a recipient set.

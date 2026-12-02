@@ -50,7 +50,8 @@ group! {
     /// enters" triggers on any object's move (CR 603.6a).
     TriggerSourceIgnored,
     /// A trigger matches the wrong event: a dies trigger reads as an
-    /// enters trigger (CR 603.2).
+    /// enters trigger, a per-recipient damage word as a blocks trigger
+    /// (CR 603.2).
     TriggerEventMisread,
     /// A leaves-the-battlefield trigger does not trigger; other triggers do (CR 603.6c).
     LeaveTriggersIgnored,
@@ -67,6 +68,9 @@ group! {
     PlusCountersUnread,
     /// A batch trigger's event group is dropped before resolution (CR 603.10).
     EventGroupDropped,
+    /// A damage trigger's per-recipient bit is ignored: it triggers once per
+    /// source and recipient, each with its own amount (CR 603.2, 510.2).
+    PerRecipientPerSource,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -97,6 +101,18 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CleanupNoRecheck, &["514.3a"]),
     (M::EventGroupDropped, &["603.10"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact: other scenarios
+/// citing 603.2 have no per-recipient damage trigger to break.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::PerRecipientPerSource,
+    &["603.2"],
+    &[
+        "dealt-damage-by-two-sources-triggers-once",
+        "a-creature-dealt-lethal-damage-by-two-blockers-triggers-once",
+    ],
+)];
 
 /// The upkeep, untap, draw and cleanup indexes of `dsl::STEPS`.
 const UNTAP: u8 = 0;

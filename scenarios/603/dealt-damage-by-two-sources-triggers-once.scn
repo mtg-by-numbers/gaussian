@@ -1,0 +1,80 @@
+# Combat damage is dealt at once, as one event (CR 510.2), so a trigger on
+# damage grouped by recipient triggers once for each recipient, whatever the
+# number of sources (CR 603.2), and "that much" is all the damage that
+# recipient was dealt. At four seats p1 attacks: the 0/6 "Scar Drinker"
+# ("whenever this is dealt damage, you gain that much life") is blocked by a
+# 1/1 and a 2/2: one trigger, p1 gains 3. p1's "Wire Lookout"
+# ("whenever one or more artifact creatures you control deal combat damage to
+# a player, draw a card") sees two artifact creatures hit p2 (one draw) and
+# one hit p3 (one draw); a creature that is no artifact hits p4 (no draw).
+scenario dealt-damage-by-two-sources-triggers-once
+cites 603.2
+source cr-rule 603.2
+seats 4
+format commander
+tag combat damage trigger multiplayer
+def "Scar Drinker" creature 0/6 triggered dealt-damage this "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Wire Lookout" enchantment triggered combat-damage-per-player from "artifact you-control" "DRAW ctx.controller, #1; RET"
+def "Brass Mite" artifact creature 1/1
+def "Brass Hound" artifact creature 2/2
+def "Moss Pup" creature 1/1
+def "Moss Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Scar Drinker" as @drinker
+card p1 battlefield "Wire Lookout"
+card p1 battlefield "Brass Mite" as @mite
+card p1 battlefield "Brass Hound" as @hound
+card p1 battlefield "Brass Mite" as @mite2
+card p1 battlefield "Moss Pup" as @pup1
+card p2 battlefield "Moss Pup" as @pup2
+card p2 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @drinker p2
+p1 attack @mite p2
+p1 attack @hound p2
+p1 attack @mite2 p3
+p1 attack @pup1 p4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block @pup2 @drinker
+p2 block @bear @drinker
+
+[expect]
+decision p1 priority blockers
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 trigger-order
+events TriggerPend 3
+damage @drinker 3
+life p2 37
+life p3 39
+life p4 39
+
+[actions]
+p1 order 0
+p1 order 1
+p1 pass-to p1 main2
+
+[expect]
+life p1 43
+count p1 hand 2
+events TriggerPend 3

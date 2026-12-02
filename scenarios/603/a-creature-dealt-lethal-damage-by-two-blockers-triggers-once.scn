@@ -1,0 +1,66 @@
+# Damage grouped by recipient, its edges (CR 603.2, 120.3, 120.8): the 0/2
+# "Scar Drinker" ("whenever this is dealt damage, you gain that much life")
+# is blocked by a 1/1 and a 2/2 and dealt 3 at once (one combat damage
+# event); it dies to the state-based check before its one trigger resolves,
+# and p1 still gains 3.
+# Outside combat each damage effect is its own event: a second Drinker dealt 2
+# and then 1 triggers twice (gains 2, then 1, CR 120.3 marks 3 damage), and
+# 0 damage is no damage at all (CR 120.8): it triggers nothing.
+scenario a-creature-dealt-lethal-damage-by-two-blockers-triggers-once
+cites 603.2 120.3 120.8
+source cr-rule 603.2
+seats 2
+format duel
+tag combat damage trigger
+def "Scar Drinker" creature 0/2 triggered dealt-damage this "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Moss Pup" creature 1/1
+def "Moss Bear" creature 2/2
+def "Scar Drinker Twin" creature 0/9 triggered dealt-damage this "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+
+[setup]
+card p1 battlefield "Scar Drinker" as @drinker
+card p1 battlefield "Scar Drinker Twin" as @twin
+card p2 battlefield "Moss Pup" as @pup
+card p2 battlefield "Moss Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @drinker p2
+p1 attack done
+p1 pass
+p2 pass
+p2 block @pup @drinker
+p2 block @bear @drinker
+p1 pass
+p2 pass
+
+[expect]
+zone @drinker graveyard
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 23
+events TriggerPend 1
+
+[actions]
+p1 op DEAL_DAMAGE @bear @twin 2
+p1 pass
+p2 pass
+p1 op DEAL_DAMAGE @bear @twin 1
+p1 pass
+p2 pass
+p1 op DEAL_DAMAGE @bear @twin 0
+
+[expect]
+damage @twin 3
+life p1 26
+events TriggerPend 3
+count p1 stack 0

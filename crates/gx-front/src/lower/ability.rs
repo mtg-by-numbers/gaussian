@@ -22,6 +22,7 @@ use gx_ir::keyword::Keyword;
 
 mod parts;
 mod unions;
+mod ward;
 
 pub use parts::effects_of;
 
@@ -459,7 +460,9 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         }
     };
     let event = trigger_event(ev)?;
-    let mut b = body(x.get("body"), announcement(x.get("announcement"))?)?;
+    let mut b = super::dmgtrig::body(&event, || {
+        body(x.get("body"), announcement(x.get("announcement"))?)
+    })?;
     if let Some(e) = lead {
         b.effects.insert(0, e);
     }
@@ -593,6 +596,10 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
     let x = args(a);
     match kind(a) {
         Some("Keyword") => {
+            // Ward carries its cost (CR 702.21a): the ward module's.
+            if let Some(w) = ward::ward(x) {
+                return w.map(Ability::Keyword);
+            }
             let n = kind(keyword_node(x)).unwrap_or("?");
             Keyword::of(n)
                 .map(Ability::Keyword)

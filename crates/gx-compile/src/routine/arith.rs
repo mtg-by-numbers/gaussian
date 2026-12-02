@@ -13,6 +13,7 @@
 //! | `Players(p)` | `LOAD acc, #0`, `FOR_EACH_SEAT s, #all or #opponents, #end`, `ADD acc, acc, #1`, `NEXT` | 102.1 |
 //! | `Life(p)` | `GET v, seat, #LIFE` | 119.1 |
 //! | `Of(p, o)` | `GET v, o, #p` (or snapshot register taken before a moving op) | 608.2h, 208.1, 202.3 |
+//! | `EventAmount` | `ctx.event_n`, the triggering event's amount (a damage group's sum) | 603.2, 120.3 |
 //!
 //! A set that skips the source ("other") adds `EQ k, o, ctx.self` and
 //! `JUMP_IF k, #next` ahead of the `GET`. A routine past its register
@@ -45,6 +46,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Players(p) => players(p, t),
         Expr::Life(p) => life(p, t),
         Expr::Of(p, o) => of(*p, *o, t),
+        Expr::EventAmount => Ok("ctx.event_n".into()),
     }
 }
 
