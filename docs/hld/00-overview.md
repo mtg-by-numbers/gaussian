@@ -43,6 +43,7 @@ flowchart LR
     server --> web[gx-web]
     scen --> web
     log --> server
+    policy --> server
     bench --> server
     bench --> web
   end
@@ -133,7 +134,7 @@ not listed here does not exist.
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
 | | `canon`, `trace` | the canonical decision vocabulary and the parity trace | `check` |
 | | `harness` | the process protocol the four harnesses share | `check` |
-| `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet) | `decision` |
+| `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet); a native bot seat (`native-<baseline>`) answered in process from the seat view through `gx_policy::answer` | `decision` |
 | | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |
 | | `view` | what one seat is sent: visibility, the seat view, events, options | `view` |
 | | `wire`, `json` | the message set, the JSON writer | `table` |

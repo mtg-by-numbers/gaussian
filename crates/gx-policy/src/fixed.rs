@@ -24,36 +24,37 @@
 //! | priority, anything else | pass | 117.3d |
 //! | declare attackers | attack, first listed (the lowest live opponent comes first); else done | 508.1 |
 //! | declare blockers | done | 509.1 |
-//! | a mana window ([`Topic::Mana`]) | done if listed; else abandon if listed; else the first mana option not taken in this payment | 601.2g, 601.2h, 605.3a |
-//! | a target ([`Topic::Target`]) | an opponent seat, then an object an opponent owns, else the first listed | 601.2c |
-//! | every other choose, every trigger order | the first listed | 603.3b |
+//! | any choose (topic-blind, wire-bot order) | `done` if listed; else `abandon` if listed; else the first mana option not taken in this payment; else the target rule (a `choose` with operand `< 16` other than the seat's own number, then one with operand in `16..16 + 0xffff` not owned by this seat); else the first listed | 601.2c, 601.2g, 601.2h, 605.3a |
+//! | trigger order | the first listed | 603.3b |
 //!
 //! The payment rule: a mana ability with a mana cost that does not tap is
 //! listed again in the window that pays its own cost, and taking it there
 //! (CR 605.3a) nests for ever, so the policy remembers the mana option codes
-//! it took since the last decision that was not a mana window and takes the
-//! first one not among them (a full memory of 16 records no more and still
-//! skips those 16). A window that lists `abandon` is one the engine found
-//! unpayable (CR 601.2g): the policy takes it (CR 601.2h) and casts nothing
-//! more that turn.
+//! it took since the last decision that was not a choose listing a mana
+//! option and takes the first one not among them (a full memory of 16
+//! records no more and still skips those 16). A choose that lists `abandon`
+//! is one the engine found unpayable (CR 601.2g): the policy takes it
+//! (CR 601.2h) and casts nothing more that turn.
 //!
-//! # Where the earlier copies differ
+//! # Known quirk
+//!
+//! Because `Choose` is handled topic-blind in the wire bot's order, a
+//! `YesNo` or `Announce` choose can be answered by the target rule (an
+//! operand `< 16` other than the seat's own number looks like an opponent
+//! seat), and a `Library` choose that lists `done` is answered `done`.
+//! `fixed` is pinned to the wire bot's rules; a topic-aware fixed policy
+//! would be a new baseline, not a change to this one.
+//!
+//! # Where the other earlier copies differ
 //!
 //! - **Bench `Policy::Commander`** (`real_game.rs`): no abandon (its decks
 //!   pay by `free_mana`: the first mana ability with no mana cost, read from
 //!   the store), so [`Fixed::commander`] follows the wire bot's payment
 //!   rule. Its state-based offer of a commander's return answers index 1 in
-//!   code while its doc says first listed: this copy follows the doc.
-//!   Its "land played" turn is set at the first precombat-main priority even
-//!   with no land listed; so is this copy's, and so is the wire bot's.
-//! - **Wire bot** (`gx-server::bot`): answers `done`, then the mana rule,
-//!   then the target rule to every choose, whatever its topic. This copy
-//!   applies done and the mana rule in a mana window only and the target rule
-//!   to a target only, and answers every other choose first listed: a choose
-//!   that lists done or an opponent-looking number outside those is the one
-//!   place `plain()` can differ from the wire bot, game for game.
-//!   A target object the seat cannot list has no known owner and is skipped
-//!   (the wire bot reads the owner from the option).
+//!   code while its doc says first listed: this copy follows the wire bot's
+//!   `Choose` rule. Its "land played" turn is set at the first
+//!   precombat-main priority even with no land listed; so is this copy's,
+//!   and so is the wire bot's.
 //! - **12-01 driver** (`xengine.rs`): ranks by hidden deal positions; this
 //!   copy cannot, and orders by the legal list only.
 
@@ -234,21 +235,45 @@ fn commander_cast(v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
     })
 }
 
-/// A target: an opponent seat, then an object an opponent owns (CR 601.2c).
+/// Whether `named` is an object owned by the answering seat (relative 0).
+fn own_is_self(v: &SeatView<'_>, named: Named) -> bool {
+    matches!(named, Named::Object(at)
+        if v.objects().nth(usize::from(at)).is_some_and(|ob| ob.owner == 0))
+}
+
+/// The wire bot's target rule (CR 601.2c, applied topic-blind to any
+/// `Choose`): a `choose` operand `< 16` other than this seat's number, then
+/// one in `16..16 + 0xffff` not owned by this seat.
 fn target(v: &SeatView<'_>, p: &Pending<'_>) -> Option<usize> {
+    let seat = u32::from(v.seat());
+    let opp_seat = p
+        .codes
+        .iter()
+        .position(|&c| matches!(decode(c), Action::Choose { n } if n < 16 && n != seat));
+    if opp_seat.is_some() {
+        return opp_seat;
+    }
     let pending: Pending<'_> = *p;
-    let o = v.options(&pending).ok()?;
-    o.iter()
-        .position(|a| matches!(a.target, Named::Seat(r) if r != 0))
-        .or_else(|| {
-            o.iter().position(|a| match a.target {
-                Named::Object(at) => v
-                    .objects()
-                    .nth(usize::from(at))
-                    .is_some_and(|ob| ob.owner != 0),
-                _ => false,
-            })
-        })
+    let o = v.options(&pending).ok();
+    p.codes.iter().enumerate().position(|(i, &c)| {
+        let Action::Choose { n } = decode(c) else {
+            return false;
+        };
+        if !(16..16 + 0xffff).contains(&n) {
+            return false;
+        }
+        match p.topic {
+            Topic::Target => o
+                .as_ref()
+                .and_then(|o| o.get(i))
+                .is_none_or(|a| !own_is_self(v, a.target)),
+            Topic::Hand | Topic::Permanent => o
+                .as_ref()
+                .and_then(|o| o.get(i))
+                .is_none_or(|a| !own_is_self(v, a.subject)),
+            _ => true,
+        }
+    })
 }
 
 impl Policy for Fixed {
@@ -265,7 +290,7 @@ impl Policy for Fixed {
     }
 
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx) -> u16 {
-        let window = p.kind == DecisionKind::Choose && p.topic == Topic::Mana;
+        let window = p.kind == DecisionKind::Choose && first(p, class::MANA).is_some();
         if !window {
             self.m.n = 0;
         }
@@ -279,8 +304,7 @@ impl Policy for Fixed {
             }
             // CR 509.1: nothing blocks.
             DecisionKind::DeclareBlockers => first(p, class::DONE),
-            DecisionKind::Choose if window => self.window(p, v.turn()),
-            DecisionKind::Choose if p.topic == Topic::Target => target(v, p),
+            DecisionKind::Choose => self.window(p, v.turn()).or_else(|| target(v, p)),
             _ => None,
         };
         i.and_then(|i| u16::try_from(i).ok()).unwrap_or(0)

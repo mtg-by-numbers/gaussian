@@ -19,6 +19,8 @@
 
 use std::collections::BTreeMap;
 
+use gx_policy::Policy as _;
+use gx_policy::registry::Baseline;
 use gx_view::ce::part::Program;
 
 use crate::bot::Policy;
@@ -274,6 +276,16 @@ impl<P: Program> Host<P> {
         };
         if t.decks.iter().any(Option::is_none) {
             return Ok(());
+        }
+        // A native seat that does not pay for spells needs the table's
+        // automatic payment: refused here, at table build.
+        for kind in &g.kinds {
+            if let Some(Policy::Native(b)) = Policy::named(kind, 0, 0)
+                && b.info().needs_autopay
+                && !t.autopay
+            {
+                return Err(format!("table: seat kind {kind} needs autopay"));
+            }
         }
         let seed = (lobby.seed)()?;
         let setup = table::setup(t, seed).ok_or("table: a deck is missing")?;
@@ -536,6 +548,28 @@ impl<P: Program> Host<P> {
         }
     }
 
+    /// One step of a native bot seat (`bot::Policy::Native`): the seat's
+    /// waiting lines are dropped (it reads none), and when the posed
+    /// decision is its own, `policy` answers it from the seat view and the
+    /// answer goes through the same caps and checks as a wire answer.
+    pub fn native_step(&mut self, k: Key, seat: u8, policy: &mut Baseline) -> Native {
+        let cap = self.caps.answers;
+        let Some(s) = self.games.get_mut(&k).and_then(|g| g.session.as_mut()) else {
+            return Native::Done;
+        };
+        s.take_out(seat);
+        if !matches!(s.state(), State::Posed(_)) {
+            return Native::Done;
+        }
+        let Some(a) = s.native_choose(seat, policy) else {
+            return Native::Wait;
+        };
+        match answer(s, seat, &a, cap) {
+            Ok(()) => Native::Answered,
+            Err(_) => Native::Done,
+        }
+    }
+
     /// Takes every line waiting for seat `seat` of game `k`: replies first,
     /// then the session's messages, in order.
     pub fn take(&mut self, k: Key, seat: u8) -> Vec<String> {
@@ -548,6 +582,17 @@ impl<P: Program> Host<P> {
         }
         lines
     }
+}
+
+/// What a native bot seat's step did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Native {
+    /// It answered its decision: the game moved.
+    Answered,
+    /// No decision is its own yet: wait for the other seats.
+    Wait,
+    /// The game is over or gone, or its answer was refused: the seat leaves.
+    Done,
 }
 
 /// An answer under the host's caps: no more ids than the decision listed

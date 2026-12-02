@@ -32,10 +32,18 @@
 //!   driver's.
 //! - [`Policy::Random`] picks a listed option uniformly, from its own
 //!   seeded generator (deterministic per seed and seat).
+//! - [`Policy::Native`] is a `gx_policy` baseline (`native-<name>`, any name
+//!   of `gx_policy::registry::names()`). It does not read the wire: the
+//!   session answers for it from the seat's own view
+//!   ([`crate::session::Session::native_choose`]). A host can seat only a
+//!   masked baseline this way (a clairvoyant policy is not a `Policy`, and
+//!   a table that names one is refused, see `table::refusal`).
 //!
 //! Design: [17-wire-protocol.md](../../../docs/hld/17-wire-protocol.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_core::control::step::id as stepid;
+use gx_policy::Policy as _;
+use gx_policy::registry::{self, Baseline};
 use gx_state::rng::Xoshiro256;
 
 use crate::session::Answer;
@@ -60,6 +68,8 @@ pub enum Policy {
     Fixed(Memory),
     /// Uniform over the listed options.
     Random(Xoshiro256),
+    /// A `gx_policy` baseline, answered in process from the seat view.
+    Native(Baseline),
 }
 
 impl Policy {
@@ -75,18 +85,35 @@ impl Policy {
         ))
     }
 
-    /// The policy named `name` (`fixed` or `random`).
+    /// The native policy `name` (a name of `gx_policy::registry::names()`),
+    /// reset for a game of `seed` at `seat`.
+    pub fn native(name: &str, seed: u64, seat: u8) -> Option<Self> {
+        let mut b = registry::baseline(name)?;
+        b.reset(seed, seat);
+        Some(Policy::Native(b))
+    }
+
+    /// The policy named `name`: `fixed`, `random`, or `native-<name>` for a
+    /// registered baseline.
     pub fn named(name: &str, seed: u64, seat: u8) -> Option<Self> {
         match name {
             "fixed" => Some(Self::fixed()),
             "random" => Some(Self::random(seed, seat)),
-            _ => None,
+            _ => Self::native(name.strip_prefix("native-")?, seed, seat),
         }
     }
 
-    /// The answer to `ask`.
+    /// The answer to `ask`. A native policy has no wire answer: it gets no
+    /// ids, which the session refuses (the host answers it through
+    /// `Session::native_choose`, never by this call).
     pub fn choose(&mut self, ask: &Ask) -> Answer {
         let i = match self {
+            Policy::Native(_) => {
+                return Answer {
+                    tag: ask.tag,
+                    ids: Vec::new(),
+                };
+            }
             Policy::Fixed(m) => fixed(m, ask),
             Policy::Random(r) => {
                 let n = ask.options.len().max(1) as u64;
