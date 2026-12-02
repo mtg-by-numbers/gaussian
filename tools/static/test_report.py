@@ -430,10 +430,13 @@ class ReportMutants(unittest.TestCase):
             "mutants-sweep",
             STUB_GIT_CT="1796198400",
             MUTANTS_SWEEP_SHARDS="48",
-            MUTANTS_DEADLINE="1",
+            # The stub exits as the inner timeout would (124) instead of hanging into a 1 s deadline:
+            # SECONDS counts whole seconds, so a 1 s deadline could lapse before the stub even ran.
+            # The real SIGTERM path is covered by the scratch-copy cleanup test above.
+            MUTANTS_DEADLINE="60",
             STUB_LIST_COUNT="10",
             STUB_OUTCOMES_SRC=outcomes,
-            STUB_HANG="1",
+            STUB_EXIT="124",
         )
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("mutants: deadline reached after 1/10 mutants in shard 5/48", p.stdout)
