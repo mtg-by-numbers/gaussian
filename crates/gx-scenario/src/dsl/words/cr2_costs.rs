@@ -48,6 +48,8 @@ pub struct Cr2CostsWords {
     pub kickers: Vec<String>,
     /// `multikicker "{1}"`: optional multikicker cost (CR 702.33c).
     pub multikicker: Option<String>,
+    /// `affinity "TYPE"`: card-type bit masks per affinity instance (CR 702.41a-b).
+    pub affinity: Vec<u16>,
 }
 
 /// A quoted mana string, checked.
@@ -86,6 +88,16 @@ fn kicker(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn multikicker(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_costs.multikicker = Some(mana(c, "a multikicker mana cost")?);
+    Ok(())
+}
+
+fn affinity(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let s = c.string("a card type")?;
+    let Some(i) = TYPES.iter().position(|t| *t == s) else {
+        return err(line, format!("affinity card type {s:?}"));
+    };
+    d.cr2_costs.affinity.push(1u16 << i);
     Ok(())
 }
 
@@ -170,6 +182,11 @@ pub const WORDS: &[Word] = &[
         parse: multikicker,
         help: "multikicker \"{1}\": an optional multikicker cost paid any number of times (CR 702.33c)",
     },
+    Word {
+        name: "affinity",
+        parse: affinity,
+        help: "affinity \"TYPE\": this spell costs {1} less per permanent of TYPE you control (CR 702.41a)",
+    },
 ];
 
 /// Trigger event words (`triggered WORD ...`) the `costs` lane adds; the
@@ -185,7 +202,8 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
     let records = usize::from(w.self_reduce.is_some())
         + usize::from(w.alt.is_some())
         + w.kickers.len()
-        + usize::from(w.multikicker.is_some());
+        + usize::from(w.multikicker.is_some())
+        + w.affinity.len();
     if records > gx_prog::casting::MAX_PER_FACE {
         return err(line, "too many casting records on one def");
     }

@@ -47,6 +47,7 @@ const KG: [u32; 1] = [GREEN];
 const FLASHBACK: [Casting; 1] = [Casting {
     flags: casting::flag::FLASHBACK | casting::flag::PRINTED,
     pips: [0; 8],
+    ..Casting::NONE
 }];
 
 /// Invented cards: a 2/2, a flashback commander costing `{R}`, a dual mana

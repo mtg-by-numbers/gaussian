@@ -45,24 +45,37 @@ pub(super) fn row(
         row.casting.push(Casting {
             flags: casting::flag::REDUCE,
             pips: pips(m, false)?,
+            ..Default::default()
         });
     }
     if let Some(m) = &w.alt {
         row.casting.push(Casting {
             flags: casting::flag::FLASHBACK,
             pips: pips(m, false)?,
+            ..Default::default()
         });
     }
     for m in &w.kickers {
         row.casting.push(Casting {
             flags: casting::flag::KICK,
             pips: pips(m, false)?,
+            ..Default::default()
         });
     }
     if let Some(m) = &w.multikicker {
         row.casting.push(Casting {
             flags: casting::flag::MULTI,
             pips: pips(m, false)?,
+            ..Default::default()
+        });
+    }
+    for &per_types in &w.affinity {
+        let mut p = [0u8; 8];
+        p[GENERIC] = 1;
+        row.casting.push(Casting {
+            flags: casting::flag::REDUCE | casting::flag::PER_TYPE,
+            pips: p,
+            per_types,
         });
     }
     if let Mutation::Cr2Costs(m) = mutation {
@@ -111,6 +124,10 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::ModsDropped => {
             row.cost_mods.clear();
             row.casting.retain(|c| !c.reduces());
+        }
+        // CR 702.41a broken: affinity reduces the cost by nothing.
+        M::AffinityCountsNothing => {
+            row.casting.retain(|c| !c.per_type());
         }
         // CR 118.7a broken: a generic reduction takes from the first coloured pip.
         M::GenericReducesColour => on_reductions(row, |c| {

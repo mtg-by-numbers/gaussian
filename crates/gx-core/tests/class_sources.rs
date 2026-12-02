@@ -86,10 +86,12 @@ impl Book {
             reduce: [Casting {
                 flags: flag::REDUCE,
                 pips: TWO,
+                ..Default::default()
             }],
             flash: [Casting {
                 flags: flag::FLASHBACK,
                 pips: TWO,
+                ..Default::default()
             }],
         }
     }

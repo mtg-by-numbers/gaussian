@@ -43,6 +43,7 @@ use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameSto
 use crate::legal::{Held, Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
+mod affinity;
 mod announce;
 pub mod autopay;
 pub(super) mod candidates;
@@ -153,7 +154,7 @@ fn main_phase<G: EmitStore>(g: &mut G) -> bool {
 
 /// The cost `spell` locks at 601.2f: its mana cost plus its additional
 /// cost, before the increases and reductions of cost statics (`costmods`).
-/// `red` is the spell's own reduction ([`origin::self_reduction`]).
+/// `red` is the spell's own reduction ([`origin::own_reduction`]).
 pub fn locked_total(spell: &Spell<'_>, red: &Pips) -> Pips {
     cost::total(&spell.cost, &[spell.additional], &[0; 8], red)
 }
@@ -296,7 +297,7 @@ fn castable_card<
         super::activate::potential_into(cx, seat, &mut memo.pot);
         memo.has_pot = true;
     }
-    let red = origin::self_reduction(prog, card, face);
+    let red = origin::own_reduction(cx, seat, card, face)?;
     if FLEX
         && let Some(ok) =
             flex::listing_plain(cx, memo, seat, (slot, card, face), &spell, &red, command)
@@ -736,7 +737,6 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 use super::pay;
 pub use super::pay::ABANDON;
-
 mod asked;
 pub use asked::{Asked, asked};
 

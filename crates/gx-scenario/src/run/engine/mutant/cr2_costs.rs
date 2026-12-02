@@ -52,6 +52,8 @@ group! {
     StackXForgotten,
     /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
     FlashbackStaysInGraveyard,
+    /// Affinity for a card type reduces the spell's cost by nothing (CR 702.41a).
+    AffinityCountsNothing,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -83,6 +85,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
     (M::StackXForgotten, &["202.3e"]),
     (M::FlashbackStaysInGraveyard, &["702.34a"]),
+    (M::AffinityCountsNothing, &["702.41a"]),
 ];
 
 impl super::hooks::Hooks for M {

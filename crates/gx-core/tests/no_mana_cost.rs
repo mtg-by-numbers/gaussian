@@ -70,10 +70,12 @@ impl Book {
             flash: [Casting {
                 flags: flag::FLASHBACK,
                 pips: two,
+                ..Default::default()
             }],
             printed_flash: [Casting {
                 flags: flag::FLASHBACK | flag::PRINTED,
                 pips: [0; 8],
+                ..Default::default()
             }],
             reducer: [CostMod {
                 flags: mflag::YOU,

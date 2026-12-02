@@ -53,7 +53,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 8] = [
+pub const MECHANICS: [&str; 9] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -62,6 +62,7 @@ pub const MECHANICS: [&str; 8] = [
     "TrampleOverPlaneswalkers",
     "Morph",
     "Disguise",
+    "Affinity",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -340,6 +341,22 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 return Err(refused());
             }
             Ok(Ability::Keyword(Keyword::Disguise(c()?)))
+        }
+        // CR 702.41a: affinity for a card type — costs {1} less to cast for
+        // each permanent of that card type its caster controls.
+        "Affinity" => {
+            if !null(x.get("cost")) || !null(x.get("amount")) {
+                return Err(refused());
+            }
+            let t = x
+                .get("filter")
+                .filter(|v| kind(v) == Some("CardType"))
+                .and_then(|v| args(v).str())
+                .and_then(|s| super::filter::card_type(s).ok())
+                .ok_or_else(refused)?;
+            Ok(Ability::Casting(Box::new(
+                gx_ir::casting::Casting::Affinity(t),
+            )))
         }
         _ => Err(refused()),
     }

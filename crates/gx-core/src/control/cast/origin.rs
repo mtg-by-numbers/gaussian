@@ -183,23 +183,58 @@ fn flashback_castable<
         memo.has_pot = true;
     }
     let admit = super::super::admit::listing(cx, seat, slot, None);
-    let red = self_reduction(prog, card, 0);
+    let red = own_reduction(cx, seat, card, 0)?;
     Ok(mana::pays(&memo.pot, &locked_total(&spell, &red), admit))
 }
 
-/// The spell's own reduction, "this spell costs {N} less" (CR 601.2f, 118.7):
-/// the sum of the face's reduction records, zero for a program with no
-/// casting record (one program read).
+/// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,
+/// 118.7): the sum of the face's non-`per_type()` reduction records, zero for
+/// a program with no casting record (one program read).
 pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> Pips {
     let mut red: Pips = [0; 8];
     if prog.has_casting() {
-        for c in chars::casting_active(prog, card, face).filter(|c| c.reduces()) {
+        for c in chars::casting_active(prog, card, face).filter(|c| c.reduces() && !c.per_type()) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
             }
         }
     }
     red
+}
+
+/// The spell's own reduction (CR 601.2f, 118.7, 702.41a): [`self_reduction`]
+/// plus [`super::affinity::reduction`]. Zero with one program read when the
+/// program has no casting record.
+#[inline]
+pub(super) fn own_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: u16,
+    face: u8,
+) -> Result<Pips, StepError> {
+    if !cx.env.derive.prog.has_casting() {
+        return Ok([0; 8]);
+    }
+    own_reduction_slow(cx, seat, card, face)
+}
+
+#[inline(never)]
+fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: u16,
+    face: u8,
+) -> Result<Pips, StepError> {
+    let prog = cx.env.derive.prog;
+    if prog.casting(card, face).is_empty() {
+        return Ok([0; 8]);
+    }
+    let mut red = self_reduction(prog, card, face);
+    let aff = super::affinity::reduction(cx, seat, card, face)?;
+    for (r, p) in red.iter_mut().zip(aff) {
+        *r = r.saturating_add(p);
+    }
+    Ok(red)
 }
 
 /// The cost stage `TOTAL` locks as the mana cost of spell `o` (CR 118.6,

@@ -1,0 +1,117 @@
+# Affinity for a card type reduces a spell's cost by {1} for each phased-in
+# matching permanent its caster controls, and multiple instances are cumulative
+# (CR 702.41a, 702.41b).
+scenario affinity-reduces-by-each-matching-permanent
+cites 702.41a 702.41b
+source cr-rule 702.41a
+seats 4
+format commander
+tag cast cost keyword
+def "Iron Walker" artifact creature 2/2 cost {4} affinity "artifact"
+def "Twin Walker" artifact creature 2/2 cost {4} affinity "artifact" affinity "artifact"
+def "Plain Relic" artifact
+def "Zero Relic" artifact cost {0}
+def "Plain Hound" creature 2/2
+def "Green Glade" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Iron Walker" as @walker
+card p1 hand "Twin Walker" as @twin
+card p1 hand "Zero Relic" as @relic
+card p1 hand "Phase Bolt" as @phase
+card p1 hand "Break Bolt" as @break1
+card p1 hand "Break Bolt" as @break2
+card p1 battlefield "Plain Relic" as @art1
+card p1 battlefield "Plain Relic" as @art2
+card p1 battlefield "Plain Hound" as @hound
+card p1 battlefield "Green Glade" as @land1
+card p1 battlefield "Green Glade" as @land2
+card p2 battlefield "Plain Relic" as @p2art1
+card p2 battlefield "Plain Relic" as @p2art2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: p1 controls two artifacts and one creature, two lands -> costs {2}.
+[expect]
+castable @walker
+castable @twin
+
+# Case 4: one of p1's two artifacts phased out -> only one phased-in artifact:
+# single affinity costs {3} (not-castable); double affinity costs {2} (castable, 702.41b).
+[actions]
+p1 cast @phase target @art2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @art2
+not-castable @walker
+castable @twin
+
+# Case 2: p1 controls one artifact (none phased out) and p2 controls two ->
+# single affinity costs {3} (not-castable); double affinity costs {2} (castable, 702.41b).
+[actions]
+p1 op PHASE_IN @art2
+p1 cast @break2 target @art2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @art2 graveyard
+not-castable @walker
+castable @twin
+
+# Case 3: only p2 controls the two artifacts -> neither affinity spell is reduced.
+[actions]
+p1 cast @break1 target @art1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @art1 graveyard
+not-castable @walker
+not-castable @twin
+
+# Cast check (CR 601.2f TOTAL stage): cast @relic so p1 has one artifact, making double
+# affinity cost {2}; activate the two lands and cast @twin (spending all {2}). After @twin
+# resolves (giving p1 two artifacts: @relic and @twin), cast @walker for {2}.
+[actions]
+p1 cast @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @land1
+p1 activate @land2
+p1 cast @twin
+
+[expect]
+zone @twin stack
+pool p1 0
+
+[actions]
+p1 op UNTAP @land1
+p1 op UNTAP @land2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @land1
+p1 activate @land2
+p1 cast @walker
+
+[expect]
+zone @walker stack
+pool p1 0
