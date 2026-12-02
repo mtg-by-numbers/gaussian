@@ -58,11 +58,27 @@ fn recipients_list(r: &Value, out: &mut Vec<Recipient>) -> Result<(), Refusal> {
             out.extend(sets.into_iter().map(Recipient::Objects));
             Ok(())
         }
+        Some("Players") => {
+            let sets = expand_players(args(r))?;
+            out.extend(sets.into_iter().map(Recipient::Players));
+            Ok(())
+        }
         _ => {
             out.push(recipient(r)?);
             Ok(())
         }
     }
+}
+
+/// Flattens a `PlayerSet::Union` into either one collapsed set or a list of
+/// single-player arms (refusing mixed multi-player unions that could overlap).
+fn expand_players(v: &Value) -> Result<Vec<PlayerSet>, Refusal> {
+    let mut sets = Vec::new();
+    super::super::filter::player_set_list(v, &mut sets)?;
+    if sets.len() > 1 && sets.iter().any(|s| !matches!(s, PlayerSet::One(_))) {
+        return Err(shape("player set union"));
+    }
+    Ok(sets)
 }
 
 /// One `Operation` whose object set or recipients may be a union, lowered as
@@ -151,6 +167,20 @@ pub(super) fn expand(op: &Value) -> Result<Vec<Effect>, Refusal> {
                     })
                     .collect(),
             ))
+        }
+        Some(k @ ("Draw" | "GainLife" | "LoseLife" | "Mill")) if is_union(field(a, "players")) => {
+            let sets = expand_players(field(a, "players"))?;
+            let n = number(field(a, "amount"))?;
+            let arms = sets
+                .into_iter()
+                .map(|p| match k {
+                    "Draw" => Effect::Draw(p, n.clone()),
+                    "GainLife" => Effect::GainLife(p, n.clone()),
+                    "LoseLife" => Effect::LoseLife(p, n.clone()),
+                    _ => Effect::Mill(p, n.clone()),
+                })
+                .collect();
+            Ok(batch(arms))
         }
         _ => effect(op).map(|e| vec![e]),
     }

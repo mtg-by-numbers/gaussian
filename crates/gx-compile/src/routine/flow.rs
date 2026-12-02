@@ -82,16 +82,26 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                     super::line(x, c, t)?;
                 }
             } else {
-                t.lines.push("BATCH_OPEN".into());
+                // CR 121.2: draws and mills are not grouped into one simultaneous batch.
+                let wrap = !then
+                    .iter()
+                    .all(|x| matches!(x, Effect::Draw(..) | Effect::Mill(..)));
+                if wrap {
+                    t.lines.push("BATCH_OPEN".into());
+                }
                 t.batched = true;
                 t.batch_ones.clear();
+                t.batch_seats.clear();
                 t.batch_zone_skip = batch_ones_of(then);
                 let res = then.iter().try_for_each(|x| super::line(x, c, t));
                 t.batched = false;
                 t.batch_ones.clear();
+                t.batch_seats.clear();
                 t.batch_zone_skip.clear();
                 res?;
-                t.lines.push("BATCH_CLOSE".into());
+                if wrap {
+                    t.lines.push("BATCH_CLOSE".into());
+                }
             }
         }
         Effect::If {

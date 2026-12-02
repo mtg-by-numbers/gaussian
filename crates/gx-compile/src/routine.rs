@@ -114,6 +114,8 @@ pub(crate) struct Text<'s> {
     /// All single-object arms in the current simultaneous batch, excluded from
     /// zone loops so overlapping arms do not act on the same object twice.
     batch_zone_skip: Vec<ObjRef>,
+    /// Single-seat arms already emitted in the current union batch.
+    batch_seats: Vec<PlayerRef>,
 }
 
 impl Text<'_> {
@@ -598,6 +600,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         batched: false,
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
+        batch_seats: Vec::new(),
     };
     for e in &b.effects {
         line(e, &mut c, &mut t)?;
