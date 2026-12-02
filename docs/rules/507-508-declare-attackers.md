@@ -84,10 +84,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 508.5 | "Defending player" of an attacker is the player it attacks or that player's permanent's controller | `gx-ir::value` `DefendingPlayer(obj)` reads `Combatant.target` | `op` | partial: triggers bind attacked seat (Attacking survives removal); non-trigger... |
 | 508.5a | Multiplayer: one defending player per attacker | `DefendingPlayer(obj)` is evaluated per attacker | `op` | partial: triggers bind attacked seat (Attacking survives removal); non-trigger... |
 | 508.6 | "Attacking a player" and "attacked a player" | `COMBAT` for attacking; `attacked_seats_turn` history for attacked | `filter` | follows |
-| 508.7 | Reselecting what a creature attacks | `Reselect` op: rewrites `Combatant.target` | `op` | partial: D12: no planeswalker reselect; AttackingBattle kept (partly LOUD) |
-| 508.7a | Not removed, not attacking again; still counts as attacking the first target | `declared_target` unchanged | `event` | partial: D12: no planeswalker reselect; AttackingBattle kept (partly LOUD) |
-| 508.7b | Reselection ignores requirements and restrictions | `Reselect` op does not call the solver | `op` | partial: D12: no planeswalker reselect; AttackingBattle kept (partly LOUD) |
-| 508.7c-508.7e | Reselected target must be an opponent's, the chosen defender's, within range of influence | `Reselect` target filter (range of influence: CR 801) | `filter` | partial: D12: no planeswalker reselect; AttackingBattle kept (partly LOUD) |
+| 508.7 | Reselecting what a creature attacks | `gx-core::exec` `Reselect` op rewriting `Combatant.target` (not built) | `op` | not-impl: no `Reselect` op or event exists to reselect the attacked player, planeswalker, or battle |
+| 508.7a | Not removed, not attacking again; still counts as attacking the first target | `gx-state::event::emit::combat` `Combatant.declared_target` (set by `fold_declare_attacker`; no reselect event yet) | `event` | partial: `Combatant.declared_target` is recorded at declaration (`gx-state::event::emit::combat`), but no `Reselect` op or event exists to change `Combatant.target` without removing from combat or re-triggering attack; gx unproven |
+| 508.7b | Reselection ignores requirements and restrictions | `gx-core::exec` `Reselect` op (not built) | `op` | not-impl: no `Reselect` op exists to bypass attack-declaration requirements and restrictions |
+| 508.7c-508.7e | Reselected target must be an opponent's, the chosen defender's, within range of influence | `gx-core::exec` `Reselect` target filter (not built; range of influence: CR 801) | `filter` | not-impl: no `Reselect` target filter for opponent/planeswalker/battle legality (508.7c), single-defender multiplayer (508.7d, CR 802), or limited range of influence including battle protector (508.7e, CR 801) |
 | 508.8 | No attackers: skip declare blockers and combat damage | `gx-core::control::step` reads `CombatHeader.n_combatants` after declare attackers | `frame` | partial: D8: creatures put onto battlefield attacking don't stop the skip |
 
 ## How the reference engines do it
@@ -114,7 +114,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | "Whenever a player attacks you" does not trigger for a creature put onto the battlefield attacking | 508.3e |
 | Ninjutsu creature enters attacking the planeswalker its returned creature attacked | 508.4 |
 | Creature enters attacking a player who left: enters, not attacking | 508.4a |
-| Reselected attacker still counts as having attacked the first player | 508.7a |
+| Reselected attacker still counts as having attacked the first player (not built) | 508.7a |
 | No attackers: the game goes from declare attackers to end of combat | 508.8 |
 
 </details>
