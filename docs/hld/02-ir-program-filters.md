@@ -1647,7 +1647,7 @@ or adds nothing, a defaulted `Program` method, and an engine hook that is false,
 | `cycling` | `cycling::ability`, at the `Scoped` arm | `Ability::Scoped` | `cycling::row`; `AbilityRow.zone` | `Ability.zone`, `has_hand_abilities`, `hand_abilities`; `activate/hand.rs` |
 | `cda` | `cda::change`, before a change refuses | `Change::Cda` | `cda::part` | `has_cda`, `cda`; `chars/cda.rs` at layers 4, 5, 7a |
 | `pay` | `pay::takes`, `effect`, `cond` | `Effect::Pay`, `Cond::Paid` | `routine/pay.rs`; `Row.cost_rows` | `cost_ability`; `exec/pay.rs`, Choose kind `PAY`, `COST_ONLY` |
-| `casting` | `casting::ability`, at `Casting`, `CostBranch` | `Ability::Casting` | `casting::row`; `Row.casting` | `has_casting`, `casting`; `cast/origin.rs` |
+| `casting` | `casting::ability`, at `Casting`, `CostBranch` | `Ability::Casting` (its `Casting` variants since appended: `Kicker`, `ReduceByPower`, `Multikicker`, the last lowered by `mech.rs`) | `casting::row`; `Row.casting` | `has_casting`, `casting`; `cast/origin.rs` |
 | `players` | `players::instruction`, `player` | `Effect::ForEachPlayer`, `PlayerRef::Bound` | `routine/players.rs` | none |
 | `mana` | `mana::production`, `restriction` | `Effect::AddManaMore` | `routine/mana.rs` | `has_restricted_mana`; `exec/mana.rs`, `control/admit.rs` |
 | `dmgtrig` | `dmgtrig::event` | `TriggerEvent::Damage` | `dmgtrig::row`; `On::Damage` | `trigger/dmgtrig.rs` |

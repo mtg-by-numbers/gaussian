@@ -56,7 +56,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 12] = [
+pub const MECHANICS: [&str; 13] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -69,6 +69,7 @@ pub const MECHANICS: [&str; 12] = [
     "LivingWeapon",
     "Kicker",
     "Toxic",
+    "Multikicker",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -394,20 +395,25 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // black Phyrexian Germ creature token, then attach this Equipment to it.
         "LivingWeapon" => living_weapon(x, &refused),
         // CR 702.33a, 702.33b: optional additional kicker mana cost.
-        "Kicker" => kicker(x, &refused, &c),
+        "Kicker" => kicker_cost(x, &refused, &c)
+            .map(|pips| Ability::Casting(Box::new(Casting::Kicker(pips)))),
+        // CR 702.33c: optional additional cost paid any number of times.
+        "Multikicker" => kicker_cost(x, &refused, &c)
+            .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed toxic N (granted toxic stays refused).
         "Toxic" => toxic(x, &refused),
         _ => Err(refused()),
     }
 }
 
-/// The `Kicker` arm of [`mechanic`] (CR 702.33a, 702.33b): mana-only,
-/// fixed-pip kicker cost without `{X}` or hybrid/Phyrexian symbols.
-fn kicker(
+/// The cost of the `Kicker` and `Multikicker` arms of [`mechanic`] (CR
+/// 702.33a, 702.33b, 702.33c): mana-only, fixed-pip cost without `{X}` or
+/// hybrid/Phyrexian symbols, coloured pips first and generic last.
+fn kicker_cost(
     x: &Value,
     refused: &dyn Fn() -> Refusal,
     c: &dyn Fn() -> Result<ManaCost, Refusal>,
-) -> Result<Ability, Refusal> {
+) -> Result<Pips, Refusal> {
     const MANA: [Mana; 6] = [Mana::W, Mana::U, Mana::B, Mana::R, Mana::G, Mana::C];
     if !null(x.get("amount")) || !null(x.get("filter")) {
         return Err(refused());
@@ -425,7 +431,7 @@ fn kicker(
     if m.generic > 0 {
         pips.push((None, m.generic));
     }
-    Ok(Ability::Casting(Box::new(Casting::Kicker(pips))))
+    Ok(pips)
 }
 
 /// The `LivingWeapon` arm of [`mechanic`] (CR 702.92a).

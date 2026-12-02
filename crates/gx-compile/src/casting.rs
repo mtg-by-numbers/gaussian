@@ -90,11 +90,25 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             }
         }
         Casting::Kicker(m) => {
-            if rows.records.iter().filter(|r| r.kicker()).count() >= 2 {
+            // CR 702.33: at most two kicker costs, never beside a multikicker.
+            if rows.records.iter().filter(|r| r.kicker()).count() >= 2
+                || rows.records.iter().any(prog::Casting::multikicker)
+            {
                 return Err("engine:kicker count".into());
             }
             prog::Casting {
                 flags: flag::KICK,
+                pips: pips_of(m)?,
+                ..Default::default()
+            }
+        }
+        // CR 702.33c: one multikicker record a face, never beside a kicker.
+        Casting::Multikicker(m) => {
+            if rows.records.iter().any(prog::Casting::is_kick) {
+                return Err("engine:kicker count".into());
+            }
+            prog::Casting {
+                flags: flag::MULTI,
                 pips: pips_of(m)?,
                 ..Default::default()
             }
