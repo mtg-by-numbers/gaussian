@@ -9,10 +9,12 @@ use super::Before;
 use crate::dsl::{Action, Arg, Verb};
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
+use gx_prog::spell::Timing;
+use gx_prog::subtype_kinds::ty::{INSTANT, SORCERY};
 use gx_state::event::{Event, EventKind, emit::CREATE_TOKEN};
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Program, face_down};
+use gx_view::ce::part::{Face, Program, face_down};
 use gx_view::sba_cand::ty::PERMANENT;
 use std::any::Any;
 
@@ -63,6 +65,9 @@ group! {
     /// `CREATE_TOKEN_COPY` of an instant or sorcery card wrongly creates a
     /// token on the battlefield (CR 111.5, 304.4, 307.4).
     SpellCopyTokenCreates,
+    /// Instant and sorcery faces lose those card types, so nothing knows they
+    /// cannot enter (CR 400.4a, 304.4, 307.4).
+    SpellTypesUnread,
     /// A token that left the battlefield returns to the battlefield instead
     /// of staying in its zone and ceasing to exist (CR 111.8).
     TokenReturnsAfterLeaving,
@@ -153,6 +158,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CopyStaysCard, &["111.13"]),
     (M::CantEnterStillCreatesToken, &["111.5"]),
     (M::SpellCopyTokenCreates, &["111.5", "304.4", "307.4"]),
+    (M::SpellTypesUnread, &["400.4a", "304.4", "307.4"]),
     (M::TokenReturnsAfterLeaving, &["111.8"]),
     (M::StaleTokenCopyCreates, &["111.12"]),
     (M::ManifestIgnoresCantEnter, &["701.40f"]),
@@ -214,6 +220,12 @@ fn spawn_token<G: Layout>(g: &mut Game<G>, card: u16, face: u8, owner: u8) -> Re
 }
 
 impl super::hooks::Hooks for M {
+    fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+        if self == M::SpellTypesUnread {
+            face.types &= !(INSTANT | SORCERY);
+        }
+    }
+
     fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
         if code != Opcode::CreateTokenCopy {
             return None;

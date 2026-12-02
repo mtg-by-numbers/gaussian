@@ -103,7 +103,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 304.1 | Instants: cast any time with priority | `gx-view::cast_cand` timing | `check` | follows |
 | 304.2 | An instant resolves, then goes to the graveyard | `gx-core::control::resolve` | `frame` | follows |
 | 304.3 | Spell types | `gx-prog::table` | `table` | follows |
-| 304.4 | Instants cannot enter the battlefield | `gx-core::exec::faces` `create_token` (`faces.rs:286`) refuses token copies of an instant; a `MOVE` of an instant card onto the battlefield is not gated (see 400.4a `not-impl`) | `op` | follows |
+| 304.4 | Instants cannot enter the battlefield | `gx-core::act::entering` drops a face-up move of an instant card onto the battlefield (CR 400.4a); `gx-core::exec::faces` `create_token` refuses token copies of an instant | `op` | follows |
 | 304.5 | "Any time they could cast an instant" means priority only | `gx-view::cast_cand` timing | `check` | follows |
 | 305 | Group title | none | `definition` | none |
 | 305.1 | Playing a land is a special action | `gx-core::legal` land play action (CR 116) | `decision` | follows |
@@ -135,7 +135,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 307.1 | Sorceries: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows |
 | 307.2 | A sorcery resolves, then goes to the graveyard | `gx-core::control::resolve` | `frame` | follows |
 | 307.3 | Spell types | `gx-prog::table` | `table` | follows |
-| 307.4 | Sorceries cannot enter the battlefield | `gx-core::exec::faces` `create_token` (`faces.rs:286`) refuses token copies of a sorcery; a `MOVE` of a sorcery card onto the battlefield is not gated (see 400.4a `not-impl`) | `op` | follows |
+| 307.4 | Sorceries cannot enter the battlefield | `gx-core::act::entering` drops a face-up move of a sorcery card onto the battlefield (CR 400.4a); `gx-core::exec::faces` `create_token` refuses token copies of a sorcery | `op` | follows |
 | 307.5 | "Only as a sorcery" timing | `gx-view::cast_cand` and `control::activate` timing | `check` | follows |
 | 307.5a | "Any time a sorcery couldn't have been cast" checks timing only | residual op `WAS_SORCERY_TIMING` reading the cast record | `filter` | follows |
 | 308 | Group title | none | `definition` | none |

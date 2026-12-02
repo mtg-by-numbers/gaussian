@@ -7,9 +7,23 @@
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
+use gx_prog::spell::{On, seat};
 
 /// The `objects` lane's `triggered` event words.
-pub(super) const TRIGGERS: &[TriggerWord] = &[];
+pub(super) const TRIGGERS: &[TriggerWord] = &[
+    // "Whenever this becomes unattached" (CR 603.10c).
+    TriggerWord {
+        name: "unattached",
+        on: |m| {
+            let on = if m == Mutation::UnattachedIsLeave {
+                On::Leave
+            } else {
+                On::Unattached
+            };
+            (on, seat::ANY)
+        },
+    },
+];
 
 /// The `objects` lane's part of def `i`'s row.
 pub(super) fn row(

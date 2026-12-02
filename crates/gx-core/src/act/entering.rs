@@ -23,11 +23,19 @@
 //! one definition phase 1 (`replace::entering`) and the departure rebuild
 //! (`control::replace::rebuild`) read.
 //!
+//! Staging also drops impossible moves (setting `replace::result::SKIPPED`):
+//! a move of a token that has already left the battlefield (CR 111.8), and a
+//! non-`Create`, non-`Cease` move of an instant or sorcery card onto the
+//! battlefield face up (CR 400.4a, 304.4, 307.4; a card entering face down via
+//! manifest, cloak, or a face-down stack spell enters legally under CR 701.40a,
+//! 701.58a, 708.2).
+//!
 //! Cost: a conditional entry adds one battlefield count (two for "A or B") to
 //! its permanent's entry. [`any`] reads `has_entries()` once per batch and scans
-//! the batch once for own entries (when `has_entries()` is true) and
-//! stranded-token moves; [`stage`] skips its per-row stranded-token check when
-//! [`any`] saw none, and [`apply`] runs only when [`any`] found an entry.
+//! the batch once for own entries (when `has_entries()` is true) and dropped
+//! moves (stranded tokens, CR 111.8, and face-up instant/sorcery moves onto the
+//! battlefield, CR 400.4a); [`stage`] skips its per-row drop check when [`any`]
+//! saw none, and [`apply`] runs only when [`any`] found an entry.
 
 use gx_prog::enter::{Entry, flags};
 use gx_state::event::emit::enter_face;
@@ -48,7 +56,9 @@ pub(crate) struct Scan(u8);
 impl Scan {
     /// Some non-stranded move enters the battlefield with an own entry (CR 614.12).
     const ENTRIES: u8 = 1;
-    /// Some row would move a token that has already left the battlefield (CR 111.8).
+    /// Some row is an impossible move dropped at staging: a token that has
+    /// already left the battlefield (CR 111.8), or an instant or sorcery card
+    /// entering the battlefield face up (CR 400.4a, 304.4, 307.4).
     const STRANDED: u8 = 2;
 
     /// Whether the batch must be staged by `entering`.
@@ -92,6 +102,17 @@ fn turned_face_down(rows: &[Event], ev: &Event) -> bool {
         .any(|r| r.event_kind() == Some(K::TurnFaceDown) && r.a == me)
 }
 
+/// The face `ZoneMove` `ev` enters with: the move's, else the slot's
+/// (moves.rs `enter_face_put`; a `b` of `TAPPED` alone names no face).
+#[inline]
+fn enter_face_of(ev: &Event, s: &Slot) -> u8 {
+    if ev.b & !enter_face::TAPPED != 0 {
+        (ev.b & enter_face::FACE) as u8
+    } else {
+        s.face
+    }
+}
+
 /// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
 /// active at Class level 1 (CR 717.2a).
 #[inline]
@@ -102,13 +123,7 @@ fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot, n: usize) -> Option<Entry
     if s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n) {
         return None;
     }
-    // The face it enters with: the move's, else the slot's (moves.rs
-    // `enter_face_put`; a `b` of `TAPPED` alone names no face).
-    let face = if ev.b & !enter_face::TAPPED != 0 {
-        (ev.b & enter_face::FACE) as u8
-    } else {
-        s.face
-    };
+    let face = enter_face_of(ev, s);
     let e = prog.entry(s.card, face);
     if !e.any() {
         return None;
@@ -152,10 +167,29 @@ fn is_stranded_slot(ev: &Event, s: &Slot, bf: u8) -> bool {
     ev.cause != Cause::Cease as u8 && s.status & zone::status::TOKEN != 0 && s.zone != bf
 }
 
-/// Whether `ev` would move a token that has already left the battlefield
-/// (CR 111.8).
+/// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` of slot `s` onto the
+/// battlefield would put an instant or sorcery card onto the battlefield face
+/// up (CR 400.4a, 304.4, 307.4): dropped unless paired with a `TurnFaceDown`
+/// (manifest or cloak, CR 701.40a, 701.58a) or already face down on the stack
+/// (CR 708.2).
 #[inline]
-fn stranded_token<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
+fn is_spell_entry(prog: &dyn Program, events: &[Event], ev: &Event, s: &Slot, n: usize) -> bool {
+    let face = enter_face_of(ev, s);
+    prog.face(s.card, face).types & crate::exec::faces::SPELL_TYPES != 0
+        && !(s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n))
+        && !turned_face_down(events, ev)
+}
+
+/// Whether `ev` is an impossible move dropped at staging: a token that has
+/// already left the battlefield (CR 111.8) or a face-up instant or sorcery
+/// card entering the battlefield (CR 400.4a, 304.4, 307.4).
+#[inline]
+fn dropped_move<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    events: &[Event],
+    ev: &Event,
+) -> bool {
     if ev.event_kind() != Some(K::ZoneMove)
         || ev.cause == Cause::Cease as u8
         || ev.cause == Cause::Create as u8
@@ -163,14 +197,18 @@ fn stranded_token<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
         return false;
     }
     let r = g.regions();
+    let bf = zone::battlefield(r.n);
     store::resolve(r.slots, ObjRef::from_u32(ev.a))
         .and_then(|si| r.slots.get(usize::from(si)))
-        .is_some_and(|s| is_stranded_slot(ev, s, zone::battlefield(r.n)))
+        .is_some_and(|s| {
+            is_stranded_slot(ev, s, bf)
+                || (zone::unpack_dest(ev.c()).0 == bf && is_spell_entry(prog, events, ev, s, r.n))
+        })
 }
 
-/// Checks one non-`Create`, non-`Cease` `ZoneMove` row for a stranded token
-/// (CR 111.8) or an own entry onto the battlefield (CR 614.12), resolving its
-/// slot once.
+/// Checks one non-`Create`, non-`Cease` `ZoneMove` row for a dropped move
+/// (CR 111.8, 400.4a) or an own entry onto the battlefield (CR 614.12),
+/// resolving its slot once.
 #[inline(never)]
 fn scan_move<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -189,8 +227,13 @@ fn scan_move<G: EmitStore + ?Sized>(
     if is_stranded_slot(ev, s, bf) {
         return Scan::STRANDED;
     }
+    if zone::unpack_dest(ev.c()).0 != bf {
+        return 0;
+    }
+    if is_spell_entry(prog, events, ev, s, r.n) {
+        return Scan::STRANDED;
+    }
     if seen & Scan::ENTRIES == 0
-        && zone::unpack_dest(ev.c()).0 == bf
         && prog.has_entries()
         && entry_for(prog, ev, s, r.n).is_some()
         && !turned_face_down(events, ev)
@@ -200,8 +243,9 @@ fn scan_move<G: EmitStore + ?Sized>(
     0
 }
 
-/// Scans `events` in a single pass for own entries (CR 614.12) and moves of a
-/// token that has already left the battlefield (CR 111.8).
+/// Scans `events` in a single pass for own entries (CR 614.12) and dropped
+/// moves (stranded tokens, CR 111.8; face-up instant/sorcery moves onto the
+/// battlefield, CR 400.4a).
 #[inline]
 pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: &[Event]) -> Scan {
     let mut flags = 0u8;
@@ -234,9 +278,10 @@ fn insert(rows: &mut Rows, at: usize, ev: Event) -> Result<(), ReplError> {
 }
 
 /// Stages `events` into `rows`, each stamped with `batch`, dropping any
-/// move of a token that has already left the battlefield (CR 111.8) when
-/// `scan` saw one, then rewrites every move whose card has an entry
-/// ([`apply`]) when `scan` saw one; `scan` is [`any`]'s answer.
+/// impossible move (stranded token, CR 111.8; face-up instant or sorcery card
+/// entering the battlefield, CR 400.4a) when `scan` saw one, then rewrites
+/// every move whose card has an entry ([`apply`]) when `scan` saw one; `scan`
+/// is [`any`]'s answer.
 pub(crate) fn stage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -249,7 +294,7 @@ where
     G::Derived: Buffer,
 {
     for ev in events {
-        if scan.has_stranded() && stranded_token(g, ev) {
+        if scan.has_stranded() && dropped_move(g, pcx.prog, events, ev) {
             rows.result |= crate::replace::result::SKIPPED;
             continue;
         }

@@ -1,0 +1,63 @@
+# An Equipment with a "whenever this becomes unattached" trigger that leaves
+# the battlefield looks back to its pre-batch attachment (CR 603.10c) and reads
+# its last-known host at resolution (CR 608.2h). Leaving while unattached does
+# not trigger; leaving in the same batch as its host still triggers, and the
+# departed host reads as gone (CR 400.7) so nothing is destroyed twice.
+scenario an-equipment-that-leaves-reads-its-host-by-look-back
+cites 603.10c 608.2h
+source cr-rule 603.10c
+seats 2
+format duel
+tag trigger attach lki
+def "Field Hound" creature cost {0} 2/2
+def "Tether Spur" artifact equipment cost {0} equip {1} triggered unattached this "GET r0, ctx.self, #10; DESTROY r0; DRAW ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Field Hound" as @pair
+card p1 battlefield "Tether Spur" attached @host as @spur
+card p1 battlefield "Tether Spur" attached @pair as @spur2
+card p1 battlefield "Tether Spur" as @loose
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @spur
+p1 pass
+p2 pass
+
+[expect]
+stale @spur
+zone @spur graveyard
+stale @host
+zone @host graveyard
+count p1 hand 1
+events TriggerPend 1
+
+[actions]
+p1 op DESTROY @loose
+p1 pass
+p2 pass
+
+[expect]
+stale @loose
+zone @loose graveyard
+count p1 hand 1
+events TriggerPend 1
+
+[actions]
+p1 op DESTROY @pair @spur2
+p1 pass
+p2 pass
+
+[expect]
+stale @pair
+zone @pair graveyard
+stale @spur2
+zone @spur2 graveyard
+count p1 hand 2
+count p1 graveyard 5
+events TriggerPend 2
+events ZoneMove 5

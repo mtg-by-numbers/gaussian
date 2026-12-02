@@ -74,7 +74,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DrewEmptyIgnored, &["704.5b"]),
     (M::PoisonIgnored, &["704.5c"]),
     (M::DamageResultsDropped, &["120.3", "120.3a", "120.3c", "120.3e"]),
-    (M::DepartedSourceHarmless, &["608.2h"]),
     (M::UnattachedLeaves, &["701.3d"]),
     (M::NoFlash, &["702.8a"]),
     (M::NoHexproof, &["702.11b"]),
@@ -87,6 +86,17 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EvasionIgnored, &["509.1b"]),
     (M::StubSpellStays, &["608.3a"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::DepartedSourceHarmless,
+    &["608.2h"],
+    &[
+        "damage-from-a-departed-source",
+        "sacrificed-source-damage-triggers-filtered-watcher",
+    ],
+)];
 
 /// The declare attackers, combat damage and end of combat indexes of `dsl::STEPS`.
 const ATTACKERS: u8 = 5;

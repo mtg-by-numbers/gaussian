@@ -107,6 +107,14 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     if (rel == this::SOURCE && !same) || (rel == this::OTHER && same) {
         return false;
     }
+    // CR 603.10c: "whenever this becomes unattached" fires on leaving only if
+    // the leaving object was attached before the batch (store is pre-batch in
+    // phase 2).
+    if t.on == gx_prog::spell::On::Unattached
+        && super::attached_of(g.regions().slots, at.subject) == 0
+    {
+        return false;
+    }
     if t.seat == seat::ANY && t.filter.is_any() {
         return true;
     }

@@ -1,0 +1,64 @@
+# Phasing an equipped creature out and back in emits neither Unattach nor
+# Attach (CR 702.26g, 702.26j): a positive control first unattaches and
+# re-equips the Equipment so the event counts move to 1 each; phasing out
+# and phasing back in then leave both counts at 1 while the Equipment stays
+# attached to its host.
+scenario phasing-out-an-equipped-host-attaches-and-unattaches-nothing
+cites 702.26g 702.26j
+source cr-rule 702.26j
+seats 2
+format duel
+tag status
+def "Iron Spur" artifact equipment equip {1}
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Iron Spur" as @spur attached @hound
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op UNATTACH @spur
+
+[expect]
+events Unattach 1
+events Attach 0
+unattached @spur
+
+[actions]
+p1 activate @spur target @hound
+p1 pass
+p2 pass
+
+[expect]
+events Unattach 1
+events Attach 1
+attached @spur @hound
+
+[actions]
+p1 op PHASE_OUT @hound
+
+[expect]
+phased-out @hound
+phased-out @spur
+events PhaseOut 2
+events Unattach 1
+events Attach 1
+attached @spur @hound
+
+[actions]
+p1 pass-to p2 end
+p2 pass
+p1 pass
+
+[expect]
+phased-in @hound
+phased-in @spur
+events PhaseIn 2
+events Unattach 1
+events Attach 1
+attached @spur @hound
