@@ -3,6 +3,8 @@
 
   python3 -I tools/coverage/coverage.py measure [--out DIR] [--inputs FILE] [--only NAME]
   python3 -I tools/coverage/coverage.py report [--out DIR] [--crate NAME] [--html]
+  python3 -I tools/coverage/coverage.py ever [--out DIR] [--ever IN] [--ever-out OUT]
+  python3 -I tools/coverage/coverage.py ratchet --base-ever FILE [--out DIR]
   python3 -I tools/coverage/coverage.py row --summary FILE [--data FILE]
   python3 -I tools/coverage/coverage.py page [--data FILE] [--page FILE] [--img-dir DIR]
   python3 -I tools/coverage/coverage.py --check [--data FILE] [--page FILE] [--img-dir DIR]
@@ -618,6 +620,129 @@ def _load_page_mod():
     return cov_page
 
 
+def _load_ever_mod():
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import ever as cov_ever
+
+    return cov_ever
+
+
+def _resolve_out_dir(out_arg, commit_info=None, root=ROOT):
+    if out_arg:
+        return Path(out_arg)
+    commit, _ = commit_info if commit_info is not None else git_commit_info(root=root)
+    return Path(root) / "target" / "coverage" / commit[:10]
+
+
+def cmd_ever(args, commit_info=None, root=ROOT):
+    """Execute the `ever` subcommand."""
+    cov_ever = _load_ever_mod()
+    try:
+        out_dir = _resolve_out_dir(args.out, commit_info=commit_info, root=root)
+    except RuntimeError as e:
+        print(f"coverage: {e}", file=sys.stderr)
+        return 1
+
+    lcov_path = out_dir / "all.lcov"
+    if not lcov_path.is_file():
+        print(f"coverage: missing {lcov_path}; run `measure` first", file=sys.stderr)
+        return 1
+    summary_path = out_dir / "summary.json"
+    if not summary_path.is_file():
+        print(f"coverage: missing {summary_path}; run `measure` first", file=sys.stderr)
+        return 1
+
+    try:
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"coverage: cannot load {summary_path}: {e}", file=sys.stderr)
+        return 1
+
+    commit = str(summary.get("commit") or "").strip()
+    if not commit:
+        try:
+            commit, _ = commit_info if commit_info is not None else git_commit_info(root=root)
+        except RuntimeError as e:
+            print(f"coverage: {e}", file=sys.stderr)
+            return 1
+
+    prev_ever = None
+    if args.ever and Path(args.ever).is_file():
+        try:
+            prev_ever = cov_ever.load_ever(args.ever)
+        except (OSError, ValueError, json.JSONDecodeError) as e:
+            print(f"coverage: cannot load {args.ever}: {e}", file=sys.stderr)
+            return 1
+
+    parsed = parse_lcov(lcov_path.read_text(encoding="utf-8"), root=root)
+    result = cov_ever.update_ever(parsed, commit=commit, prev_ever=prev_ever, root=root)
+
+    ever_out = Path(args.ever_out) if args.ever_out else (out_dir / "ever.json.gz")
+    n_bytes = cov_ever.write_ever(ever_out, result["doc"])
+
+    lost_text = cov_ever.format_lost(result["lost_by_file"])
+    lost_path = out_dir / "lost.txt"
+    lost_path.write_text(lost_text, encoding="utf-8")
+
+    summary["ever"] = result["ever"]
+    summary["lost"] = result["lost"]
+    if result["restarted"]:
+        summary["ever_restarted"] = True
+    else:
+        summary.pop("ever_restarted", None)
+    summary_path.write_text(dump_summary(summary), encoding="utf-8")
+
+    n_files = len(result["lost_by_file"])
+    suffix = " (restarted)" if result["restarted"] else ""
+    print(
+        f"coverage: ever={result['ever']} covered={result['covered_now']} "
+        f"lost={result['lost']} ({n_files} files, {result['excused']} excused){suffix}"
+    )
+    print(f"coverage: wrote {ever_out} ({n_bytes} bytes)")
+    print(f"coverage: wrote {lost_path} ({n_files} files)")
+    return 0
+
+
+def cmd_ratchet(args, commit_info=None, root=ROOT, env=None):
+    """Execute the `ratchet` subcommand."""
+    cov_ever = _load_ever_mod()
+    try:
+        mode = cov_ever.resolve_ratchet_mode(env=env)
+    except ValueError as e:
+        print(f"coverage-ratchet: {e}", file=sys.stderr)
+        return 2
+
+    try:
+        out_dir = _resolve_out_dir(args.out, commit_info=commit_info, root=root)
+    except RuntimeError as e:
+        print(f"coverage-ratchet: {e}", file=sys.stderr)
+        return 1
+
+    lcov_path = out_dir / "all.lcov"
+    if not lcov_path.is_file():
+        print(f"coverage-ratchet: missing {lcov_path}; run `measure` first", file=sys.stderr)
+        return 1
+
+    base_path = Path(args.base_ever)
+    if not base_path.is_file():
+        print(f"coverage-ratchet: missing base ever file {base_path}", file=sys.stderr)
+        return 1
+    try:
+        base_ever = cov_ever.load_ever(base_path)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        print(f"coverage-ratchet: cannot load {base_path}: {e}", file=sys.stderr)
+        return 1
+
+    parsed = parse_lcov(lcov_path.read_text(encoding="utf-8"), root=root)
+    result = cov_ever.evaluate_ratchet(parsed, base_ever=base_ever, root=root)
+    sys.stdout.write(cov_ever.format_ratchet_report(result, mode))
+    if mode == "fail" and result["files_lost"] > 0:
+        return 1
+    return 0
+
+
 def cmd_row(args, root=ROOT):
     """Execute the `row` subcommand."""
     cov_page = _load_page_mod()
@@ -682,6 +807,21 @@ def build_parser():
     r.add_argument("--html", action="store_true", help="Render HTML report with llvm-cov show.")
     r.add_argument("--inputs", help="Path to inputs.toml (default: tools/coverage/inputs.toml).")
 
+    ev = sub.add_parser(
+        "ever",
+        help="Update ever-covered line keys, write lost.txt, and populate ever/lost in summary.json.",
+    )
+    ev.add_argument("--out", help="Measurement directory (default: target/coverage/<commit 10 hex>/).")
+    ev.add_argument("--ever", help="Previous ever gzip JSON file (omit to restart from current coverage).")
+    ev.add_argument("--ever-out", help="Output ever gzip JSON path (default: <out>/ever.json.gz).")
+
+    rt = sub.add_parser(
+        "ratchet",
+        help="Report per-file lost coverage against a base ever file (mode from GX_COVERAGE_RATCHET).",
+    )
+    rt.add_argument("--base-ever", required=True, help="Path to base ever gzip JSON file.")
+    rt.add_argument("--out", help="Measurement directory (default: target/coverage/<commit 10 hex>/).")
+
     rw = sub.add_parser("row", help="Append or replace one history row in docs/hld/spec/coverage.json.")
     rw.add_argument("--summary", required=True, help="Path to summary.json written by `measure`.")
     rw.add_argument("--data", help="Path to coverage.json (default: $GX_COVERAGE_DATA or docs/hld/spec/coverage.json).")
@@ -702,6 +842,10 @@ def main(argv=None):
         return cmd_measure(args)
     if args.cmd == "report":
         return cmd_report(args)
+    if args.cmd == "ever":
+        return cmd_ever(args)
+    if args.cmd == "ratchet":
+        return cmd_ratchet(args)
     if args.cmd == "row":
         return cmd_row(args)
     if args.cmd == "page":
