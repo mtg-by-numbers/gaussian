@@ -524,11 +524,12 @@ fn a_leavers_trigger_on_the_stack_releases_its_lki_rows() {
 // ------------------------------------------------- fx9's activation twin (F1)
 
 /// CR 104.3a, 800.4a, 602.2, 734.1 (fx9-replace-leave F1, the activation
-/// twin of `another_seats_open_cast_never_undoes_a_concession`): seat 0
-/// activates seat 2's artifact, which it controls, choosing a target; seat
-/// 2 concedes at the target decision, so the `{T}` can no longer be paid.
-/// The open `Activate` frame is rolled back before the departure, so no
-/// later rollback undoes it: seat 2 stays out and seat 0 holds priority.
+/// twin of `another_seats_open_cast_never_undoes_a_concession`; #433):
+/// seat 0 activates seat 2's artifact, which it controls, choosing a
+/// target; seat 2 concedes at the target decision. The departure waits for
+/// seat 0's open activation, which finishes ({T} paid, the ability on the
+/// stack); then the concession lands, so no later rollback undoes it: seat
+/// 2 stays out, its artifact is gone and seat 0 holds priority.
 #[test]
 fn another_seats_open_activation_never_undoes_a_concession() {
     let (mut w, _) = W::new(55);
@@ -541,6 +542,9 @@ fn another_seats_open_activation_never_undoes_a_concession() {
         .expect("the ability is listed");
     let x = decision(w.apply(&d, i));
     assert_eq!(w.posing(&x), Some(FrameKind::Activate), "the target stage");
+    assert_eq!(w.with(|cx| game::leave(cx, 1 << 2)), Ok(false), "it waits");
+    let d = decision(w.apply(&x, 0));
+    assert_eq!((d.kind, d.seat), (DecisionKind::Priority, 0), "activated");
     let from = w.log.n;
     w.concede(1 << 2);
     let o = w.step();

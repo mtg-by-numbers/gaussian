@@ -56,6 +56,7 @@ impl<G: Layout> Game<G> {
             whole: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
             redacted: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
             viewed: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
+            deferred: 0,
         }
     }
 

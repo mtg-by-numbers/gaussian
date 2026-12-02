@@ -498,6 +498,14 @@ impl<P: Program> Session<P> {
         if !matches!(self.state, State::Posed(_)) {
             return Err(Refusal::Over);
         }
+        // Another seat's open cast or activation: the engine writes nothing
+        // and the departure would be silently dropped (#433).
+        let bit = 1u8.checked_shl(u32::from(seat)).unwrap_or(0);
+        if self.live(|cx| game::blocked(cx, bit)).unwrap_or(false) {
+            return Err(Refusal::Engine(
+                "the concession waits for another seat's open cast or activation".into(),
+            ));
+        }
         let snap = self.snap();
         match self.leave_engine(seat) {
             Ok(Some(o)) if matches!(self.asks_left(&o), Ok(false)) => self.settle(o),

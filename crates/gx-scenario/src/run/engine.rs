@@ -155,6 +155,9 @@ pub struct Game<G: Layout> {
     whole: Box<[u8]>,
     redacted: Box<[u8]>,
     viewed: Box<[u8]>,
+    /// Seats whose concession waits for another seat's open cast or
+    /// activation (CR 104.3a, #433): asked again after every action.
+    deferred: u8,
 }
 
 /// A refusal: the scenario fails at that line.
@@ -628,6 +631,8 @@ impl Engine for CoreEngine {
         } else {
             each!(self, g => g.op(action), Err(refused("no game")))
         }?;
+        // A concession that waited for a cast to close is asked again.
+        each!(self, g => g.leave_deferred(), Ok(()))?;
         if n > 0 && self.mutation == Mutation::None {
             each!(self, g => seatview::check(g).map_err(refused), Ok(()))?;
         }

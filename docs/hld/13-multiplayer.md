@@ -174,7 +174,9 @@ apnap(start, left, N) -> u8 iterator:
 
 ```text
 leave(mask):
-  if any seat's cast or activation is open: rollback to its mark   # 601.2, 602.2
+  if another seat's cast, activation or combat payment is open:  # #433
+      return false                               # nothing written; asked again once it closed
+  if a leaver's own is open: rollback to its mark   # 601.2, 602.2
   batch_open()                                   # SeatLeaves alone (#423)
   emit SeatLeaves{1 << s, cause} per s in mask, ascending # SEAT_STATUS (0 lose, 1 concede)
   emit TailOwed{1} if the bit is clear           # SEAT_STATUS
@@ -231,11 +233,20 @@ departure every pending decision is withdrawn, whoever answers it (`ChoiceMade` 
 runs again, reading who is still in the game. No frame takes a default
 answer for the left seat: each re-reads the store, where the departure has
 already removed what the seat owned or controlled (800.4a, 800.4d). A cast or
-an activation is the one exception: it is rolled back to its mark before the
-departure batch, so no later rollback can undo the departure, and the card
-then ceases from the zone it came from. That holds for any seat's open cast
-or activation, not only the leaver's: the departure can make another seat's
-payment or target check fail. A mana ability with no cost part past mana
+an activation is the one exception (#433): the leaver's own open cast,
+activation or attack or block payment is rolled back to its mark before
+the departure batch, so no later rollback can undo the departure, and the
+card then ceases from the zone it came from (`control::leave::abandon_casts`).
+Another seat's open one is not touched: it goes on, and the departure
+waits until its mark closes (`leave` writes nothing and returns false;
+`control::leave::blocked` tells a waiting concession from one with nothing
+to do, and the host asks again). The reason is the undo mark: it keeps the
+prior bytes of everything written since it opened, so a departure written
+inside a bystander's open mark would be undone by that cast's own later
+rollback (a cancelled or illegal cast, CR 601.2, 734.1). A target that
+ceased with the leaver is caught when the spell resolves (608.2b). A
+frame whose posed decision only a leaver answers counts as the leaver's:
+the departure cannot wait on it. A mana ability with no cost part past mana
 and `{T}` pays under no mark (CR 605.3b), so it cannot be rolled back: once
 the departure and the withdrawal ran, such an `Activate` frame of a left
 seat on top of the stack is popped, and one that waits under another

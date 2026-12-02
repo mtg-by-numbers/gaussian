@@ -394,6 +394,15 @@ impl W {
         next
     }
 
+    /// Seat `gone` concedes during another seat's open cast: it waits (#433).
+    fn defer(&mut self, gone: u8) {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*BOOK, &mut *self.x);
+        let mut cx =
+            Ctx::<Full, Log, St, StoreRng>::new(&mut self.g, &mut self.d, &mut *self.log, &mut env);
+        assert_eq!(game::leave(&mut cx, 1 << gone), Ok(false));
+    }
+
     /// Answers entry 0 from `next` for 300 decisions: none is asked of
     /// `gone`, none has an empty list.
     fn play_on(&mut self, next: Decision, gone: u8) {
@@ -601,10 +610,10 @@ impl W {
     }
 }
 
-/// CR 602.2b, 603.3d, 800.4a (T2): seat X activates "target creature" and the
-/// only creature is seat Y's; Y concedes at the target decision. Every open
-/// activation is rolled back before the departure (`leave::abandon_casts`),
-/// so no decision with no action is posed.
+/// CR 602.2b, 603.3d, 800.4a (T2, #433): seat X activates "target creature",
+/// the only creature is seat Y's; Y concedes at the target decision. The
+/// departure waits for X's activation (`leave::abandon_casts`) and lands
+/// once X is done: no decision with no action is posed.
 #[test]
 fn a_bystander_leaving_never_leaves_an_activation_target_with_no_action() {
     let mut w = W::new(36);
@@ -619,12 +628,15 @@ fn a_bystander_leaving_never_leaves_an_activation_target_with_no_action() {
     let t = decision(w.apply(&d, i.expect("the ability is listed")));
     assert_eq!((t.kind, t.answerer, t.count), (DecisionKind::Choose, s, 1));
     assert_eq!(w.posing(&t), Some(FrameKind::Activate));
+    w.defer((s + 1) % 4);
+    let o = w.apply(&t, 0);
+    w.until(o, |w, d| w.posing(d) != Some(FrameKind::Activate));
     let next = w.depart((s + 1) % 4);
     assert!(next.count > 0, "a decision with no action: {next:?}");
     assert_ne!(w.posing(&next), Some(FrameKind::Activate));
 }
 
-/// CR 601.2c, 800.4a (T2): the same for a spell's target.
+/// CR 601.2c, 800.4a (T2, #433): the same for a spell's target.
 #[test]
 fn a_bystander_leaving_never_leaves_a_spell_target_with_no_action() {
     let mut w = W::new(37);
@@ -649,6 +661,9 @@ fn a_bystander_leaving_never_leaves_a_spell_target_with_no_action() {
     let t = decision(w.apply(&d, i));
     assert_eq!((t.kind, t.answerer, t.count), (DecisionKind::Choose, s, 1));
     assert_eq!(w.posing(&t), Some(FrameKind::Cast));
+    w.defer((s + 1) % 4);
+    let o = w.apply(&t, 0);
+    w.until(o, |w, d| w.posing(d) != Some(FrameKind::Cast));
     let next = w.depart((s + 1) % 4);
     assert!(next.count > 0, "a decision with no action: {next:?}");
     assert_ne!(w.posing(&next), Some(FrameKind::Cast));

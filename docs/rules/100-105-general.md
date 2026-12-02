@@ -97,7 +97,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.2-104.2b | Winning: opponents all gone; an effect says so | `gx-core::control::game` (a departure that leaves one seat is its `SeatLeaves`, then `GameOver` alone: the leavers' objects are kept, #468) | `frame` | follows |
 | 104.2c-104.2d | Team and Emperor wins | `gx-core::control::game` | `frame` | n/a |
 | 104.3 | Ways to lose | `gx-core::control::game` | `frame` | partial |
-| 104.3a | Concession at any time | `gx-core::control::game` concede action at every decision (`SeatLeaves` cause `CONCEDE` cannot be prevented by can't-lose replacements; the 800.4a departure always follows the `SeatLeaves` batch, #423) | `decision` | partial: only at priority |
+| 104.3a | Concession at any time | `gx-core::control::game` concede action at every decision (`SeatLeaves` cause `CONCEDE` cannot be prevented by can't-lose replacements; the 800.4a departure always follows the `SeatLeaves` batch, #423; during another seat's open cast or activation the concession waits until it closes, `withdraw::abandon_casts`, `Abandon`, `blocked`, #433) | `decision` | partial: only at priority |
 | 104.3b | Life 0 or less | `gx-core::control::sba` | `check` | follows |
 | 104.3c | Drawing from an empty library | `gx-core::control::sba` on the seat's drew-from-empty flag | `check` | follows |
 | 104.3d | Ten poison counters | `gx-core::control::sba` | `check` | follows |

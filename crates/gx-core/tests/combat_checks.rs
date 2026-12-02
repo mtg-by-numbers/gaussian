@@ -181,23 +181,31 @@ fn block_cost_never_forces_payment_for_requirement() {
     assert!(codes.contains(&w.block_code(guard, atk)));
 }
 
-/// CR 508.1a, 800.4a: a player conceding while DeclareAttackers holds an open
-/// 508.1a undo mark rolls back the open mark cleanly before the departure.
+/// CR 508.1a, 800.4a, 734.1 (#433): while the attacking seat pays an
+/// attack cost (its 508.1a undo mark open), a defending seat's concession
+/// waits: nothing is rolled back and nothing written. The attacking seat's
+/// own concession rolls its open mark back first, then it leaves.
 #[test]
-fn departure_during_open_attack_mark_rolls_back_cleanly() {
+fn a_concession_during_an_open_attack_mark_rolls_back_only_the_leavers() {
     let mut w = W::new(18);
     let a = w.active();
     let def = next_seat(a);
-    let _boar = w.create(TOLL_BOAR, a);
-    w.create(SPRING_G, a);
+    let boar = w.create(TOLL_BOAR_W, a);
+    w.create(DUAL_WR, a);
     let d = w.to(DecisionKind::DeclareAttackers);
-    assert_eq!(d.kind, DecisionKind::DeclareAttackers);
-    // Concede defender while attacker has an open 508.1a mark.
+    let Outcome::Decision(win) = w.pick(&d, W::attack_code(boar, u32::from(def))) else {
+        panic!("expected the 508.1i mana window");
+    };
+    assert_eq!(win.topic, Topic::Mana, "the attacker's mark is open");
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, &w.book, &mut *w.x);
     let mut log = ();
     let mut cx = Ctx::<J, (), St, StoreRng>::new(&mut w.g, &mut w.d, &mut log, &mut env);
-    game::leave(&mut cx, 1u8 << def).unwrap();
+    assert_eq!(game::leave(&mut cx, 1u8 << def), Ok(false), "it waits");
+    assert_eq!(game::blocked(&mut cx, 1u8 << def), Ok(true));
+    assert_eq!(cx.live_mask() & 1 << def, 1 << def, "the defender is in");
+    assert_eq!(game::leave(&mut cx, 1u8 << a), Ok(true), "its own mark");
+    assert_eq!(cx.live_mask() & 1 << a, 0, "the attacker left");
     let o = w.step();
     assert!(matches!(o, Outcome::Decision(_)));
 }

@@ -73,8 +73,8 @@ use batch::{Batch, header_flags, push_leaves, rest, tail_state};
 pub use batch::{leave_rest, owed, tail_batch};
 use grantees::grantees;
 pub use shields::{shield_ends, stage_shield_ends};
-pub use withdraw::WITHDRAWN;
-use withdraw::{abandon_casts, drop_mana_abilities, withdraw};
+pub use withdraw::{Abandon, WITHDRAWN, abandon_casts, blocked};
+use withdraw::{drop_mana_abilities, withdraw};
 
 /// The rows of one departure batch, staged into a caller's buffer: the
 /// caller proposes them as one event batch through `act`, alone or after
@@ -382,7 +382,10 @@ pub fn game_over_row(rest: u8) -> Option<Event> {
 /// `GameOver` after the last of them when at most one seat remains (104.2a,
 /// 104.4a; #423). A `SeatLeaves` a replacement drops ceases nothing: the
 /// next batch only clears the bit. Seats already gone are ignored; a game
-/// already over or a mask of none writes nothing. A cleanup's open 514.3a
+/// already over or a mask of none writes nothing; and nothing is written
+/// while another seat's cast or activation is open: the caller asks again
+/// once it closed ([`blocked`] tells this apart, #433). A leaver's own open
+/// one is rolled back first ([`abandon_casts`]). A cleanup's open 514.3a
 /// pass is told, so the cleanup checks again after it
 /// ([`super::step::departed`], #503). Returns whether a batch was proposed.
 pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -394,7 +397,9 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
         return Ok(false);
     }
-    abandon_casts(cx)?;
+    if abandon_casts(cx, mask)? == Abandon::Blocked {
+        return Ok(false);
+    }
     let keys = super::replace::Keys::before(cx)?;
     let done = matches!(batch::first(cx, mask)?, Batch::Done(_));
     finish(cx, keys, done).map(|()| true)

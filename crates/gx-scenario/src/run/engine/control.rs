@@ -286,8 +286,10 @@ impl<G: Layout> Game<G> {
 
     /// `concede` (CR 104.3a): the seat leaves the game at once, whatever
     /// decision is pending, through `control::game::leave` (800.4a: its
-    /// objects leave in the same batch; 104.2a: `GameOver` once one seat
-    /// is left).
+    /// objects leave after its `SeatLeaves`; 104.2a: `GameOver` once one
+    /// seat is left), unless another seat's cast or activation is open:
+    /// then the concession waits and is asked again after every action
+    /// until that closes (#433, [`Game::leave_deferred`]).
     fn concede(&mut self, seat: u8) -> Result<u32, Refusal> {
         if let Some(n) = self.ext_concede(seat) {
             return Ok(n);
@@ -299,6 +301,7 @@ impl<G: Layout> Game<G> {
             mask = (((1u16 << self.seats) - 1) as u8) & !(1 << active);
         }
         self.leave_seats(mask)?;
+        self.defer(mask)?;
         Ok(1)
     }
 
