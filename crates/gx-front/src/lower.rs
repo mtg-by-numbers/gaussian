@@ -44,6 +44,7 @@ pub mod mana;
 pub mod pay;
 pub mod players;
 pub mod rule;
+pub mod sacrifice;
 
 use crate::census::{Census, Schema};
 use crate::json::Value;

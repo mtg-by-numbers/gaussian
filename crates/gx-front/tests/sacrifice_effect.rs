@@ -1,0 +1,200 @@
+//! The sacrifice family (`gx_front::lower::sacrifice`): sacrificing battlefield
+//! permanents lowers to `Effect::Sacrifice` (CR 701.21a, 101.4).
+//!
+//! All unit samples are hand-written JSON literals in the parser's shape: no card text.
+
+gx_alloc::install!();
+
+use gx_front::ir::ability::Ability;
+use gx_front::ir::card::Card;
+use gx_front::ir::effect::Effect;
+use gx_front::ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_front::json::{Value, parse};
+use gx_front::lower::{self, ability, families, sacrifice};
+use gx_front::ogram;
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+const BF_CREATURES: &str = r#"{"kind":"Zone","args":{"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"},"scope":{"Shared":"Battlefield"}}}"#;
+
+fn sac_op(players: &str, objects: &str, choose: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Sacrifice","args":{{"players":{players},"objects":{objects},"choose":{choose}}}}}"#
+    ))
+}
+
+#[test]
+fn sacrifice_registers_its_kinds() {
+    assert!(sacrifice::KINDS.contains(&"Operation::Sacrifice"));
+    assert!(sacrifice::KINDS.contains(&"Count::AsManyAsCan"));
+    assert_eq!(sacrifice::VERSION, "sacrifice/1");
+    let f = families::ALL
+        .iter()
+        .find(|f| f.name == "sacrifice")
+        .expect("the sacrifice family is registered");
+    assert_eq!(f.kinds, sacrifice::KINDS);
+    assert_eq!(f.version, "sacrifice/1");
+}
+
+/// CR 701.21a, 101.4: `choose: null` and `AsManyAsCan(1)` lower to `Effect::Sacrifice`.
+#[test]
+fn sacrifice_null_and_as_many_as_can_one_lower() {
+    let expected_set = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]),
+    };
+
+    let all_op = sac_op(r#"{"kind":"All"}"#, BF_CREATURES, "null");
+    assert_eq!(
+        ability::effect(&all_op),
+        Ok(Effect::Sacrifice {
+            players: PlayerSet::All,
+            set: expected_set.clone(),
+            one: false,
+        })
+    );
+
+    let one_op = sac_op(
+        r#"{"kind":"All"}"#,
+        BF_CREATURES,
+        r#"{"AsManyAsCan":{"kind":"Constant","args":1}}"#,
+    );
+    assert_eq!(
+        ability::effect(&one_op),
+        Ok(Effect::Sacrifice {
+            players: PlayerSet::All,
+            set: expected_set.clone(),
+            one: true,
+        })
+    );
+
+    let target_op = sac_op(
+        r#"{"kind":"One","args":{"kind":"Target","args":{"slot":0,"index":0}}}"#,
+        BF_CREATURES,
+        r#"{"AsManyAsCan":{"kind":"Constant","args":1}}"#,
+    );
+    assert_eq!(
+        ability::effect(&target_op),
+        Ok(Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::Target(0)),
+            set: expected_set,
+            one: true,
+        })
+    );
+}
+
+/// Unsupported sacrifice counts and non-battlefield sets refuse by shape name.
+#[test]
+fn sacrifice_count_past_one_and_non_battlefield_set_refuse() {
+    let two = sac_op(
+        r#"{"kind":"All"}"#,
+        BF_CREATURES,
+        r#"{"AsManyAsCan":{"kind":"Constant","args":2}}"#,
+    );
+    assert_eq!(
+        ability::effect(&two).err().as_deref(),
+        Some("shape:sacrifice count")
+    );
+
+    let x_count = sac_op(
+        r#"{"kind":"All"}"#,
+        BF_CREATURES,
+        r#"{"AsManyAsCan":{"kind":"AnnouncedX"}}"#,
+    );
+    assert_eq!(
+        ability::effect(&x_count).err().as_deref(),
+        Some("shape:sacrifice count")
+    );
+
+    let any_number = sac_op(r#"{"kind":"All"}"#, BF_CREATURES, r#""AnyNumber""#);
+    assert_eq!(
+        ability::effect(&any_number).err().as_deref(),
+        Some("shape:sacrifice count")
+    );
+
+    let one_obj = sac_op(
+        r#"{"kind":"One","args":{"kind":"AbilityController"}}"#,
+        r#"{"kind":"One","args":{"kind":"Source"}}"#,
+        "null",
+    );
+    assert_eq!(
+        ability::effect(&one_obj).err().as_deref(),
+        Some("shape:sacrifice set")
+    );
+
+    let graveyard_set = sac_op(
+        r#"{"kind":"All"}"#,
+        r#"{"kind":"Zone","args":{"kind":"Card","filter":{"kind":"Any"},"scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}}}}"#,
+        "null",
+    );
+    assert_eq!(
+        ability::effect(&graveyard_set).err().as_deref(),
+        Some("shape:sacrifice set")
+    );
+}
+
+fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
+    effects.iter().any(|e| match e {
+        Effect::Sacrifice { one: true, .. } => true,
+        Effect::If {
+            then, otherwise, ..
+        } => effects_have_sacrifice_one(then) || effects_have_sacrifice_one(otherwise),
+        Effect::May(v) => effects_have_sacrifice_one(v),
+        Effect::ForEachPlayer(x) => effects_have_sacrifice_one(&x.body),
+        Effect::Modal(m) => m.modes.iter().any(|(_, v)| effects_have_sacrifice_one(v)),
+        Effect::CreateTokens(k) | Effect::CreateTokenAndAttach(k) => {
+            k.face.abilities.iter().any(ability_has_sacrifice_one)
+        }
+        _ => false,
+    })
+}
+
+fn ability_has_sacrifice_one(ab: &Ability) -> bool {
+    match ab {
+        Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. } => effects_have_sacrifice_one(&b.effects),
+        Ability::Scoped(s) => ability_has_sacrifice_one(&s.ability),
+        _ => false,
+    }
+}
+
+fn card_has_sacrifice_one(card: &Card) -> bool {
+    card.abilities.iter().any(ability_has_sacrifice_one)
+}
+
+/// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
+/// `Count::AsManyAsCan` must hold an `Effect::Sacrifice { one: true, .. }` in
+/// its IR, so the kind is never silently accepted under another parent.
+#[test]
+fn as_many_as_can_only_lowers_under_sacrifice_one() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("sacrifice_effect: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let (_, cards) = lower::census(&rel).expect("the faces decode");
+    let mut checked = 0usize;
+    let mut bad = Vec::new();
+    for l in &cards {
+        if l.kinds.iter().any(|k| k == "Count::AsManyAsCan") {
+            checked += 1;
+            if !card_has_sacrifice_one(&l.card) {
+                bad.push(l.oracle_id.as_str());
+            }
+        }
+    }
+    assert!(
+        checked > 0,
+        "expected at least one lowered card with Count::AsManyAsCan"
+    );
+    assert!(
+        bad.is_empty(),
+        "{} lowered card(s) carry Count::AsManyAsCan without Effect::Sacrifice {{ one: true, .. }}: {:?}",
+        bad.len(),
+        &bad[..bad.len().min(10)]
+    );
+}

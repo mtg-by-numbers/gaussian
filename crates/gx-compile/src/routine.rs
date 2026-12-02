@@ -49,6 +49,7 @@ mod mana;
 mod modal;
 mod pay;
 mod players;
+mod sacrifice;
 mod targets;
 
 pub(crate) use guards::{
@@ -384,6 +385,22 @@ fn mana_index(m: Mana) -> u8 {
     m as u8
 }
 
+fn move_op(d: Destination, c: &mut Compiled) -> &'static str {
+    match d {
+        Destination::Exile => "EXILE {o}",
+        Destination::Hand => "MOVE {o}, #1, #0",
+        Destination::Graveyard => "MOVE {o}, #3, #0",
+        Destination::LibraryTop => {
+            c.library = true;
+            "MOVE {o}, #0, #0"
+        }
+        Destination::LibraryBottom => {
+            c.library = true;
+            "MOVE {o}, #256, #0"
+        }
+    }
+}
+
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let alone = t.batched;
     match e {
@@ -400,20 +417,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
         Effect::Move(s, d) => {
-            let op = match d {
-                Destination::Exile => "EXILE {o}".to_owned(),
-                Destination::Hand => "MOVE {o}, #1, #0".to_owned(),
-                Destination::Graveyard => "MOVE {o}, #3, #0".to_owned(),
-                Destination::LibraryTop | Destination::LibraryBottom => {
-                    c.library = true;
-                    let pos = if *d == Destination::LibraryTop {
-                        0
-                    } else {
-                        256
-                    };
-                    format!("MOVE {{o}}, #{pos}, #0")
-                }
-            };
+            let op = move_op(*d, c);
             each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))?;
         }
         Effect::AddCounters {
@@ -486,6 +490,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             let s = player(p, t)?;
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));
         }
+        Effect::Sacrifice { .. } => sacrifice::line(e, c, t)?,
     }
     Ok(())
 }
