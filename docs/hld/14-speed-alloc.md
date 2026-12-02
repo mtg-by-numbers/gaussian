@@ -318,7 +318,7 @@ stateDiagram-v2
 | search tree nodes | one node per expansion, amortised over chunks | `search.node` | node slab |
 | `Scratch` | one buffer per thread, at thread start | `exec.scratch` | jemalloc default arena |
 | encode a batch | one buffer per batch driver, allocated once | `encode.batch` | driver buffer |
-| `Full` journal | none per transition: the 524,288 B ring and the replay record's action (131,072 B) and tape (262,144 B) buffers are allocated once with the log | `log.ring` | ring |
+| `Full` journal | none per transition: the 524,288 B ring and the replay record's action (131,072 B), tape (262,144 B) and staged (65,536 B) buffers and its rollback stamps (one 8 B stamp per action, 262,144 B; one 16 B stamp per tape entry, 349,536 B, and per staged entry, 174,768 B) are allocated once with the log | `log.ring` | ring |
 | `Full` journal export | none: rows copied into a ring allocated when it was built | none | ring |
 | state blob export | one buffer per blob | `blob.export` | bump arena |
 | scenario load, program load | at start only | `scenario.load`, `prog.load` | jemalloc default arena |

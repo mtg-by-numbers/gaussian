@@ -62,4 +62,4 @@ owner = "operator"
 pool = "ring"
 max_allocs_per_transition = 0
 max_bytes_per_transition = 0
-reason = "Full journal: one ring of 16 x N = 16 x 32,768 = 524,288 B allocated once when the log is built (it wraps over the oldest rows, no capacity stall) and freed with it; a replay record's action words (4 x 32,768 = 131,072 B) and tape words (4 x 65,536 = 262,144 B), allocated once with it; nothing per transition"
+reason = "Full journal: one ring of 16 x N = 16 x 32,768 = 524,288 B allocated once when the log is built (it wraps over the oldest rows, no capacity stall) and freed with it; a replay record's action words (4 x 32,768 = 131,072 B), tape words (4 x 65,536 = 262,144 B) and staged words (2 x 32,768 = 65,536 B), and its rollback stamps, one per action (8 x 32,768 = 262,144 B), per tape entry (16 x 21,846 = 349,536 B) and per staged entry (16 x 10,923 = 174,768 B), all allocated once with it; nothing per transition"

@@ -83,7 +83,11 @@ fn full_body() {
     let ev = Event::new(EventKind::DelayedAdd, 0);
     StagedLog::stage(&mut *rec, &ev, &words);
     assert!(rec.is_lost(), "the overflow is visible after the call");
-    assert_eq!(rec.bodies().len(), 0, "a refused push writes nothing");
+    assert_eq!(
+        rec.bodies().len(),
+        1,
+        "a refused push writes nothing past the version word"
+    );
     assert!(matches!(replay(&rec), Err(ReplayError::RecordFull)));
 }
 
@@ -226,7 +230,8 @@ fn a_library_order_is_recorded_once_on_either_path() {
             .with_c(1);
         emit::<Full, Record<St>, St>(&mut live, &mut d, &mut *game, &ev, &words).unwrap();
         hand.record_with(&ev, &words).unwrap();
-        assert_eq!(game.bodies(), &words[1..]);
+        // The version word and the entry's header, then the words at `c`.
+        assert_eq!(&game.bodies()[3..], &words[1..]);
         assert_eq!(game.bodies(), hand.bodies());
         assert_eq!(game.log.hash(), hand.log.hash());
         for rec in [&game, &hand] {

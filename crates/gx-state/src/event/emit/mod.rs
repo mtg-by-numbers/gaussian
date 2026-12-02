@@ -56,7 +56,7 @@ pub use seats::{leave_cause, protector_of, with_protector};
 mod sets;
 mod shields;
 mod staged;
-pub use staged::STAGED_KINDS;
+pub use staged::{STAGED_KINDS, staged_len};
 mod triggers;
 pub use attach::{attached_to, chain_of};
 pub use cast::{mana, stack_word};
