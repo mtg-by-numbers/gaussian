@@ -29,7 +29,9 @@ fn four_real_decks_play() {
         "real_game: winners={:#06b} life={:?} decisions_by_kind[priority,mana,attackers,blockers,target,mulligan,order]={:?}",
         s.winners, s.life, s.by_kind
     );
-    if let Some(dir) = gx_front::ogram::default_dir() {
+    // A deck list dump goes only to a caller-chosen path; never into the
+    // shared Oracle cache directory.
+    if let Some(path) = std::env::var_os("GX_DUMP_DECKS_PATH") {
         let mut list = String::new();
         for (k, d) in real.decks.iter().enumerate() {
             for &c in d {
@@ -40,7 +42,7 @@ fn four_real_decks_play() {
                 list.push_str(&format!("{k}\t{c}\t{name}\n"));
             }
         }
-        let _ = std::fs::write(dir.join("poc-decks.tsv"), list);
+        std::fs::write(path, list).expect("write the deck dump");
     }
     assert_eq!(s.allocs, 0, "the engine allocated while armed");
     assert!(s.turns > 4, "the game reached more than one round");

@@ -6,7 +6,9 @@
 //! Two kinds of check, so that two concurrent changes never edit one number:
 //!
 //! - **The row stream is pinned** in `stream_hash.pins` (one line per drive:
-//!   name, row count, row hash). Long driven games at four and eight seats
+//!   name, then two numbers: `walk4`/`walk8` pin (rows, row hash),
+//!   `search4`/`search8` pin (200, decision hash), and `wipe4`/`wipe8` pin
+//!   `log.n ^ (asked << 32)` in the rows field, with the row hash). Long driven games at four and eight seats
 //!   hash every `Full` log row in order. A layout or schema change moves no
 //!   row, so it never touches the file; an intended change to the event
 //!   stream is re-pinned with `GX_STREAM_PIN=1 cargo test -p gx-bench --test
@@ -322,7 +324,9 @@ drive!(n8);
 const PINS: &str = include_str!("stream_hash.pins");
 
 const HEADER: &str = "\
-# Row-stream pins of tests/stream_hash.rs: name, rows, row hash (one drive per line).\n\
+# Row-stream pins of tests/stream_hash.rs: name, rows field, hash field (one drive per line).\n\
+# walk4/walk8: (rows, row hash). search4/search8: (200, decision hash). wipe4/wipe8:\n\
+# (log.n ^ (asked << 32) in the rows field, row hash).\n\
 # A layout or schema change never edits this file. Re-pin after an intended change to\n\
 # the event stream with `GX_STREAM_PIN=1 cargo test -p gx-bench --test stream_hash`,\n\
 # give the reason in the commit message, and on a merge conflict regenerate, not merge.\n";
@@ -338,7 +342,7 @@ fn pinned(name: &str) -> Option<(u64, u64)> {
     })
 }
 
-/// Checks (rows, row hash) of drive `name` against `stream_hash.pins`, or,
+/// Checks (rows field, hash field: see the header) of drive `name` against `stream_hash.pins`, or,
 /// under `GX_STREAM_PIN`, writes them there.
 fn pin(name: &str, rows: u64, hash: u64) {
     if std::env::var_os("GX_STREAM_PIN").is_none() {

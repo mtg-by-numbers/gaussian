@@ -65,7 +65,7 @@ macro_rules! drive {
             use gx_core::control::replace as rframe;
             use gx_core::control::{Ctx, trigger};
             use gx_core::control::{Decision, Env, Outcome, StepError, StoreRng, apply, step};
-            use gx_log::replay::{Record, ReplayError, replay_with, verify, verify_into};
+            use gx_log::replay::{Record, ReplayError, ReplayStore, replay_into, verify};
             use gx_state::event::{EmitStore, EventKind as K, Purpose, SourceFlag, keep};
             use gx_state::event::{Event, emit, open_mark, rollback};
             use gx_state::journal::NoJournal;
@@ -461,7 +461,11 @@ macro_rules! drive {
             pub fn check(run: &Run) -> Result<u32, ReplayError> {
                 let mut i = 0u64;
                 let mut rows_differ = None;
-                replay_with(&run.rec, |ev: &Event| {
+                // One replay into caller-owned buffers (#488: no store copy on
+                // the stack); the log and store checks read its result.
+                let mut st = Box::new(St::EMPTY);
+                let mut dv = Box::new(gx_bench::transition::$m::Dv::ZERO);
+                let f = replay_into(&run.rec, &mut st, &mut dv, |ev: &Event| {
                     if rows_differ.is_none() && run.rec.log.event(i) != Some(*ev) {
                         rows_differ = Some(i);
                     }
@@ -473,16 +477,23 @@ macro_rules! drive {
                     run.rec.log.len(),
                     "harness: the replay logged as many rows as the game"
                 );
-                // Into caller-owned buffers (#488): no store copy on the stack.
-                let mut st = Box::new(St::EMPTY);
-                let mut dv = Box::new(gx_bench::transition::$m::Dv::ZERO);
-                let r = verify_into(&run.rec, &run.w.g, &mut st, &mut dv)?;
-                assert_eq!(
-                    r.hash,
-                    run.rec.log.hash(),
-                    "harness: the refolded hash is the log's"
-                );
-                Ok(r.events)
+                // `verify_into`'s checks over this one replay: the refolded
+                // hash is the log's, and the store is the game's, generator
+                // state aside.
+                if f.hash != run.rec.log.hash() {
+                    return Err(ReplayError::Hash {
+                        recorded: run.rec.log.hash(),
+                        replayed: f.hash,
+                    });
+                }
+                let replayed = *EmitStore::regions(&mut *st).rng;
+                *EmitStore::regions(&mut *st).rng = run.w.g.generator();
+                let same = *st == *run.w.g;
+                *EmitStore::regions(&mut *st).rng = replayed;
+                if !same {
+                    return Err(ReplayError::Store);
+                }
+                Ok(f.events)
             }
         }
     };

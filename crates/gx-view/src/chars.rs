@@ -290,7 +290,7 @@ struct Walk<'w, 'f> {
     started: &'w mut [u32],
     sets: &'w mut [u32],
     words: usize,
-    /// R's slots, ascending, when there are at most [`RLIST`] of them: what
+    /// R's slots, unordered, when there are at most [`RLIST`] of them: what
     /// each entry's members are tested against, listed once so an entry
     /// costs |R| and not S/32 words twice. Empty when R is larger (the walk
     /// then reads set 0).

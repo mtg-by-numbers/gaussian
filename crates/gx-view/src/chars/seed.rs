@@ -158,9 +158,10 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     let s = r.parts.dr.s;
     let words = s / 32;
     let view_full = full || widen(r, s);
+    let hi = r.parts.dr.high();
     let mut out = Seeded {
         all: view_full,
-        nonempty: view_full,
+        nonempty: view_full && hi > 0,
         patch: [0; PATCHES],
         patches: 0,
         list: [0; RLIST],
@@ -168,13 +169,13 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     };
     let added = ce::changed(r.parts.ce_orders);
     // Listing R pays back only when many entries test their members against it.
-    let lists = ce::count_raw(r.parts.ce_orders) > 4;
+    // An added seed discards its list, so it is never written.
+    let lists = !added && ce::count_raw(r.parts.ce_orders) > 4;
     let facts = r.facts;
     let set = r.work.sets.get_mut(..words).unwrap_or(&mut []);
     // A full R is every slot below `derived`'s mark (01 "Slot high-water
     // mark"); no slot at or past it is ever dirty, so the walks below stop
     // there (REVIEW F23: a one-slot refresh costs the slots in use, not S).
-    let hi = r.parts.dr.high();
     set.fill(0);
     if view_full {
         for (k, w) in set.iter_mut().enumerate().take(hi.div_ceil(32)) {
@@ -187,7 +188,7 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         // slots it names can hold a dirty input, a word of 64 at a time.
         let dr = &r.parts.dr;
         let mut over = false;
-        for k in 0..dr.slot_words().min(hi.div_ceil(64)) {
+        for k in 0..dr.slot_words() {
             let mut m = dr.summary_word(k);
             while m != 0 {
                 let si = 64 * k + m.trailing_zeros() as usize;
@@ -220,6 +221,13 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
                 }
             }
         }
+        // The slots static entries added since the last walk may reach.
+        if added {
+            for si in ce::delta_slots(r.parts.ce_orders, s) {
+                derive::put(set, si, true);
+                out.nonempty = true;
+            }
+        }
         // Layer 2's sources (CR 613.1b): a control effect's "you" is its
         // source's controller as the layers stand when it applies, which an
         // effect later in layer 2 may change, so only a walked entry holds
@@ -232,16 +240,80 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         if out.nonempty && reached {
             over |= layer2_sources(r.parts.ce_entries, r.parts.ce_orders, set, &mut out, lists);
         }
-        // The slots static entries added since the last walk may reach.
-        if added {
-            for si in ce::delta_slots(r.parts.ce_orders, s) {
-                derive::put(set, si, true);
-                out.nonempty = true;
-            }
-        }
         if over || added {
             out.listed = 0;
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ce::part::NoProgram;
+    use crate::derive::{Buffer, Source, Work};
+    use gx_state::scratch::n4::Scratch;
+    use gx_state::store::n4::{Derived, Store};
+
+    /// Seeds a fresh n4 world after `setup` poked its `ce_orders` and
+    /// `ce_entries`; returns what [`seed`] found and whether `slot` is in R.
+    fn seeded(full: bool, setup: impl FnOnce(&mut [u8], &mut [u8]), slot: usize) -> (Seeded, bool) {
+        let g = Store::EMPTY;
+        let mut d = Derived::ZERO;
+        let mut x = Scratch::ZERO;
+        let facts = g.facts();
+        let mut parts = d.parts();
+        let mut work = x.work();
+        setup(&mut *parts.ce_orders, &mut *parts.ce_entries);
+        let mut r = Refresh {
+            facts: &facts,
+            parts: &mut parts,
+            prog: &NoProgram,
+            work: &mut work,
+            full,
+            take_seat: 0,
+            take_slot: 0,
+        };
+        let out = seed(&mut r, full);
+        let in_r = derive::has(r.work.sets, slot);
+        (out, in_r)
+    }
+
+    /// An empty store (high-water mark 0) has no slot to walk: a full seed
+    /// leaves R empty (#357).
+    #[test]
+    fn full_seed_of_an_empty_store_is_empty() {
+        let (out, _) = seeded(true, |_, _| {}, 0);
+        assert!(out.all);
+        assert!(!out.nonempty);
+    }
+
+    /// Five layer-2 entries sourced by slots 5 to 9 (so R would be listed),
+    /// all added since the last walk, with one delta slot, 3, and a control
+    /// entry another can reach.
+    fn added_layer2(orders: &mut [u8], ents: &mut [u8]) {
+        let n = 5usize;
+        orders[ce::head::COUNT..ce::head::COUNT + 2].copy_from_slice(&(n as u16).to_le_bytes());
+        orders[ce::head::FLAGS..ce::head::FLAGS + 2]
+            .copy_from_slice(&ce::head::CHANGED.to_le_bytes());
+        orders[ce::head::SPECIAL..ce::head::SPECIAL + 2]
+            .copy_from_slice(&ce::head::special::CONTROL_REACHED.to_le_bytes());
+        orders[ce::head::DELTA] = 1 << 3;
+        for i in 0..n {
+            let at = CeEntry::SIZE * i;
+            ents[at..at + 4].copy_from_slice(&(5 + i as u32).to_le_bytes());
+            ents[at + 15] = layer::L2;
+        }
+    }
+
+    /// R seeded only by an added entry's delta slot still walks layer 2's
+    /// sources (CR 613.1b), and an added seed lists nothing (#357).
+    #[test]
+    fn delta_only_seed_walks_layer2_sources_and_lists_nothing() {
+        let (out, in_r) = seeded(false, added_layer2, 3);
+        assert!(in_r && out.nonempty, "the delta slot");
+        assert_eq!(out.listed, 0, "an added seed lists nothing");
+        let (_, src) = seeded(false, added_layer2, 7);
+        assert!(src, "a layer-2 source joins R with the delta slot");
+    }
 }

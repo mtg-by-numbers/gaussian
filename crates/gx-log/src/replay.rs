@@ -13,7 +13,7 @@
 //! tape instead of a seed, and refolds the chain hash; [`verify`] checks the
 //! hash and the final store against the recording.
 //!
-//! Replay goes through `gx_state::event::emit` (`NoJournal`), so it folds
+//! Replay goes through `gx_state::event::emit` (`Full`, capturing the chain hash), so it folds
 //! every kind `emit` folds, `Create` included, with the same tallies, dirty
 //! bits and checks as the live game; there is no second set of folds. Random
 //! rows (`Chance`, `Shuffle`) take their results from the tape and fold as

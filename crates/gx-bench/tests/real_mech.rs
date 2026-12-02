@@ -324,13 +324,21 @@ fn a_real_protection_creature_is_not_targeted_or_blocked_by_its_colour() {
     let f = w.create(2, def);
     let spec_of = |w: &W, id: u16| w.p.row(id).unwrap().targets[0];
     let (sb, sg) = (spec_of(&w, 3), spec_of(&w, 4));
+    // The spell objects themselves, so their colours are read from the real
+    // faces (`RealBook::face`) by `source_colours`, not passed as raw masks.
+    let (bo, go) = (w.create(3, a), w.create(4, a));
     let armed = gx_alloc::check::arm();
     let (no, yes) = w.with(|cx| {
-        let t = |cx: &mut Ctx<'_, '_, J, (), St, StoreRng>, s, col| {
-            gx_core::target::legal(cx, &s, p.to_u32(), (def, 0), col).unwrap()
+        let mut t = |s, o: gx_state::store::ObjRef| {
+            let col = gx_core::target::source_colours(cx, o.to_u32()).unwrap();
+            let ok = gx_core::target::legal(cx, &s, p.to_u32(), (def, 0), col).unwrap();
+            (col, ok)
         };
-        (t(cx, sb, c), t(cx, sg, other))
+        (t(sb, bo), t(sg, go))
     });
+    assert_eq!(no.0, c, "the bad spell reads the protection colour");
+    assert_eq!(yes.0, other, "the good spell reads its own colour");
+    let (no, yes) = (no.1, yes.1);
     assert_eq!(armed.disarm(), 0);
     assert!(!no, "a spell of its protection colour targets it");
     assert!(yes, "a spell of another colour may");
