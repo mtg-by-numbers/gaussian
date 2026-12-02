@@ -9,6 +9,7 @@ gx_alloc::install!();
 
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_state::event::emit::leave_cause;
 use gx_state::event::emit::{RECORD_WORDS, ce_flag, dur, record_to_words};
 use gx_state::event::{Event, EventKind as K, emit, emit::EmitStore};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
@@ -350,10 +351,15 @@ fn leave_all_seats_at_once_is_a_draw() {
     let over: Vec<u32> = w.rows(from, K::GameOver).map(|e| e.b).collect();
     assert_eq!(over, [0], "104.4a");
     assert_eq!(w.zone(bear), zone::NONE);
-    let leaves = w.rows(from, K::SeatLeaves).next().unwrap();
-    assert_eq!(leaves.b, 0b1111);
+    let leaves: Vec<Event> = w.rows(from, K::SeatLeaves).copied().collect();
+    assert_eq!(leaves.len(), 4, "one SeatLeaves row per losing seat");
+    for (s, ev) in leaves.iter().enumerate() {
+        assert_eq!(ev.b, 1 << s);
+        assert_eq!(ev.cause, leave_cause::LOSE);
+        assert_eq!(ev.batch, leaves[0].batch, "704.3: one batch");
+    }
     assert!(
-        w.rows(from, K::GameOver).all(|e| e.batch > leaves.batch),
+        w.rows(from, K::GameOver).all(|e| e.batch > leaves[0].batch),
         "the departure tail's batch (F23)"
     );
 }

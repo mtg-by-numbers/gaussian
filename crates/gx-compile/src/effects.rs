@@ -134,6 +134,9 @@ fn parts(
                     if k == Keyword::Devoid {
                         return Err("engine:granted devoid".to_owned());
                     }
+                    if matches!(k, Keyword::Toxic(_)) {
+                        return Err("engine:granted toxic".to_owned());
+                    }
                     let m = keyword_bit(k);
                     if m == 0 {
                         return Err("engine:keyword bit".to_owned());

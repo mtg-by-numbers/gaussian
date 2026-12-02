@@ -51,6 +51,8 @@ pub struct Face {
     /// Basic land types of landwalk (CR 702.14a, 702.14c): WUBRG order
     /// (`Program::basic_land_subtypes`), read with its landwalk keyword.
     pub landwalk: u8,
+    /// Printed total toxic value (CR 702.164b), read with `kw::TOXIC`.
+    pub toxic: u8,
     /// The face has no mana cost (CR 118.6, 202.1b): unpayable, unlike `{0}`.
     pub no_cost: bool,
     /// Printed trample over planeswalkers (CR 702.19c, 702.19e), read with
@@ -83,6 +85,7 @@ impl Face {
         enchant: 0,
         protection: 0,
         landwalk: 0,
+        toxic: 0,
         no_cost: true,
         trample_over_planeswalkers: false,
     };

@@ -4,7 +4,10 @@
 //! def's keyword bit is dropped from its layer-0 face, so a creature that
 //! prints the keyword twice behaves as one without it. A fixture, never a game.
 
-use super::Mutation;
+use super::super::{Game, Layout};
+use super::{Before, Mutation};
+use crate::run::Refusal;
+use gx_view::ce::part::Program;
 use gx_view::chars::kw;
 
 group! {
@@ -60,6 +63,11 @@ group! {
     /// The card table drops trample: a blocked creature whose blockers are
     /// gone deals nothing (CR 702.19d).
     TrampleLostWithNoBlocker,
+    /// The card table drops toxic (CR 702.164, 702.164a, 702.164b, 702.164c, 120.3g).
+    ToxicInstancesDropped,
+    /// Noncombat damage from a toxic source also gives poison equal to its
+    /// total toxic value (CR 702.164c, 120.3g).
+    ToxicIgnoresCombatFlag,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -109,6 +117,24 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TrampleLostWithNoBlocker, &["702.19d", "702.19"]),
 ];
 
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ToxicInstancesDropped,
+        &["702.164", "702.164a", "702.164b", "702.164c", "120.3g"],
+        &[
+            "toxic-gives-poison-with-combat-damage-to-a-player",
+            "two-toxic-instances-add-for-combat-damage",
+        ],
+    ),
+    (
+        M::ToxicIgnoresCombatFlag,
+        &["702.164", "702.164c", "120.3g"],
+        &["toxic-gives-no-poison-with-noncombat-damage"],
+    ),
+];
+
 impl Mutation {
     /// The keyword bits the card table drops under a 702a mutation.
     pub(in crate::run::engine) fn cr_702a_keywords(self) -> u64 {
@@ -138,7 +164,42 @@ impl Mutation {
             Mutation::WitherInstancesDropped => kw::WITHER,
             Mutation::InfectInstancesDropped => kw::INFECT,
             Mutation::TrampleLostWithNoBlocker => kw::TRAMPLE,
+            Mutation::ToxicInstancesDropped => kw::TOXIC,
             _ => 0,
         }
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// Under `ToxicIgnoresCombatFlag`, noncombat `DEAL_DAMAGE` to a seat from a
+    /// source with toxic also gives poison counters equal to its printed total
+    /// toxic value (CR 702.164c, 120.3g broken).
+    pub(in crate::run::engine) fn cr_702a_after(&mut self, b: &Before) -> Result<(), Refusal> {
+        let Some((src, to, n)) = b.toxic_dmg else {
+            return Ok(());
+        };
+        if n == 0 || to >= gx_core::exec::SEAT_LIMIT || to as u8 >= self.seats {
+            return Ok(());
+        }
+        let toxic = {
+            let r = self.g.regions();
+            gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(src))
+                .and_then(|si| r.slots.get(usize::from(si)))
+                .map_or(0, |s| {
+                    let f = self.prog.face(s.card, s.face);
+                    if f.keywords & kw::TOXIC != 0 {
+                        f.toxic
+                    } else {
+                        0
+                    }
+                })
+        };
+        if toxic > 0 {
+            let ev = gx_state::event::Event::new(gx_state::event::EventKind::AddCounters, 0)
+                .with_seat(to as u8)
+                .with_c(u32::from(gx_state::event::counter::POISON) | u32::from(toxic) << 8);
+            self.emit(ev)?;
+        }
+        Ok(())
     }
 }

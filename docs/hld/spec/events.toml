@@ -520,7 +520,7 @@ ordinal = 58
 name = "SeatLeaves"
 group = "game"
 writes = ["SEAT_STATUS"]
-payload = [{ operand = "b", width = 32, means = "seat mask" }, { operand = "cause", width = 8, means = "reason" }]
+payload = [{ operand = "b", width = 32, means = "seat mask" }, { operand = "cause", width = 8, means = "reason: 0 lose, 1 concede; one seat per row from now on (a mask with several seats is still folded)" }]
 names = "concede (104.3a), 800.4a; `PlayerLeft`"
 
 [[kind]]

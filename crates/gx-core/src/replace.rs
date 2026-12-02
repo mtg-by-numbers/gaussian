@@ -188,6 +188,9 @@ pub fn affected(ev: &Event) -> Affected {
                 Affected::Seat(ev.seat())
             }
         }
+        Some(K::SeatLeaves) if ev.b.count_ones() == 1 => {
+            Affected::Seat(ev.b.trailing_zeros() as u8)
+        }
         Some(K::AddCounters | K::RemoveCounters) if ev.seat() != SEAT_NONE => {
             Affected::Seat(ev.seat())
         }

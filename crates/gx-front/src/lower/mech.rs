@@ -56,7 +56,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 11] = [
+pub const MECHANICS: [&str; 12] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -68,6 +68,7 @@ pub const MECHANICS: [&str; 11] = [
     "Affinity",
     "LivingWeapon",
     "Kicker",
+    "Toxic",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -381,6 +382,8 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         "LivingWeapon" => living_weapon(x, &refused),
         // CR 702.33a, 702.33b: optional additional kicker mana cost.
         "Kicker" => kicker(x, &refused, &c),
+        // CR 702.164a: printed toxic N (granted toxic stays refused).
+        "Toxic" => toxic(x, &refused),
         _ => Err(refused()),
     }
 }
@@ -524,4 +527,20 @@ fn reinforce(
             },
         },
     })))
+}
+
+/// The `Toxic` arm of [`mechanic`] (CR 702.164a): printed `toxic N` with
+/// a constant `1 <= N <= 255`.
+fn toxic(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) {
+        return Err(refused());
+    }
+    let n = x
+        .get("amount")
+        .filter(|v| kind(v) == Some("Constant"))
+        .and_then(|v| args(v).int())
+        .and_then(|v| u8::try_from(v).ok())
+        .filter(|&v| v >= 1)
+        .ok_or_else(refused)?;
+    Ok(Ability::Keyword(Keyword::Toxic(n)))
 }

@@ -544,6 +544,7 @@ fn open_frame_departures_preserve_applied_sets_and_log() {
         .map(Event::seat)
         .collect();
     assert_eq!(draws, vec![a, a, a]);
-    // Pinned against origin/main (198 events, FNV-1a over every Event::to_bytes).
-    assert_eq!(w.log_digest(), (198, 6_346_758_657_208_806_729));
+    // Pinned (198 events, FNV-1a over every Event::to_bytes; updated for
+    // SeatLeaves cause CONCEDE = 1 on the two concessions, #423).
+    assert_eq!(w.log_digest(), (198, 6_902_369_688_211_530_153));
 }

@@ -1,0 +1,26 @@
+# A creature with toxic 2 dealing combat damage to a player causes that player
+# to both lose life equal to the damage and get 2 poison counters (CR 702.164a,
+# 702.164c, 120.3g).
+scenario toxic-gives-poison-with-combat-damage-to-a-player
+cites 702.164 702.164a 702.164c 120.3g
+source cr-rule 702.164a
+seats 2
+format duel
+tag combat keyword
+def "Marsh Gnawer" creature 2/2 toxic 2
+
+[setup]
+card p1 battlefield "Marsh Gnawer" as @gnawer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @gnawer p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+poison p2 2

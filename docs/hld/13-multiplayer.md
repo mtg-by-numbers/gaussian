@@ -99,7 +99,11 @@ flowchart TB
 
 The CR 800.4a steps run in rule order inside one event batch when the rows fit
 (a split departure is the exception, below), so triggers and state-based
-actions see the departure once. The same batch also ends the leavers' delayed
+actions see the departure once. Each leaving seat gets its own `SeatLeaves` row
+in ascending seat order (`b = 1 << seat`), carrying `cause` `0` (`LOSE`, game
+loss: replaceable by "can't lose" entries under `qual::LOST`) or `1` (`CONCEDE`,
+CR 104.3a: cannot be prevented); the fold still accepts a multi-seat mask from
+older logs. The same batch also ends the leavers' delayed
 records (`DelayedEnd`) and the prevention shields whose recipient is a
 leaver or a leaver's object (`ShieldEnd`; a shield a leaver only made lasts).
 Cease and Leave are
@@ -167,7 +171,7 @@ leave(mask):
   if any seat's cast or activation is open: rollback to its mark   # 601.2, 602.2
   loop over batches until none is owed:          # the rest runs at once
     batch_open()
-    first batch only: emit SeatLeaves{mask}      # SEAT_STATUS
+    first batch only: emit SeatLeaves{1 << s, cause} per s in mask, ascending # SEAT_STATUS (0 lose, 1 concede)
     for o in objects where owner in mask, outside the owner's library, hand, graveyard:
         emit ZoneMove{o, cause Cease}            # MOVE: slot freed, incarnation bump
     then = (a CeEnd or such a cease is staged) and a leaver controls another's object

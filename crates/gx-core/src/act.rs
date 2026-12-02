@@ -88,6 +88,7 @@ pub(crate) mod entering;
 mod listen;
 pub(crate) mod lki;
 mod quiet;
+mod toxic;
 use quiet::{emit_rows, empty_batch, quiet};
 pub mod observe;
 
@@ -582,55 +583,28 @@ where
         return Ok(0);
     }
     pcx.pull(&*g, d, ViewId::Chars)?;
-    let (kw, src_ctl) = {
+    let src_ch = {
         let ss = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
         let live = ss.and_then(|x| chars::get(&d.view(), x as usize));
         // A source that has left reads its last known information (CR
         // 608.2h, 113.7a): the LKI row the resolving stack object holds.
         live.or_else(|| held_source_lki(g, src))
-            .map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())))
     };
+    let (kw, src_ctl) = src_ch.map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())));
     let life = (kw & chars::kw::LIFELINK != 0)
         .then_some(src_ctl)
         .flatten()
         .map(|c| Event::gain_life(ev.batch, c, n, src));
     if to < SEAT_LIMIT {
-        // A seat of the game that has not left (CR 800.4a).
-        let r = g.regions();
-        // `n_seats` 0 (or past the layout) counts the layout's N, as
-        // `Ctx::seats` does (REVIEW-main-c078104 F22).
-        let seats = r
-            .seat_fields
-            .first()
-            .map(|&k| usize::from(k))
-            .filter(|k| (1..=r.n).contains(k))
-            .unwrap_or(r.n);
-        let left = r
-            .seat_fields
-            .get(core::mem::offset_of!(
-                gx_state::store::d13_multiplayer::SeatHeader,
-                left
-            ))
-            .copied()
-            .unwrap_or(0);
-        if to as usize >= seats || left & (1 << (to & 7)) != 0 {
-            return Ok(0);
-        }
-        let hit = if kw & chars::kw::INFECT != 0 {
-            Event::new(K::AddCounters, ev.batch)
-                .with_seat(to as u8)
-                .with_c(u32::from(gx_state::event::counter::POISON) | n.min(0xFFFF) << 8)
-        } else {
-            Event::lose_life(ev.batch, to as u8, n, src)
-        };
-        let mut k = 0;
-        for e in [Some(hit), life].into_iter().flatten() {
-            if let Some(o) = out.get_mut(k) {
-                *o = e;
-                k += 1;
-            }
-        }
-        return Ok(k);
+        return Ok(toxic::seat_results(
+            g,
+            pcx.prog,
+            ev,
+            src_ch.as_ref(),
+            kw,
+            life,
+            out,
+        ));
     }
     let (bf, si) = {
         let r = g.regions();

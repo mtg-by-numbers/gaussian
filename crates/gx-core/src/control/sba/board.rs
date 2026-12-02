@@ -2,7 +2,7 @@
 //!
 //! Design: [09-sba.md](../../../../../docs/hld/09-sba.md).
 
-use gx_state::event::{EmitStore, Event, EventKind as K, designation};
+use gx_state::event::{EmitStore, Event, EventKind as K, designation, emit::leave_cause};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{CounterCell, Slot};
 use gx_state::zone;
@@ -88,8 +88,15 @@ pub(super) fn stage_rows<G: EmitStore>(
     for c in DESTROYS {
         b.stage_check(c, obj_set(r.frames, f, sb, c), &mut moved, &mut rows)?;
     }
-    if losers != 0 {
-        rows.push(Event::new(K::SeatLeaves, 0).with_b(u32::from(losers)))?;
+    let mut m = losers;
+    while m != 0 {
+        let seat = m.trailing_zeros();
+        m &= m - 1;
+        rows.push(
+            Event::new(K::SeatLeaves, 0)
+                .with_b(1u32 << seat)
+                .with_cause(leave_cause::LOSE),
+        )?;
     }
     Ok((rows.n, kept + seen))
 }

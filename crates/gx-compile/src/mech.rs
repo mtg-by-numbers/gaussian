@@ -62,6 +62,8 @@ pub struct Mech {
     /// Basic land types the face has landwalk for (Plains, Island, Swamp,
     /// Mountain, Forest bits 0 to 4).
     pub landwalk: u8,
+    /// Printed total toxic value (CR 702.164b; instances add).
+    pub toxic: u8,
     /// Printed trample over planeswalkers (CR 702.19c, 702.19e).
     pub trample_over_planeswalkers: bool,
     /// Face-down turn-face-up cost and whether it is Disguise (ward `{2}`,
@@ -75,6 +77,7 @@ pub fn bit(k: Keyword) -> u64 {
         Keyword::Protection(_) => kw::PROTECTION,
         Keyword::Landwalk(_) => kw::LANDWALK,
         Keyword::Devoid => kw::DEVOID,
+        Keyword::Toxic(_) => kw::TOXIC,
         _ => 0,
     }
 }
@@ -147,6 +150,10 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
         Keyword::TrampleOverPlaneswalkers => {
             row.keywords |= kw::TRAMPLE;
             row.mech.trample_over_planeswalkers = true;
+            return Ok(());
+        }
+        Keyword::Toxic(n) => {
+            row.mech.toxic = row.mech.toxic.saturating_add(n);
             return Ok(());
         }
         Keyword::Enchant(h) => {

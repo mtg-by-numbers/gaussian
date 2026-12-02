@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// `SeatLeaves` `cause` values (`docs/hld/spec/events.toml`): 0 is a game
+/// loss (CR 104.3b to 104.3e, 104.3j; replaceable by "can't lose"), 1 is a
+/// concession (CR 104.3a; cannot be prevented).
+pub mod leave_cause {
+    /// A seat loses the game (SBA or effect).
+    pub const LOSE: u8 = 0;
+    /// A seat concedes (CR 104.3a).
+    pub const CONCEDE: u8 = 1;
+}
+
 /// The seats a game whose header names `n_seats` seats sets dirty when its
 /// game fields change (`GameSetup`: seat count, starting seat, format,
 /// autopay; 09 reads the format as a seat input of 704.6c): seats 0 to
@@ -115,8 +125,12 @@ impl<B: MarkOps> Regions<'_, B> {
     pub(super) fn fold_seat_leaves(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::SeatLeaves;
         let all = (1u32 << self.n) - 1;
-        // CR 800.4a: a seat that left no longer leaves again.
-        if ev.b & !all != 0 || ev.b == 0 || ev.b & u32::from(self.seat_fields[header_at::LEFT]) != 0
+        // CR 800.4a: a seat that left no longer leaves again; cause is LOSE (0)
+        // or CONCEDE (1).
+        if ev.cause > leave_cause::CONCEDE
+            || ev.b & !all != 0
+            || ev.b == 0
+            || ev.b & u32::from(self.seat_fields[header_at::LEFT]) != 0
         {
             return Err(EmitError::BadOperand(k));
         }

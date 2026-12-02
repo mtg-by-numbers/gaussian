@@ -612,4 +612,34 @@ mod tests {
         assert!(group_of_key(ident(&list[4])) < group_of_key(ident(&list[6])));
         assert!(group_of_key(ident(&list[6])) < group_of_key(ident(&list[7])));
     }
+
+    #[test]
+    fn leaves_gone_handles_single_seat_and_legacy_multi_seat_rows() {
+        use gx_state::event::emit::leave_cause;
+
+        let mut rows = Rows::EMPTY;
+        rows.ev[0] = Event::new(EventKind::SeatLeaves, 0)
+            .with_b(1 << 2)
+            .with_cause(leave_cause::LOSE);
+        rows.ev[1] = Event::new(EventKind::SeatLeaves, 0)
+            .with_b(1 << 3)
+            .with_cause(leave_cause::LOSE);
+        rows.ev[2] = Event::new(EventKind::SeatLeaves, 0)
+            .with_b((1 << 2) | (1 << 3))
+            .with_cause(leave_cause::LOSE);
+        rows.n = 3;
+
+        // Seat 3 has departed; seats 0, 1, 2 remain live.
+        let live = 0b0111;
+        assert!(!leaves_gone(&mut rows, 0, live), "live seat row kept");
+        assert_eq!(rows.ev[0].b, 1 << 2);
+        assert_eq!(rows.ev[0].cause, leave_cause::LOSE);
+        assert!(leaves_gone(&mut rows, 1, live), "departed seat row dropped");
+        assert_eq!(rows.ev[1].b, 0);
+        assert!(
+            !leaves_gone(&mut rows, 2, live),
+            "legacy multi-seat row keeps remaining live seat"
+        );
+        assert_eq!(rows.ev[2].b, 1 << 2);
+    }
 }
