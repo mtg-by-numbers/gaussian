@@ -25,8 +25,9 @@
 //!    `DeathtouchSeen` per candidate of 704.5h's mark goes before the moves.
 //! 4. **Leave**: on the frame's next entry, the seats whose left flag the
 //!    batch set (never the staged list: a replacement may drop a
-//!    `SeatLeaves`) get the rest of their departure (800.4a) and, when one
-//!    seat remains, `GameOver`, as a second batch (`leave::tail_batch`).
+//!    `SeatLeaves`) get the rest of their departure (800.4a), or, when one
+//!    seat remains, `GameOver` alone (#468), as a second batch
+//!    (`leave::tail_batch`).
 //!    The stage moves to `TAIL` only once the tail's first batch is in, so a stall stages it again (#429).
 //! 5. **Done**: the frame pops. After a pass that performed anything the
 //!    `Priority` frame runs CR 117.5's loop again, which gathers again, until

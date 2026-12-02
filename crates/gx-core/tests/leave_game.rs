@@ -334,8 +334,8 @@ fn leave_last_seat_standing_wins() {
 }
 
 /// CR 704.5a with 800.4a and 104.4a: all four seats at 0 life lose in one
-/// `Sba` pass; their objects leave in the departure batch that follows the
-/// `SeatLeaves` batch, and the game is a draw (`GameOver` with no winner).
+/// `Sba` pass; the batch that follows the `SeatLeaves` batch is `GameOver`
+/// alone, a draw (no winner), and their objects are kept (#468).
 #[test]
 fn leave_all_seats_at_once_is_a_draw() {
     let mut w = W::new(14);
@@ -353,7 +353,12 @@ fn leave_all_seats_at_once_is_a_draw() {
     assert!(matches!(o, Outcome::Over), "{o:?}");
     let over: Vec<u32> = w.rows(from, K::GameOver).map(|e| e.b).collect();
     assert_eq!(over, [0], "104.4a");
-    assert_eq!(w.zone(bear), zone::NONE);
+    assert_eq!(w.zone(bear), zone::battlefield(n4::N), "#468: kept");
+    let ceased = w
+        .rows(from, K::ZoneMove)
+        .filter(|e| e.cause == Cause::Cease as u8)
+        .count();
+    assert_eq!(ceased, 0, "#468: GameOver alone");
     let leaves: Vec<Event> = w.rows(from, K::SeatLeaves).copied().collect();
     assert_eq!(leaves.len(), 4, "one SeatLeaves row per losing seat");
     for (s, ev) in leaves.iter().enumerate() {

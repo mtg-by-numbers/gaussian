@@ -39,7 +39,8 @@
 //! next batch as soon as the first finishes, whatever the leaver owns
 //! (#499). A departure with no such permanent is one batch, as before.
 //! `GameOver` follows the departure's last batch (CR 104.2a; REVIEW-485
-//! F2, #500).
+//! F2, #500), and a departure that ends the game is `GameOver` alone: none
+//! of the steps is staged and the leavers' objects are kept (#468).
 //!
 //! A batch that leaves a rest sets the seat header's tail-owed bit
 //! (`TailOwed` 1; a concession's and the op's `SeatLeaves` batch always
@@ -50,9 +51,9 @@
 //! Each batch is atomic. [`leave`] and the `Sba` pass run the next batches
 //! at once; `control::step`'s loop runs any still owed ([`leave_rest`])
 //! before its game-over check and before any decision, so the whole
-//! departure lands in one transition, under the caller's one undo mark, and
-//! a game-ending one finishes before `GameOver`. The owed rest is found from
-//! the store, never a scan: the header's flags byte.
+//! departure lands in one transition, under the caller's one undo mark. The
+//! owed rest is found from the store, never a scan: the header's flags
+//! byte.
 
 use gx_state::event::{Event, EventKind, emit::leave_cause};
 use gx_state::journal::{FullLog, Journal};

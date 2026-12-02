@@ -106,23 +106,35 @@ pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 
 /// Proposes one departure batch of seats `lv` through `act`: [`stage_steps`]'
 /// rows and, when they are the departure's last, `GameOver` once seats
-/// `rest` are all that remain (CR 104.2a, 104.4a; REVIEW-485 F2): a
-/// game-ending departure ends the game after its last batch, never before.
+/// `rest` are all that remain (CR 104.2a, 104.4a; REVIEW-485 F2). A
+/// departure that ends the game (its `SeatLeaves` already in; the one
+/// predicate is [`game_over_row`]) is `GameOver` alone, with `TailOwed` 0
+/// when the bit is set: the 800.4a steps would make a state nothing reads
+/// again, so the final store keeps the leavers' objects, and an earlier
+/// departure's owed rest is dropped with them (13 "Lifetimes of a
+/// departure"; #468).
 pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     lv: Leavers<'_>,
     rest: u8,
 ) -> Result<Batch, StepError> {
+    let over = game_over_row(rest).map(|ev| (ev, tail_state(cx.g).0));
     let env = &mut *cx.env;
     let mut rows = Rows {
         out: env.staged,
         n: 0,
         count_only: false,
     };
-    let all = stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows, true)?;
-    if let Some(ev) = game_over_row(rest).filter(|_| all) {
+    if let Some((ev, owed)) = over {
+        // The tail-owed bit never stays set (#584).
+        if owed {
+            rows.push(tail_owed(false))?;
+        }
         rows.push(ev)?;
+        let n = rows.n;
+        return propose(cx, n, true);
     }
+    let all = stage_steps(cx.g, cx.d, &mut env.derive, lv, &mut rows, true)?;
     let n = rows.n;
     if n == 0 {
         // Owed but nothing fits: a stall, never an empty batch in a loop.

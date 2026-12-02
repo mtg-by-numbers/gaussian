@@ -579,10 +579,14 @@ fn last_departure(seed: u64, bare: bool, op: bool) -> End {
         from
     };
     let end = end_of(&mut w, bear, u, from);
+    // #468: the departure ends the game, so after its `SeatLeaves` it is
+    // `GameOver` alone; the leaver's objects stay, and `s`'s creature is on
+    // the battlefield under `s` (a left seat's control effect applies to
+    // nothing).
     assert_eq!(
         end,
         End {
-            leaver_left_anything: false,
+            leaver_left_anything: true,
             zone: BF,
             controller: s,
             winners: 1 << s,
@@ -590,16 +594,39 @@ fn last_departure(seed: u64, bare: bool, op: bool) -> End {
         },
         "800.4a, 104.2a"
     );
-    split_once(&w, from);
+    game_over_alone(&w, from);
     end
 }
 
-/// CR 104.2a, 104.3, 800.4a (#584): the last opponent of seat `s` loses the
-/// game by the op while holding `s`'s creature: its departure is split, the
-/// game ends after the last batch, and the final store holds nothing of the
-/// leaver's, as after a concession.
+/// After the last `SeatLeaves` since `from`, no 800.4a step row, and
+/// `GameOver` alone in its batch beside `TailOwed` 0, the bit clear (#468).
+fn game_over_alone(w: &W, from: usize) {
+    let rows = w.since(from);
+    let is = |e: &Event, k: K| e.event_kind() == Some(k);
+    let last = rows
+        .iter()
+        .rposition(|e| is(e, K::SeatLeaves))
+        .expect("left");
+    let step = [
+        K::ZoneMove,
+        K::CeEnd,
+        K::PopStack,
+        K::TriggerPut,
+        K::DelayedEnd,
+    ];
+    let late = rows[last..].iter().any(|e| step.iter().any(|&k| is(e, k)));
+    let over = rows.iter().find(|e| is(e, K::GameOver)).expect("GameOver");
+    let mut alone = rows.iter().filter(|e| e.batch == over.batch);
+    let alone = alone.all(|e| is(e, K::GameOver) || (is(e, K::TailOwed) && e.b == 0));
+    assert!(!late && alone && !w.owed(), "#468: GameOver alone");
+}
+
+/// CR 104.2a, 104.3, 800.4a (#584, #468): the last opponent of seat `s`
+/// loses the game by the op while holding `s`'s creature: the departure
+/// ends the game, so `GameOver` follows its `SeatLeaves` alone and the
+/// final store keeps the leaver's objects, as after a concession.
 #[test]
-fn a_game_ending_lose_game_split_departure_leaves_nothing_of_the_leaver() {
+fn a_game_ending_lose_game_departure_is_game_over_alone() {
     big(|| {
         let op = last_departure(141, false, true);
         let conceded = last_departure(141, false, false);
@@ -609,7 +636,7 @@ fn a_game_ending_lose_game_split_departure_leaves_nothing_of_the_leaver() {
 
 /// As above with no card in the leaver's own zones.
 #[test]
-fn a_game_ending_bare_lose_game_split_departure_leaves_nothing_of_the_leaver() {
+fn a_game_ending_bare_lose_game_departure_is_game_over_alone() {
     big(|| {
         let op = last_departure(142, true, true);
         let conceded = last_departure(142, true, false);

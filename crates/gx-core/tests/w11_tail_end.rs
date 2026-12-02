@@ -1,5 +1,6 @@
-//! w11-tail-end (#682): a game-ending departure finishes its last batch
-//! before the game ends (CR 800.4a, 104.2a, 104.3a, 616.1, 800.4h). The
+//! w11-tail-end (#682): a game-ending departure lands its `SeatLeaves`,
+//! then `GameOver` alone (#468), never before an owed rest's choice is
+//! posed (CR 800.4a, 104.2a, 104.3a, 616.1, 800.4h). The
 //! game-over check (`Ctx::game_over`) holds only while no departure's rest
 //! is owed (the seat header's tail-owed bit, #584): once the leaver's
 //! `SeatLeaves` folded one seat is live, and a rest batch waiting in a
@@ -381,24 +382,37 @@ impl W {
     }
 }
 
-/// The `TailOwed` rows from `from`, set first and cleared last, with no
-/// decision posed between them (no `SetDecision` row: no seat gets
-/// priority while the tail is owed), and the bit clear at the end.
-fn split_once(w: &W, from: usize) {
+/// A game-ending departure (#468): after the last `SeatLeaves` since
+/// `from` no 800.4a step row, and `GameOver` alone in its batch.
+fn game_over_alone(w: &W, from: usize) {
     let rows = w.since(from);
-    let tail: Vec<(usize, u32)> = rows
+    let leaves = rows
         .iter()
-        .enumerate()
-        .filter(|(_, e)| e.event_kind() == Some(K::TailOwed))
-        .map(|(i, e)| (i, e.b))
-        .collect();
-    assert_eq!(tail.len(), 2, "one split: set, then clear: {tail:?}");
-    assert_eq!((tail[0].1, tail[1].1), (1, 0), "set, then clear");
-    let posed = rows[tail[0].0..tail[1].0]
+        .rposition(|e| e.event_kind() == Some(K::SeatLeaves))
+        .expect("SeatLeaves");
+    let steps = [
+        K::ZoneMove,
+        K::CeEnd,
+        K::PopStack,
+        K::TriggerPut,
+        K::DelayedEnd,
+    ];
+    assert!(
+        !rows[leaves..]
+            .iter()
+            .any(|e| e.event_kind().is_some_and(|k| steps.contains(&k))),
+        "#468: no 800.4a step after the game-ending SeatLeaves"
+    );
+    let over = rows
         .iter()
-        .any(|e| e.event_kind() == Some(K::SetDecision));
-    assert!(!posed, "no decision is posed while the tail is owed");
-    assert!(!w.owed(), "the bit is clear once the departure ends");
+        .find(|e| e.event_kind() == Some(K::GameOver))
+        .expect("GameOver");
+    // Beside it only `TailOwed` 0: the bit the `SeatLeaves` batch set.
+    let alone = rows.iter().filter(|e| e.batch == over.batch).all(|e| {
+        e.event_kind() == Some(K::GameOver) || (e.event_kind() == Some(K::TailOwed) && e.b == 0)
+    });
+    assert!(alone, "#468: GameOver alone in its batch");
+    assert!(!w.owed(), "the bit is clear");
 }
 
 /// What a game-ending departure leaves: whether anything of seat `u`'s,
@@ -471,7 +485,8 @@ fn activate(w: &mut W, s: u8, u: u8, bear: ObjRef) -> Decision {
 
 /// CR 104.3, 104.2a, 616.1, 800.4a: the last opponent's loss batch waits on
 /// the survivor's order choice; the choice goes to the survivor, never to
-/// the seat that lost, and the game ends after the whole departure.
+/// the seat that lost, and once it is answered the game ends: `GameOver`
+/// alone after the `SeatLeaves` (#468).
 #[test]
 fn the_last_opponents_departure_poses_its_choice_and_finishes() {
     big(|| {
@@ -486,9 +501,11 @@ fn the_last_opponents_departure_poses_its_choice_and_finishes() {
         let o = w.play(o, 10, true);
         assert_eq!(o, Outcome::Over, "104.2a");
         let end = end_of(&mut w, bear, u, from);
-        assert!(!end.leaver_left_anything && !end.late, "{end:?}");
+        // #468: the departure ends the game, so it is `GameOver` alone and
+        // the leaver's objects (its Aura on `s`'s creature) are kept.
+        assert!(end.leaver_left_anything && !end.late, "{end:?}");
         assert_eq!((end.zone, end.controller, end.winners), (BF, s, 1 << s));
-        split_once(&w, from);
+        game_over_alone(&w, from);
     });
 }
 
@@ -556,8 +573,8 @@ fn game_over_waits_for_an_owed_rest_only_through_the_live_seat_clause() {
 }
 
 /// CR 104.3a, 800.4a: the same end by a concession while the survivor's
-/// choice is open: the departure's batches land at once, the bit is clear,
-/// the game is over and nothing of the leaver's is left.
+/// choice is open: the concession's `SeatLeaves`, then `GameOver` alone,
+/// the game over with the leaver's objects kept (#468).
 #[test]
 fn a_concession_with_a_choice_open_finishes_its_departure() {
     big(|| {
@@ -570,8 +587,8 @@ fn a_concession_with_a_choice_open_finishes_its_departure() {
         assert_eq!(armed.disarm(), 0);
         assert_eq!(o, Outcome::Over, "104.2a, {x:?}");
         let end = end_of(&mut w, bear, u, from);
-        assert!(!end.leaver_left_anything && !end.late, "{end:?}");
-        split_once(&w, from);
+        assert!(end.leaver_left_anything && !end.late, "#468: {end:?}");
+        game_over_alone(&w, from);
     });
 }
 
