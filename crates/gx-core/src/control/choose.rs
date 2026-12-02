@@ -53,6 +53,7 @@ mod damage;
 mod flow;
 pub(crate) mod library;
 mod modal;
+mod name;
 pub(crate) mod object;
 mod pay;
 
@@ -85,6 +86,10 @@ macro_rules! family {
             }
             kind::OBJECT => {
                 use self::object as $m;
+                $e
+            }
+            kind::NAME => {
+                use self::name as $m;
                 $e
             }
             _ => $other,
@@ -136,8 +141,13 @@ pub mod kind {
     /// with [`APNAP`](super::APNAP) every live seat chooses in turn.
     /// Handled in `choose/object.rs`.
     pub const OBJECT: u8 = 8;
+    /// A card name `CHOOSE_VALUE` poses (CR 201.4 bounded approximation,
+    /// CR 101.3): one `CHOOSE | idx` per entry of `Program::choosable_names()`,
+    /// delivered as the name id into a `Resolve` register. Handled in
+    /// `choose/name.rs`.
+    pub const NAME: u8 = 9;
     /// The last kind: [`push`](super::push) refuses any past it.
-    pub const LAST: u8 = OBJECT;
+    pub const LAST: u8 = NAME;
 }
 
 /// The seat operand of `CHOOSE_OBJ` that names every live seat, the active
@@ -349,7 +359,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let max = byte(cx.g, at + MAX);
     let live = round_mask(cx, at);
     pull_chars(cx)?;
-    let left = {
+    let left = if ck & 0x0f == kind::NAME {
+        !cx.env.derive.prog.choosable_names().is_empty()
+    } else {
         let v = cx.d.view();
         any_left(cx.g, &v, at, ck & 0x0f, seat)
     };
@@ -478,6 +490,9 @@ fn deliver_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::OBJECT {
         return object::deliver_picks(cx, f).map(|()| 0);
     }
+    if k == kind::NAME {
+        return name::deliver_picks(cx, f).map(|()| 0);
+    }
     if answers(k) {
         let (asked, yes) = (byte(cx.g, at + SET), byte(cx.g, at + SET + 1));
         let start = byte(cx.g, at + START);
@@ -567,6 +582,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if k == kind::DAMAGE {
         return damage::answer(cx, f, action);
     }
+    if k == kind::NAME {
+        return name::answer(cx, f, action);
+    }
     pull_chars(cx)?;
     match class_of(action) {
         // `DONE` is legal only once `min` picks are made or nothing is left
@@ -622,6 +640,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     if ckind(cx, f) & 0x0f == kind::DAMAGE {
         return damage::list(cx, f, sink);
+    }
+    if ckind(cx, f) & 0x0f == kind::NAME {
+        return name::list(cx, sink);
     }
     let v = cx.d.view();
     let g = &mut *cx.g;

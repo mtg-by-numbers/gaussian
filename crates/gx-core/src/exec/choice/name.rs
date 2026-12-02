@@ -1,0 +1,111 @@
+//! `gx-core::exec::choice::name`: `CHOOSE_VALUE` for a card name (CR 201.4
+//! bounded approximation, CR 101.3, CR 608.2d, CR 800.4a).
+//!
+//! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
+//!
+//! `CHOOSE_VALUE dst, #0, seat` zeroes `dst` and stops the run with
+//! [`ExecError::Choose`] of kind [`kind::NAME`] at the op after it. Only
+//! choice kind `#0` (a card name) is built here; any other Choice immediate is
+//! [`ExecError::Operand`]. Inside an open batch it refuses with
+//! [`ExecError::BatchNested`] (D4). A dead seat register skips cleanly with
+//! `dst = 0` (CR 608.2b).
+//!
+//! [`name_resolve`] suspends the `Resolve` frame at `pc` and pushes a
+//! `kind::NAME` `Choose` frame whose answer (`choosable_names()[idx]`) is
+//! delivered into `dst`; with zero choosable names no frame is pushed and
+//! `dst` stays 0 (CR 101.3).
+
+use gx_prog::op::{Arg, Instr};
+use gx_state::event::EmitStore;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::derive::{Buffer, Source};
+
+use super::super::{Exec, ExecError, Regs, Routine};
+use crate::control::choose::kind;
+use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
+
+/// Choice-slot immediate for choosing a card name (`CHOOSE_VALUE dst, #0, seat`).
+const CHOICE_NAME: u16 = 0;
+
+impl Exec<'_> {
+    /// Runs `CHOOSE_VALUE dst, choice, seat` (module docs).
+    pub(super) fn choose_value_step<G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let Arg::Reg(reg) = a else {
+            return Err(ExecError::Operand { pc, op });
+        };
+        if b != Arg::Imm(CHOICE_NAME) {
+            return Err(ExecError::Operand { pc, op });
+        }
+        // A suspension inside an open batch would split it (D4).
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
+        let Some(s) = self.val(routine, c, pc, op)? else {
+            self.set(a, 0);
+            return Ok(());
+        };
+        let seat = Self::seat(g, s, pc, op)?;
+        // No answer yet is 0: zero names or a seat that left leaves `reg` 0.
+        self.set(a, 0);
+        Err(ExecError::Choose {
+            pc: pc.wrapping_add(1),
+            kind: kind::NAME,
+            seat,
+            min: 1,
+            max: 1,
+            reg,
+        })
+    }
+}
+
+/// The name choice in a resolution (`CHOOSE_VALUE`, CR 201.4, 101.3, 608.2d):
+/// suspends the `Resolve` frame at `pc` with its registers and pushes a
+/// `kind::NAME` `Choose` frame above it. With zero choosable names the choice
+/// is skipped without pushing a frame and `reg` stays 0.
+pub(super) fn name_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    e: ExecError,
+    regs: &Regs,
+    kept: [u64; 2],
+    last: u16,
+) -> Result<Flow, StepError> {
+    let ExecError::Choose {
+        pc,
+        kind,
+        seat,
+        min,
+        max,
+        reg,
+    } = e
+    else {
+        return Err(exec_error(e, last));
+    };
+    crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    if cx.env.derive.prog.choosable_names().is_empty() {
+        return Ok(Flow::Continue);
+    }
+    let spec = crate::control::choose::Spec {
+        kind,
+        seat,
+        min,
+        max,
+        apnap: false,
+        dest: f.at,
+        reg,
+    };
+    crate::control::choose::push(cx, &spec)?;
+    Ok(Flow::Continue)
+}

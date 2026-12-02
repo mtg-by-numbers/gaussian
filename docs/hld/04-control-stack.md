@@ -204,6 +204,7 @@ enumerated from). The cost is a copy of `count` codes per mark; it touches the
 | Vote (planned) | the `VOTE` op pushes `Choose` of kind vote, one decision per vote, into a tally register | a vote frame kind of its own | the `Choose` frame already walks seats in turn and delivers each answer; CR 701.38a, 701.38d |
 | A search's finds | one `Choose` kind, `LIBRARY`: the frame holds a second slot bitset after the pick set, the **candidates**, marked once when the choice is posed (each card of the searcher's library through `pf::test`); the picks are delivered whole into set register `s0` of the `Resolve` frame (`resolve::put_set`) | one kind per question ("find", "top N"); a pool of `ObjRef` lists; a filter kept in the frame and re-run for every legal list | a search may find fewer, or none (CR 701.23b), so `min` is 0 unless the search names no quality and an exact count; the legal list is the candidates and `DONE`, no card twice; a seat that left delivers nothing (CR 800.4a); the searcher looks at the cards it may find (one `LookAt` row each, posed with the choice, shown to it alone). The scry and surveil split is a second use of the same kind (below). CR 701.23, 608.2c |
 | A scry's or surveil's cards | the same `LIBRARY` kind; the op keeps its own state in the `Resolve` frame's `aux` word and restarts at itself after each answer; the frame's candidates are the top cards at the positions the op names (`begin_top`); every answer lands in `s0` and is read back as a position | a second kind (`LIBRARY_TOP`) with its own table row and file; the order held in the frame; one `LibraryOrder` row per pick | no new kind and no new frame bytes: the first answer (any number of the top `n`: min 0, max `n`) names the cards that go to the bottom (scry) or the graveyard (surveil); each end of two or more cards is then ordered by one pick per position (min = max = 1, the last card of an end no choice); one `LibraryOrder` row per end that moves, then, for surveil, a `ZoneMove` per card put into the graveyard. `n` is at most 6 (the state word holds five order picks); the compiled routine asks for `s0` through a `SET_OP s0, s0, #0` clear after the op. CR 701.22a, 701.25a |
+| A card name (`NAME`) | one `Choose` kind, `NAME` (`ckind = 9`), posed by `CHOOSE_VALUE dst, #0, seat`; no candidate bitset: the legal list is one `CHOOSE \| idx` per entry of `Program::choosable_names()` in ascending index order, with no `DONE` (`min = max = 1`); the picked name id (`names[idx]`) is delivered whole into register `reg` of the `Resolve` frame (`resolve::put_reg`) | a candidate bitset in the frame; passing raw name ids as action operands; storing chosen names in a store pool | bounded, deterministic action space with no new frame bytes; zero names skips the choice with `reg = 0` (CR 101.3); a seat that left delivers nothing and leaves `reg = 0` (CR 800.4a); replay is byte-equal from `ChoiceMade` (`CHOOSE \| idx`). **Approximation:** `Program::choosable_names()` holds the distinct face/half names of cards present in the game, whereas CR 201.4 allows any card name legal in the format (follow-up `FU-I1068d` widens this to the full format-legal name universe from the release table). |
 
 </details>
 
@@ -235,6 +236,16 @@ flowchart TB
   Q2 -->|"each pick in s0,<br/>kept in aux"| Q2
   Q2 -->|"every end ordered"| B["one batch:<br/>LibraryOrder a end,<br/>ZoneMove a surveilled card"]:::key
 ```
+
+**A card name choice inside a resolution** (`Choose` frame `NAME` kind, `ckind = 9`; CR 201.4, 101.3, 608.2d, 800.4a):
+`CHOOSE_VALUE dst, #0, seat` zeroes `dst`, suspends the `Resolve` frame at the next op, and pushes a `NAME` `Choose`
+frame above it (skipped without pushing when `Program::choosable_names()` is empty, leaving `dst = 0`). The frame
+needs no candidate bitset: it lists `CHOOSE | idx` for each index of `Program::choosable_names()` in ascending order,
+with no `DONE` (`min = max = 1`). The pick stores `idx` in the frame's pick set and delivers `choosable_names()[idx]`
+as a plain `u32` name id into register `dst` of the `Resolve` frame via `resolve::put_reg` (the same path
+`choose::flow` uses, so replay from the decision log is byte-equal); a seat that left delivers nothing and leaves
+`dst = 0`. **Approximation:** the list contains the names of cards present in the game, whereas CR 201.4 allows
+choosing any card name legal in the format (`FU-I1068d` widens the list to the release table's format-legal names).
 
 ## LLD
 

@@ -6,10 +6,11 @@ use std::mem::offset_of;
 
 use gx_core::control::{
     Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, activate, cast, choose,
-    combat, frame_at,
+    combat, frame_at, replace,
 };
 use gx_core::legal::operand::{Action, Ref, decode, target};
-use gx_oracle::canon::{Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, unpack};
+use gx_core::replace::DECLINE;
+use gx_oracle::canon::{Pick, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
@@ -19,6 +20,7 @@ use gx_state::store::d09_sba::SbaFrame;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone;
 use gx_view::ce::part::Program;
+use gx_view::repl_index;
 use gx_view::sba_cand::obj as sba_obj;
 
 use super::{Cand, CanonKind, CanonSession};
@@ -329,21 +331,19 @@ impl<P: Program> CanonSession<'_, P> {
                 (f.kind, ObjRef::from_u32(w))
             })
         };
-        if let Some((fk, obj)) = info {
-            let act_opt = match fk {
-                FrameKind::Cast => Some((act::CAST, obj)),
-                FrameKind::Activate => Some((act::ACTIVATE, obj)),
-                FrameKind::TriggerOrder => self.top_stack_source().map(|s| (act::ORDER, s)),
-                _ => None,
-            };
-            if let Some((a, o)) = act_opt
-                && let Some(r) = self.refs.ref_of_objref(self.g, o)
-            {
-                return pack(a, r, 0, 0, owner_flag(self.owner_of(o.slot)));
-            }
-        }
-        if self.ctx_src != REF_NONE {
-            pack(self.ctx_act, self.ctx_src, 0, 0, owner_flag(self.ctx_owner))
+        let Some((fk, obj)) = info else {
+            return 0;
+        };
+        let act_opt = match fk {
+            FrameKind::Cast => Some((act::CAST, obj)),
+            FrameKind::Activate => Some((act::ACTIVATE, obj)),
+            FrameKind::TriggerOrder => self.top_stack_source().map(|s| (act::ORDER, s)),
+            _ => None,
+        };
+        if let Some((a, o)) = act_opt
+            && let Some(r) = self.refs.ref_of_objref(self.g, o)
+        {
+            pack(a, r, 0, 0, owner_flag(self.owner_of(o.slot)))
         } else {
             0
         }
@@ -391,10 +391,7 @@ impl<P: Program> CanonSession<'_, P> {
             }
             Topic::StateBased => self.encode_sba(d, codes),
             Topic::Plain => self.encode_plain_choose(d, codes),
-            Topic::Replacement => {
-                self.stop_with(ExceptionClass::Unencodable, "replacement choice");
-                None
-            }
+            Topic::Replacement => self.encode_replacement(d, codes),
             Topic::Mana => None,
         }
     }
@@ -554,6 +551,44 @@ impl<P: Program> CanonSession<'_, P> {
                 None
             }
         }
+    }
+
+    fn encode_replacement(&mut self, d: &Decision, codes: &[u32]) -> Option<Vec<Cand>> {
+        let entry = self
+            .frame_ref(d.frame)
+            .filter(|f| f.kind == FrameKind::Replace)
+            .and_then(|f| {
+                let cand = replace::choices(self.g, f);
+                if repl_index::count(&cand) != 1 {
+                    return None;
+                }
+                let i = repl_index::first(&cand)?;
+                let idx = repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x).ok()?;
+                repl_index::commander::owner_decides(&idx.entry(i)).then_some(i as u16)
+            });
+        let Some(entry) = entry else {
+            self.stop_with(ExceptionClass::Unencodable, "replacement choice");
+            return None;
+        };
+        let apply_n = u32::from(entry);
+        let decline_n = u32::from(DECLINE | entry);
+        let mut cands = Vec::with_capacity(codes.len());
+        for (i, &c) in codes.iter().enumerate() {
+            let code = match decode(c) {
+                Action::Choose { n } if n == apply_n => pack(act::YES, 0, 0, 0, 0),
+                Action::Choose { n } if n == decline_n => pack(act::NO, 0, 0, 0, 0),
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "replacement choice");
+                    return None;
+                }
+            };
+            cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        Some(cands)
     }
 
     fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<Vec<Cand>> {

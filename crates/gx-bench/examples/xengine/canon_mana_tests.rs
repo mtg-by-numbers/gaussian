@@ -2,7 +2,7 @@ use gx_bench::transition::n4::{Dv, St};
 use gx_compile::layout::types;
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, Topic};
 use gx_core::legal::operand::{Action, decode};
-use gx_oracle::canon::{MAX_SEATS, REF_NONE, StartGame};
+use gx_oracle::canon::{MAX_SEATS, StartGame};
 use gx_oracle::trace::{ExceptionClass, Record, parse_line};
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -228,9 +228,6 @@ fn build_session<'a>(
         stalled: false,
         chance_noted: false,
         rng_after_deal: [0; 32],
-        ctx_act: 0,
-        ctx_src: REF_NONE,
-        ctx_owner: None,
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
         opts: Vec::new(),
