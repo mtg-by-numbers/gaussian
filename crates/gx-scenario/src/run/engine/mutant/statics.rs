@@ -17,8 +17,9 @@ group! {
     /// "Enchanted" or "equipped" reads as the source itself (CR 301.5f,
     /// 303.4m: the attached-to filter atom).
     AttachedBonusOnSource,
-    /// Non-static attached-to filters (`atom::ATTACHED`) and `GET #ATTACHED`
-    /// read the source itself instead of its live host (CR 301.5a, 303.4b).
+    /// Attached-to filters (`Scope::Attached`, `atom::ATTACHED`) and
+    /// `GET #ATTACHED` read the source itself instead of its live host
+    /// (CR 301.5a, 303.4b).
     AttachedFilterIgnored,
     /// `others-yours` and `other-creatures` read as every creature of that
     /// relation, the source included (CR 604.2).

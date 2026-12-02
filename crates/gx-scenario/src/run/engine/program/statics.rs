@@ -29,8 +29,16 @@ pub(super) fn face_subtypes(d: &StaticWords, ids: &mut Ids, m: Mutation) -> Subt
 fn scope_filter(s: Scope, m: Mutation) -> part::Filter {
     match s {
         Scope::This => part::Filter::SELF,
-        Scope::Attached if m == Mutation::AttachedBonusOnSource => part::Filter::SELF,
-        Scope::Attached if m == Mutation::AttachedStaticOnSource => part::Filter::SELF,
+        Scope::Attached
+            if matches!(
+                m,
+                Mutation::AttachedBonusOnSource
+                    | Mutation::AttachedStaticOnSource
+                    | Mutation::AttachedFilterIgnored
+            ) =>
+        {
+            part::Filter::SELF
+        }
         Scope::Attached => part::Filter::ATTACHED,
         _ => part::Filter {
             types_any: CREATURE,
