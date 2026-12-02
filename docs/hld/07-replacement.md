@@ -183,9 +183,16 @@ runtime gate. Keying by source ObjRef and definition index
 instead was not chosen: an ObjRef does not fit the 24-bit action operand, and
 every set would become a variable-length list. A departure renumbers the
 entries under an open frame ([13](13-multiplayer.md#algorithms), CR 800.4a):
-its rebuild translates the frame's applied sets transiently, by (source,
-shield, place among the source's entries) keys read before the departure
-batch, so no entry applies twice (614.5); the frame still stores numbers.
+its rebuild translates the frame's applied sets transiently, by keys read
+before the departure batch. A key is what the entry is (its source ObjRef,
+shield row, routine, event kind, qualifier, class and flags, the flags
+carrying the 903.9b `RULES` marker) and its place among the entries of the
+same source and shield row with that same identity, so two identical
+definitions still pair off in order. A departure that adds or removes another
+entry of a surviving source (an ended effect of the leaver gives back its
+abilities; a commander's 903.9b rules entry appears or goes) moves no key: an
+entry that applied stays applied and one that did not is still offered
+(614.5); the frame still stores numbers.
 
 `repl_index` lives in `derived` and is rebuilt from the store and the program.
 Every width scales with the seat count S: there are E = S/4 entries, and

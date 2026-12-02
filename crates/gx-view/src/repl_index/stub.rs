@@ -86,6 +86,17 @@ const MAY_ENTER_DEF: ReplDef = ReplDef {
     )
 };
 
+const MAY_EXILE_LEAVING_DEF: ReplDef = ReplDef {
+    zq: 1 << ZoneClass::LeaveHand as u16 | 1 << ZoneClass::LeaveOther as u16,
+    flags: flags::OPTIONAL,
+    // Exec zone code 5: exile.
+    ..def(
+        K::ZoneMove,
+        routine::code(routine::REDIRECT, 5),
+        filter::SELF,
+    )
+};
+
 /// Generates the stub constants, [`ALL`], [`by_name`] and [`defs`] from one
 /// table so adding a stub is a single entry and names/ids/defs stay in step.
 macro_rules! stubs {
@@ -317,6 +328,19 @@ stubs! {
     MAY_SKIP_COPY = 0xF700, "Stub May Skip Copy" => [ReplDef {
         flags: flags::OPTIONAL,
         ..def(K::CopyStack, routine::code(routine::DROP, 0), filter::ANY)
+    }];
+    /// "If this permanent would leave the battlefield for a hand or the
+    /// command zone, you may exile it instead" (optional, affected SELF;
+    /// CR 614.1a, 616.1; a commander's card replacement beside its 903.9b
+    /// rules entry; test card set only).
+    MAY_EXILE_SELF_LEAVING = 0xF600, "Stub May Exile Self Leaving" =>
+        [MAY_EXILE_LEAVING_DEF];
+    /// "If a permanent would leave the battlefield for a hand or the command
+    /// zone, its controller may exile it instead" (optional, affected ANY;
+    /// CR 614.1a, 616.1; test card set only).
+    MAY_EXILE_LEAVING = 0xF601, "Stub May Exile Leaving" => [ReplDef {
+        affected: filter::ANY,
+        ..MAY_EXILE_LEAVING_DEF
     }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
