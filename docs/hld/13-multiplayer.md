@@ -100,8 +100,9 @@ flowchart TB
 The CR 800.4a steps run in rule order inside one event batch when the rows fit
 (a split departure is the exception, below), so triggers and state-based
 actions see the departure once. The same batch also ends the leavers' delayed
-records (`DelayedEnd`) and the prevention shields whose source or recipient a
-leaver owns or that a leaver receives (`ShieldEnd`). Cease and Leave are
+records (`DelayedEnd`) and the prevention shields whose recipient is a
+leaver or a leaver's object (`ShieldEnd`; a shield a leaver only made lasts).
+Cease and Leave are
 `ZoneMove` causes ([03](03-events-journal.md)): owned objects cease to exist,
 and objects the leavers control but do not own are exiled. Leaves-the-battlefield
 triggers of objects the leavers do not own still fire; pending triggers the
