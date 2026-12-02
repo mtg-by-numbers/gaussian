@@ -1,0 +1,31 @@
+# An activated ability whose source was sacrificed as a cost still checks
+# hexproof from a card type on resolution against its source's last-known
+# characteristics (CR 702.11d, 113.7a).
+scenario hexproof-from-reads-a-sacrificed-source
+cites 702.11d 113.7a
+source cr-rule 702.11d
+seats 2
+format duel
+tag keyword target activate
+def "Veiled Sentinel" creature 2/2 hexproof-from creature
+def "Dull Gem" enchantment lose-abilities your-creatures
+def "Cinder Flinger" creature 1/1 activated {0} "DESTROY r0; RET" cost sacrifice this target creature
+
+[setup]
+card p2 battlefield "Veiled Sentinel" as @sentinel
+card p2 battlefield "Dull Gem" as @gem
+card p1 battlefield "Cinder Flinger" as @flinger
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @flinger target @sentinel
+p1 op MOVE @gem graveyard
+p1 pass
+p2 pass
+
+[expect]
+zone @flinger graveyard
+zone @sentinel battlefield

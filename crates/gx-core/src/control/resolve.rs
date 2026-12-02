@@ -329,7 +329,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (mut live, mut dead) = (0, 0u8);
     let each = spell.targets.iter().zip(t).enumerate();
     for (i, (spec, v)) in each.take(rg.end).skip(rg.start) {
-        let ok = target::legal(cx, spec, v, by, colours)?;
+        let ok = target::legal_from(cx, spec, v, by, colours, o.to_u32())?;
         live += usize::from(ok);
         dead |= u8::from(!ok) << i;
         if ok {

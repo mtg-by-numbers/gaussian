@@ -64,14 +64,32 @@ pub(crate) fn code_of(z: u8, n: usize) -> Option<u8> {
 /// (CR 115.1, 608.2b; hexproof and shroud, 702.11, 702.18). `colours` are
 /// the source's colours (its `chars` colours byte, [`source_colours`]):
 /// protection from one of them forbids the target (702.16b). `source` is
-/// the spell's or ability's source as an `ObjRef` (0 for none), which a
-/// filter's "another" atom reads (CR 115.1 family).
+/// the spell's or ability's source as an `ObjRef` (0 for none), which both
+/// a filter's "another" atom (CR 115.1 family) and "hexproof from
+/// [quality]" (CR 702.11d) read; callers with a distinct stack object use
+/// [`legal_from`].
+#[inline]
 pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     v: u32,
     (by, source): (u8, u32),
     colours: u8,
+) -> Result<bool, StepError> {
+    legal_from(cx, spec, v, (by, source), colours, source)
+}
+
+/// Like [`legal`], except "hexproof from [quality]" (CR 702.11d) reads the
+/// card types of `q` (typically the stack object on resolution, CR 608.2b)
+/// while `source` keeps feeding `FilterCx.source` ("another" and attachment
+/// atoms read the ability's source, not the stack object).
+pub fn legal_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spec: &Target,
+    v: u32,
+    (by, source): (u8, u32),
+    colours: u8,
+    q: u32,
 ) -> Result<bool, StepError> {
     if v < SEAT_LIMIT {
         return Ok(spec.players && v < 8 && spec.seats(cx.live_mask(), by) & (1 << v) != 0);
@@ -127,7 +145,7 @@ pub fn legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             if k & chars::kw::HEXPROOF_FROM != 0
                 && by != lc
                 && let Some(entry) = e
-                && hexproof_from_blocks(cx, &entry, source, colours)?
+                && hexproof_from_blocks(cx, &entry, q, colours)?
             {
                 return Ok(false);
             }
@@ -241,13 +259,15 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(false)
 }
 
-/// Card types of targeting source `o` (CR 702.11d): its own `chars` types,
-/// following `stack_source` (or LKI) when `o` is an ability on the stack.
+/// Card types of targeting object `o` (CR 702.11d): its own `chars` types
+/// (or face types when `chars` holds no entry), following `stack_source`
+/// live or via [`crate::act::ability_source_lki`] (triggered LKI row or
+/// activated `choices` snapshot, CR 113.7a, 608.2h) when `o` is an ability
+/// on the stack.
 fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: u32,
 ) -> Result<u16, StepError> {
-    use gx_state::event::push_ability::{ACTIVATED, LKI_MASK};
     let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o)) else {
         return Ok(0);
     };
@@ -258,14 +278,8 @@ fn source_types<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.pull(ViewId::Chars)?;
             return Ok(chars::get(&cx.d.view(), ssi as usize).map_or(0, |e| chars::types(&e)));
         }
-        let row = (obj.cast_flags & ACTIVATED == 0)
-            .then(|| (obj.cast_flags & LKI_MASK).checked_sub(1))
-            .flatten();
-        let r = cx.g.regions();
-        let held = row
-            .and_then(|row| r.lki.get(usize::from(row)))
-            .filter(|l| l.old == src);
-        return Ok(held.map_or(0, |l| chars::types(&chars::from_bytes(&l.chars_copy))));
+        return Ok(crate::act::ability_source_lki(cx.g, si as usize, src)
+            .map_or(0, |ch| chars::types(&ch)));
     }
     cx.pull(ViewId::Chars)?;
     if let Some(e) = chars::get(&cx.d.view(), si as usize) {
