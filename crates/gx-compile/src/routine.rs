@@ -518,7 +518,17 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
 /// family's (`routine/flow.rs` `cond`), [`gx_prog::spell::Cond::NONE`]
 /// until it builds one.
 pub fn trigger_cond(b: &Body, st: &Subtypes) -> Result<gx_prog::spell::Cond, Refusal> {
-    flow::cond(b, st)
+    flow::cond(b, None, st)
+}
+
+/// Like [`trigger_cond`], with the trigger's event `on` so conditions that
+/// read live source state (`cond::KICKED`) refuse look-back leave events.
+pub(crate) fn trigger_cond_on(
+    b: &Body,
+    on: On,
+    st: &Subtypes,
+) -> Result<gx_prog::spell::Cond, Refusal> {
+    flow::cond(b, Some(on), st)
 }
 
 /// Whether a batch trigger on `on` carries an event group of objects: mirrors

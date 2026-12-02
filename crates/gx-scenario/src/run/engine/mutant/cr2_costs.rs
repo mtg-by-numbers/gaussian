@@ -59,6 +59,8 @@ group! {
     AffinityCountsNothing,
     /// A spell's own total-power cost reduction reduces the cost by nothing (CR 601.2f).
     PowerReductionCountsNothing,
+    /// An "if it was kicked" intervening trigger condition is ignored (CR 702.33d, 603.4).
+    KickedCondIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -109,6 +111,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PowerReductionCountsNothing,
         &["601.2f"],
         &["reduce-by-total-power-of-your-creatures"],
+    ),
+    (
+        M::KickedCondIgnored,
+        &["702.33d", "603.4"],
+        &["an-enters-trigger-if-kicked"],
     ),
 ];
 

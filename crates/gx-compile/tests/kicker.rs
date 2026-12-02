@@ -166,7 +166,7 @@ fn two_kickers_compile_in_order_and_three_refuse() {
 }
 
 #[test]
-fn etb_intervening_kicked_lowers_and_refuses_at_compile() {
+fn etb_intervening_kicked_lowers_and_compiles_with_kicked_cond() {
     let f = face_rec(
         r#"{
             "characteristics": {
@@ -222,10 +222,9 @@ fn etb_intervening_kicked_lowers_and_refuses_at_compile() {
         }"#,
     );
     let card = lower::lower(&f).expect("kicker ETB lowers");
-    assert_eq!(
-        layout::compile(&card, &Subtypes::default()).unwrap_err(),
-        "engine:intervening if Kicked"
-    );
+    let row = layout::compile(&card, &Subtypes::default()).expect("kicker ETB compiles");
+    assert_eq!(row.triggers.len(), 1);
+    assert_eq!(row.triggers[0].cond.kind, gx_prog::spell::cond::KICKED);
 }
 
 #[test]

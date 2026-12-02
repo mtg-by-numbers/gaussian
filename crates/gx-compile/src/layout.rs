@@ -414,7 +414,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
-        cond: routine::trigger_cond(body, st)?,
+        cond: routine::trigger_cond_on(body, on, st)?,
         batch,
     })
 }
