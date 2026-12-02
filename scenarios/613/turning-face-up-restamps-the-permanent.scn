@@ -1,0 +1,46 @@
+# A permanent receives a new timestamp each time it turns face up or face down
+# (CR 613.7f). A face-down enchantment has no abilities, so its layer-4
+# set-subtype static does not apply while it is face down. A second set-subtype
+# enchantment then enters the battlefield with a newer timestamp; turning the
+# first enchantment face up gives it a fresh timestamp newer than the second,
+# so its static applies last and overrides the second's subtype.
+scenario turning-face-up-restamps-the-permanent
+cites 613.7f
+source cr-rule 613.7f
+seats 2
+format duel
+tag layer subtype faces
+def "Veiled Ward" enchantment static set-subtype Golem creatures
+def "Mist Cloak" enchantment static set-subtype Spirit creatures
+def "Grove Elf" creature 1/1 subtype Elf
+
+[setup]
+card p1 battlefield "Grove Elf" as @elf
+card p1 battlefield "Veiled Ward" as @v face-down
+card p1 hand "Mist Cloak" as @mist
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+face-down @v
+subtype @elf Elf
+not-subtype @elf Golem
+
+[actions]
+p1 op MOVE @mist battlefield
+
+[expect]
+subtype @elf Spirit
+not-subtype @elf Elf
+not-subtype @elf Golem
+
+[actions]
+p1 op TURN_FACE_UP @v
+
+[expect]
+face-up @v
+subtype @elf Golem
+not-subtype @elf Spirit
+not-subtype @elf Elf

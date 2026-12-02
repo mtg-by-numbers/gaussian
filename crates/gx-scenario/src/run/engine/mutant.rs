@@ -144,6 +144,7 @@ groups! {
     cr_608_copy_token::Cr608CopyToken,
     cr_609_impossible::Cr609Impossible,
     cr_613_stamp_attach::Cr613StampAttach,
+    cr_613_stamp_face::Cr613StampFace,
     cr2_game::Cr2Game,
     cr2_turns::Cr2Turns,
     cr2_combat::Cr2Combat,
