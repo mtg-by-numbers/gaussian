@@ -20,6 +20,39 @@ use crate::journal::StagedLog;
 use crate::rng::{ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256};
 use crate::zone;
 
+/// Writes the list of staged kinds once, for the mask `emit` tests and the
+/// array the const check below reads.
+macro_rules! staged_kinds {
+    ($($k:ident),+ $(,)?) => {
+        /// The kinds whose row hands the log a staged payload ([`stage`]'s
+        /// arms; #476 item 1): `emit` tests this constant before the
+        /// out-of-line [`stage`] call, so a row of any other kind (most rows)
+        /// never makes it.
+        pub const STAGED_KINDS: u128 = $(K::$k.mask())|+;
+        const STAGED: &[K] = &[$(K::$k),+];
+    };
+}
+staged_kinds!(
+    Shuffle,
+    LibraryOrder,
+    FramePush,
+    CeAdd,
+    TriggerPend,
+    PendingLki,
+    DelayedAdd,
+    ShieldAdd,
+);
+// One bit per listed kind: no kind is listed twice.
+const _: () = assert!(STAGED_KINDS.count_ones() as usize == STAGED.len());
+
+/// Whether row `ev` of kind `kind` hands the log a staged payload: a kind in
+/// [`STAGED_KINDS`], and a `FramePush` only with a body. A constant test
+/// `emit` and `emit_control` make before calling [`stage`].
+#[inline]
+pub(super) const fn stages(kind: K, ev: &Event) -> bool {
+    STAGED_KINDS & kind.mask() != 0 && !(kind as u8 == K::FramePush as u8 && ev.a == NO_BODY)
+}
+
 /// The generator an `Rng` `Shuffle` folds from, taken before its fold
 /// advances it: [`stage`] redraws the same order from it. `None` for any
 /// other row.
@@ -83,7 +116,10 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
         K::PendingLki => TRIG_LKI_WORDS,
         K::DelayedAdd => TRIG_RECORD_WORDS,
         K::ShieldAdd => super::shields::SHIELD_WORDS,
-        _ => return,
+        _ => {
+            debug_assert!(!stages(kind, ev), "a staged kind with no arm");
+            return;
+        }
     };
     // The fold read these words, so they are present; a short payload hands
     // what there is and the replay reports the gap.
@@ -91,9 +127,11 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
     log.stage(ev, words.get(..n).unwrap_or(words));
 }
 
-/// A `Shuffle`'s order: the staged one at `c` for a `Tape` row (a kept
-/// shuffle re-emitted at rollback, or a recorded game), else the one the fold
-/// drew from `rng`.
+/// A `Shuffle`'s order: the staged one at `c` when the row has one (a
+/// `Tape` or `Search` row, or an `Rng` row whose staged order the fold
+/// compared with its own draw, `EmitError::Divergence` otherwise), else, for
+/// a bare `Rng` row, the one the fold drew, redrawn from `rng`. Only that
+/// redraw zeroes and fills a buffer (#476 item 3a).
 fn shuffle_order<L: StagedLog + ?Sized, B: ?Sized>(
     log: &mut L,
     r: &Regions<'_, B>,
@@ -114,25 +152,22 @@ fn shuffle_order<L: StagedLog + ?Sized, B: ?Sized>(
         );
         return;
     };
-    let mut buf = [0u16; MAX_SHUFFLE];
-    let order = match (rng, buf.get_mut(..len)) {
-        (Some(g), Some(order)) => {
-            if Rng::new(g).shuffle(order).is_err() {
-                debug_assert!(false, "shuffle_order: Rng::shuffle failed");
-                return;
-            }
-            &*order
-        }
-        _ => {
-            let at = ev.c() as usize;
-            match payload.get(at..at + len) {
-                Some(o) => o,
-                None => {
-                    debug_assert!(false, "shuffle_order: short payload");
-                    return;
-                }
-            }
-        }
+    let at = ev.c() as usize;
+    if let Some(order) = payload.get(at..at + len) {
+        log.stage(ev, order);
+        return;
+    }
+    let Some(g) = rng else {
+        debug_assert!(false, "shuffle_order: short payload");
+        return;
     };
+    let mut buf = [0u16; MAX_SHUFFLE];
+    let Some(order) = buf.get_mut(..len) else {
+        return;
+    };
+    if Rng::new(g).shuffle(order).is_err() {
+        debug_assert!(false, "shuffle_order: Rng::shuffle failed");
+        return;
+    }
     log.stage(ev, order);
 }
