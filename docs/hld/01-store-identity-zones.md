@@ -277,7 +277,7 @@ from arithmetic: 36,448 B at four seats and 72,896 B at eight, replacing the ear
 |---|---:|---:|---:|---|
 | slots S | 160 | 640 | 1,280 | 100 cards, 40 triggered abilities on the stack (a wipe of 10 permanents with four death triggers each; `PushAbility` takes a slot), 20 tokens, copies and emblems |
 | pending rows S/4 | 40 | 160 | 320 | the wipe: 10 permanents, four death triggers each (its own and three that watch every death, CR 603.10a) |
-| LKI rows 3S/20 | 24 | 96 | 192 | the wipe's 10 departures, 8 delayed records naming a departed object, 6 stack objects whose source has left (CR 608.2h). A row is one departure's image and every holder naming it shares it by reference count, so the sizing wipe (40 departures, four watchers a seat that also die: 144 pending records, 288 references) takes 40 rows, not 288 (`trigger_wipe4`) |
+| LKI rows 3S/20 | 24 | 96 | 192 | the wipe's 10 departures, 8 delayed records naming a departed object, 6 stack objects whose source has left (CR 608.2h). A row is one departure's image and every holder naming it shares it by reference count, so the sizing wipe (40 departures, four watchers a seat that also die: 144 pending records, each naming its departed object) takes 40 rows, one per departure, not one per reference (`trigger_wipe4`) |
 | look-back matches S/4 | 40 | 160 | 320 | one per pending row |
 | LKI copies S/8 | 20 | 80 | 160 | the wipe's 10 departures, and 10 more for a batch that also moves graveyard cards |
 | `TriggerOrder` frame | | 336 B | 656 B | a u16 index per pending row ([04](04-control-stack.md)) |
