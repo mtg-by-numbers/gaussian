@@ -47,6 +47,7 @@ mod attack_ext;
 pub mod block;
 mod checks;
 pub mod damage;
+mod defended;
 mod pay;
 pub mod require;
 mod rule;
@@ -390,28 +391,32 @@ fn leaves_as(types: u16, controller: u8, flags: u8, active: u8, def: u8) -> bool
 
 /// The seat blocker row `b` defends: the seat its first blocked attacker
 /// attacks, or the controller of the permanent it attacks (CR 509.1a).
-/// `None` when the row blocks nothing or the target is gone.
-fn defended<G: EmitStore>(g: &mut G, v: &gx_view::derive::View<'_>, b: usize) -> Option<u8> {
-    let r = g.regions();
-    let n = u16_at(&*r.combat, combat_at::N_PAIRS) as usize;
-    let p = r
-        .block_pairs
-        .iter()
-        .take(n)
-        .find(|p| usize::from(p.blocker) == b)?;
-    let t = r.combatants.get(usize::from(p.attacker))?.target;
-    if t < crate::exec::SEAT_LIMIT {
-        return u8::try_from(t).ok();
-    }
-    let slot = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?;
-    let e = chars::get(v, usize::from(slot))?;
-    if chars::types(&e) & ty::BATTLE != 0 {
-        r.slots
-            .get(usize::from(slot))
-            .and_then(|s| protector_of(s.cmdr))
-    } else {
-        Some(e.controller())
-    }
+/// `None` when the row blocks nothing or the target is gone. The first
+/// pairs come from `first`, built by one pass over the pairs the first time
+/// a blocker asks (#394), or by a scan when more rows are in use than it
+/// covers.
+fn defended<G: EmitStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    b: usize,
+    first: &mut Option<[u16; defended::ROWS]>,
+) -> Option<u8> {
+    let attacker = {
+        let r = g.regions();
+        let n = u16_at(&*r.combat, combat_at::N_PAIRS) as usize;
+        let pairs = r.block_pairs.get(..n).unwrap_or(&*r.block_pairs);
+        if rows(&*r.combat) > defended::ROWS {
+            defended::first_scan(pairs, b)?
+        } else {
+            let t = first.get_or_insert_with(|| {
+                let mut t = [defended::NONE; defended::ROWS];
+                defended::first_pairs(pairs, &mut t);
+                t
+            });
+            t.get(b).copied().filter(|&a| a != defended::NONE)?
+        }
+    };
+    defended::defended_of(g, v, attacker)
 }
 
 /// The combat check at the end of an `act` batch (10 "Combat check", CR
@@ -432,6 +437,7 @@ pub fn removals<G: EmitStore>(
     }
     let active = super::step::active(g);
     let def = defending(g);
+    let mut first = None;
     let mut k = 0;
     for i in 0..n {
         let Some(c) = g
@@ -455,7 +461,7 @@ pub fn removals<G: EmitStore>(
                 let ctl = e.controller();
                 leaves_as(chars::types(&e), ctl, c.flags, active, def)
                     || (c.flags & combat_role::MASK == combat_role::BLOCKER
-                        && defended(g, v, i).is_some_and(|d| d != ctl))
+                        && defended(g, v, i, &mut first).is_some_and(|d| d != ctl))
             });
         if gone && let Some(slot) = out.get_mut(k) {
             *slot = gx_state::event::Event::new(gx_state::event::EventKind::RemoveFromCombat, 0)

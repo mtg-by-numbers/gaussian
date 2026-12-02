@@ -1,0 +1,106 @@
+//! `gx-core::control::combat::defended`: the seat a blocker defends, for the
+//! combat check (10 "Combat check", CR 509.1a, 506.4; #394). The first
+//! pair of each blocker row is found by one pass over the block pairs into
+//! a stack table, not by a scan of the pairs per blocker; a table with more
+//! rows in use than the stack table covers scans as before.
+
+use gx_state::event::EmitStore;
+use gx_state::event::emit::protector_of;
+use gx_state::store::ObjRef;
+use gx_state::store::d10_combat::BlockPair;
+use gx_view::chars;
+
+use super::ty;
+
+/// Blocker rows the stack table covers.
+pub(super) const ROWS: usize = 64;
+
+/// No pair for this blocker row.
+pub(super) const NONE: u16 = u16::MAX;
+
+/// `first[b]`: the attacker of blocker row `b`'s first pair in pair order
+/// (CR 509.1a: the seat it defends is that attacker's), or [`NONE`]. One
+/// pass; a blocker row past the table is left to [`first_scan`].
+pub(super) fn first_pairs(pairs: &[BlockPair], first: &mut [u16; ROWS]) {
+    first.fill(NONE);
+    for p in pairs {
+        if let Some(x) = first.get_mut(usize::from(p.blocker))
+            && *x == NONE
+        {
+            *x = p.attacker;
+        }
+    }
+}
+
+/// The attacker of blocker row `b`'s first pair, by a scan of the pairs.
+pub(super) fn first_scan(pairs: &[BlockPair], b: usize) -> Option<u16> {
+    pairs
+        .iter()
+        .find(|p| usize::from(p.blocker) == b)
+        .map(|p| p.attacker)
+}
+
+/// The seat a blocker of combatant row `attacker` defends: the seat it
+/// attacks, the controller of the permanent it attacks, or a battle's
+/// protector (CR 509.1a, 310.9). `None` when its target is gone.
+pub(super) fn defended_of<G: EmitStore>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    attacker: u16,
+) -> Option<u8> {
+    let r = g.regions();
+    let t = r.combatants.get(usize::from(attacker))?.target;
+    if t < crate::exec::SEAT_LIMIT {
+        return u8::try_from(t).ok();
+    }
+    let slot = gx_state::store::resolve(r.slots, ObjRef::from_u32(t))?;
+    let e = chars::get(v, usize::from(slot))?;
+    if chars::types(&e) & ty::BATTLE != 0 {
+        r.slots
+            .get(usize::from(slot))
+            .and_then(|s| protector_of(s.cmdr))
+    } else {
+        Some(e.controller())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(blocker: u16, attacker: u16) -> BlockPair {
+        BlockPair { blocker, attacker }
+    }
+
+    /// The table answers as the scan does for every blocker row: six
+    /// blockers, row 3 blocking two attackers (its first pair wins, in pair
+    /// order, not attacker order), one row with no pair, pairs out of row
+    /// order, and a row past the table (left to the scan).
+    #[test]
+    fn the_table_equals_the_scan_for_every_blocker() {
+        let boards: [&[BlockPair]; 4] = [
+            &[
+                pair(6, 0),
+                pair(3, 2),
+                pair(7, 1),
+                pair(3, 0),
+                pair(8, 4),
+                pair(9, 5),
+            ],
+            &[pair(3, 5), pair(3, 2), pair(3, 0)],
+            &[],
+            &[pair(63, 1), pair(64, 2), pair(200, 3), pair(0, 4)],
+        ];
+        for pairs in boards {
+            let mut first = [0u16; ROWS];
+            first_pairs(pairs, &mut first);
+            for b in 0..ROWS {
+                let got = first.get(b).copied().filter(|&a| a != NONE);
+                assert_eq!(got, first_scan(pairs, b), "row {b} of {pairs:?}");
+            }
+        }
+        let mut first = [0u16; ROWS];
+        first_pairs(&[pair(3, 2), pair(3, 0)], &mut first);
+        assert_eq!(first[3], 2, "the first pair, not the last");
+    }
+}
