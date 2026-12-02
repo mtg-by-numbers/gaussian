@@ -442,7 +442,7 @@ fn record_entry(
     if multi {
         flags |= flag::MULTI;
     }
-    if p.op == part::Op::ModPtCount {
+    if p.op.is_pt_count() {
         flags |= flag::FULL_WALK;
     }
     Some(CeEntry {
@@ -568,7 +568,7 @@ fn add_statics(
                 if st.parts > 1 {
                     flags |= flag::MULTI;
                 }
-                if p.op == part::Op::ModPtCount {
+                if p.op.is_pt_count() {
                     flags |= flag::FULL_WALK;
                 }
                 b.mark(Some(p.op));

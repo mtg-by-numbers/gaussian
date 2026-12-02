@@ -17,6 +17,9 @@ group! {
     /// A characteristic-defining ability is an ordinary effect: it waits its
     /// turn by timestamp (CR 613.3, 604.3).
     CdaNotFirst,
+    /// A counted characteristic-defining size ability does nothing, leaving
+    /// the creature at its printed power and toughness (CR 604.3, 613.4a).
+    CdaCountDropped,
     /// Colour-changing effects do nothing (CR 613.1e).
     ColoursDropped,
     /// An effect that adds a colour replaces the colours the object had (CR 105.3).
@@ -77,6 +80,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LoseAllDropped, &["113.10", "113.10b", "113.10c"]),
     (M::IndicatorIgnored, &["204.2", "202.2e"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::CdaCountDropped,
+    &["613.4a"],
+    &["a-cda-sets-size-to-a-count"],
+)];
 
 impl super::hooks::Hooks for M {
     fn row(self, d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {

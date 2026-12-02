@@ -51,6 +51,25 @@ pub enum Op {
     SetToughness,
     /// Layer 7c: P/T change by `p*n, t*n` for battlefield objects matching `arg` (low 16: types, 16..18: `Rel`).
     ModPtCount,
+    /// Layer 7a, a characteristic-defining ability (CR 604.3, 613.4a): power
+    /// and toughness become `p*n` and `t*n`, where `n` is counted as `arg`
+    /// says: low 16 bits card types (0 any), bits 16..18 controller relation
+    /// (0 any, 1 you, 2 opponent), bit 18 [`COUNT_HAND`]: `n` is instead the
+    /// number of cards in the effect controller's hand, bits 32..48 a subtype
+    /// id the counted permanents must have (0 none).
+    SetPtCount,
+}
+
+/// Bit 18 of [`Op::SetPtCount`]'s `arg`: count cards in the effect
+/// controller's hand instead of battlefield permanents.
+pub const COUNT_HAND: u64 = 1 << 18;
+
+impl Op {
+    /// Whether this op computes P/T from a dynamic count (`ModPtCount` or
+    /// `SetPtCount`), so its entry needs a full walk.
+    pub const fn is_pt_count(self) -> bool {
+        matches!(self, Self::ModPtCount | Self::SetPtCount)
+    }
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).

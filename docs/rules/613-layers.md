@@ -29,7 +29,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 613.2c | After layer 1, the result is the copiable values | `gx-view::chars` `CHARS_COPY` | `view` | follows; gx unproven |
 | 613.3 | Layers 2 to 6: CDAs first, then timestamp order | `gx-view::ce` layer order sort key (cda, ts, order) | `view` | follows; gx follows (1 scn) |
 | 613.4 | Sublayers of layer 7, each in timestamp order | `gx-view::ce` sublayer order for 7a to 7d | `view` | partial: 7d gap; gx follows (1 scn) |
-| 613.4a | 7a: CDA P/T | `gx-view::derive` sublayer 7a | `view` | follows; gx follows (1 scn) |
+| 613.4a | 7a: CDA P/T | `gx-view::derive` sublayer 7a; `Op::SetPtCount` (a counted CDA) | `view` | follows; gx follows (1 scn) |
 | 613.4b | 7b: set P/T, base P/T | `gx-view::derive` sublayer 7b | `view` | follows; gx follows (1 scn) |
 | 613.4c | 7c: modify P/T and P/T counters | `gx-view::derive` sublayer 7c; counters as one entry per kind | `view` | follows; gx follows (3 scn) |
 | 613.4d | 7d: switch | `gx-view::derive` sublayer 7d | `view` | follows; gx follows (1 scn) |

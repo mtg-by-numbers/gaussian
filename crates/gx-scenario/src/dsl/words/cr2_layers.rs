@@ -19,6 +19,8 @@ use crate::dsl::{Cur, err};
 pub enum LayerOp {
     /// `set-pt`, `cda-set-pt`: power and toughness become these (CR 613.4b, 613.4a).
     SetPt(i16, i16),
+    /// `cda-pt-count`: power and toughness become a dynamic count (CR 604.3, 613.4a).
+    SetPtCount(u64),
     /// `switch-pt` (CR 613.4d).
     Switch,
     /// `colour-set`, `cda-colour`: the colours become these bits (CR 105.3, 613.1e).
@@ -141,6 +143,35 @@ fn cda_set_pt(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         true,
     )
 }
+fn cda_pt_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let w = c.word("a card type or hand")?;
+    let arg = if w == "hand" {
+        gx_view::ce::part::COUNT_HAND
+    } else {
+        let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
+            return err(line, format!("cda-pt-count {w:?}"));
+        };
+        let rel: u64 = match c.peek_word() {
+            Some("yours") => {
+                c.i += 1;
+                1
+            }
+            Some("opponents") => {
+                c.i += 1;
+                2
+            }
+            _ => 0,
+        };
+        (1u64 << i) | (rel << 16)
+    };
+    push(
+        d,
+        LayerOp::SetPtCount(arg),
+        LayerScope::Static(Scope::This),
+        true,
+    )
+}
 fn cda_colour(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let bits = colour_words(c, "cda-colour")?;
     push(
@@ -192,6 +223,11 @@ pub const WORDS: &[Word] = &[
         name: "cda-set-pt",
         parse: cda_set_pt,
         help: "cda-set-pt P/T: a characteristic-defining size (CR 604.3, 613.4a)",
+    },
+    Word {
+        name: "cda-pt-count",
+        parse: cda_pt_count,
+        help: "cda-pt-count WHAT [yours|opponents]: counted characteristic-defining size (CR 604.3, 613.4a)",
     },
     Word {
         name: "cda-colour",

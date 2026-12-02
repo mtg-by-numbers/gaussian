@@ -14,7 +14,7 @@ mod face;
 pub use face::{Face, copy_val, face_down};
 
 mod op;
-pub use op::{Filter, Op, Part, Rel, Static};
+pub use op::{COUNT_HAND, Filter, Op, Part, Rel, Static};
 
 pub mod layer;
 pub mod level_src;
