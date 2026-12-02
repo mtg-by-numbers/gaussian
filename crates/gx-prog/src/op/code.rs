@@ -254,23 +254,18 @@ pub struct OpInfo {
 impl OpInfo {
     /// Whether any operand has `slot`.
     pub const fn has(&self, slot: Slot) -> bool {
-        let mut i = 0;
-        while i < 3 {
-            if self.slots[i] as u8 == slot as u8 {
-                return true;
-            }
-            i += 1;
-        }
-        false
+        let [a, b, c] = self.slots;
+        a as u8 == slot as u8 || b as u8 == slot as u8 || c as u8 == slot as u8
     }
 
     /// Number of used operands (used operands are always leading).
     pub const fn arity(&self) -> usize {
-        let mut n = 0;
-        while n < 3 && !matches!(self.slots[n], Slot::None) {
-            n += 1;
+        match self.slots {
+            [Slot::None, _, _] => 0,
+            [_, Slot::None, _] => 1,
+            [_, _, Slot::None] => 2,
+            _ => 3,
         }
-        n
     }
 }
 
@@ -495,51 +490,98 @@ ops! {
 
 const NO_ROW: u8 = 0xFF;
 
-/// Opcode byte to table index; `0xFF` at a free or reserved opcode.
-const INDEX: [u8; 256] = {
-    let mut idx = [NO_ROW; 256];
-    let mut i = 0;
-    while i < COUNT {
-        let row = &ROWS[i];
+const fn slots_leading(slots: [Slot; 3]) -> bool {
+    match slots {
+        [Slot::None, Slot::None, Slot::None] => true,
+        [Slot::None, _, _] => false,
+        [_, Slot::None, Slot::None] => true,
+        [_, Slot::None, _] => false,
+        _ => true,
+    }
+}
+
+const fn check_rows() {
+    assert!(COUNT < NO_ROW as usize);
+    let mut rest: &[OpInfo] = &ROWS;
+    let mut prev: Option<u8> = None;
+    while let [row, tail @ ..] = rest {
         let code = row.code as u8;
-        assert!(idx[code as usize] == NO_ROW, "two rows share an opcode");
-        assert!(
-            i == 0 || (ROWS[i - 1].code as u8) < code,
-            "the table is in opcode order"
-        );
+        if let Some(p) = prev {
+            assert!(p < code, "the table is in opcode order");
+        }
         let (lo, hi) = row.group.range();
         assert!(
             code >= lo && code <= hi,
             "an opcode outside its op group's range"
         );
-        // Used operands are leading: no used slot after an unused one.
-        let n = row.arity();
-        let mut k = n;
-        while k < 3 {
-            assert!(
-                matches!(row.slots[k], Slot::None),
-                "a used operand after an unused one"
-            );
-            k += 1;
+        assert!(
+            slots_leading(row.slots),
+            "a used operand after an unused one"
+        );
+        prev = Some(code);
+        rest = tail;
+    }
+    if let Some(last) = prev {
+        assert!(last < FREE.0);
+    }
+}
+
+const _: () = check_rows();
+
+const fn row_index(code: u8) -> u8 {
+    let mut rest: &[OpInfo] = &ROWS;
+    let mut i = 0u8;
+    while let [first, tail @ ..] = rest {
+        if first.code as u8 == code {
+            return i;
         }
-        idx[code as usize] = i as u8;
+        rest = tail;
         i += 1;
+    }
+    NO_ROW
+}
+
+/// Opcode byte to table index; `0xFF` at a free or reserved opcode.
+const INDEX: [u8; 256] = {
+    let mut idx = [NO_ROW; 256];
+    let mut rest = idx.as_mut_slice();
+    let mut code = 0u16;
+    while let Some((slot, tail)) = rest.split_first_mut() {
+        *slot = row_index(code as u8);
+        rest = tail;
+        code += 1;
     }
     idx
 };
 
-const _: () = assert!(COUNT < NO_ROW as usize);
-const _: () = assert!((ROWS[COUNT - 1].code as u8) < FREE.0);
+/// Sentinel row returned only on an impossible out-of-range lookup; no valid
+/// [`Opcode`] maps to it.
+const FALLBACK: OpInfo = OpInfo {
+    code: Opcode::Ret,
+    name: "",
+    group: OpGroup::Control,
+    slots: [Slot::None; 3],
+    reads: 0,
+    chars_reads: 0,
+    emits: 0,
+};
 
 impl Opcode {
     /// The opcode for a byte, or `None` at a free or reserved number.
     pub const fn from_u8(v: u8) -> Option<Opcode> {
-        let i = INDEX[v as usize];
-        if i == NO_ROW {
-            None
-        } else {
-            Some(ROWS[i as usize].code)
+        let Some((_, [i, ..])) = INDEX.split_at_checked(v as usize) else {
+            return None;
+        };
+        match ROWS.split_at_checked(*i as usize) {
+            Some((_, [row, ..])) => Some(row.code),
+            _ => None,
         }
+    }
+
+    /// The op table row for a byte, or `None` at a free or reserved number.
+    pub(super) fn row_from_u8(v: u8) -> Option<&'static OpInfo> {
+        let &i = INDEX.get(usize::from(v))?;
+        TABLE.get(usize::from(i))
     }
 
     /// The opcode named `name` (capitals, as in the catalogue).
@@ -549,7 +591,8 @@ impl Opcode {
 
     /// Its op table row.
     pub fn info(self) -> &'static OpInfo {
-        &TABLE[INDEX[self as usize] as usize]
+        let i = INDEX.get(self as usize).copied().unwrap_or(NO_ROW);
+        TABLE.get(usize::from(i)).unwrap_or(&FALLBACK)
     }
 
     /// Its name in capitals.

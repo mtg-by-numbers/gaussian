@@ -229,10 +229,9 @@ pub const FORMATS: [Format; 9] = [
 
 /// The row for a store header's `format` byte.
 pub const fn format(index: u8) -> Option<&'static Format> {
-    if (index as usize) < FORMATS.len() {
-        Some(&FORMATS[index as usize])
-    } else {
-        None
+    match FORMATS.split_at_checked(index as usize) {
+        Some((_, [row, ..])) => Some(row),
+        _ => None,
     }
 }
 
