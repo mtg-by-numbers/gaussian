@@ -25,6 +25,13 @@ use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, LEFT_AT, Routine, SEAT_LIMIT, live, seats};
 
+/// Whether seat `s` has left the game (CR 800.4a, 800.4i; `13-seat-header.toml`).
+#[inline]
+pub(crate) fn left<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
+    let mask = g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0);
+    s < 8 && mask & (1u8 << s) != 0
+}
+
 impl Exec<'_> {
     /// Context slot `c`.
     pub(super) fn ctx_of(&self, c: Ctx) -> u32 {
@@ -363,8 +370,7 @@ impl Exec<'_> {
     /// that has left the game (CR 800.4a); no value for a non-seat.
     fn life_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
         let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
-        let left = u32::from(g.regions().seat_fields.get(LEFT_AT).copied().unwrap_or(0));
-        if left & (1 << s) != 0 {
+        if left(g, s as u8) {
             return Some(0);
         }
         g.regions().seats.get(s).map(|x| x.life as u32)

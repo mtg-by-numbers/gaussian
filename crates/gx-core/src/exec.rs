@@ -37,7 +37,7 @@ mod attach;
 pub(crate) mod choice;
 mod codes;
 mod discard;
-mod each;
+pub(crate) mod each;
 mod effect;
 mod error;
 mod faces;
@@ -1045,7 +1045,7 @@ impl<'w> Exec<'w> {
             Opcode::GainLife | Opcode::LoseLife | Opcode::PayLife => {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 let n = amount(get!(b)) as i32;
-                if n <= 0 {
+                if n <= 0 || each::left(g, s) {
                     return Ok(None);
                 }
                 if op == Opcode::PayLife

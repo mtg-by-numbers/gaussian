@@ -531,8 +531,13 @@ pub fn rewrite<G: EmitStore + ?Sized>(
                 Affected::Seat(s) => s,
                 _ => decider(g, ch, &ev),
             };
-            set(rows, Event::gain_life(ev.batch, seat, arg as u32, 0));
-            result::INSTEAD
+            if crate::exec::each::left(g, seat) {
+                rows.remove(at);
+                result::SKIPPED
+            } else {
+                set(rows, Event::gain_life(ev.batch, seat, arg as u32, 0));
+                result::INSTEAD
+            }
         }
         _ => 0,
     })
