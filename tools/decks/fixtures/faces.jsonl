@@ -1,0 +1,17 @@
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000030","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"AddMana","args":{"mana":{}}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000031","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"AddMana","args":{"mana":{}}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000032","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"AddMana","args":{"mana":{}}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000033","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"Move","args":{"destination":{"Battlefield":{}},"objects":{"kind":"Matching","args":{"kind":"CardType","args":"Land"}}}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000034","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"Search","args":{"choices":[{"filter":{"kind":"CardType","args":"Land"}}]}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000035","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"Destroy","args":{}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000036","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"Move","args":{"destination":{"Exile":{}},"objects":{"kind":"Targets","args":0}}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000037","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"DealDamage","args":{}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000038","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"Draw","args":{}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000039","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"DrawUpTo","args":{}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000040","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"CreateTokens","args":{}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000041","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"CreateTokens","args":{}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000045","face_index":0},"readings":[{"card":{"abilities":[{"args":{"random":true}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000046","face_index":0},"readings":[{"card":{"abilities":[{"args":{"order":"Random"}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000049","face_index":0},"readings":[{"card":{"abilities":[]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000049","face_index":1},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"Draw","args":{}}}}]}}]}
+{"identity":{"provider_id":"00000000-0000-4000-8000-000000000061","face_index":0},"readings":[{"card":{"abilities":[{"args":{"operation":{"kind":"Move","args":{"destination":{"Battlefield":{}},"objects":{"kind":"Created","args":{"kind":"CardType","args":"Land"}}}}}}]}}]}
