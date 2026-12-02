@@ -91,6 +91,12 @@ group! {
     ClashBeatsOnlyOne,
     /// The highest card wins nothing (CR 701.30d).
     ClashWinIgnored,
+    /// Proliferate adds only the first counter kind on each chosen permanent
+    /// or player (CR 701.34a).
+    ProliferateOnlyOneKind,
+    /// Proliferate adds counters to unchosen counter-holding permanents and
+    /// players too (CR 701.34a).
+    ProliferateUnchosenToo,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -124,6 +130,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClashWinsTies, &["701.30d"]),
     (M::ClashBeatsOnlyOne, &["701.30d"]),
     (M::ClashWinIgnored, &["701.30d"]),
+    (M::ProliferateOnlyOneKind, &["701.34"]),
+    (M::ProliferateUnchosenToo, &["701.34", "701.34a"]),
 ];
 
 impl M {
