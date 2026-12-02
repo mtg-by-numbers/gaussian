@@ -19,6 +19,7 @@ members = [
     "crates/gx-blob",
     "crates/gx-log",
     "crates/gx-encode",
+    "crates/gx-policy",
     "crates/gx-scenario",
     "crates/gx-search",
     "crates/gx-infer",

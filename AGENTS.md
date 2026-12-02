@@ -186,6 +186,7 @@ module map in `docs/hld/00-overview.md` first. Each module's doc comment names i
 | ops, card definitions, static tables, filters, formats | `gx-prog` (core) |
 | typed IR; Oracle text to IR; IR to program | `gx-ir`, `gx-front`, `gx-compile` |
 | state blob, canonical order, redaction; logs and replays; seat rows | `gx-blob`, `gx-log`, `gx-encode` |
+| bot policies (the `Policy` trait, the seeded draw, baselines, registry) | `gx-policy` |
 | scenarios and the CR ledger; search; evaluators | `gx-scenario`, `gx-search`, `gx-infer` |
 | sessions; the browser client; reference-engine exporters and harness | `gx-server`, `gx-client`, `gx-oracle` |
 | instruction-count benches; allocation sign-off and pools | `gx-bench`, `gx-alloc` |

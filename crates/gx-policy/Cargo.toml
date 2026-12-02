@@ -1,0 +1,27 @@
+[package]
+name = "gx-policy"
+description = "gaussian: the Policy trait a bot implements, the seeded draw, baseline policies and their registry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The seat view a policy reads, the pending decision and the board it is built from.
+gx-encode = { path = "../gx-encode" }
+# `Decision` and the action classes a policy picks by.
+gx-core = { path = "../gx-core" }
+# The store trait `answer` reads a board from.
+gx-state = { path = "../gx-state" }
+# The derived `chars` view a board may carry.
+gx-view = { path = "../gx-view" }
+gx-alloc = { path = "../gx-alloc" }
+
+[dev-dependencies]
+# The four real Commander decks and their program the game tests play.
+gx-bench = { path = "../gx-bench" }
+gx-front = { path = "../gx-front" }
+
+[lints]
+workspace = true

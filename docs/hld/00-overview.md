@@ -34,7 +34,7 @@ flowchart LR
   corec["gx-core"]:::key
   subgraph edge[Edge: signed-off allocation only]
     blob[gx-blob] --> oracle[gx-oracle]
-    enc[gx-encode]
+    enc[gx-encode] --> policy[gx-policy]
     log[gx-log]
     scen[gx-scenario] --> oracle
     bench[gx-bench]
@@ -48,7 +48,7 @@ flowchart LR
   end
   state --> blob
   view --> enc
-  corec --> log & scen & bench & infer & search & server
+  corec --> log & scen & bench & infer & search & server & policy
   galloc[gx-alloc] -.-> edge
 ```
 
@@ -125,11 +125,13 @@ not listed here does not exist.
 | | `canon` | canonical order (CIx) by colour refinement | `table` |
 | | `redact` | a blob to a seat blob | `view` |
 | `gx-log` | `log`, `replay` | event logs, replays | `event` |
-| `gx-encode` | `schema`, `encoder`, `view`, `registry`, `rows`, `kit` | encoders by name and schema hash: the seat view they read, the registry, the reference `rows/1`, the conformance kit ([22](22-encoders.md)) | `view`, `check` |
+| `gx-encode` | `schema`, `encoder`, `view`, `registry`, `rows`, `kit` | encoders by name and schema hash: the seat view they read and `FullView`, its clairvoyant form, the registry, the reference `rows/1`, the conformance kit ([22](22-encoders.md)) | `view`, `check` |
+| `gx-policy` | `seed`, `draw`, `first`, `random`, `replay`, `fixed`, `heuristic`, `registry`, `mode`, `clairvoyant` | the `Policy` trait a bot implements, the seeded draw, the baseline policies and their registry; the clairvoyant trait over `gx-encode`'s `FullView` and the view mode | `decision` |
 | `gx-scenario` | `dsl`, `run`, `ledger` | scenarios and the CR ledger | `check` |
 | `gx-search` | `fork`, `determinise`, `tree` | search | `decision` |
 | `gx-infer` | `evaluator`, `net` | the `Evaluator` trait search calls; a net header's encoder resolve ([22](22-encoders.md)) | `decision`, `check` |
 | `gx-oracle` | `gorge`, `forge`, `xmage`, `phase`, `differ` | exporters to the state blob, cross-engine runs | `check` |
+| | `canon`, `trace` | the canonical decision vocabulary and the parity trace | `check` |
 | | `harness` | the process protocol the four harnesses share | `check` |
 | `gx-server` | `session` | four-seat sessions, seats, the whole-board combat form as multi-id answers (no shortcut proposals yet) | `decision` |
 | | `posed` | the adapter to the engine's posed decision and its legal list | `decision` |

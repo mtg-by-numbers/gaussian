@@ -1,0 +1,63 @@
+//! One listed object as a seat, or a clairvoyant view, reads it.
+
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::{ObjRef, resolve};
+use gx_view::chars;
+use gx_view::seat_view;
+
+use super::{Object, Place, SeatView};
+
+impl SeatView<'_> {
+    /// The object in `slot`, listed at position `at`. `reveal` is the
+    /// [`super::FullView`]'s one difference: the object counts as known to
+    /// the viewer whatever `seat_view::sees` says.
+    pub(super) fn object(
+        &self,
+        at: u16,
+        place: Place,
+        zone_seat: Option<u8>,
+        slot: u16,
+        reveal: bool,
+    ) -> Object {
+        let n = self.b.n;
+        let si = usize::from(slot);
+        let s = self.b.slots.get(si).copied().unwrap_or(Slot::ZERO);
+        let known = reveal || seat_view::sees(&s, self.seat, n);
+        let mut counters = [(0u8, 0u32); 3];
+        for (o, c) in counters
+            .iter_mut()
+            .zip([s.counters_0, s.counters_1, s.counters_2])
+        {
+            if c >> 8 != 0 {
+                *o = ((c & 0xff) as u8, c >> 8);
+            }
+        }
+        let attached =
+            resolve(self.b.slots, ObjRef::from_u32(s.attached)).and_then(|h| self.position(h));
+        let ch = if known { self.b.chars(si) } else { None };
+        let on_bf = place == Place::Battlefield;
+        Object {
+            at,
+            place,
+            zone_seat,
+            card: if known {
+                s.card
+            } else {
+                seat_view::UNKNOWN_CARD
+            },
+            known,
+            owner: self.rel(s.owner()),
+            controller: self.rel(s.controller()),
+            status: s.status & seat_view::PUBLIC_STATUS,
+            damage: s.damage,
+            counters,
+            more_counters: s.spill != 0,
+            attached,
+            commander: known && s.cmdr & 3 != 0,
+            types: ch.map_or(0, |e| chars::types(&e)),
+            power: ch.filter(|_| on_bf).map_or(0, |e| e.power),
+            toughness: ch.filter(|_| on_bf).map_or(0, |e| e.toughness),
+            mana_value: ch.map_or(0, |e| e.mana_value),
+        }
+    }
+}
