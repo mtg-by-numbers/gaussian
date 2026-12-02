@@ -613,11 +613,13 @@ fn a_cast_clears_a_pending_return() {
 }
 
 /// CR 514.2, 615.1 (f7b03ba F14): a prevention shield made this turn is
-/// gone by the next turn: cleanup ends it with `ShieldEnd`.
+/// gone by the next turn: cleanup ends it with `ShieldEnd` in the same
+/// batch as `ClearDamage`.
 #[test]
 fn a_shield_ends_at_cleanup() {
     let mut w = W::new(17);
     let bear = w.create(BEAR, 0, 0);
+    w.em(damage(bear, 1));
     w.shield(0, bear.to_u32(), bear.to_u32());
     let from = w.log.n;
     let armed = gx_alloc::check::arm();
@@ -628,11 +630,8 @@ fn a_shield_ends_at_cleanup() {
     assert_eq!(w.g.shields[0].remaining, 0, "a freed row is zero");
     assert_eq!(w.g.shields[0].recipient, 0);
     let end = w.rows(from, K::ShieldEnd).next().copied().unwrap();
-    let clear = w
-        .rows(from, K::StepBegin)
-        .filter(|e| e.batch < end.batch)
-        .count();
-    assert!(clear > 0);
+    let clear = w.rows(from, K::ClearDamage).next().copied().unwrap();
+    assert_eq!(end.batch, clear.batch, "514.2: one cleanup batch");
 }
 
 /// CR 800.4a (f7b03ba F14): a shield whose recipient leaves the game ends
@@ -650,4 +649,80 @@ fn a_shield_ends_when_its_recipient_leaves() {
     assert!(!w.live(3));
     assert!(w.shield_free(0), "the leaver's shield");
     assert!(!w.shield_free(1), "seat 0's shield");
+}
+
+/// CR 800.4a, 615.1: a shield whose recipient is a creature owned by the
+/// leaver ends on departure even when another seat controls the creature.
+#[test]
+fn a_shield_on_a_leavers_creature_ends_under_another_controller() {
+    let mut w = W::new(19);
+    let other = w.create(BEAR, 0, 0);
+    let owned = w.create(BEAR, 3, 0);
+    w.g.slots[owned.slot as usize].set_controller(0);
+    assert_eq!(w.g.slots[owned.slot as usize].owner(), 3);
+    assert_eq!(w.g.slots[owned.slot as usize].controller(), 0);
+    w.shield(0, owned.to_u32(), other.to_u32());
+    w.em(Event::lose_life(0, 3, 20, 0));
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    w.next_check();
+    assert_eq!(armed.disarm(), 0);
+    assert!(!w.live(3));
+    assert_eq!(w.zone(owned), zone::NONE, "800.4a: owned permanent ceases");
+    assert!(
+        w.shield_free(0),
+        "800.4a, 615.1: recipient-owner shield ends"
+    );
+    assert_eq!(w.g.shields[0].remaining, 0);
+    let end = w.rows(from, K::ShieldEnd).next().copied().unwrap();
+    assert_eq!(end.c(), 0);
+}
+
+/// CR 800.4a, 615.1: a shield on another seat's creature whose source is
+/// owned by the leaver stays after the departure (resolved effects last).
+#[test]
+fn a_shield_with_a_leaver_owned_source_alone_stays() {
+    let mut w = W::new(20);
+    let bear0 = w.create(BEAR, 0, 0);
+    let bear3 = w.create(BEAR, 3, 0);
+    w.shield(0, bear0.to_u32(), bear3.to_u32());
+    w.em(Event::lose_life(0, 3, 20, 0));
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    w.next_check();
+    assert_eq!(armed.disarm(), 0);
+    assert!(!w.live(3));
+    assert_eq!(w.zone(bear3), zone::NONE, "800.4a: source ceases");
+    assert!(
+        !w.shield_free(0),
+        "800.4a, 615.1: source owner alone ends nothing"
+    );
+    assert_eq!(w.g.shields[0].remaining, 3);
+    assert_eq!(w.rows(from, K::ShieldEnd).count(), 0);
+}
+
+/// CR 800.4a, 615.1: a seat that is not a leaver leaves its shields alone
+/// when another seat leaves, whether the recipient is the seat or its object.
+#[test]
+fn a_non_leavers_shields_stay_on_another_seats_departure() {
+    let mut w = W::new(21);
+    let bear0 = w.create(BEAR, 0, 0);
+    let bear1 = w.create(BEAR, 1, 0);
+    w.shield(0, 1, bear0.to_u32());
+    w.shield(1, bear1.to_u32(), bear1.to_u32());
+    w.shield(2, 3, bear0.to_u32());
+    w.em(Event::lose_life(0, 3, 20, 0));
+    let from = w.log.n;
+    let armed = gx_alloc::check::arm();
+    w.next_check();
+    assert_eq!(armed.disarm(), 0);
+    assert!(!w.live(3));
+    assert!(w.live(1));
+    assert!(!w.shield_free(0), "non-leaver seat's shield stays");
+    assert_eq!(w.g.shields[0].remaining, 3);
+    assert!(!w.shield_free(1), "non-leaver creature's shield stays");
+    assert_eq!(w.g.shields[1].remaining, 3);
+    assert!(w.shield_free(2), "leaver seat's shield ends");
+    let ends: Vec<u32> = w.rows(from, K::ShieldEnd).map(|e| e.c()).collect();
+    assert_eq!(ends, [2]);
 }

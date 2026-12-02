@@ -343,6 +343,11 @@ macro_rules! rollback_oracle {
                         g.shields[0].remaining = 5;
                         Event::new(K::ShieldEnd, 1).with_c(0)
                     }
+                    // 704.5b: a flag the check read, cleared in its batch.
+                    K::SbaChecked => {
+                        g.seats[0].flags |= zone::DREW_EMPTY;
+                        Event::new(K::SbaChecked, 1).with_a(1)
+                    }
                     K::LinkClear => {
                         let owner = g.obj(17).unwrap().to_u32();
                         pre(g, Event::new(K::LinkSet, 1).with_a(owner).with_b(5), &[]);
