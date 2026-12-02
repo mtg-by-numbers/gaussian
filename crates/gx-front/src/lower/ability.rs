@@ -17,7 +17,7 @@ use gx_ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_ir::effect::{
     Body, Counter, Destination, Effect, Mana, Players, Recipient, Target, TargetKind,
 };
-use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Colour, Filter, ObjRef, ObjSet, PlayerSet};
 use gx_ir::keyword::Keyword;
 
 mod unions;
@@ -311,64 +311,6 @@ fn counter(k: &Value) -> Result<Counter, Refusal> {
     }
 }
 
-fn add_mana(a: &Value) -> Result<Effect, Refusal> {
-    if !matches!(
-        player_set(field(a, "players"))?,
-        PlayerSet::One(PlayerRef::You)
-    ) || !null(a.get("restriction"))
-    {
-        // A restriction on spending the mana: the mana family, else today's
-        // refusal.
-        if !null(a.get("restriction"))
-            && let Some(r) = super::mana::restriction(a)
-        {
-            return r;
-        }
-        return Err(shape("add mana"));
-    }
-    let m = field(a, "mana");
-    let one = |x: &Value| -> Result<(Mana, u8), Refusal> {
-        let am = x.get("Amount").ok_or_else(|| shape("mana production"))?;
-        let n = match number(field(am, "amount"))? {
-            gx_ir::value::Value::Fixed(n) => u8::try_from(n).map_err(|_| shape("mana amount"))?,
-            _ => return Err(shape("mana amount")),
-        };
-        let c = mana(am.get("color").and_then(Value::str)).ok_or_else(|| shape("mana colour"))?;
-        Ok((c, n))
-    };
-    let list = if m.get("Amount").is_some() {
-        vec![one(m)?]
-    } else if let Some(xs) = m.get("All").and_then(Value::arr) {
-        xs.iter().map(one).collect::<Result<_, _>>()?
-    } else if let Some(xs) = m.get("ChooseOne").and_then(Value::arr) {
-        // CR 106.1, 106.4: one type among several, each the same amount.
-        let alts = xs.iter().map(one).collect::<Result<Vec<_>, _>>()?;
-        let amount = alts.first().map_or(0, |a| a.1);
-        if alts.len() < 2 || alts.iter().any(|a| a.1 != amount) {
-            return Err(shape("mana choice"));
-        }
-        let mut colours: Vec<Mana> = alts.into_iter().map(|a| a.0).collect();
-        colours.sort_unstable();
-        colours.dedup();
-        return Ok(Effect::AddManaChoice {
-            colours,
-            amount,
-            identity: false,
-        });
-    } else {
-        if let Some(r) = super::mana::production(m).or_else(|| super::cmdr::mana(m)) {
-            return r;
-        }
-        return Err(format!(
-            "ManaProduction::{}",
-            m.obj()
-                .and_then(|o| o.first())
-                .map_or("?", |(k, _)| k.as_str())
-        ));
-    };
-    Ok(Effect::AddMana(list))
-}
-
 /// One `Operation`, possibly expanded into a simultaneous union batch
 /// (`Recipients::Union`, `ObjectSet::Union`; CR 608.2f).
 pub fn effects(op: &Value) -> Result<Vec<Effect>, Refusal> {
@@ -430,7 +372,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("GainLife") => Effect::GainLife(players()?, n("amount")?),
         Some("LoseLife") => Effect::LoseLife(players()?, n("amount")?),
         Some("Mill") => Effect::Mill(players()?, n("amount")?),
-        Some("AddMana") => add_mana(a)?,
+        Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),

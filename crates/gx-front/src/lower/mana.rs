@@ -22,7 +22,7 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{number, player_set};
-use super::{Refusal, args, kind, shape};
+use super::{Refusal, args, kind, null, shape};
 use crate::json::Value;
 use gx_ir::effect::{Effect, Mana};
 use gx_ir::filter::{PlayerRef, PlayerSet};
@@ -127,7 +127,7 @@ fn repeat(r: &Value, times: u8) -> Result<Prod, Refusal> {
     Ok(p)
 }
 
-/// The effect a `ManaProduction` `m` that no other arm takes lowers to, or `None` for today's `ManaProduction::` refusal (`super::ability::add_mana`, before the commander-identity family).
+/// The effect a `ManaProduction` `m` that no other arm takes lowers to, or `None` for today's `ManaProduction::` refusal (`add_mana`, before the commander-identity family).
 pub fn production(m: &Value) -> Option<Result<Effect, Refusal>> {
     let r = m.get("Repeat")?;
     Some(repeat(r, 1).map(|p| match p {
@@ -198,7 +198,7 @@ fn clause(c: &Value, spell: &mut Use, ability: &mut Use) -> Result<(), Refusal> 
     Ok(())
 }
 
-/// The effect an `AddMana` operation's arguments `a` with a non-null `restriction` (`ManaUse`, `SpendAs`) lower to, or `None` for today's `shape:add mana` refusal (`super::ability::add_mana`).
+/// The effect an `AddMana` operation's arguments `a` with a non-null `restriction` (`ManaUse`, `SpendAs`) lower to, or `None` for today's `shape:add mana` refusal (`add_mana`).
 pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
     // Only the controller's own mana (CR 106.3); else today's refusal.
     if !matches!(
@@ -248,6 +248,69 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
             })))
         });
     Some(lowered)
+}
+
+/// Lower an `AddMana` operation's arguments (`super::ability::effect`).
+pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
+    if !matches!(
+        player_set(field(a, "players"))?,
+        PlayerSet::One(PlayerRef::You)
+    ) || !null(a.get("restriction"))
+    {
+        // A restriction on spending the mana: the mana family, else today's
+        // refusal.
+        if !null(a.get("restriction"))
+            && let Some(r) = restriction(a)
+        {
+            return r;
+        }
+        return Err(shape("add mana"));
+    }
+    let m = field(a, "mana");
+    let one = |x: &Value| -> Result<(Mana, u8), Refusal> {
+        let am = x.get("Amount").ok_or_else(|| shape("mana production"))?;
+        let n = match number(field(am, "amount"))? {
+            Num::Fixed(n) => u8::try_from(n).map_err(|_| shape("mana amount"))?,
+            _ => return Err(shape("mana amount")),
+        };
+        let c = super::ability::mana(am.get("color").and_then(Value::str))
+            .ok_or_else(|| shape("mana colour"))?;
+        Ok((c, n))
+    };
+    let list = if m.get("Amount").is_some() {
+        vec![one(m)?]
+    } else if let Some(xs) = m.get("All").and_then(Value::arr) {
+        xs.iter().map(one).collect::<Result<_, _>>()?
+    } else if let Some(xs) = m.get("ChooseOne").and_then(Value::arr) {
+        // CR 106.1, 106.4: one type among several, each the same amount.
+        let alts = xs.iter().map(one).collect::<Result<Vec<_>, _>>()?;
+        let amount = alts.first().map_or(0, |a| a.1);
+        if alts.iter().any(|a| a.1 != amount) {
+            return Err(shape("mana choice"));
+        }
+        let mut colours: Vec<Mana> = alts.into_iter().map(|a| a.0).collect();
+        colours.sort_unstable();
+        colours.dedup();
+        if amount == 0 || colours.len() < 2 {
+            return Err(shape("mana choice"));
+        }
+        return Ok(Effect::AddManaChoice {
+            colours,
+            amount,
+            identity: false,
+        });
+    } else {
+        if let Some(r) = production(m).or_else(|| super::cmdr::mana(m)) {
+            return r;
+        }
+        return Err(format!(
+            "ManaProduction::{}",
+            m.obj()
+                .and_then(|o| o.first())
+                .map_or("?", |(k, _)| k.as_str())
+        ));
+    };
+    Ok(Effect::AddMana(list))
 }
 
 /// The colourless units a restricted production adds; a colour or a choice
