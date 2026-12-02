@@ -46,6 +46,17 @@ rust_test(
     ],
 )
 
+# Fast real-engine corpus pass without mutation proof or ledger derivation.
+rust_test(
+    name = "real",
+    srcs = ["corpus/real.rs"],
+    data = LEDGER_DATA,
+    deps = [
+        ":gx_scenario",
+        "//crates/gx-alloc:gx_alloc",
+    ],
+)
+
 # The trigger and face scenarios and their mutations (REVIEW-main-f7b03ba F2, F4).
 rust_test(
     name = "trig_faces",

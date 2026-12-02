@@ -8,18 +8,24 @@
 //! cargo run -p gx-scenario --bin gx-ledger -- --tickets .spike/tickets
 //! cargo run -p gx-scenario --bin gx-ledger -- --affected crates/gx-core/src/control/sba.rs
 //! cargo run -p gx-scenario --bin gx-ledger -- --run-only
+//! cargo run -p gx-scenario --bin gx-ledger -- --files scenarios/119/a-duel-starts-at-twenty.scn
 //! ```
 //!
 //! `--run-only` runs each scenario once on the real engine without mutation checks or
 //! ledger output; it is the corpus coverage input.
 //!
-//! Exit status 1 when a scenario is invalid or fails, or a rule map has a problem.
-//! Diagnostics go to stderr; stdout carries the summary, or with `--affected`
-//! only the affected scenario paths.
+//! `--files PATH...` runs only the named repo-relative scenario files on the real engine
+//! and prints one tab-separated verdict line per file; it is the red-first proof's runner.
+//!
+//! Exit status 1 when a scenario is invalid or fails, or a rule map has a problem
+//! (`--files` exits 0 whatever the verdicts are, and 2 on a usage error, missing file
+//! or missing repo root).
+//! Diagnostics go to stderr; stdout carries the summary, with `--affected` only the
+//! affected scenario paths, or with `--files` one verdict line per file.
 
 gx_alloc::install!();
 
-use gx_scenario::{ledger, run};
+use gx_scenario::{dsl, ledger, run};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -29,12 +35,27 @@ struct Args {
     out: Option<PathBuf>,
     tickets: Option<PathBuf>,
     affected: Vec<String>,
+    files: Vec<String>,
     run_only: bool,
+}
+
+fn reject_mode_flags(mode: &str, a: &Args, affected_seen: bool) -> Result<(), String> {
+    if affected_seen {
+        return Err(format!("{mode} cannot be combined with --affected"));
+    }
+    if a.out.is_some() {
+        return Err(format!("{mode} cannot be combined with --out"));
+    }
+    if a.tickets.is_some() {
+        return Err(format!("{mode} cannot be combined with --tickets"));
+    }
+    Ok(())
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut a = Args::default();
     let mut affected_seen = false;
+    let mut files_seen = false;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -46,19 +67,32 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 affected_seen = true;
                 a.affected.extend(it.by_ref().cloned());
             }
+            "--files" => {
+                files_seen = true;
+                for next in it.by_ref() {
+                    if next.starts_with("--") {
+                        return Err(format!("--files cannot be combined with {next}"));
+                    }
+                    a.files.push(next.clone());
+                }
+            }
             "--run-only" => a.run_only = true,
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
+    if a.affected.iter().any(|x| x == "--files") {
+        return Err("--files cannot be combined with --affected".into());
+    }
+    if a.run_only && files_seen {
+        return Err("--run-only cannot be combined with --files".into());
+    }
     if a.run_only {
-        if affected_seen {
-            return Err("--run-only cannot be combined with --affected".into());
-        }
-        if a.out.is_some() {
-            return Err("--run-only cannot be combined with --out".into());
-        }
-        if a.tickets.is_some() {
-            return Err("--run-only cannot be combined with --tickets".into());
+        reject_mode_flags("--run-only", &a, affected_seen)?;
+    }
+    if files_seen {
+        reject_mode_flags("--files", &a, affected_seen)?;
+        if a.files.is_empty() {
+            return Err("--files needs at least one path".into());
         }
     }
     Ok(a)
@@ -115,6 +149,52 @@ fn status(bad: usize) -> ExitCode {
     }
 }
 
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "panic".to_string()
+    }
+}
+
+/// Runs only the named repo-relative scenario files on the real engine,
+/// printing one tab-separated verdict line per file to stdout.
+fn run_files(root: &Path, pin: &ledger::Pin, files: &[String]) -> ExitCode {
+    let mut paths = Vec::with_capacity(files.len());
+    for rel in files {
+        let full = root.join(rel);
+        if !full.is_file() {
+            eprintln!("gx-ledger: {}: file not found", full.display());
+            return ExitCode::from(2);
+        }
+        paths.push((rel.as_str(), full));
+    }
+    for (rel, full) in paths {
+        let (res, cause) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run::run_file_traced(root, &full, pin, &mut run::CoreEngine::new())
+        })) {
+            Ok(pair) => pair,
+            Err(payload) => (
+                run::RunResult {
+                    path: rel.replace('\\', "/"),
+                    name: String::new(),
+                    cites: Vec::new(),
+                    seats: 0,
+                    outcome: run::Outcome::Fail(vec![dsl::Problem {
+                        line: 0,
+                        msg: panic_text(payload.as_ref()),
+                    }]),
+                },
+                Some(run::Failure::Panic),
+            ),
+        };
+        println!("{}", run::verdict_line(&res, cause));
+    }
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args = match parse_args(&args) {
@@ -137,6 +217,9 @@ fn main() -> ExitCode {
     };
     for p in &inputs.problems {
         eprintln!("rule map: {p}");
+    }
+    if !args.files.is_empty() {
+        return run_files(&root, &inputs.pin, &args.files);
     }
     // `--affected` reads citations only: the dry engine runs nothing, so the
     // selection costs no engine run (16 "Affected scenarios"; REVIEW-228 F7).
@@ -214,5 +297,25 @@ mod tests {
         assert!(parse_args(&s(&["--run-only", "--out", "out.tsv"])).is_err());
         assert!(parse_args(&s(&["--out", "out.tsv", "--run-only"])).is_err());
         assert!(parse_args(&s(&["--run-only", "--tickets", "dir"])).is_err());
+        assert!(parse_args(&s(&["--run-only", "--files", "a.scn"])).is_err());
+    }
+
+    #[test]
+    fn parse_files_and_rejects_conflicts() {
+        let a = parse_args(&s(&["--files", "a.scn", "b.scn"])).expect("--files paths");
+        assert_eq!(a.files, s(&["a.scn", "b.scn"]));
+        assert!(!a.run_only);
+        assert!(a.out.is_none());
+        assert!(a.tickets.is_none());
+        assert!(a.affected.is_empty());
+
+        assert!(parse_args(&s(&["--files"])).is_err());
+        assert!(parse_args(&s(&["--files", "a.scn", "--affected", "x.rs"])).is_err());
+        assert!(parse_args(&s(&["--affected", "x.rs", "--files", "a.scn"])).is_err());
+        assert!(parse_args(&s(&["--files", "a.scn", "--out", "out.tsv"])).is_err());
+        assert!(parse_args(&s(&["--out", "out.tsv", "--files", "a.scn"])).is_err());
+        assert!(parse_args(&s(&["--files", "a.scn", "--tickets", "dir"])).is_err());
+        assert!(parse_args(&s(&["--tickets", "dir", "--files", "a.scn"])).is_err());
+        assert!(parse_args(&s(&["--files", "a.scn", "--run-only"])).is_err());
     }
 }

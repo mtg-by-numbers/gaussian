@@ -120,6 +120,38 @@ pub fn run_real(root: &Path, pin: &Pin) -> Vec<RunResult> {
         .collect()
 }
 
+/// Replaces tabs and line breaks with spaces so a verdict fits on one TSV line.
+fn clean_field(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\t' | '\n' | '\r' => ' ',
+            _ => c,
+        })
+        .collect()
+}
+
+/// Formats one tab-separated verdict line for `gx-ledger --files`:
+/// `path`, outcome (`pass`, `fail`, `dry`, `invalid`, `not-impl`, `panic`),
+/// cause (`Failure::word` or `-`), and the first problem's line number and
+/// message with tabs and newlines replaced by spaces (or `-`).
+pub fn verdict_line(result: &RunResult, failure: Option<Failure>) -> String {
+    let outcome = if failure == Some(Failure::Panic) {
+        "panic"
+    } else {
+        result.outcome.name()
+    };
+    let cause = failure.map_or("-", Failure::word);
+    let first = match &result.outcome {
+        Outcome::Fail(ps) | Outcome::Invalid(ps) | Outcome::NotImpl(ps) => ps.first(),
+        Outcome::Pass | Outcome::Dry => None,
+    };
+    let detail = first.map_or_else(|| "-".to_string(), |p| clean_field(&p.to_string()));
+    format!(
+        "{}\t{outcome}\t{cause}\t{detail}",
+        clean_field(&result.path)
+    )
+}
+
 /// Parses and runs one file; layout problems (name, directory) count as invalid.
 pub fn run_file<E: Engine>(root: &Path, path: &Path, pin: &Pin, engine: &mut E) -> RunResult {
     run_file_traced(root, path, pin, engine).0
