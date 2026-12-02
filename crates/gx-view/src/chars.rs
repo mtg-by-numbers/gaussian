@@ -319,10 +319,16 @@ impl Walk<'_, '_> {
     }
 
     /// Whether `e` applies in this walk: a record always; a static while
-    /// its source still has its abilities, or once started (613.6).
+    /// its source still has its abilities, or once started (613.6), and any
+    /// walk-time condition in `reserve` holds against the Layer-2 controller.
     fn live(&self, e: &CeEntry) -> bool {
         if e.record != ce::NO_RECORD || derive::has(self.started, e.effect as usize) {
             return true;
+        }
+        if e.reserve == u16::from(ce::part::static_cond::CITYS_BLESSING)
+            && !ce::seat_blessed(self.f, effect_controller(self.f, self.walk, e))
+        {
+            return false;
         }
         let src = e.src as u16 as usize;
         self.walk

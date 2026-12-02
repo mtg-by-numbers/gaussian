@@ -37,7 +37,8 @@ use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::{CeEntry, CeRecord};
 use gx_state::zone::status;
 use part::{layer, zone_bit};
-use quiet::{cond_blocked, cond_state, quiet};
+pub(crate) use quiet::seat_blessed;
+use quiet::{cond_reserve, cond_state, quiet};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::Ce;
@@ -493,9 +494,12 @@ fn add_statics(
             if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
                 continue;
             }
-            if conds && cond_blocked(f, prog, (si, slot), (face, idx as u8), (monarch, blessing)) {
+            let Some(reserve) = (!conds)
+                .then_some(0)
+                .or_else(|| cond_reserve(f, prog, (si, slot), (face, idx as u8), monarch))
+            else {
                 continue;
-            }
+            };
             let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);
             if zones & here == 0 {
                 continue;
@@ -531,7 +535,7 @@ fn add_statics(
                     text_map: 0,
                     cluster: 0,
                     effect: effect as u16,
-                    reserve: 0,
+                    reserve,
                 })?;
             }
             effect += 1;
@@ -620,6 +624,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveE
 fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
     let old_sum = u32_at(r.parts.ce_orders, head::SUM);
+    let old_blessing = (special(r.parts.ce_orders) >> head::special::BLESSING_SHIFT) as u8;
     let side = !r.full && old_n.saturating_mul(2) <= r.parts.ce_entries.len() / CeEntry::SIZE;
     // The new list beside the old; when it does not fit there, over it.
     let ((n, special), side, spilled) = match side.then(|| build(r, old_n)) {
@@ -659,7 +664,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         Diff::Narrow => head::CHANGED,
         Diff::Wide => head::CHANGED | head::WIDE,
     };
-    if sum != old_sum {
+    if sum != old_sum || (special >> head::special::BLESSING_SHIFT) as u8 != old_blessing {
         flags |= head::CHANGED | head::WIDE;
     }
     set_u16(o, head::COUNT, n as u16);
