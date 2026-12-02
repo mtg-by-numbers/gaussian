@@ -1,0 +1,23 @@
+# A card's colour indicator gives it that colour even when its mana cost
+# has no coloured symbol (CR 204.2, 202.2e); a card coloured by its cost
+# alone keeps its colour beside it.
+scenario a-colour-indicator-gives-its-colour
+cites 204.2 202.2e
+source cr-rule 204.2
+seats 2
+format duel
+tag colour
+def "Verdant Envoy" creature 2/2 cost {2} colour G
+def "Grove Envoy" creature 2/2 cost {G}
+
+[setup]
+card p1 battlefield "Verdant Envoy" as @envoy
+card p1 battlefield "Grove Envoy" as @grove
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @envoy G
+colour @grove G
