@@ -536,20 +536,83 @@ const ABILITIES: usize = 8;
 /// included ([`crate::walk::all`]), and for a choice nested in another
 /// effect, which cannot be split into abilities (made at resolution, CR
 /// 608.2d: not built).
+/// Splits a top-level `Effect::If` whose `then` and `otherwise` branches each
+/// carry one `AddManaChoice` with identical colours and identity flag into one
+/// ability per colour (CR 106.1, 605.1a).
+fn if_branch_mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
+    let Some((i, ti, oi, colours, a_then, a_else, identity)) =
+        b.effects.iter().enumerate().find_map(|(i, e)| {
+            let Effect::If {
+                then, otherwise, ..
+            } = e
+            else {
+                return None;
+            };
+            let (ti, c1, a1, id1) = then.iter().enumerate().find_map(|(j, x)| match x {
+                Effect::AddManaChoice {
+                    colours,
+                    amount,
+                    identity,
+                } => Some((j, colours, *amount, *identity)),
+                _ => None,
+            })?;
+            let (oi, c2, a2, id2) = otherwise.iter().enumerate().find_map(|(j, x)| match x {
+                Effect::AddManaChoice {
+                    colours,
+                    amount,
+                    identity,
+                } => Some((j, colours, *amount, *identity)),
+                _ => None,
+            })?;
+            (c1 == c2 && id1 == id2).then_some((i, ti, oi, c1, a1, a2, id1))
+        })
+    else {
+        return Ok(None);
+    };
+    if colours.len() > ABILITIES {
+        return Err("engine:ability count".into());
+    }
+    let mut out = Vec::with_capacity(colours.len());
+    for &m in colours {
+        let mut one = b.clone();
+        if let Some(Effect::If {
+            then, otherwise, ..
+        }) = one.effects.get_mut(i)
+        {
+            if let Some(e) = then.get_mut(ti) {
+                *e = Effect::AddMana(vec![(m, a_then)]);
+            }
+            if let Some(e) = otherwise.get_mut(oi) {
+                *e = Effect::AddMana(vec![(m, a_else)]);
+            }
+        }
+        let bit = if identity { crate::cmdr::bit(m) } else { 0 };
+        out.push((one, bit));
+    }
+    Ok(Some(out))
+}
+
 pub fn mana_choices(b: &Body) -> Result<Option<Vec<(Body, u8)>>, Refusal> {
     let all = crate::walk::all(&b.effects);
-    let mut at = all
+    let choices: Vec<_> = all
         .iter()
-        .filter(|e| matches!(e, Effect::AddManaChoice { .. }));
+        .filter(|e| matches!(e, Effect::AddManaChoice { .. }))
+        .copied()
+        .collect();
     let Some(Effect::AddManaChoice {
         colours,
         amount,
         identity,
-    }) = at.next().copied()
+    }) = choices.first().copied()
     else {
         return Ok(None);
     };
-    if at.next().is_some() {
+    if choices.len() == 2
+        && let Some(split) = if_branch_mana_choices(b)?
+    {
+        return Ok(Some(split));
+    }
+    if choices.len() > 1 {
         return Err("engine:two mana choices".into());
     }
     let Some(i) = b
