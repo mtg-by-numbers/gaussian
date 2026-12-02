@@ -35,22 +35,20 @@ use core::mem::offset_of;
 use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, activate, choose, frame_at};
 use gx_core::legal::operand::{self, Action, Ref};
 use gx_core::legal::{class, class_of};
-use gx_state::event::{EmitStore, mana};
-use gx_state::store::d01_store_identity_zones::{Seat, Slot};
-use gx_state::store::d04_control_stack::{FrameChoose, TurnPlan};
-use gx_state::store::d06_layers::ChEntry;
+use gx_state::event::mana;
+use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d09_sba::SbaFrame;
-use gx_state::zone::{self, ZoneHeader};
-use gx_view::chars;
-use gx_view::derive::View;
+use gx_state::zone;
 use gx_view::sba_cand::obj;
 
 use crate::encoder::EncodeError;
 
+mod board;
 mod full;
 mod library;
 mod object;
 mod options;
+pub use board::Board;
 pub use full::FullView;
 pub use options::Options;
 
@@ -70,80 +68,6 @@ const COST_BASE: u32 = 16;
 const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
 /// A `Choose` frame's choice byte (`control/choose.rs`).
 const CKIND: usize = offset_of!(FrameChoose, ckind);
-
-/// A read-only borrow of one store's regions and, when pulled current, its
-/// `chars` (06): what a hidden encoder reads, and what a [`SeatView`]
-/// projects. Build it from a store at a decision; it changes nothing.
-pub struct Board<'a> {
-    n: usize,
-    slots: &'a [Slot],
-    order: &'a [u16],
-    zones: &'a [ZoneHeader],
-    index: &'a [u8; 256],
-    seat_fields: &'a [u8; 8],
-    seats: &'a [Seat],
-    cmd_damage: &'a [u8],
-    turn: &'a TurnPlan,
-    frames: &'a [u8],
-    used: u16,
-    chars: Option<View<'a>>,
-}
-
-impl<'a> Board<'a> {
-    /// The board of store `g`. `chars` is the `derived` view after a
-    /// successful `gx_view::chars::pull`, or `None` when the caller has no
-    /// current `chars` (no derived numbers are then read: power, toughness
-    /// and types are 0).
-    pub fn new<G: EmitStore + ?Sized>(g: &'a mut G, chars: Option<View<'a>>) -> Self {
-        let r = g.regions();
-        Board {
-            n: r.n,
-            slots: r.slots,
-            order: r.order,
-            zones: r.zones,
-            index: r.index,
-            seat_fields: r.seat_fields,
-            seats: r.seats,
-            cmd_damage: r.cmd_damage,
-            turn: r.turn_plan,
-            used: r.control.used,
-            frames: r.frames,
-            chars,
-        }
-    }
-
-    /// Seat count N of the layout.
-    pub fn layout_seats(&self) -> usize {
-        self.n
-    }
-
-    /// Seats in this game (13-seat-header byte 0; N while it is 0).
-    pub fn seats(&self) -> usize {
-        match usize::from(self.seat_fields[0]) {
-            0 => self.n,
-            k => k.min(self.n),
-        }
-    }
-
-    /// Every slot, hidden or not (a hidden encoder's read).
-    pub fn slots(&self) -> &'a [Slot] {
-        self.slots
-    }
-
-    /// The slots of zone `z`, top first (a hidden encoder's read).
-    pub fn zone(&self, z: u8) -> &'a [u16] {
-        zone::segment(self.order, self.zones, self.index, z)
-    }
-
-    /// Slot `slot`'s `chars` entry, when `chars` is current.
-    pub fn chars(&self, slot: usize) -> Option<ChEntry> {
-        self.chars.as_ref().and_then(|v| chars::get(v, slot))
-    }
-
-    fn seat(&self, s: usize) -> Option<&'a Seat> {
-        self.seats.get(s)
-    }
-}
 
 /// Where a listed object is, as [`SeatView::objects`] orders them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -349,6 +273,10 @@ pub struct Act {
     /// A plain number: an announced value, a mode or option index, a
     /// trigger or attacker row; -1 when the action has none.
     pub value: i32,
+    /// The creature a block option blocks (the attacker in combat row
+    /// `value`), as a list position; [`Named::None`] for every other action;
+    /// [`Named::Unlisted`] when the row is gone or its attacker is not listed.
+    pub attacker: Named,
 }
 
 /// One listed zone: where its objects are, and its zone number.
@@ -650,6 +578,7 @@ impl<'a> SeatView<'a> {
             face: 0,
             mode: 0,
             value: -1,
+            attacker: Named::None,
         };
         match operand::decode(code) {
             Action::PlayLand { slot, face } => {
@@ -676,6 +605,10 @@ impl<'a> SeatView<'a> {
             Action::Block { slot, attacker_row } => {
                 a.subject = self.named_slot(slot);
                 a.value = attacker_row as i32;
+                a.attacker = self
+                    .b
+                    .attacker_slot(attacker_row)
+                    .map_or(Named::Unlisted, |s| self.named_slot(s));
             }
             Action::Choose { n } => match op {
                 Operand::Target => a.target = self.named(operand::target(n)),

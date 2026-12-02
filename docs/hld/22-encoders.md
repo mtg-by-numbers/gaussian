@@ -90,6 +90,8 @@ A slot number is a store address. A hidden card's address can say which card it 
 so objects are named only by their position in the seat's list. Seats are relative:
 0 is the viewer, then turn order.
 
+A block option also names the attacker it blocks, as a list position in the view's `Act::attacker` field only; the encoded option rows do not carry it.
+
 A `CHOOSE` operand means what the frame that posed the decision lists, so the view reads
 that frame's kind once per decision (`Pending::frame`) and decodes every action by it:
 

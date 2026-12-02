@@ -247,3 +247,63 @@ fn a_masked_policy_reads_no_hidden_card_and_the_full_view_differs_in_the_hidden_
         "the permutation reached the full view ({moved}, {full_changed})"
     );
 }
+
+/// A block option names the attacker in its combat row, as a list position.
+#[test]
+fn a_block_option_names_the_attacker_it_blocks() {
+    use gx_core::control::DecisionKind;
+    use gx_core::legal::class;
+    use gx_encode::view::Named;
+    use gx_state::zone::status;
+
+    let c = load();
+    let mut blocks = 0usize;
+    for seed in 21..27u64 {
+        let (mut w, mut d) = Game::start(&c, seed);
+        let mut decisions = 0u64;
+        loop {
+            let codes = w.codes(&d);
+            if d.kind == DecisionKind::DeclareBlockers {
+                let p = Pending::of(&d, &codes);
+                let g = &mut *w.g;
+                let v = SeatView::new(Board::new(g, None), d.answerer);
+                let objs: Vec<Object> = v.objects().collect();
+                let mut by_row: Vec<(i32, u16)> = Vec::new();
+                for a in v.options(&p).expect("the answerer's own decision").iter() {
+                    if a.class != class::BLOCK {
+                        assert_eq!(a.attacker, Named::None, "only a block names an attacker");
+                        continue;
+                    }
+                    blocks += 1;
+                    let Named::Object(i) = a.attacker else {
+                        panic!("a block names a listed attacker, got {:?}", a.attacker);
+                    };
+                    let o = &objs[usize::from(i)];
+                    assert_eq!(o.place, Place::Battlefield);
+                    assert_ne!(o.status & status::ATTACKING, 0, "the attacker attacks");
+                    assert_ne!(o.controller, 0, "the attacker is not the blocker's");
+                    match by_row.iter().find(|(r, _)| *r == a.value) {
+                        Some((_, j)) => assert_eq!(*j, i, "one row, one attacker"),
+                        None => by_row.push((a.value, i)),
+                    }
+                }
+            }
+            let i = draw(
+                &Ctx {
+                    seed,
+                    seat: d.answerer,
+                    ordinal: decisions as u32,
+                    turn: 0,
+                },
+                tag::CHANCE,
+                codes.len() as u32,
+            ) as u16;
+            match w.apply(&d, i) {
+                Outcome::Decision(next) => d = next,
+                _ => break,
+            }
+            decisions += 1;
+        }
+    }
+    assert!(blocks > 0, "no block option was seen");
+}
