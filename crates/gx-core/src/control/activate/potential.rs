@@ -3,6 +3,11 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
+mod branch;
+
+use branch::{
+    has_branch, is_branch_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
+};
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
@@ -17,11 +22,33 @@ use gx_view::derive::Buffer;
 /// immediate (a register amount is not known before the ability runs).
 pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> Option<u32> {
     use gx_prog::op::{Arg, Instr, Opcode};
-    let ins = Instr::decode(op).ok().filter(|i| i.op == Opcode::AddMana)?;
+    if op.opcode != Opcode::AddMana as u8 {
+        return None;
+    }
+    let ins = Instr::decode(op).ok()?;
     match ins.args.get(1)? {
         Arg::Const(k) => consts.get(*k as usize).copied(),
         Arg::Imm(v) => Some(u32::from(*v)),
         _ => None,
+    }
+}
+
+/// Classification of one op for mana-potential scans (single opcode check;
+/// decodes only `ADD_MANA`).
+enum ManaOp {
+    Add(u32),
+    Branch,
+    Other,
+}
+
+#[inline]
+fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> ManaOp {
+    if let Some(w) = yield_of(op, consts) {
+        ManaOp::Add(w)
+    } else if is_branch_op(op.opcode) {
+        ManaOp::Branch
+    } else {
+        ManaOp::Other
     }
 }
 
@@ -38,18 +65,37 @@ pub(super) fn free(ab: &Ability<'_>) -> bool {
             .all(|l| l.kind == gx_prog::spell::leg::SACRIFICE_SELF)
 }
 
-/// Adds every constant `ADD_MANA` of `ab` to `cells`.
+/// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
+/// unbranched routines; minimum across `if / else` branches otherwise).
 pub(super) fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
+    let mut first = None;
     for &op in ab.effect.ops {
-        if let Some(w) = yield_of(op, ab.effect.consts) {
-            mana::merge(cells, w);
+        match classify_op(op, ab.effect.consts) {
+            ManaOp::Add(w) => {
+                if let Some(prev) = first.replace(w) {
+                    if has_branch(ab.effect.ops) {
+                        merge_branched(cells, ab);
+                        return;
+                    }
+                    mana::merge(cells, prev);
+                }
+            }
+            ManaOp::Branch => {
+                merge_branched(cells, ab);
+                return;
+            }
+            ManaOp::Other => {}
         }
+    }
+    if let Some(w) = first {
+        mana::merge(cells, w);
     }
 }
 
-/// Subtracts every constant `ADD_MANA` of `ab` from `cells`. Returns `false`
-/// if any cell is saturated (`0xffff`), all cells are full, or a matching cell
-/// lacks the subtracted units (callers fall back to a fresh potential walk).
+/// Subtracts every guaranteed constant `ADD_MANA` of `ab` from `cells`. Returns
+/// `false` if any cell is saturated (`0xffff`), all cells are full, or a
+/// matching cell lacks the subtracted units (callers fall back to a fresh
+/// potential walk).
 fn unmerge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) -> bool {
     if cells.iter().any(|&c| unit::count(c) == 0xffff) || cells.iter().all(|&c| unit::count(c) > 0)
     {
@@ -57,28 +103,18 @@ fn unmerge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) -> bool {
     }
     let mut next = *cells;
     for &op in ab.effect.ops {
-        if let Some(w) = yield_of(op, ab.effect.consts) {
-            let key = unit::key_of(w);
-            let n = (w >> 16) & 0xff;
-            if n == 0 || unit::ty(key) == unit::NO_TYPE {
-                continue;
+        match classify_op(op, ab.effect.consts) {
+            ManaOp::Add(w) => {
+                if !unmerge_units(&mut next, unit::key_of(w), ((w >> 16) & 0xff) as u16) {
+                    return if has_branch(ab.effect.ops) {
+                        unmerge_branched(cells, ab)
+                    } else {
+                        false
+                    };
+                }
             }
-            let Some(c) = next
-                .iter_mut()
-                .find(|c| unit::count(**c) > 0 && unit::key_of(**c) == key)
-            else {
-                return false;
-            };
-            let cur = u32::from(unit::count(*c));
-            if cur < n {
-                return false;
-            }
-            let rem = cur - n;
-            *c = if rem == 0 {
-                0
-            } else {
-                u32::from(key) | rem << 16
-            };
+            ManaOp::Branch => return unmerge_branched(cells, ab),
+            ManaOp::Other => {}
         }
     }
     *cells = next;
@@ -260,16 +296,25 @@ impl SlotPot {
     }
 }
 
-/// The one unit `ab` adds, when it adds exactly one unit of one type.
+/// The one unit `ab` guarantees, when it adds exactly one unit of one type.
 pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
     let mut out = None;
     for &op in ab.effect.ops {
-        if let Some(w) = yield_of(op, ab.effect.consts) {
-            let k = unit::key_of(w);
-            if out.is_some() || (w >> 16) & 0xff != 1 || usize::from(unit::ty(k)) >= unit::TYPES {
-                return None;
+        match classify_op(op, ab.effect.consts) {
+            ManaOp::Add(w) => {
+                let k = unit::key_of(w);
+                if out.is_some() || (w >> 16) & 0xff != 1 || usize::from(unit::ty(k)) >= unit::TYPES
+                {
+                    return if has_branch(ab.effect.ops) {
+                        one_unit_branched(ab)
+                    } else {
+                        None
+                    };
+                }
+                out = Some(k);
             }
-            out = Some(k);
+            ManaOp::Branch => return one_unit_branched(ab),
+            ManaOp::Other => {}
         }
     }
     out

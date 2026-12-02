@@ -1,0 +1,38 @@
+# A mana source whose abilities each branch on a condition (two mana if
+# met, one otherwise) credits only its guaranteed minimum yield (one mana
+# of each offered colour, CR 605.3a, 601.2g). With the condition false,
+# a {W}{W}{W} spell is not castable (never summing both branches), a {G}
+# spell is castable (the source remains a flexible one-mana choice), and
+# paying with the green ability resolves the spell cleanly.
+scenario a-conditional-mana-creature-counts-its-guaranteed-mana
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Triple Sun" instant cost {W}{W}{W} target player does "LOSE_LIFE r0, #1; RET"
+def "Leaf Jab" instant cost {G} target player does "LOSE_LIFE r0, #2; RET"
+def "Branch Grove" artifact activated {T} "LOAD r0, #0; JUMP_IF_NOT r0, #4; ADD_MANA ctx.controller, k0; JUMP #5; ADD_MANA ctx.controller, k1; RET" adds {W}{W} adds {W} activated {T} "LOAD r0, #0; JUMP_IF_NOT r0, #4; ADD_MANA ctx.controller, k0; JUMP #5; ADD_MANA ctx.controller, k1; RET" adds {G}{G} adds {G}
+
+[setup]
+card p1 hand "Triple Sun" as @triple
+card p1 hand "Leaf Jab" as @leaf
+card p1 battlefield "Branch Grove" as @grove
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @triple
+castable @leaf
+
+[actions]
+p1 cast @leaf target p2 pay @grove 1
+p1 pass
+p2 pass
+
+[expect]
+tapped @grove
+pool p1 0
+life p2 18
