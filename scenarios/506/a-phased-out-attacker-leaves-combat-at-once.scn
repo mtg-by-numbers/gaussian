@@ -1,0 +1,33 @@
+# An attacking creature that phases out is removed from combat at once,
+# not at some later step: it is not attacking before damage. A phased-out
+# permanent is treated as though it does not exist.
+scenario a-phased-out-attacker-leaves-combat-at-once
+cites 506.4 702.26b
+source cr-rule 506.4
+seats 2
+format duel
+tag status combat
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @hound p2
+
+[expect]
+attacking @hound
+
+[actions]
+p1 op PHASE_OUT @hound
+
+[expect]
+phased-out @hound
+out-of-combat @hound
+decision p1 priority attackers
