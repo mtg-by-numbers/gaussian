@@ -1,0 +1,46 @@
+# Bolster N chooses a creature you control with the least toughness among
+# creatures you control and puts N +1/+1 counters on it (CR 701.39, 701.39a).
+# Here p1 controls a 1/4, a 2/2 and a 3/3 while p2 controls a 1/1; p1's 2/2
+# gets the two +1/+1 counters, and p2's 1/1 is ignored.
+scenario bolster-counters-go-on-the-least-toughness-creature
+cites 701.39 701.39a
+source cr-rule 701.39a
+seats 4
+format commander
+tag counters
+def "Ridge Rally" sorcery cost {1}{W} filter "creature you-control" does "LOAD r1, #999; FOR_EACH_OBJ r0, #0, #5; GET r2, r0, #2; MIN r1, r1, r2; NEXT #1; FOR_EACH_OBJ r0, #0, #12; GET r2, r0, #2; EQ r3, r2, r1; JUMP_IF_NOT r3, #11; ADD_COUNTERS r0, #1, #2; RET; NEXT #5; RET"
+def "Crag Warden" creature 1/4
+def "Hill Guard" creature 2/2
+def "Stone Hound" creature 3/3
+def "Fen Rat" creature 1/1
+
+[setup]
+card p1 hand "Ridge Rally" as @rally
+card p1 battlefield "Crag Warden" as @b
+card p1 battlefield "Hill Guard" as @a
+card p1 battlefield "Stone Hound" as @c
+card p2 battlefield "Fen Rat" as @d
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rally
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 2
+counter @b +1/+1 0
+counter @c +1/+1 0
+counter @d +1/+1 0
+power @a 4
+toughness @a 4
+toughness @b 4
+zone @rally graveyard

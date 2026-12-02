@@ -25,8 +25,16 @@ use std::path::{Path, PathBuf};
 /// The CR sections whose cited ids are checked, wherever the scenario lives.
 const GROUPS: &[&str] = &["301", "303"];
 
-/// Each mutation's declared home, by its bare name.
-type Declared = BTreeMap<String, &'static str>;
+/// Each mutation's declared homes, by its bare name.
+type Declared = BTreeMap<String, Vec<&'static str>>;
+
+fn declared_homes() -> Declared {
+    let mut out: Declared = BTreeMap::new();
+    for (m, h) in Mutation::homes() {
+        out.entry(m.to_string()).or_default().push(h);
+    }
+    out
+}
 
 /// Whether `id` is in a section of [`GROUPS`] (`301.5f`, not `3010`).
 fn in_groups(id: &str) -> bool {
@@ -65,10 +73,11 @@ fn check_cite(
     for m in killers {
         match declared.get(m) {
             None => out.push(format!("{id}: killed by {m}, which declares no home")),
-            Some(h) if *h != row_home(home) => out.push(format!(
-                "{id}: its row ({}) homes it at {}, but {m} breaks {h}",
+            Some(hs) if !hs.iter().any(|h| *h == row_home(home)) => out.push(format!(
+                "{id}: its row ({}) homes it at {}, but {m} breaks {}",
                 home.at,
-                row_home(home)
+                row_home(home),
+                hs.join(", ")
             )),
             Some(_) => {}
         }
@@ -107,7 +116,7 @@ fn killers(
 fn cited_ids_are_homed_where_their_killing_mutation_breaks() {
     let root = root();
     let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let declared: Declared = Mutation::homes().map(|(m, h)| (m.to_string(), h)).collect();
+    let declared = declared_homes();
     let mut problems = Vec::new();
     // Each declared mutation's ids of [`GROUPS`], and whether a scenario it
     // kills cites them; a mutation naming one without a home is a problem.
@@ -166,7 +175,7 @@ fn cited_ids_are_homed_where_their_killing_mutation_breaks() {
 fn the_old_ids_are_rejected() {
     let inputs = ledger::inputs(&root()).expect("ledger inputs");
     let ks = vec!["AttachedBonusOnSource".to_string()];
-    let declared: Declared = Mutation::homes().map(|(m, h)| (m.to_string(), h)).collect();
+    let declared = declared_homes();
     for id in ["301.5c", "303.4e"] {
         let p = check_cite(id, inputs.homes.get(id), &ks, &declared);
         assert_eq!(p.len(), 1, "{id}: {p:?}");

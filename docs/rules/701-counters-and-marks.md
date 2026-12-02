@@ -6,8 +6,10 @@ for goaded, exerted, detained, suspected, monstrous, harnessed, ring-bearer)
 and the attachment and exchange events. Goaded, exerted and the rest are
 **designations** with an expiry (until your next turn, until it leaves) in the
 store's `DESIGNATION` facet; the `chars` signature carries a bit per
-designation, so filters test it there. Bundles such as bolster,
-support, adapt, amass and endure are compiled into routines of these events.
+designation, so filters test it there. Bundles such as amass and endure are
+planned to compile into routines of these events; bolster, support and adapt
+are exercised as raw `gx-core::exec` op routines without `gx-compile::keyword`
+lowering or `gx-ir` words yet.
 Mechanisms: [events, journal and determinism](../hld/03-events-journal.md),
 [continuous effects and layers](../hld/06-layers.md). Terms:
 [glossary](../glossary.md).
@@ -62,10 +64,10 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.34-701.34b | Proliferate: one more of each kind already there | `gx-core::exec` `COUNT_COUNTERS`/`ADD_COUNTERS` with `control::choose` | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; per-candidate `CHOOSE_MAY` decisions instead of one mixed any-number pick (`CHOOSE_OBJ` is single-pick controller-only, `CHOOSE_SEAT` and `CHOOSE_OBJS` unbuilt); 701.34b (Two-Headed Giant shared poison) deferred |
 | 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl |
 | 701.37-701.37c | Monstrosity: counters and the monstrous designation | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never designates monstrous |
-| 701.39-701.39a | Bolster: counters on your creature with least toughness | `gx-compile::keyword` routine with a tie choice | `compile` | follows |
-| 701.41-701.41a | Support: counters on other creatures, targeted | `gx-compile::keyword` routine with targets | `compile` | deviates: not targeted, ignores hexproof and ward |
+| 701.39-701.39a | Bolster: counters on your creature with least toughness | `gx-core::exec` ops (`GET`, `MIN`, `ADD_COUNTERS`, `control::choose`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; tie choice unbuilt (`CHOOSE_OBJ` takes a static filter) |
+| 701.41-701.41a | Support: counters on other creatures, targeted | `gx-core::exec` ops (`ADD_COUNTERS`, `control::choose`, `target` `where another`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word |
 | 701.43-701.43d | Exert: does not untap during your next untap step | `Designate` exerted; `control::step` untap reads it | `event` | follows |
-| 701.46-701.46a | Adapt: counters if it has none | `gx-compile::keyword` routine with a condition | `compile` | follows |
+| 701.46-701.46a | Adapt: counters if it has none | `gx-core::exec` ops (`COUNT_COUNTERS`, `ADD_COUNTERS`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word |
 | 701.47-701.47d | Amass: counters on an Army, creating one if needed | `gx-compile::keyword` routine with `ZoneMove` cause Create, `AddCounters` | `compile` | follows 2, partial 1, deviates 1: no Army choice |
 | 701.54-701.54e | The Ring tempts you: choose a Ring-bearer, level the emblem | command-zone Ring emblem with `LinkSet` tempt count, two-part Ring-bearer effect record (`p == RING_BEARER`, `WHILE_CONTROLLED`, layer-4 legendary and combat blockability), inherent triggers for levels 2-4, `Act(RING_TEMPTS)` and `cond::RING_BEARER` | `event` | follows |
 | 701.60-701.60d | Suspect: menace and cannot block, until it leaves | two-part effect record (`p == SUSPECT`, `WHILE_ON_BATTLEFIELD`) granting menace (layer 6) and `CANT_BLOCK` (rules); `UNDESIGNATE` ends it | `event` | follows |

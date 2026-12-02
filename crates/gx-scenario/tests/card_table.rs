@@ -160,3 +160,26 @@ fn landwalk_always_breaks_only_landwalkers() {
         Outcome::Pass
     );
 }
+
+/// `fortification` and `fortify MANA` parse onto artifact defs and reject
+/// non-artifacts, missing `fortification` and bad mana costs (CR 301.6, 702.67a).
+#[test]
+fn fortification_and_fortify_parse() {
+    let head = "scenario t\ncites 702.67a\nsource cr-rule 702.67a\nseats 2\n";
+    let sc = dsl::parse(&format!(
+        "{head}def \"Stone Bastion\" artifact fortification fortify {{1}}\n[setup]\n"
+    ))
+    .expect("fortification with fortify parses");
+    let a = &sc.defs[0].item.attach;
+    assert_eq!(a.kind, 3);
+    assert_eq!(a.fortify.as_deref(), Some("{1}"));
+    for bad in [
+        "def \"X\" land fortification fortify {1}\n",
+        "def \"X\" artifact fortify {1}\n",
+        "def \"X\" artifact equipment fortify {1}\n",
+        "def \"X\" artifact fortification fortify {Q}\n",
+    ] {
+        let t = format!("{head}{bad}[setup]\n");
+        assert!(dsl::parse(&t).is_err(), "{bad}");
+    }
+}

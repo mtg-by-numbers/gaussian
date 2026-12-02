@@ -97,6 +97,14 @@ group! {
     /// Proliferate adds counters to unchosen counter-holding permanents and
     /// players too (CR 701.34a).
     ProliferateUnchosenToo,
+    /// Bolster puts its counters on the creature with the greatest toughness
+    /// instead of the least (CR 701.39, 701.39a).
+    BolsterWrongCreature,
+    /// Support skips its second target creature (CR 701.41, 701.41a).
+    SupportSkipsOne,
+    /// Adapt puts +1/+1 counters on the creature even when it already has
+    /// +1/+1 counters (CR 701.46, 701.46a).
+    AdaptAlways,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -132,6 +140,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClashWinIgnored, &["701.30d"]),
     (M::ProliferateOnlyOneKind, &["701.34"]),
     (M::ProliferateUnchosenToo, &["701.34", "701.34a"]),
+    (M::BolsterWrongCreature, &["701.39", "701.39a"]),
+    (M::SupportSkipsOne, &["701.41", "701.41a"]),
+    (M::AdaptAlways, &["701.46", "701.46a"]),
 ];
 
 impl M {

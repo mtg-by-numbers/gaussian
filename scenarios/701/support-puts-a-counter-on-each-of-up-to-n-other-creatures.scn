@@ -1,0 +1,57 @@
+# Support N on a creature puts a +1/+1 counter on each of up to N other target
+# creatures (CR 701.41, 701.41a). The source creature itself is not offered as
+# a legal target, while two other creatures each receive one +1/+1 counter.
+scenario support-puts-a-counter-on-each-of-up-to-n-other-creatures
+cites 701.41 701.41a
+source cr-rule 701.41a
+seats 4
+format commander
+tag counters target
+def "Banner Guide" creature 2/2 activated {1} "ADD_COUNTERS r0, #1, #1; ADD_COUNTERS r1, #1, #1; RET" target creature where another target creature where another
+def "Field Scout" creature 2/2
+def "Vale Runner" creature 2/2
+
+[setup]
+card p1 battlefield "Banner Guide" as @guide
+card p1 battlefield "Field Scout" as @a
+card p2 battlefield "Vale Runner" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @guide
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+not-offered target @guide
+
+[actions]
+p1 choose target @a
+
+[expect]
+decision p1 choose
+offered target @b
+not-offered target @guide
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @a +1/+1 1
+counter @b +1/+1 1
+counter @guide +1/+1 0
+power @a 3
+toughness @a 3
+power @b 3
+toughness @b 3

@@ -1,0 +1,73 @@
+# Outlast is an activated ability whose cost is its mana cost plus {T},
+# activated only as a sorcery: it is not offered with a spell on the stack
+# or during an opponent's turn; in your main phase on an empty stack it taps
+# the creature and puts a +1/+1 counter on it (CR 702.107a).
+scenario outlast-puts-a-counter-at-sorcery-speed
+cites 702.107a
+source cr-rule 702.107a
+seats 2
+format duel
+tag keyword
+def "Ridge Guard" creature 2/2 activated {1}{T} "ADD_COUNTERS ctx.self, #1, #1; RET" as-sorcery
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Ridge Guard" as @guard
+card p1 battlefield "Ridge Guard" as @guard2
+card p1 battlefield "Old Mill" as @mill
+card p1 battlefield "Old Mill" as @mill2
+card p1 hand "Quick Spark" as @spark
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mill
+p1 cast @spark
+
+[expect]
+pool p1 1
+not-offered activate @guard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+pool p1 1
+untapped @guard
+offered activate @guard
+
+[actions]
+p1 activate @guard
+
+[expect]
+tapped @guard
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tapped @guard
+counter @guard +1/+1 1
+power @guard 3
+toughness @guard 3
+decision p1 priority main1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p1 activate @mill2
+
+[expect]
+untapped @guard2
+pool p1 1
+not-offered activate @guard2

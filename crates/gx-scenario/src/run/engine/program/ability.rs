@@ -213,7 +213,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
             && !loyalty_drop_timing
             && !matches!(
                 mutation,
-                Mutation::ActivateAnyTime | Mutation::RestrictionDropped
+                Mutation::ActivateAnyTime | Mutation::RestrictionDropped | Mutation::OutlastAnyTime
             ))
             || mutation == Mutation::ActivatedAsSorceryOnly
             || (a.instant && mutation == Mutation::InstantAbilityAsSorcery)

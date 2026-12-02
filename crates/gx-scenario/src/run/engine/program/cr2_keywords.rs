@@ -133,6 +133,36 @@ pub(super) fn row(
         // One set register: the chosen permanents to proliferate.
         row.regs = 1 << 4 | 1;
     }
+    // CR 701.39a: bolster puts counters on the least-toughness creature you
+    // control; flip to greatest toughness under `BolsterWrongCreature`.
+    if mutation == Mutation::Cr2Keywords(M::BolsterWrongCreature)
+        && let Some(t) = d.does.as_deref()
+        && t.contains("MIN r1, r1, r2;")
+    {
+        let bad = t
+            .replace("LOAD r1, #999;", "LOAD r1, #0;")
+            .replace("MIN r1, r1, r2;", "MAX r1, r1, r2;");
+        row.ops = routine(Some(&bad))?;
+    }
+    // CR 701.41a: support puts a counter on each target; drop the second
+    // target's counter under `SupportSkipsOne`.
+    if mutation == Mutation::Cr2Keywords(M::SupportSkipsOne) {
+        for (a, def_a) in row.abilities.iter_mut().zip(&d.activated) {
+            if def_a.does.contains("ADD_COUNTERS r1, #1, #1;") {
+                a.ops = routine(Some(&def_a.does.replace("ADD_COUNTERS r1, #1, #1;", "")))?;
+            }
+        }
+    }
+    // CR 701.46a: adapt adds counters only when the creature has no +1/+1
+    // counters; drop the guard under `AdaptAlways`.
+    if mutation == Mutation::Cr2Keywords(M::AdaptAlways) {
+        for (a, def_a) in row.abilities.iter_mut().zip(&d.activated) {
+            let guard = "COUNT_COUNTERS r1, ctx.self, #1; JUMP_IF r1, #3;";
+            if def_a.does.contains(guard) {
+                a.ops = routine(Some(&def_a.does.replace(guard, "")))?;
+            }
+        }
+    }
     Ok(())
 }
 

@@ -1,0 +1,59 @@
+# Adapt N puts N +1/+1 counters on the creature only if it has no +1/+1
+# counters on it (CR 701.46, 701.46a). Activating a second time adds nothing;
+# a creature with only a -1/-1 counter has no +1/+1 counters so it still
+# adapts (and SBAs then cancel one +1/+1 with the -1/-1 counter).
+scenario adapt-adds-counters-only-with-none
+cites 701.46 701.46a
+source cr-rule 701.46a
+seats 4
+format commander
+tag counters
+def "Moss Crawler" creature 2/2 activated {2} "COUNT_COUNTERS r1, ctx.self, #1; JUMP_IF r1, #3; ADD_COUNTERS ctx.self, #1, #3; RET"
+
+[setup]
+card p1 battlefield "Moss Crawler" as @x
+card p1 battlefield "Moss Crawler" as @y counter -1/-1 1
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {6}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x +1/+1 3
+power @x 5
+toughness @x 5
+
+[actions]
+p1 activate @x
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @x +1/+1 3
+power @x 5
+toughness @x 5
+
+[actions]
+p1 activate @y
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @y +1/+1 2
+counter @y -1/-1 0
+power @y 4
+toughness @y 4
