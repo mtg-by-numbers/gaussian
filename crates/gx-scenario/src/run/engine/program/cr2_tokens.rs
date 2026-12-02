@@ -153,6 +153,17 @@ pub(super) fn link(
             }
         }
     }
+    // CR 111.10j, 111.10k: a predefined Role token's static abilities are dropped.
+    if matches!(
+        mutation,
+        Mutation::Cr2Tokens(M::RoleStaticDropped) | Mutation::Cr2Tokens(M::KindEffectsLost)
+    ) {
+        for (i, d) in defs.iter().enumerate() {
+            if let (Some(_), Some(r)) = (&d.cr2_tokens.kind, p.rows.get_mut(i)) {
+                r.statics.clear();
+            }
+        }
+    }
     for (i, d) in defs.iter().enumerate() {
         let Some(name) = &d.cr2_tokens.emblem else {
             continue;

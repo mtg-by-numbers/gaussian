@@ -23,19 +23,40 @@ fn id(row: usize) -> Result<u16, String> {
 }
 
 /// The routine text of a `token` word, as `m` reads it.
-fn text(count: Option<u16>, card: u16, m: Mutation) -> String {
+fn text(count: Option<u16>, card: u16, attached: bool, m: Mutation) -> String {
     let card = if m == Mutation::FaceIgnored { 0 } else { card };
     let (who, pre) = if m == Mutation::UnderNextSeat {
         ("r3", "ADD r3, ctx.controller, #1\n")
     } else {
         ("ctx.controller", "")
     };
-    let op = format!("CREATE_TOKEN r0, #{card}, {who}");
     let count = if m == Mutation::CountIgnored {
         Some(1)
     } else {
         count
     };
+    if attached {
+        let attach = if m == Mutation::RoleNotAttached {
+            ""
+        } else {
+            "\nATTACH_TO r4, r0"
+        };
+        let op = format!("CREATE_TOKEN r4, #{card}, {who}{attach}");
+        return match count {
+            Some(n) => {
+                let ops = vec![op; usize::from(n)].join("\n");
+                format!("{pre}{ops}\nRET")
+            }
+            None => {
+                let head = 1 + usize::from(!pre.is_empty());
+                let exit = head + 5 + usize::from(!attach.is_empty());
+                format!(
+                    "{pre}LOAD r1, ctx.x\nEQ r2, r1, #0\nJUMP_IF r2, #{exit}\n{op}\nSUB r1, r1, #1\nJUMP #{head}\nRET"
+                )
+            }
+        };
+    }
+    let op = format!("CREATE_TOKEN r0, #{card}, {who}");
     match count {
         Some(n) => {
             let ops = vec![op; usize::from(n)].join("\n");
@@ -67,10 +88,10 @@ pub(super) fn link(
             .ok_or((i, format!("token {:?} has no def", t.name)))?;
         let card = id(row).map_err(|e| (i, e))?;
         p.bound.insert(card, row);
-        let ops = routine(Some(&text(t.count, card, m))).map_err(|e| (i, e))?;
+        let ops = routine(Some(&text(t.count, card, t.attached, m))).map_err(|e| (i, e))?;
         if let Some(r) = p.rows.get_mut(i) {
             r.ops = ops;
-            r.regs = r.regs.max(4);
+            r.regs = r.regs.max(if t.attached { 5 } else { 4 });
             r.x |= t.count.is_none();
             r.spell = true;
         }

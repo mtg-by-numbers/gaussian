@@ -10,16 +10,19 @@
 use super::Word;
 use crate::dsl::{Cur, Def, Problem, err};
 
-/// A `token` word: how many (None: X) and the def each token is.
+/// A `token` word: how many (None: X), the def each token is, and whether it
+/// enters attached to the spell's target creature (CR 303.4f, 111.10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TokenWords {
     /// How many; None for X.
     pub count: Option<u16>,
     /// The def whose characteristics each token has.
     pub name: String,
+    /// `attached`: target one creature and attach each created token to it.
+    pub attached: bool,
 }
 
-/// `token (N | x) "NAME"`, after the word `token`.
+/// `token (N | x) "NAME" [attached]`, after the word `token`.
 fn token_words(c: &mut Cur<'_>) -> Result<TokenWords, Problem> {
     let line = c.line;
     let count = if c.peek_word() == Some("x") {
@@ -33,11 +36,29 @@ fn token_words(c: &mut Cur<'_>) -> Result<TokenWords, Problem> {
         }
     };
     let name = c.string("the token's def name")?;
-    Ok(TokenWords { count, name })
+    let attached = if c.peek_word() == Some("attached") {
+        c.i += 1;
+        true
+    } else {
+        false
+    };
+    Ok(TokenWords {
+        count,
+        name,
+        attached,
+    })
 }
 
 fn token(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    d.token = Some(token_words(c)?);
+    let line = c.line;
+    let tw = token_words(c)?;
+    if tw.attached {
+        if !d.targets.is_empty() {
+            return err(line, "token ... attached: the spell has no other target");
+        }
+        d.targets.push(crate::dsl::TargetKind::Creature);
+    }
+    d.token = Some(tw);
     Ok(())
 }
 
@@ -45,5 +66,5 @@ fn token(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 pub const WORDS: &[Word] = &[Word {
     name: "token",
     parse: token,
-    help: "token N|x \"NAME\": create tokens of that def (CR 701.7a)",
+    help: "token N|x \"NAME\" [attached]: create tokens of that def (CR 701.7a)",
 }];

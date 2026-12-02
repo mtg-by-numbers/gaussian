@@ -100,6 +100,11 @@ group! {
     /// A Powerstone or Vibranium token's mana carries class 0 instead of its
     /// spending restriction (CR 111.10h, 106.6, 106.6a).
     RestrictionIgnored,
+    /// A Role token's static abilities are dropped (CR 111.10j, 111.10k).
+    RoleStaticDropped,
+    /// An attached token creation does not attach the created token to its
+    /// target creature (CR 111.10j, 111.10k, 303.4f).
+    RoleNotAttached,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -107,13 +112,16 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (
         M::KindEffectsLost,
-        &["111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10x"],
+        &[
+            "111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10j",
+            "111.10k", "111.10x",
+        ],
     ),
     (
         M::KindTypesLost,
         &[
-            "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g", "111.10x",
-            "701.16", "701.16a", "701.7",
+            "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g",
+            "111.10j", "111.10k", "111.10x", "701.16", "701.16a", "701.7",
         ],
     ),
     (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
@@ -144,6 +152,18 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DreadTriggerSilent, &["701.62b"]),
     (M::ShardDrawsFirst, &["111.10e"]),
     (M::RestrictionIgnored, &["111.10h", "106.6", "106.6a"]),
+    (M::RoleStaticDropped, &["111.10j", "111.10k"]),
+    (M::RoleNotAttached, &["111.10j", "111.10k", "303.4f"]),
+];
+
+/// The module each declared wrong engine breaks (`Mutation::homes`); required
+/// for mutations that kill a scenario citing a section-303 id (`cite_homes`).
+pub const HOMES: &[(M, &str)] = &[
+    (M::KindEffectsLost, "gx-prog::table"),
+    (M::KindTypesLost, "gx-prog::table"),
+    (M::RoleStaticDropped, "gx-prog::table"),
+    (M::RoleNotAttached, "gx-prog::table"),
+    (M::RoleNotAttached, "gx-core::control::choose"),
 ];
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.

@@ -1,0 +1,52 @@
+# A Role token is a colourless Aura Role enchantment token created attached to
+# a creature (CR 111.10, 111.10k, 303.4f): another creature on the battlefield
+# without the Role keeps its characteristics unchanged, and if the enchanted
+# creature dies the unattached Role Aura goes to the graveyard and ceases to exist.
+scenario a-role-token-is-created-attached-to-a-creature
+cites 111.10 111.10k 303.4f
+source cr-rule 111.10k
+seats 2
+format duel
+tag token attach
+def "Bestow Might" sorcery cost {G} token 1 "Beast Mantle" attached
+def "Beast Mantle" token-kind RoleMonster
+def "Meadow Cat" creature 2/2
+def "River Hound" creature 2/2
+
+[setup]
+card p1 hand "Bestow Might" as @bestow
+card p1 battlefield "Meadow Cat" as @cat
+card p1 battlefield "River Hound" as @hound
+mana p1 {G}
+await @role "Beast Mantle"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bestow target @cat
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 enchantment
+attached @role @cat
+subtype @role Aura
+subtype @role Role
+colourless @role
+power @cat 3
+toughness @cat 3
+power @hound 2
+toughness @hound 2
+not-keyword @hound trample
+
+[actions]
+p1 op DESTROY @cat
+p1 pass
+
+[expect]
+zone @cat graveyard
+tokens p1 0 enchantment
+power @hound 2
+toughness @hound 2

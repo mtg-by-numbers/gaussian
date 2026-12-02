@@ -437,3 +437,73 @@ fn powerstone_and_vibranium_mana_restriction_and_mutant() {
         );
     }
 }
+
+/// #1079: Monster and Cursed Role tokens attach on creation, apply their
+/// layer-6/7b/7c statics to the enchanted creature, and fail on expectations
+/// under `RoleStaticDropped`, `RoleNotAttached`, `KindEffectsLost`, and
+/// `KindTypesLost`.
+#[test]
+fn role_monster_and_cursed_faces_and_mutants() {
+    use gx_scenario::run::Failure;
+    use gx_scenario::run::engine::Mutation;
+
+    let cases: [(&str, &str); 2] = [
+        (
+            "RoleMonster",
+            "power @cat 3\ntoughness @cat 3\nhas-keyword @cat trample\n",
+        ),
+        ("RoleCursed", "power @cat 1\ntoughness @cat 1\n"),
+    ];
+    for (kind, expect_stats) in cases {
+        let text = format!(
+            "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n\
+             def \"Bestow\" sorcery cost {{0}} token 1 \"Mantle\" attached\n\
+             def \"Mantle\" token-kind {kind}\n\
+             def \"Cat\" creature 2/2\n\
+             [setup]\n\
+             card p1 hand \"Bestow\" as @b\n\
+             card p1 battlefield \"Cat\" as @cat\n\
+             await @role \"Mantle\"\n\
+             card p1 library \"Filler\" x 3\n\
+             card p2 library \"Filler\" x 3\n\
+             turn p1 main1\n\
+             priority p1\n\
+             [actions]\n\
+             p1 cast @b target @cat\n\
+             p1 pass\n\
+             p2 pass\n\
+             [expect]\n\
+             tokens p1 1 enchantment\n\
+             attached @role @cat\n\
+             subtype @role Aura\n\
+             subtype @role Role\n\
+             colourless @role\n\
+             {expect_stats}"
+        );
+        let sc = dsl::parse(&text).expect("parses");
+        assert_eq!(
+            run::run(&sc, &pin(), &mut CoreEngine::new()),
+            Outcome::Pass,
+            "{kind} clean"
+        );
+        for name in [
+            "RoleStaticDropped",
+            "RoleNotAttached",
+            "KindEffectsLost",
+            "KindTypesLost",
+        ] {
+            let m = Mutation::by_name(name).unwrap_or_else(|| panic!("missing {name}"));
+            let (out, cause) = run::run_traced(&sc, &pin(), &mut CoreEngine::mutant(m));
+            assert_eq!(
+                cause,
+                Some(Failure::Expectation),
+                "{kind} under {name}: {out:?}"
+            );
+        }
+    }
+    // `token ... attached` refuses an extra target on the same spell.
+    let dup = "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n\
+               def \"Bad\" sorcery cost {0} target creature token 1 \"M\" attached\n\
+               def \"M\" token-kind RoleMonster\n[setup]\nturn p1 main1\n";
+    assert!(dsl::parse(dup).is_err(), "duplicate target refused");
+}
