@@ -82,18 +82,24 @@ impl BeforeRow {
     };
 
     /// Captures the pre-batch zone, owner byte and kick bits of `ev`'s subject
-    /// from one slot lookup.
-    pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Self {
+    /// from one slot lookup, and reports whether that slot has an attachment
+    /// link (`attached != ObjRef::NONE`).
+    pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> (Self, bool) {
         if ev.event_kind() != Some(K::ZoneMove) {
-            return Self::NONE;
+            return (Self::NONE, false);
         }
         let r = g.regions();
         gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
             .and_then(|si| r.slots.get(usize::from(si)))
-            .map_or(Self::NONE, |s| Self {
-                zone: s.zone,
-                owner: s.bits_owner,
-                kicks: slot_kicks(s),
+            .map_or((Self::NONE, false), |s| {
+                (
+                    Self {
+                        zone: s.zone,
+                        owner: s.bits_owner,
+                        kicks: slot_kicks(s),
+                    },
+                    s.attached != ObjRef::NONE.to_u32(),
+                )
             })
     }
 
@@ -104,6 +110,50 @@ impl BeforeRow {
             .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
             .map(|(_, &b)| b)
     }
+}
+
+/// The pre-batch copy of the object `ev` moves (D4 phase 2, D17).
+pub(super) fn lki_of<G: EmitStore + ?Sized>(
+    g: &mut G,
+    ev: &Event,
+) -> Option<gx_state::store::d01_store_identity_zones::Slot> {
+    if ev.event_kind() != Some(K::ZoneMove) {
+        return None;
+    }
+    let r = g.regions();
+    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))?;
+    r.slots.get(si as usize).copied()
+}
+
+/// Captures each `ZoneMove` row's pre-batch resolved `attached` host into a
+/// cold stack array and invokes `f` with `&hosts[..rows.len()]`. Kept `#[cold]`
+/// and `#[inline(never)]` so batches with no attached moving object pay zero
+/// stack space and zero memset (CR 603.10c, 608.2h).
+#[cold]
+#[inline(never)]
+pub(super) fn with_hosts<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &[Event],
+    f: impl FnOnce(&mut G, &[u32]) -> Result<(), ActError>,
+) -> Result<(), ActError> {
+    let mut hosts = [0u32; crate::trigger::MAX_MATCHES];
+    {
+        let r = g.regions();
+        for (dst, ev) in hosts.iter_mut().zip(rows) {
+            if ev.event_kind() != Some(K::ZoneMove) {
+                continue;
+            }
+            let Some(si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
+                continue;
+            };
+            let host = r.slots.get(usize::from(si)).map_or(0, |s| s.attached);
+            if host != 0 && gx_state::store::resolve(r.slots, ObjRef::from_u32(host)).is_some() {
+                *dst = host;
+            }
+        }
+    }
+    let n = rows.len().min(crate::trigger::MAX_MATCHES);
+    f(g, hosts.get(..n).unwrap_or(&[]))
 }
 
 /// One stack ability's captured source `ChEntry` (and its preserved event-group
@@ -445,4 +495,45 @@ pub(crate) fn held_lki_kicks<G: EmitStore + ?Sized>(
     obj: u32,
 ) -> Option<u16> {
     held_lki(g, group, obj).map(|e| e.changed & gx_prog::casting::kick::MASK)
+}
+
+/// Triggered ability's held `Lki` row for departed source `src` on top of the
+/// stack (`cast_flags & LKI_MASK`, D17; CR 113.7a, 608.2h).
+fn top_source_lki_row<G: EmitStore + ?Sized>(
+    g: &mut G,
+    src: u32,
+) -> Option<gx_state::store::d01_store_identity_zones::Lki> {
+    use push_ability::{ACTIVATED, LKI_MASK};
+    let r = g.regions();
+    let top = usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?);
+    let obj = r.slots.get(top)?;
+    if obj.stack_source != src || obj.cast_flags & ACTIVATED != 0 {
+        return None;
+    }
+    let row = (obj.cast_flags & LKI_MASK).checked_sub(1)?;
+    r.lki
+        .get(usize::from(row))
+        .copied()
+        .filter(|l| l.old == src)
+}
+
+/// Last-known host (`Lki.attached`) of a departed ability source or
+/// event-group member (CR 113.7a, 603.10c, 608.2h), returned only when that
+/// host resolves and is phased in now (CR 400.7, 702.26b).
+#[cold]
+#[inline(never)]
+pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<u32> {
+    let host = top_source_lki_row(g, obj)
+        .or_else(|| group.and_then(|at| group_lki_row(g, at, obj)))?
+        .attached;
+    let r = g.regions();
+    let ok = host != 0
+        && gx_state::store::resolve(r.slots, ObjRef::from_u32(host))
+            .and_then(|hi| r.slots.get(usize::from(hi)))
+            .is_some_and(|s| s.status & zone::status::PHASED_OUT == 0);
+    ok.then_some(host)
 }

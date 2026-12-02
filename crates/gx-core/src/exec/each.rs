@@ -408,6 +408,9 @@ impl Exec<'_> {
             if p == prop::OWNER {
                 return crate::act::held_lki_owner(g, self.group, v);
             }
+            if p == prop::ATTACHED {
+                return crate::act::lki::held_lki_host(g, self.group, v);
+            }
             if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
                 let f = crate::act::lki::held_lki_kicks(g, self.group, v)?;
                 return Some(Self::decode_kick(f, p));
@@ -424,7 +427,7 @@ impl Exec<'_> {
         if p == prop::OWNER {
             return g.regions().slots.get(si).map(|s| u32::from(s.owner()));
         }
-        // CR 301.5, 303.4, 702.26b: live, phased-in attachment link only, no LKI fallback.
+        // CR 301.5, 303.4, 702.26b: live, phased-in attachment link (departed objects use held_lki_host above).
         if p == prop::ATTACHED {
             let host = crate::trigger::attached_of(g.regions().slots, v);
             return (host != 0).then_some(host);

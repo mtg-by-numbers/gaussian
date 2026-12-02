@@ -19,14 +19,10 @@
 //! - [`resolve`] is the Resolve frame's hook for a triggered ability: the
 //!   intervening "if" is checked again (CR 603.4), then the effect runs.
 
-use gx_state::event::emit::{
-    NO_LKI, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
-    pflag,
-};
+use gx_state::event::emit::{NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, pending_to_bytes, pflag};
 use gx_state::event::{EmitError, EmitStore, Event, EventKind as K, bucket, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
 use gx_state::zone::{self, Cause, ZoneClass, status, unpack_dest};
 use gx_view::chars;
@@ -37,6 +33,8 @@ pub(crate) mod cond;
 mod dmgtrig;
 mod group;
 use group::{EntryMatch, batch_in_matches, batch_in_pending};
+mod image;
+use image::{Before, lki_image, stage};
 pub mod inherent;
 pub(crate) mod link;
 pub use link::{delay, reflexive};
@@ -440,7 +438,8 @@ fn test_entry<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 
 /// Phase 2 (CR 603.10a): pulls `trig_index` and `chars` (still the
 /// pre-batch state: phase 1 writes nothing) and matches every member
-/// against the look-back entries into `out`.
+/// against the look-back entries into `out`. Reports whether any `ZoneMove`
+/// row's pre-batch slot had an attachment link (`attached != ObjRef::NONE`).
 pub fn look_back<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
@@ -448,7 +447,7 @@ pub fn look_back<G: EmitStore + Source + ?Sized>(
     rows: &[Event],
     batch: u16,
     out: &mut Matches,
-) -> Result<(), TrigError>
+) -> Result<bool, TrigError>
 where
     G::Derived: Buffer,
 {
@@ -456,14 +455,18 @@ where
         return Err(TrigError::Full);
     }
     let mut any_kicks = false;
+    let mut any_attached = false;
     for (b, ev) in out.before.iter_mut().zip(rows) {
-        *b = crate::act::lki::BeforeRow::capture(g, ev);
-        any_kicks |= b.kicks != 0;
+        let (row, att) = crate::act::lki::BeforeRow::capture(g, ev);
+        *b = row;
+        any_kicks |= row.kicks != 0;
+        any_attached |= att;
     }
     out.any_kicks = any_kicks;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
-    collect(g, &*d, pcx.prog, rows, batch, true, out)
+    collect(g, &*d, pcx.prog, rows, batch, true, out)?;
+    Ok(any_attached)
 }
 
 /// Phase 4: pulls the index and `chars` again and emits one `TriggerPend`
@@ -475,7 +478,7 @@ pub fn after_write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Siz
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    rows: &[Event],
+    (rows, hosts): (&[Event], &[u32]),
     batch: u16,
     m: &mut Matches,
 ) -> Result<(), TrigError>
@@ -486,98 +489,7 @@ where
         .map_err(TrigError::Derive)?;
     m.n = 0;
     collect(g, &*d, pcx.prog, rows, batch, false, m)?;
-    pend::<J, L, G>(g, d, log, rows, batch, m)
-}
-
-/// The staged `TriggerPend` payload: the record, then LKI images.
-struct Staged {
-    w: [u16; TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS],
-    cause: u8,
-}
-
-/// The LKI image of slot `si` as the batch found it: its pre-batch `chars`
-/// entry, still in `derived` during phase 3 (D17), and its zones.
-fn lki_image<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    old: u32,
-    from: u8,
-    before: (&Matches, &[Event]),
-) -> [u8; Lki::SIZE] {
-    let si = ObjRef::from_u32(old).slot as usize;
-    let mut rec = Lki::ZERO;
-    rec.old = old;
-    rec.from = from;
-    let mut kicks = 0u16;
-    if let Some(s) = g.regions().slots.get(si) {
-        rec.new_ref = ObjRef {
-            slot: si as u16,
-            incarnation: s.incarnation,
-        }
-        .to_u32();
-        rec.to = s.zone;
-        rec.bits_owner = s.bits_owner;
-        // A slot that ceased to exist is wiped: its owner is phase 2's (F10).
-        // Only scan `before` when the slot ceased or a row in the batch was kicked.
-        if (s.zone == zone::NONE || before.0.any_kicks)
-            && let Some(b) = crate::act::lki::BeforeRow::find(&before.0.before, before.1, old)
-        {
-            if s.zone == zone::NONE {
-                rec.bits_owner = b.owner;
-            }
-            kicks = b.kicks;
-        }
-    }
-    let v = d.view();
-    let at = 48 * si;
-    if let Some(src) = v.chars.get(at..at + 48) {
-        rec.chars_copy.copy_from_slice(src);
-    }
-    crate::act::lki::write_copy_kicks(&mut rec.chars_copy, kicks);
-    // The controller as the object last existed (CR 603.10a, 608.2h): the
-    // pre-batch `chars` entry's, not the owner the move reset it to (F14).
-    if let Some(ch) = chars::get(&v, si) {
-        rec.set_controller(ch.controller());
-    }
-    gx_state::event::emit::lki_to_bytes(&rec)
-}
-
-fn stage<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    p: &Pending,
-    from: u8,
-    event_subject: u32,
-    before: (&Matches, &[Event]),
-) -> Staged {
-    let mut s = Staged {
-        w: [0; TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS],
-        cause: 0,
-    };
-    bytes_to_words(&pending_to_bytes(p), &mut s.w);
-    let moved = |g: &mut G, r: u32| r != 0 && slot_of(g, r).is_none();
-    let mut at = TRIG_RECORD_WORDS;
-    if p.subject == event_subject && moved(g, p.subject) {
-        let img = lki_image(g, d, p.subject, from, before);
-        if let Some(dst) = s.w.get_mut(at..) {
-            bytes_to_words(&img, dst);
-        }
-        at += TRIG_LKI_WORDS;
-        s.cause |= pbit::SUBJECT_LKI;
-        if p.source == p.subject {
-            s.cause |= pbit::SOURCE_IS_SUBJECT;
-            return s;
-        }
-    }
-    if p.ability & ABILITY_RECORD == 0 && moved(g, p.source) {
-        let bf = zone::battlefield(g.regions().n);
-        let img = lki_image(g, d, p.source, bf, before);
-        if let Some(dst) = s.w.get_mut(at..) {
-            bytes_to_words(&img, dst);
-        }
-        s.cause |= pbit::SOURCE_LKI;
-    }
-    s
+    pend::<J, L, G>(g, d, log, (rows, hosts), batch, m)
 }
 
 /// The pending record of match `x` of entry `e` on event `ev`.
@@ -626,7 +538,7 @@ pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     log: &mut L,
-    rows: &[Event],
+    (rows, hosts): (&[Event], &[u32]),
     batch: u16,
     m: &Matches,
 ) -> Result<(), TrigError>
@@ -650,12 +562,12 @@ where
                 d,
                 log,
                 (&p, named, batch),
-                (x.from, x.subject, (m, rows)),
+                (x.from, x.subject, (m, rows, hosts)),
             )?;
         } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
-            group::emit_grouped::<J, L, G>(g, d, log, (rows, batch), (m, mi), &p)?;
+            group::emit_grouped::<J, L, G>(g, d, log, (rows, hosts, batch), (m, mi), &p)?;
         } else {
-            let s = stage(g, &*d, &p, x.from, x.subject, (m, rows));
+            let s = stage(g, &*d, &p, x.from, x.subject, (m, rows, hosts));
             let ev = Event::new(K::TriggerPend, batch).with_cause(s.cause);
             emit::<J, L, G>(g, d, log, &ev, &s.w)?;
         }
@@ -726,6 +638,6 @@ where
     // The pends are one batch with its own id (03 "Event batches"; replay
     // takes the id the rows name, #486).
     let batch = next_batch(g)?;
-    pend::<J, L, G>(g, d, log, &[], batch, &m)?;
+    pend::<J, L, G>(g, d, log, (&[], &[]), batch, &m)?;
     Ok(n)
 }

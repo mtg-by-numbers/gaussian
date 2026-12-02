@@ -295,16 +295,6 @@ where
     }
 }
 
-/// The pre-batch copy of the object `ev` moves (D4 phase 2, D17).
-fn lki_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Option<Slot> {
-    if ev.event_kind() != Some(K::ZoneMove) {
-        return None;
-    }
-    let r = g.regions();
-    let si = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))?;
-    r.slots.get(si as usize).copied()
-}
-
 /// The card row `i` of `rows` draws, known before phase 2 (W4-13): a
 /// `Draw` row is the k-th draw of its seat in the batch, so it names the
 /// k-th card from the library's top as the batch found it; draws an
@@ -403,7 +393,7 @@ where
             return Ok(());
         };
         emit_rows::<J, L, G>(g, d, log, gone, batch, payload)?;
-        crate::trigger::after_write::<J, L, G>(g, d, log, pcx, gone, batch, matches)
+        crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (gone, &[]), batch, matches)
             .map_err(ActError::Trigger)?;
     }
 }
@@ -448,7 +438,7 @@ where
     let stamped = |ev: &Event| Event { batch, ..*ev };
     for i in 0..rows.len() {
         let ev = resolved(g, rows, i, batch);
-        let lki = lki_of(g, &ev);
+        let lki = lki::lki_of(g, &ev);
         run.obs.look_back(&ev, lki.as_ref());
     }
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
@@ -472,65 +462,77 @@ where
         None
     };
     let mut matches = crate::trigger::Matches::EMPTY;
-    crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches).map_err(ActError::Trigger)?;
-    // Phases 3 and 4 under one guard: a refused phase-4 `TriggerPend` rolls
-    // the batch back with it, so no batch is committed without its
-    // triggers (REVIEW-main F23, W4-12). Phase 4 reuses phase 2's list.
-    // Under an open mark the guard is a savepoint and takes no mark level
-    // (03 "Savepoints"; F5B1 item 12).
-    let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
-    let snap_res = if snaps.is_empty() {
-        Ok(())
+    let any_attached = crate::trigger::look_back(g, d, pcx, rows, batch, &mut matches)
+        .map_err(ActError::Trigger)?;
+    let flags = (combat, inherent_dmg, siege_watch.as_ref());
+    if any_attached && !matches.as_slice().is_empty() {
+        lki::with_hosts(g, rows, |g, hosts| {
+            commit_phases::<J, L, G>(
+                (g, d, log, pcx),
+                (rows, hosts, batch),
+                (run.payload, snaps),
+                flags,
+                &mut matches,
+            )
+        })?;
     } else {
-        take_batch(g, batch).and_then(|()| lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch))
-    };
-    let res = snap_res
-        .and_then(|()| emit_rows::<J, L, G>(g, d, log, rows, batch, run.payload))
-        .and_then(|()| {
-            crate::trigger::pend::<J, L, G>(g, d, log, rows, batch, &matches)
-                .and_then(|()| {
-                    crate::trigger::after_write::<J, L, G>(
-                        g,
-                        d,
-                        log,
-                        pcx,
-                        rows,
-                        batch,
-                        &mut matches,
-                    )
-                })
-                .and_then(|()| {
-                    if !inherent_dmg {
-                        return Ok(());
-                    }
-                    crate::trigger::inherent::combat_damage::<J, L, G>(
-                        g, d, log, pcx.prog, rows, batch,
-                    )
-                })
-                .and_then(|()| {
-                    let Some(watch) = siege_watch.as_ref().filter(|w| w.any()) else {
-                        return Ok(());
-                    };
-                    crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)
-                })
-                .map_err(ActError::Trigger)
-                .and_then(|()| {
-                    if !combat {
-                        return Ok(());
-                    }
-                    let at = (batch, run.payload);
-                    leave_combat::<J, L, G>(g, d, log, pcx, at, &mut matches)
-                })
-        });
-    if let Err(err) = res {
-        undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
-        return Err(err);
+        commit_phases::<J, L, G>(
+            (g, d, log, pcx),
+            (rows, &[], batch),
+            (run.payload, snaps),
+            flags,
+            &mut matches,
+        )?;
     }
-    commit_guard(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))?;
     for ev in rows {
         run.obs.after_write(&stamped(ev));
     }
     Ok(())
+}
+
+/// Phases 3 and 4 under one undo guard: a refused row or phase-4 `TriggerPend`
+/// rolls the batch back with it (REVIEW-main F23, W4-12; 03 "Savepoints").
+fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
+    (rows, hosts, batch): (&[Event], &[u32], u16),
+    (payload, snaps): (&[u16], &[lki::Snap]),
+    (combat, inherent_dmg, siege_watch): (bool, bool, Option<&crate::trigger::siege::SiegeWatch>),
+    matches: &mut crate::trigger::Matches,
+) -> Result<(), ActError>
+where
+    G::Derived: Buffer,
+{
+    let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
+    let res = (|| -> Result<(), ActError> {
+        if !snaps.is_empty() {
+            take_batch(g, batch)?;
+            lki::emit_snaps::<J, L, G>(g, d, log, snaps, batch)?;
+        }
+        emit_rows::<J, L, G>(g, d, log, rows, batch, payload)?;
+        let tri = (|| -> Result<(), crate::trigger::TrigError> {
+            crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
+            crate::trigger::after_write::<J, L, G>(g, d, log, pcx, (rows, hosts), batch, matches)?;
+            if inherent_dmg {
+                crate::trigger::inherent::combat_damage::<J, L, G>(
+                    g, d, log, pcx.prog, rows, batch,
+                )?;
+            }
+            if let Some(watch) = siege_watch.filter(|w| w.any()) {
+                crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
+            }
+            Ok(())
+        })();
+        tri.map_err(ActError::Trigger)?;
+        if combat {
+            leave_combat::<J, L, G>(g, d, log, pcx, (batch, payload), matches)?;
+        }
+        Ok(())
+    })();
+    if let Err(err) = res {
+        undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
+        return Err(err);
+    }
+    commit_guard(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))
 }
 
 /// A batch with no row left. One that took its id (a `Replace` batch whose
