@@ -37,6 +37,13 @@ life p2 40
 decision p1 priority main1
 
 [actions]
+p1 op GAIN_LIFE p2 3
+
+[expect]
+life p2 40
+events GainLife 0
+
+[actions]
 p1 cast @balm
 p1 pass
 p3 pass
