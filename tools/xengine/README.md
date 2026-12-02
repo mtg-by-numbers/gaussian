@@ -1,0 +1,38 @@
+# xengine: cross-engine performance comparison
+
+Saved setup (owner order 12-01) for comparing four rules engines on the same two decks at two seats
+under one fixed policy: gaussian, gorge, dirac (gorge's machine-learning engine) and a third-party
+Rust engine (cantrip-rs). One runner reports wall ns per game and per decision, CPU ns,
+`instructions:u` per game and per decision, median and spread over 6 rounds, in one `results.json`.
+
+| Path | What |
+|---|---|
+| `runbook.md` | The 13-minute run on a quiet 32-vCPU box (about 30 minutes login to results), step by step. |
+| `plan.md` | Design background: workload, metrics, what is and is not comparable. |
+| `gaussian/` | How to build the gaussian two-seat driver. The source is `crates/gx-bench/examples/xengine.rs`. |
+| `third-party/` | Scripts, the driver source and notes for the third-party engine. Nothing of its source is copied. |
+| `gorge-side/` | The gorge half: runner scripts, the gorge and dirac drivers, the docs page, as plain files under `files/`, plus `gorge-perf-compare.patch` (`git diff origin/main...HEAD` of the local gorge branch `perf-compare`) to re-apply with `git apply`. |
+| `results/` | The 12-01 results: `results.json`, `report.md`, `manifest.json`, `deck-check-report.json`. Box home paths were rewritten to `~`. |
+
+Quarantine-box flow: the third-party clone and build are untrusted code. Run the whole runbook on a
+throwaway quarantine spot box (the `gx-spot` skill, quarantine mode: no IAM role, no agent forwarding,
+non-sudo user), never on a development machine. Step 0 packs the sources, steps 1-4 run on the box,
+step 5 copies back under 1 MB of results, then the box is deleted.
+
+Re-applying the gorge side: in a gorge checkout at the matching `origin/main`,
+`git apply tools/xengine/gorge-side/gorge-perf-compare.patch`. The plain files under
+`gorge-side/files/` have their gaussian paths already updated to this directory (the patch keeps the
+original paths `tools/bench/cantrip/` and `docs/bench/perf-compare-runbook.md`; the build script reads
+the third-party driver from `$DIR_GAUSSIAN/tools/xengine/third-party/xengine.rs` in the plain copy).
+
+Caveats:
+
+- Shuffles differ: each engine shuffles with its own generator, so the same seed gives different
+  games. Digests are per engine, not cross-checked for equality; the deck check only proves each
+  engine plays the decks with zero stand-ins.
+- Per-decision counts are not comparable across engines (what an engine calls a decision differs);
+  compare per game, and use per-decision only within one engine.
+- Instruction counters need `kernel.perf_event_paranoid <= 2` (the runbook sets 1) and a box that
+  exposes the PMU; otherwise `results.json` says so and the instruction columns are empty.
+- Numbers are only meaningful on a quiet box (the run refuses above 0.1 load per physical core).
+- Third-party row uses that engine's own release profile (no LTO); `--third-party-lto` adds an LTO row.

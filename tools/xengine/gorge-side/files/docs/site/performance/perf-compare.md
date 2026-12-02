@@ -1,0 +1,194 @@
+# Cross-engine two-seat benchmark harness
+
+> **Warning:** Numbers collected on a loaded machine are not valid benchmark results.
+> Always run `scripts/perf-compare.sh check` before measuring; `scripts/perf-compare.sh run`
+> runs `check` automatically and has no override flag.
+
+This document specifies the shared binary flag contract, scripted start format, per-game
+digest format, fixed policy, deck preparation script, and runner used to compare gorge,
+dirac, gaussian, and cantrip-rs on the same two-seat games. Four-seat rows stay out of the
+common comparison until cantrip-rs can seat four decks; four-seat paths (`--seats 4`) remain
+supported in gorge and dirac where they already exist.
+
+## Shared binary flag contract
+
+Every engine binary passed as `name=path` to `scripts/perf-compare.sh run` must accept
+these flags:
+
+| Flag | Required | Meaning |
+|---|---|---|
+| `--seats N` | yes | Seat count (`2` for the common two-seat workload; `4` remains supported by gorge and dirac) |
+| `--decks DIR` | yes | Directory holding the pair's two deck lists (`deck-1.*` and `deck-2.*` in `.dck`, `.json`, or `.txt` form) |
+| `--games G` | yes | Exact number of games to play (`0`: load card database and decks, write an empty digest file, exit 0 for the RSS floor) |
+| `--seed-list FILE` | yes | Text file with one unsigned 64-bit integer seed per non-empty, non-`#` line; game `g` uses line `g mod len(seeds)` |
+| `--digest FILE` | yes | Output path where the engine writes exactly `G` digest lines, one per game, in game order |
+| `--start FILE` | optional | Scripted start file (JSON object, JSON array, or JSONL) giving opening hands, library orders, and first player |
+
+Notes for corpus-backed binaries:
+
+- Both `cmd/enginebench` (gorge) and `dirac/cmd/dpod` (dirac) honor the shared flag contract
+  directly without requiring extra engine-specific flags when `--games`, `--seed-list`, or
+  `--digest` is passed (they default to `--policy fixed`, keeping each driver's existing
+  default seat count unless `--seats` is specified).
+- Both read `GORGE_CARDS` from the environment if `--cards` is omitted (default `.cards`).
+- Every process is invoked single-threaded (`GOMAXPROCS=1`) and pinned to a physical core
+  with `taskset -c`.
+
+### Stats line and the deck-check modes
+
+- The last line a run writes to stdout is one JSON object with at least `games`, `turns` and
+  `decisions` (each engine counts decisions its own way: compare them per engine only). The
+  runner reads it to difference decisions between its G and 3G runs. `secs` (wall seconds of the
+  play loop) or `cpu_s` (its CPU seconds), when present, is recorded as a self-timed cross-check.
+- `--check --seats 2 --decks DIR` prints one `<deck stem>\t<card>\t<reason>` line per card the
+  engine refuses and plays nothing (the gaussian and third-party drivers; dirac answers through
+  `dpod -write`, gorge through its corpus).
+- `--list-cards` prints the cards the engine plays (gaussian: `name, mana value, colour identity,
+  types, supertypes`; third party: names), for the common deck builder.
+- `--start` is optional: the gaussian and third-party drivers refuse it, so every engine shuffles
+  its own way and digests agree only between engines that share a shuffle (gorge and dirac).
+
+The two drivers outside this repository: gaussian's `crates/gx-bench/examples/xengine.rs`, and the
+third-party engine's, kept in gaussian's `tools/xengine/third-party/xengine.rs` and built inside that
+engine's checkout by `scripts/perf-compare-build.sh` (nothing of it is copied here).
+
+### Seating rotation
+
+- **Two seats (`--seats 2`, 20 starting life, no command zone):** game `g` alternates
+  seating: even games seat `(deck 1, deck 2)`, odd games seat `(deck 2, deck 1)`.
+- **Four seats (`--seats 4`, optional):** with 4 decks, seat `s` plays `(s + g) mod 4`;
+  with 5+ decks, deck `(g / 4) mod N` sits out and the remaining four rotate by `g mod 4`.
+
+## Fixed policy
+
+To ensure all engines play comparable games, the primary policy is a fixed deterministic
+policy with automatic mana payment enabled on every engine:
+
+1. **Opening hands:** every seat keeps its opening hand (no mulligans).
+2. **Card slot ordering:** every deck card receives a fixed post-deal slot
+   `seat * 100 + position`, where `position` counts opening-hand cards (`0..h-1`)
+   followed by library cards from top to bottom (`h..h+l-1`).
+3. **Precombat main (active seat, empty stack):**
+   - On the first precombat-main priority of the turn, play the lowest-slot land in hand;
+     otherwise pass.
+   - On subsequent precombat-main priority of the turn, pass (in optional 4-seat Commander
+     runs, cast the commander if listed).
+4. **Postcombat main (active seat, empty stack):**
+   - Cast the lowest-slot castable spell (auto-paid).
+   - Otherwise activate the first listed non-mana ability, at most 4 activations per turn per seat.
+   - Otherwise pass.
+5. **All other priority windows:** pass.
+6. **Attackers:** declare every legal attacker at the lowest-numbered live opponent, ordered by
+   lowest card slot.
+7. **Blockers:** never block.
+8. **Other choices (targets, modes, trigger order, generic choices):** select the first listed
+   legal option.
+
+## File formats
+
+### Seed list (`--seed-list FILE`)
+
+Plain text, one unsigned 64-bit decimal integer per line. Blank lines and lines starting
+with `#` are ignored.
+
+### Scripted start (`--start FILE`)
+
+A JSON object, JSON array of objects, or newline-delimited JSON objects (JSONL):
+
+```json
+{
+  "seed": 1,
+  "first_player": 0,
+  "seats": [
+    {"hand": [0, 1, 2, 3, 4, 5, 6], "library": [7, 8, 9]},
+    {"hand": [0, 1, 2, 3, 4, 5, 6], "library": [7, 8, 9]}
+  ]
+}
+```
+
+- `hand` and `library` contain 0-based indices into each seat's deck list (`library` is top-first).
+- `first_player` is the 0-based seat that takes the first turn.
+- If an entry's `seed` matches the current game's seed, that entry is selected; otherwise
+  entry `g mod len(entries)` is used.
+
+### Per-game digest (`--digest FILE`)
+
+Strictly one tab-separated line per game (no header line), with 7 fields:
+
+```text
+<seed>\t<turns>\t<lands>\t<casts>\t<attackers>\t<life0>,<life1>\t<winner>
+```
+
+- `seed`: logical game seed from `--seed-list` (or `base + g`).
+- `turns`: turns played in the game.
+- `lands`: land plays performed.
+- `casts`: spells cast.
+- `attackers`: individual attacker declarations.
+- `life0,life1`: final life totals in seat order (2 values for `--seats 2`, 4 for `--seats 4`).
+- `winner`: winning seat index (`0..seats-1`), or `-1` for a draw, cap, or stall.
+
+## Deck preparation (`scripts/perf-compare-decks.sh`)
+
+```sh
+scripts/perf-compare-decks.sh --out OUT_DIR [--seats 2] [--pair A|B] [--decks SRC_DIR] \
+    [--cards .cards] [--dpod BIN] [--gaussian BIN] [--cantrip|--third-party BIN] [--refusals ENGINE=FILE]
+```
+
+- **Zero stand-ins:** every engine plays the identical, unmodified deck lists. There are no
+  basic-land swaps and no partial-retention threshold.
+- Default (`--seats 2`): stages gorge's existing published two-seat pair (labelled deck 1
+  and deck 2; or up to 16 decks from `--decks SRC_DIR`, labelled in name order) under `OUT_DIR` (never into the repo
+  tree and never under `/tmp`).
+- Runs each configured engine's refusal check (`dpod -seats 2`, optional
+  `--gaussian --check --seats 2 --decks DIR`, optional `--cantrip --check --seats 2 --decks DIR`,
+  plus any `--refusals ENGINE=FILE`).
+- Prints per-engine refused-card counts per deck (`deck 1..K`), the surviving deck count and
+  the survivors' labels.
+- Drops any deck where any engine refuses any card (zero stand-ins).
+- Fails unless **at least two decks survive**.
+- Copies surviving decks unmodified into `OUT_DIR/decks/deck-1.{dck,json,txt}`..`deck-K.*`
+  and writes `OUT_DIR/report.json`; the first two survivors also go to `OUT_DIR/pair/` (the
+  runner's `--decks`).
+- Passing `--seats 4` checks 4-seat decks under the same zero-stand-in rule.
+
+## Common decks (`scripts/perf-compare-common-decks.py`)
+
+No published two-seat list is fully supported by all four engines (gaussian refuses cards in every
+one of gorge's pairs A and B and the burn list; the third party refuses cards in the burn list), and
+the comparison takes no stand-ins. The builder makes five mono-colour 40-card decks (17 basics, 23
+different nonland cards of mana value 1 to 4, never legendary, chosen by shape and (mana value, name)
+order) from the cards gaussian compiles, the third party plays and gorge's corpus holds, then runs
+the four-engine deck check over the published lists (deck 1 to 5) and the built decks (deck 6 to
+10). Any card refused anywhere leaves the pool and the built decks are rebuilt, until they pass.
+Output under `--out` only: `candidates/` (with `index.tsv`, labels and sources, no card names),
+`check/` (`report.json`, `decks/`, and `pair/`: the first two survivors, the runner's `--decks`).
+
+## Building (`scripts/perf-compare-build.sh`)
+
+`--out BIN --gaussian DIR --third-party DIR [--third-party-lto]` builds `enginebench` and `dpod`
+(`go build -trimpath`), gaussian's driver (release profile: fat LTO, one codegen unit) and the
+third-party driver (its release profile; `--third-party-lto` adds a fat-LTO binary), and writes
+`BIN/manifest.json` (commits, toolchains, profiles, sha256, build seconds) and `BIN/env.sh`.
+
+## Running and reporting (`scripts/perf-compare.sh`)
+
+1. `scripts/perf-compare.sh check` prints CPU model, physical core count, kernel and
+   `load1_per_core`, and exits 1 unless `load1_per_core < 0.1` and no other process of this user
+   is above 5% CPU.
+2. `scripts/perf-compare.sh run --out DIR --decks PAIR_DIR [--rounds 6] [--target-secs 3]
+   [--sweep "1 8 all"] [--instructions auto|perf|none] [--manifest BIN/manifest.json] name=path...`
+   runs `check` first (no override), then `scripts/perf-compare-run.py`: per engine a 0-game run
+   (memory floor) and a warm run that sizes its game count G (about `--target-secs` of play); then
+   R rounds in rotated engine order, each running G and 3G games pinned to one physical core
+   (`taskset`, `GOMAXPROCS=1`) under `perf stat -e instructions:u` where the PMU allows it. A
+   round's figures are the 3G-minus-G differences over 2G games, so start-up and card loading
+   cancel: wall ns per game, per decision and per turn (monotonic clock around the process), CPU
+   ns per game (`wait4`), instructions per game and per decision, turns and decisions per game.
+   Each is summarised over the rounds as median, mean, standard deviation, coefficient of
+   variation, min and max. Determinism: every run's digest equals the first run's on the games
+   they share. Last, the core sweep (N pinned copies at once). Everything is one file,
+   `DIR/results.json` (schema `perf-compare/2`), never under `/tmp`.
+3. `scripts/perf-compare.sh report --out DIR` prints the Markdown tables and digest agreement.
+
+The fresh-box runbook (archives of the local branches, toolchains, builds, deck check, run, copy
+out) is gaussian's `tools/xengine/runbook.md`.
