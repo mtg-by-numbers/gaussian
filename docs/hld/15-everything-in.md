@@ -761,13 +761,15 @@ verdict and are not seated.
 
 **M1 verdict** (`crates/gx-bench/tests/m1_precons.rs`, `m1_verdict`, ignored by
 default): decides whether milestone M1 is met on four real preconstructed
-Commander lists without stand-ins. It loads the four `.ids.tsv` lists and the
-pinned card release (an absent release or list is `M1: NOT MET`, never a pass),
-links every card into one program, checks one commander per list and the
-Commander deck rules (CR 903.5a, 903.5b, 903.5c), plays eight seeded four-seat
-games to completion within the turn cap with zero stalls and zero armed
-allocations (CR 104; a draw counts as ended), and replays the first seed to
-confirm determinism. Run
+Commander lists without stand-ins. The four `.ids.tsv` lists are committed
+under `crates/gx-bench/tests/m1/` as Oracle ids only (owner rows D-M1 and
+D-M3), so `GX_DECKS_DIR` is no longer needed for the M1 command. It loads those
+lists and the pinned card release (an absent release or list is `M1: NOT MET`,
+never a pass), links every card into one program, checks one commander per list
+and the Commander deck rules (CR 903.5a, 903.5b, 903.5c), plays eight seeded
+four-seat games to completion within the turn cap with zero stalls and zero
+armed allocations (CR 104; a draw counts as ended), and replays the first seed
+to confirm determinism. Run
 `GX_ORACLE_REQUIRE=1 cargo test -p gx-bench --test m1_precons -- --ignored --nocapture 2>&1 | grep '^M1'`;
 the plain `m1_progress` test prints per-list compile progress and the link
 verdict.
