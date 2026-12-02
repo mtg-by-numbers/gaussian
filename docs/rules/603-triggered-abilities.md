@@ -50,7 +50,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 603.7f | Created by a static's replacement: controller of the static | `gx-core::replace` `DELAY` inside a replacement routine | `op` | unknown: not verified |
 | 603.7g | Created by a static allowing an action: that player | `gx-core::exec` `DELAY` with the acting seat | `op` | unknown: not audited |
 | 603.7h | Delayed trigger on the creating ability resolving | `gx-view::trig_index` resolve bucket with the ability's ObjRef | `index` | unknown: not traced |
-| 603.8 | State triggers: once, not again while on the stack | `gx-view::trig_index` state bucket; `on_stack` flag kept in the store ([D1](../hld/00-decisions.md)) | `index` | follows |
+| 603.8 | State triggers: once, not again while on the stack | `gx-view::trig_index` state bucket; `on_stack` flag kept in the store ([D1](../hld/00-decisions.md)); `PopStack` of an ability copy leaves the mark set | `index` | follows: `scenarios/603/a-state-trigger-waits-once-on-the-stack.scn`, `scenarios/603/a-copy-of-a-state-trigger-does-not-free-the-original.scn`, `gx-core/tests/trigger_fixes.rs` |
 | 603.9 | Triggers on a player losing the game | `gx-view::trig_index` player-loses bucket | `index` | follows |
 | 603.10 | Normally the state after the event is checked | `gx-core::trigger` after-write probe | `index` | follows |
 | 603.10a | Leaving, sacrifice and similar triggers look back | `gx-core::trigger` look-back probe with LKI | `index` | partial: some modes only |
@@ -84,7 +84,7 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 9 rows</summary>
+<summary>Full numbers: scenarios, 10 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -93,6 +93,7 @@ xychart-beta
 | Intervening "if" false at resolution | 603.4 |
 | Delayed "return it at end step" after the object blinked | 603.7c |
 | State trigger with a condition that stays true | 603.8 |
+| Copy of a state trigger leaving the stack leaves the original's mark set (`scenarios/603/a-copy-of-a-state-trigger-does-not-free-the-original.scn`) | 603.8, 707.10 |
 | "Do this only once each turn" with two events in a turn | 603.2h |
 | Trigger whose only targets became illegal | 603.3d |
 | Reflexive "when you do" after an optional payment | 603.12, 603.12a |

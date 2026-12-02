@@ -1,0 +1,48 @@
+# A copy of a state trigger on the stack carries the original's source and
+# ability (CR 707.10). When the copy resolves and leaves the stack, the
+# original is still on the stack, so the state trigger does not trigger again
+# until the original itself leaves the stack (CR 603.8).
+scenario a-copy-of-a-state-trigger-does-not-free-the-original
+cites 603.8 707.10
+source cr-rule 603.8
+seats 2
+format duel
+tag trigger state copy stack
+def "Lone Shrine" enchantment ability "Stub No Creatures"
+def "Echo Rite" instant cost {U} filter "in-stack another" does "FOR_EACH_OBJ r0, #0, #2; COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+
+[setup]
+card p1 battlefield "Lone Shrine"
+card p1 hand "Echo Rite" as @echo
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @echo
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 1
+events CopyStack 1
+zone @echo graveyard
+count p1 hand 0
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+
+[expect]
+count p1 hand 1
+events TriggerPend 1
+
+[actions]
+p2 pass
+
+[expect]
+count p1 hand 2
+events TriggerPend 2
