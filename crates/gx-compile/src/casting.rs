@@ -60,6 +60,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Flashback(FlashCost::Printed) => prog::Casting {
             flags: flag::FLASHBACK | flag::PRINTED,
             pips: [0; 8],
+            ..Default::default()
         },
         Casting::Flashback(FlashCost::Mana(_)) if !TOTAL_HOOK => {
             return Err("engine:flashback cost".into());
@@ -67,15 +68,27 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         Casting::Flashback(FlashCost::Mana(m)) => prog::Casting {
             flags: flag::FLASHBACK,
             pips: pips_of(m)?,
+            ..Default::default()
         },
         Casting::ReduceSelf(m) => prog::Casting {
             flags: flag::REDUCE,
             pips: pips_of(m)?,
+            ..Default::default()
         },
         Casting::AdditionalMana(m) => prog::Casting {
             flags: flag::ADDITIONAL,
             pips: pips_of(m)?,
+            ..Default::default()
         },
+        Casting::Affinity(t) => {
+            let mut pips: Pips = [0; 8];
+            pips[GENERIC] = 1;
+            prog::Casting {
+                flags: flag::REDUCE | flag::PER_TYPE,
+                pips,
+                per_types: 1u16 << crate::filter::type_bit(*t),
+            }
+        }
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());

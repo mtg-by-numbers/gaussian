@@ -29,6 +29,9 @@ pub mod flag {
     /// Multikicker cost (CR 702.33c): optional additional cost paid any number
     /// of times; [`super::Casting::pips`] is added once per payment.
     pub const MULTI: u8 = 32;
+    /// [`super::Casting::pips`] is the reduction for each permanent of a type in
+    /// [`super::Casting::per_types`] its caster controls (CR 702.41a).
+    pub const PER_TYPE: u8 = 64;
 }
 
 /// Bit layout of a spell's kick flags in `CostPlan.addl` and `Slot.cast_flags`
@@ -65,6 +68,8 @@ pub struct Casting {
     /// The cost of the permission, in [`Pips`] order (W, U, B, R, G, C,
     /// `{S}`, generic), unless [`flag::PRINTED`].
     pub pips: Pips,
+    /// Card-type bits (in `chars::types` order) matched when [`flag::PER_TYPE`] is set.
+    pub per_types: u16,
 }
 
 impl Casting {
@@ -72,6 +77,7 @@ impl Casting {
     pub const NONE: Casting = Casting {
         flags: 0,
         pips: [0; 8],
+        per_types: 0,
     };
 
     /// Whether this record is a flashback permission (CR 702.34a).
@@ -82,6 +88,11 @@ impl Casting {
     /// Whether this record is a reduction of the spell's own cost.
     pub const fn reduces(&self) -> bool {
         self.flags & flag::REDUCE != 0
+    }
+
+    /// Whether this record reduces cost per matching permanent its caster controls (CR 702.41a).
+    pub const fn per_type(&self) -> bool {
+        self.flags & flag::PER_TYPE != 0
     }
 
     /// Whether this record is a single optional kicker cost (CR 702.33a, 702.33b).

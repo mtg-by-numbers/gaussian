@@ -82,6 +82,7 @@ impl Book {
         self.castings[self.n_castings] = Casting {
             flags: casting::flag::KICK,
             pips,
+            ..Default::default()
         };
         self.n_castings += 1;
         self
@@ -91,6 +92,7 @@ impl Book {
         self.castings[self.n_castings] = Casting {
             flags: casting::flag::MULTI,
             pips,
+            ..Default::default()
         };
         self.n_castings += 1;
         self

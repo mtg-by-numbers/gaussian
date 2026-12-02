@@ -35,4 +35,7 @@ pub enum Casting {
     ReduceSelf(Pips),
     /// CR 601.2b, 601.2f: this spell costs this much more mana to cast.
     AdditionalMana(Pips),
+    /// CR 702.41a: this spell costs {1} less to cast for each permanent of this
+    /// card type its caster controls.
+    Affinity(crate::filter::CardType),
 }

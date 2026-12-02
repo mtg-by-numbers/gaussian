@@ -282,9 +282,13 @@ pub(super) fn at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
     let prog = cx.env.derive.prog;
     if prog.has_casting()
-        && let Some(s) = cx.g.regions().slots.get(usize::from(o.slot))
+        && let Some((seat, card, face)) =
+            cx.g.regions()
+                .slots
+                .get(usize::from(o.slot))
+                .map(|s| (s.controller(), s.card, s.face))
     {
-        let own = super::origin::self_reduction(prog, s.card, s.face);
+        let own = super::origin::own_reduction(cx, seat, card, face)?;
         for (r, p) in red.iter_mut().zip(own) {
             *r = r.saturating_add(p);
         }
@@ -352,7 +356,7 @@ pub(super) fn pays<
     };
     let base = super::total::with_generic(spell.cost, tax);
     // 601.2f: the spell's own "costs {N} less" joins the battlefield's.
-    let own = super::origin::self_reduction(prog, card, face);
+    let own = super::origin::own_reduction(cx, seat, card, face)?;
     if FLEX {
         let (inc, red) = match memo.active.as_ref().filter(|a| !a.is_empty()) {
             Some(active) => {

@@ -87,18 +87,22 @@ impl Book {
             flash_echo: [Casting {
                 flags: flag::FLASHBACK,
                 pips: [0, 0, 0, 1, 0, 0, 0, 3],
+                ..Default::default()
             }],
             flash_snap: [Casting {
                 flags: flag::FLASHBACK,
                 pips: [0, 0, 0, 0, 0, 0, 0, 3],
+                ..Default::default()
             }],
             flash_strike: [Casting {
                 flags: flag::FLASHBACK | flag::PRINTED,
                 pips: [0; 8],
+                ..Default::default()
             }],
             reduce_cheap: [Casting {
                 flags: flag::REDUCE,
                 pips: [0, 0, 0, 0, 0, 0, 0, 2],
+                ..Default::default()
             }],
             strike: [Target::plain(1 << 2, CREATURE, false)],
             patron: [CostMod {
