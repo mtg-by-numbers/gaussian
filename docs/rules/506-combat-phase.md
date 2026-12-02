@@ -60,7 +60,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 506.4b | Tapping or untapping a combatant changes nothing | `Tap` write-set excludes `COMBAT` | `event` | follows |
 | 506.4c | Attacker of a removed planeswalker or battle stays attacking nothing | `RemoveFromCombat` sets attackers' `target` to none | `event` | follows |
 | 506.4d-506.4e | Blocker-planeswalker and planeswalker-battle double roles leave only when both roles end | `derive` type refresh on combatant rows, then `RemoveFromCombat` | `view` | partial: blocker half via noncreature scan; attacked type loss not modelled |
-| 506.5 | Attacks alone, is attacking alone, blocks alone | `gx-ir::filter` predicates over `COMBAT` | `filter` | follows |
+| 506.5 | Attacks alone, is attacking alone, blocks alone | `gx-core::control::combat::attack` `tap` counts declared attackers (skipping `ENTERED`) and calls `gx-core::trigger::keyword::exalted_attacks_alone` when one | `check` | follows |
 | 506.6 | Attacks a player alone | `gx-ir::filter` predicates over `COMBAT` | `filter` | follows |
 | 506.7 | Had to attack: requirement active at declaration | `Combatant.had_to_attack`, set by `DeclareAttacker` | `event` | follows |
 | 506.8 | Cast or activate only before or after a combat point | `gx-core::legal` timing check over `CombatHeader.flags` | `check` | follows |

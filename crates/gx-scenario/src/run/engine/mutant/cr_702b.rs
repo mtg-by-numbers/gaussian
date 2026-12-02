@@ -18,7 +18,7 @@ group! {
     SplitSecondIgnored,
     /// The card table drops changeling (CR 702.73, 702.73a).
     ChangelingIgnored,
-    /// The card table drops exalted (CR 702.83, 702.83a, 702.83b).
+    /// The card table drops exalted (CR 702.83, 702.83a, 702.83b, 506.5).
     ExaltedIgnored,
     /// The card table drops flanking (CR 702.25, 702.25a, 702.25b).
     FlankingIgnored,
@@ -41,7 +41,7 @@ pub const ALL: &[(M, &[&str])] = &[
         &["702.61", "702.61a", "702.61b", "702.61c"],
     ),
     (M::ChangelingIgnored, &["702.73", "702.73a"]),
-    (M::ExaltedIgnored, &["702.83", "702.83a", "702.83b"]),
+    (M::ExaltedIgnored, &["702.83", "702.83a", "702.83b", "506.5"]),
     (M::FlankingIgnored, &["702.25", "702.25a", "702.25b"]),
     (M::WardIgnored, &["702.21", "702.21a"]),
     (
