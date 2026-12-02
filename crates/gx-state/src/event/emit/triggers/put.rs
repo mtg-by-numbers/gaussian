@@ -1,5 +1,5 @@
 //! `TriggerPut` fold and its cause constants (`08-triggers.md` "Placement",
-//! "LKI held on the stack"; CR 603.3, 603.3d, D17).
+//! "LKI held on the stack", "Event words"; CR 603.3, 603.3d, D17).
 
 use super::lki::{SUBJECT_SEAT, lki_ref};
 use super::*;
@@ -45,6 +45,9 @@ impl<B: MarkOps> Regions<'_, B> {
             }
             self.save_slot(si, slot_at::CAST_X, 2, ev.batch)?;
             self.save_slot(si, slot_at::CAST_FLAGS, 2, ev.batch)?;
+            if p.amount != 0 {
+                self.save_slot(si, slot_at::COUNTERS_1, 4, ev.batch)?;
+            }
             Some(si)
         } else {
             None
@@ -75,6 +78,11 @@ impl<B: MarkOps> Regions<'_, B> {
             if p.subject_lki == NO_LKI && p.reserve & 0xFF != 0 {
                 x.cast_x = (p.reserve & 0xFF) - 1;
                 x.cast_flags |= SUBJECT_SEAT;
+            }
+            // The event's amount rides in `counters[1]` bits 0 to 15 ("Event
+            // words", 08): no counter is ever put on an ability (CR 122.1).
+            if p.amount != 0 {
+                x.counters_1 = u32::from(p.amount);
             }
         } else if group_plan.is_none() {
             self.lki_release_put(p.subject_lki, n);

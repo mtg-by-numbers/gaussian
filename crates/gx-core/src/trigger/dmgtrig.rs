@@ -9,17 +9,26 @@
 //! controller; then the row's `this` and `filter` on the source or on the recipient
 //! object. An occurrence of 0 damage (prevented, CR 120.8, 603.2g) triggers nothing.
 //!
+//! A row with [`PER_RECIPIENT`] (`this` byte; damage grouped by recipient) triggers
+//! once per recipient of the batch (CR 603.2, 510.2: combat damage is one batch):
+//! a later matching occurrence to a recipient that already has a leader match is a
+//! continuation ([`continues`]), and the leader's pending `amount` is the sum dealt
+//! to that recipient by every matching source ([`amount`], CR 120.3).
+//!
 //! Cost: none unless an entry is in the damage bucket; then one read of the row, and
-//! one `chars` read only for a row with a filter.
+//! one `chars` read only for a row with a filter; a per-recipient row also walks the
+//! phase's matches.
 
-use super::{Seen, slot_of};
+use super::group::BATCH_CONT;
+use super::{Match, Matches, Seen, slot_of};
 use crate::exec::SEAT_LIMIT;
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::{seat, this};
-use gx_state::event::EmitStore;
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
+use gx_view::trig_index::filter;
 
 /// The extra bits of a damage row's `seat` byte; `gx_compile::dmgtrig::bits` has the same values.
 pub mod bits {
@@ -37,6 +46,47 @@ pub mod bits {
     pub const SRC_SELF: u8 = 1 << 6;
     /// The source must be the object the row's source is attached to now.
     pub const SRC_ATTACHED: u8 = 1 << 7;
+}
+
+/// The row's `this` bit for damage grouped by recipient (`gx_compile::dmgtrig::this_bits`).
+pub const PER_RECIPIENT: u8 = this::PER_RECIPIENT;
+
+/// Whether matching row `ev` of entry `e` (index `i`), a damage occurrence,
+/// continues a leader of the same entry for the same recipient already in `m`
+/// (a [`PER_RECIPIENT`] row: one trigger per recipient, CR 603.2, 510.2).
+#[cold]
+#[inline(never)]
+pub(super) fn continues(
+    prog: &dyn Program,
+    (e, i): (&TrigEntry, u16),
+    rows: &[Event],
+    ev: &Event,
+    m: &Matches,
+) -> bool {
+    e.subject_filter & filter::PROGRAM != 0
+        && prog
+            .trigger_by_routine(e.ability)
+            .is_some_and(|t| t.this & PER_RECIPIENT != 0)
+        && m.as_slice().iter().any(|x| {
+            x.entry == i
+                && x.ctl & BATCH_CONT == 0
+                && rows.get(usize::from(x.row)).is_some_and(|r| r.b == ev.b)
+        })
+}
+
+/// The damage leader `x` (at `mi` in `m`) and its continuations dealt to its
+/// recipient: the sum of their amounts (CR 120.3), saturating; `x`'s own when
+/// it has none.
+pub(super) fn amount(rows: &[Event], m: &Matches, mi: usize, x: &Match) -> u32 {
+    let at = |r: u16| rows.get(usize::from(r)).copied().unwrap_or(Event::ZERO);
+    let to = at(x.row).b;
+    m.as_slice()
+        .iter()
+        .skip(mi + 1)
+        .filter(|c| c.entry == x.entry && c.ctl & BATCH_CONT != 0)
+        .map(|c| at(c.row))
+        .filter(|r| r.kind == K::DamageDealt as u8 && r.b == to)
+        .fold(at(x.row).c(), |s, r| s.saturating_add(r.c()))
 }
 
 /// `DamageDealt` `flags` bit 0: combat damage (CR 510.2).

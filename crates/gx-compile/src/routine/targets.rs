@@ -128,6 +128,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Most(_, s) | Expr::Sum(_, s) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) => player_ref(*p, seen),
+            Expr::EventAmount => {}
             Expr::Of(_, o) => {
                 obj_ref(*o, seen);
                 if let ObjRef::Target(i) = *o

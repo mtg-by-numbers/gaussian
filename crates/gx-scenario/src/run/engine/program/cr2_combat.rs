@@ -11,7 +11,7 @@ use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_combat::M;
 use gx_core::control::combat::require::GOAD;
 use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind};
-use gx_prog::spell::{On, seat};
+use gx_prog::spell::{On, seat, this};
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer};
 use gx_view::chars::ch_flag;
 
@@ -20,6 +20,24 @@ const CREATURE: u16 = 1 << 3;
 
 /// A damage row's `seat` byte for combat damage to any player (`dmgtrig::bits`).
 const COMBAT_DAMAGE: u8 = 1 << 4;
+
+/// A damage row's `seat` byte for damage of any kind to an object, the row's
+/// `this` and filter on the recipient (`dmgtrig::bits` `OBJECT | ON_RECIPIENT`).
+const DEALT_DAMAGE: u8 = (1 << 2) | (1 << 5);
+
+/// The damage words that trigger once per recipient of a batch.
+const PER_RECIPIENT_WORDS: &[&str] = &["dealt-damage", "combat-damage-per-player"];
+
+/// The extra `this` bit of trigger word `word`: [`this::PER_RECIPIENT`] for a
+/// per-recipient damage word (CR 603.2, 510.2, 120.3), dropped under
+/// `PerRecipientPerSource` (the bit ignored: one trigger per source).
+pub(super) fn this_bits(word: &str, m: Mutation) -> u8 {
+    if PER_RECIPIENT_WORDS.contains(&word) && m != Mutation::PerRecipientPerSource {
+        this::PER_RECIPIENT
+    } else {
+        0
+    }
+}
 
 /// The `combat` lane's `triggered` event words.
 pub(super) const TRIGGERS: &[TriggerWord] = &[
@@ -82,7 +100,29 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "damage-opponent",
         on: |_| (On::Damage, seat::OPPONENT),
     },
+    // "Whenever this creature is dealt damage" (CR 120.3, 603.2): once per
+    // batch however many sources dealt it, the amount their sum.
+    TriggerWord {
+        name: "dealt-damage",
+        on: |m| (damage_on(m), DEALT_DAMAGE),
+    },
+    // "Whenever one or more [filter] deal combat damage to a player" (CR
+    // 510.2, 603.2): once per player dealt combat damage in the batch.
+    TriggerWord {
+        name: "combat-damage-per-player",
+        on: |m| (damage_on(m), COMBAT_DAMAGE),
+    },
 ];
+
+/// The event of a per-recipient damage word: blocks under `TriggerEventMisread`
+/// (the wrong event, CR 603.2).
+fn damage_on(m: Mutation) -> On {
+    if m == Mutation::TriggerEventMisread {
+        On::Blocks
+    } else {
+        On::Damage
+    }
+}
 
 /// The `combat` lane's part of def `i`'s row.
 pub(super) fn row(

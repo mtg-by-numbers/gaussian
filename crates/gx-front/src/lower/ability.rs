@@ -459,7 +459,9 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         }
     };
     let event = trigger_event(ev)?;
-    let mut b = body(x.get("body"), announcement(x.get("announcement"))?)?;
+    let mut b = super::dmgtrig::body(&event, || {
+        body(x.get("body"), announcement(x.get("announcement"))?)
+    })?;
     if let Some(e) = lead {
         b.effects.insert(0, e);
     }

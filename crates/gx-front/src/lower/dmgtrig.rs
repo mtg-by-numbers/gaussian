@@ -3,19 +3,24 @@
 //! "Whenever this deals combat damage to a player" and its relatives lower to
 //! [`DamageEvent`]. Lowered: damage from permanents (or from any source with no
 //! test on it), combat damage or damage of any kind, to players, to objects or to
-//! either, one occurrence for each source and recipient. Refused by name: damage
-//! grouped by recipient (`shape:damage grouped by recipient`), other groupings,
-//! kinds and source kinds, and a recipient that names a target or another event
-//! object (`shape:damage refers to event`).
+//! either, one occurrence for each source and recipient or one for each
+//! recipient (CR 510.2: several sources at once). In such a trigger's body,
+//! `EventAmount` ("that much") lowers to `Expr::EventAmount` (CR 603.2, 120.3);
+//! anywhere else it refuses by its kind as before. Refused by name: other
+//! groupings, kinds and source kinds, and a recipient that names a target or
+//! another event object (`shape:damage refers to event`).
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md#algorithms); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{filter, player_set};
 use super::{Refusal, shape};
 use crate::json::Value;
+use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
+use gx_ir::arith::Expr;
 use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
 use gx_ir::filter::{Filter, PlayerSet};
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -30,10 +35,35 @@ pub const KINDS: &[&str] = &[
     "DamageKind::Any",
     "DamageSubject::Source",
     "DamageSubject::Recipient",
+    "Expr::EventAmount",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "dmgtrig/2";
+pub const VERSION: &str = "dmgtrig/3";
+
+std::thread_local! {
+    /// Whether the body being lowered is a damage trigger's.
+    static IN_BODY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f`, the lowering of the body of a trigger on `event`, with
+/// `EventAmount` lowered when `event` is damage ([`amount`]).
+pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
+    let on = matches!(event, TriggerEvent::Damage(_));
+    let was = IN_BODY.with(|c| c.replace(on));
+    let out = f();
+    IN_BODY.with(|c| c.set(was));
+    out
+}
+
+/// `EventAmount`: the damage the triggering event dealt (summed over a
+/// recipient's group, CR 603.2, 120.3) inside a damage trigger's body, or
+/// `None` for today's `Expr::EventAmount` refusal anywhere else.
+pub fn amount() -> Option<Num> {
+    IN_BODY
+        .with(Cell::get)
+        .then(|| Num::Expr(Box::new(Expr::EventAmount)))
+}
 
 /// The event an `EventSpec` `ev` of damage lowers to, or `None` for today's `<kind>Event::<event>` refusal (`super::ability::trigger_event`).
 pub fn event(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
@@ -49,7 +79,7 @@ fn damage(a: &Value) -> Result<DamageEvent, Refusal> {
     };
     let per = match field(a, "grouping").str() {
         Some("SourceRecipient") => Per::SourceRecipient,
-        Some("Recipient") => return Err(shape("damage grouped by recipient")),
+        Some("Recipient") => Per::Recipient,
         _ => return Err(shape("damage grouping")),
     };
     let subject = match field(a, "subject").str() {

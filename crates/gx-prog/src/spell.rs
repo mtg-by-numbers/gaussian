@@ -362,6 +362,10 @@ pub mod this {
     pub const OTHER: u8 = 2;
     /// Low-nibble mask of the object relation (`ANY`, `SOURCE`, `OTHER`).
     pub const RELATION_MASK: u8 = 0x0F;
+    /// A damage row (`On::Damage`) triggers once per recipient of a batch,
+    /// for every source that passes its test (CR 603.2, 510.2, 120.3), not
+    /// once per source and recipient; its event amount is the sum.
+    pub const PER_RECIPIENT: u8 = 0x20;
     /// "One or more" batch trigger (CR 603.2c): fires once per event batch.
     pub const BATCH: u8 = 0x40;
     /// Batch trigger whose routine reads `ObjSet::EventGroup` (CR 603.2c):

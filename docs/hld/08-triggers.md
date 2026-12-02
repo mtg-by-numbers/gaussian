@@ -328,19 +328,30 @@ flowchart TB
   C -->|no| D{"recipient class: player, object, either"}
   D -->|"player: seat relation to the controller"| E["this and filter on the source, or on the recipient"]
   D -->|object| E
-  E -->|pass| M["match: one TriggerPend per row"]
+  E -->|pass| P{"per recipient and a leader for this recipient?"}
+  P -->|no| M["match: one TriggerPend per row"]
+  P -->|yes| G["continuation: adds its amount to the leader's"]
   E -->|fail| X
 ```
 
 Three object tests are expressible: the source (any `this` and filter), the
 recipient (when the source is untested: "whenever this is dealt damage") and the
 recipient with the source fixed to the ability's own ("whenever this deals combat
-damage to a creature"). A test on both ends refuses `engine:damage object tests`,
-and damage grouped by recipient ("whenever a player is dealt damage", one trigger for
-several sources at once) refuses `shape:damage grouped by recipient`, because a
-batch is not merged per recipient. The amount reaches the effect as the pending
-row's `amount` (`trigger::record`); a body that names the damaged player or the
-damaged object needs an event subject and refuses `ObjectRef::EventSubject`.
+damage to a creature"). A test on both ends refuses `engine:damage object tests`.
+
+Damage grouped by recipient ("whenever this is dealt damage", "whenever one or
+more creatures you control deal combat damage to a player": one trigger for
+several sources at once) sets `this::PER_RECIPIENT` on the row's `this` byte (the
+`seat` byte has no free bit): a later matching row of the batch to a recipient
+that already has a leader match is a continuation match (`Match.ctl` bit 7, no
+`TriggerPend`), and the leader's pending `amount` is the sum of its group (CR
+603.2, 510.2, 120.3).
+
+The amount reaches the effect as the pending row's `amount`
+(`trigger::record`), copied by `TriggerPut` to the ability object (the event words
+above) and read as `ctx.event_n` (`Expr::EventAmount`, "that much"); a body that
+names the damaged player or the damaged object needs an event subject and refuses
+`ObjectRef::EventSubject`.
 
 **Placement** (`control::trigger`, runs when the `Sba` frame is idle):
 

@@ -28,6 +28,8 @@ struct Original {
     cast_as: u8,
     cast_x: u16,
     cast_flags: u16,
+    /// A triggered ability's event amount (`counters[1]`, 08 "Event words").
+    amount: u32,
     stack_source: u32,
     stack_ability: u16,
     base: u32,
@@ -116,6 +118,10 @@ impl<B: MarkOps> Regions<'_, B> {
         sl.cast_as = o.cast_as;
         sl.cast_x = o.cast_x;
         sl.cast_flags = o.cast_flags;
+        // CR 707.10: a copy of a triggered ability has the original's event.
+        if o.stack_source != 0 {
+            sl.counters_1 = o.amount;
+        }
         sl.stack_source = o.stack_source;
         sl.stack_ability = o.stack_ability;
         sl.base = o.base;
@@ -148,6 +154,7 @@ impl<B: MarkOps> Regions<'_, B> {
             cast_as: s.cast_as,
             cast_x: s.cast_x,
             cast_flags: s.cast_flags,
+            amount: s.counters_1,
             stack_source: s.stack_source,
             stack_ability: s.stack_ability,
             base,

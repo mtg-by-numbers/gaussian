@@ -275,6 +275,12 @@ fn resolve_ctx<G: GameStore>(
         {
             *s = v;
         }
+        // CR 603.2, 120.3: "that much", `counters[1]` bits 0 to 15 (08 "Event words").
+        if let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventN as usize) {
+            *s = si
+                .and_then(|i| g.regions().slots.get(i))
+                .map_or(0, |x| x.counters_1 & 0xFFFF);
+        }
     }
     (ctx, source, triggered)
 }

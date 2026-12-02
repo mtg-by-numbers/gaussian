@@ -95,6 +95,8 @@ pub fn number(v: &Value) -> Result<Num, Refusal> {
             .ok_or_else(|| shape("constant")),
         Some("AnnouncedX") => Ok(Num::X),
         Some("CountObjects") => count_objects(args(v)),
+        // In a damage trigger's body only (the dmgtrig family).
+        Some("EventAmount") => super::dmgtrig::amount().map_or_else(|| refuse("Expr", v), Ok),
         // The arith family, else today's refusal by the `Expr::` kind.
         _ => super::arith::number(v).unwrap_or_else(|| refuse("Expr", v)),
     }

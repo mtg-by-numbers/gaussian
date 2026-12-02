@@ -34,6 +34,8 @@ const OBJECT: u8 = 1 << 2;
 const ON_RECIPIENT: u8 = 1 << 5;
 const SEAT_OPPONENT: u8 = 2;
 const THIS_SOURCE: u8 = 1;
+/// One trigger per recipient of a batch (the row's `this` byte).
+const PER_RECIPIENT: u8 = gx_prog::spell::this::PER_RECIPIENT;
 
 /// "Whenever this deals combat damage to a player, draw a card."
 const RAIDER: u16 = 701;
@@ -51,6 +53,10 @@ const FLINGER: u16 = 706;
 const SNIPER: u16 = 707;
 /// "Sacrifice this creature: it deals 2 damage to target player", with lifelink (CR 120.3f).
 const LEECH: u16 = 708;
+/// "Whenever this is dealt damage", grouped by recipient (CR 603.2, 120.3).
+const SCARRED: u16 = 709;
+/// "Whenever one or more creatures you control deal combat damage to a player".
+const SPOTTER: u16 = 710;
 /// The battlefield, one-hot in the signature's zone field.
 const BATTLEFIELD: u128 = 1 << 2;
 
@@ -105,6 +111,8 @@ impl Cards {
             NEEDLER => Some((SEAT_OPPONENT, THIS_SOURCE)),
             WARDEN => Some((COMBAT | OBJECT | ON_RECIPIENT, THIS_SOURCE)),
             WATCHER => Some((SEAT_OPPONENT, 0)),
+            SCARRED => Some((OBJECT | ON_RECIPIENT, THIS_SOURCE | PER_RECIPIENT)),
+            SPOTTER => Some((COMBAT, PER_RECIPIENT)),
             _ => None,
         }
     }
@@ -172,7 +180,7 @@ impl Program for Cards {
             on: gx_prog::spell::On::Damage,
             seat,
             this,
-            filter: if card == WATCHER {
+            filter: if card == WATCHER || card == SPOTTER {
                 creature_you_control()
             } else {
                 gx_prog::filter::Filter::ANY
@@ -384,6 +392,49 @@ fn a_trampler_triggers_once_for_the_excess() {
     ]);
     assert_eq!(p.len(), 1);
     assert_eq!(p[0].amount, 3, "the excess, not the blocker's share");
+}
+
+/// CR 603.2, 510.2, 120.3: damage grouped by recipient triggers once for the
+/// recipient of a batch, however many sources dealt it, and its amount is their sum;
+/// another batch is another event, and a 0 occurrence (CR 120.8) adds nothing.
+#[test]
+fn damage_grouped_by_recipient_triggers_once_with_the_sum() {
+    let mut w = world(0);
+    let scarred = w.create(0, SCARRED);
+    let (a, b) = (w.create(1, BEAR), w.create(1, BEAR));
+    let s = scarred.to_u32();
+    let p = w.deal(&[
+        damage(a.to_u32(), s, 1, true),
+        damage(b.to_u32(), s, 0, true),
+        damage(b.to_u32(), s, 2, true),
+    ]);
+    assert_eq!(p.len(), 1);
+    assert_eq!((p[0].source, p[0].amount), (s, 3));
+    let p = w.deal(&[damage(a.to_u32(), s, 4, false)]);
+    assert_eq!(p.len(), 2, "a second batch triggers again");
+    assert_eq!(p[1].amount, 4);
+}
+
+/// CR 510.2, 603.2: "one or more creatures you control deal combat damage to a player"
+/// triggers once per player hit, for the sources its filter accepts.
+#[test]
+fn grouped_by_player_triggers_once_per_player() {
+    let mut w = world(0);
+    let _spotter = w.create(0, SPOTTER);
+    let (a, b, c) = (w.create(0, BEAR), w.create(0, BEAR), w.create(0, BEAR));
+    let foe = w.create(1, BEAR);
+    let p = w.deal(&[
+        damage(a.to_u32(), 1, 1, true),
+        damage(b.to_u32(), 2, 2, true),
+        damage(c.to_u32(), 1, 2, true),
+        damage(foe.to_u32(), 3, 2, true),
+    ]);
+    let got: Vec<u16> = p.iter().map(|x| x.amount).collect();
+    assert_eq!(
+        got,
+        [3, 2],
+        "seat 1 dealt 1 + 2, seat 2 dealt 2, seat 3 none of ours"
+    );
 }
 
 /// CR 120.3: "whenever this is dealt combat damage" tests the recipient: damage to it

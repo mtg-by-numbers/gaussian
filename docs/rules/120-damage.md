@@ -99,7 +99,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 120.2 | Any object can deal damage | `gx-core::exec` `DEAL_DAMAGE` | `op` | follows |
 | 120.2a | Combat damage equals power, in the combat damage step | `gx-core::control::combat::damage` (one `exec::damage` row per assignment) | `frame` | follows |
 | 120.2b | A spell or ability names the source of its damage | `gx-compile::routine` source operand | `compile` | follows |
-| 120.3 | Results depend on recipient and on source and recipient characteristics | `gx-core::exec` `DEAL_DAMAGE` results stage; a damage trigger tests the source and the recipient (`trigger::dmgtrig`) | `op` | follows |
+| 120.3 | Results depend on recipient and on source and recipient characteristics | `gx-core::exec` `DEAL_DAMAGE` results stage; a damage trigger tests the source and the recipient, and reads the amount it was dealt as `ctx.event_n` (`trigger::dmgtrig`) | `op` | follows |
 | 120.3a | Player, no infect: loses life | results stage, `LoseLife` | `event` | follows |
 | 120.3b | Player, infect: poison counters | results stage, `AddCounters` poison | `event` | follows |
 | 120.3c | Planeswalker: loyalty counters removed | results stage, `RemoveCounters` loyalty | `event` | follows |
