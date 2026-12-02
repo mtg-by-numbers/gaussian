@@ -3,6 +3,10 @@
 
 #[path = "canon_decisions.rs"]
 mod decisions;
+#[path = "canon_mana.rs"]
+mod mana;
+
+use mana::ManaPlan;
 
 use gx_bench::transition::n4::{Dv, N, St};
 use gx_core::control::{
@@ -145,6 +149,7 @@ pub(super) struct CanonSession<'a, P: Program> {
     pub(super) ctx_src: u16,
     pub(super) ctx_owner: Option<u8>,
     pub(super) used_mana: Vec<u32>,
+    mana_plan: ManaPlan,
     opts: Vec<u64>,
     out: TraceOut,
     kinds: Option<&'a mut crate::Kinds>,
@@ -217,6 +222,7 @@ pub fn play_canon<P: Program>(
         ctx_src: REF_NONE,
         ctx_owner: None,
         used_mana: Vec::new(),
+        mana_plan: ManaPlan::empty(),
         opts: Vec::new(),
         out: TraceOut::new(cfg.game_idx, cfg.record_trace, cfg.verbose),
         kinds,
@@ -252,7 +258,7 @@ fn start_engine<P: Program>(
             life: cfg.life as u32,
             format: cfg.format,
         };
-        let opts = game::Options { autopay: true };
+        let opts = game::Options { autopay: false };
         let res = if has_cmd {
             commander::start_with(&mut cx, &setup, &cmds, opts)
         } else {
@@ -516,6 +522,7 @@ impl<P: Program> CanonSession<'_, P> {
             self.refs.sync_created(self.g);
             if d.topic != Topic::Mana {
                 self.used_mana.clear();
+                self.mana_plan.clear();
             }
             o = match self.handle_decision(d) {
                 Ok(next) => next,

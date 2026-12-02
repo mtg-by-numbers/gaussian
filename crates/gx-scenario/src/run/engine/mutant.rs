@@ -180,7 +180,7 @@ groups! {
     cr_60::Cr60,
     cr_61::Cr61,
     cr_613::Cr613,
-    cr_701::Cr701,
+    cr_701::Cr701 + SCOPED,
     cr_702a::Cr702a,
     cr_702b::Cr702b + HOMES + SCOPED,
     cr_703_7::Cr7037,

@@ -1,0 +1,479 @@
+use gx_bench::transition::n4::{Dv, St};
+use gx_compile::layout::types;
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome, Topic};
+use gx_core::legal::operand::{Action, decode};
+use gx_oracle::canon::{MAX_SEATS, REF_NONE, StartGame};
+use gx_oracle::trace::{ExceptionClass, Record, parse_line};
+use gx_prog::format::FormatId;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Ability, Spell, Timing};
+use gx_state::event::{EmitStore, Event, mana as unit};
+use gx_state::journal::NoJournal;
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::{Face, Program};
+
+use super::super::{CanonKind, CanonRunCfg, CanonSession, SeatPolicy};
+use super::ManaPlan;
+use crate::canon_state::{CountingRng, RefTable, SeatDeck, TraceOut, snapshot_deal};
+use crate::canon_view::ViewBuffers;
+
+const CARD_G_BOLT: u16 = 1;
+const CARD_RG_BOLT: u16 = 2;
+const CARD_DORK: u16 = 3;
+const CARD_GLADE: u16 = 4;
+const CARD_DUAL: u16 = 5;
+const CARD_RELIC: u16 = 6;
+const CARD_FILLER: u16 = 7;
+
+const RED_1: u32 = unit::word(unit::key(0, 3, unit::GENERIC), 1);
+const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
+
+struct EdgeBook {
+    ret_ops: Vec<Op>,
+    add_ops: Vec<Op>,
+    red_const: [u32; 1],
+    green_const: [u32; 1],
+}
+
+impl EdgeBook {
+    fn new() -> Self {
+        let mut ret_ops = vec![Op::ZERO; 2];
+        let rn = gx_prog::op::assemble("RET", &mut ret_ops).expect("ret");
+        ret_ops.truncate(rn);
+        let mut add_ops = vec![Op::ZERO; 4];
+        let an =
+            gx_prog::op::assemble("ADD_MANA ctx.controller, k0\nRET", &mut add_ops).expect("mana");
+        add_ops.truncate(an);
+        Self {
+            ret_ops,
+            add_ops,
+            red_const: [RED_1],
+            green_const: [GREEN_1],
+        }
+    }
+}
+
+impl Program for EdgeBook {
+    fn face(&self, card: u16, _face: u8) -> Face {
+        let name = u32::from(card);
+        match card {
+            CARD_G_BOLT => Face {
+                types: types::INSTANT,
+                colours: 1 << 4,
+                name,
+                mana_value: 1,
+                ..Face::default()
+            },
+            CARD_RG_BOLT => Face {
+                types: types::INSTANT,
+                colours: (1 << 3) | (1 << 4),
+                name,
+                mana_value: 2,
+                ..Face::default()
+            },
+            CARD_DORK => Face {
+                types: types::CREATURE,
+                colours: 1 << 4,
+                power: 1,
+                toughness: 1,
+                name,
+                mana_value: 1,
+                ..Face::default()
+            },
+            CARD_GLADE | CARD_DUAL => Face {
+                types: types::LAND,
+                name,
+                ..Face::default()
+            },
+            _ => Face {
+                types: types::ARTIFACT,
+                name,
+                ..Face::default()
+            },
+        }
+    }
+
+    fn spell(&self, card: u16, _face: u8) -> Option<Spell<'_>> {
+        match card {
+            CARD_G_BOLT => Some(Spell {
+                cost: [0, 0, 0, 0, 1, 0, 0, 0],
+                timing: Timing::Instant,
+                ops: &self.ret_ops,
+                routine: CARD_G_BOLT,
+                ..Spell::EMPTY
+            }),
+            CARD_RG_BOLT => Some(Spell {
+                cost: [0, 0, 0, 1, 1, 0, 0, 0],
+                timing: Timing::Instant,
+                ops: &self.ret_ops,
+                routine: CARD_RG_BOLT,
+                ..Spell::EMPTY
+            }),
+            _ => None,
+        }
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        self.spell(routine, 0)
+    }
+
+    fn ability(&self, card: u16, _face: u8, i: u8) -> Option<Ability<'_>> {
+        match (card, i) {
+            (CARD_DORK | CARD_GLADE | CARD_RELIC, 0) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.green_const,
+                    routine: 0x4200 + 2 * card,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_DUAL, 0) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.red_const,
+                    routine: 0x4200 + 2 * CARD_DUAL,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_DUAL, 1) => Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: &self.green_const,
+                    routine: 0x4201 + 2 * CARD_DUAL,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            (CARD_RELIC, 1) => Some(Ability {
+                cost: [0, 0, 0, 0, 0, 0, 0, 1],
+                tap: true,
+                mana: false,
+                effect: Spell {
+                    timing: Timing::Instant,
+                    ops: &self.ret_ops,
+                    routine: 0x4201 + 2 * CARD_RELIC,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            }),
+            _ => None,
+        }
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        let rel = routine.checked_sub(0x4200)?;
+        self.ability(rel / 2, 0, (rel % 2) as u8)
+    }
+
+    fn has_flex_mana(&self) -> bool {
+        true
+    }
+}
+
+struct EdgeRun {
+    tapped: Vec<bool>,
+    slots: Vec<u16>,
+    refs: Vec<u16>,
+    allocs: u32,
+    stopped: bool,
+    trace: String,
+}
+
+fn build_session<'a>(
+    g: &'a mut St,
+    d: &'a mut Dv,
+    x: &'a mut Scratch,
+    book: &'a EdgeBook,
+    record_trace: bool,
+    start: StartGame,
+    refs: RefTable,
+) -> CanonSession<'a, EdgeBook> {
+    let pols = (0..4)
+        .map(|s| SeatPolicy::new(CanonKind::Fixed, 42, s as u8))
+        .collect();
+    CanonSession {
+        g,
+        d,
+        x,
+        book,
+        rng: CountingRng::new(42),
+        policy: CanonKind::Fixed,
+        seats: 4,
+        seed: 42,
+        pols,
+        refs,
+        start,
+        facts: None,
+        mulligans: [0; MAX_SEATS],
+        views: ViewBuffers::default(),
+        commanders: [0; MAX_SEATS],
+        k: 0,
+        canon: 0,
+        native: 0,
+        elided: 0,
+        lands: 0,
+        casts: 0,
+        attackers: 0,
+        stopped: false,
+        stalled: false,
+        chance_noted: false,
+        rng_after_deal: [0; 32],
+        ctx_act: 0,
+        ctx_src: REF_NONE,
+        ctx_owner: None,
+        used_mana: Vec::new(),
+        mana_plan: ManaPlan::empty(),
+        opts: Vec::new(),
+        out: TraceOut::new(0, record_trace, false),
+        kinds: None,
+    }
+}
+
+/// Runs a live 4-seat game where seat 0 has `board` entries `(slot_hint, card)`
+/// created in order, then performs either the first `Cast` (if `activate == false`)
+/// or first `Activate` (if `activate == true`).
+fn run_edge(
+    spell_card: u16,
+    board: &[(u32, u16)],
+    activate: bool,
+    record_trace: bool,
+    arm_alloc: bool,
+) -> EdgeRun {
+    let book = EdgeBook::new();
+    let s0_main = vec![spell_card; 20];
+    let other_main = vec![CARD_FILLER; 20];
+    let empty_cmd: Vec<u16> = Vec::new();
+    let seats = [
+        SeatDeck {
+            file_name: "s0.txt",
+            main: &s0_main,
+            commanders: &empty_cmd,
+            expanded: &s0_main,
+        },
+        SeatDeck {
+            file_name: "s1.txt",
+            main: &other_main,
+            commanders: &empty_cmd,
+            expanded: &other_main,
+        },
+        SeatDeck {
+            file_name: "s2.txt",
+            main: &other_main,
+            commanders: &empty_cmd,
+            expanded: &other_main,
+        },
+        SeatDeck {
+            file_name: "s3.txt",
+            main: &other_main,
+            commanders: &empty_cmd,
+            expanded: &other_main,
+        },
+    ];
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let cfg = CanonRunCfg {
+        game_idx: 0,
+        seed: 42,
+        policy: CanonKind::Fixed,
+        life: 40,
+        format: FormatId::Commander as u8,
+        record_trace,
+        verbose: false,
+        max_turns: 10,
+        max_decisions: 1000,
+        seats: &seats,
+        facts: None,
+    };
+    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
+    let mut rng = CountingRng::new(cfg.seed);
+    let o = super::super::start_engine(&mut g, &mut d, &mut x, &book, &mut rng, &cfg)
+        .expect("start_engine");
+    let (sg, refs) = snapshot_deal(&mut g, 0, cfg.seed, &seats, 40).expect("snapshot");
+    let mut sess = build_session(&mut g, &mut d, &mut x, &book, record_trace, sg, refs);
+    let mut slots = Vec::with_capacity(board.len());
+    for &(slot_hint, card) in board {
+        let mut env = Env::new(&mut sess.rng, &book, &mut *sess.x);
+        let mut log = ();
+        let mut cx = Ctx::<NoJournal, (), St, CountingRng>::new(sess.g, sess.d, &mut log, &mut env);
+        let b = cx.batch().expect("batch");
+        let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+        let ev = Event::zone_move(b, slot_hint, to, Cause::Create).with_b(u32::from(card));
+        let created = cx.emit_with(&ev, &[]).expect("create");
+        let sl = &mut EmitStore::regions(sess.g).slots[usize::from(created.slot)];
+        sl.set_controller(0);
+        sl.status &= !status::SICK;
+        slots.push(created.slot);
+    }
+    sess.refs.sync_created(sess.g);
+    let obj_refs: Vec<u16> = slots
+        .iter()
+        .map(|&sl| sess.refs.ref_of(sess.g, sl).expect("ref"))
+        .collect();
+
+    let mut o = sess.keep_all_mulligans(o).expect("mulligans");
+    let mut buf = [0u32; 1024];
+    for _ in 0..200 {
+        let Outcome::Decision(dec) = o else {
+            panic!("unexpected outcome before action: {o:?}");
+        };
+        let n = sess.list_codes(&dec, &mut buf);
+        if dec.kind == DecisionKind::Priority && dec.seat == 0 {
+            let found = buf[..n].iter().position(|&c| {
+                if activate {
+                    matches!(decode(c), Action::Activate { .. })
+                } else {
+                    matches!(decode(c), Action::Cast { .. })
+                }
+            });
+            if let Some(ci) = found {
+                o = sess.apply_native(&dec, ci as u16).expect("initiate");
+                break;
+            }
+        }
+        let pass = buf[..n]
+            .iter()
+            .position(|&c| matches!(decode(c), Action::Pass))
+            .unwrap_or(0);
+        o = sess.apply_native(&dec, pass as u16).expect("advance");
+    }
+
+    let armed = arm_alloc.then(gx_alloc::check::arm);
+    for _ in 0..64 {
+        let Outcome::Decision(dec) = o else {
+            panic!("unexpected outcome during payment: {o:?}");
+        };
+        if dec.kind == DecisionKind::Priority {
+            break;
+        }
+        assert_eq!(dec.topic, Topic::Mana, "unexpected decision: {dec:?}");
+        o = sess.handle_decision(dec).expect("handle mana");
+    }
+    let allocs = armed.map_or(0, |a| a.disarm());
+
+    let r = EmitStore::regions(sess.g);
+    assert!(
+        !zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty(),
+        "expected spell or ability on stack"
+    );
+    let tapped: Vec<bool> = slots
+        .iter()
+        .map(|&sl| r.slots[usize::from(sl)].status & status::TAPPED != 0)
+        .collect();
+    EdgeRun {
+        tapped,
+        slots,
+        refs: obj_refs,
+        allocs,
+        stopped: sess.stopped,
+        trace: sess.out.trace,
+    }
+}
+
+#[test]
+fn ref_order_beats_slot_order_on_land_tie() {
+    // Higher slot (305) is created first -> lower canonical ref; lower slot (300)
+    // is created second -> higher canonical ref. Canonical ties break by ref.
+    let res = run_edge(
+        CARD_G_BOLT,
+        &[(305, CARD_GLADE), (300, CARD_GLADE)],
+        false,
+        false,
+        false,
+    );
+    assert!(
+        res.slots[0] > res.slots[1],
+        "first land must have higher slot"
+    );
+    assert!(res.refs[0] < res.refs[1], "first land must have lower ref");
+    assert!(
+        res.tapped[0] && !res.tapped[1],
+        "expected lower-ref (higher-slot) land tapped, got tapped={:?} slots={:?} refs={:?}",
+        res.tapped,
+        res.slots,
+        res.refs
+    );
+}
+
+#[test]
+fn flexible_dual_land_and_zero_alloc_mana_window() {
+    let res = run_edge(
+        CARD_RG_BOLT,
+        &[(300, CARD_DORK), (301, CARD_DUAL), (302, CARD_GLADE)],
+        false,
+        false,
+        true,
+    );
+    assert!(!res.stopped);
+    assert!(
+        !res.tapped[0] && res.tapped[1] && res.tapped[2],
+        "expected dual + land tapped and creature untapped, got {:?}",
+        res.tapped
+    );
+    assert_eq!(
+        res.allocs, 0,
+        "planned mana window must perform zero heap allocations"
+    );
+}
+
+#[test]
+fn tap_reserve_bar_excludes_source_from_mana_plan() {
+    // CARD_RELIC has lower ref than CARD_GLADE and can tap for {G}, but its own
+    // `{1}, {T}` activation reserves it via `Bar`, so CARD_GLADE pays `{1}` and
+    // CARD_RELIC pays `{T}`.
+    let res = run_edge(
+        CARD_FILLER,
+        &[(300, CARD_RELIC), (301, CARD_GLADE)],
+        true,
+        false,
+        false,
+    );
+    assert!(!res.stopped);
+    assert!(res.refs[0] < res.refs[1]);
+    assert!(
+        res.tapped[0] && res.tapped[1],
+        "expected relic ({{T}} cost) and glade ({{1}} mana) both tapped, got {:?}",
+        res.tapped
+    );
+}
+
+#[test]
+fn cap_exceeded_falls_back_and_notes_exception_without_stopping() {
+    let board: Vec<(u32, u16)> = (0..25u32).map(|k| (300 + k, CARD_GLADE)).collect();
+    let res = run_edge(CARD_G_BOLT, &board, false, true, false);
+    assert!(
+        !res.stopped,
+        "mana plan cap fallback must be a note, not a stop"
+    );
+    assert_eq!(
+        res.tapped.iter().filter(|&&t| t).count(),
+        1,
+        "expected exactly one land tapped via fallback"
+    );
+    assert!(
+        res.tapped[0],
+        "expected lowest-ref land tapped via fallback"
+    );
+    let has_note = res.trace.lines().any(|line| {
+        matches!(
+            parse_line(line),
+            Ok(Record::Exception(e))
+                if e.class == ExceptionClass::Unencodable && e.detail == "mana plan fallback"
+        )
+    });
+    assert!(
+        has_note,
+        "expected unencodable fallback note in trace:\n{}",
+        res.trace
+    );
+}

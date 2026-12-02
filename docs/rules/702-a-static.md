@@ -79,7 +79,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.11b-702.11d | Hexproof: permanents, players, "hexproof from [quality]" | `gx-core::target` `TargetForbid` check; hexproof from a card type is checked again on resolution, against the stack object's source, live or last known | `check` | none; gx follows (5 scn) |
 | 702.11e | Hexproof: losing hexproof loses every "hexproof from" | `gx-view::chars` ability-removal rule (layer 6) removes every "hexproof from" with it | `view` | unknown: losing hexproof removes hexproof-from: removal path unchecked; gx unproven |
 | 702.11f-702.11h | Hexproof: shorthand forms and redundancy | `gx-compile::keyword` expands to one check per quality | `compile` | none; gx follows (1 scn) |
-| 702.12-702.12c | Indestructible: not destroyed by effects or lethal damage; redundant instances | `gx-core::exec` `DESTROY` and `control::sba` read the keyword bit | `check` | follows; gx follows (3 scn) |
+| 702.12-702.12c | Indestructible: not destroyed by effects or lethal damage; redundant instances | `gx-core::exec` `DESTROY`, `gx-core::exec::sets::move_set` (cause destroy) and `control::sba` read the keyword bit | `check` | follows; gx follows (4 scn) |
 | 702.16-702.16a | Protection: a static ability "from [quality]" | `gx-compile::keyword` with a quality filter operand | `compile` | none; gx follows (1 scn) |
 | 702.16b | Protection: can't be targeted by matching spells or abilities | `gx-core::target` `TargetForbid` check | `check` | none; gx follows (2 scn) |
 | 702.16c-702.16d | Protection: matching Auras, Equipment, Fortifications can't attach and fall off | attach filter, enforced by `gx-core::control::sba` (704.5m, 704.5n) | `check` | none; gx follows (2 scn) |
@@ -115,7 +115,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 8 rows</summary>
+<summary>Full numbers: scenarios, 9 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -123,6 +123,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Losing hexproof also loses hexproof from blue | 702.11e |
 | Protection from red: red Aura falls off as a state-based action; red damage prevented; red creature can't block it | 702.16c, 702.16e, 702.16f |
 | Indestructible creature with lethal damage stays | 702.12b |
+| Destroy-set spell (`MOVE_SET` cause destroy) spares an indestructible creature and excludes it from the "this way" count (`scenarios/702/a-destroy-set-spares-an-indestructible-member.scn`) | 702.12b, 701.8a, 400.7j |
 | Phased-out creature: its Aura phases out with it and returns attached; no attach trigger | 702.26g, 702.26i, 702.26j |
 | Split second on the stack: only mana abilities and triggers | 702.61b |
 | Changeling card in the library counts as a Goblin for a search | 702.73a |

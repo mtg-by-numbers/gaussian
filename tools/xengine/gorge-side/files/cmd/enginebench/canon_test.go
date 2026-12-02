@@ -16,7 +16,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/adams-shaun/gorge/engine/cards"
 	"github.com/adams-shaun/gorge/engine/decision"
+	"github.com/adams-shaun/gorge/engine/events"
 	"github.com/adams-shaun/gorge/engine/rules"
 	"github.com/adams-shaun/gorge/engine/state"
 	"github.com/adams-shaun/gorge/internal/xcanon"
@@ -235,7 +237,7 @@ func newTestCanonGame(nDealt int) (*canonGame, *bytes.Buffer) {
 	}
 	c := &canonGame{
 		deal:    &canonDeal{nDealt: nDealt, dealt: dealt},
-		e:       &rules.Engine{G: g},
+		e:       &rules.Engine{G: g, L: events.NewLog(1)},
 		game:    0,
 		seed:    1,
 		pol:     pol,
@@ -475,6 +477,151 @@ func TestCanonCanonicalPlanMultiManaAndFloat(t *testing.T) {
 	}
 	if strings.Contains(bufUnm.String(), "payment-plan:") {
 		t.Fatalf("unmatched fallback emitted X payment-plan record mid-game:\n%s", bufUnm.String())
+	}
+}
+
+// TestCanonCanonicalPlanRule checks that canonicalPlan orders offered plans by
+// (creatures on battlefield, distinct sources, ascending refs lexicographic),
+// and falls back to the minimal offered plan with ok=false when the union of
+// offered sources admits a strictly better canonical subset.
+func TestCanonCanonicalPlanRule(t *testing.T) {
+	type srcSpec struct {
+		ref   uint16
+		types []string
+		zone  state.Zone // zero defaults to ZBattlefield
+	}
+	type actSpec struct {
+		srcIdx int
+		prod   decision.ManaAmount
+	}
+	type planSpec struct {
+		id   string
+		acts []actSpec
+	}
+	cases := []struct {
+		name     string
+		sources  []srcSpec
+		cost     decision.PaymentCost
+		plans    []planSpec
+		wantPlan int
+		wantOK   bool
+	}{
+		{
+			name: "land_beats_lower_ref_creature_for_G",
+			sources: []srcSpec{
+				{ref: 0x0097, types: []string{"Creature"}},
+				{ref: 0x0099, types: []string{"Land"}},
+			},
+			cost: decision.PaymentCost{Mana: decision.ManaAmount{0, 0, 0, 0, 1, 0}},
+			plans: []planSpec{
+				{id: "A-creature", acts: []actSpec{{0, decision.ManaAmount{0, 0, 0, 0, 1, 0}}}},
+				{id: "B-land", acts: []actSpec{{1, decision.ManaAmount{0, 0, 0, 0, 1, 0}}}},
+			},
+			wantPlan: 1,
+			wantOK:   true,
+		},
+		{
+			name: "two_lands_beat_one_creature_adding_two_mana",
+			sources: []srcSpec{
+				{ref: 0x0010, types: []string{"Creature"}},
+				{ref: 0x0020, types: []string{"Land"}},
+				{ref: 0x0021, types: []string{"Land"}},
+			},
+			cost: decision.PaymentCost{Mana: decision.ManaAmount{0, 0, 0, 0, 2, 0}},
+			plans: []planSpec{
+				{id: "one-creature-GG", acts: []actSpec{{0, decision.ManaAmount{0, 0, 0, 0, 2, 0}}}},
+				{id: "two-lands", acts: []actSpec{
+					{1, decision.ManaAmount{0, 0, 0, 0, 1, 0}},
+					{2, decision.ManaAmount{0, 0, 0, 0, 1, 0}},
+				}},
+			},
+			wantPlan: 1,
+			wantOK:   true,
+		},
+		{
+			name: "equal_creatures_and_sources_refs_3_9_beats_5_6",
+			sources: []srcSpec{
+				{ref: 3, types: []string{"Land"}},
+				{ref: 5, types: []string{"Land"}},
+				{ref: 6, types: []string{"Land"}},
+				{ref: 9, types: []string{"Land"}},
+			},
+			cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 1, 0}},
+			plans: []planSpec{
+				{id: "refs-5-6", acts: []actSpec{
+					{1, decision.ManaAmount{1, 1, 0, 0, 0, 0}},
+					{2, decision.ManaAmount{0, 0, 0, 0, 1, 0}},
+				}},
+				{id: "refs-3-9", acts: []actSpec{
+					{0, decision.ManaAmount{1, 0, 0, 0, 0, 0}},
+					{3, decision.ManaAmount{0, 1, 0, 0, 1, 0}},
+				}},
+			},
+			wantPlan: 1,
+			wantOK:   true,
+		},
+		{
+			name: "unmatched_picks_minimal_offered_not_plan_0",
+			sources: []srcSpec{
+				{ref: 1, types: []string{"Land"}},
+				{ref: 2, types: []string{"Land"}},
+				{ref: 3, types: []string{"Land"}},
+				{ref: 4, types: []string{"Land"}},
+			},
+			cost: decision.PaymentCost{Mana: decision.ManaAmount{1, 1, 0, 0, 0, 0}},
+			plans: []planSpec{
+				{id: "refs-2-4", acts: []actSpec{
+					{1, decision.ManaAmount{0, 1, 0, 0, 0, 0}},
+					{3, decision.ManaAmount{1, 0, 0, 0, 0, 0}},
+				}},
+				{id: "refs-1-3", acts: []actSpec{
+					{0, decision.ManaAmount{1, 0, 0, 0, 0, 0}},
+					{2, decision.ManaAmount{0, 1, 0, 0, 0, 0}},
+				}},
+			},
+			wantPlan: 1,
+			wantOK:   false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newTestCanonGame(0)
+			ids := make([]state.ObjID, len(tc.sources))
+			var bf []state.ObjID
+			for i, s := range tc.sources {
+				obj := c.e.G.AddObject(&cards.Card{Faces: []*cards.Face{{Types: s.types}}}, 0)
+				zone := s.zone
+				if zone == 0 {
+					zone = state.ZBattlefield
+				}
+				obj.Zone = zone
+				if zone == state.ZBattlefield {
+					bf = append(bf, obj.ID)
+				}
+				c.deal.dealt = append(c.deal.dealt, s.ref)
+				c.deal.nDealt = len(c.deal.dealt)
+				ids[i] = obj.ID
+			}
+			c.e.G.SetZone(state.ZBattlefield, 0, bf)
+			pa := &decision.PaymentAction{
+				ID:   tc.name,
+				Cast: decision.PlannedCast{Object: state.ObjID(len(tc.sources) + 1), Origin: "hand"},
+			}
+			for _, ps := range tc.plans {
+				p := decision.PaymentPlan{ID: ps.id, Cost: tc.cost}
+				for _, a := range ps.acts {
+					p.Activations = append(p.Activations, decision.PaymentActivation{
+						Source:   ids[a.srcIdx],
+						Produces: a.prod,
+					})
+				}
+				pa.Plans = append(pa.Plans, p)
+			}
+			pi, ok := c.canonicalPlan(pa)
+			if pi != tc.wantPlan || ok != tc.wantOK {
+				t.Fatalf("canonicalPlan = (pi=%d, ok=%v), want (%d, %v)", pi, ok, tc.wantPlan, tc.wantOK)
+			}
+		})
 	}
 }
 

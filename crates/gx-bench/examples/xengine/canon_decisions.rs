@@ -1,10 +1,9 @@
-//! Non-priority decision handlers for `CanonSession`: mana windows (canonical
-//! payment rule), attackers, blockers, trigger order, and `Choose` topics.
+//! Non-priority decision handlers for `CanonSession`: attackers, blockers,
+//! trigger order, and `Choose` topics (mana windows live in `canon_mana.rs`).
 
 use std::collections::BTreeMap;
 use std::mem::offset_of;
 
-use gx_core::control::cast::autopay::pure_ops;
 use gx_core::control::{
     Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, activate, cast, choose,
     combat, frame_at,
@@ -12,8 +11,8 @@ use gx_core::control::{
 use gx_core::legal::operand::{Action, Ref, decode, target};
 use gx_oracle::canon::{Pick, REF_NONE, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
+use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
-use gx_state::event::{EmitStore, mana as unit};
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d09_sba::SbaFrame;
@@ -29,96 +28,6 @@ type BlockOption = (u16, u32, u32);
 type BlockerGroup = (u16, u16, Vec<BlockOption>, bool);
 
 impl<P: Program> CanonSession<'_, P> {
-    pub(super) fn handle_mana_window(&mut self, d: Decision) -> Result<Outcome, StepError> {
-        let mut buf = [0u32; 1024];
-        let n = self.list_codes(&d, &mut buf);
-        let codes = &buf[..n];
-        if let Some(i) = codes
-            .iter()
-            .position(|&c| matches!(decode(c), Action::Done))
-        {
-            return self.apply_native(&d, i as u16);
-        }
-        let want = self
-            .locked_pips(&d)
-            .and_then(|p| self.short_mana_type(d.seat, &p));
-        let pick = self.pick_canonical_mana(codes, want);
-        if let Some((idx, code)) = pick {
-            self.used_mana.push(code);
-            return self.apply_native(&d, idx);
-        }
-        let fallback = codes
-            .iter()
-            .position(|&c| matches!(decode(c), Action::Abandon))
-            .unwrap_or(0) as u16;
-        self.apply_native(&d, fallback)
-    }
-
-    fn pick_canonical_mana(&mut self, codes: &[u32], want: Option<u8>) -> Option<(u16, u32)> {
-        let mut best_match: Option<(bool, u16, u8, u16, u32)> = None;
-        let mut best_any: Option<(bool, u16, u8, u16, u32)> = None;
-        for (i, &c) in codes.iter().enumerate() {
-            if self.used_mana.contains(&c) {
-                continue;
-            }
-            let Action::Mana { slot, ability } = decode(c) else {
-                continue;
-            };
-            let (card, face) = EmitStore::regions(self.g)
-                .slots
-                .get(usize::from(slot))
-                .map_or((0, 0), |s| (s.card, s.face));
-            let Some(ab) = self.book.ability(card, face, ability) else {
-                continue;
-            };
-            let key = (
-                ab.cost != [0; 8],
-                self.refs.ref_of(self.g, slot).unwrap_or(REF_NONE),
-                ability,
-                i as u16,
-                c,
-            );
-            if best_any.is_none_or(|b| (key.0, key.1, key.2) < (b.0, b.1, b.2)) {
-                best_any = Some(key);
-            }
-            if want.is_some_and(|t| pure_ops(&ab) & (1 << t) != 0)
-                && best_match.is_none_or(|b| (key.0, key.1, key.2) < (b.0, b.1, b.2))
-            {
-                best_match = Some(key);
-            }
-        }
-        best_match.or(best_any).map(|(_, _, _, i, c)| (i, c))
-    }
-
-    fn locked_pips(&mut self, d: &Decision) -> Option<[u8; 8]> {
-        let r = EmitStore::regions(self.g);
-        let f = frame_at(r.frames, r.control.used, d.frame)?;
-        let off = match f.kind {
-            FrameKind::Cast | FrameKind::Activate => {
-                usize::from(f.at) + offset_of!(CastFrame, plan)
-            }
-            _ => return None,
-        };
-        let mut pips = [0u8; 8];
-        pips.copy_from_slice(r.frames.get(off..off + 8)?);
-        Some(pips)
-    }
-
-    fn short_mana_type(&mut self, seat: u8, pips: &[u8; 8]) -> Option<u8> {
-        let cells = gx_core::mana::pool(self.g, seat);
-        (0..unit::TYPES as u8).find(|&t| {
-            let have: u32 = cells
-                .iter()
-                .filter(|&&c| {
-                    let k = unit::key_of(c);
-                    unit::class(k) == 0 && unit::ty(k) == t
-                })
-                .map(|&c| u32::from(unit::count(c)))
-                .sum();
-            u32::from(pips[usize::from(t)]) > have
-        })
-    }
-
     pub(super) fn handle_attackers(&mut self, d: Decision) -> Result<Outcome, StepError> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
