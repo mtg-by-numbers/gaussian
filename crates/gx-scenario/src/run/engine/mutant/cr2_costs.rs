@@ -57,6 +57,8 @@ group! {
     FlashbackStaysInGraveyard,
     /// Affinity for a card type reduces the spell's cost by nothing (CR 702.41a).
     AffinityCountsNothing,
+    /// A spell's own total-power cost reduction reduces the cost by nothing (CR 601.2f).
+    PowerReductionCountsNothing,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -71,7 +73,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoCostValueOne, &["202.3a"]),
     (M::ManaValueZero, &["202.3"]),
     (M::ModsDropped, &["118.7", "118.9d"]),
-    (M::GenericReducesColour, &["118.7a"]),
     (M::ColouredReductionLost, &["118.7b"]),
     (M::ColouredSurplusLost, &["118.7c"]),
     (M::ColourlessSurplusLost, &["118.7d"]),
@@ -93,11 +94,23 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the
 /// scenario stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::PendingLkiDropped,
-    &["702.33d", "608.2h"],
-    &["a-kicked-enters-trigger-reads-kicks-after-sba-death"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::GenericReducesColour,
+        &["118.7a"],
+        &["a-generic-reduction-leaves-coloured-pips"],
+    ),
+    (
+        M::PendingLkiDropped,
+        &["702.33d", "608.2h"],
+        &["a-kicked-enters-trigger-reads-kicks-after-sba-death"],
+    ),
+    (
+        M::PowerReductionCountsNothing,
+        &["601.2f"],
+        &["reduce-by-total-power-of-your-creatures"],
+    ),
+];
 
 impl super::hooks::Hooks for M {
     fn after<G: crate::run::engine::Layout>(

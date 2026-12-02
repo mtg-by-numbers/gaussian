@@ -24,13 +24,13 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::colour;
+use super::filter::{card_type, colour};
 use super::{Refusal, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::{Casting, FlashCost, Pips};
 use gx_ir::effect::Mana;
-use gx_ir::filter::Colour;
+use gx_ir::filter::{CardType, Colour};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -48,7 +48,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/1";
+pub const VERSION: &str = "casting/2";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -166,11 +166,81 @@ fn permission(p: &Value) -> Result<Casting, Refusal> {
     ))
 }
 
-/// "This spell costs {N} less": constants, generic or one colour that spills
-/// into generic (CR 118.7c).
+/// True when `v` is `ControlledBy(One(AbilityController))`.
+fn controlled_by_you(v: &Value) -> bool {
+    kind(v) == Some("ControlledBy")
+        && v.get("args").is_some_and(|one| {
+            kind(one) == Some("One")
+                && one
+                    .get("args")
+                    .is_some_and(|p| kind(p) == Some("AbilityController"))
+        })
+}
+
+/// The card type when `v` is `CardType(<name>)`.
+fn card_type_clause(v: &Value) -> Option<CardType> {
+    (kind(v) == Some("CardType"))
+        .then(|| v.get("args").and_then(Value::str))
+        .flatten()
+        .and_then(|s| card_type(s).ok())
+}
+
+/// A generic `ReduceCost` entry whose amount is the sum of power of permanents
+/// of one card type its caster controls on the battlefield (CR 601.2f, 118.7a).
+fn reduce_by_power(r: &Value) -> Option<CardType> {
+    if !matches!(r.get("color"), None | Some(Value::Null)) {
+        return None;
+    }
+    let amt = r.get("amount")?;
+    if kind(amt) != Some("Aggregate") {
+        return None;
+    }
+    let a = amt.get("args")?;
+    if a.get("aggregation").and_then(Value::str) != Some("Sum")
+        || a.get("property").and_then(Value::str) != Some("Power")
+    {
+        return None;
+    }
+    let objs = a.get("objects")?;
+    if kind(objs) != Some("Zone") {
+        return None;
+    }
+    let z = objs.get("args")?;
+    if kind(z) != Some("Permanent") {
+        return None;
+    }
+    match z.get("scope").and_then(only) {
+        Some(("Shared", v)) if v.str() == Some("Battlefield") => {}
+        _ => return None,
+    }
+    let f = z.get("filter")?;
+    if kind(f) != Some("AllOf") {
+        return None;
+    }
+    let [c0, c1] = f.get("args").and_then(Value::arr)? else {
+        return None;
+    };
+    if controlled_by_you(c0) {
+        card_type_clause(c1)
+    } else if controlled_by_you(c1) {
+        card_type_clause(c0)
+    } else {
+        None
+    }
+}
+
+/// "This spell costs {N} less": constants (generic or one colour that spills
+/// into generic, CR 118.7c), or a single generic reduction counted by the
+/// total power of the caster's permanents of one card type (CR 601.2f, 118.7a).
 fn reduce(rs: &Value) -> Result<Casting, Refusal> {
+    let entries = rs.arr().ok_or_else(|| shape("cost amount"))?;
+    if let [r] = entries
+        && let Some(t) = reduce_by_power(r)
+    {
+        return Ok(Casting::ReduceByPower(t));
+    }
     let mut out = Vec::new();
-    for r in rs.arr().ok_or_else(|| shape("cost amount"))? {
+    for r in entries {
         let n = amount(r.get("amount").unwrap_or(&Value::Null))?;
         let c = match r.get("color").and_then(Value::str) {
             None => None,

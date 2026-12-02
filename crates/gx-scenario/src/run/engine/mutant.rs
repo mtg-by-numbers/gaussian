@@ -155,7 +155,7 @@ groups! {
     life::Life + SCOPED,
     moves::Moves + HOMES,
     start::Start,
-    cast::Cast,
+    cast::Cast + SCOPED,
     rules::Rules,
     replace::Replace,
     leave::Leave,

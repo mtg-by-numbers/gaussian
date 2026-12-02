@@ -78,6 +78,15 @@ pub(super) fn row(
             per_types,
         });
     }
+    for &per_types in &w.reduce_by_power {
+        let mut p = [0u8; 8];
+        p[GENERIC] = 1;
+        row.casting.push(Casting {
+            flags: casting::flag::REDUCE | casting::flag::PER_POWER,
+            pips: p,
+            per_types,
+        });
+    }
     if let Mutation::Cr2Costs(m) = mutation {
         mutants(m, d, row)?;
     }
@@ -128,6 +137,10 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         // CR 702.41a broken: affinity reduces the cost by nothing.
         M::AffinityCountsNothing => {
             row.casting.retain(|c| !c.per_type());
+        }
+        // CR 601.2f broken: a total-power self reduction reduces the cost by nothing.
+        M::PowerReductionCountsNothing => {
+            row.casting.retain(|c| !c.per_power());
         }
         // CR 118.7a broken: a generic reduction takes from the first coloured pip.
         M::GenericReducesColour => on_reductions(row, |c| {

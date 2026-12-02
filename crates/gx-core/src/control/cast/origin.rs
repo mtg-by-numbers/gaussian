@@ -273,12 +273,12 @@ fn controls_legend<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// The spell's own fixed reduction, "this spell costs {N} less" (CR 601.2f,
-/// 118.7): the sum of the face's non-`per_type()` reduction records, zero for
+/// 118.7): the sum of the face's non-`counted()` reduction records, zero for
 /// a program with no casting record (one program read).
 pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, face: u8) -> Pips {
     let mut red: Pips = [0; 8];
     if prog.has_casting() {
-        for c in chars::casting_active(prog, card, face).filter(|c| c.reduces() && !c.per_type()) {
+        for c in chars::casting_active(prog, card, face).filter(|c| c.reduces() && !c.counted()) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);
             }

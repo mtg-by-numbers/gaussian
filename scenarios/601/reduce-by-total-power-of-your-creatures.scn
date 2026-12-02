@@ -1,0 +1,166 @@
+# A spell's own reduction counted by the total power of matching permanents its
+# caster controls reduces only generic mana, never below zero, and ignores
+# phased-out and opponents' permanents (CR 601.2f, 118.7a).
+scenario reduce-by-total-power-of-your-creatures
+cites 601.2f 118.7a
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce
+def "Hunger Titan" creature 12/12 cost {10}{G}{G} reduce-by-power "creature"
+def "Big Beast" creature 6/6 cost {0}
+def "Small Beast" creature 2/2 cost {0}
+def "Weak Beast" creature 0/3
+def "Hollow Beast" creature -2/2 cost {0}
+def "Green Glade" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+
+[setup]
+card p1 hand "Hunger Titan" as @titan
+card p1 hand "Break Bolt" as @break1
+card p1 hand "Break Bolt" as @break2
+card p1 hand "Break Bolt" as @break3
+card p1 hand "Phase Bolt" as @phase_land
+card p1 hand "Phase Bolt" as @phase
+card p1 hand "Big Beast" as @big2
+card p1 hand "Small Beast" as @small2
+card p1 hand "Big Beast" as @big3
+card p1 hand "Hollow Beast" as @hollow
+card p1 battlefield "Big Beast" as @big
+card p1 battlefield "Small Beast" as @small
+card p1 battlefield "Weak Beast" as @weak
+card p1 battlefield "Green Glade" as @land1
+card p1 battlefield "Green Glade" as @land2
+card p1 battlefield "Green Glade" as @land3
+card p1 battlefield "Green Glade" as @land4
+card p2 battlefield "Big Beast" as @p2big
+card p2 battlefield "Small Beast" as @p2small
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case (a): p1 controls Big Beast (6/6), Small Beast (2/2), Weak Beast (0/3)
+# and four lands -> total power 8 -> {2}{G}{G} left -> castable.
+[expect]
+castable @titan
+
+# Case (b): same creatures (total power 8, {2}{G}{G} left), only three lands.
+[actions]
+p1 cast @phase_land target @land4
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @land4
+not-castable @titan
+
+# Phased-out edge: four lands again, Big Beast phased out leaves only Small Beast (2) +
+# Weak Beast (0) phased in -> total power 2 -> {8}{G}{G} left -> not castable.
+[actions]
+p1 op PHASE_IN @land4
+p1 cast @phase target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @big
+not-castable @titan
+
+# Case (e): from (a), p1 destroys Big Beast -> total power 2 -> {8}{G}{G} left -> not castable.
+[actions]
+p1 op PHASE_IN @big
+p1 cast @break1 target @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @big graveyard
+not-castable @titan
+
+# Case (d): destroy Small Beast -> p1 controls only Weak Beast (power 0) and four lands.
+[actions]
+p1 cast @break2 target @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @small graveyard
+not-castable @titan
+
+# Case (c): destroy Weak Beast -> p2 still controls Big Beast and Small Beast, p1 has no
+# creatures and four lands -> opponents' creatures do not reduce p1's spell.
+[actions]
+p1 cast @break3 target @weak
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @weak graveyard
+not-castable @titan
+
+# Negative-power edges: Hollow Beast (-2/2) alone clamps total power to 0 (no underflow);
+# adding Big Beast (6/6) + Small Beast (2/2) sums to 6 ({4}{G}{G} left, not castable with 4 lands).
+[actions]
+p1 cast @hollow
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @titan
+
+[actions]
+p1 cast @big2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @small2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @titan
+
+# CR 118.7a + 601.2f TOTAL lock check: adding another Big Beast brings total power to
+# 6 + 2 + 6 - 2 = 12 (> 10 generic), leaving {G}{G} (generic reduction never reduces
+# coloured pips). One untapped land is not enough; two lands cast Hunger Titan and empty the pool.
+[actions]
+p1 op TAP @land2
+p1 op TAP @land3
+p1 op TAP @land4
+p1 cast @big3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @titan
+
+[actions]
+p1 op UNTAP @land2
+p1 activate @land1
+p1 activate @land2
+p1 cast @titan
+
+[expect]
+zone @titan stack
+pool p1 0

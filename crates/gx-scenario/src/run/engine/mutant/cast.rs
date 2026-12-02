@@ -53,7 +53,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PassIgnored, &["117.4"]),
     (M::TargetIgnored, &["601.2c"]),
     (M::ShareShifted, &["601.2d"]),
-    (M::XLeftOut, &["601.2f"]),
     (M::AnnounceIgnored, &["601.2b"]),
     (M::CastPassesPriority, &["117.3c"]),
     (M::ResolvePassesPriority, &["117.3b"]),
@@ -64,6 +63,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SorceryAnyTime, &["307.1", "505.6a"]),
     (M::AnnounceIgnored, &["107.3a"]),
 ];
+
+/// Claim-scoped wrong engines of this group, each with its CR ids and the
+/// scenario stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::XLeftOut,
+    &["601.2f"],
+    &["x-is-announced-and-paid"],
+)];
 
 /// A spell on the stack before a pass, for [`Mutation::NoTargetRecheck`].
 pub(in crate::run::engine) struct OnStack {
