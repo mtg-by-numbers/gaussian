@@ -1,0 +1,33 @@
+# CR 702.15c: if a source with lifelink leaves the battlefield before its
+# activated ability deals damage, its last known information supplies lifelink
+# so its controller still gains life. Because lifelink comes from a counter
+# removed when the creature dies, only LKI can supply it.
+scenario a-sacrificed-lifelink-source-still-gains-life
+cites 702.15c
+source cr-rule 702.15c
+seats 2
+format duel
+tag keyword damage activate
+def "Leech Flinger" creature 2/2 activated {0} "DEAL_DAMAGE ctx.self, r0, #2; RET" cost sacrifice this target player
+
+[setup]
+card p1 battlefield "Leech Flinger" as @flinger
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @flinger lifelink 1
+p1 activate @flinger target p2
+
+[expect]
+zone @flinger graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 18
+life p1 22

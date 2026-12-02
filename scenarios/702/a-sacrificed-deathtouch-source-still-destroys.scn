@@ -1,0 +1,31 @@
+# CR 702.2e: if a source with deathtouch leaves the battlefield before its
+# activated ability deals damage, its last known information supplies
+# deathtouch so one point of damage still destroys a 4/4 creature. Because
+# deathtouch comes from a counter removed when the creature dies, only LKI can
+# supply it.
+scenario a-sacrificed-deathtouch-source-still-destroys
+cites 702.2e
+source cr-rule 702.2e
+seats 2
+format duel
+tag keyword damage activate sba
+def "Venom Flinger" creature 1/1 activated {0} "DEAL_DAMAGE ctx.self, r0, #1; RET" cost sacrifice this target creature
+def "Filler Giant" creature 4/4
+
+[setup]
+card p1 battlefield "Venom Flinger" as @flinger
+card p2 battlefield "Filler Giant" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS @flinger deathtouch 1
+p1 activate @flinger target @giant
+p1 pass
+p2 pass
+
+[expect]
+zone @flinger graveyard
+zone @giant graveyard
