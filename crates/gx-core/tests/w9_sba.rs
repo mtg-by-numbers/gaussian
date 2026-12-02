@@ -164,10 +164,10 @@ fn reference(p: &Snap) -> Vec<Event> {
     let exile = zone::exile(p.n);
     let has = |set: &[u8], i: usize| set.get(i / 8).is_some_and(|b| b & (1 << (i % 8)) != 0);
     let mut moved = vec![0u8; p.slots.len() / 8];
-    for leaving in [false, true] {
+    for phase in 0..3u8 {
         for (c, set) in p.sets.iter().enumerate() {
             let stays = matches!(c, obj::COUNTERS | obj::EQUIPMENT | obj::UNATTACHABLE);
-            if stays == leaving {
+            if u8::from(!stays) + u8::from(matches!(c, obj::LETHAL | obj::DEATHTOUCH)) != phase {
                 continue;
             }
             let elsewhere = matches!(c, obj::TOKEN_GONE | obj::COPY_GONE | obj::COMMANDER_RETURN);

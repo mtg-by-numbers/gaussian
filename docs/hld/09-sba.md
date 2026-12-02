@@ -208,7 +208,8 @@ propose: batch = Undesignate(owner, CMDR_RETURN) per seat with a decided command
                + SbaChecked(seats with the drew-from-empty flag)                     # 704.5b
                + 704.5n, 704.5p, 704.5q rows for every set bit, a moving slot included
                + DeathtouchSeen(slot) per 704.5h mark read, indestructible or not   # clears the mark
-               + one move per set bit, in check then slot order (no zone: skipped)
+               + one move per set bit, cease and non-destroy checks before 704.5g/704.5h,
+                 each in check then slot order (no zone: skipped)
                + SeatLeaves(losers)
          #   set bits: built checks only, each set read in place in the frame, a u64 word
          #   at a time up to the slot high-water mark; a zero word costs one compare
@@ -242,10 +243,19 @@ rows are bookkeeping, so a pass with only them performs nothing.
 The propose stage never copies the frame: it walks each built check's set
 where it lies in the frame, one u64 word at a time, and stops at the slot
 high-water mark (no slot past it has held an object, so no check has a
-candidate there). A word with no bit set costs one compare, and each set bit
-costs its row, so the stage is O(candidates) plus S/64 compares per built
-check; the rows and their order are those of a scan of every slot for every
-check. The legend choice copies only the 704.5j set.
+candidate there). Checks are staged in three groups: actions that keep their
+object in place (704.5n, 704.5p, 704.5q, and 704.5x/704.5y protector
+designations), then cease and non-destroy leaving checks (704.5d, 704.5e,
+704.5f, 704.5i, 704.5j, 704.5m, 704.5v, 704.5w, 704.5x/704.5y with no legal
+protector, 704.6d), and finally the destroy checks (704.5g, 704.5h). One shared
+`moved` bitmap ensures only the first leaving check moves a slot, so staging
+non-destroy checks ahead of destroy checks prevents a regeneration shield or
+destroy-only replacement from intercepting a permanent that is also leaving by
+a non-destroy SBA in the same pass (CR 704.3). A word with no bit set costs one
+compare, and each set bit costs its row, so the stage is O(candidates) plus
+S/64 compares per built check; the rows and their order match a scan of every
+slot for every check in that group order. The legend choice copies only the
+704.5j set.
 
 A seat can leave between the gather and the batch (a concession at a
 choice). Its departure can end a control effect and hand a pending legend

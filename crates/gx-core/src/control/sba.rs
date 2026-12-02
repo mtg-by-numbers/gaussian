@@ -18,10 +18,11 @@
 //!    `SbaChecked` when a seat drew from an empty library (704.5b), 704.5n,
 //!    704.5p and 704.5q's rows for every candidate (a slot that also moves
 //!    included, so a replaced destroy still loses its counters), then one
-//!    move per slot in check then slot order: a plain move (704.5d, 704.5f,
-//!    704.5i, 704.5j) or a destroy (704.5g, 704.5h), then one `SeatLeaves`
-//!    for the losing seats (704.5a to 704.5c, 704.6c). One `DeathtouchSeen`
-//!    per candidate of 704.5h's mark goes before the moves.
+//!    move per slot: cease and non-destroy moves (704.5d, 704.5e, 704.5f,
+//!    704.5i, 704.5j, 704.5m, 704.5v, 704.5w, 704.5x, 704.5y, 704.6d) before
+//!    destroy moves (704.5g, 704.5h), each in check then slot order, then one
+//!    `SeatLeaves` for the losing seats (704.5a to 704.5c, 704.6c). One
+//!    `DeathtouchSeen` per candidate of 704.5h's mark goes before the moves.
 //! 4. **Leave**: on the frame's next entry, the seats whose left flag the
 //!    batch set (never the staged list: a replacement may drop a
 //!    `SeatLeaves`) get the rest of their departure (800.4a) and, when one
@@ -53,7 +54,7 @@ mod rows;
 mod siege;
 
 pub use self::resumed::resumed;
-use self::rows::{Rows, from_elsewhere, has, losers, put_bit, stays, word_has};
+use self::rows::{DESTROYS, Rows, destroys, from_elsewhere, has, losers, put_bit, stays, word_has};
 pub use self::rows::{bits, forget_left};
 use super::size::frame_size;
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
@@ -558,7 +559,7 @@ fn stage_rows<G: EmitStore>(
         for c in (0..OBJ_CHECKS)
             .filter(|&c| OBJ_BUILT & (1 << c) != 0 && protector::MASK & (1 << c) == 0)
         {
-            if stays(c) != leaving {
+            if stays(c) != leaving && (!leaving || !destroys(c)) {
                 b.stage_check(c, obj_set(r.frames, f, sb, c), &mut moved, &mut rows)?;
             }
         }
@@ -571,6 +572,9 @@ fn stage_rows<G: EmitStore>(
                 &mut rows,
             )?;
         }
+    }
+    for c in DESTROYS {
+        b.stage_check(c, obj_set(r.frames, f, sb, c), &mut moved, &mut rows)?;
     }
     if losers != 0 {
         rows.push(Event::new(K::SeatLeaves, 0).with_b(u32::from(losers)))?;
