@@ -16,6 +16,7 @@
 # REPORT_DIFF=FILE gives mutants a diff to use instead of asking git for one;
 # REPORT_HEAD_TIME=EPOCH overrides HEAD's committer timestamp for mutants-sweep;
 # REPORT_OUT=DIR overrides the output directory (default target/static-report);
+# REPORT_COVERAGE_LCOV=FILE overrides the all-inputs LCOV used to classify survivors;
 # REPORT_NO_TOOLS=1 skips the tool install (the tests set it).
 #
 # cargo-mutants copies the whole source tree into $TMPDIR before it builds, and /tmp can be RAM on
@@ -125,6 +126,34 @@ run_with_deadline() {
 	return "$rc"
 }
 
+# Join missed.txt survivors to corpus line coverage when an LCOV file is available.
+classify_mutants_coverage() {
+	local missed="$OUT/mutants.out/missed.txt"
+	[ -f "$missed" ] || return 0
+	if [ -n "${REPORT_COVERAGE_LCOV:-}" ]; then
+		if [ -f "$REPORT_COVERAGE_LCOV" ]; then
+			python3 -I tools/coverage/coverage.py mutants \
+				--missed "$missed" \
+				--lcov "$REPORT_COVERAGE_LCOV" || true
+		else
+			echo "mutants: no coverage data; survivors not classified"
+		fi
+		return 0
+	fi
+	local f has_lcov=0
+	for f in target/coverage/*/all.lcov; do
+		if [ -f "$f" ]; then
+			has_lcov=1
+			break
+		fi
+	done
+	if [ "$has_lcov" -eq 1 ]; then
+		python3 -I tools/coverage/coverage.py mutants --missed "$missed" || true
+	else
+		echo "mutants: no coverage data; survivors not classified"
+	fi
+}
+
 # Run baseline (`cargo test -p gx-scenario --test real`), then cargo-mutants judged by the
 # scenario corpus (`--test-package gx-scenario --cargo-arg=--test --cargo-arg=real`).
 # cargo-mutants 27.1.0 ignores `--test-package` during its own Baseline scenario (running the
@@ -185,6 +214,7 @@ run_mutants_corpus() {
 		--expected "$expected" \
 		--tsv "$OUT/mutants-survivors.tsv" \
 		"${extra[@]}"
+	classify_mutants_coverage
 }
 
 mutants() {

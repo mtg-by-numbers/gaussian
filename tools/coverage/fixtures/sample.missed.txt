@@ -1,0 +1,6 @@
+crates/gx-core/src/act.rs:468:21: replace && with || in commit_body
+crates/gx-core/src/alpha.rs:84:12: replace == with != in alpha_branch
+crates/gx-core/src/alpha.rs:10:5: replace + with - in alpha_entry
+crates/gx-core/src/sub/beta.rs:2:9: delete ! in beta_merged
+crates/gx-view/src/delta.rs:20:15: delete match arm Kind::Other in Delta::step
+crates/gx-other/src/unlinked.rs:7:3: replace < with <= in unlinked_fn
