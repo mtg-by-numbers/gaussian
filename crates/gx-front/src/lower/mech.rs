@@ -6,7 +6,8 @@
 //! - it carries a parameter the engine reads from the face: protection
 //!   from colours (CR 702.16a), landwalk for a basic land type (702.14a),
 //!   enchant (702.5a), equip and fortify (702.6a, 702.67a), devoid
-//!   (702.114a) become a parameterised [`Keyword`];
+//!   (702.114a), morph and disguise (702.37a, 702.168a) become a parameterised
+//!   [`Keyword`];
 //! - it expands into an ability the compiler already takes: outlast
 //!   (702.107a) is a sorcery-speed `{cost}, {T}` ability that puts a +1/+1
 //!   counter on its source;
@@ -52,13 +53,15 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 6] = [
+pub const MECHANICS: [&str; 8] = [
     "Outlast",
     "Fortify",
     "Soulshift",
     "Reinforce",
     "Afterlife",
     "TrampleOverPlaneswalkers",
+    "Morph",
+    "Disguise",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -321,6 +324,22 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 return Err(refused());
             }
             Ok(Ability::Keyword(Keyword::TrampleOverPlaneswalkers))
+        }
+        // CR 702.37a, 708.4: morph — cast face down for {3}, turn face up
+        // for its morph cost.
+        "Morph" => {
+            if !null(x.get("amount")) || !null(x.get("filter")) {
+                return Err(refused());
+            }
+            Ok(Ability::Keyword(Keyword::Morph(c()?)))
+        }
+        // CR 702.168a, 708.4: disguise — cast face down for {3} with
+        // ward {2}, turn face up for its disguise cost.
+        "Disguise" => {
+            if !null(x.get("amount")) || !null(x.get("filter")) {
+                return Err(refused());
+            }
+            Ok(Ability::Keyword(Keyword::Disguise(c()?)))
         }
         _ => Err(refused()),
     }

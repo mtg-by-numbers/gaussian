@@ -32,7 +32,9 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
     match a {
         Ability::Activated { cost, body, .. } => parts_colours(&cost.parts) | pay(body),
         Ability::Spell(body) | Ability::Triggered { body, .. } => pay(body),
-        Ability::Keyword(Keyword::Equip(m) | Keyword::Fortify(m)) => cost_colours(m),
+        Ability::Keyword(
+            Keyword::Equip(m) | Keyword::Fortify(m) | Keyword::Morph(m) | Keyword::Disguise(m),
+        ) => cost_colours(m),
         Ability::Scoped(x) => ability_colours(&x.ability),
         Ability::Casting(x) => match &**x {
             Casting::Flashback(FlashCost::Mana(m))

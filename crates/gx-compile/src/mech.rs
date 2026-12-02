@@ -17,6 +17,11 @@
 //! - Devoid (702.114a): a characteristic-defining ability, so the face's
 //!   colours are none in every zone (604.3, 613.3); its bit is set for
 //!   filters that ask.
+//! - Morph (702.37a) and disguise (702.168a): records the turn-face-up cost
+//!   and disguise flag in [`Mech::morph`] (the face-down cast cost is always
+//!   `{3}`, CR 708.4). A noncreature face, `{X}` cost, or duplicate morph
+//!   refuses `engine:morph variant`; a flex pip refuses
+//!   `engine:flex pip in ability cost`.
 //!
 //! Every other keyword is a bit ([`crate::layout::keyword_bit`]).
 //!
@@ -59,6 +64,9 @@ pub struct Mech {
     pub landwalk: u8,
     /// Printed trample over planeswalkers (CR 702.19c, 702.19e).
     pub trample_over_planeswalkers: bool,
+    /// Face-down turn-face-up cost and whether it is Disguise (ward `{2}`,
+    /// CR 702.37a, 702.168a). Not the face-down cast cost (`{3}`, CR 708.4).
+    pub morph: Option<(Pips, bool)>,
 }
 
 /// The signature bit of a parameterised keyword, 0 for one with none.
@@ -161,6 +169,16 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
         }
         Keyword::Equip(_) => return Err("engine:equip variant".into()),
         Keyword::Fortify(_) => return Err("engine:fortify variant".into()),
+        Keyword::Morph(m) | Keyword::Disguise(m) => {
+            if !m.flex.is_empty() {
+                return Err("engine:flex pip in ability cost".into());
+            }
+            if !c.is(gx_ir::filter::CardType::Creature) || m.x > 0 || row.mech.morph.is_some() {
+                return Err("engine:morph variant".into());
+            }
+            row.mech.morph = Some((pips(&m), matches!(k, Keyword::Disguise(_))));
+            return Ok(());
+        }
         _ => return Ok(()),
     };
     if row.abilities.len() == MAX_ABILITIES {
