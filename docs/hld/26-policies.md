@@ -168,14 +168,15 @@ See [State encoding](../state-encoding.md#the-canonical-decision-encoding) for e
 When two traces differ, `parity.py` names the **first divergence** and its class:
 
 <details>
-<summary>Full numbers: first-divergence classes, 10 rows</summary>
+<summary>Full numbers: first-divergence classes, 11 rows</summary>
 
 | Class | Seen as | Usually | Action |
 |---|---|---|---|
 | `start` | `S` at `k = 0` differs | adapter setup (deal, commander, life) | fix the adapter |
 | `unencodable` | `X ... unencodable` line | adapter vocabulary gap (excluded from rate) | extend `canon` |
 | `payment` | `S` differs only in tapped flags or mana pool | adapter auto-pay choice | apply canonical payment rule |
-| `policy` | same `options-hash`, different `chosen` | drift in a policy copy | check golden vectors |
+| `botview` | `B` hash differs before `D` | adapter facts/declared bug, or derived `perm.*` rules diff | decode `U` fields; fix adapter or triage |
+| `policy` | same `B` and `options-hash`, different `chosen` | bot copies disagree on identical input | check golden vectors; `detail.repro` |
 | `sequence` | different record tag, `k`, `seat`, `kind` or `purpose` | grain mismatch or turn/trigger rule | triage |
 | `options` | same decision, different `n` or `options-hash` | rules: legality, timing, affordability | triage |
 | `projection` | same decisions, `S` hash differs | rules: resolution, triggers, SBA, combat | triage |
@@ -185,7 +186,88 @@ When two traces differ, `parity.py` names the **first divergence** and its class
 
 </details>
 
-Triage never uses majority vote. Every rules-class divergence (`sequence`, `options`, `projection`, `terminal`) is checked against a CR id: a gaussian error becomes an issue with a failing `gx-scenario` repro using stand-in cards; a gorge or dirac error goes to a gorge ticket; a third-party engine error stays in the untracked run report.
+Triage never uses majority vote. Every rules-class divergence (`sequence`, `options`, `projection`, `terminal`, or a `perm.*` `botview` diff) is checked against a CR id: a gaussian error becomes an issue with a failing `gx-scenario` repro using stand-in cards; a gorge or dirac error goes to a gorge ticket; a third-party engine error stays in the untracked run report.
+
+## The portable heuristic
+
+A canonical policy sees only `CanonCtx` and sorted `u64` options while the projection stays an opaque hash, so `canon-fixed` and `canon-random` cannot inspect cards or permanents. Gaussian's native `heuristic` reads gaussian's `SeatView` with `chars` pulled, which exists on no other engine, so neither plays sensibly everywhere. To run one sensible bot on all four engines, every adapter builds a shared **bot view** ([`canon/view.rs`](../../crates/gx-oracle/src/canon/view.rs)) at each decision and answers with the **portable heuristic** (`canon-heuristic`, [`canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs)).
+
+```mermaid
+flowchart LR
+  GA["gaussian, gorge, dirac"] --> AD["engine adapter"]
+  TP["third-party engine"]:::engine --> AD
+  FF[("facts file")] -.-> AD
+  AD --> PR[("projection")] & HA[("hand")] & CA[("castable")] & PM[("perm")] & DC[("declared")]
+  PR & HA & CA & PM & DC --> BV["bot view"]:::key
+  BV --> CH["canon-heuristic"]
+  CH --> IX["option index"]
+```
+
+### The bot view
+
+The bot view v1 encoding is little endian with a `u16` count before every list, and `BotView::hash` computes FNV-1a 64 over all eight parts. Life, lost flags, hand and library counts, controller, tapped state, damage, counters, attachments, zones and the stack zone come straight from `projection`.
+
+<details>
+<summary>Full numbers: bot view v1 bytes, 8 rows</summary>
+
+| # | Part | Fields and widths | Source |
+|---|---|---|---|
+| 1 | `projection` | exact `Projection::bytes`; adapter sets `priority` to the answering seat | engine sync-point projection |
+| 2 | `version` | `u8` = `1` (`VIEW_VERSION`) | constant |
+| 3 | `seat` | `u8`, answering seat | decision context |
+| 4 | `mulligans` | `u8`, mulligans this seat took this game (`0` in parity runs) | engine state |
+| 5 | `hand` | `u16` count, then `CardFacts { card: u16, mana_value: u8, types: u8 }` (4 bytes), ascending `card` | answering seat's hand and facts file |
+| 6 | `castable` | `u16` count, then `CardFacts` (4 bytes), ascending `card`, deduplicated | `a` of every `CAST` option not in `hand` and facts file |
+| 7 | `perm` | `u16` count (matching projection battlefield count), then `PermFacts { power: i16, toughness: i16, types: u8, keywords: u8, status: u8, combat: u16 }` (9 bytes) | engine derived state, projection battlefield order |
+| 8 | `declared` | `u16` count, then `Pick { creature: u16, other: u16 }` (4 bytes), pick order | earlier `ATTACK` or `BLOCK` picks of this declaration |
+
+</details>
+
+Bit fields and numeric bounds (undefined bits are always zero):
+
+- **`types` (`view_types`):** `LAND` `0x01`, `CREATURE` `0x02`, `ARTIFACT` `0x04`, `ENCHANTMENT` `0x08`, `PLANESWALKER` `0x10`, `INSTANT` `0x20`, `SORCERY` `0x40`, `BATTLE` `0x80`.
+- **`keywords` (`view_kw`, current after CR 613 layers; bits 6 to 7 zero):** `FLYING` `0x01`, `REACH` `0x02`, `DEATHTOUCH` `0x04`, `MENACE` `0x08`, `HASTE` `0x10`, `DEFENDER` `0x20`.
+- **`status` (`view_status`; bits 2 to 7 zero):** `ATTACKING` `0x01`, `SICK` `0x02` (not continuously controlled since its controller's most recent turn began, CR 302.6, ignoring haste). `combat` carries the defender ref while attacking, else `REF_NONE` (`0xFFFF`); `power` and `toughness` are current CR 208.3 values after CR 613 layers, clamped to `i16`.
+
+Static **card facts** come from one `facts.tsv` written by gaussian's driver beside the start file (never committed): a `# facts/1` header followed by tab-separated `deck`, `index`, `mana_value` (`0..=255`) and `types` (two lowercase hex digits). A dealt ref joins through `dealt_index` (`dealt_seat` and `dealt_pos` into the start line's card list), while created objects have no row and read `(0, 0)`. Hidden information stays masked: only the answering seat's hand is listed, facts are joined only for `hand` and `castable`, and battlefield permanents carry engine-computed current values so a face-down permanent reads as the 2/2 it is (CR 708.2).
+
+Three adapter obligations (grain rules 7 to 9) extend the canonical contract:
+
+- **Grain rule 7 (pre-declaration snapshot):** during an attack or block declaration, every bot view holds the state before the first pick while `declared` carries the picks made so far in pick order (an adapter whose engine applies each pick immediately caches the pre-declaration state).
+- **Grain rule 8 (`B` and `U` trace records):** emit one `B` record (`view-hash`) before each `D` answered by `canon-heuristic`, after any `S` at that `k`, plus a verbose `U` record with the raw hex bytes; neither enters the perf-mode `rolling` digest (letters are clear of `gx-policy::obs` records `A V Q K W R H T`).
+- **Grain rule 9 (missing facts):** a dealt ref with no row in `facts.tsv` stops the game with `X ... unencodable facts`.
+
+### Decision rules
+
+`canon_heuristic(view, options, kind, purpose, seed) -> u16` is stateless, integer-only, allocation-free, never panics, and breaks ties by lowest canonical option index. Combat checks define `pw` as power, `rt` as toughness minus damage, `survives(x, y)` as `pw(y) <= 0` or (`y` lacks deathtouch and `pw(y) < rt(x)`), and `kills(x, y)` as `pw(x) > 0` and (`x` has deathtouch or `pw(x) >= rt(y)`).
+
+<details>
+<summary>Full numbers: canon-heuristic rules by decision kind, 6 rows</summary>
+
+| Decision kind | Rule |
+|---|---|
+| `mulligan` (`MULLIGAN`) | Keep if `hand` has 2 to 5 lands or `mulligans >= 1`, else mulligan (first matching option; else `0`). |
+| `priority` (`PRIORITY`) | Pass if the stack zone is non-empty. In own precombat or postcombat main phase: first `PLAY_LAND`, else the non-instant `CAST` of highest `mana_value`, else pass. In an opponent's end step: the instant `CAST` of highest `mana_value`, else pass. Otherwise pass (never `ACTIVATE`). |
+| `attack` (`ATTACK`) | Focus `F` is the live opponent with lowest life; ties break over tied seats ascending via `seed::draw(seed, seat, turn, FOCUS_SALT, count)` (`FOCUS_SALT` matches `tag::TIEBREAK`, ordinal = turn number so one declaration keeps one focus; [Seeding](../seeding.md)). Attack `F` when `pw(c) > 0` and either lethal (sum of `max(pw, 0)` of own untapped non-defender creatures that are not sick or have haste `>= life(F)`) or safe (no untapped creature of `F` able to block `c` — flying needs flying or reach — both survives `c` and kills `c`); else no attack. |
+| `block` (`BLOCK`) | Consider `BLOCK` options whose attacker is on the battlefield, not yet in `declared`, and lacks `MENACE`. Pick the highest-power attacker that `b` survives and kills; else, if unblocked incoming attackers at this seat total `>= life(me)`, pick the highest-power eligible attacker (chump); else no block. |
+| `choose` (`CHOOSE`) | If any `TARGET` option exists: lowest-life live opponent seat; else highest-power opponent creature; else highest-power own creature; else index `0`. |
+| `order` and any other (`ORDER`, `_`) | Index `0` (yes before no, lowest mode, smallest number, canonical trigger order). |
+
+</details>
+
+**Deliberately not done:** activated abilities, responses on a non-empty stack zone, choosing `X` or modes (always index `0`), ordering triggers, attacking planeswalkers or battles, double-blocking, first strike, double strike, trample, lifelink, indestructible, predicting effects, holding back blockers, or keeping memory between decisions.
+
+### Equality across copies
+
+Two implementations run the same contract and are pinned against shared golden files so any divergence separates engine rules bugs from adapter or policy drift:
+
+- **Two copies:** the Rust copy in [`crates/gx-oracle/src/canon/heuristic.rs`](../../crates/gx-oracle/src/canon/heuristic.rs) (`core`-only, compiled by gaussian and the third-party engine) and the Go copy in `xcanon` (run by gorge and dirac).
+- **Two golden files:** [`botview.tsv`](../../tools/xengine/parity/golden/botview.tsv) (`name view_json view_hex view_hash`) and [`heuristic.tsv`](../../tools/xengine/parity/golden/heuristic.tsv) (`name seed kind purpose options view_hash expected view_json`) under `tools/xengine/parity/golden/`. Rewriting either with `GX_WRITE_GOLDEN=1` from Rust is an owner-visible contract change.
+- **Readers:** Rust [`botview_golden.rs`](../../crates/gx-oracle/tests/botview_golden.rs) and [`heuristic_golden.rs`](../../crates/gx-oracle/tests/heuristic_golden.rs); Go `internal/xcanon/heuristic_test.go` (`TestGoldenBotView` and `TestGoldenHeuristic` under `GX_GOLDEN_DIR`); Python [`test_parity.py`](../../tools/xengine/parity/test_parity.py), which decodes every `view_hex` in `botview.tsv` back to its JSON and verifies `botview` and `policy` divergence fixtures.
+- **Divergence classes (`parity.py`):** [`parity.py`](../../tools/xengine/parity/parity.py) walks each game's `D`, `S`, `B`, `E` and `X` records in file order with `O`, `P` and `U` as side data. A differing `S` is `projection` (or `start` at `k = 0`, or `payment` when only tapped flags or mana pools differ). A differing `B` before `D` is `botview`, with differing field names decoded from `U` bytes (a facts-join or `declared` difference is an adapter bug; a `perm.*` difference is rules triage). Matching `B` with differing `D` options is `options`. Matching `B` and `D` options with a differing `chosen` index is `policy`, which now strictly means the two bot copies disagree on identical input; when `O` and `U` are present at `k`, `parity.py` emits `detail.repro` with the exact inputs of the missing `heuristic.tsv` golden row.
+- **Native `heuristic`:** gaussian's native `gx_policy::Heuristic` stays frozen as gaussian's native yardstick (it answers native mana windows and declarations); new playing rules go into `canon-heuristic`.
+
+Rules designed here: None.
 
 ## Read-sets, write-sets, cost
 

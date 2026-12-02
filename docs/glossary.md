@@ -418,7 +418,7 @@ Terms of the scenario, wire protocol, service, analytics and encoder docs.
 Terms of the bot policy, deterministic seeding, view mode and cross-engine parity docs.
 
 <details>
-<summary>Policies and parity terms: 15 rows</summary>
+<summary>Policies and parity terms: 18 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -428,8 +428,11 @@ Terms of the bot policy, deterministic seeding, view mode and cross-engine parit
 | **canonical decision** | An engine-neutral parity decision (`gx-oracle::canon`) holding a seat, kind, purpose and sorted `u64` canonical actions, answered by its sorted index. | an engine-native legal list | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
 | **canonical action** | One `u64` option in a canonical decision (`act:8 \| a:16 \| b:16 \| x:16 \| flags:8`), naming objects by deal id or creation order rather than store slots. | an engine action code | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
 | **deal id** | The `u16` object ref (`16 + seat*128 + pos`) assigned to a card from its seat and position in the shared start file (commanders, hand, then library top first). | a store slot; a CIx | [26](hld/26-policies.md), [State encoding](state-encoding.md) |
+| **bot view** | The canonical record (`gx_oracle::canon::BotView`) a portable bot reads at one canonical decision: sync-point projection, answering seat's hand, castable card facts, current permanent facts and earlier declaration picks. | a seat view; a state blob | [26](hld/26-policies.md), [Bots and policies](policies.md) |
+| **card facts** | Printed mana value and card types per deck card (`gx_oracle::canon::CardFacts`), read from the run's facts file and joined by deal id. | deck facts (`gx-prog::card::DeckFacts`); engine `chars` | [26](hld/26-policies.md) |
+| **portable heuristic** | The stateless, integer-only bot (`canon-heuristic`, `gx_oracle::canon::canon_heuristic`) that every parity engine runs over a bot view, pinned across Rust and Go by shared golden files. | gaussian's native `heuristic` baseline | [26](hld/26-policies.md), [Bots and policies](policies.md) |
 | **parity run** | A four-engine run (gaussian, gorge, dirac, third-party engine) over shared start deals under one canonical policy, compared offline by trace (`parity.py`). | a standalone perf run | [26](hld/26-policies.md), [Bots and policies](policies.md) |
-| **first divergence** | The earliest trace line where two engines disagree in a parity game, classified as `start`, `sequence`, `options`, `policy`, `projection`, `payment` or `terminal`. | a majority vote | [26](hld/26-policies.md) |
+| **first divergence** | The earliest trace line where two engines disagree in a parity game, classified as `start`, `sequence`, `options`, `botview`, `policy`, `projection`, `payment` or `terminal`. | a majority vote | [26](hld/26-policies.md) |
 | **agreement depth** | The number (or fraction) of canonical decisions two engines agree on in a parity game before the first divergence. | decision count | [26](hld/26-policies.md) |
 | **full view** | `gx_encode::FullView`: the unmasked projection of a store that adds opponents' hands and every library to the seat view's layout, for analysis only. | a seat view | [State encoding](state-encoding.md) |
 | **clairvoyant policy** | A bot implementing `gx_policy::ClairvoyantPolicy` over `&FullView`; never a `Policy`, refused at live server tables and excluded from parity runs. | a fair masked policy | [26](hld/26-policies.md) |
