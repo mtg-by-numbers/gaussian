@@ -6,8 +6,7 @@
 
 gx_alloc::install!();
 
-#[allow(dead_code)]
-#[path = "canon_golden/proj_cases.rs"]
+#[path = "botview_golden/proj.rs"]
 mod proj_cases;
 
 #[path = "botview_golden/cases.rs"]
