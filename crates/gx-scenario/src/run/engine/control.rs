@@ -7,6 +7,7 @@ use super::{Bound, Counts, Game, Layout, ScenarioTape, at, not_impl, refused};
 use crate::dsl::{Action, Arg, Lined, Scenario, Setup, Verb, Zone};
 use crate::run::Refusal;
 use gx_core::control::{self as ctl, Ctx, Env, FrameKind, Outcome, StepError};
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{self, class, code};
 use gx_state::journal::Full;
 use gx_state::store::ObjRef;
@@ -186,7 +187,7 @@ impl<G: Layout> Game<G> {
                     let slot = self
                         .live_slot(h)
                         .ok_or_else(|| refused(format!("@{h} is gone")))?;
-                    code(class::CHOOSE, slot as u32)
+                    code(class::CHOOSE, OBJECT_BASE + slot as u32)
                 }
                 Some(Arg::Int(i)) => code(class::CHOOSE, u32::try_from(*i).unwrap_or(u32::MAX)),
                 Some(Arg::Word(w)) if w == "yes" => code(class::CHOOSE, 1),
@@ -400,6 +401,10 @@ impl<G: Layout> Game<G> {
         let source = match (a.verb, a.args.first()) {
             (Verb::Choose, Some(Arg::Handle(h))) => self.live_slot(h),
             _ => None,
+        };
+        let want = match (dec.topic, source) {
+            (ctl::Topic::Library, Some(slot)) => code(class::CHOOSE, slot as u32),
+            _ => want,
         };
         let fast = match (dec.topic, source) {
             (ctl::Topic::Replacement, Some(_)) => None,

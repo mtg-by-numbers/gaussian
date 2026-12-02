@@ -19,11 +19,12 @@
 //! APNAP round all take effect together after the last seat chose.
 //!
 //! The legal list, in canonical (ascending code) order: one
-//! `CHOOSE | slot` per candidate by slot, then `DONE` once `min` picks are
-//! made. A yes-or-no choice is `CHOOSE | 0` (no) and `CHOOSE | 1` (yes); its
-//! answers are two seat masks in the pick set's first two bytes (answered,
-//! yes). With fewer candidates than `min`, the seat picks every one it can
-//! (CR 101.3, as much as possible).
+//! `CHOOSE | OBJECT_BASE + slot` per candidate by slot for object kinds
+//! (`HAND`, `PERMANENT`, `OBJECT`; `LIBRARY` keeps bare `slot`), then `DONE`
+//! once `min` picks are made. A yes-or-no choice is `CHOOSE | 0` (no) and
+//! `CHOOSE | 1` (yes); its answers are two seat masks in the pick set's first
+//! two bytes (answered, yes). With fewer candidates than `min`, the seat picks
+//! every one it can (CR 101.3, as much as possible).
 //!
 //! The frame keeps the APNAP round's first seat in `start`. 04's frame
 //! table still gives the frame as 24 bytes, without the pick set (handoff,
@@ -43,6 +44,7 @@ use super::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
     step,
 };
+use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use gx_view::chars;
 use gx_view::derive::{Buffer, View, ViewId};
@@ -567,9 +569,16 @@ pub fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Err(StepError::Unbuilt(d.kind))
 }
 
-/// Answers a choice: `DONE` ends the seat's picks; `CHOOSE | x` adds slot
-/// `x` to the pick set (or records yes or no) and counts the pick. Nothing
-/// outside the frame changes until [`run`] delivers.
+/// Base added to a slot operand for kind `k`: [`OBJECT_BASE`] for object
+/// choices (`HAND`, `PERMANENT`, `OBJECT`), `0` for `LIBRARY` (not an object
+/// operand; `Operand::Library`).
+const fn slot_base(k: u8) -> u32 {
+    if k == kind::LIBRARY { 0 } else { OBJECT_BASE }
+}
+
+/// Answers a choice: `DONE` ends the seat's picks; `CHOOSE | base + slot` adds
+/// `slot` to the pick set (or `CHOOSE | 0|1` records yes or no) and counts the
+/// pick. Nothing outside the frame changes until [`run`] delivers.
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -604,8 +613,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         class::CHOOSE => {}
         _ => return Err(StepError::OutOfRange),
     }
-    let x = arg_of(action) as usize;
     if answers(k) {
+        let x = arg_of(action) as usize;
         if x > 1 {
             return Err(StepError::OutOfRange);
         }
@@ -614,6 +623,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let yes = if x != 0 { bit << 8 } else { 0 };
         cx.set(at + SET, 2, (w | bit | yes) as u64)?;
     } else {
+        let x = arg_of(action)
+            .checked_sub(slot_base(k))
+            .ok_or(StepError::OutOfRange)? as usize;
         let ok = {
             let v = cx.d.view();
             open_one(cx.g, &v, at, k, d.seat, x)
@@ -655,15 +667,18 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         return;
     }
+    let base = slot_base(k);
     if framed(k) {
         for i in 0..slots(g) {
-            if open_marked(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
+            if open_marked(g, &v, at, k, seat, i)
+                && !sink.push(code(class::CHOOSE, base + i as u32))
+            {
                 return;
             }
         }
     } else {
         for i in 0..slots(g) {
-            if open(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, i as u32)) {
+            if open(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, base + i as u32)) {
                 return;
             }
         }

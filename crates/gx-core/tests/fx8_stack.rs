@@ -206,6 +206,7 @@ fn run(w: &mut World, k: u8, pick: impl Fn(&World, u8) -> u16) -> usize {
         )
         .unwrap();
     });
+    use gx_core::legal::operand::OBJECT_BASE;
     use gx_core::legal::{class, code};
     let armed = gx_alloc::check::arm();
     let mut d = expect_decision(w.step());
@@ -223,7 +224,7 @@ fn run(w: &mut World, k: u8, pick: impl Fn(&World, u8) -> u16) -> usize {
             assert_eq!(d.seat, 2);
         }
         let c = pick(w, d.seat);
-        let o = w.answer(&d, code(class::CHOOSE, c as u32));
+        let o = w.answer(&d, code(class::CHOOSE, OBJECT_BASE + c as u32));
         assert!(
             !matches!(o, Err(gx_core::control::StepError::BadFrame(_))),
             "{o:?}"

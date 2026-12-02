@@ -18,6 +18,7 @@ use gx_compile::layout::types::{CREATURE, INSTANT};
 use gx_compile::routine::{self, Compiled};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
 use gx_ir::effect::{Body, Effect, Players, Target as IrTarget, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -368,7 +369,10 @@ fn choose_obj_dead_register_clears_prior_set_contents() {
         panic!("expected target 0 choice");
     };
     let c_idx = w
-        .find(&t0, code(class::CHOOSE, u32::from(bystander.slot) + 16))
+        .find(
+            &t0,
+            code(class::CHOOSE, OBJECT_BASE + u32::from(bystander.slot)),
+        )
         .expect("bystander legal");
     let Outcome::Decision(t1) = w.apply_armed(&t0, c_idx) else {
         panic!("expected target 1 choice");
@@ -452,7 +456,10 @@ fn choose_obj_owner_you_binds_to_spell_controller() {
     let offered = w.offered(&ch);
     assert_eq!(
         offered,
-        vec![code(class::CHOOSE, u32::from(owned_by_p0.slot))],
+        vec![code(
+            class::CHOOSE,
+            OBJECT_BASE + u32::from(owned_by_p0.slot)
+        )],
         "only the creature owned by ctx.controller (seat 0) may be offered"
     );
 
@@ -492,7 +499,7 @@ fn choose_obj_controller_relations_bind_to_spell_controller() {
     assert_eq!(ch.seat, 1);
     assert_eq!(
         w.offered(&ch),
-        vec![code(class::CHOOSE, u32::from(foe_hound.slot))]
+        vec![code(class::CHOOSE, OBJECT_BASE + u32::from(foe_hound.slot))]
     );
     let Outcome::Decision(_) = w.apply_armed(&ch, 0) else {
         panic!("expected priority");

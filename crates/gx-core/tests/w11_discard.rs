@@ -14,6 +14,7 @@ use gx_core::control::game::{self, Setup};
 use gx_core::control::{
     Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StoreRng, apply, frame_at, step,
 };
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{self, arg_of, class, class_of};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
@@ -371,7 +372,11 @@ fn picks(w: &mut W, d: &Decision) -> (Vec<u16>, bool) {
     let slots = list
         .iter()
         .filter(|&&c| class_of(c) == class::CHOOSE)
-        .map(|&c| arg_of(c) as u16)
+        .map(|&c| {
+            arg_of(c)
+                .checked_sub(OBJECT_BASE)
+                .expect("hand choice carries OBJECT_BASE") as u16
+        })
         .collect();
     let done = list.iter().any(|&c| class_of(c) == class::DONE);
     (slots, done)

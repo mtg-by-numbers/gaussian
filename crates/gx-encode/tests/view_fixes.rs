@@ -8,6 +8,7 @@
 gx_alloc::install!();
 
 use gx_core::control::{Decision, DecisionKind, FrameKind, Topic, frame_size};
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_core::legal::{class, code};
 use gx_encode::kit;
 use gx_encode::rows::Rows1;
@@ -165,7 +166,7 @@ fn position_of(w: &mut World, seat: u8, slot: u16) -> u16 {
     slots.iter().position(|&c| c == 100 + slot).expect("listed") as u16
 }
 
-/// E3: the legend choice lists `CHOOSE | slot` (gx-core
+/// E3: the legend choice lists `CHOOSE | OBJECT_BASE + slot` (gx-core
 /// `control/sba.rs` `enumerate`) under `Topic::StateBased`: each action
 /// names its permanent by list position, and no number leaves the view.
 /// The 903.9a offer under the same frame and topic is a plain 0 or 1.
@@ -173,13 +174,16 @@ fn position_of(w: &mut World, seat: u8, slot: u16) -> u16 {
 fn a_legend_choice_names_listed_objects_never_a_slot() {
     let mut w = board(60);
     let at = w.pose(FrameKind::Sba, 0, Some(obj::LEGEND));
-    let codes = [code(class::CHOOSE, 37), code(class::CHOOSE, 52)];
+    let codes = [
+        code(class::CHOOSE, OBJECT_BASE + 37),
+        code(class::CHOOSE, OBJECT_BASE + 52),
+    ];
     let d = decision(DecisionKind::Choose, Topic::StateBased, 0, at, 2);
     let p = Pending::of(&d, &codes);
     let want = [position_of(&mut w, 0, 37), position_of(&mut w, 0, 52)];
     let v = w.view(0);
     let o = v.options(&p).expect("seat 0 answers");
-    assert_eq!(o.operand(), Operand::Object { base: 0 });
+    assert_eq!(o.operand(), Operand::Object { base: OBJECT_BASE });
     for (a, want) in o.iter().zip(want) {
         assert_eq!(a.subject, Named::Object(want), "{a:?}");
         assert_eq!(a.value, -1, "a store slot number left the view: {a:?}");
@@ -229,10 +233,10 @@ fn a_legend_choice_names_listed_objects_never_a_slot() {
     );
 }
 
-/// E4: an activation's cost choice lists `CHOOSE | slot + 16` (gx-core
-/// `control/activate/costs.rs` `SLOT_BASE`, `enumerate`) under
-/// `Topic::Permanent`; a `Choose` frame's permanent choice lists the bare
-/// slot (`control/choose.rs` `enumerate`). Each names the right object.
+/// E4: both an activation's cost choice (`control/activate/costs.rs`
+/// `SLOT_BASE`, `enumerate`) and a `Choose` frame's permanent choice
+/// (`control/choose.rs` `enumerate`) list `CHOOSE | OBJECT_BASE + slot`
+/// under `Topic::Permanent` (#642 option A). Each names the right object.
 #[test]
 fn a_cost_choice_names_the_object_its_operand_means() {
     let mut w = board(60);
@@ -241,13 +245,16 @@ fn a_cost_choice_names_the_object_its_operand_means() {
         gx_core::control::activate::stage::COSTS,
         None,
     );
-    let codes = [code(class::CHOOSE, 37 + 16), code(class::CHOOSE, 40 + 16)];
+    let codes = [
+        code(class::CHOOSE, OBJECT_BASE + 37),
+        code(class::CHOOSE, OBJECT_BASE + 40),
+    ];
     let d = decision(DecisionKind::Choose, Topic::Permanent, 1, at, 2);
     let p = Pending::of(&d, &codes);
     let want = [position_of(&mut w, 1, 37), position_of(&mut w, 1, 40)];
     let v = w.view(1);
     let o = v.options(&p).expect("seat 1 answers");
-    assert_eq!(o.operand(), Operand::Object { base: 16 });
+    assert_eq!(o.operand(), Operand::Object { base: OBJECT_BASE });
     for (a, want) in o.iter().zip(want) {
         assert_eq!(a.subject, Named::Object(want), "cost choice: {a:?}");
     }
@@ -265,7 +272,7 @@ fn a_cost_choice_names_the_object_its_operand_means() {
     assert_eq!(rep.topics[Topic::Permanent as usize], 1);
     let mut w = board(60);
     let at = w.pose(FrameKind::Choose, 0, None);
-    let codes = [code(class::CHOOSE, 37)];
+    let codes = [code(class::CHOOSE, OBJECT_BASE + 37)];
     let d = decision(DecisionKind::Choose, Topic::Permanent, 1, at, 1);
     let p = Pending::of(&d, &codes);
     let want = position_of(&mut w, 1, 37);

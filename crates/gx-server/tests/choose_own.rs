@@ -1,11 +1,11 @@
 //! A `choose` option's `own` is the owner of the object the option names
-//! (issue 687). A target option names the object its operand points at
-//! (operand minus 16); a hand or permanent option, a discard or a
-//! sacrifice (CR 701.9, 701.21), names the slot the operand carries, with
-//! no offset in a cleanup discard and 16 in a cost. An option that names a
-//! seat has none. Four seats play invented cards; each decision's options
-//! are checked against the owners the same line's view lists. Every card
-//! is invented in the IR; no card data is read.
+//! (issue 687, #642 option A, #771). Every object operand — targets, hand
+//! choices, permanent choices, activation costs, and legend choices
+//! (CR 601.2c, 701.9, 701.21, 704.5j) — carries `OBJECT_BASE + slot`
+//! (`16 + slot`). An option that names a seat has no `own`. Four seats play
+//! invented cards; each decision's options are checked against the owners the
+//! same line's view lists. Every card is invented in the IR; no card data is
+//! read.
 
 gx_alloc::install!();
 
@@ -199,7 +199,7 @@ fn play(
                     t.seats += 1;
                     continue;
                 }
-                let off = if topic == "hand" { 0 } else { 16 };
+                let off = i64::from(gx_core::legal::operand::OBJECT_BASE);
                 let own = o
                     .own
                     .unwrap_or_else(|| panic!("{topic} option {n}: no own"));
@@ -319,7 +319,7 @@ fn server_and_encoder_agree_on_object_operand_slots() {
         assert!(emit::<NoJournal, (), St>(g, d, &mut (), &ev, &[]).is_ok());
     };
 
-    let pose_top = |g: &mut St, kind: FrameKind, pc: u16| -> u16 {
+    let pose_top = |g: &mut St, kind: FrameKind, pc: u16, sba_choice: Option<u8>| -> u16 {
         let r = g.regions();
         let size = frame_size(kind, r.slots.len(), 0);
         let at = 0usize;
@@ -329,6 +329,9 @@ fn server_and_encoder_agree_on_object_operand_slots() {
         f[frame::SIZE..frame::SIZE + 2].copy_from_slice(&(size as u16).to_le_bytes());
         f[frame::PC..frame::PC + 2].copy_from_slice(&pc.to_le_bytes());
         f[frame::BELOW..frame::BELOW + 2].copy_from_slice(&frame::NONE_BELOW.to_le_bytes());
+        if let Some(c) = sba_choice {
+            f[core::mem::offset_of!(gx_state::store::d09_sba::SbaFrame, choice)] = c;
+        }
         r.control.depth = 1;
         r.control.top = at as u16;
         r.control.used = (at + size) as u16;
@@ -356,37 +359,71 @@ fn server_and_encoder_agree_on_object_operand_slots() {
         put(&mut g, &mut dv, i, z, owner, 100 + i);
     }
 
-    let cases: [(&str, FrameKind, u16, Topic, u32, u32, u8); 3] = [
-        (
-            "hand choice",
-            FrameKind::Choose,
-            0,
-            Topic::Hand,
-            20,
-            CHOOSE_BASE,
-            0,
-        ),
-        (
-            "permanent choice",
-            FrameKind::Choose,
-            0,
-            Topic::Permanent,
-            37,
-            CHOOSE_BASE,
-            ((37 / 16 + 37) % 4) as u8,
-        ),
-        (
-            "activation cost choice",
-            FrameKind::Activate,
-            activate::stage::COSTS,
-            Topic::Permanent,
-            37,
-            OBJECT_BASE,
-            ((37 / 16 + 37) % 4) as u8,
-        ),
+    struct Case {
+        label: &'static str,
+        kind: FrameKind,
+        pc: u16,
+        sba_choice: Option<u8>,
+        topic: Topic,
+        slot: u32,
+        base: u32,
+        expected_owner: u8,
+    }
+
+    let cases = [
+        Case {
+            label: "hand choice",
+            kind: FrameKind::Choose,
+            pc: 0,
+            sba_choice: None,
+            topic: Topic::Hand,
+            slot: 20,
+            base: CHOOSE_BASE,
+            expected_owner: 0,
+        },
+        Case {
+            label: "permanent choice",
+            kind: FrameKind::Choose,
+            pc: 0,
+            sba_choice: None,
+            topic: Topic::Permanent,
+            slot: 37,
+            base: CHOOSE_BASE,
+            expected_owner: ((37 / 16 + 37) % 4) as u8,
+        },
+        Case {
+            label: "activation cost choice",
+            kind: FrameKind::Activate,
+            pc: activate::stage::COSTS,
+            sba_choice: None,
+            topic: Topic::Permanent,
+            slot: 37,
+            base: OBJECT_BASE,
+            expected_owner: ((37 / 16 + 37) % 4) as u8,
+        },
+        Case {
+            label: "legend choice",
+            kind: FrameKind::Sba,
+            pc: 0,
+            sba_choice: Some(gx_view::sba_cand::obj::LEGEND as u8),
+            topic: Topic::StateBased,
+            slot: 37,
+            base: OBJECT_BASE,
+            expected_owner: ((37 / 16 + 37) % 4) as u8,
+        },
     ];
 
-    for (label, kind, pc, topic, slot, base, expected_owner) in cases {
+    for Case {
+        label,
+        kind,
+        pc,
+        sba_choice,
+        topic,
+        slot,
+        base,
+        expected_owner,
+    } in cases
+    {
         // Sanity check that shifted slots carry distinct owners.
         let r = EmitStore::regions(&mut *g);
         assert_ne!(
@@ -400,7 +437,7 @@ fn server_and_encoder_agree_on_object_operand_slots() {
             "{label}: slot + 16 must differ in owner"
         );
 
-        let at = pose_top(&mut g, kind, pc);
+        let at = pose_top(&mut g, kind, pc, sba_choice);
         let c = code(class::CHOOSE, slot + base);
 
         let mut out = Out::new();

@@ -1,7 +1,8 @@
 # Four seats, Commander, seat three starts: the bottoms owed after two
 # mulligans are chosen in APNAP order from the starting seat (CR 101.4e,
-# 103.5), not from the first seat at the table. A choose names a library slot
-# by number because a mulligan returns the dealt cards, ending their handles.
+# 103.5), not from the first seat at the table. A choose names slot + 16
+# (`OBJECT_BASE`, #642 option A) by number because a mulligan returns the
+# dealt cards, ending their handles.
 scenario mulligan-bottoms-are-asked-from-the-starting-seat
 cites 101.4e
 source cr-rule 101.4e
@@ -87,14 +88,14 @@ p4 keep
 decision p3 choose
 
 [actions]
-p3 choose 40
+p3 choose 56
 
 [expect]
 zone @h301 library
 decision p4 choose
 
 [actions]
-p4 choose 60
+p4 choose 76
 
 [expect]
 zone @h401 library

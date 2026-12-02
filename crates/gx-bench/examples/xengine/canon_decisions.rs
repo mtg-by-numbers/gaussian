@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use std::mem::offset_of;
 
 use gx_core::control::{
-    Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, activate, cast, choose,
-    combat, frame_at, replace,
+    Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, cast, choose, combat,
+    frame_at, replace,
 };
-use gx_core::legal::operand::{Action, Ref, decode, target};
+use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_core::replace::DECLINE;
 use gx_oracle::canon::{Pick, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
@@ -381,12 +381,10 @@ impl<P: Program> CanonSession<'_, P> {
             Topic::YesNo => self.encode_yes_no(codes),
             Topic::Announce => self.encode_announce(d, codes),
             Topic::Hand | Topic::Permanent | Topic::Library => {
-                let base = match self.frame_ref(d.frame) {
-                    Some(f) if f.kind == FrameKind::Activate && f.pc == activate::stage::COSTS => {
-                        16
-                    }
-                    _ => 0,
-                };
+                let base = self
+                    .frame_ref(d.frame)
+                    .and_then(|f| object_base(d.topic, f.kind, f.pc, 0))
+                    .unwrap_or(0);
                 self.encode_picks(codes, base)
             }
             Topic::StateBased => self.encode_sba(d, codes),
@@ -544,7 +542,11 @@ impl<P: Program> CanonSession<'_, P> {
                 .map(|&c| usize::from(c))
         };
         match choice {
-            Some(sba_obj::LEGEND) => self.encode_picks(codes, 0),
+            Some(sba_obj::LEGEND) => {
+                let base = object_base(Topic::StateBased, FrameKind::Sba, 0, sba_obj::LEGEND as u8)
+                    .unwrap_or(OBJECT_BASE);
+                self.encode_picks(codes, base)
+            }
             Some(sba_obj::COMMANDER_RETURN) => self.encode_yes_no(codes),
             _ => {
                 self.stop_with(ExceptionClass::Unencodable, "unsupported SBA choice");
@@ -605,7 +607,7 @@ impl<P: Program> CanonSession<'_, P> {
         };
         match ckind {
             Some(choose::kind::DAMAGE) => self.encode_numbers(codes, act::NUMBER),
-            Some(choose::kind::OBJECT) => self.encode_picks(codes, 0),
+            Some(choose::kind::OBJECT) => self.encode_picks(codes, OBJECT_BASE),
             _ => {
                 self.stop_with(ExceptionClass::Unencodable, "unsupported plain choose");
                 None

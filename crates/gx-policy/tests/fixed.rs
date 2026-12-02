@@ -13,7 +13,7 @@ mod harness;
 
 use gx_core::control::step::id as stepid;
 use gx_core::control::{DecisionKind, Topic};
-use gx_core::legal::operand::{Action, decode};
+use gx_core::legal::operand::{Action, OBJECT_BASE, decode};
 use gx_core::legal::{class, class_of};
 use gx_encode::view::{Named, Place};
 use gx_encode::{Pending, SeatView};
@@ -218,10 +218,9 @@ impl Scan {
 
     fn target(&mut self, v: &SeatView<'_>, p: &Pending<'_>, i: usize) {
         let seat = u32::from(v.seat());
-        let by_seat = p
-            .codes
-            .iter()
-            .position(|&c| matches!(decode(c), Action::Choose { n } if n < 16 && n != seat));
+        let by_seat = p.codes.iter().position(
+            |&c| matches!(decode(c), Action::Choose { n } if n < OBJECT_BASE && n != seat),
+        );
         let o = v.options(p).expect("the answerer's list");
         let own_is_self = |named: Named| {
             matches!(named, Named::Object(at)
@@ -232,12 +231,12 @@ impl Scan {
                 let Action::Choose { n } = decode(c) else {
                     return false;
                 };
-                if !(16..16 + 0xffff).contains(&n) {
+                if !(OBJECT_BASE..OBJECT_BASE + 0xffff).contains(&n) {
                     return false;
                 }
                 match p.topic {
                     Topic::Target => o.get(idx).is_none_or(|a| !own_is_self(a.target)),
-                    Topic::Hand | Topic::Permanent => {
+                    Topic::Hand | Topic::Permanent | Topic::StateBased => {
                         o.get(idx).is_none_or(|a| !own_is_self(a.subject))
                     }
                     _ => true,
