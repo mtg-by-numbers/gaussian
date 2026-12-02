@@ -140,7 +140,7 @@ impl Stock {
         .map_err(|e| broken(&e))?;
         let st = gx_compile::filter::Subtypes::default();
         let mut cands = Vec::new();
-        for l in &pool.lowered {
+        for l in pool.all() {
             let Ok(row) = compile(&l.card, &st) else {
                 continue;
             };
