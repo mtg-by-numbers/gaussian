@@ -27,10 +27,13 @@
 //!    Activate the lowest-slot source of the chosen set (each source is
 //!    chosen at most once, one `{T}`): at the next opening its mana is in
 //!    the pool and the optimal subset is the same set minus that source.
-//!    When the candidate cap, node budget, or a non-uniform multi-ability
-//!    source makes the bounded search return `None`, fall back to the
-//!    greedy loop (fewest types, ties by lowest slot, coloured pips
-//!    W, U, B, R, G, C first, then generic and snow).
+//!    The search covers flexible sources too, so it runs first whether or
+//!    not the program has any (D-XPAR1). When the candidate cap, node
+//!    budget, or a non-uniform multi-ability source makes the bounded
+//!    search return `None`, fall back: first the flexible step (when the
+//!    program has flexible sources), then the greedy loop (fewest types,
+//!    ties by lowest slot, coloured pips W, U, B, R, G, C first, then
+//!    generic and snow).
 //! 3. When no source is left to choose, a mana ability whose only extra
 //!    cost is sacrificing its own source, with constant `ADD_MANA` ops only
 //!    (rule 1's op check), is activated if the pool, the mechanical
@@ -384,7 +387,7 @@ pub fn next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 /// [`plan::best`], and returns [`Auto::Activate`] for the lowest-slot chosen
 /// source. Returns `None` when the candidate cap or node budget is exceeded,
 /// a non-uniform multi-ability source is present, or no subset pays, so
-/// [`mechanical_step`] falls back to its greedy loop.
+/// [`mechanical_step`] falls back to its flexible step and greedy loop.
 fn canonical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -429,6 +432,11 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if mana::plan(&cells, pips, 0).is_some() {
         return Auto::Pay;
     }
+    // The canonical plan first, flexible sources included (D-XPAR1); the
+    // flexible step and the greedy loop are its fallback.
+    if let Some(a) = canonical_step(cx, seat, pips, &cells, reserved) {
+        return a;
+    }
     // A program with no flexible source never builds the supply.
     let mut taken = [0u32; SLOT_WORDS];
     if cx.env.derive.prog.has_flex_mana() {
@@ -437,9 +445,6 @@ fn mechanical_step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return a;
         }
         taken = flex;
-    }
-    if let Some(a) = canonical_step(cx, seat, pips, &cells, reserved) {
-        return a;
     }
     if let Some(r) = reserved
         && let Some(w) = taken.get_mut(usize::from(r) / 32)

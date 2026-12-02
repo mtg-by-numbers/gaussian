@@ -719,18 +719,6 @@ answering the window with those abilities in slot order, less the
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
   other cost, no target, and an effect of constant `ADD_MANA` ops only.
-- **Flexible sources first.** When the program has flexible sources, the
-  pool, every other mechanical source's first ability (fixed) and every
-  flexible mechanical source (a unit) go into one `plan_flex`. If the seat
-  controls no flexible source, the rule below runs unchanged over all
-  mechanical sources. When `plan_flex` pays and assigns a unit, the
-  lowest-slot such source is activated with the ability adding its assigned
-  type; its mana is in the pool at the next opening, so the matching still
-  pays and no source is tapped for a type the plan did not assign. When it
-  cannot pay, the rule below runs over all sources if an untried
-  multi-ability source exists, and otherwise the window is posed. Once no
-  unit is assigned on a matching that pays, the rule below runs over the
-  other sources.
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading
@@ -742,9 +730,24 @@ answering the window with those abilities in slot order, less the
   source. Each source is chosen at most once, and the rule reads only the
   store and `chars`, so one state gives one plan. When the search's candidate
   cap (`MAX_CANDS`), node budget (`MAX_NODES`), or a non-uniform multi-ability
-  source makes `plan::best` return `None`, the engine falls back to the greedy
-  loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R, G, C
-  order before generic and `{S}`).
+  source makes `plan::best` return `None`, the engine falls back to the
+  flexible step below (when the program has flexible sources) and then to the
+  greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
+  G, C order before generic and `{S}`). The search covers flexible sources, so
+  it runs first whether or not the program has any (D-XPAR1).
+- **Flexible fallback.** When `plan::best` returns `None` and the program
+  has flexible sources, the pool, every other mechanical source's first
+  ability (fixed) and every flexible mechanical source (a unit) go into one
+  `plan_flex`. If the seat
+  controls no flexible source, the greedy loop runs unchanged over all
+  mechanical sources. When `plan_flex` pays and assigns a unit, the
+  lowest-slot such source is activated with the ability adding its assigned
+  type; its mana is in the pool at the next opening, so the matching still
+  pays and no source is tapped for a type the plan did not assign. When it
+  cannot pay, the greedy loop runs over all sources if an untried
+  multi-ability source exists, and otherwise the window is posed. Once no
+  unit is assigned on a matching that pays, the greedy loop runs over the
+  other sources.
 - **Still asked.** The window is posed as without the option when the rule
   runs out of sources: a cost only a mana ability with a mana cost, a side
   effect or a register amount can pay; restricted mana the cost does not
