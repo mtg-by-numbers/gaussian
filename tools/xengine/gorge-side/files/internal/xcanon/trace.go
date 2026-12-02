@@ -14,6 +14,8 @@ import "strconv"
 //	X g k class detail          (class: chance, stall, unencodable, error)
 //	O g k action,action,...     (verbose: sorted options)
 //	P g k projection-bytes-hex  (verbose: raw projection bytes)
+//	B g k view-hash             (bot view hash, before the D it informed)
+//	U g k view-bytes-hex        (verbose: raw bot view bytes)
 
 // Exception classes of an X record.
 const (
@@ -184,6 +186,32 @@ func AppendOptions(dst []byte, game, k uint32, options []uint64) []byte {
 func AppendProjectionBytes(dst []byte, game, k uint32, b []byte) []byte {
 	const digits = "0123456789abcdef"
 	dst = append(dst, "P\t"...)
+	dst = appendUint(dst, uint64(game))
+	dst = append(dst, '\t')
+	dst = appendUint(dst, uint64(k))
+	dst = append(dst, '\t')
+	for _, c := range b {
+		dst = append(dst, digits[c>>4], digits[c&0x0F])
+	}
+	return dst
+}
+
+// AppendBotView appends a B record (bot view hash, never part of the rolling
+// digest).
+func AppendBotView(dst []byte, game, k uint32, viewHash uint64) []byte {
+	dst = append(dst, "B\t"...)
+	dst = appendUint(dst, uint64(game))
+	dst = append(dst, '\t')
+	dst = appendUint(dst, uint64(k))
+	dst = append(dst, '\t')
+	return appendHex16(dst, viewHash)
+}
+
+// AppendViewBytes appends a U record (verbose raw bot view bytes, never part
+// of the rolling digest).
+func AppendViewBytes(dst []byte, game, k uint32, b []byte) []byte {
+	const digits = "0123456789abcdef"
+	dst = append(dst, "U\t"...)
 	dst = appendUint(dst, uint64(game))
 	dst = append(dst, '\t')
 	dst = appendUint(dst, uint64(k))
