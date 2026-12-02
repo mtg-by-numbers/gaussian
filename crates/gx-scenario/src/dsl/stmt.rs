@@ -274,16 +274,18 @@ pub fn is_event_name(w: &str) -> bool {
 }
 
 /// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`,
-/// `target @h`.
+/// `cast @h [as face-down]`, `choose SEAT|@h`, `target @h`.
 fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     let line = c.line;
-    let verb = c.word("attack, block, activate or target")?;
+    let verb = c.word("attack, block, activate, cast, choose or target")?;
     if verb == "choose" {
-        return Ok(Expect::Offered(
-            want,
-            Verb::Choose,
-            vec![Arg::Seat(c.seat()?)],
-        ));
+        let args = match c.peek_word() {
+            Some(w) if w.starts_with('@') => {
+                vec![Arg::Word("choose".into()), Arg::Handle(c.handle()?)]
+            }
+            _ => vec![Arg::Seat(c.seat()?)],
+        };
+        return Ok(Expect::Offered(want, Verb::Choose, args));
     }
     let h = c.handle()?;
     let (verb, rest) = match verb {

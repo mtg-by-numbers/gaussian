@@ -192,6 +192,7 @@ groups! {
     cr_613_stamp_transform::Cr613StampTransform,
     cr_701_scry::Cr701Scry,
     cr_701_surveil::Cr701Surveil,
+    cr_701_search::Cr701Search,
     cr2_game::Cr2Game,
     cr2_turns::Cr2Turns,
     cr2_combat::Cr2Combat + HOMES,
@@ -314,6 +315,7 @@ impl HookPlan {
             | Mutation::Cr609Impossible(_)
             | Mutation::Cr701Scry(_)
             | Mutation::Cr701Surveil(_)
+            | Mutation::Cr701Search(_)
             | Mutation::Cr2Layers(_)
             | Mutation::Attach(
                 attach::M::AttachIgnored

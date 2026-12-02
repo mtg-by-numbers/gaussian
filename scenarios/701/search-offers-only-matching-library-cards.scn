@@ -1,0 +1,45 @@
+# Searching a library lets the searching player look through that zone and
+# find a card matching the stated quality; only matching cards are offered
+# (CR 701.23, 701.23a).
+scenario search-offers-only-matching-library-cards
+cites 701.23 701.23a
+source cr-rule 701.23a
+seats 2
+format duel
+tag decision
+def "Fetch Rite" sorcery cost {G} does "LOAD r0, #257; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #1, #0; RET" filter "creature in-library"
+def "Moor Hound" creature 2/2
+def "Stone Idol" artifact
+
+[setup]
+card p1 hand "Fetch Rite" as @rite
+card p1 library "Stone Idol" as @idol
+card p1 library "Moor Hound" as @hound
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+mana p1 {G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @hound
+not-offered choose @idol
+known @hound p1
+not-known @hound p2
+
+[actions]
+p1 choose @hound
+
+[expect]
+decision p1 priority main1
+zone @hound hand
+zone @idol library
+zone @rite graveyard
+count p1 hand 1
+count p1 library 5
