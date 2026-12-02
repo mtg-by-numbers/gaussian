@@ -1,0 +1,21 @@
+# A card with no face-down cast is not offered one (CR 708.4): with {3}
+# available a plain creature has no `as face-down` cast.
+scenario a-card-without-a-face-down-cast-has-none
+cites 702.37a
+source cr-rule 702.37a
+seats 2
+format duel
+tag faces cast
+def "Plain Bruiser" creature 4/4 cost {4}{G}
+
+[setup]
+card p1 hand "Plain Bruiser" as @c
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered cast @c as face-down
+not-castable @c

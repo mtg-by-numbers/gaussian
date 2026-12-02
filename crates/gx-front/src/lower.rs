@@ -14,6 +14,7 @@
 
 pub mod ability;
 mod cache;
+pub mod class;
 pub mod effects;
 pub mod families;
 pub mod filter;
@@ -46,8 +47,9 @@ use crate::census::{Census, Schema};
 use crate::json::Value;
 use crate::ogram::{FaceRec, Release};
 use cache::{cache_path, verdicts_cache_path};
+pub use class::ClassLevel;
 use gx_ir::ability::{Ability, Limits};
-use gx_ir::card::Card;
+use gx_ir::card::{Card, Layout};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::CardType;
@@ -64,6 +66,7 @@ pub const LOWERED: &[&str] = &[
     "Ability::Activated",
     "Ability::WithPresentation",
     "Ability::Triggered",
+    "Ability::Class",
     // Trigger events (CR 603.1, 603.6, 500.1).
     "EventSpec::ZoneChange",
     "EventSpec::Turn",
@@ -334,36 +337,48 @@ fn intrinsic(card: &mut Card) {
     }
 }
 
-/// Lowers one face whose kinds all lower.
-pub fn lower(f: &FaceRec) -> Result<Card, Refusal> {
+pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
+    // A family that splits one printed ability into several (CR 603.2).
+    if let Some(abs) = anyof::abilities(a) {
+        card.abilities.extend(abs?);
+        return Ok(());
+    }
+    let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
+    match &ab {
+        Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),
+        Ability::Spell(_)
+            if card
+                .abilities
+                .iter()
+                .any(|a| matches!(a, Ability::Spell(_))) =>
+        {
+            return Err(shape("two spell abilities"));
+        }
+        Ability::Keyword(_) if card.abilities.contains(&ab) => {
+            // CR 702.9b and the like: a second instance is redundant.
+            return Ok(());
+        }
+        _ => {}
+    }
+    card.abilities.push(ab);
+    Ok(())
+}
+
+fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {
     let mut card = characteristics(&f.card, &f.printed_pt)?;
     let one_shot = card.is(CardType::Instant) || card.is(CardType::Sorcery);
-    for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
-        // A family that splits one printed ability into several (CR 603.2).
-        if let Some(abs) = anyof::abilities(a) {
-            card.abilities.extend(abs?);
-            continue;
+    let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
+    let (layout, levels) = if f.layout == "class" {
+        (
+            Layout::Class,
+            class::flatten_face(&mut card, one_shot, abs)?,
+        )
+    } else {
+        for a in abs {
+            push_ability(&mut card, one_shot, a)?;
         }
-        let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
-        match &ab {
-            Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),
-            Ability::Spell(_)
-                if card
-                    .abilities
-                    .iter()
-                    .any(|a| matches!(a, Ability::Spell(_))) =>
-            {
-                return Err(shape("two spell abilities"));
-            }
-            Ability::Keyword(k) if card.abilities.contains(&ab) => {
-                // CR 702.9b and the like: a second instance is redundant.
-                let _ = k;
-                continue;
-            }
-            _ => {}
-        }
-        card.abilities.push(ab);
-    }
+        (Layout::Normal, Vec::new())
+    };
     if one_shot
         && !card
             .abilities
@@ -376,11 +391,16 @@ pub fn lower(f: &FaceRec) -> Result<Card, Refusal> {
         return Err(shape("land with a cost"));
     }
     intrinsic(&mut card);
-    Ok(card)
+    Ok((card, layout, levels))
+}
+
+/// Lowers one face whose kinds all lower.
+pub fn lower(f: &FaceRec) -> Result<Card, Refusal> {
+    lower_face(f).map(|(card, _, _)| card)
 }
 
 /// One lowered pool card.
-#[derive(Clone)]
+#[derive(Clone, Debug, Default)]
 pub struct Lowered {
     /// The card's Oracle id (for ordering; not card text).
     pub oracle_id: String,
@@ -390,6 +410,10 @@ pub struct Lowered {
     pub kinds: BTreeSet<String>,
     /// The card.
     pub card: Card,
+    /// Card-frame layout (`Layout::Normal` unless Class, CR 717.1).
+    pub layout: Layout,
+    /// Class levels beyond level 1 (`levels[0]` is level 2, CR 717.2a).
+    pub levels: Vec<ClassLevel>,
 }
 
 /// Per-card front-end refusal kinds by Oracle id (empty when lowered).
@@ -482,12 +506,7 @@ fn census_inner(rel: &Release, collect_tokens: bool) -> Result<CensusRun, crate:
             e.1 = Err(vec![format!("Layout::{}", f.layout)]);
             return;
         }
-        e.1 = judge(&schema, f).map(|(card, kinds)| Lowered {
-            oracle_id: f.oracle_id.clone(),
-            name: f.name.clone(),
-            kinds,
-            card,
-        });
+        e.1 = judge(&schema, f);
         if e.1.is_ok() {
             e.2 = line.to_vec();
         }
@@ -579,13 +598,8 @@ fn read_lowered_cache(rel: &Release) -> Result<Option<Vec<Lowered>>, crate::ogra
         let v =
             crate::json::parse(line).map_err(|e| crate::ogram::Error::Json("lowered cache", e))?;
         let f = FaceRec::of(v);
-        if let Ok((card, kinds)) = judge(&schema, &f) {
-            out.push(Lowered {
-                oracle_id: f.oracle_id,
-                name: f.name,
-                kinds,
-                card,
-            });
+        if let Ok(l) = judge(&schema, &f) {
+            out.push(l);
         }
     }
     Ok((!out.is_empty()).then_some(out))
@@ -649,12 +663,13 @@ pub fn cached_with_verdicts(
     Ok((run.cards, run.verdicts))
 }
 
-/// The kinds that refuse one face, else its lowering and the kinds it uses.
-pub fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), Vec<Refusal>> {
+/// The kinds that refuse one face, else its lowering (`Lowered`, with its
+/// layout, Class level ranges and kinds).
+pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     if f.status != "unique" || f.readings != 1 {
         return Err(vec![format!("Status::{}", f.status)]);
     }
-    if f.layout != "normal" {
+    if !(f.layout == "normal" || (f.layout == "class" && class::is_class_face(&f.card))) {
         return Err(vec![format!("Layout::{}", f.layout)]);
     }
     let mut kinds = BTreeSet::new();
@@ -676,7 +691,16 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<(Card, BTreeSet<String>), V
     if !missing.is_empty() {
         return Err(missing);
     }
-    lower(f).map(|c| (c, kinds)).map_err(|r| vec![r])
+    lower_face(f)
+        .map(|(card, layout, levels)| Lowered {
+            oracle_id: f.oracle_id.clone(),
+            name: f.name.clone(),
+            kinds,
+            card,
+            layout,
+            levels,
+        })
+        .map_err(|r| vec![r])
 }
 
 #[cfg(test)]

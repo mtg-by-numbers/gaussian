@@ -112,6 +112,10 @@ pub(super) fn row(
     if row.layout == layout::CLASS {
         class_row(d, row)?;
     }
+    // CR 708.4: a `morph` gives the card a face-down cast; the wrong engine
+    // gives every card one.
+    row.face_down_cast =
+        d.cr2_layouts.morph.is_some() || mutation == Mutation::Cr2Layouts(M::FaceDownFromAnyCard);
     // A face-change op the wrong engine never runs (CR 701.27, 701.28, 710):
     // `SET_FACE r0, #code, #face` becomes a bare `RET`.
     let (Mutation::Cr2Layouts(m), Some(t)) = (mutation, d.does.as_deref()) else {

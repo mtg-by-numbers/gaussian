@@ -1,0 +1,36 @@
+# A card with a face-down cast may be cast face down for {3} (CR 708.4): the
+# spell is a 2/2 with no mana cost on the stack, and it resolves face down.
+# The printed cost is not affordable with only {3} in the pool.
+scenario a-spell-cast-face-down-costs-three-and-resolves-as-a-two-two
+cites 708.4 702.37b
+source cr-rule 708.4
+seats 2
+format duel
+tag faces cast
+def "Hollow Brute" creature 6/6 cost {4}{G}{G} morph {2}{G}
+
+[setup]
+card p1 hand "Hollow Brute" as @c
+mana p1 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @c as face-down
+
+[expect]
+zone @c stack
+face-down @c
+mana-value @c 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @c battlefield
+face-down @c
+stats @c 2 2
+count p1 stack 0

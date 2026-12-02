@@ -305,6 +305,7 @@ fn attachment(
             name: String::new(),
             kinds: Default::default(),
             card,
+            ..Default::default()
         };
         let Some(r) = compiled(&l) else {
             return;

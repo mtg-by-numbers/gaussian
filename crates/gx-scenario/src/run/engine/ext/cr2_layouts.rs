@@ -8,6 +8,10 @@ use gx_prog::op::Opcode;
 use crate::dsl::{Action, Arg, ExtFact};
 use gx_state::zone::status;
 use crate::run::Refusal;
+use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr2_layouts::M;
+use crate::dsl::Verb;
+use gx_view::ce::part::Program;
 
 /// `layouts`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
@@ -49,9 +53,30 @@ pub(in crate::run::engine) fn setup<G: Layout>(_g: &mut Game<G>, f: &ExtFact) ->
 
 /// The answers `layouts` gives the verb `a`: `None` when it is not `layouts`'s.
 pub(in crate::run::engine) fn answers<G: Layout>(
-    _g: &mut Game<G>,
-    _a: &Action,
+    g: &mut Game<G>,
+    a: &Action,
 ) -> Option<Result<Vec<Answer>, Refusal>> {
+    if g.mutation != Mutation::Cr2Layouts(M::FaceDownCostsPrinted) || a.verb != Verb::Cast {
+        return None;
+    }
+    // The wrong engine prices a face-down cast at the card's own mana cost
+    // (CR 702.37b): a pool short of that lists no such cast, so nothing is cast.
+    let face_down = a.args.windows(2).any(|w| {
+        matches!((&w[0], &w[1]), (Arg::Word(k), Arg::Word(v)) if k == "as" && v == "face-down")
+    });
+    let Some(Arg::Handle(h)) = a.args.first().filter(|_| face_down) else {
+        return None;
+    };
+    let card = match g.slot_of(h) {
+        Ok(si) => g.g.regions().slots.get(si as usize).map(|s| s.card),
+        Err(e) => return Some(Err(e)),
+    };
+    let own: u32 = card
+        .and_then(|c| g.prog.spell(c, 0))
+        .map_or(0, |s| s.cost.iter().map(|&p| u32::from(p)).sum());
+    if g.pool_units(usize::from(a.seat.0)) < own {
+        return Some(Ok(Vec::new()));
+    }
     None
 }
 

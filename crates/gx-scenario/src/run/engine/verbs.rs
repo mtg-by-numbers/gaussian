@@ -118,8 +118,11 @@ impl<G: Layout> Game<G> {
                         Some(Arg::Word(w)) if w == "half" => 1,
                         Some(Arg::Word(w)) if w == "inset" => 3,
                         Some(Arg::Word(w)) if w == "prototype" => 4,
+                        Some(Arg::Word(w)) if w == "face-down" => 6,
                         other => {
-                            return Err(refused(format!("as {other:?}: half, inset or prototype")));
+                            return Err(refused(format!(
+                                "as {other:?}: half, inset, prototype or face-down"
+                            )));
                         }
                     };
                     p.face |= m << 4;

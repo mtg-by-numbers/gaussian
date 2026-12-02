@@ -34,6 +34,7 @@ fn invented(id: &str, menace: bool) -> Lowered {
             },
             ..Card::default()
         },
+        ..Default::default()
     }
 }
 

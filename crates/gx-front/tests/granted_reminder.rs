@@ -54,7 +54,8 @@ fn grants(grant: &str) -> Vec<Change> {
     let raw = json::parse(SCHEMA).expect("schema parses");
     let schema = Schema::new(&raw).expect("schema");
     let f = face(grant);
-    let (card, _) = lower::judge(&schema, &f).expect("judge passes and lower succeeds");
+    let lowered = lower::judge(&schema, &f).expect("judge passes and lower succeeds");
+    let card = lowered.card;
     assert_eq!(lower::lower(&f).expect("lower"), card);
     match &card.abilities[..] {
         [Ability::Static(s)] => s.changes.clone(),

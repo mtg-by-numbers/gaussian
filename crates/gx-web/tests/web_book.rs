@@ -26,6 +26,7 @@ fn lowered(id: &str, card: Card) -> Lowered {
         name: id.into(),
         kinds: Default::default(),
         card,
+        ..Default::default()
     }
 }
 

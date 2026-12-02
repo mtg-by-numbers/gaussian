@@ -11,6 +11,7 @@ use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::op::Opcode;
 use gx_prog::spell::Timing;
+use gx_state::event::emit::cast_as;
 use gx_state::event::{Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
@@ -104,6 +105,12 @@ group! {
     /// A Class enchantment's level-1 statics require level 2 instead of applying
     /// at level 1 (CR 717.1, 717.2d).
     ClassStartsAtZero,
+    /// A face-down cast costs the card's own mana cost (CR 702.37b, 708.4).
+    FaceDownCostsPrinted,
+    /// A spell cast face down resolves face up (CR 708.4).
+    FaceDownResolvesUp,
+    /// A card with no morph also lists the face-down cast (CR 702.37a).
+    FaceDownFromAnyCard,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -146,6 +153,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClassBarAtInstantSpeed, &["717.2a"]),
     (M::ClassBarSkipsLevels, &["717.2a"]),
     (M::ClassStartsAtZero, &["717.1", "717.2d"]),
+    (M::FaceDownCostsPrinted, &["702.37b"]),
+    (M::FaceDownResolvesUp, &["708.4"]),
+    (M::FaceDownFromAnyCard, &["702.37a"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -176,6 +186,9 @@ impl super::hooks::Hooks for M {
     ) -> Result<(), Refusal> {
         if self == M::ConvertIgnoresCantTransform {
             return convert_anyway(g, b);
+        }
+        if self == M::FaceDownResolvesUp {
+            return face_down_resolves_up(g, b);
         }
         if self == M::MdfcBackLandEntersFront {
             return reset_modal_land_face(g, b);
@@ -326,3 +339,23 @@ fn reset_prototype_on_battlefield<G: Layout>(g: &mut Game<G>, b: &Before) -> Res
     }
     Ok(())
 }
+/// [`M::FaceDownResolvesUp`]: a spell cast face down that left the stack for the
+/// battlefield in the action is turned face up (CR 708.4).
+fn face_down_resolves_up<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
+    let n = g.n();
+    for si in 0..b.slots.len() {
+        let old = b.slots[si];
+        let now = g.g.regions().slots[si];
+        if old.cast_as == cast_as::FACE_DOWN
+            && old.zone == zone::stack(n)
+            && now.zone == zone::battlefield(n)
+        {
+            g.write_slot(si, |s| {
+                s.status &= !status::FACE_DOWN;
+                s.down = 0;
+            });
+        }
+    }
+    Ok(())
+}
+

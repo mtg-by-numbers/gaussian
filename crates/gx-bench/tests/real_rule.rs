@@ -349,6 +349,7 @@ fn an_effect_with_a_rule_change_gives_the_program_the_rule_fact() {
         name: String::new(),
         kinds: Default::default(),
         card,
+        ..Default::default()
     };
     let row = compiled(&l).expect("the card compiles");
     let part = &row.effects.abilities[0][0][0];

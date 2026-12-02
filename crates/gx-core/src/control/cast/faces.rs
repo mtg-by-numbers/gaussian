@@ -11,7 +11,9 @@
 //! lists one action with face and mode 0.
 //!
 //! Cost: one `Program::layout` read per card the listing already visits;
-//! a normal card lists as before. Exile is read only when the seat's
+//! a normal card lists as before, plus one `Program::has_face_down_cast`
+//! read (CR 708.4: a face-down cast for {3}, [`super::facedown`]) when its
+//! printed cast is listed or not; a card without the fact reads nothing else. Exile is read only when the seat's
 //! `adventures` count, kept by the `ZoneMove` fold, is not 0.
 //!
 //! Design: [11-copy-faces.md](../../../../../docs/hld/11-copy-faces.md).
@@ -113,8 +115,14 @@ pub(super) fn list_card<
     let (card, ok, away) = read_card(cx.g, seat, slot);
     let lay = cx.env.derive.prog.layout(card);
     if lay == layout::NORMAL || away {
-        return !castable_card(cx, seat, slot, (card, ok), 0, memo).unwrap_or(false)
+        let printed = !castable_card(cx, seat, slot, (card, ok), 0, memo).unwrap_or(false)
             || sink.push(code(class::CAST, arg(slot, 0, 0)));
+        if !printed || away || !cx.env.derive.prog.has_face_down_cast(card) {
+            return printed;
+        }
+        // CR 708.4: after the printed cast, the face-down cast for {3}.
+        return !super::facedown::castable(cx, seat, (slot, card), memo)
+            || sink.push(code(class::CAST, arg(slot, 0, cast_as::FACE_DOWN)));
     }
     for (face, mode) in options(lay).into_iter().flatten() {
         if castable_card(cx, seat, slot, (card, ok), face, memo).unwrap_or(false)

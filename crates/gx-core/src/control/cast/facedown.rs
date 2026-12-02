@@ -1,0 +1,85 @@
+//! `gx-core::control::cast::facedown`: the cast of a card face down (CR 708.4,
+//! 702.37b, 702.168a): the spell is a 2/2 creature spell with no name, cost or
+//! abilities, put on the stack face down for {3}.
+//!
+//! [`castable`] is the listing's test for the action `faces::list_card`
+//! appends after the printed cast of a card whose program says
+//! `has_face_down_cast`: a creature spell with no target at sorcery speed (a
+//! face-down spell has no ability to give it flash), whose price [`COST`] the
+//! pool and what could be made can pay, under the battlefield's cost
+//! modifiers (CR 601.2f) as a flashback's is. The stack object's `cast_as`
+//! byte is `FACE_DOWN`: `PushSpell`'s fold sets its face-down status, and
+//! `origin::base` prices it at [`COST`] when stage `TOTAL` locks the cost.
+//!
+//! Cost: nothing for a card without the fact; with it, one pass of the
+//! printed cast's tests, out of line of the printed listing.
+//!
+//! Design: [11-copy-faces.md](../../../../../docs/hld/11-copy-faces.md).
+
+use core::mem::offset_of;
+
+use gx_prog::spell::{GENERIC, Pips};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::d13_multiplayer::SeatHeader;
+
+use super::{Listing, costmods, header_byte, locked_total, main_phase, stack_empty};
+use crate::control::{Ctx, GameStore};
+use crate::mana;
+
+/// The price of a face-down cast: generic {3} (CR 708.4, 702.37b).
+pub(super) const COST: Pips = {
+    let mut p = [0; 8];
+    p[GENERIC] = 3;
+    p
+};
+
+/// Whether `seat` may cast the card in `slot` face down now: the card's
+/// face is no land or other uncastable type, it is sorcery speed, and {3}
+/// under the battlefield's cost modifiers is payable. The memo's answer for
+/// the printed cast is left as it was.
+#[cold]
+#[inline(never)]
+pub(super) fn castable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let Some(mut spell) = prog.spell(card, 0) else {
+        return false;
+    };
+    if prog.face(card, 0).types & super::UNCASTABLE != 0 {
+        return false;
+    }
+    if header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
+        || !stack_empty(cx.g)
+        || !main_phase(cx.g)
+    {
+        return false;
+    }
+    spell.cost = COST;
+    spell.additional = [0; 8];
+    let saved = memo.paid;
+    let ok = if MODS {
+        costmods::pays(cx, memo, seat, (slot, card, 0), &spell, false).unwrap_or(false)
+    } else {
+        if !memo.has_pot {
+            super::super::activate::potential_into(cx, seat, &mut memo.pot);
+            memo.has_pot = true;
+        }
+        let admit = super::super::admit::listing(cx, seat, slot, None);
+        let red: Pips = [0; 8];
+        mana::pays(&memo.pot, &locked_total(&spell, &red), admit)
+    };
+    memo.paid = saved;
+    ok
+}

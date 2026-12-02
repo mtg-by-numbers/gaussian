@@ -33,6 +33,7 @@ fn book_and_names() -> (RealBook, Vec<String>) {
                 pt: Some((1, 1)),
                 ..Card::default()
             },
+            ..Default::default()
         })
         .collect();
     let refs: Vec<&Lowered> = cards.iter().collect();

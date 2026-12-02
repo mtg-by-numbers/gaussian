@@ -423,6 +423,7 @@ fn a_real_aura_compiles_to_an_aura_face_and_target() {
         name: String::new(),
         kinds: Default::default(),
         card,
+        ..Default::default()
     })
     .expect("the Aura compiles");
     assert_eq!(r.mech.attach, attach::AURA);
@@ -454,6 +455,7 @@ fn a_real_equipment_compiles_to_its_equip_ability() {
         name: String::new(),
         kinds: Default::default(),
         card,
+        ..Default::default()
     })
     .expect("the Equipment compiles");
     assert_eq!(r.mech.attach, attach::EQUIPMENT);

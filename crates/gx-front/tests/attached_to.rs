@@ -280,7 +280,8 @@ fn static_scope_lowers_current_attached_to_and_refuses_lki() {
             }]
         }"#,
     );
-    let (card, kinds) = lower::judge(&schema, &ok).expect("static attached lowers");
+    let lowered = lower::judge(&schema, &ok).expect("static attached lowers");
+    let (card, kinds) = (lowered.card, lowered.kinds);
     assert!(kinds.contains("ObjectRef::AttachedTo"));
     assert_eq!(card.abilities.len(), 1);
     match &card.abilities[0] {
@@ -365,7 +366,8 @@ fn judge_lowers_non_static_attached_to_and_reports_other_missing_kinds() {
             }]
         }"#,
     );
-    let (card, kinds) = lower::judge(&schema, &trig_ok).expect("attached-to trigger lowers");
+    let lowered = lower::judge(&schema, &trig_ok).expect("attached-to trigger lowers");
+    let (card, kinds) = (lowered.card, lowered.kinds);
     assert!(kinds.contains("ObjectRef::AttachedTo"));
     assert_eq!(card.abilities.len(), 1);
 
@@ -432,7 +434,9 @@ fn judge_lowers_non_static_attached_to_and_reports_other_missing_kinds() {
             }]
         }"#,
     );
-    let (card, _) = lower::judge(&schema, &act_ok).expect("attached-to activated lowers");
+    let card = lower::judge(&schema, &act_ok)
+        .expect("attached-to activated lowers")
+        .card;
     assert_eq!(card.abilities.len(), 1);
 }
 
