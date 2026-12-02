@@ -29,6 +29,9 @@ pub mod position {
     pub const BOTTOM: u8 = 1;
     /// Shuffled into the library: the move, then a `Shuffle` (CR 401.3).
     pub const SHUFFLED_IN: u8 = 2;
+    /// At the bottom in a random order (CR 401.4; `MOVE_SET` only, of
+    /// cards already in their owner's library).
+    pub const RANDOM: u8 = 4;
 }
 
 /// The zone number of zone code `code` for a card owned by `owner`.

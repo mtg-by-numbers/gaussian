@@ -1,0 +1,193 @@
+//! `gx-compile::routine::library::look`: looking at and revealing the top of
+//! a library, the rest on the bottom in a random order (CR 401.4, 701.20a,
+//! 701.20e), as routine ops.
+//!
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | `LookTake { n, pick, upto, reveal, to, tapped }` | `TAKE_TOP s1, ctx.controller, #n`; a `LOOK_AT` of each, one batch; `LOAD rK, #upto \| 0x8000`; `SEARCH rK, #pick, ctx.controller` (the look's choice among `s1`, into `s0`); `SET_OP s1, s0, #3`; a `REVEAL` of each pick, one batch, when `reveal`; the picks to `to`; `MOVE_SET s1, #1024, #0` | 701.20e, 701.20a, 401.4 |
+//! | `RevealUntil { filter, to, tapped }` | `LOAD rI, #256`; `MUL rI, rI, #256` (the one-card flag, bit 16); loop: `ADD rI, rI, #1`; `TAKE_TOP s0, ctx.controller, rI` (the card at that depth); `FOR_EACH_IN rC, s0, #end` (none left: the library is done); `REVEAL rC, #255`; `SET_ADD s1, rC, #0`; `TEST rT, #filter, rC`; `JUMP_IF_NOT rT, #loop`; `SET_ADD s1, rC, #1`; it to `to`; end: `MOVE_SET s1, #1024, #0` | 701.20a, 401.4 |
+//! | `RevealFound(0)` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `REVEAL r, #255`; `NEXT`; `BATCH_CLOSE` | 701.20a |
+//!
+//! The look's choice is `SEARCH` with the look flag (`0x8000` in its counts,
+//! `gx-core::exec::library::SEARCH_LOOK`): it offers only the looked-at cards
+//! of `s1` that pass the filter, picks none to `upto` of them (it is a "may"),
+//! and looks at nothing more. `TAKE_TOP`'s count bit 16 (`0x10000`, a
+//! register value) takes the one card at that depth. `MOVE_SET`'s zone `#1024` is the library at
+//! position 4, random (`gx-core::exec::position::RANDOM`): the set's cards go
+//! to the bottom in an order drawn from the game's chance source. `REVEAL`'s
+//! mask `#255` is every player (CR 701.20a).
+//!
+//! One library set per body: a look or reveal-until uses set registers `s0`
+//! and `s1`, so it refuses beside a search, scry, surveil or another look
+//! (`engine:two library sets`). Only your own library, by you (`engine:look
+//! another library`); not in a mana ability (`engine:look in a mana
+//! ability`); a look's count is a constant (`engine:look amount`), none or a
+//! negative one looks at nothing (no ops), past [`TAKE_MAX`] refuses. A
+//! `RevealFound` with no search before it refuses `compile:reveal without
+//! search`.
+
+use super::super::{Compiled, Text, filter_ref};
+use super::{put_found, searched};
+use crate::filter::Refusal;
+use gx_ir::effect::Destination;
+use gx_ir::filter::PlayerRef;
+use gx_ir::library::{Dest, Library};
+use gx_ir::value::Value;
+
+/// The most cards one look takes from the top: a `LibraryOrder` row lists at
+/// most 255 cards.
+pub(super) const TAKE_MAX: i32 = 255;
+
+/// `SEARCH`'s counts flag: the look's choice.
+const LOOK: u16 = 0x8000;
+/// `TAKE_TOP`'s count flag, bit 16, is this squared: the one card at that
+/// depth (an immediate holds 16 bits).
+const ONE_ROOT: u16 = 256;
+/// `MOVE_SET`'s zone operand: the library, position 4 (random).
+const RANDOM_BOTTOM: u16 = 4 << 8;
+/// `REVEAL`'s mask: every player.
+const ALL: u8 = 0xff;
+
+/// Whether the routine so far holds a look or reveal-until (it names `s1`).
+pub(super) fn looked(t: &Text<'_>) -> bool {
+    t.lines.iter().any(|l| l.contains(" s1,"))
+}
+
+/// The checks every look and reveal-until makes.
+fn guard(player: &PlayerRef, c: &Compiled, t: &Text<'_>) -> Result<(), Refusal> {
+    if *player != PlayerRef::You {
+        return Err("engine:look another library".into());
+    }
+    if !c.adds.is_empty() {
+        return Err("engine:look in a mana ability".into());
+    }
+    let other = t
+        .lines
+        .iter()
+        .any(|l| l.starts_with("SEARCH ") || l.starts_with("SCRY ") || l.starts_with("SURVEIL "));
+    if other || looked(t) {
+        return Err("engine:two library sets".into());
+    }
+    Ok(())
+}
+
+/// One op per member of set register `s` in register `r`, between
+/// `BATCH_OPEN` and `BATCH_CLOSE` (one batch, CR 608.2c).
+fn each_in(s: u8, r: u8, op: &str, t: &mut Text<'_>) {
+    t.lines.push("BATCH_OPEN".into());
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(op.replace("{o}", &format!("r{r}")));
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    t.lines.push("BATCH_CLOSE".into());
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s{s}, #{end}");
+    }
+}
+
+/// The rest, `s1`, to the bottom in a random order (CR 401.4).
+fn random_bottom(t: &mut Text<'_>) {
+    t.lines.push(format!("MOVE_SET s1, #{RANDOM_BOTTOM}, #0"));
+}
+
+/// Compiles a `LookTake` (CR 701.20e, 701.20a, 401.4).
+pub(super) fn take(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Library::LookTake {
+        player,
+        n,
+        pick,
+        upto,
+        reveal,
+        to,
+        tapped,
+    } = x
+    else {
+        return Err("compile:look".into());
+    };
+    guard(player, c, t)?;
+    let Value::Fixed(k) = n else {
+        return Err("engine:look amount".into());
+    };
+    if *k > TAKE_MAX {
+        return Err("engine:look amount".into());
+    }
+    // CR 107.1b: no cards, or a negative number of them, is nothing to look at.
+    if *k <= 0 {
+        return Ok(());
+    }
+    c.library = true;
+    let r = t.reg()?;
+    t.lines.push(format!("TAKE_TOP s1, ctx.controller, #{k}"));
+    each_in(1, r, "LOOK_AT {o}, ctx.controller", t);
+    if *upto > 0 {
+        let f = filter_ref(c, pick, t.st)?;
+        let n = t.reg()?;
+        t.lines
+            .push(format!("LOAD r{n}, #{}", u16::from(*upto) | LOOK));
+        t.lines.push(format!("SEARCH r{n}, {f}, ctx.controller"));
+        t.lines.push("SET_OP s1, s0, #3".into());
+        if *reveal {
+            each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+        }
+        put_found(*to, *tapped, "ctx.controller", Some(r), t)?;
+    }
+    random_bottom(t);
+    Ok(())
+}
+
+/// Compiles a `RevealUntil` (CR 701.20a, 401.4).
+pub(super) fn until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Library::RevealUntil {
+        player,
+        filter,
+        to,
+        tapped,
+    } = x
+    else {
+        return Err("compile:reveal until".into());
+    };
+    guard(player, c, t)?;
+    let put = match to {
+        Dest::Battlefield => format!(
+            "PUT_ONTO_BATTLEFIELD {{o}}, ctx.controller, #{}",
+            u8::from(*tapped)
+        ),
+        Dest::Zone(Destination::Hand) => "MOVE {o}, #1, #0".into(),
+        Dest::Zone(Destination::Graveyard) => "MOVE {o}, #3, #0".into(),
+        Dest::Zone(_) => return Err("engine:put zone".into()),
+    };
+    let f = filter_ref(c, filter, t.st)?;
+    c.library = true;
+    let (i, o, yes) = (t.reg()?, t.reg()?, t.reg()?);
+    t.lines.push(format!("LOAD r{i}, #{ONE_ROOT}"));
+    t.lines.push(format!("MUL r{i}, r{i}, #{ONE_ROOT}"));
+    let again = t.pc();
+    t.lines.push(format!("ADD r{i}, r{i}, #1"));
+    t.lines.push(format!("TAKE_TOP s0, ctx.controller, r{i}"));
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("REVEAL r{o}, #{ALL}"));
+    t.lines.push(format!("SET_ADD s1, r{o}, #0"));
+    t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
+    t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
+    t.lines.push(format!("SET_ADD s1, r{o}, #1"));
+    t.lines.push(put.replace("{o}", &format!("r{o}")));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{o}, s0, #{end}");
+    }
+    random_bottom(t);
+    Ok(())
+}
+
+/// Compiles a `RevealFound(into)` (CR 701.20a): the search's finds, in `s0`.
+pub(super) fn found(into: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if into != 0 || !searched(t) {
+        return Err("compile:reveal without search".into());
+    }
+    c.library = true;
+    let r = t.reg()?;
+    each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+    Ok(())
+}

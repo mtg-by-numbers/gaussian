@@ -90,6 +90,8 @@ impl Exec<'_> {
                 self.status_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
             Opcode::TakeTop => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
+            // The set family's; a random order draws from `chance` (CR 401.4).
+            Opcode::MoveSet => self.move_set_step::<J, L, G, C>(g, d, log, chance, at)?,
             Opcode::Delay | Opcode::Reflex => {
                 self.delay_step::<J, L, G, C>(g, d, log, chance, at)?;
             }

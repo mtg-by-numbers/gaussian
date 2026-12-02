@@ -8,6 +8,7 @@
 //! | `Put { Selected, Hand \| Graveyard }` | `MOVE_SET s0, #zone, #0` | 400.6 |
 //! | `Scry(You, n)` | `SCRY ctx.controller, #n, ctx.controller`; `SET_OP s0, s0, #0` | 701.22 |
 //! | `Surveil(You, n)` | `SURVEIL ctx.controller, #n`; `SET_OP s0, s0, #0` | 701.25 |
+//! | `LookTake`, `RevealUntil`, `RevealFound` | [`look`]'s | 701.20, 401.4 |
 //!
 //! `SEARCH`'s counts ride in its result register (`max | min << 8`, loaded
 //! just before): the filter operand is a constant offset and the op has no
@@ -25,6 +26,8 @@
 //! a constant amount of 0 to 6 for you (`engine:scry amount`), and never
 //! follow a search in the same body (`engine:scry after search`: they would
 //! overwrite the found cards in `s0`).
+
+mod look;
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, player};
 use crate::filter::Refusal;
@@ -64,9 +67,10 @@ fn owner_matches_controller(set: &ObjSet, controller: &PlayerRef, targets: &[Tar
     }
 }
 
-/// Whether the routine so far holds a `SEARCH`.
+/// Whether the routine so far holds a search: a `SEARCH` that is not a
+/// look's choice (`look`).
 fn searched(t: &Text<'_>) -> bool {
-    t.lines.iter().any(|l| l.starts_with("SEARCH "))
+    t.lines.iter().any(|l| l.starts_with("SEARCH ")) && !look::looked(t)
 }
 
 /// Compiles a library instruction `x` into `t`.
@@ -85,6 +89,9 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
             }
             if *into != 0 {
                 return Err("engine:search result".into());
+            }
+            if look::looked(t) {
+                return Err("engine:two library sets".into());
             }
             if searched(t) {
                 return Err("engine:two searches".into());
@@ -121,28 +128,11 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
                 return Err("compile:selected without search".into());
             }
             c.library = true;
-            match to {
-                Dest::Battlefield => {
-                    let who = player(controller, t)?;
-                    let r = t.reg()?;
-                    t.lines.push("BATCH_OPEN".into());
-                    let head = t.pc();
-                    t.lines.push(String::new());
-                    t.lines.push(format!(
-                        "PUT_ONTO_BATTLEFIELD r{r}, {who}, #{}",
-                        u8::from(*tapped)
-                    ));
-                    t.lines.push(format!("NEXT #{head}"));
-                    let end = t.pc();
-                    t.lines.push("BATCH_CLOSE".into());
-                    if let Some(l) = t.lines.get_mut(head) {
-                        *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
-                    }
-                }
-                Dest::Zone(Destination::Hand) => t.lines.push("MOVE_SET s0, #1, #0".into()),
-                Dest::Zone(Destination::Graveyard) => t.lines.push("MOVE_SET s0, #3, #0".into()),
-                Dest::Zone(_) => return Err("engine:put zone".into()),
-            }
+            let who = match to {
+                Dest::Battlefield => player(controller, t)?,
+                Dest::Zone(_) => String::new(),
+            };
+            put_found(*to, *tapped, &who, None, t)?;
         }
         Library::Put {
             from: Chosen::Set(set),
@@ -163,6 +153,47 @@ pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         Library::Put { .. } => return Err("engine:put of a set".into()),
         Library::Scry(who, n) => look(who, n, "SCRY", c, t)?,
         Library::Surveil(who, n) => look(who, n, "SURVEIL", c, t)?,
+        Library::LookTake { .. } => look::take(x, c, t)?,
+        Library::RevealUntil { .. } => look::until(x, c, t)?,
+        Library::RevealFound(into) => look::found(*into, c, t)?,
+    }
+    Ok(())
+}
+
+/// The found cards of set register `s0` to `to` (CR 400.6): onto the
+/// battlefield (`tapped`, CR 614.1d) under `who`'s control, one batch, the
+/// loop in register `r` (a new one when `None`); or to your hand or
+/// graveyard by one `MOVE_SET`.
+fn put_found(
+    to: Dest,
+    tapped: bool,
+    who: &str,
+    r: Option<u8>,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    match to {
+        Dest::Battlefield => {
+            let r = match r {
+                Some(r) => r,
+                None => t.reg()?,
+            };
+            t.lines.push("BATCH_OPEN".into());
+            let head = t.pc();
+            t.lines.push(String::new());
+            t.lines.push(format!(
+                "PUT_ONTO_BATTLEFIELD r{r}, {who}, #{}",
+                u8::from(tapped)
+            ));
+            t.lines.push(format!("NEXT #{head}"));
+            let end = t.pc();
+            t.lines.push("BATCH_CLOSE".into());
+            if let Some(l) = t.lines.get_mut(head) {
+                *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+            }
+        }
+        Dest::Zone(Destination::Hand) => t.lines.push("MOVE_SET s0, #1, #0".into()),
+        Dest::Zone(Destination::Graveyard) => t.lines.push("MOVE_SET s0, #3, #0".into()),
+        Dest::Zone(_) => return Err("engine:put zone".into()),
     }
     Ok(())
 }
@@ -190,6 +221,9 @@ fn look(
     }
     if searched(t) {
         return Err(format!("engine:{name} after search"));
+    }
+    if look::looked(t) {
+        return Err("engine:two library sets".into());
     }
     c.library = true;
     t.lines.push(if op == "SCRY" {

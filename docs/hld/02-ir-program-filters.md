@@ -1116,19 +1116,19 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COUNTER` | 0x47 | `obj` | - | - | `ZONE`, `STACK` | `ZoneMove`, `PopStack` | [701](../rules/701-moving-cards.md) | [701](../rules/701-moving-cards.md) |
 | `DRAW` | 0x48 | `obj` seat | `val` count | - | `ZONE`, `ORDER` | `Draw` | [121](../rules/121-drawing.md) | [121](../rules/121-drawing.md) |
 | `SHUFFLE` | 0x49 | `obj` seat | - | - | `ORDER`, `RNG` | `Shuffle` | [701](../rules/701-information.md) | new |
-| `SEARCH` | 0x4A | `dst` | `filter` | `obj` searcher | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
+| `SEARCH` | 0x4A | `dst` counts, max and min; bit 15 a look's choice among the cards of set register 1 | `filter` | `obj` searcher | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `SCRY` | 0x4B | `obj` library owner | `val` count | `obj` chooser | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
 | `SURVEIL` | 0x4C | `obj` seat | `val` count | - | `ZONE`, `ORDER`, `KNOWN` | `LookAt`, `ChoiceMade`, `ZoneMove`, `LibraryOrder` | [701](../rules/701-information.md) | [701](../rules/701-information.md) |
-| `REVEAL` | 0x4D | `obj` | `val` seat mask | - | `KNOWN` | `Reveal` | [701](../rules/701-information.md) | new |
+| `REVEAL` | 0x4D | `obj` | `val` seat mask, bits past the game's seats ignored | - | `KNOWN` | `Reveal` | [701](../rules/701-information.md) | new |
 | `LOOK_AT` | 0x4E | `obj` | `obj` seat | - | `KNOWN` | `LookAt` | [701](../rules/701-information.md) | new |
-| `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
+| `TAKE_TOP` | 0x4F | `set` written | `obj` library owner | `val` count; bit 15 takes from the bottom; a register value of bit 16 only the card at that depth | `ZONE`, `ORDER` | `FrameSet` | [02](#set-registers) | new |
 | `CREATE_TOKEN` | 0x50 | `dst` | `card` | `obj` controller | `ZONE` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | [702](../rules/702-b-triggers.md) |
 | `CREATE_TOKEN_COPY` | 0x51 | `dst` | `obj` copied | `obj` controller | `LKI`, `CHARS_BASE`, `CHARS_COPY` | `ZoneMove` | [111](../rules/109-111-objects-permanents-tokens.md) | [111](../rules/109-111-objects-permanents-tokens.md) |
 | `CREATE_EMBLEM` | 0x52 | `card` | `obj` seat | - | `ZONE` | `ZoneMove` | [114](../rules/114-emblems.md) | [114](../rules/114-emblems.md) |
 | `COPY_STACK_OBJECT` | 0x53 | `dst` | `obj` copied | `obj` controller | `STACK`, `CHARS_COPY` | `CopyStack` | [707](../rules/707-copying.md) | [707](../rules/707-copying.md) |
 | `MELD` | 0x54 | `obj` | `obj` | `card` melded | `ZONE`, `PILE` | `ZoneMove` | [712](../rules/712-714-double-faced.md) | [712](../rules/712-714-double-faced.md) |
 | `MANIFEST` | 0x55 | `dst` | `obj` seat | `index` manifest or cloak | `ZONE`, `ORDER` | `ZoneMove`, `TurnFaceDown` | [708](../rules/708-face-down.md) | new |
-| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added | `cause` move, destroy, sacrifice, discard, exile, put | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
+| `MOVE_SET` | 0x56 | `set` moved, then the result | `zone`, positions 3 owner orders and 4 random added (4 built: a library's own cards to its bottom in a random order) | `cause` move, destroy, sacrifice, discard, exile, put | `ZONE`, `ORDER`, `CHARS_BASE`, `CHARS_ABILITIES`, `CHARS_CONTROLLER` | `ZoneMove`, `LibraryOrder`, `Chance`, `FrameSet` | [400](../rules/400-408-zones.md) | new |
 | `CAST` | 0x58 | `set` candidates | `index` flags: free, may, copy, any number | `val` mana value cap, `#0xFFFF` none | `ZONE`, `STACK`, `CONTROL` | `ChoiceMade`, `FrameSet`, `PushSpell` | [05](05-cast-resolve.md) | [608](../rules/608-resolving.md) |
 | `TAP` | 0x60 | `obj` | - | - | `TAPPED` | `Tap` | [701](../rules/701-choices-and-faces.md) | new |
 | `UNTAP` | 0x61 | `obj` | - | - | `TAPPED` | `Untap` | [701](../rules/701-choices-and-faces.md) | new |

@@ -1155,7 +1155,6 @@ impl<'w> Exec<'w> {
             | Opcode::InSet
             | Opcode::SetAdd
             | Opcode::SetOp
-            | Opcode::MoveSet
             | Opcode::Cast => self.set_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             // CR 111, 707, 708, 712: tokens, copies and faces (`faces`).
             Opcode::CreateToken

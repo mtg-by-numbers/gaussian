@@ -256,10 +256,19 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
     Ok(r)
 }
 
-/// Whether a routine's text names set register 0: its `regs` byte then
-/// asks for one set register (02 "Set registers").
+/// The set registers a routine's text names, as its `regs` byte's high
+/// nibble: one past the highest `sN` (02 "Set registers").
 pub fn sets(lines: &[String]) -> u8 {
-    u8::from(lines.iter().any(|l| l.contains(" s0,"))) << 4
+    // One past the highest set register an op names (`s0` to `s5`).
+    let k = lines
+        .iter()
+        .flat_map(|l| l.split(|ch: char| !ch.is_ascii_alphanumeric()))
+        .filter_map(|w| w.strip_prefix('s')?.parse::<u8>().ok())
+        .filter(|&i| i < 6)
+        .map(|i| i + 1)
+        .max()
+        .unwrap_or(0);
+    k << 4
 }
 
 /// Emits one effect's ops: the set fill (if a set), the dynamic pump

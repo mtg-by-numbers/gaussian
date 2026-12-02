@@ -34,6 +34,14 @@ impl<G: crate::run::engine::Layout> crate::run::engine::Game<G> {
             (super::Mutation::SeatingIgnored, TapeEntry::Seating(s)) if self.seats > 0 => {
                 TapeEntry::Seating(Seat((s.0 + 1) % self.seats))
             }
+            // `cr_401_order::RandomBottomInOrder`: each random pick is the first
+            // card left, so a random order is the top-down one (CR 401.4).
+            (super::Mutation::RandomBottomInOrder, TapeEntry::Pick { bound, .. }) => {
+                TapeEntry::Pick {
+                    bound: *bound,
+                    value: 0,
+                }
+            }
             _ => t.clone(),
         }
     }

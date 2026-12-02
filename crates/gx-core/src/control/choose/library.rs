@@ -76,13 +76,18 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// Marks the candidates of the frame at `at`: the cards of `seat`'s library
-/// that pass `f` (tested for controller `ctl` and `source`, CR 701.23a).
+/// that pass `f` (tested for controller `ctl` and `source`, CR 701.23a), and
+/// the searcher looks at the whole library. For a look's choice, `within` is
+/// the frame byte offset of the set register of the looked-at cards: only
+/// they are candidates, and nothing more is looked at (CR 701.20e: the
+/// routine's `LOOK_AT` ops showed them).
 pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
     seat: u8,
     f: &pf::Filter,
     fcx: &FilterCx,
+    within: Option<usize>,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let s = cx.g.regions().slots.len();
@@ -91,7 +96,8 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let lib = zone::library(usize::from(seat));
     let mut word = 0u64;
     for i in 0..s {
-        let hit = {
+        let looked = within.is_none_or(|w| byte(cx.g, w + i / 8) & (1 << (i % 8)) != 0);
+        let hit = looked && {
             let v = cx.d.view();
             cx.g.regions().slots.get(i).is_some_and(|sl| {
                 let o = ObjRef {
@@ -111,6 +117,9 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             }
             word = 0;
         }
+    }
+    if within.is_some() {
+        return Ok(());
     }
     look_at_library(cx, seat)
 }
