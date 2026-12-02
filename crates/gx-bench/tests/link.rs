@@ -409,3 +409,22 @@ fn a_count_past_the_largest_deck_is_refused() {
     let past = list(vec![(card, link::MAX_DECK + 1)]);
     assert!(link::link(p, &[past]).is_err_and(|r| r.by_reason.contains_key(link::OVERSIZE)));
 }
+
+/// Times `Pool::all()` on a fresh pool for before/after batching comparison.
+#[test]
+#[ignore]
+fn time_pool_all() {
+    let fresh = match link::Pool::load() {
+        Ok(p) => p,
+        Err(Missing::Absent) => return skip(),
+        Err(Missing::Broken(e)) => panic!("{e}"),
+    };
+    let t = cpu_ms();
+    let count = fresh.all().count();
+    let elapsed = cpu_ms() - t;
+    println!(
+        "link: Pool::all count={count} lowered_count={} cpu_ms={elapsed}",
+        fresh.lowered_count()
+    );
+    assert_eq!(count, fresh.lowered_count());
+}

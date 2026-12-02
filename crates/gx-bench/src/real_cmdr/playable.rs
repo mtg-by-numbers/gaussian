@@ -426,6 +426,10 @@ pub struct SeedRun {
     pub losses: Vec<(u8, &'static str)>,
     /// Capacity stalls (each one is a failure).
     pub stalls: u32,
+    /// Approximated mana-source listings (report-only, never a stall).
+    pub mana_approx: u32,
+    /// Largest single-environment approximated mana-source count (report-only).
+    pub mana_approx_max: u32,
     /// Allocations while armed.
     pub allocs: u32,
     /// Census families with a card cast, activated or triggered.
@@ -603,6 +607,8 @@ fn seed_run(
         winners: s.winners,
         losses,
         stalls: w.cmdr.stalls,
+        mana_approx: w.cmdr.mana_approx,
+        mana_approx_max: w.cmdr.mana_approx_max,
         allocs,
         families: reached.into_iter().collect(),
     }
@@ -710,13 +716,13 @@ fn js_list<T>(v: &[T], f: impl Fn(&T) -> String) -> String {
 
 fn deck_json(d: &DeckReport) -> String {
     let cards = js_list(&d.cards, |c| {
+        let o = c.oracle.as_deref().map_or("null".into(), js);
+        let rs = js_list(&c.reasons, |r| js(r));
         format!(
-            "{{\"name\":{},\"oracle_id\":{},\"count\":{},\"commander\":{},\"reasons\":{}}}",
+            "{{\"name\":{},\"oracle_id\":{o},\"count\":{},\"commander\":{},\"reasons\":{rs}}}",
             js(&c.name),
-            c.oracle.as_deref().map_or("null".into(), js),
             c.count,
-            c.commander,
-            js_list(&c.reasons, |r| js(r))
+            c.commander
         )
     });
     let link = match &d.link {
@@ -752,31 +758,21 @@ fn deck_json(d: &DeckReport) -> String {
 /// The whole report as JSON: decks, the summary and the games.
 pub fn json(decks: &[DeckReport], s: &Summary, runs: &[SeedRun]) -> String {
     let rows = js_list(&s.rows, |r| {
+        let (k, c, ca, d, a) = (js(&r.reason), r.cards, r.cards_alone, r.decks, r.alone);
         format!(
-            "{{\"reason\":{},\"cards\":{},\"cards_alone\":{},\"decks\":{},\"decks_alone\":{}}}",
-            js(&r.reason),
-            r.cards,
-            r.cards_alone,
-            r.decks,
-            r.alone
+            "{{\"reason\":{k},\"cards\":{c},\"cards_alone\":{ca},\"decks\":{d},\"decks_alone\":{a}}}"
         )
     });
     let greedy = js_list(&s.greedy, |st| {
         format!("[{},{},{}]", js(&st.reason), st.cards, st.decks)
     });
     let games = js_list(runs, |r| {
+        let f = js_list(&r.families, |x| js(x));
+        let (s, t, d, c, cc) = (r.seed, r.turns, r.decisions, r.casts, r.commander_casts);
+        let (o, w, st, al) = (r.over, r.winners, r.stalls, r.allocs);
+        let (ma, mm) = (r.mana_approx, r.mana_approx_max);
         format!(
-            "{{\"seed\":{},\"turns\":{},\"decisions\":{},\"casts\":{},\"commander_casts\":{},\"over\":{},\"winners\":{},\"stalls\":{},\"allocs\":{},\"families\":{}}}",
-            r.seed,
-            r.turns,
-            r.decisions,
-            r.casts,
-            r.commander_casts,
-            r.over,
-            r.winners,
-            r.stalls,
-            r.allocs,
-            js_list(&r.families, |f| js(f))
+            "{{\"seed\":{s},\"turns\":{t},\"decisions\":{d},\"casts\":{c},\"commander_casts\":{cc},\"over\":{o},\"winners\":{w},\"stalls\":{st},\"mana_approx\":{ma},\"mana_approx_max\":{mm},\"allocs\":{al},\"families\":{f}}}"
         )
     });
     format!(

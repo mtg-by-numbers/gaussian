@@ -19,7 +19,7 @@ use gx_bench::real::Missing;
 use gx_bench::real_cmdr::link::{List, Pool};
 use gx_bench::real_cmdr::names::{self, Line, Names, Resolved, Section};
 use gx_bench::real_cmdr::playable::{
-    DeckReport, Reporter, Summary, TWO_COMMANDERS, play, render, unfit,
+    DeckReport, Reporter, SeedRun, Summary, TWO_COMMANDERS, json, play, render, unfit,
 };
 use gx_bench::real_cmdr::{self, RealCmdr};
 
@@ -469,4 +469,33 @@ fn deck_lists_are_read_from_a_directory() {
     assert!(!b.playable());
     let s = Summary::of(&decks);
     assert_eq!(s.clear, 1, "the good list needs nothing");
+}
+
+/// `render_run` prints `approx=N` after `stalls=` without failing on it, and
+/// `json` appends `mana_approx` and `mana_approx_max` after `stalls`.
+#[test]
+fn run_report_and_json_include_mana_approx() {
+    let run = SeedRun {
+        seed: 7,
+        turns: 12,
+        decisions: 40,
+        casts: 9,
+        commander_casts: 2,
+        over: true,
+        winners: 0b0010,
+        losses: vec![(0, "life")],
+        stalls: 0,
+        mana_approx: 11,
+        mana_approx_max: 3,
+        allocs: 0,
+        families: vec!["vanilla"],
+    };
+    let text = names::render_run(&run);
+    assert!(text.contains("stalls=0 approx=11 allocs=0"), "{text}");
+    assert!(!text.contains("FAIL"), "mana_approx is report-only: {text}");
+    let doc = json(&[], &Summary::default(), &[run]);
+    assert!(
+        doc.contains("\"stalls\":0,\"mana_approx\":11,\"mana_approx_max\":3,\"allocs\":0"),
+        "{doc}"
+    );
 }

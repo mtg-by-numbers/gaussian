@@ -19,5 +19,5 @@ fields = [
   { name = "pt_star", short = "star", bytes = 1, type = "u8 bits", kind = "chars", note = "power, toughness, loyalty or defense is * or has a CDA (CR 604.3)" },
   { name = "loyalty", short = "loy", bytes = 1, type = "u8", kind = "counters" },
   { name = "defense", short = "def", bytes = 1, type = "u8", kind = "counters" },
-  { name = "reserve", bytes = 4, kind = "reserve" },
+  { name = "reserve", bytes = 4, kind = "reserve", note = "byte 0 mech (bits 0-1 attach: 0 none, 1 Aura, 2 Equipment, 3 Fortification; bits 2-6 landwalk basic land types in WUBRG order; bit 7 free), bytes 1-2 enchant (u16, little endian), byte 3 protection (u8)" },
 ]

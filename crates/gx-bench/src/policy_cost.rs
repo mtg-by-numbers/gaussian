@@ -152,14 +152,15 @@ fn ask(
     dec: &Decision,
     codes: &[u32],
     cx: &PolCtx,
-) -> u16 {
+) -> Result<u16, Error> {
     let chars = if pol.info().needs_chars {
-        let _ = gx_view::chars::pull(&*bufs.g, &mut *bufs.d, book, &mut *bufs.x);
+        gx_view::chars::pull(&*bufs.g, &mut *bufs.d, book, &mut *bufs.x)
+            .map_err(Error::of("policy_cost: chars pull"))?;
         Some(bufs.d.view())
     } else {
         None
     };
-    answer(pol, &mut *bufs.g, chars, dec, codes, cx)
+    Ok(answer(pol, &mut *bufs.g, chars, dec, codes, cx))
 }
 
 fn apply_decision(
@@ -174,20 +175,35 @@ fn apply_decision(
         .map_err(Error::of("apply"))
 }
 
+pub(crate) fn finish(o: &Outcome, decisions: u64, capped: bool) -> Result<u64, Error> {
+    if capped {
+        return Err(Error::at("policy_cost: decision cap", decisions));
+    }
+    match *o {
+        Outcome::Over | Outcome::Decision(_) => Ok(decisions),
+        Outcome::Halt(k) => Err(Error::at("policy_cost: halt", k)),
+    }
+}
+
 fn play_loop(
     bufs: &mut Buffers,
     book: &RealBook,
     first: Decision,
-    mut pick: impl FnMut(&mut Buffers, &Decision, &[u32], &PolCtx) -> u16,
+    mut pick: impl FnMut(&mut Buffers, &Decision, &[u32], &PolCtx) -> Result<u16, Error>,
 ) -> Result<u64, Error> {
     let mut ords = [0u32; N];
     let mut code_buf = [0u32; 1024];
     let mut o = Outcome::Decision(first);
     let mut decisions = 0u64;
+    let mut capped = false;
 
     while let Outcome::Decision(dec) = o {
         let turn = EmitStore::regions(&mut *bufs.g).turn_plan.turn_no;
-        if turn > TURN_CAP || decisions >= MAX_DECISIONS {
+        if turn > TURN_CAP {
+            break;
+        }
+        if decisions >= MAX_DECISIONS {
+            capped = true;
             break;
         }
         let n = list_codes(bufs, book, &dec, &mut code_buf);
@@ -200,11 +216,11 @@ fn play_loop(
             turn,
         };
         ords[s] = ords[s].saturating_add(1);
-        let ans = pick(bufs, &dec, codes, &cx);
+        let ans = pick(bufs, &dec, codes, &cx)?;
         o = apply_decision(bufs, book, &dec, ans)?;
         decisions += 1;
     }
-    Ok(decisions)
+    finish(&o, decisions, capped)
 }
 
 impl Fixture {
@@ -236,9 +252,9 @@ impl Fixture {
                 dec,
                 codes,
                 cx,
-            );
+            )?;
             answers.push(ans);
-            ans
+            Ok(ans)
         })?;
         Ok(Some(Self {
             cmdr,
@@ -416,4 +432,39 @@ pub fn policy_heuristic(n: u64) -> Result<Run, Error> {
 /// `policy_heuristic_replay@4`: the same game with `Replay` of `Heuristic`'s answers.
 pub fn policy_heuristic_replay(n: u64) -> Result<Run, Error> {
     bench_replay(Heuristic::new(), "policy_heuristic_replay", n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_core::control::{DecisionKind, FrameKind, Topic};
+
+    fn sample_decision() -> Decision {
+        Decision {
+            seat: 0,
+            answerer: 0,
+            kind: DecisionKind::Priority,
+            topic: Topic::Plain,
+            frame: 0,
+            count: 1,
+            tag: 1,
+        }
+    }
+
+    #[test]
+    fn finish_accepts_over_and_turn_cap_and_rejects_halt_and_decision_cap() {
+        assert_eq!(finish(&Outcome::Over, 7, false).unwrap(), 7);
+        assert_eq!(
+            finish(&Outcome::Decision(sample_decision()), 7, false).unwrap(),
+            7
+        );
+
+        let halt_err = finish(&Outcome::Halt(FrameKind::Subgame), 7, false)
+            .expect_err("Outcome::Halt must fail");
+        assert_eq!(halt_err.at, "policy_cost: halt");
+
+        let cap_err = finish(&Outcome::Decision(sample_decision()), 7, true)
+            .expect_err("decision cap must fail");
+        assert_eq!(cap_err.at, "policy_cost: decision cap");
+    }
 }

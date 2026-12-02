@@ -98,11 +98,12 @@ fn whole_game_row_runs_zero_alloc_and_repeats_identically() {
     let h1 = gx_blob::codec::hash(&two.first_store);
     let h2 = gx_blob::codec::hash(&two.second_store);
     println!(
-        "whole_game: decisions={} turns={} over={} stalls={} winners={:#06b} store_bytes={} hash={h1:#034x}",
+        "whole_game: decisions={} turns={} over={} stalls={} approx={} winners={:#06b} store_bytes={} hash={h1:#034x}",
         two.first.decisions,
         two.first.turns,
         two.first.over,
         two.first.stalls,
+        two.first.mana_approx,
         two.first.winners,
         two.first_store.len()
     );

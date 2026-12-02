@@ -1,8 +1,26 @@
 //! Layer-0 face records, face-down profiles, and 4-byte `CopyVal` packing
 //! (02 `Face`, 11-copy-value.toml; CR 707.2, 708.2, 701.58a).
 
-#[cfg(doc)]
 use super::attach;
+
+/// Bit mask for the 2-bit `attach` field in byte 0 of `02-face.toml`'s reserve.
+const ATTACH_MASK: u8 = 0b11;
+/// Bit shift for the 5-bit `landwalk` field in byte 0 of `02-face.toml`'s reserve.
+const LANDWALK_SHIFT: u32 = 2;
+/// Number of basic land types encoded in `Face::landwalk` (WUBRG order).
+const BASIC_LAND_TYPES: u32 = 5;
+/// Bit mask for the 5-bit `landwalk` field.
+const LANDWALK_MASK: u8 = (1 << BASIC_LAND_TYPES) - 1;
+
+const _: () = {
+    assert!(attach::NONE < 4);
+    assert!(attach::AURA < 4);
+    assert!(attach::EQUIPMENT < 4);
+    assert!(attach::FORTIFICATION < 4);
+    assert!((LANDWALK_MASK as u16) < (1u16 << 5));
+    assert!((ATTACH_MASK as u16 & ((LANDWALK_MASK as u16) << LANDWALK_SHIFT)) == 0);
+    assert!(((LANDWALK_MASK as u16) << LANDWALK_SHIFT) < (1u16 << 7));
+};
 
 /// A face's characteristics before any effect: layer 0 of the walk (02 `Face`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -75,6 +93,30 @@ impl Face {
         keywords: crate::chars::kw::WARD,
         ..Self::FACE_DOWN
     };
+
+    /// Packs `attach`, `landwalk`, `enchant` and `protection` into the 4-byte
+    /// reserve of `02-face.toml` (little endian): byte 0 holds `attach` in
+    /// bits 0..=1 and `landwalk` in bits 2..=6 (bit 7 free), bytes 1..=2 hold
+    /// `enchant`, and byte 3 holds `protection`.
+    pub const fn mech_bytes(&self) -> [u8; 4] {
+        let [en_lo, en_hi] = self.enchant.to_le_bytes();
+        [
+            (self.attach & ATTACH_MASK) | ((self.landwalk & LANDWALK_MASK) << LANDWALK_SHIFT),
+            en_lo,
+            en_hi,
+            self.protection,
+        ]
+    }
+
+    /// Unpacks the 4-byte `02-face.toml` reserve (little endian) into
+    /// `attach`, `landwalk`, `enchant` and `protection`.
+    pub const fn with_mech_bytes(mut self, b: [u8; 4]) -> Face {
+        self.attach = b[0] & ATTACH_MASK;
+        self.landwalk = (b[0] >> LANDWALK_SHIFT) & LANDWALK_MASK;
+        self.enchant = u16::from_le_bytes([b[1], b[2]]);
+        self.protection = b[3];
+        self
+    }
 }
 
 /// `CopyVal` (11-copy-value.toml): copiable values by reference, 4 bytes.

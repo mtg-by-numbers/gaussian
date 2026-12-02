@@ -70,6 +70,23 @@ pub struct CmdrStats {
     pub by_topic: [u64; 9],
     /// Capacity stalls counted by `step` and `apply` (D6, D9).
     pub stalls: u32,
+    /// Approximated mana-source listings summed across `step` and `apply`
+    /// environments (saturating; report-only, never a stall).
+    pub mana_approx: u32,
+    /// Largest `env.mana_approx` seen in a single `step` or `apply`
+    /// environment (lower bound on sources approximated in one listing;
+    /// report-only, never a stall).
+    pub mana_approx_max: u32,
+}
+
+impl CmdrStats {
+    /// Absorbs one `step` or `apply` environment's stall and
+    /// approximated-mana counts (report-only; never a stall).
+    pub fn absorb(&mut self, stalls: u32, approx: u32) {
+        self.stalls = self.stalls.saturating_add(stalls);
+        self.mana_approx = self.mana_approx.saturating_add(approx);
+        self.mana_approx_max = self.mana_approx_max.max(approx);
+    }
 }
 
 /// What one real game did.
@@ -262,7 +279,7 @@ impl RealWorld {
             None => step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env),
             Some(log) => step::<Full, Reach, St, StoreRng>(&mut self.g, &mut self.d, log, &mut env),
         };
-        self.cmdr.stalls = self.cmdr.stalls.saturating_add(env.stalls);
+        self.cmdr.absorb(env.stalls, env.mana_approx);
         r
     }
 
@@ -278,7 +295,7 @@ impl RealWorld {
                 r
             }
         };
-        self.cmdr.stalls = self.cmdr.stalls.saturating_add(env.stalls);
+        self.cmdr.absorb(env.stalls, env.mana_approx);
         r
     }
 
