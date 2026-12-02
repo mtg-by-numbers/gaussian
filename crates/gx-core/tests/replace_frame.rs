@@ -280,20 +280,34 @@ fn the_index_follows_the_pinned_numbering() {
         assert_eq!(armed.disarm(), 0);
         assert!(ok);
     };
-    // Full form.
+    // Full form: 07's pinned numbering (`docs/hld/07-replacement.md:175-180`) requires the full refresh to run and hold order.
+    #[cfg(debug_assertions)]
+    let before = repl_index::form_counts();
     pull_and_check(&t.g, &mut t.d, &mut t.x);
+    #[cfg(debug_assertions)]
+    assert!(
+        repl_index::form_counts()[0] - before[0] >= 1,
+        "full form did not run"
+    );
     assert_eq!(
         repl_index::count(&repl_index::read(&*t.d).unwrap().live()),
         2
     );
-    // Slots form: a new replacement source on the battlefield.
+    // Slots form: 07's pinned numbering (`docs/hld/07-replacement.md:175-180`) requires the slots refresh to run and hold order.
     t.card(stub::DOUBLE_PREVENT_ONE, 0, zone::battlefield(4));
+    #[cfg(debug_assertions)]
+    let before = repl_index::form_counts();
     pull_and_check(&t.g, &mut t.d, &mut t.x);
+    #[cfg(debug_assertions)]
+    assert!(
+        repl_index::form_counts()[1] - before[1] >= 1,
+        "slots form did not run"
+    );
     assert_eq!(
         repl_index::count(&repl_index::read(&*t.d).unwrap().live()),
         4
     );
-    // Shields form: a live prevention shield without touching slots.
+    // Shields form: 07's pinned numbering (`docs/hld/07-replacement.md:175-180`) requires the shields refresh to run and hold order.
     t.g.shields[0] = Shield {
         recipient: 0,
         remaining: 3,
@@ -301,7 +315,14 @@ fn the_index_follows_the_pinned_numbering() {
     };
     t.g.shields_free[0] &= !1;
     EmitDerived::regions(&mut *t.d).bump(facet::SHIELDS);
+    #[cfg(debug_assertions)]
+    let before = repl_index::form_counts();
     pull_and_check(&t.g, &mut t.d, &mut t.x);
+    #[cfg(debug_assertions)]
+    assert!(
+        repl_index::form_counts()[2] - before[2] >= 1,
+        "shields form did not run"
+    );
     assert_eq!(
         repl_index::count(&repl_index::read(&*t.d).unwrap().live()),
         5

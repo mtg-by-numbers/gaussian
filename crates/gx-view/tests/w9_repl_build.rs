@@ -56,6 +56,14 @@ struct Seen {
 #[cfg(debug_assertions)]
 static FORM_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+#[cfg(debug_assertions)]
+fn add_form_delta(totals: &mut [u32; 3], before: [u32; 3]) {
+    let after = repl_index::form_counts();
+    for i in 0..3 {
+        totals[i] += after[i] - before[i];
+    }
+}
+
 macro_rules! walk {
     ($name:ident, $st:ident, $seed:expr) => {
         #[test]
@@ -66,8 +74,14 @@ macro_rules! walk {
             let _form_guard = FORM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             #[cfg(debug_assertions)]
             repl_index::reset_form_counts();
+            #[cfg(debug_assertions)]
+            let mut forms = [0u32; 3];
             let mut g = Box::new(St::EMPTY);
             g.set_rng(&Xoshiro256::from_seed(5));
+            // Start in a non-commander format so the first commander designation
+            // flips `commander::game_has` from false to true and exercises the
+            // incremental-to-full rebuild path after step 0.
+            g.header.seat_fields[6] = gx_prog::format::FormatId::Legacy as u8;
             let mut d = Box::new(Dv::ZERO);
             let mut w = Box::new(Scratch::ZERO);
             let mut x: u64 = $seed;
@@ -172,8 +186,12 @@ macro_rules! walk {
                 // Some steps stack two changes before the pull.
                 let pulled = r & (1 << 44) == 0;
                 if pulled {
+                    #[cfg(debug_assertions)]
+                    let before = repl_index::form_counts();
                     derive::pull(&*g, &mut *d, &NoProgram, &mut *w, ViewId::ReplIndex)
                         .expect("pull");
+                    #[cfg(debug_assertions)]
+                    add_form_delta(&mut forms, before);
                     assert!(
                         repl_index::numbering_in_order(&*g, &*d),
                         "step {step}: numbering_in_order"
@@ -209,10 +227,14 @@ macro_rules! walk {
             );
             #[cfg(debug_assertions)]
             {
-                let [full, slots, shields] = repl_index::form_counts();
+                let [full, slots, shields] = forms;
+                println!(
+                    "{}: incremental refresh forms: full={full} slots={slots} shields={shields}",
+                    stringify!($name)
+                );
                 assert!(
-                    full > 10 && slots > 10 && shields > 10,
-                    "every refresh form ran: full={full} slots={slots} shields={shields}"
+                    full >= 2 && slots > 10 && shields > 10,
+                    "every incremental refresh form ran: full={full} slots={slots} shields={shields}"
                 );
             }
         }
