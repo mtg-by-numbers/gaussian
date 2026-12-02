@@ -71,7 +71,7 @@ pub const WITHDRAWN: u32 = u32::MAX;
 /// of its own) is left for its turn, never popped from under another.
 pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    keys: &super::super::replace::Keys,
+    keys: Option<&mut super::super::replace::Keys>,
 ) -> Result<(), StepError> {
     let Some(d) = cx.decision()? else {
         return Ok(());
@@ -84,9 +84,10 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         Some(f) if f.kind == FrameKind::TriggerOrder && left => {
             super::super::trigger::withdrawn(cx, f)
         }
-        Some(f) if f.kind == FrameKind::Replace && top => {
-            super::super::replace::rebuilt(cx, f, keys)
-        }
+        Some(f) if f.kind == FrameKind::Replace && top => match keys {
+            Some(keys) => super::super::replace::rebuilt(cx, f, keys),
+            None => Ok(()),
+        },
         _ => Ok(()),
     }
 }
