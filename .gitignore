@@ -9,3 +9,6 @@ __pycache__/
 /user.bazelrc
 /.spike
 /.cards/
+.agy-pr.md
+.agy-*.md
+.pr-*.md
