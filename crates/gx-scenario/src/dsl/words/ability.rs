@@ -111,6 +111,9 @@ pub struct Activated {
     pub does: String,
     /// The constant pool: one mana word per `adds` (`{R}`, `{G}{G}`).
     pub adds: Vec<String>,
+    /// Spending restriction class of `adds` (`gx_ir::mana::ManaMore::class`,
+    /// 0 = unrestricted; CR 106.6).
+    pub class: u8,
     /// Cost parts past mana and `{T}` (CR 602.2b): `cost ...` words.
     pub costs: Vec<LegWord>,
     /// `as-sorcery`: activate only as a sorcery (CR 602.5d).

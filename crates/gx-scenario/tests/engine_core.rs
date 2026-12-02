@@ -385,3 +385,55 @@ fn defense_counter_name_maps_to_sba_defense_id() {
     let sc = dsl::parse(text).expect("parses");
     assert_eq!(run::run(&sc, &pin(), &mut CoreEngine::new()), Outcome::Pass);
 }
+
+/// #1078: Powerstone and Vibranium token faces add class-25 `{C}` mana
+/// (artifact spells or any ability, CR 111.10h, 106.6) and `RestrictionIgnored`
+/// drops the restriction so a nonartifact spell becomes castable.
+#[test]
+fn powerstone_and_vibranium_mana_restriction_and_mutant() {
+    use gx_scenario::run::engine::Mutation;
+    for kind in ["Powerstone", "Vibranium"] {
+        let text = format!(
+            "scenario t\ncites 119.5\nsource cr-rule 119.5\nseats 2\n\
+             def \"Mine\" sorcery cost {{R}} token 1 \"Shard\"\n\
+             def \"Shard\" token-kind {kind}\n\
+             def \"Cub\" creature 1/1 cost {{C}}\n\
+             def \"Cog\" artifact cost {{C}}\n\
+             [setup]\n\
+             card p1 hand \"Mine\" as @mine\n\
+             card p1 hand \"Cub\" as @cub\n\
+             card p1 hand \"Cog\" as @cog\n\
+             mana p1 {{R}}\n\
+             await @piece \"Shard\"\n\
+             card p1 library \"Filler\" x 3\n\
+             card p2 library \"Filler\" x 3\n\
+             turn p1 main1\n\
+             priority p1\n\
+             [actions]\n\
+             p1 cast @mine\n\
+             p1 pass\n\
+             p2 pass\n\
+             p1 activate @piece\n\
+             [expect]\n\
+             subtype @piece {kind}\n\
+             pool p1 1\n\
+             not-castable @cub\n\
+             castable @cog\n"
+        );
+        let sc = dsl::parse(&text).expect("parses");
+        assert_eq!(
+            run::run(&sc, &pin(), &mut CoreEngine::new()),
+            Outcome::Pass,
+            "{kind} clean"
+        );
+        let m = Mutation::by_name("RestrictionIgnored").expect("RestrictionIgnored");
+        let bad = run::run(&sc, &pin(), &mut CoreEngine::mutant(m));
+        let Outcome::Fail(ps) = bad else {
+            panic!("{kind} mutant should fail: {bad:?}");
+        };
+        assert!(
+            ps.iter().any(|p| p.msg.contains("Castable")),
+            "{kind} mutant should fail on not-castable: {ps:?}"
+        );
+    }
+}

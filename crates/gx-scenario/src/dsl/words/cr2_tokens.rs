@@ -43,6 +43,11 @@ const BLACK: u8 = 1 << 2;
 const RED: u8 = 1 << 3;
 const GREEN: u8 = 1 << 4;
 
+/// Spending restriction class for mana that can't be spent to cast a
+/// nonartifact spell: spell use Artifact (3) in bits 3-5, ability use Any (1)
+/// in bits 0-2 (`gx_ir::mana::ManaMore::class`, CR 111.10h, 106.6).
+const POWERSTONE_CLASS: u8 = (3 << 3) | 1;
+
 /// A predefined token's definition (CR 111.10a to 111.10x): what a def of
 /// that kind is.
 struct Kind {
@@ -80,12 +85,22 @@ fn any_colour(cost: &str, tap: bool) -> Vec<Activated> {
 }
 
 /// The predefined token `name` (CR 111.10): a Treasure, Food, Gold, Walker,
-/// Clue, Blood, Heartwood or Shard token. The others (Powerstone,
-/// Incubator, the Roles, Map, Junk, Lander, Mutagen, Vibranium) need
-/// mana restrictions, double faces, auras or searches the card
-/// table does not carry.
+/// Clue, Blood, Powerstone, Heartwood, Shard or Vibranium token. The others
+/// (Incubator, the Roles, Map, Junk, Lander, Mutagen) need double faces,
+/// auras or searches the card table does not carry.
 fn kind(name: &str) -> Option<Kind> {
     let draw = "DRAW ctx.controller, #1; RET";
+    let powerstone_mana = || {
+        let mut a = ability(
+            "",
+            true,
+            false,
+            "ADD_MANA ctx.controller, k0; RET",
+            &["{C}"],
+        );
+        a.class = POWERSTONE_CLASS;
+        a
+    };
     let artifact = |subtype, abilities| Kind {
         types: ARTIFACT,
         subtype,
@@ -125,6 +140,11 @@ fn kind(name: &str) -> Option<Kind> {
             a.costs.insert(0, LegWord::Discard(1, Default::default()));
             artifact("Blood", vec![a])
         }
+        // CR 111.10h: a colourless Powerstone artifact, "{T}: Add {C}. This
+        // mana can't be spent to cast a nonartifact spell."
+        "Powerstone" => artifact("Powerstone", vec![powerstone_mana()]),
+        // Colourless Vibranium artifact with the same restricted mana ability.
+        "Vibranium" => artifact("Vibranium", vec![powerstone_mana()]),
         // CR 111.10x: a red and green artifact, "{T}: Add {R} or {G}."
         "Heartwood" => Kind {
             colours: RED | GREEN,
@@ -170,13 +190,14 @@ fn kind(name: &str) -> Option<Kind> {
 /// `token-kind NAME`: the def is that predefined token's face.
 fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
-    let name =
-        c.word("a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Heartwood, Shard)")?;
+    let name = c.word(
+        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium)",
+    )?;
     let Some(k) = kind(name) else {
         return err(
             line,
             format!(
-                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Heartwood or Shard"
+                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard or Vibranium"
             ),
         );
     };

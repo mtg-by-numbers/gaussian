@@ -97,6 +97,9 @@ group! {
     DreadTriggerSilent,
     /// A Shard token's ability draws before it scries (CR 111.10e).
     ShardDrawsFirst,
+    /// A Powerstone or Vibranium token's mana carries class 0 instead of its
+    /// spending restriction (CR 111.10h, 106.6, 106.6a).
+    RestrictionIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -140,6 +143,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DreadNoGraveyard, &["701.62", "701.62a"]),
     (M::DreadTriggerSilent, &["701.62b"]),
     (M::ShardDrawsFirst, &["111.10e"]),
+    (M::RestrictionIgnored, &["111.10h", "106.6", "106.6a"]),
 ];
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.

@@ -182,6 +182,8 @@ pub struct ScenarioProgram {
     /// Whether any row has two or more cost-free mana abilities
     /// (`Program::has_flex_mana`), set once when the table is built.
     flex: bool,
+    /// Whether any row adds restricted mana (`Program::has_restricted_mana`).
+    restricted: bool,
     /// Trigger-time conditions of `intervening` words, by trigger routine
     /// (`Program::trigger_cond`, `program::flow`).
     conds: BTreeMap<u16, gx_prog::spell::Cond>,
@@ -269,6 +271,7 @@ impl ScenarioProgram {
         flow::link(&mut p, defs, &mut ids, mutation)?;
         ext_link(&mut p, defs, &mut ids, mutation)?;
         p.flex = mana::flex(&p, mutation);
+        p.restricted = mana::restricted(&p, mutation);
         p.ids = ids;
         p.facts();
         Ok(p)
@@ -550,6 +553,9 @@ impl Program for ScenarioProgram {
     fn has_flex_mana(&self) -> bool {
         self.flex
     }
+    fn has_restricted_mana(&self) -> bool {
+        self.restricted
+    }
     fn has_landwalk(&self) -> bool {
         self.rows.iter().any(|r| r.face.landwalk != 0)
     }
@@ -596,6 +602,7 @@ impl Program for ScenarioProgram {
             "Powerstone",
             "Treasure",
             "Vehicle",
+            "Vibranium",
             "Aura",
             "Background",
             "Cartouche",
