@@ -7,7 +7,7 @@ source cr-rule 701.23a
 seats 2
 format duel
 tag decision
-def "Fetch Rite" sorcery cost {G} does "LOAD r0, #257; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #1, #0; RET" filter "creature in-library"
+def "Fetch Rite" sorcery cost {G} does "LOAD r0, #1; SEARCH r0, #0, ctx.controller; MOVE_SET s0, #1, #0; RET" filter "creature in-library"
 def "Moor Hound" creature 2/2
 def "Stone Idol" artifact
 
