@@ -119,17 +119,20 @@ pub struct Spec {
     pub deps: u8,
     /// Store facets it reads per slot.
     pub slot_inputs: FacetSet,
-    /// Store facets it reads per seat.
+    /// Store facets it reads per seat (cleared via `take_seat`).
     pub seat_inputs: FacetSet,
+    /// Header-level store facets that invalidate the view without holding
+    /// per-seat dirty bits (e.g. `SEAT_STATUS` for `Facts.left` in `chars`).
+    pub header_inputs: FacetSet,
     /// Whether its refresh exists. A view not built reads nothing and
     /// reports [`DeriveError::NotBuilt`] when pulled.
     pub built: bool,
 }
 
 impl Spec {
-    /// Every store facet the view reads, on slots or seats.
+    /// Every store facet the view reads, on slots, seats or the header.
     pub const fn inputs(&self) -> FacetSet {
-        self.slot_inputs | self.seat_inputs
+        self.slot_inputs | self.seat_inputs | self.header_inputs
     }
 }
 
@@ -140,6 +143,7 @@ const fn stub(id: ViewId, name: &'static str, deps: u8) -> Spec {
         deps,
         slot_inputs: 0,
         seat_inputs: 0,
+        header_inputs: 0,
         built: false,
     }
 }

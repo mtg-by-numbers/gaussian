@@ -362,14 +362,21 @@ that used it first, and no row of another source in that batch, and it ends
 with the batch. A second row of the same source adds its amount to that one
 `ShieldUse` row (whose `a` is the source), because the fold frees the shield at
 the first. For two or more sources aimed at one shielded recipient in a
-batch, the shield's affected player makes one choice (CR 615.7): at the first
-row the shield could serve while a later row of another source also could
-(and the shield cannot cover both), the frame asks apply or decline, the
-decline being the one answer a non-optional entry allows. Declining passes
-the shield to the later rows, and the last row it can serve takes it with no
-question. So the player picks which source is served first; the amount then
-follows from that order (a finite shield serves the chosen source's row up to
-what is left). Damage that
+batch, the shield's affected player chooses how the shield is spent (CR 615.7):
+at each row the shield could serve while a later row of another source also
+could (and the shield cannot cover both), the frame asks the affected player.
+For a "next time" (`ONCE`) or "all" shield, the legal list offers plain apply
+and decline (`DECLINE | i`), the decline being the one answer a non-optional
+entry allows. For a finite shield that is not "next time", the legal list
+offers decline (`DECLINE | i`) followed by one apply code per split amount
+`a` in `1..=m` (`i | a << 16`, with `m = min(left, row_amount)`), kept in
+strictly ascending canonical order; `use_shield` then prevents `a` on that row
+and stages `ShieldUse` for `a`, leaving `left - a` for later rows (the last row
+the shield can serve takes what is left with no question). Because the split
+amount lives in bits 16 to 23 of the 24-bit `CHOOSE` operand (8 bits, 0 meaning
+greedy apply for every non-split candidate), a contested finite shield with
+`m > 255` lists no amount codes and falls back to plain greedy apply or decline
+(counted 8-bit limit). Damage that
 can't be prevented (CR 615.12) runs the rider with `n = 0` and leaves
 `remaining` untouched.
 

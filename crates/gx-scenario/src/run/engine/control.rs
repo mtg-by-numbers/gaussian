@@ -438,7 +438,8 @@ impl<G: Layout> Game<G> {
         })?;
         let index = self.mutate_choice(index, u32::from(dec.count), source.is_some(), ans.kind);
         let index = if dec.topic == ctl::Topic::Replacement {
-            self.mutate_shield_choice(index, u32::from(dec.count))
+            let index = self.mutate_shield_choice(index, u32::from(dec.count));
+            self.mutate_shield_amount(&dec, index)?
         } else {
             index
         };

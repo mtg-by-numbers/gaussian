@@ -29,25 +29,37 @@ pub enum EffectScope {
 pub struct SubEffect {
     /// `pump` or `grant` (as `static`'s).
     pub op: SubOp,
-    /// `control`: its controller controls the object (CR 613.1b).
+    /// `control`: its controller (or `control_seat` when set) controls the object (CR 613.1b).
     pub control: bool,
+    /// Optional explicit seat for `effect control pN SCOPE eot` (0-based seat index).
+    pub control_seat: Option<u8>,
     /// Whom.
     pub scope: EffectScope,
 }
 
-/// `effect pump +P/+T|grant KEYWORD|control SCOPE eot`.
+/// `effect pump +P/+T|grant KEYWORD|control [SEAT] SCOPE eot`.
 fn sub_effect(c: &mut Cur<'_>) -> Result<SubEffect, Problem> {
     let line = c.line;
-    let (op, control) = match c.word("pump, grant or control")? {
-        "pump" => (pump(line, c.word("+P/+T")?)?, false),
+    let (op, control, control_seat) = match c.word("pump, grant or control")? {
+        "pump" => (pump(line, c.word("+P/+T")?)?, false, None),
         "grant" => {
             let k = c.word("a keyword name (first-strike)")?;
             let Some(bit) = super::face::keyword(k) else {
                 return err(line, format!("effect grant {k:?}"));
             };
-            (SubOp::Grant(bit), false)
+            (SubOp::Grant(bit), false, None)
         }
-        "control" => (SubOp::Pump(0, 0), true),
+        "control" => {
+            let seat = c
+                .peek_word()
+                .and_then(|w| w.strip_prefix('p')?.parse::<u8>().ok())
+                .filter(|&n| (1..=8).contains(&n))
+                .map(|n| {
+                    c.i += 1;
+                    n - 1
+                });
+            (SubOp::Pump(0, 0), true, seat)
+        }
         w => return err(line, format!("effect {w:?}")),
     };
     let scope = match c.word("an effect scope (target, each-yours, each)")? {
@@ -59,7 +71,12 @@ fn sub_effect(c: &mut Cur<'_>) -> Result<SubEffect, Problem> {
     if c.word("a duration (eot)")? != "eot" {
         return err(line, "an effect lasts until end of turn: eot");
     }
-    Ok(SubEffect { op, control, scope })
+    Ok(SubEffect {
+        op,
+        control,
+        control_seat,
+        scope,
+    })
 }
 
 fn effect(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {

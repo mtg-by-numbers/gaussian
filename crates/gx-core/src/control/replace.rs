@@ -25,18 +25,20 @@ use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::zone;
-use gx_view::derive::Buffer as _;
-use gx_view::repl_index::{self, Bits, flags};
+use gx_view::repl_index::{self, Bits};
 
 use super::{
     Ask, Ctx, Decision, DecisionKind, Env, Flow, FrameKind, FrameRef, GameStore, StepError,
     push_frame, replace_run, replace_size,
 };
 use crate::act::{self, At};
-use crate::legal::{Sink, class, class_of, code};
-use crate::replace::{self as repl, DECLINE, MAX_ROWS, Phase1, ReplError, Rows};
+use crate::legal::{class, class_of, code};
+use crate::replace::{self as repl, Chosen, MAX_ROWS, Phase1, ReplError, Rows};
 
+mod legal;
 mod rebuild;
+use legal::check_entry;
+pub use legal::{choices, enumerate};
 pub(super) use rebuild::{Keys, rebuilt};
 
 /// The frame's stage: waiting on the decider's choice.
@@ -337,114 +339,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }))
 }
 
-fn cand_of<G: EmitStore>(g: &mut G, f: FrameRef) -> Bits {
-    let r = g.regions();
-    let o = Off::at(r.slots.len());
-    let at = f.at as usize + o.cand();
-    r.frames
-        .get(at..at + o.sets)
-        .map_or(repl_index::EMPTY, repl_index::from_bytes)
-}
-
-/// The legal list: one `CHOOSE` code per candidate entry, ascending, then
-/// one `CHOOSE | (DECLINE | i)` per optional candidate `i` (CR 614.1 "you
-/// may ... instead"; 07 "Replace frame step"). The decline codes have the
-/// top operand bit set, so the list stays ascending.
-pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    _kind: DecisionKind,
-    sink: &mut Sink,
-) {
-    let cand = cand_of(cx.g, f);
-    let mut m = cand;
-    while let Some(i) = repl_index::first(&m) {
-        repl_index::remove(&mut m, i);
-        if !sink.push(code(class::CHOOSE, i as u32)) {
-            return;
-        }
-    }
-    // A view that cannot be pulled offers no declines; `answer` meets the
-    // same error, so nothing is lost by leaving them out here.
-    if repl_index::refresh_only(
-        &*cx.g,
-        &mut *cx.d,
-        &cx.env.derive.prog,
-        &mut cx.env.derive.work,
-    )
-    .is_err()
-    {
-        return;
-    }
-    // Only a shield can be declined without being optional, and only while
-    // another source contends for it (CR 615.7): the rows are read for it.
-    let shielded = {
-        let Ok(idx) = repl_index::read(&*cx.d) else {
-            return;
-        };
-        let mut m = cand;
-        let mut any = false;
-        while let Some(i) = repl_index::first(&m) {
-            repl_index::remove(&mut m, i);
-            any |= idx.entry(i).shield != repl_index::NIL;
-        }
-        any
-    };
-    let mut rows = Rows::EMPTY;
-    let at = if shielded {
-        load(cx, f, &mut rows).map_or(usize::MAX, |(_, c)| c)
-    } else {
-        usize::MAX
-    };
-    let dv: &G::Derived = &*cx.d;
-    let Ok(idx) = repl_index::read(dv) else {
-        return;
-    };
-    let ch = dv.view();
-    let mut m = cand;
-    while let Some(i) = repl_index::first(&m) {
-        repl_index::remove(&mut m, i);
-        let e = idx.entry(i);
-        let decline = e.flags() & flags::OPTIONAL != 0
-            || (e.shield != repl_index::NIL
-                && repl::shield_contested(&mut *cx.g, &idx, &ch, &rows, at, i));
-        if decline && !sink.push(code(class::CHOOSE, u32::from(DECLINE | i as u16))) {
-            return;
-        }
-    }
-}
-
-/// Checks `entry` (an entry, or [`DECLINE`] with one) against the frame's
-/// candidates before anything is written: the entry must be a candidate, and
-/// only an optional one can be declined (07 "Replace frame step").
-fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    entry: u16,
-) -> Result<(), act::ActError> {
-    let i = usize::from(entry & !DECLINE);
-    if !repl_index::has(&cand_of(cx.g, f), i) {
-        return Err(act::ActError::Frame(StepError::OutOfRange));
-    }
-    if entry & DECLINE == 0 {
-        return Ok(());
-    }
-    let idx = repl_index::pull(
-        &*cx.g,
-        &mut *cx.d,
-        &cx.env.derive.prog,
-        &mut cx.env.derive.work,
-    )
-    .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
-    // A shield contested by another source can be declined too (CR 615.7);
-    // phase 1 checks the contest against the rows.
-    let e = idx.entry(i);
-    if e.flags() & flags::OPTIONAL == 0 && e.shield == repl_index::NIL {
-        return Err(act::ActError::Replace(ReplError::NotCandidate(entry)));
-    }
-    Ok(())
-}
-
 /// The E-bit set at byte `at` of the stack.
 fn set_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -541,17 +435,12 @@ fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok((batch, cursor))
 }
 
-/// The candidates the open frame `f` offers (the entries of its legal list,
-/// ascending; optional ones can also be declined, see [`enumerate`]).
-pub fn choices<G: EmitStore>(g: &mut G, f: FrameRef) -> Bits {
-    cand_of(g, f)
-}
-
-/// Answers the choice with entry `action`'s operand: the `control::resume`
-/// hook (`apply` has emitted `ChoiceMade`). An action that is not a
-/// `CHOOSE` code of a candidate is refused before anything is written
-/// (REVIEW-229 F4, F13). ReplError maps to `BadFrame` (staging to a stall)
-/// until `StepError` carries it.
+/// Answers the choice with `action`'s operand (`entry` in bits 0..15, optional
+/// shield split `amount` in bits 16..23): the `control::resume` hook (`apply`
+/// has emitted `ChoiceMade`). An action that is not a `CHOOSE` code of a legal
+/// candidate (or carries an out-of-range or disallowed amount) is refused
+/// before anything is written (REVIEW-229 F4, F13; CR 615.7). ReplError maps
+/// to `BadFrame` (staging to a stall) until `StepError` carries it.
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -561,10 +450,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if class_of(action) != class::CHOOSE {
         return Err(StepError::OutOfRange);
     }
-    // REVIEW-main-c078104 F27 (d): the whole argument is the entry; one
-    // past `u16` is no candidate, never its low 16 bits.
-    let entry = u16::try_from(crate::legal::arg_of(action)).map_err(|_| StepError::OutOfRange)?;
-    match answer_frame(cx, f, entry) {
+    let arg = crate::legal::arg_of(action);
+    let chosen = Chosen {
+        entry: (arg & 0xffff) as u16,
+        amount: (arg >> 16) as u8,
+    };
+    match answer_frame(cx, f, chosen) {
         Ok(acted) => super::sba::resumed(cx, acted),
         Err(e) => Err(step_error(e, f)),
     }
@@ -586,18 +477,31 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     env: &mut Env<'_, C>,
     entry: u16,
 ) -> Result<act::Acted, act::ActError> {
+    answer_chosen::<J, L, G, C>(g, d, log, env, Chosen { entry, amount: 0 })
+}
+
+/// Answers the `Replace` frame on top with `chosen` (entry plus optional
+/// shield split amount, CR 615.7) without `step` and `apply`.
+pub fn answer_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    env: &mut Env<'_, C>,
+    chosen: Chosen,
+) -> Result<act::Acted, act::ActError> {
     let mut cx = Ctx::<J, L, G, C>::new(g, d, log, env);
     let f = cx.top().ok_or(act::ActError::Frame(StepError::NoGame))?;
     if f.kind != FrameKind::Replace {
         return Err(act::ActError::Frame(StepError::BadFrame(f.at)));
     }
-    check_entry(&mut cx, f, entry)?;
+    check_entry(&mut cx, f, chosen)?;
     under_mark(&mut cx, |cx| {
         if cx.decision().map_err(act::ActError::Frame)?.is_some() {
-            cx.answer(f.at, code(class::CHOOSE, entry as u32))
+            let arg = u32::from(chosen.entry) | u32::from(chosen.amount) << 16;
+            cx.answer(f.at, code(class::CHOOSE, arg))
                 .map_err(act::ActError::Frame)?;
         }
-        let acted = answer_frame(cx, f, entry)?;
+        let acted = answer_frame(cx, f, chosen)?;
         super::sba::resumed(cx, acted).map_err(act::ActError::Frame)?;
         Ok(acted)
     })
@@ -625,19 +529,19 @@ fn under_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, T>
     }
 }
 
-/// Validates `entry`, replaces the rest of the batch from the frame's rows
+/// Validates `chosen`, replaces the rest of the batch from the frame's rows
 /// (phase 1, which writes nothing), then pops the frame and finishes the
 /// batch or pushes the next choice's frame under one undo mark (07 "Flow").
-/// Nothing is written when `entry` is not a candidate, when the index pull
+/// Nothing is written when `chosen` is not a candidate, when the index pull
 /// fails (it is what makes 07's entry numbering hold; it does not check it,
 /// see [`check_numbering`]), or when phase 1 fails; a refused phase 3 rolls
 /// the pop back (W4-11).
 fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    entry: u16,
+    chosen: Chosen,
 ) -> Result<act::Acted, act::ActError> {
-    check_entry(cx, f, entry)?;
+    check_entry(cx, f, chosen)?;
     check_numbering(cx)?;
     let mut rows = Rows::EMPTY;
     let (batch, cursor) = load(cx, f, &mut rows).map_err(act::ActError::Frame)?;
@@ -647,7 +551,7 @@ fn answer_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut cx.env.derive,
         &mut rows,
         cursor,
-        Some(entry),
+        Some(chosen),
     )?;
     carry_on(cx, &mut rows, batch, next)
 }

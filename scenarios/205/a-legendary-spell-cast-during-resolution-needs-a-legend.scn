@@ -1,0 +1,47 @@
+# A legendary sorcery cast during another spell's resolution still requires
+# its controller to control a legendary creature or legendary planeswalker
+# (CR 205.4e, 608.2g).
+scenario a-legendary-spell-cast-during-resolution-needs-a-legend
+cites 205.4e 608.2g
+source cr-rule 205.4e
+seats 2
+format duel
+tag cast supertype
+def "Free Surge" instant cost {0} does "TAKE_TOP s0, ctx.controller, #1; CAST s0, #1, #65535; RET"
+def "Oath of Embers" legendary sorcery cost {0} does "LOSE_LIFE ctx.controller, #1; RET"
+def "Ember King" legendary creature 3/3 cost {0}
+
+[setup]
+card p1 hand "Free Surge" as @surge1
+card p1 hand "Free Surge" as @surge2
+card p1 hand "Ember King" as @king
+card p1 library "Oath of Embers" as @oath
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: no legend in play -> CAST during resolution skips @oath; it stays in the library.
+[actions]
+p1 cast @surge1
+p1 pass
+p2 pass
+
+[expect]
+zone @oath library
+life p1 20
+
+# Case 2: p1 controls a legendary creature -> CAST during resolution casts @oath.
+[actions]
+p1 cast @king
+p1 pass
+p2 pass
+p1 cast @surge2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @oath graveyard
+life p1 19

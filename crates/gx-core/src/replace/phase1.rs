@@ -8,8 +8,8 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Phase1, PullCx, ReplError, Rows, advance, answer_row, apply_entry, decider, narrow, owner_of,
-    probe, protection, result,
+    Chosen, Phase1, PullCx, ReplError, Rows, advance, answer_row, apply_entry, decider, narrow,
+    owner_of, probe, protection, result,
 };
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_view::derive::{Buffer, Source};
@@ -25,7 +25,7 @@ pub fn phase1<G: EmitStore + Source + ?Sized>(
     pcx: &mut PullCx<'_>,
     rows: &mut Rows,
     mut cursor: usize,
-    mut chosen: Option<u16>,
+    mut chosen: Option<Chosen>,
 ) -> Result<Phase1, ReplError>
 where
     G::Derived: Buffer,
@@ -67,7 +67,7 @@ where
             && mandatory
             && !super::shield_contested(g, &idx, &ch, rows, cursor, first);
         if cant || lone {
-            apply_entry(g, &idx, &ch, rows, cursor, first)?;
+            apply_entry(g, &idx, &ch, rows, cursor, first, 0)?;
             continue;
         }
         // A lone entry its affected object's owner decides (903.9b) asks

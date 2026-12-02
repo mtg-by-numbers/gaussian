@@ -51,6 +51,10 @@ pub fn sync<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let b = cx.batch()?;
         for &(obj, seat) in found {
+            debug_assert!(
+                !crate::exec::each::left(cx.g, seat),
+                "CR 800.4b: ControlChange for departed seat {seat}"
+            );
             let ev = Event::new(K::ControlChange, b).with_a(obj).with_seat(seat);
             cx.emit_with(&ev, &[])?;
         }

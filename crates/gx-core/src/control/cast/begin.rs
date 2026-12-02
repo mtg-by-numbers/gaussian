@@ -10,7 +10,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 
-use super::{FACE, FLAGS, FROM, H, MARK, OBJ, SEAT, faces, put, stage};
+use super::{FACE, FLAGS, FROM, H, MARK, OBJ, SEAT, faces, stage};
 use crate::control::{Ctx, FrameKind, GameStore, StepError};
 use crate::target;
 
@@ -66,6 +66,12 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         face,
         cast_as,
     })
+}
+
+fn put(body: &mut [u8], at: usize, v: &[u8]) {
+    if let Some(b) = body.get_mut(at..at + v.len()) {
+        b.copy_from_slice(v);
+    }
 }
 
 /// [`begin`]'s writes: the undo mark, then the `Cast` frame. Its only

@@ -142,9 +142,12 @@ impl Exec<'_> {
         }
         let n = g.regions().n;
         let sl = g.regions().slots.get(si).copied().ok_or(bad)?;
+        let departed = super::each::left(g, seat);
         // A card enters under its owner's control (CR 110.2a); the control
-        // of another seat is a continuous effect, not built.
-        if usize::from(sl.owner()) != usize::from(seat) {
+        // of another live seat is a continuous effect, not built. A departed
+        // seat still stages its explicit seat so `act::entering` drops the
+        // entry (CR 800.4b).
+        if usize::from(sl.owner()) != usize::from(seat) && !departed {
             return Err(ExecError::Unsupported(op));
         }
         let bf = zone::battlefield(n);
@@ -186,9 +189,13 @@ impl Exec<'_> {
             }
             face |= enter_face::TRANSFORMED | 1;
         }
-        let ev =
-            Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect).with_b(face);
+        let ev = Event::zone_move(0, o.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect)
+            .with_seat(seat)
+            .with_b(face);
         self.stage(ev, pc)?;
+        if departed {
+            return Ok(());
+        }
         // CR 310.9a, 310.12a: a battle put onto the battlefield enters with its
         // protector designated (controller for non-Siege; sole live opponent for
         // Siege; 2+ opponents are chosen by SBA 704.5x before priority).

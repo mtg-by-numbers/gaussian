@@ -59,7 +59,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 615.4 | Must exist before the damage event | `gx-core::replace` probe; shields registered by `ShieldAdd` | `index` | follows: shields registered at resolution |
 | 615.5 | A prevention rider runs right after the prevention | `gx-core::control::replace` rider ops after the event | `frame` | partial: rider scope unbound |
 | 615.6 | Prevented damage never happens | `gx-state::event` no `DamageDealt` for prevented amounts | `event` | follows |
-| 615.7 | Shields of N damage; the recipient chooses among sources | `gx-core::control::replace` shield split decision | `decision` | partial: the shield's player chooses which source is served first (apply or decline per row); a finite shield's amount then follows greedily, no free split |
+| 615.7 | Shields of N damage; the recipient chooses among sources | `gx-core::control::replace` shield split decision | `decision` | follows: the shield's player chooses the amount per row (bits 16 to 23 of the `CHOOSE` operand, or decline); shields with `min(left, row_amount)` over 255 fall back to greedy apply/decline |
 | 615.8 | "The next time a source would deal damage" | `gx-core::replace` once shield serves one source's rows of the batch, then ends | `index` | follows |
 | 615.9 | Prevention from a source of a player's choice | `gx-core::control::choose` at resolution; filter rechecked at damage | `decision` | follows |
 | 615.10 | Static prevention of a specific amount, per event | `gx-view::repl_index` static entry with amount | `index` | follows |

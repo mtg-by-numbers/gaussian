@@ -1,0 +1,57 @@
+# Four seats, Commander: p3 leaves the game, then p1 resolves a spell whose
+# continuous effect would give control of p2's creature to p3. A control-
+# changing effect for a departed player changes nothing (CR 800.4b): the
+# creature stays under p2's control and no ControlChange event is emitted.
+# Resolving the same effect naming live seat p4 moves control to p4 normally.
+scenario a-control-effect-for-a-departed-seat-changes-nothing
+cites 800.4b
+source cr-rule 800.4b
+seats 4
+format commander
+tag multiplayer leave control
+
+def "Field Hound" creature 2/2
+def "Gift Mandate" sorcery cost {0} target creature effect control p3 target eot
+def "Live Mandate" sorcery cost {0} target creature effect control p4 target eot
+
+[setup]
+card p2 battlefield "Field Hound" as @hound
+card p1 hand "Gift Mandate" as @gift
+card p1 hand "Live Mandate" as @live
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 concede
+
+[expect]
+lost p3
+decision p1 priority main1
+
+[actions]
+p1 cast @gift target @hound
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+zone @gift graveyard
+controller @hound p2
+events ControlChange 0
+decision p1 priority main1
+
+[actions]
+p1 cast @live target @hound
+p1 pass
+p2 pass
+p4 pass
+
+[expect]
+zone @live graveyard
+controller @hound p4
+events ControlChange 1
+decision p1 priority main1

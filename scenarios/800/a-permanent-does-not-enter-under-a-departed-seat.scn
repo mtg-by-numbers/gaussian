@@ -1,0 +1,44 @@
+# Four seats, Commander: p3 leaves the game, then an effect attempts to put a
+# creature card from p2's graveyard onto the battlefield under p3's control.
+# No permanent can enter the battlefield under a departed player's control
+# (CR 800.4b), so the move is dropped and the card stays in the graveyard.
+# Putting another creature card onto the battlefield under live seat p2's
+# control enters normally.
+scenario a-permanent-does-not-enter-under-a-departed-seat
+cites 800.4b
+source cr-rule 800.4b
+seats 4
+format commander
+tag multiplayer leave enter
+
+def "Field Hound" creature 2/2
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p2 graveyard "Field Hound" as @hound
+card p2 graveyard "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p3 concede
+p1 op PUT_ONTO_BATTLEFIELD @hound p3 0
+
+[expect]
+lost p3
+zone @hound graveyard
+events ZoneMove 5
+decision p1 priority main1
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @vole p2 0
+
+[expect]
+zone @vole battlefield
+controller @vole p2
+events ZoneMove 6
+decision p1 priority main1

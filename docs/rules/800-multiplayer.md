@@ -19,7 +19,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 800.3 | Tournament rules outside the CR | none: tournament rules have no game effect | `definition` | n/a: tournament rules |
 | 800.4 | Multiplayer games continue after players leave | `gx-core::control::game` `Leave` | `frame` | follows; gx follows (5 scn) |
 | 800.4a | Owned objects leave, control effects end, controlled objects exiled | `gx-core::control::game` `Leave` event batch | `frame` | partial: departed objects cease, order not traced; gx follows (6 scn) |
-| 800.4b | No control change or token creation for a departed player | `gx-state::event` control-change and create checks on `SEAT_STATUS` | `check` | partial: a token is not created for a departed seat; no central guard on control change or entry under one; gx follows (1 scn) |
+| 800.4b | No control change or token creation for a departed player | `gx-view::chars` layer-2 `Op::Control` check on `SEAT_STATUS`; `gx-core::act::entering` entry drop; `gx-core::exec::faces` `create_token` | `check` | follows; gx follows (3 scn) |
 | 800.4c | Ended control effect with no other controller: object exiled | `gx-core::control::game` `Leave`, `ce` end | `event` | follows; gx unbuilt |
 | 800.4d | Objects owned by a departed player are not created; their triggers are removed | `gx-core::control::trigger` pending drop; `gx-core::exec::faces` `create_token` | `check` | partial: departed-owned new objects swept at SBA rather than uncreated; gx follows (2 scn) |
 | 800.4e | Combat damage to a departed player is not assigned | `gx-core::control::combat` damage assignment | `check` | deviates: attackers removed from combat; gx follows (1 scn) |
@@ -61,7 +61,7 @@ xychart-beta
 | Scenario | Proves |
 |---|---|
 | Seat 2 loses while controlling seat 3's creature: it returns; seat 2's tokens and cards cease; seat 1's card under seat 2's control is exiled | 800.4a, 800.4c |
-| Effect would give a departed seat control of a permanent: nothing changes | 800.4b |
+| Effect would give a departed seat control of a permanent: nothing changes (`a-control-effect-for-a-departed-seat-changes-nothing`); a card does not enter under a departed seat (`a-permanent-does-not-enter-under-a-departed-seat`) | 800.4b |
 | Attackers at a seat that leaves before damage: no damage assigned, attackers remain attacking | 800.4e |
 | "Target opponent chooses" with the chosen opponent departed: the controller picks another | 800.4g |
 | Active seat concedes while two live seats' step replacements apply to its step: choice passes to the next live seat in turn order (and on again if that seat concedes) | 800.4h, 800.4j, 616.1 |

@@ -71,21 +71,26 @@ pub(super) fn shield_serves<G: Source + ?Sized>(
 }
 
 /// A shield's use on row `at` (CR 615.7, 07 "Shields"): prevents
-/// `min(amount, left)` and stages a `ShieldUse` (its `a` the damage source)
-/// with the amount used, in place of a fully prevented row or right after a
-/// reduced one. A "next time" shield ends at its first use (CR 615.8), so a
-/// later row of the same source adds to that one `ShieldUse` row instead of
-/// staging a second use of a shield that is gone by then.
+/// `min(chosen_amount, amount, left)` when `chosen_amount != 0` (a contested
+/// finite shield split), otherwise `min(amount, left)`, and stages a
+/// `ShieldUse` (its `a` the damage source) with the amount used, in place of a
+/// fully prevented row or right after a reduced one. A "next time" shield ends
+/// at its first use (CR 615.8), so a later row of the same source adds to that
+/// one `ShieldUse` row instead of staging a second use of a shield that is gone
+/// by then.
 pub(super) fn use_shield<G: Source + ?Sized>(
     g: &G,
     rows: &mut Rows,
     at: usize,
     e: &ReplEntry,
+    chosen_amount: u8,
 ) -> Result<u8, ReplError> {
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let left = shield_left(g, e, rows.rows()).unwrap_or(0);
     let n = amount(&ev);
-    let used = if left == SHIELD_ALL {
+    let used = if chosen_amount != 0 {
+        u32::from(chosen_amount).min(n).min(u32::from(left))
+    } else if left == SHIELD_ALL {
         n
     } else {
         n.min(u32::from(left))
@@ -167,6 +172,36 @@ pub(crate) fn shield_contested<G: EmitStore + Source + ?Sized>(
         }
     }
     false
+}
+
+/// For a contested finite (non-"next time", non-`SHIELD_ALL`) shield entry `i`
+/// on row `at`, returns `Some(m)` where `m = min(left, row_amount)` when
+/// `1 <= m <= 255` (the amount codes `1..=m` fit in bits 16..23 of a `CHOOSE`
+/// operand, CR 615.7). Returns `None` for non-shields, "all" shields, "next
+/// time" (`ONCE`) shields, uncontested shields, or when `m == 0` or `m > 255`
+/// (the 8-bit limit: greedy fallback).
+pub(crate) fn shield_split_max<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    ch: &View<'_>,
+    rows: &Rows,
+    at: usize,
+    i: usize,
+) -> Option<u8> {
+    let e = idx.entry(i);
+    let left = shield_left(g, &e, rows.rows())?;
+    if left == SHIELD_ALL || shield_once(g, &e) {
+        return None;
+    }
+    if !shield_contested(g, idx, ch, rows, at, i) {
+        return None;
+    }
+    let ev = rows.ev.get(at)?;
+    let m = amount(ev).min(u32::from(left));
+    if m == 0 || m > u32::from(u8::MAX) {
+        return None;
+    }
+    Some(m as u8)
 }
 
 /// Builds a `ShieldAdd` event for `shield` in the lowest free row of `g`'s
