@@ -1,0 +1,42 @@
+# When a planeswalker attacked by a creature with plain trample (not trample
+# over planeswalkers) is removed from combat before combat damage, no damage
+# goes to that planeswalker's controller (CR 702.19f): all 6 power of the
+# blocked 6/6 goes to its 2/2 blocker and p2 stays at 20 life.
+scenario plain-trample-sends-nothing-past-a-removed-planeswalker
+cites 702.19f
+source cr-rule 702.19f
+seats 2
+format duel
+tag combat keyword
+def "Moor Stomper" creature 6/6 keywords trample
+def "Filler Bear" creature 2/2
+def "Ash Seer" planeswalker
+def "Recall Charm" artifact activated {T} "REMOVE_FROM_COMBAT r0; RET" target permanent
+
+[setup]
+card p1 battlefield "Moor Stomper" as @stomper
+card p1 battlefield "Recall Charm" as @charm
+card p2 battlefield "Filler Bear" as @bear
+card p2 battlefield "Ash Seer" as @seer counter loyalty 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stomper @seer
+p1 pass
+p2 pass
+p2 block @bear @stomper
+p1 activate @charm target @seer
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority damage
+zone @bear graveyard
+counter @seer loyalty 5
+life p2 20

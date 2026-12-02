@@ -545,3 +545,52 @@ fn verdict_line_handles_other_outcomes_and_sanitizes_tabs_and_newlines() {
         vec!["scenarios/119/a.scn", "panic", "panic", "line 0: boom line"]
     );
 }
+
+/// Trample over planeswalkers (CR 702.19c, 702.19e) and plain trample into a
+/// planeswalker (CR 702.19f) mutants kill their scenarios on `[expect]` facts,
+/// never by a refusal.
+#[test]
+fn trample_over_pw_mutants_fail_at_expect() {
+    use gx_scenario::run::engine::Mutation as M;
+    let root = ledger::root().expect("repo root");
+    let inputs = ledger::inputs(&root).expect("ledger inputs");
+
+    let cases: &[(&str, M, &[&str])] = &[
+        (
+            "scenarios/702/trample-over-planeswalkers-excess-goes-to-its-controller.scn",
+            M::TrampleOverPwIsPlain,
+            &["Life", "17", "20"],
+        ),
+        (
+            "scenarios/702/trample-over-planeswalkers-hits-controller-when-planeswalker-leaves.scn",
+            M::TrampleOverPwIsPlain,
+            &["Decision", "choose", "priority"],
+        ),
+        (
+            "scenarios/702/plain-trample-into-a-planeswalker-sends-nothing-to-its-controller.scn",
+            M::PlainTrampleOverflows,
+            &["Life", "20", "17"],
+        ),
+        (
+            "scenarios/702/plain-trample-sends-nothing-past-a-removed-planeswalker.scn",
+            M::PlainTrampleOverflows,
+            &["Decision", "priority", "choose"],
+        ),
+    ];
+    for &(rel, m, needles) in cases {
+        let path = root.join(rel);
+        let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+        assert_eq!(good.outcome, Outcome::Pass, "{rel}");
+        let mut bad_e = run::CoreEngine::mutant(m);
+        let (bad, why) = run::run_file_traced(&root, &path, &inputs.pin, &mut bad_e);
+        assert_eq!(
+            why,
+            Some(run::Failure::Expectation),
+            "{rel} on {m}: {bad:?}"
+        );
+        let msg = format!("{:?}", bad.outcome);
+        for n in needles {
+            assert!(msg.contains(n), "{rel} on {m}: expected {n:?} in {msg}");
+        }
+    }
+}

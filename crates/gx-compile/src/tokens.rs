@@ -20,6 +20,7 @@
 use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::effect::{Body, Effect};
+use gx_ir::keyword::Keyword;
 use gx_ir::tokens::TokenFace;
 use gx_ir::value::Value;
 
@@ -91,7 +92,10 @@ pub fn face(f: &TokenFace, st: &Subtypes) -> Result<Face, Refusal> {
         abilities: f.abilities.clone(),
     };
     let mut row = layout::compile(&card, st).map_err(|_| "engine:token ability".to_owned())?;
-    row.colours = colours(f);
+    // A printed devoid keeps the row colourless (CR 702.114a, 604.3).
+    if !f.abilities.contains(&Ability::Keyword(Keyword::Devoid)) {
+        row.colours = colours(f);
+    }
     Ok(Face {
         key: f.clone(),
         name: f.name(),
