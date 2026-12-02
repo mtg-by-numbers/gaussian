@@ -86,7 +86,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.140e | Mutate: all abilities of every component; other characteristics from the top | `gx-view::chars` pile rule (731) | `view` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.140f | Mutate: effects on the mutating spell apply to the merged permanent | `LINK` from the spell ObjRef to the pile's ObjRef | `table` | partial: Merged permanent takes top card plus all abilities, keyword abilities and an under card's |
 | 702.160 | Prototype: group title | `gx-compile::keyword` keyword row | `compile` | follows |
-| 702.160a | Prototype: cast with the secondary mana cost, power and toughness | `gx-core::control::cast` 601.2a face choice `prototype` (719) | `decision` | follows |
+| 702.160a | Prototype: cast with the secondary mana cost, power and toughness | `gx-core::control::cast` 601.2a face choice `prototype` (718.3); proven by scenario + mutant `FacesIgnored` | `decision` | follows |
 | 702.162 | More Than Meets the Eye: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.162a | More Than Meets the Eye: cast converted for its cost | `gx-core::control::cast` 601.2b alternative cost, `cast_as = transformed` | `decision` | follows |
 | 702.168 | Disguise: group title | `gx-compile::keyword` keyword row | `compile` | follows |

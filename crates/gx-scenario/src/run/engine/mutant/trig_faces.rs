@@ -24,6 +24,7 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownShown, &["708.2", "708.2a"]),
     (M::FacesIgnored, &["709.3", "709.3b", "712.6d", "716.3", "716.3d"]),
+    (M::FacesIgnored, &["702.160a", "718.3", "718.4"]),
     (M::CastTriggerIgnored, &["601.2i"]),
 ];
 
