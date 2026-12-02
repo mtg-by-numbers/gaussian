@@ -4,6 +4,7 @@
 //! |---|---|---|
 //! | `Compare(a, cmp, b)` | `a` and `b` through `routine::amount`, then `LT`/`LE`/`EQ`/`NE rD, a, b` (`Gt`, `Ge`: `LT`, `LE` with the operands swapped) | 107.1 |
 //! | `Is(o, f)` | `TEST rD, #filter, o` (a gone object gives 0) | 608.2b |
+//! | `Not(Is(o, f))` | `TEST rD, #!filter, o` (negation in the filter, so a gone object still gives 0) | 603.4, 608.2b |
 //! | `Not(c)`, `All(v)`, `Any(v)` | `EQ rD, rC, #0`; `MIN` over the parts; `MAX` | |
 //! | `If { cond, then, otherwise }` | `cond`, `JUMP_IF_NOT rD, #else`, `then`, `JUMP #end`, else: `otherwise`, end | 608.2c |
 //! | `May(steps)` | `CHOOSE_MAY rD, ctx.controller`, `JUMP_IF_NOT rD, #end`, `steps`, end | 608.2d |
@@ -162,6 +163,11 @@ fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
 }
 
 /// The ops that leave 1 in a register when `k` holds, else 0; the register.
+///
+/// `Not(Is(o, f))` pushes the negation into the filter (`Is(o, Not(f))`), as
+/// [`fold`] does: `TEST` returns 0 for a dead or gone object regardless of the
+/// filter (CR 603.4, 608.2b), whereas a trailing `EQ r, r, #0` would flip 0 to
+/// 1. Other `Not` shapes keep the `EQ` path.
 fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(match k {
         C::Compare(l, op, r) => {
@@ -185,11 +191,14 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
             t.lines.push(format!("TEST r{d}, {f}, {o}"));
             format!("r{d}")
         }
-        C::Not(x) => {
-            let r = test(x, c, t)?;
-            t.lines.push(format!("EQ {r}, {r}, #0"));
-            r
-        }
+        C::Not(x) => match &**x {
+            C::Is(o, f) => test(&C::Is(*o, Filter::Not(Box::new(f.clone()))), c, t)?,
+            _ => {
+                let r = test(x, c, t)?;
+                t.lines.push(format!("EQ {r}, {r}, #0"));
+                r
+            }
+        },
         C::All(v) | C::Any(v) => {
             let name = if matches!(k, C::All(_)) { "MIN" } else { "MAX" };
             let Some((first, rest)) = v.split_first() else {

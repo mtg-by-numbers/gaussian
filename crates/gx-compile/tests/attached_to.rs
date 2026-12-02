@@ -310,3 +310,74 @@ fn attached_to_filter_atom_damage_target_count_and_owner_loop_compile() {
     let compiled = routine::compile(&count_and_gy, &st).expect("routine compiles");
     assert!(!compiled.ops.is_empty());
 }
+
+/// CR 603.4: a negated intervening-if object test compiles the negation into
+/// `TEST`'s filter constant rather than emitting `EQ r, r, #0`, so a gone or
+/// unattached object fails at resolution just as at trigger time.
+#[test]
+fn negated_attached_condition_compiles_into_the_filter() {
+    use gx_compile::{filter, routine};
+    use gx_ir::ability::TriggerEvent;
+    use gx_ir::effect::{Body, Effect};
+    use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+    use gx_ir::flow::Cond as IrCond;
+    use gx_ir::value::Value;
+    use gx_prog::filter::Filter as ProgFilter;
+    use gx_prog::op::{Arg, Instr, Opcode};
+    use gx_prog::spell::cond;
+
+    let st = Subtypes::default();
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::Intervening(IrCond::Not(Box::new(IrCond::Is(
+                ObjRef::AttachedToSource,
+                Filter::Tapped,
+            )))),
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(3)),
+        ],
+    };
+
+    let trig = layout::trigger_row(
+        &TriggerEvent::Attacks(Filter::SameObject(ObjRef::AttachedToSource)),
+        &body,
+        &st,
+    )
+    .expect("trigger with negated attached intervening-if compiles");
+    let want = filter::compile(
+        &Filter::Not(Box::new(Filter::Tapped)),
+        filter::Site::Other,
+        &st,
+    )
+    .expect("Not(Tapped) compiles");
+    assert_eq!(trig.cond.kind, cond::ATTACHED);
+    assert_eq!(trig.cond.filter, want);
+
+    let compiled = routine::compile(&body, &st).expect("routine compiles");
+    let ops: Vec<Instr> = compiled
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("valid op"))
+        .collect();
+    let test_idx = ops
+        .iter()
+        .position(|ins| ins.op == Opcode::Test)
+        .expect("routine contains TEST");
+    let test_ins = &ops[test_idx];
+    let Arg::Imm(at) = test_ins.args[1] else {
+        panic!("expected filter immediate in TEST, got {test_ins:?}");
+    };
+    let got = ProgFilter::decode(&compiled.words[usize::from(at) - compiled.adds.len()..])
+        .expect("TEST filter decodes")
+        .with_reads();
+    assert_eq!(got, want, "TEST filter must decode to Not(Tapped)");
+    assert!(
+        !ops[test_idx + 1..].iter().any(|ins| {
+            ins.op == Opcode::Eq
+                && ins.args[0] == test_ins.args[0]
+                && ins.args[1] == test_ins.args[0]
+                && ins.args[2] == Arg::Imm(0)
+        }),
+        "must not emit `EQ r, r, #0` after TEST: {ops:?}"
+    );
+}

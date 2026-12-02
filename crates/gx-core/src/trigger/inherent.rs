@@ -15,7 +15,7 @@
 //! (CR 309, 701.49), which does not exist yet.
 
 use super::*;
-use crate::control::combat::require::{is_ring_bearer_obj, ring_level};
+use crate::control::combat::require::{any_ring_emblem, is_ring_bearer_obj, ring_level};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx, Mode, Opcode};
 use gx_prog::spell::{Spell, Timing};
@@ -176,8 +176,13 @@ pub fn monarch_end_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(true)
 }
 
-/// Whether any Ring emblem and CE record are live, gating Ring combat
-/// trigger checks on the fast path in O(1).
+/// O(1) pre-gate for Ring combat trigger checks: true when both the `ce` and
+/// `links` pools have at least one live record (a necessary condition for a
+/// Ring-bearer plus Ring emblem, CR 701.54c).
+///
+/// Cost: two free-mask word folds (`none_used`); never scans records. Callers
+/// that need to confirm an actual Ring emblem follow up with
+/// [`any_ring_emblem`] (done lazily inside [`has_combat_damage`]).
 #[inline]
 pub fn ring_active<G: EmitStore + ?Sized>(g: &mut G) -> bool {
     let r = g.regions();
@@ -185,27 +190,51 @@ pub fn ring_active<G: EmitStore + ?Sized>(g: &mut G) -> bool {
         && !crate::control::step::none_used(r.links_free, r.links.len())
 }
 
+/// Cold path for [`has_combat_damage`]: confirms that both `ce` and `links`
+/// are non-empty and a live Ring emblem exists in the command zone.
+#[cold]
+#[inline(never)]
+fn ring_combat_active<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    ring_active(g) && any_ring_emblem(g)
+}
+
 /// Whether `rows` holds combat events that may fire a monarch, initiative or
 /// Ring-bearer inherent trigger (CR 726.2, 727.2, 701.54c).
+///
+/// Cost: one pass over `rows`. Non-combat rows read no store pools. A combat
+/// `DamageDealt` row to a seat reads that seat's designation byte first; only
+/// when a non-entered `DeclareAttacker`/`DeclareBlocker` or an undesignated
+/// combat `DamageDealt` needs the Ring check does it evaluate
+/// `ring_active(g) && any_ring_emblem(g)` (the O(1) free-mask check plus, if
+/// both pools are non-empty, one `links` scan), computed at most once per call
+/// and reused for the rest of `rows`.
 pub fn has_combat_damage<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
-    let has_ring = ring_active(g);
-    let seats = g.regions().seats;
-    rows.iter().any(|ev| match ev.event_kind() {
-        Some(K::DamageDealt)
-            if ev.flags() & COMBAT_FLAG != 0 && ev.c() > 0 && ev.b < crate::exec::SEAT_LIMIT =>
-        {
-            has_ring
-                || seats
-                    .get(ev.b as usize)
-                    .is_some_and(|s| s.designations & COMBAT_MASK != 0)
+    let mut ring: Option<bool> = None;
+    for ev in rows {
+        match ev.event_kind() {
+            Some(K::DamageDealt)
+                if ev.flags() & COMBAT_FLAG != 0
+                    && ev.c() > 0
+                    && ev.b < crate::exec::SEAT_LIMIT
+                    && (g
+                        .regions()
+                        .seats
+                        .get(ev.b as usize)
+                        .is_some_and(|s| s.designations & COMBAT_MASK != 0)
+                        || *ring.get_or_insert_with(|| ring_combat_active(g))) =>
+            {
+                return true;
+            }
+            Some(K::DeclareAttacker | K::DeclareBlocker)
+                if ev.flags() & ENTERED_FLAG == 0
+                    && *ring.get_or_insert_with(|| ring_combat_active(g)) =>
+            {
+                return true;
+            }
+            _ => {}
         }
-        Some(K::DeclareAttacker | K::DeclareBlocker)
-            if has_ring && ev.flags() & ENTERED_FLAG == 0 =>
-        {
-            true
-        }
-        _ => false,
-    })
+    }
+    false
 }
 
 /// Observes combat events in `rows` for the monarch, initiative and Ring

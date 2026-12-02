@@ -68,6 +68,28 @@ pub const fn is_ring_bearer(p: &gx_view::ce::part::Part) -> bool {
     p.p == RING_BEARER && matches!(p.op, Op::AddTypes | Op::Rule)
 }
 
+/// Whether link row `i` is a live `RING_LEVEL_LINK` record owned by a
+/// command-zone object (optionally restricted to `seat`, CR 701.54c).
+#[inline]
+fn is_ring_emblem_row<B: ?Sized>(
+    r: &gx_state::event::Regions<'_, B>,
+    cmd: u8,
+    i: usize,
+    rec: &gx_state::store::d05_cast_resolve::LinkedAbilityRecord,
+    seat: Option<u8>,
+) -> bool {
+    let free = r
+        .links_free
+        .get(i / 32)
+        .is_some_and(|w| w & (1 << (i % 32)) != 0);
+    if free || rec.link != RING_LEVEL_LINK {
+        return false;
+    }
+    gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(rec.owner))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| s.zone == cmd && seat.is_none_or(|who| s.owner() == who))
+}
+
 /// How many times the Ring has tempted `seat` (CR 701.54c), read from its
 /// Ring emblem's link record. Returns 0 in O(1) when no link records are live.
 #[inline]
@@ -78,23 +100,27 @@ pub fn ring_level<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8) -
     }
     let cmd = gx_state::zone::command(r.n);
     for (i, rec) in r.links.iter().enumerate() {
-        let free = r
-            .links_free
-            .get(i / 32)
-            .is_some_and(|w| w & (1 << (i % 32)) != 0);
-        if free || rec.link != RING_LEVEL_LINK {
-            continue;
-        }
-        let owner = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(rec.owner));
-        if let Some(si) = owner
-            && r.slots
-                .get(usize::from(si))
-                .is_some_and(|s| s.zone == cmd && s.owner() == seat)
-        {
+        if is_ring_emblem_row(&r, cmd, i, rec, Some(seat)) {
             return rec.value;
         }
     }
     0
+}
+
+/// Whether any seat has a live Ring emblem in the command zone (CR 701.54c):
+/// a live `RING_LEVEL_LINK` record whose owner is in the command zone.
+/// Returns `false` in O(1) when no link records are live.
+#[inline(never)]
+pub fn any_ring_emblem<G: gx_state::event::EmitStore + ?Sized>(g: &mut G) -> bool {
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    let cmd = gx_state::zone::command(r.n);
+    r.links
+        .iter()
+        .enumerate()
+        .any(|(i, rec)| is_ring_emblem_row(&r, cmd, i, rec, None))
 }
 
 /// Whether `obj` has a live Ring-bearer record (CR 701.54b), optionally

@@ -1,0 +1,82 @@
+# Four seats, Commander: the second seat concedes, then the first seat resolves
+# spells that directly change the departed seat's life total (fixed seat
+# operand #1). A player who has left the game cannot gain or lose life, so the
+# departed seat's last known life total stays as it was and no GainLife or
+# LoseLife event is emitted (CR 800.4i). Zero-amount gain on a live seat still
+# does nothing, while positive gain on a live seat applies normally.
+scenario a-departed-seat-gains-no-life
+cites 800.4i
+source cr-rule 800.4i
+seats 4
+format commander
+tag multiplayer leave life
+
+def "Quiet Balm" sorcery cost {0} does "LOAD r0, #1; GAIN_LIFE r0, #3; RET"
+def "Cold Toll" sorcery cost {0} does "LOAD r0, #1; LOSE_LIFE r0, #3; RET"
+def "Dry Chant" sorcery cost {0} does "GAIN_LIFE ctx.controller, #0; RET"
+def "Warm Tonic" sorcery cost {0} does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 hand "Quiet Balm" as @balm
+card p1 hand "Cold Toll" as @toll
+card p1 hand "Dry Chant" as @zero
+card p1 hand "Warm Tonic" as @tonic
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+life p2 40
+decision p1 priority main1
+
+[actions]
+p1 cast @balm
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+events GainLife 0
+decision p1 priority main1
+
+[actions]
+p1 cast @toll
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40
+events LoseLife 0
+decision p1 priority main1
+
+[actions]
+p1 cast @zero
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 40
+events GainLife 0
+decision p1 priority main1
+
+[actions]
+p1 cast @tonic
+p1 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 43
+life p2 40
+events GainLife 1
+decision p1 priority main1
