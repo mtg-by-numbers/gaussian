@@ -6,9 +6,10 @@
 //! `exec::choice::object_resolve` pushes a frame of this kind above it. Like
 //! the library kind it keeps a second slot bitset after the pick set, the
 //! **candidates**, which [`begin`] marks once, when the choice is posed:
-//! every battlefield permanent that passes the filter tested for its own
-//! controller (so "creature you control" marks each seat's creatures). A
-//! seat then picks among the marked permanents it controls, phased in.
+//! every battlefield permanent that passes the filter tested against the
+//! spell or ability's controller (`ctx.controller`, CR 109.5: "you" is the
+//! spell or ability's controller). [`member`] then restricts each choosing
+//! seat to the marked permanents it controls, phased in.
 //!
 //! With the frame's APNAP bit every live seat chooses, the active seat
 //! first (CR 101.4); the picks are held and delivered once, whole, into set
@@ -75,13 +76,16 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 }
 
 /// Marks the candidates of the frame at `at`: the battlefield permanents
-/// that pass `f`, tested for their own controller as `controller` and for
-/// `source` (CR 109.4: "you" is the permanent's controller).
+/// that pass `f`, tested against the spell or ability's controller `ctl`
+/// (`ctx.controller`, CR 109.5: "you" is the spell or ability's controller)
+/// and `source`, while [`member`] restricts each seat to permanents it
+/// controls.
 pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
     f: &pf::Filter,
     source: u32,
+    ctl: u8,
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let s = cx.g.regions().slots.len();
@@ -92,6 +96,11 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         crate::trigger::attached_of(cx.g.regions().slots, source)
     } else {
         0
+    };
+    let fcx = FilterCx {
+        controller: ctl,
+        source,
+        attached,
     };
     let mut word = 0u64;
     for i in 0..s {
@@ -104,11 +113,6 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 };
                 sl.zone == bf
                     && chars::get(&v, i).is_some_and(|e| {
-                        let fcx = FilterCx {
-                            controller: e.controller(),
-                            source,
-                            attached,
-                        };
                         pf::test(f, &chars::candidate(prog, &e, o.to_u32(), f), &fcx)
                     })
             })

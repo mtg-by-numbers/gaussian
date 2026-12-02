@@ -113,8 +113,8 @@ impl Exec<'_> {
             Opcode::ExchangeControl => {
                 self.exchange_step::<J, L, G, C>(g, d, log, chance, at)?;
             }
+            Opcode::ChooseObj => self.choose_obj_step::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Target
-            | Opcode::ChooseObj
             | Opcode::ChooseSeat
             | Opcode::ChooseNumber
             | Opcode::ChooseValue
