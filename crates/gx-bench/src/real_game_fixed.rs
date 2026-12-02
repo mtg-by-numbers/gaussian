@@ -1,0 +1,131 @@
+// Fixed-deck Commander game setup and runner at one layout, included by
+// `transition.rs` right after `real_game.rs`.
+
+impl RealWorld {
+    /// Seats an already-loaded four-deck Commander program at `seed`.
+    fn commander_game_from(
+        c: crate::real_cmdr::RealCmdr,
+        seed: u64,
+        options: game::Options,
+    ) -> Result<Option<CmdrStart>, Error> {
+        let colours: [u8; 4] = core::array::from_fn(|k| {
+            c.facts
+                .get(usize::from(c.commanders[k]))
+                .map_or(0, |f| f.identity.bits().trailing_zeros() as u8)
+        });
+        let seating = Seating {
+            libraries: core::array::from_fn(|i| c.decks[i % 4].clone()),
+            commanders: core::array::from_fn(|i| Some(c.commanders[i % 4])),
+            seed,
+            commander: true,
+            options,
+            policy: Policy::Commander,
+            record: true,
+        };
+        let real = Real {
+            lowerable: c.book.len(),
+            book: c.book,
+            decks: c.decks,
+            names: c.names,
+            colours,
+            spells: [crate::real_cmdr::SPELLS; 4],
+            facts: c.facts,
+        };
+        let (w, d) = Self::seat(real, seating)?;
+        Ok(Some((w, d, c.families)))
+    }
+
+    /// The Commander game of [`crate::real_cmdr::load_fixed`]'s four pinned
+    /// decks at `seed`: a commander at every seat, Commander rules, the
+    /// Commander policy, recorded. `Ok(None)` when the release is absent.
+    pub fn commander_game_fixed(
+        seed: u64,
+        options: game::Options,
+    ) -> Result<Option<CmdrStart>, Error> {
+        if N != 4 {
+            return Err(Error::at("real_cmdr_game", "four-seat decks only"));
+        }
+        let c = match crate::real_cmdr::load_fixed() {
+            Ok(c) => c,
+            Err(real::Missing::Absent) => return Ok(None),
+            Err(e) => return Err(real_error(e)),
+        };
+        Self::commander_game_from(c, seed, options)
+    }
+}
+
+/// Runs a started Commander game to its end or past `turns` turns under the
+/// armed checking allocator.
+fn real_cmdr_play_world(start: CmdrStart, turns: u32) -> Result<CmdrRun, Error> {
+    let (mut w, mut d, families) = start;
+    let a = gx_alloc::check::arm();
+    let mut r = Ok(());
+    while w.stats.turns <= turns {
+        match w.play_j::<Full>(&d) {
+            Ok(Outcome::Decision(next)) => d = next,
+            Ok(_) => break,
+            Err(e) => {
+                r = Err(e);
+                break;
+            }
+        }
+    }
+    w.stats.allocs = a.disarm();
+    r?;
+    let n2 = 2 * N;
+    let (casts, cmd_damage, poison, drew_empty) = {
+        let rg = EmitStore::regions(&mut *w.g);
+        let casts = core::array::from_fn(|s| {
+            rg.seats.get(s).map_or([0; 2], |x| {
+                [
+                    gx_state::event::emit::commander::casts(x, 0),
+                    gx_state::event::emit::commander::casts(x, 1),
+                ]
+            })
+        });
+        let dmg = core::array::from_fn(|v| {
+            rg.cmd_damage
+                .get(v * n2..(v + 1) * n2)
+                .map_or((0, 0), |c| {
+                    (
+                        c.iter().map(|&b| u32::from(b)).sum(),
+                        c.iter().copied().max().unwrap_or(0),
+                    )
+                })
+        });
+        let poison = core::array::from_fn(|s| rg.seats.get(s).map_or(0, |x| x.poison));
+        let drew = rg.seats.iter().take(N).enumerate().fold(0u8, |m, (i, x)| {
+            if x.flags & zone::DREW_EMPTY != 0 {
+                m | 1 << i
+            } else {
+                m
+            }
+        });
+        (casts, dmg, poison, drew)
+    };
+    let left = w.g.header.seat_fields[4];
+    let Some(reach) = w.reach.take() else {
+        return Err(Error::at("real_cmdr_play", "no record"));
+    };
+    Ok(CmdrRun {
+        stats: w.stats,
+        cmdr: w.cmdr,
+        reach,
+        real: w.real,
+        families,
+        casts,
+        cmd_damage,
+        poison,
+        drew_empty,
+        left,
+    })
+}
+
+/// Plays the fixed-deck Commander game at `seed` for up to `turns` turns.
+/// `Ok(None)` when the release is absent.
+pub fn real_cmdr_play_fixed(seed: u64, turns: u32) -> Result<Option<CmdrRun>, Error> {
+    let Some(start) = RealWorld::commander_game_fixed(seed, game::Options::DEFAULT)? else {
+        return Ok(None);
+    };
+    real_cmdr_play_world(start, turns).map(Some)
+}

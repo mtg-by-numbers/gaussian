@@ -63,7 +63,7 @@ DESC = {
     "real_game": (PLAYING, "Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end.",
                   "one posed decision of that game: the policy reads the legal list, answers, and the engine steps to "
                   "the next decision", "play: a real game, not a pass-only walk"),
-    "real_cmdr_game": (PLAYING, "Four seats play a Commander game of real cards from the compiled pool, each with "
+    "real_cmdr_game": (PLAYING, "Four seats play a Commander game of real cards from a fixed Commander deck list, each with "
                        "its commander, to its end or its turn cap.",
                        "one posed decision of that game (policy, `apply`, step to the next decision; the game is "
                        "recorded)", "play: a real Commander pod, the design's main case"),

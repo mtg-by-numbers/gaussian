@@ -28,6 +28,7 @@
 //!
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub mod fixed;
 pub mod link;
 pub mod lists;
 pub mod names;
@@ -68,6 +69,8 @@ pub struct RealCmdr {
     pub commanders: [u16; 4],
     /// Names per card id (index = id - 1), for a gitignored deck list only.
     pub names: Vec<String>,
+    /// Oracle ids per card id (index = id - 1).
+    pub oracle_ids: Vec<String>,
     /// The deck check's facts by card id (index 0 unused).
     pub facts: Vec<DeckFacts>,
     /// The census family per card id (index = id - 1).
@@ -85,6 +88,57 @@ struct PoolCard<'a> {
 /// Loads the release and builds the four decks, leaving out [`EXCLUDED`].
 pub fn load() -> Result<RealCmdr, Missing> {
     build(EXCLUDED)
+}
+
+/// Loads the release and builds the four pinned Commander decks from
+/// [`fixed`], resolving only those Oracle ids.
+pub fn load_fixed() -> Result<RealCmdr, Missing> {
+    let dir = ogram::default_dir().ok_or(Missing::Absent)?;
+    let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
+    let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
+    let all = lower::cached(&rel).map_err(|e| broken(&e))?;
+    let legal = rel.legalities().map_err(|e| broken(&e))?;
+    load_fixed_from(&all, &legal)
+}
+
+/// [`load_fixed`] over an already-lowered slice (in Oracle-id order) and
+/// legality table. Never scans, counts or sorts the rest of the pool.
+pub fn load_fixed_from(
+    all: &[lower::Lowered],
+    legal: &BTreeMap<String, [u8; 7]>,
+) -> Result<RealCmdr, Missing> {
+    let mut ids: Vec<&str> = fixed::COMMANDERS
+        .iter()
+        .chain(fixed::SPELLS.iter().flatten())
+        .chain(fixed::BASICS.iter())
+        .copied()
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let st = gx_compile::filter::Subtypes::default();
+    let mut pool = Vec::with_capacity(ids.len());
+    for &id in &ids {
+        let idx = all
+            .binary_search_by(|l| l.oracle_id.as_str().cmp(id))
+            .map_err(|_| Missing::Broken(format!("pinned id {id} not in the release")))?;
+        let l = &all[idx];
+        let row =
+            compile(&l.card, &st).map_err(|e| Missing::Broken(format!("pinned id {id}: {e}")))?;
+        pool.push(PoolCard {
+            identity: gx_compile::layout::identity_of(&[&l.card]),
+            family: gx_compile::family::family(&l.card, &l.kinds, &row),
+            l,
+            row,
+        });
+    }
+    let pos = |oid: &str| ids.binary_search(&oid).unwrap_or(0);
+    let picked: [Picked; 4] = core::array::from_fn(|k| {
+        let cmdr = pos(fixed::COMMANDERS[k]);
+        let spells = fixed::SPELLS[k].iter().map(|&oid| pos(oid)).collect();
+        let basic = pos(fixed::BASICS[k]);
+        (cmdr, spells, basic)
+    });
+    assemble(&pool, &picked, legal)
 }
 
 /// [`load`] leaving out the census families in `excluded`.
@@ -235,6 +289,7 @@ fn assemble(
         commanders: core::array::from_fn(|k| id(picked[k].0)),
         decks,
         names: cards.iter().map(|l| l.name.clone()).collect(),
+        oracle_ids: used.iter().map(|&i| pool[i].l.oracle_id.clone()).collect(),
         families: used.iter().map(|&i| pool[i].family).collect(),
         facts,
         book,

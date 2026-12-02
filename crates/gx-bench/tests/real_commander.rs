@@ -293,3 +293,113 @@ fn no_deck_card_is_off_its_commanders_release_identity() {
         c.check(k).unwrap_or_else(|e| panic!("deck {k}: {e:?}"));
     }
 }
+
+/// CR 903.5a, 903.5b, 903.5c: the four pinned Commander decks are legal
+/// 100-card decks (99 cards plus a commander) and play seed 3 with zero
+/// allocations while armed and zero capacity stalls.
+#[test]
+fn fixed_decks_are_pinned_legal_and_play() {
+    let c = match real_cmdr::load_fixed() {
+        Ok(c) => c,
+        Err(gx_bench::real::Missing::Absent) => return skip(),
+        Err(gx_bench::real::Missing::Broken(e)) => panic!("{e}"),
+    };
+    for k in 0..4 {
+        assert_eq!(c.decks[k].len(), 99, "deck {k}: 99 cards and a commander");
+        assert!(c.commanders[k] > 0, "deck {k}: has a commander");
+        c.check(k).unwrap_or_else(|e| panic!("deck {k}: {e:?}"));
+    }
+    let Some(r) = n4::real_cmdr_play_fixed(3, TURNS).unwrap_or_else(|e| panic!("seed 3: {e:?}"))
+    else {
+        return skip();
+    };
+    assert_eq!(r.stats.allocs, 0, "fixed seed 3: allocated while armed");
+    assert_eq!(r.cmdr.stalls, 0, "fixed seed 3: capacity stalls");
+}
+
+/// Adding a newly lowered stand-in card to the lowered pool does not change
+/// the four pinned decks or their card ids (`real_cmdr::load_fixed_from`).
+#[test]
+fn fixed_decks_ignore_a_newly_lowered_card() {
+    let Some(dir) = gx_front::ogram::default_dir() else {
+        return skip();
+    };
+    let rel = gx_front::ogram::Release::open(&dir).expect("the pinned release checks");
+    let mut all = gx_front::lower::cached(&rel).expect("lowered cache");
+    let legal = rel.legalities().expect("legalities");
+    let before = real_cmdr::load_fixed().expect("load_fixed before");
+    let tail = gx_front::lower::Lowered {
+        oracle_id: "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz".into(),
+        name: "standin-0001".into(),
+        ..Default::default()
+    };
+    all.push(tail);
+    assert!(all.is_sorted_by(|a, b| a.oracle_id <= b.oracle_id));
+    let after = real_cmdr::load_fixed_from(&all, &legal).expect("load_fixed_from after push");
+    assert_eq!(
+        after.commanders, before.commanders,
+        "commander ids unchanged"
+    );
+    assert_eq!(after.decks, before.decks, "deck card ids unchanged");
+    assert_eq!(
+        after.oracle_ids, before.oracle_ids,
+        "oracle id table unchanged"
+    );
+    let head = gx_front::lower::Lowered {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "standin-0000".into(),
+        ..Default::default()
+    };
+    all.insert(0, head);
+    assert!(all.is_sorted_by(|a, b| a.oracle_id <= b.oracle_id));
+    let shifted = real_cmdr::load_fixed_from(&all, &legal).expect("load_fixed_from after shift");
+    assert_eq!(
+        shifted.commanders, before.commanders,
+        "commander ids unchanged after shift"
+    );
+    assert_eq!(
+        shifted.decks, before.decks,
+        "deck card ids unchanged after shift"
+    );
+    assert_eq!(
+        shifted.oracle_ids, before.oracle_ids,
+        "oracle id table unchanged after shift"
+    );
+}
+
+/// Snapshot helper: prints the four dynamic decks' Oracle ids as Rust `const`
+/// tables for `crates/gx-bench/src/real_cmdr/fixed.rs`. Ids only, no names.
+#[test]
+#[ignore = "snapshot helper: prints pinned Oracle-id tables; run with --ignored --nocapture"]
+fn print_fixed_ids() {
+    let c = match real_cmdr::load() {
+        Ok(c) => c,
+        Err(gx_bench::real::Missing::Absent) => return skip(),
+        Err(gx_bench::real::Missing::Broken(e)) => panic!("{e}"),
+    };
+    let oid = |card: u16| c.oracle_ids[usize::from(card) - 1].as_str();
+    println!("pub const COMMANDERS: [&str; 4] = [");
+    for k in 0..4 {
+        println!("    \"{}\",", oid(c.commanders[k]));
+    }
+    println!("];\n");
+    println!("pub const SPELLS: [[&str; super::SPELLS]; 4] = [");
+    for k in 0..4 {
+        println!("    [");
+        for &card in &c.decks[k][..real_cmdr::SPELLS] {
+            println!("        \"{}\",", oid(card));
+        }
+        println!("    ],");
+    }
+    println!("];\n");
+    println!("pub const BASICS: [&str; 4] = [");
+    for k in 0..4 {
+        let basic = c.decks[k][real_cmdr::SPELLS];
+        assert!(
+            c.decks[k][real_cmdr::SPELLS..].iter().all(|&x| x == basic),
+            "deck {k}: basic land tail differs"
+        );
+        println!("    \"{}\",", oid(basic));
+    }
+    println!("];");
+}
