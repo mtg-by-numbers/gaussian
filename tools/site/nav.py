@@ -32,6 +32,7 @@ TITLES = {
     "compliance.md": "Overview",
     "roadmap.md": "Where the build is",
     "analytics.md": "Measures over time",
+    "seeding.md": "Seeding",
     "agents/README.md": "Agent skills",
     "templates/core-topic.md": "Design doc template",
     "templates/rules-doc.md": "Rules doc template",
@@ -253,7 +254,7 @@ def plan(exists, titles, reports):
         compliance.append(Group(name, [Item(r, RULES.get(os.path.basename(r)[:-3], titles.get(r, r)), rule_num(r))
                                        for r in rels], closed=True))
 
-    roadmap = [Group(None, [item(r) for r in take(["roadmap.md", "analytics.md"])])]
+    roadmap = [Group(None, [item(r) for r in take(["roadmap.md", "analytics.md", "seeding.md"])])]
 
     blog = [r for r in pages if r.startswith("blog/")]
     articles = [Group(None, [item(r) for r in take(["blog/README.md"])])]
