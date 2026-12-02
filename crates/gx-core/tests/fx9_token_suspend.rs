@@ -486,11 +486,11 @@ fn declining_the_optional_replacement_makes_one_token_and_sets_register() {
     }
 }
 
-/// CR 111.1, 400.7, 614.1a, 616.1: a creation dropped by the replacement
-/// (`MAY_EXILE_ENTERING` applied) leaves the destination register alone and
-/// the staged slot free (`exec.rs` restart arm).
+/// CR 111.1, 400.7, 608.2b, 614.1a, 616.1: a creation dropped by the
+/// replacement (`MAY_EXILE_ENTERING` applied) leaves the destination register
+/// dead (so `GAIN_LIFE` skips) and the staged slot free.
 #[test]
-fn a_creation_dropped_by_replacement_leaves_register_alone_and_slot_free() {
+fn a_creation_dropped_by_replacement_leaves_register_dead_and_slot_free() {
     let mut w = World::new(Book::new(
         "LOAD r0, #5\nCREATE_TOKEN r0, #8, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET",
         1,
@@ -512,15 +512,15 @@ fn a_creation_dropped_by_replacement_leaves_register_alone_and_slot_free() {
     );
     assert_eq!(
         w.g.seats[usize::from(caster)].life,
-        life_before + 5,
-        "register r0 stayed 5 when the creation was dropped"
+        life_before,
+        "register r0 is dead when the creation was dropped so GAIN_LIFE skipped"
     );
     assert_eq!(armed.disarm(), 0);
 }
 
-/// CR 111.1, 400.7, 616.1, 800.4a: when the token's seat leaves during the
-/// replacement wait, the rebuild drops the creation row; the spell finishes
-/// with the slot still free and the register untouched.
+/// CR 111.1, 400.7, 608.2b, 616.1, 800.4a: when the token's seat leaves during
+/// the replacement wait, the rebuild drops the creation row; the spell finishes
+/// with the slot still free and the destination register dead.
 #[test]
 fn a_seat_leaving_during_the_wait_drops_the_creation_row() {
     let mut w = World::new(Book::new(
@@ -557,8 +557,8 @@ fn a_seat_leaving_during_the_wait_drops_the_creation_row() {
     );
     assert_eq!(
         w.g.seats[usize::from(caster)].life,
-        life_before + 5,
-        "register r0 stayed 5 after the dropped creation restarted"
+        life_before,
+        "register r0 is dead after the dropped creation restarted so GAIN_LIFE skipped"
     );
     assert_eq!(armed.disarm(), 0);
 }

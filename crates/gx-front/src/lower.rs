@@ -13,7 +13,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod ability;
-mod cache;
+pub mod cache;
 pub mod class;
 pub mod effects;
 pub mod families;
@@ -464,34 +464,6 @@ fn memo_put<T>(memo: &Mutex<Vec<(PathBuf, Arc<T>)>>, dir: &Path, val: Arc<T>) {
     }
 }
 
-fn format_verdicts(verdicts: &Verdicts) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    for (id, ks) in verdicts {
-        if id.contains(['\t', '\n']) || ks.iter().any(|k| k.contains(['\t', '\n'])) {
-            return None;
-        }
-        out.extend_from_slice(id.as_bytes());
-        for k in ks {
-            out.push(b'\t');
-            out.extend_from_slice(k.as_bytes());
-        }
-        out.push(b'\n');
-    }
-    Some(out)
-}
-
-fn parse_verdicts(bytes: &[u8]) -> Option<Verdicts> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    let mut out = BTreeMap::new();
-    for line in text.lines().filter(|l| !l.is_empty()) {
-        let mut parts = line.split('\t');
-        let id = parts.next()?.to_owned();
-        let ks: Vec<Refusal> = parts.map(str::to_owned).collect();
-        out.insert(id, ks);
-    }
-    (!out.is_empty()).then_some(out)
-}
-
 fn census_inner(rel: &Release, collect_tokens: bool) -> Result<CensusRun, crate::ogram::Error> {
     let schema = Schema::new(&rel.schema).ok_or(crate::ogram::Error::Pin("schema types"))?;
     type Entry = (usize, Result<Lowered, Vec<Refusal>>, Vec<u8>);
@@ -539,9 +511,9 @@ fn census_inner(rel: &Release, collect_tokens: bool) -> Result<CensusRun, crate:
             }
         }
     }
-    write_cache(&cache_path(rel.dir()), &raw);
-    if let Some(vraw) = format_verdicts(&verdicts) {
-        write_cache(&verdicts_cache_path(rel.dir()), &vraw);
+    cache::write_atomic(&cache_path(rel.dir()), &cache::seal(&raw));
+    if let Some(vraw) = cache::format_verdicts(&verdicts) {
+        cache::write_atomic(&verdicts_cache_path(rel.dir()), &cache::seal(&vraw));
     }
     memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(cards.clone()));
     memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(verdicts.clone()));
@@ -566,17 +538,6 @@ pub fn census_with_tokens(rel: &Release) -> Result<CensusRun, crate::ogram::Erro
     census_inner(rel, true)
 }
 
-/// Writes the cache through a per-process temporary file and a rename, so a
-/// concurrent [`cached`] never reads a half-written file. A directory that
-/// cannot be written (a Bazel test sandbox mounts it read-only) leaves no
-/// cache and fails nothing: the caller already holds the cards in memory.
-fn write_cache(path: &Path, raw: &[u8]) {
-    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
-    if std::fs::write(&tmp, raw).is_ok() && std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-}
-
 /// Every pool card's refusal kinds by Oracle id, empty when it lowers: the
 /// same verdicts as [`census`], per card, for the per-card status writer
 /// (`tools/analytics`, gitignored output; ids and kind names only).
@@ -589,29 +550,12 @@ pub fn verdicts(rel: &Release) -> Result<Verdicts, crate::ogram::Error> {
         return Ok((*v).clone());
     }
     if let Ok(bytes) = std::fs::read(verdicts_cache_path(rel.dir()))
-        && let Some(out) = parse_verdicts(&bytes)
+        && let Some(out) = cache::parse_verdicts(&bytes)
     {
         memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(out.clone()));
         return Ok(out);
     }
     Ok(census_inner(rel, false)?.verdicts)
-}
-
-fn read_lowered_cache(rel: &Release) -> Result<Option<Vec<Lowered>>, crate::ogram::Error> {
-    let Ok(bytes) = std::fs::read(cache_path(rel.dir())) else {
-        return Ok(None);
-    };
-    let schema = Schema::new(&rel.schema).ok_or(crate::ogram::Error::Pin("schema types"))?;
-    let mut out = Vec::new();
-    for line in bytes.split(|&c| c == b'\n').filter(|l| !l.is_empty()) {
-        let v =
-            crate::json::parse(line).map_err(|e| crate::ogram::Error::Json("lowered cache", e))?;
-        let f = FaceRec::of(v);
-        if let Ok(l) = judge(&schema, &f) {
-            out.push(l);
-        }
-    }
-    Ok((!out.is_empty()).then_some(out))
 }
 
 /// The lowerable pool cards, from the cache [`census`] writes, else by
@@ -624,7 +568,7 @@ pub fn cached(rel: &Release) -> Result<Vec<Lowered>, crate::ogram::Error> {
     if let Some(v) = memo_get(&MEMO_LOWERED, rel.dir()) {
         return Ok((*v).clone());
     }
-    if let Some(out) = read_lowered_cache(rel)? {
+    if let Some(out) = cache::read_lowered_cache(rel)? {
         memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(out.clone()));
         return Ok(out);
     }
@@ -652,13 +596,13 @@ pub fn cached_with_verdicts(
     let disk_v = have_v.or_else(|| {
         std::fs::read(verdicts_cache_path(rel.dir()))
             .ok()
-            .and_then(|b| parse_verdicts(&b))
+            .and_then(|b| cache::parse_verdicts(&b))
     });
     if let Some(v) = disk_v {
         memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(v.clone()));
         let c = match have_c {
             Some(c) => c,
-            None => match read_lowered_cache(rel)? {
+            None => match cache::read_lowered_cache(rel)? {
                 Some(c) => {
                     memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(c.clone()));
                     c
