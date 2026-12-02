@@ -97,8 +97,11 @@ pub fn filter_subtypes(
     out
 }
 
-/// Applies a layer-4 subtype part to `x` (CR 613.1d). More ids than the
-/// cells hold is a capacity stall (the spill pool is not built; 02 "Limits").
+/// Applies a layer-4 subtype part to `x` (CR 613.1d, 205.3d): skips any added
+/// or set subtype id whose kind fits none of `x`'s current card types (an id
+/// no list names stays), and sets `ALL_CREATURE_TYPES` only on a creature or
+/// kindred. More ids than the cells hold is a capacity stall (the spill pool
+/// is not built; 02 "Limits").
 pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(), DeriveError> {
     let mut cur = match p.op {
         Op::SetSubtypes => NONE,
@@ -112,19 +115,22 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
         }
         _ => of(prog, x),
     };
+    let t = super::types(x);
+    let can_all = t & (ty::CREATURE | ty::KINDRED) != 0;
     // Every creature type is a flag, not cells (CR 205.3m, 702.73a): a set
     // replaces it (overriding a layer-4 changeling CDA too), a remove ends it
-    // only when it removes every one.
+    // only when it removes every one; CR 205.3d grants it only to creatures
+    // and kindred.
     let all = p.arg == ALL_CREATURE_TYPES;
     let ids = if all { [0; 4] } else { ids(p.arg) };
     match p.op {
-        Op::AddSubtypes if all => x.flags |= ch_flag::ALL_CREATURE_TYPES,
+        Op::AddSubtypes if all && can_all => x.flags |= ch_flag::ALL_CREATURE_TYPES,
         Op::AddSubtypes => {}
         Op::RemoveSubtypes if all => x.flags &= !ch_flag::ALL_CREATURE_TYPES,
         Op::RemoveSubtypes => {}
         _ => {
             x.flags &= !ch_flag::ALL_CREATURE_TYPES;
-            if all {
+            if all && can_all {
                 x.flags |= ch_flag::ALL_CREATURE_TYPES;
             }
         }
@@ -138,6 +144,10 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
     } else {
         for id in ids.into_iter().filter(|&i| i != 0) {
             if cur.contains(&id) {
+                continue;
+            }
+            let kind = prog.subtype_types(id);
+            if kind != 0 && kind & t == 0 {
                 continue;
             }
             let free = cur.iter_mut().find(|c| **c == 0);

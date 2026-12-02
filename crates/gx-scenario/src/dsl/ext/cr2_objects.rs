@@ -3,7 +3,8 @@
 //! `run::engine::ext::cr2_objects`.
 //!
 //! - `playable @h`, `not-playable @h`: whether the pending priority decision
-//!   lists playing the handle's card from hand as a land (CR 116.2a, 305.1).
+//!   lists playing the handle's card from hand as a land (CR 116.2a, 305.1);
+//!   with `up`, turning the face-down card face up (CR 116.2b, 708.7).
 //! - `lands-played SEAT N`: the seat's lands played this turn (CR 305.2a).
 //! - `now-tapped @h`, `now-untapped @h`, `now-counter @h KIND N`: a fact about the
 //!   object the handle's card is now, wherever a move or a cast put it
@@ -19,6 +20,9 @@ fn playable_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
         c.i += 1;
         out.push(Arg::Word("face".into()));
         out.push(Arg::Int(i64::from(c.uint("a face index")?)));
+    } else if c.peek_word() == Some("up") {
+        c.i += 1;
+        out.push(Arg::Word("up".into()));
     }
     Ok(out)
 }
@@ -47,12 +51,12 @@ pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
         name: "playable",
         parse: playable_args,
-        help: "playable @h [face N]: the pending decision lists playing that land face from hand",
+        help: "playable @h [face N | up]: the pending decision lists playing that land face from hand, or turning the face-down card up",
     },
     ExtWord {
         name: "not-playable",
         parse: playable_args,
-        help: "not-playable @h [face N]: the pending decision does not list playing that face",
+        help: "not-playable @h [face N | up]: the pending decision does not list playing that face or turning it up",
     },
     ExtWord {
         name: "lands-played",

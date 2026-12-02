@@ -22,7 +22,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 708.4 | Cast face down: turned face down before it is put on the stack | `gx-core::control::cast` lists the cast (`cast_as::FACE_DOWN`) and prices it {3}; `PushSpell`'s fold sets `down`; keyword lowers and compiles (#1073a); the face-down cast is #1073b; real cards cast it only once `RealBook` serves the fact (owner question) | `frame` | partial |
 | 708.5 | You may look at your own face-down spells and permanents | `gx-view::seat_view` controller sees the face | `view` | follows |
 | 708.6 | Face-down objects must be distinguishable | `gx-view::seat_view` stable per-object identity in the seat view | `view` | n/a: object ids distinguish |
-| 708.7 | Turning face up when the rules allow; spells usually cannot be turned up | `gx-core::control::priority` turn-face-up special action (116.2b) per profile | `frame` | partial: only morph-like |
+| 708.7 | Turning face up when the rules allow; spells usually cannot be turned up | `gx-core::control::special` (`turn_face_up`, `list_with_lands`): the turn-face-up special action (116.2b) per profile | `frame` | partial: only morph-like |
 | 708.8 | Turned face up: copiable values revert; same object; no enters | `gx-state::event` `TurnFaceUp` clears `down`, restamps (613.7f) | `event` | follows |
 | 708.9 | Face-down objects leaving the battlefield, or the stack, are revealed | `gx-state::zone` `ZoneMove` emits `Reveal` | `event` | follows: spell case unverified |
 | 708.10 | A face-down permanent that becomes a copy stays face down with copied values | `gx-view::chars` 1a then 1b | `view` | follows: untested |
@@ -40,6 +40,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Manifest a creature card with an enters trigger: no trigger | 708.3 |
@@ -47,3 +50,6 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Face-down creature dies: revealed to all | 708.9 |
 | Opponent's seat view shows two face-down creatures as distinct unknown objects | 708.5, 708.6 |
 | A card exiled face down, moved to the battlefield face up: its own entry applies | 614.12, 708.2 |
+| A face-down creature turns up at any priority, with an empty stack and with a spell on the stack | 708.7, 116.2b |
+
+</details>

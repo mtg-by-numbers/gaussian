@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::ext::cr2_objects`: the `objects` lane's expectations,
 //! setup words and verbs on the engine: the `play` verb (CR 116.2a, 305.1,
-//! 701.18) and facts about the object a card is now (CR 400.7).
+//! 701.18; `play @h up` turns a face-down card up, CR 116.2b, 708.7) and facts about the object a card is now (CR 400.7).
 
 use super::super::mutant::Mutation;
 use super::super::verbs::{Answer, Kind};
@@ -26,6 +26,9 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 return Observed::Differs(format!("face {n}"));
             };
             g.playable(h, face, f.word == "playable")
+        }
+        ("playable" | "not-playable", [Arg::Handle(h), Arg::Word(w)]) if w == "up" => {
+            g.playable(h, land::action::TURN_FACE_UP as u8, f.word == "playable")
         }
         ("lands-played", [Arg::Seat(s), Arg::Int(n)]) => {
             let got = g
@@ -91,7 +94,18 @@ impl<G: Layout> Game<G> {
             let s = self.g.regions().slots[si];
             listed = (0..self.seats).any(|p| s.zone == zone::hand(usize::from(p)));
         }
+        if face == land::action::TURN_FACE_UP as u8 && self.turn_up_blocked() {
+            listed = false;
+        }
         verdict(listed == want, format!("playable {listed}"))
+    }
+
+    /// Under [`Mutation::TurnUpNeedsEmptyStack`] with a card on the stack: the
+    /// wrong engine lists no turn-up (CR 116.2b).
+    fn turn_up_blocked(&mut self) -> bool {
+        let stack = zone::stack(self.n());
+        self.mutation == Mutation::TurnUpNeedsEmptyStack
+            && self.g.regions().slots.iter().any(|s| s.zone == stack)
     }
 
     /// Runs `f` with a temporary handle bound to the object the card of
@@ -130,8 +144,27 @@ pub(in crate::run::engine) fn answers<G: Layout>(
     Some(play(g, a))
 }
 
+/// `play @h up`: the special action that turns the face-down card up (CR 116.2b,
+/// 708.7), or a refusal when the pending decision does not list it.
+fn turn_up<G: Layout>(g: &mut Game<G>, h: &str) -> Result<Vec<Answer>, Refusal> {
+    let slot = g.live_slot(h).ok_or_else(|| refused(format!("@{h} is gone")))?;
+    let want = code(
+        class::SPECIAL,
+        land::operand(slot as u16, land::action::TURN_FACE_UP as u8),
+    );
+    if g.turn_up_blocked() || !g.listed(want)? {
+        return Err(refused(format!("@{h} cannot be turned up")));
+    }
+    Ok(vec![Answer {
+        want,
+        alt: None,
+        kind: Kind::Verb,
+    }])
+}
+
 fn play<G: Layout>(g: &mut Game<G>, a: &Action) -> Result<Vec<Answer>, Refusal> {
     let (h, face) = match a.args.as_slice() {
+        [Arg::Handle(h), Arg::Word(w)] if w == "up" => return turn_up(g, h),
         [Arg::Handle(h)] => (h, land::action::PLAY_LAND as u8),
         [Arg::Handle(h), Arg::Word(w), Arg::Int(0)] if w == "face" => {
             (h, land::action::PLAY_LAND as u8)

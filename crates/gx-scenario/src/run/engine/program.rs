@@ -194,7 +194,8 @@ pub struct ScenarioProgram {
     no_cloak_ward: bool,
     /// Under `SiegeNotSiege`, the Siege subtype id reads as 0 (CR 310.12a).
     no_siege: bool,
-    ward_costs: Vec<Pips>, // `program::ward`
+    no_subtype_kinds: bool, // `SubtypeKindsUnread` (CR 205.3d)
+    ward_costs: Vec<Pips>,  // `program::ward`
 }
 
 /// The `Program::has_*` facts of the rows' lane-filled fields
@@ -235,6 +236,7 @@ impl ScenarioProgram {
         let mut p = Self {
             no_cloak_ward: mutation == Mutation::Cr2Tokens(mutant::cr2_tokens::M::CloakNoWard),
             no_siege: mutation == Mutation::Cr2Pwbattle(mutant::cr2_pwbattle::M::SiegeNotSiege),
+            no_subtype_kinds: mutation == Mutation::SubtypeKindsUnread,
             ..Self::default()
         };
         let mut ids = Ids::default();
@@ -522,6 +524,7 @@ impl Program for ScenarioProgram {
     fn subtype_types(&self, id: u16) -> u16 {
         self.ids
             .name_of(id)
+            .filter(|_| !self.no_subtype_kinds)
             .map_or(0, gx_prog::subtype_kinds::kind_of)
     }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
