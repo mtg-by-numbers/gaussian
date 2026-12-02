@@ -51,7 +51,8 @@ pub struct Setup {
     pub decks: Vec<Vec<u16>>,
     /// Commanders per seat (CR 903.3); all empty for a game without them.
     pub commanders: Vec<Vec<u16>>,
-    /// Starting life (CR 103.4).
+    /// Starting life (CR 103.4, 119.1): `0` derives it from the format row
+    /// for the seat count; a nonzero value overrides it. `Default` is 0.
     pub life: u32,
     /// The format row (`gx_prog::format`).
     pub format: u8,
