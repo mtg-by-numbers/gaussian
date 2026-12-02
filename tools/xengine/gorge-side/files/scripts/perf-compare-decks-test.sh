@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# perf-compare-decks-test.sh: unit tests for scripts/perf-compare-decks.sh
+# zero-stand-in rules (no basic-land swaps, no 60% threshold, drop any deck
+# with a refused card, fail unless >= 2 decks survive, print per-engine counts).
+#
+# IMPORTANT: Numbers collected on a loaded machine are not valid benchmark
+# results. Writes fixtures strictly under --out (never under /tmp).
+#
+# Usage:
+#   scripts/perf-compare-decks-test.sh --out DIR [--dpod BIN]
+
+set -euo pipefail
+
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+SCRIPT="$REPO/scripts/perf-compare-decks.sh"
+
+die() {
+	printf 'perf-compare-decks-test: FAIL: %s\n' "$*" >&2
+	exit 1
+}
+
+out_dir=""
+dpod_bin=""
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		--out)
+			[[ $# -ge 2 ]] || die "--out requires a directory"
+			out_dir=$2
+			shift 2
+			;;
+		--dpod)
+			[[ $# -ge 2 ]] || die "--dpod requires a path"
+			dpod_bin=$2
+			shift 2
+			;;
+		*)
+			die "unknown argument: $1"
+			;;
+	esac
+done
+
+[[ -n "$out_dir" ]] || die "--out DIR is required (never /tmp)"
+out_abs=$(realpath -m "$out_dir")
+case "$out_abs" in
+	/tmp|/tmp/*)
+		die "--out must never be under /tmp (got $out_abs)"
+		;;
+esac
+
+mkdir -p "$out_abs"
+
+# Build dpod once for all sub-tests if not provided.
+if [[ -z "$dpod_bin" ]]; then
+	dpod_bin="$out_abs/dpod"
+	(cd "$REPO" && go build -trimpath -o "$dpod_bin" ./dirac/cmd/dpod)
+fi
+
+# 1. Clean 2-seat pair A: both decks survive unmodified with zero stand-ins.
+"$SCRIPT" --out "$out_abs/clean" --seats 2 --pair A --dpod "$dpod_bin" >"$out_abs/t1.out" 2>"$out_abs/t1.err" ||
+	die "clean Pair A failed: $(cat "$out_abs/t1.err")"
+grep -q 'deck 1: KEPT' "$out_abs/t1.out" || die "t1 missing deck 1 KEPT"
+grep -q 'deck 2: KEPT' "$out_abs/t1.out" || die "t1 missing deck 2 KEPT"
+grep -q 'surviving_decks: 2/2' "$out_abs/t1.out" || die "t1 missing surviving_decks: 2/2"
+python3 -I - "$out_abs/clean/work/in/deck-1.json" "$out_abs/clean/decks/deck-1.json" "$out_abs/clean/report.json" <<'PY'
+import json, sys
+orig = json.load(open(sys.argv[1]))
+kept = json.load(open(sys.argv[2]))
+rep = json.load(open(sys.argv[3]))
+assert orig["cards"] == kept["cards"], "clean deck was modified"
+assert rep["zero_standins"] is True, "report missing zero_standins=true"
+assert rep["surviving_decks"] == 2, f"unexpected surviving_decks: {rep['surviving_decks']}"
+PY
+
+# Dynamically pick one nonland card from staged deck-1 without naming any card
+# in this script.
+ref_file="$out_abs/synth-refusal.tsv"
+python3 -I - "$out_abs/clean/work/in/deck-1.json" "$ref_file" <<'PY'
+import json, sys
+BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"}
+d = json.load(open(sys.argv[1]))
+picked = next(c["name"] for c in d["cards"] if c["name"] not in BASICS)
+with open(sys.argv[2], "w") as fh:
+    fh.write(f"deck-1\t{picked}\tsynth\trefused\n")
+PY
+
+# 2. Single refused nonland card on deck 1 of a 2-deck pair must drop deck 1
+# (no basic-land swap, no 60% threshold) and fail because only 1 deck survives.
+if "$SCRIPT" --out "$out_abs/drop-fail" --seats 2 --pair A --dpod "$dpod_bin" \
+	--refusals "synth=$ref_file" >"$out_abs/t2.out" 2>"$out_abs/t2.err"; then
+	die "t2 should have failed when only 1 of 2 decks survived"
+fi
+grep -q 'deck 1: DROPPED' "$out_abs/t2.out" || die "t2 did not drop deck 1"
+grep -q 'deck 2: KEPT' "$out_abs/t2.out" || die "t2 should have kept deck 2"
+grep -q 'surviving_decks: 1/2' "$out_abs/t2.out" || die "t2 missing surviving_decks: 1/2"
+grep -q 'synth=' "$out_abs/t2.out" || die "t2 missing per-engine count for synth"
+[[ ! -f "$out_abs/drop-fail/decks/deck-2.json" ]] || die "t2 should only write 1 surviving deck"
+
+# 3. Single refused nonland card on deck 1 of a 3-deck pool drops deck 1 and
+# passes with decks 2 and 3 surviving unmodified (zero stand-ins).
+pool3="$out_abs/pool3"
+mkdir -p "$pool3"
+python3 -I - "$REPO/cmd/enginebench/testdata/decks" "$pool3" <<'PY'
+import glob, os, shutil, sys
+dcks = sorted(glob.glob(os.path.join(sys.argv[1], "*.dck")))[:3]
+assert len(dcks) == 3, f"expected >= 3 .dck files, got {len(dcks)}"
+for i, p in enumerate(dcks, 1):
+    shutil.copyfile(p, os.path.join(sys.argv[2], f"deck-{i}.dck"))
+PY
+# Pick a nonland card from pool3 deck-1.
+ref_pool="$out_abs/synth-pool-refusal.tsv"
+python3 -I - "$pool3/deck-1.dck" "$ref_pool" <<'PY'
+import sys
+BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"}
+picked = None
+for raw in open(sys.argv[1]):
+    line = raw.strip()
+    if not line or line.startswith(("NAME:", "#", "[")):
+        continue
+    name = line.split(" ", 1)[1].strip()
+    if name.startswith("[") and "]" in name:
+        name = name.split("]", 1)[1].strip()
+    if name not in BASICS:
+        picked = name
+        break
+assert picked, "no nonland card found"
+with open(sys.argv[2], "w") as fh:
+    fh.write(f"deck-1\t{picked}\tsynth\trefused\n")
+PY
+
+"$SCRIPT" --out "$out_abs/drop-pass" --seats 2 --decks "$pool3" --dpod "$dpod_bin" \
+	--refusals "synth=$ref_pool" >"$out_abs/t3.out" 2>"$out_abs/t3.err" ||
+	die "t3 failed when 2 of 3 decks survived: $(cat "$out_abs/t3.err")"
+grep -q 'deck 1: DROPPED' "$out_abs/t3.out" || die "t3 did not drop deck 1"
+grep -q 'surviving_decks: 2/3' "$out_abs/t3.out" || die "t3 missing surviving_decks: 2/3"
+python3 -I - "$out_abs/drop-pass/work/in/deck-2.json" "$out_abs/drop-pass/decks/deck-1.json" \
+	"$out_abs/drop-pass/work/in/deck-3.json" "$out_abs/drop-pass/decks/deck-2.json" <<'PY'
+import json, sys
+assert json.load(open(sys.argv[1]))["cards"] == json.load(open(sys.argv[2]))["cards"], "surviving deck 2 was modified"
+assert json.load(open(sys.argv[3]))["cards"] == json.load(open(sys.argv[4]))["cards"], "surviving deck 3 was modified"
+PY
+
+# 4. Refuses --out under /tmp.
+if "$SCRIPT" --out /tmp/perf-compare-decks-forbidden --seats 2 --pair A --dpod "$dpod_bin" >/dev/null 2>&1; then
+	die "t4 accepted --out under /tmp"
+fi
+
+printf 'perf-compare-decks-test: PASS (4/4 checks)\n'
