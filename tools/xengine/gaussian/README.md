@@ -1,16 +1,61 @@
 # gaussian driver
 
-The gaussian two-seat driver is `crates/gx-bench/examples/xengine.rs` (outside the protected
-`crates/gx-bench/src`); it is kept there because cargo builds examples from the crate. It implements
-the shared flag contract (`--seats 2 --decks DIR --games G --seed-list FILE --digest FILE`, `--check`,
-`--list-cards`) and is documented in `../gorge-side/files/docs/site/performance/perf-compare.md`.
+The gaussian cross-engine driver is `crates/gx-bench/examples/xengine.rs` (with its
+canonical parity adapter in `crates/gx-bench/examples/xengine/canon_adapter.rs`, outside
+the protected `crates/gx-bench/src`). It deals two-seat or four-seat games, exports the
+shared start file for the other engines (gorge, dirac, and the third-party engine), plays
+either a canonical parity policy (`gx_oracle::canon`) or a native `gx-policy` baseline,
+and writes the parity trace or perf-mode rolling hash.
 
-Build (optimized, as the runbook does):
+## Build
 
 ```sh
 nice -n 19 env CARGO_BUILD_JOBS=8 cargo build -p gx-bench --examples --release
 # binary: target/release/examples/xengine
 ```
 
-`../gorge-side/files/scripts/perf-compare-build.sh --gaussian DIR` does this on the box and records
-the commit, toolchain, profile and sha256 in `bin/manifest.json`.
+`../gorge-side/files/scripts/perf-compare-build.sh --gaussian DIR` does this on the box
+and records the commit, toolchain, profile and sha256 in `bin/manifest.json`.
+
+## Flags
+
+| Flag | Meaning |
+|---|---|
+| `--seats 2\|4` | Seat count (default `2`). Four seats take the first four `*.txt` decks in name order and rotate seating by `g % seats`. |
+| `--decks DIR` | Directory of `*.txt` deck lists (kept outside the repository). |
+| `--games G` | Number of games to play (`0` loads data, writes empty outputs, exits). |
+| `--seed-list FILE` | One `u64` seed per line (`#` comments ignored); game `g` uses `seeds[g % len]`. |
+| `--policy NAME` | `canon-fixed` or `canon-random` (canonical adapter), or native `gx-policy` baselines `fixed`, `random`, `first`, `heuristic` (default `fixed`). |
+| `--view masked\|clairvoyant` | View mode (`--view=masked` default). Native masked seats receive `SeatView`; clairvoyant seats receive `FullView`. Parity runs (`canon-*`, `--trace`, `--start-out`) are masked-only and refuse `--view=clairvoyant`. |
+| `--start-out FILE` | Export one JSON Lines start deal per game after opening hands are drawn and kept. |
+| `--trace FILE` | Write the TSV parity trace (requires `canon-fixed` or `canon-random`). Without `--trace`, canonical runs operate in perf mode and report the run-level `trace_hash` and per-kind native decision counts in stdout JSON. |
+| `--trace-verbose` | Include `O` (sorted options) and `P` (raw projection bytes) records in `--trace`. |
+| `--digest FILE` | Write one per-game summary line (`seed`, turns, lands, casts, attackers, life totals, winner). |
+| `--kinds` | Include per-kind decision-size histograms in the stdout JSON report. |
+| `--check` | Report any refused cards per deck (`<deck>\t<card>\t<reason>`) without playing. |
+| `--list-cards` | Print every compiling card for the deck builder. |
+| `--self-check` | Verify golden vectors (`tools/xengine/parity/golden/`), byte-equal repeated-seed traces, masked/clairvoyant views, and parity-mode view guards. |
+
+Every game runs with `Options { autopay: true }` and every seat keeps its opening hand.
+
+## Start-file and trace formats
+
+The canonical vocabulary, object-ref numbering, grain rules, sync-point projection, and
+start-file JSON Lines schema are specified in `crates/gx-oracle/src/canon.rs` (`StartGame`,
+`Projection`, `Action`, `CanonFixed`, `CanonRandom`). Each start line records 0-based
+indices into the expanded deck list (`commanders`, `hand`, `library` top first); card
+names never appear in start files or traces.
+
+The TSV trace header (`# engine=gaussian commit=... policy=... view=masked start=<sha256> seats=<N>`)
+and record types (`D`, `S`, `E`, `X`, and verbose `O`/`P`) are specified in
+`crates/gx-oracle/src/trace.rs` and compared by `tools/xengine/parity/parity.py`.
+
+## Example
+
+```sh
+target/release/examples/xengine \
+  --seats 4 --decks /path/to/decks --games 20 --seed-list /path/to/seeds.txt \
+  --policy canon-fixed \
+  --start-out /path/to/out/start.jsonl \
+  --trace /path/to/out/gaussian.trace
+```

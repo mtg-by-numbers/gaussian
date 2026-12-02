@@ -22,5 +22,10 @@ gx-compile = { path = "../gx-compile" }
 gx-front = { path = "../gx-front" }
 gx-log = { path = "../gx-log" }
 
+[dev-dependencies]
+gx-encode = { path = "../gx-encode" }
+gx-oracle = { path = "../gx-oracle" }
+gx-policy = { path = "../gx-policy" }
+
 [lints]
 workspace = true
