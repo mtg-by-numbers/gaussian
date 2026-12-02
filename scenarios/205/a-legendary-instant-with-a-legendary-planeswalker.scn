@@ -1,0 +1,56 @@
+# A legendary instant can be cast when its controller controls a legendary
+# planeswalker, and cannot be cast once that legend phases out or leaves the
+# battlefield (CR 205.4e).
+scenario a-legendary-instant-with-a-legendary-planeswalker
+cites 205.4e
+source cr-rule 205.4e
+seats 2
+format duel
+tag cast supertype
+def "Spark of Embers" legendary instant cost {0} target player does "LOSE_LIFE r0, #1; RET"
+def "Ash Seer" legendary planeswalker loyalty 3
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Spark of Embers" as @spark
+card p1 hand "Phase Bolt" as @phase
+card p1 hand "Break Bolt" as @break
+card p1 battlefield "Ash Seer" as @seer counter loyalty 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# Case 1: p1 controls a phased-in legendary planeswalker -> castable at instant speed.
+[expect]
+castable @spark
+
+# Case 2: the legendary planeswalker phases out -> not castable.
+[actions]
+p1 cast @phase target @seer
+p1 pass
+p2 pass
+
+[expect]
+phased-out @seer
+not-castable @spark
+
+# Case 3: it phases back in on p1's next untap step -> castable again.
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+phased-in @seer
+castable @spark
+
+# Case 4: the legendary planeswalker leaves the battlefield -> not castable.
+[actions]
+p1 cast @break target @seer
+p1 pass
+p2 pass
+
+[expect]
+zone @seer graveyard
+not-castable @spark

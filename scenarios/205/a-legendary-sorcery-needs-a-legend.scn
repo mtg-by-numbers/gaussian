@@ -1,0 +1,67 @@
+# A legendary sorcery can be cast only if its controller controls a legendary
+# creature or a legendary planeswalker (CR 205.4e).
+scenario a-legendary-sorcery-needs-a-legend
+cites 205.4e
+source cr-rule 205.4e
+seats 2
+format duel
+tag cast supertype
+def "Oath of Embers" legendary sorcery cost {0} target player does "LOSE_LIFE r0, #1; RET"
+def "Plain Bear" creature 2/2
+def "Old Crown" legendary artifact cost {0}
+def "Ember King" legendary creature 3/3 cost {0}
+
+[setup]
+card p1 hand "Oath of Embers" as @oath
+card p1 battlefield "Plain Bear" as @bear
+card p1 hand "Old Crown" as @crown
+card p2 hand "Ember King" as @p2king
+card p1 hand "Ember King" as @p1king
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main2
+priority p1
+
+# Case 1: only a non-legendary creature on p1's battlefield.
+[expect]
+not-castable @oath
+
+# Case 2: p1 controls a legendary artifact (neither creature nor planeswalker).
+[actions]
+p1 cast @crown
+p1 pass
+p2 pass
+
+[expect]
+zone @crown battlefield
+not-castable @oath
+
+# Case 3: only p2 controls a legendary creature.
+[actions]
+p1 pass-to p2 main1
+p2 cast @p2king
+p2 pass
+p1 pass
+p2 pass-to p1 main1
+
+[expect]
+zone @p2king battlefield
+not-castable @oath
+
+# Case 4: p1 controls a legendary creature -> castable and resolves.
+[actions]
+p1 cast @p1king
+p1 pass
+p2 pass
+
+[expect]
+zone @p1king battlefield
+castable @oath
+
+[actions]
+p1 cast @oath target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
