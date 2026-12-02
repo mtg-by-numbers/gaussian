@@ -170,17 +170,19 @@ pub(super) fn takeable_fresh(
     while holders != 0 && t != 0 {
         let i = holders.trailing_zeros() as usize;
         holders &= holders - 1;
-        let Some(&w) = ViewId::ALL.get(i) else {
+        let Some(spec) = SPECS.get(i) else {
             continue;
         };
-        let spec = w.spec();
         let reads = if seat {
             spec.seat_inputs
         } else {
             spec.slot_inputs
         };
-        if reads & t != 0 && dr.view_generation(i) != 0 && !own_fresh(dr, w) {
-            t &= !reads;
+        if reads & t != 0 {
+            let g = dr.view_generation(i);
+            if g != 0 && g != sealed(stamp(dr, spec)) {
+                t &= !reads;
+            }
         }
     }
     t
@@ -188,14 +190,17 @@ pub(super) fn takeable_fresh(
 
 const _: () = {
     let mut i = 0;
-    while i < COUNT {
-        assert!(SPECS[i].id as usize == i);
+    let mut rest: &[Spec] = &SPECS;
+    while let [s, tail @ ..] = rest {
+        assert!(s.id as usize == i);
         // Dependency order: every dependency has a lower id.
-        assert!((SPECS[i].deps as u32) >> i == 0);
+        assert!((s.deps as u32) >> i == 0);
         // A view not built reads nothing, so it never holds a dirty bit back.
-        assert!(SPECS[i].built || SPECS[i].inputs() == 0);
+        assert!(s.built || s.inputs() == 0);
         i += 1;
+        rest = tail;
     }
+    assert!(i == COUNT);
     // View generations, the chars epoch and the fresh mask fit the 16 view
     // generations (D11) without overlapping.
     assert!(CHARS_EPOCH < FRESH_WORD && FRESH_WORD < VIEWS);
@@ -205,12 +210,13 @@ const _: () = {
     assert!(REPL_SEEN < FRESH_WORD);
     assert!(gx_state::event::emit::SLOT_HIGH == REPL_SEEN + 1);
     assert!(gx_state::event::emit::SLOT_HIGH < FRESH_WORD);
-    // gx-state's owed sets are the slot inputs of the two views that own one.
+    // gx-state's owed sets are the slot inputs of the views that own one.
+    let [owed_trig, owed_repl, owed_sba] = gx_state::event::emit::OWED_READS;
     assert!(owed_index(ViewId::TrigIndex).is_some() && owed_index(ViewId::ReplIndex).is_some());
-    assert!(gx_state::event::emit::OWED_READS[0] == SPECS[ViewId::TrigIndex as usize].slot_inputs);
-    assert!(gx_state::event::emit::OWED_READS[1] == SPECS[ViewId::ReplIndex as usize].slot_inputs);
+    assert!(owed_trig == ViewId::TrigIndex.spec().slot_inputs);
+    assert!(owed_repl == ViewId::ReplIndex.spec().slot_inputs);
     assert!(owed_index(ViewId::SbaCand).is_some());
-    assert!(gx_state::event::emit::OWED_READS[2] == SPECS[ViewId::SbaCand as usize].slot_inputs);
+    assert!(owed_sba == ViewId::SbaCand.spec().slot_inputs);
     // gx-state's table of what each view reads (the fresh mask's source,
     // 03 "Incremental behaviour") is exactly these specs' inputs.
     let (mut reads, mut specs): (&[FacetSet], &[Spec]) = (&VIEW_READS, &SPECS);

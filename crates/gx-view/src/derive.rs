@@ -93,7 +93,17 @@ impl ViewId {
 
     /// This view's spec row.
     pub const fn spec(self) -> &'static Spec {
-        &SPECS[self as usize]
+        let [ce, chars, trig, repl, sba, mana, cast, seat] = &SPECS;
+        match self {
+            ViewId::Ce => ce,
+            ViewId::Chars => chars,
+            ViewId::TrigIndex => trig,
+            ViewId::ReplIndex => repl,
+            ViewId::SbaCand => sba,
+            ViewId::ManaPotential => mana,
+            ViewId::CastCand => cast,
+            ViewId::SeatView => seat,
+        }
     }
 }
 
@@ -442,17 +452,31 @@ pub const fn owed_index(v: ViewId) -> Option<usize> {
     }
 }
 
-/// The views `v` needs, itself included: its dependency closure.
-pub const fn closure(v: ViewId) -> u8 {
+const fn compute_closure(v: ViewId) -> u8 {
     let mut m = v.bit();
-    let mut i = COUNT;
-    while i > 0 {
-        i -= 1;
-        if m & (1 << i) != 0 {
-            m |= SPECS[i].deps;
+    let mut rest: &[Spec] = &SPECS;
+    while let [head @ .., s] = rest {
+        if m & s.id.bit() != 0 {
+            m |= s.deps;
         }
+        rest = head;
     }
     m
+}
+
+/// The views `v` needs, itself included: its dependency closure.
+#[inline(always)]
+pub const fn closure(v: ViewId) -> u8 {
+    match v {
+        ViewId::Ce => const { compute_closure(ViewId::Ce) },
+        ViewId::Chars => const { compute_closure(ViewId::Chars) },
+        ViewId::TrigIndex => const { compute_closure(ViewId::TrigIndex) },
+        ViewId::ReplIndex => const { compute_closure(ViewId::ReplIndex) },
+        ViewId::SbaCand => const { compute_closure(ViewId::SbaCand) },
+        ViewId::ManaPotential => const { compute_closure(ViewId::ManaPotential) },
+        ViewId::CastCand => const { compute_closure(ViewId::CastCand) },
+        ViewId::SeatView => const { compute_closure(ViewId::SeatView) },
+    }
 }
 
 // ---------------------------------------------------------------- pull
@@ -573,10 +597,10 @@ fn refresh_closure(
     while rem != 0 {
         let i = rem.trailing_zeros() as usize;
         rem &= rem - 1;
-        let Some(&x) = ViewId::ALL.get(i) else {
+        let Some(spec) = SPECS.get(i) else {
             continue;
         };
-        let spec = x.spec();
+        let x = spec.id;
         let now = stamp(&parts.dr, spec);
         let cur = parts.dr.view_generation(i);
         if cur != 0 && cur == sealed(now) {
