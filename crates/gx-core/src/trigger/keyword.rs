@@ -11,21 +11,24 @@
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md),
 //! [06-layers.md](../../../../docs/hld/06-layers.md).
 
+use gx_prog::filter as pf;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
 use gx_state::event::emit::{
-    NO_LKI, RECORD_WORDS, TRIG_RECORD_WORDS, bytes_to_words, ce_flag, dur, pending_to_bytes,
-    record_to_words, stack_word,
+    NO_LKI, RECORD_WORDS, TRIG_RECORD_WORDS, bytes_to_words, ce_flag, ce_scope, dur,
+    pending_to_bytes, record_to_words, stack_word,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
-use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::{CeEntry, CeRecord, ChEntry};
 use gx_state::store::d08_triggers::Pending;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{copy_val, face_down, layer};
+use gx_view::ce::part::{Op as CeOp, Part, Rel, copy_val, face_down, layer};
+use gx_view::ce::{self, NO_RECORD};
 use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Program, Source, ViewId};
 
@@ -295,42 +298,158 @@ pub fn pend_flanking<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     pend::<J, L, G>(g, d, log, attacker_ctl, blocker, FLANKING_DEBUFF, batch)
 }
 
-/// The ward mana cost of `chars` entry `e` (CR 702.21a, 701.58a): cloaked
-/// face-down permanents have ward `{2}`; otherwise reads `Program::ward_cost`.
-fn ward_cost_of(prog: &dyn Program, e: &gx_state::store::d06_layers::ChEntry) -> Pips {
+/// The initial layer-0/cloaked ward trigger code of `chars` entry `e` before
+/// layer 6 (CR 702.21a, 701.58a): cloaked face-down permanents start with
+/// ward `{2}`; otherwise returns `Some(code)` only when the entry's face has
+/// printed `kw::WARD`.
+fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepError> {
     let face = copy_val::face(e.copy);
     if face & copy_val::PROFILE != 0 {
+        if face & !copy_val::PROFILE != face_down::CLOAK {
+            return Ok(None);
+        }
         let mut p = [0u8; 8];
-        if face & !copy_val::PROFILE == face_down::CLOAK
-            && let Some(g) = p.get_mut(GENERIC)
-        {
+        if let Some(g) = p.get_mut(GENERIC) {
             *g = 2;
         }
-        return p;
+        return Ok(encode_ward(prog, p));
     }
-    prog.ward_cost(copy_val::card(e.copy), face)
+    let card = copy_val::card(e.copy);
+    if prog.face(card, face).keywords & kw::WARD == 0 {
+        return Ok(None);
+    }
+    let Some(ab) = encode_ward(prog, prog.ward_cost(card, face)) else {
+        return Err(super::step_error(TrigError::Full));
+    };
+    Ok(Some(ab))
 }
 
 /// Borrowed store and derived views for inspecting granted ward entries.
 struct WardRead<'a> {
-    slots: &'a [gx_state::store::d01_store_identity_zones::Slot],
+    slots: &'a [Slot],
     ce_recs: &'a [CeRecord],
     locked: &'a [u32],
     v: &'a gx_view::derive::View<'a>,
     prog: &'a dyn Program,
 }
 
+/// Whether multi-part static `ce_e` already started in a layer before layer 6
+/// (CR 613.6).
+fn started_before_l6(rd: &WardRead<'_>, ce_e: &CeEntry) -> bool {
+    ce_e.flags & ce::flag::MULTI != 0
+        && ce::entries(rd.v).any(|o| o.effect == ce_e.effect && o.layer < layer::L6)
+}
+
+/// Whether slot `si` (`e` its `chars` entry) passes `ce_e`'s program filter `f`
+/// (mirroring `gx_view::chars::scope::program_filter`, CR 611.3a).
+fn passes_part_filter(
+    rd: &WardRead<'_>,
+    ce_e: &CeEntry,
+    f: &pf::Filter,
+    you: u8,
+    si: usize,
+    e: &ChEntry,
+) -> bool {
+    let Some(slot) = rd.slots.get(si) else {
+        return false;
+    };
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
+    let cand = chars::candidate(rd.prog, e, obj, f);
+    let attached = if f.reads_attached() {
+        store::resolve(rd.slots, ObjRef::from_u32(ce_e.src))
+            .and_then(|s| rd.slots.get(usize::from(s)))
+            .map(|x| x.attached)
+            .filter(|&a| a != 0 && store::resolve(rd.slots, ObjRef::from_u32(a)).is_some())
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let fcx = pf::FilterCx {
+        controller: you,
+        source: ce_e.src,
+        attached,
+    };
+    pf::test(f, &cand, &fcx)
+}
+
+/// Result of resolving a static entry's source and attachment/self/other
+/// scope tests against target slot `si`.
+enum ScopeCheck {
+    Hit,
+    Miss,
+    Test(u8),
+}
+
+/// Evaluates the static-source side of `ce_e` against `si`: resolves the
+/// source, drops sources stripped earlier in layer 6, and handles `attached`,
+/// `self_only`/`cda` and `other`.
+fn static_scope(
+    rd: &WardRead<'_>,
+    ce_e: &CeEntry,
+    p: &Part,
+    si: usize,
+    has_pf: bool,
+    stripped: &[u16],
+) -> ScopeCheck {
+    let Some(src) = store::resolve(rd.slots, ObjRef::from_u32(ce_e.src)).map(usize::from) else {
+        return ScopeCheck::Miss;
+    };
+    let Some(src_ch) = chars::get(rd.v, src) else {
+        return ScopeCheck::Miss;
+    };
+    if stripped.contains(&(src as u16)) && !started_before_l6(rd, ce_e) {
+        return ScopeCheck::Miss;
+    }
+    let fl = &p.filter;
+    if fl.attached {
+        let linked = rd
+            .slots
+            .get(src)
+            .and_then(|x| store::resolve(rd.slots, ObjRef::from_u32(x.attached)))
+            .map(usize::from)
+            == Some(si);
+        if !linked {
+            return ScopeCheck::Miss;
+        }
+        if fl.types_any == 0 && fl.ctl == Rel::Any && !has_pf {
+            let live = rd
+                .slots
+                .get(si)
+                .is_some_and(|s| s.status & status::PHASED_OUT == 0);
+            return if live {
+                ScopeCheck::Hit
+            } else {
+                ScopeCheck::Miss
+            };
+        }
+    } else if fl.self_only || p.cda {
+        return if src == si {
+            ScopeCheck::Hit
+        } else {
+            ScopeCheck::Miss
+        };
+    }
+    if fl.other && src == si {
+        return ScopeCheck::Miss;
+    }
+    ScopeCheck::Test(src_ch.controller())
+}
+
 /// Whether live layer-6 `ce_e` (with part `p`) applies to battlefield slot `si`
-/// (`e` its current `chars` entry).
+/// (`e` its current `chars` entry) given static sources `stripped` earlier in
+/// layer 6.
 fn ce_reaches_slot(
     rd: &WardRead<'_>,
-    ce_e: &gx_state::store::d06_layers::CeEntry,
-    p: &gx_view::ce::part::Part,
+    ce_e: &CeEntry,
+    p: &Part,
     si: usize,
-    e: &gx_state::store::d06_layers::ChEntry,
+    e: &ChEntry,
+    stripped: &[u16],
 ) -> bool {
-    use gx_state::event::emit::ce_scope;
-    use gx_view::ce::part::Rel;
     if let Some(set) = ce_scope::set(ce_e.scope) {
         let w = rd.slots.len() / 32;
         return rd
@@ -341,97 +460,132 @@ fn ce_reaches_slot(
     if ce_e.scope != ce_scope::NONE {
         return store::resolve(rd.slots, ObjRef::from_u32(ce_e.scope)).map(usize::from) == Some(si);
     }
-    let fl = &p.filter;
-    let you = if ce_e.record == gx_view::ce::NO_RECORD {
-        let Some(src) = store::resolve(rd.slots, ObjRef::from_u32(ce_e.src)).map(usize::from)
-        else {
-            return false;
-        };
-        let Some(src_ch) = chars::get(rd.v, src) else {
-            return false;
-        };
-        if src_ch.flags & chars::ch_flag::LOST_ALL != 0 {
-            return false;
+    let pf = (ce_e.record == NO_RECORD)
+        .then(|| rd.prog.part_filter(ce_e.routine, ce_e.part))
+        .flatten();
+    let you = if ce_e.record == NO_RECORD {
+        match static_scope(rd, ce_e, p, si, pf.is_some(), stripped) {
+            ScopeCheck::Hit => return true,
+            ScopeCheck::Miss => return false,
+            ScopeCheck::Test(ctl) => ctl,
         }
-        if fl.attached {
-            let linked = rd
-                .slots
-                .get(src)
-                .and_then(|x| store::resolve(rd.slots, ObjRef::from_u32(x.attached)))
-                .map(usize::from)
-                == Some(si);
-            if !linked {
-                return false;
-            }
-            if fl.types_any == 0 && fl.ctl == Rel::Any {
-                return true;
-            }
-        } else if fl.self_only {
-            return src == si;
-        }
-        if fl.other && src == si {
-            return false;
-        }
-        src_ch.controller()
     } else {
         rd.ce_recs
             .get(usize::from(ce_e.record))
             .map_or(0, |rec| rec.controller())
     };
-    if fl.types_any != 0 && chars::types(e) & fl.types_any == 0 {
+    let live = rd
+        .slots
+        .get(si)
+        .is_some_and(|s| s.status & status::PHASED_OUT == 0);
+    if !live || (p.filter.types_any != 0 && chars::types(e) & p.filter.types_any == 0) {
         return false;
     }
-    match fl.ctl {
+    let ctl_ok = match p.filter.ctl {
         Rel::Any => true,
         Rel::You => e.controller() == you,
         Rel::Opponent => e.controller() != you,
+    };
+    ctl_ok && pf.is_none_or(|f| passes_part_filter(rd, ce_e, f, you, si, e))
+}
+
+/// Records every layer-6 static source slot hit by `Op::RemoveAll` entry `ce_e`
+/// (evaluated against sources stripped before `ce_e`) into `stripped[..*ns]`.
+fn record_stripped_l6_sources(
+    rd: &WardRead<'_>,
+    ce_e: &CeEntry,
+    p: &Part,
+    stripped: &mut [u16; 16],
+    ns: &mut usize,
+) {
+    let prev_ns = *ns;
+    for other in ce::entries(rd.v) {
+        if other.layer != layer::L6 || other.record != NO_RECORD {
+            continue;
+        }
+        let Some(src_si) = store::resolve(rd.slots, ObjRef::from_u32(other.src)).map(usize::from)
+        else {
+            continue;
+        };
+        let src_u16 = src_si as u16;
+        if stripped.get(..*ns).unwrap_or(&[]).contains(&src_u16) {
+            continue;
+        }
+        let Some(src_ch) = chars::get(rd.v, src_si) else {
+            continue;
+        };
+        let prev = stripped.get(..prev_ns).unwrap_or(&[]);
+        if ce_reaches_slot(rd, ce_e, p, src_si, &src_ch, prev)
+            && let Some(dst) = stripped.get_mut(*ns)
+        {
+            *dst = src_u16;
+            *ns += 1;
+        }
     }
 }
 
-/// Appends every ward trigger for targeted opponent permanent `si` (`e` its
-/// `chars` entry, already verified to have `kw::WARD`): granted ward abilities
-/// from layer-6 `Op::AddKeywords` entries carrying a non-zero ward byte in
-/// `arg >> WARD_ARG`, plus printed/cloaked ward when not stripped by `LOST_ALL`.
+/// Appends every live ward trigger for targeted opponent permanent `si` (`e`
+/// its `chars` entry, already verified to have `kw::WARD`) by replaying
+/// layer-6 entries in walk order (CR 613.1f, 613.7, 702.21a).
 #[cold]
 #[inline(never)]
 fn collect_ward_triggers(
     rd: &WardRead<'_>,
     si: usize,
-    e: &gx_state::store::d06_layers::ChEntry,
+    e: &ChEntry,
     fire: &mut [(u8, u16); 16],
     nf: &mut usize,
 ) -> Result<(), StepError> {
-    let ctl = e.controller();
-    let mut granted = 0usize;
-    for ce_e in gx_view::ce::entries(rd.v) {
+    let mut wards = [0u16; 16];
+    let mut nw = 0usize;
+    if let Some(ab) = initial_ward(rd.prog, e)?
+        && let Some(dst) = wards.get_mut(0)
+    {
+        *dst = ab;
+        nw = 1;
+    }
+    let mut stripped = [0u16; 16];
+    let mut ns = 0usize;
+    for ce_e in ce::entries(rd.v) {
         if ce_e.layer != layer::L6 {
             continue;
         }
-        let Some(p) = gx_view::ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
+        let Some(p) = ce::part_of(rd.prog, ce_e.routine, ce_e.part) else {
             continue;
         };
-        if p.op != gx_view::ce::part::Op::AddKeywords || p.arg & kw::WARD == 0 {
-            continue;
-        }
-        let code = ((p.arg >> chars::WARD_ARG) & 0xFF) as u16;
-        if code != 0 && ce_reaches_slot(rd, &ce_e, &p, si, e) {
-            if let Some(dst) = fire.get_mut(*nf) {
-                *dst = (ctl, WARD_BASE | code);
-                *nf += 1;
+        match p.op {
+            CeOp::RemoveAll => {
+                let prev = stripped.get(..ns).unwrap_or(&[]);
+                if ce_reaches_slot(rd, &ce_e, &p, si, e, prev) {
+                    nw = 0;
+                }
+                record_stripped_l6_sources(rd, &ce_e, &p, &mut stripped, &mut ns);
             }
-            granted += 1;
+            CeOp::RemoveKeywords if p.arg & kw::WARD != 0 => {
+                let prev = stripped.get(..ns).unwrap_or(&[]);
+                if ce_reaches_slot(rd, &ce_e, &p, si, e, prev) {
+                    nw = 0;
+                }
+            }
+            CeOp::AddKeywords if p.arg & kw::WARD != 0 => {
+                let code = ((p.arg >> chars::WARD_ARG) & 0xFF) as u16;
+                let prev = stripped.get(..ns).unwrap_or(&[]);
+                if code != 0
+                    && ce_reaches_slot(rd, &ce_e, &p, si, e, prev)
+                    && let Some(dst) = wards.get_mut(nw)
+                {
+                    *dst = WARD_BASE | code;
+                    nw += 1;
+                }
+            }
+            _ => {}
         }
     }
-    if e.flags & chars::ch_flag::LOST_ALL == 0 {
-        let printed = ward_cost_of(rd.prog, e);
-        if printed != [0; 8] || granted == 0 {
-            let Some(ab) = encode_ward(rd.prog, printed) else {
-                return Err(super::step_error(TrigError::Full));
-            };
-            if let Some(dst) = fire.get_mut(*nf) {
-                *dst = (ctl, ab);
-                *nf += 1;
-            }
+    let ctl = e.controller();
+    for &ab in wards.get(..nw).unwrap_or(&[]) {
+        if let Some(dst) = fire.get_mut(*nf) {
+            *dst = (ctl, ab);
+            *nf += 1;
         }
     }
     Ok(())

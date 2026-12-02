@@ -24,6 +24,8 @@ group! {
     FlankingIgnored,
     /// The card table drops ward (CR 702.21, 702.21a).
     WardIgnored,
+    /// Granted ward static parts drop their ward cost byte (CR 702.21a).
+    GrantedWardIgnored,
     /// The card table drops hexproof-from (CR 702.11d, 702.11e, 702.11f, 702.11g).
     HexproofFromIgnored,
     /// The card table drops protection from everything (CR 702.16j).
@@ -59,6 +61,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FortifyTargetsCreature, &["702.67a", "301.6"]),
     (M::OutlastAnyTime, &["702.107a"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::GrantedWardIgnored,
+    &["702.21a"],
+    &["ward-respects-layer-six-timestamps-and-removal"],
+)];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
 pub const HOMES: &[(M, &str)] = &[

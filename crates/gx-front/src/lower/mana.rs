@@ -40,7 +40,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/1";
+pub const VERSION: &str = "mana/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -75,6 +75,24 @@ fn count(r: &Value) -> Result<u8, Refusal> {
     }
 }
 
+/// CR 106.1, 106.4: one type among at least two distinct types, each for the
+/// same positive amount, scaled by `times`.
+fn choose_one(xs: &[Value], times: u8) -> Result<(Vec<Mana>, u8), Refusal> {
+    let alts = xs.iter().map(amount).collect::<Result<Vec<_>, _>>()?;
+    let n = alts.first().map_or(0, |a| a.1);
+    if alts.iter().any(|a| a.1 != n) {
+        return Err(shape("mana choice"));
+    }
+    let scaled = n.checked_mul(times).ok_or_else(|| shape("mana amount"))?;
+    let mut colours: Vec<Mana> = alts.into_iter().map(|a| a.0).collect();
+    colours.sort_unstable();
+    colours.dedup();
+    if scaled == 0 || colours.len() < 2 {
+        return Err(shape("mana choice"));
+    }
+    Ok((colours, scaled))
+}
+
 /// A production of one type or a choice of types, its units scaled by
 /// `times` (the count of a `Repeat` made once, CR 106.4).
 fn prod(m: &Value, times: u8) -> Result<Prod, Refusal> {
@@ -92,15 +110,8 @@ fn prod(m: &Value, times: u8) -> Result<Prod, Refusal> {
         return Ok(Prod::Fixed(out));
     }
     if let Some(xs) = m.get("ChooseOne").and_then(Value::arr) {
-        let alts = xs.iter().map(amount).collect::<Result<Vec<_>, _>>()?;
-        let n = alts.first().map_or(0, |a| a.1);
-        if alts.len() < 2 || alts.iter().any(|a| a.1 != n) {
-            return Err(shape("mana choice"));
-        }
-        let mut colours: Vec<Mana> = alts.into_iter().map(|a| a.0).collect();
-        colours.sort_unstable();
-        colours.dedup();
-        return Ok(Prod::Choice(colours, scale(n)?));
+        let (colours, n) = choose_one(xs, times)?;
+        return Ok(Prod::Choice(colours, n));
     }
     if let Some(r) = m.get("Repeat") {
         return repeat(r, times);
@@ -267,33 +278,13 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("add mana"));
     }
     let m = field(a, "mana");
-    let one = |x: &Value| -> Result<(Mana, u8), Refusal> {
-        let am = x.get("Amount").ok_or_else(|| shape("mana production"))?;
-        let n = match number(field(am, "amount"))? {
-            Num::Fixed(n) => u8::try_from(n).map_err(|_| shape("mana amount"))?,
-            _ => return Err(shape("mana amount")),
-        };
-        let c = super::ability::mana(am.get("color").and_then(Value::str))
-            .ok_or_else(|| shape("mana colour"))?;
-        Ok((c, n))
-    };
     let list = if m.get("Amount").is_some() {
-        vec![one(m)?]
+        vec![amount(m)?]
     } else if let Some(xs) = m.get("All").and_then(Value::arr) {
-        xs.iter().map(one).collect::<Result<_, _>>()?
+        xs.iter().map(amount).collect::<Result<_, _>>()?
     } else if let Some(xs) = m.get("ChooseOne").and_then(Value::arr) {
         // CR 106.1, 106.4: one type among several, each the same amount.
-        let alts = xs.iter().map(one).collect::<Result<Vec<_>, _>>()?;
-        let amount = alts.first().map_or(0, |a| a.1);
-        if alts.iter().any(|a| a.1 != amount) {
-            return Err(shape("mana choice"));
-        }
-        let mut colours: Vec<Mana> = alts.into_iter().map(|a| a.0).collect();
-        colours.sort_unstable();
-        colours.dedup();
-        if amount == 0 || colours.len() < 2 {
-            return Err(shape("mana choice"));
-        }
+        let (colours, amount) = choose_one(xs, 1)?;
         return Ok(Effect::AddManaChoice {
             colours,
             amount,

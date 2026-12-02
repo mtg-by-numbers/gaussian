@@ -105,7 +105,14 @@ pub(super) fn statics(
                 p,
                 t,
             ),
-            SubOp::Grant(k) => (layer::L6, Op::AddKeywords, k, 0, 0),
+            SubOp::Grant(k) => {
+                let arg = if m == Mutation::GrantedWardIgnored {
+                    k & !(0xFFu64 << gx_view::chars::WARD_ARG)
+                } else {
+                    k & !m.dropped_keywords()
+                };
+                (layer::L6, Op::AddKeywords, arg, 0, 0)
+            }
         };
         st.push(Static {
             routine,

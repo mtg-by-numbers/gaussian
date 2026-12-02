@@ -16,4 +16,8 @@ rust_library(
 )
 
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
-gx_tests(lib = ":gx_front", deps = ["//crates/gx-ir:gx_ir"])
+gx_tests(
+    lib = ":gx_front",
+    data = {"lowered_cache": glob(["src/lower/**/*.rs"])},
+    deps = ["//crates/gx-ir:gx_ir"],
+)

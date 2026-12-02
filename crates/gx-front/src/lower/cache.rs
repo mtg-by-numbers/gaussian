@@ -22,6 +22,79 @@ const MAX_TMP_ATTEMPTS: usize = 16;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
+/// Every lowering source file hashed into [`key`]: `lower.rs` and every
+/// module under `src/lower/` except `key_tests.rs`.
+pub const LOWER_SOURCES: &[(&str, &str)] = &[
+    ("../lower.rs", SOURCE),
+    ("ability.rs", include_str!("ability.rs")),
+    ("ability/parts.rs", include_str!("ability/parts.rs")),
+    ("ability/unions.rs", include_str!("ability/unions.rs")),
+    ("anyof.rs", include_str!("anyof.rs")),
+    ("arith.rs", include_str!("arith.rs")),
+    ("cache.rs", include_str!("cache.rs")),
+    ("casting.rs", include_str!("casting.rs")),
+    ("cda.rs", include_str!("cda.rs")),
+    ("class.rs", include_str!("class.rs")),
+    ("cmdr.rs", include_str!("cmdr.rs")),
+    ("costred.rs", include_str!("costred.rs")),
+    ("counter.rs", include_str!("counter.rs")),
+    ("cycling.rs", include_str!("cycling.rs")),
+    ("discard.rs", include_str!("discard.rs")),
+    ("dmgtrig.rs", include_str!("dmgtrig.rs")),
+    ("effects.rs", include_str!("effects.rs")),
+    ("enter.rs", include_str!("enter.rs")),
+    ("families.rs", include_str!("families.rs")),
+    ("filter.rs", include_str!("filter.rs")),
+    ("flow.rs", include_str!("flow.rs")),
+    ("index.rs", include_str!("index.rs")),
+    ("library.rs", include_str!("library.rs")),
+    ("mana.rs", include_str!("mana.rs")),
+    ("mech.rs", include_str!("mech.rs")),
+    ("modal.rs", include_str!("modal.rs")),
+    ("pay.rs", include_str!("pay.rs")),
+    ("players.rs", include_str!("players.rs")),
+    ("proto.rs", include_str!("proto.rs")),
+    ("rule.rs", include_str!("rule.rs")),
+    ("sacrifice.rs", include_str!("sacrifice.rs")),
+    ("statics.rs", include_str!("statics.rs")),
+    ("tokens.rs", include_str!("tokens.rs")),
+];
+
+/// Every input hashed into [`cache_key`].
+struct KeyInputs<'a> {
+    faces_sha256: &'a str,
+    source_sha256: &'a str,
+    schema_sha256: &'a str,
+    header_version: &'a str,
+    sources: &'a [(&'a str, &'a str)],
+    kinds: &'a str,
+}
+
+fn live_inputs(kinds: &str) -> KeyInputs<'_> {
+    KeyInputs {
+        faces_sha256: crate::ogram::FACES_SHA256,
+        source_sha256: crate::ogram::SOURCE_SHA256,
+        schema_sha256: crate::ogram::SCHEMA_SHA256,
+        header_version: HEADER_VERSION,
+        sources: LOWER_SOURCES,
+        kinds,
+    }
+}
+
+/// Deterministic SHA-256 digest of `(name, text)` pairs sorted by `name`.
+fn sources_digest(sources: &[(&str, &str)]) -> String {
+    let mut ordered: Vec<(&str, &str)> = sources.to_vec();
+    ordered.sort_by_key(|(name, _)| *name);
+    let mut joined = String::new();
+    for (name, text) in ordered {
+        joined.push_str(name);
+        joined.push('=');
+        joined.push_str(&crate::sha256::hex(text.as_bytes()));
+        joined.push('\n');
+    }
+    crate::sha256::hex(joined.as_bytes())
+}
+
 /// The kind lists `lowered()` consults besides [`LOWERED`], formatted for the key.
 fn kinds_key() -> String {
     format!(
@@ -34,17 +107,19 @@ fn kinds_key() -> String {
     )
 }
 
-/// The 16-hex-character key of the current lowering cache (faces hash,
-/// `lower.rs` text, kind lists and family keys), for sibling derived caches.
+/// The 16-hex-character key of the current lowering cache (release hashes,
+/// header version, every lowering source file, kind lists and family keys),
+/// for sibling derived caches.
 pub fn key() -> String {
-    cache_key(SOURCE, &kinds_key())[..16].to_owned()
+    let kinds = kinds_key();
+    cache_key(&live_inputs(&kinds))[..16].to_owned()
 }
 
 /// The lowerable-faces cache of this lowering in a release directory: its
-/// name carries the faces hash and a hash of [`LOWERED`], this file's text
-/// ([`SOURCE`]), every list `lowered()` reads and every family's name,
-/// version and kinds ([`families::key`]), so a changed lowering never reads
-/// a stale cache.
+/// name carries a hash of the pinned release hashes, [`HEADER_VERSION`],
+/// every lowering source file ([`LOWER_SOURCES`]), [`LOWERED`], every list
+/// `lowered()` reads and every family's name, version and kinds
+/// ([`families::key`]), so a changed lowering never reads a stale cache.
 pub(super) fn cache_path(dir: &Path) -> PathBuf {
     dir.join(format!("lowered-{}.jsonl", key()))
 }
@@ -54,14 +129,19 @@ pub(super) fn verdicts_cache_path(dir: &Path) -> PathBuf {
     dir.join(format!("verdicts-{}.tsv", key()))
 }
 
-/// The cache key for a given text of `lower.rs` and joined kind lists.
-fn cache_key(source: &str, kinds: &str) -> String {
+/// The cache key for the given release hashes, header version, lowering
+/// sources and joined kind lists.
+fn cache_key(inputs: &KeyInputs<'_>) -> String {
     crate::sha256::hex(
         format!(
-            "{}|{}|{LOWERED:?}|{LOWERED_PREFIX:?}|{kinds}|{}",
-            crate::ogram::FACES_SHA256,
-            crate::sha256::hex(source.as_bytes()),
-            families::key()
+            "{}|{}|{}|{}|{}|{LOWERED:?}|{LOWERED_PREFIX:?}|{}|{}",
+            inputs.faces_sha256,
+            inputs.source_sha256,
+            inputs.schema_sha256,
+            inputs.header_version,
+            sources_digest(inputs.sources),
+            inputs.kinds,
+            families::key(),
         )
         .as_bytes(),
     )
@@ -82,7 +162,7 @@ pub fn seal(body: &[u8]) -> Vec<u8> {
 
 /// Validates a file sealed with [`seal`] and returns the body slice on
 /// success. Returns `None` if the header is missing or malformed, the body's
-/// line count or trailing newline does not match, or the SHA-256 digest fails.
+/// `\n` count does not match, or the SHA-256 digest fails.
 pub fn unseal(file: &[u8]) -> Option<&[u8]> {
     let nl = file.iter().position(|&b| b == b'\n')?;
     let header = std::str::from_utf8(&file[..nl]).ok()?;
@@ -101,12 +181,8 @@ pub fn unseal(file: &[u8]) -> Option<&[u8]> {
         return None;
     }
     let expected_lines: usize = lines_str.parse().ok()?;
-    let valid_lines = if body.is_empty() {
-        expected_lines == 0
-    } else {
-        body.ends_with(b"\n") && body.iter().filter(|&&b| b == b'\n').count() == expected_lines
-    };
-    if !valid_lines || hash.len() != 64 || crate::sha256::hex(body) != hash {
+    let actual_lines = body.iter().filter(|&&b| b == b'\n').count();
+    if actual_lines != expected_lines || hash.len() != 64 || crate::sha256::hex(body) != hash {
         return None;
     }
     Some(body)
@@ -206,11 +282,49 @@ mod key_tests {
     #[test]
     fn a_lowering_source_change_changes_the_cache_key() {
         let k = kinds_key();
-        assert_eq!(cache_key(SOURCE, &k), cache_key(SOURCE, &k));
-        assert_ne!(
-            cache_key(SOURCE, &k),
-            cache_key(&format!("{SOURCE}\n// edit"), &k)
-        );
+        let base = cache_key(&live_inputs(&k));
+        assert_eq!(base, cache_key(&live_inputs(&k)));
+
+        // Reversing LOWER_SOURCES leaves the digest unchanged.
+        let mut reversed = LOWER_SOURCES.to_vec();
+        reversed.reverse();
+        assert_eq!(sources_digest(LOWER_SOURCES), sources_digest(&reversed));
+
+        // Editing lower.rs or any submodule (e.g. mana.rs) changes the key.
+        for target in ["../lower.rs", "mana.rs", "ability/parts.rs"] {
+            let mut mutated = LOWER_SOURCES.to_vec();
+            let entry = mutated
+                .iter_mut()
+                .find(|(name, _)| *name == target)
+                .expect("target in LOWER_SOURCES");
+            let edited = format!("{}\n// edit", entry.1);
+            entry.1 = &edited;
+            let mut inputs = live_inputs(&k);
+            inputs.sources = &mutated;
+            assert_ne!(base, cache_key(&inputs), "editing {target} must change key");
+        }
+    }
+
+    #[test]
+    fn release_hashes_and_header_version_are_in_the_cache_key() {
+        let k = kinds_key();
+        let base = cache_key(&live_inputs(&k));
+
+        let mut faces = live_inputs(&k);
+        faces.faces_sha256 = "0000";
+        assert_ne!(base, cache_key(&faces));
+
+        let mut source = live_inputs(&k);
+        source.source_sha256 = "0000";
+        assert_ne!(base, cache_key(&source));
+
+        let mut schema = live_inputs(&k);
+        schema.schema_sha256 = "0000";
+        assert_ne!(base, cache_key(&schema));
+
+        let mut header = live_inputs(&k);
+        header.header_version = "2";
+        assert_ne!(base, cache_key(&header));
     }
 
     #[test]
@@ -219,18 +333,28 @@ mod key_tests {
         let wide = ["b"; 5].as_slice();
         let m: &[&str] = &["m"];
         let ms: &[&str] = &["x"];
-        let same = cache_key(SOURCE, &lists(base, base, base, m, ms));
-        assert_eq!(same, cache_key(SOURCE, &lists(base, base, base, m, ms)));
-        assert_ne!(same, cache_key(SOURCE, &lists(wide, base, base, m, ms)));
-        assert_ne!(same, cache_key(SOURCE, &lists(base, wide, base, m, ms)));
-        assert_ne!(same, cache_key(SOURCE, &lists(base, base, wide, m, ms)));
+        let same_list = lists(base, base, base, m, ms);
+        let same = cache_key(&live_inputs(&same_list));
+        assert_eq!(same, cache_key(&live_inputs(&same_list)));
         assert_ne!(
             same,
-            cache_key(SOURCE, &lists(base, base, base, &["m", "n"], ms))
+            cache_key(&live_inputs(&lists(wide, base, base, m, ms)))
         );
         assert_ne!(
             same,
-            cache_key(SOURCE, &lists(base, base, base, m, &["x", "y"]))
+            cache_key(&live_inputs(&lists(base, wide, base, m, ms)))
+        );
+        assert_ne!(
+            same,
+            cache_key(&live_inputs(&lists(base, base, wide, m, ms)))
+        );
+        assert_ne!(
+            same,
+            cache_key(&live_inputs(&lists(base, base, base, &["m", "n"], ms)))
+        );
+        assert_ne!(
+            same,
+            cache_key(&live_inputs(&lists(base, base, base, m, &["x", "y"])))
         );
         // The live key reads the live lists.
         assert_eq!(

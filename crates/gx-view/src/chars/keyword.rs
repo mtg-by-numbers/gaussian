@@ -18,6 +18,28 @@ pub fn has(e: &ChEntry, mask: u64) -> bool {
     super::keywords(e) & mask == mask
 }
 
+/// Where an [`crate::ce::part::Op::AddKeywords`] part that grants protection
+/// holds its quality: `arg` bits 48 to 55, a colours mask (CR 702.16a).
+pub const PROTECTION_ARG: u32 = 48;
+
+/// Where an [`crate::ce::part::Op::AddKeywords`] part that grants ward holds
+/// its compact ward code byte: `arg` bits 56 to 63 (CR 702.21a), disjoint from
+/// [`PROTECTION_ARG`] (bits 48 to 55).
+pub const WARD_ARG: u32 = 56;
+
+/// Bit 5 of `protection: u8`: protection from everything (CR 702.16j).
+pub const PROTECTION_EVERYTHING: u8 = 1 << 5;
+
+/// The colours entry `e` has protection from (CR 702.16a): its protection
+/// byte while it has the keyword.
+pub fn protection(e: &ChEntry) -> u8 {
+    if has(e, kw::PROTECTION) {
+        e.protection
+    } else {
+        0
+    }
+}
+
 impl Walk<'_, '_> {
     /// Layer 6's keyword counters (CR 122.1b, 613.1f) stamped in `lo..hi`:
     /// counter id `KEYWORD_FROM + k` grants keyword bit `k` to every member
