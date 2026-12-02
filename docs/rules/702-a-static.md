@@ -93,7 +93,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.26-702.26a | Phasing: untap-step phase in and out | `gx-core::control::step` untap prelude emits `PhaseOut` and `PhaseIn` | `frame` | follows |
 | 702.26b-702.26c | Phasing: phased-out status; treated as nonexistent | `PHASING` bit on the object; `gx-view::chars` and every filter skip it; event-group iteration and attached-to reads skip a phased-out permanent; the combat check removes a phased-out combatant in the batch of its `PhaseOut` (506.4) | `view` | follows |
 | 702.26d | Phasing: no zone change or control change | `PhaseOut` write-set excludes `ZONE` and `CONTROLLER`; no incarnation bump | `event` | follows |
-| 702.26e-702.26f | Phasing: continuous effects still apply on return; may expire meanwhile | `gx-view::ce` keeps the affected set; durations expire normally | `view` | follows 1 of 2; unknown 702.26f: (helper) |
+| 702.26e-702.26f | Phasing: continuous effects still apply on return; may expire meanwhile | `gx-view::ce` keeps the affected set; durations expire normally; `PHASE_IN` phases a permanent in mid-turn | `view` | follows |
 | 702.26g-702.26i | Phasing: attachments phase out indirectly and return attached | `PhaseOut` cascades to attachments with an indirect flag | `event` | follows |
 | 702.26j | Phasing: no attach or unattach triggers | `PhaseOut` and `PhaseIn` are not attach events for `trig_index` | `index` | follows |
 | 702.26k | Phasing: a departing owner's phased-out permanents leave too | `gx-core::control::game` player departure | `frame` | follows |

@@ -1,10 +1,14 @@
-//! `gx-core::exec` PHASE_OUT, PHASE_ALL, DESIGNATE, UNDESIGNATE (CR 702.26,
-//! 726, 727, 702.131): the status lane's family.
+//! `gx-core::exec` PHASE_OUT, PHASE_IN, PHASE_ALL, DESIGNATE, UNDESIGNATE
+//! (CR 702.26, 726, 727, 702.131): the status lane's family.
 //!
 //! - `PHASE_OUT obj`: the battlefield permanent phases out, and every Aura,
 //!   Equipment and Fortification attached to it phases out with it, at the
 //!   same time (702.26b, 702.26g). A permanent already phased out, or not on
 //!   the battlefield, does nothing.
+//! - `PHASE_IN obj`: the phased-out battlefield permanent phases in, and
+//!   every attachment that phased out indirectly with it phases in with it
+//!   unless waiting on its own "until" event (702.26b, 702.26g, 610.4a). A
+//!   permanent already phased in, or not on the battlefield, does nothing.
 //! - `PHASE_ALL seat`: every phased-in permanent the seat controls phases
 //!   out, with what is attached to them, in one batch (702.26b).
 //! - `DESIGNATE who, id, value`: the seat gets the designation `id`
@@ -40,7 +44,7 @@ use crate::control::combat::require::{
 };
 
 impl Exec<'_> {
-    /// Runs one of PHASE_OUT, PHASE_ALL, DESIGNATE, UNDESIGNATE (CR 702.26, 726, 727).
+    /// Runs one of PHASE_OUT, PHASE_IN, PHASE_ALL, DESIGNATE, UNDESIGNATE (CR 702.26, 726, 727).
     pub(super) fn status_step<
         J: Journal,
         L: FullLog + ?Sized,
@@ -68,6 +72,12 @@ impl Exec<'_> {
             Opcode::PhaseOut => {
                 if let Some(si) = live(g, x) {
                     self.phase_with_attached(g, si, true, pc)?;
+                }
+                Ok(())
+            }
+            Opcode::PhaseIn => {
+                if let Some(si) = live(g, x) {
+                    self.phase_with_attached(g, si, false, pc)?;
                 }
                 Ok(())
             }

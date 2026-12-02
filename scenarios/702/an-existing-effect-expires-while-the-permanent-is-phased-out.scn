@@ -1,0 +1,50 @@
+# Continuous effects already affecting a permanent continue to expire on
+# schedule while it is phased out (CR 702.26f): an until-end-of-turn pump ends
+# in the cleanup step even while the creature is phased out, so phasing it in
+# on the next turn restores its printed power.
+scenario an-existing-effect-expires-while-the-permanent-is-phased-out
+cites 702.26f
+source cr-rule 702.26f
+seats 2
+format duel
+tag status
+def "Sudden Vigor" instant cost {0} target creature effect pump +2/+2 target eot
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 hand "Sudden Vigor" as @vigor
+card p1 battlefield "Field Hound" as @hound
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 end
+priority p1
+
+[actions]
+p1 cast @vigor target @hound
+p1 pass
+p2 pass
+
+[expect]
+power @hound 4
+decision p1 priority end
+
+[actions]
+p1 op PHASE_OUT @hound
+
+[expect]
+phased-out @hound
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+phased-out @hound
+decision p2 priority upkeep
+
+[actions]
+p1 op PHASE_IN @hound
+
+[expect]
+phased-in @hound
+power @hound 2

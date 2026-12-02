@@ -103,6 +103,9 @@ group! {
     /// A monarch-gated static ability applies even when no seat is the monarch
     /// (CR 726.5).
     MonarchStaticIgnored,
+    /// A continuous effect on a phased-out permanent does not expire while it
+    /// is phased out (CR 702.26f).
+    PhasedOutEffectsWait,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -110,12 +113,16 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (
         M::PhasedOutStaysIn,
-        &["502.1", "702.26", "702.26a", "702.26b", "702.26d", "702.26g", "702.26i", "702.26p"],
+        &[
+            "502.1", "702.26", "702.26a", "702.26b", "702.26d", "702.26e", "702.26g", "702.26i",
+            "702.26p",
+        ],
     ),
     (M::PhasedOutStaysIn, &["703.4a"]),
     (M::PhasedInNever, &["702.26c"]),
     (M::PhasingPerInstance, &["702.26p"]),
     (M::PhaseInIsAnEntry, &["702.26d"]),
+    (M::PhasedOutEffectsWait, &["702.26f"]),
     (M::AttachmentStaysIn, &["702.26g"]),
     (M::IndirectIsDirect, &["702.26h"]),
     (M::PhasedOutStaysOnLeaving, &["702.26k"]),
@@ -148,11 +155,13 @@ pub const ALL: &[(M, &[&str])] = &[
 ];
 
 /// Saved state from `before`: seat designations, any repeat-suspect spell on
-/// the stack, and any live Ring-bearer records before the action.
+/// the stack, any live Ring-bearer records, and any CE records on phased-out
+/// permanents before the action.
 struct Held {
     seats: Vec<u8>,
     repeat_suspect: Option<(u32, usize, CeRecord)>,
     ring_bearers: Vec<CeRecord>,
+    phased_out_ce: Vec<CeRecord>,
 }
 
 /// The designation bit hidden during an action to suppress inherent triggers.
@@ -239,6 +248,11 @@ impl super::hooks::Hooks for M {
         } else {
             Vec::new()
         };
+        let phased_out_ce = if self == M::PhasedOutEffectsWait {
+            live_phased_out_ce(g)
+        } else {
+            Vec::new()
+        };
         let r = g.g.regions();
         let seats = r.seats.iter().map(|s| s.designations).collect();
         // Suppress inherent triggers: hide the designation while the action runs.
@@ -249,6 +263,7 @@ impl super::hooks::Hooks for M {
             seats,
             repeat_suspect,
             ring_bearers,
+            phased_out_ce,
         }))
     }
 
@@ -282,6 +297,12 @@ impl super::hooks::Hooks for M {
         if self == M::RingKeepsOldBearer {
             if let Some(held) = saved.and_then(|s| s.downcast_ref::<Held>()) {
                 restore_old_ring_bearers(g, &held.ring_bearers)?;
+            }
+            return Ok(());
+        }
+        if self == M::PhasedOutEffectsWait {
+            if let Some(held) = saved.and_then(|s| s.downcast_ref::<Held>()) {
+                restore_phased_out_ce(g, &held.phased_out_ce)?;
             }
             return Ok(());
         }
@@ -623,4 +644,62 @@ fn emit_ce_add<G: Layout>(g: &mut Game<G>, rec: &CeRecord) -> Result<(), Refusal
     record_to_words(rec, &mut words);
     g.emit_with(Event::new(EventKind::CeAdd, 0).with_c(k as u32), &words)
         .map(|_| ())
+}
+
+/// Every live single-object `CeRecord` currently affecting a phased-out
+/// battlefield permanent.
+fn live_phased_out_ce<G: Layout>(g: &mut Game<G>) -> Vec<CeRecord> {
+    let r = g.g.regions();
+    let bf = zone::battlefield(r.n);
+    r.ce.iter()
+        .enumerate()
+        .filter_map(|(k, rec)| {
+            let free = r
+                .ce_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0);
+            if free {
+                return None;
+            }
+            let phased_out = gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.scope))
+                .and_then(|si| r.slots.get(usize::from(si)))
+                .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT != 0);
+            phased_out.then_some(*rec)
+        })
+        .collect()
+}
+
+/// Re-adds any continuous-effect record that expired while its affected
+/// permanent was still phased out (CR 702.26f broken).
+fn restore_phased_out_ce<G: Layout>(
+    g: &mut Game<G>,
+    was: &[CeRecord],
+) -> Result<(), Refusal> {
+    let mut restore = Vec::new();
+    {
+        let r = g.g.regions();
+        let bf = zone::battlefield(r.n);
+        for rec in was {
+            let still_live = r.ce.iter().enumerate().any(|(k, cur)| {
+                let free = r
+                    .ce_free
+                    .get(k / 32)
+                    .is_some_and(|w| w & (1 << (k % 32)) != 0);
+                !free
+                    && cur.routine == rec.routine
+                    && cur.part == rec.part
+                    && cur.scope == rec.scope
+            });
+            let still_out = gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.scope))
+                .and_then(|si| r.slots.get(usize::from(si)))
+                .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT != 0);
+            if !still_live && still_out {
+                restore.push(*rec);
+            }
+        }
+    }
+    for rec in restore {
+        emit_ce_add(g, &rec)?;
+    }
+    Ok(())
 }
