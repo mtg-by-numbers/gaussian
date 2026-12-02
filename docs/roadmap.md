@@ -37,7 +37,7 @@ is updated.
 <summary>Every workstream as a table: state, dates and measure, one row each</summary>
 
 <!-- roadmap-table:begin -->
-As of 2026-12-02 00:11 UTC.
+As of 2026-12-02 05:45 UTC.
 
 | Area | Workstream | State | Start | End | Measure |
 |---|---|---|---|---|---|
@@ -51,14 +51,14 @@ As of 2026-12-02 00:11 UTC.
 | Rules machinery | Replacement, layers, triggers, SBA, casting | done | Nov 29 08:30 | Nov 29 11:25 | fixes in review round |
 | Rules machinery | Combat, keywords, players leaving | done | Nov 29 10:56 | Nov 29 11:45 | 48 keyword bits |
 | Rules machinery | Leaving the game, deathtouch mark | done | Nov 29 23:31 | Nov 30 08:49 | 800.4a batches, 704.5h mark |
-| Rules machinery | Commander | in work | Nov 29 12:02 | Dec 03 | identity, mana, 103.1, stand-ins |
+| Rules machinery | Commander | in work | Nov 29 12:02 | Dec 03 | identity, mana, 103.1, format life, stand-ins |
 | Rules machinery | Attachments, control change, protection | done | Nov 29 13:40 | Nov 29 21:56 | attach, protect, control change in |
 | Rules machinery | Combat requirements and costs | done | Dec 01 20:00 | Dec 01 20:29 | block-requirement solver, attack and block costs |
 | Rules machinery | Exchange control | done | Dec 01 20:00 | Dec 01 20:29 | two layer-2 control effects |
-| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | parts 1 to 3, trample b and d, signature-bit consumers |
-| Rules machinery | Class, Case and Prototype layouts | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
-| Rules machinery | Monarch and initiative designations | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
-| Rules machinery | MDFC lands and DFC transform | in work | Nov 30 | Dec 09 | engine in; card lowering pending |
+| Rules machinery | Copies, faces, the remaining keywords | in work | Nov 29 13:50 | Dec 31 and on | trample b-d, face-down, morph/disguise, role faces |
+| Rules machinery | Class, Case and Prototype layouts | in work | Nov 30 | Dec 09 | prototype compiled, class lowered; case pending |
+| Rules machinery | Monarch and initiative designations | in work | Nov 30 | Dec 09 | monarch statics compiled; initiative lowering pending |
+| Rules machinery | MDFC lands and DFC transform | in work | Nov 30 | Dec 09 | engine + restamps in; card lowering pending |
 | Rules machinery | Battles and Sieges | done | Dec 01 20:00 | Dec 01 22:06 | stored protector, zero-defense SBA, defeat trigger |
 | Cards | Front end: proof of concept | done | Nov 29 11:30 | Nov 29 12:21 | parser release read |
 | Cards | Lowering card text, family by family | in work | Nov 29 12:21 | Dec 31 and on | 6,897 of 31,593 cards compile |
@@ -81,23 +81,25 @@ As of 2026-12-02 00:11 UTC.
 | Wave 11 and 12 | Discard | in work | Nov 30 23:00 | Dec 09 | routine ops in; discard trigger stub |
 | Wave 11 and 12 | Rule-changing statics | done | Nov 30 23:00 | Dec 01 00:25 | can't attack, block, be blocked |
 | Wave 11 and 12 | Event references | planned | Dec 01 | Dec 09 | design in; 1,028 cards |
-| Wave 11 and 12 | Object properties | planned | Dec 01 | Dec 09 | attached-to reading lowered; 556 cards |
+| Wave 11 and 12 | Object properties | in work | Dec 01 | Dec 09 | attached-to lowered, host filters; 556 cards |
 | Wave 11 and 12 | Target opponent | done | Nov 30 23:00 | Dec 01 02:21 | opponent and planeswalker targets |
 | Wave 11 and 12 | Modal spells | done | Dec 01 | Dec 01 19:31 | choose one with a target per mode |
 | Proof | Scenario ledger: rules proven by mutants | in work | Nov 29 05:54 | Dec 31 and on | 600 of 3,329 rule ids |
 | Proof | CR compliance wave 1: twelve lanes | done | Nov 30 23:00 | Dec 01 01:59 | 273 more rule ids follow |
-| Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | lane scenarios and mutants landing |
+| Proof | CR compliance wave 2: fourteen lanes | in work | Dec 01 02:05 | Dec 05 | scenarios/mutants, red-first & coverage tools |
 | Proof | Reviews and audits of main | in work | Nov 29 08:00 | Dec 31 and on | review and audit fixes |
 | Proof | Cross-engine state comparison | in work | Nov 29 22:16 | Dec 17 | canonical order, facet diff |
-| Proof | Cross-engine harness (gx-oracle) | planned | Dec 05 | Dec 17 | six module stubs; no exporters yet |
+| Proof | Cross-engine harness (gx-oracle) | in work | Dec 02 | Dec 17 | canon/trace, golden vectors, parity.py; adapters next |
 | Proof | Analytics: ledger, reach, speed over time | in work | Nov 29 14:40 | Dec 02 | tiles per measure, keyed rows |
 | Speed | Bench suite and structural passes | in work | Nov 29 10:32 | Dec 31 and on | 10,583 instr. per decision |
 | Speed | Search sim and random play | done | Nov 29 12:30 | Nov 29 13:45 | measured on both engines |
 | Speed | Automatic mana payment | done | Nov 29 12:30 | Nov 29 13:20 | per-game option, off by default |
 | Speed | Merge gate on instruction counts | done | Nov 29 15:18 | Nov 30 20:34 | 14 rows, Ir only, in queue |
 | Speed | Bench baseline over the wave-11 families | done | Nov 30 23:53 | Dec 01 02:14 | new baseline; one row report-only |
+| Speed | Cross-engine performance comparison | done | Dec 02 02:30 | Dec 02 04:58 | tools/xengine harness; four-engine wall-clock doc |
 | Speed | Search tree and determinisation (gx-search) | planned | Dec 05 | Dec 31 and on | determinise, fork, tree stubs |
-| Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | lobby, art, toss, fixed deal |
+| Play | Server and browser client | in work | Nov 29 13:00 | Dec 03 | lobby, art, toss, in-process gx-policy bots |
+| Play | Bot policies (gx-policy) | done | Dec 02 04:59 | Dec 02 05:44 | trait, seeded draw, five baselines (through heuristic) |
 | Play | Browser WASM client (gx-client) | planned | Dec 05 | Dec 31 and on | term.rs built; wasm.rs stub |
 | Play | Four-seat Commander games, real decks | in work | Nov 29 18:22 | Dec 31 | stand-ins, bench game, browser |
 
