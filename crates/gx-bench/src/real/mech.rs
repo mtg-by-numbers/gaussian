@@ -71,13 +71,14 @@ impl Facts {
 }
 
 /// `base` with the face bytes of `r`'s keyword mechanics: attachment kind,
-/// enchant restriction, protection colours, landwalk types.
+/// enchant restriction, protection colours, landwalk types, toxic total.
 pub fn face(r: &Row, base: Face) -> Face {
     Face {
         attach: r.mech.attach,
         enchant: r.mech.enchant,
         protection: r.mech.protection,
         landwalk: r.mech.landwalk,
+        toxic: r.mech.toxic,
         ..base
     }
 }

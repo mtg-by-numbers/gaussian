@@ -43,6 +43,7 @@ pub(super) fn build(face: &mut Face, w: &FaceWords, cost: &Pips, mutation: Mutat
         w.landwalk
     };
     face.trample_over_planeswalkers = w.trample_over_planeswalkers;
+    face.toxic = w.toxic;
     if mutation == Mutation::NoProtection {
         face.protection = 0;
         face.keywords &= !gx_view::chars::kw::PROTECTION;

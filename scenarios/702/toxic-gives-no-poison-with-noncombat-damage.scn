@@ -1,0 +1,23 @@
+# Noncombat damage dealt to a player by a source with toxic gives no poison
+# counters: toxic applies only to combat damage (CR 702.164c, 120.3g).
+scenario toxic-gives-no-poison-with-noncombat-damage
+cites 702.164 702.164c 120.3g
+source cr-rule 702.164c
+seats 2
+format duel
+tag keyword damage
+def "Marsh Gnawer" creature 2/2 toxic 2
+
+[setup]
+card p1 graveyard "Marsh Gnawer" as @src
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src p2 2
+
+[expect]
+life p2 18
+poison p2 0

@@ -89,6 +89,8 @@ pub enum Keyword {
     Morph(ManaCost),
     /// 702.168a: disguise (turn-face-up mana cost; face-down spell has ward {2}).
     Disguise(ManaCost),
+    /// 702.164a: toxic N; instances add (702.164b).
+    Toxic(u8),
 }
 
 impl Keyword {

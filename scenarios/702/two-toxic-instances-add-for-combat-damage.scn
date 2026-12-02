@@ -1,0 +1,26 @@
+# Two instances of toxic on the same creature add into its total toxic value:
+# toxic 1 and toxic 2 deal combat damage and give 3 poison counters (CR 702.164b,
+# 702.164c, 120.3g).
+scenario two-toxic-instances-add-for-combat-damage
+cites 702.164b 702.164c 120.3g
+source cr-rule 702.164b
+seats 2
+format duel
+tag combat keyword
+def "Brood Gnawer" creature 2/2 toxic 1 toxic 2
+
+[setup]
+card p1 battlefield "Brood Gnawer" as @gnawer
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @gnawer p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+poison p2 3

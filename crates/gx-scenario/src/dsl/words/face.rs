@@ -25,6 +25,8 @@ pub struct FaceWords {
     pub hexproof_from_types: u16,
     /// `trample-over-planeswalkers`: printed trample over planeswalkers (CR 702.19c).
     pub trample_over_planeswalkers: bool,
+    /// `toxic N`: printed total toxic value (CR 702.164a, 702.164b; instances add).
+    pub toxic: u8,
 }
 
 /// A keyword's mask by its scenario word: 02-signature's `[[keyword]]`
@@ -134,6 +136,17 @@ fn trample_over_planeswalkers(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Probl
     Ok(())
 }
 
+fn toxic(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = c.uint("a toxic value (1..=255)")?;
+    let Some(n) = u8::try_from(n).ok().filter(|&v| v >= 1) else {
+        return err(line, format!("toxic {n}: expected 1..=255"));
+    };
+    d.face.toxic = d.face.toxic.saturating_add(n);
+    d.face.keywords |= keyword("toxic").unwrap_or(0);
+    Ok(())
+}
+
 /// The face words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -170,5 +183,10 @@ pub const WORDS: &[Word] = &[
         name: "trample-over-planeswalkers",
         parse: trample_over_planeswalkers,
         help: "trample-over-planeswalkers: excess past a planeswalker's loyalty to its controller (CR 702.19c)",
+    },
+    Word {
+        name: "toxic",
+        parse: toxic,
+        help: "toxic N: combat damage to a player gives N poison counters (CR 702.164a)",
     },
 ];

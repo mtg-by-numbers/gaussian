@@ -354,7 +354,11 @@ The decision's default, the answer of a seat that never answers otherwise,
 is the division before the choice existed: lethal to each blocker in block
 order, the rest to the last, a trampler's excess to what it attacks. All
 assignments form one event batch (510.2); the step frame then runs the
-`Sba` frame, triggers and priority (510.3). Trample over planeswalkers
+`Sba` frame, triggers and priority (510.3). In the damage results stage
+(`act::damage_results`), combat damage dealt to a player by a creature with
+printed toxic (`kw::TOXIC`) also stages poison counters equal to its printed
+total toxic value (`Face::toxic`, CR 702.164a-c, 120.3g; granted toxic is not
+counted). Trample over planeswalkers
 (702.19c, 702.19e) has no keyword bit yet and is not built.
 
 Lethal for an assignment reads `chars` toughness and the `DAMAGE` facet; a

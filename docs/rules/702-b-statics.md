@@ -89,9 +89,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.156a | Ravenous: enters with X counters; draw if X is 5 or more | `gx-core::replace` entry counters; trigger on entry reading the cost plan X | `index` | follows; gx unbuilt |
 | 702.161 | Living metal: group title | `gx-compile::keyword` keyword row | `compile` | none |
 | 702.161a | Living metal: an artifact creature during your turn | `gx-view::ce` layer 4 entry gated on the active seat | `view` | follows; gx unbuilt |
-| 702.164 | Toxic: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.164a-702.164b | Toxic N; total toxic value | `gx-view::chars` total toxic field (sum of instances) | `view` | follows; gx unbuilt |
-| 702.164c | Toxic: combat damage to a player also gives poison equal to the total | `gx-core::exec` `DEAL_DAMAGE` results stage ([120](120-damage.md)) | `op` | follows; gx unbuilt |
+| 702.164 | Toxic: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx follows (printed only; a toxic granted by an effect is not counted) |
+| 702.164a-702.164b | Toxic N; total toxic value | `gx-view::chars` total toxic field (sum of instances) | `view` | follows; gx follows (printed only; a toxic granted by an effect is not counted) |
+| 702.164c | Toxic: combat damage to a player also gives poison equal to the total | `gx-core::exec` `DEAL_DAMAGE` results stage ([120](120-damage.md)) | `op` | follows; gx follows (printed only; a toxic granted by an effect is not counted) |
 
 ## How the reference engines do it
 
