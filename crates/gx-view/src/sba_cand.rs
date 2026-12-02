@@ -68,14 +68,19 @@ impl SeatCheck {
         1 << (OBJ_CHECKS as u32 + self as u32)
     }
 
-    /// Its read-set (09 "Read-sets and write-sets"). Every check also reads
-    /// `SEAT_STATUS`: a seat that has left the game takes no action.
+    /// Its read-set (09 "Read-sets and write-sets"). Every check reads
+    /// `SEAT_STATUS` (a seat that has left the game takes no action); every
+    /// built check also reads `GAME` (`seat_bits` reads `n_seats`, and
+    /// `CommanderDamage` also reads the format row's threshold, 903.12h; F15):
+    /// `Life` reads `LIFE | GAME`, `DrewEmpty` reads `GAME`, `Poison` reads
+    /// `SEAT_COUNTERS | GAME`, `CommanderDamage` reads `CMDR_DAMAGE | GAME`;
+    /// `TeamLife` and `TeamPoison` are not built.
     pub const fn reads(self) -> FacetSet {
         facet::SEAT_STATUS
             | match self {
-                SeatCheck::Life => facet::LIFE,
-                SeatCheck::DrewEmpty => 0,
-                SeatCheck::Poison => facet::SEAT_COUNTERS,
+                SeatCheck::Life => facet::LIFE | facet::GAME,
+                SeatCheck::DrewEmpty => facet::GAME,
+                SeatCheck::Poison => facet::SEAT_COUNTERS | facet::GAME,
                 // The threshold is the format row's (903.12h; F15).
                 SeatCheck::CommanderDamage => facet::CMDR_DAMAGE | facet::GAME,
                 SeatCheck::TeamLife | SeatCheck::TeamPoison => 0,

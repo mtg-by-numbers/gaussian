@@ -14,12 +14,18 @@ pub mod leave_cause {
 
 /// The seats a game whose header names `n_seats` seats sets dirty when its
 /// game fields change (`GameSetup`: seat count, starting seat, format,
-/// autopay; 09 reads the format as a seat input of 704.6c): seats 0 to
-/// `n_seats - 1`, at most `n`. `emit` uses it for `GameSetup`, rollback for
-/// a restore of those header bytes, so an undone setup dirties the seats the
-/// forward one did (W6-1).
+/// autopay; 09 reads `n_seats` and the format as seat inputs): seats 0 to
+/// `k - 1`, where `k` is `n` when `n_seats == 0` (matching view layouts'
+/// `0 => N`) and `n_seats.min(n)` otherwise, capped at 16. `emit` uses it
+/// for `GameSetup`, rollback for a restore of those header bytes, so an
+/// undone setup dirties every seat whose range changed (W6-1).
 pub(super) fn setup_seats(n_seats: u8, n: usize) -> u16 {
-    ((1u32 << usize::from(n_seats).min(n).min(16)) - 1) as u16
+    let k = if n_seats == 0 {
+        n
+    } else {
+        usize::from(n_seats).min(n)
+    };
+    ((1u32 << k.min(16)) - 1) as u16
 }
 
 /// The battle protector seat stored in bits 2 to 5 of `Slot.cmdr` (CR 310.9,
@@ -293,5 +299,17 @@ impl<B: MarkOps> Regions<'_, B> {
             }
         }
         Ok((ObjRef::NONE, touched))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::setup_seats;
+
+    #[test]
+    fn setup_seats_treats_zero_as_all() {
+        assert_eq!(setup_seats(0, 4), 0b1111);
+        assert_eq!(setup_seats(2, 4), 0b11);
+        assert_eq!(setup_seats(9, 4), 0b1111);
     }
 }

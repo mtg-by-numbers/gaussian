@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::mutant::cr2_status`: the wrong engines of the
-//! wave-2 `status` lane: phasing (CR 502.1, 702.26) and the seat
-//! designations (CR 726, 727, 702.131). Each edits the store after an
+//! wave-2 `status` lane: phasing (CR 502.1, 702.26), the seat
+//! designations (CR 726, 727, 702.131) and statics gated on board state
+//! (CR 611.3a). Each edits the store after an
 //! action, outside `emit` (a fixture, never a game), and only while one of
 //! this group's mutations is active.
 
@@ -107,6 +108,12 @@ group! {
     /// A monarch-gated static ability applies even when no seat is the monarch
     /// (CR 726.5).
     MonarchStaticIgnored,
+    /// An "as long as this is untapped" static applies whether or not its
+    /// source is tapped: the condition is written as none (CR 611.3a).
+    UntappedGateIgnored,
+    /// An "as long as you control N or more" static needs one more permanent
+    /// than it says (CR 611.3a).
+    ControlsCountOffByOne,
     /// A continuous effect on a phased-out permanent does not expire while it
     /// is phased out (CR 702.26f).
     PhasedOutEffectsWait,
@@ -183,11 +190,23 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::UntapBeforePhaseIn,
-    &["703.4a"],
-    &["a-permanent-phases-in-and-untaps-in-the-same-step"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::UntapBeforePhaseIn,
+        &["703.4a"],
+        &["a-permanent-phases-in-and-untaps-in-the-same-step"],
+    ),
+    (
+        M::UntappedGateIgnored,
+        &["611.3a", "604.1"],
+        &["a-static-applies-only-while-its-source-is-untapped"],
+    ),
+    (
+        M::ControlsCountOffByOne,
+        &["611.3a", "604.1"],
+        &["a-static-applies-only-while-you-control-enough-artifacts"],
+    ),
+];
 
 /// Saved state from `before`: seat designations, any repeat-suspect spell on
 /// the stack, any live Ring-bearer records, and any CE records on phased-out

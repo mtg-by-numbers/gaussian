@@ -25,6 +25,13 @@ pub struct Cr2StatusWords {
     /// `while-citys-blessing`: indices into `d.statics.list` of statics gated on
     /// the static's controller holding the city's blessing (CR 702.131d).
     pub blessing_statics: Vec<usize>,
+    /// `while-untapped`: indices into `d.statics.list` of statics gated on
+    /// their source being untapped (CR 611.3a, 110.5).
+    pub untapped_statics: Vec<usize>,
+    /// `while-controls-at-least N TYPE`: `(static index, type mask, n)` of
+    /// statics gated on their controller controlling at least `n` permanents
+    /// of a card type (CR 611.3a).
+    pub controls_statics: Vec<(usize, u16, u8)>,
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
@@ -66,6 +73,33 @@ fn while_citys_blessing(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn while_untapped(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-untapped must follow a static word");
+    };
+    d.cr2_status.untapped_statics.push(idx);
+    Ok(())
+}
+
+fn while_controls_at_least(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let Some(idx) = d.statics.list.len().checked_sub(1) else {
+        return crate::dsl::err(c.line, "while-controls-at-least must follow a static word");
+    };
+    let n = c.uint("a count")?;
+    let Ok(n) = u8::try_from(n) else {
+        return crate::dsl::err(c.line, format!("while-controls-at-least {n}: at most 255"));
+    };
+    let w = c.word("a card type")?;
+    let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
+        return crate::dsl::err(
+            c.line,
+            format!("while-controls-at-least: not a card type {w:?}"),
+        );
+    };
+    d.cr2_status.controls_statics.push((idx, 1 << i, n));
+    Ok(())
+}
+
 fn ascend(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_status.ascend = true;
     Ok(())
@@ -102,6 +136,16 @@ pub const WORDS: &[Word] = &[
         name: "while-citys-blessing",
         parse: while_citys_blessing,
         help: "while-citys-blessing: gates the preceding static ability on its controller having the city's blessing (CR 702.131d)",
+    },
+    Word {
+        name: "while-untapped",
+        parse: while_untapped,
+        help: "while-untapped: gates the preceding static ability on its source being untapped (CR 611.3a)",
+    },
+    Word {
+        name: "while-controls-at-least",
+        parse: while_controls_at_least,
+        help: "while-controls-at-least N TYPE: gates the preceding static ability on its controller controlling N or more permanents of card type TYPE (CR 611.3a)",
     },
     Word {
         name: "ascend",

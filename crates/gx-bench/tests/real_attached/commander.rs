@@ -49,13 +49,14 @@ pub(crate) fn commander_games(seeds: std::ops::RangeInclusive<u64>) {
         };
         ran += 1;
         let ids = (1..=r.families.len()).filter(|&i| r.families[i - 1] == FAMILY);
-        let (mut auras, mut equipment, mut cast, mut equips) = (0, 0, 0, 0);
+        let (mut auras, mut equipment, mut fortifications, mut cast, mut equips) = (0, 0, 0, 0, 0);
         for id in ids {
             let kind = r.real.book.row(id as u16).map_or(0, |x| x.mech.attach);
-            if kind == attach::AURA {
-                auras += 1;
-            } else {
-                equipment += 1;
+            match kind {
+                attach::AURA => auras += 1,
+                attach::EQUIPMENT => equipment += 1,
+                attach::FORTIFICATION => fortifications += 1,
+                _ => {}
             }
             cast += r.reach.counts.cast[id];
             equips += r.reach.counts.activated[id];
@@ -65,7 +66,7 @@ pub(crate) fn commander_games(seeds: std::ops::RangeInclusive<u64>) {
         assert_eq!(r.stats.allocs, 0, "seed {seed}");
         assert!(r.stats.over && r.stats.winners != 0, "seed {seed}");
         println!(
-            "real_attached: commander seed {seed} auras={auras} equipment={equipment} cast={cast} equip_activations={equips} attach_events={attaches} journal_from={}",
+            "real_attached: commander seed {seed} auras={auras} equipment={equipment} fortifications={fortifications} cast={cast} equip_activations={equips} attach_events={attaches} journal_from={}",
             ring.oldest()
         );
         total_equipment += equipment;
