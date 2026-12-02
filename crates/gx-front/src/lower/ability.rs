@@ -385,6 +385,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
         Some("Mill") => Effect::Mill(players()?, n("amount")?),
         Some("AddMana") => super::mana::add_mana(a)?,
         Some("CreateTokens") => super::tokens::effect(a)?,
+        Some("Keyword") => super::tokens::keyword_action(a)?,
         Some("CreateContinuousEffect") => super::effects::effect(a)?,
         other => return Err(format!("Operation::{}", other.unwrap_or("?"))),
     })

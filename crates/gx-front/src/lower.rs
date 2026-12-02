@@ -202,6 +202,8 @@ pub const LOWERED: &[&str] = &[
     "Operation::LoseLife",
     "Operation::Mill",
     "Operation::AddMana",
+    "Operation::Keyword",
+    "KeywordAction::Investigate",
     "ManaProduction::Amount",
     "ManaProduction::All",
     "ManaProduction::ChooseOne",
