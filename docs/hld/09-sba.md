@@ -345,8 +345,8 @@ call, so replacements apply, and pending triggers and priority follow (703.3).
 
 | Element | Reads (facets) | Writes (facets) |
 |---|---|---|
-| 704.5a, 704.5c, 704.6c refresh | `LIFE`, `SEAT_COUNTERS`, `CMDR_DAMAGE`; 704.6c also `GAME` (the format row's threshold; `GameSetup` dirties every seat in the game) | `sba_cand` (view) |
-| 704.5b | `SEAT_STATUS` (the drew-from-empty flag, written by 03's `Draw` from an empty library) | `sba_cand` (view) |
+| 704.5a, 704.5c, 704.6c refresh | `LIFE`, `SEAT_COUNTERS`, `CMDR_DAMAGE`, and `SEAT_STATUS`, `GAME` (every built seat check reads `n_seats`, and 704.6c reads the format row's threshold; `GameSetup` dirties every seat in the game) | `sba_cand` (view) |
+| 704.5b | `SEAT_STATUS` (the drew-from-empty flag, written by 03's `Draw` from an empty library), `GAME` (`n_seats`) | `sba_cand` (view) |
 | 704.5f, 704.5g, 704.5h refresh | `CHARS_PT`, `CHARS_TYPES`, `DAMAGE`, `DEATHTOUCHED` | `sba_cand` (view) |
 | 704.5i, 704.5q, 704.5r, 704.5s, 704.5v, 704.5w | `COUNTERS`, `CHARS_TYPES`, `CHARS_ABILITIES` | `sba_cand` (view) |
 | 704.5j, 704.5k | `CHARS_TYPES`, `CHARS_NAME`, `CONTROLLER`, `ZONE`, `TIMESTAMP` | `sba_cand` (view) |
