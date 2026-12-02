@@ -1,0 +1,82 @@
+# Surveil N looks at the top N cards of your library, puts any number of them
+# into your graveyard, and puts the rest back on top of your library in any
+# order (CR 701.25, 701.25a). First surveil 2 and put the top card into the
+# graveyard; then surveil 2, put none into the graveyard, and reorder the two
+# cards on top.
+scenario surveil-puts-the-chosen-cards-into-the-graveyard
+cites 701.25 701.25a
+source cr-rule 701.25a
+seats 4
+format commander
+tag multiplayer decision
+def "Quiet Lens" artifact activated {0} "SURVEIL ctx.controller, #2; SET_OP s0, s0, #0; RET"
+def "Hill Wolf" creature 2/2
+def "Cave Bear" creature 4/4
+def "Moss Plot" land
+
+[setup]
+card p1 battlefield "Quiet Lens" as @lens
+card p1 library "Hill Wolf" as @a
+card p1 library "Cave Bear" as @b
+card p1 library "Moss Plot" as @c
+card p1 library "Filler Card" x 2
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lens
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events LookAt 2
+known @a p1
+known @b p1
+not-known @a p2
+not-known @b p2
+not-known @c p1
+
+[actions]
+p1 choose @a
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+library p1 @b @c
+count p1 graveyard 1
+count p1 library 4
+events LookAt 2
+events Shuffle 0
+
+[actions]
+p1 activate @lens
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events LookAt 4
+known @c p1
+not-known @c p2
+
+[actions]
+p1 choose done
+p1 choose @c
+
+[expect]
+decision p1 priority main1
+zone @a graveyard
+library p1 @c @b
+count p1 graveyard 1
+count p1 library 4
+events LibraryOrder 1
+events Shuffle 0

@@ -191,6 +191,7 @@ groups! {
     cr_613_stamp_face::Cr613StampFace,
     cr_613_stamp_transform::Cr613StampTransform,
     cr_701_scry::Cr701Scry,
+    cr_701_surveil::Cr701Surveil,
     cr2_game::Cr2Game,
     cr2_turns::Cr2Turns,
     cr2_combat::Cr2Combat,
@@ -312,6 +313,7 @@ impl HookPlan {
             | Mutation::Cr8903(_)
             | Mutation::Cr609Impossible(_)
             | Mutation::Cr701Scry(_)
+            | Mutation::Cr701Surveil(_)
             | Mutation::Cr2Layers(_)
             | Mutation::Attach(
                 attach::M::AttachIgnored
