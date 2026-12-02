@@ -370,9 +370,9 @@ flowchart TB
   R2 --> K
 ```
 
-This is the target CR 613.8 dependency-ordering design (not yet built; today
-every layer applies in CDA-then-timestamp order — see
-[Approximations](#approximations)). A pair is a candidate only when both or
+This is the target CR 613.8 dependency-ordering design (built for layer 2's
+control effects in `chars::dep`; every other layer applies in
+CDA-then-timestamp order — see [Approximations](#approximations)). A pair is a candidate only when both or
 neither are CDAs (613.8a) and B's write facets meet A's self, context or board
 reads, or B removes or rewrites A's ability. The trial applies B to the layer
 input of A's scope and asks whether A's members, text, existence or output
@@ -561,10 +561,10 @@ control enchanted creature", CR 613.1b) is read from its source's walked entry
 *as layer 2 stands when the effect applies*. Under CR 613.8a, a control Aura's
 effect depends on a later layer-2 effect that changes the Aura's own
 controller, so the target dependency graph would order the later effect first
-and give the enchanted permanent to the Aura's new controller. While that graph
-is not yet built (see [Approximations](#approximations)), layer 2 walks in
-timestamp order (CR 613.7), so an effect later in layer 2 does not reach back;
-both walks read it the same way, from the source's walked entry. A walk over R
+and give the enchanted permanent to the Aura's new controller. `chars::dep`
+does that when the header's `CONTROL_REACHED` bit is set (see
+[Approximations](#approximations)); both walks read the Aura's controller the
+same way, from the source's walked entry. A walk over R
 with any member puts the source of every layer-2 entry in R only when the
 header's `CONTROL_REACHED` bit is set (see "Header bits" below): a source that
 no other control entry can reach keeps the controller it was committed with, so
@@ -789,14 +789,14 @@ within one store.
 
 ### Approximations
 
-- **Layer-2 control dependency not ordered (CR 613.8a, 613.1b, 613.7).** The
-  CR 613.8 dependency graph described above is the target design and is not yet
-  built; every layer currently walks in CDA-then-timestamp order (CR 613.3,
-  613.7). When a later layer-2 control effect changes an earlier control Aura's
-  controller, the Aura's static still applies first in timestamp order and reads
-  its pre-change controller ("you") instead of waiting for the effect it depends
-  on under CR 613.8a. `crates/gx-view/tests/views_rebuild_w6.rs` pins that the
-  full walk and the incremental walk over R agree under this approximation.
+- **Layer 2 is ordered by dependency (built); layers 4, 6 and 7 are not (CR
+  613.8, 613.3, 613.7).** `chars::dep` orders layer 2's control entries when the
+  header's `CONTROL_REACHED` bit is set: a static control entry waits for a
+  control entry that reaches its source and would give it another controller
+  (613.8a), loops fall back to timestamp order (613.8b), and the waits are
+  decided again after each application (613.8c); more than 32 layer-2 entries
+  is a capacity stall. Every other layer still walks in CDA-then-timestamp
+  order; the follow-ups FU-I568b, FU-I568c and FU-I568d build layers 4, 6 and 7.
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares and layer-6
   keyword filters on keyword grants (see [Static scopes](#static-scopes)) —
