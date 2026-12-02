@@ -54,6 +54,7 @@ pub(crate) fn expect(r: Option<Ref>, list: &[u16], viewer: u8, k: usize) -> Name
 pub(crate) fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref>) {
     match operand::decode(c) {
         Action::PlayLand { slot, .. }
+        | Action::TurnFaceUp { slot }
         | Action::Cast { slot, .. }
         | Action::Mana { slot, .. }
         | Action::Activate { slot, .. }

@@ -99,6 +99,12 @@ pub mod operand {
             /// The face it enters with: 0 the main face, 1 a modal card's back.
             face: u8,
         },
+        /// Turn the face-down permanent in `slot` face up by paying its mana
+        /// cost (a special action; CR 116.2b, 701.40b, 701.58b, 708.7).
+        TurnFaceUp {
+            /// The face-down permanent.
+            slot: u16,
+        },
         /// Activate mana ability `ability` of `slot`.
         Mana {
             /// The source.
@@ -164,8 +170,15 @@ pub mod operand {
             class::KEEP => Action::Keep,
             class::MULLIGAN => Action::Mulligan,
             class::SPECIAL => {
-                let (slot, face) = crate::control::land::split(arg);
-                Action::PlayLand { slot, face }
+                let (slot, act) = crate::control::land::split(arg);
+                match act as u32 {
+                    crate::control::land::action::PLAY_LAND
+                    | crate::control::land::action::PLAY_BACK => {
+                        Action::PlayLand { slot, face: act }
+                    }
+                    crate::control::land::action::TURN_FACE_UP => Action::TurnFaceUp { slot },
+                    _ => Action::Other,
+                }
             }
             class::CAST => {
                 let (slot, face, mode) = crate::control::cast::split(arg);

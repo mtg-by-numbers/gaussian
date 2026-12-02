@@ -10,8 +10,8 @@
 //! (`MarkBuffer::fork_from`), control-stack bytes at or above both stores'
 //! `used` (zero in both, D7), and the regions of views not built yet
 //! (`mana_potential`, `cast_cand`, `seat_view`: zero in every `derived`),
-//! except the first `3 x N x (S/8 + 8) + 3 x S` bytes of `mana_potential`, which hold the
-//! activation sets (gx-view `act_sets`) and are copied.
+//! except the first `3 x N x (S/8 + 8) + 3 x S + (S/8 + 8)` bytes of `mana_potential`, which hold the
+//! activation sets and face-down permanent set (gx-view `act_sets`) and are copied.
 //! A const assert holds that the copied and skipped regions sum to each
 //! record's size, so a new region cannot be missed silently.
 //!
@@ -72,9 +72,9 @@ macro_rules! layout {
             use super::{size, words};
             use crate::store::$m::{Derived, N, S, Store};
 
-            /// Bytes of `mana_potential` the activation sets use (gx-view
-            /// `act_sets::bytes`).
-            const ACT_SETS: usize = 3 * N * (S / 8 + 8) + 3 * S;
+            /// Bytes of `mana_potential` the activation sets and face-down set
+            /// use (gx-view `act_sets::bytes`).
+            const ACT_SETS: usize = 3 * N * (S / 8 + 8) + 3 * S + (S / 8 + 8);
 
             // Every region is copied or named as skipped (frames, mark
             // buffer; the three unbuilt views).

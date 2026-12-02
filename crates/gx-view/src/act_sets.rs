@@ -37,10 +37,12 @@ use gx_state::zone;
 /// Activated abilities read per face (indices 0 to 7).
 pub const MAX_ABILITIES: u8 = 8;
 
-/// Bytes of the activation sets at `n` seats and `s` slots: `3 x N` word
-/// masks of 8 bytes, `3 x N` sets of S/8 bytes, then 3 bytes per slot.
+/// Bytes of the activation sets plus the battlefield face-down set at `n`
+/// seats and `s` slots: `3 x N` word masks of 8 bytes, `3 x N` sets of S/8
+/// bytes, 3 bytes per slot, then 8 bytes of word mask and S/8 bytes for
+/// face-down permanents.
 pub const fn bytes(n: usize, s: usize) -> usize {
-    3 * n * (s / 8 + 8) + 3 * s
+    3 * n * (s / 8 + 8) + 3 * s + (s / 8 + 8)
 }
 
 // The sets fit the `mana_potential` region at both layouts (01 byte
@@ -110,6 +112,13 @@ pub fn classify(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> O
     })
 }
 
+/// Whether slot `si` is a face-down permanent on the battlefield (CR 708.2).
+pub fn is_face_down(f: &Facts<'_>, si: usize) -> bool {
+    f.slots.get(si).is_some_and(|s| {
+        s.zone == zone::battlefield(f.n) && s.status & gx_state::zone::status::FACE_DOWN != 0
+    })
+}
+
 /// The activation sets of one `derived`, for a refresh.
 pub struct ActSets<'a> {
     bytes: &'a mut [u8],
@@ -167,6 +176,56 @@ impl<'a> ActSets<'a> {
                 self.bit(2 * self.n + c.seat, si, true);
             }
             self.masks(si, c.masks);
+        }
+    }
+
+    /// Updates slot `si`'s membership in the battlefield face-down set.
+    /// Fast path: when `on` is false and the set is empty, reads one u64.
+    pub fn put_face_down(&mut self, si: usize, on: bool) {
+        if !on && self.fd_mask() == 0 {
+            return;
+        }
+        self.fd_bit(si, on);
+    }
+
+    /// Adds slot `si` to the battlefield face-down set during a rebuild.
+    pub fn add_face_down(&mut self, si: usize, on: bool) {
+        if on {
+            self.fd_bit(si, true);
+        }
+    }
+
+    fn fd_at(&self) -> usize {
+        self.bytes.len() - (self.set + 8)
+    }
+
+    fn fd_mask(&self) -> u64 {
+        let at = self.fd_at();
+        self.bytes
+            .get(at..at + 8)
+            .map_or(0, |x| u64::from_le_bytes(x.try_into().unwrap_or([0; 8])))
+    }
+
+    fn fd_bit(&mut self, si: usize, on: bool) {
+        let mask_at = self.fd_at();
+        let base = mask_at + 8;
+        let Some(b) = self.bytes.get_mut(base + si / 8) else {
+            return;
+        };
+        if (*b & (1 << (si % 8)) != 0) == on {
+            return;
+        }
+        *b ^= 1 << (si % 8);
+        let w = si / 32;
+        let from = base + 4 * w;
+        let live = self
+            .bytes
+            .get(from..from + 4)
+            .is_some_and(|x| x.iter().any(|&b| b != 0));
+        if let Some(x) = self.bytes.get_mut(mask_at..mask_at + 8) {
+            let mut mask = u64::from_le_bytes(x.try_into().unwrap_or([0; 8]));
+            mask = (mask & !(1 << w)) | u64::from(live) << w;
+            x.copy_from_slice(&mask.to_le_bytes());
         }
     }
 
@@ -285,6 +344,28 @@ pub fn walked<'v>(v: &View<'v>, seat: usize, mana: bool) -> Set<'v> {
 pub fn to_decode(v: &View<'_>, si: usize, mana: bool, tapped: bool) -> u8 {
     let [nonmana, mana_m, tap] = masks(v, si);
     (if mana { mana_m } else { nonmana }) & if tapped { !tap } else { 0xFF }
+}
+
+/// Battlefield face-down permanents (CR 708.2), ascending by slot. Current
+/// after a pull of `sba_cand`; an empty set reads one u64 word mask only.
+pub fn face_down<'v>(v: &View<'v>) -> Set<'v> {
+    let none = Set {
+        bytes: &[],
+        mask: 0,
+    };
+    let base = 3 * v.n * (v.s / 8 + 8) + 3 * v.s;
+    let region: &'v [u8] = v.mana_potential;
+    let mask = match region.get(base..base + 8) {
+        Some(x) => u64::from_le_bytes(x.try_into().unwrap_or([0; 8])),
+        None => return none,
+    };
+    if mask == 0 {
+        return none;
+    }
+    let sb = v.s / 8;
+    region
+        .get(base + 8..base + 8 + sb)
+        .map_or(none, |bytes| Set { bytes, mask })
 }
 
 /// Set `base + seat`; an empty set reads its word mask only.

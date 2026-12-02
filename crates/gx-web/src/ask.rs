@@ -395,6 +395,7 @@ fn label_of(
         "keep" => ("keep", "keep".to_owned()),
         "mulligan" => ("mulligan", "mulligan".to_owned()),
         "play_land" => ("play_land", format!("Play {name}")),
+        "turn_face_up" => ("turn_face_up", format!("Turn {name} face up")),
         "cast" if from_command(o) => ("cast", command_label(o, name)),
         "cast" => ("cast", format!("Cast {name}")),
         "activate" => ("ability", format!("Activate {name}")),
