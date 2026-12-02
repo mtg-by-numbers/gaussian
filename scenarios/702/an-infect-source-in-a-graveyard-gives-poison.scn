@@ -1,0 +1,26 @@
+# A source with infect deals damage to a player from a graveyard: the
+# infect rules function no matter what zone the source deals damage from,
+# so the player gets poison counters instead of losing life (CR 702.90e).
+scenario an-infect-source-in-a-graveyard-gives-poison
+cites 702.90e
+source cr-rule 702.90e
+seats 4
+format duel
+tag keyword damage
+def "Rot Grub" creature 2/2 keywords infect
+
+[setup]
+card p1 graveyard "Rot Grub" as @src
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @src p3 2
+
+[expect]
+poison p3 2
+life p3 20

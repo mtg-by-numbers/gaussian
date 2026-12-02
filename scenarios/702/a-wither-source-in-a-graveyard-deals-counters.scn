@@ -1,0 +1,29 @@
+# A source with wither deals damage to a creature from a graveyard: the
+# wither rules function no matter what zone the source deals damage from,
+# so the damage is dealt as -1/-1 counters rather than marked damage
+# (CR 702.80c).
+scenario a-wither-source-in-a-graveyard-deals-counters
+cites 702.80c
+source cr-rule 702.80c
+seats 4
+format duel
+tag keyword damage
+def "Blight Rat" creature 2/2 keywords wither
+def "Filler Giant" creature 3/3
+
+[setup]
+card p1 graveyard "Blight Rat" as @rat
+card p2 battlefield "Filler Giant" as @giant
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @rat @giant 2
+
+[expect]
+counter @giant -1/-1 2
+damage @giant 0

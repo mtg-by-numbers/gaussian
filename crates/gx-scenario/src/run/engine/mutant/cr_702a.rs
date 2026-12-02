@@ -103,7 +103,9 @@ pub const ALL: &[(M, &[&str])] = &[
         &["702.111", "702.111a", "702.111c"],
     ),
     (M::WitherInstancesDropped, &["702.80", "702.80a", "702.80d"]),
+    (M::WitherInstancesDropped, &["702.80b", "702.80c"]),
     (M::InfectInstancesDropped, &["702.90", "702.90a", "702.90f"]),
+    (M::InfectInstancesDropped, &["702.90d", "702.90e"]),
     (M::TrampleLostWithNoBlocker, &["702.19d", "702.19"]),
 ];
 
