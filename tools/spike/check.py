@@ -11,6 +11,7 @@
 5. docs/hld/spec/ matches 03 and the glossary (spec_check.py).
 6. Doc sizes (store, derived, Scratch, fork, S, frames) match the layout TOMLs and the
    size test (numbers_check.py).
+6b. Record layouts match docs/hld/spec/layouts.lock (freeze_check.py).
 7. Every CR id a comment or test under crates/ cites ("CR 601.2a", "CR 104.2a; 104.4a") is
    an id at the pin. Ids in 713 to 733, the groups the 2026-11-06 pin renumbered, are
    printed for review and never fail, unless CR_REVIEWED_IDS lists them as checked.
@@ -192,6 +193,9 @@ def main():
     # 6. Doc numbers match the layout TOMLs (D8, W4-18).
     import numbers_check
     fails += numbers_check.problems(ROOT)
+    # 6b. Layout freeze (D12, #123).
+    import freeze_check
+    fails += freeze_check.problems(ROOT)
     # 7. CR ids cited under crates/ exist at the pin (W4-19).
     cr_fails, cr_old = cr_cites()
     fails += cr_fails

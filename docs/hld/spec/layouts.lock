@@ -1,0 +1,766 @@
+# Layout freeze lock (D12, #123): record sizes and field offsets/widths from docs/hld/layouts/*.toml.
+# Update (append new records/fields or carve reserve fields only):
+#   python3 tools/spike/freeze_check.py --write
+R 01-counter-cell size=12
+F 01-counter-cell cell off=0 bits=32 kind=counters
+F 01-counter-cell stamp off=32 bits=32 kind=status
+F 01-counter-cell next off=64 bits=16 kind=link
+F 01-counter-cell slot off=80 bits=16 kind=identity
+R 01-header size=64
+F 01-header seat_fields off=0 bits=64 kind=seats
+F 01-header rng off=64 bits=256 kind=identity
+F 01-header next_ts off=320 bits=32 kind=status
+F 01-header batch_next off=352 bits=16 kind=control
+F 01-header spells_prev_active off=368 bits=8 kind=counters
+F 01-header spells_prev_max off=376 bits=8 kind=counters
+F 01-header day_night off=384 bits=8 kind=status
+F 01-header options off=392 bits=8 kind=status
+F 01-header planar_ctl off=400 bits=8 kind=seats
+F 01-header nest_depth off=408 bits=8 kind=control
+F 01-header markers off=416 bits=16 kind=seats
+F 01-header marker_drop off=432 bits=16 kind=seats
+F 01-header slot_high off=448 bits=16 kind=objects
+F 01-header reserve off=464 bits=48 kind=reserve
+R 01-seat size=96
+F 01-seat mana_pool off=0 bits=512 kind=counters
+F 01-seat commander off=512 bits=96 kind=identity
+F 01-seat life off=608 bits=32 kind=counters
+F 01-seat poison off=640 bits=16 kind=counters
+F 01-seat rad off=656 bits=16 kind=counters
+F 01-seat energy off=672 bits=16 kind=counters
+F 01-seat speed off=688 bits=8 kind=counters
+F 01-seat designations off=696 bits=8 kind=status
+F 01-seat flags off=704 bits=8 kind=status
+F 01-seat team off=712 bits=8 kind=seats
+F 01-seat range off=720 bits=8 kind=seats
+F 01-seat hand_mod off=728 bits=8 kind=counters
+F 01-seat life_mod off=736 bits=16 kind=counters
+F 01-seat lands_played off=752 bits=8 kind=counters
+F 01-seat adventures off=760 bits=8 kind=counters
+R 01-zone-header size=4
+F 01-zone-header start off=0 bits=16 kind=link
+F 01-zone-header len off=16 bits=16 kind=counters
+R 02-ability size=24
+F 02-ability kind off=0 bits=8 kind=identity
+F 02-ability zones off=8 bits=8 kind=zone
+F 02-ability flags off=16 bits=16 kind=status
+F 02-ability cost off=32 bits=16 kind=stack
+F 02-ability effect off=48 bits=16 kind=stack
+F 02-ability targets off=64 bits=16 kind=stack
+F 02-ability trig_filter off=80 bits=16 kind=link
+F 02-ability condition off=96 bits=16 kind=stack
+F 02-ability text_slots off=112 bits=16 kind=chars
+F 02-ability trig_kind off=128 bits=8 kind=control
+F 02-ability trig_qual off=136 bits=8 kind=control
+F 02-ability timing off=144 bits=8 kind=control
+F 02-ability limit off=152 bits=8 kind=control
+F 02-ability linked off=160 bits=8 kind=link
+F 02-ability reserve off=168 bits=24 kind=reserve
+R 02-card-def size=16
+F 02-card-def name off=0 bits=32 kind=identity
+F 02-card-def keyword_span off=32 bits=32 kind=link
+F 02-card-def first_face off=64 bits=16 kind=link
+F 02-card-def meld off=80 bits=16 kind=link
+F 02-card-def layout off=96 bits=8 kind=identity
+F 02-card-def face_count off=104 bits=8 kind=identity
+F 02-card-def flags off=112 bits=16 kind=status
+R 02-clause size=32
+F 02-clause mask off=0 bits=128 kind=chars
+F 02-clause want off=128 bits=128 kind=chars
+R 02-face size=48
+F 02-face base_sig off=0 bits=128 kind=chars
+F 02-face name off=128 bits=32 kind=identity
+F 02-face mana_cost off=160 bits=32 kind=identity
+F 02-face subtype_span off=192 bits=32 kind=chars
+F 02-face ability_span off=224 bits=32 kind=link
+F 02-face types off=256 bits=16 kind=chars
+F 02-face kind off=272 bits=8 kind=identity
+F 02-face supertypes off=280 bits=8 kind=chars
+F 02-face colours off=288 bits=8 kind=chars
+F 02-face color_indicator off=296 bits=8 kind=chars
+F 02-face mana_value off=304 bits=8 kind=chars
+F 02-face power off=312 bits=8 kind=chars
+F 02-face toughness off=320 bits=8 kind=chars
+F 02-face pt_star off=328 bits=8 kind=chars
+F 02-face loyalty off=336 bits=8 kind=counters
+F 02-face defense off=344 bits=8 kind=counters
+F 02-face reserve off=352 bits=32 kind=reserve
+R 02-filter size=24
+F 02-filter clause_first off=0 bits=16 kind=link
+F 02-filter clause_count off=16 bits=8 kind=link
+F 02-filter patch off=24 bits=8 kind=identity
+F 02-filter residual off=32 bits=16 kind=stack
+F 02-filter chars_reads off=48 bits=16 kind=chars
+F 02-filter self_reads off=64 bits=64 kind=dirty
+F 02-filter ctx_reads off=128 bits=64 kind=dirty
+R 02-op size=8
+F 02-op opcode off=0 bits=8 kind=identity
+F 02-op modes off=8 bits=8 kind=status
+F 02-op a off=16 bits=16 kind=stack
+F 02-op b off=32 bits=16 kind=stack
+F 02-op c off=48 bits=16 kind=stack
+R 02-program-header size=88
+F 02-program-header magic off=0 bits=32 kind=seats
+F 02-program-header prog_version off=32 bits=16 kind=status
+F 02-program-header ir_version off=48 bits=16 kind=status
+F 02-program-header source_hash off=64 bits=256 kind=identity
+F 02-program-header cards off=320 bits=32 kind=index
+F 02-program-header faces off=352 bits=32 kind=index
+F 02-program-header abilities off=384 bits=32 kind=index
+F 02-program-header filters off=416 bits=32 kind=index
+F 02-program-header clauses off=448 bits=32 kind=index
+F 02-program-header routines off=480 bits=32 kind=index
+F 02-program-header ops off=512 bits=32 kind=index
+F 02-program-header constants off=544 bits=32 kind=index
+F 02-program-header templates off=576 bits=32 kind=index
+F 02-program-header costs off=608 bits=32 kind=index
+F 02-program-header subtypes off=640 bits=32 kind=index
+F 02-program-header text_slots off=672 bits=32 kind=index
+R 02-routine size=40
+F 02-routine op_first off=0 bits=32 kind=link
+F 02-routine const_first off=32 bits=32 kind=link
+F 02-routine op_count off=64 bits=16 kind=link
+F 02-routine regs off=80 bits=8 kind=stack
+F 02-routine flags off=88 bits=8 kind=status
+F 02-routine chars_reads off=96 bits=16 kind=chars
+F 02-routine chars_writes off=112 bits=16 kind=chars
+F 02-routine reads off=128 bits=64 kind=dirty
+F 02-routine events off=192 bits=128 kind=dirty
+R 02-signature size=16
+F 02-signature types off=0 bits=16 kind=chars
+F 02-signature supertypes off=16 bits=8 kind=chars
+F 02-signature colours off=24 bits=8 kind=chars
+F 02-signature controller off=32 bits=8 kind=identity
+F 02-signature owner off=40 bits=8 kind=identity
+F 02-signature zone off=48 bits=8 kind=zone
+F 02-signature spare off=56 bits=8 kind=reserve
+F 02-signature status off=64 bits=16 kind=status
+F 02-signature keywords off=80 bits=48 kind=chars
+R 03-event size=16
+F 03-event kind off=0 bits=8 kind=identity
+F 03-event cause off=8 bits=8 kind=identity
+F 03-event batch off=16 bits=16 kind=control
+F 03-event a off=32 bits=32 kind=link
+F 03-event b off=64 bits=32 kind=link
+F 03-event c off=96 bits=24 kind=counters
+F 03-event seat off=120 bits=4 kind=seats
+F 03-event flags off=124 bits=4 kind=status
+R 03-full-mark size=16
+F 03-full-mark ring_tail off=0 bits=64 kind=link
+F 03-full-mark chain_hash off=64 bits=64 kind=control
+R 03-mark size=24
+F 03-mark buffer_at off=0 bits=32 kind=link
+F 03-mark top off=32 bits=16 kind=control
+F 03-mark used off=48 bits=16 kind=control
+F 03-mark decision off=64 bits=64 kind=stack
+F 03-mark depth off=128 bits=8 kind=control
+F 03-mark cflags off=136 bits=8 kind=control
+F 03-mark reserve off=144 bits=48 kind=reserve
+R 03-undo-rec size=8
+F 03-undo-rec region off=0 bits=8 kind=identity
+F 03-undo-rec len off=8 bits=8 kind=counters
+F 03-undo-rec target off=16 bits=16 kind=link
+F 03-undo-rec offset off=32 bits=16 kind=link
+F 03-undo-rec event off=48 bits=16 kind=control
+R 04-control size=16
+F 04-control top off=0 bits=16 kind=control
+F 04-control used off=16 bits=16 kind=control
+F 04-control depth off=32 bits=8 kind=control
+F 04-control flags off=40 bits=8 kind=control
+F 04-control reserve off=48 bits=16 kind=reserve
+F 04-control seat off=64 bits=8 kind=seats
+F 04-control answerer off=72 bits=8 kind=seats
+F 04-control dkind off=80 bits=8 kind=stack
+F 04-control dflags off=88 bits=8 kind=stack
+F 04-control frame off=96 bits=16 kind=control
+F 04-control count off=112 bits=16 kind=stack
+R 04-frame-choose size=24
+F 04-frame-choose header off=0 bits=64 kind=control
+F 04-frame-choose ckind off=64 bits=8 kind=stack
+F 04-frame-choose seat off=72 bits=8 kind=seats
+F 04-frame-choose min off=80 bits=8 kind=stack
+F 04-frame-choose max off=88 bits=8 kind=stack
+F 04-frame-choose filter off=96 bits=16 kind=stack
+F 04-frame-choose dest off=112 bits=16 kind=control
+F 04-frame-choose reg off=128 bits=8 kind=control
+F 04-frame-choose picked off=136 bits=8 kind=stack
+F 04-frame-choose out off=144 bits=16 kind=stack
+F 04-frame-choose start off=160 bits=8 kind=seats
+F 04-frame-choose reserve off=168 bits=24 kind=reserve
+R 04-frame-game size=80
+F 04-frame-game header off=0 bits=64 kind=control
+F 04-frame-game start off=64 bits=8 kind=seats
+F 04-frame-game mull off=72 bits=8 kind=seats
+F 04-frame-game forced off=80 bits=16 kind=control
+F 04-frame-game ring_n off=96 bits=8 kind=control
+F 04-frame-game ring_at off=104 bits=8 kind=control
+F 04-frame-game reserve off=112 bits=16 kind=reserve
+F 04-frame-game ring[8] off=128 bits=512 kind=control
+R 04-frame-header size=8
+F 04-frame-header kind off=0 bits=8 kind=control
+F 04-frame-header flags off=8 bits=8 kind=control
+F 04-frame-header size off=16 bits=16 kind=control
+F 04-frame-header pc off=32 bits=16 kind=stack
+F 04-frame-header below off=48 bits=16 kind=control
+R 04-frame-priority size=16
+F 04-frame-priority header off=0 bits=64 kind=control
+F 04-frame-priority passes off=64 bits=8 kind=control
+F 04-frame-priority live off=72 bits=8 kind=seats
+F 04-frame-priority flags off=80 bits=8 kind=control
+F 04-frame-priority reserve off=88 bits=8 kind=reserve
+F 04-frame-priority team_passed off=96 bits=16 kind=seats
+F 04-frame-priority reserve2 off=112 bits=16 kind=reserve
+R 04-frame-resolve-sets size=88
+F 04-frame-resolve-sets k off=0 bits=8 kind=stack
+F 04-frame-resolve-sets collect off=8 bits=8 kind=control
+F 04-frame-resolve-sets pad off=16 bits=16 kind=reserve
+F 04-frame-resolve-sets batch off=32 bits=32 kind=control
+F 04-frame-resolve-sets set[0] off=64 bits=640 kind=link
+R 04-frame-resolve size=56
+F 04-frame-resolve header off=0 bits=64 kind=control
+F 04-frame-resolve obj off=64 bits=32 kind=identity
+F 04-frame-resolve routine off=96 bits=16 kind=stack
+F 04-frame-resolve ctl off=112 bits=8 kind=seats
+F 04-frame-resolve flags off=120 bits=8 kind=stack
+F 04-frame-resolve regs[8] off=128 bits=256 kind=stack
+F 04-frame-resolve iter off=384 bits=16 kind=stack
+F 04-frame-resolve dead off=400 bits=8 kind=stack
+F 04-frame-resolve pad off=408 bits=8 kind=reserve
+F 04-frame-resolve aux off=416 bits=32 kind=stack
+R 04-frame-step size=16
+F 04-frame-step header off=0 bits=64 kind=control
+F 04-frame-step step off=64 bits=8 kind=control
+F 04-frame-step phase off=72 bits=8 kind=control
+F 04-frame-step repeat off=80 bits=8 kind=control
+F 04-frame-step flags off=88 bits=8 kind=control
+F 04-frame-step step_no off=96 bits=8 kind=control
+F 04-frame-step prev off=104 bits=8 kind=control
+F 04-frame-step sba off=112 bits=8 kind=control
+F 04-frame-step reserve off=120 bits=8 kind=reserve
+R 04-frame-turn size=16
+F 04-frame-turn header off=0 bits=64 kind=control
+F 04-frame-turn turn_no off=64 bits=32 kind=seats
+F 04-frame-turn active off=96 bits=8 kind=seats
+F 04-frame-turn flags off=104 bits=8 kind=control
+F 04-frame-turn taken off=112 bits=8 kind=control
+F 04-frame-turn phase_at off=120 bits=8 kind=control
+R 04-turn-plan size=56
+F 04-turn-plan turn_no off=0 bits=32 kind=seats
+F 04-turn-plan active off=32 bits=8 kind=seats
+F 04-turn-plan cursor off=40 bits=8 kind=control
+F 04-turn-plan n_ins off=48 bits=4 kind=control
+F 04-turn-plan n_extra off=52 bits=4 kind=control
+F 04-turn-plan step_no off=56 bits=8 kind=control
+F 04-turn-plan skips[8] off=64 bits=128 kind=control
+F 04-turn-plan inserted[8] off=192 bits=128 kind=control
+F 04-turn-plan extra_turns[8] off=320 bits=128 kind=control
+R 05-cast-cand size=32
+F 05-cast-cand obj off=0 bits=32 kind=identity
+F 05-cast-cand ability off=32 bits=16 kind=stack
+F 05-cast-cand seat off=48 bits=8 kind=seats
+F 05-cast-cand ckind off=56 bits=4 kind=stack
+F 05-cast-cand verdict off=60 bits=2 kind=index
+F 05-cast-cand timing off=62 bits=2 kind=index
+F 05-cast-cand min_pips off=64 bits=112 kind=index
+F 05-cast-cand x_max off=176 bits=8 kind=index
+F 05-cast-cand tdep off=184 bits=8 kind=index
+F 05-cast-cand mp_gen off=192 bits=32 kind=dirty
+F 05-cast-cand gen off=224 bits=32 kind=dirty
+R 05-cast-frame size=64
+F 05-cast-frame header off=0 bits=64 kind=control
+F 05-cast-frame obj off=64 bits=32 kind=identity
+F 05-cast-frame ability off=96 bits=16 kind=stack
+F 05-cast-frame ckind off=112 bits=8 kind=stack
+F 05-cast-frame flags off=120 bits=8 kind=stack
+F 05-cast-frame seat off=128 bits=8 kind=seats
+F 05-cast-frame cursor off=136 bits=8 kind=stack
+F 05-cast-frame n_tgt off=144 bits=8 kind=stack
+F 05-cast-frame part off=152 bits=8 kind=stack
+F 05-cast-frame mark off=160 bits=32 kind=control
+F 05-cast-frame modes off=192 bits=32 kind=stack
+F 05-cast-frame plan off=224 bits=256 kind=stack
+F 05-cast-frame from off=480 bits=8 kind=zone
+F 05-cast-frame face off=488 bits=8 kind=stack
+F 05-cast-frame cast_as off=496 bits=8 kind=stack
+F 05-cast-frame reserve off=504 bits=8 kind=reserve
+R 05-cost-plan size=32
+F 05-cost-plan pips off=0 bits=112 kind=stack
+F 05-cost-plan x off=112 bits=16 kind=stack
+F 05-cost-plan life off=128 bits=16 kind=stack
+F 05-cost-plan addl off=144 bits=16 kind=stack
+F 05-cost-plan alt off=160 bits=8 kind=stack
+F 05-cost-plan split off=168 bits=8 kind=stack
+F 05-cost-plan legs[4] off=176 bits=64 kind=stack
+F 05-cost-plan reserve off=240 bits=16 kind=reserve
+R 05-linked-ability-record size=8
+F 05-linked-ability-record owner off=0 bits=32 kind=identity
+F 05-linked-ability-record link off=32 bits=16 kind=link
+F 05-linked-ability-record value off=48 bits=16 kind=link
+R 05-mana-pool size=64
+F 05-mana-pool cells[0..5] off=0 bits=192 kind=counters
+F 05-mana-pool cells[6..11] off=192 bits=192 kind=counters
+F 05-mana-pool riders[4] off=384 bits=128 kind=link
+R 05-mana-potential size=32
+F 05-mana-potential seat off=0 bits=8 kind=seats
+F 05-mana-potential coupled off=8 bits=8 kind=index
+F 05-mana-potential planes off=16 bits=8 kind=index
+F 05-mana-potential attr_any off=24 bits=8 kind=index
+F 05-mana-potential gen off=32 bits=32 kind=dirty
+F 05-mana-potential key[12] off=64 bits=192 kind=index
+R 05-mana-source size=4
+F 05-mana-source mask off=0 bits=6 kind=index
+F 05-mana-source attr off=6 bits=2 kind=index
+F 05-mana-source units off=8 bits=8 kind=index
+F 05-mana-source rclass off=16 bits=8 kind=index
+F 05-mana-source skind off=24 bits=4 kind=index
+F 05-mana-source flags off=28 bits=4 kind=index
+R 05-pip-vector size=14
+F 05-pip-vector W off=0 bits=8 kind=counters
+F 05-pip-vector U off=8 bits=8 kind=counters
+F 05-pip-vector B off=16 bits=8 kind=counters
+F 05-pip-vector R off=24 bits=8 kind=counters
+F 05-pip-vector G off=32 bits=8 kind=counters
+F 05-pip-vector C off=40 bits=8 kind=counters
+F 05-pip-vector S off=48 bits=8 kind=counters
+F 05-pip-vector generic off=56 bits=8 kind=counters
+F 05-pip-vector hybrid[10] off=64 bits=40 kind=counters
+F 05-pip-vector reserve off=104 bits=8 kind=reserve
+R 06-ce-entry size=32
+F 06-ce-entry src off=0 bits=32 kind=identity
+F 06-ce-entry ts off=32 bits=32 kind=status
+F 06-ce-entry scope off=64 bits=32 kind=link
+F 06-ce-entry routine off=96 bits=16 kind=effects
+F 06-ce-entry part off=112 bits=8 kind=effects
+F 06-ce-entry layer off=120 bits=8 kind=effects
+F 06-ce-entry record off=128 bits=16 kind=link
+F 06-ce-entry filter off=144 bits=16 kind=link
+F 06-ce-entry order off=160 bits=16 kind=status
+F 06-ce-entry value off=176 bits=16 kind=effects
+F 06-ce-entry flags off=192 bits=8 kind=status
+F 06-ce-entry zones off=200 bits=8 kind=zone
+F 06-ce-entry text_map off=208 bits=8 kind=chars
+F 06-ce-entry cluster off=216 bits=8 kind=effects
+F 06-ce-entry effect off=224 bits=16 kind=link
+F 06-ce-entry reserve off=240 bits=16 kind=reserve
+R 06-ce-record size=28
+F 06-ce-record src off=0 bits=32 kind=identity
+F 06-ce-record scope off=32 bits=32 kind=link
+F 06-ce-record ts off=64 bits=32 kind=status
+F 06-ce-record until off=96 bits=32 kind=effects
+F 06-ce-record routine off=128 bits=16 kind=effects
+F 06-ce-record part off=144 bits=8 kind=effects
+F 06-ce-record layer off=152 bits=8 kind=effects
+F 06-ce-record controller off=160 bits=4 kind=identity
+F 06-ce-record flags off=164 bits=4 kind=status
+F 06-ce-record dur_kind off=168 bits=8 kind=effects
+F 06-ce-record regs off=176 bits=48 kind=stack
+R 06-ch-entry size=48
+F 06-ch-entry signature off=0 bits=128 kind=chars
+F 06-ch-entry copy off=128 bits=32 kind=chars
+F 06-ch-entry name off=160 bits=32 kind=chars
+F 06-ch-entry power off=192 bits=16 kind=chars
+F 06-ch-entry toughness off=208 bits=16 kind=chars
+F 06-ch-entry gen off=224 bits=16 kind=dirty
+F 06-ch-entry changed off=240 bits=16 kind=dirty
+F 06-ch-entry subtypes off=256 bits=64 kind=chars
+F 06-ch-entry spill off=320 bits=16 kind=link
+F 06-ch-entry mana_value off=336 bits=8 kind=chars
+F 06-ch-entry controller off=344 bits=4 kind=identity
+F 06-ch-entry n_sub off=348 bits=4 kind=chars
+F 06-ch-entry flags off=352 bits=8 kind=status
+F 06-ch-entry text_map off=360 bits=8 kind=chars
+F 06-ch-entry granted off=368 bits=8 kind=chars
+F 06-ch-entry protection off=376 bits=8 kind=chars
+R 06-ch-spill size=16
+F 06-ch-spill next off=0 bits=16 kind=link
+F 06-ch-spill kind off=16 bits=8 kind=identity
+F 06-ch-spill count off=24 bits=8 kind=chars
+F 06-ch-spill items off=32 bits=96 kind=chars
+R 06-lki-spill-pool size=8
+F 06-lki-spill-pool free off=0 bits=16 kind=link
+F 06-lki-spill-pool used off=16 bits=16 kind=counters
+F 06-lki-spill-pool high off=32 bits=16 kind=counters
+F 06-lki-spill-pool reserve off=48 bits=16 kind=reserve
+R 06-lki-spill size=16
+F 06-lki-spill next off=0 bits=16 kind=link
+F 06-lki-spill kind off=16 bits=8 kind=identity
+F 06-lki-spill count off=24 bits=8 kind=chars
+F 06-lki-spill items off=32 bits=96 kind=chars
+R 06-locked-set size=64
+F 06-locked-set members off=0 bits=512 kind=link
+R 07-repl-entry size=16
+F 07-repl-entry source off=0 bits=32 kind=identity
+F 07-repl-entry routine off=32 bits=16 kind=effects
+F 07-repl-entry affected_filter off=48 bits=16 kind=effects
+F 07-repl-entry source_filter off=64 bits=16 kind=effects
+F 07-repl-entry kind off=80 bits=8 kind=index
+F 07-repl-entry qualifier off=88 bits=8 kind=index
+F 07-repl-entry class off=96 bits=3 kind=control
+F 07-repl-entry flags off=99 bits=5 kind=control
+F 07-repl-entry reserve off=104 bits=8 kind=reserve
+F 07-repl-entry shield off=112 bits=16 kind=link
+R 07-replace-frame size=112
+F 07-replace-frame header off=0 bits=64 kind=control
+F 07-replace-frame applied off=64 bits=160 kind=index
+F 07-replace-frame cand off=224 bits=160 kind=index
+F 07-replace-frame decider off=384 bits=8 kind=seats
+F 07-replace-frame step off=392 bits=8 kind=control
+F 07-replace-frame runs off=400 bits=8 kind=counters
+F 07-replace-frame result off=408 bits=8 kind=control
+F 07-replace-frame chosen off=416 bits=16 kind=stack
+F 07-replace-frame sub off=432 bits=16 kind=stack
+F 07-replace-frame batch off=448 bits=16 kind=control
+F 07-replace-frame count off=464 bits=16 kind=counters
+F 07-replace-frame cursor off=480 bits=16 kind=control
+F 07-replace-frame pay off=496 bits=16 kind=counters
+F 07-replace-frame rows[0] off=512 bits=128 kind=stack
+F 07-replace-frame run_first off=640 bits=16 kind=index
+F 07-replace-frame run_len off=656 bits=16 kind=index
+F 07-replace-frame run_applied off=672 bits=160 kind=index
+F 07-replace-frame payload off=832 bits=64 kind=stack
+R 07-shield size=16
+F 07-shield recipient off=0 bits=32 kind=identity
+F 07-shield source off=32 bits=32 kind=identity
+F 07-shield remaining off=64 bits=16 kind=counters
+F 07-shield source_filter off=80 bits=16 kind=effects
+F 07-shield rider off=96 bits=16 kind=effects
+F 07-shield controller off=112 bits=4 kind=identity
+F 07-shield expires off=116 bits=4 kind=status
+F 07-shield flags off=120 bits=8 kind=status
+R 08-delayed size=24
+F 08-delayed source off=0 bits=32 kind=identity
+F 08-delayed named off=32 bits=32 kind=identity
+F 08-delayed routine off=64 bits=16 kind=effects
+F 08-delayed subject_filter off=80 bits=16 kind=effects
+F 08-delayed named_lki off=96 bits=16 kind=link
+F 08-delayed expires off=112 bits=16 kind=status
+F 08-delayed kind off=128 bits=8 kind=index
+F 08-delayed qualifier off=136 bits=8 kind=index
+F 08-delayed controller off=144 bits=8 kind=seats
+F 08-delayed flags off=152 bits=8 kind=status
+F 08-delayed reserve off=160 bits=32 kind=reserve
+R 08-pending size=24
+F 08-pending source off=0 bits=32 kind=identity
+F 08-pending subject off=32 bits=32 kind=identity
+F 08-pending ability off=64 bits=16 kind=effects
+F 08-pending amount off=80 bits=16 kind=counters
+F 08-pending batch off=96 bits=16 kind=control
+F 08-pending source_lki off=112 bits=16 kind=link
+F 08-pending subject_lki off=128 bits=16 kind=link
+F 08-pending controller off=144 bits=8 kind=seats
+F 08-pending flags off=152 bits=8 kind=control
+F 08-pending group_at off=160 bits=16 kind=link
+F 08-pending reserve off=176 bits=16 kind=reserve
+R 08-trig-entry size=16
+F 08-trig-entry source off=0 bits=32 kind=identity
+F 08-trig-entry ability off=32 bits=16 kind=effects
+F 08-trig-entry subject_filter off=48 bits=16 kind=effects
+F 08-trig-entry condition off=64 bits=16 kind=effects
+F 08-trig-entry kind off=80 bits=8 kind=index
+F 08-trig-entry qualifier off=88 bits=8 kind=index
+F 08-trig-entry zones off=96 bits=8 kind=zone
+F 08-trig-entry flags off=104 bits=8 kind=control
+F 08-trig-entry row off=112 bits=16 kind=link
+R 08-trig-mark size=8
+F 08-trig-mark source off=0 bits=32 kind=identity
+F 08-trig-mark ability off=32 bits=16 kind=effects
+F 08-trig-mark last_turn off=48 bits=15 kind=status
+F 08-trig-mark on_stack off=63 bits=1 kind=stack
+R 09-legend-group size=4
+F 09-legend-group name off=0 bits=16 kind=chars
+F 09-legend-group controller off=16 bits=8 kind=seats
+F 09-legend-group count off=24 bits=8 kind=counters
+R 09-sba-frame size=16
+F 09-sba-frame header off=0 bits=64 kind=control
+F 09-sba-frame batch off=64 bits=16 kind=control
+F 09-sba-frame step off=80 bits=8 kind=control
+F 09-sba-frame passes off=88 bits=8 kind=counters
+F 09-sba-frame count off=96 bits=16 kind=counters
+F 09-sba-frame choice off=112 bits=8 kind=control
+F 09-sba-frame seat off=120 bits=8 kind=seats
+R 10-block-pair size=4
+F 10-block-pair blocker off=0 bits=16 kind=link
+F 10-block-pair attacker off=16 bits=16 kind=link
+R 10-combat-header size=20
+F 10-combat-header phase_ix off=0 bits=8 kind=control
+F 10-combat-header attacking_seat off=8 bits=8 kind=seats
+F 10-combat-header defending off=16 bits=8 kind=seats
+F 10-combat-header flags off=24 bits=8 kind=control
+F 10-combat-header n_combatants off=32 bits=16 kind=counters
+F 10-combat-header n_pairs off=48 bits=16 kind=counters
+F 10-combat-header batch off=64 bits=16 kind=control
+F 10-combat-header reserve off=80 bits=48 kind=reserve
+F 10-combat-header attacked_seats off=128 bits=32 kind=seats
+R 10-combatant size=16
+F 10-combatant obj off=0 bits=32 kind=identity
+F 10-combatant target off=32 bits=32 kind=identity
+F 10-combatant declared_target off=64 bits=32 kind=identity
+F 10-combatant flags off=96 bits=8 kind=status
+F 10-combatant band off=104 bits=4 kind=link
+F 10-combatant spare4 off=108 bits=4 kind=reserve
+F 10-combatant reserve off=112 bits=16 kind=reserve
+R 10-flow-arc size=12
+F 10-flow-arc to off=0 bits=16 kind=link
+F 10-flow-arc next off=16 bits=16 kind=link
+F 10-flow-arc rev off=32 bits=16 kind=link
+F 10-flow-arc cap off=48 bits=16 kind=counters
+F 10-flow-arc flow off=64 bits=16 kind=counters
+F 10-flow-arc cost off=80 bits=16 kind=effects
+R 10-flow-node size=12
+F 10-flow-node dist off=0 bits=32 kind=counters
+F 10-flow-node potential off=32 bits=32 kind=counters
+F 10-flow-node first off=64 bits=16 kind=link
+F 10-flow-node prev off=80 bits=16 kind=link
+R 10-frame-attackers size=32
+F 10-frame-attackers header off=0 bits=64 kind=control
+F 10-frame-attackers seat off=64 bits=8 kind=seats
+F 10-frame-attackers flags off=72 bits=8 kind=control
+F 10-frame-attackers cursor off=80 bits=16 kind=control
+F 10-frame-attackers declared off=96 bits=16 kind=counters
+F 10-frame-attackers bound off=112 bits=16 kind=counters
+F 10-frame-attackers mark off=128 bits=32 kind=control
+F 10-frame-attackers batch off=160 bits=16 kind=control
+F 10-frame-attackers reserve off=176 bits=80 kind=reserve
+R 10-frame-blockers size=32
+F 10-frame-blockers header off=0 bits=64 kind=control
+F 10-frame-blockers seat off=64 bits=8 kind=seats
+F 10-frame-blockers flags off=72 bits=8 kind=control
+F 10-frame-blockers cursor off=80 bits=16 kind=control
+F 10-frame-blockers done off=96 bits=8 kind=seats
+F 10-frame-blockers spare off=104 bits=8 kind=reserve
+F 10-frame-blockers declared off=112 bits=16 kind=counters
+F 10-frame-blockers mark off=128 bits=32 kind=control
+F 10-frame-blockers batch off=160 bits=16 kind=control
+F 10-frame-blockers reserve off=176 bits=80 kind=reserve
+R 10-frame-damage size=24
+F 10-frame-damage header off=0 bits=64 kind=control
+F 10-frame-damage step off=64 bits=8 kind=control
+F 10-frame-damage flags off=72 bits=8 kind=control
+F 10-frame-damage cursor off=80 bits=16 kind=control
+F 10-frame-damage left off=96 bits=16 kind=counters
+F 10-frame-damage batch off=112 bits=16 kind=control
+F 10-frame-damage reserve off=128 bits=64 kind=reserve
+R 11-copy-value size=4
+F 11-copy-value card off=0 bits=16 kind=identity
+F 11-copy-value face off=16 bits=8 kind=identity
+F 11-copy-value patch off=24 bits=8 kind=link
+R 11-face-state size=6
+F 11-face-state base off=0 bits=32 kind=identity
+F 11-face-state cast_as off=32 bits=8 kind=stack
+F 11-face-state down off=40 bits=8 kind=status
+R 11-patch size=24
+F 11-patch parent off=0 bits=8 kind=link
+F 11-patch kinds off=8 bits=8 kind=status
+F 11-patch refs off=16 bits=8 kind=status
+F 11-patch colours off=24 bits=8 kind=chars
+F 11-patch name off=32 bits=32 kind=chars
+F 11-patch cost off=64 bits=32 kind=chars
+F 11-patch types off=96 bits=16 kind=chars
+F 11-patch supertypes off=112 bits=8 kind=chars
+F 11-patch power off=120 bits=8 kind=chars
+F 11-patch toughness off=128 bits=8 kind=chars
+F 11-patch reserve off=136 bits=8 kind=reserve
+F 11-patch subtype off=144 bits=16 kind=chars
+F 11-patch ability off=160 bits=16 kind=chars
+F 11-patch ability2 off=176 bits=16 kind=chars
+R 11-pile size=48
+F 11-pile obj off=0 bits=32 kind=identity
+F 11-pile len off=32 bits=8 kind=link
+F 11-pile flags off=40 bits=8 kind=status
+F 11-pile reserve off=48 bits=16 kind=reserve
+F 11-pile comp 0 (top) off=64 bits=32 kind=link
+F 11-pile comp 1 off=96 bits=32 kind=link
+F 11-pile comp 2 off=128 bits=32 kind=link
+F 11-pile comp 3 off=160 bits=32 kind=link
+F 11-pile comp 4 off=192 bits=32 kind=link
+F 11-pile comp 5 off=224 bits=32 kind=link
+F 11-pile comp 6 off=256 bits=32 kind=link
+F 11-pile comp 7 off=288 bits=32 kind=link
+F 11-pile comp 8 off=320 bits=32 kind=link
+F 11-pile comp 9 off=352 bits=32 kind=link
+R 12-blob-effect size=24
+F 12-blob-effect source off=0 bits=16 kind=identity
+F 12-blob-effect ability off=16 bits=8 kind=stack
+F 12-blob-effect layer off=24 bits=8 kind=effects
+F 12-blob-effect rank off=32 bits=16 kind=effects
+F 12-blob-effect duration off=48 bits=8 kind=effects
+F 12-blob-effect flags off=56 bits=8 kind=effects
+F 12-blob-effect values[0..4] off=64 bits=64 kind=effects
+F 12-blob-effect locked_at off=128 bits=16 kind=link
+F 12-blob-effect locked_len off=144 bits=16 kind=link
+F 12-blob-effect reserve off=160 bits=32 kind=reserve
+R 12-blob-header size=32
+F 12-blob-header magic off=0 bits=32 kind=identity
+F 12-blob-header schema off=32 bits=16 kind=identity
+F 12-blob-header level off=48 bits=8 kind=control
+F 12-blob-header seats off=56 bits=8 kind=seats
+F 12-blob-header cr_edition off=64 bits=32 kind=identity
+F 12-blob-header card_table_len off=96 bits=16 kind=identity
+F 12-blob-header objects off=112 bits=16 kind=objects
+F 12-blob-header hash off=128 bits=128 kind=identity
+R 12-blob-object size=40
+F 12-blob-object cix off=0 bits=16 kind=identity
+F 12-blob-object card off=16 bits=16 kind=identity
+F 12-blob-object face off=32 bits=8 kind=identity
+F 12-blob-object zone off=40 bits=8 kind=zone
+F 12-blob-object pos off=48 bits=16 kind=zone
+F 12-blob-object owner off=64 bits=4 kind=identity
+F 12-blob-object controller off=68 bits=4 kind=identity
+F 12-blob-object known_to off=72 bits=8 kind=zone
+F 12-blob-object status off=80 bits=16 kind=status
+F 12-blob-object damage off=96 bits=16 kind=counters
+F 12-blob-object attached_to off=112 bits=16 kind=link
+F 12-blob-object copy_of off=128 bits=16 kind=link
+F 12-blob-object rank off=144 bits=16 kind=status
+F 12-blob-object chosen off=160 bits=32 kind=stack
+F 12-blob-object counters[0] off=192 bits=32 kind=counters
+F 12-blob-object counters[1] off=224 bits=32 kind=counters
+F 12-blob-object counters[2] off=256 bits=32 kind=counters
+F 12-blob-object spill off=288 bits=16 kind=counters
+F 12-blob-object cmdr off=304 bits=8 kind=identity
+F 12-blob-object reserve off=312 bits=8 kind=reserve
+R 12-blob-pending size=16
+F 12-blob-pending source off=0 bits=16 kind=identity
+F 12-blob-pending ability off=16 bits=8 kind=stack
+F 12-blob-pending controller off=24 bits=8 kind=identity
+F 12-blob-pending captured[0..4] off=32 bits=64 kind=link
+F 12-blob-pending flags off=96 bits=8 kind=control
+F 12-blob-pending expiry off=104 bits=8 kind=control
+F 12-blob-pending reserve off=112 bits=16 kind=reserve
+R 12-blob-seat size=152
+F 12-blob-seat life off=0 bits=32 kind=seats
+F 12-blob-seat lands_played off=32 bits=8 kind=seats
+F 12-blob-seat status off=40 bits=8 kind=seats
+F 12-blob-seat designations off=48 bits=16 kind=status
+F 12-blob-seat counters[0..8] off=64 bits=256 kind=counters
+F 12-blob-seat pool[0..16] off=320 bits=512 kind=counters
+F 12-blob-seat cmd_casts off=832 bits=16 kind=seats
+F 12-blob-seat speed off=848 bits=8 kind=seats
+F 12-blob-seat reserve off=856 bits=8 kind=reserve
+F 12-blob-seat cmd_damage off=864 bits=128 kind=counters
+F 12-blob-seat history off=992 bits=192 kind=control
+F 12-blob-seat reserve2 off=1184 bits=32 kind=reserve
+R 12-blob-stack size=24
+F 12-blob-stack cix off=0 bits=16 kind=identity
+F 12-blob-stack kind off=16 bits=8 kind=stack
+F 12-blob-stack ability off=24 bits=8 kind=stack
+F 12-blob-stack controller off=32 bits=8 kind=identity
+F 12-blob-stack reserve off=40 bits=8 kind=reserve
+F 12-blob-stack modes off=48 bits=16 kind=stack
+F 12-blob-stack x off=64 bits=16 kind=stack
+F 12-blob-stack targets[0..4] off=80 bits=64 kind=link
+F 12-blob-stack target_spill off=144 bits=16 kind=link
+F 12-blob-stack paid off=160 bits=32 kind=stack
+R 12-blob-turn size=16
+F 12-blob-turn turn off=0 bits=16 kind=control
+F 12-blob-turn active off=16 bits=8 kind=seats
+F 12-blob-turn step off=24 bits=8 kind=control
+F 12-blob-turn priority off=32 bits=8 kind=seats
+F 12-blob-turn passes off=40 bits=8 kind=control
+F 12-blob-turn starting off=48 bits=8 kind=seats
+F 12-blob-turn left off=56 bits=8 kind=seats
+F 12-blob-turn extra_turns off=64 bits=64 kind=control
+R 12-intent size=8
+F 12-intent kind off=0 bits=8 kind=control
+F 12-intent seat off=8 bits=8 kind=seats
+F 12-intent n_items off=16 bits=8 kind=counters
+F 12-intent flags off=24 bits=8 kind=control
+F 12-intent subject off=32 bits=16 kind=identity
+F 12-intent ability off=48 bits=8 kind=stack
+F 12-intent reserve off=56 bits=8 kind=reserve
+R 13-seat-cmdr size=12
+F 13-seat-cmdr cmd_card[0] off=0 bits=16 kind=identity
+F 13-seat-cmdr cmd_card[1] off=16 bits=16 kind=identity
+F 13-seat-cmdr cmd_casts[0] off=32 bits=8 kind=counters
+F 13-seat-cmdr cmd_casts[1] off=40 bits=8 kind=counters
+F 13-seat-cmdr identity off=48 bits=8 kind=identity
+F 13-seat-cmdr cmdr_flags off=56 bits=8 kind=status
+F 13-seat-cmdr left_turn off=64 bits=16 kind=seats
+F 13-seat-cmdr left_step off=80 bits=8 kind=seats
+F 13-seat-cmdr reserve off=88 bits=8 kind=reserve
+R 13-seat-header size=8
+F 13-seat-header n_seats off=0 bits=8 kind=seats
+F 13-seat-header starting off=8 bits=8 kind=seats
+F 13-seat-header active off=16 bits=8 kind=seats
+F 13-seat-header priority off=24 bits=8 kind=seats
+F 13-seat-header left off=32 bits=8 kind=seats
+F 13-seat-header winners off=40 bits=8 kind=status
+F 13-seat-header format off=48 bits=8 kind=identity
+F 13-seat-header flags off=56 bits=8 kind=status
+R 15-frame-subgame size=24
+F 15-frame-subgame header off=0 bits=64 kind=control
+F 15-frame-subgame seed off=64 bits=64 kind=identity
+F 15-frame-subgame seats off=128 bits=8 kind=seats
+F 15-frame-subgame depth off=136 bits=8 kind=control
+F 15-frame-subgame carry off=144 bits=8 kind=status
+F 15-frame-subgame winners off=152 bits=8 kind=seats
+F 15-frame-subgame held off=160 bits=16 kind=counters
+F 15-frame-subgame restarts off=176 bits=8 kind=counters
+F 15-frame-subgame reserve off=184 bits=8 kind=reserve
+R 15-header-reserve size=16
+F 15-header-reserve day_night off=0 bits=8 kind=status
+F 15-header-reserve options off=8 bits=8 kind=status
+F 15-header-reserve planar_ctl off=16 bits=8 kind=seats
+F 15-header-reserve nest_depth off=24 bits=8 kind=control
+F 15-header-reserve markers off=32 bits=16 kind=seats
+F 15-header-reserve marker_drop off=48 bits=16 kind=seats
+F 15-header-reserve reserve off=64 bits=64 kind=reserve
+R 15-seat-reserve size=8
+F 15-seat-reserve flags off=0 bits=8 kind=status
+F 15-seat-reserve team off=8 bits=8 kind=seats
+F 15-seat-reserve range off=16 bits=8 kind=seats
+F 15-seat-reserve hand_mod off=24 bits=8 kind=counters
+F 15-seat-reserve life_mod off=32 bits=16 kind=counters
+F 15-seat-reserve reserve off=48 bits=16 kind=reserve
+R 15-slot-origin size=8
+F 15-slot-origin origin off=0 bits=16 kind=identity
+F 15-slot-origin cmdr off=16 bits=8 kind=identity
+F 15-slot-origin reserve off=24 bits=40 kind=reserve
+R 15-sticker size=16
+F 15-sticker obj off=0 bits=32 kind=identity
+F 15-sticker sticker off=32 bits=16 kind=identity
+F 15-sticker owner off=48 bits=8 kind=seats
+F 15-sticker sticker_kind off=56 bits=8 kind=chars
+F 15-sticker value off=64 bits=32 kind=chars
+F 15-sticker ts off=96 bits=32 kind=status
+R lki size=64
+F lki old off=0 bits=32 kind=identity
+F lki new_ref off=32 bits=32 kind=identity
+F lki from off=64 bits=8 kind=zone
+F lki to off=72 bits=8 kind=zone
+F lki owner off=80 bits=4 kind=identity
+F lki controller off=84 bits=4 kind=identity
+F lki refs off=88 bits=8 kind=status
+F lki attached off=96 bits=32 kind=link
+F lki chars_copy off=128 bits=384 kind=chars
+R slot size=64
+F slot incarnation off=0 bits=16 kind=zone
+F slot card off=16 bits=16 kind=identity
+F slot face off=32 bits=8 kind=identity
+F slot zone off=40 bits=8 kind=zone
+F slot owner off=48 bits=4 kind=identity
+F slot controller off=52 bits=4 kind=status
+F slot known off=56 bits=8 kind=zone
+F slot status off=64 bits=16 kind=status
+F slot damage off=80 bits=16 kind=counters
+F slot timestamp off=96 bits=32 kind=status
+F slot attached off=128 bits=32 kind=link
+F slot stack_source off=160 bits=32 kind=stack
+F slot counters[0] off=192 bits=32 kind=counters
+F slot counters[1] off=224 bits=32 kind=counters
+F slot counters[2] off=256 bits=32 kind=counters
+F slot spill off=288 bits=16 kind=counters
+F slot cast_x off=304 bits=16 kind=stack
+F slot cast_flags off=320 bits=16 kind=stack
+F slot stack_ability off=336 bits=16 kind=stack
+F slot targets_at off=352 bits=16 kind=stack
+F slot choice_at off=368 bits=16 kind=stack
+F slot pile off=384 bits=16 kind=link
+F slot cast_as off=400 bits=8 kind=stack
+F slot down off=408 bits=8 kind=status
+F slot base off=416 bits=32 kind=chars
+F slot origin off=448 bits=16 kind=identity
+F slot cmdr off=464 bits=8 kind=identity
+F slot ctl_base off=472 bits=8 kind=status
+F slot attach_head off=480 bits=16 kind=link
+F slot attach_next off=496 bits=16 kind=link
