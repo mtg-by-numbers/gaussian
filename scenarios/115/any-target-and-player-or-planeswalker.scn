@@ -25,7 +25,14 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 cast @dart target @hound
+p1 cast @dart
+
+[expect]
+decision p1 choose
+offered target @hound
+
+[actions]
+p1 choose target @hound
 p1 pass
 p2 pass
 p1 cast @dart2 target p2

@@ -127,12 +127,15 @@ pub struct PartRow {
 }
 
 /// Runtime condition codes for [`StaticRow::cond`]: 0 is unconditional, 1 is
-/// monarch (CR 726.5). Matches `gx_view::ce::part::static_cond`.
+/// monarch (CR 726.5), 2 is ten or more permanents (CR 702.131b). Matches
+/// `gx_view::ce::part::static_cond`.
 pub mod cond {
     /// Unconditional static ability.
     pub const NONE: u8 = 0;
     /// Applies only while some player is the monarch (CR 726.5).
     pub const MONARCH: u8 = 1;
+    /// Ascend on a permanent: controller has ten or more permanents (CR 702.131b).
+    pub const TEN_PERMANENTS: u8 = 2;
 }
 
 /// One static ability: its parts, in printed order, and its condition code.
@@ -140,8 +143,11 @@ pub mod cond {
 pub struct StaticRow {
     /// One per change.
     pub parts: Vec<PartRow>,
-    /// Condition code ([`cond`]): `0` unconditional, `1` monarch (CR 726.5).
+    /// Condition code ([`cond`]): `0` unconditional, `1` monarch (CR 726.5),
+    /// `2` ten or more permanents (CR 702.131b).
     pub cond: u8,
+    /// Whether this static is Ascend on a permanent (CR 702.131b).
+    pub ascend: bool,
 }
 
 /// A face's static abilities, in printed order (`layout::Row::statics`).
@@ -319,6 +325,12 @@ pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
     let cond = match s.cond {
         None => cond::NONE,
         Some(StaticCond::Monarch) => cond::MONARCH,
+        Some(StaticCond::TenPermanents) => cond::TEN_PERMANENTS,
     };
-    Ok(StaticRow { parts, cond })
+    let ascend = cond == cond::TEN_PERMANENTS && parts.is_empty();
+    Ok(StaticRow {
+        parts,
+        cond,
+        ascend,
+    })
 }

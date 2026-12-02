@@ -35,6 +35,9 @@ pub enum Scope {
 pub enum StaticCond {
     /// Applies only while some player is the monarch (CR 726.5).
     Monarch,
+    /// Ascend on a permanent: controller gets the city's blessing upon
+    /// controlling ten or more permanents (CR 702.131b).
+    TenPermanents,
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an

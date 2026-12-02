@@ -255,19 +255,19 @@ fn castable_card<
     let Some(spell) = prog.spell(card, face).filter(|_| in_hand || command) else {
         return Ok(false);
     };
-    // 307.5, 117.1a: a sorcery needs the active seat, an empty stack and a
-    // main phase (audit W4B-2, REVIEW-main F11).
-    // 702.8a: flash, read from the printed face (a card in hand or in the
-    // command zone), lets it be cast any time an instant could.
+    // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
+    // 305.9, 311.2..315.3, 118.6, 205.4e: no-cost, uncastable, or legendary spell without a legend.
     let printed = prog.face(card, face);
-    let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
-    // 305.9, 311.2, 312.2, 313.2, 314.2, 315.3, 118.6: lands, command-zone
-    // types and faces with no mana cost cannot be cast by mana cost.
-    if printed.types & UNCASTABLE != 0 || printed.no_cost {
+    if printed.no_cost {
+        return Ok(false);
+    }
+    if printed.types & origin::TYPE_GATE != 0
+        && !origin::type_gate_ok(cx, seat, printed.types, printed.supertypes)
+    {
         return Ok(false);
     }
     if spell.timing == Timing::Sorcery
-        && !flash
+        && printed.keywords & gx_view::chars::kw::FLASH == 0
         && (header_byte(cx.g, offset_of!(SeatHeader, active)) != seat
             || !stack_empty(cx.g)
             || !main_phase(cx.g))
@@ -506,11 +506,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 }
                 return Ok(Flow::Continue);
             }
-            Ok(Flow::Decide(Ask {
-                seat,
-                answerer: seat,
-                kind: DecisionKind::Choose,
-            }))
+            Ok(ask(seat))
         }
         stage::CHECK => {
             if !modes::targets_legal(cx, o, &spell)? {

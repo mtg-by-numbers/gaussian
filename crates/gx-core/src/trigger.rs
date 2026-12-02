@@ -485,6 +485,9 @@ pub fn after_write<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Siz
 where
     G::Derived: Buffer,
 {
+    if pcx.prog.has_ascend() {
+        crate::control::ascend::grant_before_triggers::<J, L, G>(g, d, log, pcx, batch)?;
+    }
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
     m.n = 0;

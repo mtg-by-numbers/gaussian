@@ -9,8 +9,12 @@ use super::Before;
 use crate::dsl::{Action, Arg, Expect, Verb};
 use crate::run::{Observed, Refusal};
 use gx_prog::op::Opcode;
+use gx_prog::spell::Timing;
+use gx_prog::subtype_kinds::ty::{INSTANT, SORCERY};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::Face;
+use gx_view::sba_cand::ty::LEGENDARY;
 use std::any::Any;
 
 group! {
@@ -48,6 +52,10 @@ group! {
     /// `triggered unattached` is compiled as plain `On::Leave`, firing even
     /// when the leaving permanent was unattached (CR 603.10c).
     UnattachedIsLeave,
+    /// Legendary instants and sorceries lose the legendary supertype, so
+    /// they can be cast without controlling a legendary creature or
+    /// planeswalker (CR 205.4e).
+    LegendarySpellsUnrestricted,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -67,6 +75,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::MovedKeepsCounters, &["122.2"]),
     (M::GraveyardControllerNotOwner, &["108.4", "108.4a"]),
     (M::UnattachedIsLeave, &["603.10c"]),
+    (M::LegendarySpellsUnrestricted, &["205.4e"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
@@ -85,12 +94,21 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LkiHostForgotten, "gx-core::trigger"),
     (M::LkiHostForgotten, "gx-core::exec"),
     (M::UnattachedIsLeave, "gx-core::trigger"),
+    (M::LegendarySpellsUnrestricted, "gx-core::control::cast"),
 ];
 
 /// Counters a moved object had, by handle: `(handle, kind, count)`.
 type Counters = Vec<(String, String, u32)>;
 
 impl super::hooks::Hooks for M {
+    /// [`M::LegendarySpellsUnrestricted`]: clears the legendary supertype on
+    /// instant and sorcery faces (CR 205.4e).
+    fn row(self, _d: &crate::dsl::Def, face: &mut Face, _timing: &mut Timing) {
+        if self == M::LegendarySpellsUnrestricted && face.types & (INSTANT | SORCERY) != 0 {
+            face.supertypes &= !LEGENDARY;
+        }
+    }
+
     /// [`M::PlayIsMove`]: the land goes to the battlefield by a move.
     fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
         if self != M::PlayIsMove || a.verb != Verb::Play {

@@ -9,7 +9,7 @@ seats 4
 format commander
 tag commander cast cost
 
-def "Quill Regent" legendary instant cost {1} does "RET"
+def "Quill Regent" instant cost {1} does "RET"
 
 [setup]
 commander p1 "Quill Regent" as @regent

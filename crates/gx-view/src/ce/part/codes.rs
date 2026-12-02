@@ -75,18 +75,28 @@ pub mod case_gate {
     }
 }
 
-/// Static ability condition codes (CR 726.5): matches `gx_compile::statics::cond`.
+/// Static ability condition codes (CR 726.5, 702.131b, 702.131d): 0 to 2 match
+/// `gx_compile::statics::cond`; 3 is the view-level city's-blessing gate.
 pub mod static_cond {
     /// Unconditional static ability.
     pub const NONE: u8 = 0;
     /// Applies only while some player is the monarch (CR 726.5).
     pub const MONARCH: u8 = 1;
+    /// Ascend on a permanent: controller has ten or more permanents (CR 702.131b).
+    /// Carried as a static row with no layer parts; checked by `gx-core::control::ascend`.
+    pub const TEN_PERMANENTS: u8 = 2;
+    /// Applies only while the static's controller holds the city's blessing
+    /// (CR 702.131c, 702.131d).
+    pub const CITYS_BLESSING: u8 = 3;
 
-    /// Whether a static with condition `code` applies given `monarch`.
+    /// Whether a static with condition `code` applies given `monarch` and
+    /// whether its controller holds the city's blessing.
     #[inline]
-    pub const fn active(code: u8, monarch: bool) -> bool {
+    pub const fn active(code: u8, monarch: bool, controller_blessed: bool) -> bool {
         match code {
             MONARCH => monarch,
+            TEN_PERMANENTS => false,
+            CITYS_BLESSING => controller_blessed,
             _ => true,
         }
     }

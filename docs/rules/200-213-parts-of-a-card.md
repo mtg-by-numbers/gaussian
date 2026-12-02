@@ -120,7 +120,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 205.4b | Supertypes are independent of card type | `gx-view::chars` layer 4 changes them separately | `view` | follows |
 | 205.4c | Basic land | `gx-compile::filter` atom basic and land | `filter` | follows |
 | 205.4d | Legendary permanents and the legend rule | `gx-core::control::sba` (704.5j) | `check` | follows |
-| 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-view::cast_cand` casting restriction check | `check` | follows |
+| 205.4e | Legendary instants and sorceries need a legendary creature or planeswalker | `gx-core::control::cast` `castable_card` | `check` | follows |
 | 205.4f | World permanents and the world rule | `gx-core::control::sba` (704.5k) | `check` | follows |
 | 205.4g | Snow permanents | `gx-compile::filter` supertype atom | `filter` | follows |
 | 205.4h | Ongoing schemes are exempt from the scheme SBA | `gx-core::control::sba` (704.6e) | `check` | n/a |

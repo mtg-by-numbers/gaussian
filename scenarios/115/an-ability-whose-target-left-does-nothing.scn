@@ -24,7 +24,14 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 activate @adept target @hound
+p1 activate @adept
+
+[expect]
+decision p1 choose
+offered target @hound
+
+[actions]
+p1 choose target @hound
 p1 op EXILE @hound
 p1 pass
 p2 pass

@@ -84,9 +84,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 702.131 | Ascend: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.131a | Ascend on an instant or sorcery: blessing on resolution at ten permanents | `gx-compile::routine` head op `DESIGNATE` (the city's blessing) with the count condition | `op` | follows |
-| 702.131b | Ascend on a permanent: blessing any time you control ten permanents | `gx-core::control::sba` seat check pass (not a 704 action, run with it), reads `ZONE` counts | `check` | follows |
+| 702.131b | Ascend on a permanent: blessing any time you control ten permanents | `gx-core::control::ascend` seat check from `before_priority` (not a 704 action) and `gx-ir::statics` `StaticCond::TenPermanents`, counting phased-in permanents via `chars` | `check` | follows |
 | 702.131c | Ascend: the city's blessing is a player designation, permanent for the game | seat `DESIGNATION` bit; `Designate` event | `event` | follows |
-| 702.131d | Ascend: continuous effects reapplied before trigger checks | `gx-view::derive` refresh before `trig_index` sees the `Designate` event | `view` | follows |
+| 702.131d | Ascend: continuous effects reapplied before trigger checks | `gx-core::control::ascend` post-write check in `trigger::after_write` emits `Designate` before `gx-view::derive` refreshes `ce`, `chars` and `trig_index` | `view` | follows |
 | 702.145 | Daybound and nightbound: group title | `gx-compile::keyword` keyword row | `compile` | follows |
 | 702.145a | Daybound and nightbound are on opposite faces of DFCs | `gx-compile::layout` face rows | `compile` | follows |
 | 702.145b | Daybound: enter transformed at night; can't transform except by day/night | `gx-core::replace` entry face; transform ban check in the `SetFace` (transform) op | `index` | follows |

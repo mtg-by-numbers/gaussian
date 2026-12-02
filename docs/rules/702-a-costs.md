@@ -66,23 +66,23 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
-| 702.27-702.27a | Buyback: optional additional cost; the spell returns to hand as it resolves | `gx-core::control::cast` cast option at 601.2b; `control::resolve` destination | `op` | follows |
+| 702.27-702.27a | Buyback: optional additional cost; the spell returns to hand as it resolves | `gx-core::control::cast` cast option at 601.2b; `control::resolve` destination | `op` | follows; gx unbuilt |
 | 702.33-702.33c | Kicker: optional additional costs, "and/or", multikicker | `gx-core::control::cast::kick` stage-1 cast options before modes at 601.2b, `CostPlan.addl` and `StackWord` pool 3 (`FLAGS`), counted for multikicker | `decision` | follows |
 | 702.33d-702.33g | Kicker: kicked status, linked abilities, targets only when kicked | `gx-core::exec` `GET` props `KICKS`, `KICK_0`, `KICK_1` from `cast_flags` bits 0 to 9 (kept onto the battlefield and copied by `CopyStack`; a departed object reads its kicks from LKI); IR lowering and 702.33g kicked-only targets wait on protected `gx-ir` | `op` | follows |
 | 702.33h | Kicker: sticker kicker | `gx-compile::keyword` kicker plus an additional-cost static | `compile` | unknown: sticker kicker (Unfinity) not checked |
 | 702.37-702.37d | Morph and megamorph: casting face down as a 2/2 for {3} | `gx-core::control::cast` face-down cast option (CR 708.4); keyword lowers and compiles (#1073a); the face-down cast is #1073b; real cards cast it only once `RealBook` serves the fact (owner question) | `frame` | partial |
 | 702.37e-702.37g | Morph: turning face up as a special action; X in the morph cost | `gx-core::legal` special action, `TurnFaceUp` event | `event` | follows 2 of 3; n/a 702.37g: cross-reference to 708 |
 | 702.41-702.41b | Affinity: costs {1} less for each matching permanent; instances are cumulative | `gx-core::control::cast::affinity`, summed with the spell's own reduction (601.2f) | `op` | follows |
-| 702.42-702.42b | Entwine: pay to choose all modes of a modal spell | `gx-core::control::cast` mode choice 601.2b with an entwine cost | `decision` | follows |
-| 702.47-702.47e | Splice: splice onto a subtype: reveal, pay, add the effect; the card stays in hand | `gx-core::control::cast` splice step at 601.2b; spliced routine appended | `frame` | follows |
-| 702.48-702.48c | Offering: cast any time you could cast an instant by sacrificing a matching permanent, reducing the cost | `gx-core::control::cast` cast option with a sacrifice cost and a reduction | `op` | follows |
-| 702.51-702.51d | Convoke: tap creatures to help pay; convoked creatures are recorded | `gx-core::cost` payment step 601.2h with creature taps; `mana_potential` counts them | `op` | follows |
-| 702.56-702.56b | Replicate: pay any number of times; copy once per payment | `gx-core::control::cast` counted cast option plus a cast trigger in `trig_index` | `index` | follows |
-| 702.66-702.66c | Delve: exile graveyard cards to pay generic mana; not an additional cost | `gx-core::cost` payment step 601.2h | `op` | follows |
-| 702.74-702.74a | Evoke: alternative cost; sacrificed on entering when evoked | `gx-core::control::cast` cast option plus an enters trigger | `frame` | follows |
-| 702.76-702.76a | Prowl: alternative cost if a creature of a shared type dealt combat damage to a player this turn | `gx-core::control::cast` cast option with a `HISTORY` condition | `check` | follows |
-| 702.78-702.78b | Conspire: tap two creatures sharing a colour as you cast; copy the spell | `gx-core::control::cast` cast option plus a cast trigger in `trig_index` | `index` | follows |
-| 702.96-702.96c | Overload: alternative cost; the text’s "target" becomes "each" | `gx-core::control::cast` cast option selecting the overloaded routine compiled beside the normal one | `compile` | follows |
+| 702.42-702.42b | Entwine: pay to choose all modes of a modal spell | `gx-core::control::cast` mode choice 601.2b with an entwine cost | `decision` | follows; gx unbuilt |
+| 702.47-702.47e | Splice: splice onto a subtype: reveal, pay, add the effect; the card stays in hand | `gx-core::control::cast` splice step at 601.2b; spliced routine appended | `frame` | follows; gx unbuilt |
+| 702.48-702.48c | Offering: cast any time you could cast an instant by sacrificing a matching permanent, reducing the cost | `gx-core::control::cast` cast option with a sacrifice cost and a reduction | `op` | follows; gx unbuilt |
+| 702.51-702.51d | Convoke: tap creatures to help pay; convoked creatures are recorded | `gx-core::cost` payment step 601.2h with creature taps; `mana_potential` counts them | `op` | follows; gx unbuilt |
+| 702.56-702.56b | Replicate: pay any number of times; copy once per payment | `gx-core::control::cast` counted cast option plus a cast trigger in `trig_index` | `index` | follows; gx unbuilt |
+| 702.66-702.66c | Delve: exile graveyard cards to pay generic mana; not an additional cost | `gx-core::cost` payment step 601.2h | `op` | follows; gx unbuilt |
+| 702.74-702.74a | Evoke: alternative cost; sacrificed on entering when evoked | `gx-core::control::cast` cast option plus an enters trigger | `frame` | follows; gx unbuilt |
+| 702.76-702.76a | Prowl: alternative cost if a creature of a shared type dealt combat damage to a player this turn | `gx-core::control::cast` cast option with a `HISTORY` condition | `check` | follows; gx unbuilt |
+| 702.78-702.78b | Conspire: tap two creatures sharing a colour as you cast; copy the spell | `gx-core::control::cast` cast option plus a cast trigger in `trig_index` | `index` | follows; gx unbuilt |
+| 702.96-702.96c | Overload: alternative cost; the text’s "target" becomes "each" | `gx-core::control::cast` cast option selecting the overloaded routine compiled beside the normal one | `compile` | follows; gx unbuilt |
 
 ## How the reference engines do it
 

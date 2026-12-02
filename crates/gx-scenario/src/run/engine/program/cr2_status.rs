@@ -13,7 +13,7 @@ use gx_core::control::combat::require::{
 };
 use gx_prog::filter::MAX_WORDS;
 use gx_prog::spell::{Cond, On, cond, seat};
-use gx_view::ce::part::{Filter, Op, Part, layer};
+use gx_view::ce::part::{Filter, Op, Part, Static, layer, static_cond, zone_bit};
 use gx_view::chars::{ch_flag, kw};
 use gx_view::sba_cand::ty;
 
@@ -35,17 +35,28 @@ pub(super) fn row(
     row: &mut Row,
 ) -> Result<(), String> {
     row.rules |= d.cr2_status.suspect || d.cr2_status.ring_tempts;
+    row.ascend = d.cr2_status.ascend;
     if !d.cr2_status.monarch_statics.is_empty()
         && mutation != Mutation::Cr2Status(M::MonarchStaticIgnored)
     {
         let off = usize::from(d.attach.control);
-        row.static_conds.resize(
-            off + d.statics.list.len(),
-            gx_view::ce::part::static_cond::NONE,
-        );
+        row.static_conds
+            .resize(off + d.statics.list.len(), static_cond::NONE);
         for &idx in &d.cr2_status.monarch_statics {
             if let Some(cell) = row.static_conds.get_mut(off + idx) {
-                *cell = gx_view::ce::part::static_cond::MONARCH;
+                *cell = static_cond::MONARCH;
+            }
+        }
+    }
+    if !d.cr2_status.blessing_statics.is_empty() {
+        let off = usize::from(d.attach.control);
+        let need = off + d.statics.list.len();
+        if row.static_conds.len() < need {
+            row.static_conds.resize(need, static_cond::NONE);
+        }
+        for &idx in &d.cr2_status.blessing_statics {
+            if let Some(cell) = row.static_conds.get_mut(off + idx) {
+                *cell = static_cond::CITYS_BLESSING;
             }
         }
     }
@@ -92,6 +103,33 @@ pub(super) fn row(
     Ok(())
 }
 
+/// Appends the 0-part `TEN_PERMANENTS` static row for every `ascend` def
+/// unless `mutation` suppresses it (CR 702.131b, 702.131d).
+fn link_ascend(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
+    if matches!(
+        mutation,
+        Mutation::Cr2Status(M::AscendCheckMissing | M::AscendAfterTriggers)
+    ) {
+        return;
+    }
+    for (i, d) in defs.iter().enumerate() {
+        if d.cr2_status.ascend
+            && let Some(row) = p.rows.get_mut(i)
+        {
+            row.statics.push(Static {
+                routine: 0,
+                parts: 0,
+                zones: zone_bit::BATTLEFIELD,
+            });
+            row.static_conds
+                .resize(row.statics.len(), static_cond::NONE);
+            if let Some(last) = row.static_conds.last_mut() {
+                *last = static_cond::TEN_PERMANENTS;
+            }
+        }
+    }
+}
+
 /// The `status` lane's links between rows, after every row is built.
 pub(super) fn link(
     p: &mut ScenarioProgram,
@@ -99,6 +137,7 @@ pub(super) fn link(
     _ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
+    link_ascend(p, defs, mutation);
     let any_filter = Filter::default();
     for (i, d) in defs.iter().enumerate() {
         let rid = u16::try_from(i + 1).unwrap_or(u16::MAX);

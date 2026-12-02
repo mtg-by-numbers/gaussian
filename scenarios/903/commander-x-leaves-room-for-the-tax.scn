@@ -8,7 +8,7 @@ source cr-rule 903.8
 seats 4
 format commander
 tag commander cast cost x
-def "Flare Regent" legendary sorcery cost {R} x target player does "LOSE_LIFE r0, ctx.x; RET"
+def "Flare Regent" sorcery cost {R} x target player does "LOSE_LIFE r0, ctx.x; RET"
 
 [setup]
 commander p1 "Flare Regent" as @regent
