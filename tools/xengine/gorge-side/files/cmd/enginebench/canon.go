@@ -211,21 +211,62 @@ func (c *canonGame) ctx(seat state.PlayerID) xcanon.CanonCtx {
 	return cx
 }
 
-// purpose is the asking act and source of a decision: the priority action
-// that began the cast or activation in progress, with the decision's own
-// source (or fallback) object.
-func (c *canonGame) purpose(d *decision.Decision, fallback state.ObjID) uint64 {
-	src := d.Source
-	if src == 0 {
-		src = c.ctxSrc
+// triggerPlacementSource reports whether d is a target or mode choice made
+// while a triggered ability is being put on the stack, and returns that
+// trigger's source permanent (or 0 if source-less).
+func (c *canonGame) triggerPlacementSource(d *decision.Decision) (state.ObjID, bool) {
+	if c.e == nil || c.e.G == nil {
+		return 0, false
 	}
-	if src == 0 {
-		src = fallback
+	if rules.TapePosed(c.e) || c.e.Suspended() {
+		return 0, false
 	}
-	if src == 0 {
+	if d.Kind == decision.KTarget || d.Kind == decision.KModes {
+		if d.Source != 0 {
+			if o := c.e.G.Obj(d.Source); o != nil && o.Zone == state.ZStack && state.StackKindOf(c.e.G, o) == state.StackKindTriggered {
+				return o.Source, true
+			}
+		}
+	}
+	if d.Kind == decision.KModes && d.ResumeKind == "modes" && len(c.e.G.Stack) > 0 {
+		top := c.e.G.Obj(c.e.G.Stack[len(c.e.G.Stack)-1])
+		if top != nil && state.StackKindOf(c.e.G, top) == state.StackKindTriggered {
+			if d.Source == 0 || d.Source == top.Source {
+				return top.Source, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// purpose is the canonical purpose of decision d (grain rule 10):
+// Pack(CAST/ACTIVATE, sourceRef, 0, 0, ownerFlag) while a cast or activation
+// is in progress; Pack(ORDER, triggerSourceRef, 0, 0, ownerFlag) for target
+// and mode choices while a triggered ability is put on the stack; 0 otherwise.
+func (c *canonGame) purpose(d *decision.Decision) uint64 {
+	if c.e != nil && (rules.TapePosed(c.e) || c.e.Suspended()) {
+		c.ctxAct, c.ctxSrc = 0, 0
 		return 0
 	}
-	return xcanon.Pack(c.ctxAct, c.ref(src), 0, 0, c.ownerFlags(src))
+	if src, ok := c.triggerPlacementSource(d); ok {
+		c.ctxAct, c.ctxSrc = 0, 0
+		if src == 0 {
+			return 0
+		}
+		return xcanon.Pack(xcanon.ActOrder, c.ref(src), 0, 0, c.ownerFlags(src))
+	}
+	if d.Kind == decision.KCommanderZone || d.Kind == decision.KTriggerOptional {
+		c.ctxAct, c.ctxSrc = 0, 0
+		return 0
+	}
+	if d.Kind == decision.KChoose && len(d.Options) > 0 && d.Options[0].Kind == "keep" {
+		c.ctxAct, c.ctxSrc = 0, 0
+		return 0
+	}
+	if c.ctxAct == 0 || c.ctxSrc == 0 {
+		return 0
+	}
+	return xcanon.Pack(c.ctxAct, c.ref(c.ctxSrc), 0, 0, c.ownerFlags(c.ctxSrc))
 }
 
 // pose poses the canonical decision whose options are cands, or elides it

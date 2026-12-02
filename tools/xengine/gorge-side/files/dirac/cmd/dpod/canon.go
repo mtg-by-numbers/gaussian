@@ -242,16 +242,38 @@ func (c *canonGame) ctx(seat uint8) xcanon.CanonCtx {
 	return cx
 }
 
-func (c *canonGame) purpose(fallback dirac.Obj) uint64 {
-	src := c.s.FeatEnterSource()
+// purpose is the canonical purpose of the pending decision (grain rule 10):
+// Pack(CAST/ACTIVATE, sourceRef, 0, 0, ownerFlag) while a cast or activation
+// is in progress; Pack(ORDER, triggerSourceRef, 0, 0, ownerFlag) for target
+// and mode choices while a triggered ability is put on the stack; 0 otherwise.
+func (c *canonGame) purpose() uint64 {
+	if _, _, _, building := c.s.Building(); !building {
+		return 0
+	}
+	if _, _, ok := c.s.BuildingCast(); !ok {
+		c.ctxAct, c.ctxSrc = 0, dirac.NoObj
+		return 0
+	}
+	if top := int(c.kp.NStack) - 1; top >= 0 && c.kp.Stack[top].Kind == 2 {
+		c.ctxAct, c.ctxSrc = 0, dirac.NoObj
+		if c.d.Kind != dirac.DkTarget && c.d.Kind != dirac.DkModes {
+			return 0
+		}
+		src := c.s.FeatSource()
+		if src == dirac.NoObj {
+			src = c.kp.Stack[top].Source
+		}
+		if src == dirac.NoObj {
+			return 0
+		}
+		return xcanon.Pack(xcanon.ActOrder, c.ref(src), 0, 0, c.ownerFlags(src))
+	}
+	if c.ctxAct == 0 {
+		return 0
+	}
+	src := c.ctxSrc
 	if src == dirac.NoObj {
 		src = c.s.FeatSource()
-	}
-	if src == dirac.NoObj {
-		src = c.ctxSrc
-	}
-	if src == dirac.NoObj {
-		src = fallback
 	}
 	if src == dirac.NoObj {
 		return 0
@@ -471,7 +493,8 @@ func (c *canonGame) loop() {
 			c.exception(xcanon.ClassChance, fmt.Sprintf("random result after the deal (rng draws %d to %d)", c.chance0, c.s.RNGDraws()))
 		}
 		if c.s.Elides(&c.d) {
-			if c.d.Kind == dirac.DkPriority {
+			switch c.d.Kind {
+			case dirac.DkPriority, dirac.DkMulligan, dirac.DkAttackers, dirac.DkBlockers, dirac.DkTriggerOrder:
 				c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 			}
 			c.s.Elide(&c.d)

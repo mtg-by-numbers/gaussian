@@ -170,6 +170,7 @@ func (c *canonGame) priority() {
 }
 
 func (c *canonGame) mulligan() {
+	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 	n := int(c.d.N)
 	cands := make([]cand, 0, n)
 	for i := 0; i < n; i++ {
@@ -190,6 +191,7 @@ func (c *canonGame) mulligan() {
 }
 
 func (c *canonGame) triggerOrder() {
+	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 	n := int(c.d.N)
 	cands := make([]cand, 0, n)
 	for i := 0; i < n; i++ {
@@ -251,15 +253,7 @@ func (c *canonGame) target() {
 	if c.stopped {
 		return
 	}
-	purp := c.purpose(dirac.NoObj)
-	if _, _, _, building := c.s.Building(); building {
-		if top := int(c.kp.NStack) - 1; top >= 0 && c.kp.Stack[top].Kind == 2 {
-			if r, ok := c.refs.stackRefAt(top); ok {
-				purp = xcanon.Pack(c.ctxAct, r, 0, 0, xcanon.OwnerFlag(int(c.kp.Stack[top].Ctrl)))
-			}
-		}
-	}
-	if ch, ok := c.pose(xcanon.KindChoose, purp, cands); ok {
+	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands); ok {
 		c.apply(ch.act)
 	}
 }
@@ -281,7 +275,7 @@ func (c *canonGame) modes() {
 		ca := tr.Action(a)
 		cands = append(cands, cand{code: xcanon.Pack(xcanon.ActMode, 0, 0, uint16(ca.Mode()), 0), act: a})
 	}
-	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(dirac.NoObj), cands); ok {
+	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands); ok {
 		c.apply(ch.act)
 	}
 }
@@ -320,10 +314,6 @@ func (c *canonGame) choose() {
 	}
 
 	cands := make([]cand, 0, n)
-	fallback := dirac.NoObj
-	if c.d.Sub == dirac.ChCommanderZone {
-		fallback = dirac.Obj(c.d.Options[0].Source())
-	}
 	for i := 0; i < n; i++ {
 		a := c.d.Options[i]
 		if a.Kind() == dirac.AkDone {
@@ -378,13 +368,7 @@ func (c *canonGame) choose() {
 	if c.stopped {
 		return
 	}
-	var purp uint64
-	if c.d.Sub == dirac.ChCommanderZone && fallback != dirac.NoObj {
-		purp = xcanon.Pack(c.ctxAct, c.ref(fallback), 0, 0, c.ownerFlags(fallback))
-	} else {
-		purp = c.purpose(fallback)
-	}
-	if ch, ok := c.pose(xcanon.KindChoose, purp, cands); ok {
+	if ch, ok := c.pose(xcanon.KindChoose, c.purpose(), cands); ok {
 		c.apply(ch.act)
 	}
 }
@@ -423,6 +407,7 @@ func (c *canonGame) undecidedCreatures(kind dirac.ActionKind, decided []bool) ([
 // attackers decomposes dirac's multi-step attacker declaration into one
 // canonical decision per creature in ascending ref order.
 func (c *canonGame) attackers() {
+	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 	var decided [dirac.MaxObj]bool
 	var declared []xcanon.Pick
 	c.declCached = false
@@ -496,6 +481,7 @@ func (c *canonGame) attackers() {
 // blockers decomposes dirac's multi-step blocker declaration into one
 // canonical decision per creature in ascending ref order.
 func (c *canonGame) blockers() {
+	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 	var decided [dirac.MaxObj]bool
 	var declared []xcanon.Pick
 	c.declCached = false
