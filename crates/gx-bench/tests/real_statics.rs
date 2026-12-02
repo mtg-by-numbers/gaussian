@@ -475,7 +475,7 @@ fn a_keyword_grant_changes_who_can_block() {
                             && !p.scope.attached
                             && p.scope.types_any & types::CREATURE != 0
                     }
-                    _ => true,
+                    _ => false,
                 })
                 && r.statics[0]
                     .parts
