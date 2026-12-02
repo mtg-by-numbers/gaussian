@@ -138,8 +138,143 @@ class ArithmeticTests(unittest.TestCase):
         self.assertEqual(row["cycles_per_decision"], "busy")
         self.assertEqual(row["delta_cycles_per_decision"], "busy")
         agg = PC.aggregate_policy("random", [row])
+        self.assertEqual(agg["perf_status"], "busy")
         self.assertEqual(agg["cycles_per_decision"], "busy")
         self.assertEqual(agg["delta_cycles_per_decision"], "busy")
+
+    def test_status_skipped_in_row_and_summary(self):
+        game = {
+            "policy": "fixed",
+            "seed": 1,
+            "turn_cap": 300,
+            "decisions": 1500,
+            "turns": 40,
+            "winner": 0,
+            "stalled": False,
+            "events": 12000,
+            "chain_hash": "1111222233334444",
+            "replay_match": True,
+        }
+        self.assertEqual(PC.perf_preflight_status(True, True, True), "skipped")
+        row = PC.compute_seed_metrics(
+            game, 3_000_000, 90_000_000, 87_000_000, perf_status="skipped"
+        )
+        self.assertEqual(row["perf"]["status"], "skipped")
+        self.assertEqual(row["cycles_per_decision"], "skipped")
+        self.assertEqual(row["delta_cycles_per_decision"], "skipped")
+        agg = PC.aggregate_policy("fixed", [row])
+        self.assertEqual(agg["perf_status"], "skipped")
+        self.assertEqual(agg["cycles_per_decision"], "skipped")
+        self.assertEqual(agg["delta_cycles_per_decision"], "skipped")
+
+    def test_status_unavailable_no_perf_binary_in_row_and_summary(self):
+        game = {
+            "policy": "fixed",
+            "seed": 1,
+            "turn_cap": 300,
+            "decisions": 1500,
+            "turns": 40,
+            "winner": 0,
+            "stalled": False,
+            "events": 12000,
+            "chain_hash": "1111222233334444",
+            "replay_match": True,
+        }
+        self.assertEqual(PC.perf_preflight_status(False, False, True), "unavailable")
+        self.assertEqual(PC.perf_preflight_status(False, True, False), "unavailable")
+        self.assertIsNone(PC.perf_preflight_status(False, True, True))
+        row = PC.compute_seed_metrics(
+            game, 3_000_000, 90_000_000, 87_000_000, perf_status="unavailable"
+        )
+        self.assertEqual(row["perf"]["status"], "unavailable")
+        self.assertEqual(row["cycles_per_decision"], "unavailable")
+        self.assertEqual(row["delta_cycles_per_decision"], "unavailable")
+        agg = PC.aggregate_policy("fixed", [row])
+        self.assertEqual(agg["perf_status"], "unavailable")
+        self.assertEqual(agg["cycles_per_decision"], "unavailable")
+        self.assertEqual(agg["delta_cycles_per_decision"], "unavailable")
+
+    def test_status_unavailable_not_supported_counter_in_row_and_summary(self):
+        game = {
+            "policy": "heuristic",
+            "seed": 1,
+            "turn_cap": 300,
+            "decisions": 2000,
+            "turns": 50,
+            "winner": 1,
+            "stalled": False,
+            "events": 20000,
+            "chain_hash": "5555666677778888",
+            "replay_match": True,
+        }
+        unsupported = (
+            "<not supported>,,cycles:u,0,100.00,,\n"
+            "<not supported>,,instructions:u,0,100.00,,\n"
+        )
+        ev = PC.parse_perf_stat(unsupported)
+        p_pol = PC.diff_perf_runs(ev, ev, dn=10, decisions=2000)
+        p_rep = PC.diff_perf_runs(ev, ev, dn=10, decisions=2000)
+        row = PC.compute_seed_metrics(game, 10_000_000, 100_000_000, 90_000_000, p_pol, p_rep)
+        self.assertEqual(row["perf"]["status"], "unavailable")
+        self.assertEqual(row["cycles_per_decision"], "unavailable")
+        self.assertEqual(row["delta_cycles_per_decision"], "unavailable")
+        agg = PC.aggregate_policy("heuristic", [row])
+        self.assertEqual(agg["perf_status"], "unavailable")
+        self.assertEqual(agg["cycles_per_decision"], "unavailable")
+        self.assertEqual(agg["delta_cycles_per_decision"], "unavailable")
+
+    def test_collect_perf_only_waits_for_busy_and_records_unavailable_counters(self):
+        waits = []
+        unsupported = {
+            "cycles_per_game": None,
+            "instructions_per_game": None,
+            "cycles_per_decision": None,
+            "instructions_per_decision": None,
+            "ipc": None,
+        }
+
+        def fake_load():
+            waits.append("load")
+            return 0.5
+
+        res_skip, lr_skip = PC.collect_perf(
+            ["fixed"], [1], skip_cycles=True, has_perf=True, has_taskset=True,
+            quiet_wait=30.0, nproc=8, measure_fn=lambda p, s: (unsupported, unsupported),
+            load_fn=fake_load,
+        )
+        self.assertEqual(res_skip[("fixed", 1)], (None, None, "skipped"))
+        self.assertEqual(lr_skip, [])
+        self.assertEqual(waits, [])
+
+        res_noperf, lr_noperf = PC.collect_perf(
+            ["fixed"], [1], skip_cycles=False, has_perf=False, has_taskset=True,
+            quiet_wait=30.0, nproc=8, measure_fn=lambda p, s: (unsupported, unsupported),
+            load_fn=fake_load,
+        )
+        self.assertEqual(res_noperf[("fixed", 1)], (None, None, "unavailable"))
+        self.assertEqual(lr_noperf, [])
+        self.assertEqual(waits, [])
+
+        res_unsup, lr_unsup = PC.collect_perf(
+            ["fixed"], [1], skip_cycles=False, has_perf=True, has_taskset=True,
+            quiet_wait=30.0, nproc=8, measure_fn=lambda p, s: (unsupported, unsupported),
+            load_fn=fake_load,
+        )
+        self.assertEqual(res_unsup[("fixed", 1)][2], "unavailable")
+        self.assertEqual(lr_unsup[0]["status"], "unavailable")
+
+        now = [0.0]
+        res_busy, lr_busy = PC.collect_perf(
+            ["fixed"], [1, 2], skip_cycles=False, has_perf=True, has_taskset=True,
+            quiet_wait=10.0, nproc=8, measure_fn=lambda p, s: (unsupported, unsupported),
+            load_fn=lambda: 4.0,
+            sleep_fn=lambda s: now.__setitem__(0, now[0] + s),
+            clock_fn=lambda: now[0],
+        )
+        self.assertEqual(res_busy[("fixed", 1)], (None, None, "busy"))
+        self.assertEqual(res_busy[("fixed", 2)], (None, None, "busy"))
+        self.assertEqual([e["status"] for e in lr_busy], ["busy", "busy"])
+        self.assertGreater(now[0], 0.0)
 
     def test_replay_mismatch_rejected(self):
         game = {
