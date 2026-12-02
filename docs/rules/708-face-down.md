@@ -25,7 +25,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 708.7 | Turning face up when the rules allow; spells usually cannot be turned up | `gx-core::control::special` (`turn_face_up`, `list_with_lands`): the turn-face-up special action (116.2b) per profile | `frame` | partial: only morph-like |
 | 708.8 | Turned face up: copiable values revert; same object; no enters | `gx-state::event` `TurnFaceUp` clears `down`, restamps (613.7f) | `event` | follows |
 | 708.9 | Face-down objects leaving the battlefield, or the stack, are revealed | `gx-state::zone` `ZoneMove` emits `Reveal` | `event` | follows: spell case unverified |
-| 708.10 | A face-down permanent that becomes a copy stays face down with copied values | `gx-view::chars` 1a then 1b | `view` | follows: untested |
+| 708.10 | A face-down permanent that becomes a copy stays face down with copied values | `gx-view::chars` 1a then 1b | `view` | follows; gx unproven (untested) |
 | 708.11 | "As this is turned face up" applies as it turns | `gx-core::replace` turn-face-up replacement | `index` | follows |
 | 708.12 | Revealing a face-down permanent uses its face-up characteristics | `gx-core::exec` reveal reads the `CHARS_BASE` face without layer 1b | `op` | unknown: not located |
 
