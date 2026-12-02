@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use gx_core::control::Topic;
 use gx_core::legal::operand::{self, Action, Ref};
-use gx_core::legal::{self, class, class_of};
+use gx_core::legal::{class, class_of};
 use gx_state::event::emit::commander as cmdr;
 use gx_state::event::stack_word;
 use gx_state::event::{EmitStore, Event, EventKind as K};
