@@ -112,43 +112,75 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             word = 0;
         }
     }
-    look_at_candidates(cx, at, seat)
+    look_at_library(cx, seat)
 }
 
-/// The searcher looks at the cards it may find (CR 701.23a, 401.2): one
-/// `LookAt` row per candidate, in one batch, so the seat view shows it its
-/// own library's cards for the choice and no other seat sees them.
-fn look_at_candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: u16,
+/// Copies up to `out.len()` unknown object refs from `seat`'s library starting
+/// at `offset`, returning `(written, next_offset, has_more)`.
+fn library_unknown_chunk<G: EmitStore>(
+    g: &mut G,
     seat: u8,
-) -> Result<(), StepError> {
-    let s = cx.g.regions().slots.len();
-    let mut batch = None;
-    for i in 0..s {
-        if !member(cx.g, usize::from(at), seat, i) {
+    offset: usize,
+    out: &mut [u32],
+) -> (usize, usize, bool) {
+    let r = g.regions();
+    let seg = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
+    let slice = seg.get(offset..).unwrap_or(&[]);
+    let take = slice.len().min(out.len());
+    let bit = 1u32 << seat;
+    let mut len = 0usize;
+    for &si in slice.iter().take(take) {
+        let Some(sl) = r
+            .slots
+            .get(usize::from(si))
+            .filter(|sl| u32::from(sl.known) & bit == 0)
+        else {
             continue;
-        }
-        let Some(inc) = cx.g.regions().slots.get(i).map(|x| x.incarnation) else {
-            continue;
-        };
-        let b = match batch {
-            Some(b) => b,
-            None => {
-                let b = cx.batch()?;
-                batch = Some(b);
-                b
-            }
         };
         let o = ObjRef {
-            slot: i as u16,
-            incarnation: inc,
+            slot: si,
+            incarnation: sl.incarnation,
         };
-        cx.emit(
-            &Event::new(EventKind::LookAt, b)
-                .with_a(o.to_u32())
-                .with_b(1 << seat),
-        )?;
+        if let Some(dst) = out.get_mut(len) {
+            *dst = o.to_u32();
+            len += 1;
+        }
+    }
+    let next = offset + take;
+    (len, next, next < seg.len())
+}
+
+/// The searcher looks at every card in its library (CR 701.23a, 401.2): one
+/// `LookAt` row per card in zone order that `seat` does not already know, in
+/// one batch, so the seat view shows it the whole library for the choice and
+/// no other seat sees it.
+fn look_at_library<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<(), StepError> {
+    let bit = 1u32 << seat;
+    let mut batch = None;
+    let mut offset = 0usize;
+    let mut objs = [0u32; 128];
+    loop {
+        let (len, next, more) = library_unknown_chunk(cx.g, seat, offset, &mut objs);
+        offset = next;
+        if len > 0 {
+            let b = match batch {
+                Some(b) => b,
+                None => {
+                    let b = cx.batch()?;
+                    batch = Some(b);
+                    b
+                }
+            };
+            for &obj in objs.get(..len).unwrap_or(&[]) {
+                cx.emit(&Event::new(EventKind::LookAt, b).with_a(obj).with_b(bit))?;
+            }
+        }
+        if !more {
+            break;
+        }
     }
     Ok(())
 }
