@@ -186,6 +186,17 @@ pub enum Effect {
     CreateTokenAndAttach(Box<crate::tokens::CreateTokens>),
     /// The named player becomes the monarch (CR 726.2).
     BecomeMonarch(crate::filter::PlayerRef),
+    /// Each player of `players` sacrifices permanents of `set` they control
+    /// (CR 701.21a): one of their choice when `one`, chosen in APNAP order and
+    /// sacrificed at once (CR 101.4); every one when not.
+    Sacrifice {
+        /// Which players sacrifice.
+        players: crate::filter::PlayerSet,
+        /// Which permanents they sacrifice.
+        set: crate::filter::ObjSet,
+        /// One permanent of their choice when true, else every matching one.
+        one: bool,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

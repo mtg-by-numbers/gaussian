@@ -338,6 +338,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
             .or_else(|| super::pay::effect(k, a))
             .or_else(|| super::discard::effect(k, a))
             .or_else(|| super::counter::effect(k, a))
+            .or_else(|| super::sacrifice::effect(k, a))
     }) {
         return r;
     }

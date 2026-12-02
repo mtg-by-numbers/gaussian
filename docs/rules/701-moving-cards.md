@@ -60,7 +60,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` event batch cause Mill | `event` | follows 3, unknown 1 |
 | 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3 |
 | 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield as a `CeAdd` record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1 |
-| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents | `event` | partial: non-source targets lack the controller check |
+| 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice | `event` | partial: non-source targets lack the controller check |
 | 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order |
 | 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl |
 | 701.53-701.53b | Incubate: create an Incubator token with counters | `gx-compile::keyword` routine | `compile` | follows |

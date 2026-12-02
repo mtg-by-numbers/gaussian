@@ -1,0 +1,225 @@
+//! Compiling `Effect::Sacrifice` (CR 701.21a, 101.4):
+//! - `one`, `PlayerSet::All`: `LOAD rK, #255`, `CHOOSE_OBJ r0, #f, rK`, `MOVE_SET s0, #3, #2`;
+//! - `one`, `PlayerSet::One(p)`: `CHOOSE_OBJ r0, #f, <seat>`, `MOVE_SET s0, #3, #2`;
+//! - not `one`, `PlayerSet::All`: `FOR_EACH_OBJ` loop of `MOVE r, #3, #2` in one batch.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::routine::{self, assemble_text};
+use gx_ir::effect::{Body, Effect, Mana, Players, Target, TargetKind};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::library::Library;
+use gx_ir::value::Value;
+
+fn creatures_on_battlefield() -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]),
+    }
+}
+
+fn assert_ops(body: &Body, expect: &str, expect_sets: u8) {
+    let compiled = routine::compile(body, &Subtypes::default()).expect("compiles");
+    let want = assemble_text(&format!("{expect}\nRET")).expect("expected text assembles");
+    assert_eq!(
+        format!("{:?}", compiled.ops),
+        format!("{want:?}"),
+        "{expect}"
+    );
+    assert_eq!(compiled.regs >> 4, expect_sets, "set register count");
+}
+
+/// CR 701.21a, 101.4: "Each player sacrifices a creature."
+#[test]
+fn each_player_sacrifices_one_compiles_to_all_seats_choose_and_move_set() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Sacrifice {
+            players: PlayerSet::All,
+            set: creatures_on_battlefield(),
+            one: true,
+        }],
+    };
+    assert_ops(
+        &body,
+        "LOAD r0, #255\nCHOOSE_OBJ r0, #0, r0\nMOVE_SET s0, #3, #2",
+        1,
+    );
+}
+
+/// CR 701.21a: "Target player sacrifices a creature" and "You sacrifice a creature."
+#[test]
+fn one_player_sacrifices_one_compiles_to_seat_choose_and_move_set() {
+    let target_body = Body {
+        targets: vec![Target {
+            kind: TargetKind::Player,
+            filter: Filter::Any,
+            players: Players::All,
+        }],
+        effects: vec![Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::Target(0)),
+            set: creatures_on_battlefield(),
+            one: true,
+        }],
+    };
+    assert_ops(
+        &target_body,
+        "CHOOSE_OBJ r0, #0, r0\nMOVE_SET s0, #3, #2",
+        1,
+    );
+
+    let you_body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::You),
+            set: creatures_on_battlefield(),
+            one: true,
+        }],
+    };
+    assert_ops(
+        &you_body,
+        "CHOOSE_OBJ r0, #0, ctx.controller\nMOVE_SET s0, #3, #2",
+        1,
+    );
+}
+
+/// CR 701.21a: "Each player sacrifices all creatures they control."
+#[test]
+fn each_player_sacrifices_all_compiles_to_batched_move_cause_sacrifice() {
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Sacrifice {
+            players: PlayerSet::All,
+            set: creatures_on_battlefield(),
+            one: false,
+        }],
+    };
+    assert_ops(
+        &body,
+        "BATCH_OPEN\nFOR_EACH_OBJ r0, #0, #4\nMOVE r0, #3, #2\nNEXT #1\nBATCH_CLOSE",
+        0,
+    );
+}
+
+/// Refused player sets, mana ability, open batch, and set register conflict.
+#[test]
+fn refused_sacrifice_shapes_report_named_reasons() {
+    let compile_err = |b: &Body| routine::compile(b, &Subtypes::default()).err();
+
+    let all_one_player = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Sacrifice {
+            players: PlayerSet::One(PlayerRef::You),
+            set: creatures_on_battlefield(),
+            one: false,
+        }],
+    };
+    assert_eq!(
+        compile_err(&all_one_player).as_deref(),
+        Some("engine:sacrifice players")
+    );
+
+    let all_opponents = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Sacrifice {
+            players: PlayerSet::Opponents(PlayerRef::You),
+            set: creatures_on_battlefield(),
+            one: false,
+        }],
+    };
+    assert_eq!(
+        compile_err(&all_opponents).as_deref(),
+        Some("engine:sacrifice players")
+    );
+
+    let one_opponents = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::Sacrifice {
+            players: PlayerSet::Opponents(PlayerRef::You),
+            set: creatures_on_battlefield(),
+            one: true,
+        }],
+    };
+    assert_eq!(
+        compile_err(&one_opponents).as_deref(),
+        Some("engine:sacrifice players")
+    );
+
+    let in_mana = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::AddMana(vec![(Mana::B, 1)]),
+            Effect::Sacrifice {
+                players: PlayerSet::All,
+                set: creatures_on_battlefield(),
+                one: true,
+            },
+        ],
+    };
+    assert_eq!(
+        compile_err(&in_mana).as_deref(),
+        Some("engine:sacrifice in a mana ability")
+    );
+
+    let in_batch = Body {
+        targets: Vec::new(),
+        effects: vec![Effect::If {
+            cond: Cond::OnEvent(Box::new(Cond::All(Vec::new()))),
+            then: vec![
+                Effect::Destroy(ObjSet::One(ObjRef::Source)),
+                Effect::Sacrifice {
+                    players: PlayerSet::All,
+                    set: creatures_on_battlefield(),
+                    one: true,
+                },
+            ],
+            otherwise: Vec::new(),
+        }],
+    };
+    assert_eq!(
+        compile_err(&in_batch).as_deref(),
+        Some("engine:sacrifice choice in a batch")
+    );
+
+    let beside_set = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::Library(Box::new(Library::Scry(PlayerRef::You, Value::Fixed(1)))),
+            Effect::Sacrifice {
+                players: PlayerSet::All,
+                set: creatures_on_battlefield(),
+                one: true,
+            },
+        ],
+    };
+    assert_eq!(
+        compile_err(&beside_set).as_deref(),
+        Some("engine:sacrifice beside a set register")
+    );
+
+    let beside_search = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::Library(Box::new(Library::Search {
+                searcher: PlayerRef::You,
+                owner: PlayerRef::You,
+                filter: Filter::Any,
+                max: 1,
+                exact: false,
+                into: 0,
+            })),
+            Effect::Sacrifice {
+                players: PlayerSet::All,
+                set: creatures_on_battlefield(),
+                one: true,
+            },
+        ],
+    };
+    assert_eq!(
+        compile_err(&beside_search).as_deref(),
+        Some("engine:sacrifice beside a set register")
+    );
+}

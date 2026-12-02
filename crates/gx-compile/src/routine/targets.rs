@@ -241,6 +241,10 @@ fn effects(list: &[Effect], hi: &mut u8) {
             },
             Effect::BindValue(_, v) => value(v, hi),
             Effect::BecomeMonarch(p) => player_ref(*p, hi),
+            Effect::Sacrifice { players, set, .. } => {
+                player_set(players, hi);
+                obj_set(set, hi);
+            }
         }
     }
 }
