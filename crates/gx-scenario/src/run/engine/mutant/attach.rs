@@ -151,6 +151,15 @@ impl<G: Layout> Game<G> {
                 self.write_slot(i, |s| s.set_controller(ctl));
             }
         }
+        if !matches!(
+            self.mutation,
+            Mutation::UnattachUndone
+                | Mutation::AuraEntersUnattached
+                | Mutation::IllegalAuraEnters
+                | Mutation::AuraTargetNotRechecked
+        ) {
+            return Ok(());
+        }
         for (i, old) in b.slots.iter().enumerate() {
             let Some(now) = self.g.regions().slots.get(i).copied() else {
                 continue;

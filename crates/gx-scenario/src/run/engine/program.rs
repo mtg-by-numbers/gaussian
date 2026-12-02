@@ -185,6 +185,15 @@ pub struct ScenarioProgram {
     flex: bool,
     /// Whether any row adds restricted mana (`Program::has_restricted_mana`).
     restricted: bool,
+    /// Whether any row has a triggered ability (`Program::has_triggers`),
+    /// set once when the table is built.
+    triggers: bool,
+    /// Whether any row has landwalk (`Program::has_landwalk`), set once when
+    /// the table is built.
+    landwalk: bool,
+    /// Subtype ids for Plains, Island, Swamp, Mountain, Forest
+    /// (`Program::basic_land_subtypes`), set once when the table is built.
+    basic_lands: [u16; 5],
     /// Trigger-time conditions of `intervening` words, by trigger routine
     /// (`Program::trigger_cond`, `program::flow`).
     conds: BTreeMap<u16, gx_prog::spell::Cond>,
@@ -246,7 +255,7 @@ impl ScenarioProgram {
                 return Err((i, format!("a scenario has at most {BAND_ROWS} defs")));
             }
             let made = effects::with_does(d, mutation);
-            let d = &made;
+            let d: &Def = &made;
             let mut row = Self::row(d, i, &mut ids, mutation).map_err(|e| (i, e))?;
             ext_row(d, i, &mut ids, mutation, &mut row).map_err(|e| (i, e))?;
             row.subtypes = statics::face_subtypes(&d.statics, &mut ids, mutation);
@@ -303,6 +312,10 @@ impl ScenarioProgram {
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
         };
         self.faced |= any(|r| r.face_down_cast);
+        self.triggers = any(|r| !r.triggers.is_empty());
+        self.landwalk = any(|r| r.face.landwalk != 0);
+        self.basic_lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .map(|n| self.ids.get(n).unwrap_or(0));
     }
 
     fn row(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Row, String> {
@@ -554,7 +567,7 @@ impl Program for ScenarioProgram {
             .flatten()
     }
     fn has_triggers(&self) -> bool {
-        self.rows.iter().any(|r| !r.triggers.is_empty())
+        self.triggers
     }
     fn has_flex_mana(&self) -> bool {
         self.flex
@@ -563,10 +576,10 @@ impl Program for ScenarioProgram {
         self.restricted
     }
     fn has_landwalk(&self) -> bool {
-        self.rows.iter().any(|r| r.face.landwalk != 0)
+        self.landwalk
     }
     fn basic_land_subtypes(&self) -> [u16; 5] {
-        ["Plains", "Island", "Swamp", "Mountain", "Forest"].map(|n| self.ids.get(n).unwrap_or(0))
+        self.basic_lands
     }
     fn siege_subtype(&self) -> u16 {
         if self.no_siege {
