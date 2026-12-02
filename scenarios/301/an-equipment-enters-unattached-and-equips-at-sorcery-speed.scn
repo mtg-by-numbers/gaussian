@@ -1,0 +1,70 @@
+# An Equipment spell enters the battlefield unattached; its equip ability
+# can be activated only at sorcery speed (not on an opponent's main phase,
+# even with mana ready) and attaches it to the target creature (CR 301.5b).
+scenario an-equipment-enters-unattached-and-equips-at-sorcery-speed
+cites 301.5b
+source cr-rule 301.5b
+seats 2
+format duel
+tag attach timing
+def "Iron Mace" artifact cost {1} equipment equip {1} static pump +2/+0 attached
+def "Field Hound" creature 2/2
+def "Old Mill" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 hand "Iron Mace" as @mace
+card p1 battlefield "Old Mill" as @mill
+mana p1 {2}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mace
+p1 pass
+p2 pass
+
+[expect]
+zone @mace battlefield
+new-object @mace
+unattached @mace
+power @hound 2
+offered activate @mace
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 main1
+p2 pass
+p1 activate @mill
+
+[expect]
+decision p1 priority main1
+pool p1 1
+not-offered activate @mace
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @mill
+
+[expect]
+decision p1 priority main1
+pool p1 1
+offered activate @mace
+unattached @mace
+
+[actions]
+p1 activate @mace target @hound
+p1 pass
+p2 pass
+
+[expect]
+attached @mace @hound
+power @hound 4
+toughness @hound 2
+pool p1 0
+decision p1 priority main1

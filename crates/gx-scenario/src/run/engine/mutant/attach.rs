@@ -40,8 +40,8 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::AttachIgnored, &["701.3a"]),
-    (M::EquipAnyTime, &["702.6a"]),
+    (M::AttachIgnored, &["701.3a", "301.5b"]),
+    (M::EquipAnyTime, &["702.6a", "301.5b"]),
     (M::AuraNotAura, &["704.5m"]),
     (M::EquipmentAsAura, &["704.5n"]),
     (M::UnattachUndone, &["704.5p"]),
@@ -55,6 +55,11 @@ pub const ALL: &[(M, &[&str])] = &[
 /// The module each declared wrong engine breaks (`Mutation::homes`); where
 /// a rule's row names no module, its mechanism.
 pub const HOMES: &[(M, &str)] = &[
+    // The equip ability attaches nothing (`program::attach`).
+    (M::AttachIgnored, "gx-core::exec::attach"),
+    // The equip ability has instant timing (`program::attach`).
+    (M::EquipAnyTime, "gx-core::exec::attach"),
+    (M::EquipAnyTime, "gx-compile::keyword"),
     // The Aura spell's enchant target slot is dropped (`program`).
     (M::AuraUntargeted, "gx-compile::keyword"),
     // The Aura spell's `Attach` is undone as it enters (`attach_after`).
