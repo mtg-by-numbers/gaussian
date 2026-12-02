@@ -46,17 +46,29 @@ impl Walk<'_, '_> {
         let fl = &p.filter;
         // "Enchanted" or "equipped": the object the source is attached to
         // now (CR 301.5f, 303.4m); the link is read each walk, so a move of
-        // the attachment re-walks both hosts (emit dirties them).
+        // the attachment re-walks both hosts (emit dirties them). An open
+        // host filter stops here (phased-out hosts still skipped, 702.26b);
+        // any host type, controller or program filter falls through to the
+        // walked host tests below (CR 613.6).
         if fl.attached {
-            return self.f.resolve(e.src).is_some()
+            let linked = self.f.resolve(e.src).is_some()
                 && self
                     .f
                     .slots
                     .get(src)
                     .and_then(|x| self.f.resolve(x.attached))
                     == Some(o);
-        }
-        if fl.self_only || p.cda {
+            if !linked {
+                return false;
+            }
+            if fl.types_any == 0 && fl.ctl == Rel::Any && pf.is_none() {
+                return self
+                    .f
+                    .slots
+                    .get(o)
+                    .is_some_and(|x| x.status & status::PHASED_OUT == 0);
+            }
+        } else if fl.self_only || p.cda {
             return o == src && self.f.resolve(e.src).is_some();
         }
         let Some(w) = self.walk.get(o) else {
