@@ -1,7 +1,7 @@
 //! Bot view v1 builder, card facts table, and gaussian -> canonical bit maps
 //! for `xengine`'s `canon-heuristic` policy (`gx_oracle::canon::BotView`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -27,6 +27,13 @@ use crate::canon_state::{ProjBuffers, RefTable};
 /// Returned when a dealt ref has no row in the run's facts table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FactsMiss;
+
+/// Why [`view_at`] could not build a canonical [`BotView`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewError {
+    Unencodable(&'static str),
+    Derive,
+}
 
 /// Maps gaussian 02-signature card type bits to canonical `view_types` bits;
 /// every other bit is dropped.
@@ -96,7 +103,7 @@ pub const fn map_status(g: u16) -> u8 {
     out
 }
 
-fn deck_key(name: &str) -> &str {
+pub(crate) fn deck_key(name: &str) -> &str {
     if name.len() <= MAX_DECK_NAME {
         return name;
     }
@@ -110,22 +117,20 @@ fn deck_key(name: &str) -> &str {
 /// Card facts keyed by `(deck_name, expanded_deck_index)` -> `(mana_value, types)`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FactsTable {
-    rows: BTreeMap<(String, u16), (u8, u8)>,
+    rows: BTreeMap<String, BTreeMap<u16, (u8, u8)>>,
 }
 
 impl FactsTable {
     /// Builds the card facts table for `decks` (`(file_name, expanded_card_ids)`)
     /// from gaussian's compiled front face (`Program::face(card, 0)`).
     pub fn from_decks<P: Program>(decks: &[(&str, &[u16])], book: &P) -> Self {
-        let mut rows = BTreeMap::new();
+        let mut rows: BTreeMap<String, BTreeMap<u16, (u8, u8)>> = BTreeMap::new();
         for &(name, expanded) in decks {
             let dk = deck_key(name);
+            let entries = rows.entry(dk.to_owned()).or_default();
             for (idx, &card) in expanded.iter().enumerate() {
                 let face = book.face(card, 0);
-                rows.insert(
-                    (dk.to_owned(), idx as u16),
-                    (face.mana_value, map_types(face.types)),
-                );
+                entries.insert(idx as u16, (face.mana_value, map_types(face.types)));
             }
         }
         Self { rows }
@@ -133,7 +138,7 @@ impl FactsTable {
 
     /// Looks up `(mana_value, types)` for `(deck, index)`.
     pub fn get(&self, deck: &str, index: u16) -> Option<(u8, u8)> {
-        self.rows.get(&(deck.to_owned(), index)).copied()
+        self.rows.get(deck)?.get(&index).copied()
     }
 
     /// Joins `r` against `start` and returns `(mana_value, types)`. Created
@@ -150,24 +155,26 @@ impl FactsTable {
     /// Formats the `# facts/1` file contents.
     pub fn format(&self, commit: &str) -> String {
         let mut out = format!("# facts/1 engine=gaussian commit={commit}\n");
-        for ((deck, idx), &(mv, ty)) in &self.rows {
-            let _ = writeln!(out, "{deck}\t{idx}\t{mv}\t{ty:02x}");
+        for (deck, entries) in &self.rows {
+            for (&idx, &(mv, ty)) in entries {
+                let _ = writeln!(out, "{deck}\t{idx}\t{mv}\t{ty:02x}");
+            }
         }
         out
     }
 
     /// Parses a facts file from text.
     pub fn parse(text: &str) -> Result<Self, String> {
-        let mut rows = BTreeMap::new();
+        let mut rows: BTreeMap<String, BTreeMap<u16, (u8, u8)>> = BTreeMap::new();
         for (line_no, line) in text.lines().enumerate() {
             let Some(row) =
                 FactsRow::parse(line).map_err(|e| format!("line {}: {e}", line_no + 1))?
             else {
                 continue;
             };
-            let key = (row.deck.to_owned(), row.index);
             let val = (row.mana_value, row.types);
-            if let Some(&prev) = rows.get(&key)
+            let entries = rows.entry(row.deck.to_owned()).or_default();
+            if let Some(&prev) = entries.get(&row.index)
                 && prev != val
             {
                 return Err(format!(
@@ -177,7 +184,7 @@ impl FactsTable {
                     row.index
                 ));
             }
-            rows.insert(key, val);
+            entries.insert(row.index, val);
         }
         Ok(Self { rows })
     }
@@ -191,22 +198,23 @@ impl FactsTable {
     /// Verifies that every row in `self` for any deck present in `own` matches
     /// `own` exactly.
     pub fn verify_against(&self, own: &Self) -> Result<(), String> {
-        let own_decks: BTreeSet<&str> = own.rows.keys().map(|(d, _)| d.as_str()).collect();
-        for ((deck, idx), &(mv, ty)) in &self.rows {
-            if !own_decks.contains(deck.as_str()) {
+        for (deck, entries) in &self.rows {
+            let Some(own_entries) = own.rows.get(deck) else {
                 continue;
-            }
-            match own.rows.get(&(deck.clone(), *idx)) {
-                Some(&(omv, oty)) if (mv, ty) == (omv, oty) => {}
-                Some(&(omv, oty)) => {
-                    return Err(format!(
-                        "facts mismatch for {deck}[{idx}]: file has mv={mv} types={ty:02x}, gaussian has mv={omv} types={oty:02x}"
-                    ));
-                }
-                None => {
-                    return Err(format!(
-                        "facts mismatch for {deck}[{idx}]: index not present in loaded deck"
-                    ));
+            };
+            for (&idx, &(mv, ty)) in entries {
+                match own_entries.get(&idx) {
+                    Some(&(omv, oty)) if (mv, ty) == (omv, oty) => {}
+                    Some(&(omv, oty)) => {
+                        return Err(format!(
+                            "facts mismatch for {deck}[{idx}]: file has mv={mv} types={ty:02x}, gaussian has mv={omv} types={oty:02x}"
+                        ));
+                    }
+                    None => {
+                        return Err(format!(
+                            "facts mismatch for {deck}[{idx}]: index not present in loaded deck"
+                        ));
+                    }
                 }
             }
         }
@@ -246,6 +254,31 @@ impl ViewBuffers {
 
     pub fn push_declared(&mut self, pick: Pick) {
         self.declared.push(pick);
+    }
+
+    /// Evaluates `canon_heuristic` on the current buffered view without hashing
+    /// or serialising view bytes (used in perf mode when `!record_trace`).
+    pub fn pick(&self, opts: &[u64], dec_kind: u8, purpose: u64, seed: u64) -> u16 {
+        let mut seat_projs = [SeatProjection {
+            life: 0,
+            lost: 0,
+            poison: 0,
+            hand_count: 0,
+            library_count: 0,
+            commander_tax: 0,
+            commander_damage: &[],
+        }; MAX_SEATS];
+        let n = self.proj.seat_projs(&mut seat_projs);
+        let view = BotView {
+            projection: self.proj.as_projection(&seat_projs[..n]),
+            seat: self.seat,
+            mulligans: self.mulligans,
+            hand: &self.hand,
+            castable: &self.castable,
+            perm: &self.perm,
+            declared: &self.declared,
+        };
+        canon_heuristic(&view, opts, dec_kind, purpose, seed)
     }
 
     /// Evaluates `canon_heuristic` on the current buffered view and returns
@@ -310,11 +343,11 @@ pub fn view_at<P: Program>(
     refs: &mut RefTable,
     args: &ViewAtArgs<'_>,
     buf: &mut ViewBuffers,
-) -> Result<(), &'static str> {
+) -> Result<(), ViewError> {
     buf.proj.capture(g, refs, args.n_seats, Some(args.seat));
     buf.seat = args.seat;
     buf.mulligans = args.mulligans;
-    let _ = chars::pull(&*g, &mut *d, book, &mut *x);
+    chars::pull(&*g, &mut *d, book, &mut *x).map_err(|_| ViewError::Derive)?;
 
     buf.hand_slots.clear();
     buf.bf_status.clear();
@@ -363,12 +396,12 @@ pub fn view_at<P: Program>(
     for i in 0..buf.hand_slots.len() {
         let slot = buf.hand_slots[i];
         let Some(card_ref) = refs.ref_of(g, slot) else {
-            return Err("hand card has no ref");
+            return Err(ViewError::Unencodable("hand card has no ref"));
         };
         let (mana_value, types) = args
             .facts
             .lookup_ref(args.start, card_ref)
-            .map_err(|_| "facts")?;
+            .map_err(|_| ViewError::Unencodable("facts"))?;
         buf.hand.push(CardFacts {
             card: card_ref,
             mana_value,
@@ -392,7 +425,7 @@ pub fn view_at<P: Program>(
         let (mana_value, types) = args
             .facts
             .lookup_ref(args.start, u.a)
-            .map_err(|_| "facts")?;
+            .map_err(|_| ViewError::Unencodable("facts"))?;
         buf.castable.push(CardFacts {
             card: u.a,
             mana_value,
@@ -403,9 +436,20 @@ pub fn view_at<P: Program>(
 
     buf.perm.clear();
     let ch_view = d.view();
-    for (&slot, &slot_status) in buf.proj.bf_slots.iter().zip(buf.bf_status.iter()) {
+    for (idx, (&slot, &slot_status)) in buf
+        .proj
+        .bf_slots
+        .iter()
+        .zip(buf.bf_status.iter())
+        .enumerate()
+    {
         let si = usize::from(slot);
         let ch = chars::get(&ch_view, si);
+        if let Some(e) = ch
+            && let Some(bf) = buf.proj.battlefield.get_mut(idx)
+        {
+            bf.controller = e.controller();
+        }
         let types = ch.map_or(0, |e| map_types(chars::types(&e)));
         let keywords = ch.map_or(0, |e| map_keywords(chars::keywords(&e)));
         let power = chars::power(&ch_view, si).unwrap_or(0);

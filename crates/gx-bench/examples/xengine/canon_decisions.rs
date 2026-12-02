@@ -141,8 +141,7 @@ impl<P: Program> CanonSession<'_, P> {
         let mut chosen: Vec<(u16, u32)> = Vec::new();
         self.views.begin_declaration();
         for ((cr_ref, slot), targets) in by_ref {
-            let Some(cands) =
-                self.attacker_cands(cr_ref, slot, &targets, has_done, max_slot, &chosen)
+            let Some(cands) = self.attacker_cands(cr_ref, slot, &targets, has_done, max_slot)
             else {
                 self.views.end_declaration();
                 return Ok(Outcome::Decision(d));
@@ -212,7 +211,6 @@ impl<P: Program> CanonSession<'_, P> {
         targets: &[(u16, u32, Ref)],
         has_done: bool,
         max_slot: Option<u16>,
-        chosen: &[(u16, u32)],
     ) -> Option<Vec<Cand>> {
         let mut cands = Vec::with_capacity(targets.len() + 1);
         for &(ni, nc, tgt) in targets {
@@ -232,7 +230,7 @@ impl<P: Program> CanonSession<'_, P> {
                 native_code: nc,
             });
         }
-        if has_done || Some(slot) != max_slot || !chosen.is_empty() {
+        if has_done || Some(slot) != max_slot {
             cands.push(Cand {
                 code: pack(act::NO_ATTACK, cr_ref, 0, 0, 0),
                 native_idx: u16::MAX,
@@ -295,8 +293,8 @@ impl<P: Program> CanonSession<'_, P> {
             }
             if ch.native_idx != u16::MAX {
                 if self.policy == CanonKind::Heuristic && !last_unasked && !self.views.decl_cached {
-                    if let Err(detail) = self.capture_base_view(seat, &[]) {
-                        self.stop_with(ExceptionClass::Unencodable, detail);
+                    if let Err(err) = self.capture_base_view(seat, &[]) {
+                        self.stop_view_err(err);
                         return Ok(Outcome::Decision(d));
                     }
                     self.views.decl_cached = true;
@@ -671,3 +669,7 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "canon_decisions_tests.rs"]
+mod tests;
