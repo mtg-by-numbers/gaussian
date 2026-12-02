@@ -71,6 +71,7 @@ struct Args {
     digest: Option<PathBuf>,
     check: bool,
     list: bool,
+    kinds: bool,
 }
 
 fn parse(argv: &[String]) -> Result<Args, String> {
@@ -89,6 +90,7 @@ fn parse(argv: &[String]) -> Result<Args, String> {
             "digest" => a.digest = Some(val()?.into()),
             "check" => a.check = true,
             "list-cards" => a.list = true,
+            "kinds" => a.kinds = true,
             "start" => {
                 return Err("--start (scripted starts) is not supported by this driver".into());
             }
@@ -155,6 +157,89 @@ struct GameStats {
     life: [i32; 2],
     winner: i32,
     stalled: bool,
+}
+
+const KIND_NAMES: [&str; 15] = [
+    "Priority",
+    "TriggerOrder",
+    "DeclareAttackers",
+    "DeclareBlockers",
+    "Mulligan",
+    "Choose:Plain",
+    "Choose:Mana",
+    "Choose:Target",
+    "Choose:Announce",
+    "Choose:Hand",
+    "Choose:Permanent",
+    "Choose:YesNo",
+    "Choose:Replacement",
+    "Choose:StateBased",
+    "Choose:Library",
+];
+
+/// Posed-decision histogram for `--kinds`: `[kind][bucket][0: idx0, 1: other]`.
+#[derive(Default)]
+struct Kinds {
+    counts: [[[u64; 2]; 3]; 15],
+}
+
+impl Kinds {
+    fn key(d: &Decision) -> usize {
+        match d.kind {
+            DecisionKind::Priority => 0,
+            DecisionKind::TriggerOrder => 1,
+            DecisionKind::DeclareAttackers => 2,
+            DecisionKind::DeclareBlockers => 3,
+            DecisionKind::Mulligan => 4,
+            DecisionKind::Choose => match d.topic {
+                Topic::Plain => 5,
+                Topic::Mana => 6,
+                Topic::Target => 7,
+                Topic::Announce => 8,
+                Topic::Hand => 9,
+                Topic::Permanent => 10,
+                Topic::YesNo => 11,
+                Topic::Replacement => 12,
+                Topic::StateBased => 13,
+                Topic::Library => 14,
+            },
+        }
+    }
+
+    fn record(&mut self, d: &Decision, ans: u16) {
+        let b = match d.count {
+            0..=1 => 0,
+            2..=4 => 1,
+            _ => 2,
+        };
+        self.counts[Self::key(d)][b][usize::from(ans != 0)] += 1;
+    }
+
+    fn json_field(&self) -> String {
+        let mut out = String::from(",\"kinds\":{");
+        let mut first = true;
+        for (name, buckets) in KIND_NAMES.iter().zip(self.counts.iter()) {
+            let total: u64 = buckets.iter().map(|c| c[0] + c[1]).sum();
+            if total == 0 {
+                continue;
+            }
+            if !first {
+                out.push(',');
+            }
+            first = false;
+            out += &format!(
+                "\"{name}\":{{\"1\":{{\"idx0\":{},\"other\":{}}},\"2-4\":{{\"idx0\":{},\"other\":{}}},\"5+\":{{\"idx0\":{},\"other\":{}}}}}",
+                buckets[0][0],
+                buckets[0][1],
+                buckets[1][0],
+                buckets[1][1],
+                buckets[2][0],
+                buckets[2][1],
+            );
+        }
+        out.push('}');
+        out
+    }
 }
 
 /// The store, `derived`, scratch and program of the games, reused game to game.
@@ -372,17 +457,15 @@ impl Table {
         }
     }
 
-    /// Plays one game of `self.decks` seated `(a, b)` at `seed`.
-    fn play(&mut self, seed: u64, swap: bool) -> Result<GameStats, String> {
+    #[inline(never)]
+    fn phase_reset(&mut self) {
         *self.g = St::EMPTY;
         *self.d = Dv::ZERO;
         *self.x = Scratch::ZERO;
-        self.g.set_rng(&Xoshiro256::from_seed(seed));
-        let (a, b) = if swap { (1, 0) } else { (0, 1) };
-        let mut st = GameStats {
-            winner: -1,
-            ..GameStats::default()
-        };
+    }
+
+    #[inline(never)]
+    fn phase_start(&mut self, a: usize, b: usize) -> Result<Outcome, String> {
         {
             let decks: [&[u16]; 2] = [&self.decks[a], &self.decks[b]];
             let mut src = StoreRng;
@@ -402,7 +485,39 @@ impl Table {
             game::start_with(&mut cx, &setup, Options { autopay: true })
                 .map_err(|e| format!("start: {e:?}"))?;
         }
-        let mut o = self.step().map_err(|e| format!("first step: {e:?}"))?;
+        self.step().map_err(|e| format!("first step: {e:?}"))
+    }
+
+    #[inline(never)]
+    fn phase_policy(&mut self, p: &mut Policy, d: &Decision, st: &mut GameStats) -> u16 {
+        self.choose(p, d, st)
+    }
+
+    #[inline(never)]
+    fn phase_engine(
+        &mut self,
+        d: &Decision,
+        i: u16,
+    ) -> Result<Outcome, gx_core::control::StepError> {
+        self.apply(d, i)
+    }
+
+    /// Plays one game of `self.decks` seated `(a, b)` at `seed`.
+    #[inline(never)]
+    fn play(
+        &mut self,
+        seed: u64,
+        swap: bool,
+        mut kinds: Option<&mut Kinds>,
+    ) -> Result<GameStats, String> {
+        self.phase_reset();
+        self.g.set_rng(&Xoshiro256::from_seed(seed));
+        let (a, b) = if swap { (1, 0) } else { (0, 1) };
+        let mut st = GameStats {
+            winner: -1,
+            ..GameStats::default()
+        };
+        let mut o = self.phase_start(a, b)?;
         let mut p = Policy {
             slot_of: self.deal_slots(),
             land_turn: [u32::MAX; N],
@@ -423,8 +538,8 @@ impl Table {
                 st.stalled = true;
                 break;
             }
-            let i = self.choose(&mut p, &d, &mut st);
-            o = match self.apply(&d, i) {
+            let i = self.phase_policy(&mut p, &d, &mut st);
+            o = match self.phase_engine(&d, i) {
                 Ok(o) => o,
                 Err(e) => {
                     st.stalled = true;
@@ -432,6 +547,9 @@ impl Table {
                     break;
                 }
             };
+            if let Some(k) = kinds.as_deref_mut() {
+                k.record(&d, i);
+            }
             st.decisions += 1;
         }
         st.turns = self.turn_no();
@@ -561,10 +679,11 @@ fn run(a: &Args) -> Result<(), String> {
     let mut digest = String::new();
     let (mut turns, mut decisions, mut stalls) = (0u64, 0u64, 0u64);
     let (mut lands, mut casts, mut attackers) = (0u64, 0u64, 0u64);
+    let mut kinds = a.kinds.then(Kinds::default);
     let c0 = cpu_ns();
     for g in 0..games {
         let seed = seeds[(g % seeds.len() as u64) as usize];
-        let s = t.play(seed, g % 2 == 1)?;
+        let s = t.play(seed, g % 2 == 1, kinds.as_mut())?;
         turns += u64::from(s.turns);
         decisions += s.decisions;
         stalls += u64::from(s.stalled);
@@ -580,11 +699,12 @@ fn run(a: &Args) -> Result<(), String> {
         (Some(a), Some(b)) => format!(",\"cpu_s\":{:.9}", b.saturating_sub(a) as f64 / 1e9),
         _ => String::new(),
     };
+    let kinds_json = kinds.as_ref().map_or_else(String::new, Kinds::json_field);
     if let Some(p) = &a.digest {
         std::fs::write(p, digest).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     println!(
-        "{{\"engine\":\"gaussian\",\"games\":{games},\"turns\":{turns},\"decisions\":{decisions}{cpu},\"stalls\":{stalls},\"lands\":{lands},\"casts\":{casts},\"attackers\":{attackers}}}"
+        "{{\"engine\":\"gaussian\",\"games\":{games},\"turns\":{turns},\"decisions\":{decisions}{cpu},\"stalls\":{stalls},\"lands\":{lands},\"casts\":{casts},\"attackers\":{attackers}{kinds_json}}}"
     );
     Ok(())
 }
