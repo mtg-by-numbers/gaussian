@@ -42,7 +42,8 @@
 //! [`seed`] is the seeding contract and [`draw`] the one draw; [`first`],
 //! [`random`], [`replay`], [`fixed`] and [`heuristic`] are the baselines; [`registry`] finds the
 //! baselines by name; [`mode`] is the view mode; [`clairvoyant`] is the
-//! cheating trait and its call.
+//! cheating trait and its call; [`obs`] is the generic observability sink and
+//! trace v2 record grammar.
 
 #![forbid(unsafe_code)]
 
@@ -52,6 +53,7 @@ pub mod first;
 pub mod fixed;
 pub mod heuristic;
 pub mod mode;
+pub mod obs;
 pub mod random;
 pub mod registry;
 pub mod replay;
@@ -131,6 +133,12 @@ pub trait Policy {
     fn reset(&mut self, seed: u64, seat: u8);
     /// The index in `p.codes` of the action to take.
     fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16;
+    /// Optional metadata describing the last [`Self::choose`] call.
+    ///
+    /// Non-generic so [`Policy`] stays object safe (`dyn Policy`).
+    fn note(&self) -> obs::Note {
+        obs::Note::NONE
+    }
 }
 
 /// The one call every driver makes: builds the board, the seat view of
@@ -138,7 +146,7 @@ pub trait Policy {
 /// the answer below `d.count` (and `codes.len()`), so a policy that is off
 /// by one cannot stall a game. `chars` is the current derived view, for a
 /// policy whose [`Info::needs_chars`] is set. Allocates nothing.
-pub fn answer<P: Policy, G: EmitStore + ?Sized>(
+pub fn answer<P: Policy + ?Sized, G: EmitStore + ?Sized>(
     p: &mut P,
     g: &mut G,
     chars: Option<View<'_>>,
@@ -149,6 +157,51 @@ pub fn answer<P: Policy, G: EmitStore + ?Sized>(
     let v = SeatView::new(Board::new(g, chars), d.answerer);
     let pending = Pending::of(d, codes);
     clamp(p.choose(&v, &pending, cx), d, codes)
+}
+
+/// Answers a decision like [`answer`], then reports it to `sink` when
+/// `K::ON` is `true`.
+///
+/// With [`obs::NoSink`] (`ON = false`), the reporting branch compiles out
+/// completely. Allocates nothing.
+pub fn answer_with<P: Policy + ?Sized, G: EmitStore + ?Sized, K: obs::Sink>(
+    p: &mut P,
+    g: &mut G,
+    chars: Option<View<'_>>,
+    d: &Decision,
+    codes: &[u32],
+    cx: &Ctx,
+    sink: &mut K,
+) -> u16 {
+    let chosen = answer(p, g, chars, d, codes, cx);
+    if K::ON {
+        let info = p.info();
+        let note = p.note();
+        let n = d.count.min(u16::try_from(codes.len()).unwrap_or(u16::MAX));
+        sink.decision(&obs::DecisionRec {
+            g: 0,
+            k: cx.ordinal,
+            seat: d.answerer,
+            policy: info.name,
+            digest: obs::info_digest(info),
+            native: chosen,
+            n,
+            level: note.level,
+            exact: note.is_exact(),
+        });
+        if note.has_eval() {
+            sink.eval(&obs::EvalRec {
+                g: 0,
+                k: cx.ordinal,
+                evals: note.evals,
+                batch: note.batch,
+                top: note.top,
+                value: note.value,
+                seats: note.seats,
+            });
+        }
+    }
+    chosen
 }
 
 /// `i` clamped to the last legal index of `d` over `codes`; 0 when there

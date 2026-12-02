@@ -381,7 +381,15 @@ pub const STEP_OTHER: u8 = 0xFF;
 /// The trace header line.
 pub fn header_line(engine: &str, commit: &str, policy: PolicyName, start: &str, seats: u8) -> String {
     let mut s = String::new();
-    let h = Header { engine, commit, policy: policy.as_str(), view: ViewMode::Masked, start, seats };
+    let h = Header {
+        engine,
+        commit,
+        policy: policy.as_str(),
+        view: ViewMode::Masked,
+        start,
+        seats,
+        ..Header::default()
+    };
     let _ = h.write(&mut s);
     s.push('\n');
     s

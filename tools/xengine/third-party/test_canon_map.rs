@@ -116,7 +116,7 @@ fn elision_and_decisions() {
     assert_ne!(digest, HASH_INIT);
     assert_ne!(fold_hash(HASH_INIT, digest), HASH_INIT);
     let h = header_line("third-party", "abc", PolicyName::Random, "00", 2);
-    assert_eq!(h, "# engine=third-party commit=abc policy=canon-random view=masked start=00 seats=2\n");
+    assert_eq!(h, "# engine=third-party commit=abc policy=canon-random view=masked start=00 seats=2 trace=2\n");
     assert_eq!(PolicyName::parse("canon-fixed"), Some(PolicyName::Fixed));
     assert_eq!(PolicyName::parse("fixed"), None);
 }

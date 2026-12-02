@@ -1,0 +1,39 @@
+# Surveiling 0 does nothing: no cards are looked at, no choice is posed, and
+# the library and graveyard stay untouched (CR 701.25c).
+scenario surveil-zero-does-nothing
+cites 701.25c
+source cr-rule 701.25c
+seats 4
+format commander
+tag multiplayer decision
+def "Blank Lens" artifact activated {0} "SURVEIL ctx.controller, #0; SET_OP s0, s0, #0; RET"
+def "Hill Wolf" creature 2/2
+def "Cave Bear" creature 4/4
+def "Moss Plot" land
+
+[setup]
+card p1 battlefield "Blank Lens" as @lens
+card p1 library "Hill Wolf" as @a
+card p1 library "Cave Bear" as @b
+card p1 library "Moss Plot" as @c
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @lens
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+events LookAt 0
+events LibraryOrder 0
+count p1 graveyard 0
+not-known @a p1
+library p1 @a @b @c
+count p1 library 3

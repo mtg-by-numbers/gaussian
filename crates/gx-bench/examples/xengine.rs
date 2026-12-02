@@ -585,6 +585,7 @@ fn write_outputs(a: &Args, digest: &str, start_buf: &str, trace_body: &str) -> R
             },
             start: &start_sha,
             seats: a.seats as u8,
+            ..Header::default()
         };
         let _ = hdr.write(&mut out);
         out.push('\n');

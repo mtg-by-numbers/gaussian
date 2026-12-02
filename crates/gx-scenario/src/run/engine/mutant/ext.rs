@@ -150,6 +150,7 @@ ext_groups! {
     cr_613_stamp_face::Cr613StampFace,
     cr_613_stamp_transform::Cr613StampTransform,
     cr_701_scry::Cr701Scry,
+    cr_701_surveil::Cr701Surveil,
 }
 
 #[cfg(test)]
