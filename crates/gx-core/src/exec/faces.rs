@@ -21,6 +21,12 @@ use super::{Exec, ExecError, Routine, live};
 /// F12, it named phenomenon's bit 9).
 pub(super) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
 
+/// Bit 31 of [`Exec::aux`] while `COPY_STACK_OBJECT` waits in a `Replace`
+/// frame: set when the copied spell had targets so [`Exec::restart_copy`]
+/// asks for new targets (CR 707.10c). Low bits hold `slot + 1` (0 is none;
+/// slots fit `u16`).
+const COPY_HAS_TARGETS: u32 = 1 << 31;
+
 impl Exec<'_> {
     /// Runs one op of this module.
     pub(super) fn face_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -102,8 +108,9 @@ impl Exec<'_> {
     /// holds it after. With a target, its controller may choose new
     /// targets (707.10c; `CHANGE_TARGETS` is not built): [`ExecError::Cast`]
     /// with `NEW_TARGETS` asks the `Resolve` frame for a `Cast` frame at
-    /// 601.2c. The op runs again when that frame pops; its batch is then
-    /// already emitted (`iter`), so it is done.
+    /// 601.2c. If `CopyStack` suspends in a `Replace` frame, `aux` carries
+    /// `(slot + 1)` and [`COPY_HAS_TARGETS`] into [`Self::restart_copy`];
+    /// after the `Cast` frame pops, `aux` is 0 so `restart` finishes the op.
     fn copy_stack<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -118,9 +125,6 @@ impl Exec<'_> {
     {
         let op = ins.op;
         let [a, b, c] = ins.args;
-        if self.iter > 0 {
-            return Ok(());
-        }
         self.need_flush(pc)?;
         let Some(src) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
             return Ok(());
@@ -151,11 +155,39 @@ impl Exec<'_> {
             .with_b(src_ref.to_u32())
             .with_seat(seat);
         self.stage(ev, pc)?;
+        // Remember the slot and whether the original had targets across a
+        // `Replace` suspension (CR 707.10, 707.10c, 616.1).
+        self.aux = (u32::from(o.slot) + 1) | if tgts { COPY_HAS_TARGETS } else { 0 };
         self.flush::<J, L, G>(g, d, log, pc)?;
-        let new = ObjRef {
-            slot: o.slot,
-            incarnation: g.regions().slots.get(slot).map_or(inc, |s| s.incarnation),
+        self.aux = 0;
+        self.finish_copy(g, a, o.slot, tgts, pc)
+    }
+
+    /// Finishes a creation or stack copy after its batch ran: sets register
+    /// `a` to `slot`'s current `ObjRef` when occupied, and requests
+    /// `NEW_TARGETS` when `tgts` is set (CR 707.10, 707.10c). A replaced-away
+    /// creation or copy leaves `slot` free, leaves `a` alone, and skips
+    /// `NEW_TARGETS`.
+    fn finish_copy<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        a: Arg,
+        slot: u16,
+        tgts: bool,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let now = {
+            let r = g.regions();
+            let i = usize::from(slot);
+            r.slots
+                .get(i)
+                .filter(|_| !zone::bit(r.free, i))
+                .map(|s| s.incarnation)
         };
+        let Some(incarnation) = now else {
+            return Ok(());
+        };
+        let new = ObjRef { slot, incarnation };
         if let Arg::Reg(_) = a {
             self.set(a, new.to_u32());
         }
@@ -167,6 +199,24 @@ impl Exec<'_> {
             });
         }
         Ok(())
+    }
+
+    /// Resumes `CREATE_TOKEN`, `CREATE_TOKEN_COPY`, or `COPY_STACK_OBJECT`
+    /// after its batch waited in a `Replace` frame (CR 111.1, 400.7, 707.10,
+    /// 707.10c, 616.1).
+    pub(super) fn restart_copy<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        a: Arg,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError> {
+        let raw = self.aux;
+        self.aux = 0;
+        let Some(slot) = (raw & !COPY_HAS_TARGETS).checked_sub(1) else {
+            return Ok(None);
+        };
+        let tgts = raw & COPY_HAS_TARGETS != 0 && self.iter == 1;
+        self.finish_copy(g, a, slot as u16, tgts, pc).map(|()| None)
     }
 
     /// Turns face-down battlefield permanent `si` face up (CR 708.8), or if

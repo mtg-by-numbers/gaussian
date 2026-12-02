@@ -311,6 +311,13 @@ stubs! {
         class: class::CANT,
         ..def(K::ZoneMove, routine::code(routine::DROP, 0), filter::ANY)
     }];
+    /// "If a stack object would be copied, you may skip copying it instead"
+    /// (optional `CopyStack` drop, CR 707.10, 707.10c, 616.1): declining lets
+    /// the copy land on the stack, applying drops it so the slot stays free.
+    MAY_SKIP_COPY = 0xF700, "Stub May Skip Copy" => [ReplDef {
+        flags: flags::OPTIONAL,
+        ..def(K::CopyStack, routine::code(routine::DROP, 0), filter::ANY)
+    }];
     /// "Skip each opponent's steps" (a `StepBegin` drop affecting opponents,
     /// CR 800.4h, 800.4j, 614.10).
     SKIP_OPPONENT_STEP = 0xF800, "Stub Skip Opponent Step" => [

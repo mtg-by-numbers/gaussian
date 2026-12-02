@@ -506,3 +506,227 @@ fn put_onto_battlefield_transformed_checks_layout() {
         }
     }
 }
+
+struct SuspendedCopy {
+    g: Game,
+    spell: ObjRef,
+    ops: [Op; 8],
+    n: usize,
+    res: Result<Done, ExecError>,
+    pc: u16,
+    iter: u16,
+    aux: u32,
+    regs: gx_core::exec::Regs,
+}
+
+/// Runs `COPY_STACK_OBJECT r1, r0, ctx.controller; RET` on a targeted stack
+/// spell with `stub::MAY_SKIP_COPY` on the battlefield so the `CopyStack`
+/// batch suspends in a `Replace` frame; answers that choice with `answer`,
+/// then resumes the routine from its saved `(pc, iter, aux, regs)`.
+fn run_suspended_copy(answer: u16) -> SuspendedCopy {
+    use gx_core::act::Acted;
+    use gx_core::control::replace as rframe;
+    use gx_core::control::{Ctx, Env, FrameKind, StoreRng};
+    use gx_state::event::stack_word;
+    use gx_view::repl_index::stub;
+
+    const SENTINEL: u32 = 0xDEAD_BEEF;
+
+    let mut g = Game::new();
+    {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &Faces, &mut *g.x);
+        let mut cx =
+            Ctx::<Full, Count, St, StoreRng>::new(&mut g.g, &mut g.d, &mut g.log, &mut env);
+        cx.push(FrameKind::Melee, 0, &[]).unwrap();
+    }
+    g.card_id = stub::MAY_SKIP_COPY;
+    g.bf(0);
+    g.card_id = 7;
+    let spell = stack(&mut g, 0);
+    emit_armed(
+        &mut g,
+        &Event::new(K::StackWord, 0)
+            .with_a(spell.to_u32())
+            .with_b(1)
+            .with_c(stack_word::c(stack_word::TARGETS, 0, 1)),
+    );
+    assert_ne!(g.g.slots[spell.slot as usize].targets_at, 0);
+
+    let mut ops = [Op::ZERO; 8];
+    let n = assemble("COPY_STACK_OBJECT r1, r0, ctx.controller; RET", &mut ops).expect("assembles");
+    let routine = Routine {
+        ops: &ops[..n + 1],
+        consts: &[],
+    };
+    let mut staged = [Event::ZERO; 16];
+    let mut payload = [0u16; 16];
+
+    // First run: CopyStack suspends in a Replace frame.
+    let (pc, iter, aux, regs) = {
+        let armed = gx_alloc::check::arm();
+        let mut ex = Exec::new(
+            Context::seats(0, 0),
+            Work {
+                staged: &mut staged,
+                payload: &mut payload,
+                derive: PullCx::new(&Faces, &mut *g.x),
+            },
+        );
+        ex.regs.r[0] = spell.to_u32();
+        ex.regs.r[1] = SENTINEL;
+        let res = ex.run::<Full, Count, St, _>(
+            &mut g.g,
+            &mut g.d,
+            &mut g.log,
+            &mut tape(),
+            &routine,
+            100,
+        );
+        assert_eq!(armed.disarm(), 0, "exec allocated");
+        assert!(matches!(res, Err(ExecError::Suspended { pc: 0, .. })));
+        (ex.pc, ex.iter, ex.aux, ex.regs)
+    };
+    assert_eq!(g.log.of(K::CopyStack), 0, "suspended before emit");
+
+    // Answer the optional replacement choice on a fresh Scratch (D2).
+    *g.x = gx_state::scratch::n4::Scratch::ZERO;
+    let armed = gx_alloc::check::arm();
+    let ans = rframe::answer::<Full, Count, St, StoreRng>(
+        &mut g.g,
+        &mut g.d,
+        &mut g.log,
+        &mut Env::new(&mut StoreRng, &Faces, &mut *g.x),
+        answer,
+    );
+    assert_eq!(armed.disarm(), 0, "answer allocated");
+    assert!(matches!(ans, Ok(Acted::Done { .. })));
+
+    // Resume the routine from the saved state after the Replace frame pops.
+    let (res, pc, iter, aux, regs) = {
+        let armed = gx_alloc::check::arm();
+        let mut ex = Exec::new(
+            Context::seats(0, 0),
+            Work {
+                staged: &mut staged,
+                payload: &mut payload,
+                derive: PullCx::new(&Faces, &mut *g.x),
+            },
+        );
+        ex.pc = pc;
+        ex.iter = iter;
+        ex.aux = aux;
+        ex.regs = regs;
+        let r = ex.run::<Full, Count, St, _>(
+            &mut g.g,
+            &mut g.d,
+            &mut g.log,
+            &mut tape(),
+            &routine,
+            100,
+        );
+        let next = (ex.pc, ex.iter, ex.aux, ex.regs);
+        assert_eq!(armed.disarm(), 0, "resume allocated");
+        (r, next.0, next.1, next.2, next.3)
+    };
+
+    SuspendedCopy {
+        g,
+        spell,
+        ops,
+        n,
+        res,
+        pc,
+        iter,
+        aux,
+        regs,
+    }
+}
+
+/// CR 707.10, 707.10c, 616.1: when `COPY_STACK_OBJECT` suspends in a `Replace`
+/// frame and the choice lets the copy happen, resuming sets `dst` to the copy's
+/// current `ObjRef` and requests `NEW_TARGETS` exactly once.
+#[test]
+fn suspended_spell_copy_resumes_with_register_and_new_targets() {
+    use gx_core::exec::cast_flag;
+    use gx_core::replace::DECLINE;
+
+    let mut s = run_suspended_copy(DECLINE);
+    assert_eq!(
+        s.g.log.of(K::CopyStack),
+        1,
+        "declining drop emits CopyStack"
+    );
+    let (card, flags) = match s.res {
+        Err(ExecError::Cast { pc: 0, card, flags }) => (card, flags),
+        other => panic!("expected NEW_TARGETS Cast error, got {other:?}"),
+    };
+    assert_eq!(flags, cast_flag::NEW_TARGETS);
+    let copy = ObjRef::from_u32(card);
+    assert_ne!(copy.slot, s.spell.slot);
+    assert_eq!(
+        s.regs.r[1],
+        copy.to_u32(),
+        "r1 holds the copy's current ObjRef"
+    );
+    assert_eq!(s.g.g.resolve(copy), Some(copy.slot), "copy is live");
+    let slot = s.g.g.slots[copy.slot as usize];
+    assert_eq!(slot.zone, zone::stack(4));
+    assert_ne!(slot.status & status::COPY, 0);
+    assert_eq!(s.aux, 0, "aux cleared after restart");
+
+    // Resuming again after the Cast (NEW_TARGETS) frame pops must finish at
+    // RET without asking for new targets a second time.
+    let routine = Routine {
+        ops: &s.ops[..s.n + 1],
+        consts: &[],
+    };
+    let mut staged = [Event::ZERO; 16];
+    let mut payload = [0u16; 16];
+    let armed = gx_alloc::check::arm();
+    let mut ex = Exec::new(
+        Context::seats(0, 0),
+        Work {
+            staged: &mut staged,
+            payload: &mut payload,
+            derive: PullCx::new(&Faces, &mut *s.g.x),
+        },
+    );
+    ex.pc = s.pc;
+    ex.iter = s.iter;
+    ex.aux = s.aux;
+    ex.regs = s.regs;
+    let fin = ex.run::<Full, Count, St, _>(
+        &mut s.g.g,
+        &mut s.g.d,
+        &mut s.g.log,
+        &mut tape(),
+        &routine,
+        100,
+    );
+    let out = ex.regs.r;
+    assert_eq!(armed.disarm(), 0, "second resume allocated");
+    assert!(fin.is_ok(), "second resume finishes at RET, got {fin:?}");
+    assert_eq!(out[1], copy.to_u32());
+}
+
+/// CR 707.10, 707.10c, 616.1: when a replacement choice drops the `CopyStack`
+/// event (leaving the target slot free), resuming leaves `dst` unset and asks
+/// for no new targets.
+#[test]
+fn suspended_spell_copy_dropped_leaves_register_unset_and_skips_new_targets() {
+    let s = run_suspended_copy(0);
+    assert_eq!(s.g.log.of(K::CopyStack), 0, "applying drop suppresses copy");
+    assert!(
+        s.res.is_ok(),
+        "dropped copy finishes without NEW_TARGETS: {:?}",
+        s.res
+    );
+    assert_eq!(s.regs.r[1], 0xDEAD_BEEF, "r1 left unset");
+    assert_eq!(s.aux, 0, "aux cleared after restart");
+    assert_eq!(
+        s.g.g.zone_slots(zone::stack(4)),
+        &[s.spell.slot],
+        "only the original spell sits on the stack"
+    );
+}
