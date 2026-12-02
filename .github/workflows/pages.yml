@@ -67,6 +67,13 @@ jobs:
         run: tools/cards/fetch.sh
       - name: toolchain
         run: tools/toolchain.sh fetch
+      - name: restore ever cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/coverage/ever-cache/ever.json.gz
+          key: coverage-ever-${{ github.sha }}
+          restore-keys: |
+            coverage-ever-
       - name: measure coverage
         run: |
           set -euo pipefail
@@ -74,9 +81,22 @@ jobs:
           eval "$(tools/toolchain.sh env)"
           rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null
           OUT="target/coverage/${GITHUB_SHA::10}"
-          export OUT
+          CACHE_EVER="target/coverage/ever-cache/ever.json.gz"
+          PREV_EVER=""
+          if [ -f "$CACHE_EVER" ]; then
+            mkdir -p target/coverage
+            PREV_EVER="target/coverage/prev-ever.json.gz"
+            cp "$CACHE_EVER" "$PREV_EVER"
+          fi
+          export OUT PREV_EVER
           timeout --signal=TERM --kill-after=20 540 bash -euo pipefail -c '
             python3 -I tools/coverage/coverage.py measure --out "$OUT"
+            python3 -I tools/coverage/coverage.py report --out "$OUT"
+            if [ -n "$PREV_EVER" ]; then
+              python3 -I tools/coverage/coverage.py ever --out "$OUT" --ever "$PREV_EVER" --ever-out "$OUT/ever.json.gz"
+            else
+              python3 -I tools/coverage/coverage.py ever --out "$OUT" --ever-out "$OUT/ever.json.gz"
+            fi
             python3 -I tools/coverage/coverage.py row --summary "$OUT/summary.json"
             python3 -I tools/coverage/coverage.py page
           '
