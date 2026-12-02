@@ -1,0 +1,284 @@
+//! Tests of the engine-neutral adapter half, built on a development machine:
+//!
+//!   rustc --edition 2024 --test tools/xengine/third-party/test_canon_map.rs -o target/tcm && target/tcm
+//!
+//! Includes `canon_map.rs` and gaussian's `canon.rs` and `trace.rs` by path (on the quarantine box the build
+//! places copies of the latter two next to `xengine.rs`). Never links the third-party engine.
+
+#![allow(dead_code)]
+
+#[allow(unused_imports)]
+#[path = "../../../crates/gx-oracle/src/canon.rs"]
+mod canon;
+#[path = "canon_map.rs"]
+mod canon_map;
+#[path = "../../../crates/gx-oracle/src/trace.rs"]
+mod trace;
+
+use canon::{CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, act, created_ref, dealt_ref, kind, seat_ref, step};
+use canon_map::*;
+
+const POLICY_GOLDEN: &str = include_str!("../parity/golden/policy.tsv");
+
+const START: &str = r#"{"schema":1,"game":3,"seed":42,"first":1,"life":40,"seats":[{"deck":"a.txt","commanders":[],"hand":[4,0,2],"library":[1,3]},{"deck":"b.txt","commanders":[9],"hand":[0,1],"library":[2]}]}"#;
+
+fn rec(k: u8, source: u16, target: u16, owner: Option<u8>) -> OptRec {
+    OptRec { kind: k, source, target, owner, ..OptRec::default() }
+}
+
+#[test]
+fn start_line_gives_per_seat_order() {
+    let d = parse_start(START).unwrap();
+    assert_eq!((d.game, d.seed, d.first, d.life), (3, 42, 1, 40));
+    assert_eq!(d.seats.len(), 2);
+    assert_eq!(d.seats[0].deck, "a.txt");
+    assert_eq!(d.seats[0].order, [4, 0, 2, 1, 3]);
+    assert_eq!(d.seats[0].hand_len, 3);
+    assert_eq!(d.seats[1].commanders, [9]);
+    assert_eq!(d.seats[1].order, [0, 1, 2]);
+    // Commanders take the first positions of their seat.
+    assert_eq!(d.ref_of(0, 0), dealt_ref(0, 0));
+    assert_eq!(d.ref_of(1, 0), dealt_ref(1, 1));
+    let deck: Vec<String> = ["w", "x", "y", "z", "v"].iter().map(|s| s.to_string()).collect();
+    assert_eq!(names_in_order(&d.seats[0], &deck).unwrap(), ["v", "w", "y", "x", "z"]);
+    assert!(names_in_order(&d.seats[1], &deck[..2]).is_err());
+}
+
+#[test]
+fn start_line_errors() {
+    assert!(parse_start("not json").is_err());
+    let bad_first = START.replace("\"first\":1", "\"first\":2");
+    assert!(parse_start(&bad_first).is_err());
+}
+
+#[test]
+fn refs_for_dealt_and_created_objects() {
+    let mut m: RefMap<u64> = RefMap::default();
+    m.deal(1000, dealt_ref(0, 0));
+    m.deal(1001, dealt_ref(0, 1));
+    // The dealt card becomes a new object on a zone change and keeps its ref.
+    m.follow(|id| (id == 1000).then_some(2000));
+    assert_eq!(m.get(2000), Some(dealt_ref(0, 0)));
+    assert_eq!(m.get(1001), Some(dealt_ref(0, 1)));
+    // A batch of creations: by source ref, then as listed; known objects keep theirs.
+    m.create(&[(7, 300), (8, 200), (9, 200), (2000, 5)]);
+    assert_eq!(m.get(8), Some(created_ref(0)));
+    assert_eq!(m.get(9), Some(created_ref(1)));
+    assert_eq!(m.get(7), Some(created_ref(2)));
+    assert_eq!(m.get(2000), Some(dealt_ref(0, 0)));
+    assert_eq!(m.get_or_create(11, 0), created_ref(3));
+    assert_eq!(m.get_or_create(11, 0), created_ref(3));
+    assert_eq!(m.get(404), None);
+}
+
+#[test]
+fn options_sort_and_map_back() {
+    let land = rec(act::PLAY_LAND, dealt_ref(0, 5), 0, Some(0));
+    let cast = OptRec { ability: 1, ..rec(act::CAST, dealt_ref(0, 2), 0, Some(0)) };
+    let pass = OptRec::new(act::PASS);
+    let recs = [land, pass, cast];
+    let c = canonicalize(&recs);
+    assert!(c.codes.windows(2).all(|w| w[0] <= w[1]));
+    assert_eq!(c.codes[0], pass.encode());
+    assert_eq!(c.origin, [1, 0, 2].map(|i| i)); // pass (0x00), land (0x10), cast (0x30)
+    assert_eq!(records_of(&c.codes), [pass, land, cast]);
+    // Every kind round-trips through its code, owner flag and counted operands included.
+    let mode = OptRec { kind: act::MODE, mode: 3, ..OptRec::default() };
+    let number = OptRec { kind: act::NUMBER, mode: 7, ..OptRec::default() };
+    let tgt = rec(act::TARGET, 0, seat_ref(2), None);
+    let atk = rec(act::ATTACK, dealt_ref(1, 1), seat_ref(0), None);
+    for r in [land, cast, pass, mode, number, tgt, atk] {
+        assert_eq!(OptRec::decode(r.encode()), r);
+    }
+    // The chosen index maps to the record the engine listed.
+    let origin_of_choice = c.origin[2];
+    assert_eq!(recs[origin_of_choice], cast);
+}
+
+#[test]
+fn elision_and_decisions() {
+    let at = At { turn: 1, step: canon::step::PRECOMBAT_MAIN, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, false);
+    // One option: elided, counted, no k, no line.
+    assert_eq!(s.decide(0, kind::PRIORITY, 0, &[OptRec::new(act::PASS)], &at), Some(0));
+    assert_eq!((s.k, s.elided), (0, 1));
+    assert!(s.lines.is_empty());
+    assert_eq!(s.decide(0, kind::PRIORITY, 0, &[], &at), None);
+    // Two options: the policy plays the land; one D line.
+    let land = rec(act::PLAY_LAND, dealt_ref(0, 5), 0, Some(0));
+    let recs = [OptRec::new(act::PASS), land];
+    assert_eq!(s.decide(0, kind::PRIORITY, purpose(act::PASS, 0), &recs, &at), Some(1));
+    assert_eq!(s.k, 1);
+    assert_eq!(s.lines.lines().count(), 1);
+    assert!(s.lines.starts_with("D\t0\t0\t0\t0\t"));
+    let (text, digest) = s.finish(0, 3);
+    assert!(text.ends_with("E\t0\t0\t3\t1\t0\t1\n"));
+    assert_ne!(digest, HASH_INIT);
+    assert_ne!(fold_hash(HASH_INIT, digest), HASH_INIT);
+    let h = header_line("third-party", "abc", PolicyName::Random, "00", 2);
+    assert_eq!(h, "# engine=third-party commit=abc policy=canon-random view=masked start=00 seats=2\n");
+    assert_eq!(PolicyName::parse("canon-fixed"), Some(PolicyName::Fixed));
+    assert_eq!(PolicyName::parse("fixed"), None);
+}
+
+#[test]
+fn per_creature_declarations() {
+    let refs = [dealt_ref(0, 9), dealt_ref(0, 2), dealt_ref(0, 5)];
+    let order = creature_order(&refs);
+    assert_eq!(order, [(dealt_ref(0, 2), 1), (dealt_ref(0, 5), 2), (dealt_ref(0, 9), 0)]);
+    let defenders = [(seat_ref(1), None), (seat_ref(2), None)];
+    let a = attack_recs(dealt_ref(0, 2), Some(0), &defenders);
+    assert_eq!(a.len(), 3);
+    assert_eq!(a[2].kind, act::NO_ATTACK);
+    assert_eq!((a[0].kind, a[0].target), (act::ATTACK, seat_ref(1)));
+    // A lone creature with nobody to attack: one option, elided.
+    assert!(elides(attack_recs(dealt_ref(0, 2), Some(0), &[]).len()));
+    let b = block_recs(dealt_ref(1, 0), Some(1), &[(dealt_ref(0, 2), Some(0))]);
+    assert_eq!((b[0].kind, b[0].target, b[1].kind), (act::BLOCK, dealt_ref(0, 2), act::NO_BLOCK));
+    // The fixed policy attacks the lowest live opponent and never blocks, one creature at a time.
+    let at = At { turn: 2, step: step::DECLARE_ATTACKERS, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Fixed, 0, 1, 3, false);
+    let pick = s.decide(0, kind::ATTACK, purpose(act::ATTACK, 0), &a, &at).unwrap();
+    assert_eq!((a[pick].kind, a[pick].target), (act::ATTACK, seat_ref(1)));
+    let pick = s.decide(1, kind::BLOCK, 0, &[block_recs(dealt_ref(1, 0), Some(1), &[(dealt_ref(0, 2), Some(0))])].concat(), &at).unwrap();
+    assert_eq!(b[pick].kind, act::NO_BLOCK);
+}
+
+fn src(source: u16, produces: &[usize]) -> PaySource {
+    PaySource { source, produces: produces.iter().fold(0, |m, &c| m | color_bit(c)) }
+}
+
+const W: usize = 0;
+const U: usize = 1;
+const R: usize = 3;
+const G: usize = 4;
+
+#[test]
+fn payment_colored_first() {
+    // {1}{G}: the green symbol goes first, to the lowest ref that makes green, then generic to the lowest left.
+    let sources = [src(30, &[G]), src(20, &[W]), src(25, &[G]), src(10, &[R])];
+    let owed = Owed { colored: [0, 0, 0, 0, 1], generic: 1 };
+    let plan = plan_payment(&owed, &sources).unwrap();
+    assert_eq!(plan, [(2, Some(G)), (3, None)]);
+}
+
+#[test]
+fn payment_lowest_ref_wins() {
+    let sources = [src(50, &[R]), src(40, &[R]), src(60, &[R])];
+    let owed = Owed { colored: [0, 0, 0, 2, 0], generic: 0 };
+    let plan = plan_payment(&owed, &sources).unwrap();
+    assert_eq!(plan, [(1, Some(R)), (0, Some(R))]);
+    // Generic spends the lowest ref among every source, whatever it makes.
+    let owed = Owed { generic: 3, ..Owed::default() };
+    let plan: Vec<usize> = plan_payment(&owed, &sources).unwrap().iter().map(|p| p.0).collect();
+    assert_eq!(plan, [1, 0, 2]);
+}
+
+#[test]
+fn payment_source_making_two_colors() {
+    // A two-color source is lowest and serves the first color owed in W, U, B, R, G order; then it is used.
+    let sources = [src(20, &[W, U]), src(30, &[W]), src(40, &[U])];
+    let owed = Owed { colored: [1, 1, 0, 0, 0], generic: 0 };
+    assert_eq!(plan_payment(&owed, &sources).unwrap(), [(0, Some(W)), (2, Some(U))]);
+    // Two sources of one permanent pay once.
+    let twin = [src(20, &[W]), src(20, &[U]), src(30, &[U])];
+    assert_eq!(plan_payment(&owed, &twin).unwrap(), [(0, Some(W)), (2, Some(U))]);
+    // A pool entry is paid ahead of every source and several entries each pay.
+    let pool = [src(20, &[G]), src(POOL_REF, &[G]), src(POOL_REF, &[G])];
+    let owed = Owed { colored: [0, 0, 0, 0, 2], generic: 0 };
+    assert_eq!(plan_payment(&owed, &pool).unwrap(), [(1, Some(G)), (2, Some(G))]);
+}
+
+#[test]
+fn payment_unpayable() {
+    let sources = [src(20, &[W]), src(30, &[U])];
+    // A color nothing makes.
+    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 1, 0], generic: 0 }, &sources), None);
+    // More generic than sources.
+    assert_eq!(plan_payment(&Owed { generic: 3, ..Owed::default() }, &sources), None);
+    // The rule is greedy: a dual source spent on the first color leaves none for the second.
+    let dual = [src(10, &[W, U])];
+    assert_eq!(plan_payment(&Owed { colored: [1, 1, 0, 0, 0], generic: 0 }, &dual), None);
+    // Nothing owed pays with nothing.
+    assert_eq!(plan_payment(&Owed::default(), &[]), Some(vec![]));
+    assert_eq!(next_payment(&Owed::default(), &sources, &[false, false]), Pick::Done);
+    assert_eq!(next_payment(&Owed { generic: 1, ..Owed::default() }, &sources, &[true, true]), Pick::Short);
+}
+
+#[test]
+fn payment_colorless_source_pays_generic_only() {
+    let sources = [PaySource { source: 5, produces: COLORLESS }, src(9, &[G])];
+    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 1], generic: 1 }, &sources).unwrap(), [(1, Some(G)), (0, None)]);
+    assert_eq!(plan_payment(&Owed { colored: [0, 0, 0, 0, 2], generic: 0 }, &sources), None);
+}
+
+/// Every golden `policy.tsv` row, through `canon_map`: options decoded to records, sorted back to the same
+/// codes, and the canonical policy's pick equal to the row's expected index.
+#[test]
+fn golden_policy_rows_through_canon_map() {
+    let mut fixed = CanonFixed::new();
+    let mut random = CanonRandom;
+    let (mut rows, mut via_session) = (0, 0);
+    for line in POLICY_GOLDEN.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let c: Vec<&str> = line.split('\t').collect();
+        assert_eq!(c.len(), 15, "{line}");
+        let hex = |s: &str| u64::from_str_radix(s, 16).unwrap();
+        let mut commanders = [0u8; MAX_SEATS];
+        for (i, t) in c[10].split(',').enumerate() {
+            commanders[i] = t.parse().unwrap();
+        }
+        let cx = CanonCtx {
+            seed: hex(c[2]),
+            seat: c[3].parse().unwrap(),
+            k: c[4].parse().unwrap(),
+            turn: c[5].parse().unwrap(),
+            step: c[6].parse().unwrap(),
+            active: c[7].parse().unwrap(),
+            stack_empty: c[8] == "1",
+            live: c[9].parse().unwrap(),
+            commanders,
+        };
+        let dec_kind: u8 = c[11].parse().unwrap();
+        let purpose_word = hex(c[12]);
+        let codes: Vec<u64> = c[13].split(',').filter(|s| !s.is_empty()).map(hex).collect();
+        let expected: u16 = c[14].parse().unwrap();
+
+        let recs = records_of(&codes);
+        let canonical = canonicalize(&recs);
+        assert_eq!(canonical.codes, codes, "options survive the records: {line}");
+        let reset = c[1] == "1";
+        let got = match c[0] {
+            "fixed" => {
+                if reset {
+                    fixed.reset(cx.seed, cx.seat);
+                }
+                fixed.pick(&canonical.codes, dec_kind, purpose_word, &cx)
+            }
+            "random" => {
+                if reset {
+                    random.reset(cx.seed, cx.seat);
+                }
+                random.pick(&canonical.codes, dec_kind, purpose_word, &cx)
+            }
+            other => panic!("unknown policy {other}"),
+        };
+        assert_eq!(got, expected, "{line}");
+        rows += 1;
+
+        // The session poses the same decision (a fresh policy per game, so only reset rows).
+        if reset && codes.len() > 1 {
+            let name = if c[0] == "fixed" { PolicyName::Fixed } else { PolicyName::Random };
+            let mut s = Session::new(name, 0, cx.seed, 8, false);
+            s.k = cx.k;
+            s.live = cx.live;
+            s.commanders = cx.commanders;
+            let at = At { turn: cx.turn, step: cx.step, active: cx.active, stack_empty: cx.stack_empty };
+            let idx = s.decide(cx.seat, dec_kind, purpose_word, &recs, &at).unwrap();
+            assert_eq!(idx, usize::from(expected), "session: {line}");
+            assert_eq!(s.k, cx.k + 1);
+            via_session += 1;
+        }
+    }
+    assert!(rows >= 60, "{rows} golden rows");
+    assert!(via_session >= 10, "{via_session} session rows");
+}
