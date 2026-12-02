@@ -1085,6 +1085,53 @@ class TestSubs(unittest.TestCase):
         self.assertEqual(rc3, 0, err3)
         self.assertIn("rd-sub: changed=0 (round)", stdout3)
 
+    def test_prev_equal_to_out_counts_against_the_old_file(self):
+        # #1240 item 5: updating one directory in place between refusal rounds.
+        lists_dir = self.work / "lists"
+        lists_dir.mkdir()
+        (lists_dir / "rd.ids.tsv").write_text(
+            f"1\t{fid(12)}\tcommander\n"
+            f"1\t{fid(30)}\tdeck\n"
+            f"1\t{fid(51)}\tdeck\n"
+            f"97\t{fid(5)}\tdeck\n",
+            encoding="utf-8",
+        )
+        db_path = make_carddb(
+            self.work / "carddb.sqlite",
+            support_rows=[
+                (fid(i), "gorge", "supported", "gp-1", None, "2026-11-28", "w")
+                for i in (5, 12, 16, 32, 33, 51, 56, 57)
+            ],
+            meta_rows=[("gorge_pin", "gm-1")],
+        )
+        ref = self.work / "ref.tsv"
+        ref.write_text(
+            f"rd\t{fid(32)}\tdirac\trefused_sub\n"
+            "rd\tFx Pool Other Elf 1\tthird_party\trefused_orig\n",
+            encoding="utf-8",
+        )
+        out = self.work / "out"
+        args = [
+            "--lists", str(lists_dir),
+            "--stems", "rd",
+            "--out", str(out),
+            "--prev", str(out),
+            "--release", str(FIXTURES),
+            "--compiled", str(FIXTURES / "compiled.ids"),
+            "--carddb", str(db_path),
+            "--engines", "gorge",
+        ]
+        rc1, stdout1, err1 = self._run(args)
+        self.assertEqual(rc1, 0, err1)
+        rc2, stdout2, err2 = self._run(args + ["--exclude", str(ref)])
+        self.assertEqual(rc2, 0, err2)
+        self.assertIn("rd-sub: changed=2 (round)", stdout2)
+        # The first run had no previous file in the directory.
+        self.assertIn("rd-sub: changed=new (round)", stdout1)
+        ids = {oid for _, oid, _ in parse_ids_tsv(out / "rd-sub.ids.tsv")}
+        self.assertNotIn(fid(32), ids)
+        self.assertNotIn(fid(51), ids)
+
 
 if __name__ == "__main__":
     unittest.main()

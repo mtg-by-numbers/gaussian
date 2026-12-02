@@ -35,7 +35,7 @@ investigate, incubate and recruit compile to routines of `ZoneMove` cause
 | Facet | Read | Written |
 |---|---|---|
 | `ZONE`, `CONTROLLER` | filters, `repl_index` | `ZoneMove` |
-| `SHIELDS` regeneration shields | `repl_index` | `CeAdd`, `ShieldUse` |
+| `SHIELDS` regeneration shields | `repl_index` (`routine::REGENERATE`) | `ShieldAdd`, `ShieldUse` |
 | `COUNTERS`, `DAMAGE`, `TAPPED` | none | regeneration's replacement events |
 
 Cost per transition: one `repl_index` probe and one `trig_index` probe per
@@ -59,7 +59,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.16-701.16a | Investigate: create a Clue | `gx-compile::keyword` routine with `ZoneMove` cause Create | `compile` | follows; gx follows (1 scn) |
 | 701.17-701.17d | Mill: library top to graveyard | `ZoneMove` event batch cause Mill | `event` | follows 3, unknown 1; gx follows (2 scn) |
 | 701.18-701.18e | Play: a land or cast a card | `gx-core::legal` land play or `control::cast` | `frame` | follows 2, n/a 3; gx follows (2 scn) |
-| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace` shield as a `CeAdd` record; `Tap`, `RemoveFromCombat`, `ClearDamage` | `index` | follows 2, unknown 1; gx unproven |
+| 701.19-701.19c | Regenerate: a shield that replaces destruction | `gx-core::replace::regen` (`gx-view::repl_index::routine::REGENERATE` on `Shield` flags bit 0); `Tap`, `ClearDamage`, `RemoveFromCombat`, `ShieldUse` | `index` | follows 2, unknown 1; gx partial: the shield row exists (flags bit 0); no compile route creates one, no can't-be-regenerated (701.19c), no static regeneration (701.19b) |
 | 701.21-701.21a | Sacrifice: controller moves its permanent to the graveyard | `ZoneMove` cause Sacrifice; only the controller's permanents; `gx-compile::routine::sacrifice`: `CHOOSE_OBJ` then `MOVE_SET` cause Sacrifice (all, single seat, and `Opponents(You)` form conjoining opponent-controls) | `event` | partial: non-source targets lack the controller check; gx follows (2 scn) |
 | 701.36-701.36b | Populate: copy a creature token you control | `gx-compile::keyword` routine: `control::choose`, `ZoneMove` cause Create copy | `compile` | partial: never asks, first token in zone order; gx follows (1 scn) |
 | 701.48-701.48a | Learn: get a Lesson from outside the game, or rummage | `gx-compile::keyword` routine with a choice; sideboard zone | `compile` | not-impl: learn discard-draw and outside-the-game Lesson pick absent; gx unbuilt |

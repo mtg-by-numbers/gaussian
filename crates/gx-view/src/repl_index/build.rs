@@ -18,9 +18,10 @@
 
 use super::{
     Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, entry_from, entry_of, put_u16,
-    shield_def, stub, u16_at,
+    regen_def, shield_def, stub, u16_at,
 };
 use crate::derive::{self, DeriveError, Facts, Refresh};
+use gx_state::event::emit::shield_flag;
 use gx_state::event::facet::{self, FacetSet};
 use gx_state::event::{EventKind, bucket};
 use gx_state::store::ObjRef;
@@ -223,8 +224,22 @@ fn shields(
             kinds |= kind.mask();
         }
     }
-    // A shield entry adds no zone-move class: the kept OR is the slots'.
-    let zq = u16_at(buf, lay.zq());
+    // Recompute the slot entries' zone-move classes from their kept buckets
+    // (a regeneration shield adds a zone-move class in `finish`).
+    let mut zq = 0u16;
+    if kinds & EventKind::ZoneMove.mask() != 0 {
+        let bytes = lay.set_bytes();
+        for c in 0..ZoneClass::COUNT as u8 {
+            let cl = ZoneClass::from_u8(c).unwrap_or(ZoneClass::Other);
+            let at = lay.bucket(bucket::id(EventKind::ZoneMove, cl) as usize);
+            if buf
+                .get(at..at + bytes)
+                .is_some_and(|s| s.iter().any(|&b| b != 0))
+            {
+                zq |= 1 << c;
+            }
+        }
+    }
     let b = Build {
         buf,
         lay,
@@ -300,7 +315,12 @@ fn finish(mut b: Build<'_>, facts: &Facts<'_>, commanders: bool) -> Result<(), D
             .get(row / 32)
             .is_none_or(|w| w & (1 << (row % 32)) != 0);
         if !free && sh.remaining != 0 {
-            b.add(&entry_of(&shield_def(), sh.recipient, row as u16), 0, None)?;
+            let def = if sh.flags & shield_flag::REGENERATION != 0 {
+                regen_def()
+            } else {
+                shield_def()
+            };
+            b.add(&entry_of(&def, sh.recipient, row as u16), def.zq, None)?;
         }
     }
     let (lay, kinds, zq) = (b.lay, b.kinds, b.zq);

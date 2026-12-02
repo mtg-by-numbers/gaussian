@@ -46,8 +46,8 @@ Inputs for cross-engine pools and refusal rounds:
   against the release's `name`, `card_faces[].name`, and their folded forms,
   ties by lowest Oracle id). Excluded ids leave the pool for every list and
   add `excluded:<engine>` to `why`.
-- `--prev DIR`: after writing, compares each `<stem>-sub.ids.tsv` against DIR
-  and prints `<stem>-sub: changed=<n|new> (round)`.
+- `--prev DIR`: compares each `<stem>-sub.ids.tsv` written against the one DIR
+  held before this run (DIR may be `--out`, updated in place) and prints `<stem>-sub: changed=<n|new> (round)`.
 
 Round loop (stateless; always recomputes from the original lists):
 1. Run `subs.py` from the original lists (with `--carddb` / `--engines` and
@@ -1108,10 +1108,15 @@ def _write_outputs(
         )
 
 
-def _count_changed_lines(prev_path: Path, new_path: Path) -> int | None:
+def _read_prev_lines(prev_path: Path) -> list[str] | None:
     if not prev_path.is_file():
         return None
-    prev_lines = prev_path.read_text(encoding="utf-8").splitlines()
+    return prev_path.read_text(encoding="utf-8").splitlines()
+
+
+def _count_changed_lines(prev_lines: list[str] | None, new_path: Path) -> int | None:
+    if prev_lines is None:
+        return None
     new_lines = new_path.read_text(encoding="utf-8").splitlines()
     sm = difflib.SequenceMatcher(None, prev_lines, new_lines, autojunk=False)
     return sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal")
@@ -1267,6 +1272,13 @@ def run(argv: list[str], repo_root: Path = REPO) -> int:
         if names_out is not None:
             names_out.mkdir(parents=True, exist_ok=True)
 
+        # Read --prev before writing: DIR may be --out itself (a directory updated in place).
+        prev_lines: dict[str, list[str] | None] = {}
+        if args.prev is not None:
+            prev_dir = Path(args.prev)
+            for res in results:
+                prev_lines[res.stem] = _read_prev_lines(prev_dir / f"{res.stem}-sub.ids.tsv")
+
         for res in results:
             _write_outputs(res, cards, out_dir, names_out)
 
@@ -1308,11 +1320,10 @@ def run(argv: list[str], repo_root: Path = REPO) -> int:
             print(_format_summary(res, allow_names, exclude_engines))
 
         if args.prev is not None:
-            prev_dir = Path(args.prev)
             for res in results:
                 sub_stem = f"{res.stem}-sub"
                 diff_n = _count_changed_lines(
-                    prev_dir / f"{sub_stem}.ids.tsv",
+                    prev_lines[res.stem],
                     out_dir / f"{sub_stem}.ids.tsv",
                 )
                 changed = "new" if diff_n is None else str(diff_n)

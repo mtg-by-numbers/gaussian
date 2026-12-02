@@ -61,12 +61,18 @@ def _diff_projection(fa, fb):
 
 
 def projection_fields(a, b):
-    """Sorted names of the fields in which two projection byte strings differ."""
+    """Sorted names of the fields in which two projection byte strings differ.
+
+    `trailing` when either string has bytes after its decoded fields.
+    """
     try:
-        (fa, _), (fb, _) = _decode_projection(a), _decode_projection(b)
+        (fa, ea), (fb, eb) = _decode_projection(a), _decode_projection(b)
     except struct.error:
         return ["bytes"]
-    return sorted(_diff_projection(fa, fb))
+    names = _diff_projection(fa, fb)
+    if ea != len(a) or eb != len(b):
+        names.add("trailing")
+    return sorted(names)
 
 
 def _decode_view(b):
