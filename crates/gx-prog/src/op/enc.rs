@@ -50,10 +50,9 @@ impl Ctx {
 
     /// The slot for its number.
     pub const fn from_u16(v: u16) -> Option<Ctx> {
-        if v < CTX_SLOTS {
-            Some(Ctx::ALL[v as usize])
-        } else {
-            None
+        match Ctx::ALL.split_at_checked(v as usize) {
+            Some((_, [c, ..])) => Some(*c),
+            _ => None,
         }
     }
 
@@ -168,7 +167,13 @@ impl Instr {
         let slots = self.op.info().slots;
         let mut modes = 0u8;
         let mut vals = [0u16; 3];
-        for (i, (&arg, &slot)) in self.args.iter().zip(slots.iter()).enumerate() {
+        for (i, ((&arg, &slot), val)) in self
+            .args
+            .iter()
+            .zip(slots.iter())
+            .zip(vals.iter_mut())
+            .enumerate()
+        {
             let fits = match arg.mode() {
                 None => matches!(slot, Slot::None),
                 Some(m) => slot.accepts(m),
@@ -186,29 +191,29 @@ impl Instr {
             }
             let (m, v) = arg.raw();
             modes |= m << (2 * i);
-            vals[i] = v;
+            *val = v;
         }
+        let [a, b, c] = vals;
         Ok(Op {
             opcode: self.op as u8,
             modes,
-            a: vals[0],
-            b: vals[1],
-            c: vals[2],
+            a,
+            b,
+            c,
         })
     }
 
     /// Unpacks an op, checking the opcode, the mode bits and every operand against its slot.
     pub fn decode(op: Op) -> Result<Instr, DecodeError> {
-        let code = Opcode::from_u8(op.opcode).ok_or(DecodeError::Opcode(op.opcode))?;
+        let info = Opcode::row_from_u8(op.opcode).ok_or(DecodeError::Opcode(op.opcode))?;
         if op.modes >> 6 != 0 {
             return Err(DecodeError::ModeHigh(op.modes));
         }
-        let slots = code.info().slots;
+        let slots = info.slots;
         let vals = [op.a, op.b, op.c];
         let mut args = [Arg::None; 3];
-        for (i, &slot) in slots.iter().enumerate() {
+        for (i, ((&slot, v), dst)) in slots.iter().zip(vals).zip(args.iter_mut()).enumerate() {
             let mode = Mode::from_bits(op.modes >> (2 * i));
-            let v = vals[i];
             let operand = i as u8;
             if matches!(slot, Slot::None) {
                 if mode != Mode::Reg || v != 0 {
@@ -219,7 +224,7 @@ impl Instr {
             if !slot.accepts(mode) {
                 return Err(DecodeError::Slot { operand, slot });
             }
-            args[i] = match mode {
+            *dst = match mode {
                 Mode::Reg if v < REGS => Arg::Reg(v as u8),
                 Mode::Reg => return Err(DecodeError::Register(v)),
                 Mode::Imm => Arg::Imm(v),
@@ -230,7 +235,10 @@ impl Instr {
                 },
             };
         }
-        Ok(Instr { op: code, args })
+        Ok(Instr {
+            op: info.code,
+            args,
+        })
     }
 }
 

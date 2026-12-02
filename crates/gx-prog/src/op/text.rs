@@ -123,11 +123,12 @@ pub fn parse_line(line: &str) -> Result<Instr, AsmErrorKind> {
     let mut args = [Arg::None; 3];
     let rest = rest.trim();
     if !rest.is_empty() {
-        for (i, part) in rest.split(',').enumerate() {
-            if i >= 3 {
-                return Err(AsmErrorKind::TooManyOperands);
-            }
-            args[i] = parse_arg(part.trim()).ok_or(AsmErrorKind::BadOperand(i as u8))?;
+        let mut parts = rest.split(',');
+        for (i, (dst, part)) in args.iter_mut().zip(&mut parts).enumerate() {
+            *dst = parse_arg(part.trim()).ok_or(AsmErrorKind::BadOperand(i as u8))?;
+        }
+        if parts.next().is_some() {
+            return Err(AsmErrorKind::TooManyOperands);
         }
     }
     let instr = Instr { op, args };

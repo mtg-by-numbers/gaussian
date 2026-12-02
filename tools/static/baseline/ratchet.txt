@@ -29,16 +29,6 @@ panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	Exec::val
 panic:indexing_slicing	gx-core	crates/gx-core/src/exec.rs	counters_on
 panic:indexing_slicing	gx-prog	<out>/gx-state/events.rs	EventKind::writes
 panic:indexing_slicing	gx-prog	<out>/gx-state/events.rs	_
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/format.rs	format
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/code.rs	INDEX
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/code.rs	OpInfo::arity
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/code.rs	OpInfo::has
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/code.rs	Opcode::from_u8
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/code.rs	Opcode::info
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/enc.rs	Ctx::from_u16
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/enc.rs	Instr::decode
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/enc.rs	Instr::encode
-panic:indexing_slicing	gx-prog	crates/gx-prog/src/op/text.rs	parse_line
 panic:indexing_slicing	gx-state	<out>/gx-state/events.rs	EventKind::writes
 panic:indexing_slicing	gx-state	<out>/gx-state/events.rs	_
 panic:indexing_slicing	gx-state	<out>/gx-state/layouts.rs	d03_events_journal::Event::c

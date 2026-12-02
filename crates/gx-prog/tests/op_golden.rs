@@ -4,7 +4,7 @@
 
 gx_alloc::install!();
 
-use gx_prog::op::{DEFERRED, FREE, Opcode, TABLE, is_deferred};
+use gx_prog::op::{DEFERRED, FREE, Opcode, Slot, TABLE, is_deferred};
 
 const GOLDEN: &str = "\
 0x00 RET
@@ -171,4 +171,54 @@ fn every_byte_is_an_op_free_or_reserved() {
     }
     assert_eq!(FREE, (0xA3, 0xBF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
+}
+
+#[test]
+fn table_order_uniqueness_info_and_slots() {
+    let mut prev: Option<u8> = None;
+    for row in TABLE.iter() {
+        let code = row.code as u8;
+        if let Some(p) = prev {
+            assert!(p < code, "op table is not strictly ordered at {code:#x}");
+        }
+        prev = Some(code);
+
+        // Every Opcode maps to its exact TABLE entry, never the fallback row.
+        assert_eq!(Opcode::from_u8(code), Some(row.code));
+        assert!(
+            core::ptr::eq(row.code.info(), row),
+            "Opcode::info did not return TABLE row for {}",
+            row.name
+        );
+        assert!(!row.name.is_empty());
+
+        let (lo, hi) = row.group.range();
+        assert!(
+            (lo..=hi).contains(&code),
+            "{} outside group range",
+            row.name
+        );
+
+        let expected_arity = row
+            .slots
+            .iter()
+            .take_while(|s| !matches!(s, Slot::None))
+            .count();
+        assert_eq!(row.arity(), expected_arity, "arity for {}", row.name);
+        assert!(
+            row.slots[expected_arity..]
+                .iter()
+                .all(|s| matches!(s, Slot::None)),
+            "used slot after unused slot in {}",
+            row.name
+        );
+        for slot in Slot::ALL {
+            assert_eq!(
+                row.has(slot),
+                row.slots.contains(&slot),
+                "has({slot:?}) for {}",
+                row.name
+            );
+        }
+    }
 }

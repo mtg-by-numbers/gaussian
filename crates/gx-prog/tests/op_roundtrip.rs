@@ -229,6 +229,19 @@ fn malformed_ops_are_refused() {
         parse_line("ADD r0, r1, r2, r3"),
         Err(AsmErrorKind::TooManyOperands)
     );
+    assert_eq!(
+        parse_line("ADD r0, r1, bad, r3"),
+        Err(AsmErrorKind::BadOperand(2))
+    );
+    assert_eq!(
+        parse_line("ADD r0, r1, r2, "),
+        Err(AsmErrorKind::TooManyOperands)
+    );
+    for (i, &ctx) in Ctx::ALL.iter().enumerate() {
+        assert_eq!(Ctx::from_u16(i as u16), Some(ctx));
+    }
+    assert_eq!(Ctx::from_u16(CTX_SLOTS), None);
+    assert_eq!(Ctx::from_u16(u16::MAX), None);
     assert_eq!(parse_line("   ; nothing"), Err(AsmErrorKind::Empty));
     let mut one = [Op::ZERO; 1];
     let full = assemble("RET\nRET\n", &mut one).expect_err("buffer of one");
