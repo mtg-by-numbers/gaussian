@@ -1,0 +1,58 @@
+# Exerting a permanent keeps it from untapping during its controller's next
+# untap step (CR 701.43, 701.43a). Here p1 attacks with two creatures and
+# exerts one of them via DESIGNATE: on p1's next untap step the unexerted
+# attacker untaps while the exerted attacker stays tapped, and on p1's
+# following untap step the exerted attacker untaps normally.
+scenario an-exerted-creature-does-not-untap-next-turn
+cites 701.43 701.43a
+source cr-rule 701.43a
+seats 4
+format commander
+tag combat designation turn
+def "Sun Runner" creature 3/3
+def "Dust Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Sun Runner" as @runner
+card p1 battlefield "Dust Hound" as @hound
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @runner p2
+p1 attack @hound p2
+p1 op DESIGNATE @runner exerted p1
+
+[expect]
+tapped @runner
+tapped @hound
+
+[actions]
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+tapped @runner
+untapped @hound
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 upkeep
+p2 pass-to p1 upkeep
+
+[expect]
+untapped @runner
+untapped @hound

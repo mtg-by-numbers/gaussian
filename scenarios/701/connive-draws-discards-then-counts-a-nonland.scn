@@ -1,0 +1,70 @@
+# Connive draws a card, then discards a card; if a nonland card is discarded
+# this way, put a +1/+1 counter on the conniving creature (CR 701.50, 701.50a).
+# Discarding a nonland adds one +1/+1 counter; discarding a land adds none.
+scenario connive-draws-discards-then-counts-a-nonland
+cites 701.50 701.50a
+source cr-rule 701.50a
+seats 4
+format commander
+tag counters discard choose
+def "Backstreet Deal" sorcery cost {0} target creature where you-control filter "in-graveyard you-own" filter "land in-graveyard you-own" does "COUNT r1, #0; COUNT r2, #45; DRAW ctx.controller, #1; DISCARD ctx.controller, #1, #0; COUNT r3, #0; COUNT r4, #45; SUB r3, r3, r1; SUB r4, r4, r2; SUB r5, r3, r4; JUMP_IF_NOT r5, #11; ADD_COUNTERS r0, #1, r5; RET"
+def "Alley Broker" creature 2/2
+def "Brass Dagger" artifact
+def "Stony Ridge" land
+def "Cobble Lane" land
+def "Copper Fox" creature 1/1
+
+[setup]
+card p1 battlefield "Alley Broker" as @agent
+card p1 hand "Backstreet Deal" as @deal1
+card p1 hand "Backstreet Deal" as @deal2
+card p1 hand "Brass Dagger" as @nonland
+card p1 hand "Stony Ridge" as @land
+card p1 library "Cobble Lane" as @draw1
+card p1 library "Copper Fox" as @draw2
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @deal1 target @agent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @nonland
+
+[expect]
+zone @draw1 hand
+zone @nonland graveyard
+counter @agent +1/+1 1
+power @agent 3
+toughness @agent 3
+
+[actions]
+p1 cast @deal2 target @agent
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @land
+
+[expect]
+zone @draw2 hand
+zone @land graveyard
+counter @agent +1/+1 1
+power @agent 3
+toughness @agent 3

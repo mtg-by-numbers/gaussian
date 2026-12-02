@@ -1,0 +1,72 @@
+# When explore reveals a nonland card, the creature gets a +1/+1 counter and
+# its controller may put the revealed card into the graveyard or leave it on
+# top of the library (CR 701.44, 701.44a). Answering yes bins the card;
+# answering no leaves it revealed on top of the library.
+scenario explore-a-nonland-gives-a-counter-and-may-bin-it
+cites 701.44 701.44a
+source cr-rule 701.44a
+seats 4
+format commander
+tag counters zone choose
+def "Survey Call" sorcery cost {0} target creature where you-control filter "land in-library" does "TAKE_TOP s0, ctx.controller, #1; FOR_EACH_IN r1, s0, #12; REVEAL r1, #15; TEST r2, #0, r1; JUMP_IF_NOT r2, #7; MOVE r1, #1, #0; RET; ADD_COUNTERS r0, #1, #1; CHOOSE_MAY r3, ctx.controller; JUMP_IF_NOT r3, #11; MOVE r1, #3, #0; RET; ADD_COUNTERS r0, #1, #1; RET"
+def "Canyon Scout" creature 2/2
+def "Iron Beetle" creature 1/1
+def "Bronze Stag" creature 3/3
+
+[setup]
+card p1 battlefield "Canyon Scout" as @scout
+card p1 hand "Survey Call" as @call1
+card p1 hand "Survey Call" as @call2
+card p1 library "Iron Beetle" as @top1
+card p1 library "Bronze Stag" as @top2
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call1 target @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+counter @scout +1/+1 1
+power @scout 3
+toughness @scout 3
+zone @top1 graveyard
+events Reveal 1
+
+[actions]
+p1 cast @call2 target @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+counter @scout +1/+1 2
+power @scout 4
+toughness @scout 4
+zone @top2 library
+library p1 @top2
+known @top2 p1
+known @top2 p2
+known @top2 p3
+known @top2 p4
+events Reveal 2

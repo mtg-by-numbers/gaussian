@@ -6,12 +6,14 @@ use super::{Before, hooks::Hooks};
 use crate::run::Refusal;
 use crate::run::engine::refused;
 use crate::run::engine::{Game, Layout};
+use gx_core::control::combat::require::EXERT_LINK;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Timing;
 use gx_state::event::facet;
-use gx_state::store::{self, ObjRef};
+use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Pos};
 use gx_view::ce::BUILTIN_CONTROL_ROUTINE;
 use gx_view::ce::part::{Face, Program, attach};
@@ -105,6 +107,15 @@ group! {
     /// Adapt puts +1/+1 counters on the creature even when it already has
     /// +1/+1 counters (CR 701.46, 701.46a).
     AdaptAlways,
+    /// Explore puts a +1/+1 counter on the creature when a land is revealed
+    /// instead of when a nonland is revealed (CR 701.44, 701.44a).
+    ExploreLandGetsCounter,
+    /// Connive puts a +1/+1 counter on the creature even when a land card is
+    /// discarded (CR 701.50, 701.50a).
+    ConniveCountsLand,
+    /// An exerted creature untaps during its controller's next untap step
+    /// anyway (CR 701.43, 701.43a).
+    ExertUntapsAnyway,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -143,6 +154,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BolsterWrongCreature, &["701.39", "701.39a"]),
     (M::SupportSkipsOne, &["701.41", "701.41a"]),
     (M::AdaptAlways, &["701.46", "701.46a"]),
+    (M::ExploreLandGetsCounter, &["701.44", "701.44a"]),
+    (M::ConniveCountsLand, &["701.50", "701.50a"]),
+    (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
 ];
 
 impl M {
@@ -266,6 +280,24 @@ impl M {
             .map(|(i, _)| i);
         if let Some(si) = victim {
             g.write_slot(si, |s| s.set_controller(to));
+        }
+    }
+
+    /// Clears any live [`EXERT_LINK`] records so exerted permanents untap
+    /// normally at their controller's next untap step (CR 701.43a broken).
+    fn clear_exert<G: Layout>(g: &mut Game<G>) {
+        let r = g.g.regions();
+        for k in 0..r.links.len() {
+            let is_free = r
+                .links_free
+                .get(k / 32)
+                .is_some_and(|w| w & (1 << (k % 32)) != 0);
+            if !is_free && r.links[k].link == EXERT_LINK {
+                r.links[k] = LinkedAbilityRecord::ZERO;
+                if let Some(w) = r.links_free.get_mut(k / 32) {
+                    *w |= 1 << (k % 32);
+                }
+            }
         }
     }
 }
@@ -469,6 +501,7 @@ impl Hooks for M {
             M::LethalDamageSurvives | M::MilledCardLost => self.moved_back(g, b)?,
             M::ExchangeControlIgnored => Self::undo_exchange_control(g, b),
             M::ExchangeControlPartial => Self::partial_exchange_control(g, b),
+            M::ExertUntapsAnyway => Self::clear_exert(g),
             _ => {}
         }
         Ok(())
