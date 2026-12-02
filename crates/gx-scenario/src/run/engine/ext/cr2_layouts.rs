@@ -4,13 +4,14 @@
 
 use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
-use gx_prog::op::Opcode;
+use crate::dsl::Verb;
 use crate::dsl::{Action, Arg, ExtFact};
-use gx_state::zone::status;
 use crate::run::Refusal;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_layouts::M;
-use crate::dsl::Verb;
+use gx_core::legal::{class, code};
+use gx_prog::op::Opcode;
+use gx_state::zone::status;
 use gx_view::ce::part::Program;
 
 /// `layouts`'s expectation `f`, read from the game.
@@ -42,6 +43,27 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 }
             }
         },
+        (
+            "castable-face" | "not-castable-face",
+            [Arg::Handle(h), Arg::Int(face), Arg::Int(mode)],
+        ) => {
+            let Some(si) = g.follow(h) else {
+                return Observed::Differs("the card is in no zone".into());
+            };
+            let want = f.word == "castable-face";
+            let action = code(
+                class::CAST,
+                gx_core::control::cast::operand(si as u16, *face as u8, *mode as u8),
+            );
+            match g.listed(action) {
+                Ok(l) if l == want => Observed::Holds,
+                Ok(l) => Observed::Differs(format!("castable {l}")),
+                Err(e) => Observed::Broken(format!(
+                    "{}: the engine failed while observing: {e}",
+                    f.word
+                )),
+            }
+        }
         _ => Observed::Unknown,
     }
 }

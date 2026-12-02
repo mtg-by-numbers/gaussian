@@ -21,6 +21,8 @@ priority p1
 
 [expect]
 power @sq 2
+castable-face @sq 1 inset
+not-castable-face @sq 0
 
 [actions]
 p1 cast @sq face 1 as inset target p2
