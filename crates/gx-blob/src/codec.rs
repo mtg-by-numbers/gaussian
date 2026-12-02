@@ -650,6 +650,10 @@ macro_rules! codec {
                 + schema::frame::SIZE
                 + core::mem::size_of::<gx_state::store::$m::Marks>();
 
+            fn encode(&self, out: &mut [u8]) -> Result<usize, CodecError> {
+                self.encode_with(&SlotOrder, out)
+            }
+
             fn encode_with<O: ObjectOrder>(&self, order: &O, out: &mut [u8]) -> Result<usize, CodecError> {
                 if out.len() < Self::BYTES {
                     return Err(CodecError::Space { need: Self::BYTES, have: out.len() });

@@ -68,3 +68,8 @@ debug = "line-tables-only"
 # test builds so the data-backed census stays inside a test's budget.
 [profile.dev.package.gx-front]
 opt-level = 3
+
+# Blob encode/redact hashes 77 KB+ per call; running it optimised in test
+# builds keeps per-transition seat-view checks inside the scenario suite budget.
+[profile.dev.package.gx-blob]
+opt-level = 3
