@@ -27,10 +27,10 @@
 //! object (an Aura's static) while a leaver controls (layer 2) a permanent
 //! it does not own, that batch stops after the `CeEnd` rows; the next reads
 //! `chars` again and exiles only what a leaver still controls, then drops
-//! its triggers and ends its shields. [`leave`], the `Sba` pass and the SBA
-//! hook propose that next batch as soon as the first finishes, whatever the
-//! leaver owns (#499). A departure with no such permanent is one batch, as
-//! before. `GameOver` follows the departure's last batch (CR 104.2a;
+//! its triggers (its shields ended in the first batch, #427). [`leave`],
+//! the `Sba` pass and the SBA hook propose that next batch as soon as the
+//! first finishes, whatever the leaver owns (#499). A departure with no
+//! such permanent is one batch, as before. `GameOver` follows the departure's last batch (CR 104.2a;
 //! REVIEW-485 F2, #500).
 //!
 //! The first batch of a split departure sets the seat header's tail-owed
@@ -231,6 +231,9 @@ fn stage_steps<G: GameStore>(
     pcx.pull(&*g, d, gx_view::derive::ViewId::Chars)
         .map_err(super::derive_error)?;
     designations::handover(g, &lv, rows)?;
+    // 800.4a, 615.1, 400.7: shields on a leaver or its objects end in the
+    // first batch, before they cease (07 "Shield lifetime", #427).
+    shield_ends(g, Some(lv.mask), |ev| rows.push(ev))?;
     let before = rows.n;
     lv.owned(g, rows, Place::Shared, usize::MAX)?;
     let shared = rows.n - before;
@@ -381,7 +384,7 @@ impl Leavers<'_> {
     }
 
     /// The steps after the owned objects: control ends, controlled objects
-    /// leave, pending triggers drop.
+    /// leave, pending triggers drop (shields ended in the first batch).
     fn tail<G: GameStore>(
         &self,
         g: &mut G,
@@ -391,10 +394,7 @@ impl Leavers<'_> {
     ) -> Result<(), StepError> {
         self.control_ends(g, prog, rows)?;
         self.controlled(g, d, prog, rows)?;
-        self.pending(g, rows)?;
-        // 800.4a, 615.1: a shield whose recipient is a leaver or a leaver's
-        // object ends (07 "Shield lifetime").
-        shield_ends(g, Some(self.mask), |ev| rows.push(ev))
+        self.pending(g, rows)
     }
 
     /// 800.4a, second step: every `ce` record giving a leaver control ends.

@@ -172,6 +172,8 @@ leave(mask):
   loop over batches until none is owed:          # the rest runs at once
     batch_open()
     first batch only: emit SeatLeaves{1 << s, cause} per s in mask, ascending # SEAT_STATUS (0 lose, 1 concede)
+    for s in shields tied to mask:               # read before any object ceases (#427)
+        emit ShieldEnd{s}                        # SHIELDS (615.1)
     for o in objects where owner in mask, outside the owner's library, hand, graveyard:
         emit ZoneMove{o, cause Cease}            # MOVE: slot freed, incarnation bump
     then = (a CeEnd or such a cease is staged) and a leaver controls another's object
@@ -194,8 +196,6 @@ leave(mask):
         emit TriggerPut{p, cause drop}           # PENDING (800.4d)
     for d in delayed where controller in mask:
         emit DelayedEnd{d}                       # DELAYED, LKI
-    for s in shields tied to mask:
-        emit ShieldEnd{s}                        # SHIELDS (615.1)
     if no other seat's tail is still owed and the bit is set: emit TailOwed{0}
     if at most one seat remains: emit GameOver   # last batch only
     batch_close()
@@ -278,9 +278,11 @@ four-seat game). When one batch's staged rows (S/2, 320 at four seats) cannot
 hold a departure (a leaver's 100-card deck and its tokens: about 400 rows),
 it is split across batches in the same fixed order:
 
-- The first batch holds `SeatLeaves`, every owned object outside the
-  leavers' own libraries, hands and graveyards, and as many own-zone cards
-  as fit with one row kept for `GameOver`.
+- The first batch holds `SeatLeaves`, the `ShieldEnd` of every shield
+  tied to a leaver (staged before any object ceases, so a recipient on the
+  battlefield still resolves to its owner; #427), every owned object
+  outside the leavers' own libraries, hands and graveyards, and as many
+  own-zone cards as fit with one row kept for `GameOver`.
 - Each next batch (`control::leave::rest`) holds more of those cards; the
   batch that ceases the last of them also holds the control ends, the
   exiles and the dropped triggers.
@@ -323,7 +325,7 @@ rest():
     stage own-zone cards of every left seat, as many as fit (one row kept)
     if a "then" is owed: stage CeEnd only
     else if all fitted: stage CeEnd, Leave exiles, PopStack, TriggerPut
-        drops, DelayedEnd, ShieldEnd, TailOwed 0,
+        drops, DelayedEnd, TailOwed 0,
         then GameOver if at most one seat is left
     act(batch); if it waits on a choice: return   # leave_rest finds the rest
 ```

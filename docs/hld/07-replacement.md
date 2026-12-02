@@ -389,7 +389,7 @@ whole row and zero it, journalled through the `SHIELD_ROW` undo pool code:
 | used up, or a "next time" shield used once (CR 615.8) | the `ShieldUse` fold, which frees the row when `remaining` reaches 0 ([03](03-events-journal.md), kind 50) |
 | its duration ends, "this turn" included (CR 514.2) | `control::step`'s cleanup (`wear_off`): one `ShieldEnd` per used row in the 514.2 batch. A shield made by a resolving effect lasts until end of turn; nothing makes a static shield yet (it would take a "static" flag bit and be skipped) |
 | its recipient no longer resolves (CR 400.7) | the same cleanup batch; inert until then |
-| its recipient leaves or a leaver owns its recipient; a leaver owning only its source ends nothing (CR 800.4a) | the departure's tail (`control::leave`), one `ShieldEnd` each |
+| its recipient leaves or a leaver owns its recipient; a leaver owning only its source ends nothing (CR 800.4a) | the departure's first batch (`control::leave`), one `ShieldEnd` each, staged before any of the leavers' objects cease, so a recipient still resolves to its owner when a large departure splits (#427) |
 
 Cost: the walk reads the free mask's words first and stops when every row is
 free, so a game with no shield pays a few word compares per cleanup and per
