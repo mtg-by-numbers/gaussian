@@ -52,7 +52,8 @@ group! {
     NoFear,
     /// The card table drops skulk (CR 702.118b).
     NoSkulk,
-    /// The card table drops every evasion keyword (CR 509.1b).
+    /// The card table drops every evasion keyword, and an effect's "can't be
+    /// blocked" part sets no rule bit (CR 509.1b).
     EvasionIgnored,
     /// A spell with no effect (no routine, or one of `RET` alone) never
     /// leaves the stack as it resolves: a permanent spell does not enter the

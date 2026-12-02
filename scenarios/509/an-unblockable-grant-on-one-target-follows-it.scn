@@ -1,0 +1,62 @@
+# "Target creature can't be blocked this turn": the effect is on the one
+# creature it was made for. That creature becomes an artifact later in the
+# turn (a second effect) and is still not blockable; a creature the effect was
+# not made for can be blocked (CR 509.1b). Four seats.
+scenario an-unblockable-grant-on-one-target-follows-it
+cites 509.1b
+source cr-rule 509.1b
+seats 4
+format commander
+tag effect combat multiplayer
+def "Stand-in Door" land activated {T} "ADD_EFFECT #0, r0, #1; RET" target creature unblockable
+def "Gear Charm" instant cost {0} target creature add-type artifact target eot
+def "Field Ox" creature 3/3
+def "Plain Ox" creature 3/3
+def "Reed Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Stand-in Door" as @door
+card p1 battlefield "Field Ox" as @ox
+card p1 battlefield "Plain Ox" as @plain
+card p1 hand "Gear Charm" as @charm
+card p2 battlefield "Reed Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @door target @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @charm target @ox
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+has-type @ox artifact
+not-type @plain artifact
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ox p2
+p1 attack @plain p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+not-offered block @bear @ox
+offered block @bear @plain

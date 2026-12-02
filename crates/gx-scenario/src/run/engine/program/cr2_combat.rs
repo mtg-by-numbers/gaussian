@@ -4,6 +4,7 @@
 //! `TRIGGERS` maps the lane's `triggered` event words
 //! (`dsl::words::cr2_combat::TRIGGERS`).
 
+use super::ability::{ABILITIES, ABILITY_ROUTINES};
 use super::{Ids, Row, STATIC_ROUTINES, ScenarioProgram, TriggerWord, pips, routine};
 use crate::dsl::{Def, LayerScope, Restriction, Scope};
 use crate::run::engine::Mutation;
@@ -92,7 +93,17 @@ pub(super) fn row(
     row: &mut Row,
 ) -> Result<(), String> {
     // A rules effect (CR 613.11): the program must sweep for rule parts.
-    row.rules |= !d.cr2_combat.cant.is_empty() || d.cr2_combat.goad;
+    row.rules |= !d.cr2_combat.cant.is_empty() || d.cr2_combat.goad || d.cr2_combat.unblockable;
+    // `unblockable`: a spell's one effect on its target until end of turn
+    // (an activated ability's `"ASM"` adds it itself: `ADD_EFFECT #0, r0, #1`).
+    if d.cr2_combat.unblockable
+        && !d.cr2_combat.goad
+        && d.effects.list.is_empty()
+        && d.does.is_none()
+        && d.activated.is_empty()
+    {
+        row.ops = routine(Some("ADD_EFFECT #0, r0, #1; RET"))?;
+    }
     // `goad`: the spell's one effect on its target until its controller's
     // next turn (duration code 5, CR 701.15a, 611.2b).
     if d.cr2_combat.goad && d.effects.list.is_empty() && d.does.is_none() {
@@ -145,6 +156,46 @@ fn filter(s: Scope) -> Filter {
             ..Filter::default()
         },
     }
+}
+
+/// The part `unblockable` makes on def `i`'s `key` (a spell's effect). A def
+/// with an activated ability has it on the first one (routine
+/// `ABILITY_ROUTINES + row * 8`, part 0) instead.
+fn unblockable_part(
+    p: &mut ScenarioProgram,
+    d: &Def,
+    i: usize,
+    key: (u16, u8),
+    mutation: Mutation,
+) {
+    let key = if d.activated.is_empty() {
+        key
+    } else {
+        let r = u16::try_from(i * ABILITIES).ok();
+        (
+            r.and_then(|r| ABILITY_ROUTINES.checked_add(r)).unwrap_or(0),
+            0,
+        )
+    };
+    // `EvasionIgnored`: the part sets no rule bit.
+    let bit = if mutation == Mutation::EvasionIgnored {
+        0
+    } else {
+        ch_flag::CANT_BE_BLOCKED >> ch_flag::RULE_SHIFT
+    };
+    p.effects.insert(
+        key,
+        Part {
+            layer: layer::RULES,
+            op: Op::Rule,
+            arg: u64::from(bit),
+            p: 0,
+            t: 0,
+            from_regs: false,
+            cda: false,
+            filter: Filter::default(),
+        },
+    );
 }
 
 /// The `combat` lane's links between rows, after every row is built.
@@ -216,10 +267,8 @@ pub(super) fn link(
         }
     }
     for (i, d) in defs.iter().enumerate() {
-        if !d.cr2_combat.goad {
-            continue;
-        }
-        // The goad part follows the spell's other effect parts (CR 701.15b).
+        // The goad and unblockable parts follow the spell's other effect
+        // parts (CR 701.15b).
         let at = d.effects.list.len()
             + d.cr2_layers
                 .list
@@ -228,6 +277,12 @@ pub(super) fn link(
                 .count();
         let at = u8::try_from(at).map_err(|_| (i, "too many effect parts".to_string()))?;
         let key = (u16::try_from(i + 1).unwrap_or(u16::MAX), at);
+        if d.cr2_combat.unblockable && !d.cr2_combat.goad {
+            unblockable_part(p, d, i, key, mutation);
+        }
+        if !d.cr2_combat.goad {
+            continue;
+        }
         p.effects.insert(
             key,
             Part {
