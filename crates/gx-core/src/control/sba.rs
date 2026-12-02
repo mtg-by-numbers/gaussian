@@ -51,8 +51,8 @@ mod protector;
 mod rows;
 mod siege;
 
-pub use self::rows::bits;
 use self::rows::{Rows, from_elsewhere, has, losers, put_bit, stays, word_has};
+pub use self::rows::{bits, forget_left};
 use super::size::frame_size;
 use super::{Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
 use crate::act::{self, ActError, Acted};

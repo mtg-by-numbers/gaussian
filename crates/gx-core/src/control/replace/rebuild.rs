@@ -122,6 +122,22 @@ fn result_of(d: &Event, r: &Event) -> bool {
     }
 }
 
+/// Whether row `at` of `rows` is a `SeatLeaves` with no seat left to leave
+/// (CR 800.4a: a seat that left no longer leaves again). The seats of its
+/// mask that have left are cleared; a row left with seats keeps them.
+fn leaves_gone(rows: &mut Rows, at: usize, live: u8) -> bool {
+    let Some(ev) = rows
+        .ev
+        .get_mut(at)
+        .filter(|e| e.event_kind() == Some(EventKind::SeatLeaves))
+    else {
+        return false;
+    };
+    let kept = ev.b & u32::from(live);
+    *ev = ev.with_b(kept);
+    kept == 0
+}
+
 /// Whether row `at` of `rows` cannot happen after a departure (CR
 /// 800.4a): what it affects ceased to exist, or it happens to a seat that
 /// left. A seat's turn and steps go on without it (800.4j), so those rows
@@ -174,13 +190,14 @@ pub(in crate::control) fn rebuilt<
     let mut rows = Rows::EMPTY;
     let (batch, mut cursor) = load(cx, f, &mut rows)?;
     let live = cx.live_mask();
+    super::super::sba::forget_left(cx, f.below)?;
     // `i` is the row looked at, `o` its number before any drop: the row of
     // `keys`' bits.
     let (mut i, mut o) = (0, 0);
     while let Some(ev) = rows.ev.get(i).filter(|_| i < rows.n).copied() {
         let lost = keys.held(o) && !crate::act::entering::resolves(cx.g, rows.rows(), i);
         o += 1;
-        if !(lost || gone(cx.g, &rows, i, live)) {
+        if !(lost || leaves_gone(&mut rows, i, live) || gone(cx.g, &rows, i, live)) {
             i += 1;
             continue;
         }

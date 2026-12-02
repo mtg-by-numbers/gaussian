@@ -403,8 +403,8 @@ impl Leavers<'_> {
         self.control_ends(g, prog, rows)?;
         self.controlled(g, d, prog, rows)?;
         self.pending(g, rows)?;
-        // 800.4a, 615.1: a shield whose source or recipient a leaver owns,
-        // or whose recipient is a leaver, ends (07 "Shield lifetime").
+        // 800.4a, 615.1: a shield whose recipient is a leaver or a leaver's
+        // object ends (07 "Shield lifetime").
         shield_ends(g, Some(self.mask), |ev| rows.push(ev))
     }
 
@@ -532,8 +532,8 @@ impl Leavers<'_> {
 /// 615.1; 07 "Shield lifetime"): every one at cleanup (`leavers` none; a
 /// shield made by a resolving effect lasts until end of turn, and nothing
 /// makes a static one yet), or, for seats `leavers` leaving (800.4a), those
-/// whose recipient is a leaver or whose source or recipient a leaver owns.
-/// Cost: the free mask's words while the pool is empty (one compare each),
+/// whose recipient is a leaver or is owned by one. A leaver owning only the
+/// source ends nothing: its resolved effects last (800.4a). Cost: the free mask's words while the pool is empty (one compare each),
 /// else one pass over the S/16 rows.
 pub fn shield_ends<G: GameStore>(
     g: &G,
@@ -555,7 +555,7 @@ pub fn shield_ends<G: GameStore>(
         }
         let ends = leavers.is_none_or(|m| {
             let seat = (sh.recipient < crate::exec::SEAT_LIMIT).then_some(sh.recipient as u8);
-            [seat, owner(sh.recipient), owner(sh.source)]
+            [seat, owner(sh.recipient)]
                 .into_iter()
                 .flatten()
                 .any(|s| seat_in(m, s))

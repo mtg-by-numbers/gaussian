@@ -47,6 +47,9 @@ group! {
     /// control effects end, so with no own-zone card to hold the departure
     /// open a permanent its Aura took is exiled (CR 800.4a's "then").
     ThenIgnored,
+    /// A seat that conceded leaves again through a stale `SeatLeaves` row
+    /// (CR 800.4a: a seat that left no longer leaves again).
+    StaleSeatLeaves,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -61,6 +64,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DamageToLeaver, &["800.4e"]),
     (M::ActiveLeaveEndsTurn, &["800.4j"]),
     (M::ThenIgnored, &["800.4a"]),
+    (M::StaleSeatLeaves, &["800.4a"]),
 ];
 
 /// The combat damage step's index in `dsl::STEPS`.
@@ -75,6 +79,7 @@ impl<G: Layout> Game<G> {
             return Ok(());
         }
         match self.mutation {
+            Mutation::StaleSeatLeaves => self.leave_keeping_stale_row(mask),
             Mutation::LeaverKeepsObjects => {
                 let ev = Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask));
                 self.emit(ev).map(|_| ())
@@ -95,6 +100,15 @@ impl<G: Layout> Game<G> {
             }
             _ => self.leave(mask),
         }
+    }
+
+    /// CR 800.4a broken: a seat that left leaves again. The stale
+    /// `SeatLeaves` row a rebuild keeps for a conceder (a waiting batch's own)
+    /// lands after the concession's, and the log refuses the repeat.
+    fn leave_keeping_stale_row(&mut self, mask: u8) -> Result<(), Refusal> {
+        self.leave(mask)?;
+        self.emit(Event::new(EventKind::SeatLeaves, 0).with_b(u32::from(mask)))
+            .map(|_| ())
     }
 
     /// The real departure: `control::game::leave`'s one batch.
