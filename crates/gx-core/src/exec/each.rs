@@ -10,8 +10,8 @@
 //! slot, so a loop over S slots reads each slot once, and a member that
 //! left its zone mid-loop does not lose its place. `FOR_EACH_SEAT` walks
 //! seats in turn order from the active seat (CR 101.4). Every object test
-//! reads the `chars` entry, so a phased-out permanent is never a member
-//! (CR 702.26b).
+//! reads the `chars` entry, and event-group iteration, counting and
+//! attached-to reads skip live phased-out permanents (CR 702.26b).
 //!
 //! Cost: only routines that hold these ops reach this module; a loop costs
 //! one zone compare per slot and a filter test per slot in its zones.
@@ -114,8 +114,10 @@ impl Exec<'_> {
         (end <= g.regions().targets.len()).then_some((first, count))
     }
 
-    /// Whether event-group member `o` passes `f` (pure `EVENT_GROUP` passes
-    /// every member directly; extra clauses/atoms test live `chars` or held LKI).
+    /// Whether event-group member `o` passes `f`: a live phased-out member is
+    /// skipped (CR 702.26b); pure `EVENT_GROUP` passes any other live or
+    /// departed member directly, while extra clauses/atoms test live `chars`
+    /// or held LKI.
     fn group_member_passes<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -126,10 +128,19 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        let raw = o.to_u32();
+        let si = live(g, raw);
+        if si.is_some_and(|si| {
+            g.regions()
+                .slots
+                .get(si)
+                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+        }) {
+            return false;
+        }
         if f.n == 0 && f.atoms_n == 1 {
             return true;
         }
-        let raw = o.to_u32();
         let source = self.ctx_of(Ctx::Source);
         let cx = FilterCx {
             controller: self.ctx_of(Ctx::Controller) as u8,
@@ -141,14 +152,7 @@ impl Exec<'_> {
             },
         };
         let prog = self.work.derive.prog;
-        if let Some(si) = live(g, raw) {
-            if g.regions()
-                .slots
-                .get(si)
-                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
-            {
-                return false;
-            }
+        if let Some(si) = si {
             let _ = self.work.derive.pull(&*g, d, ViewId::Chars);
             let v = d.view();
             let Some(e) = gx_view::chars::get(&v, si) else {
@@ -228,7 +232,8 @@ impl Exec<'_> {
         by_slot
     }
 
-    /// Count of event-group members passing `f`.
+    /// Count of event-group members passing `f` (live phased-out members are
+    /// skipped, CR 702.26b; departed members still count).
     fn count_group<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
@@ -242,7 +247,23 @@ impl Exec<'_> {
             return 0;
         };
         if f.n == 0 && f.atoms_n == 1 {
-            return count as u32;
+            let r = g.regions();
+            let Some(members) = r.targets.get(first..first + count) else {
+                return 0;
+            };
+            let mut n = 0u32;
+            for &t in members {
+                let phased_out = t.incarnation != 0
+                    && gx_state::store::resolve(r.slots, t).is_some_and(|si| {
+                        r.slots
+                            .get(usize::from(si))
+                            .is_some_and(|s| s.status & status::PHASED_OUT != 0)
+                    });
+                if !phased_out {
+                    n += 1;
+                }
+            }
+            return n;
         }
         let mut n = 0u32;
         for i in 0..count {
@@ -366,13 +387,10 @@ impl Exec<'_> {
         if p == prop::OWNER {
             return g.regions().slots.get(si).map(|s| u32::from(s.owner()));
         }
-        // CR 301.5, 303.4: live attachment link only, no LKI fallback.
+        // CR 301.5, 303.4, 702.26b: live, phased-in attachment link only, no LKI fallback.
         if p == prop::ATTACHED {
-            let r = g.regions();
-            let host = r.slots.get(si)?.attached;
-            return (host != 0
-                && gx_state::store::resolve(r.slots, ObjRef::from_u32(host)).is_some())
-            .then_some(host);
+            let host = crate::trigger::attached_of(g.regions().slots, v);
+            return (host != 0).then_some(host);
         }
         if matches!(p, prop::KICKS | prop::KICK_0 | prop::KICK_1) {
             let sl = g.regions().slots.get(si)?;

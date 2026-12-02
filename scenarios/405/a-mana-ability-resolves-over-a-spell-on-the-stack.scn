@@ -1,0 +1,44 @@
+# A mana ability resolves immediately without using the stack even when a
+# spell is already on the stack: activating it taps its source, adds mana
+# to the pool, leaves the stack count at 1, and returns priority to its
+# controller with no passes required (CR 405.6c).
+scenario a-mana-ability-resolves-over-a-spell-on-the-stack
+cites 405.6c
+source cr-rule 405.6c
+seats 2
+format duel
+tag stack activate mana
+def "Spark Jab" instant cost {0} target player does "LOSE_LIFE r0, #1; RET"
+def "Ember Stone" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+
+[setup]
+card p1 hand "Spark Jab" as @jab
+card p1 battlefield "Ember Stone" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @jab target p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 activate @stone
+
+[expect]
+tapped @stone
+pool p1 1
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+count p1 stack 0
+pool p1 1

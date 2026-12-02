@@ -351,11 +351,12 @@ fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
 /// ([`crate::trigger::after_write`]) into the same match list. An empty batch writes nothing and
 /// takes no id.
 /// Facets whose change can end a combatant's place in combat: types and
-/// control (10 "Combat check").
+/// control, attachment, phasing (10 "Combat check", CR 506.4, 702.26b).
 const COMBAT_INPUTS: gx_state::event::facet::FacetSet = gx_state::event::facet::CE
     | gx_state::event::facet::CONTROLLER
     | gx_state::event::facet::CHARS_BASE
-    | gx_state::event::facet::ATTACH;
+    | gx_state::event::facet::ATTACH
+    | gx_state::event::facet::PHASING;
 
 /// [`commit_rows`] with the combat check (10 "Combat check", CR 506.4):
 /// while the combatant table is not empty, a batch whose write-set meets
