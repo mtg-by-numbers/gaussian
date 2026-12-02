@@ -9,7 +9,7 @@ use gx_core::exec::ExecError;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{self as gop, Arg as OpArg, Instr, Opcode, Slot};
 use gx_state::event::{Event, EventKind};
-use gx_state::zone::Cause;
+use gx_state::zone::{self, Cause};
 
 /// A scenario integer as an immediate operand: refused past 16 bits.
 fn imm(v: i64, name: &str) -> Result<u16, Refusal> {
@@ -111,6 +111,21 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 
+    /// The `ObjRef` of the top stack object (the first slot of the stack zone).
+    fn stack_top(&mut self) -> Result<u32, Refusal> {
+        let r = self.g.regions();
+        let slot = zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+            .first()
+            .copied()
+            .ok_or_else(|| refused("stack-top: the stack is empty".to_string()))?;
+        let inc = r.slots.get(usize::from(slot)).map_or(0, |s| s.incarnation);
+        Ok(gx_state::store::ObjRef {
+            slot,
+            incarnation: inc,
+        }
+        .to_u32())
+    }
+
     /// Mana units in `seat`'s pool.
     pub(super) fn pool_units(&mut self, seat: usize) -> u32 {
         use gx_state::event::mana;
@@ -136,6 +151,7 @@ impl<G: Layout> Game<G> {
             Slot::Obj => match args.next() {
                 Some(Arg::Handle(h)) => (OpArg::None, Some(self.handle(h)?.to_u32())),
                 Some(Arg::Seat(s)) => (OpArg::None, Some(u32::from(s.0))),
+                Some(Arg::Word(w)) if w == "stack-top" => (OpArg::None, Some(self.stack_top()?)),
                 other => return Err(bad("object or seat", other)),
             },
             Slot::Val => match args.next() {

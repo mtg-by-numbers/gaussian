@@ -16,14 +16,15 @@ use crate::replace::{self as repl, MAX_ROWS, Rows};
 const HELD_WORDS: usize = MAX_ROWS.div_ceil(64);
 
 /// The entries the open frame's applied sets name, keyed by what survives a
-/// renumbering: (source ObjRef, shield row, place among the source's
-/// entries), read in the numbering before a departure (07 "Entry
-/// numbering"). The rebuild after the departure finds each key's new
+/// renumbering: what the entry is (source ObjRef, shield row, routine,
+/// kind, qualifier, class and flags) and its place among the equal entries
+/// of its source ([`key_of`]), read in the numbering before a departure (07
+/// "Entry numbering"). The rebuild after the departure finds each key's new
 /// number, so an entry that applied to a row never applies to it again
 /// (CR 614.5). Read from the index before the departure batch, since the
 /// batch renumbers it; nothing is added to the frame.
 pub(in crate::control) struct Keys {
-    key: [u64; repl_index::MAX_E],
+    key: [u128; repl_index::MAX_E],
     set: Bits,
     /// Bit `i`: row `i` of the frame had every operand live before the
     /// departure (`act::entering::resolves`, [`Regions::operands_resolve`]
@@ -89,17 +90,44 @@ impl Keys {
     }
 }
 
-/// Entry `i`'s [`Keys`] key: its source, its shield row and how many
-/// entries of that source and row come right before it (a source's entries
-/// are consecutive, 07 "Entry numbering").
-fn key_of(idx: &repl_index::ReplIndex<'_>, i: usize) -> u64 {
-    let e = idx.entry(i);
-    let same = |j: &usize| {
-        let o = idx.entry(*j);
-        o.source == e.source && o.shield == e.shield
-    };
-    let place = (0..i).rev().take_while(same).count() as u64;
-    u64::from(e.source) << 32 | u64::from(e.shield) << 16 | place
+/// Entry `i`'s [`Keys`] key: what the entry is ([`ident`]) and how many
+/// entries with the same identity come before it among its source's and
+/// shield row's (a source's entries are consecutive, 07 "Entry numbering"),
+/// so two identical definitions still pair off in order. A departure that
+/// adds or removes another entry of the source (an ended effect gives back
+/// its abilities, CR 800.4a; a commander's 903.9b rules entry appears or
+/// goes) moves no key, so no applied bit lands on another entry (CR 614.5).
+/// The bits below [`PLACE`] hold the place.
+fn key_of(idx: &repl_index::ReplIndex<'_>, i: usize) -> u128 {
+    let me = ident(&idx.entry(i));
+    let place = (0..i)
+        .rev()
+        .map(|j| ident(&idx.entry(j)))
+        .take_while(|o| o >> SOURCE_SHIELD == me >> SOURCE_SHIELD)
+        .filter(|&o| o == me)
+        .count();
+    // At most `MAX_E` entries: the place fits its `PLACE` bits.
+    me | place as u128
+}
+
+/// Bits of a key below its identity: the place among equal identities.
+const PLACE: u32 = 16;
+const _: () = assert!(repl_index::MAX_E < 1 << PLACE);
+
+/// Bit of a key where its source and shield row start.
+const SOURCE_SHIELD: u32 = 80;
+
+/// What entry `e` is, above the [`PLACE`] bits: its source (bits 96..128)
+/// and shield row (80..96), routine (64..80), event kind (56..64),
+/// qualifier (48..56) and its class and flags byte (40..48; the flags carry
+/// the 903.9b `RULES` marker).
+fn ident(e: &gx_state::store::d07_replacement::ReplEntry) -> u128 {
+    u128::from(e.source) << 96
+        | u128::from(e.shield) << SOURCE_SHIELD
+        | u128::from(e.routine) << 64
+        | u128::from(e.kind) << 56
+        | u128::from(e.qualifier) << 48
+        | u128::from(e.class() | e.flags() << 3) << 40
 }
 
 /// Whether `r` is a row `advance` staged from the final `DamageDealt` row

@@ -9,7 +9,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::d08_triggers::{Pending, TrigEntry};
 use gx_view::derive::{Buffer, Source};
-use gx_view::trig_index::{ABILITY_RECORD, TrigIndex};
+use gx_view::trig_index::{ABILITY_RECORD, TrigIndex, flags};
 
 /// Bit 7 of `Match.ctl`: this match is a continuation member of an earlier
 /// `BATCH` match for the same entry in the same phase (`0` bytes added to
@@ -18,7 +18,7 @@ pub(super) const BATCH_CONT: u8 = 0x80;
 
 /// Maximum staged words for a grouped `TriggerPend`: record + subject/source
 /// LKI + count + 32 member ObjRefs + 32 member LKI images.
-const MAX_GROUP_WORDS: usize =
+pub(super) const MAX_GROUP_WORDS: usize =
     TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS + 1 + stack_word::MAX_RUN * (2 + TRIG_LKI_WORDS);
 
 /// Counts members already recorded in `m` for batch entry `entry` and reports
@@ -209,11 +209,15 @@ pub(super) fn batch_in_pending<G: EmitStore + ?Sized>(
     })
 }
 
-/// Whether `m` already holds (source, ability) in this phase.
+/// Whether `m` already holds (source, ability) in this phase. Two delayed
+/// records of one source and routine are two abilities (CR 603.7), told apart
+/// by their record row.
 pub(super) fn batch_in_matches(idx: &TrigIndex<'_>, e: &TrigEntry, m: &Matches) -> bool {
     m.as_slice().iter().any(|x| {
         let o = idx.entry(x.entry as usize);
-        o.source == e.source && o.ability == e.ability
+        o.source == e.source
+            && o.ability == e.ability
+            && (e.flags & flags::DELAYED == 0 || o.row == e.row)
     })
 }
 

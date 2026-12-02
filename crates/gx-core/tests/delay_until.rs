@@ -165,6 +165,32 @@ fn link_and_delay_populates_named_and_fires_when_source_leaves() {
     assert_ne!(w.g.delayed_free[0] & 1, 0, "once-only delayed record ended");
 }
 
+/// CR 610.3: `DELAY` consumes the link row it names. After one `LINK` per
+/// object and two `DELAY`s from one source, both rows are free and each
+/// delayed record names its own object.
+#[test]
+fn delay_consumes_its_link_row_and_each_record_names_its_own_object() {
+    let mut w = World::new();
+    let src = w.bf(0);
+    let (a, b) = (w.bf(1), w.bf(2));
+    let key = key_operand(K::ZoneMove as u8, true, 0);
+    let flt = filter::SELF;
+    let asm = format!(
+        "EXILE r0\nLINK r0, #45\nEXILE r1\nLINK r1, #45\nDELAY #45, #{flt}, #{key}\nDELAY #45, #{flt}, #{key}\nRET"
+    );
+    w.run_with(src, 0, &asm, &[a.to_u32(), b.to_u32()]).unwrap();
+    assert!(
+        (0..w.g.links.len()).all(|i| w.g.links_free[i / 32] & (1 << (i % 32)) != 0),
+        "link rows freed"
+    );
+    let named = |o: ObjRef| ObjRef {
+        slot: o.slot,
+        incarnation: w.g.slots[o.slot as usize].incarnation,
+    };
+    assert_eq!(w.g.delayed[0].named, named(a).to_u32());
+    assert_eq!(w.g.delayed[1].named, named(b).to_u32());
+}
+
 /// CR 610.4, 610.4a: PHASE_OUT + LINK + DELAY marks the delayed record with
 /// `PHASE_UNTIL` (bit 1), and PHASE_ALL on the phased-out object phases it
 /// (and its indirectly phased-out attachment) back in; PHASE_ALL on

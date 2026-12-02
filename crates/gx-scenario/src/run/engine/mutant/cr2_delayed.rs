@@ -150,16 +150,19 @@ impl super::hooks::Hooks for M {
                 }
             }
             M::UntilFollowsStaleObject => {
+                // `DELAY` consumed the link row: the delayed record's
+                // `named` is the object, re-pointed at the slot's current
+                // incarnation.
                 let r = g.g.regions();
-                for (i, rec) in r.links.iter_mut().enumerate() {
+                for (i, rec) in r.delayed.iter_mut().enumerate() {
                     let live = r
-                        .links_free
+                        .delayed_free
                         .get(i / 32)
                         .is_some_and(|w| w & (1 << (i % 32)) == 0);
-                    if live {
-                        let o = ObjRef::from_u32(rec.owner);
+                    if live && rec.named != 0 {
+                        let o = ObjRef::from_u32(rec.named);
                         if let Some(s) = r.slots.get(usize::from(o.slot)) {
-                            rec.owner = ObjRef {
+                            rec.named = ObjRef {
                                 slot: o.slot,
                                 incarnation: s.incarnation,
                             }

@@ -24,7 +24,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 614.2 | Replacements of damage from a source (see 609.7) | `gx-view::repl_index` damage bucket, source filter | `filter` | follows |
 | 614.3 | No special restriction on casting a replacement source | none: no check exists | `definition` | follows |
 | 614.4 | Must exist before the event | `gx-core::replace` probe reads the index as it stands | `index` | follows |
-| 614.5 | One opportunity per event and its replacements | `gx-core::control::replace` applied set, inherited by child events | `frame` | follows: x4, not x2 or a loop |
+| 614.5 | One opportunity per event and its replacements | `gx-core::control::replace` applied set, inherited by child events | `frame` | follows: x4, not x2 or a loop; a departure under an open frame keeps each applied entry applied by what the entry is, even when the source's own entries change (`gx-core/tests/fx14_rebuild_keys.rs`) |
 | 614.6 | A replaced event never happens; the modified one does | `gx-core::act` emits only the surviving event | `event` | follows |
 | 614.7 | A replacement of an event that does not happen does nothing | `gx-core::replace` probe runs only on proposed events | `index` | follows |
 | 614.7a | 0 damage is no event; increasing replacements do nothing | `gx-core::exec` `DEAL_DAMAGE` emits nothing at 0 | `op` | follows |

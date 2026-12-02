@@ -10,6 +10,10 @@
 //! - `REFLEX routine` pends routine `routine` of the resolving ability's
 //!   source for its controller at once (CR 603.12), in a batch of its own.
 //!
+//! `DELAY` takes the link row `LINK` wrote for the routine and clears it in the
+//! `DelayedAdd`'s batch (CR 610.3): `Delayed.named` is then the only record of
+//! the exiled or phased-out object.
+//!
 //! Both write straight through `gx-core::trigger`, so they need no open batch.
 //!
 //! Cost: one record emit per op; none when absent.
@@ -78,10 +82,10 @@ impl Exec<'_> {
         let Some(key) = self.val(at.routine, c, pc, op)? else {
             return Ok(());
         };
-        let (named, phase_until) = {
+        let (link_row, named, phase_until) = {
             let r = g.regions();
-            let named = if crate::control::step::none_used(r.links_free, r.links.len()) {
-                0
+            let found = if crate::control::step::none_used(r.links_free, r.links.len()) {
+                None
             } else {
                 link::find_for_delay(
                     r.links,
@@ -92,13 +96,14 @@ impl Exec<'_> {
                     link::tag(source),
                 )
             };
+            let named = found.map_or(0, |(_, owner)| owner);
             let phased = named != 0
                 && store::resolve(r.slots, ObjRef::from_u32(named))
                     .and_then(|si| r.slots.get(usize::from(si)))
                     .is_some_and(|s| {
                         s.zone == zone::battlefield(r.n) && s.status & status::PHASED_OUT != 0
                     });
-            (named, phased)
+            (found.map(|(row, _)| row), named, phased)
         };
         let mut flags = ((key >> 7) & 1) as u8;
         if phase_until {
@@ -118,6 +123,11 @@ impl Exec<'_> {
             reserve: 0,
         };
         let batch = next_batch(g).map_err(|err| ExecError::Emit { pc, row: 0, err })?;
-        trigger::delay::<J, L, G>(g, d, log, &rec, batch).map_err(|e| refused(pc, e))
+        trigger::delay::<J, L, G>(g, d, log, &rec, batch).map_err(|e| refused(pc, e))?;
+        match link_row {
+            Some(row) => trigger::link::clear::<J, L, G>(g, d, log, (row, batch)),
+            None => Ok(()),
+        }
+        .map_err(|e| refused(pc, e))
     }
 }
