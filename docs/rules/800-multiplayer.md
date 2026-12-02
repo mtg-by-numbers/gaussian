@@ -19,9 +19,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 800.3 | Tournament rules outside the CR | none: tournament rules have no game effect | `definition` | n/a: tournament rules |
 | 800.4 | Multiplayer games continue after players leave | `gx-core::control::game` `Leave` | `frame` | follows; gx follows (5 scn) |
 | 800.4a | Owned objects leave, control effects end, controlled objects exiled | `gx-core::control::game` `Leave` event batch | `frame` | partial: departed objects cease, order not traced; gx follows (6 scn) |
-| 800.4b | No control change or token creation for a departed player | `gx-state::event` control-change and create checks on `SEAT_STATUS` | `check` | partial: no central guard on control change, token creation or entry under a departed player; gx unbuilt |
+| 800.4b | No control change or token creation for a departed player | `gx-state::event` control-change and create checks on `SEAT_STATUS` | `check` | partial: a token is not created for a departed seat; no central guard on control change or entry under one; gx follows (1 scn) |
 | 800.4c | Ended control effect with no other controller: object exiled | `gx-core::control::game` `Leave`, `ce` end | `event` | follows; gx unbuilt |
-| 800.4d | Objects owned by a departed player are not created; their triggers are removed | `gx-core::control::trigger` pending drop; create check | `check` | partial: departed-owned new objects swept at SBA rather than uncreated; gx follows (1 scn) |
+| 800.4d | Objects owned by a departed player are not created; their triggers are removed | `gx-core::control::trigger` pending drop; `gx-core::exec::faces` `create_token` | `check` | partial: departed-owned new objects swept at SBA rather than uncreated; gx follows (2 scn) |
 | 800.4e | Combat damage to a departed player is not assigned | `gx-core::control::combat` damage assignment | `check` | deviates: attackers removed from combat; gx follows (1 scn) |
 | 800.4f | A departed player pays no cost | `gx-core::cost` payer check | `check` | follows; gx unbuilt |
 | 800.4g | An object's choice by a departed player passes to its controller | `gx-core::control::choose` chooser fallback | `decision` | deviates: departed player's choice declined instead of controller picking another player; gx unbuilt |

@@ -65,9 +65,16 @@ pub const ALL: &[(M, &[&str])] = &[
     ),
     (M::AttackNeighboursOnly, &["806.2a"]),
     (M::AttackShifted, &["802.2a", "802.4a", "802.4b"]),
-    (M::OrderConcedeDeferred, &["800.4d"]),
     (M::ChoiceStaysWithLeaver, &["800.4h"]),
 ];
+
+/// This group's claim-scoped wrong engines, each with its CR ids and the
+/// scenario file stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::OrderConcedeDeferred,
+    &["800.4d"],
+    &["a-departed-seats-triggers-are-dropped"],
+)];
 
 /// The Commander row of `gx_prog::format::FORMATS`.
 const COMMANDER_ROW: u8 = 0;
