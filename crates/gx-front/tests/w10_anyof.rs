@@ -40,7 +40,7 @@ fn trigger(events: &[String]) -> Value {
 #[test]
 fn anyof_registers_its_kind() {
     assert_eq!(anyof::KINDS, ["EventSpec::AnyOf"]);
-    assert_eq!(anyof::VERSION, "anyof/1");
+    assert_eq!(anyof::VERSION, "anyof/2");
 }
 
 /// CR 603.2: "whenever this enters or attacks" is two triggered abilities
@@ -79,11 +79,38 @@ fn this_and_another_are_disjoint() {
     assert_eq!(abs.len(), 2);
 }
 
-/// CR 603.2c: two enters events that both admit the source would trigger
-/// one ability twice for one occurrence.
+/// CR 603.2c: "this or an Angel you control enters" splits disjointly by
+/// subtracting `SameObject(Source)` from the non-source alternative.
+#[test]
+fn this_or_matching_permanent_disjointifies_source() {
+    use gx_front::ir::filter::{Filter, ObjRef};
+    let angel = r#"{"kind":"AllOf","args":[
+        {"kind":"Subtype","args":"Angel"},
+        {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}
+    ]}"#;
+    let a = trigger(&[enters(angel), enters(SRC)]);
+    let abs = anyof::abilities(&a).expect("taken").expect("lowers");
+    assert_eq!(abs.len(), 2);
+    let Ability::Triggered {
+        event: TriggerEvent::ZoneChange { objects, .. },
+        ..
+    } = &abs[0]
+    else {
+        panic!("expected ZoneChange");
+    };
+    let Filter::AllOf(parts) = objects else {
+        panic!("expected AllOf with Not(SameObject(Source))");
+    };
+    assert!(parts.contains(&Filter::Not(Box::new(Filter::SameObject(ObjRef::Source)))));
+}
+
+/// CR 603.2c: two non-source enters events that can match the same permanent
+/// would trigger one ability twice for one occurrence and still refuse.
 #[test]
 fn overlapping_alternatives_refuse() {
-    let a = trigger(&[enters(SRC), enters(r#"{"kind":"Any"}"#)]);
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    let artifact = r#"{"kind":"CardType","args":"Artifact"}"#;
+    let a = trigger(&[enters(creature), enters(artifact)]);
     let r = anyof::abilities(&a).expect("taken");
     assert_eq!(refusal(r), "shape:any of overlap");
 }
