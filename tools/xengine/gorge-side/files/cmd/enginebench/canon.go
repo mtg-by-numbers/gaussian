@@ -1,0 +1,487 @@
+// The canonical-policy row: gorge plays a shared start under canon-fixed or
+// canon-random and writes the same trace every engine of the cross-engine
+// comparison writes (design: the gaussian repository's tools/xengine/ and
+// crates/gx-oracle/src/{canon,trace}.rs; vocabulary: internal/xcanon).
+//
+// One canonical decision is asked at a time; gorge's own decisions that no
+// canonical decision names (payment windows, the starting-player ask) are
+// answered here, beneath the canonical surface. Grain rules as implemented:
+//
+//   - Mana abilities are never options; a cast is offered only through an
+//     auto-pay payment plan (decision.PaymentAction with plans), the plan
+//     chosen being the one that matches the canonical payment rule when
+//     several are offered (else the first, with an X record).
+//   - A decision with one option is elided and counted.
+//   - Attackers and blockers are asked one creature at a time in ascending
+//     ref; gorge's whole declaration is built from the picks.
+//   - Cast choices come in gorge's own order (modes, X, targets, which is the
+//     CR 601.2 order); a multi-pick ask is one canonical decision per pick,
+//     with a done option once the minimum is met.
+//   - Trigger order is one placement per decision.
+//   - A decision with no canonical form stops the game with an X unencodable
+//     record.
+//
+// k, the canonical ordinal, counts the decisions posed (elided ones do not
+// advance it). S records are written at the game's start, before every posed
+// priority decision, and at the game's end; every X record carries the k of
+// the next decision to be posed.
+package main
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"sort"
+	"time"
+
+	"github.com/adams-shaun/gorge/engine/decision"
+	"github.com/adams-shaun/gorge/engine/rules"
+	"github.com/adams-shaun/gorge/engine/state"
+	"github.com/adams-shaun/gorge/internal/xcanon"
+	"github.com/adams-shaun/gorge/testkit/bench"
+)
+
+// canonRunOpts configures runCanon.
+type canonRunOpts struct {
+	pair    string
+	policy  string // canon-fixed | canon-random
+	start   *canonStartFile
+	games   int // >= 0 caps the games played; < 0 plays every start line
+	trace   string
+	verbose bool
+}
+
+// canonStats summarizes a canonical run.
+type canonStats struct {
+	Games              int
+	Turns              int
+	CanonicalDecisions int
+	NativeDecisions    int
+	Elided             int
+	Stalls             int
+	Unencodable        int
+	Chance             int
+	PaymentNotes       int
+	Errors             int
+	StopDetails        []string `json:",omitempty"`
+}
+
+// canonSink writes a game's trace lines and folds the digest lines (D, S, E)
+// into the game's rolling digest.
+type canonSink struct {
+	w    *bufio.Writer
+	roll uint64
+}
+
+func (s *canonSink) line(b []byte) {
+	if xcanon.IsDigestLine(b) {
+		s.roll = xcanon.Rolling(s.roll, b)
+	}
+	if s.w != nil {
+		s.w.Write(b)
+		s.w.WriteByte('\n')
+	}
+}
+
+// cand is one canonical option of a decision and what answers it in gorge.
+type cand struct {
+	code uint64
+	idx  int // gorge option index (or pick index), -1 for done
+	aux  int // plan index of a cast
+}
+
+// canonGame is one game under a canonical policy.
+type canonGame struct {
+	deal    *canonDeal
+	e       *rules.Engine
+	game    uint32
+	seed    uint64
+	pol     []xcanon.CanonPolicy
+	sink    *canonSink
+	verbose bool
+	st      *canonStats
+
+	k       uint32
+	canon   uint32
+	native  uint32
+	elided  uint32
+	stopped bool
+	ctxAct  uint8
+	ctxSrc  state.ObjID
+	chance0 uint64
+	noted   bool
+	line    []byte
+	pbuf    []byte
+	optsBuf []uint64
+}
+
+// emit writes the record in c.line to the sink.
+func (c *canonGame) emit() { c.sink.line(c.line) }
+
+func (c *canonGame) exception(class, detail string) {
+	c.line = xcanon.AppendException(c.line[:0], c.game, c.k, class, detail)
+	c.emit()
+}
+
+// stop ends the game with an X record of class (unencodable, error, stall).
+func (c *canonGame) stop(class, detail string) {
+	if c.stopped {
+		return
+	}
+	c.stopped = true
+	c.exception(class, detail)
+	switch class {
+	case xcanon.ClassStall:
+		c.st.Stalls++
+	case xcanon.ClassUnencodable:
+		c.st.Unencodable++
+	default:
+		c.st.Errors++
+	}
+	if len(c.st.StopDetails) < 16 {
+		c.st.StopDetails = append(c.st.StopDetails, fmt.Sprintf("game %d k %d %s: %s", c.game, c.k, class, detail))
+	}
+}
+
+func (c *canonGame) ref(id state.ObjID) uint16 {
+	r, ok := c.deal.ref(id)
+	if !ok {
+		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("object %d has no canonical ref", id))
+	}
+	return r
+}
+
+// ownerFlags is the flags byte naming the owner of object id.
+func (c *canonGame) ownerFlags(id state.ObjID) uint8 {
+	if o := c.e.G.Obj(id); o != nil {
+		return xcanon.OwnerFlag(int(o.Owner))
+	}
+	return 0
+}
+
+// emitSync writes an S record (and, verbose, its P record) at the current k.
+func (c *canonGame) emitSync() {
+	p := c.deal.project(c.e.G)
+	c.pbuf = p.AppendBytes(c.pbuf[:0])
+	c.line = xcanon.AppendSync(c.line[:0], xcanon.SyncRec{Game: c.game, K: c.k, ProjectionHash: xcanon.FNV1a64(c.pbuf)})
+	c.emit()
+	if c.verbose {
+		c.line = xcanon.AppendProjectionBytes(c.line[:0], c.game, c.k, c.pbuf)
+		c.emit()
+	}
+}
+
+// ctx is the policy context at the current state.
+func (c *canonGame) ctx(seat state.PlayerID) xcanon.CanonCtx {
+	g := c.e.G
+	cx := xcanon.CanonCtx{
+		Seed:       c.seed,
+		Seat:       uint8(seat),
+		K:          c.k,
+		Turn:       clampU16(g.Turn),
+		Step:       canonStep(g.Step),
+		Active:     uint8(g.Active),
+		StackEmpty: len(g.Stack) == 0,
+	}
+	for p := range g.Players {
+		if p < xcanon.MaxSeats {
+			if !g.Players[p].Lost {
+				cx.Live |= 1 << uint(p)
+			}
+			n := len(g.Players[p].Commanders)
+			if n > 255 {
+				n = 255
+			}
+			cx.Commanders[p] = uint8(n)
+		}
+	}
+	return cx
+}
+
+// purpose is the asking act and source of a decision: the priority action
+// that began the cast or activation in progress, with the decision's own
+// source (or fallback) object.
+func (c *canonGame) purpose(d *decision.Decision, fallback state.ObjID) uint64 {
+	src := d.Source
+	if src == 0 {
+		src = c.ctxSrc
+	}
+	if src == 0 {
+		src = fallback
+	}
+	if src == 0 {
+		return 0
+	}
+	return xcanon.Pack(c.ctxAct, c.ref(src), 0, 0, c.ownerFlags(src))
+}
+
+// pose poses the canonical decision whose options are cands, or elides it
+// when it has one. It returns the chosen candidate, or false when the game
+// stopped.
+func (c *canonGame) pose(d *decision.Decision, kind uint8, purpose uint64, cands []cand) (cand, bool) {
+	if c.stopped {
+		return cand{}, false
+	}
+	if len(cands) == 0 {
+		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("%s decision has no canonical option (%d gorge options)", d.Kind, len(d.Options)))
+		return cand{}, false
+	}
+	sort.Slice(cands, func(i, j int) bool { return cands[i].code < cands[j].code })
+	for i := 1; i < len(cands); i++ {
+		if cands[i].code == cands[i-1].code {
+			c.stop(xcanon.ClassUnencodable, fmt.Sprintf("%s decision: two options share canonical action %016x", d.Kind, cands[i].code))
+			return cand{}, false
+		}
+	}
+	if len(cands) == 1 {
+		c.elided++
+		return cands[0], true
+	}
+	c.optsBuf = c.optsBuf[:0]
+	for _, x := range cands {
+		c.optsBuf = append(c.optsBuf, x.code)
+	}
+	cx := c.ctx(d.Player)
+	chosen := c.pol[d.Player].Pick(c.optsBuf, kind, purpose, &cx)
+	if int(chosen) >= len(cands) {
+		c.stop(xcanon.ClassError, fmt.Sprintf("policy chose %d of %d options", chosen, len(cands)))
+		return cand{}, false
+	}
+	if kind == xcanon.KindPriority {
+		c.emitSync()
+	}
+	c.line = xcanon.AppendDecision(c.line[:0], xcanon.DecisionRec{
+		Game: c.game, K: c.k, Seat: uint8(d.Player), Kind: kind, Purpose: purpose,
+		N: uint16(len(cands)), OptionsHash: xcanon.OptionsHash(c.optsBuf),
+		Chosen: chosen, Action: cands[chosen].code,
+	})
+	c.emit()
+	if c.verbose {
+		c.line = xcanon.AppendOptions(c.line[:0], c.game, c.k, c.optsBuf)
+		c.emit()
+	}
+	c.k++
+	c.canon++
+	return cands[chosen], true
+}
+
+// submit answers gorge's pending decision.
+func (c *canonGame) submit(d *decision.Decision, in decision.Intent) bool {
+	if c.stopped {
+		return false
+	}
+	if err := c.e.Submit(in); err != nil {
+		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("gorge refused the %s answer: %v", d.Kind, err))
+		return false
+	}
+	c.native++
+	return true
+}
+
+// choose answers d with the given option indices.
+func (c *canonGame) choose(d *decision.Decision, idx ...int) bool {
+	return c.submit(d, decision.Intent{Seq: d.Seq, Player: d.Player, Choices: idx})
+}
+
+// internal answers the decisions no canonical decision names: the
+// starting-player ask, the payment windows (the cast or ability cost is paid
+// by gorge's auto-fill) and the colour asks of a mana ability being paid.
+func (c *canonGame) internal(d *decision.Decision) bool {
+	switch {
+	case d.Kind == decision.KStartingPlayer:
+		pick := 0
+		for i := range d.Options {
+			if int(d.Options[i].Player) == int(c.deal.start.First) {
+				pick = i
+				break
+			}
+		}
+		c.choose(d, pick)
+		return true
+	case d.ManaPayment != nil || d.PaymentFallback != nil:
+		for i := range d.Options {
+			if d.Options[i].Kind == decision.OptAutoFill {
+				c.choose(d, i)
+				return true
+			}
+		}
+		c.stop(xcanon.ClassUnencodable, "payment window without an auto-fill option")
+		return true
+	case d.Kind == decision.KChoose && len(d.Options) > 0:
+		allMana := true
+		for i := range d.Options {
+			if d.Options[i].Kind != "mana" {
+				allMana = false
+			}
+		}
+		if k := d.Options[0].Kind; allMana || k == "block_mana" || k == "attack_mana" {
+			c.choose(d, 0)
+			return true
+		}
+	}
+	return false
+}
+
+// play plays one game to its end, a stop or a cap.
+func (c *canonGame) play(pool *bench.SparePool) {
+	cfg := c.deal.cfg
+	var spare *rules.Spare
+	if pool != nil {
+		spare = pool.Get()
+		cfg.Spare = spare
+	}
+	c.e = rules.New(cfg)
+	panicked := false
+	func() {
+		defer func() {
+			if x := recover(); x != nil {
+				panicked = true
+				c.stop(xcanon.ClassError, fmt.Sprintf("panic at turn %d: %v", c.e.G.Turn, x))
+			}
+		}()
+		c.e.Advance()
+		if err := c.deal.checkDealt(c.e.G); err != nil {
+			c.stop(xcanon.ClassError, "start: "+err.Error())
+			return
+		}
+		c.chance0 = c.e.RNGDraws()
+		c.emitSync()
+		c.loop()
+	}()
+	g := c.e.G
+	if !c.stopped && g.Over {
+		c.emitSync()
+	}
+	winner := int8(-1)
+	if g.Over && !g.Draw && !c.stopped {
+		winner = int8(g.Winner)
+	}
+	c.line = xcanon.AppendEnd(c.line[:0], xcanon.EndRec{
+		Game: c.game, Winner: winner, Turns: uint32(g.Turn),
+		CanonicalDecisions: c.canon, NativeDecisions: c.native, Elided: c.elided,
+	})
+	c.emit()
+	c.st.Games++
+	c.st.Turns += int(g.Turn)
+	c.st.CanonicalDecisions += int(c.canon)
+	c.st.NativeDecisions += int(c.native)
+	c.st.Elided += int(c.elided)
+	if !panicked && pool != nil {
+		pool.Put(spare, c.e)
+	}
+}
+
+func (c *canonGame) loop() {
+	for !c.stopped {
+		g := c.e.G
+		if g.Over {
+			return
+		}
+		d := c.e.Pending()
+		if d == nil {
+			c.stop(xcanon.ClassError, "no pending decision in a live game")
+			return
+		}
+		if g.Turn >= maxTurns {
+			c.stop(xcanon.ClassStall, "turns")
+			return
+		}
+		if c.native >= maxIntents {
+			c.stop(xcanon.ClassStall, "intents")
+			return
+		}
+		if !c.noted && c.e.RNGDraws() != c.chance0 {
+			c.noted = true
+			c.st.Chance++
+			c.exception(xcanon.ClassChance, fmt.Sprintf("random result after the deal (rng draws %d to %d)", c.chance0, c.e.RNGDraws()))
+		}
+		if c.internal(d) {
+			continue
+		}
+		c.handle(d)
+	}
+}
+
+// runCanon plays the canonical start lines under the canonical policy and
+// writes the trace. The result's trace_hash folds every game's rolling
+// digest, in game order, into one FNV-1a 64: for each game, the eight
+// little-endian bytes of its digest (xcanon.Rolling over its D, S and E
+// lines) are hashed after the previous games'.
+func runCanon(r *result, w workload, o canonRunOpts) error {
+	r.Row = "canon"
+	r.Pair = o.pair
+	r.Policy = o.policy
+	mk := func() xcanon.CanonPolicy { return xcanon.NewCanonFixed() }
+	if o.policy == "canon-random" {
+		mk = func() xcanon.CanonPolicy { return xcanon.CanonRandom{} }
+	}
+	pod, err := w.podForCanon(o.pair)
+	if err != nil {
+		return err
+	}
+	n := len(o.start.games)
+	if o.games >= 0 && o.games < n {
+		n = o.games
+	}
+	deals := make([]*canonDeal, n)
+	for g := 0; g < n; g++ {
+		if deals[g], err = resolveDeal(w, pod, &o.start.games[g]); err != nil {
+			return err
+		}
+	}
+	sink := &canonSink{}
+	var out *os.File
+	if o.trace != "" {
+		if out, err = os.Create(o.trace); err != nil {
+			return err
+		}
+		defer out.Close()
+		sink.w = bufio.NewWriterSize(out, 1<<20)
+		sum := sha256.Sum256(o.start.raw)
+		commit := r.Commit
+		if commit == "" {
+			commit = "unknown"
+		}
+		hdr := xcanon.AppendHeader(nil, xcanon.Header{
+			Engine: "gorge", Commit: commit, Policy: o.policy, View: xcanon.ViewMasked,
+			Start: hex.EncodeToString(sum[:]), Seats: len(o.start.games[0].Seats),
+		})
+		sink.w.Write(hdr)
+		sink.w.WriteByte('\n')
+	}
+	var st canonStats
+	fold := xcanon.FNV1aOffset
+	t0, c0 := time.Now(), cpuNow()
+	for g := 0; g < n; g++ {
+		sg := deals[g].start
+		c := &canonGame{deal: deals[g], game: sg.Game, seed: sg.Seed, sink: sink, verbose: o.verbose, st: &st}
+		c.pol = make([]xcanon.CanonPolicy, len(sg.Seats))
+		for s := range c.pol {
+			c.pol[s] = mk()
+			c.pol[s].Reset(sg.Seed, uint8(s))
+		}
+		sink.roll = xcanon.RollingInit
+		c.play(&sparePool)
+		var b [8]byte
+		binary.LittleEndian.PutUint64(b[:], sink.roll)
+		fold = xcanon.FNV1a64Update(fold, b[:])
+	}
+	el, cpu := time.Since(t0).Seconds(), cpuNow()-c0
+	if cpu > 0 {
+		fill(r, el, cpu, st.Games, st.Turns, st.CanonicalDecisions, st.Stalls)
+	} else {
+		r.Secs, r.CPU = el, cpu
+		r.Games, r.Turns, r.Decisions, r.Stalls = st.Games, st.Turns, st.CanonicalDecisions, st.Stalls
+	}
+	r.TraceHash = fmt.Sprintf("%016x", fold)
+	r.Detail = st
+	if sink.w != nil {
+		if err := sink.w.Flush(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
