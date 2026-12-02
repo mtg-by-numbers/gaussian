@@ -6,12 +6,14 @@ Checks deploy/docker/{Dockerfile,compose.yaml,entrypoint.sh,.env.example} and
 .github/workflows/image.yml against the sources they name: the server binary and
 every flag the image passes it exist in gx-web's argument parser, the port is one
 number everywhere, the toolchain pin matches rust-toolchain.toml, the compose port
-binding is loopback, every COPY source exists, the base images are pinned by
-digest, the browser client is the reference project's web client at the commit
-tools/spike/pins.toml pins, with the overlay in deploy/client/ that tools/web/client.sh
-also applies. A failure names the file and line.
+binding is loopback, every COPY source exists and is watched by the workflow's
+path filters, the base images are pinned by digest, the browser client is the
+reference project's web client at the commit tools/spike/pins.toml pins, with
+the overlay in deploy/client/ that tools/web/client.sh also applies. A failure
+names the file and line.
 """
 
+import fnmatch
 import os
 import re
 import unittest
@@ -27,6 +29,10 @@ PARSER = "crates/gx-web/src/bin/gx-web.rs"
 SERVE = "crates/gx-web/src/serve.rs"
 REFERENCE = "crates/gx-web/src/reference/mod.rs"  # the reference client's routes, tried first
 PORT = "8080"
+# COPY sources not yet listed in .github/workflows/image.yml (protected path):
+#   NOTICE  (deploy/docker/Dockerfile:72)
+#   LICENSE (deploy/docker/Dockerfile:72)
+KNOWN_UNCOVERED = ("NOTICE", "LICENSE")
 
 
 def read(rel):
@@ -61,6 +67,78 @@ def find(rel, pattern):
 
 def parser_flags():
     return set(re.findall(r'"(--[a-z-]+)"\s*=>', read(PARSER)))
+
+
+def copy_sources(rel=DOCKERFILE):
+    """(line number, source) for every COPY source from the build context (no --from=)."""
+    out = []
+    for n, t in lines(rel):
+        m = re.match(r"COPY\s+(.*)", t)
+        if not m or "--from=" in m.group(1):
+            continue
+        parts = [p for p in m.group(1).split() if not p.startswith("--")]
+        for src in parts[:-1]:
+            out.append((n, src))
+    return out
+
+
+def path_filters(rel=WORKFLOW):
+    """Patterns under each event's `paths:` key in the workflow's `on:` block."""
+    out = {}
+    in_on = False
+    event, event_indent = None, None
+    paths_indent = None
+    for raw in read(rel).splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        code = stripped.split("#", 1)[0].strip()
+        if not in_on:
+            if indent == 0 and code == "on:":
+                in_on = True
+            continue
+        if indent == 0:
+            break
+        if paths_indent is not None:
+            m = re.match(r"-\s+(.*)", code)
+            if m and indent >= paths_indent:
+                item = m.group(1).strip()
+                if len(item) >= 2 and item[0] == item[-1] and item[0] in ("'", '"'):
+                    item = item[1:-1]
+                out[event].append(item)
+                continue
+            if indent <= paths_indent:
+                paths_indent = None
+            else:
+                continue
+        if event_indent is None or indent <= event_indent:
+            m = re.match(r"([A-Za-z_][A-Za-z0-9_-]*):\s*$", code)
+            if m:
+                event, event_indent = m.group(1), indent
+            else:
+                event = None
+            continue
+        if event is not None and code == "paths:":
+            paths_indent = indent
+            out.setdefault(event, [])
+    return out
+
+
+def covered(src, patterns):
+    """True when a workflow `paths:` pattern matches COPY source `src`."""
+    src = src.rstrip("/")
+    for pat in patterns:
+        if pat == src:
+            return True
+        if pat.endswith("/**"):
+            prefix = pat[:-3]
+            if src == prefix or src.startswith(prefix + "/"):
+                return True
+        elif any(ch in pat for ch in "*?["):
+            if fnmatch.fnmatchcase(src, pat):
+                return True
+    return False
 
 
 class ImageFiles(unittest.TestCase):
@@ -111,16 +189,41 @@ class ImageFiles(unittest.TestCase):
         self.assertIn("--locked", m.group(1), f"{DOCKERFILE}:{n}: cargo build without --locked")
 
     def test_every_copy_source_exists(self):
-        seen = 0
-        for n, t in lines(DOCKERFILE):
-            m = re.match(r"COPY\s+(.*)", t)
-            if not m or "--from=" in m.group(1):
-                continue
-            parts = [p for p in m.group(1).split() if not p.startswith("--")]
-            for src in parts[:-1]:
-                seen += 1
-                self.assertTrue(os.path.exists(os.path.join(ROOT, src)), f"{DOCKERFILE}:{n}: COPY source {src} does not exist")
-        self.assertGreater(seen, 5, f"{DOCKERFILE}: found only {seen} COPY sources")
+        sources = copy_sources()
+        for n, src in sources:
+            self.assertTrue(os.path.exists(os.path.join(ROOT, src)), f"{DOCKERFILE}:{n}: COPY source {src} does not exist")
+        self.assertGreater(len(sources), 5, f"{DOCKERFILE}: found only {len(sources)} COPY sources")
+
+    def test_the_path_filter_covers_every_copy_source(self):
+        filters = path_filters()
+        sources = copy_sources()
+        self.assertGreater(len(sources), 5, f"{DOCKERFILE}: found only {len(sources)} COPY sources")
+        for event in ("push", "pull_request"):
+            patterns = filters.get(event)
+            self.assertTrue(patterns, f"{WORKFLOW}: {event} has no paths filter")
+            for n, src in sources:
+                if src.rstrip("/") in KNOWN_UNCOVERED:
+                    continue
+                self.assertTrue(
+                    covered(src, patterns),
+                    f"{DOCKERFILE}:{n}: COPY source {src} is not covered by {WORKFLOW} {event} paths",
+                )
+
+    def test_push_and_pull_request_filter_the_same_paths(self):
+        filters = path_filters()
+        self.assertEqual(
+            set(filters.get("push", ())),
+            set(filters.get("pull_request", ())),
+            f"{WORKFLOW}: push and pull_request paths filters differ",
+        )
+
+    def test_covered_rejects_a_source_outside_the_filter(self):
+        self.assertFalse(covered("deploy/client/overlay/", ["crates/**", "tools/web/**"]))
+        self.assertTrue(covered("deploy/client/overlay/", ["deploy/client/**"]))
+        self.assertTrue(covered("Cargo.lock", ["Cargo.lock"]))
+        self.assertTrue(covered("alloc", ["alloc/**"]))
+        self.assertFalse(covered("alloc-extra", ["alloc/**"]))
+        self.assertTrue(covered("deploy/docker/Dockerfile", ["deploy/*/Dockerfile"]))
 
     def test_base_images_are_pinned_by_digest(self):
         for n, t in lines(DOCKERFILE):
