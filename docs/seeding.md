@@ -1,0 +1,90 @@
+# Deterministic seeding for bots and drivers
+
+Every pseudorandom number a bot, a search or a driver draws in gaussian is a pure function of the game seed, the seat and the decision ordinal, with no generator state carried between decisions. Carrying no generator means a fork or a replay from any decision restores only those three integers, and every engine in a cross-engine parity run draws the exact same sequence from the same contract. This page compares the pseudorandom options we considered, states the primitive gaussian chose, and measures each option's instruction cost per draw.
+
+```mermaid
+flowchart LR
+  G[("game seed")] -->|"XOR (seat + 1)"| S[("seat seed")]
+  O[("decision ordinal")] --> D
+  S --> D["decision_seed<br/>splitmix64"]:::key
+  D -->|simulation, j| SM["search sim j"]
+  D -->|redeal, j| RD["redeal j"]
+  D -->|chance| CH["chance stream"]
+  D -->|tiebreak| TB["tie-break"]
+  D -->|random| RN["random policy"]
+```
+
+## The options
+
+We evaluated five pseudorandom constructions for bot and driver streams: stateless mixers derived per decision, counter-based generators, and carried-state generators. Every instruction count below is `(I(11M) - I(1M)) / 10M` from `perf stat -x, -e instructions:u` over three runs of [`draw_cost.rs`](../crates/gx-policy/examples/draw_cost.rs), median reported, measured at `36b7d43d`; cycles not measured (machine busy).
+
+```mermaid
+xychart-beta
+  title "Instructions per 64-bit draw (measured at 36b7d43d)"
+  x-axis ["xoshiro256**", "PCG64", "fmix64", "SplitMix64", "Philox-4x32-10"]
+  y-axis "Instructions per draw" 0 --> 120
+  bar [14, 17, 28, 29, 104]
+```
+
+<!-- main-table -->
+
+| Option | State carried | Fork and replay behaviour | Instructions per draw | Statistical quality | Cross-language portability |
+|---|---|---|---|---|---|
+| **SplitMix64 finaliser per decision** (chosen: `seat_seed = game ^ (seat + 1)`; `decision_seed = splitmix64(seat_seed ^ splitmix64(ordinal))`) | 0 bytes | Restore `(game seed, seat, ordinal)`; decision `k` is independent of decisions `0..k-1` | 29 (measured at `36b7d43d`) | Passes TestU01 BigCrush and PractRand; bijective 64-bit finaliser | 6 lines; 64-bit add, xor, shift, mul only |
+| **MurmurHash3 `fmix64`** (kept in gorge's [`RootSeed`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/env.go#L53) for redeals; not adopted) | 0 bytes | Restore `(game seed, seat, ordinal)`; decision `k` is independent of earlier draws | 28 (measured at `36b7d43d`) | Passes TestU01 BigCrush and PractRand as a 64-bit avalanche mixer | 5 lines; 64-bit xor, shift, mul only |
+| **`xoshiro256**` with carried state** (gaussian's `ChanceSource` in [`rng.rs`](../crates/gx-state/src/rng.rs#L121-L245) and pre-primitive bot seedings) | 32 bytes | Must snapshot or replay every prior draw up to decision `k`; skipping a draw shifts all later ones | 14 (measured at `36b7d43d`) | Passes TestU01 BigCrush and PractRand; 2^256 - 1 period | 15 lines plus 4-step seeding; 64-bit ops only; must serialise 32 bytes |
+| **Counter-based (Philox / Threefry)** (key plus counter, no state; measured with Philox-4x32-10) | 0 bytes | Restore `(key, counter)`; random access to any decision `k` | 104 (measured at `36b7d43d`) | Passes TestU01 BigCrush and PractRand; 10-round bijection, 2^128 counter space | 15 lines; 32x32->64-bit widening multiply (or 64x64->128-bit for 4x64) |
+| **PCG-style carried state** (measured with PCG64; gorge's game generator in [`rng.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/rules/rng.go#L14) uses PCG) | 32 bytes (128-bit state + increment) | Must snapshot or advance the LCG across every draw up to decision `k` | 17 (measured at `36b7d43d`) | Passes TestU01 BigCrush and PractRand; 2^128 period | 15 lines; needs 128-bit multiply and add (emulated in languages without `u128`) |
+
+Table caption: one 64-bit draw per iteration in [`draw_cost.rs`](../crates/gx-policy/examples/draw_cost.rs), measured at `36b7d43d` (`perf stat -x, -e instructions:u`, median of three runs at N = 1M and N = 11M; cycles not measured (machine busy)). For `SplitMix64` and `fmix64`, each draw runs the two-step decision derivation `mix(seat_seed, ordinal)`; a policy's [`draw`](../crates/gx-policy/src/draw.rs#L19-L23) adds one `child` step with a domain tag and a multiply-shift range reduction.
+
+## Why stateless per-decision derivation wins here
+
+Carried-state generators save 12 to 15 instructions per draw over SplitMix64 decision derivation (14 or 17 versus 29, measured at `36b7d43d`), which is negligible beside a rules transition. What a carried generator costs is state coupling across decisions, forks and engines:
+
+- **Zero generator state on a policy.** A policy owns no generator, so baselines like `Random` carry 0 bytes of per-game memory and every policy stays trivially `Copy` or `Clone` without copying generator state.
+- **Random-access forks and replays.** A fork or a replay from decision `k` needs only `(game seed, seat, ordinal)`. Batching, undo marks, search rollouts, or skipping an elided decision cannot shift later draws, unlike a carried generator (such as gorge's per-bot `*rand.Rand` in [`bot.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/heuristic/bot.go#L32)).
+- **Shared cross-engine contract.** Adopting the same seat-seed convention ([`env.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/env.go#L46-L48)) and SplitMix64 decision seed ([`search.go`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/bots/azmcts/search.go#L408)) means every engine in a parity run derives identical numbers from the same three integers, using only 64-bit arithmetic.
+- **Pinned in both languages.** One plain-text golden-vector file pins both the Rust primitive and the Go copy, while Philox-4x32-10 pays 3.6x the instructions (104 versus 29, measured at `36b7d43d`) for counter-space width that 64-bit ordinals do not need.
+
+## Domain-separation tags
+
+Every stream derived from a decision seed passes through `child(parent, tag) = mix(parent, tag)` (and `stream(parent, tag, j) = child(child(parent, tag), j)` for indexed families like search sims and redeals). The single source of truth for the tag table lives in [`crates/gx-policy/src/seed.rs`](../crates/gx-policy/src/seed.rs#L65-L85); each tag is its eight-byte big-endian ASCII name, zero-padded, and a test verifies uniqueness against the golden file.
+
+| Tag | Constant | Use |
+|---|---|---|
+| `SIMULATION` | `0x73696d756c617465` (`"simulate"`) | One search sim (`stream` index: simulation `j`) |
+| `REDEAL` | `0x72656465616c0000` (`"redeal\0\0"`) | One redeal of hidden cards (`stream` index: redeal `j`) |
+| `CHANCE` | `0x6368616e63650000` (`"chance\0\0"`) | A chance draw supplied by a driver |
+| `TIEBREAK` | `0x746965627265616b` (`"tiebreak"`) | Breaking ties between equal-valued options |
+| `RANDOM` | `0x72616e646f6d0000` (`"random\0\0"`) | The `random` baseline's choice |
+
+## Golden vectors
+
+The contract's golden vectors live in [`crates/gx-policy/golden/seed.tsv`](../crates/gx-policy/golden/seed.tsv): a plain whitespace-separated text file (`#` comments, every `u64` formatted as `0x` plus 16 hex digits) covering `tag`, `decision`, `child`, `stream` and `draw` rows across seats `0..3` and boundary ordinals (`0`, `1`, `2^32`, `u64::MAX`). Rust tests in [`crates/gx-policy/tests/seed.rs`](../crates/gx-policy/tests/seed.rs) and `draw_cost --check` embed and recompute every row, and the Go parity adapter's tests read the same file so neither implementation can drift.
+
+Three example rows from [`seed.tsv`](../crates/gx-policy/golden/seed.tsv) (lines 17, 55 and 67):
+
+| Kind | Inputs | Expected output |
+|---|---|---|
+| `decision` | `game_seed = 0x0000000000000000`, `seat = 0`, `ordinal = 0x0000000000000000` | `seat_seed = 0x0000000000000001`, `decision_seed = 0x08b4fda8c892b50e` |
+| `child` | `parent = 0xbcafaede3b341e67`, `tag = 0x73696d756c617465` (`simulation`) | `0x29517eb14c303198` |
+| `draw` | `game_seed = 0xdeadbeefcafef00d`, `seat = 2`, `ordinal = 0x64`, `salt = random`, `bound = 10` | `0x0000000000000004` |
+
+## Pre-primitive seedings
+
+Every seeding in `crates/` that predates `gx-policy::seed` at `36b7d43d`, its formula, and whether it moves onto the primitive:
+
+| Location (at `36b7d43d`) | Formula | Status |
+|---|---|---|
+| [`gx-state/src/rng.rs:139-159`](../crates/gx-state/src/rng.rs#L139-L159) (`Xoshiro256::from_seed`; callers in `gx-server` session/deal and `gx-bench` worlds/driver) | 4-step SplitMix64 from `u64` game seed into 32-byte `xoshiro256**` in the store header | Stays: game `ChanceSource`; `Full` journals and replays feed recorded results via `Tape`, not a seed ([03](hld/03-events-journal.md)) |
+| [`gx-server/src/bot.rs:72-76`](../crates/gx-server/src/bot.rs#L72-L76) (`Policy::random`) | `Xoshiro256::from_seed(seed ^ (seat + 1) * 0x9e3779b97f4a7c15)`, carried per-seat state | BP6 moves native server bot seats onto `gx-policy`; the wire bot remains the wire-protocol test |
+| [`gx-bench/src/search_sim.rs:539-541`](../crates/gx-bench/src/search_sim.rs#L539-L541) (`random_stream`) | `Xoshiro256::from_seed(seed << 8 \| seat)`, carried per-seat array | Stays: `gx-bench/src` is protected and its random-play trace and bench counts are pinned |
+| [`gx-encode/src/kit.rs:704`](../crates/gx-encode/src/kit.rs#L704) (with `permute` at `:594-595` and `Gen` at `:501-515`) | `seed ^ (seat << 40) ^ (k + 1) * 0x9e3779b97f4a7c15` into `xorshift64*` | Stays: encoder conformance-kit test utility; `gx-encode` sits below `gx-policy` in the crate graph |
+
+The bot-policy plan counted five pre-primitive seedings, assuming a fixed-policy generator; this audit found four live seedings because BP4's [`gx_policy::Fixed`](../crates/gx-policy/src/fixed.rs) and the earlier fixed policies (`real_game.rs`, `xengine.rs`, `bot.rs` fixed) draw no random numbers. One other occurrence of the golden constant in [`gx-core/src/legal.rs:282`](../crates/gx-core/src/legal.rs#L282) hashes the store header's `rng` words into the legal-list tag rather than seeding a generator.
+
+## What this page does not cover
+
+- **Chance after the deal across engines.** Phase 1 parity runs exclude cards that draw a random result after the deal; unifying post-deal chance streams across engines belongs to phase 2, while single-engine replays already record every `Chance` and `Shuffle` result on a `Tape`.
+- **Cryptographic strength.** SplitMix64 is not a cryptographic generator and is not used where unpredictability against an adversary is required. Live server tables draw independent host-entropy seeds for the deal and for bot seats ([`gx-web/src/table.rs:58-78`](../crates/gx-web/src/table.rs#L58-L78)), and never reveal the game seed until the game ends.
