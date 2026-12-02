@@ -215,6 +215,12 @@ impl Program for RealBook {
     fn basic_land_subtypes(&self) -> [u16; 5] {
         self.mech.basics()
     }
+    fn ward_costs(&self) -> &[gx_prog::spell::Pips] {
+        self.mech.ward_costs()
+    }
+    fn ward_cost(&self, card: u16, _: u8) -> gx_prog::spell::Pips {
+        mech::ward_cost(&self.rows, card)
+    }
     fn trigger(&self, card: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         self.trigger_row(card, i)
     }

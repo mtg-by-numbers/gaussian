@@ -57,6 +57,7 @@ use gx_ir::card::{Card, Layout};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::CardType;
+use gx_ir::keyword::Keyword;
 pub use index::cached_shared;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -121,6 +122,7 @@ pub const LOWERED: &[&str] = &[
     "Keyword::Flash",
     "Keyword::Hexproof",
     "Keyword::Shroud",
+    "Keyword::Ward",
     "ActivationOrigin::Ordinary",
     "Instruction::Effect",
     // Costs (CR 118, 602.1a).
@@ -364,7 +366,8 @@ pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result
         {
             return Err(shape("two spell abilities"));
         }
-        Ability::Keyword(_) if card.abilities.contains(&ab) => {
+        // CR 702.21b: each ward triggers, so a second one is not redundant.
+        Ability::Keyword(k) if !matches!(k, Keyword::Ward(_)) && card.abilities.contains(&ab) => {
             // CR 702.9b and the like: a second instance is redundant.
             return Ok(());
         }

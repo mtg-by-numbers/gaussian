@@ -22,6 +22,11 @@
 //!   `{3}`, CR 708.4). A noncreature face, `{X}` cost, or duplicate morph
 //!   refuses `engine:morph variant`; a flex pip refuses
 //!   `engine:flex pip in ability cost`.
+//! - Ward (702.21a): the bit plus the ward mana cost in [`Mech::ward`],
+//!   which the engine's ward trigger reads (`Program::ward_cost`). A second
+//!   ward on the face refuses `engine:ward twice` (702.21b: each triggers,
+//!   the face holds one cost); a flex pip refuses `engine:flex pip in
+//!   ability cost`, an `{X}` `engine:ward cost`.
 //!
 //! Every other keyword is a bit ([`crate::layout::keyword_bit`]).
 //!
@@ -69,6 +74,8 @@ pub struct Mech {
     /// Face-down turn-face-up cost and whether it is Disguise (ward `{2}`,
     /// CR 702.37a, 702.168a). Not the face-down cast cost (`{3}`, CR 708.4).
     pub morph: Option<(Pips, bool)>,
+    /// Printed ward mana cost (CR 702.21a), served by `Program::ward_cost`.
+    pub ward: Option<Pips>,
 }
 
 /// The signature bit of a parameterised keyword, 0 for one with none.
@@ -78,6 +85,7 @@ pub fn bit(k: Keyword) -> u64 {
         Keyword::Landwalk(_) => kw::LANDWALK,
         Keyword::Devoid => kw::DEVOID,
         Keyword::Toxic(_) => kw::TOXIC,
+        Keyword::Ward(_) => kw::WARD,
         _ => 0,
     }
 }
@@ -184,6 +192,20 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row) -> Result<(), Refusal> {
                 return Err("engine:morph variant".into());
             }
             row.mech.morph = Some((pips(&m), matches!(k, Keyword::Disguise(_))));
+            return Ok(());
+        }
+        Keyword::Ward(m) => {
+            if !m.flex.is_empty() {
+                return Err("engine:flex pip in ability cost".into());
+            }
+            if m.x > 0 {
+                return Err("engine:ward cost".into());
+            }
+            // CR 702.21b: each ward triggers; the face holds one cost.
+            if row.mech.ward.is_some() {
+                return Err("engine:ward twice".into());
+            }
+            row.mech.ward = Some(pips(&m));
             return Ok(());
         }
         _ => return Ok(()),

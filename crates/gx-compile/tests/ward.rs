@@ -1,0 +1,104 @@
+//! Printed `Keyword::Ward(cost)` compiles into `kw::WARD` and the face's ward
+//! cost in `row.mech.ward` (CR 702.21a), the cost the engine's ward trigger
+//! reads through `Program::ward_cost`; its coloured symbols count towards
+//! the colour identity (CR 903.4). A face with two wards refuses
+//! `engine:ward twice` (CR 702.21b: each would trigger; the face holds one
+//! cost); a flex pip refuses `engine:flex pip in ability cost`.
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{compile, identity};
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::cost::{FlexPip, ManaCost};
+use gx_ir::filter::{CardType, Colour};
+use gx_ir::keyword::Keyword;
+use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
+use gx_prog::spell::GENERIC;
+
+fn creature_with(abilities: Vec<Ability>) -> Card {
+    Card {
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        abilities,
+        ..Card::default()
+    }
+}
+
+fn generic(n: u8) -> ManaCost {
+    ManaCost {
+        generic: n,
+        ..ManaCost::default()
+    }
+}
+
+#[test]
+fn printed_ward_sets_bit_and_cost() {
+    let st = Subtypes::default();
+    let row = compile(
+        &creature_with(vec![Ability::Keyword(Keyword::Ward(generic(2)))]),
+        &st,
+    )
+    .expect("ward creature compiles");
+    assert_ne!(row.keywords & kw::WARD, 0);
+    let mut want = [0u8; 8];
+    want[GENERIC] = 2;
+    assert_eq!(want, [0, 0, 0, 0, 0, 0, 0, 2]);
+    assert_eq!(row.mech.ward, Some(want));
+    assert!(row.abilities.is_empty(), "ward adds no activated ability");
+}
+
+#[test]
+fn coloured_ward_keeps_its_lanes() {
+    let st = Subtypes::default();
+    let mut cost = generic(1);
+    cost.pips[Colour::U as usize] = 2;
+    let row = compile(
+        &creature_with(vec![Ability::Keyword(Keyword::Ward(cost))]),
+        &st,
+    )
+    .expect("ward creature compiles");
+    assert_eq!(row.mech.ward, Some([0, 2, 0, 0, 0, 0, 0, 1]));
+}
+
+/// CR 903.4: a ward cost's mana symbols are in the rules text, so they count
+/// towards the colour identity.
+#[test]
+fn ward_cost_colours_the_identity() {
+    let mut cost = generic(1);
+    cost.pips[Colour::U as usize] = 1;
+    let c = creature_with(vec![Ability::Keyword(Keyword::Ward(cost))]);
+    assert_eq!(identity(&c), 1 << (Colour::U as u8));
+}
+
+#[test]
+fn no_ward_no_cost() {
+    let st = Subtypes::default();
+    let row = compile(&creature_with(vec![Ability::Keyword(Keyword::Flying)]), &st)
+        .expect("flyer compiles");
+    assert_eq!(row.keywords & kw::WARD, 0);
+    assert_eq!(row.mech.ward, None);
+}
+
+#[test]
+fn two_wards_refuse() {
+    let st = Subtypes::default();
+    let card = creature_with(vec![
+        Ability::Keyword(Keyword::Ward(generic(2))),
+        Ability::Keyword(Keyword::Ward(generic(2))),
+    ]);
+    assert_eq!(compile(&card, &st).unwrap_err(), "engine:ward twice");
+}
+
+#[test]
+fn flex_ward_refuses() {
+    let st = Subtypes::default();
+    let mut cost = generic(1);
+    assert!(cost.flex.push(FlexPip::Phyrexian(Colour::B)));
+    let card = creature_with(vec![Ability::Keyword(Keyword::Ward(cost))]);
+    assert_eq!(
+        compile(&card, &st).unwrap_err(),
+        "engine:flex pip in ability cost"
+    );
+}

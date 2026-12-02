@@ -550,7 +550,12 @@ flowchart LR
   cost, sorcery timing, one target creature or land its controller controls,
   `ATTACH_TO ctx.self, r0`; another cost or target refuses `engine:equip
   variant`), devoid (702.114a: the face's colours are none, a
-  characteristic-defining ability that applies everywhere, 604.3).
+  characteristic-defining ability that applies everywhere, 604.3), ward with
+  a mana cost (702.21a: `Keyword::Ward` from `gx-front::lower::ability::ward`;
+  the cost is `Row::mech.ward`, served by `Program::ward_cost`, and a cost the
+  compact ward code cannot hold is in `Program::ward_costs`; a cost other than
+  one mana part refuses `shape:ward cost`, a second ward on a face
+  `engine:ward twice`).
 - **(b)** outlast (702.107a): `{cost}, {T}`, sorcery speed, a +1/+1 counter on
   the source.
 - **(c)** every other `Ability::Mechanic` name refuses the card as
