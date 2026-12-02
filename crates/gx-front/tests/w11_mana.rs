@@ -212,3 +212,40 @@ fn another_players_mana_keeps_todays_refusal() {
     assert_eq!(ability::effect(&e), Err("shape:add mana".into()));
     assert!(mana::production(&json(r#""CouldProduce""#)).is_none());
 }
+
+#[test]
+fn a_choice_of_one_colour_twice_refuses() {
+    let m = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("Red", 1),
+        amount("Red", 1)
+    );
+    assert_eq!(lower(&m, "null"), Err("shape:mana choice".into()));
+}
+
+#[test]
+fn a_choice_of_zero_mana_refuses() {
+    let m = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("Red", 0),
+        amount("Green", 0)
+    );
+    assert_eq!(lower(&m, "null"), Err("shape:mana choice".into()));
+}
+
+#[test]
+fn a_choice_of_two_colours_still_lowers() {
+    let m = format!(
+        r#"{{"ChooseOne":[{},{}]}}"#,
+        amount("Red", 1),
+        amount("Green", 1)
+    );
+    assert_eq!(
+        lower(&m, "null"),
+        Ok(Effect::AddManaChoice {
+            colours: vec![Mana::R, Mana::G],
+            amount: 1,
+            identity: false,
+        })
+    );
+}

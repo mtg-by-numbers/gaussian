@@ -512,7 +512,9 @@ class PrepData(GitSandbox):
         os.makedirs(os.path.join(d, "crates", "foo", "tests"))
         os.makedirs(os.path.join(d, "crates", "bar", "tests"))
         for f, text in (("foo/tests/data.rs", "fn t() { default_dir(); }\n"), ("foo/tests/plain.rs", "fn t() {}\n"),
-                        ("foo/tests/other.rs", "const X: &str = ABSENT;\n"), ("bar/tests/b.rs", "fn t() {}\n")):
+                        ("foo/tests/other.rs", "const X: &str = ABSENT;\n"),
+                        ("foo/tests/skipper.rs", 'fn t() { println!("x: SKIP: no card release"); }\n'),
+                        ("bar/tests/b.rs", "fn t() {}\n")):
             with open(os.path.join(d, "crates", f), "w") as fh:
                 fh.write(text)
         with open(os.path.join(d, "Cargo.toml"), "w") as fh:
@@ -543,14 +545,32 @@ class PrepData(GitSandbox):
         self.manifest(os.path.join(self.d, ".cards", "oracle-grammar"))
         r = self.run_script("prep.sh", "--no-gate", "p1")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.calls(), ["cargo test -q -p foo --test data --test other"])
+        self.assertEqual(
+            self.calls(),
+            ["cargo test -q -p foo --test data --test other --test skipper -- --nocapture"],
+        )
         self.assertIn("prep: OK p1", r.stdout)
 
     def test_release_absent_in_the_output_is_a_failure(self):
         self.manifest(os.path.join(self.d, ".cards", "oracle-grammar"))
-        r = self.run_script("prep.sh", "--no-gate", "p1", CARGO_OUT="note: release absent, skipping")
-        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-        self.assertIn("DATA TEST SKIPPED foo", r.stdout)
+        for msg in (
+            "note: release absent, skipping",
+            "term: SKIP: the card release is absent",
+            "web_cmdr: SKIP: no card release in .cards/oracle-grammar",
+        ):
+            r = self.run_script("prep.sh", "--no-gate", "p1", CARGO_OUT=msg)
+            self.assertEqual(r.returncode, 4, f"{msg}: {r.stdout}{r.stderr}")
+            self.assertIn("DATA TEST SKIPPED foo", r.stdout)
+            self.assertIn(msg, r.stdout)
+
+    def test_unrelated_skip_and_caught_require_panic_do_not_fail_prep(self):
+        self.manifest(os.path.join(self.d, ".cards", "oracle-grammar"))
+        for msg in (
+            "support: SKIP: GX_SUPPORT_OUT is unset",
+            "GX_ORACLE_REQUIRE=1 and no release at /nonexistent: oracle-grammar release absent",
+        ):
+            r = self.run_script("prep.sh", "--no-gate", "p1", CARGO_OUT=msg)
+            self.assertEqual(r.returncode, 0, f"{msg}: {r.stdout}{r.stderr}")
 
     def test_a_failing_data_test_is_a_failure(self):
         self.manifest(os.path.join(self.d, ".cards", "oracle-grammar"))

@@ -45,6 +45,8 @@ const START: u8 = u8::MAX;
 /// any of their types. Past this many, a source counts by its first
 /// ability and the environment's `mana_approx` counts it.
 pub const FLEX: usize = 40;
+/// Valid mana-type bits in a flexible unit's mask (one per mana type).
+const TYPE_BITS: u8 = (1 << mana::TYPES) - 1;
 /// Supply nodes of a matching with flexible units: the pool's cells, then
 /// the units.
 const NODES: usize = mana::CELLS + FLEX;
@@ -58,7 +60,7 @@ pub struct Flex {
     pub len: u8,
     /// Each unit's key.
     pub keys: [u16; FLEX],
-    /// Each unit's type mask.
+    /// Each unit's type mask (only mana-type bits are kept).
     pub masks: [u8; FLEX],
 }
 
@@ -70,9 +72,15 @@ impl Flex {
         masks: [0; FLEX],
     };
 
-    /// Adds a unit of `key` that can be any type in `mask`; false, and
-    /// nothing added, when [`FLEX`] are held.
+    /// Adds a unit of `key` that can be any mana type in `mask` (only type
+    /// bits are kept; a mask with no type bit adds nothing and returns
+    /// `true`, CR 106.5). Returns `false`, and adds nothing, when [`FLEX`]
+    /// are held.
     pub fn push(&mut self, key: u16, mask: u8) -> bool {
+        let mask = mask & TYPE_BITS;
+        if mask == 0 {
+            return true;
+        }
         let i = usize::from(self.len);
         match (self.keys.get_mut(i), self.masks.get_mut(i)) {
             (Some(k), Some(m)) => {
@@ -408,7 +416,8 @@ impl Match<NODES> {
         }
         let n = usize::from(s.flex.len).min(FLEX);
         for (i, (&k, &mask)) in s.flex.keys.iter().zip(&s.flex.masks).take(n).enumerate() {
-            m.set(mana::CELLS + i, k, mask, 1, admit);
+            let mask = mask & TYPE_BITS;
+            m.set(mana::CELLS + i, k, mask, u16::from(mask != 0), admit);
         }
         m.len = mana::CELLS + n;
         m

@@ -410,6 +410,31 @@ fn flex_holds_at_most_forty_units() {
     assert_eq!(f, before);
 }
 
+/// CR 106.5: a flexible unit with no mana-type bit produces no mana and is not
+/// held; higher bits outside the six mana types are masked off.
+#[test]
+fn a_unit_with_no_mana_type_is_not_held() {
+    let mut f = Flex::NONE;
+    assert!(f.push(0, 0));
+    assert_eq!(f.len, 0);
+    assert!(f.push(0, 0xC0));
+    assert_eq!(f.len, 0);
+    assert!(f.push(0, 0xC0 | R | G));
+    assert_eq!((f.len, f.masks[0]), (1, R | G));
+}
+
+/// CR 106.5: a hand-built flexible unit with no mana-type bit pays nothing,
+/// even for a generic pip.
+#[test]
+fn a_hand_built_typeless_unit_pays_no_generic_pip() {
+    let mut s = Supply::of([0; unit::CELLS]);
+    s.flex.len = 1;
+    s.flex.keys[0] = unit::key(0, 0, unit::GENERIC);
+    s.flex.masks[0] = 0x40;
+    assert!(plan_flex(&s, &cost([0; 6], 1), 0).is_none());
+    assert!(!pays(&s, &cost([0; 6], 1), 0));
+}
+
 /// A small deterministic generator (tests only).
 struct Gen(u64);
 
