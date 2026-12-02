@@ -105,6 +105,19 @@ group! {
     /// An attached token creation does not attach the created token to its
     /// target creature (CR 111.10j, 111.10k, 303.4f).
     RoleNotAttached,
+    /// A Role token's power/toughness pump or enchantment-count bonus is
+    /// dropped (CR 111.10m, 111.10p, 111.10q).
+    RoleBonusLost,
+    /// A Wicked Role token's graveyard trigger is silent (CR 111.10q).
+    WickedNoDrain,
+    /// A Virtuous Role token counts zero enchantments (CR 111.10p).
+    VirtuousCountsNone,
+    /// A Royal Role token drops its granted ward {1} (CR 111.10m).
+    RoyalNoWard,
+    /// A Sorcerer Role token's attack scry trigger is silent (CR 111.10n).
+    SorcererNoScry,
+    /// A Young Hero Role token's attack counter trigger is silent (CR 111.10r).
+    YoungHeroNoCounter,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -114,14 +127,15 @@ pub const ALL: &[(M, &[&str])] = &[
         M::KindEffectsLost,
         &[
             "111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10j",
-            "111.10k", "111.10x",
+            "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10x",
         ],
     ),
     (
         M::KindTypesLost,
         &[
             "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g",
-            "111.10j", "111.10k", "111.10x", "701.16", "701.16a", "701.7",
+            "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10x",
+            "701.16", "701.16a", "701.7",
         ],
     ),
     (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
@@ -154,6 +168,12 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RestrictionIgnored, &["111.10h", "106.6", "106.6a"]),
     (M::RoleStaticDropped, &["111.10j", "111.10k"]),
     (M::RoleNotAttached, &["111.10j", "111.10k", "303.4f"]),
+    (M::RoleBonusLost, &["111.10m", "111.10p", "111.10q"]),
+    (M::WickedNoDrain, &["111.10q"]),
+    (M::VirtuousCountsNone, &["111.10p"]),
+    (M::RoyalNoWard, &["111.10m"]),
+    (M::SorcererNoScry, &["111.10n"]),
+    (M::YoungHeroNoCounter, &["111.10r"]),
 ];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`); required
@@ -164,6 +184,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RoleStaticDropped, "gx-prog::table"),
     (M::RoleNotAttached, "gx-prog::table"),
     (M::RoleNotAttached, "gx-core::control::choose"),
+    (M::RoleBonusLost, "gx-prog::table"),
+    (M::WickedNoDrain, "gx-prog::table"),
+    (M::VirtuousCountsNone, "gx-prog::table"),
+    (M::RoyalNoWard, "gx-prog::table"),
+    (M::SorcererNoScry, "gx-prog::table"),
+    (M::YoungHeroNoCounter, "gx-prog::table"),
 ];
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.

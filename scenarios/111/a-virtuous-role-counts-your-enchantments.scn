@@ -1,0 +1,82 @@
+# A Virtuous Role token is a colourless Aura Role enchantment token with
+# "Enchant creature" and "Enchanted creature gets +1/+1 for each enchantment
+# you control" (CR 111.10, 111.10p): the Role counts itself, ignores an
+# opponent's enchantment, grows when you add another enchantment, and drops
+# when that enchantment phases out.
+scenario a-virtuous-role-counts-your-enchantments
+cites 111.10 111.10p
+source cr-rule 111.10p
+seats 2
+format duel
+tag token attach layers
+def "Bestow Grace" sorcery cost {W} token 1 "Grace Mantle" attached
+def "Grace Mantle" token-kind RoleVirtuous
+def "Meadow Cat" creature 2/2
+def "Sun Shrine" enchantment cost {W}
+def "Rival Shrine" enchantment cost {W}
+def "Weave Charm" sorcery cost {0} token 1 "Sun Charm"
+def "Sun Charm" enchantment
+
+[setup]
+card p1 hand "Bestow Grace" as @bestow
+card p1 hand "Sun Shrine" as @shrine
+card p1 hand "Weave Charm" as @weave
+card p1 battlefield "Meadow Cat" as @cat
+card p2 battlefield "Rival Shrine" as @rival
+mana p1 {W}{W}
+await @role "Grace Mantle"
+await @charm "Sun Charm"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bestow target @cat
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 enchantment
+attached @role @cat
+subtype @role Aura
+subtype @role Role
+colourless @role
+power @cat 3
+toughness @cat 3
+
+[actions]
+p1 cast @shrine
+p1 pass
+p2 pass
+
+[expect]
+zone @shrine battlefield
+power @cat 4
+toughness @cat 4
+
+[actions]
+p1 cast @weave
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 enchantment
+power @cat 5
+toughness @cat 5
+
+[actions]
+p1 op PHASE_OUT @charm
+
+[expect]
+power @cat 4
+toughness @cat 4
+
+[actions]
+p1 op DESTROY @role
+p1 pass
+
+[expect]
+tokens p1 1 enchantment
+power @cat 2
+toughness @cat 2

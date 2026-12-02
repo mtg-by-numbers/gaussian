@@ -440,6 +440,9 @@ fn record_entry(
     if multi {
         flags |= flag::MULTI;
     }
+    if p.op == part::Op::ModPtCount {
+        flags |= flag::FULL_WALK;
+    }
     Some(CeEntry {
         src: rec.src,
         ts: rec.ts,
@@ -555,6 +558,9 @@ fn add_statics(
                 let mut flags = if p.cda { flag::CDA } else { 0 };
                 if st.parts > 1 {
                     flags |= flag::MULTI;
+                }
+                if p.op == part::Op::ModPtCount {
+                    flags |= flag::FULL_WALK;
                 }
                 b.mark(Some(p.op));
                 b.push(CeEntry {

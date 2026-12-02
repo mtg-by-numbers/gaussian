@@ -128,6 +128,80 @@ pub(super) fn row(
     Ok(())
 }
 
+/// Installs Young Hero's intervening-if condition (`toughness <= 3` on the
+/// attached host, CR 111.10r, 603.4) into `p.conds`.
+fn link_role_conds(p: &mut ScenarioProgram, defs: &[&Def]) -> Result<(), (usize, String)> {
+    for (i, d) in defs.iter().enumerate() {
+        if d.cr2_tokens.kind.as_deref() != Some("RoleYoungHero") {
+            continue;
+        }
+        let r = u16::try_from(i * super::ABILITIES)
+            .ok()
+            .and_then(|k| super::TRIGGER_ROUTINES.checked_add(k))
+            .ok_or((i, "too many triggered abilities".to_owned()))?;
+        let mut f = gx_prog::filter::Filter::ANY;
+        f.n = 1;
+        f.atoms[0] = gx_prog::filter::Atom {
+            kind: gx_prog::filter::atom::TOUGHNESS,
+            cmp: gx_prog::filter::cmp::LE,
+            value: 3,
+            clauses: 1,
+        };
+        f.atoms_n = 1;
+        p.conds.insert(
+            r,
+            gx_prog::spell::Cond {
+                kind: gx_prog::spell::cond::ATTACHED,
+                filter: f.with_reads(),
+                cmp: 0,
+                value: 0,
+            },
+        );
+    }
+    Ok(())
+}
+
+/// Applies the `cr2_tokens` Role mutations to every `token-kind` row.
+fn mutate_roles(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
+    let Mutation::Cr2Tokens(m) = mutation else {
+        return;
+    };
+    for (i, d) in defs.iter().enumerate() {
+        let Some(kind) = d.cr2_tokens.kind.as_deref() else {
+            continue;
+        };
+        let Some(r) = p.rows.get_mut(i) else {
+            continue;
+        };
+        match m {
+            M::KindEffectsLost => {
+                r.statics.clear();
+                r.triggers.clear();
+            }
+            M::RoleStaticDropped => r.statics.clear(),
+            M::RoleBonusLost if matches!(kind, "RoleWicked" | "RoleVirtuous" | "RoleRoyal") => {
+                r.statics.retain(|st| {
+                    !matches!(
+                        p.parts.get(&st.routine).map(|pt| pt.op),
+                        Some(gx_view::ce::part::Op::ModPt | gx_view::ce::part::Op::ModPtCount)
+                    )
+                });
+            }
+            M::WickedNoDrain if kind == "RoleWicked" => r.triggers.clear(),
+            M::VirtuousCountsNone if kind == "RoleVirtuous" => r.statics.clear(),
+            M::RoyalNoWard if kind == "RoleRoyal" => {
+                r.statics.retain(|st| {
+                    p.parts.get(&st.routine).map(|pt| pt.op)
+                        != Some(gx_view::ce::part::Op::AddKeywords)
+                });
+            }
+            M::SorcererNoScry if kind == "RoleSorcerer" => r.triggers.clear(),
+            M::YoungHeroNoCounter if kind == "RoleYoungHero" => r.triggers.clear(),
+            _ => {}
+        }
+    }
+}
+
 /// The `tokens` lane's links between rows, after every row is built: each
 /// `emblem "NAME"` spell creates an emblem of def NAME (CR 114.1, 114.2).
 pub(super) fn link(
@@ -153,17 +227,8 @@ pub(super) fn link(
             }
         }
     }
-    // CR 111.10j, 111.10k: a predefined Role token's static abilities are dropped.
-    if matches!(
-        mutation,
-        Mutation::Cr2Tokens(M::RoleStaticDropped) | Mutation::Cr2Tokens(M::KindEffectsLost)
-    ) {
-        for (i, d) in defs.iter().enumerate() {
-            if let (Some(_), Some(r)) = (&d.cr2_tokens.kind, p.rows.get_mut(i)) {
-                r.statics.clear();
-            }
-        }
-    }
+    link_role_conds(p, defs)?;
+    mutate_roles(p, defs, mutation);
     for (i, d) in defs.iter().enumerate() {
         let Some(name) = &d.cr2_tokens.emblem else {
             continue;

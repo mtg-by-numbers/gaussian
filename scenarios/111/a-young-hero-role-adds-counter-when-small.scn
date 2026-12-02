@@ -1,0 +1,70 @@
+# A Young Hero Role token is a colourless Aura Role enchantment token with
+# "Enchant creature" and a trigger that puts a +1/+1 counter on the enchanted
+# creature whenever it attacks if its toughness is 3 or less (CR 111.10,
+# 111.10r): a 2/2 triggers and becomes 3/3, while a 4/4 does not trigger.
+scenario a-young-hero-role-adds-counter-when-small
+cites 111.10 111.10r
+source cr-rule 111.10r
+seats 2
+format duel
+tag token attach combat trigger counters
+def "Bestow Valor" sorcery cost {W} token 1 "Valor Mantle" attached
+def "Valor Mantle" token-kind RoleYoungHero
+def "Meadow Cat" creature 2/2
+def "Stone Ogre" creature 4/4
+
+[setup]
+card p1 hand "Bestow Valor" as @bestow1
+card p1 hand "Bestow Valor" as @bestow2
+card p1 battlefield "Stone Ogre" as @ogre
+card p1 battlefield "Meadow Cat" as @cat
+mana p1 {W}{W}
+await @role1 "Valor Mantle"
+await @role2 "Valor Mantle"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @bestow1 target @cat
+p1 pass
+p2 pass
+p1 cast @bestow2 target @ogre
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 2 enchantment
+attached @role1 @cat
+attached @role2 @ogre
+subtype @role1 Aura
+subtype @role1 Role
+colourless @role1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @ogre p2
+
+[expect]
+events TriggerPend 0
+
+[actions]
+p1 attack @cat p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @cat +1/+1 1
+power @cat 3
+toughness @cat 3
+counter @ogre +1/+1 0
+power @ogre 4
+toughness @ogre 4
