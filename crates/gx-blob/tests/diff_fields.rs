@@ -6,7 +6,7 @@ gx_alloc::install!();
 use std::collections::BTreeSet;
 
 use gx_blob::canon::n4::{Work as CanonWork, canon};
-use gx_blob::diff::{Work, diff};
+use gx_blob::diff::{Work, diff, field_names};
 use gx_blob::redact::N4;
 use gx_blob::{DiffError, Report, StoreCodec};
 use gx_state::event::{Event, emit};
@@ -79,10 +79,19 @@ fn run(a: &[u8], b: &[u8], cap: usize) -> (Result<Report, DiffError>, String) {
     (r, String::from_utf8(out[..n].to_vec()).unwrap())
 }
 
+/// How a row changes the object under test.
+enum Mutate {
+    /// A write to its slot record.
+    OnSlot(fn(&mut Slot)),
+    /// An event on the store, given the object's slot.
+    OnStore(fn(&mut Store, &mut Derived, u16)),
+}
+use Mutate::{OnSlot, OnStore};
+
 struct Row {
     field: &'static str,
     facet: &'static str,
-    mutate: fn(&mut Slot),
+    mutate: Mutate,
 }
 
 /// Live object in `game()` (slot 0 in seat 0's library, incarnation 1).
@@ -97,177 +106,182 @@ const ROWS: &[Row] = &[
     Row {
         field: "zone",
         facet: "ZONE",
-        mutate: |s| s.zone = zone::exile(4),
+        mutate: OnStore(|g, d, s| {
+            // The store's own move, so `order` and `zones` stay consistent.
+            let r = g.obj(s).unwrap().to_u32();
+            let to = pack_dest(zone::exile(4), Pos::Top);
+            em(g, d, Event::zone_move(1, r, to, Cause::Effect));
+        }),
     },
     Row {
         field: "incarnation",
         facet: "INCARNATION",
-        mutate: |s| s.incarnation = s.incarnation.wrapping_add(1),
+        mutate: OnSlot(|s| s.incarnation = s.incarnation.wrapping_add(1)),
     },
     Row {
         field: "owner",
         facet: "OWNER",
-        mutate: |s| s.set_owner(2),
+        mutate: OnSlot(|s| s.set_owner(2)),
     },
     Row {
         field: "cmdr",
         facet: "OWNER",
-        mutate: |s| s.cmdr = 1,
+        mutate: OnSlot(|s| s.cmdr = 1),
     },
     Row {
         field: "protector",
         facet: "DESIGNATION",
-        mutate: |s| s.cmdr = 1 << 2,
+        mutate: OnSlot(|s| s.cmdr = 1 << 2),
     },
     Row {
         field: "controller",
         facet: "CONTROLLER",
-        mutate: |s| s.set_controller(1),
+        mutate: OnSlot(|s| s.set_controller(1)),
     },
     Row {
         field: "ctl_base",
         facet: "CONTROLLER",
-        mutate: |s| s.ctl_base = 2,
+        mutate: OnSlot(|s| s.ctl_base = 2),
     },
     Row {
         field: "chars_base",
         facet: "CHARS_BASE",
-        mutate: |s| s.ctl_base = 0x10,
+        mutate: OnSlot(|s| s.ctl_base = 0x10),
     },
     Row {
         field: "known",
         facet: "KNOWN",
-        mutate: |s| s.known ^= 1,
+        mutate: OnSlot(|s| s.known ^= 1),
     },
     Row {
         field: "revealed",
         facet: "KNOWN",
-        mutate: |s| s.status |= status::REVEALED,
+        mutate: OnSlot(|s| s.status |= status::REVEALED),
     },
     Row {
         field: "tapped",
         facet: "TAPPED",
-        mutate: |s| s.status |= status::TAPPED,
+        mutate: OnSlot(|s| s.status |= status::TAPPED),
     },
     Row {
         field: "phased_out",
         facet: "PHASING",
-        mutate: |s| s.status |= status::PHASED_OUT,
+        mutate: OnSlot(|s| s.status |= status::PHASED_OUT),
     },
     Row {
         field: "face_down",
         facet: "FACE_DOWN",
-        mutate: |s| s.status |= status::FACE_DOWN,
+        mutate: OnSlot(|s| s.status |= status::FACE_DOWN),
     },
     Row {
         field: "down",
         facet: "FACE_DOWN",
-        mutate: |s| s.down = 1,
+        mutate: OnSlot(|s| s.down = 1),
     },
     Row {
         field: "card",
         facet: "CHARS_BASE",
-        mutate: |s| s.card = 701,
+        mutate: OnSlot(|s| s.card = 701),
     },
     Row {
         field: "face",
         facet: "CHARS_BASE",
-        mutate: |s| s.face = 1,
+        mutate: OnSlot(|s| s.face = 1),
     },
     Row {
         field: "base",
         facet: "CHARS_BASE",
-        mutate: |s| s.base = 1,
+        mutate: OnSlot(|s| s.base = 1),
     },
     Row {
         field: "status",
         facet: "CHARS_BASE",
-        mutate: |s| s.status |= status::FLIPPED,
+        mutate: OnSlot(|s| s.status |= status::FLIPPED),
     },
     Row {
         field: "counters_0",
         facet: "COUNTERS",
-        mutate: |s| s.counters_0 = 1 | 2 << 8,
+        mutate: OnSlot(|s| s.counters_0 = 1 | 2 << 8),
     },
     Row {
         field: "counters_1",
         facet: "COUNTERS",
-        mutate: |s| s.counters_1 = 1 | 2 << 8,
+        mutate: OnSlot(|s| s.counters_1 = 1 | 2 << 8),
     },
     Row {
         field: "counters_2",
         facet: "COUNTERS",
-        mutate: |s| s.counters_2 = 1 | 2 << 8,
+        mutate: OnSlot(|s| s.counters_2 = 1 | 2 << 8),
     },
     Row {
         field: "spill",
         facet: "COUNTERS",
-        mutate: |s| s.spill = 0,
+        mutate: OnSlot(|s| s.spill = 0),
     },
     Row {
         field: "damage",
         facet: "DAMAGE",
-        mutate: |s| s.damage = 3,
+        mutate: OnSlot(|s| s.damage = 3),
     },
     Row {
         field: "deathtouched",
         facet: "DEATHTOUCHED",
-        mutate: |s| s.status |= status::DEATHTOUCHED,
+        mutate: OnSlot(|s| s.status |= status::DEATHTOUCHED),
     },
     Row {
         field: "timestamp",
         facet: "TIMESTAMP",
-        mutate: |s| s.timestamp = u32::MAX,
+        mutate: OnSlot(|s| s.timestamp = u32::MAX),
     },
     Row {
         field: "sick",
         facet: "CONTROL_SINCE",
-        mutate: |s| s.status ^= status::SICK,
+        mutate: OnSlot(|s| s.status ^= status::SICK),
     },
     Row {
         field: "attached",
         facet: "ATTACH",
-        mutate: |s| s.attached = OTHER_OBJ,
+        mutate: OnSlot(|s| s.attached = OTHER_OBJ),
     },
     Row {
         field: "attach_head",
         facet: "ATTACH",
-        mutate: |s| s.attach_head = 1,
+        mutate: OnSlot(|s| s.attach_head = 1),
     },
     Row {
         field: "attach_next",
         facet: "ATTACH",
-        mutate: |s| s.attach_next = 1,
+        mutate: OnSlot(|s| s.attach_next = 1),
     },
     Row {
         field: "combat",
         facet: "COMBAT",
-        mutate: |s| s.status |= status::ATTACKING,
+        mutate: OnSlot(|s| s.status |= status::ATTACKING),
     },
     Row {
         field: "stack_source",
         facet: "STACK",
-        mutate: |s| s.stack_source = OTHER_OBJ,
+        mutate: OnSlot(|s| s.stack_source = OTHER_OBJ),
     },
     Row {
         field: "cast",
         facet: "STACK",
-        mutate: |s| s.cast_x = 1,
+        mutate: OnSlot(|s| s.cast_x = 1),
     },
     Row {
         field: "runs",
         facet: "STACK",
-        mutate: |s| s.targets_at = 1,
+        mutate: OnSlot(|s| s.targets_at = 1),
     },
     Row {
         field: "pile",
         facet: "PILE",
-        mutate: |s| s.pile = 1,
+        mutate: OnSlot(|s| s.pile = 1),
     },
     Row {
         field: "origin",
         facet: "NEST",
-        mutate: |s| s.origin = 1,
+        mutate: OnSlot(|s| s.origin = 1),
     },
 ];
 
@@ -300,11 +314,14 @@ fn every_slot_field_prints_a_line_under_its_facet() {
     let (g, _) = game();
     assert_eq!(g.obj(0).map(ObjRef::to_u32), Some(OTHER_OBJ));
     let base = export(&g);
-    let s = g.zone_slots(zone::battlefield(4))[2] as usize;
+    let s = g.zone_slots(zone::battlefield(4))[2];
 
     for row in ROWS {
-        let mut h = Box::new(*g);
-        (row.mutate)(&mut h.slots[s]);
+        let (mut h, mut dh) = game();
+        match row.mutate {
+            OnSlot(f) => f(&mut h.slots[usize::from(s)]),
+            OnStore(f) => f(&mut h, &mut dh, s),
+        }
         let (r, text) = run(&base, &export(&h), 4096);
         assert!(r.is_ok(), "field {}: {r:?}", row.field);
 
@@ -338,13 +355,10 @@ fn every_slot_field_prints_a_line_under_its_facet() {
         }
 
         let prefix = format!("{} ", row.facet);
-        // Changing `zone`, `face` or `incarnation` alters how objects pair, so
-        // other lines may appear; assert only the facet name on some line.
-        let pairing = matches!(row.field, "zone" | "face" | "incarnation");
         let field_tag = format!("({})", row.field);
         let ok = text
             .lines()
-            .any(|l| l.starts_with(&prefix) && (pairing || l.contains(&field_tag)));
+            .any(|l| l.starts_with(&prefix) && l.contains(&field_tag));
         assert!(
             ok,
             "field `{}` expected facet `{}`:\n{text}",
@@ -352,7 +366,10 @@ fn every_slot_field_prints_a_line_under_its_facet() {
         );
     }
 
-    let got: BTreeSet<&str> = ROWS.iter().map(|r| r.facet).collect();
+    let rows: Vec<(&str, &str)> = ROWS.iter().map(|r| (r.field, r.facet)).collect();
+    let fields: Vec<(&str, &str)> = field_names().collect();
+    assert_eq!(rows, fields, "ROWS drifted from gx_blob::diff::FIELDS");
     let want: BTreeSet<&str> = EXPECTED_FACETS.iter().copied().collect();
-    assert_eq!(got, want);
+    let used: BTreeSet<&str> = fields.iter().map(|&(_, facet)| facet).collect();
+    assert_eq!(used, want, "EXPECTED_FACETS drifted from FIELDS' facets");
 }

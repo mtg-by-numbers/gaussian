@@ -210,6 +210,13 @@ const FIELDS: [Field; 35] = [
     ("origin", bit::NEST, Ref::Plain, |s| u64::from(s.origin)),
 ];
 
+/// `(field, facet)` names of every slot field the diff compares, in its
+/// order; for the test that every field prints a line under its facet.
+#[doc(hidden)]
+pub fn field_names() -> impl Iterator<Item = (&'static str, &'static str)> {
+    FIELDS.iter().map(|(n, f, _, _)| (*n, facet_name(*f)))
+}
+
 /// The facet of a non-slot section (sections covered by the objects: none).
 fn section_facet(name: &str) -> Option<u8> {
     Some(match name {

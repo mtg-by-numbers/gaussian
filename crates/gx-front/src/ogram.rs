@@ -439,7 +439,10 @@ impl FaceRec {
             .and_then(Value::int)
             .unwrap_or(0);
         let raw_readings = v.get("readings").and_then(Value::arr).map_or(0, <[_]>::len);
-        let selected = (raw_readings > 1)
+        let raw_status = s(&v, &["status"]);
+        // A selection settles only a face the release marks ambiguous; any
+        // other status (a failure such as `partial`) keeps its own verdict.
+        let selected = (raw_status == "ambiguous" && raw_readings > 1)
             .then(|| selection.reading(&oracle_id, face_index))
             .flatten()
             .filter(|&k| k < raw_readings);
@@ -462,7 +465,7 @@ impl FaceRec {
         let (readings, status) = if selected.is_some() {
             (1, "unique".to_owned())
         } else {
-            (raw_readings, s(&v, &["status"]))
+            (raw_readings, raw_status)
         };
         Self {
             oracle_id,

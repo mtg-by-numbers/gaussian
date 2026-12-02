@@ -243,3 +243,92 @@ cite = "CR 603.2c"
         Some("reading-zero")
     );
 }
+
+/// A two-reading face with the given release `status`, as one parsed line.
+fn two_reading_face(status: &str) -> Value {
+    let text = format!(
+        r#"{{
+        "identity": {{
+            "provider_id": "00000000-0000-0000-0000-000000000025",
+            "face_index": 0,
+            "layout": "normal"
+        }},
+        "name": "Stub Two Readings",
+        "status": "{status}",
+        "context": {{
+            "printed_power_toughness": {{ "kind": "Absent" }}
+        }},
+        "readings": [
+            {{ "card": {{ "tag": "reading-zero" }} }},
+            {{ "card": {{ "tag": "reading-one" }} }}
+        ]
+    }}"#
+    );
+    json::parse(text.as_bytes()).expect("face json parses")
+}
+
+#[test]
+fn a_selection_applies_only_to_an_ambiguous_face() {
+    let sel = Selection::parse(
+        r#"
+[[select]]
+oracle_id = "00000000-0000-0000-0000-000000000025"
+face = 0
+reading = 1
+cite = "CR 603.2c"
+"#,
+    )
+    .expect("selection parses");
+
+    // A failed parse keeps its own status and readings: the selection is ignored.
+    for status in ["partial", "failed", "unique"] {
+        let rec = FaceRec::of_with(&sel, two_reading_face(status));
+        assert_eq!(rec.status, status, "status {status} must be kept");
+        assert_eq!(rec.readings, 2, "status {status} keeps both readings");
+        assert_eq!(
+            rec.card.get("tag").and_then(Value::str),
+            Some("reading-zero"),
+            "status {status} takes the first reading"
+        );
+    }
+
+    // An ambiguous face with the same selection still becomes unique.
+    let rec = FaceRec::of_with(&sel, two_reading_face("ambiguous"));
+    assert_eq!(rec.status, "unique");
+    assert_eq!(rec.readings, 1);
+    assert_eq!(
+        rec.card.get("tag").and_then(Value::str),
+        Some("reading-one")
+    );
+}
+
+/// `Selection::parse` of a one-entry file citing `CR <number>`.
+fn parse_cr(number: &str) -> Result<Selection, Error> {
+    Selection::parse(&format!(
+        r#"
+[[select]]
+oracle_id = "00000000-0000-0000-0000-000000000025"
+face = 0
+reading = 1
+cite = "CR {number}"
+"#
+    ))
+}
+
+#[test]
+fn a_cr_cite_must_be_a_well_formed_rule_number() {
+    for good in ["100", "603", "603.2", "603.2c", "702.19", "999.1a"] {
+        assert!(parse_cr(good).is_ok(), "CR {good} must parse");
+    }
+    let accepted: Vec<&str> = [
+        "0", "1", "60", "099", "1000", "603a", "603.", "603.2cc", "603.c", "603.2C", "603.2c1",
+        "603..2", "",
+    ]
+    .into_iter()
+    .filter(|bad| !matches!(parse_cr(bad), Err(Error::NoCite { .. })))
+    .collect();
+    assert!(
+        accepted.is_empty(),
+        "malformed CR numbers parse: {accepted:?}"
+    );
+}
