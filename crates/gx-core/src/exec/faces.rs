@@ -60,24 +60,7 @@ impl Exec<'_> {
                 self.create_token::<J, L, G>(g, d, log, a, (copy_val::pack(card, 0, 0), seat), pc)
             }
             Opcode::CreateTokenCopy => {
-                let Some(src) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
-                    self.kill(a);
-                    return Ok(());
-                };
-                let Some(who) = self.val(routine, c, pc, op)? else {
-                    self.kill(a);
-                    return Ok(());
-                };
-                let seat = Self::seat(g, who, pc, op)?;
-                // CR 707.2, 707.2b: the copiable values now, by value.
-                self.work
-                    .derive
-                    .pull(&*g, d, gx_view::derive::ViewId::Chars)
-                    .map_err(derive_err(pc))?;
-                let v = gx_view::chars::get(&d.view(), src)
-                    .map(|e| e.copy)
-                    .ok_or(bad)?;
-                self.create_token::<J, L, G>(g, d, log, a, (v, seat), pc)
+                self.create_token_copy::<J, L, G>(g, d, log, routine, ins, pc)
             }
             Opcode::CopyStackObject => self.copy_stack::<J, L, G>(g, d, log, routine, ins, pc),
             Opcode::TurnFaceUp => {
@@ -106,6 +89,49 @@ impl Exec<'_> {
             }
             _ => Err(ExecError::Unsupported(op)),
         }
+    }
+
+    /// `CREATE_TOKEN_COPY dst, src, who` (CR 111.12, 608.2h, 707.2, 707.2b):
+    /// a token copy of `src` under `who`, reading copiable values from `chars`
+    /// when `src` is live or from held LKI once it has left its zone.
+    fn create_token_copy<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let Some(src) = self.val(routine, b, pc, op)? else {
+            self.kill(a);
+            return Ok(());
+        };
+        let v = if let Some(si) = live(g, src) {
+            self.work
+                .derive
+                .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                .map_err(derive_err(pc))?;
+            gx_view::chars::get(&d.view(), si)
+                .map(|e| e.copy)
+                .ok_or(ExecError::Operand { pc, op })?
+        } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
+            e.copy
+        } else {
+            self.kill(a);
+            return Ok(());
+        };
+        let Some(who) = self.val(routine, c, pc, op)? else {
+            self.kill(a);
+            return Ok(());
+        };
+        let seat = Self::seat(g, who, pc, op)?;
+        self.create_token::<J, L, G>(g, d, log, a, (v, seat), pc)
     }
 
     /// `COPY_STACK_OBJECT dst, src, who` (CR 707.10): a copy of stack
