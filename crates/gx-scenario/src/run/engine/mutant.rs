@@ -152,7 +152,7 @@ macro_rules! groups {
 }
 
 groups! {
-    life::Life,
+    life::Life + SCOPED,
     moves::Moves + HOMES,
     start::Start,
     cast::Cast,
@@ -317,6 +317,7 @@ impl HookPlan {
             | Mutation::Cr701Surveil(_)
             | Mutation::Cr701Search(_)
             | Mutation::Cr2Layers(_)
+            | Mutation::Life(life::M::DepartedLifeReadsZero)
             | Mutation::Attach(
                 attach::M::AttachIgnored
                 | attach::M::EquipAnyTime

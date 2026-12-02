@@ -674,3 +674,31 @@ fn scoped_mutant_credits_only_its_named_scenario() {
         vec!["scenarios/400/wide-a.scn", "scenarios/400/wide-b.scn"]
     );
 }
+
+/// #1213 (item 3): `DepartedLifeReadsZero` kills
+/// `a-departed-seat-reports-last-known-life` (CR 800.4i) at `life p1 73`
+/// (line 56), and leaves `a-departed-seat-gains-no-life` untouched.
+#[test]
+fn departed_life_reads_zero_fails_at_life_expectation() {
+    use gx_scenario::run::{self, CoreEngine, Failure, Outcome, engine::Mutation as M};
+    let root = ledger::root().expect("repo root");
+    let pin = ledger::inputs(&root).expect("ledger inputs").pin;
+    let path = root.join("scenarios/800/a-departed-seat-reports-last-known-life.scn");
+    let good = run::run_file(&root, &path, &pin, &mut CoreEngine::new());
+    assert_eq!(good.outcome, Outcome::Pass);
+    let mut eng = CoreEngine::mutant(M::DepartedLifeReadsZero);
+    let (bad, why) = run::run_file_traced(&root, &path, &pin, &mut eng);
+    assert_eq!(why, Some(Failure::Expectation), "{bad:?}");
+    let Outcome::Fail(p) = &bad.outcome else {
+        panic!("expected failure, got {:?}", bad.outcome);
+    };
+    assert_eq!(
+        (p[0].line, p[0].msg.as_str()),
+        (56, "expected Life(Seat(0), 73), engine has life 40")
+    );
+    let sibling = root.join("scenarios/800/a-departed-seat-gains-no-life.scn");
+    assert_eq!(
+        run::run_file(&root, &sibling, &pin, &mut eng).outcome,
+        Outcome::Pass
+    );
+}

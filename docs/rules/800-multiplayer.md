@@ -26,7 +26,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 800.4f | A departed player pays no cost | `gx-core::cost` payer check | `check` | follows; gx unbuilt |
 | 800.4g | An object's choice by a departed player passes to its controller | `gx-core::control::choose` chooser fallback | `decision` | deviates: departed player's choice declined instead of controller picking another player; gx unbuilt |
 | 800.4h | A rule's choice by a departed player passes to the next seat | `gx-core::control::replace` `next_live` fallback; `gx-core::control::choose` APNAP fallback | `decision` | deviates: deterministic default instead of next player in turn order; gx follows (1 scn) |
-| 800.4i | Information about a departed player is last known | `gx-state::store` seat record kept, `SEAT_STATUS` left | `table` | follows: departed record retained; gx follows (1 scn) |
+| 800.4i | Information about a departed player is last known | `gx-state::store` seat record kept, `SEAT_STATUS` left; `gx-core::exec::each::life_of` reads retained `seats[s].life` | `table` | follows: departed record retained; gx follows (1 scn) |
 | 800.4j | A departed active player's turn continues without them | `gx-core::control::turn` `active_left` | `frame` | follows; gx follows (2 scn) |
 | 800.4k | A departed player's turn does not begin | `gx-core::control::turn` next living seat | `frame` | follows; gx follows (2 scn) |
 | 800.4m | Effects lasting until a departed player's turn end at once | `gx-view::ce` duration check on `SEAT_STATUS` | `view` | partial: continuous-effect durations fall back to source-leaves without extra-turn adjustment; gx unbuilt |

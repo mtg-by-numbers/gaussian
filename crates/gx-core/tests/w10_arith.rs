@@ -10,7 +10,7 @@
 //! - "Stub Half Measure" loses half your life rounded up (107.1a), and a
 //!   division by 0 gives 0, never a stall (107.2);
 //! - a subtraction below zero deals 0 (107.1b);
-//! - `GET` of a departed seat's life is 0 (119.1, 800.4a).
+//! - `GET` of a departed seat's life returns its last-known total (119.1, 800.4i).
 
 gx_alloc::install!();
 
@@ -306,11 +306,11 @@ fn a_subtraction_below_zero_deals_nothing() {
     assert_eq!(w.life(1), 18, "7 minus 5");
 }
 
-/// CR 119.1, 800.4a: `GET` of a seat's life reads its total, negative
-/// included, and a seat that has left reads 0; a non-seat gives a dead
-/// register.
+/// CR 119.1, 800.4i: `GET` of a seat's life reads its total, negative
+/// included, and a seat that has left reports its last-known life total; a
+/// non-seat gives a dead register.
 #[test]
-fn get_life_reads_the_seat_and_a_departed_seat_is_zero() {
+fn get_life_reads_the_seat_and_a_departed_seat_last_known() {
     let mut w = World::new();
     w.g.seats[1].life = -3;
     let r = w
@@ -319,7 +319,7 @@ fn get_life_reads_the_seat_and_a_departed_seat_is_zero() {
     assert_eq!((r[2], r[3] as i32), (20, -3));
     w.leave(1 << 2);
     let r = w.run("GET r2, r0, #6\nRET", 0, &[2]).unwrap();
-    assert_eq!(r[2], 0, "seat 2 has left");
+    assert_eq!(r[2], 20, "seat 2 has left: reads last-known life");
     assert_eq!(w.life(2), 20, "its record is untouched");
     let obj = w.creature(0, 1).to_u32();
     let r = w

@@ -370,13 +370,11 @@ impl Exec<'_> {
         Ok(())
     }
 
-    /// `GET` of `LIFE` (CR 119.1): the life total of seat `v`; 0 for a seat
-    /// that has left the game (CR 800.4a); no value for a non-seat.
+    /// `GET` of `LIFE` (CR 119.1, 800.4i): the life total of seat `v`, or its
+    /// last-known life total before leaving if the seat has left the game; no
+    /// value for a non-seat.
     fn life_of<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<u32> {
         let s = usize::try_from(v).ok().filter(|&s| s < seats(g))?;
-        if left(g, s as u8) {
-            return Some(0);
-        }
         g.regions().seats.get(s).map(|x| x.life as u32)
     }
 
