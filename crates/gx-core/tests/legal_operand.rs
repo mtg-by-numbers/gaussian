@@ -7,9 +7,10 @@
 
 gx_alloc::install!();
 
-use gx_core::control::{activate, cast, combat, land};
-use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, target};
+use gx_core::control::{FrameKind, Topic, activate, cast, combat, land};
+use gx_core::legal::operand::{Action, CHOOSE_BASE, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_core::legal::{class, code};
+use gx_view::sba_cand::obj;
 
 #[test]
 fn every_class_decodes_as_encoded() {
@@ -95,5 +96,53 @@ fn every_class_decodes_as_encoded() {
     assert_eq!(target(OBJECT_BASE - 1), Ref::Seat(15));
     assert_eq!(target(OBJECT_BASE + 400), Ref::Object(400));
     assert_eq!(combat::TARGET_OBJ, OBJECT_BASE);
+    assert_eq!(armed.disarm(), 0);
+}
+
+#[test]
+fn object_base_is_the_frames_convention() {
+    let armed = gx_alloc::check::arm();
+    assert_eq!(CHOOSE_BASE, 0);
+    assert_eq!(
+        object_base(Topic::Hand, FrameKind::Choose, 0, 0),
+        Some(CHOOSE_BASE)
+    );
+    assert_eq!(
+        object_base(Topic::Permanent, FrameKind::Choose, 0, 0),
+        Some(CHOOSE_BASE)
+    );
+    assert_eq!(
+        object_base(
+            Topic::Permanent,
+            FrameKind::Activate,
+            activate::stage::COSTS,
+            0
+        ),
+        Some(OBJECT_BASE)
+    );
+    assert_eq!(
+        object_base(
+            Topic::Permanent,
+            FrameKind::Activate,
+            activate::stage::TARGETS,
+            0
+        ),
+        None
+    );
+    assert_eq!(
+        object_base(Topic::StateBased, FrameKind::Sba, 0, obj::LEGEND as u8),
+        Some(CHOOSE_BASE)
+    );
+    assert_eq!(
+        object_base(
+            Topic::StateBased,
+            FrameKind::Sba,
+            0,
+            obj::COMMANDER_RETURN as u8
+        ),
+        None
+    );
+    assert_eq!(object_base(Topic::Target, FrameKind::Choose, 0, 0), None);
+    assert_eq!(object_base(Topic::Library, FrameKind::Choose, 0, 0), None);
     assert_eq!(armed.disarm(), 0);
 }

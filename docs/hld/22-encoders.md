@@ -93,7 +93,9 @@ so objects are named only by their position in the seat's list. Seats are relati
 A block option also names the attacker it blocks, as a list position in the view's `Act::attacker` field only; the encoded option rows do not carry it.
 
 A `CHOOSE` operand means what the frame that posed the decision lists, so the view reads
-that frame's kind once per decision (`Pending::frame`) and decodes every action by it:
+that frame's kind once per decision (`Pending::frame`) and decodes every action by it.
+For object operands, the base added to a slot comes from
+`gx_core::legal::operand::object_base` (shared with `gx-server`):
 
 <details>
 <summary>Full numbers: the CHOOSE operands, 6 rows</summary>
@@ -101,7 +103,7 @@ that frame's kind once per decision (`Pending::frame`) and decodes every action 
 | Operand | Posed by (gx-core `control/`) | Decoded as |
 |---|---|---|
 | target | `Topic::Target`: `cast.rs`, `activate/targets.rs`, `trigger/targets.rs` | a seat below 16, else slot + 16: a target |
-| object | `choose.rs` (hand, permanent; base 0), the legend choice in `sba.rs` (base 0), an activation's cost in `activate/costs.rs` (base 16) | slot + base: a subject |
+| object | `choose.rs` (hand, permanent; base 0), the legend choice in `sba.rs` (base 0), an activation's cost in `activate/costs.rs` (base 16) | slot + `gx_core::legal::operand::object_base`: a subject |
 | library | `choose/library.rs` (`Topic::Library`): a search's finds, a scry's or surveil's cards | the card the seat knows (its `LookAt` mark) as its card id and its place among its known copies, never a slot; `Unlisted` if unknown |
 | seat | the starting-seat choice in `game.rs`, `Topic::Plain` in `resolve`, and battle-protector choices in `sba.rs` | an absolute seat, made relative |
 | number | modes, X, shares; combat damage amounts (`Choose` kind `DAMAGE` in `combat/assign.rs`); yes or no; the 903.9a offer in `commander.rs`; a replacement entry in `replace.rs` | a value |

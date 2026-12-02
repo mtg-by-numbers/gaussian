@@ -38,7 +38,9 @@ rust_binary(
 gx_tests(
     lib = ":gx_server",
     compile_data = ["src/lib.rs", "tests/golden/wire.txt"],
-    deps = DEPS,
+    deps = DEPS + [
+        "//crates/gx-encode:gx_encode",
+    ],
     shards = {
         "record": ["a", "b", "c"],
     },

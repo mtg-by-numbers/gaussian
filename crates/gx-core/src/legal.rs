@@ -64,6 +64,10 @@ pub mod operand {
     /// below this a seat, else the object in slot `x - OBJECT_BASE`.
     pub const OBJECT_BASE: u32 = 16;
 
+    /// Base added to a slot for a `Choose` frame's hand/permanent choice or an
+    /// `Sba` frame's legend choice; step 2 of #642 makes this [`OBJECT_BASE`].
+    pub const CHOOSE_BASE: u32 = 0;
+
     /// A seat or an object named by an operand.
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Ref {
@@ -79,6 +83,38 @@ pub mod operand {
             Ref::Seat(x as u8)
         } else {
             Ref::Object((x - OBJECT_BASE) as u16)
+        }
+    }
+
+    /// What the engine adds to a slot for a `CHOOSE` object operand posed by a
+    /// frame of `kind` at stage `pc` (with `sba_choice` the `Sba` frame's open
+    /// check byte, unread for other kinds), or `None` when the decision is not
+    /// an object operand.
+    ///
+    /// - `(Hand | Permanent, FrameKind::Choose)`: `Some(CHOOSE_BASE)` (step 2
+    ///   of #642 makes this `OBJECT_BASE`).
+    /// - `(Permanent, FrameKind::Activate)` at `activate::stage::COSTS`:
+    ///   `Some(OBJECT_BASE)`.
+    /// - `(StateBased, FrameKind::Sba)` when `sba_choice == obj::LEGEND as u8`:
+    ///   `Some(CHOOSE_BASE)` (step 2 of #642 makes this `OBJECT_BASE`).
+    pub const fn object_base(
+        topic: crate::control::Topic,
+        kind: crate::control::FrameKind,
+        pc: u16,
+        sba_choice: u8,
+    ) -> Option<u32> {
+        use crate::control::{FrameKind, Topic, activate};
+        match (topic, kind) {
+            (Topic::Hand | Topic::Permanent, FrameKind::Choose) => Some(CHOOSE_BASE),
+            (Topic::Permanent, FrameKind::Activate) if pc == activate::stage::COSTS => {
+                Some(OBJECT_BASE)
+            }
+            (Topic::StateBased, FrameKind::Sba)
+                if sba_choice == gx_view::sba_cand::obj::LEGEND as u8 =>
+            {
+                Some(CHOOSE_BASE)
+            }
+            _ => None,
         }
     }
 
