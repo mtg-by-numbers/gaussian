@@ -695,54 +695,5 @@ fn plain_manifest_and_cloak_across_replacement_follow_reg_and_enter_once() {
     }
 }
 
-/// CR 701.62a, 701.62b: when an entering replacement (`MAY_EXILE_ENTERING`)
-/// suspends manifest dread, the unchosen card is still milled and the
-/// "manifests dread" trigger still fires after the replacement resolves.
-#[test]
-fn manifest_dread_with_may_exile_entering_mills_and_triggers() {
-    let deck = [SPELL_CARD; 15];
-    let mut w = World::new(
-        Book::new("MANIFEST r0, ctx.controller, #2\nRET", 0x11),
-        &deck,
-    );
-    let (d, caster) = w.ready_to_cast();
-    let bf = zone::battlefield(4);
-    let lib = zone::library(usize::from(caster));
-    let gy = zone::graveyard(usize::from(caster));
-    let exile = zone::exile(4);
-
-    w.put_card(stub::MAY_EXILE_ENTERING, caster, bf);
-    w.put_card(DREAD_WATCH, caster, bf);
-    w.clear_library(caster);
-    let first = w.put_card_at(PLAIN_CARD, caster, lib, Pos::Bottom);
-    let second = w.put_card_at(PLAIN_CARD, caster, lib, Pos::Bottom);
-
-    let armed = gx_alloc::check::arm();
-    let p = match w.apply(&d, 1) {
-        Outcome::Decision(d) => d,
-        other => panic!("expected decision {other:?}"),
-    };
-    // Choice 0: pick first card; Choice 1: accept exile replacement (option 1).
-    let (choices, _) = w.resolve_with_choices(p, &[0, 1]);
-    assert_eq!(armed.disarm(), 0);
-
-    assert!(
-        choices >= 2,
-        "expected library + replacement choice, got {choices}"
-    );
-    let z1 = w.g.slots[usize::from(first.slot)].zone;
-    assert!(
-        z1 == bf || z1 == exile,
-        "first moved via manifest or exile replacement (got zone {z1})"
-    );
-    assert_eq!(
-        w.g.slots[usize::from(second.slot)].zone,
-        gy,
-        "second must be milled to graveyard"
-    );
-    assert_eq!(
-        w.g.seats[usize::from(caster)].life,
-        23,
-        "manifests-dread trigger must fire"
-    );
-}
+#[path = "facedown_entry/dread.rs"]
+mod dread;
