@@ -136,6 +136,14 @@ pub fn kind_ok(k: &str) -> bool {
     matches!(k, "human" | "fixed" | "random")
 }
 
+/// Why a seat kind is refused outright, when it is: a clairvoyant seat (a
+/// bot that reads every hidden zone, `gx-policy`'s `ClairvoyantPolicy`) is
+/// never seated at a live table, whatever its name after the prefix.
+pub fn refusal(k: &str) -> Option<&'static str> {
+    k.starts_with("clairvoyant")
+        .then_some("a clairvoyant seat is refused at a live table")
+}
+
 /// Reads a `create` message: a format row with a four-seat game and four
 /// known seat kinds.
 pub fn read_create(v: &Value) -> Result<Create, String> {
@@ -155,10 +163,13 @@ pub fn read_create(v: &Value) -> Result<Create, String> {
     }
     let mut seats: [String; N] = Default::default();
     for (s, k) in seats.iter_mut().zip(list) {
-        let k = k
-            .str()
-            .filter(|k| kind_ok(k))
-            .ok_or("create: a seat kind")?;
+        let k = k.str().ok_or("create: a seat kind")?;
+        if let Some(why) = refusal(k) {
+            return Err(format!("create: {why}"));
+        }
+        if !kind_ok(k) {
+            return Err("create: a seat kind".into());
+        }
         *s = k.to_string();
     }
     Ok(Create {

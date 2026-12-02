@@ -49,6 +49,7 @@ allow = [
     { crate = "gx-blob", reason = "workspace" },
     { crate = "gx-log", reason = "workspace" },
     { crate = "gx-encode", reason = "workspace" },
+    { crate = "gx-policy", reason = "workspace" },
     { crate = "gx-scenario", reason = "workspace" },
     { crate = "gx-search", reason = "workspace" },
     { crate = "gx-infer", reason = "workspace" },

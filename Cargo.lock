@@ -130,6 +130,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "gx-policy"
+version = "0.0.0"
+dependencies = [
+ "gx-alloc",
+ "gx-bench",
+ "gx-core",
+ "gx-encode",
+ "gx-front",
+ "gx-state",
+ "gx-view",
+]
+
+[[package]]
 name = "gx-prog"
 version = "0.0.0"
 dependencies = [

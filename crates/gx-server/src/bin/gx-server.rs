@@ -83,6 +83,11 @@ fn args() -> Result<Args, String> {
     if a.seats.len() != N {
         return Err(format!("--seats names {N} seats"));
     }
+    for (s, kind) in a.seats.iter().enumerate() {
+        if let Some(why) = gx_server::table::refusal(kind) {
+            return Err(format!("seat {s}: {why}"));
+        }
+    }
     Ok(a)
 }
 

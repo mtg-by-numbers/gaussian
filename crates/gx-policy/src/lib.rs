@@ -1,0 +1,155 @@
+//! `gx-policy`: a bot is a [`Policy`]: it answers one decision from its
+//! seat's view.
+//!
+//! Design: `docs/hld/00-overview.md` (edge-crate graph and the module map
+//! row `gx-policy`).
+//!
+//! A policy gets the seat's [`SeatView`] (what that seat may know, CR 400.2),
+//! the [`Pending`] decision (its legal list, in canonical order) and a
+//! [`Ctx`] the driver fills, and answers the index of one legal action. It
+//! owns no game state and no generator: the only randomness is [`draw`], a
+//! pure function of `(game seed, seat, decision ordinal, salt)` (see
+//! [`seed`] for the whole contract), so the same game gives the same
+//! answers alone or beside others.
+//!
+//! # The hidden-information fence
+//!
+//! A [`Policy`] is handed a `&SeatView`. A `SeatView` keeps its board
+//! private, never hands out a slot number and lists another seat's hand and
+//! every library as counts only, so a masked policy has no path to a hidden
+//! card. A cheating bot is a different trait, [`ClairvoyantPolicy`], over
+//! [`gx_encode::FullView`] (every hidden zone filled; only `gx-encode`
+//! builds one), so it is visible in its signature, and the driver picks the
+//! mode at run time ([`ViewMode`]; masked by default). The fence is the type:
+//!
+//! ```compile_fail,E0308
+//! use gx_encode::{FullView, Pending};
+//! use gx_policy::{Ctx, Policy};
+//!
+//! fn leak<P: Policy>(p: &mut P, f: &FullView<'_>, d: &Pending<'_>, cx: &Ctx) -> u16 {
+//!     p.choose(f, d, cx) // a masked policy takes a SeatView, not a FullView
+//! }
+//! ```
+//!
+//! ```compile_fail,E0616
+//! fn peek(v: &gx_encode::SeatView<'_>) {
+//!     let _ = &v.b; // the board behind a seat view is private
+//! }
+//! ```
+//!
+//! # Modules
+//!
+//! [`seed`] is the seeding contract and [`draw`] the one draw; [`first`],
+//! [`random`] and [`replay`] are three baselines; [`registry`] finds the
+//! baselines by name; [`mode`] is the view mode; [`clairvoyant`] is the
+//! cheating trait and its call.
+
+#![forbid(unsafe_code)]
+
+pub mod clairvoyant;
+pub mod draw;
+pub mod first;
+pub mod mode;
+pub mod random;
+pub mod registry;
+pub mod replay;
+pub mod seed;
+
+use gx_core::control::Decision;
+use gx_encode::{Board, Pending, SeatView};
+use gx_state::event::EmitStore;
+use gx_view::derive::View;
+
+pub use clairvoyant::{ClairvoyantPolicy, answer_clairvoyant};
+pub use draw::draw;
+pub use first::First;
+pub use mode::ViewMode;
+pub use random::Random;
+pub use registry::{Baseline, baseline, info, names};
+pub use replay::Replay;
+
+/// What the driver tells a policy about one decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ctx {
+    /// The game seed.
+    pub seed: u64,
+    /// The answering seat (absolute).
+    pub seat: u8,
+    /// That seat's decision ordinal in the game: 0 for its first decision.
+    pub ordinal: u32,
+    /// The turn number.
+    pub turn: u32,
+}
+
+/// How far a policy is trusted to be a yardstick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tier {
+    /// Pinned: its answers are a contract and other policies are measured
+    /// against it.
+    Baseline,
+    /// Free to change between versions.
+    Experimental,
+}
+
+/// What a driver needs to know about a policy before it plays one.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Info {
+    /// The name the registry and a trace header use.
+    pub name: &'static str,
+    /// Its tier.
+    pub tier: Tier,
+    /// It does not pay for spells itself: the game must run with automatic
+    /// payment.
+    pub needs_autopay: bool,
+    /// It reads derived numbers (power, toughness, types, mana value): the
+    /// driver must pull `chars` before every decision.
+    pub needs_chars: bool,
+    /// The bytes of per-game memory it keeps, cleared by `reset`.
+    pub memory_bytes: u16,
+}
+
+/// A bot: answers one decision from its seat's view.
+///
+/// Object safe, so a host may hold a `dyn Policy`. There is no `Clone`
+/// supertrait, but every policy in this crate derives `Clone`, and a driver
+/// that forks a game bounds `P: Policy + Clone`.
+///
+/// `choose` must not allocate, read a clock or panic. It returns an index
+/// below `p.codes.len()` (the driver also clamps it, see [`answer`]), and
+/// 0 when in doubt. Memory kept between decisions is fixed-size, counted in
+/// [`Info::memory_bytes`] and cleared by `reset`. The only randomness is
+/// [`draw`].
+pub trait Policy {
+    /// What this policy is.
+    fn info(&self) -> &'static Info;
+    /// Starts a game: clears all memory. `seed` is the game seed, `seat`
+    /// the seat it will answer for.
+    fn reset(&mut self, seed: u64, seat: u8);
+    /// The index in `p.codes` of the action to take.
+    fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16;
+}
+
+/// The one call every driver makes: builds the board, the seat view of
+/// `d.answerer` and the pending decision over `codes`, asks `p`, and clamps
+/// the answer below `d.count` (and `codes.len()`), so a policy that is off
+/// by one cannot stall a game. `chars` is the current derived view, for a
+/// policy whose [`Info::needs_chars`] is set. Allocates nothing.
+pub fn answer<P: Policy, G: EmitStore + ?Sized>(
+    p: &mut P,
+    g: &mut G,
+    chars: Option<View<'_>>,
+    d: &Decision,
+    codes: &[u32],
+    cx: &Ctx,
+) -> u16 {
+    let v = SeatView::new(Board::new(g, chars), d.answerer);
+    let pending = Pending::of(d, codes);
+    clamp(p.choose(&v, &pending, cx), d, codes)
+}
+
+/// `i` clamped to the last legal index of `d` over `codes`; 0 when there
+/// is none.
+pub(crate) fn clamp(i: u16, d: &Decision, codes: &[u32]) -> u16 {
+    let n = d.count.min(u16::try_from(codes.len()).unwrap_or(u16::MAX));
+    i.min(n.saturating_sub(1))
+}
