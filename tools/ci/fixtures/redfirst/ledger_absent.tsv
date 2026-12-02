@@ -1,0 +1,4 @@
+scenarios/509/one-absent.scn	fail	setup	line 8: unknown op `NEW_OP`
+scenarios/509/two-absent.scn	fail	refused	line 21: action refused
+scenarios/509/three-absent.scn	not-impl	-	line 14: not-impl: unimplemented hook
+scenarios/509/four-absent.scn	invalid	-	line 6: unknown setup flag
