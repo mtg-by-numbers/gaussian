@@ -28,7 +28,7 @@
 //! | `KEEP` | `0x01` | — |
 //! | `MULLIGAN` | `0x02` | — |
 //! | `PLAY_LAND` | `0x10` | `a` = card |
-//! | `CAST` | `0x30` | `a` = card, `x` = face or alternative-cost ordinal |
+//! | `CAST` | `0x30` | `a` = card, `x` = face (for a non-front face) or alternative-cost ordinal; a cast permitted from another zone (flashback) is not an alternative cost, so its `x` is the face (`0` for a front face) |
 //! | `ACTIVATE` | `0x40` | `a` = source, `x` = ability ordinal in printed order (never a mana ability) |
 //! | `ORDER` | `0x60` | `a` = source, `x` = occurrence |
 //! | `ATTACK` | `0x70` | `a` = creature, `b` = defender ref |
@@ -79,6 +79,14 @@
 //!    dealt ref with no facts row stops the game with
 //!    `X g k unencodable facts`; a created object (`0x4000 + n`) has facts
 //!    (0, 0).
+//! 10. `purpose` on each `D` record: for every decision asked while a cast or
+//!     activation is in progress (modes, X, targets, optional-cost and payment
+//!     picks), `pack(CAST or ACTIVATE, the object's ref, 0, 0, owner_flag)`;
+//!     for a trigger-order decision, and for the target and mode choices made
+//!     while a triggered ability is put on the stack, `pack(ORDER, the
+//!     trigger's source permanent ref, 0, 0, owner_flag)`; for every other
+//!     decision (priority, mulligan, combat, choices made while a spell or
+//!     ability resolves, state-based choices), `0`.
 //!
 //! ## Projection (at each sync point)
 //!

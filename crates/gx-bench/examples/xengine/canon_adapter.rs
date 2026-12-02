@@ -15,8 +15,8 @@ use gx_core::control::{
 use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{self, class, class_of};
 use gx_oracle::canon::{
-    CANON_HEURISTIC, CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, REF_NONE,
-    StartGame, act, flag_owner, kind, owner_flag, pack, unpack,
+    CANON_HEURISTIC, CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, StartGame, act,
+    kind, owner_flag, pack, unpack,
 };
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
@@ -145,9 +145,6 @@ pub(super) struct CanonSession<'a, P: Program> {
     stalled: bool,
     chance_noted: bool,
     rng_after_deal: [u8; 32],
-    pub(super) ctx_act: u8,
-    pub(super) ctx_src: u16,
-    pub(super) ctx_owner: Option<u8>,
     pub(super) used_mana: Vec<u32>,
     mana_plan: ManaPlan,
     opts: Vec<u64>,
@@ -218,9 +215,6 @@ pub fn play_canon<P: Program>(
         stalled: false,
         chance_noted: false,
         rng_after_deal: [0; 32],
-        ctx_act: 0,
-        ctx_src: REF_NONE,
-        ctx_owner: None,
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
         opts: Vec::new(),
@@ -572,7 +566,11 @@ impl<P: Program> CanonSession<'_, P> {
             }
             Action::Cast { slot, face, mode } => {
                 let r = self.refs.ref_of(self.g, slot).ok_or("spell has no ref")?;
-                let x = match (face, mode) {
+                // Flashback (`cast::origin::FLASHBACK == 8`) is a cast permitted
+                // from another zone, not an alternative cost: its `x` is the
+                // face (`0` for a front face).
+                let eff_mode = if mode == 8 { 0 } else { mode };
+                let x = match (face, eff_mode) {
                     (f, 0) => u16::from(f),
                     (0, m) => u16::from(m),
                     (f, m) => (u16::from(m) << 4) | u16::from(f),
@@ -601,9 +599,6 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     fn handle_priority(&mut self, d: Decision) -> Result<Outcome, StepError> {
-        self.ctx_act = 0;
-        self.ctx_src = REF_NONE;
-        self.ctx_owner = None;
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         let mut cands = Vec::with_capacity(n);
@@ -624,20 +619,9 @@ impl<P: Program> CanonSession<'_, P> {
         let Some(ch) = self.pose_canon(d.answerer, kind::PRIORITY, 0, cands) else {
             return Ok(Outcome::Decision(d));
         };
-        let u = unpack(ch.code);
-        match u.act {
+        match unpack(ch.code).act {
             act::PLAY_LAND => self.lands += 1,
-            act::CAST => {
-                self.casts += 1;
-                self.ctx_act = act::CAST;
-                self.ctx_src = u.a;
-                self.ctx_owner = flag_owner(u.flags);
-            }
-            act::ACTIVATE => {
-                self.ctx_act = act::ACTIVATE;
-                self.ctx_src = u.a;
-                self.ctx_owner = flag_owner(u.flags);
-            }
+            act::CAST => self.casts += 1,
             _ => {}
         }
         self.apply_native(&d, ch.native_idx)

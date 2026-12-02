@@ -2,7 +2,7 @@ use gx_bench::transition::n4::{Dv, St};
 use gx_compile::layout::types;
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, Topic};
 use gx_core::legal::operand::{Action, Ref, decode};
-use gx_oracle::canon::{MAX_SEATS, REF_NONE, StartGame, act, kind, pack, unpack};
+use gx_oracle::canon::{MAX_SEATS, StartGame, act, kind, pack, unpack};
 use gx_oracle::trace::{ExceptionClass, Record, parse_line};
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -61,9 +61,6 @@ fn test_session<'a, P: Program>(
         stalled: false,
         chance_noted: false,
         rng_after_deal: [0; 32],
-        ctx_act: 0,
-        ctx_src: REF_NONE,
-        ctx_owner: None,
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
         opts: Vec::new(),
@@ -635,3 +632,6 @@ fn canonical_payment_taps_creature_when_only_payer() {
         "expected creature tapped when it is the only payer"
     );
 }
+
+#[path = "canon_encoding_tests.rs"]
+mod encoding;
