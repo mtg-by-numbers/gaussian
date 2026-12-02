@@ -25,22 +25,35 @@ use gx_prog::format::{FORMATS, FormatId};
 
 /// The four deck list stems (numbers in the gitignored deck cache, never names).
 const LISTS: [&str; 4] = ["001", "002", "004", "005"];
+/// The four substituted deck list stems written by `tools/decks/subs.py`.
+const SUB_LISTS: [&str; 4] = ["001-sub", "002-sub", "004-sub", "005-sub"];
 const SEEDS: [u64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
 const TURNS: u32 = 240;
 const NO_LISTS: &str = "no deck lists: set GX_DECKS_DIR";
+const NO_SUB_LISTS: &str = "no substituted lists: set GX_SUBS_DIR";
 
-fn has_all_lists(dir: &Path) -> bool {
-    LISTS
+fn has_all_lists(dir: &Path, stems: &[&str]) -> bool {
+    stems
         .iter()
         .all(|stem| dir.join(format!("{stem}.ids.tsv")).is_file())
 }
 
 fn lists_dir() -> Option<PathBuf> {
     let committed = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m1");
-    if has_all_lists(&committed) {
+    if has_all_lists(&committed, &LISTS) {
         return Some(committed);
     }
     std::env::var_os("GX_DECKS_DIR")
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+}
+
+fn sub_lists_dir() -> Option<PathBuf> {
+    let committed = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/m1/sub");
+    if has_all_lists(&committed, &SUB_LISTS) {
+        return Some(committed);
+    }
+    std::env::var_os("GX_SUBS_DIR")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
 }
@@ -59,19 +72,40 @@ fn list_from_tsv(text: &str) -> List {
     list
 }
 
-fn load_lists() -> Result<Vec<List>, String> {
-    let dir = lists_dir().ok_or_else(|| NO_LISTS.to_owned())?;
-    if !has_all_lists(&dir) {
-        return Err(NO_LISTS.to_owned());
-    }
-    let mut out = Vec::with_capacity(LISTS.len());
-    for stem in LISTS {
+fn load_lists_in(dir: &Path, stems: &[&str]) -> Result<Vec<List>, String> {
+    let mut out = Vec::with_capacity(stems.len());
+    for stem in stems {
         let path = dir.join(format!("{stem}.ids.tsv"));
         let text =
             std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         out.push(list_from_tsv(&text));
     }
     Ok(out)
+}
+
+fn load_lists() -> Result<Vec<List>, String> {
+    let dir = lists_dir().ok_or_else(|| NO_LISTS.to_owned())?;
+    if !has_all_lists(&dir, &LISTS) {
+        return Err(NO_LISTS.to_owned());
+    }
+    load_lists_in(&dir, &LISTS)
+}
+
+fn swaps_in_tsv(text: &str) -> usize {
+    text.lines()
+        .skip(1)
+        .filter(|line| !line.trim().is_empty())
+        .count()
+}
+
+fn count_swaps(dir: &Path, stems: &[&str]) -> Option<usize> {
+    let mut total = 0usize;
+    for stem in stems {
+        let path = dir.join(format!("{stem}.swaps.tsv"));
+        let text = std::fs::read_to_string(&path).ok()?;
+        total += swaps_in_tsv(&text);
+    }
+    Some(total)
 }
 
 fn format_refused(r: &link::Refused) -> String {
@@ -91,19 +125,19 @@ fn format_refused(r: &link::Refused) -> String {
     )
 }
 
-fn check_decks(linked: &link::Linked, lists: &[List]) -> Result<(), String> {
+fn check_decks(linked: &link::Linked, lists: &[List], stems: &[&str]) -> Result<(), String> {
     let format = &FORMATS[FormatId::Commander as usize];
     for (k, list) in lists.iter().enumerate() {
+        let stem = stems.get(k).copied().unwrap_or("?");
         if list.commanders.len() != 1 {
             return Err(format!(
-                "deck {k} ({}): expected 1 commander, found {}",
-                LISTS[k],
+                "deck {k} ({stem}): expected 1 commander, found {}",
                 list.commanders.len()
             ));
         }
         // CR 903.5a, 903.5b, 903.5c: size, singleton and colour identity.
         if let Err(err) = linked.check(k, format) {
-            return Err(format!("deck {k} ({}): {err:?}", LISTS[k]));
+            return Err(format!("deck {k} ({stem}): {err:?}"));
         }
     }
     Ok(())
@@ -131,14 +165,14 @@ fn check_run(r: &SeedRun) -> Result<(), String> {
     }
 }
 
-fn verdict() -> Result<String, String> {
-    let lists = load_lists()?;
+fn verdict_in(dir: &Path, stems: &[&str]) -> Result<String, String> {
+    let lists = load_lists_in(dir, stems)?;
     let pool = Pool::load().map_err(|e| match e {
         Missing::Absent => "card release absent".to_owned(),
         Missing::Broken(msg) => msg,
     })?;
     let linked = link::link(&pool, &lists).map_err(|r| format_refused(&r))?;
-    check_decks(&linked, &lists)?;
+    check_decks(&linked, &lists, stems)?;
     let runs = play(&pool, &lists, &SEEDS, TURNS)?;
     for run in &runs {
         check_run(run)?;
@@ -192,12 +226,52 @@ fn list_progress(
 #[test]
 #[ignore = "M1 verdict: run with --ignored (needs the card release and the deck lists)"]
 fn m1_verdict() {
-    match verdict() {
+    let res = match lists_dir() {
+        Some(dir) if has_all_lists(&dir, &LISTS) => verdict_in(&dir, &LISTS),
+        _ => Err(NO_LISTS.to_owned()),
+    };
+    match res {
         Ok(summary) => println!("M1: MET {summary}"),
         Err(reason) => {
             println!("M1: NOT MET: {reason}");
             panic!("verdict not met: {reason}");
         }
+    }
+}
+
+#[test]
+#[ignore = "M1-sub: substituted lists; run with --ignored (needs the card release and GX_SUBS_DIR)"]
+fn m1_sub_verdict() {
+    let res = match sub_lists_dir() {
+        Some(dir) => verdict_in(&dir, &SUB_LISTS).map(|summary| {
+            let swaps = match count_swaps(&dir, &SUB_LISTS) {
+                Some(n) => n.to_string(),
+                None => "unknown".to_owned(),
+            };
+            format!("{summary} swaps={swaps}")
+        }),
+        None => Err(NO_SUB_LISTS.to_owned()),
+    };
+    match res {
+        Ok(line) => println!("M1-sub: PLAYS {line}"),
+        Err(reason) => {
+            println!("M1-sub: FAILS: {reason}");
+            panic!("substituted verdict failed: {reason}");
+        }
+    }
+}
+
+#[test]
+fn m1_sub_stems_never_collide() {
+    for sub in SUB_LISTS {
+        assert!(
+            sub.ends_with("-sub"),
+            "substituted stem {sub:?} must end in -sub"
+        );
+        assert!(
+            !LISTS.contains(&sub),
+            "substituted stem {sub:?} collides with LISTS"
+        );
     }
 }
 

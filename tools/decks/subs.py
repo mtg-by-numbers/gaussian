@@ -6,10 +6,11 @@ same 100 cards.
 
 Rule (per list):
 1. Pool membership: a card is in the pool when it is in `--compiled`, has
-   `legalities.commander == "legal"`, is in every `--allow` file, is not a
-   chance card (unless `--allow-chance`), and is not a gap card (unless
-   `--allow-gaps`). A list line needs a substitute when its card is outside
-   the pool and is not basic.
+   `legalities.commander == "legal"`, is in every `--allow` file and every
+   `--carddb` engine with `status = 'supported'`, is not in any `--exclude`
+   refusals file, is not a chance card (unless `--allow-chance`), and is not
+   a gap card (unless `--allow-gaps`). A list line needs a substitute when
+   its card is outside the pool and is not basic.
 2. Commander (CR 903.3, 903.4): when the commander needs a substitute, pick
    from pool cards whose first face is a legendary creature with the exact
    same colour identity and not already in the list, ordered by: lacks the
@@ -35,10 +36,31 @@ Rule (per list):
    every identity inside the commander's (CR 903.5c), and no card twice
    except basic lands (CR 903.5b).
 
+Inputs for cross-engine pools and refusal rounds:
+- `--carddb FILE --engines E1,E2`: opens a carddb SQLite file read-only and
+  adds an allow list per named engine from `support` (`status = 'supported'`),
+  printing each engine's supported count, pins, latest measured date, and
+  `build_meta` `gorge_pin`.
+- `--exclude FILE` (repeatable): reads refusal TSV rows
+  `deck<TAB>card<TAB>engine<TAB>why` (card as an Oracle id or a name resolved
+  against the release's `name`, `card_faces[].name`, and their folded forms,
+  ties by lowest Oracle id). Excluded ids leave the pool for every list and
+  add `excluded:<engine>` to `why`.
+- `--prev DIR`: after writing, compares each `<stem>-sub.ids.tsv` against DIR
+  and prints `<stem>-sub: changed=<n|new> (round)`.
+
+Round loop (stateless; always recomputes from the original lists):
+1. Run `subs.py` from the original lists (with `--carddb` / `--engines` and
+   any prior `--exclude` files, plus `--prev` pointing to the previous output).
+2. Run each engine's deck check on the written lists to emit refusals TSVs.
+3. Pass every non-empty refusals file back via `--exclude` and run again.
+4. Stop when the deck check reports no refusals.
+
 CLI:
   python3 -I tools/decks/subs.py --lists DIR --stems 001,002,004,005
       --out DIR [--names-out DIR] [--release DIR] [--compiled FILE]
-      [--allow NAME=FILE]... [--allow-chance] [--allow-gaps]
+      [--carddb FILE --engines E1,E2] [--allow NAME=FILE]...
+      [--exclude FILE]... [--prev DIR] [--allow-chance] [--allow-gaps]
 
 Exit codes: 0 written; 1 a list failed (names stem and step); 2 usage or missing input.
 """
@@ -46,17 +68,20 @@ Exit codes: 0 written; 1 a list failed (names stem and step); 2 usage or missing
 from __future__ import annotations
 
 import argparse
+import difflib
 import gzip
 import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, TextIO
+from typing import Iterable, Sequence, TextIO
 
 REPO = Path(__file__).resolve().parents[2]
 COLORS = ("W", "U", "B", "R", "G")
@@ -123,6 +148,18 @@ GAP_KEYWORD_SET = frozenset(GAP_KEYWORDS)
 # drop a class when brief M1-3's pinned gap list drops it.
 FLEX_PIP_RE = re.compile(r"\{[^{}]*/[^{}]*\}")
 MANA_SYM_RE = re.compile(r"\{([^{}]+)\}")
+ORACLE_ID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+_FOLD_QUOTE_TRANS = str.maketrans(
+    {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u02bc": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+    }
+)
 
 RUNG_ORDER = (
     "commander-theme",
@@ -169,6 +206,21 @@ class Card:
     role: str
     chance: bool
     gap: bool
+    face_names: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class CarddbEngine:
+    engine: str
+    ids: set[str]
+    pins: tuple[str, ...]
+    measured: str
+
+
+@dataclass(frozen=True)
+class CarddbResult:
+    engines: list[CarddbEngine]
+    gorge_pin: str
 
 
 @dataclass(frozen=True)
@@ -342,7 +394,24 @@ def load_release(release_dir: Path, ir_ids: set[str] | None = None) -> dict[str,
     source_path = find_release_file(release_dir, "oracle-source")
     faces_path = find_release_file(release_dir, "faces")
 
-    raw_facts: dict[str, tuple[str, str, str | None, frozenset[str], frozenset[str], frozenset[str], float, frozenset[str], bool, str, bool, bool]] = {}
+    raw_facts: dict[
+        str,
+        tuple[
+            str,
+            str,
+            str | None,
+            frozenset[str],
+            frozenset[str],
+            frozenset[str],
+            float,
+            frozenset[str],
+            bool,
+            str,
+            bool,
+            bool,
+            tuple[str, ...],
+        ],
+    ] = {}
     with open_jsonl(source_path) as fh:
         for line in fh:
             line = line.strip()
@@ -362,6 +431,16 @@ def load_release(release_dir: Path, ir_ids: set[str] | None = None) -> dict[str,
             legal = isinstance(legalities, dict) and legalities.get("commander") == "legal"
             keywords = raw.get("keywords")
             kw_chance = isinstance(keywords, list) and any(k in CHANCE_KEYWORD_SET for k in keywords)
+            raw_faces = raw.get("card_faces")
+            face_names = (
+                tuple(
+                    fc["name"]
+                    for fc in raw_faces
+                    if isinstance(fc, dict) and isinstance(fc.get("name"), str) and fc["name"]
+                )
+                if isinstance(raw_faces, list)
+                else ()
+            )
             raw_facts[oid] = (
                 raw.get("name") if isinstance(raw.get("name"), str) else "",
                 raw.get("layout") if isinstance(raw.get("layout"), str) else "normal",
@@ -375,6 +454,7 @@ def load_release(release_dir: Path, ir_ids: set[str] | None = None) -> dict[str,
                 _mana_cost_text(raw),
                 kw_chance,
                 _has_gap(raw),
+                face_names,
             )
 
     ir_roles: dict[str, set[str]] = {}
@@ -412,7 +492,21 @@ def load_release(release_dir: Path, ir_ids: set[str] | None = None) -> dict[str,
                     role_hits.add(role)
 
     cards: dict[str, Card] = {}
-    for oid, (name, layout, primary, types, supertypes, subtypes, mv, identity, legal, mc, kw_chance, gap) in raw_facts.items():
+    for oid, (
+        name,
+        layout,
+        primary,
+        types,
+        supertypes,
+        subtypes,
+        mv,
+        identity,
+        legal,
+        mc,
+        kw_chance,
+        gap,
+        face_names,
+    ) in raw_facts.items():
         if primary == "Land":
             role = "land"
         else:
@@ -438,8 +532,147 @@ def load_release(release_dir: Path, ir_ids: set[str] | None = None) -> dict[str,
             role=role,
             chance=kw_chance or (oid in ir_chance),
             gap=gap,
+            face_names=face_names,
         )
     return cards
+
+
+def fold_name(name: str) -> str:
+    """Fold a card name like crates/gx-bench/src/real_cmdr/names.rs::fold."""
+    text = unicodedata.normalize("NFD", name.lower().translate(_FOLD_QUOTE_TRANS))
+    plain = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+    return " ".join(plain.split())
+
+
+def load_carddb(db_path: Path, engine_names: Sequence[str]) -> CarddbResult:
+    """Open a carddb SQLite file read-only and read supported sets + pins."""
+    if not db_path.is_file():
+        raise UsageError(f"missing carddb file: {db_path}")
+    con: sqlite3.Connection | None = None
+    try:
+        con = sqlite3.connect("file:" + str(db_path) + "?mode=ro", uri=True)
+        has_support = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'support'"
+        ).fetchone()
+        if has_support is None:
+            raise UsageError(f"carddb {db_path}: missing support table")
+
+        gorge_pin = "none"
+        has_meta = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'build_meta'"
+        ).fetchone()
+        if has_meta is not None:
+            row = con.execute(
+                "SELECT value FROM build_meta WHERE key = 'gorge_pin'"
+            ).fetchone()
+            if row is not None and row[0] is not None and str(row[0]):
+                gorge_pin = str(row[0])
+
+        engines: list[CarddbEngine] = []
+        for engine in engine_names:
+            rows = con.execute(
+                "SELECT oracle_id, pin, measured FROM support "
+                "WHERE engine = ? AND status = 'supported'",
+                (engine,),
+            ).fetchall()
+            ids = {oid for oid, _, _ in rows if isinstance(oid, str) and oid}
+            if not ids:
+                raise UsageError(f"carddb {db_path}: engine {engine!r} has zero supported rows")
+            pins = tuple(sorted({str(p) for _, p, _ in rows if p is not None and str(p)}))
+            measured_vals = [str(m) for _, _, m in rows if m is not None and str(m)]
+            measured = max(measured_vals) if measured_vals else "none"
+            engines.append(CarddbEngine(engine=engine, ids=ids, pins=pins, measured=measured))
+        return CarddbResult(engines=engines, gorge_pin=gorge_pin)
+    except sqlite3.Error as exc:
+        raise UsageError(f"carddb {db_path}: {exc}") from exc
+    finally:
+        if con is not None:
+            con.close()
+
+
+def _build_name_index(
+    cards: dict[str, Card],
+) -> tuple[dict[str, str], dict[str, str], dict[str, str], dict[str, str]]:
+    exact_name: dict[str, str] = {}
+    exact_face: dict[str, str] = {}
+    folded_name: dict[str, str] = {}
+    folded_face: dict[str, str] = {}
+    for oid in sorted(cards):
+        card = cards[oid]
+        if card.name:
+            exact_name.setdefault(card.name, oid)
+            folded_name.setdefault(fold_name(card.name), oid)
+        for fname in card.face_names:
+            exact_face.setdefault(fname, oid)
+            folded_face.setdefault(fold_name(fname), oid)
+    return exact_name, exact_face, folded_name, folded_face
+
+
+def load_excludes(
+    paths: Sequence[Path],
+    cards: dict[str, Card],
+) -> tuple[list[tuple[str, set[str]]], list[tuple[str, int]]]:
+    """Read refusal TSV files (`deck<TAB>card<TAB>engine<TAB>why`) and resolve to Oracle ids."""
+    if not paths:
+        return [], []
+    exact_name, exact_face, folded_name, folded_face = _build_name_index(cards)
+    by_engine: dict[str, set[str]] = {}
+    engine_order: list[str] = []
+    file_counts: list[tuple[str, int]] = []
+    unresolved: list[str] = []
+    unresolved_seen: set[str] = set()
+
+    for path in paths:
+        if not path.is_file():
+            raise UsageError(f"missing exclude file: {path}")
+        row_count = 0
+        for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not raw.strip():
+                continue
+            parts = raw.split("\t")
+            if (
+                lineno == 1
+                and len(parts) >= 2
+                and parts[0].strip().lower() in ("deck", "deck_id")
+                and parts[1].strip().lower() in ("card", "name")
+            ):
+                continue
+            if len(parts) < 3:
+                raise UsageError(
+                    f"exclude {path}:{lineno}: expected deck<TAB>card<TAB>engine<TAB>why"
+                )
+            card_ref = parts[1].strip()
+            engine = parts[2].strip()
+            if not card_ref or not engine:
+                raise UsageError(f"exclude {path}:{lineno}: empty card or engine")
+            row_count += 1
+
+            if ORACLE_ID_RE.match(card_ref):
+                oid: str | None = card_ref.lower()
+            else:
+                folded = fold_name(card_ref)
+                oid = (
+                    exact_name.get(card_ref)
+                    or exact_face.get(card_ref)
+                    or folded_name.get(folded)
+                    or folded_face.get(folded)
+                )
+            if oid is None:
+                if card_ref not in unresolved_seen:
+                    unresolved_seen.add(card_ref)
+                    unresolved.append(card_ref)
+                continue
+            if engine not in by_engine:
+                by_engine[engine] = set()
+                engine_order.append(engine)
+            by_engine[engine].add(oid)
+        file_counts.append((path.name, row_count))
+
+    if unresolved:
+        names_block = "\n".join(f"  {n}" for n in unresolved)
+        raise UsageError(f"unresolved exclude names ({len(unresolved)}):\n{names_block}")
+
+    return [(eng, by_engine[eng]) for eng in engine_order], file_counts
 
 
 def read_id_set(path: Path) -> set[str]:
@@ -478,9 +711,10 @@ def read_ids_tsv(path: Path, stem: str) -> list[tuple[int, str, str]]:
 def reasons_outside_pool(
     card: Card,
     compiled: set[str],
-    allows: list[tuple[str, set[str]]],
+    allows: Sequence[tuple[str, set[str]]],
     allow_chance: bool,
     allow_gaps: bool,
+    excludes: Sequence[tuple[str, set[str]]] = (),
 ) -> tuple[str, ...]:
     reasons: list[str] = []
     if card.oracle_id not in compiled:
@@ -494,20 +728,24 @@ def reasons_outside_pool(
         reasons.append("chance")
     if not allow_gaps and card.gap:
         reasons.append("gap")
+    for eng, id_set in excludes:
+        if card.oracle_id in id_set:
+            reasons.append(f"excluded:{eng}")
     return tuple(reasons)
 
 
 def build_pool(
     cards: dict[str, Card],
     compiled: set[str],
-    allows: list[tuple[str, set[str]]],
+    allows: Sequence[tuple[str, set[str]]],
     allow_chance: bool,
     allow_gaps: bool,
+    excludes: Sequence[tuple[str, set[str]]] = (),
 ) -> set[str]:
     return {
         oid
         for oid, card in cards.items()
-        if not reasons_outside_pool(card, compiled, allows, allow_chance, allow_gaps)
+        if not reasons_outside_pool(card, compiled, allows, allow_chance, allow_gaps, excludes)
     }
 
 
@@ -637,10 +875,11 @@ def substitute_list(
     input_entries: list[tuple[int, str, str]],
     cards: dict[str, Card],
     compiled: set[str],
-    allows: list[tuple[str, set[str]]],
+    allows: Sequence[tuple[str, set[str]]],
     pool: set[str],
     allow_chance: bool,
     allow_gaps: bool,
+    excludes: Sequence[tuple[str, set[str]]] = (),
 ) -> DeckResult:
     for _, oid, _ in input_entries:
         if oid not in cards:
@@ -657,7 +896,7 @@ def substitute_list(
     pool_sorted = [cards[oid] for oid in sorted(pool)]
 
     # Step 1: Commander (CR 903.3, 903.4)
-    cmd_why = reasons_outside_pool(old_cmd, compiled, allows, allow_chance, allow_gaps)
+    cmd_why = reasons_outside_pool(old_cmd, compiled, allows, allow_chance, allow_gaps, excludes)
     if cmd_why and not old_cmd.basic:
         cmd_cands = [
             c
@@ -708,7 +947,7 @@ def substitute_list(
         card = cards[oid]
         if card.basic:
             continue
-        why = reasons_outside_pool(card, compiled, allows, allow_chance, allow_gaps)
+        why = reasons_outside_pool(card, compiled, allows, allow_chance, allow_gaps, excludes)
         if not why:
             continue
         if card.primary == "Land":
@@ -869,11 +1108,29 @@ def _write_outputs(
         )
 
 
-def _format_summary(result: DeckResult, allow_names: list[str]) -> str:
+def _count_changed_lines(prev_path: Path, new_path: Path) -> int | None:
+    if not prev_path.is_file():
+        return None
+    prev_lines = prev_path.read_text(encoding="utf-8").splitlines()
+    new_lines = new_path.read_text(encoding="utf-8").splitlines()
+    sm = difflib.SequenceMatcher(None, prev_lines, new_lines, autojunk=False)
+    return sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal")
+
+
+def _format_summary(
+    result: DeckResult,
+    allow_names: Sequence[str],
+    exclude_engines: Sequence[str] = (),
+) -> str:
     rung_counts = Counter(sw.rung for sw in result.swaps)
     rungs_str = " ".join(f"{r}={rung_counts[r]}" for r in RUNG_ORDER if rung_counts[r]) or "none"
 
-    reason_order = ["compiled", "legal"] + [f"allow:{n}" for n in allow_names] + ["chance", "gap"]
+    reason_order = (
+        ["compiled", "legal"]
+        + [f"allow:{n}" for n in allow_names]
+        + ["chance", "gap"]
+        + [f"excluded:{e}" for e in exclude_engines]
+    )
     why_counts: Counter[str] = Counter()
     for sw in result.swaps:
         for r in sw.why:
@@ -894,7 +1151,11 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--names-out", default=None, help="Optional directory outside repo and /tmp for .txt and .json.")
     ap.add_argument("--release", default=None, help="Release directory (default $GX_ORACLE_DIR or .cards/oracle-grammar).")
     ap.add_argument("--compiled", default=None, help="Compiled Oracle id file (default crates/gx-compile/tests/census.ids).")
+    ap.add_argument("--carddb", default=None, metavar="FILE", help="Read-only carddb SQLite file (requires --engines).")
+    ap.add_argument("--engines", default=None, metavar="E1,E2", help="Comma-separated engine names in --carddb support table.")
     ap.add_argument("--allow", action="append", default=[], metavar="NAME=FILE", help="Repeatable allow-list intersection.")
+    ap.add_argument("--exclude", action="append", default=[], metavar="FILE", help="Repeatable refusals TSV file (deck, card, engine, why).")
+    ap.add_argument("--prev", default=None, metavar="DIR", help="Previous output directory to count changed lines per list.")
     ap.add_argument("--allow-chance", action="store_true", help="Do not exclude chance cards from the pool.")
     ap.add_argument("--allow-gaps", action="store_true", help="Do not exclude gap cards from the pool.")
     return ap.parse_args(argv)
@@ -910,6 +1171,9 @@ def run(argv: list[str], repo_root: Path = REPO) -> int:
         stems = [s.strip() for s in args.stems.split(",") if s.strip()]
         if not stems:
             raise UsageError("--stems must name at least one stem")
+
+        if (args.carddb is None) != (args.engines is None):
+            raise UsageError("--carddb and --engines must be passed together")
 
         lists_dir = Path(args.lists)
         if not lists_dir.is_dir():
@@ -928,6 +1192,22 @@ def run(argv: list[str], repo_root: Path = REPO) -> int:
 
         allows: list[tuple[str, set[str]]] = []
         allow_line_counts: list[tuple[str, int]] = []
+        seen_allow_names: set[str] = set()
+
+        carddb_res: CarddbResult | None = None
+        if args.carddb is not None:
+            engine_names = [e.strip() for e in args.engines.split(",") if e.strip()]
+            if not engine_names:
+                raise UsageError("--engines must name at least one engine")
+            for eng in engine_names:
+                if eng in seen_allow_names:
+                    raise UsageError(f"duplicate engine in --engines: {eng!r}")
+                seen_allow_names.add(eng)
+            carddb_res = load_carddb(Path(args.carddb), engine_names)
+            for eng_info in carddb_res.engines:
+                allows.append((eng_info.engine, eng_info.ids))
+                allow_line_counts.append((eng_info.engine, len(eng_info.ids)))
+
         for spec in args.allow:
             if "=" not in spec:
                 raise UsageError(f"--allow must be NAME=FILE, got {spec!r}")
@@ -935,6 +1215,9 @@ def run(argv: list[str], repo_root: Path = REPO) -> int:
             name = name.strip()
             if not name or not raw_path.strip():
                 raise UsageError(f"--allow must be NAME=FILE, got {spec!r}")
+            if name in seen_allow_names:
+                raise UsageError(f"duplicate allow name: {name!r}")
+            seen_allow_names.add(name)
             p = Path(raw_path)
             ids = read_id_set(p)
             allows.append((name, ids))
@@ -953,7 +1236,15 @@ def run(argv: list[str], repo_root: Path = REPO) -> int:
                 list_ids.add(oid)
 
         cards = load_release(release_dir, ir_ids=compiled | list_ids)
-        pool = build_pool(cards, compiled, allows, allow_chance=args.allow_chance, allow_gaps=args.allow_gaps)
+        excludes, exclude_file_counts = load_excludes([Path(p) for p in args.exclude], cards)
+        pool = build_pool(
+            cards,
+            compiled,
+            allows,
+            allow_chance=args.allow_chance,
+            allow_gaps=args.allow_gaps,
+            excludes=excludes,
+        )
 
         results: list[DeckResult] = []
         for stem, entries in parsed_lists:
@@ -967,6 +1258,7 @@ def run(argv: list[str], repo_root: Path = REPO) -> int:
                     pool=pool,
                     allow_chance=args.allow_chance,
                     allow_gaps=args.allow_gaps,
+                    excludes=excludes,
                 )
             )
 
@@ -978,19 +1270,53 @@ def run(argv: list[str], repo_root: Path = REPO) -> int:
         for res in results:
             _write_outputs(res, cards, out_dir, names_out)
 
+        if carddb_res is not None:
+            for eng_info in carddb_res.engines:
+                pin_str = ",".join(eng_info.pins) if eng_info.pins else "none"
+                print(
+                    f"carddb {eng_info.engine}: supported={len(eng_info.ids)} "
+                    f"pin={pin_str} measured={eng_info.measured}"
+                )
+            print(f"carddb: gorge_pin={carddb_res.gorge_pin}")
+
         sha12 = hashlib.sha256(compiled_path.read_bytes()).hexdigest()[:12]
         rev = _git_short_rev(compiled_path)
         comp_tag = f"{sha12}@{rev}" if rev else sha12
         allow_tag = ",".join(f"{n}:{c}" for n, c in allow_line_counts) if allow_line_counts else "none"
+        if carddb_res is not None:
+            pin_parts = [
+                f"{e.engine}:{'+'.join(e.pins) if e.pins else 'none'}" for e in carddb_res.engines
+            ] + [f"gorge_pin:{carddb_res.gorge_pin}"]
+            carddb_pins_tag = ",".join(pin_parts)
+        else:
+            carddb_pins_tag = "none"
+        exclude_tag = (
+            ",".join(f"{name}:{cnt}" for name, cnt in exclude_file_counts)
+            if exclude_file_counts
+            else "none"
+        )
         chance_tag = "off" if args.allow_chance else "on"
         gap_tag = "off" if args.allow_gaps else "on"
         print(
             f"provenance: release={release_dir.resolve().name} compiled={comp_tag} "
-            f"allow={allow_tag} chance={chance_tag} gap={gap_tag}"
+            f"allow={allow_tag} carddb_pins={carddb_pins_tag} exclude={exclude_tag} "
+            f"chance={chance_tag} gap={gap_tag}"
         )
         allow_names = [n for n, _ in allows]
+        exclude_engines = [e for e, _ in excludes]
         for res in results:
-            print(_format_summary(res, allow_names))
+            print(_format_summary(res, allow_names, exclude_engines))
+
+        if args.prev is not None:
+            prev_dir = Path(args.prev)
+            for res in results:
+                sub_stem = f"{res.stem}-sub"
+                diff_n = _count_changed_lines(
+                    prev_dir / f"{sub_stem}.ids.tsv",
+                    out_dir / f"{sub_stem}.ids.tsv",
+                )
+                changed = "new" if diff_n is None else str(diff_n)
+                print(f"{sub_stem}: changed={changed} (round)")
         return 0
     except UsageError as exc:
         print(f"subs: {exc}", file=sys.stderr)

@@ -774,6 +774,19 @@ to confirm determinism. Run
 the plain `m1_progress` test prints per-list compile progress and the link
 verdict.
 
+**Substituted lists** (`crates/gx-bench/tests/m1_precons.rs`, `m1_sub_verdict`,
+ignored by default): checks whether four deterministically substituted lists
+play, apart from the strict M1 verdict. `tools/decks/subs.py` writes them (its
+module docstring is the rule: same primary type and role, colour identity
+inside the commander's, singleton, cards every engine of the parity run
+supports, and no random result after the deal). They carry the `-sub` stem
+(`<stem>-sub.ids.tsv`, with `<stem>-sub.swaps.tsv` beside them), so
+`m1_verdict` never reads them. `m1_sub_verdict` loads the `-sub` lists from
+`crates/gx-bench/tests/m1/sub/` when committed there, else `GX_SUBS_DIR`, runs
+the same link, deck check, play and replay checks, and prints `M1-sub: PLAYS`
+with the total swap count (or `M1-sub: FAILS`). Run
+`GX_ORACLE_REQUIRE=1 GX_SUBS_DIR=<dir> cargo test -p gx-bench --test m1_precons -- --ignored --nocapture 2>&1 | grep '^M1'`.
+
 <details>
 <summary>Full numbers: card coverage by format, 9 rows</summary>
 
