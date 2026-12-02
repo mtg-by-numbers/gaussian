@@ -195,7 +195,7 @@ pub(super) fn read_lowered_cache(
 mod key_tests {
     use super::*;
 
-    fn lists(s: [&str; 5], t: [&str; 5], e: [&str; 5], m: &[&str], ms: &[&str]) -> String {
+    fn lists(s: &[&str], t: &[&str], e: &[&str], m: &[&str], ms: &[&str]) -> String {
         format!("{s:?}|{t:?}|{e:?}|{m:?}|{ms:?}")
     }
 
@@ -211,8 +211,8 @@ mod key_tests {
 
     #[test]
     fn each_kind_list_is_in_the_cache_key() {
-        let base = ["a"; 5];
-        let wide = ["b"; 5];
+        let base = ["a"; 5].as_slice();
+        let wide = ["b"; 5].as_slice();
         let m: &[&str] = &["m"];
         let ms: &[&str] = &["x"];
         let same = cache_key(SOURCE, &lists(base, base, base, m, ms));
@@ -232,9 +232,9 @@ mod key_tests {
         assert_eq!(
             kinds_key(),
             lists(
-                statics::KINDS,
-                tokens::KINDS,
-                effects::KINDS,
+                &statics::KINDS,
+                &tokens::KINDS,
+                &effects::KINDS,
                 mech::LOWERED,
                 &mech::MECHANICS
             )

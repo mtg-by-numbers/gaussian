@@ -257,3 +257,35 @@ fn adds_follows_the_open_ability() {
     );
     assert!(m.contains("adds follows an activated ability"), "{m}");
 }
+
+/// CR 702.1d: `with KEYWORD` compiles to a signature keyword literal (no
+/// residual atom), rejects unknown keywords, and fails on
+/// `FilterKeywordIgnored`.
+#[test]
+fn with_keyword_filter_uses_clause_literal() {
+    let four = "where power<=3 where subtype Elf where subtype Elk where not-subtype Orc";
+    let ok =
+        format!("def \"Bog Snare\" instant cost {{B}} target creature {four} where with flying");
+    assert!(dsl::parse(&text("702.1d", &ok, "", "")).is_ok());
+    let m = refused(
+        "def \"Sky Sweep\" sorcery cost {1} does \"RET\" filter \"creature with not-a-keyword\"",
+    );
+    assert!(m.contains("unknown keyword"), "{m}");
+    let defs = "def \"Sky Sweep\" sorcery cost {1} does \"BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET\" filter \"creature opponent-controls with flying\"\n\
+                def \"Ridge Hawk\" creature 1/1 keywords flying\n\
+                def \"Burrow Mole\" creature 1/1";
+    let setup = "card p1 hand \"Sky Sweep\" as @sweep\ncard p2 battlefield \"Ridge Hawk\" as @hawk\n\
+                 card p2 battlefield \"Burrow Mole\" as @mole\nmana p1 {1}\n";
+    let body = "[actions]\np1 cast @sweep\np1 pass\np2 pass\n[expect]\nzone @hawk graveyard\nzone @mole battlefield\n";
+    assert_eq!(
+        go("702.1d", defs, setup, body, Mutation::None),
+        Outcome::Pass
+    );
+    let Outcome::Fail(ps) = go("702.1d", defs, setup, body, Mutation::FilterKeywordIgnored) else {
+        panic!("FilterKeywordIgnored must fail the non-flying creature expectation");
+    };
+    assert!(
+        ps.iter().any(|p| p.msg.contains("\"mole\"")),
+        "expected mole failure, got {ps:?}"
+    );
+}

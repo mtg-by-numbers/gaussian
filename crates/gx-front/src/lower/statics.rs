@@ -28,12 +28,13 @@ use gx_ir::statics::{Scope, StaticAbility};
 /// `ObjectRef::AttachedTo` is lowered globally in `lower::filter` (and
 /// listed in `LOWERED`); `ObjectRef::AttachedToCurrentOrLastKnown` stays
 /// refused by name everywhere.
-pub const KINDS: [&str; 5] = [
+pub const KINDS: [&str; 6] = [
     "Ability::Static",
     "StaticKind::Ordinary",
     "EffectSubjects::Objects",
     "Change::Pump",
     "Change::GrantKeyword",
+    "Change::SetController",
 ];
 
 fn tag(v: &Value) -> &str {

@@ -9,8 +9,9 @@
 //! `crates/oracle-ir/schema/history/` deltas). Its files carry card text, so they
 //! live outside the repository: [`default_dir`] is `GX_ORACLE_DIR` when set,
 //! else the gitignored `.cards/oracle-grammar/` at the workspace root, and any directory can be
-//! passed to [`Release::open`]. With no release present, everything that
-//! needs one skips and says so.
+//! passed to [`Release::open`]. With no release present, tests that need
+//! one skip and say so, unless `GX_ORACLE_REQUIRE` is set (non-empty and not
+//! `0`), in which case missing data panics.
 //!
 //! [`Release::open`] checks the pins: the manifest and faces hashes in
 //! `SHA256SUMS`, the faces hash the manifest names, the release tag, the

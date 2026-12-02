@@ -133,6 +133,61 @@ pub(super) fn filter(
     filter_in(types, wheres, zone, None, ids, m)
 }
 
+/// Applies one `where` word to the clause `c` or filter `f`'s residual atoms.
+fn apply_where(
+    w: &Where,
+    f: &mut Filter,
+    c: &mut Clause,
+    ids: &mut Ids,
+    m: Mutation,
+) -> Result<(), String> {
+    match w {
+        Where::YouControl | Where::OpponentControls | Where::YouOwn => {
+            if c.patch != patch::NONE {
+                return Err(
+                    "one clause holds one of you-control, opponent-controls and you-own".into(),
+                );
+            }
+            c.patch = match w {
+                Where::YouControl => patch::CTRL_EQ,
+                Where::OpponentControls => patch::CTRL_NE,
+                _ => patch::OWNER_EQ,
+            };
+        }
+        Where::HasKeyword(kw) if m != Mutation::FilterKeywordIgnored => {
+            let bits = u128::from(*kw) << sig::KEYWORDS;
+            c.mask |= bits;
+            c.want |= bits;
+        }
+        Where::HasKeyword(_) => {}
+        Where::PowerAtMost(n) => push_atom(f, atom::POWER, cmp::LE, *n)?,
+        Where::Another => push_atom(f, atom::SOURCE, cmp::NE, 1)?,
+        Where::Attached | Where::NotAttached => {
+            let kind = if m == Mutation::AttachedFilterIgnored {
+                atom::SOURCE
+            } else {
+                atom::ATTACHED
+            };
+            let op = if matches!(w, Where::Attached) {
+                cmp::EQ
+            } else {
+                cmp::NE
+            };
+            push_atom(f, kind, op, 1)?;
+        }
+        Where::Subtype(s) | Where::NotSubtype(s) => {
+            let op = if matches!(w, Where::Subtype(_)) {
+                cmp::EQ
+            } else {
+                cmp::NE
+            };
+            let id = i16::try_from(ids.id(s)).unwrap_or(i16::MAX);
+            push_atom(f, atom::SUBTYPE, op, id)?;
+        }
+    }
+    Ok(())
+}
+
 /// [`filter`] with the signature's tapped status as a literal too
 /// (`tapped` and `untapped` words, CR 110.5).
 fn filter_in(
@@ -154,52 +209,10 @@ fn filter_in(
     }
     c.mask = mask;
     c.want = lit;
-    let mut clause = mask != 0;
-    let mut patched = false;
     for w in wheres {
-        let p = match w {
-            Where::YouControl => Some(patch::CTRL_EQ),
-            Where::OpponentControls => Some(patch::CTRL_NE),
-            Where::YouOwn => Some(patch::OWNER_EQ),
-            _ => None,
-        };
-        if let Some(p) = p {
-            if patched {
-                return Err(
-                    "one clause holds one of you-control, opponent-controls and you-own".into(),
-                );
-            }
-            (patched, clause, c.patch) = (true, true, p);
-        }
-        match w {
-            Where::YouControl | Where::OpponentControls | Where::YouOwn => {}
-            Where::PowerAtMost(n) => push_atom(&mut f, atom::POWER, cmp::LE, *n)?,
-            Where::Another => push_atom(&mut f, atom::SOURCE, cmp::NE, 1)?,
-            Where::Attached | Where::NotAttached => {
-                let kind = if m == Mutation::AttachedFilterIgnored {
-                    atom::SOURCE
-                } else {
-                    atom::ATTACHED
-                };
-                let c = if matches!(w, Where::Attached) {
-                    cmp::EQ
-                } else {
-                    cmp::NE
-                };
-                push_atom(&mut f, kind, c, 1)?;
-            }
-            Where::Subtype(s) | Where::NotSubtype(s) => {
-                let c = if matches!(w, Where::Subtype(_)) {
-                    cmp::EQ
-                } else {
-                    cmp::NE
-                };
-                let id = i16::try_from(ids.id(s)).unwrap_or(i16::MAX);
-                push_atom(&mut f, atom::SUBTYPE, c, id)?;
-            }
-        }
+        apply_where(w, &mut f, &mut c, ids, m)?;
     }
-    clause |= f.atoms_n > 0;
+    let clause = c.mask != 0 || c.patch != patch::NONE || f.atoms_n > 0;
     if m == Mutation::FilterPatchIgnored {
         c.patch = patch::NONE;
     }

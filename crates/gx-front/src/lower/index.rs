@@ -50,27 +50,24 @@ pub struct Index {
     entries: Vec<Entry>,
     by_id: BTreeMap<String, usize>,
     by_name: BTreeMap<String, usize>,
+    fallback: Option<Arc<Vec<Lowered>>>,
 }
 
 impl Index {
     /// Opens and indexes the release's lowered-faces cache, falling back to
-    /// the census path if the cache is absent or fails seal validation.
+    /// the census path (and an in-memory index when the release directory is
+    /// read-only) if the cache is absent or fails seal validation.
     pub fn open(rel: &Release) -> Result<Self, Error> {
         let _ = Schema::new(&rel.schema).ok_or(Error::Pin("schema types"))?;
         let path = cache::cache_path(rel.dir());
         if let Some(idx) = try_load(&path, &rel.schema) {
             return Ok(idx);
         }
-        let _ = cached_shared(rel)?;
+        let cards = cached_shared(rel)?;
         if let Some(idx) = try_load(&path, &rel.schema) {
             return Ok(idx);
         }
-        let _ = super::census_inner(rel, false)?;
-        if let Some(idx) = try_load(&path, &rel.schema) {
-            return Ok(idx);
-        }
-        std::fs::read(&path).map_err(|e| Error::Io(path.clone(), e))?;
-        Err(Error::Pin("lowered cache could not be indexed"))
+        Ok(from_cards(&path, &rel.schema, cards))
     }
 
     /// Number of indexed lowered cards.
@@ -124,6 +121,18 @@ impl Index {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
+        if let Some(cards) = &self.fallback {
+            return ids
+                .into_iter()
+                .map(|id| {
+                    let &pos = self
+                        .by_id
+                        .get(id.as_ref())
+                        .ok_or(Error::Pin("oracle id not in lowered index"))?;
+                    Ok(cards[pos].clone())
+                })
+                .collect();
+        }
         let schema = Schema::new(&self.schema).ok_or(Error::Pin("schema types"))?;
         let mut iter = ids.into_iter().peekable();
         if iter.peek().is_none() {
@@ -147,6 +156,9 @@ impl Index {
     pub fn lower_at(&self, pos: usize) -> Result<Option<Lowered>, Error> {
         if pos >= self.entries.len() {
             return Ok(None);
+        }
+        if let Some(cards) = &self.fallback {
+            return Ok(Some(cards[pos].clone()));
         }
         let schema = Schema::new(&self.schema).ok_or(Error::Pin("schema types"))?;
         let mut file = File::open(&self.path).map_err(|e| Error::Io(self.path.clone(), e))?;
@@ -364,7 +376,32 @@ fn build_index(path: &Path, mut entries: Vec<Entry>, schema: &Value) -> Option<I
         entries,
         by_id,
         by_name,
+        fallback: None,
     })
+}
+
+fn from_cards(path: &Path, schema: &Value, cards: Arc<Vec<Lowered>>) -> Index {
+    let mut entries = Vec::with_capacity(cards.len());
+    let mut by_id = BTreeMap::new();
+    let mut by_name = BTreeMap::new();
+    for (i, c) in cards.iter().enumerate() {
+        entries.push(Entry {
+            oracle_id: c.oracle_id.clone(),
+            name: c.name.clone(),
+            offset: 0,
+            len: 0,
+        });
+        by_id.entry(c.oracle_id.clone()).or_insert(i);
+        by_name.entry(c.name.clone()).or_insert(i);
+    }
+    Index {
+        path: path.to_path_buf(),
+        schema: schema.clone(),
+        entries,
+        by_id,
+        by_name,
+        fallback: Some(cards),
+    }
 }
 
 fn escape_tsv(s: &str, out: &mut Vec<u8>) {

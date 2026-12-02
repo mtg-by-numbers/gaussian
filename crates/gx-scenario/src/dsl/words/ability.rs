@@ -155,17 +155,18 @@ pub(in crate::dsl) fn target_kind(line: u32, w: &str) -> Result<TargetKind, Prob
     })
 }
 
-/// One `where` word, from `c` (`subtype` takes the next word as its name).
+/// One `where` word, from `c` (`subtype`, `not-subtype` and `with` take the
+/// next word as their argument).
 pub(in crate::dsl) fn where_word(c: &mut Cur<'_>) -> Result<Where, Problem> {
     let line = c.line;
     let w = c.word("a where word")?;
-    where_of(line, w, || c.word("a subtype name").map(str::to_string))
+    where_of(line, w, |what| c.word(what).map(str::to_string))
 }
 
 fn where_of(
     line: u32,
     w: &str,
-    mut next: impl FnMut() -> Result<String, Problem>,
+    mut next: impl FnMut(&str) -> Result<String, Problem>,
 ) -> Result<Where, Problem> {
     let at = w
         .strip_prefix("power<=")
@@ -178,8 +179,15 @@ fn where_of(
         ("another", _) => Where::Another,
         ("attached", _) => Where::Attached,
         ("not-attached", _) => Where::NotAttached,
-        ("subtype", _) => Where::Subtype(next()?),
-        ("not-subtype", _) => Where::NotSubtype(next()?),
+        ("subtype", _) => Where::Subtype(next("a subtype name")?),
+        ("not-subtype", _) => Where::NotSubtype(next("a subtype name")?),
+        ("with", _) => {
+            let k = next("a keyword name")?;
+            let Some(bit) = super::face::keyword(&k) else {
+                return err(line, format!("where with {k:?}: unknown keyword"));
+            };
+            Where::HasKeyword(bit)
+        }
         (_, Some(x)) => x,
         _ => return err(line, format!("where {w:?}")),
     })
@@ -204,7 +212,7 @@ pub(in crate::dsl) fn filter_words(line: u32, s: &str) -> Result<FilterWords, Pr
             "untapped" => f.tapped = Some(false),
             "event-group" => f.event_group = true,
             _ => {
-                let x = where_of(line, w, || {
+                let x = where_of(line, w, |_| {
                     it.next().map(str::to_string).ok_or_else(|| Problem {
                         line,
                         msg: format!("filter {s:?}: {w} needs a name"),
@@ -478,6 +486,7 @@ fn fits<'a>(wheres: impl Iterator<Item = &'a Where>, spare: usize) -> Result<(),
     for w in wheres {
         match w {
             Where::YouControl | Where::OpponentControls | Where::YouOwn => patches += 1,
+            Where::HasKeyword(_) => {}
             _ => atoms += 1,
         }
     }
