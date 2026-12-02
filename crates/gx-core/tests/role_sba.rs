@@ -365,3 +365,61 @@ fn role_sba_incremental_refresh_tracks_control_and_phasing() {
     assert_eq!(w.g.slots[r_old.slot as usize].zone, zone::graveyard(0));
     assert_eq!(w.g.slots[r_new.slot as usize].zone, zone::battlefield(N));
 }
+
+#[test]
+fn role_sba_ignores_stale_role_from_flickered_host_incarnation() {
+    let (mut w, dec) = W::new();
+    let h1 = w.spawn_bf(1, HOST_ID);
+    let r_stale = w.spawn_bf(0, ROLE_ID);
+    w.attach_to(r_stale, h1);
+    w.assert_sba_parity();
+
+    // Flicker h1 to exile and back into the same slot without an intervening
+    // SBA pass: r_stale remains in slot h's attach_head chain with stale
+    // `attached = h1` (CR 400.7).
+    let h_exile = w.em(Event::zone_move(
+        0,
+        h1.to_u32(),
+        pack_dest(zone::exile(N), Pos::Top),
+        Cause::Effect,
+    ));
+    let h2 = w.em(Event::zone_move(
+        0,
+        h_exile.to_u32(),
+        pack_dest(zone::battlefield(N), Pos::Bottom),
+        Cause::Effect,
+    ));
+    assert_eq!(h2.slot, h1.slot);
+    assert_ne!(h2.incarnation, h1.incarnation);
+
+    // Attach r_fresh (same controller p0) to live host h2, then give r_stale
+    // a newer timestamp than r_fresh within the same batch before SBAs run.
+    let r_fresh = w.spawn_bf(0, ROLE_ID);
+    w.attach_to(r_fresh, h2);
+
+    w.em(Event::new(K::SetFace, 0)
+        .with_cause(gx_state::event::emit::face_change::TRANSFORM)
+        .with_a(r_stale.to_u32())
+        .with_c(0));
+    assert!(
+        w.g.slots[r_stale.slot as usize].timestamp > w.g.slots[r_fresh.slot as usize].timestamp
+    );
+
+    // Run SBA pass via priority pass: r_stale goes to graveyard (CR 704.5m
+    // illegal attachment), while r_fresh must remain on the battlefield
+    // (CR 704.5z, 400.7).
+    let armed = gx_alloc::check::arm();
+    let out = w.apply(&dec, 0);
+    assert_eq!(armed.disarm(), 0, "Role SBA pass must not allocate");
+    assert!(matches!(out, Outcome::Decision(d) if d.kind == DecisionKind::Priority));
+    assert_eq!(
+        w.g.slots[r_stale.slot as usize].zone,
+        zone::graveyard(0),
+        "r_stale must be binned by CR 704.5m"
+    );
+    assert_eq!(
+        w.g.slots[r_fresh.slot as usize].zone,
+        zone::battlefield(N),
+        "r_fresh must remain on the battlefield (CR 704.5z, 400.7)"
+    );
+}

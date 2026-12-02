@@ -4,7 +4,7 @@
 //! attached to it, each of those Roles except the one with the most recent
 //! timestamp is put into its owner's graveyard.
 
-use super::{Facts, Layout, Program, View, obj, obj_bits, on_battlefield, put_slot};
+use super::{Facts, Layout, Program, View, obj, on_battlefield, put_bit};
 use crate::chars;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -60,7 +60,7 @@ fn bits_slow(
     };
     let ctl = e.controller();
     let ts = s.timestamp;
-    for other in gx_state::event::emit::chain_of(f.slots, host) {
+    for other in gx_state::event::emit::attached_to(f.slots, host) {
         if other == si {
             continue;
         }
@@ -80,20 +80,49 @@ fn bits_slow(
     0
 }
 
-/// When a dirty slot `si` is attached to a host and the program defines a
-/// Role subtype, re-tests its sibling attachments on that host so a
-/// controller, phasing, subtype or timestamp change on one Role updates
-/// every other Role attached to the same permanent (CR 704.5z).
+/// Fixed stack set of host slots already re-tested for Role siblings in the
+/// current `sba_cand` refresh. Capped at 16 distinct hosts; beyond 16 distinct
+/// hosts, subsequent hosts fall back to re-walking rather than skipping.
+pub(super) struct SeenHosts {
+    hosts: [u16; 16],
+    len: u8,
+}
+
+impl SeenHosts {
+    const EMPTY: Self = Self {
+        hosts: [0; 16],
+        len: 0,
+    };
+
+    /// Records `host` and returns `true` when it has not been re-tested yet.
+    fn insert(&mut self, host: u16) -> bool {
+        let n = usize::from(self.len);
+        if self.hosts.get(..n).is_some_and(|s| s.contains(&host)) {
+            return false;
+        }
+        if let Some(slot) = self.hosts.get_mut(n) {
+            *slot = host;
+            self.len += 1;
+        }
+        true
+    }
+}
+
+/// When a dirty slot `si` is attached to a live host and the program defines a
+/// Role subtype, re-evaluates the `obj::ROLE` bit of each live Role sibling
+/// attached to that host so a controller, phasing, subtype or timestamp change
+/// on one Role updates every other Role attached to the same permanent
+/// (CR 704.5z, 400.7). Each host is walked at most once per refresh via `seen`.
 #[cold]
 #[inline(never)]
 pub(super) fn retest_siblings(
     f: &Facts<'_>,
     sc: &mut [u8],
     v: &View<'_>,
-    lay: Layout,
-    prog: &dyn Program,
+    (lay, prog): (Layout, &dyn Program),
     si: usize,
     live: &mut u32,
+    seen: &mut Option<SeenHosts>,
 ) -> u32 {
     let Some(s) = f
         .slots
@@ -105,14 +134,33 @@ pub(super) fn retest_siblings(
     let Some(host) = f.resolve(s.attached) else {
         return 0;
     };
+    let Ok(host_u16) = u16::try_from(host) else {
+        return 0;
+    };
+    if !seen.get_or_insert(SeenHosts::EMPTY).insert(host_u16) {
+        return 0;
+    }
+    let role_bit = 1u32 << obj::ROLE;
     let mut tested = 0u32;
-    for x in gx_state::event::emit::chain_of(f.slots, host) {
+    for x in gx_state::event::emit::attached_to(f.slots, host) {
         if x == si {
             continue;
         }
-        let xb = obj_bits(f, v, prog, x);
-        put_slot(sc, lay, x, xb, *live);
-        *live |= xb;
+        let Some(xs) = f.slots.get(x).filter(|xs| on_battlefield(f, xs)) else {
+            continue;
+        };
+        let Some(xe) = chars::get(v, x).filter(|xe| is_role(prog, xe)) else {
+            continue;
+        };
+        let on = bits_slow(f, v, prog, x, xs, &xe) != 0;
+        if on || *live & role_bit != 0 {
+            if let Some(set) = sc.get_mut(lay.obj(obj::ROLE)..lay.obj(obj::ROLE + 1)) {
+                put_bit(set, x, on);
+            }
+            if on {
+                *live |= role_bit;
+            }
+        }
         tested += 1;
     }
     tested
