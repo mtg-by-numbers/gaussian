@@ -179,5 +179,9 @@ fn every_lowering_source_is_in_lower_sources() {
         listed.remove("../lower.rs"),
         "../lower.rs missing from LOWER_SOURCES"
     );
+    assert!(
+        listed.remove("../../readings.toml"),
+        "../../readings.toml missing from LOWER_SOURCES"
+    );
     assert_eq!(listed, on_disk, "LOWER_SOURCES drifted from src/lower/");
 }

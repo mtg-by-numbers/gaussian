@@ -22,10 +22,11 @@ const MAX_TMP_ATTEMPTS: usize = 16;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
-/// Every lowering source file hashed into [`key`]: `lower.rs` and every
-/// module under `src/lower/` except `key_tests.rs`.
+/// Every lowering source file hashed into [`key`]: `lower.rs`, `readings.toml`,
+/// and every module under `src/lower/` except `key_tests.rs`.
 pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("../lower.rs", SOURCE),
+    ("../../readings.toml", include_str!("../../readings.toml")),
     ("ability.rs", include_str!("ability.rs")),
     ("ability/parts.rs", include_str!("ability/parts.rs")),
     ("ability/unions.rs", include_str!("ability/unions.rs")),
@@ -290,8 +291,13 @@ mod key_tests {
         reversed.reverse();
         assert_eq!(sources_digest(LOWER_SOURCES), sources_digest(&reversed));
 
-        // Editing lower.rs or any submodule (e.g. mana.rs) changes the key.
-        for target in ["../lower.rs", "mana.rs", "ability/parts.rs"] {
+        // Editing lower.rs, readings.toml or any submodule (e.g. mana.rs) changes the key.
+        for target in [
+            "../lower.rs",
+            "../../readings.toml",
+            "mana.rs",
+            "ability/parts.rs",
+        ] {
             let mut mutated = LOWER_SOURCES.to_vec();
             let entry = mutated
                 .iter_mut()

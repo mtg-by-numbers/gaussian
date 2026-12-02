@@ -1,0 +1,13 @@
+# Reviewed reading selections for faces with several readings that differ in
+# `gx-ir`.
+#
+# Design: docs/hld/02-ir-program-filters.md.
+#
+# Every entry must carry a Comprehensive Rules citation (`CR <number>`) or a
+# dated ruling citation (`ruling <YYYY-MM-DD> <text>`).
+#
+# [[select]]
+# oracle_id = "<oracle id>"
+# face = 0
+# reading = 0
+# cite = "CR 603.2c"
