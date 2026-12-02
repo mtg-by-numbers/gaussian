@@ -252,8 +252,10 @@ impl<G: Layout> Game<G> {
         let before = self.before(None, &[0; 8]);
         let recheck = self.unchecked_targets(a.verb);
         let mut n = 0;
-        // CR 103.5: a mulligan shuffles the mulliganing seat's library.
-        if a.verb == Verb::Mulligan {
+        // CR 103.5: a mulligan shuffles the mulliganing seat's library; a
+        // library search choice (CR 701.23) may shuffle the searching seat's
+        // library when the choice finishes and resolution continues.
+        if matches!(a.verb, Verb::Mulligan | Verb::Choose) {
             self.tape.asker = Some(a.seat.0);
         }
         for ans in answers {

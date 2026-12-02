@@ -41,6 +41,60 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     },
 ];
 
+/// Applies `token-kind` row mutations for a single predefined token def.
+fn mutate_kind(kind: &str, mutation: Mutation, row: &mut Row) -> Result<(), String> {
+    let Mutation::Cr2Tokens(m) = mutation else {
+        return Ok(());
+    };
+    match (kind, m) {
+        ("Shard", M::ShardDrawsFirst) => {
+            if let Some(a) = row.abilities.first_mut() {
+                // CR 111.10e broken: draw a card, then scry 1.
+                a.ops = super::routine(Some(
+                    "DRAW ctx.controller, #1; SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; RET",
+                ))?;
+            }
+        }
+        ("Mutagen", M::MutagenCounterLost) => {
+            if let Some(a) = row.abilities.first_mut() {
+                // CR 111.10v broken: the ability does not add the +1/+1 counter.
+                a.ops = super::routine(Some("RET"))?;
+            }
+        }
+        ("Lander", M::LanderEntersUntapped) => {
+            if let Some(a) = row.abilities.first_mut() {
+                // CR 111.10u broken: PUT_ONTO_BATTLEFIELD flag 0 (untapped) instead of 1 (tapped).
+                a.ops = super::routine(Some(
+                    "LOAD r0, #1; SEARCH r0, #0, ctx.controller; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #0; NEXT #2; SHUFFLE ctx.controller; RET",
+                ))?;
+            }
+        }
+        ("Powerstone" | "Vibranium", M::RestrictionIgnored) => {
+            // CR 111.10h, 106.6 broken: the token's mana carries class 0 (unrestricted).
+            use gx_state::event::mana;
+            for a in &mut row.abilities {
+                for c in &mut a.consts {
+                    let k = mana::key_of(*c);
+                    *c = mana::word(
+                        mana::key(0, mana::ty(k), mana::attr(k)),
+                        mana::count(*c) as u8,
+                    );
+                }
+            }
+        }
+        // CR 111.10: the predefined token has the abilities it lists.
+        (_, M::KindEffectsLost) => {
+            for a in &mut row.abilities {
+                a.ops = vec![Op::ZERO; 1];
+            }
+        }
+        // CR 111.10a to 111.10x: its types and subtypes.
+        (_, M::KindTypesLost) => row.face.types = 0,
+        _ => {}
+    }
+    Ok(())
+}
+
 /// The `tokens` lane's part of def `i`'s row.
 pub(super) fn row(
     d: &Def,
@@ -80,42 +134,8 @@ pub(super) fn row(
             "BATCH_OPEN; MANIFEST r0, ctx.controller, #1; MANIFEST r1, ctx.controller, #1; BATCH_CLOSE;",
         )))?;
     }
-    if w.kind.as_deref() == Some("Shard")
-        && mutation == Mutation::Cr2Tokens(M::ShardDrawsFirst)
-        && let Some(a) = row.abilities.first_mut()
-    {
-        // CR 111.10e broken: draw a card, then scry 1.
-        a.ops = super::routine(Some(
-            "DRAW ctx.controller, #1; SCRY ctx.controller, #1, ctx.controller; SET_OP s0, s0, #0; RET",
-        ))?;
-    }
-    if matches!(w.kind.as_deref(), Some("Powerstone" | "Vibranium"))
-        && mutation == Mutation::Cr2Tokens(M::RestrictionIgnored)
-    {
-        // CR 111.10h, 106.6 broken: the token's mana carries class 0 (unrestricted).
-        use gx_state::event::mana;
-        for a in &mut row.abilities {
-            for c in &mut a.consts {
-                let k = mana::key_of(*c);
-                *c = mana::word(
-                    mana::key(0, mana::ty(k), mana::attr(k)),
-                    mana::count(*c) as u8,
-                );
-            }
-        }
-    }
-    if w.kind.is_some() {
-        match mutation {
-            // CR 111.10: the predefined token has the abilities it lists.
-            Mutation::Cr2Tokens(M::KindEffectsLost) => {
-                for a in &mut row.abilities {
-                    a.ops = vec![Op::ZERO; 1];
-                }
-            }
-            // CR 111.10a to 111.10x: its types and subtypes.
-            Mutation::Cr2Tokens(M::KindTypesLost) => row.face.types = 0,
-            _ => {}
-        }
+    if let Some(kind) = w.kind.as_deref() {
+        mutate_kind(kind, mutation, row)?;
     }
     // CR 701.40g broken: an instant or sorcery card with no spell routine
     // reads as a creature in the card table so TURN_FACE_UP turns it face up.

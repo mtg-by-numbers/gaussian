@@ -16,7 +16,7 @@
 //! reads it in `run::engine::program::cr2_tokens`. Parsing is tooling: it
 //! allocates.
 
-use super::ability::{Activated, FilterWords, LegWord, Owner, Triggered};
+use super::ability::{Activated, Aim, FilterWords, LegWord, Owner, Triggered};
 use super::face::keyword;
 use super::statics::{Scope, SubOp, SubStatic};
 use super::{Def, Problem, Word};
@@ -39,6 +39,10 @@ pub struct Cr2TokensWords {
 const ARTIFACT: u16 = 1 << 0;
 const CREATURE: u16 = 1 << 3;
 const ENCHANTMENT: u16 = 1 << 5;
+const LAND: u16 = 1 << 8;
+
+/// Supertype bits (02-signature order).
+const BASIC: u8 = 1 << 0;
 
 /// Colour bits, W U B R G at 0 to 4.
 const BLACK: u8 = 1 << 2;
@@ -206,13 +210,73 @@ fn role_kind(name: &str) -> Option<Kind> {
     })
 }
 
+/// A colourless artifact predefined token with `subtypes` and `abilities`.
+fn artifact_kind(subtypes: &'static [&'static str], abilities: Vec<Activated>) -> Kind {
+    Kind {
+        types: ARTIFACT,
+        subtypes,
+        colours: 0,
+        pt: None,
+        attach: 0,
+        enchant: None,
+        abilities,
+        statics: Vec::new(),
+        triggers: Vec::new(),
+    }
+}
+
+/// A sorcery-speed `{COST}, {T}, Sacrifice this token: ASM` colourless artifact
+/// predefined token (Lander, Mutagen).
+fn sorcery_artifact(subtypes: &'static [&'static str], cost: &str, does: &str, aim: Aim) -> Kind {
+    let mut a = ability(cost, true, true, does, &[]);
+    a.sorcery = true;
+    a.aim = aim;
+    artifact_kind(subtypes, vec![a])
+}
+
+/// Sorcery-speed predefined artifact tokens (Lander, Mutagen; CR 111.10u,
+/// 111.10v — letter pairing follows issue #1080 order; pin carries no text).
+fn sorcery_artifact_kind(name: &str) -> Option<Kind> {
+    match name {
+        // CR 111.10u: "{2}, {T}, Sacrifice this token: Search your library for a
+        // basic land card, put it onto the battlefield tapped, then shuffle.
+        // Activate only as a sorcery."
+        "Lander" => Some(sorcery_artifact(
+            &["Lander"],
+            "{2}",
+            "LOAD r0, #1; SEARCH r0, #0, ctx.controller; FOR_EACH_IN r1, s0, #5; PUT_ONTO_BATTLEFIELD r1, ctx.controller, #1; NEXT #2; SHUFFLE ctx.controller; RET",
+            Aim {
+                filters: vec![FilterWords {
+                    types: LAND,
+                    supertypes: BASIC,
+                    zone: gx_view::ce::part::zone_bit::LIBRARY,
+                    ..FilterWords::default()
+                }],
+                ..Aim::default()
+            },
+        )),
+        // CR 111.10v: "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on
+        // target creature. Activate only as a sorcery."
+        "Mutagen" => Some(sorcery_artifact(
+            &["Mutagen"],
+            "{1}",
+            "ADD_COUNTERS r0, #1, #1; RET",
+            Aim {
+                targets: vec![TargetKind::Creature],
+                ..Aim::default()
+            },
+        )),
+        _ => None,
+    }
+}
+
 /// The predefined token `name` (CR 111.10): Treasure, Food, Gold, Walker,
-/// Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster,
-/// RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or
-/// RoleYoungHero. The others (Incubator, Map, Junk, Lander, Mutagen) are not
+/// Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Lander, Mutagen,
+/// RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous,
+/// RoleWicked or RoleYoungHero. The others (Incubator, Map, Junk) are not
 /// yet built in the scenario card table.
 fn kind(name: &str) -> Option<Kind> {
-    if let Some(r) = role_kind(name) {
+    if let Some(r) = role_kind(name).or_else(|| sorcery_artifact_kind(name)) {
         return Some(r);
     }
     let draw = "DRAW ctx.controller, #1; RET";
@@ -227,22 +291,11 @@ fn kind(name: &str) -> Option<Kind> {
         a.class = POWERSTONE_CLASS;
         a
     };
-    let artifact = |subtypes: &'static [&'static str], abilities| Kind {
-        types: ARTIFACT,
-        subtypes,
-        colours: 0,
-        pt: None,
-        attach: 0,
-        enchant: None,
-        abilities,
-        statics: Vec::new(),
-        triggers: Vec::new(),
-    };
     Some(match name {
         // CR 111.10a: "{T}, Sacrifice this token: Add one mana of any color."
-        "Treasure" => artifact(&["Treasure"], any_colour("", true)),
+        "Treasure" => artifact_kind(&["Treasure"], any_colour("", true)),
         // CR 111.10b: "{2}, {T}, Sacrifice this token: You gain 3 life."
-        "Food" => artifact(
+        "Food" => artifact_kind(
             &["Food"],
             vec![ability(
                 "{2}",
@@ -253,7 +306,7 @@ fn kind(name: &str) -> Option<Kind> {
             )],
         ),
         // CR 111.10c: "Sacrifice this token: Add one mana of any color."
-        "Gold" => artifact(&["Gold"], any_colour("", false)),
+        "Gold" => artifact_kind(&["Gold"], any_colour("", false)),
         // CR 111.10d: a 2/2 black Zombie creature token named Walker.
         "Walker" => Kind {
             types: CREATURE,
@@ -267,22 +320,22 @@ fn kind(name: &str) -> Option<Kind> {
             triggers: Vec::new(),
         },
         // CR 111.10f: "{2}, Sacrifice this token: Draw a card."
-        "Clue" => artifact(&["Clue"], vec![ability("{2}", false, true, draw, &[])]),
+        "Clue" => artifact_kind(&["Clue"], vec![ability("{2}", false, true, draw, &[])]),
         // CR 111.10g: "{1}, {T}, Discard a card, Sacrifice this token: Draw a card."
         "Blood" => {
             let mut a = ability("{1}", true, true, draw, &[]);
             a.costs.insert(0, LegWord::Discard(1, Default::default()));
-            artifact(&["Blood"], vec![a])
+            artifact_kind(&["Blood"], vec![a])
         }
         // CR 111.10h: a colourless Powerstone artifact, "{T}: Add {C}. This
         // mana can't be spent to cast a nonartifact spell."
-        "Powerstone" => artifact(&["Powerstone"], vec![powerstone_mana()]),
+        "Powerstone" => artifact_kind(&["Powerstone"], vec![powerstone_mana()]),
         // Colourless Vibranium artifact with the same restricted mana ability.
-        "Vibranium" => artifact(&["Vibranium"], vec![powerstone_mana()]),
+        "Vibranium" => artifact_kind(&["Vibranium"], vec![powerstone_mana()]),
         // CR 111.10x: a red and green artifact, "{T}: Add {R} or {G}."
         "Heartwood" => Kind {
             colours: RED | GREEN,
-            ..artifact(
+            ..artifact_kind(
                 &["Heartwood"],
                 vec![
                     ability(
@@ -329,13 +382,13 @@ fn kind(name: &str) -> Option<Kind> {
 fn token_kind(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let name = c.word(
-        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
+        "a predefined token (Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked, RoleYoungHero)",
     )?;
     let Some(k) = kind(name) else {
         return err(
             line,
             format!(
-                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
+                "token-kind {name:?}: Treasure, Food, Gold, Walker, Clue, Blood, Powerstone, Heartwood, Shard, Vibranium, Lander, Mutagen, RoleMonster, RoleCursed, RoleRoyal, RoleSorcerer, RoleVirtuous, RoleWicked or RoleYoungHero"
             ),
         );
     };

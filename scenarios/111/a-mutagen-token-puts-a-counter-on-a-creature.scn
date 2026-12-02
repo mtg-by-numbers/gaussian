@@ -1,0 +1,58 @@
+# A Mutagen token is a colourless Mutagen artifact token with "{1}, {T},
+# Sacrifice this token: Put a +1/+1 counter on target creature. Activate
+# only as a sorcery" (CR 111.10, 111.10v).
+scenario a-mutagen-token-puts-a-counter-on-a-creature
+cites 111.10 111.10v
+source cr-rule 111.10v
+seats 2
+format duel
+tag token
+def "Spore Cache" sorcery cost {G} token 1 "Spore Piece"
+def "Spore Piece" token-kind Mutagen
+def "Ridge Cat" creature 2/2
+def "Quick Spark" instant cost {0} does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 hand "Spore Cache" as @cache
+card p1 hand "Quick Spark" as @spark
+card p1 battlefield "Ridge Cat" as @cat
+mana p1 {G}{1}
+await @spore "Spore Piece"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @cache
+p1 pass
+p2 pass
+
+[expect]
+tokens p1 1 artifact
+subtype @spore Mutagen
+offered activate @spore
+
+[actions]
+p1 cast @spark
+
+[expect]
+not-offered activate @spore
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+offered activate @spore
+
+[actions]
+p1 activate @spore target @cat
+p1 pass
+p2 pass
+
+[expect]
+counter @cat +1/+1 1
+power @cat 3
+toughness @cat 3
+tokens p1 0
