@@ -179,6 +179,76 @@ macro_rules! scale_rows {
 static S4: [Bench; 7] = scale_rows!(n4, 4);
 static S8: [Bench; 7] = scale_rows!(n8, 8);
 
+// Report-only policy-cost benches at four seats: each baseline paired with a
+// `Replay` row over the same recorded four-seat Commander game, outside
+// `all()` and the committed baseline (`docs/hld/26-policies.md`).
+static P4: [Bench; 8] = [
+    Bench {
+        name: "policy_first",
+        seats: 4,
+        per: 1,
+        unit: "one four-seat Commander game with policy first through gx_policy::answer; skips with no release",
+        run: crate::policy_cost::policy_first,
+        waiting: "",
+    },
+    Bench {
+        name: "policy_first_replay",
+        seats: 4,
+        per: 1,
+        unit: "the same Commander game with Replay of first's recorded answers; skips with no release",
+        run: crate::policy_cost::policy_first_replay,
+        waiting: "",
+    },
+    Bench {
+        name: "policy_random",
+        seats: 4,
+        per: 1,
+        unit: "one four-seat Commander game with policy random through gx_policy::answer; skips with no release",
+        run: crate::policy_cost::policy_random,
+        waiting: "",
+    },
+    Bench {
+        name: "policy_random_replay",
+        seats: 4,
+        per: 1,
+        unit: "the same Commander game with Replay of random's recorded answers; skips with no release",
+        run: crate::policy_cost::policy_random_replay,
+        waiting: "",
+    },
+    Bench {
+        name: "policy_fixed",
+        seats: 4,
+        per: 1,
+        unit: "one four-seat Commander game with policy fixed through gx_policy::answer; skips with no release",
+        run: crate::policy_cost::policy_fixed,
+        waiting: "",
+    },
+    Bench {
+        name: "policy_fixed_replay",
+        seats: 4,
+        per: 1,
+        unit: "the same Commander game with Replay of fixed's recorded answers; skips with no release",
+        run: crate::policy_cost::policy_fixed_replay,
+        waiting: "",
+    },
+    Bench {
+        name: "policy_heuristic",
+        seats: 4,
+        per: 1,
+        unit: "one four-seat Commander game with policy heuristic through gx_policy::answer; skips with no release",
+        run: crate::policy_cost::policy_heuristic,
+        waiting: "",
+    },
+    Bench {
+        name: "policy_heuristic_replay",
+        seats: 4,
+        per: 1,
+        unit: "the same Commander game with Replay of heuristic's recorded answers; skips with no release",
+        run: crate::policy_cost::policy_heuristic_replay,
+        waiting: "",
+    },
+];
+
 /// Every bench at four seats, then at eight.
 pub fn all() -> impl Iterator<Item = &'static Bench> {
     N4.iter().chain(N8.iter())
@@ -190,9 +260,16 @@ pub fn scaling() -> impl Iterator<Item = &'static Bench> {
     S4.iter().chain(S8.iter())
 }
 
-/// The bench `name` at `seats`, from [`all`] or [`scaling`].
+/// The policy-cost benches at four seats (not in [`all`]: report-only,
+/// outside the baseline).
+pub fn policy_cost() -> impl Iterator<Item = &'static Bench> {
+    P4.iter()
+}
+
+/// The bench `name` at `seats`, from [`all`], [`scaling`] or [`policy_cost`].
 pub fn find(name: &str, seats: u8) -> Option<&'static Bench> {
     all()
         .chain(scaling())
+        .chain(policy_cost())
         .find(|b| b.name == name && b.seats == seats)
 }

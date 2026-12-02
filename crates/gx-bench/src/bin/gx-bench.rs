@@ -15,25 +15,26 @@ gx_alloc::install!();
 
 use std::process::ExitCode;
 
+fn list(benches: impl Iterator<Item = &'static gx_bench::suite::Bench>) -> ExitCode {
+    for b in benches {
+        println!(
+            "{}\t{}\t{}\t{}\t{}",
+            b.name, b.seats, b.per, b.waiting, b.unit
+        );
+    }
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--list") {
-        for b in gx_bench::suite::all() {
-            println!(
-                "{}\t{}\t{}\t{}\t{}",
-                b.name, b.seats, b.per, b.waiting, b.unit
-            );
-        }
-        return ExitCode::SUCCESS;
+        return list(gx_bench::suite::all());
     }
     if args.first().map(String::as_str) == Some("--list-scale") {
-        for b in gx_bench::suite::scaling() {
-            println!(
-                "{}\t{}\t{}\t{}\t{}",
-                b.name, b.seats, b.per, b.waiting, b.unit
-            );
-        }
-        return ExitCode::SUCCESS;
+        return list(gx_bench::suite::scaling());
+    }
+    if args.first().map(String::as_str) == Some("--list-policy") {
+        return list(gx_bench::suite::policy_cost());
     }
     if args.first().map(String::as_str) == Some("--decks") {
         return ExitCode::from(gx_bench::real_cmdr::names::run(&args[1..]));

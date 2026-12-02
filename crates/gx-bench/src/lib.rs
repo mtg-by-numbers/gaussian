@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod policy_cost;
 pub mod prog;
 pub mod real;
 pub mod real_cmdr;
