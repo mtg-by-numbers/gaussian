@@ -12,17 +12,20 @@
 #       Exits 1 unless load1/core < 0.1 and no process of this user other than
 #       the shell is above 5% CPU (checked via `ps -eo`).
 #
-#   run --out DIR --decks DIR [--seats 2] [--rounds 6] [--target-secs 3]
+#   run --out DIR --decks DIR [--seats 2|4] [--parity] [--parity-only]
+#       [--parity-games N] [--parity-py PATH] [--seed-list FILE] [--trace-verbose]
+#       [--perf-policies "canon-fixed canon-random"] [--rounds 6] [--target-secs 3]
 #       [--core N] [--sweep "1 8 all"] [--instructions auto|perf|none]
 #       [--manifest FILE] name=path [name=path ...]
-#       Runs `check` (no override), then scripts/perf-compare-run.py: per
-#       engine a 0-game memory floor, a warm run that sizes its game count G,
-#       then R rounds in rotated engine order of G and 3G games pinned to one
-#       core (GOMAXPROCS=1) under `perf stat -e instructions:u`, differenced
-#       over 2G: wall ns per game and per decision, CPU ns per game,
-#       instructions per game and per decision, with median, mean, stdev, CV,
-#       min and max over the rounds; then the core sweep. One results file:
-#       DIR/results.json (never under /tmp).
+#       Runs `check` (no override), then scripts/perf-compare-run.py. With
+#       --parity (default --seats 4), runs a parity phase first (gaussian deals
+#       start.jsonl after the chance filter, each engine writes canon-fixed and
+#       canon-random traces, parity.py compares), then runs timed perf rounds on
+#       the same start (rows are valid only when their trace_hash matches the
+#       parity run's). Otherwise runs per-engine 0-game floor, warm sizing, R
+#       rotated rounds of G and 3G games pinned to one core (GOMAXPROCS=1) under
+#       `perf stat -e instructions:u` differenced over 2G, and core sweep. One
+#       results file: DIR/results.json (never under /tmp).
 #
 #   report --in RESULTS_JSON | --out DIR
 #       Print the results as a Markdown table, plus digest agreement.
@@ -43,7 +46,7 @@ usage() {
 	cat >&2 <<'EOF'
 Usage:
   perf-compare.sh check
-  perf-compare.sh run --out DIR --decks DIR [--seats 2] [--rounds R] [--target-secs S] [--sweep "1 8 all"] [--instructions auto|perf|none] name=path ...
+  perf-compare.sh run --out DIR --decks DIR [--seats 2|4] [--parity] [--parity-only] [--parity-games N] [--rounds R] [--target-secs S] [--sweep "1 8 all"] [--instructions auto|perf|none] name=path ...
   perf-compare.sh report [--in FILE | --out DIR]
 EOF
 	exit 2
