@@ -1,0 +1,66 @@
+# A kicked permanent with an enters trigger that dies to a state-based action
+# before TriggerPut runs still preserves its kick bits and pre-departure LKI
+# (CR 702.33d, 608.2h): both a 0/0 creature and a 2/2 entering into a -2/-2
+# static die to CR 704.5f while their enters trigger sits in the pending pool,
+# and PendingLki captures their source LKI before ZoneMove clears cast_flags.
+scenario a-kicked-enters-trigger-reads-kicks-after-sba-death
+cites 702.33d 608.2h
+source cr-rule 702.33d
+seats 2
+format duel
+tag cast kicker lki sba
+def "Spore Hulk" creature 0/0 cost {1} kicker "{1}" triggered enters this "GET r1, ctx.self, #7; GAIN_LIFE ctx.controller, r1; RET"
+def "Gloom Mantle" enchantment cost {0} static pump -2/-2 creatures
+def "Briar Scout" creature 2/2 cost {1} kicker "{1}" triggered enters this "GET r1, ctx.self, #7; GAIN_LIFE ctx.controller, r1; RET"
+
+[setup]
+card p1 hand "Spore Hulk" as @hulk
+card p1 hand "Spore Hulk" as @plain
+card p1 hand "Gloom Mantle" as @gloom
+card p1 hand "Briar Scout" as @scout
+mana p1 {C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: kicked 0/0 enters, enters trigger pends, SBA 704.5f kills it before
+# TriggerPut; trigger still reads KICKS = 1 from captured source LKI.
+[actions]
+p1 cast @hulk kick 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @hulk graveyard
+life p1 21
+
+# Case 2: control unkicked 0/0 dies to SBA 704.5f before TriggerPut; reads 0.
+[actions]
+p1 cast @plain kick 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @plain graveyard
+life p1 21
+
+# Case 3: kicked 2/2 enters into a -2/-2 static, dies to SBA 704.5f before
+# TriggerPut; trigger still reads KICKS = 1 from captured source LKI.
+[actions]
+p1 cast @gloom
+p1 pass
+p2 pass
+p1 cast @scout kick 1
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @scout graveyard
+life p1 22

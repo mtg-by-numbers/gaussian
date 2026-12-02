@@ -48,6 +48,9 @@ group! {
     KickerCostFree,
     /// Kicked status flags are cleared from spells before resolution (CR 702.33d-f).
     KickerFlagLost,
+    /// Source LKI captured onto a pending trigger before `TriggerPut` is dropped
+    /// once the triggered ability reaches the stack (CR 702.33d, 608.2h).
+    PendingLkiDropped,
     /// A spell's announced X is cleared on the stack (CR 202.3e).
     StackXForgotten,
     /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
@@ -88,6 +91,14 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AffinityCountsNothing, &["702.41a"]),
 ];
 
+/// Claim-scoped wrong engines of this group, each with its CR ids and the
+/// scenario stems it must kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::PendingLkiDropped,
+    &["702.33d", "608.2h"],
+    &["a-kicked-enters-trigger-reads-kicks-after-sba-death"],
+)];
+
 impl super::hooks::Hooks for M {
     fn after<G: crate::run::engine::Layout>(
         self,
@@ -100,6 +111,28 @@ impl super::hooks::Hooks for M {
                 for s in g.g.regions().slots.iter_mut() {
                     if s.stack_source == 0 {
                         s.cast_flags &= !gx_prog::casting::kick::MASK;
+                    }
+                }
+            }
+            M::PendingLkiDropped => {
+                let stack = gx_state::zone::stack(g.n());
+                let len = g.g.regions().slots.len();
+                for si in 0..len {
+                    let s = g.g.regions().slots[si];
+                    let src_gone = s.stack_source != 0
+                        && gx_state::store::resolve(
+                            g.g.regions().slots,
+                            gx_state::store::ObjRef::from_u32(s.stack_source),
+                        )
+                        .is_none();
+                    if s.zone == stack
+                        && src_gone
+                        && s.cast_flags & gx_state::event::push_ability::ACTIVATED == 0
+                        && s.cast_flags & gx_state::event::push_ability::LKI_MASK != 0
+                    {
+                        g.write_slot(si, |sl| {
+                            sl.cast_flags &= !gx_state::event::push_ability::LKI_MASK;
+                        });
                     }
                 }
             }

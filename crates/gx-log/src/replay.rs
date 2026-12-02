@@ -595,6 +595,7 @@ pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usiz
             }
             Some(n)
         }
+        EventKind::PendingLki => Some(TRIG_LKI_WORDS),
         EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
         // The header word and the slot ids it counts (`staged` starts at it).
         EventKind::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
@@ -693,6 +694,7 @@ fn apply<St: ReplayStore>(
             EventKind::FramePush
             | EventKind::CeAdd
             | EventKind::TriggerPend
+            | EventKind::PendingLki
             | EventKind::DelayedAdd
             | EventKind::LibraryOrder,
         ) if ev.a != NO_BODY || ev.event_kind() != Some(EventKind::FramePush) => {

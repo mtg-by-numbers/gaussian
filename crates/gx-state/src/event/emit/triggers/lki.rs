@@ -136,4 +136,47 @@ impl<B: MarkOps> Regions<'_, B> {
             x.refs -= n;
         }
     }
+
+    /// `PendingLki` (CR 603.3, 608.2h, 702.33d): captures a source LKI image
+    /// (32-word staged payload at `ev.a`) onto a live pending trigger row
+    /// (`ev.c`) whose `source_lki` is `NO_LKI` when its source leaves its zone
+    /// before `TriggerPut`.
+    pub(in crate::event::emit) fn fold_pending_lki(
+        &mut self,
+        ev: &Event,
+        payload: &[u16],
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let row = ev.c() as usize;
+        if row >= self.pending.len() || is_free(self.pending_free, row) {
+            return Err(EmitError::Stale(ev.c()));
+        }
+        let mut p = self
+            .pending
+            .get(row)
+            .copied()
+            .ok_or(EmitError::Stale(ev.c()))?;
+        let bad = EmitError::BadOperand(K::PendingLki);
+        let words = payload.get(ev.a as usize..).ok_or(bad)?;
+        let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;
+        if p.source_lki != NO_LKI {
+            return Ok((ObjRef::NONE, Touched::default()));
+        }
+        let (lki_row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
+        // Journal everything first (all or nothing, REVIEW-main F4).
+        self.lki_save(lki_row, fresh, ev.batch)?;
+        self.save_row(
+            region::PENDING,
+            target::PENDING,
+            Pending::SIZE * row,
+            &pending_to_bytes(&p),
+            ev.batch,
+        )?;
+        // Then write.
+        self.lki_hold(lki_row, fresh, &img, 1);
+        p.source_lki = lki_row as u16;
+        if let Some(x) = self.pending.get_mut(row) {
+            *x = p;
+        }
+        Ok((ObjRef::NONE, Touched::default()))
+    }
 }

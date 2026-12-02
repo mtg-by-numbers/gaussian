@@ -1,0 +1,76 @@
+//! Empty-batch and quiet-batch commit paths of `gx-core::act` (D4).
+
+use gx_state::event::{EmitStore, Event, EventKind as K, commit_guard, emit, guard, undo_guard};
+use gx_state::journal::{FullLog, Journal, MarkOps};
+
+use super::{ActError, draw_nth, take_batch};
+
+/// A batch with no row left. One that took its id (a `Replace` batch whose
+/// every row was dropped after its choice, CR 614.6, 616.1) names it in an
+/// `EmptyBatch` row, so replay takes the ids live play took (#486).
+pub(super) fn empty_batch<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    (g, d, log): (&mut G, &mut G::Derived, &mut L),
+    batch: u16,
+) -> Result<(), ActError> {
+    let ev = Event::new(K::EmptyBatch, batch);
+    let taken = *g.regions().batch_next != batch;
+    let r = taken.then(|| emit::<J, L, G>(g, d, log, &ev, &[]));
+    r.transpose()
+        .map(|_| ())
+        .map_err(|err| ActError::Emit { row: 0, err })
+}
+
+/// Phase 3 alone, for a batch `listen::unheard` cleared. With no mark open one
+/// row is emitted before its batch id is taken: `emit` changes nothing on
+/// an error, and taking the id journals nothing and cannot fail, so the
+/// pair is all or nothing with no guard. Otherwise the batch runs under the
+/// guard as `commit` runs it. Rows, ids and journal bytes are those of
+/// `commit` (no phase-2 or phase-4 match, so no `TriggerPend`).
+pub(super) fn quiet<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &[Event],
+    batch: u16,
+    payload: &[u16],
+) -> Result<(), ActError> {
+    if let [ev] = rows
+        && !g.regions().mb.is_open()
+    {
+        let mut row = Event { batch, ..*ev };
+        if row.event_kind() == Some(K::Draw) {
+            row.a = draw_nth(g, row.seat(), 0);
+        }
+        emit::<J, L, G>(g, d, log, &row, payload).map_err(|err| ActError::Emit { row: 0, err })?;
+        return take_batch(g, batch);
+    }
+    let m = guard::<J, L, G>(g, log).map_err(|e| ActError::Batch(e.into()))?;
+    if let Err(err) = emit_rows::<J, L, G>(g, d, log, rows, batch, payload) {
+        undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
+        return Err(err);
+    }
+    commit_guard(g, m).map_err(|e| ActError::Batch(gx_state::event::EmitError::Mark(e)))
+}
+
+/// Phase 3: takes the batch id, then emits every row in order.
+pub(super) fn emit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    rows: &[Event],
+    batch: u16,
+    payload: &[u16],
+) -> Result<(), ActError> {
+    take_batch(g, batch)?;
+    for (i, ev) in rows.iter().enumerate() {
+        // The current top is the k-th card phase 2 named (`resolved`):
+        // the batch's earlier draws took the k cards above it.
+        let mut row = Event { batch, ..*ev };
+        if row.event_kind() == Some(K::Draw) {
+            row.a = draw_nth(g, row.seat(), 0);
+        }
+        emit::<J, L, G>(g, d, log, &row, payload)
+            .map_err(|err| ActError::Emit { row: i as u16, err })?;
+    }
+    Ok(())
+}

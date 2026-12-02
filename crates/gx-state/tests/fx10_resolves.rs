@@ -170,6 +170,7 @@ fn a_row_naming_a_pool_row_resolves_while_it_is_used() {
         row(K::ShieldEnd).with_c(0),
         row(K::DelayedEnd).with_c(0),
         row(K::TriggerPut).with_c(0).with_cause(1),
+        row(K::PendingLki).with_c(0),
     ];
     for r in &ends {
         assert!(!w.ok(r, None), "{:?} free", r.event_kind());
@@ -224,7 +225,7 @@ fn a_row_naming_a_source_by_record_resolves_after_the_source_ceased() {
 /// `operands_resolve` move together.
 #[test]
 fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
-    const NAMING: [K; 33] = [
+    const NAMING: [K; 34] = [
         K::ZoneMove,
         K::Tap,
         K::Untap,
@@ -258,6 +259,7 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
         K::ShieldEnd,
         K::DelayedEnd,
         K::TriggerPut,
+        K::PendingLki,
     ];
     const LKI_RECORD: [K; 4] = [K::PushAbility, K::TriggerPend, K::DelayedAdd, K::CeAdd];
     let mut w = World::new();
