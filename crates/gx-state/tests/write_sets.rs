@@ -21,7 +21,8 @@ use gx_state::event::emit::{
 use gx_state::event::facet;
 use gx_state::event::verify::StoreFacets;
 use gx_state::event::{
-    EmitError, Event, EventKind as K, FOLDED, Purpose, SourceFlag, WRITES, emit,
+    EmitError, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, WRITES, counter,
+    designation, emit,
 };
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
@@ -338,6 +339,27 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             pre(g, d, Event::new(K::TriggerPend, 1), &w[..n]);
             Event::new(K::PendingLki, 1).with_c(0)
         }
+        K::Unattach => Event::new(K::Unattach, 1).with_a(g.obj(21).unwrap().to_u32()),
+        K::AddCounters => Event::new(K::AddCounters, 1)
+            .with_a(objs[0])
+            .with_c(u32::from(counter::KEYWORD_FROM) | 1 << 8),
+        // Object branches (`SEAT_NONE`): commander on `board()`, protector on `loaded()`.
+        K::Designate | K::Undesignate => {
+            let c = if g.slots[20].damage == 0 {
+                u32::from(designation::COMMANDER) | 1 << 8 | 1 << 16
+            } else {
+                u32::from(designation::PROTECTOR) | 1 << 8
+            };
+            let set = Event::new(K::Designate, 1).with_a(objs[0]).with_c(c);
+            if k == K::Designate {
+                set
+            } else {
+                pre(g, d, set, &[]);
+                Event::new(K::Undesignate, 1)
+                    .with_a(objs[0])
+                    .with_c(c & 0xff)
+            }
+        }
         K::DropTurn => {
             pre(g, d, Event::new(K::AddTurn, 1).with_seat(1), &[]);
             Event::new(K::DropTurn, 1).with_seat(1)
@@ -421,10 +443,7 @@ const UNREACHED: &[(K, &[&str])] = &[
     (K::TurnFaceUp, &["KNOWN", "CHARS_BASE"]),
     (K::TurnFaceDown, &["CHARS_BASE"]),
     (K::SetFace, &["DESIGNATION", "PILE"]),
-    (K::Unattach, &["ATTACH"]),
     (K::ControlChange, &["TIMESTAMP", "CONTROL_SINCE", "COMBAT"]),
-    (K::AddCounters, &["TIMESTAMP", "COUNTERS"]),
-    (K::RemoveCounters, &["COUNTERS"]),
     (K::MarkDamage, &["DEATHTOUCHED"]),
     (K::ClearDamage, &["DEATHTOUCHED"]),
     (K::DamageDealt, &["TALLY", "CMDR_DAMAGE"]),
@@ -511,7 +530,7 @@ fn every_fold_writes_only_its_write_set() {
                 for &b in &b_s {
                     for &c in &c_s {
                         for cause in 0..2u8 {
-                            for seat in 0..2u8 {
+                            for seat in [0u8, 1, SEAT_NONE] {
                                 let ev = Event::new(k, 1)
                                     .with_a(a)
                                     .with_b(b)
