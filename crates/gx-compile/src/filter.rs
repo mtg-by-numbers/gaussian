@@ -185,6 +185,7 @@ fn literal(f: &Filter, neg: bool, site: Site, table: &Subtypes) -> Result<Lit, R
         Filter::Blocking => st(status::BLOCKING),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
+        Filter::Spell => st(status::SPELL),
         Filter::Keyword(k) => sig_lit(keyword_at(*k)?, neg),
         Filter::Controller(r) => Lit::Patch(relation_patch(*r, false, neg)),
         Filter::Owner(r) => Lit::Patch(relation_patch(*r, true, neg)),

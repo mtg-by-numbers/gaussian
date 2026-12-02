@@ -96,7 +96,8 @@ fn filter(f: &Filter, hi: &mut u8) {
         | Filter::Token
         | Filter::Card
         | Filter::Permanent
-        | Filter::Keyword(_) => {}
+        | Filter::Keyword(_)
+        | Filter::Spell => {}
     }
 }
 
@@ -183,7 +184,11 @@ fn effects(list: &[Effect], hi: &mut u8) {
                 recipient(to, hi);
                 value(amount, hi);
             }
-            Effect::Destroy(s) | Effect::Tap(s) | Effect::Untap(s) | Effect::Move(s, _) => {
+            Effect::Destroy(s)
+            | Effect::Counter(s)
+            | Effect::Tap(s)
+            | Effect::Untap(s)
+            | Effect::Move(s, _) => {
                 obj_set(s, hi);
             }
             Effect::AddCounters { on, count, .. } => {

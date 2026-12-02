@@ -57,6 +57,8 @@ pub mod status {
     pub const ATTACKING: u32 = 7;
     /// Blocking (CR 506.4).
     pub const BLOCKING: u32 = 8;
+    /// A spell on the stack, not an ability (CR 112.1).
+    pub const SPELL: u32 = 11;
     /// A card (CR 108.2): not a token, copy or ability.
     pub const CARD: u32 = 13;
     /// A permanent (CR 110.1): on the battlefield.
@@ -290,7 +292,7 @@ impl Filter {
             if field(m, sig::OWNER, 8) || matches!(c.patch, patch::OWNER_EQ | patch::OWNER_NE) {
                 own |= f::OWNER;
             }
-            if field(m, sig::ZONE, 8) || field(m, sig::STATUS + status::CARD, 2) {
+            if field(m, sig::ZONE, 8) || field(m, sig::STATUS + status::SPELL, 4) {
                 own |= f::ZONE;
             }
             if field(m, sig::STATUS + status::TAPPED, 1) {

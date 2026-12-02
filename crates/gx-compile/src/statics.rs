@@ -204,6 +204,7 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Token => return Err(atom("token")),
         Filter::Card => return Err(atom("card")),
         Filter::Keyword(_) => return Err(atom("keyword")),
+        Filter::Spell => return Err(atom("spell")),
     }
     Ok(())
 }
@@ -253,6 +254,7 @@ fn scope(s: &IrScope, st: &Subtypes) -> Result<Scope, Refusal> {
                 // Another zone stays a refusal: the walk is the battlefield's.
                 Err(why)
                     if why == atom("zone")
+                        || why == atom("spell")
                         || why == atom(EMPTY_ANY_OF)
                         || why == atom(CONTRADICTORY) =>
                 {

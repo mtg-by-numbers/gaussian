@@ -35,7 +35,7 @@ const NON_PERM_CARD: u16 = 9;
 
 /// Every card is the same spell: `{R}{1}` plus an additional `{1}`.
 struct Book {
-    ops: [Op; 8],
+    ops: [Op; 16],
     n: usize,
     consts: [u32; 1],
     regs: u8,
@@ -43,7 +43,7 @@ struct Book {
 
 impl Book {
     fn new(text: &str, regs: u8) -> Self {
-        let mut ops = [Op::ZERO; 8];
+        let mut ops = [Op::ZERO; 16];
         let n = assemble(text, &mut ops).unwrap() + 1;
         Self {
             ops,
@@ -237,7 +237,8 @@ fn put_card(w: &mut World, slot: u32, card: u16, seat: u8) -> ObjRef {
     let o = w.with(|cx| {
         let b = cx.batch().unwrap();
         let to = pack_dest(zone::battlefield(4), Pos::Bottom);
-        let ev = Event::zone_move(b, slot, to, Cause::Create).with_b(u32::from(card));
+        let ev = Event::zone_move(b, slot, to, Cause::Create)
+            .with_b(u32::from(card) | u32::from(seat) << 24);
         cx.emit_with(&ev, &[]).unwrap()
     });
     w.g.slots[o.slot as usize].set_controller(seat);
@@ -408,6 +409,155 @@ fn a_spell_type_token_creation_leaves_the_register_dead() {
     assert_eq!(
         tapped, 0,
         "TAP r0 skipped because the refused creation left r0 dead"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Takes object `o` out of the game (CR 111.7): its slot is free again,
+/// at a later incarnation.
+fn cease(w: &mut World, o: ObjRef) {
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let to = pack_dest(zone::NONE, Pos::Top);
+        let ev = Event::zone_move(b, o.to_u32(), to, Cause::Cease);
+        cx.emit_with(&ev, &[]).unwrap();
+    });
+}
+
+/// Passes priority from `p` until the first `Choose` decision is posed.
+fn until_choose(w: &mut World, p: Decision) -> Decision {
+    let mut d = p;
+    for _ in 0..64 {
+        if d.kind == DecisionKind::Choose {
+            return d;
+        }
+        d = decision(w.apply(&d, 0));
+    }
+    panic!("no choice posed");
+}
+
+const BATCH_TWO_THEN_ONE_TAP: &str = "BATCH_OPEN\nCREATE_TOKEN r0, #8, ctx.controller\nCREATE_TOKEN r1, #8, ctx.controller\nBATCH_CLOSE\nCREATE_TOKEN r2, #8, ctx.controller\nTAP r1\nRET";
+
+/// CR 111.1, 400.7, 608.2b, 614.1a, 616.1 (issue #435 item 1): inside an open
+/// batch, `r1` gets the predicted ObjRef before flush. When a replacement drops
+/// the second creation at `BATCH_CLOSE`, `r1` must become dead so a subsequent
+/// creation reusing that slot (`r2`) is not tapped by `TAP r1`.
+#[test]
+fn a_creation_dropped_in_a_batch_leaves_its_register_dead() {
+    let mut w = World::new(Book::new(BATCH_TWO_THEN_ONE_TAP, 3));
+    let armed = gx_alloc::check::arm();
+    let choices = run_with_picks(
+        &mut w,
+        Some(stub::MAY_EXILE_ENTERING),
+        &[DECLINE, 0, DECLINE],
+        |_, _| {},
+    );
+    assert_eq!(choices, 3, "two choices in the batch plus one for r2");
+    let (n, tapped, _) = w.tokens();
+    assert_eq!(n, 2, "r0 and r2 created tokens; r1 was exiled");
+    assert_eq!(
+        tapped, 0,
+        "TAP r1 skipped because the dropped batch creation left r1 dead"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 111.1, 400.7, 608.2b, 616.1, 800.4a (issue #435 item 1): when the second
+/// token's controller concedes during the `BATCH_CLOSE` wait and the rebuild
+/// drops that creation row, `r1` must become dead so `TAP r1` does not tap the
+/// token `r2` later creates in the same slot.
+#[test]
+fn a_creation_dropped_by_a_concession_in_a_batch_leaves_its_register_dead() {
+    let mut w = World::new(Book::new(
+        "LOAD r7, k0\nBATCH_OPEN\nCREATE_TOKEN r0, #8, ctx.controller\nCREATE_TOKEN r1, #8, r7\nBATCH_CLOSE\nCREATE_TOKEN r2, #8, ctx.controller\nTAP r1\nRET",
+        8,
+    ));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let caster = d.seat;
+    // Choose a non-zero victim so seat 0's slots (0, 1) stay below the victim's
+    // freed deck slots: r0 takes slot 0, r1 predicts slot 1, and after the
+    // victim concedes, r2 reuses slot 1.
+    let victim: u8 = if caster == 1 { 2 } else { 1 };
+    for slot in [0u16, 1] {
+        let inc = w.g.slots[usize::from(slot)].incarnation;
+        cease(
+            &mut w,
+            ObjRef {
+                slot,
+                incarnation: inc,
+            },
+        );
+    }
+    w.book.consts[0] = u32::from(victim);
+    put_card(&mut w, 300, stub::MAY_ENTER, caster);
+    let p = decision(w.apply(&d, 1));
+    let _ch = until_choose(&mut w, p);
+    assert_eq!(
+        w.with(|cx| game::leave(cx, 1 << victim)),
+        Ok(true),
+        "victim seat leaves during the BATCH_CLOSE wait"
+    );
+    let next = decision(w.step());
+    let choices = resolve_with_picks(&mut w, next, &[DECLINE, DECLINE]);
+    assert_eq!(choices, 2, "one choice for r0 after rebuild and one for r2");
+    let (n, tapped, _) = w.tokens();
+    assert_eq!(n, 2, "r0 and r2 created tokens; r1 was dropped on leave");
+    assert_eq!(
+        tapped, 0,
+        "TAP r1 skipped because the conceded batch creation left r1 dead"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 111.1, 400.7, 614.1a, 616.1 (issue #435 item 1 guard): declining every
+/// choice creates all three tokens and keeps `r1` live, so `TAP r1` taps the
+/// second token.
+#[test]
+fn a_batch_whose_creations_all_happen_fills_every_register() {
+    let mut w = World::new(Book::new(BATCH_TWO_THEN_ONE_TAP, 3));
+    let armed = gx_alloc::check::arm();
+    let mut first = 0;
+    let choices = run_with_picks(
+        &mut w,
+        Some(stub::MAY_EXILE_ENTERING),
+        &[DECLINE, DECLINE, DECLINE],
+        |w, _| first = w.first_free(),
+    );
+    assert_eq!(choices, 3, "two choices in the batch plus one for r2");
+    let (n, tapped, low) = w.tokens();
+    assert_eq!((n, tapped), (3, 1), "three tokens, one tapped");
+    assert_eq!(
+        u32::from(low),
+        first + 1,
+        "r1 stayed live and TAP r1 tapped the second token"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 111.1, 400.7, 608.2b, 614.1a (issue #435 item 1): synchronous settle
+/// path — when `CANT_ENTER` drops a batched creation without suspending,
+/// `BATCH_CLOSE` kills its register immediately so removing `CANT_ENTER` and
+/// creating another token in the same slot does not let `TAP r0` tap it.
+#[test]
+fn a_creation_dropped_without_suspension_in_a_batch_leaves_its_register_dead() {
+    let mut w = World::new(Book::new(
+        "LOAD r3, k0\nBATCH_OPEN\nCREATE_TOKEN r0, #8, ctx.controller\nBATCH_CLOSE\nEXILE r3\nCREATE_TOKEN r1, #8, ctx.controller\nTAP r0\nRET",
+        4,
+    ));
+    let armed = gx_alloc::check::arm();
+    let d = w.until_cast();
+    let caster = d.seat;
+    let blocker = put_card(&mut w, 300, stub::CANT_ENTER, caster);
+    w.book.consts[0] = blocker.to_u32();
+    let p = decision(w.apply(&d, 1));
+    let choices = resolve_with_picks(&mut w, p, &[]);
+    assert_eq!(choices, 0, "CANT_ENTER drops without suspending");
+    let (n, tapped, _) = w.tokens();
+    assert_eq!(n, 1, "only r1 created a token after CANT_ENTER was exiled");
+    assert_eq!(
+        tapped, 0,
+        "TAP r0 skipped because BATCH_CLOSE settled r0 dead synchronously"
     );
     assert_eq!(armed.disarm(), 0);
 }

@@ -41,6 +41,7 @@ pub(crate) mod each;
 mod effect;
 mod error;
 mod faces;
+mod follow;
 mod library;
 mod mana;
 mod pay;
@@ -647,6 +648,9 @@ impl<'w> Exec<'w> {
                     return Err(ExecError::BatchNotOpen(pc));
                 }
                 self.open = false;
+                self.unmade_watch(g);
+                self.flush::<J, L, G>(g, d, log, pc)?;
+                self.unmade_settle(g);
             }
             // ---------------- register and amount arithmetic (CR 107.1)
             Opcode::Load => {
@@ -1237,72 +1241,13 @@ impl<'w> Exec<'w> {
             {
                 return self.restart_copy(g, a, pc);
             }
+            Opcode::BatchClose => self.unmade_settle(g),
             _ => {}
         }
         Ok(None)
     }
 
-    /// Points register `a`, holding `v`, at its slot's object now: a zone
-    /// move the `Replace` frame finished left a new incarnation (CR 400.7).
-    fn follow<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg, v: u32) {
-        if v < SEAT_LIMIT {
-            return;
-        }
-        let o = ObjRef::from_u32(v);
-        let now = g
-            .regions()
-            .slots
-            .get(o.slot as usize)
-            .map(|s| s.incarnation);
-        if let Some(now) = now.filter(|&n| n != o.incarnation) {
-            let new = ObjRef {
-                slot: o.slot,
-                incarnation: now,
-            };
-            self.set(a, new.to_u32());
-        }
-    }
-
     // ------------------------------------------------ op helpers
-
-    /// W3-11: a zone op whose object operand is a register leaves the new
-    /// object there (CR 400.7). Outside a batch the move is emitted now and
-    /// the slot read back, so a replaced or refused move leaves the register
-    /// alone; inside one, the new object is the slot's next incarnation.
-    fn moved<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        log: &mut L,
-        a: Arg,
-        obj: ObjRef,
-        pc: u16,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let Arg::Reg(_) = a else {
-            return Ok(());
-        };
-        let now = if self.open {
-            zone::next_incarnation(obj.incarnation)
-        } else {
-            self.flush::<J, L, G>(g, d, log, pc)?;
-            let slot = obj.slot as usize;
-            g.regions()
-                .slots
-                .get(slot)
-                .map_or(obj.incarnation, |s| s.incarnation)
-        };
-        if now != obj.incarnation {
-            let new = ObjRef {
-                slot: obj.slot,
-                incarnation: now,
-            };
-            self.set(a, new.to_u32());
-        }
-        Ok(())
-    }
 
     /// `DEAL_DAMAGE` of `n` (after CR 120.8) from `src` to `to`: one
     /// `DamageDealt` row (CR 120.4), staged in the op's batch or the open
