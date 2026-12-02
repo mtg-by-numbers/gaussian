@@ -59,6 +59,15 @@ class CombinedPatch(unittest.TestCase):
         self.assertEqual(pins.problems(["crates/x.rs", "docs/hld/spec/strength.json"]),
                          ["docs/hld/spec/strength.json"])
 
+    def test_the_coverage_files_are_ours(self):
+        cov = ["docs/hld/spec/coverage.json", "docs/coverage.md",
+               "docs/img/coverage-by-crate.svg", "docs/img/coverage-trend.svg"]
+        self.assertEqual(pins.strays(cov), [])
+        self.assertEqual(pins.problems(cov), [])
+        self.assertEqual(pins.problems(self.PATCH + cov), [])
+        self.assertEqual(pins.problems(["crates/x.rs", "docs/hld/spec/coverage.json"]),
+                         ["docs/hld/spec/coverage.json"])
+
     def test_a_stray_path_is_named(self):
         self.assertEqual(pins.strays(self.PATCH + ["tools/bench/run.py", ""]), ["tools/bench/run.py"])
         self.assertEqual(pins.problems(self.PATCH + ["tools/bench/run.py"]),

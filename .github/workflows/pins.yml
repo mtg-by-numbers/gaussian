@@ -15,6 +15,11 @@
 #           fails when a gated row regressed past its tolerance: a regression never becomes the
 #           baseline), the bench pages and the article figures, and uploads that diff as a second
 #           patch artifact. Owner 12-01: the bot may write the baseline.
+#   coverage  self-hosted, no secrets: restores the ever-covered cache (`coverage-ever-<sha>`),
+#           measures corpus line coverage (`tools/coverage/coverage.py measure`, `report`, `ever`,
+#           `ratchet`, `row`, `page`), saves the ever cache, uploads the `coverage-<sha>` artifact
+#           (14-day retention; never raw profiles), and uploads `coverage.patch` (checked with
+#           `pins.py --only-ours`). `GX_COVERAGE_RATCHET` stays report-only when unset.
 #   open    GitHub-hosted, in the `pins` environment (main only), with the App key: applies the
 #           patches to the same commit, and unless the bot's pull request is already in the merge
 #           queue (a push would take it out), force-pushes `bot/pins` and opens or refreshes one
@@ -43,6 +48,8 @@ on:
       - ".cargo/**"
       - "tools/gen/**"
       - "tools/bench/**"
+      - "tools/coverage/**"
+      - "scenarios/**"
       - "alloc/**"
   schedule:
     - cron: "41 */2 * * *"
@@ -217,11 +224,109 @@ jobs:
           path: bench.patch
           retention-days: 1
 
+  coverage:
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    outputs:
+      changed: ${{ steps.d.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: restore ever cache
+        id: ever-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/coverage/ever-cache/ever.json.gz
+          key: coverage-ever-${{ github.sha }}
+          restore-keys: |
+            coverage-ever-
+      - name: measure coverage
+        id: d
+        env:
+          EVENT: ${{ github.event_name }}
+          GX_COVERAGE_RATCHET: ${{ vars.GX_COVERAGE_RATCHET }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          if [ "$EVENT" = push ] && git rev-parse --verify -q HEAD^1 >/dev/null &&
+            git diff --name-only HEAD^1 HEAD | python3 -I tools/ci/pins.py --only-ours >/dev/null 2>&1; then
+            echo "coverage: HEAD is a pins-only commit; skipping"
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+            echo "measured=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rustup component list --installed | grep -q '^llvm-tools' || rustup component add llvm-tools-preview >/dev/null
+          OUT="target/coverage/${GITHUB_SHA::10}"
+          CACHE_EVER="target/coverage/ever-cache/ever.json.gz"
+          PREV_EVER=""
+          if [ -f "$CACHE_EVER" ]; then
+            mkdir -p target/coverage
+            PREV_EVER="target/coverage/prev-ever.json.gz"
+            cp "$CACHE_EVER" "$PREV_EVER"
+          fi
+          echo "out=$OUT" >> "$GITHUB_OUTPUT"
+          export OUT PREV_EVER
+          timeout --signal=TERM --kill-after=20 540 bash -euo pipefail -c '
+            python3 -I tools/coverage/coverage.py measure --out "$OUT"
+            python3 -I tools/coverage/coverage.py report --out "$OUT"
+            if [ -n "$PREV_EVER" ]; then
+              python3 -I tools/coverage/coverage.py ever --out "$OUT" --ever "$PREV_EVER" --ever-out "$OUT/ever.json.gz"
+              python3 -I tools/coverage/coverage.py ratchet --out "$OUT" --base-ever "$PREV_EVER"
+            else
+              python3 -I tools/coverage/coverage.py ever --out "$OUT" --ever-out "$OUT/ever.json.gz"
+              echo "coverage-ratchet: no prior ever file in cache; skipped"
+            fi
+            python3 -I tools/coverage/coverage.py row --summary "$OUT/summary.json"
+            python3 -I tools/coverage/coverage.py page
+          '
+          mkdir -p "$(dirname "$CACHE_EVER")"
+          cp "$OUT/ever.json.gz" "$CACHE_EVER"
+          echo "measured=1" >> "$GITHUB_OUTPUT"
+          git add -N -- docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
+          git diff --name-only | python3 -I tools/ci/pins.py --only-ours
+          git diff --stat -- docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
+          git diff --binary -- docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg' > coverage.patch
+          if [ -s coverage.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "coverage: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
+      - name: save ever cache
+        if: steps.d.outputs.measured == '1' && steps.ever-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/coverage/ever-cache/ever.json.gz
+          key: coverage-ever-${{ github.sha }}
+      - name: upload patch
+        if: steps.d.outputs.changed == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pins-patch-coverage
+          path: coverage.patch
+          retention-days: 1
+      - name: upload coverage artifact
+        if: ${{ always() && !cancelled() && steps.d.outputs.out != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ github.sha }}
+          path: |
+            ${{ steps.d.outputs.out }}/*.lcov
+            ${{ steps.d.outputs.out }}/summary.json
+            ${{ steps.d.outputs.out }}/uncovered.txt
+            ${{ steps.d.outputs.out }}/lost.txt
+            ${{ steps.d.outputs.out }}/*.profdata
+          if-no-files-found: ignore
+          retention-days: 14
+
   open:
-    needs: [census, bench-merge]
-    # Runs when either patch exists, also when the bench side failed (a regression refused, a shard
-    # timed out): the census floors still go out, and the failed run stays red.
-    if: ${{ always() && needs.census.result == 'success' && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1') }}
+    needs: [census, bench-merge, coverage]
+    # Runs when any patch exists, also when another side failed (a bench regression refused, a
+    # shard timed out, a coverage ratchet failure): the patches that succeeded still go out, and
+    # the failed run stays red.
+    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pins
@@ -251,13 +356,14 @@ jobs:
             if [ -n "$queued" ]; then echo "pins: #$pr is in the merge queue ($queued); not pushing over it"; exit 0; fi
           fi
           what=""
-          for f in pins.patch bench.patch analytics.patch; do
+          for f in pins.patch bench.patch coverage.patch analytics.patch; do
             [ -f "$f" ] || continue
             git apply "$f"
             rm "$f"
             case "$f" in
               pins.patch) part="the census floors" ;;
               bench.patch) part="the bench baseline and pages" ;;
+              coverage.patch) part="the coverage row" ;;
               *) part="the analytics snapshot" ;;
             esac
             what="${what:+$what and }$part"

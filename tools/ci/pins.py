@@ -2,7 +2,8 @@
 """Derived pins have one writer: the `pins` workflow, never a feature pull request.
 
 Some tracked files are derived from the code: the census floors and ids, the bench
-baseline with the pages generated from it, and the analytics rows with their page and charts. Several pull requests in the merge queue would
+baseline with the pages generated from it, the analytics rows with their page and charts,
+and the coverage rows with their page and charts. Several pull requests in the merge queue would
 each change them, each from its own base, and every one after the first would conflict or
 fail in its group (owner 12-01). So the `pins` workflow (.github/workflows/pins.yml) rewrites
 them on main after merges, in a pull request that touches nothing else. Every check over
@@ -29,6 +30,7 @@ PINNED = (
     "docs/hld/spec/bench-baseline.json",
     "docs/hld/spec/analytics.json",
     "docs/hld/spec/strength.json",
+    "docs/hld/spec/coverage.json",
 )
 # Files regenerated from the pinned ones, which the workflow's pull request also carries.
 GENERATED = (
@@ -43,6 +45,9 @@ GENERATED = (
     # the proving page and its charts are derived from strength.json
     "docs/proving.md",
     "docs/img/proving-*.svg",
+    # the coverage page and its charts are derived from coverage.json
+    "docs/coverage.md",
+    "docs/img/coverage-*.svg",
 )
 
 

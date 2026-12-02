@@ -150,6 +150,19 @@ Raw `.profraw` files are merged per input and deleted in the same step to keep d
 Measurement runs in the pins workflow rather than on every pull request, while `coverage.py --check`
 is a fast text comparison with no build.
 
+### Workflows
+
+| Workflow / job | Writes or checks | Cache / artifact |
+|---|---|---|
+| `.github/workflows/pins.yml` (`coverage`) | Runs `measure`, `report`, `ever`, `ratchet`, `row`, `page` on `main` (self-hosted, no secrets, `timeout-minutes: 10`, 540 s inner deadline). Uploads `coverage.patch` (`docs/hld/spec/coverage.json`, `docs/coverage.md`, `docs/img/coverage-*.svg`, checked by `tools/ci/pins.py --only-ours`) and hands it to `open` for the bot's single pull request. | Restores and saves `ever.json.gz` via `actions/cache` (key `coverage-ever-<sha>`, restore prefix `coverage-ever-`). Uploads `coverage-<sha>` (`*.lcov`, `summary.json`, `uncovered.txt`, `lost.txt`, `*.profdata`; `retention-days: 14`, never raw `.profraw` files) and `pins-patch-coverage` (`retention-days: 1`). |
+| `.github/workflows/pages.yml` (`coverage`) | Runs `measure`, `row`, `page` in parallel with `measure` on `main`'s tree (same runner pool, `timeout-minutes: 10`, 540 s inner deadline). `pages` unpacks it when `coverage` succeeded so the site never lags; a failed `coverage` job never blocks publishing. | Uploads `live-coverage` (`live-coverage.tgz`; `retention-days: 1`). |
+| `tools/gate.sh` (`static`) | Runs `coverage-page` (`coverage.py --check`), `coverage-tests` (`tools/coverage/test_*.py`), and `pins` (`tools/ci/pins.py`, which refuses feature pull requests that touch `docs/hld/spec/coverage.json`). | None. |
+
+Repository variable `GX_COVERAGE_RATCHET` sets the ratchet mode in `pins.yml`: unset (or `report`)
+stays report-only and always exits 0; after the report-only week, the owner sets
+`GX_COVERAGE_RATCHET=fail` so lost coverage fails `pins.yml`'s `coverage` job without blocking
+`open` from shipping other pin patches or blocking merges and site publishes.
+
 ### A row
 
 Each entry in `docs/hld/spec/coverage.json` sits on one compact JSON line with sorted keys, ordered
