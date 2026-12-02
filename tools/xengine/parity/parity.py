@@ -10,7 +10,7 @@ stopped. This tool only reads traces; it never runs an engine. Output is determi
 keys, no clock). A measured parity.json or report is never committed.
 
 Classes of the first divergence (a game's pair record stream is its D, S, B, E and X lines in file
-order; O, P and U lines are side data keyed by game and k):
+order; O, P and U lines are side data keyed by game and stream index):
 
   start        the first S (k = 0) differs
   sequence     a different record kind, k, seat, kind or purpose at the same place
@@ -30,8 +30,18 @@ either side, when an `error` X detail starts with `refused` (class `refused`: a 
 or when one engine has no trace for it (class `missing`).
 """
 import json
-import struct
+import os
 import sys
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+from botview_diff import (BF_FIELDS, PERM_FIELDS, VIEW_VERSION, _decode_projection,
+                          _decode_view, _diff_projection, projection_fields, view_fields)
+
+__all__ = ("BF_FIELDS", "PERM_FIELDS", "VIEW_VERSION", "_decode_projection",
+           "_decode_view", "_diff_projection", "projection_fields", "view_fields")
 
 EXCLUDE = ("chance", "stall", "unencodable", "refused", "error", "missing")
 CLASSES = ("start", "sequence", "options", "policy", "projection", "botview", "payment", "terminal")
@@ -143,6 +153,21 @@ def parse_line(line):
     return spec[1](parts[1:])
 
 
+def _find_owner(stream, tag, k, at_map, after=-1):
+    for idx in range(len(stream) - 1, after, -1):
+        r = stream[idx]
+        if r[0] == tag and r[2] == k:
+            return None if idx in at_map else idx
+    return None
+
+
+def _last_tag(stream, tag, k):
+    for idx in range(len(stream) - 1, -1, -1):
+        if stream[idx][0] == tag and stream[idx][2] == k:
+            return idx
+    return -1
+
+
 def parse_trace(path, text=None):
     """Parse a trace file into {"header", "games": {g: game}}; ParseError names file:line."""
     if text is None:
@@ -151,8 +176,7 @@ def parse_trace(path, text=None):
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
-    header = None
-    games = {}
+    header, games, pending = None, {}, {}
     for no, raw in enumerate(lines, 1):
         try:
             rec = parse_line(raw.rstrip("\r"))
@@ -165,155 +189,81 @@ def parse_trace(path, text=None):
                 raise ValueError("record before the header line")
         except ValueError as e:
             raise ParseError(f"{path}:{no}: {e}") from None
-        game = games.setdefault(rec[1], {"stream": [], "O": {}, "P": {}, "U": {}})
-        if rec[0] in ("O", "P", "U"):
-            game[rec[0]][rec[2]] = rec[3]
+        game = games.setdefault(rec[1], {
+            "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
+        })
+        pend, tag = pending.setdefault(rec[1], {}), rec[0]
+        if tag in ("O", "P", "U"):
+            k, payload, stream = rec[2], rec[3], game["stream"]
+            game[tag][k] = payload
+            if tag == "P":
+                idx = _find_owner(stream, "S", k, game["P_at"])
+                if idx is not None:
+                    game["P_at"][idx] = payload
+                else:
+                    pend[("P", k)] = payload
+            elif tag == "O":
+                idx = _find_owner(stream, "D", k, game["O_at"], after=_last_tag(stream, "B", k))
+                if idx is not None:
+                    game["O_at"][idx] = payload
+                else:
+                    pend[("O", k)] = payload
+            else:
+                b_idx = _find_owner(stream, "B", k, game["U_at"])
+                if b_idx is not None:
+                    game["U_at"][b_idx] = payload
+                d_idx = _find_owner(stream, "D", k, game["U_at"], after=b_idx if b_idx is not None else -1)
+                if d_idx is not None:
+                    game["U_at"][d_idx] = payload
+                else:
+                    pend[("U", k)] = payload
         else:
+            idx = len(game["stream"])
             game["stream"].append(rec)
+            if tag == "S" and ("P", rec[2]) in pend:
+                game["P_at"][idx] = pend.pop(("P", rec[2]))
+            elif tag == "D":
+                if ("O", rec[2]) in pend:
+                    game["O_at"][idx] = pend.pop(("O", rec[2]))
+                if ("U", rec[2]) in pend:
+                    game["U_at"][idx] = pend.pop(("U", rec[2]))
     if header is None:
         raise ParseError(f"{path}:1: no header line")
     return {"header": header, "games": games}
 
 
-# ---------------------------------------------------------------- projection fields
-
-def _decode_projection(b):
-    """Projection bytes (canon.rs layout) to (flat {field name: value} dict, end offset)."""
-    pos = 0
-
-    def take(fmt):
-        nonlocal pos
-        size = struct.calcsize("<" + fmt)
-        vals = struct.unpack_from("<" + fmt, b, pos)
-        pos += size
-        return vals if len(vals) > 1 else vals[0]
-
-    def u16_list():
-        n = take("H")
-        return [take("H") for _ in range(n)]
-
-    out = {}
-    out["turn"], out["step"], out["active"], out["priority"] = take("H"), take("B"), take("B"), take("B")
-    for i in range(take("H")):
-        s = f"seat{i}."
-        out[s + "life"], out[s + "lost"], out[s + "poison"] = take("i"), take("B"), take("B")
-        out[s + "hand"], out[s + "library"], out[s + "commander_tax"] = take("H"), take("H"), take("B")
-        out[s + "commander_damage"] = tuple(u16_list())
-    for zone in ("graveyard", "exile", "command"):
-        out[zone] = tuple(u16_list())
-    entries = []
-    for _ in range(take("H")):
-        entries.append(take("HBBHHHHH"))
-    out["battlefield"] = entries
-    out["stack"] = tuple(u16_list())
-    return out, pos
-
-
-BF_FIELDS = ("ref", "controller", "tapped", "damage", "plus_one", "minus_one", "loyalty", "attached_to")
-VIEW_VERSION = 1
-PERM_FIELDS = ("power", "toughness", "types", "keywords", "status", "combat")
-
-
-def _diff_projection(fa, fb):
-    names = set()
-    for key in set(fa) | set(fb):
-        if key == "battlefield":
-            continue
-        if fa.get(key) != fb.get(key):
-            names.add(key)
-    ea, eb = fa["battlefield"], fb["battlefield"]
-    if [e[0] for e in ea] != [e[0] for e in eb]:
-        names.add("battlefield")
-    else:
-        for x, y in zip(ea, eb):
-            for i, name in enumerate(BF_FIELDS):
-                if x[i] != y[i]:
-                    names.add("battlefield." + name)
-    return names
-
-
-def projection_fields(a, b):
-    """Sorted names of the fields in which two projection byte strings differ."""
-    try:
-        (fa, _), (fb, _) = _decode_projection(a), _decode_projection(b)
-    except struct.error:
-        return ["bytes"]
-    return sorted(_diff_projection(fa, fb))
-
-
-def _decode_view(b):
-    """Bot view bytes (canon/view.rs layout) to a dict of decoded fields."""
-    proj, pos = _decode_projection(b)
-
-    def take(fmt):
-        nonlocal pos
-        size = struct.calcsize("<" + fmt)
-        vals = struct.unpack_from("<" + fmt, b, pos)
-        pos += size
-        return vals if len(vals) > 1 else vals[0]
-
-    version = take("B")
-    if version != VIEW_VERSION:
-        raise ValueError(f"unsupported bot view version {version}")
-    seat, mulligans = take("B"), take("B")
-    hand = [take("HBB") for _ in range(take("H"))]
-    castable = [take("HBB") for _ in range(take("H"))]
-    perm = [take("hhBBBH") for _ in range(take("H"))]
-    declared = [take("HH") for _ in range(take("H"))]
-    if pos != len(b):
-        raise ValueError("trailing bot view bytes")
-    return {
-        "projection": proj,
-        "version": version,
-        "seat": seat,
-        "mulligans": mulligans,
-        "hand": hand,
-        "castable": castable,
-        "perm": perm,
-        "declared": declared,
-    }
-
-
-def view_fields(a, b):
-    """Sorted names of the fields in which two bot view byte strings differ."""
-    try:
-        va, vb = _decode_view(a), _decode_view(b)
-    except (struct.error, ValueError):
-        return ["bytes"]
-    names = _diff_projection(va["projection"], vb["projection"])
-    for key in ("seat", "mulligans", "hand", "castable", "declared"):
-        if va[key] != vb[key]:
-            names.add(key)
-    pa, pb = va["perm"], vb["perm"]
-    if len(pa) != len(pb):
-        names.add("perm")
-    else:
-        for x, y in zip(pa, pb):
-            for i, name in enumerate(PERM_FIELDS):
-                if x[i] != y[i]:
-                    names.add("perm." + name)
-    return sorted(names)
-
-
 # ---------------------------------------------------------------- one pair, one game
 
-def _pair_field(tag, ra, rb, ga=None, gb=None):
+def _side(game, tag, i, k):
+    if not game:
+        return None
+    at = game.get(tag + "_at")
+    if at is not None and i is not None:
+        return at.get(i)
+    return game.get(tag, {}).get(k)
+
+
+def _rec_equal(ra, rb):
+    if ra is not None and rb is not None and ra[0] == "E" and rb[0] == "E":
+        return ra[:5] == rb[:5]
+    return ra == rb
+
+
+def _pair_field(tag, ra, rb, ga=None, gb=None, i=None):
     """Class and field text for the first differing records ra, rb (non-X)."""
     if ra is None or rb is None:
-        present = ra or rb
-        return ("terminal", "missing-end") if present[0] == "E" else ("sequence", "missing-record")
+        return "terminal", "missing-end"
     if ra[0] != rb[0]:
         return "sequence", "record"
     if tag == "E":
-        names = ("game", "winner", "turns", "canonical", "native", "elided")
-        return "terminal", ",".join(n for n, x, y in zip(names, ra[1:], rb[1:]) if x != y)
+        names = ("game", "winner", "turns", "canonical")
+        return "terminal", ",".join(n for n, x, y in zip(names, ra[1:5], rb[1:5]) if x != y)
     if ra[2] != rb[2]:
         return "sequence", "k"
     if tag == "S":
         return None
     if tag == "B":
-        ua = ga.get("U", {}).get(ra[2]) if ga else None
-        ub = gb.get("U", {}).get(rb[2]) if gb else None
+        ua, ub = _side(ga, "U", i, ra[2]), _side(gb, "U", i, rb[2])
         if ua is None or ub is None:
             return "botview", "view_hash"
         return "botview", ",".join(view_fields(ua, ub)) or "bytes"
@@ -329,7 +279,7 @@ def _sync_class(ga, gb, ra, i):
     k = ra[2]
     if k == 0 and not any(r[0] == "S" for r in ga["stream"][:i]):
         return "start", "projection_hash"
-    pa, pb = ga["P"].get(k), gb["P"].get(k)
+    pa, pb = _side(ga, "P", i, k), _side(gb, "P", i, k)
     if pa is None or pb is None:
         return "projection", "projection_hash"
     names = projection_fields(pa, pb)
@@ -343,22 +293,24 @@ def _walk(sa, sb):
     for i in range(max(len(sa), len(sb))):
         ra = sa[i] if i < len(sa) else None
         rb = sb[i] if i < len(sb) else None
-        if ra != rb:
+        if not _rec_equal(ra, rb):
             return i
     return None
 
 
 def _exclusion(streams, limit):
-    """The first X at index <= limit (None: any) on either side, as an excluded class."""
+    """Earliest (idx, reason) for an X at index <= limit (None: any) on either side, or None."""
+    best = None
     for s in streams:
         for i, r in enumerate(s):
             if limit is not None and i > limit:
                 break
             if r[0] == "X":
-                if r[3] == "error" and r[4].startswith("refused"):
-                    return "refused"
-                return r[3]
-    return None
+                reason = "refused" if r[3] == "error" and r[4].startswith("refused") else r[3]
+                if best is None or i < best[0]:
+                    best = (i, reason)
+                break
+    return best
 
 
 def _decisions_before(stream, i):
@@ -375,13 +327,13 @@ def compare_game(ga, gb):
     i = _walk(sa, sb)
     ex = _exclusion((sa, sb), i)
     if ex:
-        return {"status": "excluded", "reason": ex}
+        return {"status": "excluded", "reason": ex[1], "_idx": ex[0]}
     if i is None:
         return {"status": "identical", "depth": 1.0}
     ra = sa[i] if i < len(sa) else None
     rb = sb[i] if i < len(sb) else None
     tag = (ra or rb)[0]
-    found = _pair_field(tag, ra, rb, ga, gb)
+    found = _pair_field(tag, ra, rb, ga, gb, i)
     if found is None:
         cls, field = _sync_class(ga, gb, ra, i)
     else:
@@ -393,9 +345,9 @@ def compare_game(ga, gb):
         k = ra[2]
     res = {"status": "diverged", "class": cls, "k": k, "field": field}
     if cls == "options":
-        detail = _option_detail(ga, gb, ra, rb)
+        detail = _option_detail(ga, gb, ra, rb, i)
     elif cls == "policy":
-        detail = _policy_detail(ga, gb, ra, rb)
+        detail = _policy_detail(ga, gb, ra, rb, i)
     else:
         detail = None
     if detail:
@@ -405,17 +357,17 @@ def compare_game(ga, gb):
     return res
 
 
-def _option_detail(ga, gb, ra, rb):
-    oa, ob = ga["O"].get(ra[2]), gb["O"].get(rb[2])
+def _option_detail(ga, gb, ra, rb, i=None):
+    oa, ob = _side(ga, "O", i, ra[2]), _side(gb, "O", i, rb[2])
     if oa is None or ob is None:
         return None
     return {"only_left": sorted(set(oa) - set(ob)), "only_right": sorted(set(ob) - set(oa))}
 
 
-def _policy_detail(ga, gb, ra, rb):
+def _policy_detail(ga, gb, ra, rb, i=None):
     k = ra[2]
-    oa, ob = ga.get("O", {}).get(k), gb.get("O", {}).get(k)
-    ua, ub = ga.get("U", {}).get(k), gb.get("U", {}).get(k)
+    oa, ob = _side(ga, "O", i, k), _side(gb, "O", i, k)
+    ua, ub = _side(ga, "U", i, k), _side(gb, "U", i, k)
     if oa is None or ob is None or ua is None or ub is None:
         return None
     return {"repro": {
@@ -543,18 +495,16 @@ def compare(traces, perf=None):
 
 
 def _all_engines(g, traces, names, pair_results):
-    """One result for a game across every engine given: the earliest first divergence."""
-    if len(names) < 2:
+    """One result for a game across every engine given: earliest divergence or exclusion."""
+    if len(names) < 2 or any(g not in traces[n]["games"] for n in names):
         return {"status": "excluded", "reason": "missing"}
-    if any(g not in traces[n]["games"] for n in names):
-        return {"status": "excluded", "reason": "missing"}
-    for _key, res in pair_results:
-        if res["status"] == "excluded":
-            return res
     diverged = [(r["_idx"], key, r) for key, r in pair_results if r["status"] == "diverged"]
-    if not diverged:
-        return {"status": "identical", "depth": 1.0}
-    return min(diverged, key=lambda t: (t[0], t[1]))[2]
+    excluded = [(r["_idx"], key, r) for key, r in pair_results if r["status"] == "excluded"]
+    min_div = min(diverged, key=lambda t: (t[0], t[1])) if diverged else None
+    min_exc = min(excluded, key=lambda t: (t[0], t[1])) if excluded else None
+    if min_exc is not None and (min_div is None or min_exc[0] <= min_div[0]):
+        return min_exc[2]
+    return min_div[2] if min_div is not None else {"status": "identical", "depth": 1.0}
 
 
 def _warnings(traces):

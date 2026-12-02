@@ -12,6 +12,7 @@ with detail.repro; game 3 options.
 import importlib.util
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -349,6 +350,231 @@ class PerfAndReport(unittest.TestCase):
             r = subprocess.run(args + ["report", out], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue(r.stdout.startswith("## Cross-engine parity"))
+
+
+def _pack_proj(turn=1, life0=40, bf=()):
+    head = struct.pack("<HBBB", turn, 0, 0, 0)
+    seats = struct.pack("<H", 1) + struct.pack("<iBBHHBH", life0, 0, 0, 7, 92, 0, 0)
+    zones = struct.pack("<HHH", 0, 0, 0)
+    bf_bytes = struct.pack("<H", len(bf)) + b"".join(struct.pack("<HBBHHHHH", *e) for e in bf)
+    stack = struct.pack("<H", 0)
+    return head + seats + zones + bf_bytes + stack
+
+
+def _pack_view(bf, perms):
+    proj = _pack_proj(bf=bf)
+    tail = struct.pack("<BBBHHH", 1, 0, 0, 0, 0, len(perms))
+    tail += b"".join(struct.pack("<hhBBBH", *p) for p in perms)
+    tail += struct.pack("<H", 0)
+    return proj + tail
+
+
+class RegressionTests(unittest.TestCase):
+    HEAD = "# engine=a commit=c policy=canon-fixed view=masked start=" + "0" * 64 + " seats=4\n"
+
+    def test_terminal_ignores_native_and_elided(self):
+        ta = parity.parse_trace(
+            "a.tsv",
+            self.HEAD
+            + "S\t0\t0\t0000000000000010\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+            + "E\t0\t0\t5\t1\t2\t1\n",
+        )
+        tb = parity.parse_trace(
+            "b.tsv",
+            self.HEAD.replace("engine=a", "engine=b")
+            + "S\t0\t0\t0000000000000010\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+            + "E\t0\t0\t5\t1\t9\t8\n",
+        )
+        self.assertEqual(parity.compare_game(ta["games"][0], tb["games"][0]),
+                         {"status": "identical", "depth": 1.0})
+        # When winner differs alongside native/elided, report only canonical field(s).
+        tc = parity.parse_trace(
+            "c.tsv",
+            self.HEAD.replace("engine=a", "engine=c")
+            + "S\t0\t0\t0000000000000010\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+            + "E\t0\t1\t5\t1\t9\t8\n",
+        )
+        res = parity.compare_game(ta["games"][0], tc["games"][0])
+        self.assertEqual((res["status"], res["class"], res["field"]), ("diverged", "terminal", "winner"))
+
+    def test_all_engines_earliest_divergence_beats_late_x(self):
+        d0 = "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+        d1 = "D\t0\t1\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+        ta = parity.parse_trace(
+            "a.tsv",
+            self.HEAD + "S\t0\t0\t0000000000000010\n" + d0 + "S\t0\t1\t0000000000000011\n" + d1 + "E\t0\t0\t5\t2\t2\t0\n",
+        )
+        tb = parity.parse_trace(
+            "b.tsv",
+            self.HEAD.replace("engine=a", "engine=b")
+            + "S\t0\t0\t0000000000000010\n" + d0 + "S\t0\t1\t0000000000000011\n" + d1 + "X\t0\t99\tstall\tturns\n",
+        )
+        tc = parity.parse_trace(
+            "c.tsv",
+            self.HEAD.replace("engine=a", "engine=c")
+            + "S\t0\t0\t0000000000000099\n" + d0 + "S\t0\t1\t0000000000000011\n" + d1 + "E\t0\t0\t5\t2\t2\t0\n",
+        )
+        doc = parity.compare({"a": ta, "b": tb, "c": tc})
+        self.assertEqual(doc["all"]["games_compared"], 1)
+        self.assertEqual(doc["all"]["games_excluded"], 0)
+        self.assertEqual(doc["all"]["class_histogram"], {"start": 1})
+        self.assertEqual(doc["all"]["first_divergences"]["start"][0]["k"], 0)
+
+    def test_all_engines_early_x_beats_later_divergence(self):
+        d0 = "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n"
+        ta = parity.parse_trace(
+            "a.tsv",
+            self.HEAD + "S\t0\t0\t0000000000000010\n" + d0 + "S\t0\t1\t0000000000000011\nE\t0\t0\t5\t1\t1\t0\n",
+        )
+        tb = parity.parse_trace(
+            "b.tsv",
+            self.HEAD.replace("engine=a", "engine=b") + "X\t0\t0\tstall\tcap\n",
+        )
+        tc = parity.parse_trace(
+            "c.tsv",
+            self.HEAD.replace("engine=a", "engine=c")
+            + "S\t0\t0\t0000000000000010\n" + d0 + "S\t0\t1\t0000000000000099\nE\t0\t0\t5\t1\t1\t0\n",
+        )
+        doc = parity.compare({"a": ta, "b": tb, "c": tc})
+        self.assertEqual(doc["all"]["games_compared"], 0)
+        self.assertEqual(doc["all"]["excluded_by_reason"], {"stall": 1})
+        # Same-index tie: X at index 2 beats divergence at index 2.
+        tb_tie = parity.parse_trace(
+            "b.tsv",
+            self.HEAD.replace("engine=a", "engine=b")
+            + "S\t0\t0\t0000000000000010\n" + d0 + "X\t0\t1\tstall\tcap\n",
+        )
+        doc_tie = parity.compare({"a": ta, "b": tb_tie, "c": tc})
+        self.assertEqual(doc_tie["all"]["games_compared"], 0)
+        self.assertEqual(doc_tie["all"]["excluded_by_reason"], {"stall": 1})
+
+    def test_repeated_k_preserves_per_stream_index_p_o_u(self):
+        p0 = _pack_proj(life0=40)
+        p1a = _pack_proj(life0=39)
+        p1b = _pack_proj(life0=38)
+        p2 = _pack_proj(life0=35)
+        ta = parity.parse_trace(
+            "a.tsv",
+            self.HEAD
+            + f"S\t0\t0\t0000000000000010\nP\t0\t0\t{p0.hex()}\n"
+            + f"S\t0\t0\t0000000000000011\nP\t0\t0\t{p1a.hex()}\n"
+            + f"S\t0\t0\t0000000000000012\nP\t0\t0\t{p2.hex()}\n"
+            + "E\t0\t0\t1\t0\t0\t0\n",
+        )
+        tb = parity.parse_trace(
+            "b.tsv",
+            self.HEAD.replace("engine=a", "engine=b")
+            + f"S\t0\t0\t0000000000000010\nP\t0\t0\t{p0.hex()}\n"
+            + f"S\t0\t0\t0000000000000099\nP\t0\t0\t{p1b.hex()}\n"
+            + f"S\t0\t0\t0000000000000012\nP\t0\t0\t{p2.hex()}\n"
+            + "E\t0\t0\t1\t0\t0\t0\n",
+        )
+        res = parity.compare_game(ta["games"][0], tb["games"][0])
+        self.assertEqual((res["class"], res["field"]), ("projection", "seat0.life"))
+        self.assertEqual(ta["games"][0]["P_at"][0], p0)
+        self.assertEqual(ta["games"][0]["P_at"][1], p1a)
+        self.assertEqual(ta["games"][0]["P_at"][2], p2)
+
+        # Repeated k for B/U and D/O must also preserve earlier payloads.
+        u0a = _pack_view([(20, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(2, 2, 1, 0, 0, 0)])
+        u0b = _pack_view([(20, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(3, 2, 1, 0, 0, 0)])
+        u1 = _pack_view([(20, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(5, 5, 1, 0, 0, 0)])
+        tba = parity.parse_trace(
+            "ba.tsv",
+            self.HEAD
+            + f"B\t0\t0\t0000000000000001\nU\t0\t0\t{u0a.hex()}\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t0000000000000030\n"
+            + "O\t0\t0\t0000000000000030,0000000000000031\n"
+            + f"B\t0\t0\t0000000000000002\nU\t0\t0\t{u1.hex()}\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t0000000000000030\n"
+            + "O\t0\t0\t0000000000000040,0000000000000041\n"
+            + "E\t0\t0\t1\t2\t2\t0\n",
+        )
+        tbb = parity.parse_trace(
+            "bb.tsv",
+            self.HEAD.replace("engine=a", "engine=b")
+            + f"B\t0\t0\t0000000000000099\nU\t0\t0\t{u0b.hex()}\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t0000000000000030\n"
+            + "O\t0\t0\t0000000000000030,0000000000000032\n"
+            + f"B\t0\t0\t0000000000000002\nU\t0\t0\t{u1.hex()}\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t0000000000000030\n"
+            + "O\t0\t0\t0000000000000040,0000000000000041\n"
+            + "E\t0\t0\t1\t2\t2\t0\n",
+        )
+        self.assertEqual(tba["games"][0]["U_at"][0], u0a)
+        self.assertEqual(tba["games"][0]["U_at"][2], u1)
+        self.assertEqual(tba["games"][0]["O_at"][1], ["0000000000000030", "0000000000000031"])
+        self.assertEqual(tba["games"][0]["O_at"][3], ["0000000000000040", "0000000000000041"])
+        bres = parity.compare_game(tba["games"][0], tbb["games"][0])
+        self.assertEqual((bres["class"], bres["field"]), ("botview", "perm.power"))
+
+        # Repeated k with B/U/O/D ordering: policy repro at first D uses first O/U, not second.
+        tpa = parity.parse_trace(
+            "pa.tsv",
+            self.HEAD
+            + f"B\t0\t0\t0000000000000001\nU\t0\t0\t{u0a.hex()}\n"
+            + "O\t0\t0\t0000000000000030,0000000000000031\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t0000000000000030\n"
+            + f"B\t0\t0\t0000000000000002\nU\t0\t0\t{u1.hex()}\n"
+            + "O\t0\t0\t0000000000000040,0000000000000041\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t0000000000000040\n"
+            + "E\t0\t0\t1\t2\t2\t0\n",
+        )
+        tpb = parity.parse_trace(
+            "pb.tsv",
+            self.HEAD.replace("engine=a", "engine=b")
+            + f"B\t0\t0\t0000000000000001\nU\t0\t0\t{u0a.hex()}\n"
+            + "O\t0\t0\t0000000000000030,0000000000000031\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t1\t0000000000000031\n"
+            + f"B\t0\t0\t0000000000000002\nU\t0\t0\t{u1.hex()}\n"
+            + "O\t0\t0\t0000000000000040,0000000000000041\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t0000000000000040\n"
+            + "E\t0\t0\t1\t2\t2\t0\n",
+        )
+        pres = parity.compare_game(tpa["games"][0], tpb["games"][0])
+        self.assertEqual(pres["class"], "policy")
+        self.assertEqual(pres["detail"]["repro"]["options"], "0000000000000030,0000000000000031")
+        self.assertEqual(pres["detail"]["repro"]["view_hex"], u0a.hex())
+
+        # Hand-constructed game dicts without *_at maps still fall back to k-keyed O/P/U.
+        manual_a = {"stream": [("S", 0, 0, "0" * 16), ("S", 0, 1, "0" * 15 + "1")], "O": {}, "P": {1: p1a}, "U": {}}
+        manual_b = {"stream": [("S", 0, 0, "0" * 16), ("S", 0, 1, "0" * 15 + "2")], "O": {}, "P": {1: p1b}, "U": {}}
+        mres = parity.compare_game(manual_a, manual_b)
+        self.assertEqual((mres["class"], mres["field"]), ("projection", "seat0.life"))
+
+    def test_mid_stream_truncation_is_terminal_missing_end(self):
+        short = parity.parse_trace("a.tsv", self.HEAD + "S\t0\t0\t0000000000000010\n")
+        long_d = parity.parse_trace(
+            "b.tsv",
+            self.HEAD.replace("engine=a", "engine=b")
+            + "S\t0\t0\t0000000000000010\n"
+            + "D\t0\t0\t0\t1\t0000000000000000\t2\t00000000000000aa\t0\t3000100000000001\n",
+        )
+        long_s = parity.parse_trace(
+            "c.tsv",
+            self.HEAD.replace("engine=a", "engine=c")
+            + "S\t0\t0\t0000000000000010\n"
+            + "S\t0\t1\t0000000000000011\n",
+        )
+        for longer in (long_d, long_s):
+            res = parity.compare_game(short["games"][0], longer["games"][0])
+            self.assertEqual((res["status"], res["class"], res["field"]),
+                             ("diverged", "terminal", "missing-end"))
+
+    def test_view_fields_equal_length_battlefield_different_refs_no_perm_subfields(self):
+        va = _pack_view([(20, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(2, 2, 1, 0, 0, 0)])
+        vb = _pack_view([(21, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(5, 4, 2, 1, 1, 3)])
+        diff = parity.view_fields(va, vb)
+        self.assertIn("battlefield", diff)
+        self.assertIn("perm", diff)
+        self.assertFalse(any(f.startswith("perm.") for f in diff), diff)
+        # Equal-length battlefields with different refs but identical PermFacts do not emit perm or perm.*.
+        vc = _pack_view([(21, 0, 0, 0, 0, 0, 0, 0xFFFF)], [(2, 2, 1, 0, 0, 0)])
+        diff_same_perm = parity.view_fields(va, vc)
+        self.assertEqual(diff_same_perm, ["battlefield"])
 
 
 if __name__ == "__main__":
