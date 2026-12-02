@@ -75,9 +75,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.15f | Lifelink: redundant instances | sig bit, instances `redundant` | `compile` | none |
 | 702.19-702.19a | Trample: a static ability for attacking creatures' combat damage only | `gx-compile::keyword` sig bit | `compile` | follows |
 | 702.19b | Trample: lethal to every blocker first, then excess as chosen; lethal counts marked and same-step damage | `gx-core::control::combat` (its `assign`): amount `Choose` bounds (lethal before any damage passes the blockers; none past them once one is short) | `decision` | partial: excess split is never a choice: all to player |
-| 702.19c | Trample over planeswalkers: excess past the planeswalker's loyalty to its controller | amount `Choose` bounds with the planeswalker as a recipient | `decision` | deviates: Thrasta treated as plain trample; silent |
+| 702.19c | Trample over planeswalkers: excess past the planeswalker's loyalty to its controller | `gx-core::control::combat` `assign` (`trample_over_pw`, `stage_over_pw`) | `decision` | deviates: Thrasta treated as plain trample; silent |
 | 702.19d | Trample: blocked with no blockers left assigns as though all were dealt lethal | `CombatDamage` recipient list | `frame` | follows |
-| 702.19e-702.19f | Trample over planeswalkers: removed planeswalker; without the ability none goes to the player | `CombatDamage` recipient list reads `Combatant.target` | `frame` | follows 1 of 2; deviates 702.19e: Thrasta treated as plain trample; silent |
+| 702.19e-702.19f | Trample over planeswalkers: removed planeswalker; without the ability none goes to the player | `gx-core::control::combat` `assign` (`trample_over_pw`, `removed_pw_controller`) | `frame` | follows 1 of 2; deviates 702.19e: Thrasta treated as plain trample; silent |
 | 702.19g | Trample: redundant instances | sig bit, instances `redundant` | `compile` | follows |
 | 702.22-702.22b | Banding and "bands with other": static; losing banding loses both | `gx-compile::keyword` sig bit plus a quality filter | `compile` | none |
 | 702.22c-702.22d | Banding: forming attacking bands; all attack the same target | `DeclareAttackers` band `Choose` (508.1e) with a same-target check | `decision` | none |
