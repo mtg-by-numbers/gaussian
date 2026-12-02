@@ -561,3 +561,67 @@ fn a_creation_dropped_without_suspension_in_a_batch_leaves_its_register_dead() {
     );
     assert_eq!(armed.disarm(), 0);
 }
+
+/// CR 608.2b (issue #481 item 2): `CREATE_TOKEN_COPY` whose source has
+/// departed makes no token and kills its destination register so `TAP r0`
+/// skips instead of tapping the earlier token.
+#[test]
+fn a_copy_of_a_departed_source_makes_nothing_and_kills_its_register() {
+    let mut w = World::new(Book::new(
+        "CREATE_TOKEN r0, #8, ctx.controller\nLOAD r1, k0\nCREATE_TOKEN_COPY r0, r1, ctx.controller\nTAP r0\nRET",
+        2,
+    ));
+    let armed = gx_alloc::check::arm();
+    let choices = run_with_picks(&mut w, None, &[], |w, caster| {
+        let src = put_card(w, 300, 8, caster);
+        cease(w, src);
+        w.book.consts[0] = src.to_u32();
+    });
+    assert_eq!(choices, 0, "no replacement choice");
+    let (n, tapped, _) = w.tokens();
+    assert_eq!(n, 1, "only the first token exists");
+    assert_eq!(
+        tapped, 0,
+        "TAP r0 skipped because CREATE_TOKEN_COPY of a departed source left r0 dead"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// CR 608.2b (issue #481 item 2): `CREATE_TOKEN` with a dead operand skips
+/// creation and kills its destination register so `TAP r0` skips instead of
+/// tapping the earlier token.
+#[test]
+fn a_creation_with_a_dead_operand_kills_its_register() {
+    let mut w = World::new(Book::new(
+        "CREATE_TOKEN r0, #8, ctx.controller\nCREATE_TOKEN r1, #9, ctx.controller\nCREATE_TOKEN r0, #8, r1\nTAP r0\nRET",
+        2,
+    ));
+    let armed = gx_alloc::check::arm();
+    let choices = run_with_picks(&mut w, None, &[], |_, _| {});
+    assert_eq!(choices, 0, "no replacement choice");
+    let (n, tapped, _) = w.tokens();
+    assert_eq!(n, 1, "only the first token exists");
+    assert_eq!(
+        tapped, 0,
+        "TAP r0 skipped because CREATE_TOKEN with a dead operand left r0 dead"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// Issue #481 item 1 guard: a view-pool capacity stall surfaced through
+/// `ExecError::Act(ActError::Trigger(TrigError::Derive(_)))` is counted as a
+/// stall by `control::exec_error`.
+#[test]
+fn a_stall_in_an_exec_view_pull_is_counted() {
+    use gx_core::act::ActError;
+    use gx_core::control::{exec_error, is_stall};
+    use gx_core::exec::ExecError;
+    use gx_core::trigger::TrigError;
+    use gx_view::derive::{DeriveError, ViewId};
+
+    let err = ExecError::Act {
+        pc: 3,
+        err: ActError::Trigger(TrigError::Derive(DeriveError::Capacity(ViewId::Chars))),
+    };
+    assert!(is_stall(&exec_error(err, 3)));
+}

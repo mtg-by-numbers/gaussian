@@ -14,7 +14,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, copy_val};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine, live};
+use super::{Exec, ExecError, Routine, derive_err, live};
 
 /// Card types a face change may not turn to (CR 701.27e, 701.28e, 701.40g):
 /// instant (02-signature bit 6) and sorcery (bit 13; REVIEW-main-c078104
@@ -47,9 +47,11 @@ impl Exec<'_> {
         match op {
             Opcode::CreateToken => {
                 let Some(card) = self.val(routine, b, pc, op)? else {
+                    self.kill(a);
                     return Ok(());
                 };
                 let Some(who) = self.val(routine, c, pc, op)? else {
+                    self.kill(a);
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
@@ -58,17 +60,19 @@ impl Exec<'_> {
             }
             Opcode::CreateTokenCopy => {
                 let Some(src) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
+                    self.kill(a);
                     return Ok(());
                 };
                 let Some(who) = self.val(routine, c, pc, op)? else {
+                    self.kill(a);
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
                 // CR 707.2, 707.2b: the copiable values now, by value.
-                let _ = self
-                    .work
+                self.work
                     .derive
-                    .pull(&*g, d, gx_view::derive::ViewId::Chars);
+                    .pull(&*g, d, gx_view::derive::ViewId::Chars)
+                    .map_err(derive_err(pc))?;
                 let v = gx_view::chars::get(&d.view(), src)
                     .map(|e| e.copy)
                     .ok_or(bad)?;

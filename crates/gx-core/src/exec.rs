@@ -50,6 +50,7 @@ mod sets;
 use codes::zone_of;
 pub use codes::{position, zone_code};
 pub use error::ExecError;
+use error::derive_err;
 pub use sets::{cast_flag, set_op};
 
 /// Values below this in an `obj` operand are seats, not ObjRefs.
@@ -809,12 +810,7 @@ impl<'w> Exec<'w> {
                     self.work
                         .derive
                         .pull(&*g, d, gx_view::derive::ViewId::Chars)
-                        .map_err(|e| ExecError::Act {
-                            pc,
-                            err: crate::act::ActError::Trigger(crate::trigger::TrigError::Derive(
-                                e,
-                            )),
-                        })?;
+                        .map_err(derive_err(pc))?;
                     gx_view::chars::get(&d.view(), si).map_or(u8::MAX, |e| e.controller())
                 } else {
                     0
@@ -843,7 +839,8 @@ impl<'w> Exec<'w> {
                     _ => (zn != zone::NONE, zone::exile(n), Cause::Exile), // CR 406.7
                 };
                 // CR 702.12b: an indestructible permanent is not destroyed.
-                let from_ok = from_ok && !(op == Opcode::Destroy && self.indestructible(g, d, si));
+                let from_ok =
+                    from_ok && !(op == Opcode::Destroy && self.indestructible(g, d, si, pc)?);
                 if from_ok {
                     let obj = ObjRef {
                         slot: si as u16,

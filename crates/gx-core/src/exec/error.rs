@@ -115,3 +115,12 @@ pub enum ExecError {
         reg: u8,
     },
 }
+
+/// Maps a view pull failure at `pc` to an [`ExecError::Act`] stall path so
+/// `control::exec_error` counts view-pool capacity stalls (04-control-stack.md).
+pub(super) fn derive_err(pc: u16) -> impl Fn(gx_view::derive::DeriveError) -> ExecError {
+    move |e| ExecError::Act {
+        pc,
+        err: crate::act::ActError::Trigger(crate::trigger::TrigError::Derive(e)),
+    }
+}

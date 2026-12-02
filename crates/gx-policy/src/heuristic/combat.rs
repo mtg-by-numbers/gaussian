@@ -8,7 +8,7 @@
 
 use gx_compile::layout::types::CREATURE;
 use gx_core::legal::class;
-use gx_encode::view::{Named, Object, Place};
+use gx_encode::view::{Act, Named, Object, Options, Place};
 use gx_encode::{Pending, SeatView};
 use gx_state::zone::status;
 
@@ -86,15 +86,50 @@ pub(super) fn safe(v: &SeatView<'_>, a: &Object, t: u8) -> bool {
 /// How many of the strongest attackers the lethal sum counts at most.
 const TOP: usize = 8;
 
+/// Whether block option `a` kills its own attacker and survives it
+/// (CR 509.1, 120.3). False when either creature is unlisted.
+fn kills(v: &SeatView<'_>, a: &Act) -> bool {
+    let (Some(blk), Some(atk)) = (object(v, a.subject), object(v, a.attacker)) else {
+        return false;
+    };
+    i32::from(blk.toughness) > i32::from(atk.power)
+        && i32::from(blk.power) >= i32::from(atk.toughness)
+}
+
+/// The lethal chump block: among open options, the attacker with the greatest
+/// power (ties: first listed), and for that attacker the blocker with the
+/// least power (ties: first listed).
+fn chump(v: &SeatView<'_>, o: &Options<'_, '_>, open: impl Fn(&Act) -> bool) -> Option<usize> {
+    let mut target: Option<(i32, i32)> = None;
+    for a in o.iter().filter(|a| open(a)) {
+        let ap = power(object(v, a.attacker));
+        if target.is_none_or(|(p, _)| ap > p) {
+            target = Some((ap, a.value));
+        }
+    }
+    let (_, row) = target?;
+    let mut best: Option<(i32, usize)> = None;
+    for (i, a) in o
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| open(a) && a.value == row)
+    {
+        let w = power(object(v, a.subject));
+        if best.is_none_or(|(x, _)| w < x) {
+            best = Some((w, i));
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
 /// Block declaration (CR 509.1, 120.3, 119.1): block with a creature that
-/// survives and kills every attacking creature of the opponents; otherwise,
-/// only while the damage still unblocked is lethal, block with the weakest
-/// creature. Else `done`.
+/// survives and kills the attacker the option names; otherwise, only while
+/// the damage still unblocked is lethal, block the biggest open attacker with
+/// the weakest blocker for it. Else `done`.
 ///
-/// The seat view does not say which creature a combat row is (rows follow
-/// slot order, which a view does not show), so a block is judged against the
-/// whole attacking force, and the unblocked damage is bounded by the
-/// strongest attackers, as many as there are open rows.
+/// Blocks are judged against the attacker each option names; the unblocked
+/// damage is still bounded by the strongest attackers, as many as there are
+/// open rows.
 pub(super) fn block(m: &mut Memory, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx) -> Option<usize> {
     let pending: Pending<'_> = *p;
     let o = v.options(&pending).ok()?;
@@ -102,24 +137,21 @@ pub(super) fn block(m: &mut Memory, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx
         m.block_turn = v.turn();
         m.blocked = 0;
     }
-    let row_of = |a: &gx_encode::view::Act| u32::try_from(a.value).ok().filter(|&r| r < ROWS);
-    let open = |a: &gx_encode::view::Act| {
-        a.class == class::BLOCK && row_of(a).is_some_and(|r| m.blocked >> r & 1 == 0)
-    };
+    let row_of = |a: &Act| u32::try_from(a.value).ok().filter(|&r| r < ROWS);
+    let open =
+        |a: &Act| a.class == class::BLOCK && row_of(a).is_some_and(|r| m.blocked >> r & 1 == 0);
     let rows = o
         .iter()
         .filter(|a| open(a))
         .filter_map(|a| row_of(&a))
         .fold(0u64, |acc, r| acc | 1 << r);
-    // The attacking force: the strongest powers, the greatest toughness.
+    // The attacking force: the strongest powers.
     let mut tops = [0i32; TOP];
-    let mut max_t = 0i32;
     for b in v
         .objects()
         .filter(|b| b.place == Place::Battlefield && b.controller != 0)
         .filter(|b| b.status & status::ATTACKING != 0)
     {
-        max_t = max_t.max(i32::from(b.toughness));
         let mut x = i32::from(b.power);
         for t in &mut tops {
             if x > *t {
@@ -130,23 +162,10 @@ pub(super) fn block(m: &mut Memory, v: &SeatView<'_>, p: &Pending<'_>, _cx: &Ctx
     let k = (rows.count_ones() as usize).min(TOP);
     let unblocked: i32 = tops.iter().take(k).sum();
     let lethal = unblocked >= v.seat_facts(0).life;
-    let max_p = tops[0];
-    let kills = |a: &gx_encode::view::Act| {
-        object(v, a.subject)
-            .is_some_and(|b| i32::from(b.toughness) > max_p && i32::from(b.power) >= max_t)
-    };
-    let mut pick = o.iter().position(|a| open(&a) && kills(&a));
-    if pick.is_none() && lethal {
-        // The weakest blocker, first listed.
-        let mut best: Option<(i32, usize)> = None;
-        for (i, a) in o.iter().enumerate().filter(|(_, a)| open(a)) {
-            let w = power(object(v, a.subject));
-            if best.is_none_or(|(x, _)| w < x) {
-                best = Some((w, i));
-            }
-        }
-        pick = best.map(|(_, i)| i);
-    }
+    let pick = o
+        .iter()
+        .position(|a| open(&a) && kills(v, &a))
+        .or_else(|| lethal.then(|| chump(v, &o, open)).flatten());
     match pick {
         Some(i) => {
             if let Some(r) = o.get(i).as_ref().and_then(row_of) {
