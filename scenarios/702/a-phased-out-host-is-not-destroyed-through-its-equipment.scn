@@ -1,0 +1,30 @@
+# A phased-out permanent is treated as though it does not exist (CR 702.26b):
+# when an Equipment's activated ability that reads prop::ATTACHED is on the
+# stack and its host phases out (taking the Equipment along), resolving the
+# ability treats the phased-out host as absent and does not destroy it.
+scenario a-phased-out-host-is-not-destroyed-through-its-equipment
+cites 702.26b
+source cr-rule 702.26b
+seats 2
+format duel
+tag status activate attach
+def "Field Hound" creature cost {0} 2/2
+def "Severing Spur" artifact equipment cost {0} equip {1} activated {0} "GET r0, ctx.self, #10; DESTROY r0; RET"
+
+[setup]
+card p1 battlefield "Field Hound" as @host
+card p1 battlefield "Severing Spur" attached @host as @spur
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @spur
+p1 op PHASE_OUT @host
+p1 pass
+p2 pass
+
+[expect]
+zone @host battlefield
+phased-out @host

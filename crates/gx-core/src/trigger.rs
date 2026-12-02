@@ -28,7 +28,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d08_triggers::{Delayed, Pending, TrigEntry};
-use gx_state::zone::{self, Cause, ZoneClass, unpack_dest};
+use gx_state::zone::{self, Cause, ZoneClass, status, unpack_dest};
 use gx_view::chars;
 use gx_view::derive::{Buffer, DeriveError, Program, PullCx, Source, ViewId};
 use gx_view::trig_index::{self, ABILITY_RECORD, Bits, TrigIndex, condition, filter, flags};
@@ -159,8 +159,9 @@ fn slot_of<G: EmitStore + ?Sized>(g: &mut G, r: u32) -> Option<usize> {
     gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(r)).map(usize::from)
 }
 
-/// The live object `source` is attached to now (CR 301.5, 303.4), or 0 when
-/// `source` is absent, departed, unattached or its link is stale.
+/// The live, phased-in object `source` is attached to now (CR 301.5, 303.4,
+/// 702.26b), or 0 when `source` is absent, departed, unattached or its host
+/// is gone or phased out.
 #[cold]
 #[inline(never)]
 pub(crate) fn attached_of(
@@ -174,11 +175,11 @@ pub(crate) fn attached_of(
         return 0;
     };
     let host = slots.get(usize::from(si)).map_or(0, |s| s.attached);
-    if host != 0 && gx_state::store::resolve(slots, ObjRef::from_u32(host)).is_some() {
-        host
-    } else {
-        0
-    }
+    let ok = host != 0
+        && gx_state::store::resolve(slots, ObjRef::from_u32(host))
+            .and_then(|hi| slots.get(usize::from(hi)))
+            .is_some_and(|s| s.status & status::PHASED_OUT == 0);
+    if ok { host } else { 0 }
 }
 
 /// The zone `ev`'s subject is in now (before the batch, in phase 2) and its
