@@ -208,7 +208,10 @@ fn trigger_dies_reads_the_lki() {
     let mut w = world(0);
     let watch = w.create(0, stub::OWN_DEATH_WATCH);
     let other = w.create(0, stub::VANILLA);
-    let seen = w.d.chars[48 * other.slot as usize..48 * other.slot as usize + 48].to_vec();
+    let mut seen = w.d.chars[48 * other.slot as usize..48 * other.slot as usize + 48].to_vec();
+    // In an LKI copy, `ChEntry.changed` (bytes 30..32) carries `cast_flags & kick::MASK` (CR 702.33d).
+    let ch = core::mem::offset_of!(gx_state::store::d06_layers::ChEntry, changed);
+    seen[ch..ch + 2].copy_from_slice(&0u16.to_le_bytes());
     let armed = gx_alloc::check::arm();
     w.act(&[destroy(other, 0)]);
     assert_eq!(armed.disarm(), 0);

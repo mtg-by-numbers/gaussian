@@ -40,6 +40,72 @@ const MAX_SNAPS: usize = 24;
 const DIRTY_START: usize = 28;
 const DIRTY_END: usize = 32;
 
+/// Byte offset of `ChEntry.changed`: unused as a dirty mask in an LKI copy, so
+/// it carries the departing object's `cast_flags & kick::MASK` (CR 702.33d).
+const CHANGED_OFFSET: usize = core::mem::offset_of!(ChEntry, changed);
+
+/// The kick bits of slot `s` (`cast_flags & kick::MASK` for a non-ability
+/// object, `0` for a stack ability object; CR 702.33d).
+#[inline]
+pub(crate) fn slot_kicks(s: &gx_state::store::d01_store_identity_zones::Slot) -> u16 {
+    if s.stack_source == 0 {
+        s.cast_flags & gx_prog::casting::kick::MASK
+    } else {
+        0
+    }
+}
+
+/// Writes `kicks` (`cast_flags & kick::MASK`) into the `changed` bytes of a
+/// 48-byte `ChEntry` LKI copy (`lki.toml`, CR 702.33d).
+#[inline]
+pub(crate) fn write_copy_kicks(copy: &mut [u8], kicks: u16) {
+    if let Some(dst) = copy.get_mut(CHANGED_OFFSET..CHANGED_OFFSET + 2) {
+        dst.copy_from_slice(&(kicks & gx_prog::casting::kick::MASK).to_le_bytes());
+    }
+}
+
+/// Pre-batch slot state recorded in phase 2 for one batch row: zone, owner
+/// byte (F10: a cease-to-exist move wipes the slot) and kick bits (CR 702.33d:
+/// `ZoneMove` resets `cast_flags`).
+#[derive(Clone, Copy)]
+pub(crate) struct BeforeRow {
+    pub(crate) zone: u8,
+    pub(crate) owner: u8,
+    pub(crate) kicks: u16,
+}
+
+impl BeforeRow {
+    pub(crate) const NONE: Self = Self {
+        zone: zone::NONE,
+        owner: 0,
+        kicks: 0,
+    };
+
+    /// Captures the pre-batch zone, owner byte and kick bits of `ev`'s subject
+    /// from one slot lookup.
+    pub(crate) fn capture<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Self {
+        if ev.event_kind() != Some(K::ZoneMove) {
+            return Self::NONE;
+        }
+        let r = g.regions();
+        gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a))
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .map_or(Self::NONE, |s| Self {
+                zone: s.zone,
+                owner: s.bits_owner,
+                kicks: slot_kicks(s),
+            })
+    }
+
+    /// Finds the pre-batch record phase 2 saved for moving object `obj`.
+    pub(crate) fn find(before: &[Self], rows: &[Event], obj: u32) -> Option<Self> {
+        rows.iter()
+            .zip(before.iter())
+            .find(|(ev, _)| ev.event_kind() == Some(K::ZoneMove) && ev.a == obj)
+            .map(|(_, &b)| b)
+    }
+}
+
 /// One stack ability's captured source `ChEntry` (and its preserved event-group
 /// word when the ability already held a 1-word group handle in `choices`).
 #[derive(Clone, Copy)]
@@ -109,13 +175,15 @@ pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool
 }
 
 /// Packs a 48-byte `ChEntry` slice into 12 u32 words, zeroing the derived
-/// dirty counters (`gen`, `changed`) so LKI bytes are canonical.
-fn pack_entry(raw: &[u8]) -> [u32; WORDS] {
+/// dirty counters (`gen`, `changed`) so LKI bytes are canonical, then writing
+/// the departing slot's `kicks` into `changed` (CR 702.33d).
+fn pack_entry(raw: &[u8], kicks: u16) -> [u32; WORDS] {
     let mut bytes = [0u8; 48];
     bytes.copy_from_slice(raw);
     if let Some(dirty) = bytes.get_mut(DIRTY_START..DIRTY_END) {
         dirty.fill(0);
     }
+    write_copy_kicks(&mut bytes, kicks);
     let mut words = [0u32; WORDS];
     let (chunks, _) = bytes.as_chunks::<4>();
     for (w, &chunk) in words.iter_mut().zip(chunks) {
@@ -195,6 +263,7 @@ where
             let Some(src_si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
                 continue;
             };
+            let kicks = r.slots.get(usize::from(src_si)).map_or(0, slot_kicks);
             let at = 48 * usize::from(src_si);
             if let Some(raw) = v.chars.get(at..at + 48) {
                 record_for(
@@ -202,7 +271,7 @@ where
                     r.choices,
                     stack,
                     ev.a,
-                    pack_entry(raw),
+                    pack_entry(raw, kicks),
                     &mut snaps,
                     &mut n,
                 );
@@ -366,4 +435,14 @@ pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
 ) -> Option<u32> {
     let l = group_lki_row(g, group?, obj)?;
     Some(u32::from(l.owner()))
+}
+
+/// Kick bits (`cast_flags & kick::MASK`) of a departed ability source or
+/// event-group member from its held LKI copy (CR 702.33d, 608.2h).
+pub(crate) fn held_lki_kicks<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group: Option<u16>,
+    obj: u32,
+) -> Option<u16> {
+    held_lki(g, group, obj).map(|e| e.changed & gx_prog::casting::kick::MASK)
 }

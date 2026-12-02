@@ -1,0 +1,92 @@
+# A kicked permanent that leaves the battlefield preserves its kick bits in
+# last-known information (CR 702.33d, 608.2h): both a departed ability source
+# (snapshotted into `choices` while its enters trigger is on the stack, or
+# held via an LKI row for a dies trigger) and a departed event-group member
+# of a batch trigger still report their `KICKS`, `KICK_0` and `KICK_1` values.
+scenario a-kicked-permanent-that-left-reads-its-kicks
+cites 702.33d
+source cr-rule 702.33d
+seats 2
+format duel
+tag cast kicker lki
+def "Briar Scout" creature 2/2 cost {1} kicker "{1}" triggered enters this "GET r1, ctx.self, #7; GAIN_LIFE ctx.controller, r1; RET"
+def "Twin Hound" creature 2/2 cost {1} kicker "{1}" kicker "{1}" triggered dies this "GET r1, ctx.self, #8; GET r2, ctx.self, #9; ADD r2, r2, r2; ADD r1, r1, r2; GAIN_LIFE ctx.controller, r1; RET"
+def "Pyre Tally" enchantment triggered dies batch "LOAD r1, #0; FOR_EACH_OBJ r0, #0, #5; GET r2, r0, #7; ADD r1, r1, r2; NEXT #1; GAIN_LIFE ctx.controller, r1; RET" filter "event-group"
+def "Snuff Wave" instant cost {0} filter "creature" does "BATCH_OPEN; FOR_EACH_OBJ r0, #0, #4; DESTROY r0; NEXT #1; BATCH_CLOSE; RET"
+
+[setup]
+card p2 battlefield "Pyre Tally"
+card p1 hand "Briar Scout" as @plain
+card p1 hand "Briar Scout" as @kicked
+card p1 hand "Twin Hound" as @twin
+card p2 hand "Snuff Wave" as @snuff1
+card p2 hand "Snuff Wave" as @snuff2
+card p2 hand "Snuff Wave" as @snuff3
+mana p1 {C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Control: unkicked permanent enters, is destroyed in response to its enters
+# trigger; neither the departed ability source nor the event-group watcher
+# gains life.
+[actions]
+p1 cast @plain kick 0
+p1 pass
+p2 pass
+p1 pass
+p2 cast @snuff1
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @plain graveyard
+life p1 20
+life p2 20
+
+# Kicked once: destroyed while its enters trigger is on the stack.
+# Both the event-group batch dies trigger (p2) and the enters trigger (p1)
+# read the departed permanent's kick bits from LKI.
+[actions]
+p1 cast @kicked kick 1
+p1 pass
+p2 pass
+p1 pass
+p2 cast @snuff2
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @kicked graveyard
+life p1 21
+life p2 21
+
+# Second kicker paid: destroyed after entering; its own dies trigger reads
+# KICK_0 (0) and KICK_1 (1) -> +2 life for p1 via LkiRec, and the batch dies
+# watcher reads KICKS (1) -> +1 life for p2 via event-group LKI.
+[actions]
+p1 cast @twin kick 0 kick 1
+p1 pass
+p2 pass
+p1 pass
+p2 cast @snuff3
+p2 pass
+p1 pass
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @twin graveyard
+life p1 23
+life p2 22
