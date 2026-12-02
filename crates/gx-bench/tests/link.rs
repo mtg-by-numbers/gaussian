@@ -250,6 +250,37 @@ fn linked_lists_play_the_built_game() {
     assert_eq!(w.stats.winners, want.stats.winners, "winners");
 }
 
+/// A fresh pool lowers nothing at load and, after the four decks are linked,
+/// only the distinct chosen cards: not the release's. Prints the load CPU and
+/// resident delta.
+#[test]
+fn linking_lowers_only_the_chosen_cards() {
+    let before = rss_kb();
+    let t = cpu_ms();
+    let fresh = match link::Pool::load() {
+        Ok(p) => p,
+        Err(Missing::Absent) => return skip(),
+        Err(Missing::Broken(e)) => panic!("{e}"),
+    };
+    println!(
+        "link: fresh Pool::load cpu_ms={} rss_kb_delta={}",
+        cpu_ms() - t,
+        rss_kb().saturating_sub(before)
+    );
+    assert_eq!(fresh.lowered_count(), 0, "load lowers nothing");
+    let Some(p) = pool() else { return skip() };
+    let c = real_cmdr::load().unwrap_or_else(|e| panic!("{e:?}"));
+    let lists = lists_of(p, &c);
+    let l = link::link(&fresh, &lists).unwrap_or_else(|r| panic!("{:?}", r.by_reason));
+    println!(
+        "link: lowered {} of {} indexed after linking",
+        fresh.lowered_count(),
+        fresh.lowered_ids().count()
+    );
+    assert_eq!(fresh.lowered_count(), l.book.len(), "the chosen cards only");
+    assert!(fresh.lowered_count() < fresh.lowered_ids().count());
+}
+
 /// A list naming an unknown card, a pool card the front end refuses and a
 /// lowered card the compiler refuses is refused with each card's reasons,
 /// counted by reason, and no program.

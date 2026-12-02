@@ -496,11 +496,7 @@ fn families_of(pool: &Pool, lists: &[List], l: &link::Linked) -> Vec<&'static st
     let mut chosen: Vec<usize> = lists
         .iter()
         .flat_map(|x| x.main.iter().map(|(c, _)| c).chain(x.commanders.iter()))
-        .filter_map(|line| {
-            pool.resolve(line)
-                .and_then(|id| pool.by_id.get(id))
-                .copied()
-        })
+        .filter_map(|line| pool.resolve(line).and_then(|id| pool.position(id)))
         .collect();
     chosen.sort_unstable();
     chosen.dedup();
@@ -508,8 +504,7 @@ fn families_of(pool: &Pool, lists: &[List], l: &link::Linked) -> Vec<&'static st
         .iter()
         .zip(&l.book.rows)
         .map(|(&i, row)| {
-            pool.lowered
-                .get(i)
+            pool.lowered(i)
                 .map_or("?", |c| gx_compile::family::family(&c.card, &c.kinds, row))
         })
         .collect()

@@ -4,9 +4,10 @@
 //! `0x6000 + card * 8` below `0x8000`), so the whole compiled pool is never
 //! one program. A game's program is the cards its lists name:
 //!
-//! 1. [`Pool::load`], once per process: the release's lowered cards, the
+//! 1. [`Pool::load`], once per process: the lowered-cache index, the
 //!    front end's verdicts (the refusal kinds of the rest) and the legality
-//!    status codes, by Oracle id. It compiles nothing.
+//!    status codes, by Oracle id. It lowers and compiles nothing: a card is
+//!    lowered on first use ([`Pool::lowered`]), once.
 //! 2. [`link`], once per game: resolve each list line (an Oracle id, or the
 //!    name of a lowered card) in the pool, refuse the lists when the
 //!    distinct cards pass [`ID_SPACE`] (`link:id space`) or any card is
@@ -25,7 +26,9 @@
 //! Design: [15-everything-in.md](../../../../docs/hld/15-everything-in.md) ("Legality word"); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
+use gx_front::lower::index::Index;
 use gx_front::{lower, ogram};
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, Format, FormatId, Legality};
@@ -43,6 +46,8 @@ pub const MAX_DECK: u32 = match FORMATS[FormatId::Commander as usize].deck_max {
     None => 100,
 };
 
+/// The reason for a lowered card whose cache entry cannot be read.
+pub const UNREADABLE: &str = "pool:unreadable";
 /// The reason for a card the release's pool does not hold.
 pub const ABSENT: &str = "pool:absent";
 /// The reason for a list holding more than [`MAX_DECK`] cards.
@@ -53,15 +58,13 @@ pub const PAST_ID_SPACE: &str = "link:id space";
 /// program (the program's own error follows in [`Refused::cards`]).
 pub const PROGRAM: &str = "link:program";
 
-/// The compiled pool, loaded once per process: lowered cards, their compile
-/// verdicts, legality codes, names and Oracle ids.
+/// The compiled pool, loaded once per process: the lowered-cache index, the
+/// compile verdicts and legality codes. A card is lowered on first use, once.
 pub struct Pool {
-    /// Lowered cards in Oracle-id order.
-    pub(crate) lowered: Vec<lower::Lowered>,
-    /// Oracle id to lowered index.
-    pub(crate) by_id: BTreeMap<String, usize>,
-    /// Name to lowered index (the first in Oracle-id order).
-    by_name: BTreeMap<String, usize>,
+    /// The byte-range index over the lowered cards, in Oracle-id order.
+    index: Index,
+    /// One slot per index entry, filled on first access (`None`: unreadable).
+    slots: Vec<OnceLock<Option<lower::Lowered>>>,
     /// Every pool card's front-end refusal kinds, empty when it lowers.
     verdicts: BTreeMap<String, Vec<String>>,
     /// Legality status codes by Oracle id ([`ogram::Release::legalities`]).
@@ -69,29 +72,49 @@ pub struct Pool {
 }
 
 impl Pool {
-    /// Reads the release's lowered cards (`lower::cached`), verdicts and
-    /// legality codes. [`Missing::Absent`] with no release.
+    /// Opens the release's lowered-cache index and reads the verdicts and
+    /// legality codes; lowers nothing. [`Missing::Absent`] with no release.
     pub fn load() -> Result<Pool, Missing> {
         let dir = ogram::default_dir().ok_or(Missing::Absent)?;
         let broken = |e: &dyn core::fmt::Debug| Missing::Broken(format!("{e:?}"));
         let rel = ogram::Release::open(&dir).map_err(|e| broken(&e))?;
-        let lowered = lower::cached(&rel).map_err(|e| broken(&e))?;
+        let index = Index::open(&rel).map_err(|e| broken(&e))?;
         let verdicts = lower::verdicts(&rel).map_err(|e| broken(&e))?;
         let mut legal = rel.legalities().map_err(|e| broken(&e))?;
         legal.retain(|id, _| verdicts.contains_key(id));
-        let mut by_id = BTreeMap::new();
-        let mut by_name = BTreeMap::new();
-        for (i, l) in lowered.iter().enumerate() {
-            by_id.insert(l.oracle_id.clone(), i);
-            by_name.entry(l.name.clone()).or_insert(i);
-        }
+        let slots = (0..index.len()).map(|_| OnceLock::new()).collect();
         Ok(Pool {
-            lowered,
-            by_id,
-            by_name,
+            index,
+            slots,
             verdicts,
             legal,
         })
+    }
+
+    /// The lowered card at Oracle-id-order position `i`, lowered on first
+    /// access and kept; `None` past the pool or when its cache entry cannot
+    /// be read.
+    pub fn lowered(&self, i: usize) -> Option<&lower::Lowered> {
+        self.slots
+            .get(i)?
+            .get_or_init(|| self.index.lower_at(i).ok().flatten())
+            .as_ref()
+    }
+
+    /// Every lowered card, in Oracle-id order (lowers them all: for the
+    /// stand-in stock only).
+    pub fn all(&self) -> impl Iterator<Item = &lower::Lowered> {
+        (0..self.slots.len()).filter_map(|i| self.lowered(i))
+    }
+
+    /// The position of a lowered card's Oracle id.
+    pub(crate) fn position(&self, oracle_id: &str) -> Option<usize> {
+        self.index.position(oracle_id)
+    }
+
+    /// How many cards have been lowered so far.
+    pub fn lowered_count(&self) -> usize {
+        self.slots.iter().filter(|s| s.get().is_some()).count()
     }
 
     /// The Oracle id a list line names: itself when it is a pool card's
@@ -100,8 +123,7 @@ impl Pool {
         if let Some((k, _)) = self.verdicts.get_key_value(line) {
             return Some(k.as_str());
         }
-        let &i = self.by_name.get(line)?;
-        self.lowered.get(i).map(|l| l.oracle_id.as_str())
+        self.index.id_by_name(line)
     }
 
     /// Why the card `oracle_id` cannot be linked, empty when it can: the
@@ -109,7 +131,10 @@ impl Pool {
     /// the front end's kinds for a pool card that does not lower, else
     /// [`ABSENT`].
     pub fn reasons(&self, oracle_id: &str) -> Vec<String> {
-        if let Some(l) = self.by_id.get(oracle_id).and_then(|&i| self.lowered.get(i)) {
+        if let Some(i) = self.position(oracle_id) {
+            let Some(l) = self.lowered(i) else {
+                return vec![UNREADABLE.to_owned()];
+            };
             let st = gx_compile::filter::Subtypes::default();
             return gx_compile::layout::compile(&l.card, &st)
                 .err()
@@ -130,7 +155,7 @@ impl Pool {
 
     /// Whether the card lowered (it may still fail to compile).
     pub fn is_lowered(&self, oracle_id: &str) -> bool {
-        self.by_id.contains_key(oracle_id)
+        self.position(oracle_id).is_some()
     }
 
     /// Every pool card's Oracle id, in order.
@@ -140,7 +165,7 @@ impl Pool {
 
     /// The lowered cards' Oracle ids, in order.
     pub fn lowered_ids(&self) -> impl Iterator<Item = &str> {
-        self.lowered.iter().map(|l| l.oracle_id.as_str())
+        self.index.ids()
     }
 }
 
@@ -217,8 +242,8 @@ pub fn link(pool: &Pool, lists: &[List]) -> Result<Linked, Refused> {
     let mut chosen: Vec<usize> = Vec::new();
     let mut blocked: Vec<(String, Vec<String>)> = Vec::new();
     for (&line, &id) in &seen {
-        match id.and_then(|id| pool.by_id.get(id)) {
-            Some(&i) => chosen.push(i),
+        match id.and_then(|id| pool.position(id)) {
+            Some(i) => chosen.push(i),
             None => blocked.push((line.to_owned(), pool.reasons(id.unwrap_or(line)))),
         }
     }
@@ -232,7 +257,7 @@ pub fn link(pool: &Pool, lists: &[List]) -> Result<Linked, Refused> {
         ));
     }
     for (&line, &id) in &seen {
-        if let Some(id) = id.filter(|id| pool.by_id.contains_key(*id)) {
+        if let Some(id) = id.filter(|id| pool.position(id).is_some()) {
             let r = pool.reasons(id);
             if !r.is_empty() {
                 blocked.push((line.to_owned(), r));
@@ -263,7 +288,7 @@ fn assemble(
     if let Some(n) = lists.iter().map(List::size).find(|&n| n > MAX_DECK) {
         return Err(Refused::one(OVERSIZE, n as usize, Vec::new()));
     }
-    let cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered.get(i)).collect();
+    let cards: Vec<&lower::Lowered> = chosen.iter().filter_map(|&i| pool.lowered(i)).collect();
     let book = RealBook::of(&cards)
         .map_err(|e| Refused::one(PROGRAM, 1, vec![(PROGRAM.to_owned(), vec![e])]))?;
     let facts = deck_facts(&cards, &book.rows, &pool.legal);
@@ -272,8 +297,8 @@ fn assemble(
         seen.get(line)
             .copied()
             .flatten()
-            .and_then(|o| pool.by_id.get(o))
-            .and_then(|i| chosen.binary_search(i).ok())
+            .and_then(|o| pool.position(o))
+            .and_then(|i| chosen.binary_search(&i).ok())
             .map_or(0, |k| (k + 1) as u16)
     };
     let decks = lists
