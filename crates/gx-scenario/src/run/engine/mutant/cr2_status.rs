@@ -109,6 +109,9 @@ group! {
     /// Untapping runs before phasing in during the untap step, so a tapped
     /// phased-out permanent phases in still tapped (CR 703.4a).
     UntapBeforePhaseIn,
+    /// Phasing out a permanent with attachments emits `Unattach` for each
+    /// attachment that phased out (CR 702.26j).
+    PhasingEmitsUnattach,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -129,6 +132,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::IndirectIsDirect, &["702.26h"]),
     (M::PhasedOutStaysOnLeaving, &["702.26k"]),
     (M::PhasedInUnattached, &["702.26i"]),
+    (M::PhasingEmitsUnattach, &["702.26j"]),
     (M::MonarchNeverSet, &["726.1"]),
     (M::TwoMonarchs, &["726.3"]),
     (M::InitiativeNeverSet, &["727.1"]),
@@ -337,6 +341,7 @@ impl super::hooks::Hooks for M {
 fn phasing_after<G: Layout>(g: &mut Game<G>, m: M, b: &Before) -> Result<(), Refusal> {
     let bf_slots = b.slots.len();
     let mut drawn = Vec::new();
+    let mut unattach = Vec::new();
     {
         let r = g.g.regions();
         for i in 0..bf_slots.min(r.slots.len()) {
@@ -386,12 +391,26 @@ fn phasing_after<G: Layout>(g: &mut Game<G>, m: M, b: &Before) -> Result<(), Ref
                 M::PhasedInUnattached if out_was && !out_now => {
                     r.slots[i].attached = ObjRef::NONE.to_u32();
                 }
+                M::PhasingEmitsUnattach
+                    if out_now && !out_was && r.slots[i].attached != ObjRef::NONE.to_u32() =>
+                {
+                    unattach.push(
+                        ObjRef {
+                            slot: i as u16,
+                            incarnation: r.slots[i].incarnation,
+                        }
+                        .to_u32(),
+                    );
+                }
                 _ => {}
             }
         }
     }
     for seat in drawn {
         g.emit(Event::draw(0, seat, 0))?;
+    }
+    for obj in unattach {
+        g.emit(Event::new(EventKind::Unattach, 0).with_a(obj))?;
     }
     Ok(())
 }
