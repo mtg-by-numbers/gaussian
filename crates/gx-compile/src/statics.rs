@@ -282,7 +282,13 @@ pub fn row(s: &StaticAbility, st: &Subtypes) -> Result<StaticRow, Refusal> {
                     power: Amount::Fixed(p),
                     toughness: Amount::Fixed(t),
                 } => Op::ModPt { p, t },
-                Change::GrantKeyword(k) => Op::AddKeywords(keyword_bit(k)),
+                Change::GrantKeyword(k) => {
+                    let m = keyword_bit(k);
+                    if m == 0 {
+                        return Err("engine:keyword bit".to_owned());
+                    }
+                    Op::AddKeywords(m)
+                }
                 Change::Control if sc.attached => Op::Control,
                 Change::Control => {
                     return Err("engine:static control scope".to_owned());

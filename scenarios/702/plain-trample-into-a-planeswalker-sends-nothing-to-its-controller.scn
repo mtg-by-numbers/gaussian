@@ -1,0 +1,29 @@
+# A creature with plain trample (not trample over planeswalkers) attacking a
+# planeswalker assigns none of its combat damage to the planeswalker's
+# controller even when its power exceeds the planeswalker's loyalty
+# (CR 702.19f, 510.1b): all 5 goes to the 2-loyalty planeswalker.
+scenario plain-trample-into-a-planeswalker-sends-nothing-to-its-controller
+cites 702.19f
+source cr-rule 702.19f
+seats 2
+format duel
+tag combat keyword
+def "Moor Stomper" creature 5/5 keywords trample
+def "Ash Seer" planeswalker
+
+[setup]
+card p1 battlefield "Moor Stomper" as @stomper
+card p2 battlefield "Ash Seer" as @seer counter loyalty 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stomper @seer
+p1 pass-to p1 main2
+
+[expect]
+zone @seer graveyard
+life p2 20

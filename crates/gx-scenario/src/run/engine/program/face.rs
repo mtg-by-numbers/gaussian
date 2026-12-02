@@ -27,6 +27,7 @@ pub(super) fn build(face: &mut Face, w: &FaceWords, mutation: Mutation) {
     } else {
         w.landwalk
     };
+    face.trample_over_planeswalkers = w.trample_over_planeswalkers;
     if mutation == Mutation::NoProtection {
         face.protection = 0;
         face.keywords &= !gx_view::chars::kw::PROTECTION;

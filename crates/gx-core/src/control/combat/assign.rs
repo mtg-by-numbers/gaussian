@@ -1,5 +1,5 @@
 //! `gx-core::control::combat::assign`: the attacking seat's division of an
-//! attacker's combat damage (CR 510.1b, 510.1c, 702.19b, 702.19d, 702.2c).
+//! attacker's combat damage (CR 510.1b, 510.1c, 702.19b-702.19f, 702.2c).
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md) "Damage
 //! assignment shape" and "Damage assignment".
@@ -22,7 +22,13 @@
 //!   is left, if less) up to what is left, and the rest goes to the player,
 //!   planeswalker or battle it attacks. With no live blocker, all of it goes
 //!   there (702.19d).
-//! - **Trample whose recipient is gone** (506.4c, 702.19f): as no trample.
+//! - **Trample over planeswalkers** (702.19c, 702.19e): printed ability only
+//!   (`Face::trample_over_planeswalkers`, read after `kw::TRAMPLE`). When
+//!   attacking a live planeswalker, stages `min(amount, loyalty)` to it and
+//!   the excess to its controller; when the attacked planeswalker has left
+//!   combat, assigns excess (or all, if unblocked) to that planeswalker's
+//!   controller.
+//! - **Plain trample whose recipient is gone** (506.4c, 702.19f): as no trample.
 //!
 //! Every chosen amount waits in the `CombatDamage` frame, one `u16` per
 //! block pair after its record (`amount + 1`, 0 while unchosen), so the
@@ -37,9 +43,10 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::emit::{combat_flag, combat_role};
+use gx_state::event::emit::{combat_flag, combat_role, protector_of};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d10_combat::{Combatant, FrameDamage};
 
@@ -115,6 +122,163 @@ fn chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     v.checked_sub(1)
 }
 
+/// CR 702.19c, 702.19e: whether attacker `u` has printed trample over
+/// planeswalkers (`Face::trample_over_planeswalkers`). Tested only after
+/// `u.any(kw::TRAMPLE)` and on an object target; an attacker that lost all
+/// abilities (CR 613.1f) has none.
+#[inline(never)]
+fn trample_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &super::Unit,
+) -> bool {
+    use gx_view::chars::{self, ch_flag};
+    use gx_view::derive::Buffer;
+    let prog = cx.env.derive.prog;
+    let si = usize::from(u.obj.slot);
+    let Some(s) = cx.g.regions().slots.get(si).copied() else {
+        return false;
+    };
+    let v = cx.d.view();
+    chars::get(&v, si)
+        .filter(|e| e.flags & ch_flag::LOST_ALL == 0)
+        .and_then(|_| chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, si))
+        .is_some_and(|(card, face)| prog.face(card, face).trample_over_planeswalkers)
+}
+
+/// CR 702.19c: stages `amount` from `src` onto attacked object `to` when
+/// `src` has trample over planeswalkers. If `to` is a planeswalker, stages
+/// `min(amount, loyalty)` to it and any excess to its live controller seat;
+/// otherwise (e.g. a battle) stages all `amount` to `to`.
+#[inline(never)]
+fn stage_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    src: u32,
+    to: u32,
+    amount: u32,
+    mut k: usize,
+) -> Result<usize, StepError> {
+    let Some(pw) = damage::unit_of(cx, to) else {
+        return Ok(k);
+    };
+    if pw.types & super::ty::PLANESWALKER == 0 {
+        stage(cx, k, exec::damage(src, to, amount, true))?;
+        return Ok(k + 1);
+    }
+    let loyalty = {
+        let r = cx.g.regions();
+        let si = usize::from(pw.obj.slot);
+        r.slots.get(si).map_or(0, |s| {
+            gx_view::sba_cand::counters_in(r.counter_spill, s, gx_view::sba_cand::counter::LOYALTY)
+        })
+    };
+    let to_pw = amount.min(loyalty);
+    if to_pw > 0 {
+        stage(cx, k, exec::damage(src, to, to_pw, true))?;
+        k += 1;
+    }
+    let excess = amount - to_pw;
+    if excess > 0 && cx.live_mask() & (1 << pw.controller) != 0 {
+        stage(
+            cx,
+            k,
+            exec::damage(src, u32::from(pw.controller), excess, true),
+        )?;
+        k += 1;
+    }
+    Ok(k)
+}
+
+/// CR 702.19e: when an attacked planeswalker has left combat, recovers its
+/// live controller seat so an attacker with trample over planeswalkers can
+/// assign excess damage to that player. Returns `None` for a seat target, a
+/// battle, or a departed controller.
+#[inline(never)]
+fn removed_pw_controller<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    target: u32,
+) -> Option<u8> {
+    use gx_view::chars;
+    use gx_view::derive::Buffer;
+    if (target as usize) < cx.seats() {
+        return None;
+    }
+    let o = ObjRef::from_u32(target);
+    let si = usize::from(o.slot);
+    let (card, face, store_ctrl, same_inc, has_protector) = {
+        let sl = cx.g.regions().slots.get(si)?;
+        (
+            sl.card,
+            sl.face,
+            sl.controller(),
+            sl.incarnation == o.incarnation,
+            protector_of(sl.cmdr).is_some(),
+        )
+    };
+    if has_protector {
+        return None;
+    }
+    let prog = cx.env.derive.prog;
+    let v = cx.d.view();
+    let (is_pw, ctrl) = if same_inc {
+        let ch = chars::get(&v, si);
+        let is_pw = ch.is_some_and(|e| chars::types(&e) & super::ty::PLANESWALKER != 0)
+            || prog.face(card, face).types & super::ty::PLANESWALKER != 0;
+        let ctrl = ch.map_or(store_ctrl, |e| e.controller());
+        (is_pw, ctrl)
+    } else {
+        let is_pw = prog.face(card, face).types & super::ty::PLANESWALKER != 0;
+        (is_pw, store_ctrl)
+    };
+    if !is_pw || cx.live_mask() & (1 << ctrl) == 0 {
+        return None;
+    }
+    Some(ctrl)
+}
+
+/// Stages an unblocked attacker's combat damage (CR 510.1b, 702.19c, 702.19e).
+fn stage_unblocked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    c: &Combatant,
+    u: &super::Unit,
+    power: u32,
+    k: usize,
+) -> Result<usize, StepError> {
+    if let Some(to) = damage::recipient(cx, c.target) {
+        if u.any(kw::TRAMPLE) && (to as usize) >= cx.seats() && trample_over_pw(cx, u) {
+            return stage_over_pw(cx, c.obj, to, power, k);
+        }
+        stage(cx, k, exec::damage(c.obj, to, power, true))?;
+        return Ok(k + 1);
+    }
+    if u.any(kw::TRAMPLE)
+        && (c.target as usize) >= cx.seats()
+        && trample_over_pw(cx, u)
+        && let Some(seat) = removed_pw_controller(cx, c.target)
+    {
+        stage(cx, k, exec::damage(c.obj, u32::from(seat), power, true))?;
+        return Ok(k + 1);
+    }
+    Ok(k)
+}
+
+/// The trample overflow recipient for a blocked attacker (CR 702.19b, 702.19e).
+fn trample_recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    c: &Combatant,
+    u: &super::Unit,
+) -> Option<u32> {
+    if !u.any(kw::TRAMPLE) {
+        return None;
+    }
+    if let Some(to) = damage::recipient(cx, c.target) {
+        return Some(to);
+    }
+    if (c.target as usize) >= cx.seats() && trample_over_pw(cx, u) {
+        return removed_pw_controller(cx, c.target).map(u32::from);
+    }
+    None
+}
+
 /// Walks attacker row `i` (`c`) in the damage frame at `at` for step
 /// `step`: stages its assignments from row `k` when `put`, or stops at its
 /// first open amount.
@@ -134,18 +298,12 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(Walk::Done(k));
     }
     if c.flags & combat_flag::BLOCKED == 0 {
-        // 510.1b: an unblocked attacker deals it all to what it attacks.
-        if put && let Some(to) = damage::recipient(cx, c.target) {
-            stage(cx, k, exec::damage(c.obj, to, power, true))?;
-            k += 1;
+        if put {
+            k = stage_unblocked(cx, c, &u, power, k)?;
         }
         return Ok(Walk::Done(k));
     }
-    let over = if u.any(kw::TRAMPLE) {
-        damage::recipient(cx, c.target)
-    } else {
-        None
-    };
+    let over = trample_recipient(cx, c, &u);
     let deathtouch = u.any(kw::DEATHTOUCH);
     let m = damage::live_blockers(cx, i);
     let (mut left, mut short, mut seen) = (power, false, 0);
@@ -181,8 +339,12 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         && left > 0
         && let Some(to) = over
     {
-        stage(cx, k, exec::damage(c.obj, to, left, true))?;
-        k += 1;
+        if (to as usize) >= cx.seats() && trample_over_pw(cx, &u) {
+            k = stage_over_pw(cx, c.obj, to, left, k)?;
+        } else {
+            stage(cx, k, exec::damage(c.obj, to, left, true))?;
+            k += 1;
+        }
     }
     Ok(Walk::Done(k))
 }
