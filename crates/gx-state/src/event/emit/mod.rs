@@ -317,6 +317,25 @@ impl<'a, B: MarkOps> Regions<'a, B> {
         b
     }
 
+    /// Writes `p` at header byte `off` in place, as [`Self::set_header_image`]
+    /// would over the image with `p` copied in: one whole field directly, any
+    /// other range through the image (a rollback's header record, #354).
+    fn header_write(&mut self, off: usize, p: &[u8]) {
+        match (off, p) {
+            (header_at::BATCH_NEXT, &[a, b]) => *self.batch_next = u16::from_le_bytes([a, b]),
+            (header_at::SLOT_HIGH, &[a, b]) => *self.slot_high = u16::from_le_bytes([a, b]),
+            (header_at::NEXT_TS, &[a, b, c, d]) => *self.next_ts = u32::from_le_bytes([a, b, c, d]),
+            (header_at::RNG, _) if p.len() == self.rng.len() => self.rng.copy_from_slice(p),
+            _ => {
+                let mut b = self.header_image();
+                if let Some(dst) = b.get_mut(off..off + p.len()) {
+                    dst.copy_from_slice(p);
+                }
+                self.set_header_image(&b);
+            }
+        }
+    }
+
     fn set_header_image(&mut self, b: &[u8; header_at::END]) {
         self.seat_fields.copy_from_slice(&b[0..8]);
         self.rng.copy_from_slice(&b[8..40]);
