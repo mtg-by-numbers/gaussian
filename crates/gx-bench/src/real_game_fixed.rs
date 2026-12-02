@@ -52,6 +52,74 @@ impl RealWorld {
         };
         Self::commander_game_from(c, seed, options)
     }
+
+    /// An unstarted, unrecorded world holding `real`'s program and zeroed
+    /// buffers, ready for [`Self::reset_commander`].
+    pub fn unstarted(real: Real, policy: Policy) -> Self {
+        Self {
+            g: Box::new(St::EMPTY),
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            real,
+            land_turn: [u32::MAX; N],
+            turn: 0,
+            active: u8::MAX,
+            stats: RealStats::default(),
+            policy,
+            cmdr: CmdrStats::default(),
+            reach: None,
+            acts_turn: (u32::MAX, 0),
+        }
+    }
+
+    /// Resets store, `derived`, `Scratch` and policy counters in place (zero
+    /// allocations), starts a Commander game at `seed` with `NoJournal` and
+    /// steps to its first decision.
+    pub fn reset_commander(
+        &mut self,
+        libraries: &[&[u16]; N],
+        commanders: &[&[u16]; N],
+        seed: u64,
+        options: game::Options,
+    ) -> Result<Decision, Error> {
+        *self.g = St::EMPTY;
+        *self.d = Dv::ZERO;
+        *self.x = Scratch::ZERO;
+        self.g.set_rng(&Xoshiro256::from_seed(seed));
+        self.land_turn = [u32::MAX; N];
+        self.turn = 0;
+        self.active = u8::MAX;
+        self.stats = RealStats::default();
+        self.stats.commanders = commanders.iter().filter(|c| !c.is_empty()).count() as u32;
+        self.cmdr = CmdrStats::default();
+        self.acts_turn = (u32::MAX, 0);
+        {
+            let mut src = StoreRng;
+            let mut env = Env::new(&mut src, &self.real.book, &mut *self.x);
+            let life = gx_core::control::commander::starting_life(0, N).unwrap_or(20);
+            let setup = Setup {
+                decks: libraries,
+                life,
+                format: 0,
+            };
+            let mut log = ();
+            let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(
+                &mut self.g,
+                &mut self.d,
+                &mut log,
+                &mut env,
+            );
+            gx_core::control::commander::start_with(&mut cx, &setup, commanders, options)
+                .map_err(Error::of("start"))?;
+        }
+        let o = self.step().map_err(Error::of("first step"))?;
+        decision(o, "first step")
+    }
+
+    /// The live store (for blob encoding and equality checks).
+    pub fn store(&self) -> &St {
+        &self.g
+    }
 }
 
 /// Runs a started Commander game to its end or past `turns` turns under the

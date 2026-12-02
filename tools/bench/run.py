@@ -73,6 +73,7 @@ COUNTS = {
     "search_sim_d8_fork": (336, 672),
     "search_sim_d32_fork": (336, 672),
     "real_game_autopay": (1000, 5000),
+    "real_cmdr_whole": (2, 6),
     "search_sim_d0_mark_autopay": (336, 672),
     "search_sim_d8_mark_autopay": (336, 672),
     "search_sim_d32_mark_autopay": (336, 672),
