@@ -481,11 +481,11 @@ fn bounced_commander_replacement_poses_yes_and_no() {
             if dec.kind == DecisionKind::Choose && dec.topic == Topic::Replacement {
                 let mut buf = [0u32; 1024];
                 let n = sess.list_codes(&dec, &mut buf);
-                let cands = sess
-                    .encode_choose_options(&dec, &buf[..n])
+                sess.encode_choose_options(&dec, &buf[..n])
                     .expect("encode commander replacement");
-                assert_eq!(cands.len(), 2);
-                let pick = cands
+                assert_eq!(sess.cands.len(), 2);
+                let pick = sess
+                    .cands
                     .iter()
                     .find(|c| unpack(c.code).act == want_act)
                     .expect("expected YES/NO candidate");

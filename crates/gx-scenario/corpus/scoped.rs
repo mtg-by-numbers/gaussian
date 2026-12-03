@@ -303,4 +303,43 @@ mod tests {
             );
         }
     }
+
+    /// `SingleEventGroupDropped` kills the two single-event group reads at the
+    /// fact the group feeds (CR 603.2): no counter on the entering creature,
+    /// no life for the departed one.
+    #[test]
+    fn single_event_group_dropped_kills_the_one_member_read() {
+        use run::engine::Mutation as M;
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let cases: &[(&str, &str)] = &[
+            (
+                "scenarios/603/a-single-enters-trigger-acts-on-that-creature.scn",
+                "engine has 0 +1/+1",
+            ),
+            (
+                "scenarios/603/a-single-dies-trigger-reads-its-held-image.scn",
+                "Life(Seat(0), 25)",
+            ),
+        ];
+        for &(rel, needle) in cases {
+            let path = root.join(rel);
+            let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+            assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+            let (bad, why) = run::run_file_traced(
+                &root,
+                &path,
+                &inputs.pin,
+                &mut run::CoreEngine::mutant(M::SingleEventGroupDropped),
+            );
+            assert_eq!(why, Some(run::Failure::Expectation), "{rel}: {bad:?}");
+            let run::Outcome::Fail(fails) = &bad.outcome else {
+                panic!("{rel}: expected Fail, got {:?}", bad.outcome);
+            };
+            assert!(
+                fails.iter().any(|f| f.msg.contains(needle)),
+                "{rel}: expected {needle:?} in {fails:?}"
+            );
+        }
+    }
 }

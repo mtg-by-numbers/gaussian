@@ -1,0 +1,50 @@
+# A mana ability that may be activated only while a condition holds is still
+# a mana ability (CR 605.1a): the mana potential counts it while the condition
+# holds, so a spell only its mana pays is listed (CR 601.2g, 602.5).
+scenario a-restricted-mana-ability-pays-while-its-condition-holds
+cites 605.1a 602.5 601.2g
+source cr-rule 605.1a
+seats 4
+format commander
+tag cast mana
+def "Vault Ridge" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} activate-only-if-controls 5 "land you-control" activated {T} "GAIN_LIFE ctx.controller, #1; RET"
+def "Plain Field" land
+def "Hollow Golem" creature 2/2 cost {2}
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+card p1 hand "Hollow Golem" as @g
+card p1 hand "Plain Field" as @fifth
+card p1 battlefield "Vault Ridge" as @v
+card p1 battlefield "Plain Field" x 3 tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Four lands: the restriction fails, so the potential does not count Vault
+# Ridge and the {2} spell is not listed.
+[expect]
+not-castable @g
+
+# The fifth land is played and has no mana ability of its own, so a {2}
+# spell is castable only if the potential now counts Vault Ridge's
+# restricted {C}{C}.
+[actions]
+p1 play @fifth
+
+[expect]
+castable @g
+
+# The land's other targetless tap ability adds no mana, so it is not a mana
+# ability: it uses the stack (CR 605.1a).
+[actions]
+p1 activate @v ability 1
+
+[expect]
+count p1 stack 1

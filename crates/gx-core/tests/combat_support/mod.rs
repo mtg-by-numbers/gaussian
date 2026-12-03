@@ -44,6 +44,7 @@ pub const TAX_WARD: u16 = 113;
 pub const MUST_BOAR: u16 = 114;
 pub const SPRING_G: u16 = 115;
 pub const DUAL_WR: u16 = 116;
+pub const MUST_FREE: u16 = 117;
 
 const MUST_ATK_ROUTINE: u16 = 0x2010;
 const MANA_ROUTINES: u16 = 200;
@@ -183,7 +184,7 @@ impl Program for Book {
             },
             BEAR | DUTY_GUARD | LURE_BEAST | MENACE_MUST | MENACE_PLAIN | MUST_PLAIN
             | TOLL_BOAR | TOLL_BOAR_W | TOLL_MUST_ATK | TOLL_GUARD | TOLL_GUARD_W
-            | TOLL_MUST_BLK | MUST_BOAR => Face {
+            | TOLL_MUST_BLK | MUST_BOAR | MUST_FREE => Face {
                 types: ty::CREATURE,
                 power: 2,
                 toughness: 2,
@@ -201,7 +202,7 @@ impl Program for Book {
 
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         match card {
-            TOLL_MUST_ATK | MUST_BOAR => &MUST_ATK_STATIC,
+            TOLL_MUST_ATK | MUST_BOAR | MUST_FREE => &MUST_ATK_STATIC,
             _ => &[],
         }
     }

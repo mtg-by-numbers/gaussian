@@ -107,7 +107,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     let has_group = t.aim.filters.iter().any(|f| f.event_group);
     if has_group {
         let (raw_on, _) = trigger_on(&t.on, Mutation::None)?;
-        if !(t.batch && carries_group(raw_on)) {
+        if !carries_group(raw_on) {
             return Err(format!(
                 "not-impl: event-group requires a batch trigger with an object subject, not {:?} (CR 603.2c)",
                 t.on
@@ -116,7 +116,9 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
     }
     let on = mutation.cr61_on(on);
     let batch = t.batch && mutation != Mutation::BatchTriggerPerObject;
-    let reads_group = batch && has_group;
+    // CR 603.2: a single-event trigger reads a group of one member, so only
+    // `SingleEventGroupDropped` takes that read away.
+    let reads_group = has_group && (batch || mutation != Mutation::SingleEventGroupDropped);
     let this = if mutation == Mutation::TriggerSourceIgnored {
         this::ANY
     } else {

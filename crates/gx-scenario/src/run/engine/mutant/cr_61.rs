@@ -68,6 +68,10 @@ impl Mutation {
             (Self::TriggersNeverMatch | Self::NothingTriggers, _) => On::Step(0xFF),
             (Self::UpkeepReadAsDraw, On::Step(1)) => On::Step(2),
             (Self::EnterReadAsDie, On::Enter) => On::Die,
+            // CR 603.2: the wrong event, for a compiled row as for the damage
+            // words and death-watch stubs `rules::TriggerEventMisread` reads.
+            (Self::TriggerEventMisread, On::Enter) => On::Die,
+            (Self::TriggerEventMisread, On::Die) => On::Enter,
             _ => on,
         }
     }

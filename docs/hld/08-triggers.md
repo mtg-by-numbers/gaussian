@@ -266,11 +266,15 @@ subject passed; a count reads every slot once.
 
 No byte is added to the pending row or the store.
 
-**Event group** (CR 603.2c, 603.10a, 608.2h; #597): a "one or more" batch
+**Event group** (CR 603.2, 603.2c, 603.10a, 608.2h; #597): a "one or more" batch
 trigger (`TriggerEvent::Batch`) carries `this::BATCH` (and `this::GROUP` only
 when its routine reads `ObjSet::EventGroup`) on `Trigger.this`, which
 `trig_index::program_entry` translates into `flags::BATCH` and `flags::GROUP`
-on `TrigEntry`. A batch trigger that never reads its event group (`flags::GROUP`
+on `TrigEntry`. A trigger with no batch word whose routine reads
+`ObjSet::EventGroup` carries `this::GROUP` alone (CR 603.2, 608.2c): the group
+holds the one object the event names, staged by the same `pend` path, so a
+single-event trigger reads its object without a "one or more" word. A batch
+trigger that never reads its event group (`flags::GROUP`
 clear) fires once per batch without collecting members or allocating pool words.
 A group-reading batch trigger (`flags::GROUP` set) collects distinct matching
 objects in the batch up to `stack_word::MAX_RUN` (32); past 32 distinct objects

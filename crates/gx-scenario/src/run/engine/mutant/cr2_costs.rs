@@ -135,6 +135,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::RequiresControlIgnored,
         &["602.1b", "602.5"],
         &[
+            "a-restricted-mana-ability-pays-while-its-condition-holds",
             "an-ability-activated-only-if-you-control-a-big-creature",
             "an-ability-activated-only-if-you-control-five-gates",
         ],
