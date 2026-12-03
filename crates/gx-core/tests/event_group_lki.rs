@@ -449,11 +449,11 @@ fn stack_forward_group_mixed_live_and_departed_members() {
 
 /// CR 608.2h, 113.7a: permanent `A` triggers on itself entering (`stack_source == A`
 /// AND `EventGroup == [A]`); destroying `A` while the trigger is on the stack
-/// expands `choices` to 14 words (`snaps.stack`) AND runs `emit_group_snaps`
-/// AFTER `snaps.stack` so word 13 gets `GROUP_LKI_BIT` and `PopStack` frees all
+/// expands `choices` to 16 words (`snaps.stack`) AND runs `emit_group_snaps`
+/// AFTER `snaps.stack` so word 15 gets `GROUP_LKI_BIT` and `PopStack` frees all
 /// LKI rows cleanly.
 #[test]
-fn same_batch_source_and_group_member_departure_sets_word_13_lki_bit() {
+fn same_batch_source_and_group_member_departure_sets_word_15_lki_bit() {
     let book = Book::new();
     let bf = zone::battlefield(n4::N);
     let mut w = World::<NoJournal, ()>::new(3, &book, ());
@@ -495,15 +495,15 @@ fn same_batch_source_and_group_member_departure_sets_word_13_lki_bit() {
 
     assert_eq!(
         ability_group_word_offset(&w.g.slots, &w.g.choices, trig_slot),
-        Some(13),
-        "choices run expanded to 14 words"
+        Some(15),
+        "choices run expanded to 16 words"
     );
     let (cfirst, count) = stack_word::run(w.g.slots[trig_slot].choice_at).unwrap();
-    assert_eq!(count, 14);
+    assert_eq!(count, 16);
     assert_ne!(
-        w.g.choices[cfirst + 13] & GROUP_LKI_BIT,
+        w.g.choices[cfirst + 15] & GROUP_LKI_BIT,
         0,
-        "GroupLki ran after snaps.stack and set GROUP_LKI_BIT on word 13"
+        "GroupLki ran after snaps.stack and set GROUP_LKI_BIT on word 15"
     );
 
     let _ = w.drain_stack(dec);
@@ -671,7 +671,7 @@ fn group_lki_undo_rollback_and_full_log_replay_are_byte_equal() {
     w2.destroy(beast_bf);
     let _ = w2.drain_stack(dec);
 
-    // Stack GroupLki + same-batch source departure (14-word choices promotion).
+    // Stack GroupLki + same-batch source departure (16-word choices promotion).
     w2.act_evs(&[Event::zone_move(
         0,
         self_gy.to_u32(),

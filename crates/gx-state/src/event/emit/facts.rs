@@ -18,6 +18,32 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save::<{ FACTS }>(si as u16, 0, &w.to_le_bytes(), ev)
     }
 
+    /// The save half of a copy's facts carry (CR 707.10, D-ARCH1): the word
+    /// the copy takes from stack object `src`, bits 0 to 27, with the copy
+    /// slot's own word journalled first. `None` when the copy would take the
+    /// zero word, nearly every copy.
+    pub(super) fn facts_copy_save(
+        &mut self,
+        si: usize,
+        src: usize,
+        ev: u16,
+    ) -> Result<Option<u64>, EmitError> {
+        let w = self.facts.get(src).copied().unwrap_or(0) & CARRY_MASK;
+        if w == 0 {
+            return Ok(None);
+        }
+        self.save_facts(si, ev)?;
+        Ok(Some(w))
+    }
+
+    /// The write half of [`Self::facts_copy_save`]. It cannot fail.
+    #[inline]
+    pub(super) fn facts_copy_put(&mut self, si: usize, w: Option<u64>) {
+        if let (Some(w), Some(slot)) = (w, self.facts.get_mut(si)) {
+            *slot = w;
+        }
+    }
+
     /// `Designate` / `Undesignate` of a registered object designation on
     /// object `a` (`SEAT_NONE`): sets or clears a flag, or writes or zeroes a
     /// value field, in the object's facts word. The object must be in the

@@ -474,7 +474,10 @@ Facts word, v1 (bit numbers within the 64-bit word):
 `CARRY_MASK` is bits 0 to 27. A word past `slot_high` is always 0 (`Cease`
 clears it), so the live-bytes fork stops at the mark. `Designate` journals the
 old word under undo region `FACTS` (14); a `ZoneMove` journals it only when it
-changes. Seat facts, v1 (bytes): `turns_taken` u16 at 0, `ring_bearer` u16 (slot
+changes, and a copy takes bits 0 to 27 of its original's word (`CopyStack`,
+CR 707.10). An object that leaves with a nonzero word keeps it in one entry of
+the store's LKI spill pool ([06](06-layers.md)), so a trigger that resolves
+after its source left reads it (CR 608.2h, [08](08-triggers.md)). Seat facts, v1 (bytes): `turns_taken` u16 at 0, `ring_bearer` u16 (slot
 + 1) at 2, `ring_level` u8 at 4, `room` u8 at 5, `dungeon` u16 at 6,
 `dungeons_done` u8 at 8, a reserve byte at 9, `experience` u16 at 10, `tickets`
 u16 at 12, two reserve bytes at 14.

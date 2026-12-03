@@ -30,6 +30,7 @@ pub(in crate::event::emit) fn restore<B: MarkOps>(
                 .and_then(|k| r.lki.get_mut(k))
                 .map(|x| *x = lki_from_bytes(p))
                 .is_some(),
+            target::LKI_SPILL => spill::restore(r, off, p),
             _ => put_word(r.lki_free, off, p),
         };
     }

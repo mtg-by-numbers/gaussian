@@ -34,7 +34,7 @@ mod dmgtrig;
 mod group;
 use group::{EntryMatch, batch_in_matches, batch_in_pending};
 mod image;
-use image::{Before, lki_image, stage};
+use image::{Before, facts_before, lki_image, put_image, stage};
 pub mod inherent;
 pub(crate) mod link;
 pub use link::{delay, reflexive};
@@ -102,6 +102,9 @@ pub struct Matches {
     /// Whether any `ZoneMove` row in phase 2 had nonzero kick bits (avoids a
     /// linear scan of `rows` inside `lki_image` on the common unkicked path).
     any_kicks: bool,
+    /// Whether any `ZoneMove` row in phase 2 had a nonzero facts word (the same
+    /// scan, for the word `lki_image` keeps; D-ARCH1).
+    any_facts: bool,
     m: [Match; MAX_MATCHES],
     /// Each batch row's pre-batch zone, owner byte and kick bits.
     before: [crate::act::lki::BeforeRow; MAX_MATCHES],
@@ -112,6 +115,7 @@ impl Matches {
     pub const EMPTY: Self = Self {
         n: 0,
         any_kicks: false,
+        any_facts: false,
         m: [Match {
             entry: 0,
             row: 0,
@@ -366,7 +370,7 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 ) -> Result<(), TrigError> {
     let idx = trig_index::read(d).map_err(TrigError::Derive)?;
     for (ri, ev) in rows.iter().enumerate() {
-        let from = out.before.get(ri).map_or(zone::NONE, |b| b.zone);
+        let from = out.before.get(ri).map_or(zone::NONE, |b| b.zone());
         let Some(c) = candidates(g, &idx, ev, from) else {
             continue;
         };
@@ -467,14 +471,17 @@ where
         return Err(TrigError::Full);
     }
     let mut any_kicks = false;
+    let mut any_facts = false;
     let mut any_attached = false;
     for (b, ev) in out.before.iter_mut().zip(rows) {
         let (row, att) = crate::act::lki::BeforeRow::capture(g, ev);
         *b = row;
-        any_kicks |= row.kicks != 0;
+        any_kicks |= row.kicks() != 0;
+        any_facts |= row.facts() != 0;
         any_attached |= att;
     }
     out.any_kicks = any_kicks;
+    out.any_facts = any_facts;
     pcx.pull(&*g, &mut *d, ViewId::TrigIndex)
         .map_err(TrigError::Derive)?;
     collect(g, &*d, pcx.prog, rows, batch, true, out)?;

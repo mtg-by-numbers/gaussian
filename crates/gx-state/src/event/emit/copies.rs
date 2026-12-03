@@ -55,6 +55,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let lki = self.copy_lki_deltas(src, group)?;
         let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
+        // CR 707.10: a copy keeps the choices made casting the original, the
+        // carried bits of its facts word (D-ARCH1, 01 "Facts word").
+        let facts = self.facts_copy_save(si, src, ev.batch)?;
         // The copy's runs: found and journalled before any write.
         let targets = match o.targets {
             Some((first, n)) => {
@@ -112,6 +115,7 @@ impl<B: MarkOps> Regions<'_, B> {
             }
         }
         self.copy_lki_put(&lki);
+        self.facts_copy_put(si, facts);
         let sl = self.slots.get_mut(si).ok_or(EmitError::BadOperand(k))?;
         sl.card = o.card;
         sl.face = o.face;
@@ -206,12 +210,15 @@ impl<B: MarkOps> Regions<'_, B> {
 
     /// The write half of [`Self::copy_lki_save`]: raises each row's `refs`.
     fn copy_lki_put(&mut self, deltas: &triggers::LkiDeltas) {
+        let mut spills = triggers::Spills::EMPTY;
         for &(row, n) in deltas.slice() {
             self.lki_hold(
                 usize::from(row),
                 false,
                 &[0; crate::store::d01_store_identity_zones::Lki::SIZE],
                 n,
+                None,
+                &mut spills,
             );
         }
     }

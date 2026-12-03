@@ -229,8 +229,8 @@ fn stack_group_lki_one_and_fourteen_word_runs_copy_and_pop() {
     .unwrap();
     assert_eq!(g.lki[0].refs, 2);
 
-    // 2. Promote `copy`'s 1-word choices run to a 14-word source-LKI + group run
-    //    (word 13 holds the tagged group word), then snapshot `b` via GroupLki(STACK).
+    // 2. Promote `copy`'s 1-word choices run to a 16-word source-LKI + group run
+    //    (word 15 holds the tagged group word), then snapshot `b` via GroupLki(STACK).
     let (c_first, _) = stack_word::run(g.slots[usize::from(copy.slot)].choice_at).unwrap();
     let copy_group_word = g.choices[c_first];
     let batch = next_batch(&mut *g).unwrap();
@@ -244,7 +244,7 @@ fn stack_group_lki_one_and_fourteen_word_runs_copy_and_pop() {
         &[],
     )
     .unwrap();
-    for i in 0..13u8 {
+    for i in 0..15u8 {
         emit::<NoJournal, (), St>(
             &mut g,
             &mut d,
@@ -252,14 +252,14 @@ fn stack_group_lki_one_and_fourteen_word_runs_copy_and_pop() {
             &Event::new(K::StackWord, batch)
                 .with_a(copy.to_u32())
                 .with_b(0)
-                .with_c(stack_word::c(stack_word::CHOICES, i, 14)),
+                .with_c(stack_word::c(stack_word::CHOICES, i, 16)),
             &[],
         )
         .unwrap();
     }
-    // Strip GROUP_LKI_BIT temporarily to confirm GroupLki sets it on word 13 too,
+    // Strip GROUP_LKI_BIT temporarily to confirm GroupLki sets it on word 15 too,
     // wait: `a` already holds an LKI ref on `copy`, so keep `copy_group_word` intact
-    // and test `b` on the 14-word run (plus check a fresh 14-word run with bit 16 = 0 below).
+    // and test `b` on the 16-word run (plus check a fresh 16-word run with bit 16 = 0 below).
     emit::<NoJournal, (), St>(
         &mut g,
         &mut d,
@@ -267,13 +267,13 @@ fn stack_group_lki_one_and_fourteen_word_runs_copy_and_pop() {
         &Event::new(K::StackWord, batch)
             .with_a(copy.to_u32())
             .with_b(copy_group_word)
-            .with_c(stack_word::c(stack_word::CHOICES, 13, 14)),
+            .with_c(stack_word::c(stack_word::CHOICES, 15, 16)),
         &[],
     )
     .unwrap();
     assert_eq!(
         ability_group_word_offset(&g.slots, &g.choices, usize::from(copy.slot)),
-        Some(13)
+        Some(15)
     );
 
     let img_b = lki_words(b, zone::exile(4));
@@ -310,8 +310,8 @@ fn stack_group_lki_one_and_fourteen_word_runs_copy_and_pop() {
     assert_eq!(pools_empty(&g), (true, true, true));
 }
 
-/// Stack `GroupLki` on a 14-word choices run whose word 13 initially has
-/// `GROUP_LKI_BIT == 0` sets `GROUP_LKI_BIT` on word 13, and undo rollback
+/// Stack `GroupLki` on a 16-word choices run whose word 15 initially has
+/// `GROUP_LKI_BIT == 0` sets `GROUP_LKI_BIT` on word 15, and undo rollback
 /// restores byte-for-byte for both pending and stack `GroupLki`.
 #[test]
 fn undo_rollback_restores_pending_and_stack_group_lki_byte_equal() {
@@ -351,8 +351,8 @@ fn undo_rollback_restores_pending_and_stack_group_lki_byte_equal() {
         "pending GroupLki rollback must be byte-equal"
     );
 
-    // 2. Put on stack, promote to 14-word choices run with GROUP_LKI_BIT == 0,
-    //    apply stack GroupLki, verify word 13 gets GROUP_LKI_BIT, then roll back.
+    // 2. Put on stack, promote to 16-word choices run with GROUP_LKI_BIT == 0,
+    //    apply stack GroupLki, verify word 15 gets GROUP_LKI_BIT, then roll back.
     let batch = next_batch(&mut *g).unwrap();
     let ab = emit::<Undo, (), St>(
         &mut g,
@@ -390,7 +390,7 @@ fn undo_rollback_restores_pending_and_stack_group_lki_byte_equal() {
         &[],
     )
     .unwrap();
-    for i in 0..13u8 {
+    for i in 0..15u8 {
         emit::<Undo, (), St>(
             &mut g,
             &mut d,
@@ -398,7 +398,7 @@ fn undo_rollback_restores_pending_and_stack_group_lki_byte_equal() {
             &Event::new(K::StackWord, batch)
                 .with_a(ab.to_u32())
                 .with_b(0)
-                .with_c(stack_word::c(stack_word::CHOICES, i, 14)),
+                .with_c(stack_word::c(stack_word::CHOICES, i, 16)),
             &[],
         )
         .unwrap();
@@ -410,7 +410,7 @@ fn undo_rollback_restores_pending_and_stack_group_lki_byte_equal() {
         &Event::new(K::StackWord, batch)
             .with_a(ab.to_u32())
             .with_b(gw)
-            .with_c(stack_word::c(stack_word::CHOICES, 13, 14)),
+            .with_c(stack_word::c(stack_word::CHOICES, 15, 16)),
         &[],
     )
     .unwrap();
@@ -428,8 +428,8 @@ fn undo_rollback_restores_pending_and_stack_group_lki_byte_equal() {
         &img_a,
     )
     .unwrap();
-    let (cfirst14, _) = stack_word::run(g.slots[usize::from(ab.slot)].choice_at).unwrap();
-    assert_ne!(g.choices[cfirst14 + 13] & GROUP_LKI_BIT, 0);
+    let (cfirst16, _) = stack_word::run(g.slots[usize::from(ab.slot)].choice_at).unwrap();
+    assert_ne!(g.choices[cfirst16 + 15] & GROUP_LKI_BIT, 0);
     rollback::<Undo, (), St>(&mut g, &mut d, &mut (), mark, &mut [], &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert!(

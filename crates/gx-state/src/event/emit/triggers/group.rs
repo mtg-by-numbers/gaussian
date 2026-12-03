@@ -7,8 +7,8 @@
 //! (`08-pending.toml`), with `pflag::GROUP_LKI` set when each member holds a
 //! reference-counted `Lki` row. On `TriggerPut` onto stack object `si`, the
 //! handle moves into a 1-word `choices` pool run tagged with [`GROUP_TAG`]
-//! (or word 13 of a 14-word run when `act::lki` later snapshots a departing
-//! source onto the same ability). `TriggerPut(DROP)` and `PopStack` free the
+//! (or the word after a [`SNAP_WORDS`]-word run when `act::lki` later snapshots
+//! a departing source onto the same ability). `TriggerPut(DROP)` and `PopStack` free the
 //! `targets` pool run and release the aggregated LKI references; `CopyStack`
 //! clones the run and takes its own LKI references.
 
@@ -24,9 +24,10 @@ pub const GROUP_TAG_MASK: u32 = 0xFF00_0000;
 /// reference that `PopStack` releases (and `CopyStack` clones).
 pub const GROUP_LKI_BIT: u32 = 1 << 16;
 
-/// Word count of a source-LKI snapshot in `choices` (`gx-core::act::lki`:
-/// 12 `ChEntry` words plus 1 pre-batch host word).
-const SNAP_WORDS: usize = 13;
+/// Word count of a source-LKI snapshot in `choices` (`gx-core::act::lki`: 12
+/// `ChEntry` words, the pre-batch host word and the facts word as two words;
+/// D-ARCH1).
+const SNAP_WORDS: usize = 15;
 
 /// Encodes `(group_at, has_lki)` as a tagged `choices` pool word.
 pub const fn encode_group(group_at: u16, has_lki: bool) -> u32 {
@@ -46,7 +47,7 @@ pub const fn decode_group(word: u32) -> Option<(u16, bool)> {
 }
 
 /// Word offset within a triggered ability's `choices` run that holds its
-/// event-group word (0 for a 1-word group-only run, 13 for a 14-word
+/// event-group word (0 for a 1-word group-only run, [`SNAP_WORDS`] for a
 /// source-LKI + group run), if any.
 pub fn ability_group_word_offset(slots: &[Slot], choices: &[u32], si: usize) -> Option<usize> {
     let s = slots.get(si)?;
@@ -124,6 +125,9 @@ struct HoldSlot {
     fresh: bool,
     refs: u8,
     img: [u8; Lki::SIZE],
+    /// The departed object's facts word (D-ARCH1), already canonical for the
+    /// shared image.
+    facts: Option<u64>,
 }
 
 impl HoldSlot {
@@ -132,6 +136,7 @@ impl HoldSlot {
         fresh: false,
         refs: 0,
         img: [0; Lki::SIZE],
+        facts: None,
     };
 }
 
@@ -151,6 +156,7 @@ impl HoldPlan {
         &mut self,
         r: &Regions<'_, B>,
         img: &[u8; Lki::SIZE],
+        facts: Option<u64>,
     ) -> Result<u16, EmitError> {
         for s in self.slots.iter_mut().take(self.len) {
             if same_lki(&s.img, img) {
@@ -161,6 +167,7 @@ impl HoldPlan {
                 };
                 if u16::from(base) + u16::from(s.refs) < u16::from(u8::MAX - 1) {
                     s.refs += 1;
+                    s.facts = s.facts.or(facts);
                     return Ok(s.row as u16);
                 }
             }
@@ -174,9 +181,20 @@ impl HoldPlan {
             fresh,
             refs: 1,
             img: *img,
+            facts,
         };
         self.len += 1;
         Ok(row as u16)
+    }
+
+    /// The spill entries the write phase takes: one per fresh row with a
+    /// nonzero facts word (D-ARCH1).
+    fn spill_need(&self) -> usize {
+        self.slots
+            .iter()
+            .take(self.len)
+            .filter(|s| s.fresh && s.facts.is_some_and(|w| w != 0))
+            .count()
     }
 }
 
@@ -216,7 +234,7 @@ impl<B: MarkOps> Regions<'_, B> {
                     let mut w = want;
                     w.refs = l.refs;
                     l.refs < u8::MAX - 1
-                        && *l == w
+                        && image_eq(l, &w)
                         && !claimed.iter().any(|c| !c.fresh && c.row == i)
                 }
             })
@@ -317,19 +335,21 @@ impl<B: MarkOps> Regions<'_, B> {
         let both = ev.cause & pend::SOURCE_IS_SUBJECT != 0;
         let has_group_lki = ev.cause & pend::GROUP_LKI != 0;
         let mut next = RECORD_WORDS;
-        let subject = if ev.cause & pend::SUBJECT_LKI != 0 {
+        let (subject, sub_facts) = if ev.cause & pend::SUBJECT_LKI != 0 {
             let img = words.get(next..).ok_or(bad)?;
             next += LKI_WORDS;
-            Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?)
+            let w = Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?);
+            (w, facts_at(ev, words, &mut next, pend::SUBJECT_FACTS)?)
         } else {
-            None
+            (None, None)
         };
-        let source = if ev.cause & pend::SOURCE_LKI != 0 {
+        let (source, src_facts) = if ev.cause & pend::SOURCE_LKI != 0 {
             let img = words.get(next..).ok_or(bad)?;
             next += LKI_WORDS;
-            Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?)
+            let w = Some(words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?);
+            (w, facts_at(ev, words, &mut next, pend::SOURCE_FACTS)?)
         } else {
-            None
+            (None, None)
         };
         let source = if both { subject } else { source };
         let count = usize::from(*words.get(next).ok_or(bad)?);
@@ -360,17 +380,25 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let mut plan = HoldPlan::EMPTY;
         let sub_row = match &subject {
-            Some(img) => plan.add(self, img)?,
+            Some(img) => plan.add(self, img, sub_facts)?,
             None => NO_LKI,
         };
         let src_row = match &source {
-            Some(img) => plan.add(self, img)?,
+            Some(img) => plan.add(self, img, src_facts)?,
             None => NO_LKI,
         };
         if has_group_lki {
+            let has_facts = ev.cause & pend::GROUP_FACTS != 0;
             for entry in entries.iter_mut().take(count) {
                 let img = words.get(next..).ok_or(bad)?;
                 next += LKI_WORDS;
+                let facts = if has_facts {
+                    let w = words.get(next..).ok_or(bad)?;
+                    next += crate::facts::WORDS;
+                    Some(crate::facts::from_words(w).ok_or(bad)?)
+                } else {
+                    None
+                };
                 let b = words_to_bytes::<{ Lki::SIZE }>(img).ok_or(bad)?;
                 let img_old = lki_from_bytes(&b).old;
                 // `old == 0` marks a member that remained live in a mixed
@@ -381,7 +409,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 if img_old != entry.to_u32() {
                     return Err(bad);
                 }
-                let row = plan.add(self, &b)?;
+                let row = plan.add(self, &b, facts)?;
                 *entry = ObjRef {
                     slot: row,
                     incarnation: 0,
@@ -418,6 +446,8 @@ impl<B: MarkOps> Regions<'_, B> {
         } = self.parse_group_pend(ev, words)?;
         let first = self.find_run(count)?;
         // Journal everything before writing anything.
+        let mut spills = Spills::EMPTY;
+        self.spill_reserve(&mut spills, plan.spill_need(), ev.batch)?;
         for s in plan.slots.iter().take(plan.len) {
             self.lki_save(s.row, s.fresh, ev.batch)?;
         }
@@ -440,7 +470,7 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         // Write everything.
         for s in plan.slots.iter().take(plan.len) {
-            self.lki_hold(s.row, s.fresh, &s.img, s.refs);
+            self.lki_hold(s.row, s.fresh, &s.img, s.refs, s.facts, &mut spills);
         }
         for (i, &entry) in entries.iter().take(count).enumerate() {
             if let Some(t) = self.targets.get_mut(first + i) {

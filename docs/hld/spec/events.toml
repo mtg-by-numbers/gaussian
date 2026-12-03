@@ -480,8 +480,8 @@ ordinal = 53
 name = "TriggerPend"
 group = "effect"
 writes = ["PENDING", "LKI", "STACK"]
-payload = [{ operand = "c", width = 24, means = "pending record" }]
-names = "603.2"
+payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "a", width = 32, means = "payload offset of the record; its LKI images, the event group and any facts words follow it (cause bits 1, 2, 8, 16, 32, 64, 128)" }]
+names = "603.2, 608.2h: a facts word follows its object's LKI image when the cause names it (32 the subject's, 64 the source's, 128 each group member's, D-ARCH1)"
 
 [[kind]]
 ordinal = 54
@@ -671,9 +671,9 @@ names = "510.4: the first-strike snapshot (fs_snap) of one combatant row, and th
 ordinal = 76
 name = "CopyStack"
 group = "stack"
-writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "KNOWN", "CONTROLLER", "CONTROL", "CHARS_BASE", "LKI"]
+writes = ["ZONE", "INCARNATION", "ORDER", "STACK", "TIMESTAMP", "KNOWN", "CONTROLLER", "CONTROL", "CHARS_BASE", "LKI", "DESIGNATION"]
 payload = [{ operand = "a", width = 32, means = "new obj (a free slot)" }, { operand = "b", width = 32, means = "the copied stack object" }, { operand = "seat", width = 4, means = "the copy's controller and owner" }]
-names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps the original's card, face, cast-as mode, X, modes and targets; not cast (707.10); a copied triggered ability takes its own reference to each LKI row it names (D17)"
+names = "copy a spell or ability on the stack (707.10, 707.10b): the copy keeps the original's card, face, cast-as mode, X, modes and targets; not cast (707.10); a copied triggered ability takes its own reference to each LKI row it names (D17); the copy takes the original's facts word bits 0 to 27, the choices made casting it (707.10, D-ARCH1)"
 
 [[kind]]
 ordinal = 80
@@ -720,7 +720,7 @@ ordinal = 85
 name = "PendingLki"
 group = "effect"
 writes = ["PENDING", "LKI"]
-payload = [{ operand = "c", width = 24, means = "pending record" }]
+payload = [{ operand = "c", width = 24, means = "pending record" }, { operand = "cause", width = 8, means = "bit 0: the image is followed by the source's facts word, 4 u16 words (D-ARCH1); a payload without it reads as today" }]
 names = "603.3, 608.2h, 702.33d: captures a source LKI image (32-word staged payload) onto a live pending trigger whose source_lki is NO_LKI when its source leaves its zone before TriggerPut"
 
 [[kind]]
@@ -776,5 +776,5 @@ ordinal = 92
 name = "GroupLki"
 group = "effect"
 writes = ["PENDING", "STACK", "LKI"]
-payload = [{ operand = "a", width = 32, means = "payload offset of the staged 32-word Lki image (old is the departing member's live ObjRef with incarnation != 0)" }, { operand = "b", width = 32, means = "stack triggered ability ObjRef when cause == 1, else 0" }, { operand = "c", width = 24, means = "pending row index when cause == 0, else 0" }, { operand = "cause", width = 8, means = "0 = pending trigger (Pending.group_at), 1 = stack triggered ability (ability_group_word_offset)" }]
-names = "608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an Lki row and swaps its targets-pool slot to (lki_row, 0)"
+payload = [{ operand = "a", width = 32, means = "payload offset of the staged 32-word Lki image (old is the departing member's live ObjRef with incarnation != 0)" }, { operand = "b", width = 32, means = "stack triggered ability ObjRef when cause bit 0 is 1, else 0" }, { operand = "c", width = 24, means = "pending row index when cause bit 0 is 0, else 0" }, { operand = "cause", width = 8, means = "bit 0: 0 = pending trigger (Pending.group_at), 1 = stack triggered ability (ability_group_word_offset); bit 1 = the image is followed by the member's facts word (D-ARCH1)" }]
+names = "608.2h: snapshots a departing live member of a pending or stack triggered ability's event group into an Lki row and swaps its targets-pool slot to (lki_row, 0); cause bit 2 adds the member's facts word after the image (D-ARCH1)"

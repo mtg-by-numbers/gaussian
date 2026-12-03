@@ -1,7 +1,9 @@
 //! Event-group collection and `TriggerPend` staging for "one or more" batch
 //! triggers (CR 603.2c, 603.10a, 608.2h).
 
-use super::{Before, Match, Matches, TrigError, is_free, lki_image, slot_of};
+use super::{
+    Before, Match, Matches, TrigError, facts_before, is_free, lki_image, put_image, slot_of,
+};
 use gx_state::event::emit::{
     TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, pend as pbit, pending_to_bytes,
 };
@@ -17,9 +19,12 @@ use gx_view::trig_index::{self, ABILITY_RECORD, TrigIndex, flags};
 pub(super) const BATCH_CONT: u8 = 0x80;
 
 /// Maximum staged words for a grouped `TriggerPend`: record + subject/source
-/// LKI + count + 32 member ObjRefs + 32 member LKI images.
-pub(super) const MAX_GROUP_WORDS: usize =
-    TRIG_RECORD_WORDS + 2 * TRIG_LKI_WORDS + 1 + stack_word::MAX_RUN * (2 + TRIG_LKI_WORDS);
+/// LKI and their facts words + count + 32 member `ObjRef`s + 32 member LKI
+/// images and their facts words.
+pub(super) const MAX_GROUP_WORDS: usize = TRIG_RECORD_WORDS
+    + 2 * (TRIG_LKI_WORDS + gx_state::facts::WORDS)
+    + 1
+    + stack_word::MAX_RUN * (2 + TRIG_LKI_WORDS + gx_state::facts::WORDS);
 
 /// Whether `o` and `e` are one ability for "one or more" (CR 603.2c): the
 /// same source and routine and, for delayed records, the same record row
@@ -116,12 +121,11 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     let mut cause = pbit::GROUP;
     let mut source_done = false;
     if p.subject == head.subject && (live || moved(g, p.subject)) {
+        let facts = facts_before(g, p.subject, before);
         let img = lki_image(g, d, p.subject, head.from, before);
-        if let Some(dst) = w.get_mut(at..) {
-            bytes_to_words(&img, dst);
-        }
-        at += TRIG_LKI_WORDS;
-        cause |= pbit::SUBJECT_LKI;
+        let bit = put_image(w, at, img, facts, pbit::SUBJECT_FACTS);
+        cause |= pbit::SUBJECT_LKI | bit;
+        at += TRIG_LKI_WORDS + if bit != 0 { gx_state::facts::WORDS } else { 0 };
         if p.source == p.subject {
             cause |= pbit::SOURCE_IS_SUBJECT;
             source_done = true;
@@ -129,12 +133,11 @@ fn stage_head_lki<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     }
     if !source_done && p.ability & ABILITY_RECORD == 0 && moved(g, p.source) {
         let bf = gx_state::zone::battlefield(g.regions().n);
+        let facts = facts_before(g, p.source, before);
         let img = lki_image(g, d, p.source, bf, before);
-        if let Some(dst) = w.get_mut(at..) {
-            bytes_to_words(&img, dst);
-        }
-        at += TRIG_LKI_WORDS;
-        cause |= pbit::SOURCE_LKI;
+        let bit = put_image(w, at, img, facts, pbit::SOURCE_FACTS);
+        cause |= pbit::SOURCE_LKI | bit;
+        at += TRIG_LKI_WORDS + if bit != 0 { gx_state::facts::WORDS } else { 0 };
     }
     (at, cause)
 }
@@ -193,19 +196,36 @@ where
     }
     if has_lki {
         cause |= pbit::GROUP_LKI;
+        // Every member image is followed by its facts word when any member has
+        // one, zero allowed (D-ARCH1).
+        let before = (m, rows, hosts);
+        let has_facts = members
+            .iter()
+            .take(count)
+            .any(|&x| held(g, x) && facts_before(g, x.0, before) != 0);
+        if has_facts {
+            cause |= pbit::GROUP_FACTS;
+        }
         for &x in members.iter().take(count) {
             // Other still-live members in a mixed group stage a zero image
             // (`old == 0`) so `fold_trigger_pend_group` keeps their live ObjRef
             // with no LKI row.
+            let facts = facts_before(g, x.0, before);
             let img = if held(g, x) {
-                lki_image(g, &*d, x.0, x.1, (m, rows, hosts))
+                lki_image(g, &*d, x.0, x.1, before)
             } else {
                 [0u8; TRIG_LKI_WORDS * 2]
             };
-            if let Some(dst) = w.get_mut(at..) {
+            if let Some(dst) = w.get_mut(at..at + TRIG_LKI_WORDS) {
                 bytes_to_words(&img, dst);
             }
             at += TRIG_LKI_WORDS;
+            if has_facts {
+                if let Some(dst) = w.get_mut(at..at + gx_state::facts::WORDS) {
+                    dst.copy_from_slice(&gx_state::facts::to_words(facts));
+                }
+                at += gx_state::facts::WORDS;
+            }
         }
     }
     let ev = Event::new(K::TriggerPend, batch).with_cause(cause);

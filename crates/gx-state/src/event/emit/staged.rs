@@ -11,7 +11,10 @@
 //! order redrawn on the stack from the generator the fold started from.
 
 use super::control::{NO_BODY, frame};
-use super::triggers::{LKI_WORDS as TRIG_LKI_WORDS, RECORD_WORDS as TRIG_RECORD_WORDS, pend};
+use super::triggers::{
+    LKI_WORDS as TRIG_LKI_WORDS, RECORD_WORDS as TRIG_RECORD_WORDS, group_lki_cause, pend,
+    pending_lki,
+};
 use super::{K, Regions};
 use crate::event::{Event, SourceFlag};
 #[cfg(doc)]
@@ -19,6 +22,15 @@ use crate::journal::FullLog;
 use crate::journal::StagedLog;
 use crate::rng::{ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256};
 use crate::zone;
+
+/// u16 words a staged payload carries a departed object's facts word in
+/// (D-ARCH1): the low word first.
+const FACTS_WORDS: usize = crate::facts::WORDS;
+
+/// [`FACTS_WORDS`] when the payload's bit is set, else 0.
+const fn facts_words(bit: bool) -> usize {
+    if bit { FACTS_WORDS } else { 0 }
+}
 
 /// Writes the list of staged kinds once, for the mask `emit` tests and the
 /// array the const check below reads.
@@ -122,15 +134,24 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
         K::TriggerPend => {
             let lkis = usize::from(ev.cause & pend::SUBJECT_LKI != 0)
                 + usize::from(ev.cause & pend::SOURCE_LKI != 0);
-            let mut n = TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS;
+            let facts = usize::from(ev.cause & pend::SUBJECT_FACTS != 0)
+                + usize::from(ev.cause & pend::SOURCE_FACTS != 0);
+            let mut n = TRIG_RECORD_WORDS + lkis * TRIG_LKI_WORDS + facts * FACTS_WORDS;
             if ev.cause & pend::GROUP != 0 {
+                // The group count follows the images and their facts words.
                 let count = usize::from(*staged.get(n)?);
-                let per = 2 + usize::from(ev.cause & pend::GROUP_LKI != 0) * TRIG_LKI_WORDS;
+                let per = 2
+                    + usize::from(ev.cause & pend::GROUP_LKI != 0) * (TRIG_LKI_WORDS)
+                    + usize::from(
+                        ev.cause & pend::GROUP_LKI != 0 && ev.cause & pend::GROUP_FACTS != 0,
+                    ) * FACTS_WORDS;
                 n += 1 + count * per;
             }
             Some(n)
         }
-        K::PendingLki | K::TargetLki | K::GroupLki => Some(TRIG_LKI_WORDS),
+        K::PendingLki => Some(TRIG_LKI_WORDS + facts_words(ev.cause & pending_lki::FACTS != 0)),
+        K::GroupLki => Some(TRIG_LKI_WORDS + facts_words(ev.cause & group_lki_cause::FACTS != 0)),
+        K::TargetLki => Some(TRIG_LKI_WORDS),
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
         K::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
