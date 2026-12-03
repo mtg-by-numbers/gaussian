@@ -185,14 +185,32 @@ where
             });
         }
     }
-    let mut rows = Rows::EMPTY;
-    entering::stage(g, d, pcx, &mut rows, (p.events, batch), scan)?;
+    let mut rows = replace::take_rows(&mut pcx.work)?;
+    let out = phase1_with::<J, L, G, O>(g, d, log, pcx, &mut rows, (p, batch, scan), obs);
+    pcx.work.put_repl(rows.into_buf());
+    out
+}
+
+fn phase1_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (p, batch, scan): (Proposal<'_>, u16, entering::Scan),
+    obs: &mut O,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    entering::stage(g, d, pcx, rows, (p.events, batch), scan)?;
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        replace::own_first(g, &d.view(), &mut rows, p.own)?;
+        replace::own_first(g, &d.view(), rows, p.own)?;
     }
     // CR 101.4: the choices of one batch are asked in APNAP order.
-    replace::apnap_order(g, d, pcx, &mut rows)?;
+    replace::apnap_order(g, d, pcx, rows)?;
     let at = At {
         batch,
         cursor: 0,
@@ -203,7 +221,7 @@ where
         obs,
         phase1: true,
     };
-    finish_observed::<J, L, G, O>(g, d, log, pcx, &mut rows, at, run)
+    finish_observed::<J, L, G, O>(g, d, log, pcx, rows, at, run)
 }
 
 /// Takes batch id `batch` from the header if it is still the next one (it
@@ -241,7 +259,7 @@ pub(crate) fn finish<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: At,
     payload: &[u16],
 ) -> Result<Acted, ActError>
@@ -261,7 +279,7 @@ fn finish_observed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: At,
     run: Run<'_, O>,
 ) -> Result<Acted, ActError>

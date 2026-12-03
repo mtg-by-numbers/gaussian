@@ -385,7 +385,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
 }
 
 /// Inserts `ev` at row `at` with an empty applied set.
-fn insert(rows: &mut Rows, at: usize, ev: Event) -> Result<(), ReplError> {
+fn insert(rows: &mut Rows<'_>, at: usize, ev: Event) -> Result<(), ReplError> {
     rows.push(ev)?;
     let end = rows.n;
     if let Some(t) = rows.ev.get_mut(at..end) {
@@ -406,7 +406,7 @@ pub(crate) fn stage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     (events, batch): (&[Event], u16),
     scan: Scan,
 ) -> Result<(), ReplError>
@@ -455,7 +455,7 @@ where
 
 /// Inserts one `AddCounters` row for object `me` at `at`.
 fn insert_counter(
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: usize,
     batch: u16,
     me: u32,
@@ -476,7 +476,7 @@ fn apply<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
 ) -> Result<(), ReplError>
 where
     G::Derived: Buffer,

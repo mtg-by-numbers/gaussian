@@ -27,7 +27,7 @@ pub fn apnap_order<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
 ) -> Result<(), ReplError>
 where
     G::Derived: Buffer,
@@ -44,7 +44,7 @@ where
         (r.n.max(1), usize::from(r.turn_plan.active) % r.n.max(1))
     };
     let mut rank = [0u8; MAX_ROWS];
-    let (mut sorted, mut top, mut last) = (true, 0u8, 0u8);
+    let (mut sorted, mut last) = (true, 0u8);
     for i in 0..rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
         let k = if i > 0 && names_made_row(g, &ev) {
@@ -54,10 +54,10 @@ where
             u8::try_from((seat + seats - active) % seats).unwrap_or(u8::MAX)
         };
         sorted &= k >= last;
-        (last, top) = (k, top.max(k));
+        last = k;
         *rank.get_mut(i).ok_or(ReplError::Staging)? = k;
     }
-    let hears = |g: &mut G, rows: &Rows| {
+    let hears = |g: &mut G, rows: &Rows<'_>| {
         (0..rows.n).any(|i| {
             let ev = rows.ev.get(i).copied().unwrap_or(Event::ZERO);
             !repl_index::is_empty(&probe(g, &idx, &ch, &ev, &rows.applied_of(i), rows.rows()))
@@ -66,16 +66,27 @@ where
     if sorted || !hears(g, rows) {
         return Ok(());
     }
-    let mut out = Rows::EMPTY;
-    for k in 0..=top {
-        for i in 0..rows.n {
-            if rank.get(i) == Some(&k) {
-                out.push(rows.ev.get(i).copied().unwrap_or(Event::ZERO))?;
-                out.set_applied(out.n - 1, rows.applied_of(i))?;
+    // Stable in-place insertion sort of `0..rows.n` by `rank`, moving `ev`
+    // and `applied` together (at most `MAX_ROWS` rows); keeps `rows.result`.
+    for i in 1..rows.n {
+        let Some(&rk) = rank.get(i) else {
+            break;
+        };
+        let mut j = i;
+        while j > 0 && rank.get(j - 1).is_some_and(|&prev| prev > rk) {
+            j -= 1;
+        }
+        if j < i {
+            if let Some(s) = rank.get_mut(j..=i) {
+                s.rotate_right(1);
+            }
+            if let Some(s) = rows.ev.get_mut(j..=i) {
+                s.rotate_right(1);
+            }
+            if let Some(s) = rows.applied.get_mut(j..=i) {
+                s.rotate_right(1);
             }
         }
     }
-    out.result = rows.result;
-    *rows = out;
     Ok(())
 }

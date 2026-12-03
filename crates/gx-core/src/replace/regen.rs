@@ -37,7 +37,7 @@ fn in_combat<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
 #[inline(never)]
 pub(super) fn apply<G: EmitStore + Source + ?Sized>(
     g: &mut G,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
 ) -> Result<u8, ReplError> {

@@ -273,7 +273,7 @@ mod tests {
         let mut x = Scratch::ZERO;
         let facts = g.facts();
         let mut parts = d.parts();
-        let mut work = x.work();
+        let mut work = x.walk_parts();
         setup(&mut *parts.ce_orders, &mut *parts.ce_entries);
         let mut r = Refresh {
             facts: &facts,

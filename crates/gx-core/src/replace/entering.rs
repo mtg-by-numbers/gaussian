@@ -16,7 +16,7 @@ use super::{Rows, slot_of};
 /// others.
 pub(super) fn attach_holds<G: EmitStore + ?Sized>(
     g: &mut G,
-    rows: &Rows,
+    rows: &Rows<'_>,
     at: usize,
     ev: &Event,
 ) -> bool {

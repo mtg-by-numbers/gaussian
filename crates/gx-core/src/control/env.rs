@@ -8,7 +8,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d10_combat::{FlowArc, FlowNode};
-use gx_view::derive::{Program, PullCx, WorkParts};
+use gx_view::derive::{Program, PullCx, ReplBuf, WorkParts};
 
 use super::{FrameKind, MAX_FLAGS, StepError};
 
@@ -114,6 +114,10 @@ macro_rules! core_scratch {
                             walk: &mut self.walk,
                             started: &mut self.walk_started,
                             sets: self.walk_members.as_flattened_mut(),
+                            repl: Some(ReplBuf {
+                                ev: &mut self.repl_ev,
+                                applied: &mut self.repl_applied,
+                            }),
                         },
                     },
                     stalls: 0,

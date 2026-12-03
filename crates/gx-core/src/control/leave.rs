@@ -541,7 +541,7 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     abandon_casts(cx)?;
-    let mut keys = super::replace::Keys::before(cx)?;
+    let keys = super::replace::Keys::before(cx)?;
     if let Batch::Done(_) = batch(
         cx,
         Leavers { mask, skip: &[] },
@@ -549,11 +549,11 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         live & !mask,
     )? {
         rest(cx)?;
-        withdraw(cx, keys.as_mut())?;
+        withdraw(cx, keys.as_ref())?;
         super::step::departed(cx)?;
         return drop_mana_abilities(cx).map(|()| true);
     }
-    withdraw(cx, keys.as_mut())?;
+    withdraw(cx, keys.as_ref())?;
     // A cleanup's open 514.3a pass checks again after it (#503).
     super::step::departed(cx).map(|()| true)
 }
