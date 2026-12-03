@@ -264,7 +264,9 @@ subject passed; a count reads every slot once.
 | `TriggerPut` copies them, beside the LKI rows | ability object `counters[0]` | `counters[1]` bits 16 to 23 | `counters[1]` bits 0 to 15 |
 | the `Resolve` entry reads them | `ctx.event_a` | `ctx.event_b` | `ctx.event_n` |
 
-No byte is added to the pending row or the store.
+No byte is added to the pending row or the store. These cells are not
+counters (CR 122.1): an ability holds no counter, so `COUNT_COUNTERS` and
+`MOVE_COUNTERS` read none of them (`gx-core::exec::counters`).
 
 **Event group** (CR 603.2, 603.2c, 603.10a, 608.2h; #597): a "one or more" batch
 trigger (`TriggerEvent::Batch`) carries `this::BATCH` (and `this::GROUP` only

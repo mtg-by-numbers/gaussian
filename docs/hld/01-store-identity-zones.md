@@ -414,9 +414,10 @@ duration ends only at a named point and those tested at every check
 ([06](06-layers.md)); `CeAdd` and `CeEnd` keep them, rollback restores them
 with the header, and a blob decode recomputes them from the records.
 Bytes 62 and 63 are `damaged`, the permanents with marked damage or the
-deathtouch mark (CR 514.2, 702.2b): the damage folds and a move off the
-battlefield keep it, and cleanup walks the battlefield only when it is not
-zero. The header has no reserve left. `verify` maps every header byte to its
+deathtouch mark (CR 514.2, 702.2b): the damage folds and every move off the
+battlefield keep it, `PushSpell` of a damaged permanent included (CR 400.7,
+601.2a), and cleanup walks the battlefield only when it is not zero. The
+header has no reserve left. `verify` maps every header byte to its
 facet, and `verify::CeCounts` and `verify::Damaged` recount the three
 against the records and the slots.
 

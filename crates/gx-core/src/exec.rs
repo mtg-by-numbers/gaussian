@@ -36,6 +36,7 @@ use gx_view::derive::{Buffer, PullCx, Source};
 mod attach;
 pub(crate) mod choice;
 mod codes;
+mod counters;
 mod discard;
 pub(crate) mod each;
 mod effect;
@@ -50,6 +51,7 @@ mod seat_ops;
 mod sets;
 use codes::zone_of;
 pub use codes::{position, zone_code};
+use counters::counters_on;
 pub use error::ExecError;
 use error::derive_err;
 pub use sets::{cast_flag, set_op};
@@ -209,31 +211,6 @@ fn live<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
         return None;
     }
     store::resolve(g.regions().slots, ObjRef::from_u32(v)).map(|s| s as usize)
-}
-
-/// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
-fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
-    let r = g.regions();
-    let Some(s) = r.slots.get(si) else {
-        return 0;
-    };
-    for c in [s.counters_0, s.counters_1, s.counters_2] {
-        if c != 0 && c & 0xff == id as u32 {
-            return c >> 8;
-        }
-    }
-    let (mut cell, mut steps) = (s.spill, 0);
-    while cell != zone::END && steps < r.counter_spill.len() {
-        let Some(&c) = r.counter_spill.get(cell as usize) else {
-            break;
-        };
-        if c.cell != 0 && c.cell & 0xff == id as u32 {
-            return c.cell >> 8;
-        }
-        cell = c.next;
-        steps += 1;
-    }
-    0
 }
 
 impl<'w> Exec<'w> {
