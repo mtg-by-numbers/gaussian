@@ -21,7 +21,7 @@ regions = [
   { name = "Turn", bytes = 16, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Priority", bytes = 16, kind = "procedure" },
-  { name = "Resolve", bytes = 48, kind = "procedure" },
+  { name = "Resolve", bytes = 48, kind = "procedure", note = "tail +8 + 64 m B, m <= 8" },
   { name = "Cast", bytes = 64, kind = "procedure" },
   { name = "Activate", bytes = 64, kind = "procedure" },
   { name = "Replace", bytes = 80, kind = "procedure" },
@@ -56,7 +56,7 @@ regions = [
   { name = "Turn", bytes = 16, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Priority", bytes = 16, kind = "procedure" },
-  { name = "Resolve, 2 sets", bytes = 216, kind = "procedure" },
+  { name = "Resolve, 2 sets", bytes = 216, kind = "procedure", note = "tail +8 + 64 m B, m <= 8" },
   { name = "Cast", bytes = 64, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
 ]

@@ -250,7 +250,7 @@ pub fn bytes_to_words(b: &[u8], out: &mut [u16]) -> bool {
     true
 }
 
-fn words_to_bytes<const K: usize>(w: &[u16]) -> Option<[u8; K]> {
+pub(super) fn words_to_bytes<const K: usize>(w: &[u16]) -> Option<[u8; K]> {
     let mut b = [0u8; K];
     let src = w.get(..K / 2)?;
     for (pair, x) in b.as_chunks_mut::<2>().0.iter_mut().zip(src) {

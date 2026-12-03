@@ -17,9 +17,9 @@ gx_alloc::install!();
 
 use gx_state::event::emit::DEALT_COMBAT;
 use gx_state::event::emit::{
-    COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, SHIELD_WORDS, TRIG_LKI_WORDS,
-    TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, mana,
-    pending_to_bytes, record_to_words, set_tail, shield_to_words,
+    COLLECT_NONE, NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS,
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set,
+    mana, pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::verify::GAME_OVER;
 use gx_state::event::{
@@ -188,11 +188,13 @@ macro_rules! rollback_oracle {
                         .with_c(frame_bytes(kind, size, 0))
                 };
                 em::<NoJournal>(&mut g, &mut d, push(16, 0), &[]).expect("frame");
-                let body = FrameResolve::SIZE + 8 + 2 * (S / 8);
+                let body = FrameResolve::SIZE + 8 + 2 * (S / 8) + 64;
                 em::<NoJournal>(&mut g, &mut d, push(body, RESOLVE_KIND), &[]).expect("frame");
                 let t = 16 + FrameResolve::SIZE;
+                set(&mut g, &mut d, 16 + RESOLVE_OBJ, 4, u64::from(spell));
                 set(&mut g, &mut d, t + set_tail::K, 1, 2);
                 set(&mut g, &mut d, t + set_tail::COLLECT, 1, u64::from(COLLECT_NONE));
+                set(&mut g, &mut d, t + set_tail::LKI_N, 1, 1);
                 for at in (t + set_tail::SETS..t + set_tail::SETS + 2 * (S / 8)).step_by(8) {
                     set(&mut g, &mut d, at, 8, u64::MAX);
                 }
@@ -235,6 +237,10 @@ macro_rules! rollback_oracle {
                         TRIG_RECORD_WORDS + TRIG_LKI_WORDS
                     }
                     K::PendingLki => {
+                        out[..TRIG_LKI_WORDS].fill(7);
+                        TRIG_LKI_WORDS
+                    }
+                    K::TargetLki => {
                         out[..TRIG_LKI_WORDS].fill(7);
                         TRIG_LKI_WORDS
                     }
@@ -378,6 +384,10 @@ macro_rules! rollback_oracle {
                         pre(g, Event::new(K::TriggerPend, 1), &w[..n]);
                         Event::new(K::PendingLki, 1).with_c(0)
                     }
+                    K::TargetLki => Event::new(K::TargetLki, 1)
+                        .with_a(0)
+                        .with_b(objs[5])
+                        .with_c(0),
                     K::DropTurn => {
                         pre(g, Event::new(K::AddTurn, 1).with_seat(1), &[]);
                         Event::new(K::DropTurn, 1).with_seat(1)
