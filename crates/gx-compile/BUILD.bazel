@@ -17,6 +17,7 @@ gx_tests(
     lib = ":gx_compile",
     compile_data = ["src/lib.rs", "tests/census.counts", "tests/census.ids"],
     data = {
+        "compile_sources": glob(["src/**/*.rs"]),
         "keyword_contract": ["//scenarios:corpus"],
     },
     deps = [
