@@ -6,7 +6,11 @@
 //! graveyard at the permission's cost, which stage `TOTAL` locks through
 //! `origin::base`), a spell's own "costs {N} less" (`origin::self_reduction`,
 //! joined to the battlefield's reductions at the listing and at `TOTAL`) and
-//! a required additional cost of mana (the program's `Spell.additional`).
+//! a required additional cost of mana (the program's `Spell.additional`), a
+//! graveyard cast held on a permanent subtype (CR 601.3, 113.6: the record's
+//! `yard_subtype` is the program's id for it, one past the id so 0 names no
+//! permission, and `origin::yard` holds it while a permanent of that subtype
+//! is on the battlefield).
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#total-cost-6012f); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -55,7 +59,6 @@ fn pips_of(cost: &[(Option<Mana>, u8)]) -> Result<Pips, Refusal> {
 
 /// Compiles a way to cast `x` into `rows`.
 pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
-    let _ = st;
     let r = match x {
         Casting::Flashback(FlashCost::Printed) => prog::Casting {
             flags: flag::FLASHBACK | flag::PRINTED,
@@ -124,6 +127,15 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 ..Default::default()
             }
         }
+        // CR 601.3, 113.6: the record names the subtype id + 1, so 0 keeps
+        // naming no permission; an unknown subtype takes its id as a filter's
+        // does (a `compile:` refusal only past the id limit).
+        Casting::FromGraveyardWhileControl(s) => prog::Casting {
+            flags: 0,
+            pips: [0; 8],
+            yard_subtype: st.id(s)? + 1,
+            ..Default::default()
+        },
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());

@@ -52,7 +52,8 @@ pub(super) fn ability_colours(a: &Ability) -> u8 {
                 .fold(0, |b, m| b | 1 << (m as u8)),
             Casting::Flashback(FlashCost::Printed)
             | Casting::Affinity(_)
-            | Casting::ReduceByPower(_) => 0,
+            | Casting::ReduceByPower(_)
+            | Casting::FromGraveyardWhileControl(_) => 0,
         },
         Ability::Prototype { cost, .. } => cost_colours(cost),
         _ => 0,
