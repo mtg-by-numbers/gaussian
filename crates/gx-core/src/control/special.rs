@@ -148,18 +148,17 @@ fn turn_up_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether `seat` can pay `cost` for turning `slot` face up, from its pool
-/// or mana potential (cached across a listing in `pot`).
+/// or mana potential (cached across a listing in `pot`). A turn-face-up is a
+/// special action, no activated ability, so ability-only restrictions admit
+/// no unit for it (CR 106.6, 116.2b, 708.7): `admit` is 0.
 fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    slot: u16,
     cost: Pips,
     pot: &mut Option<Supply>,
 ) -> bool {
-    let ab = ability_for(cost);
-    let admit = super::admit::listing(cx, seat, slot, Some(&ab));
     let cells = mana::pool(cx.g, seat);
-    if mana::plan(&cells, &cost, admit).is_some() {
+    if mana::plan(&cells, &cost, 0).is_some() {
         return true;
     }
     let s = pot.get_or_insert_with(|| {
@@ -167,7 +166,7 @@ fn affordable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         activate::potential_into(cx, seat, &mut s);
         s
     });
-    mana::pays(s, &cost, admit)
+    mana::pays(s, &cost, 0)
 }
 
 /// Copies the current battlefield face-down set into a `SlotWalk`.
@@ -205,7 +204,7 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let Some(cost) = turn_up_cost(cx, seat, slot) else {
         return true;
     };
-    if !affordable(cx, seat, slot, cost, pot) {
+    if !affordable(cx, seat, cost, pot) {
         return true;
     }
     sink.push(code(
@@ -286,7 +285,7 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let cost = turn_up_cost(cx, seat, slot).ok_or(StepError::OutOfRange)?;
-    if !affordable(cx, seat, slot, cost, &mut None) {
+    if !affordable(cx, seat, cost, &mut None) {
         return Err(StepError::OutOfRange);
     }
     let inc =

@@ -12,6 +12,11 @@
 //!
 //! Invented cards only; four seats; every engine call is armed: zero
 //! allocations.
+//!
+//! 4. Ability-only restricted mana ("spend only to activate abilities",
+//!    CR 106.6) pays no special action (CR 116.2b, 708.7), no ward trigger
+//!    (CR 702.21a) and no `PAY_COST` (CR 118.12): a `COST_ONLY` `Activate`
+//!    frame is not an activated ability (#1459 item 33).
 
 gx_alloc::install!();
 
@@ -20,12 +25,13 @@ use core::mem::offset_of;
 use gx_compile::layout::types::{ARTIFACT, CREATURE};
 use gx_core::control::activate::operand;
 use gx_core::control::game::{self, Options, Setup};
+use gx_core::control::land;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
 use gx_core::legal::{self, class, class_of, code};
 use gx_prog::filter::{Filter, SUBTYPE_CELLS, Subtypes};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, Timing, leg, mana_bit};
+use gx_prog::spell::{Ability, GENERIC, Leg, Pips, Spell, Target, Timing, leg, mana_bit};
 use gx_state::event::{Event, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -34,6 +40,7 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::chars::kw;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -49,6 +56,11 @@ const SUB1_X_WHITE: u16 = 7;
 const SUB1_WHITE: u16 = 8;
 const PLAIN_ONE: u16 = 9;
 const SUB1_FLEX: u16 = 10;
+const ABIL_WELL: u16 = 11;
+const FACE_UP_ONE: u16 = 12;
+const WARD_ONE: u16 = 13;
+const TARGET_BEAST: u16 = 14;
+const TOLL_GATE: u16 = 15;
 
 const ROUTINES: u16 = 100;
 const SPELLS: u16 = 60;
@@ -58,6 +70,9 @@ const SUB1: u16 = 1;
 const SUB2: u16 = 2;
 const CLASS_SUB1: u8 = 64;
 const CLASS_SUB2: u8 = 65;
+/// "Spend only to activate abilities": spell use none (0), ability use any
+/// (1), `gx_ir::mana::ManaMore::class` (CR 106.6).
+const CLASS_ABIL: u8 = 1;
 
 const fn word(class: u8, ty: u8, n: u8) -> u32 {
     mana::word(mana::key(class, ty, mana::GENERIC), n)
@@ -67,6 +82,10 @@ const SUB1_W: [u32; 1] = [word(CLASS_SUB1, 0, 1)];
 const SUB1_U: [u32; 1] = [word(CLASS_SUB1, 1, 1)];
 const SUB2_W: [u32; 1] = [word(CLASS_SUB2, 0, 1)];
 const PLAIN_W: [u32; 1] = [word(0, 0, 1)];
+const ABIL_W: [u32; 1] = [word(CLASS_ABIL, 0, 1)];
+
+/// One creature target on the battlefield (CR 115.1).
+const CREATURE_ON_BF: [Target; 1] = [Target::plain(1 << 2, CREATURE, false)];
 
 const SAC_SELF: [Leg; 1] = [Leg {
     kind: leg::SACRIFICE_SELF,
@@ -83,6 +102,7 @@ fn pips(f: impl FnOnce(&mut Pips)) -> Pips {
 struct Book {
     add: [Op; 3],
     ret: [Op; 1],
+    toll: [Op; 8],
 }
 
 impl Book {
@@ -91,7 +111,14 @@ impl Book {
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
         let mut ret = [Op::ZERO; 1];
         assemble("RET", &mut ret).unwrap();
-        Self { add, ret }
+        let mut toll = [Op::ZERO; 8];
+        assemble(
+            "PAY_COST r0, #0, #0\nPAY_COST r0, #16, #0\nJUMP_IF_NOT r0, #4\n\
+             DRAW ctx.controller, #1\nRET",
+            &mut toll,
+        )
+        .unwrap();
+        Self { add, ret, toll }
     }
 
     fn mana(&self, card: u16, i: u8, consts: &'static [u32], costs: &'static [Leg]) -> Ability<'_> {
@@ -117,8 +144,10 @@ impl Book {
             (SUB2_WELL, 0) => Some(self.mana(card, 0, &SUB2_W, &[])),
             (SAC_WELL, 0) => Some(self.mana(card, 0, &PLAIN_W, &SAC_SELF)),
             (PLAIN_WELL, 0) => Some(self.mana(card, 0, &PLAIN_W, &[])),
+            (ABIL_WELL, 0) => Some(self.mana(card, 0, &ABIL_W, &[])),
             (SUB1_FLEX, 0) => Some(self.mana(card, 0, &SUB1_W, &[])),
             (SUB1_FLEX, 1) => Some(self.mana(card, 1, &SUB1_U, &[])),
+            (TOLL_GATE, 0) => Some(cost_only::gate(&self.toll)),
             _ => None,
         }
     }
@@ -129,10 +158,18 @@ impl Book {
             SUB1_X_WHITE => (pips(|p| p[0] = 1), true),
             SUB1_WHITE => (pips(|p| p[0] = 1), false),
             PLAIN_ONE => (pips(|p| p[GENERIC] = 1), false),
+            FACE_UP_ONE => (pips(|p| p[GENERIC] = 1), false),
+            TARGET_BEAST => ([0; 8], false),
             _ => return None,
+        };
+        let targets: &[Target] = if card == TARGET_BEAST {
+            &CREATURE_ON_BF
+        } else {
+            &[]
         };
         Some(Spell {
             cost,
+            targets,
             timing: Timing::Sorcery,
             ops: &self.ret,
             regs: 1,
@@ -146,14 +183,20 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let (types, p, t) = match card {
-            SUB1_TWO | SUB1_X_WHITE | SUB1_WHITE | PLAIN_ONE => (CREATURE, 2, 2),
-            SUB1_WELL | SUB2_WELL | SAC_WELL | PLAIN_WELL | SUB1_FLEX => (ARTIFACT, 0, 0),
+            SUB1_TWO | SUB1_X_WHITE | SUB1_WHITE | PLAIN_ONE | TARGET_BEAST => (CREATURE, 2, 2),
+            FACE_UP_ONE => (CREATURE, 1, 1),
+            WARD_ONE => (CREATURE, 2, 2),
+            SUB1_WELL | SUB2_WELL | SAC_WELL | PLAIN_WELL | SUB1_FLEX | ABIL_WELL | TOLL_GATE => {
+                (ARTIFACT, 0, 0)
+            }
             _ => (0, 0, 0),
         };
+        let keywords = if card == WARD_ONE { kw::WARD } else { 0 };
         Face {
             types,
             power: p,
             toughness: t,
+            keywords,
             ..Face::default()
         }
     }
@@ -181,6 +224,18 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         let k = r.checked_sub(ROUTINES)?;
         self.ability_of(k / 8, (k % 8) as u8)
+    }
+
+    fn cost_ability(&self, key: u16) -> Option<Ability<'_>> {
+        (key == ROUTINES + TOLL_GATE * 8).then(|| cost_only::toll_cost(&self.ret))
+    }
+
+    fn ward_cost(&self, card: u16, _: u8) -> Pips {
+        if card == WARD_ONE {
+            pips(|p| p[GENERIC] = 1)
+        } else {
+            [0; 8]
+        }
     }
 
     fn has_flex_mana(&self) -> bool {
@@ -353,7 +408,6 @@ impl World {
 fn tap(slot: u16, i: u8) -> u32 {
     code(class::MANA, operand(slot, i))
 }
-
 /// CR 106.6, 601.2g, 605.3a (#1426 item 8): pooled subtype-restricted mana
 /// combined with a self-sacrificing mana source must list the sacrificing
 /// mana ability in `stage::MANA` instead of posing 0 options and deadlocking.
@@ -641,3 +695,6 @@ fn autopay_pays_matching_spell_with_restricted_mana_and_never_taps_restricted_fo
     assert_eq!((w.stack_len(), w.pool_units(seat)), (1, 0));
     assert_eq!(armed.disarm(), 0);
 }
+
+#[path = "w11_mana_edge/cost_only.rs"]
+mod cost_only;

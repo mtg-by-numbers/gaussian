@@ -45,9 +45,23 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> bool {
-    let cells = mana::pool(cx.g, seat);
     // No restricted mana in the program: the mask is the constant 0.
     let admit = crate::control::admit::listing(cx, seat, slot, Some(ab));
+    pays_with_admit(cx, seat, slot, ab, af, admit)
+}
+
+/// [`pays`] with the payment's restricted-mana `admit` mask given: a
+/// cost-only frame (CR 116.2b, 118.12, 708.7) is no activated ability, so it
+/// passes 0 and ability-only restrictions never admit a unit for it.
+pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    af: &mut Afford,
+    admit: u128,
+) -> bool {
+    let cells = mana::pool(cx.g, seat);
     let own = if admit == 0 {
         mana::plan(&cells, &ab.cost, 0).is_some()
     } else {
