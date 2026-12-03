@@ -2,11 +2,12 @@
 //!
 //! A [`Rule`] is one change a static ability or a continuous effect makes
 //! to a rule of the game, applied after the layers (CR 613.11): a
-//! restriction on declaring attackers or blockers (CR 508.1c, 509.1b), or a
+//! restriction on declaring attackers or blockers (CR 508.1c, 509.1b), an
+//! attack requirement ("attacks each combat if able", CR 508.1d), or a
 //! mana tax on declaring one (CR 508.1g-508.1h, 509.1d). The affected set is
-//! the change's own, as for any other [`crate::change::Change`]. Requirements
-//! ("attacks each combat if able", CR 508.1d, 509.1c) are not built: the
-//! engine has no hook that refuses the end of a declaration.
+//! the change's own, as for any other [`crate::change::Change`]. Blocking
+//! requirements (CR 509.1c) and player-specific attack requirements are not
+//! lowered yet.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -33,12 +34,15 @@ pub enum Rule {
     /// Creatures can't block unless their controller pays `cost` for each
     /// (CR 509.1d).
     BlockTax(ManaCost),
+    /// The objects attack each combat if able (CR 508.1d).
+    MustAttack,
 }
 
 impl Rule {
     /// A small number that orders the variants (`crate::statics::key`): the
-    /// variant in the low nibble (3 and 4 for the two taxes), and for a tax
-    /// the whole cost above it, so two taxes with different costs differ.
+    /// variant in the low nibble (3 and 4 for the two taxes, 5 for
+    /// [`Self::MustAttack`]), and for a tax the whole cost above it, so two
+    /// taxes with different costs differ.
     ///
     /// The payload is the 64 bits of the two words: bits 0 to 3 the variant
     /// (3 and 4, so the low byte reads as one of them), bit 7 `walkers`, bits
@@ -53,6 +57,7 @@ impl Rule {
             Self::CantBeBlocked => return (2, 0),
             Self::AttackTax { cost, walkers } => (3u64, cost, walkers),
             Self::BlockTax(cost) => (4u64, cost, false),
+            Self::MustAttack => return (5, 0),
         };
         let mut v = variant | ((walkers as u64) << 7) | (u64::from(cost.generic) << 8);
         for (i, &p) in cost.pips.iter().enumerate() {

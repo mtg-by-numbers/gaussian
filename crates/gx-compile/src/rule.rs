@@ -20,6 +20,8 @@ pub const CANT_ATTACK: u8 = 1;
 pub const CANT_BLOCK: u8 = 2;
 /// The object can't be blocked (`ch_flag::CANT_BE_BLOCKED >> 4`).
 pub const CANT_BE_BLOCKED: u8 = 4;
+/// The object attacks each combat if able (`ch_flag::MUST_ATTACK >> 4`, CR 508.1d).
+pub const MUST_ATTACK: u8 = 8;
 
 /// The rule bits of `x`, `None` for a combat tax (a tax is a combat check,
 /// not a rule bit: [`crate::combat`]).
@@ -28,6 +30,7 @@ pub const fn bits(x: &Rule) -> Option<u8> {
         Rule::CantAttack => CANT_ATTACK,
         Rule::CantBlock => CANT_BLOCK,
         Rule::CantBeBlocked => CANT_BE_BLOCKED,
+        Rule::MustAttack => MUST_ATTACK,
         Rule::AttackTax { .. } | Rule::BlockTax(_) => return None,
     })
 }
