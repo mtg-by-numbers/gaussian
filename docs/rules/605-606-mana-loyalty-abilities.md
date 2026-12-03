@@ -77,7 +77,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 605 | Group title | none | `definition` | none |
 | 605.1 | Some activated and triggered abilities are mana abilities | `gx-compile::routine` mana-ability bit | `compile` | n/a |
-| 605.1a | Activated mana ability criteria: no target, could add mana, not loyalty, and its own cost and effect move no card to or from a library; only self-replacement effects are considered | `gx-compile::routine` mana-ability bit from the IR, library test over the cost parts and routine ops | `compile` | follows: the library gate and its tests |
+| 605.1a | Activated mana ability criteria: no target, could add mana, not loyalty, and its own cost and effect move no card to or from a library; only self-replacement effects are considered | `gx-compile::routine` mana-ability bit from the IR, library test over the cost parts and routine ops; `gx-core::control::activate::potential::free` admits an "activate only if ..." leg, a restriction and not a payment (CR 602.5) | `compile` | follows: the library gate and its tests |
 | 605.1b | Triggered mana ability criteria | `gx-compile::routine` bit on a trigger from a mana ability | `compile` | partial: tap-for-mana shape only, no triggered mana |
 | 605.2 | Still a mana ability when it can produce nothing | `gx-compile::routine` bit is static | `compile` | follows |
 | 605.3 | Activating a mana ability follows 602.2 with exceptions | `gx-core::control::activate` `no_stack` | `frame` | follows |
