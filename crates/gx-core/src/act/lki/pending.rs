@@ -88,12 +88,17 @@ pub(super) fn pack_pending_lki(
     let mut rec = Lki::ZERO;
     rec.old = ev.a;
     rec.from = src_slot.zone;
-    rec.to = zone::unpack_dest(ev.c()).0;
-    rec.new_ref = ObjRef {
-        slot: src_si,
-        incarnation: zone::next_incarnation(src_slot.incarnation),
+    if ev.event_kind() == Some(K::PopStack) {
+        rec.to = zone::NONE;
+        rec.new_ref = ObjRef::NONE.to_u32();
+    } else {
+        rec.to = zone::unpack_dest(ev.c()).0;
+        rec.new_ref = ObjRef {
+            slot: src_si,
+            incarnation: zone::next_incarnation(src_slot.incarnation),
+        }
+        .to_u32();
     }
-    .to_u32();
     rec.bits_owner = src_slot.bits_owner;
     rec.attached = host;
     rec.chars_copy.copy_from_slice(raw);

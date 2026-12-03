@@ -166,3 +166,60 @@ fn spell_counters_still_count() {
     );
     assert_eq!(r[1], 2, "two counters on a spell");
 }
+
+/// #1425 item 5 (CR 122.1): `ADD_COUNTERS`, `REMOVE_COUNTERS`, and
+/// `MOVE_COUNTERS` targeting a triggered stack ability with `amount = 257`
+/// leave `counters_1 == 257` and `from_perm`'s counters unchanged.
+#[test]
+fn counter_ops_ignore_stack_abilities() {
+    let (mut g, mut d, ab) = triggered_ability(257);
+    let bf = zone::battlefield(4);
+    let create = Event::zone_move(0, 1, pack_dest(bf, Pos::Bottom), Cause::Create).with_b(7);
+    let from_perm = em(&mut g, &mut d, create, &[]);
+    let _ = run(
+        &mut g,
+        &mut d,
+        "ADD_COUNTERS r0, #1, #2\nRET",
+        &[from_perm.to_u32()],
+    );
+    let r = run(
+        &mut g,
+        &mut d,
+        "ADD_COUNTERS r0, #1, #3\nREMOVE_COUNTERS r0, #1, #1\n\
+         MOVE_COUNTERS r1, r0, #1\nMOVE_COUNTERS r0, r1, #1\n\
+         COUNT_COUNTERS r2, r1, #1\nRET",
+        &[ab.to_u32(), from_perm.to_u32()],
+    );
+    let si = usize::from(ab.slot);
+    assert_eq!(g.slots[si].counters_1, 257, "ctx.event_n preserved");
+    assert_eq!(g.slots[si].counters_0, 0);
+    assert_eq!(g.slots[si].counters_2, 0);
+    assert_eq!(g.slots[si].spill, zone::END);
+    assert_eq!(r[2], 2, "from_perm counters unchanged");
+}
+
+/// #1425 item 5 (CR 122.1): adding a keyword counter (`id = 128`) or a 4th
+/// counter kind to a stack ability allocates no spill cell and `PopStack`
+/// succeeds cleanly.
+#[test]
+fn counter_ops_on_stack_ability_never_spill_or_wedge_pop_stack() {
+    let (mut g, mut d, ab) = triggered_ability(257);
+    let _ = run(
+        &mut g,
+        &mut d,
+        "ADD_COUNTERS r0, #128, #1\nADD_COUNTERS r0, #10, #1\n\
+         ADD_COUNTERS r0, #11, #1\nADD_COUNTERS r0, #12, #1\n\
+         ADD_COUNTERS r0, #13, #1\nRET",
+        &[ab.to_u32()],
+    );
+    let si = usize::from(ab.slot);
+    assert_eq!(g.slots[si].spill, zone::END, "no spill cell allocated");
+    assert_eq!(g.slots[si].counters_1, 257, "ctx.event_n preserved");
+    let pop = Event::new(K::PopStack, 2)
+        .with_a(ab.to_u32())
+        .with_cause(Cause::Resolve as u8);
+    assert!(
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &pop, &[]).is_ok(),
+        "PopStack succeeds cleanly"
+    );
+}

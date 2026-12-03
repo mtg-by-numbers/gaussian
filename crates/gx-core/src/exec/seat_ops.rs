@@ -146,7 +146,17 @@ impl Exec<'_> {
             Event::new(kind, 0).with_seat(s).with_c(cw)
         } else {
             match live(g, o) {
-                Some(_) => Event::new(kind, 0).with_a(o).with_c(cw),
+                Some(si) => {
+                    // CR 122.1: a counter is never put on or removed from an ability.
+                    if g.regions()
+                        .slots
+                        .get(si)
+                        .is_none_or(|s| s.stack_source != 0)
+                    {
+                        return Ok(());
+                    }
+                    Event::new(kind, 0).with_a(o).with_c(cw)
+                }
                 None => return Ok(()),
             }
         };

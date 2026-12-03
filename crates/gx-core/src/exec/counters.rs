@@ -12,8 +12,11 @@
 //!
 //! Cost: up to three cell compares, then the slot's spill chain.
 
-use gx_state::event::EmitStore;
+use gx_prog::op::Instr;
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
+
+use super::{Exec, ExecError, Routine, live};
 
 /// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
 pub(super) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
@@ -43,4 +46,50 @@ pub(super) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -
         steps += 1;
     }
     0
+}
+
+impl Exec<'_> {
+    /// `MOVE_COUNTERS`: CR 122.5 moves every counter of kind `c` from `a` to
+    /// `b` in one batch.
+    pub(super) fn move_counters<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = ins.op;
+        let [a, b, c] = ins.args;
+        let (Some(from), Some(to)) = (self.val(routine, a, pc, op)?, self.val(routine, b, pc, op)?)
+        else {
+            return Ok(());
+        };
+        let id = Self::imm(c);
+        if id == 0 || id > 0xff {
+            return Err(ExecError::Operand { pc, op });
+        }
+        let (Some(fs), Some(ts)) = (live(g, from), live(g, to)) else {
+            return Ok(());
+        };
+        // CR 122.5, 122.1: counters cannot move onto the same object or to/from an ability.
+        if fs == ts
+            || g.regions()
+                .slots
+                .get(fs)
+                .is_none_or(|s| s.stack_source != 0)
+            || g.regions()
+                .slots
+                .get(ts)
+                .is_none_or(|s| s.stack_source != 0)
+        {
+            return Ok(());
+        }
+        let n = counters_on(g, fs, id as u8).min(0xFFFF);
+        if n > 0 {
+            let cw = id as u32 | n << 8;
+            self.stage(Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw), pc)?;
+            self.stage(Event::new(K::AddCounters, 0).with_a(to).with_c(cw), pc)?;
+        }
+        Ok(())
+    }
 }
