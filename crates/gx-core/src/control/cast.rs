@@ -649,10 +649,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     };
     if let Some(spec) = spell.targets.get(i) {
         let by = controller(cx.g, o);
-        let _ = candidates(cx, spec, o.slot, (by, 0), |c| {
+        // A view-pool stall reaches `step` counted, never a 0-option list (D5).
+        candidates(cx, spec, o.slot, (by, 0), |c| {
             sink.push(code(class::CHOOSE, c));
             true
-        });
+        })?;
     }
     Ok(())
 }

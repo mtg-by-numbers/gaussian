@@ -101,7 +101,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.26n | Phasing: multiplayer departures may exile phased-out permanents | `gx-core::control::game` departure rules (CR 800.4) | `frame` | unknown: departure emits identical `ZoneMove` events whether phased in or out (`Cease` for owned, `Leave` for controlled), and no `leaves` trigger word exists in `gx-scenario`; gx unbuilt |
 | 702.26p | Phasing: redundant instances | sig bit, instances `redundant` | `compile` | follows; gx follows (1 scn) |
 | 702.61-702.61c | Split second: no casting or non-mana activation while it is on the stack; triggers and special actions still happen | `gx-core::legal` stack check over a stack-zone keyword count | `check` | follows; gx follows (1 scn) |
-| 702.73-702.73a | Changeling: has every creature type in all zones | `gx-view::chars` layer 4 characteristic-defining entry in `ce` | `view` | follows; gx follows (1 scn) |
+| 702.73-702.73a | Changeling: has every creature type in all zones | `gx-view::chars` layer 4 characteristic-defining entry in `ce`, read as the entering face's keyword by entry-grant matching (`gx-core::act::entering::grant`) | `view` | follows; gx follows (2 scn) |
 
 ## How the reference engines do it
 
@@ -115,7 +115,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 9 rows</summary>
+<summary>Full numbers: scenarios, 10 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -127,6 +127,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Phased-out creature: its Aura phases out with it and returns attached; no attach trigger | 702.26g, 702.26i, 702.26j |
 | Split second on the stack: only mana abilities and triggers | 702.61b |
 | Changeling card in the library counts as a Goblin for a search | 702.73a |
+| Changeling entering meets a subtype entry grant: it is every creature type (`scenarios/614/an-entry-grant-counts-a-changeling.scn`) | 702.73a |
 | Ward {2} triggered by an opponent's targeted spell, unpaid: spell countered | 702.21a |
 
 </details>

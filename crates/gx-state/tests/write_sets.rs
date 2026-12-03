@@ -462,7 +462,6 @@ const UNREACHED: &[(K, &[&str])] = &[
         &[
             "LKI",
             "CONTROL_SINCE",
-            "DEATHTOUCHED",
             "ATTACH",
             "DESIGNATION",
             "PILE",

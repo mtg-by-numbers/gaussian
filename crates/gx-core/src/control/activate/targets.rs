@@ -102,15 +102,16 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 
 /// The target decision's list: every legal candidate for the target at
 /// the cursor, ascending (seats, then slots + 16), never the ability itself
-/// (CR 115.5); the source only when the filter says "another".
+/// (CR 115.5); the source only when the filter says "another". A view-pool
+/// capacity stall is returned, so `step` counts it (D5).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     kind: DecisionKind,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     if kind != DecisionKind::Choose || f.pc != super::stage::TARGETS {
-        return;
+        return Ok(());
     }
     let at = f.at as usize;
     let (src, seat) = (
@@ -119,15 +120,16 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     );
     let i = cx.read(at + CURSOR, 1) as usize;
     let Some(ab) = super::frame_ability(cx, f) else {
-        return;
+        return Ok(());
     };
     let me = stack_obj(cx, f).slot;
     if let Some(spec) = ab.effect.targets.get(i) {
-        let _ = candidates(cx, spec, me, (seat, src.to_u32()), |c| {
+        candidates(cx, spec, me, (seat, src.to_u32()), |c| {
             sink.push(code(class::CHOOSE, c));
             true
-        });
+        })?;
     }
+    Ok(())
 }
 
 /// Answers a target decision: the chosen target is checked, written to
