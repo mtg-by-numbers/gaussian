@@ -5,8 +5,10 @@
 # main, `measure` runs the analytics snapshot (ledger, scenarios, mutants, census,
 # roadmap) and `coverage` runs corpus line coverage in parallel on main's tree, handing
 # the regenerated docs to the build. Nothing derived goes through a pull request to block
-# publishing, so the site never lags main. If `measure` or `coverage` fails, the site
-# still publishes the committed pages.
+# publishing, so the site never lags main. If `measure` fails, nothing is deployed and the
+# last good site stays up: the committed pages carry no measured numbers, so publishing
+# them would show the numbers of the last commit that wrote a row. If only `coverage`
+# fails, the site publishes with the committed coverage page.
 name: pages
 
 on:
@@ -115,7 +117,7 @@ jobs:
 
   pages:
     needs: [measure, coverage]
-    if: ${{ always() }}
+    if: ${{ always() && needs.measure.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
