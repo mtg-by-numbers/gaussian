@@ -554,6 +554,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             t.lines.push(format!("DESIGNATE {s}, #0, #0"));
         }
         Effect::Sacrifice { .. } => sacrifice::line(e, c, t)?,
+        Effect::PlayCards(x) => crate::effects::play_cards(x, c, t)?,
     }
     Ok(())
 }

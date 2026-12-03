@@ -1,0 +1,65 @@
+# A resolving spell casts a card from its controller's hand without paying its
+# mana cost (CR 608.2g, 118.9): the cast spell goes onto the stack with no
+# priority until the first spell finishes resolving, spends no mana even for a
+# multi-pip cost, and resolves when both seats pass; a non-matching card stays
+# in hand and an empty candidate set does nothing.
+scenario a-resolution-casts-a-card-without-paying
+cites 608.2g 118.9
+source cr-rule 608.2g
+seats 2
+format duel
+tag cast resolution
+def "Ledger of Favours" sorcery cost {1} play-free 1 "sorcery"
+def "Blank Ledger" instant cost {1} play-free 1 "sorcery"
+def "Ember Sigil" sorcery cost {1}{R} does "FOR_EACH_SEAT r1, #1, #3; LOSE_LIFE r1, #3; NEXT #0; RET"
+def "Iron Construct" creature 2/2 cost {2}
+
+[setup]
+card p1 hand "Ledger of Favours" as @ledger
+card p1 hand "Blank Ledger" as @blank
+card p1 hand "Ember Sigil" as @sigil
+card p1 hand "Iron Construct" as @construct
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+mana p1 {2}
+turn p1 main1
+priority p1
+
+[expect]
+castable @ledger
+
+# Case 1: resolving @ledger casts @sigil ({1}{R}) from hand without paying its
+# mana cost (spending none of p1's remaining {1}) and leaves @construct and
+# @blank in hand.
+[actions]
+p1 cast @ledger
+p1 pass
+p2 pass
+
+[expect]
+zone @ledger graveyard
+zone @sigil stack
+zone @construct hand
+zone @blank hand
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @sigil graveyard
+life p2 17
+pool p1 1
+
+# Case 2: resolving @blank with only a non-matching card in hand casts nothing.
+[actions]
+p1 cast @blank
+p1 pass
+p2 pass
+
+[expect]
+zone @blank graveyard
+zone @construct hand
+life p2 17
+pool p1 0

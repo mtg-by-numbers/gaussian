@@ -173,6 +173,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 impl super::hooks::Hooks for M {
     fn text(self, t: &str) -> Option<String> {
+        if self == M::AltCostAdded {
+            return super::cr2_objects::clear_cast_free(t);
+        }
         (self == M::ModesRunFirstOnly && t.trim_start().starts_with("MODE "))
             .then(|| first_mode_only(t))
     }

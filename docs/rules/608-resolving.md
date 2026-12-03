@@ -56,7 +56,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 608.2d | Choices made on resolution | `gx-core::control::choose` | `decision` | follows |
 | 608.2e | Multi-step actions over several players or objects | `gx-core::exec` per-step loops in routine order | `op` | deviates: a single line over several players moves as one event |
 | 608.2f | Actions on several players in APNAP order | `gx-core::exec` `ForEachPlayer` starts at the active player | `op` | follows: a batch is simultaneous (APNAP start still the controller) |
-| 608.2g | Mana abilities before paying mana during resolution; spells cast during resolution follow 601.2 with no priority, and several may be cast in the order the player picks (the order clause added at the 2026-11-06 pin) | `PAY_COST` opens the mana window; a nested `Cast` frame per spell, its order a `Choose` | `decision` | follows; order choice unknown: not located |
+| 608.2g | Mana abilities before paying mana during resolution; spells cast during resolution follow 601.2 with no priority, and several may be cast in the order the player picks (the order clause added at the 2026-11-06 pin) | `PAY_COST` opens the mana window; `gx-core::exec::sets` `cast` and `gx-compile::effects` push a nested `Cast` frame per spell (without paying mana when `FREE`, CR 118.9), its order a `Choose` | `decision` | follows; order choice unknown: not located |
 | 608.2h | Game information read when needed; LKI for objects gone | `gx-core::exec` operand resolution (`chars` or LKI), `gx-core::act::held_source_lki`, `gx-core::trigger::dmgtrig`, `gx-core::target::stack_colours`, a target the resolving routine moves is read before the move (`gx-compile::routine::arith` snapshot) | `op` | partial: limited LKI fields |
 | 608.2i | Look-back effects read earlier states | `gx-state::store` turn history counters (`CAST_TALLY` and kin) | `table` | follows |
 | 608.2j | A referenced characteristic is checked alone | `gx-compile::filter` single-facet test | `filter` | follows |
@@ -84,6 +84,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 
 ## Scenarios
 
+<details>
+<summary>Full numbers: scenarios, 6 rows</summary>
+
 | Scenario | Proves |
 |---|---|
 | Two-target spell, one target gains protection: the other is still affected | 608.2b |
@@ -91,3 +94,6 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | "Each player sacrifices a creature" in a four-seat game: choices in APNAP order | 608.2f, 608.2e |
 | An Aura spell whose target became illegal goes to the graveyard | 608.3b, 608.3e |
 | "When this spell resolves" trigger | 608.2p |
+| A resolution casts a card from hand without paying its mana cost | 608.2g, 118.9 |
+
+</details>

@@ -21,6 +21,7 @@ pub mod families;
 pub mod filter;
 pub mod index;
 pub mod mech;
+pub mod play;
 pub mod proto;
 pub mod statics;
 pub mod tokens;
@@ -221,6 +222,8 @@ pub const LOWERED: &[&str] = &[
     "Operation::LoseLife",
     "Operation::Mill",
     "Operation::AddMana",
+    "Operation::PlayCards",
+    "PlayCost::Free",
     "Operation::Keyword",
     "KeywordAction::Investigate",
     "KeywordAction::BecomeMonarch",

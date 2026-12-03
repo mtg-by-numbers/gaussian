@@ -2,14 +2,27 @@
 //! effect the spell makes, until end of turn (w7-effect; CR 611.2).
 
 use super::Word;
+use super::ability::{FilterWords, filter_words};
 use super::statics::{SubOp, pump};
-use crate::dsl::{Cur, Def, Problem, err};
+use crate::dsl::{Cur, Def, Problem, Where, err};
 
-/// A def's `effect` words.
+/// `play-free N "FILTER"`: cast `count` cards from hand matching `filter`
+/// without paying their mana costs during resolution (CR 608.2g, 118.9).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayFree {
+    /// How many cards to cast (currently 1).
+    pub count: u8,
+    /// Candidate filter (defaults to cards you own in your hand).
+    pub filter: FilterWords,
+}
+
+/// A def's `effect` and `play-free` words.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct EffectWords {
     /// `effect ...`: one continuous effect its spell makes (CR 611.2).
     pub list: Vec<SubEffect>,
+    /// `play-free N "FILTER"`: cast cards during resolution without paying (CR 608.2g, 118.9).
+    pub play_free: Option<PlayFree>,
 }
 
 /// Whom an `effect` affects (w7-effect; CR 611.2c).
@@ -84,9 +97,39 @@ fn effect(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
-/// The effect word.
-pub const WORDS: &[Word] = &[Word {
-    name: "effect",
-    parse: effect,
-    help: "effect OP SCOPE eot: a continuous effect (CR 611.2)",
-}];
+/// `play-free N "FILTER"`: cast `N` cards from hand without paying (CR 608.2g, 118.9).
+fn play_free(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let count = c.uint("a card count")?;
+    if count != 1 {
+        return err(line, "play-free count must be 1");
+    }
+    let mut filter = filter_words(line, &c.string("filter words")?)?;
+    if filter.zone == 0 {
+        filter.zone = 2;
+    }
+    if !filter.wheres.iter().any(|w| {
+        matches!(
+            w,
+            Where::YouOwn | Where::YouControl | Where::OpponentControls
+        )
+    }) {
+        filter.wheres.push(Where::YouOwn);
+    }
+    d.effects.play_free = Some(PlayFree { count: 1, filter });
+    Ok(())
+}
+
+/// The effect words.
+pub const WORDS: &[Word] = &[
+    Word {
+        name: "effect",
+        parse: effect,
+        help: "effect OP SCOPE eot: a continuous effect (CR 611.2)",
+    },
+    Word {
+        name: "play-free",
+        parse: play_free,
+        help: "play-free N \"FILTER\": cast N cards from hand without paying (CR 608.2g, 118.9)",
+    },
+];

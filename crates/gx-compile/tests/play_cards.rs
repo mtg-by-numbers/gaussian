@@ -1,0 +1,112 @@
+//! Compiling `Effect::PlayCards` (CR 608.2g, 118.9): fills `s0` from the plain
+//! zone set and emits `CAST s0, #flags, #65535` without setting `MAY` (the
+//! enclosing `Effect::May` already asks the optional question).
+
+gx_alloc::install!();
+
+use gx_compile::effects::CAST_FREE;
+use gx_compile::filter::Subtypes;
+use gx_compile::layout;
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::effect::{Body, Effect};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
+use gx_ir::play::PlayCards;
+use gx_ir::value::{Cmp, Value};
+use gx_prog::op::{Arg, Instr, Opcode};
+
+fn sorcery_with(effect: Effect) -> Card {
+    Card {
+        types: vec![CardType::Sorcery],
+        cost: Some(gx_ir::cost::ManaCost::default()),
+        abilities: vec![Ability::Spell(Body {
+            targets: Vec::new(),
+            effects: vec![effect],
+        })],
+        ..Card::default()
+    }
+}
+
+fn hand_mv5() -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter: Filter::AllOf(vec![
+            Filter::Card,
+            Filter::Compare(Prop::ManaValue, Cmp::Le, Value::Fixed(5)),
+        ]),
+    }
+}
+
+#[test]
+fn free_play_cards_compiles_to_set_fill_and_cast_free() {
+    let card = sorcery_with(Effect::May(vec![Effect::PlayCards(Box::new(PlayCards {
+        set: hand_mv5(),
+        free: true,
+        count: 1,
+    }))]));
+    let row = layout::compile(&card, &Subtypes::default()).expect("PlayCards compiles");
+    let ops: Vec<Instr> = row
+        .ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .collect();
+    assert!(ops.iter().any(|i| i.op == Opcode::ChooseMay));
+    assert!(ops.iter().any(|i| i.op == Opcode::SetOp));
+    assert!(ops.iter().any(|i| i.op == Opcode::ForEachObj));
+    assert!(ops.iter().any(|i| i.op == Opcode::SetAdd));
+    let casts: Vec<&Instr> = ops.iter().filter(|i| i.op == Opcode::Cast).collect();
+    assert_eq!(casts.len(), 1, "one CAST op: {ops:?}");
+    assert_eq!(casts[0].args[0], Arg::Imm(0), "set s0");
+    assert_eq!(casts[0].args[1], Arg::Imm(CAST_FREE), "FREE only, no MAY");
+    assert_eq!(casts[0].args[2], Arg::Imm(0xFFFF), "no extra cap");
+    assert!(
+        row.regs >= 0x10,
+        "at least one set register: {:#x}",
+        row.regs
+    );
+}
+
+#[test]
+fn paid_play_cards_clears_free_flag() {
+    let card = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
+        set: hand_mv5(),
+        free: false,
+        count: 1,
+    })));
+    let row = layout::compile(&card, &Subtypes::default()).expect("paid PlayCards compiles");
+    let cast = row
+        .ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .find(|i| i.op == Opcode::Cast)
+        .expect("CAST op");
+    assert_eq!(cast.args[1], Arg::Imm(0));
+}
+
+#[test]
+fn refuses_non_one_count_and_non_zone_set() {
+    let bad_count = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
+        set: hand_mv5(),
+        free: true,
+        count: 2,
+    })));
+    assert_eq!(
+        layout::compile(&bad_count, &Subtypes::default())
+            .err()
+            .as_deref(),
+        Some("engine:play cards count")
+    );
+
+    let bad_set = sorcery_with(Effect::PlayCards(Box::new(PlayCards {
+        set: ObjSet::One(ObjRef::Source),
+        free: true,
+        count: 1,
+    })));
+    assert_eq!(
+        layout::compile(&bad_set, &Subtypes::default())
+            .err()
+            .as_deref(),
+        Some("engine:play cards set")
+    );
+}
