@@ -296,7 +296,8 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
 }
 
 /// An `Activate` frame's decision list: a target (stage 2) or an object
-/// for a cost part (stage 6).
+/// for a cost part (stage 6). A view-pool capacity stall is returned, so
+/// `step` counts it (D5).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -307,12 +308,12 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return super::pay::window(cx, f, sink);
     }
     if f.pc != stage::COSTS && f.pc != stage::MANA {
-        targets::enumerate(cx, f, kind, sink);
+        targets::enumerate(cx, f, kind, sink)?;
     } else if f.pc == stage::COSTS
         && kind == super::DecisionKind::Choose
         && let Some(ab) = frame_ability(cx, f)
     {
-        costs::enumerate(cx, f, &ab, sink);
+        costs::enumerate(cx, f, &ab, sink)?;
     }
     Ok(())
 }
@@ -491,11 +492,18 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::TARGETS => cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue),
         stage::TOTAL => total(cx, f, seat, &ab),
         stage::MANA => super::pay::open(cx, f, seat),
-        stage::COSTS => match costs::run(cx, f, src, &ab)? {
-            costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),
-            costs::Paid::On(flow) => Ok(flow),
-            costs::Paid::Fail => abandon(cx, f, no_stack),
-        },
+        stage::COSTS => {
+            // Every cost leg reads `chars` (`costs::each`): pull once here so
+            // a capacity stall is a counted stall before a leg runs, never a
+            // leg that sees no candidate and abandons the activation with
+            // `env.stalls == 0` (D5).
+            cx.pull(ViewId::Chars)?;
+            match costs::run(cx, f, src, &ab)? {
+                costs::Paid::Done => cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue),
+                costs::Paid::On(flow) => Ok(flow),
+                costs::Paid::Fail => abandon(cx, f, no_stack),
+            }
+        }
         stage::PAY => {
             if !pay(cx, f, seat, src, &ab)? {
                 return abandon(cx, f, no_stack);
