@@ -84,8 +84,9 @@ pub(super) fn castable<
         )
         .unwrap_or(false)
     } else {
-        if !memo.has_pot() {
-            memo.fill_pot(cx, seat);
+        if !memo.has_pot() && memo.fill_pot(cx, seat).is_err() {
+            memo.paid = saved;
+            return false;
         }
         let admit = super::super::admit::listing_spell(cx, (card, 0), Some(profile));
         let red: Pips = [0; 8];

@@ -10,8 +10,8 @@ use gx_state::rng::ChanceSource;
 
 use super::afford::Afford;
 use super::bar::Bar;
-use super::{ability_of, hand, operand, ready_in, walk};
-use crate::control::{Ctx, GameStore};
+use super::{ability_of, hand, operand, try_ready_in, walk};
+use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, code};
 
 /// Appends `seat`'s activations of class `cls` (`class::MANA` for mana
@@ -24,41 +24,88 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cls: u8,
     sink: &mut Sink,
 ) {
+    let _ = try_list(cx, seat, cls, sink);
+}
+
+/// Fallible [`list`]: propagates view-pool capacity stalls (D5).
+#[inline]
+pub(crate) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cls: u8,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
     // Abilities worked from a hand (CR 702.29): merged with the
     // battlefield's by slot, so the list stays in canonical order.
     if cls == crate::legal::class::ACTIVATE && cx.env.derive.prog.has_hand_abilities() {
-        let mut held = crate::legal::Held::new();
-        if hand::collect(cx, seat, &mut held) {
-            list_except(cx, seat, (cls, false), Bar::NONE, Some(&mut held), sink);
-            held.flush(u32::MAX, sink);
-        } else {
-            list_except(cx, seat, (cls, false), Bar::NONE, None, sink);
-            hand::list(cx, seat, sink);
-        }
-        return;
+        return try_list_with_hand(cx, seat, cls, sink);
     }
-    list_except(cx, seat, (cls, false), Bar::NONE, None, sink);
+    list_except(cx, seat, (cls, false), Bar::NONE, None, sink)
 }
 
-/// [`list`] leaving out what `bar` bars.
+#[cold]
+#[inline(never)]
+fn try_list_with_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cls: u8,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let mut held = crate::legal::Held::new();
+    if hand::try_collect(cx, seat, &mut held)? {
+        list_except(cx, seat, (cls, false), Bar::NONE, Some(&mut held), sink)?;
+        held.flush(u32::MAX, sink);
+    } else {
+        list_except(cx, seat, (cls, false), Bar::NONE, None, sink)?;
+        hand::try_list(cx, seat, sink)?;
+    }
+    Ok(())
+}
+
+/// [`try_list`] leaving out what `bar` bars.
+#[inline]
 fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (cls, paying): (u8, bool),
+    bar: Bar,
+    held: Option<&mut crate::legal::Held>,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let mana_class = cls == crate::legal::class::MANA;
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
+    if gx_view::act_sets::walked(
+        &gx_view::derive::Buffer::view(&*cx.d),
+        usize::from(seat),
+        mana_class,
+    )
+    .mask()
+        == 0
+    {
+        return Ok(());
+    }
+    list_except_nonempty(cx, seat, (cls, paying), bar, held, sink)
+}
+
+#[inline(never)]
+fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (cls, paying): (u8, bool),
     bar: Bar,
     mut held: Option<&mut crate::legal::Held>,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let mana_class = cls == crate::legal::class::MANA;
     let mut af = Afford::new();
     walk(cx, seat, mana_class, true, |cx, slot, mut want| {
         if let Some(h) = held.as_deref_mut()
             && !h.flush(code(cls, operand(slot, 0)), sink)
         {
-            return false;
+            return Ok(false);
         }
         if bar.reserved == Some(slot) {
-            return true;
+            return Ok(true);
         }
         let prog = cx.env.derive.prog;
         while want != 0 {
@@ -69,14 +116,14 @@ fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             if ab.mana == mana_class
                 && !bar.bars(slot, &ab)
-                && ready_in(cx, seat, slot, &ab, paying, &mut af)
+                && try_ready_in(cx, seat, slot, &ab, paying, &mut af)?
                 && !sink.push(code(cls, operand(slot, i)))
             {
-                return false;
+                return Ok(false);
             }
         }
-        true
-    });
+        Ok(true)
+    })
 }
 
 /// Appends the mana abilities `seat` may activate while paying (CR 601.2g,
@@ -96,7 +143,23 @@ pub fn list_paying_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     bar: Bar,
     sink: &mut Sink,
 ) {
-    list_except(cx, seat, (crate::legal::class::MANA, true), bar, None, sink);
+    let _ = try_list_paying_bar(cx, seat, bar, sink);
+}
+
+/// Fallible [`list_paying_bar`]: propagates view-pool capacity stalls (D5).
+#[inline]
+pub(crate) fn try_list_paying_bar<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    list_except(cx, seat, (crate::legal::class::MANA, true), bar, None, sink)
 }
 
 /// Whether `seat` has a mana ability it may activate now.
@@ -113,7 +176,17 @@ pub fn any_mana_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     seat: u8,
     bar: Bar,
 ) -> bool {
+    try_any_mana_bar(cx, seat, bar).unwrap_or(false)
+}
+
+/// Fallible [`any_mana_bar`]: propagates view-pool capacity stalls (D5).
+#[inline]
+pub(crate) fn try_any_mana_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+) -> Result<bool, StepError> {
     let mut s = Sink::nth(0);
-    list_paying_bar(cx, seat, bar, &mut s);
-    s.count() > 0
+    try_list_paying_bar(cx, seat, bar, &mut s)?;
+    Ok(s.count() > 0)
 }

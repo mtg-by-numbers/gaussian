@@ -1,8 +1,12 @@
 # "Can't attack or block unless you control another creature with power 4 or
-# greater" is checked when attackers are declared (CR 508.1c). Its controller
-# has a 3-power creature and the opponent a 4-power one, so the restriction
-# holds: the gated creature is not offered, the plain one is. A defender and
-# the gated creature are both restrictions on attacking.
+# greater" is checked when attackers are declared (CR 508.1c) against the
+# current layer-7 power (CR 613.4c):
+# (a) a 3/3 pumped to 4/3 by a layer-7c static lifts the restriction, so the
+#     gated creature is offered as an attacker;
+# (c) a 4/4 gated creature with a self-only restriction does not count as its
+#     own "another creature", so it is not offered while its only partner is 3/3;
+# (b) once the pump enchantment leaves, the 3/3 drops back to 3 and the gated
+#     creature is no longer offered. A defender beside it pins plain 508.1c.
 scenario a-restriction-with-an-unless-holds-without-a-big-creature
 cites 508.1c
 source cr-rule 508.1c
@@ -10,19 +14,22 @@ seats 4
 format duel
 tag combat multiplayer
 def "Gated Bruiser" creature 3/3 cant-attack self unless-controls-power 4 cant-block self unless-controls-power 4
+def "Gated Giant" creature 4/4 cant-attack self unless-controls-power 4
 def "Plain Bear" creature 3/3
-def "Big Ox" creature 4/4
+def "Rally Banner" enchantment static pump +1/+0 yours
 def "Idle Sentinel" creature 0/4 keywords defender
 
 [setup]
 card p1 battlefield "Gated Bruiser" as @gated
 card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Rally Banner" as @banner
 card p1 battlefield "Idle Sentinel" as @wall
-card p2 battlefield "Big Ox"
-card p1 library "Filler Card" x 5
-card p2 library "Filler Card" x 5
-card p3 library "Filler Card" x 5
-card p4 library "Filler Card" x 5
+card p2 battlefield "Gated Giant" as @self_big
+card p2 battlefield "Plain Bear" as @p2bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
 turn p1 begin-combat
 
 [actions]
@@ -33,6 +40,38 @@ p4 pass
 
 [expect]
 decision p1 attackers attackers
-not-offered attack @gated p2
+power @bear 4
+offered attack @gated p2
 not-offered attack @wall p2
+
+[actions]
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+power @self_big 4
+power @p2bear 3
+not-offered attack @self_big p1
+offered attack @p2bear p1
+
+[actions]
+p2 attack done
+p2 pass-to p1 main1
+p1 op EXILE @banner
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @banner exile
+decision p1 attackers attackers
+power @bear 3
+not-offered attack @gated p2
 offered attack @bear p2

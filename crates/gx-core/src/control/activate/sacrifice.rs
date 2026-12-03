@@ -16,9 +16,9 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{
-    Afford, Bar, Ctx, GameStore, ability_of, operand,
+    Afford, Bar, Ctx, GameStore, StepError, ability_of, operand,
     potential::{SlotPot, free, merge_all},
-    potential_into_without, ready, ready_in, walk,
+    try_potential_into_without, try_ready, try_ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
@@ -47,38 +47,38 @@ impl SacCache {
 
     /// Supply without `slot`, computed once per slot from `self.pot` (O(1) for
     /// flex and single-ability fixed sacrificing sources; exact fallback to
-    /// `potential_into_without` otherwise).
+    /// `try_potential_into_without` otherwise).
     fn without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         slot: u16,
         bar: &Bar,
-    ) -> Supply {
+    ) -> Result<Supply, StepError> {
         if let Some((s, sup)) = self.cached
             && s == slot
         {
-            return sup;
+            return Ok(sup);
         }
         if !self.built {
-            self.pot.build(cx, seat, bar);
+            self.pot.build(cx, seat, bar)?;
             self.built = true;
         }
-        let sup = match self.pot.without_slot(cx, seat, slot, bar.lost.as_ref()) {
+        let sup = match self.pot.without_slot(cx, seat, slot, bar.lost.as_ref())? {
             Some(s) => s,
             None => {
                 let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-                potential_into_without(
+                try_potential_into_without(
                     cx,
                     seat,
                     ([Some(slot), bar.reserved()], bar.lost.as_ref()),
                     &mut s,
-                );
+                )?;
                 s
             }
         };
         self.cached = Some((slot, sup));
-        sup
+        Ok(sup)
     }
 
     fn keeps_payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -89,17 +89,17 @@ impl SacCache {
         bar: &Bar,
         ab: &gx_prog::spell::Ability<'_>,
         total: &[u8; 8],
-    ) -> bool {
+    ) -> Result<bool, StepError> {
         if !super::costs::sacrifices_self(ab) {
-            return true;
+            return Ok(true);
         }
-        let mut s = self.without(cx, seat, slot, bar);
+        let mut s = self.without(cx, seat, slot, bar)?;
         merge_all(&mut s.cells, ab);
         if mana::pays(&s, total, self.admit) {
-            return true;
+            return Ok(true);
         }
         let Some(cf) = self.tap_pay else {
-            return false;
+            return Ok(false);
         };
         let gen_only = crate::control::cast::convoke::units_without(
             cx,
@@ -107,13 +107,12 @@ impl SacCache {
             (seat, self.admit),
             Some(slot),
             &mut s,
-        )
-        .unwrap_or(0);
+        )?;
         let mut t = *total;
         if let Some(g) = t.get_mut(gx_prog::spell::GENERIC) {
             *g = g.saturating_sub(gen_only);
         }
-        mana::pays(&s, &t, self.admit)
+        Ok(mana::pays(&s, &t, self.admit))
     }
 }
 
@@ -128,13 +127,31 @@ pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     admit: u128,
     sink: &mut Sink,
 ) {
-    list_paying_for_tap_pay(cx, seat, bar, total, (admit, None), sink);
+    let _ = try_list_paying_for(cx, seat, bar, total, admit, sink);
 }
 
-/// Like [`list_paying_for`], accounting for tap-pay (convoke/improvise)
+/// Fallible [`list_paying_for`]: propagates view-pool capacity stalls (D5).
+#[inline]
+pub(crate) fn try_list_paying_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+    total: &[u8; 8],
+    admit: u128,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    try_list_paying_for_tap_pay(cx, seat, bar, total, (admit, None), sink)
+}
+
+/// Like [`try_list_paying_for`], accounting for tap-pay (convoke/improvise)
 /// permanents other than the sacrificed source when `tap_pay` names a
 /// `TAP_PAY` face (CR 702.51a, 702.126a).
-pub(crate) fn list_paying_for_tap_pay<
+pub(crate) fn try_list_paying_for_tap_pay<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -146,13 +163,13 @@ pub(crate) fn list_paying_for_tap_pay<
     total: &[u8; 8],
     (admit, tap_pay): (u128, Option<(u16, u8)>),
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let pooled = mana::plan(&mana::pool(cx.g, seat), total, admit).is_some();
     let mut af = Afford::new();
     let mut cache = SacCache::new(admit, tap_pay);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
-            return true;
+            return Ok(true);
         }
         let prog = cx.env.derive.prog;
         while want != 0 {
@@ -163,15 +180,15 @@ pub(crate) fn list_paying_for_tap_pay<
             };
             if ab.mana
                 && !bar.bars(slot, &ab)
-                && ready_in(cx, seat, slot, &ab, true, &mut af)
-                && (pooled || cache.keeps_payable(cx, seat, slot, &bar, &ab, total))
+                && try_ready_in(cx, seat, slot, &ab, true, &mut af)?
+                && (pooled || cache.keeps_payable(cx, seat, slot, &bar, &ab, total)?)
                 && !sink.push(code(class::MANA, operand(slot, i)))
             {
-                return false;
+                return Ok(false);
             }
         }
-        true
-    });
+        Ok(true)
+    })
 }
 
 /// Automatic payment's last resort, once the mechanical sources cannot pay
@@ -188,15 +205,33 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     total: &[u8; 8],
     admit: u128,
 ) -> Option<(u16, u8)> {
+    try_first_sacrificing(cx, seat, bar, total, admit)
+        .ok()
+        .flatten()
+}
+
+/// Fallible [`first_sacrificing`]: propagates view-pool capacity stalls (D5).
+pub(crate) fn try_first_sacrificing<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+    total: &[u8; 8],
+    admit: u128,
+) -> Result<Option<(u16, u8)>, StepError> {
     let pool = mana::pool(cx.g, seat);
     let all = [u32::MAX; super::SLOT_WORDS];
     let mut base = Supply::of([0; gx_state::event::mana::CELLS]);
-    potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base);
+    try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base)?;
     let mut cache = SacCache::new(admit, None);
     let (mut closes, mut needed) = (None, None);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
-            return true;
+            return Ok(true);
         }
         let prog = cx.env.derive.prog;
         while want != 0 {
@@ -211,7 +246,7 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 && free(&ab)
                 && mask != 0
                 && !bar.bars(slot, &ab)
-                && ready(cx, seat, slot, &ab, true))
+                && try_ready(cx, seat, slot, &ab, true)?)
             {
                 continue;
             }
@@ -221,16 +256,16 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             base.cells = kept;
             if pays {
                 closes = Some((slot, i));
-                return false;
+                return Ok(false);
             }
             if needed.is_none()
                 && crate::control::cast::autopay::useful(&pool, total, mask, admit)
-                && cache.keeps_payable(cx, seat, slot, &bar, &ab, total)
+                && cache.keeps_payable(cx, seat, slot, &bar, &ab, total)?
             {
                 needed = Some((slot, i));
             }
         }
-        true
-    });
-    closes.or(needed)
+        Ok(true)
+    })?;
+    Ok(closes.or(needed))
 }

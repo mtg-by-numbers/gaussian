@@ -50,10 +50,8 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::zone::{self, status};
 
 use super::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
-use crate::act;
 use crate::exec::{Context, Exec, ExecError, Routine, Work};
 use crate::legal::Sink;
-use crate::mana;
 use gx_view::act_sets;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, ViewId};
@@ -67,27 +65,33 @@ pub(super) mod costs;
 mod hand;
 mod identity;
 mod listing;
+mod pay;
 mod potential;
 mod sacrifice;
 mod targets;
 mod walk;
 
 use afford::Afford;
+pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
 pub use costs::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
+pub(crate) use listing::{try_any_mana_bar, try_list};
 pub(crate) use potential::{
-    SlotMana, buckets, one_unit, potential_cells_only, slot_mana, unmerge_unit, yield_of,
+    SlotMana, buckets, one_unit, potential_cells_only, slot_mana, try_potential,
+    try_potential_into, try_potential_into_bar, try_potential_into_without, unmerge_unit, yield_of,
 };
 pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
     potential_into_without,
 };
-pub(crate) use sacrifice::list_paying_for_tap_pay;
 pub use sacrifice::{first_sacrificing, list_paying_for};
+pub(crate) use sacrifice::{
+    try_first_sacrificing, try_list_paying_for, try_list_paying_for_tap_pay,
+};
 use walk::walk;
-pub(crate) use walk::{controlled, each, mana_mask};
+pub(crate) use walk::{controlled, each, mana_mask, try_controlled};
 
 const H: usize = FrameHeader::SIZE;
 const OBJ: usize = offset_of!(CastFrame, obj);
@@ -145,15 +149,13 @@ pub(crate) fn ability_of<'p, G: EmitStore, D: Buffer + ?Sized>(
 pub(crate) const SLOT_WORDS: usize = gx_state::store::n8::S.div_ceil(32);
 
 /// Whether the permanent in `slot` may activate for `seat` (the test of
-/// [`controlled`] for one slot).
-fn may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// [`try_controlled`] for one slot). Propagates a `Chars` capacity stall (D5).
+fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-) -> bool {
-    if cx.pull(ViewId::Chars).is_err() {
-        return false;
-    }
+) -> Result<bool, StepError> {
+    cx.pull(ViewId::Chars)?;
     // An ability worked from a hand (CR 702.29): the cycling family's.
     let r = cx.g.regions();
     let bf = zone::battlefield(r.n);
@@ -161,15 +163,15 @@ fn may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .get(slot as usize)
         .is_some_and(|s| hand::in_hand(s.zone, bf))
     {
-        return hand::may_activate(cx, seat, slot);
+        return hand::try_may_activate(cx, seat, slot);
     }
     let v = cx.d.view();
     let r = cx.g.regions();
-    r.slots
+    Ok(r.slots
         .get(slot as usize)
         .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
         && chars::get(&v, slot as usize)
-            .is_some_and(|e| e.controller() == seat && e.flags & ch_flag::LOST_ALL == 0)
+            .is_some_and(|e| e.controller() == seat && e.flags & ch_flag::LOST_ALL == 0))
 }
 
 /// The set bits of `set`, ascending.
@@ -187,29 +189,6 @@ pub(crate) fn bits(set: &[u32]) -> impl Iterator<Item = u16> + '_ {
     })
 }
 
-/// Whether the permanent in `slot` can pay a `{T}` cost: untapped (602.5a),
-/// and a creature not summoning sick unless it has haste (302.6, 702.10c).
-/// Reads the current `chars` view; callers pull `chars` first.
-fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-) -> bool {
-    let Some(st) = cx.g.regions().slots.get(slot as usize).map(|s| s.status) else {
-        return false;
-    };
-    if st & status::TAPPED != 0 {
-        return false;
-    }
-    if st & status::SICK == 0 {
-        return true;
-    }
-    let v = cx.d.view();
-    gx_view::chars::get(&v, slot as usize).is_none_or(|e| {
-        gx_view::chars::types(&e) & super::combat::ty::CREATURE == 0
-            || gx_view::chars::has(&e, gx_view::chars::kw::HASTE)
-    })
-}
-
 /// Whether `seat` may activate ability `i` of the permanent in `slot` now:
 /// `seat` controls it on the battlefield, phased in and with its abilities
 /// (CR 602.2, 702.26b, 613.1f), `{T}` finds it untapped (602.5a), the pool
@@ -222,65 +201,82 @@ pub fn activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     i: u8,
     paying: bool,
 ) -> bool {
-    let prog = cx.env.derive.prog;
-    // `may_activate` pulls `chars` first, which `ability_of` reads.
-    may_activate(cx, seat, slot)
-        && ability_of(cx.g, &*cx.d, prog, slot, i)
-            .is_some_and(|ab| ready(cx, seat, slot, &ab, paying))
+    try_activatable(cx, seat, slot, i, paying).unwrap_or(false)
 }
 
-/// Whether ability `ab` of the permanent in `slot`, which [`controlled`]
-/// or [`may_activate`] admitted for `seat`, may be activated now (see
-/// [`activatable`]).
-pub(crate) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Fallible [`activatable`]: propagates view-pool capacity stalls (D5).
+pub(crate) fn try_activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    i: u8,
+    paying: bool,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    // `try_may_activate` pulls `chars` first, which `ability_of` reads.
+    if !try_may_activate(cx, seat, slot)? {
+        return Ok(false);
+    }
+    let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+        return Ok(false);
+    };
+    try_ready(cx, seat, slot, &ab, paying)
+}
+
+/// Whether ability `ab` of the permanent in `slot`, which [`try_controlled`]
+/// or [`try_may_activate`] admitted for `seat`, may be activated now (see
+/// [`try_activatable`]).
+#[inline]
+pub(crate) fn try_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
     paying: bool,
-) -> bool {
-    ready_in(cx, seat, slot, ab, paying, &mut Afford::new())
+) -> Result<bool, StepError> {
+    try_ready_in(cx, seat, slot, ab, paying, &mut Afford::new())
 }
 
-/// [`ready`] with the listing's [`Afford`], so one potential serves every
+/// [`try_ready`] with the listing's [`Afford`], so one potential serves every
 /// ability the pool alone does not pay (CR 602.2b, 601.2g, 605.3a).
-fn ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+#[inline]
+fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     ab: &Ability<'_>,
     paying: bool,
     af: &mut Afford,
-) -> bool {
+) -> Result<bool, StepError> {
     if paying && (!ab.mana || costs::instant_only(ab)) {
-        return false;
+        return Ok(false);
     }
     if !class::ready(cx, seat, slot, ab.effect.routine) {
-        return false;
+        return Ok(false);
     }
     if !identity::identity_ok(cx.g, seat, ab.identity) {
-        return false;
+        return Ok(false);
     }
     // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
         && !targets::ready(cx, seat, slot, ab)
     {
-        return false;
+        return Ok(false);
     }
     let r = cx.g.regions();
     let Some(s) = r.slots.get(slot as usize) else {
-        return false;
+        return Ok(false);
     };
     // A hand ability is read from a hand, any other from the battlefield.
     if (ab.zone != 0) != hand::in_hand(s.zone, zone::battlefield(r.n)) {
-        return false;
+        return Ok(false);
     }
-    if ab.tap && !can_tap(cx, slot) {
-        return false;
+    if ab.tap && !pay::can_tap(cx, slot) {
+        return Ok(false);
     }
     // CR 602.2b, 118.3: every other cost part can be paid.
     if !ab.costs.is_empty() && !costs::payable(cx, seat, slot, ab) {
-        return false;
+        return Ok(false);
     }
     afford::pays(cx, seat, slot, ab, af)
 }
@@ -371,11 +367,11 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Ready, StepError> {
     let prog = cx.env.derive.prog;
     cx.pull(ViewId::Chars)?;
-    if !may_activate(cx, seat, slot) {
+    if !try_may_activate(cx, seat, slot)? {
         return Err(StepError::OutOfRange);
     }
     let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(StepError::OutOfRange)?;
-    if !ready(cx, seat, slot, &ab, false) {
+    if !try_ready(cx, seat, slot, &ab, false)? {
         return Err(StepError::OutOfRange);
     }
     let inc =
@@ -512,10 +508,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
         stage::PAY => {
-            if !pay(cx, f, seat, src, &ab)? {
+            if !pay::pay(cx, f, seat, src, &ab)? {
                 return abandon(cx, f, no_stack);
             }
-            cx.set_pc(f.at, after_pay(&ab)).map(|()| Flow::Continue)
+            cx.set_pc(f.at, pay::after_pay(&ab))
+                .map(|()| Flow::Continue)
         }
         stage::COMMIT if no_stack => effect(cx, f, seat, src, &ab),
         stage::COMMIT => commit(cx, f, seat),
@@ -534,7 +531,7 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
 ) -> Result<Flow, StepError> {
     cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(ab.cost))?;
-    let next = if !ab.mana && !super::pay::pool_pays(cx, f, seat) {
+    let next = if !ab.mana && !super::pay::pool_pays(cx, f, seat)? {
         stage::MANA
     } else {
         stage::PAY
@@ -569,50 +566,6 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // trigger-only intervening-"if" recheck.
         .with_flags(gx_state::event::push_ability::ACTIVATED_FLAG);
     cx.emit_with(&ev, &[])
-}
-
-/// 601.2h, 602.2b: the locked mana from the pool, then `{T}`. `Ok(false)`
-/// when a part cannot be paid.
-fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    seat: u8,
-    src: ObjRef,
-    ab: &Ability<'_>,
-) -> Result<bool, StepError> {
-    if ab.tap {
-        cx.pull(ViewId::Chars)?;
-        if !can_tap(cx, src.slot) {
-            return Ok(false);
-        }
-    }
-    let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    let admit = super::admit::admit(cx, f);
-    if !mana::pay(cx, seat, &t, admit)? {
-        return Ok(false);
-    }
-    if ab.tap {
-        // `{T}` goes through `act` (D4, CR 603.2): tap replacements and
-        // "becomes tapped" triggers see it. The frame moves to commit first,
-        // so a tap suspended on a replacement choice resumes there (F17).
-        cx.set_pc(f.at, after_pay(ab))?;
-        let env = &mut *cx.env;
-        let ev = [Event::tap(0, src.to_u32())];
-        act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])
-            .map_err(|e| super::replace::step_error(e, f))?;
-    }
-    Ok(true)
-}
-
-/// The stage after the mana and `{T}`: the other cost parts, if any
-/// (they come last, so `{T}` and the mana are paid while the source is
-/// still there, CR 601.2h), else the commit.
-fn after_pay(ab: &Ability<'_>) -> u16 {
-    if ab.costs.is_empty() {
-        stage::COMMIT
-    } else {
-        stage::COSTS
-    }
 }
 
 /// 605.3b: a mana ability's effect runs in the frame, from the op in

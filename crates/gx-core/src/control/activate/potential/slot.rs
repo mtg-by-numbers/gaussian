@@ -4,13 +4,185 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
+use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::chars;
+use gx_view::derive::Buffer;
 
+use super::alts::Alts;
 use super::branch::unmerge_units;
-use super::{Ctx, GameStore, mana_mask, merge_all, scan_source};
-use crate::mana;
+use super::{Ctx, GameStore, MAX_ABILITIES, StepError, free, mana_mask, merge_all};
+use crate::control::activate::{SLOT_WORDS, costs, try_ready};
+use crate::mana::{self, Supply};
+
+/// The card and face whose abilities the permanent in `slot` has (as
+/// `activate::ability_of` reads them), read once per source.
+fn face_of<G: GameStore, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<(u16, u8)> {
+    let s = g.regions().slots.get(slot as usize).copied()?;
+    let v = d.view();
+    chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, slot.into())
+}
+
+/// Whether ability `ab` of `slot` is one the set `lost` bars: a sacrifice of
+/// a source a chosen cost leg needs (its other abilities still count).
+pub(super) fn lost_ab(lost: Option<&[u32; SLOT_WORDS]>, slot: u16, ab: &Ability<'_>) -> bool {
+    lost.is_some_and(|l| {
+        l.get(usize::from(slot) / 32)
+            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+    }) && costs::sacrifices_self(ab)
+}
+
+/// One source's share of `potential` when the program has flexible
+/// sources. The face is read once; `ready` runs once per `{T}` shape for the
+/// abilities with no target and instant timing (the answer then depends on
+/// the `{T}` part alone). A sorcery-timed or targeted one is asked on its
+/// own and leaves the cache as it was.
+pub(super) fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    lost: Option<&[u32; SLOT_WORDS]>,
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    let _ = source_tracked(cx, seat, slot, lost, s)?;
+    Ok(())
+}
+
+/// What `source_tracked` contributed to the supply for one slot.
+pub(super) enum SourceKind {
+    None,
+    Flex,
+    Fixed { ab_idx: u8, single_sac: bool },
+}
+
+/// Scans `slot`'s ready cost-free mana abilities, returning the first ready
+/// ability, its index, the count of ready cost-free abilities, and the
+/// single-unit alternatives accumulator.
+pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'e, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    lost: Option<&[u32; SLOT_WORDS]>,
+) -> Result<Option<(Ability<'e>, u8, u8, Alts)>, StepError> {
+    let prog = cx.env.derive.prog;
+    let Some((card, face)) = face_of(cx.g, &*cx.d, prog, slot) else {
+        return Ok(None);
+    };
+    let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
+    let want = mana_mask(cx, slot)?;
+    let mut alt = Alts::new();
+    // `try_ready` by `{T}` part: untapped-only and not.
+    let mut ok: [Option<bool>; 2] = [None; 2];
+    for i in 0..MAX_ABILITIES {
+        if want & (1 << i) == 0 {
+            continue;
+        }
+        let Some(ab) = prog.ability(card, face, i) else {
+            break;
+        };
+        if !free(&ab) || !ab.mana || lost_ab(lost, slot, &ab) {
+            continue;
+        }
+        let k = usize::from(ab.tap);
+        // The cache holds the answer for an instant-speed, targetless
+        // ability only; any other ability neither reads nor writes it.
+        // An identity ability's answer is its own (CR 903.4), and a
+        // restriction reads the board, so it is asked on its own too
+        // (CR 602.5: a restricted mana ability is still a mana ability).
+        let plain = ab.effect.targets.is_empty()
+            && ab.effect.timing == gx_prog::spell::Timing::Instant
+            && ab.identity == 0
+            && !ab
+                .costs
+                .iter()
+                .any(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL);
+        let r = match ok.get(k).copied().flatten().filter(|_| plain) {
+            Some(r) => r,
+            None => {
+                let r = try_ready(cx, seat, slot, &ab, true)?;
+                if let (true, Some(o)) = (plain, ok.get_mut(k)) {
+                    *o = Some(r);
+                }
+                r
+            }
+        };
+        if !r {
+            continue;
+        }
+        n += 1;
+        // A source's units are read only once it has a second ability, so
+        // a one-ability source costs what it did before (no decode).
+        match (n, first) {
+            (1, _) => {
+                first = Some(ab);
+                first_idx = i;
+            }
+            (2, Some(f)) => {
+                alt.note(&f);
+                alt.note(&ab);
+            }
+            _ => alt.note(&ab),
+        }
+    }
+    Ok(first.map(|f| (f, first_idx, n, alt)))
+}
+
+/// The `(key, mask)` flexible unit `slot` produces when it qualifies for
+/// `Flex`, or `Ok(None)` otherwise (shared with [`source_tracked`] so
+/// `SlotPot::without_slot` decrements the exact bucket `add_source` bumped).
+pub(super) fn flex_unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    lost: Option<&[u32; SLOT_WORDS]>,
+) -> Result<Option<(u16, u8)>, StepError> {
+    let Some((_, _, n, alt)) = scan_source(cx, seat, slot, lost)? else {
+        return Ok(None);
+    };
+    let mut bk = [(0u16, 0u8); unit::TYPES];
+    // A source whose abilities share one key is one unit (its mask holds every
+    // type); one admitted under two classes is several, which `SlotPot`
+    // rebuilds instead of removing.
+    Ok((n >= 2 && alt.mask.count_ones() > 1 && alt.buckets(&mut bk) == 1).then(|| bk[0]))
+}
+
+/// Like [`source`], returning what `slot` contributed to `s`.
+pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    lost: Option<&[u32; SLOT_WORDS]>,
+    s: &mut Supply,
+) -> Result<SourceKind, StepError> {
+    let Some((ab, first_idx, n, alt)) = scan_source(cx, seat, slot, lost)? else {
+        return Ok(SourceKind::None);
+    };
+    let mut bk = [(0u16, 0u8); unit::TYPES];
+    let nb = alt.buckets(&mut bk);
+    // Every alternative the same one unit: the first is exact.
+    let same = nb == 1 && alt.mask.count_ones() == 1;
+    if n >= 2 && !same {
+        if nb != 0
+            && let Some(units) = bk.get(..nb)
+            && s.flex.push_buckets(units)
+        {
+            return Ok(SourceKind::Flex);
+        }
+        cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+    }
+    merge_all(&mut s.cells, &ab);
+    Ok(SourceKind::Fixed {
+        ab_idx: first_idx,
+        single_sac: n == 1 && costs::sacrifices_self(&ab),
+    })
+}
 
 /// What admitted constant mana `slot` contributed to `potential_into` under
 /// `admit`, so tap-pay affordability (`convoke::units_slow`) can skip, merge,
@@ -35,18 +207,18 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     seat: u8,
     slot: u16,
     admit: u128,
-) -> SlotMana {
-    if mana_mask(cx, slot) == 0 {
-        return SlotMana::None;
+) -> Result<SlotMana, StepError> {
+    if mana_mask(cx, slot)? == 0 {
+        return Ok(SlotMana::None);
     }
-    let Some((ab, _, n, alt)) = scan_source(cx, seat, slot, None) else {
-        return SlotMana::None;
+    let Some((ab, _, n, alt)) = scan_source(cx, seat, slot, None)? else {
+        return Ok(SlotMana::None);
     };
     let mut bk = [(0u16, 0u8); unit::TYPES];
     let nb = alt.buckets(&mut bk);
     let same = nb == 1 && alt.mask.count_ones() == 1;
     if n >= 2 && !same && nb != 0 {
-        return match bk.get(..nb) {
+        return Ok(match bk.get(..nb) {
             Some(&[unit]) if mana::admits(admit, unit.0) => SlotMana::SingleFlex {
                 key: unit.0,
                 mask: unit.1,
@@ -54,7 +226,7 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             Some(&[_]) => SlotMana::None,
             // Several classes: no single unit is the whole contribution.
             _ => SlotMana::Multi,
-        };
+        });
     }
     let mut cells = [0u32; unit::CELLS];
     merge_all(&mut cells, &ab);
@@ -67,11 +239,11 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             single_key = k;
         }
     }
-    match total {
+    Ok(match total {
         0 => SlotMana::None,
         1 => SlotMana::SingleFixed { key: single_key },
         _ => SlotMana::Multi,
-    }
+    })
 }
 
 /// Subtracts one unit of `key` from `cells`, returning `false` if absent.

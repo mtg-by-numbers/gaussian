@@ -258,8 +258,8 @@ impl Pay {
         let prior = sum(cx.g, cx.env.derive.prog, o.slot, addl);
         let (inc, red) = costmods::at_total(cx, o)?;
         cx.pull(gx_view::derive::ViewId::SbaCand)?;
-        let mut cells = super::super::activate::potential(cx, seat);
-        let admit = super::super::admit::admit(cx, f);
+        let mut cells = super::super::activate::try_potential(cx, seat)?;
+        let admit = super::super::admit::admit(cx, f)?;
         let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
         Ok(Some(Self {
             base,

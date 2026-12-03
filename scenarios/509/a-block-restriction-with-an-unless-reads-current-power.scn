@@ -1,11 +1,12 @@
 # A block restriction with an "unless" is checked when blockers are declared
-# (CR 509.1b) against the game as it stands then (CR 613.4c): an opponent's
-# -2/-0 static leaves this side's 5-power creature at 3, so the "unless" of
-# "can't block unless you control another creature with power 4 or greater"
-# does not hold and the gated creature is not offered as a blocker. Its
-# printed power (5) would say it were. The attacker carries a +1/+1 counter,
-# and an evasive attacker beside it shows the other restrictions of the same
-# declaration.
+# (CR 509.1b) against the game as it stands then (CR 613.4c):
+# (c) a 4/4 gated creature with a self-only restriction does not satisfy its
+#     own "another creature", so p3 cannot block with it beside a 3/3;
+# (a) a 3/3 pumped to 4/3 by a layer-7c static lifts p1's block restriction, so
+#     the gated creature is offered as a blocker;
+# (b) once the pump enchantment leaves, the 3/3 drops back to 3 and the gated
+#     creature is no longer offered. The attacker carries a +1/+1 counter and
+#     an evasive attacker beside it pins plain 509.1b and 613.4c.
 scenario a-block-restriction-with-an-unless-reads-current-power
 cites 509.1b 613.4c
 source cr-rule 509.1b
@@ -13,22 +14,25 @@ seats 4
 format duel
 tag combat multiplayer layer
 def "Gated Bruiser" creature 3/3 cant-attack self unless-controls-power 4 cant-block self unless-controls-power 4
+def "Gated Giant" creature 4/4 cant-block self unless-controls-power 4
 def "Plain Bear" creature 3/3
-def "Huge Ox" creature 5/5
-def "Gloom Pennant" enchantment static pump -2/-0 opponents
+def "Rally Banner" enchantment static pump +1/+0 yours
 def "Pale Drifter" creature 1/1 keywords flying
 
 [setup]
 card p2 battlefield "Plain Bear" as @attacker counter +1/+1 1
 card p2 battlefield "Pale Drifter" as @wing
+card p2 battlefield "Plain Bear" as @attacker2
 card p1 battlefield "Gated Bruiser" as @gated
-card p1 battlefield "Huge Ox" as @ox
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Rally Banner" as @banner
 card p1 battlefield "Pale Drifter" as @glider
-card p2 battlefield "Gloom Pennant"
-card p1 library "Filler Card" x 5
-card p2 library "Filler Card" x 5
-card p3 library "Filler Card" x 5
-card p4 library "Filler Card" x 5
+card p3 battlefield "Gated Giant" as @p3big
+card p3 battlefield "Plain Bear" as @p3bear
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
 turn p2 begin-combat
 
 [actions]
@@ -38,16 +42,62 @@ p4 pass
 p1 pass
 p2 attack @attacker p1
 p2 attack @wing p1
+p2 attack @attacker2 p3
 p2 pass
 p3 pass
 p4 pass
 p1 pass
 
 [expect]
+decision p3 blockers blockers
+power @p3big 4
+power @p3bear 3
+not-offered block @p3big @attacker2
+offered block @p3bear @attacker2
+
+[actions]
+p3 block done
+
+[expect]
 decision p1 blockers blockers
-power @ox 3
+power @bear 4
 power @attacker 4
-not-offered block @gated @attacker
-offered block @ox @attacker
-not-offered block @ox @wing
+offered block @gated @attacker
+offered block @bear @attacker
+not-offered block @bear @wing
 offered block @glider @wing
+
+[actions]
+p1 block done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 attack done
+p3 pass-to p1 main1
+p1 op EXILE @banner
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @attacker p1
+p2 attack done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @banner exile
+decision p1 blockers blockers
+power @bear 3
+not-offered block @gated @attacker
+offered block @bear @attacker

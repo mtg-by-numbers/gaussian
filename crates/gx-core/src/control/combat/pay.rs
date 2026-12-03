@@ -97,7 +97,7 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     if autopay::autopay_on(cx.g) {
         let t = load_plan(cx, f, lay);
-        match autopay::next_except(cx, seat, &t, activate::Bar::NONE, 0) {
+        match autopay::try_next_except(cx, seat, &t, activate::Bar::NONE, 0)? {
             autopay::Auto::Pay => return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue),
             autopay::Auto::Activate(slot, i) => {
                 return activate::begin(cx, seat, slot, i).map(|()| Flow::Continue);
@@ -105,7 +105,7 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             autopay::Auto::Ask => {}
         }
     }
-    if activate::any_mana_bar(cx, seat, activate::Bar::NONE) {
+    if activate::try_any_mana_bar(cx, seat, activate::Bar::NONE)? {
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -125,10 +125,10 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + lay.seat, 1) as u8;
     let t = load_plan(cx, f, lay);
-    activate::list_paying_for(cx, seat, activate::Bar::NONE, &t, 0, sink);
+    activate::try_list_paying_for(cx, seat, activate::Bar::NONE, &t, 0, sink)?;
     if pool_pays(cx, seat, &t) {
         sink.push(code(class::DONE, 0));
-    } else if stuck(cx, seat, &t) {
+    } else if stuck(cx, seat, &t)? {
         sink.push(code(class::DONE, ABANDON));
     }
     Ok(())
@@ -147,7 +147,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     match class_of(action) {
         class::MANA => {
             let (slot, i) = activate::split(arg_of(action));
-            if !activate::activatable(cx, seat, slot, i, true) {
+            if !activate::try_activatable(cx, seat, slot, i, true)? {
                 return Err(StepError::OutOfRange);
             }
             activate::begin(cx, seat, slot, i)
@@ -155,7 +155,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         class::DONE => {
             let ok = match arg_of(action) {
                 0 => pool_pays(cx, seat, &t),
-                ABANDON => !pool_pays(cx, seat, &t) && stuck(cx, seat, &t),
+                ABANDON => !pool_pays(cx, seat, &t) && stuck(cx, seat, &t)?,
                 _ => false,
             };
             if !ok {
@@ -204,8 +204,8 @@ fn stuck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     t: &Pips,
-) -> bool {
+) -> Result<bool, StepError> {
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
-    activate::potential_into(cx, seat, &mut s);
-    !mana::pays(&s, t, 0)
+    activate::try_potential_into(cx, seat, &mut s)?;
+    Ok(!mana::pays(&s, t, 0))
 }

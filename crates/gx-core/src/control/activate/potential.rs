@@ -9,8 +9,8 @@ mod slot;
 
 pub(crate) use alts::buckets;
 pub(crate) use slot::{SlotMana, slot_mana, unmerge_unit};
+use slot::{SourceKind, flex_unit_of, lost_ab, source, source_tracked};
 
-use alts::Alts;
 use branch::{
     has_branch, is_flow_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
 };
@@ -19,9 +19,8 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{Ctx, GameStore, MAX_ABILITIES, ability_of, each, mana_mask, ready};
+use super::{Ctx, GameStore, MAX_ABILITIES, StepError, ability_of, each, mana_mask, try_ready};
 use crate::mana::{self, Supply};
-use gx_view::chars;
 use gx_view::derive::Buffer;
 
 /// The mana word an `ADD_MANA` op adds when its amount is a constant or an
@@ -207,7 +206,7 @@ impl SlotPot {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         bar: &super::Bar,
-    ) {
+    ) -> Result<(), StepError> {
         self.full.cells = mana::pool(cx.g, seat);
         self.full.flex.len = 0;
         self.full.multi.len = 0;
@@ -220,33 +219,36 @@ impl SlotPot {
         let has_flex = cx.env.derive.prog.has_flex_mana();
         each(cx, seat, true, |cx, slot| {
             if skip == Some(slot) {
-                return true;
+                return Ok(true);
             }
             if !has_flex {
                 let prog = cx.env.derive.prog;
-                let mut want = mana_mask(cx, slot);
+                let mut want = mana_mask(cx, slot)?;
                 while want != 0 {
                     let i = want.trailing_zeros() as u8;
                     want &= want - 1;
                     let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                         break;
                     };
-                    if !free(&ab) || lost_ab(lost, slot, &ab) || !ready(cx, seat, slot, &ab, true) {
+                    if !free(&ab)
+                        || lost_ab(lost, slot, &ab)
+                        || !try_ready(cx, seat, slot, &ab, true)?
+                    {
                         continue;
                     }
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                         self.mark_contributed(slot);
                         merge_all(&mut self.full.cells, &ab);
                     } else {
-                        self.add_source(cx, seat, slot, lost);
+                        self.add_source(cx, seat, slot, lost)?;
                     }
                     break;
                 }
-                return true;
+                return Ok(true);
             }
-            self.add_source(cx, seat, slot, lost);
-            true
-        });
+            self.add_source(cx, seat, slot, lost)?;
+            Ok(true)
+        })
     }
 
     fn add_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -255,9 +257,9 @@ impl SlotPot {
         seat: u8,
         slot: u16,
         lost: Option<&[u32; super::SLOT_WORDS]>,
-    ) {
+    ) -> Result<(), StepError> {
         let before_approx = cx.env.mana_approx;
-        let kind = source_tracked(cx, seat, slot, lost, &mut self.full);
+        let kind = source_tracked(cx, seat, slot, lost, &mut self.full)?;
         if cx.env.mana_approx > before_approx {
             self.overflowed = true;
         }
@@ -274,38 +276,46 @@ impl SlotPot {
                 }
             }
         }
+        Ok(())
     }
 
-    /// Returns the supply with `slot` removed in O(1) when exact, else `None`
-    /// (caller falls back to [`potential_into_without`]).
+    /// Returns the supply with `slot` removed in O(1) when exact, else `Ok(None)`
+    /// (caller falls back to [`try_potential_into_without`]).
     pub(super) fn without_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         slot: u16,
         lost: Option<&[u32; super::SLOT_WORDS]>,
-    ) -> Option<Supply> {
+    ) -> Result<Option<Supply>, StepError> {
         if !self.has_contributed(slot) {
-            return Some(self.full);
+            return Ok(Some(self.full));
         }
         if self.overflowed {
-            return None;
+            return Ok(None);
         }
         if self.is_flex(slot) {
-            let (key, mask) = flex_unit_of(cx, seat, slot, lost)?;
+            let Some((key, mask)) = flex_unit_of(cx, seat, slot, lost)? else {
+                return Ok(None);
+            };
             let mut s = self.full;
-            return s.flex.remove_one(key, mask).then_some(s);
+            return Ok(s.flex.remove_one(key, mask).then_some(s));
         }
         let f_len = usize::from(self.fixed_sac_len);
-        let ab_idx = self
+        let Some(ab_idx) = self
             .fixed_sac
             .get(..f_len)
             .and_then(|s| s.iter().find(|&&(u, _)| u == slot))
-            .map(|&(_, i)| i)?;
+            .map(|&(_, i)| i)
+        else {
+            return Ok(None);
+        };
         let prog = cx.env.derive.prog;
-        let ab = ability_of(cx.g, &*cx.d, prog, slot, ab_idx)?;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, ab_idx) else {
+            return Ok(None);
+        };
         let mut s = self.full;
-        unmerge_all(&mut s.cells, &ab).then_some(s)
+        Ok(unmerge_all(&mut s.cells, &ab).then_some(s))
     }
 }
 
@@ -358,6 +368,17 @@ pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     s
 }
 
+/// Fallible [`potential`]: propagates view-pool capacity stalls (D5).
+#[inline]
+pub(crate) fn try_potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> Result<Supply, StepError> {
+    let mut s = Supply::of([0; unit::CELLS]);
+    try_potential_into(cx, seat, &mut s)?;
+    Ok(s)
+}
+
 /// [`potential`] written into `s` in place (a listing keeps one, so the
 /// supply is never copied).
 pub fn potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -365,13 +386,24 @@ pub fn potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     seat: u8,
     s: &mut Supply,
 ) {
-    potential_into_except(cx, seat, None, s);
+    let _ = try_potential_into(cx, seat, s);
+}
+
+/// Fallible [`potential_into`]: propagates view-pool capacity stalls (D5).
+#[inline]
+pub(crate) fn try_potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    try_potential_into_without(cx, seat, ([None, None], None), s)
 }
 
 /// Fast cells-only potential for programs without flexible mana sources: fills
-/// `cells` without zeroing a [`Supply`], returning `false` if the program has
-/// flexible sources or a ready legged mana source is encountered (in which
-/// case the caller falls back to [`potential_into`]).
+/// `cells` without zeroing a [`Supply`], returning `Ok(false)` if the program
+/// has flexible sources or a ready legged mana source is encountered (in which
+/// case the caller falls back to [`try_potential_into`]).
+#[inline]
 pub(crate) fn potential_cells_only<
     J: Journal,
     L: FullLog + ?Sized,
@@ -381,22 +413,35 @@ pub(crate) fn potential_cells_only<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cells: &mut [u32; unit::CELLS],
-) -> bool {
+) -> Result<bool, StepError> {
     if cx.env.derive.prog.has_flex_mana() {
-        return false;
+        return Ok(false);
     }
     *cells = mana::pool(cx.g, seat);
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
+    if gx_view::act_sets::walked(&cx.d.view(), usize::from(seat), true).mask() == 0 {
+        return Ok(true);
+    }
+    potential_cells_only_nonempty(cx, seat, cells)
+}
+
+#[inline(never)]
+fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cells: &mut [u32; unit::CELLS],
+) -> Result<bool, StepError> {
     let mut ok = true;
     each(cx, seat, true, |cx, slot| {
         let prog = cx.env.derive.prog;
-        let mut want = mana_mask(cx, slot);
+        let mut want = mana_mask(cx, slot)?;
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
             let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
-            if !free(&ab) || !ready(cx, seat, slot, &ab, true) {
+            if !free(&ab) || !try_ready(cx, seat, slot, &ab, true)? {
                 continue;
             }
             if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
@@ -404,11 +449,11 @@ pub(crate) fn potential_cells_only<
                 break;
             }
             ok = false;
-            return false;
+            return Ok(false);
         }
-        true
-    });
-    ok
+        Ok(true)
+    })?;
+    Ok(ok)
 }
 
 /// [`potential_into`] less the source in slot `skip`: what `seat` could pay
@@ -442,7 +487,23 @@ pub fn potential_into_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     bar: &super::Bar,
     s: &mut Supply,
 ) {
-    potential_into_without(cx, seat, ([bar.reserved(), None], bar.lost.as_ref()), s);
+    let _ = try_potential_into_bar(cx, seat, bar, s);
+}
+
+/// Fallible [`potential_into_bar`]: propagates view-pool capacity stalls (D5).
+#[inline]
+pub(crate) fn try_potential_into_bar<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: &super::Bar,
+    s: &mut Supply,
+) -> Result<(), StepError> {
+    try_potential_into_without(cx, seat, ([bar.reserved(), None], bar.lost.as_ref()), s)
 }
 
 /// [`potential_into`], leaving out the two slots in `skip` (a source that is
@@ -454,26 +515,43 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     (skip, lost): ([Option<u16>; 2], Option<&[u32; super::SLOT_WORDS]>),
     s: &mut Supply,
 ) {
+    let _ = try_potential_into_without(cx, seat, (skip, lost), s);
+}
+
+/// Fallible [`potential_into_without`]: propagates view-pool capacity stalls (D5).
+#[inline]
+pub(crate) fn try_potential_into_without<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (skip, lost): ([Option<u16>; 2], Option<&[u32; super::SLOT_WORDS]>),
+    s: &mut Supply,
+) -> Result<(), StepError> {
     s.cells = mana::pool(cx.g, seat);
     s.flex.len = 0;
     s.multi.len = 0;
     if !cx.env.derive.prog.has_flex_mana() {
-        // `ready` refuses a slot `seat` does not control on the
+        // `try_ready` refuses a slot `seat` does not control on the
         // battlefield, so only the mana sources are asked for their
         // abilities, in slot order.
-        each(cx, seat, true, |cx, slot| {
+        return each(cx, seat, true, |cx, slot| {
             if skip.contains(&Some(slot)) {
-                return true;
+                return Ok(true);
             }
             let prog = cx.env.derive.prog;
-            let mut want = mana_mask(cx, slot);
+            let mut want = mana_mask(cx, slot)?;
             while want != 0 {
                 let i = want.trailing_zeros() as u8;
                 want &= want - 1;
                 let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                     break;
                 };
-                if !free(&ab) || lost_ab(lost, slot, &ab) || !ready(cx, seat, slot, &ab, true) {
+                if !free(&ab) || lost_ab(lost, slot, &ab) || !try_ready(cx, seat, slot, &ab, true)?
+                {
                     continue;
                 }
                 if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
@@ -481,20 +559,19 @@ pub fn potential_into_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 } else {
                     // A sacrifice/restriction leg on this source: the flag may
                     // not count it, so read all alternatives, never just first.
-                    source(cx, seat, slot, lost, s);
+                    source(cx, seat, slot, lost, s)?;
                 }
                 break;
             }
-            true
+            Ok(true)
         });
-        return;
     }
     each(cx, seat, true, |cx, slot| {
         if !skip.contains(&Some(slot)) {
-            source(cx, seat, slot, lost, s);
+            source(cx, seat, slot, lost, s)?;
         }
-        true
-    });
+        Ok(true)
+    })
 }
 
 /// Whether any remaining ability bit in `want` on `slot` is a free mana
@@ -516,166 +593,4 @@ fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     false
-}
-
-/// The card and face whose abilities the permanent in `slot` has (as
-/// [`super::ability_of`] reads them), read once per source.
-fn face_of<G: GameStore, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    prog: &dyn gx_view::derive::Program,
-    slot: u16,
-) -> Option<(u16, u8)> {
-    let s = g.regions().slots.get(slot as usize).copied()?;
-    let v = d.view();
-    chars::ability_face(prog, chars::copies(v.ce_orders), &s, v.chars, slot.into())
-}
-
-/// Whether ability `ab` of `slot` is one the set `lost` bars: a sacrifice of
-/// a source a chosen cost leg needs (its other abilities still count).
-fn lost_ab(lost: Option<&[u32; super::SLOT_WORDS]>, slot: u16, ab: &Ability<'_>) -> bool {
-    lost.is_some_and(|l| {
-        l.get(usize::from(slot) / 32)
-            .is_some_and(|w| w & (1 << (slot % 32)) != 0)
-    }) && super::costs::sacrifices_self(ab)
-}
-
-/// One source's share of [`potential`] when the program has flexible
-/// sources. The face is read once; `ready` runs once per `{T}` shape for the
-/// abilities with no target and instant timing (the answer then depends on
-/// the `{T}` part alone). A sorcery-timed or targeted one is asked on its
-/// own and leaves the cache as it was.
-fn source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    lost: Option<&[u32; super::SLOT_WORDS]>,
-    s: &mut Supply,
-) {
-    let _ = source_tracked(cx, seat, slot, lost, s);
-}
-
-/// What `source_tracked` contributed to the supply for one slot.
-enum SourceKind {
-    None,
-    Flex,
-    Fixed { ab_idx: u8, single_sac: bool },
-}
-
-/// Scans `slot`'s ready cost-free mana abilities, returning the first ready
-/// ability, its index, the count of ready cost-free abilities, and the
-/// single-unit alternatives accumulator.
-fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, 'e, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    lost: Option<&[u32; super::SLOT_WORDS]>,
-) -> Option<(Ability<'e>, u8, u8, Alts)> {
-    let prog = cx.env.derive.prog;
-    let (card, face) = face_of(cx.g, &*cx.d, prog, slot)?;
-    let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
-    let want = mana_mask(cx, slot);
-    let mut alt = Alts::new();
-    // `ready` by `{T}` part: untapped-only and not.
-    let mut ok: [Option<bool>; 2] = [None; 2];
-    for i in 0..MAX_ABILITIES {
-        if want & (1 << i) == 0 {
-            continue;
-        }
-        let Some(ab) = prog.ability(card, face, i) else {
-            break;
-        };
-        if !free(&ab) || !ab.mana || lost_ab(lost, slot, &ab) {
-            continue;
-        }
-        let k = usize::from(ab.tap);
-        // The cache holds the answer for an instant-speed, targetless
-        // ability only; any other ability neither reads nor writes it.
-        // An identity ability's answer is its own (CR 903.4), and a
-        // restriction reads the board, so it is asked on its own too
-        // (CR 602.5: a restricted mana ability is still a mana ability).
-        let plain = ab.effect.targets.is_empty()
-            && ab.effect.timing == gx_prog::spell::Timing::Instant
-            && ab.identity == 0
-            && !ab
-                .costs
-                .iter()
-                .any(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL);
-        let r = match ok.get(k).copied().flatten().filter(|_| plain) {
-            Some(r) => r,
-            None => {
-                let r = ready(cx, seat, slot, &ab, true);
-                if let (true, Some(o)) = (plain, ok.get_mut(k)) {
-                    *o = Some(r);
-                }
-                r
-            }
-        };
-        if !r {
-            continue;
-        }
-        n += 1;
-        // A source's units are read only once it has a second ability, so
-        // a one-ability source costs what it did before (no decode).
-        match (n, first) {
-            (1, _) => {
-                first = Some(ab);
-                first_idx = i;
-            }
-            (2, Some(f)) => {
-                alt.note(&f);
-                alt.note(&ab);
-            }
-            _ => alt.note(&ab),
-        }
-    }
-    Some((first?, first_idx, n, alt))
-}
-
-/// The `(key, mask)` flexible unit `slot` produces when it qualifies for
-/// `Flex`, or `None` otherwise (shared with [`source_tracked`] so
-/// [`SlotPot::without_slot`] decrements the exact bucket `add_source` bumped).
-fn flex_unit_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    lost: Option<&[u32; super::SLOT_WORDS]>,
-) -> Option<(u16, u8)> {
-    let (_, _, n, alt) = scan_source(cx, seat, slot, lost)?;
-    let mut bk = [(0u16, 0u8); unit::TYPES];
-    // A source whose abilities share one key is one unit (its mask holds every
-    // type); one admitted under two classes is several, which `SlotPot`
-    // rebuilds instead of removing.
-    (n >= 2 && alt.mask.count_ones() > 1 && alt.buckets(&mut bk) == 1).then(|| bk[0])
-}
-
-/// Like [`source`], returning what `slot` contributed to `s`.
-fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
-    lost: Option<&[u32; super::SLOT_WORDS]>,
-    s: &mut Supply,
-) -> SourceKind {
-    let Some((ab, first_idx, n, alt)) = scan_source(cx, seat, slot, lost) else {
-        return SourceKind::None;
-    };
-    let mut bk = [(0u16, 0u8); unit::TYPES];
-    let nb = alt.buckets(&mut bk);
-    // Every alternative the same one unit: the first is exact.
-    let same = nb == 1 && alt.mask.count_ones() == 1;
-    if n >= 2 && !same {
-        if nb != 0
-            && let Some(units) = bk.get(..nb)
-            && s.flex.push_buckets(units)
-        {
-            return SourceKind::Flex;
-        }
-        cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
-    }
-    merge_all(&mut s.cells, &ab);
-    SourceKind::Fixed {
-        ab_idx: first_idx,
-        single_sac: n == 1 && super::costs::sacrifices_self(&ab),
-    }
 }

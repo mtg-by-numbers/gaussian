@@ -37,15 +37,34 @@ const PUMP: u16 = 203;
 const SHRINK: u16 = 204;
 /// A plain 2/2.
 const BEAR: u16 = 205;
+/// A 3/3 whose `UNLESS_OTHER_POWER` static only functions in the graveyard.
+const GRAVE_ONLY_GATED: u16 = 206;
+/// A 3/3 whose `UNLESS_OTHER_POWER` static part has `self_only == false`.
+const NON_SELF_GATED: u16 = 207;
+/// A 3/3 Class whose `UNLESS_OTHER_POWER` static requires level 2.
+const LEVEL_GATED: u16 = 208;
+/// A 3/3 Case whose `UNLESS_OTHER_POWER` static requires solved.
+const SOLVED_GATED: u16 = 209;
 /// The gated statics' routine (two rule parts), the pump, the shrink and an
 /// effect "this creature loses all its abilities" (CR 613.1f).
 const RESTRICT: u16 = 0x2100;
 const PUMPS: u16 = 0x2101;
 const SHRINKS: u16 = 0x2102;
+const RESTRICT_NON_SELF: u16 = 0x2103;
 const REMOVE_ALL: u16 = 901;
 
 const RESTRICTED: [Static; 1] = [Static {
     routine: RESTRICT,
+    parts: 2,
+    zones: 0,
+}];
+const GRAVE_RESTRICTED: [Static; 1] = [Static {
+    routine: RESTRICT,
+    parts: 2,
+    zones: gx_view::ce::part::zone_bit::GRAVEYARD,
+}];
+const NON_SELF_RESTRICTED: [Static; 1] = [Static {
+    routine: RESTRICT_NON_SELF,
     parts: 2,
     zones: 0,
 }];
@@ -66,7 +85,7 @@ struct Cards;
 impl Program for Cards {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (power, toughness) = match card {
-            GATED | PUMP => (3, 3),
+            GATED | PUMP | GRAVE_ONLY_GATED | NON_SELF_GATED | LEVEL_GATED | SOLVED_GATED => (3, 3),
             GATED_BIG => (4, 4),
             SHRINK => (5, 5),
             BEAR => (2, 2),
@@ -82,20 +101,23 @@ impl Program for Cards {
     }
     fn statics(&self, card: u16, _face: u8) -> &[Static] {
         match card {
-            GATED | GATED_BIG => &RESTRICTED,
+            GATED | GATED_BIG | LEVEL_GATED | SOLVED_GATED => &RESTRICTED,
+            GRAVE_ONLY_GATED => &GRAVE_RESTRICTED,
+            NON_SELF_GATED => &NON_SELF_RESTRICTED,
             PUMP => &PUMPED,
             SHRINK => &SHRUNK,
             _ => &[],
         }
     }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
-        let (layer, op, bit, p, t) = match (routine, part) {
+        let (layer, op, bit, p, t, filter) = match (routine, part) {
             (RESTRICT, 0) => (
                 layer::RULES,
                 Op::Rule,
                 ch_flag::CANT_ATTACK >> ch_flag::RULE_SHIFT,
                 0,
                 0,
+                Filter::SELF,
             ),
             (RESTRICT, 1) => (
                 layer::RULES,
@@ -103,10 +125,35 @@ impl Program for Cards {
                 ch_flag::CANT_BLOCK >> ch_flag::RULE_SHIFT,
                 0,
                 0,
+                Filter::SELF,
             ),
-            (PUMPS, 0) => (layer::L7C, Op::ModPt, 0, 1, 0),
-            (SHRINKS, 0) => (layer::L7C, Op::ModPt, 0, -2, 0),
-            (REMOVE_ALL, 0) => (layer::L6, Op::RemoveAll, 0, 0, 0),
+            (RESTRICT_NON_SELF, 0) => (
+                layer::RULES,
+                Op::Rule,
+                ch_flag::CANT_ATTACK >> ch_flag::RULE_SHIFT,
+                0,
+                0,
+                Filter {
+                    self_only: false,
+                    other: true,
+                    ..Filter::default()
+                },
+            ),
+            (RESTRICT_NON_SELF, 1) => (
+                layer::RULES,
+                Op::Rule,
+                ch_flag::CANT_BLOCK >> ch_flag::RULE_SHIFT,
+                0,
+                0,
+                Filter {
+                    self_only: false,
+                    other: true,
+                    ..Filter::default()
+                },
+            ),
+            (PUMPS, 0) => (layer::L7C, Op::ModPt, 0, 1, 0, Filter::SELF),
+            (SHRINKS, 0) => (layer::L7C, Op::ModPt, 0, -2, 0, Filter::SELF),
+            (REMOVE_ALL, 0) => (layer::L6, Op::RemoveAll, 0, 0, 0, Filter::SELF),
             _ => return None,
         };
         Some(Part {
@@ -117,7 +164,7 @@ impl Program for Cards {
             t,
             from_regs: false,
             cda: false,
-            filter: Filter::SELF,
+            filter,
         })
     }
     fn has_rules(&self) -> bool {
@@ -129,15 +176,31 @@ impl Program for Cards {
     fn has_static_conds(&self) -> bool {
         true
     }
+    fn has_class_levels(&self) -> bool {
+        true
+    }
+    fn static_min_level(&self, card: u16, _face: u8, _i: u8) -> u8 {
+        if card == LEVEL_GATED { 2 } else { 0 }
+    }
+    fn has_cases(&self) -> bool {
+        true
+    }
+    fn static_requires_solved(&self, card: u16, _face: u8, _i: u8) -> bool {
+        card == SOLVED_GATED
+    }
     fn static_cond(&self, card: u16, _face: u8, _i: u8) -> u8 {
         match card {
-            GATED | GATED_BIG => static_cond::UNLESS_OTHER_POWER,
+            GATED | GATED_BIG | GRAVE_ONLY_GATED | NON_SELF_GATED | LEVEL_GATED | SOLVED_GATED => {
+                static_cond::UNLESS_OTHER_POWER
+            }
             _ => static_cond::NONE,
         }
     }
     fn static_cond_arg(&self, card: u16, _face: u8, _i: u8) -> (u16, u8) {
         match card {
-            GATED | GATED_BIG => (0, 4),
+            GATED | GATED_BIG | GRAVE_ONLY_GATED | NON_SELF_GATED | LEVEL_GATED | SOLVED_GATED => {
+                (0, 4)
+            }
             _ => (0, 0),
         }
     }
@@ -497,4 +560,78 @@ fn a_creature_that_lost_all_abilities_has_no_restriction() {
         w.attacks_by(&d, o.slot) > 0,
         "a restricted creature that lost all abilities attacks alone"
     );
+}
+
+/// CR 604.5, 508.1c, 509.1b: a static whose zone mask excludes the battlefield
+/// does not restrict a battlefield permanent.
+#[test]
+fn non_battlefield_zone_static_does_not_restrict() {
+    assert!(
+        may_attack(GRAVE_ONLY_GATED, &[BEAR]),
+        "graveyard-only unless static must not forbid attacking"
+    );
+    assert!(
+        may_block(GRAVE_ONLY_GATED, &[BEAR]),
+        "graveyard-only unless static must not forbid blocking"
+    );
+}
+
+/// CR 508.1c, 509.1b: a static whose rule part does not carry `self_only` does
+/// not restrict its own source slot.
+#[test]
+fn non_self_only_static_does_not_restrict() {
+    assert!(
+        may_attack(NON_SELF_GATED, &[BEAR]),
+        "non-self_only unless static must not forbid attacking"
+    );
+    assert!(
+        may_block(NON_SELF_GATED, &[BEAR]),
+        "non-self_only unless static must not forbid blocking"
+    );
+}
+
+/// CR 717.2a, 720.3c: Class level and Case solved gates apply to `unless`
+/// statics just as `ce` applies them.
+#[test]
+fn class_level_and_case_solved_gate_unless_statics() {
+    // Level 1 (default): level-2 static is inactive -> may attack.
+    assert!(
+        may_attack(LEVEL_GATED, &[BEAR]),
+        "level-2 unless static must not restrict at level 1"
+    );
+    // At level 2: level-2 static is active -> restricted alone.
+    {
+        let mut w = W::new(13);
+        let a = w.active();
+        let o = w.create(LEVEL_GATED, a, 0);
+        let _bear = w.create(BEAR, a, 0);
+        let sl = &mut w.g.slots[o.slot as usize];
+        sl.ctl_base = gx_state::event::emit::with_class_level(sl.ctl_base, 2);
+        let d = w.to(DecisionKind::DeclareAttackers);
+        assert_eq!(
+            w.attacks_by(&d, o.slot),
+            0,
+            "level-2 unless static must restrict at level 2"
+        );
+    }
+    // Unsolved Case: solved static is inactive -> may attack.
+    assert!(
+        may_attack(SOLVED_GATED, &[BEAR]),
+        "solved-only unless static must not restrict while unsolved"
+    );
+    // Solved Case: solved static is active -> restricted alone.
+    {
+        let mut w = W::new(17);
+        let a = w.active();
+        let o = w.create(SOLVED_GATED, a, 0);
+        let _bear = w.create(BEAR, a, 0);
+        let sl = &mut w.g.slots[o.slot as usize];
+        sl.ctl_base = gx_state::event::emit::with_solved(sl.ctl_base, true);
+        let d = w.to(DecisionKind::DeclareAttackers);
+        assert_eq!(
+            w.attacks_by(&d, o.slot),
+            0,
+            "solved-only unless static must restrict once solved"
+        );
+    }
 }

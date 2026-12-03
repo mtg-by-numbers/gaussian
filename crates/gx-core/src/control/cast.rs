@@ -222,13 +222,14 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
-    ) {
+    ) -> Result<(), StepError> {
         let mut cells = [0u32; gx_state::event::mana::CELLS];
-        if super::activate::potential_cells_only(cx, seat, &mut cells) {
+        if super::activate::potential_cells_only(cx, seat, &mut cells)? {
             self.cells = Some(cells);
         } else {
-            self.fill_pot_full(cx, seat);
+            self.fill_pot_full(cx, seat)?;
         }
+        Ok(())
     }
 
     #[cold]
@@ -237,11 +238,11 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
-    ) {
+    ) -> Result<(), StepError> {
         let s = self
             .full
             .insert(mana::Supply::of([0; gx_state::event::mana::CELLS]));
-        super::activate::potential_into(cx, seat, s);
+        super::activate::try_potential_into(cx, seat, s)
     }
 
     #[inline]
@@ -373,8 +374,7 @@ fn castable_card<
     // The pool and the mana abilities it could still activate (601.2g).
     // By reference: the supply is read in place, never copied per card.
     if !memo.has_pot() {
-        cx.pull(gx_view::derive::ViewId::SbaCand)?;
-        memo.fill_pot(cx, seat);
+        memo.fill_pot(cx, seat)?;
     }
     let red = origin::own_reduction(cx, seat, card, face)?;
     if FLEX
@@ -482,7 +482,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         stage::MANA => pay::open(cx, f, seat),
         stage::PAY => {
             let t = cx.read(at + PLAN, 8).to_le_bytes();
-            let admit = super::admit::admit(cx, f);
+            let admit = super::admit::admit(cx, f)?;
             if !mana::pay(cx, seat, &t, admit)? || !flex::pay_life(cx, f, seat)? {
                 return abandon(cx, f);
             }

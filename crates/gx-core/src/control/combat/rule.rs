@@ -26,6 +26,14 @@ use crate::control::{Ctx, GameStore};
 
 mod unless;
 
+/// Per-declaration cache for [`unless`] power queries: one byte (`None`) until
+/// a program carries an "unless" static.
+pub(super) struct UnlessCache(Option<unless::Cache>);
+
+impl UnlessCache {
+    pub(super) const EMPTY: Self = Self(None);
+}
+
 /// Whether `u`'s `chars` entry has rule bit `bit` (never, when the program has no rule).
 #[inline]
 fn has<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -46,9 +54,10 @@ pub(super) fn may_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     seat: u8,
+    cache: &mut UnlessCache,
 ) -> bool {
     let _ = seat;
-    !has(cx, u, ch_flag::CANT_ATTACK) && !unless_restricts(cx, u, ch_flag::CANT_ATTACK)
+    !has(cx, u, ch_flag::CANT_ATTACK) && !unless_restricts(cx, u, ch_flag::CANT_ATTACK, cache)
 }
 
 /// Whether creature `u`, which `seat` controls, may block (CR 509.1).
@@ -57,9 +66,10 @@ pub(super) fn may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     seat: u8,
+    cache: &mut UnlessCache,
 ) -> bool {
     let _ = seat;
-    !has(cx, u, ch_flag::CANT_BLOCK) && !unless_restricts(cx, u, ch_flag::CANT_BLOCK)
+    !has(cx, u, ch_flag::CANT_BLOCK) && !unless_restricts(cx, u, ch_flag::CANT_BLOCK, cache)
 }
 
 /// Whether a "can't ... unless" static on `u` restricts `bit` now (CR 508.1c,
@@ -70,8 +80,9 @@ fn unless_restricts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
     bit: u8,
+    cache: &mut UnlessCache,
 ) -> bool {
-    cx.env.has_unless_rules && unless::restricted(cx, u, bit)
+    cx.env.has_unless_rules && unless::restricted(cx, u, bit, &mut cache.0)
 }
 
 /// Whether attacker `a` may be blocked by `b` (CR 509.1b, 701.54c).

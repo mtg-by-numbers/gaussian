@@ -72,6 +72,10 @@ group! {
     /// The program reports no "can't ... unless" static, so neither the layer
     /// build nor combat restricts (CR 508.1c, 509.1b).
     UnlessFlagOff,
+    /// An "unless" static's zone list excludes the battlefield and its part
+    /// drops `self_only`, pinning `combat::rule::unless`'s zone and `self_only`
+    /// gates (CR 508.1c, 509.1b, 604.5).
+    UnlessIgnoresZoneAndSelfOnly,
     /// An ability on the stack drops its source's LKI snapshot when the
     /// source leaves its zone (CR 113.7a, 608.2h).
     AbilitySourceLkiDropped,
@@ -139,6 +143,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::UnlessFlagOff,
+        &["508.1c", "509.1b"],
+        &[
+            "a-restriction-with-an-unless-holds-without-a-big-creature",
+            "a-block-restriction-with-an-unless-reads-current-power",
+        ],
+    ),
+    (
+        M::UnlessIgnoresZoneAndSelfOnly,
         &["508.1c", "509.1b"],
         &[
             "a-restriction-with-an-unless-holds-without-a-big-creature",
