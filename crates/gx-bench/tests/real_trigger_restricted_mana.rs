@@ -1,3 +1,4 @@
+// card-data: none (invented IR cards only; uses gx_bench::real::RealBook)
 //! `RealBook`'s `RestrictedMana::of` must scan `r.triggers` alongside `r.ops`
 //! and `r.abilities` so trigger-produced restricted mana (`Effect::AddManaMore`)
 //! sets `has_restricted_mana() == true` and can be spent on matching spells

@@ -1,3 +1,4 @@
+// card-data: none (hand-written ability JSON; uses gx_bench::real::RealBook)
 //! A triggered ability that adds mana (CR 605.1b, 605.5) on invented card
 //! data: "at the beginning of your precombat main phase, add {G}{G}". It is
 //! not a mana ability (it triggers from a turn step, never from activating or

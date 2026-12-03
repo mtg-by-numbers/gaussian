@@ -9,13 +9,32 @@ Runs without card data under `python3 -I`:
   manifest/schema pins as `Release::open` (plus the two gzipped files
   `Release::lines` hashes), and
 - checks that `tools/cards/fetch.sh`'s `sed` lines read a subset of the same
-  consts and fetch the same five release files.
+  consts and fetch the same five release files, and
+- checks that every `crates/*/tests/**/*.rs` file calling `default_dir(`,
+  `real::`, or `Release::open` is named in its crate's `gx_tests(card_data =
+  [...])`, or carries a first-line `// card-data: none` comment with a reason.
 """
 
 import ast
+import os
 import pathlib
 import re
 import unittest
+
+
+# Crates whose card-data tests are scheduled for brief I479c (part of #479).
+# Drop each entry as its crate adds `card_data = [...]` in BUILD.bazel; the
+# guard fails if any crate listed here already declares `card_data`.
+PENDING_CARD_DATA_CRATES = frozenset({
+    "gx-client",
+    "gx-encode",
+    "gx-policy",
+    "gx-server",
+    "gx-web",
+})
+
+CARD_DATA_PATTERN = re.compile(r"default_dir\(|real::|Release::open")
+CARD_DATA_NONE_RE = re.compile(r"^//\s*card-data:\s*none\b(.*)$")
 
 
 def repo_root() -> pathlib.Path:
@@ -94,6 +113,57 @@ def parse_bzl_tuple(bzl_text: str, name: str) -> tuple:
     if not isinstance(val, tuple):
         raise AssertionError(f"{name} must be a tuple")
     return val
+
+
+def parse_build_card_data(build_text: str) -> tuple[bool, set[str]]:
+    """Return `(has_attr, names)` from every `gx_tests(card_data = [...])` call."""
+    tree = ast.parse(build_text)
+    has_attr = False
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "gx_tests"
+        ):
+            for kw in node.keywords:
+                if kw.arg == "card_data":
+                    has_attr = True
+                    val = ast.literal_eval(kw.value)
+                    if not isinstance(val, (list, tuple)):
+                        raise AssertionError("gx_tests card_data must be a list of strings")
+                    for item in val:
+                        if not isinstance(item, str):
+                            raise AssertionError(f"card_data entry is not a string: {item!r}")
+                        names.add(item)
+    return has_attr, names
+
+
+def has_card_data_none_comment(text: str) -> bool:
+    """True when line 1 is `// card-data: none` with a non-empty reason."""
+    lines = text.splitlines()
+    if not lines:
+        return False
+    m = CARD_DATA_NONE_RE.match(lines[0].strip())
+    if not m:
+        return False
+    reason = m.group(1).strip(" :-—()[]")
+    return bool(reason)
+
+
+def strip_line_comments(text: str) -> str:
+    return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+
+
+def card_data_hits(text: str) -> list[str]:
+    return sorted(set(CARD_DATA_PATTERN.findall(strip_line_comments(text))))
+
+
+def test_name_for_path(tests_dir: pathlib.Path, path: pathlib.Path) -> str:
+    rel = path.relative_to(tests_dir)
+    if len(rel.parts) == 1:
+        return rel.stem
+    return rel.parts[0]
 
 
 class OraclePinsTest(unittest.TestCase):
@@ -208,6 +278,82 @@ class OraclePinsTest(unittest.TestCase):
         fetch_assets = set(m.group(1).split())
         bzl_files = set(parse_bzl_tuple(bzl_text, "PINNED_FILES"))
         self.assertEqual(fetch_assets, bzl_files)
+
+    def test_card_data_guard_helpers(self) -> None:
+        has_attr, names = parse_build_card_data(
+            'gx_tests(lib = ":x", card_data = ["a", "b"])\n'
+        )
+        self.assertTrue(has_attr)
+        self.assertEqual(names, {"a", "b"})
+        self.assertEqual(parse_build_card_data('gx_tests(lib = ":x")\n'), (False, set()))
+
+        self.assertTrue(has_card_data_none_comment("// card-data: none (hand-built rows)\n"))
+        self.assertTrue(has_card_data_none_comment("// card-data: none: invented cards\n"))
+        self.assertFalse(has_card_data_none_comment("// card-data: none\n"))
+        self.assertFalse(has_card_data_none_comment("// card-data: none:\n"))
+        self.assertFalse(
+            has_card_data_none_comment("//! doc\n// card-data: none (wrong line)\n")
+        )
+
+        self.assertEqual(card_data_hits("let _ = ogram::default_dir();"), ["default_dir("])
+        self.assertEqual(card_data_hits("use gx_bench::real::RealBook;"), ["real::"])
+        self.assertEqual(card_data_hits("Release::open(&dir)"), ["Release::open"])
+        self.assertEqual(card_data_hits("/// mentions gx-bench::real::RealBook\n"), [])
+
+        tests_dir = pathlib.Path("crates/example/tests")
+        self.assertEqual(test_name_for_path(tests_dir, tests_dir / "census.rs"), "census")
+        self.assertEqual(
+            test_name_for_path(tests_dir, tests_dir / "real_attached/commander.rs"),
+            "real_attached",
+        )
+
+    def test_data_tests_are_listed_in_card_data(self) -> None:
+        crates_dir = self.root / "crates"
+        if not (crates_dir / "gx-bench/BUILD.bazel").is_file():
+            self.assertTrue(
+                bool(os.environ.get("TEST_SRCDIR")),
+                f"crates tree missing at {crates_dir} outside Bazel sandbox",
+            )
+            return
+
+        missing: list[str] = []
+        stale_pending: list[str] = []
+        for crate_dir in sorted(p for p in crates_dir.iterdir() if p.is_dir()):
+            crate = crate_dir.name
+            build_path = crate_dir / "BUILD.bazel"
+            if not build_path.is_file():
+                continue
+            has_attr, declared = parse_build_card_data(build_path.read_text(encoding="utf-8"))
+            if crate in PENDING_CARD_DATA_CRATES:
+                if has_attr:
+                    stale_pending.append(crate)
+                continue
+            tests_dir = crate_dir / "tests"
+            if not tests_dir.is_dir():
+                continue
+            for rs in sorted(tests_dir.rglob("*.rs")):
+                text = rs.read_text(encoding="utf-8")
+                hits = card_data_hits(text)
+                if not hits:
+                    continue
+                name = test_name_for_path(tests_dir, rs)
+                if name in declared or has_card_data_none_comment(text):
+                    continue
+                rel = rs.relative_to(self.root)
+                missing.append(f"{rel} (test `{name}`, matched {', '.join(hits)})")
+
+        self.assertEqual(
+            stale_pending,
+            [],
+            "remove migrated crates from PENDING_CARD_DATA_CRATES: " + ", ".join(stale_pending),
+        )
+        self.assertEqual(
+            missing,
+            [],
+            "tests referencing card-data APIs must be listed in their crate's "
+            "`gx_tests(card_data = [...])` or start with `// card-data: none (<reason>)`:\n  "
+            + "\n  ".join(missing),
+        )
 
 
 if __name__ == "__main__":

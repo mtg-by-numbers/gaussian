@@ -15,6 +15,12 @@ rust_library(
 # One rust_test per tests/*.rs (tools/build/tests.bzl).
 gx_tests(
     lib = ":gx_compile",
+    card_data = [
+        "census",
+        "census_mech",
+        "fx10_layout_pool",
+        "support_rows",
+    ],
     compile_data = ["src/lib.rs", "tests/census.counts", "tests/census.ids"],
     data = {
         "compile_sources": glob(["src/**/*.rs"]),
