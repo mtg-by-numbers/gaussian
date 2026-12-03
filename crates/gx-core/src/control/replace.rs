@@ -38,9 +38,12 @@ use crate::act::{self, At};
 use crate::legal::{class, class_of, code};
 use crate::replace::{self as repl, Chosen, MAX_ROWS, Phase1, ReplError, Rows};
 
+mod decode;
 mod entry;
 mod legal;
 mod rebuild;
+use decode::Frame;
+pub use decode::load;
 pub(super) use entry::answer as entry_answer;
 use entry::entry_run;
 use legal::check_entry;
@@ -425,104 +428,6 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         answerer,
         kind: DecisionKind::Choose,
     }))
-}
-
-/// The E-bit set at byte `at` of the stack.
-fn set_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: usize,
-    sets: usize,
-) -> repl_index::Bits {
-    let mut set = [0u8; repl_index::SET_BYTES];
-    for (j, x) in set.iter_mut().enumerate().take(sets) {
-        *x = cx.read(at + j, 1) as u8;
-    }
-    repl_index::from_bytes(&set)
-}
-
-/// Reads the frame's runs back into `rows`: each must lie after the cursor,
-/// inside the rows, ascending and disjoint, or the frame is bad.
-fn load_runs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    rows: &mut Rows<'_>,
-    cursor: usize,
-) -> Result<(), StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
-    let base = f.at as usize;
-    let m = cx.read(base + o.runs(), 1) as usize;
-    let p = cx.read(base + o.pay(), 2) as usize;
-    let k = rows.n;
-    if f.size as usize != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
-        return Err(StepError::BadFrame(f.at));
-    }
-    load_payload(cx, base + o.run(k, m), p)?;
-    let mut next = cursor + 1;
-    for j in 0..m {
-        let at = base + o.run(k, j);
-        let first = cx.read(at, 2) as usize;
-        let len = cx.read(at + RUN_LEN, 2) as usize;
-        if first < next || len == 0 || first + len > k {
-            return Err(StepError::BadFrame(f.at));
-        }
-        let set = set_at(cx, at + RUN_SET, o.sets);
-        for i in first..first + len {
-            rows.set_applied(i, set)
-                .map_err(|_| StepError::BadFrame(f.at))?;
-        }
-        next = first + len;
-    }
-    Ok(())
-}
-
-/// Copies the frame's `p` payload words at `at` (each `Shuffle` order and
-/// each `ShieldAdd` record) to the front of `Scratch`'s payload staging,
-/// where its `Shuffle` rows' rebased `c` and `ShieldAdd` rows' rebased `a`
-/// find them.
-fn load_payload<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: usize,
-    p: usize,
-) -> Result<(), StepError> {
-    if cx.env.staging.len() < p {
-        return Err(stall(p, cx.env.staging.len()));
-    }
-    for j in 0..p {
-        let w = cx.read(at + 2 * j, 2) as u16;
-        if let Some(x) = cx.env.staging.get_mut(j) {
-            *x = w;
-        }
-    }
-    Ok(())
-}
-
-/// The frame's rows and state, read back into a staged batch: every row,
-/// the cursor row's applied set and the runs after it (CR 614.5, 616.1f).
-fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    rows: &mut Rows<'_>,
-) -> Result<(u16, usize), StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
-    let base = f.at as usize;
-    let k = cx.read(base + o.count(), 2) as usize;
-    let cursor = cx.read(base + o.cursor(), 2) as usize;
-    let batch = cx.read(base + o.batch(), 2) as u16;
-    if cursor >= k {
-        return Err(StepError::BadFrame(f.at));
-    }
-    for i in 0..k {
-        let at = base + o.rows() + 16 * i;
-        let (lo, hi) = (cx.read(at, 8) as u128, cx.read(at + 8, 8) as u128);
-        rows.push(Event::from_bytes(&(hi << 64 | lo).to_le_bytes()))
-            .map_err(|_| StepError::BadFrame(f.at))?;
-    }
-    let applied = set_at(cx, base + o.applied(), o.sets);
-    rows.set_applied(cursor, applied)
-        .map_err(|_| StepError::BadFrame(f.at))?;
-    load_runs(cx, f, rows, cursor)?;
-    rows.result = cx.read(base + o.result(), 1) as u8;
-    Ok((batch, cursor))
 }
 
 /// Answers the choice with `action`'s operand (`entry` in bits 0..15, optional

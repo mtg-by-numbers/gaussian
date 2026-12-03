@@ -11,7 +11,7 @@ use gx_state::store::d07_replacement::ReplEntry;
 use gx_view::repl_index::{self, Bits};
 
 use super::super::{Ctx, FrameKind, FrameRef, GameStore, StepError, replace_size};
-use super::{MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, carry_on, load, set_at, stall, step_error};
+use super::{Frame, MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, carry_on, load, stall, step_error};
 use crate::replace::{self as repl, MAX_ROWS, Rows};
 
 /// Words of the per-row bit set of [`Keys`].
@@ -19,39 +19,37 @@ const HELD_WORDS: usize = MAX_ROWS.div_ceil(64);
 
 /// Reads the open frame's runs into `rows` and unions their applied sets
 /// without writing `Scratch`'s payload staging (loaded later by [`rebuilt`]).
-fn load_runs_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
+fn load_runs_before(
+    frame: &Frame<'_>,
+    o: &Off,
     rows: &mut Rows<'_>,
     cursor: usize,
+    staging_len: usize,
 ) -> Result<Bits, StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
-    let base = f.at as usize;
-    let (m, p, k) = (
-        cx.read(base + o.runs(), 1) as usize,
-        cx.read(base + o.pay(), 2) as usize,
-        rows.n,
-    );
-    if f.size as usize != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
-        return Err(StepError::BadFrame(f.at));
+    let m = usize::from(frame.u8_at(o.runs())?);
+    let p = usize::from(frame.u16_at(o.pay())?);
+    let k = rows.n;
+    if frame.len() != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
+        return Err(StepError::BadFrame(frame.at()));
     }
-    if cx.env.staging.len() < p {
-        return Err(stall(p, cx.env.staging.len()));
+    if staging_len < p {
+        return Err(stall(p, staging_len));
     }
     let (mut union, mut next) = (repl_index::EMPTY, cursor + 1);
     for j in 0..m {
-        let at = base + o.run(k, j);
-        let (first, len) = (cx.read(at, 2) as usize, cx.read(at + RUN_LEN, 2) as usize);
+        let at = o.run(k, j);
+        let first = usize::from(frame.u16_at(at)?);
+        let len = usize::from(frame.u16_at(at + RUN_LEN)?);
         if first < next || len == 0 || first + len > k {
-            return Err(StepError::BadFrame(f.at));
+            return Err(StepError::BadFrame(frame.at()));
         }
-        let set = set_at(cx, at + RUN_SET, o.sets);
+        let set = frame.set(at + RUN_SET, o.sets)?;
         for (u, s) in union.iter_mut().zip(set.iter()) {
             *u |= *s;
         }
         for i in first..first + len {
             rows.set_applied(i, set)
-                .map_err(|_| StepError::BadFrame(f.at))?;
+                .map_err(|_| StepError::BadFrame(frame.at()))?;
         }
         next = first + len;
     }
@@ -65,27 +63,26 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     rows: &mut Rows<'_>,
 ) -> Result<Bits, StepError> {
-    let o = Off::at(cx.g.regions().slots.len());
-    let base = f.at as usize;
-    let k = cx.read(base + o.count(), 2) as usize;
-    let cursor = cx.read(base + o.cursor(), 2) as usize;
+    let r = cx.g.regions();
+    let o = Off::at(r.slots.len());
+    let frame = Frame::new(r.frames, f)?;
+    let k = usize::from(frame.u16_at(o.count())?);
+    let cursor = usize::from(frame.u16_at(o.cursor())?);
     if cursor >= k {
         return Err(StepError::BadFrame(f.at));
     }
-    for i in 0..k {
-        let at = base + o.rows() + 16 * i;
-        let (lo, hi) = (cx.read(at, 8) as u128, cx.read(at + 8, 8) as u128);
-        rows.push(Event::from_bytes(&(hi << 64 | lo).to_le_bytes()))
+    for b in frame.rows(o.rows(), k)? {
+        rows.push(Event::from_bytes(b))
             .map_err(|_| StepError::BadFrame(f.at))?;
     }
-    let applied = set_at(cx, base + o.applied(), o.sets);
+    let applied = frame.set(o.applied(), o.sets)?;
     rows.set_applied(cursor, applied)
         .map_err(|_| StepError::BadFrame(f.at))?;
-    let mut applied_union = load_runs_before(cx, f, rows, cursor)?;
+    let mut applied_union = load_runs_before(&frame, &o, rows, cursor, cx.env.staging.len())?;
     for (u, a) in applied_union.iter_mut().zip(applied.iter()) {
         *u |= *a;
     }
-    rows.result = cx.read(base + o.result(), 1) as u8;
+    rows.result = frame.u8_at(o.result())?;
     Ok(applied_union)
 }
 

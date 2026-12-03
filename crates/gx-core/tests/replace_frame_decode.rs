@@ -1,0 +1,709 @@
+//! Differential and corrupt-frame tests for `control::replace::load` (#464).
+//!
+//! Compares `control::replace::load` against the original `cx.read`-based
+//! reference decoder copied from origin/main before the slice refactor:
+//! (a) 30 invented batches at 8 seats (all five `u64` words of `Bits`) and 30
+//! at 4 seats (1 to 40 rows, 0 to 6 runs, payload words, applied sets) produce
+//! identical rows, applied sets, payload staging, result, cursor, and batch;
+//! (b) corrupt frames (run past rows, bad run order/zero length, `m > MAX_RUNS`,
+//! `p > MAX_PAY`, payload larger than staging, size mismatch, `cursor >= k`,
+//! `k > MAX_ROWS`, out-of-bounds span) return the exact same error.
+
+gx_alloc::install!();
+
+use core::mem::offset_of;
+
+use gx_core::control::replace::{self as rframe, MAX_PAY, MAX_RUNS, Open};
+use gx_core::control::{
+    CoreScratch, Ctx, Env, FrameKind, FrameRef, GameStore, StepError, StoreRng, replace_run,
+    replace_size,
+};
+use gx_core::replace::{MAX_ROWS, Rows};
+use gx_state::event::emit::SHIELD_WORDS;
+use gx_state::event::{Event, EventKind as K, SourceFlag, emit};
+use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal, NoJournal};
+use gx_state::rng::ChanceSource;
+use gx_state::scratch;
+use gx_state::store::d07_replacement::ReplaceFrame;
+use gx_state::store::{n4, n8};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::derive::{NoProgram, ReplBuf};
+use gx_view::repl_index::{self, Bits};
+
+/// Byte offsets inside a `Replace` frame at slot count `s` (copied from
+/// origin/main for the reference decoder).
+#[derive(Clone, Copy)]
+struct RefOff {
+    s: usize,
+    sets: usize,
+    tail: usize,
+}
+
+const fn rel(field: usize) -> usize {
+    field - offset_of!(ReplaceFrame, decider)
+}
+
+const RUN_LEN: usize = offset_of!(ReplaceFrame, run_len) - offset_of!(ReplaceFrame, run_first);
+const RUN_SET: usize = offset_of!(ReplaceFrame, run_applied) - offset_of!(ReplaceFrame, run_first);
+
+impl RefOff {
+    const fn at(s: usize) -> Self {
+        let sets = s / 4 / 8;
+        Self {
+            s,
+            sets,
+            tail: offset_of!(ReplaceFrame, applied) + 2 * sets,
+        }
+    }
+    const fn applied(&self) -> usize {
+        offset_of!(ReplaceFrame, applied)
+    }
+    const fn runs(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, runs))
+    }
+    const fn result(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, result))
+    }
+    const fn batch(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, batch))
+    }
+    const fn count(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, count))
+    }
+    const fn cursor(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, cursor))
+    }
+    const fn rows(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, rows))
+    }
+    const fn run(&self, k: usize, j: usize) -> usize {
+        self.rows() + 16 * k + j * replace_run(self.s)
+    }
+    const fn pay(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, pay))
+    }
+}
+
+fn ref_stall(need: usize, free: usize) -> StepError {
+    StepError::Stall(CapacityExceeded {
+        what: Capacity::Frames,
+        need: need as u32,
+        free: free as u32,
+    })
+}
+
+/// Reference `set_at` copied from origin/main (`cx.read` byte by byte).
+fn ref_set_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    sets: usize,
+) -> Bits {
+    let mut set = [0u8; repl_index::SET_BYTES];
+    for (j, x) in set.iter_mut().enumerate().take(sets) {
+        *x = cx.read(at + j, 1) as u8;
+    }
+    repl_index::from_bytes(&set)
+}
+
+/// Reference `load_payload` copied from origin/main (`cx.read` word by word).
+fn ref_load_payload<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    p: usize,
+) -> Result<(), StepError> {
+    if cx.env.staging.len() < p {
+        return Err(ref_stall(p, cx.env.staging.len()));
+    }
+    for j in 0..p {
+        let w = cx.read(at + 2 * j, 2) as u16;
+        if let Some(x) = cx.env.staging.get_mut(j) {
+            *x = w;
+        }
+    }
+    Ok(())
+}
+
+/// Reference `load_runs` copied from origin/main.
+fn ref_load_runs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+    cursor: usize,
+) -> Result<(), StepError> {
+    let o = RefOff::at(cx.g.regions().slots.len());
+    let base = f.at as usize;
+    let m = cx.read(base + o.runs(), 1) as usize;
+    let p = cx.read(base + o.pay(), 2) as usize;
+    let k = rows.n;
+    if f.size as usize != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
+        return Err(StepError::BadFrame(f.at));
+    }
+    ref_load_payload(cx, base + o.run(k, m), p)?;
+    let mut next = cursor + 1;
+    for j in 0..m {
+        let at = base + o.run(k, j);
+        let first = cx.read(at, 2) as usize;
+        let len = cx.read(at + RUN_LEN, 2) as usize;
+        if first < next || len == 0 || first + len > k {
+            return Err(StepError::BadFrame(f.at));
+        }
+        let set = ref_set_at(cx, at + RUN_SET, o.sets);
+        for i in first..first + len {
+            rows.set_applied(i, set)
+                .map_err(|_| StepError::BadFrame(f.at))?;
+        }
+        next = first + len;
+    }
+    Ok(())
+}
+
+/// Reference `load` copied from origin/main (`cx.read` per field/row/byte).
+fn ref_load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+) -> Result<(u16, usize), StepError> {
+    let o = RefOff::at(cx.g.regions().slots.len());
+    let base = f.at as usize;
+    let k = cx.read(base + o.count(), 2) as usize;
+    let cursor = cx.read(base + o.cursor(), 2) as usize;
+    let batch = cx.read(base + o.batch(), 2) as u16;
+    if cursor >= k {
+        return Err(StepError::BadFrame(f.at));
+    }
+    for i in 0..k {
+        let at = base + o.rows() + 16 * i;
+        let (lo, hi) = (cx.read(at, 8) as u128, cx.read(at + 8, 8) as u128);
+        rows.push(Event::from_bytes(&(hi << 64 | lo).to_le_bytes()))
+            .map_err(|_| StepError::BadFrame(f.at))?;
+    }
+    let applied = ref_set_at(cx, base + o.applied(), o.sets);
+    rows.set_applied(cursor, applied)
+        .map_err(|_| StepError::BadFrame(f.at))?;
+    ref_load_runs(cx, f, rows, cursor)?;
+    rows.result = cx.read(base + o.result(), 1) as u8;
+    Ok((batch, cursor))
+}
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+
+    fn range(&mut self, lo: usize, hi_incl: usize) -> usize {
+        lo + (self.next() as usize % (hi_incl - lo + 1))
+    }
+
+    /// Generates an E-bit set with bits spread across all five words (clamped
+    /// to `e_bits` so bits above `8 * o.sets` are zero, matching stored sets).
+    fn bits(&mut self, e_bits: usize) -> Bits {
+        let mut b = repl_index::EMPTY;
+        for w in 0..5 {
+            let lo_bit = w * 64;
+            if lo_bit >= e_bits {
+                break;
+            }
+            let avail = (e_bits - lo_bit).min(64);
+            let n = 2 + (self.next() as usize % 3);
+            for _ in 0..n {
+                repl_index::insert(&mut b, lo_bit + (self.next() as usize % avail));
+            }
+        }
+        b
+    }
+}
+
+fn frame_ref<G: GameStore, X: CoreScratch>(
+    g: &mut G,
+    d: &mut G::Derived,
+    x: &mut X,
+    at: u16,
+) -> FrameRef {
+    let (mut src, mut log) = (StoreRng, ());
+    let mut env = Env::new(&mut src, &NoProgram, x);
+    let mut cx = Ctx::<NoJournal, (), G, StoreRng>::new(g, d, &mut log, &mut env);
+    cx.frame(at).unwrap()
+}
+
+fn seed_store<G: GameStore, X: CoreScratch>(
+    g: &mut G,
+    d: &mut G::Derived,
+    x: &mut X,
+    base_frames: u16,
+    lib_len: usize,
+) {
+    {
+        let (mut src, mut log) = (StoreRng, ());
+        let mut env = Env::new(&mut src, &NoProgram, x);
+        let mut cx = Ctx::<NoJournal, (), G, StoreRng>::new(g, d, &mut log, &mut env);
+        for pc in 0..base_frames {
+            cx.push(FrameKind::Melee, pc, &[]).unwrap();
+        }
+    }
+    for slot in 0..lib_len {
+        let ev = Event::zone_move(
+            0,
+            slot as u32,
+            pack_dest(zone::library(0), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(7);
+        emit::<NoJournal, (), G>(g, d, &mut (), &ev, &[]).unwrap();
+    }
+}
+
+fn setup_n4(lib_len: usize) -> (Box<n4::Store>, Box<n4::Derived>, Box<scratch::n4::Scratch>) {
+    let mut g = Box::new(n4::Store::EMPTY);
+    g.header.seat_fields[0] = 4;
+    for s in 0..4 {
+        g.seats[s].life = 20;
+    }
+    let (mut d, mut x) = (
+        Box::new(n4::Derived::ZERO),
+        Box::new(scratch::n4::Scratch::ZERO),
+    );
+    seed_store(&mut *g, &mut *d, &mut *x, 1, lib_len);
+    (g, d, x)
+}
+
+fn setup_n8(lib_len: usize) -> (Box<n8::Store>, Box<n8::Derived>, Box<scratch::n8::Scratch>) {
+    let mut g = Box::new(n8::Store::EMPTY);
+    g.header.seat_fields[0] = 8;
+    for s in 0..8 {
+        g.seats[s].life = 20;
+    }
+    let (mut d, mut x) = (
+        Box::new(n8::Derived::ZERO),
+        Box::new(scratch::n8::Scratch::ZERO),
+    );
+    seed_store(&mut *g, &mut *d, &mut *x, 2, lib_len);
+    (g, d, x)
+}
+
+/// Builds one invented batch with `k` rows (1..=40), `runs_want` runs (0..=6),
+/// payload words (`Shuffle` orders and `ShieldAdd` records), and applied sets
+/// spread across all words up to `e_bits`.
+fn invent_batch(
+    rng: &mut Rng,
+    e_bits: usize,
+    lib_len: usize,
+    case: usize,
+    ev_buf: &mut [Event; MAX_ROWS],
+    app_buf: &mut [Bits; MAX_ROWS],
+    payload: &mut Vec<u16>,
+) -> (usize, Open, usize) {
+    payload.clear();
+    let k = match case {
+        0 => 1,
+        1 => 40,
+        _ => rng.range(1, 40),
+    };
+    let runs_want = match case {
+        0 => 0,
+        1 => 6,
+        _ => rng.range(0, 6),
+    };
+    let max_cursor = if runs_want > 0 && k > runs_want {
+        k - 1 - runs_want
+    } else {
+        k - 1
+    };
+    let cursor = if max_cursor == 0 {
+        0
+    } else {
+        rng.range(0, max_cursor)
+    };
+    let batch = (rng.next() as u16) | 1;
+
+    let mut rows = Rows::over(ReplBuf {
+        ev: ev_buf,
+        applied: app_buf,
+    });
+    let mut pay_words = 0usize;
+    for i in 0..k {
+        let ev = match (rng.next() as usize + i) % 5 {
+            0 if lib_len > 0 && pay_words + lib_len <= MAX_PAY => {
+                let off = payload.len() as u32;
+                for w in 0..lib_len {
+                    payload.push(((case * 31 + i * 7 + w) & 0xffff) as u16);
+                }
+                pay_words += lib_len;
+                Event::shuffle(batch, 0, off, SourceFlag::Tape)
+            }
+            1 if pay_words + SHIELD_WORDS <= MAX_PAY => {
+                let off = payload.len() as u32;
+                for w in 0..SHIELD_WORDS {
+                    payload.push(((0xA000 + case * 17 + i * 11 + w) & 0xffff) as u16);
+                }
+                pay_words += SHIELD_WORDS;
+                Event::new(K::ShieldAdd, batch)
+                    .with_a(off)
+                    .with_b(rng.next() as u32)
+                    .with_c((i as u32) & 0x3f)
+            }
+            2 => Event::gain_life(batch, (i % 4) as u8, 1 + (rng.next() as u32 % 9), 0),
+            3 => Event::lose_life(batch, (i % 4) as u8, 1 + (rng.next() as u32 % 7), 0),
+            _ => Event::draw(batch, (i % 4) as u8, (rng.next() & 0xff) as u32),
+        };
+        rows.push(ev).unwrap();
+    }
+
+    if !case.is_multiple_of(5) {
+        rows.set_applied(cursor, rng.bits(e_bits)).unwrap();
+    }
+    let tail = k - 1 - cursor;
+    let actual_runs = runs_want.min(tail);
+    if let Some(q) = tail.checked_div(actual_runs) {
+        let stride = q.max(1);
+        for r in 0..actual_runs {
+            let start = cursor + 1 + r * stride;
+            let max_len = (k - start).min(stride);
+            let len = if max_len <= 1 {
+                1
+            } else {
+                rng.range(1, max_len)
+            };
+            let set = rng.bits(e_bits);
+            for idx in start..start + len {
+                rows.set_applied(idx, set).unwrap();
+            }
+        }
+    }
+
+    let open = Open {
+        batch,
+        cursor,
+        cand: rng.bits(e_bits),
+        decider: (case % 4) as u8,
+    };
+    (rows.n, open, pay_words)
+}
+
+struct Decoded {
+    res: Result<(u16, usize), StepError>,
+    ev: Box<[Event; MAX_ROWS]>,
+    app: Box<[Bits; MAX_ROWS]>,
+    n: usize,
+    result: u8,
+    staging: Vec<u16>,
+}
+
+type LoadFn<G> = fn(
+    &mut Ctx<'_, '_, NoJournal, (), G, StoreRng>,
+    FrameRef,
+    &mut Rows<'_>,
+) -> Result<(u16, usize), StepError>;
+
+fn run_one<G: GameStore, X: CoreScratch>(
+    g: &mut G,
+    d: &mut G::Derived,
+    x: &mut X,
+    f: FrameRef,
+    staging_len: usize,
+    arm: bool,
+    load_fn: LoadFn<G>,
+) -> Decoded {
+    let mut ev = Box::new([Event::ZERO; MAX_ROWS]);
+    let mut app = Box::new([repl_index::EMPTY; MAX_ROWS]);
+    let mut staging = vec![0xBEEFu16; staging_len];
+    let (res, n, result) = {
+        let mut rows = Rows::over(ReplBuf {
+            ev: &mut *ev,
+            applied: &mut *app,
+        });
+        let (mut src, mut log) = (StoreRng, ());
+        let mut env = Env::new(&mut src, &NoProgram, x);
+        env.staging = &mut staging;
+        let mut cx = Ctx::<NoJournal, (), G, StoreRng>::new(g, d, &mut log, &mut env);
+        let armed = arm.then(gx_alloc::check::arm);
+        let res = load_fn(&mut cx, f, &mut rows);
+        if let Some(a) = armed {
+            assert_eq!(a.disarm(), 0, "load allocated");
+        }
+        (res, rows.n, rows.result)
+    };
+    Decoded {
+        res,
+        ev,
+        app,
+        n,
+        result,
+        staging,
+    }
+}
+
+fn compare_loads<G: GameStore, X: CoreScratch>(
+    g: &mut G,
+    d: &mut G::Derived,
+    x: &mut X,
+    f: FrameRef,
+    pay_words: usize,
+) {
+    let new = run_one(g, d, x, f, MAX_PAY + 4, true, rframe::load);
+    let old = run_one(g, d, x, f, MAX_PAY + 4, false, ref_load);
+    assert_eq!(new.res, old.res, "load result mismatch");
+    assert!(new.res.is_ok(), "valid frame failed to load: {:?}", new.res);
+    assert_eq!(new.n, old.n, "row count mismatch");
+    assert_eq!(new.result, old.result, "result byte mismatch");
+    assert_eq!(&new.ev[..new.n], &old.ev[..old.n], "rows mismatch");
+    assert_eq!(
+        &new.app[..new.n],
+        &old.app[..old.n],
+        "applied sets mismatch"
+    );
+    assert_eq!(
+        &new.staging[..pay_words],
+        &old.staging[..pay_words],
+        "payload mismatch"
+    );
+}
+
+type SetupFn<G, X> = fn(
+    usize,
+) -> (
+    Box<G>,
+    Box<<G as gx_state::event::EmitStore>::Derived>,
+    Box<X>,
+);
+
+fn check_batches<G: GameStore, X: CoreScratch>(
+    rng: &mut Rng,
+    e_bits: usize,
+    lib_mod: usize,
+    setup: SetupFn<G, X>,
+) {
+    let mut payload = Vec::new();
+    for case in 0..30 {
+        let lib_len = (case % lib_mod) + 1;
+        let (mut g, mut d, mut x) = setup(lib_len);
+        let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+        let (k, open, pay_words) = invent_batch(
+            rng,
+            e_bits,
+            lib_len,
+            case,
+            &mut ev_buf,
+            &mut app_buf,
+            &mut payload,
+        );
+        let mut rows = Rows::over(ReplBuf {
+            ev: &mut ev_buf,
+            applied: &mut app_buf,
+        });
+        rows.n = k;
+        rows.result = ((case + lib_mod) as u8) & 0x0f;
+        let at =
+            rframe::suspend::<NoJournal, (), G>(&mut g, &mut d, &mut (), &rows, &open, &payload)
+                .unwrap();
+        let f = frame_ref(&mut *g, &mut *d, &mut *x, at);
+        assert_eq!(f.kind, FrameKind::Replace);
+        compare_loads(&mut *g, &mut *d, &mut *x, f, pay_words);
+    }
+}
+
+/// (a) Differential test: 30 invented batches at 8 seats (all five `u64` words
+/// of `Bits` exercised) and 30 at 4 seats (20-byte `o.sets` layout).
+#[test]
+fn differential_30_invented_batches_n8_and_n4() {
+    let mut rng = Rng(0x464B_2026_1202_CAFE);
+    check_batches(&mut rng, 320, 7, setup_n8);
+    check_batches(&mut rng, 160, 5, setup_n4);
+}
+
+fn assert_same_error<G: GameStore, X: CoreScratch>(
+    g: &mut G,
+    d: &mut G::Derived,
+    x: &mut X,
+    f: FrameRef,
+    staging_len: usize,
+    expected: StepError,
+    label: &str,
+) {
+    let new = run_one(g, d, x, f, staging_len, false, rframe::load);
+    let old = run_one(g, d, x, f, staging_len, false, ref_load);
+    assert_eq!(
+        old.res,
+        Err(expected),
+        "{label}: reference error unexpected"
+    );
+    assert_eq!(
+        new.res, old.res,
+        "{label}: new load diverged from reference"
+    );
+}
+
+fn write_u16(frames: &mut [u8], off: usize, v: u16) {
+    frames[off..off + 2].copy_from_slice(&v.to_le_bytes());
+}
+
+fn make_corrupt_base() -> (
+    Box<n4::Store>,
+    Box<n4::Derived>,
+    Box<scratch::n4::Scratch>,
+    FrameRef,
+) {
+    let (mut g, mut d, mut x) = setup_n4(0);
+    let (mut ev_buf, mut app_buf) = ([Event::ZERO; MAX_ROWS], [repl_index::EMPTY; MAX_ROWS]);
+    let mut rows = Rows::over(ReplBuf {
+        ev: &mut ev_buf,
+        applied: &mut app_buf,
+    });
+    let pay = [11u16, 22, 33, 44, 55, 66, 77, 88];
+    rows.push(Event::draw(1, 0, 0)).unwrap();
+    rows.push(Event::new(K::ShieldAdd, 1).with_a(0)).unwrap();
+    rows.push(Event::gain_life(1, 0, 2, 0)).unwrap();
+    rows.push(Event::lose_life(1, 1, 3, 0)).unwrap();
+    let mut set = repl_index::EMPTY;
+    repl_index::insert(&mut set, 5);
+    repl_index::insert(&mut set, 130);
+    rows.set_applied(2, set).unwrap();
+    rows.set_applied(3, set).unwrap();
+    let open = Open {
+        batch: 1,
+        cursor: 0,
+        cand: set,
+        decider: 0,
+    };
+    let at =
+        rframe::suspend::<NoJournal, (), n4::Store>(&mut g, &mut d, &mut (), &rows, &open, &pay)
+            .unwrap();
+    let f = frame_ref(&mut *g, &mut *d, &mut *x, at);
+    (g, d, x, f)
+}
+
+/// (b) Corrupt frames produce the exact same error (`BadFrame` or `Stall`) as
+/// the `cx.read` reference decoder.
+#[test]
+fn corrupt_frames_match_reference_errors() {
+    let s = n4::S;
+    let o = RefOff::at(s);
+
+    type Mutate = fn(&mut n4::Store, &mut FrameRef, RefOff, usize);
+    type Expected = fn(FrameRef) -> StepError;
+    type Case = (&'static str, usize, Expected, Mutate);
+    let cases: &[Case] = &[
+        (
+            "run past rows",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |g, f, o, _| {
+                let run0 = f.at as usize + o.run(4, 0);
+                write_u16(&mut g.frames, run0, 3);
+                write_u16(&mut g.frames, run0 + RUN_LEN, 2);
+            },
+        ),
+        (
+            "run at cursor",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |g, f, o, _| {
+                write_u16(&mut g.frames, f.at as usize + o.run(4, 0), 0);
+            },
+        ),
+        (
+            "zero-length run",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |g, f, o, _| {
+                write_u16(&mut g.frames, f.at as usize + o.run(4, 0) + RUN_LEN, 0);
+            },
+        ),
+        (
+            "m > MAX_RUNS",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |g, f, o, s| {
+                let m = MAX_RUNS + 1;
+                g.frames[f.at as usize + o.runs()] = m as u8;
+                f.size = replace_size(s, 4, m, SHIELD_WORDS) as u16;
+            },
+        ),
+        (
+            "p > MAX_PAY",
+            MAX_PAY + 16,
+            |f| StepError::BadFrame(f.at),
+            |g, f, o, s| {
+                let p = MAX_PAY + 1;
+                write_u16(&mut g.frames, f.at as usize + o.pay(), p as u16);
+                f.size = replace_size(s, 4, 1, p) as u16;
+            },
+        ),
+        (
+            "payload larger than staging",
+            SHIELD_WORDS - 1,
+            |_| ref_stall(SHIELD_WORDS, SHIELD_WORDS - 1),
+            |_, _, _, _| {},
+        ),
+        (
+            "size mismatch (large)",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |_, f, _, _| {
+                f.size += 8;
+            },
+        ),
+        (
+            "size mismatch (small over stall)",
+            0,
+            |f| StepError::BadFrame(f.at),
+            |_, f, _, _| {
+                f.size -= 8;
+            },
+        ),
+        (
+            "truncated frame size",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |_, f, _, _| {
+                f.size = 16;
+            },
+        ),
+        (
+            "cursor >= k",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |g, f, o, _| {
+                write_u16(&mut g.frames, f.at as usize + o.cursor(), 4);
+            },
+        ),
+        (
+            "k > MAX_ROWS",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |g, f, o, s| {
+                let k = MAX_ROWS + 1;
+                write_u16(&mut g.frames, f.at as usize + o.count(), k as u16);
+                f.size = replace_size(s, k, 0, 0) as u16;
+            },
+        ),
+        (
+            "span past frames buffer",
+            MAX_PAY,
+            |f| StepError::BadFrame(f.at),
+            |g, f, _, _| {
+                f.at = (g.frames.len() - 8) as u16;
+            },
+        ),
+    ];
+
+    for &(label, staging_len, expected, mutate) in cases {
+        let (mut g, mut d, mut x, mut f) = make_corrupt_base();
+        mutate(&mut g, &mut f, o, s);
+        assert_same_error(
+            &mut *g,
+            &mut *d,
+            &mut *x,
+            f,
+            staging_len,
+            expected(f),
+            label,
+        );
+    }
+}
