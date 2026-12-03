@@ -1828,6 +1828,24 @@ tests, and `tools/gate.sh` passes the release to the rule with
 `--repo_env=GX_ORACLE_DIR=<abs>` and `--repo_env=GX_ORACLE_REQUIRE=1`, never to
 the tests with `--test_env`; `gx-client` is the one crate still to migrate.
 
+The census runs once per release and lowering, not once per test binary.
+`gx-census --release DIR --out DIR` (`crates/gx-front/src/bin/gx-census.rs`)
+lowers the whole pool and writes `lowered.jsonl`, `lowered.idx`, `verdicts.tsv`
+and `key.txt` under fixed names (`gx_front::lower::census_out`), and the
+`census_table` `genrule` (`tools/build/card_data.bzl`, defined only when the
+release is present) runs it once per (release digest, `gx-front` sources):
+Bazel keys the action on its inputs, which are the release's five files and the
+census binary, so no key is made by hand and a changed lowering rebuilds the
+table. A test named in `gx_tests(census_data = [...])` takes those four files as
+data and `GX_CENSUS_RUNFILE` pointing at `key.txt`. The cache path prefers the
+shared census when `key.txt` holds this lowering's `lower::cache::key`, so a
+census made at another key is ignored and the test derives its own into
+`TEST_TMPDIR` as before; under `GX_ORACLE_REQUIRE` a stale census panics naming
+both keys, since a stale table under the gate is an error, not a silent
+re-derive. Nothing writes into the shared census: its directory is read-only
+runfiles, where the cache writes ignore their failure. `gx-front` is the first
+crate migrated; the others follow in I479e.
+
 ### Failure modes
 
 <details>

@@ -8,11 +8,23 @@ A slow file is split into targets, one per shard letter (see `shards`).
 A crate whose tests read the pinned oracle-grammar release passes `oracle =
 ORACLE` from `//tools/build:card_data.bzl`; that load, not this file's, is what
 puts the release repository in the crate's analysis.
+
+A test that reads the lowered table through the cache (`lower::cached`,
+`lower::verdicts`, `index::Index`) is named in `census_data`: it then gets the
+shared census (`gx_census` in the same package, `//tools/build:card_data.bzl`)
+in `data` and `GX_CENSUS_RUNFILE` pointing at the census's `key.txt`, so its
+binary reads the one table the build made instead of deriving its own.
 """
 
 load("@rules_rust//rust:defs.bzl", "rust_test")
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], oracle = None):
+# The shared census's files (`crates/gx-front/src/lower/census_out.rs`, which the
+# `gx_census` genrule in `//tools/build:card_data.bzl` writes): a `census_data`
+# test takes all four as data, and `key.txt` names the directory through
+# `GX_CENSUS_RUNFILE`.
+CENSUS_FILES = ["lowered.jsonl", "lowered.idx", "verdicts.tsv", "key.txt"]
+
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], census_data = [], oracle = None):
     """Declares a rust_test named after each tests/<name>.rs.
 
     Args:
@@ -32,12 +44,16 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             release; each gets the release filegroup in `data` (when present),
             the `card-data` tag, and `GX_ORACLE_RUNFILE` pointing at the
             release's `manifest.json`.
+        census_data: [<test name>, ...] tests that read the lowered table through
+            the cache; each gets the package's shared census `genrule` in `data`
+            and `GX_CENSUS_RUNFILE` pointing at its `key.txt`, when the release
+            is present. The crate declares that rule with `gx_census(...)`.
         oracle: the `ORACLE` struct from `//tools/build:card_data.bzl`; required
-            when `card_data` is non-empty, since only that load puts the release
-            repository in this crate's analysis.
+            when `card_data` or `census_data` is non-empty, since only that load
+            puts the release repository in this crate's analysis.
     """
-    if card_data and oracle == None:
-        fail("gx_tests: card_data needs the oracle struct")
+    if (card_data or census_data) and oracle == None:
+        fail("gx_tests: card_data or census_data needs the oracle struct")
     alloc = "//crates/gx-alloc:gx_alloc"
     base = [lib] if lib == ":gx_alloc" else [lib, alloc]
     test_srcs = native.glob(["tests/*.rs"], allow_empty = True)
@@ -47,6 +63,11 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         if name not in known:
             fail("gx_tests: card_data names unknown test '{}'".format(name))
         card_data_set[name] = True
+    census_data_set = {}
+    for name in census_data:
+        if name not in known:
+            fail("gx_tests: census_data names unknown test '{}'".format(name))
+        census_data_set[name] = True
     for src in test_srcs:
         name = src[len("tests/"):-len(".rs")]
         letters = shards.get(name, [])
@@ -59,14 +80,22 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             deps = base + [d for d in deps if d not in base],
         )
         test_data = list(data.get(name, []))
+        env = {}
         if name in card_data_set:
             common["tags"] = ["card-data"]
             if oracle.present:
                 test_data.append(oracle.release)
                 test_data.append(oracle.manifest)
-                common["env"] = {
-                    "GX_ORACLE_RUNFILE": "$(rlocationpath " + oracle.manifest + ")",
-                }
+                env["GX_ORACLE_RUNFILE"] = "$(rlocationpath " + oracle.manifest + ")"
+        if name in census_data_set and oracle.present:
+            # A genrule's outputs are labelled by their path in the package
+            # (`:census_table/<file>`), not by the rule's name.
+            census = "//" + native.package_name() + ":census_table/"
+            for out in CENSUS_FILES:
+                test_data.append(census + out)
+            env["GX_CENSUS_RUNFILE"] = "$(rlocationpath " + census + "key.txt)"
+        if env:
+            common["env"] = env
         if test_data:
             common["data"] = test_data
         skips = []

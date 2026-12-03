@@ -5,8 +5,8 @@
 //! Design: module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{
-    LOWERED, LOWERED_PREFIX, Lowered, Refusal, SOURCE, Verdicts, effects, families, judge, mech,
-    statics, tokens,
+    LOWERED, LOWERED_PREFIX, Lowered, Refusal, SOURCE, Verdicts, census_out, effects, families,
+    judge, mech, statics, tokens,
 };
 use crate::census::Schema;
 use crate::ogram::{FaceRec, Release};
@@ -44,6 +44,8 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("cache.rs", include_str!("cache.rs")),
     ("casting.rs", include_str!("casting.rs")),
     ("cda.rs", include_str!("cda.rs")),
+    ("census.rs", include_str!("census.rs")),
+    ("census_out.rs", include_str!("census_out.rs")),
     ("class.rs", include_str!("class.rs")),
     ("cmdr.rs", include_str!("cmdr.rs")),
     ("costred.rs", include_str!("costred.rs")),
@@ -58,6 +60,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("filter.rs", include_str!("filter.rs")),
     ("flow.rs", include_str!("flow.rs")),
     ("index.rs", include_str!("index.rs")),
+    ("index/scan.rs", include_str!("index/scan.rs")),
     ("library.rs", include_str!("library.rs")),
     ("library/look.rs", include_str!("library/look.rs")),
     ("mana.rs", include_str!("mana.rs")),
@@ -131,20 +134,106 @@ pub fn key() -> String {
     cache_key(&live_inputs(&kinds))[..16].to_owned()
 }
 
-/// The lowerable-faces cache of this lowering for a release directory: its
-/// name carries a hash of the pinned release hashes, [`HEADER_VERSION`],
-/// [`gx_ir::IR_VERSION`], every lowering source file ([`LOWER_SOURCES`]),
-/// [`LOWERED`], every list `lowered()` reads and every family's name, version
-/// and kinds ([`families::key`]), so a changed lowering or IR never reads a
-/// stale cache. Routed to `TEST_TMPDIR` via [`crate::ogram::cache_dir`] when
-/// the release comes from `GX_ORACLE_RUNFILE`.
+/// The run-time variable carrying Bazel's `rlocationpath` of the shared
+/// census's `key.txt` (`//crates/gx-front:census_table/key.txt`), resolved under
+/// `TEST_SRCDIR` (else `RUNFILES_DIR`).
+pub const CENSUS_ENV: &str = "GX_CENSUS_RUNFILE";
+
+/// The directory of the shared census written by `//crates/gx-front:census_table`
+/// (`super::census_out`), when [`CENSUS_ENV`] names one made at this
+/// lowering's [`key`]: its files are read in place, never written (their
+/// directory is read-only runfiles).
+pub fn census_dir() -> Option<PathBuf> {
+    census_dir_for(&key())
+}
+
+/// [`census_dir`] for an already-computed [`key`].
+fn census_dir_for(want: &str) -> Option<PathBuf> {
+    census_dir_with(
+        crate::ogram::env_dir(std::env::var_os(CENSUS_ENV)).as_deref(),
+        crate::ogram::env_dir(std::env::var_os("TEST_SRCDIR"))
+            .or_else(|| crate::ogram::env_dir(std::env::var_os("RUNFILES_DIR")))
+            .as_deref(),
+        want,
+        crate::ogram::required(std::env::var_os(crate::ogram::REQUIRE_ENV).as_deref()),
+    )
+}
+
+/// [`census_dir`] with its environment inputs passed in, for unit tests:
+/// `runfile` is the `key.txt` rlocationpath, `runfiles_dir` the runfiles root.
+///
+/// A `key.txt` that does not hold `want` is a stale census: the caches stay
+/// beside the release (today's behaviour), or, with `require`, this panics
+/// naming both keys, since a stale shared census under the gate is an error,
+/// not a silent re-derive.
+///
+/// # Panics
+///
+/// When `require` holds and `key.txt` is absent or holds another key.
+pub fn census_dir_with(
+    runfile: Option<&Path>,
+    runfiles_dir: Option<&Path>,
+    want: &str,
+    require: bool,
+) -> Option<PathBuf> {
+    let dir = crate::ogram::resolve_runfile_dir(runfile?, runfiles_dir?)?;
+    let have = std::fs::read_to_string(dir.join(census_out::KEY_FILE)).ok();
+    let have = have.as_deref().map(str::trim);
+    if have == Some(want) {
+        return Some(dir);
+    }
+    assert!(
+        !require,
+        "{} is set to anything but empty or 0 and the shared census at {} holds key {}, not {want}: \
+         a stale census is an error, not a silent re-derive",
+        crate::ogram::REQUIRE_ENV,
+        dir.display(),
+        have.unwrap_or("absent")
+    );
+    None
+}
+
+/// The lowerable-faces cache a pass reads: the shared census's `lowered.jsonl`
+/// when [`census_dir`] is some, else [`beside_lowered_path`].
 pub(super) fn cache_path(dir: &Path) -> PathBuf {
-    crate::ogram::cache_dir(dir).join(format!("lowered-{}.jsonl", key()))
+    let key = key();
+    match census_dir_for(&key) {
+        Some(census) => census.join(census_out::LOWERED_FILE),
+        None => beside_lowered(dir, &key),
+    }
 }
 
 /// The per-card verdicts cache matching [`cache_path`].
 pub(super) fn verdicts_cache_path(dir: &Path) -> PathBuf {
-    crate::ogram::cache_dir(dir).join(format!("verdicts-{}.tsv", key()))
+    let key = key();
+    match census_dir_for(&key) {
+        Some(census) => census.join(census_out::VERDICTS_FILE),
+        None => beside_verdicts(dir, &key),
+    }
+}
+
+/// Where a pass writes when the shared census is not its source:
+/// `lowered-<key>.jsonl` in [`crate::ogram::cache_dir`] (`TEST_TMPDIR` for a
+/// read-only runfiles release). The name carries a hash of the pinned release
+/// hashes, [`HEADER_VERSION`], [`gx_ir::IR_VERSION`], every lowering source file
+/// ([`LOWER_SOURCES`]), [`LOWERED`], every list `lowered()` reads and every
+/// family's name, version and kinds ([`families::key`]), so a changed lowering
+/// or IR never reads a stale cache.
+pub(super) fn beside_lowered_path(dir: &Path) -> PathBuf {
+    beside_lowered(dir, &key())
+}
+
+/// The verdicts file matching [`beside_lowered_path`].
+pub(super) fn beside_verdicts_path(dir: &Path) -> PathBuf {
+    beside_verdicts(dir, &key())
+}
+
+fn beside_lowered(dir: &Path, key: &str) -> PathBuf {
+    crate::ogram::cache_dir(dir).join(format!("lowered-{key}.jsonl"))
+}
+
+fn beside_verdicts(dir: &Path, key: &str) -> PathBuf {
+    crate::ogram::cache_dir(dir).join(format!("verdicts-{key}.tsv"))
 }
 
 /// The cache key for the given release hashes, header version, IR version,
@@ -212,6 +301,9 @@ pub fn unseal(file: &[u8]) -> Option<&[u8]> {
 /// never truncate an inode another writer already renamed into place. On any
 /// error (including a read-only or missing directory) removes any temporary
 /// file it created and returns silently.
+///
+/// Silent by design: the shared census lives in read-only runfiles (`census_out`),
+/// where a reader that had to re-derive still writes nowhere and reads on.
 pub fn write_atomic(path: &Path, bytes: &[u8]) {
     let Some(file_name) = path.file_name() else {
         return;
@@ -254,7 +346,7 @@ pub(super) fn format_verdicts(verdicts: &Verdicts) -> Option<Vec<u8>> {
     Some(out)
 }
 
-pub(super) fn parse_verdicts(bytes: &[u8]) -> Option<Verdicts> {
+pub fn parse_verdicts(bytes: &[u8]) -> Option<Verdicts> {
     let body = unseal(bytes)?;
     let text = std::str::from_utf8(body).ok()?;
     let mut out = BTreeMap::new();

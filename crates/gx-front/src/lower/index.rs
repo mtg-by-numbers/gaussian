@@ -12,11 +12,16 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Lowered, cache, judge};
+use super::{
+    Lowered, cache,
+    census::{self, MEMO_INIT, MEMO_LOWERED, memo_get, memo_put},
+    judge,
+};
+mod scan;
 use crate::census::Schema;
 use crate::json::Value;
 use crate::ogram::{Error, FaceRec, Release};
-use std::borrow::Cow;
+use scan::scan_line;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -24,8 +29,6 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// Maximum nesting depth accepted while skipping a JSON value.
-const MAX_SKIP_DEPTH: usize = 512;
 /// Maximum header line length in a sealed cache file (`gx-cache 1 <n> <sha>`).
 const MAX_HEADER_LEN: usize = 256;
 
@@ -229,20 +232,20 @@ impl Index {
 /// directly without cloning the vector. Reads the memo, else the lowered cache,
 /// else runs the census. Cards are in Oracle-id order.
 pub fn cached_shared(rel: &Release) -> Result<Arc<Vec<Lowered>>, Error> {
-    if let Some(v) = super::memo_get(&super::MEMO_LOWERED, rel.dir()) {
+    if let Some(v) = memo_get(&MEMO_LOWERED, rel.dir()) {
         return Ok(v);
     }
-    let _guard = super::MEMO_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(v) = super::memo_get(&super::MEMO_LOWERED, rel.dir()) {
+    let _guard = MEMO_INIT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(v) = memo_get(&MEMO_LOWERED, rel.dir()) {
         return Ok(v);
     }
     if let Some(out) = cache::read_lowered_cache(rel)? {
         let arc = Arc::new(out);
-        super::memo_put(&super::MEMO_LOWERED, rel.dir(), Arc::clone(&arc));
+        memo_put(&MEMO_LOWERED, rel.dir(), Arc::clone(&arc));
         return Ok(arc);
     }
-    let run = super::census_inner(rel, false)?;
-    Ok(super::memo_get(&super::MEMO_LOWERED, rel.dir()).unwrap_or_else(|| Arc::new(run.cards)))
+    let run = census::census_beside(rel, false)?;
+    Ok(memo_get(&MEMO_LOWERED, rel.dir()).unwrap_or_else(|| Arc::new(run.cards)))
 }
 
 fn split_header(sealed: &[u8]) -> Option<(&str, usize, &[u8])> {
@@ -252,8 +255,9 @@ fn split_header(sealed: &[u8]) -> Option<(&str, usize, &[u8])> {
 }
 
 /// Writes the sealed `lowered-<key>.idx` sidecar beside `lowered-<key>.jsonl`
-/// using the just-sealed JSONL bytes and the cards in matching Oracle-id order.
-pub(super) fn write_sidecar(dir: &Path, sealed_jsonl: &[u8], cards: &[Lowered]) {
+/// (or the shared census's `lowered.idx` beside its `lowered.jsonl`) using the
+/// just-sealed JSONL bytes and the cards in matching Oracle-id order.
+pub(super) fn write_sidecar(idx_path: &Path, sealed_jsonl: &[u8], cards: &[Lowered]) {
     let Some((header, body_offset, body)) = split_header(sealed_jsonl) else {
         return;
     };
@@ -275,7 +279,7 @@ pub(super) fn write_sidecar(dir: &Path, sealed_jsonl: &[u8], cards: &[Lowered]) 
     }
     if pos == body.len() {
         let raw = format_sidecar(sealed_jsonl.len() as u64, header, &entries);
-        cache::write_atomic(&sidecar_path(&cache::cache_path(dir)), &cache::seal(&raw));
+        cache::write_atomic(idx_path, &cache::seal(&raw));
     }
 }
 
@@ -446,211 +450,6 @@ fn unescape_tsv(raw: &str) -> Option<String> {
         i += 1;
     }
     String::from_utf8(out).ok()
-}
-
-/// Scans one JSON object line and extracts `(identity.provider_id, name)`
-/// without constructing a [`Value`] tree. Stops as soon as both fields are
-/// found.
-fn scan_line(line: &[u8]) -> Option<(String, String)> {
-    let mut s = Scan { b: line, i: 0 };
-    s.ws();
-    s.expect(b'{')?;
-    s.ws();
-    if s.peek() == Some(b'}') {
-        return Some((String::new(), String::new()));
-    }
-    let (mut oracle_id, mut name) = (None, None);
-    loop {
-        let key = s.next_member_key()?;
-        if key == "name" && name.is_none() {
-            let val = s.read_string_or_skip()?;
-            if let Some(id) = oracle_id {
-                return Some((id, val));
-            }
-            name = Some(val);
-        } else if key == "identity" && oracle_id.is_none() {
-            let val = s.read_identity_or_skip(name.is_some())?;
-            if let Some(n) = name {
-                return Some((val, n));
-            }
-            oracle_id = Some(val);
-        } else {
-            s.skip_value()?;
-        }
-        if !s.next_member_sep()? {
-            return Some((oracle_id.unwrap_or_default(), name.unwrap_or_default()));
-        }
-    }
-}
-
-struct Scan<'a> {
-    b: &'a [u8],
-    i: usize,
-}
-
-impl<'a> Scan<'a> {
-    fn peek(&self) -> Option<u8> {
-        self.b.get(self.i).copied()
-    }
-
-    fn ws(&mut self) {
-        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.i += 1;
-        }
-    }
-
-    fn expect(&mut self, byte: u8) -> Option<()> {
-        (self.peek() == Some(byte)).then(|| self.i += 1)
-    }
-
-    fn next_member_key(&mut self) -> Option<Cow<'a, str>> {
-        self.ws();
-        let key = self.next_str()?;
-        self.ws();
-        self.expect(b':')?;
-        self.ws();
-        Some(key)
-    }
-
-    fn next_member_sep(&mut self) -> Option<bool> {
-        self.ws();
-        match self.peek()? {
-            b',' => {
-                self.i += 1;
-                Some(true)
-            }
-            b'}' => {
-                self.i += 1;
-                Some(false)
-            }
-            _ => None,
-        }
-    }
-
-    fn read_string_or_skip(&mut self) -> Option<String> {
-        if self.peek() == Some(b'"') {
-            self.next_str().map(Cow::into_owned)
-        } else {
-            self.skip_value()?;
-            Some(String::new())
-        }
-    }
-
-    fn read_identity_or_skip(&mut self, stop_on_found: bool) -> Option<String> {
-        if self.peek() != Some(b'{') {
-            self.skip_value()?;
-            return Some(String::new());
-        }
-        self.i += 1;
-        self.ws();
-        if self.peek() == Some(b'}') {
-            self.i += 1;
-            return Some(String::new());
-        }
-        let mut found = None;
-        loop {
-            let key = self.next_member_key()?;
-            if key == "provider_id" && found.is_none() {
-                let val = self.read_string_or_skip()?;
-                if stop_on_found {
-                    return Some(val);
-                }
-                found = Some(val);
-            } else {
-                self.skip_value()?;
-            }
-            if !self.next_member_sep()? {
-                return Some(found.unwrap_or_default());
-            }
-        }
-    }
-
-    /// Scans one JSON string literal, returning `(quote_start, end, escaped)`.
-    fn scan_string_span(&mut self) -> Option<(usize, usize, bool)> {
-        let quote_start = self.i;
-        self.expect(b'"')?;
-        let mut escaped = false;
-        while let Some(&c) = self.b.get(self.i) {
-            if c == b'"' {
-                self.i += 1;
-                return Some((quote_start, self.i, escaped));
-            }
-            if c == b'\\' {
-                escaped = true;
-                self.i += 1;
-                self.peek()?;
-                self.i += 1;
-                continue;
-            }
-            if c < 0x20 {
-                return None;
-            }
-            self.i += 1;
-        }
-        None
-    }
-
-    fn next_str(&mut self) -> Option<Cow<'a, str>> {
-        let (start, end, escaped) = self.scan_string_span()?;
-        if !escaped {
-            return std::str::from_utf8(&self.b[start + 1..end - 1])
-                .ok()
-                .map(Cow::Borrowed);
-        }
-        match crate::json::parse(&self.b[start..end]).ok()? {
-            Value::Str(s) => Some(Cow::Owned(s)),
-            _ => None,
-        }
-    }
-
-    fn skip_value(&mut self) -> Option<()> {
-        match self.peek()? {
-            b'"' => self.scan_string_span().map(|_| ()),
-            b'{' | b'[' => self.skip_compound(),
-            b't' | b'f' | b'n' | b'-' | b'0'..=b'9' => {
-                while let Some(&c) = self.b.get(self.i) {
-                    if matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b',' | b'}' | b']') {
-                        break;
-                    }
-                    self.i += 1;
-                }
-                Some(())
-            }
-            _ => None,
-        }
-    }
-
-    fn skip_compound(&mut self) -> Option<()> {
-        let mut stack = [0u8; MAX_SKIP_DEPTH];
-        let mut depth = 0usize;
-        while let Some(&c) = self.b.get(self.i) {
-            match c {
-                b'"' => {
-                    self.scan_string_span()?;
-                }
-                b'{' | b'[' => {
-                    if depth >= MAX_SKIP_DEPTH {
-                        return None;
-                    }
-                    stack[depth] = if c == b'{' { b'}' } else { b']' };
-                    depth += 1;
-                    self.i += 1;
-                }
-                b'}' | b']' => {
-                    if depth == 0 || stack[depth - 1] != c {
-                        return None;
-                    }
-                    depth -= 1;
-                    self.i += 1;
-                    if depth == 0 {
-                        return Some(());
-                    }
-                }
-                _ => self.i += 1,
-            }
-        }
-        None
-    }
 }
 
 #[cfg(test)]

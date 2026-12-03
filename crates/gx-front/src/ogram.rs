@@ -115,7 +115,10 @@ fn runfiles_root() -> Option<PathBuf> {
     env_dir(std::env::var_os("TEST_SRCDIR")).or_else(|| env_dir(std::env::var_os("RUNFILES_DIR")))
 }
 
-fn resolve_runfile_dir(runfile: &Path, runfiles_dir: &Path) -> Option<PathBuf> {
+/// `runfile` (a Bazel `rlocationpath`) resolved under `runfiles_dir`
+/// (`TEST_SRCDIR`, else `RUNFILES_DIR`), taken as its parent directory: where
+/// the file it names sits in the runfiles tree.
+pub fn resolve_runfile_dir(runfile: &Path, runfiles_dir: &Path) -> Option<PathBuf> {
     runfiles_dir.join(runfile).parent().map(Path::to_path_buf)
 }
 
