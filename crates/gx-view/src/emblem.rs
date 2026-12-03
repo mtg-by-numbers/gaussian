@@ -40,38 +40,47 @@ pub fn static_zones(zones: u8, slot: &Slot, prog: &dyn Program, n: usize) -> u8 
     }
 }
 
+/// Bit position inside `02-signature`'s 16-bit `status` field (signature bit
+/// `64 + 15 = 79`, pre-approved reserve bit): snapshots whether the object is
+/// a commander (`slot.cmdr` marked, neither token nor copy; CR 903.3, 903.3a,
+/// 707.2) so every LKI capture preserves commander-ness across `Shuffle` and
+/// `SeatLeaves` (CR 608.2h, 800.4a).
+pub(crate) const STATUS_COMMANDER: u32 = 15;
+
 /// Signature status bits from the store's slot (02-signature `status`): an
 /// ability on the stack is an ability, not a spell or card (CR 113.1, 112.1);
 /// a copy of a spell is no card (CR 707.10a, 108.2b); an emblem, a face with
-/// no card types (`types`) in the command zone, is no card (CR 114.5).
+/// no card types (`types`) in the command zone, is no card (CR 114.5); bit 15
+/// records commander-ness for LKI snapshots (CR 903.3, 903.3a, 707.2).
 pub(crate) fn status_bits(slot: &Slot, zone_b: u8, types: u16) -> u64 {
+    const COMBAT_BITS: u16 = status::TRANSFORMED | status::ATTACKING | status::BLOCKING;
+    const _: () = assert!(
+        status::TRANSFORMED == 1 << 7
+            && status::ATTACKING == 1 << 8
+            && status::BLOCKING == 1 << 9
+            && status::SICK == 1 << 6
+    );
     let st = slot.status;
-    let mut b = (st & 0x3f) as u64; // tapped, flipped, face-down, phased out, token, copy
-    let map = [
-        (status::TRANSFORMED, 6),
-        (status::ATTACKING, 7),
-        (status::BLOCKING, 8),
-        (status::SICK, 10),
-    ];
-    for (bit, at) in map {
-        if st & bit != 0 {
-            b |= 1 << at;
-        }
-    }
+    let mut b =
+        (st & 0x3f) as u64 | ((st & COMBAT_BITS) >> 1) as u64 | ((st & status::SICK) as u64) << 4;
     let ability = zone_b == zone_bit::STACK && slot.stack_source != 0;
-    let token = st & status::TOKEN != 0;
-    let copy = st & status::COPY != 0;
     let emblem = has_none(zone_b, types, slot.cmdr);
     if ability {
         b |= 1 << 12;
     } else if zone_b == zone_bit::STACK {
         b |= 1 << 11;
     }
-    if !token && !copy && !ability && !emblem {
+    if st & status::CARRIED == 0 && !ability && !emblem {
         b |= 1 << 13;
     }
     if zone_b == zone_bit::BATTLEFIELD {
         b |= 1 << 14;
+    }
+    if slot.cmdr & 3 != 0
+        && st & status::CARRIED == 0
+        && gx_state::event::emit::commander::index_of(slot.cmdr).is_some()
+    {
+        b |= 1 << STATUS_COMMANDER;
     }
     b
 }

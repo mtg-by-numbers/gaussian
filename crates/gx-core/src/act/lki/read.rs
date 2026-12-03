@@ -6,10 +6,11 @@
 //! Design: [08 "LKI"](../../../../docs/hld/08-triggers.md) and
 //! [04 "Data"](../../../../docs/hld/04-control-stack.md).
 
-use gx_state::event::emit::SUBJECT_SEAT;
+use gx_state::event::emit::{RESOLVE_KIND, RESOLVE_OBJ, SUBJECT_SEAT, frame};
 use gx_state::event::{EmitStore, push_ability, stack_word};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d06_layers::ChEntry;
 use gx_state::zone;
 use gx_view::chars;
@@ -78,20 +79,61 @@ fn top_group_lki<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -> Optio
     Some(chars::from_bytes(&l.chars_copy))
 }
 
+/// Stack slot of the currently resolving object: walks the control frame stack
+/// from top down for the innermost `Resolve` frame, resolves its
+/// `FrameResolve.obj` and verifies it is still on the stack (CR 608.2g: a
+/// spell cast during resolution sits above it at `stack.first()`). Falls back
+/// to `stack.first()` only when no `Resolve` frame exists on the control stack.
+fn resolving_stack_slot<G: EmitStore + ?Sized>(g: &mut G) -> Option<usize> {
+    let r = g.regions();
+    let stack = zone::stack(r.n);
+    let used = r.control.used as usize;
+    if r.control.depth > 0 && used <= r.frames.len() {
+        let mut at = r.control.top as usize;
+        for _ in 0..r.control.depth {
+            let h = r.frames.get(at..at + frame::HEADER)?;
+            let size = u16::from_le_bytes([*h.get(frame::SIZE)?, *h.get(frame::SIZE + 1)?]);
+            let below = u16::from_le_bytes([*h.get(frame::BELOW)?, *h.get(frame::BELOW + 1)?]);
+            if *h.first()? == RESOLVE_KIND {
+                if (size as usize) < FrameResolve::SIZE {
+                    return None;
+                }
+                let obj = u32::from_le_bytes(
+                    r.frames
+                        .get(at + RESOLVE_OBJ..at + RESOLVE_OBJ + 4)?
+                        .try_into()
+                        .ok()?,
+                );
+                let si = usize::from(gx_state::store::resolve(r.slots, ObjRef::from_u32(obj))?);
+                return r
+                    .slots
+                    .get(si)
+                    .is_some_and(|s| s.zone == stack)
+                    .then_some(si);
+            }
+            if below == frame::NONE_BELOW {
+                break;
+            }
+            at = below as usize;
+        }
+    }
+    zone::segment(r.order, r.zones, r.index, stack)
+        .first()
+        .copied()
+        .map(usize::from)
+}
+
 /// The characteristics of departed source `src` as the resolving stack
-/// object holds them (the top of the stack, CR 113.7a, 603.10a, 608.2h,
-/// 702.15c, 702.2e), either as the ability's own source or as a departed
-/// member of its event group. Runs only when `src` no longer resolves: one
-/// stack read and one LKI or choices read, falling back to the resolving
-/// ability's held event group on a miss.
+/// object holds them (CR 113.7a, 603.10a, 608.2g, 608.2h, 702.15c, 702.2e),
+/// either as the ability's own source or as a departed member of its event
+/// group. Runs only when `src` no longer resolves: locates the resolving
+/// object via [`resolving_stack_slot`] and reads its LKI or choices snapshot,
+/// falling back to its held event group on a miss.
 pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<ChEntry> {
     if src == 0 {
         return None;
     }
-    let top = {
-        let r = g.regions();
-        usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?)
-    };
+    let top = resolving_stack_slot(g)?;
     ability_source_lki(g, top, src).or_else(|| top_group_lki(g, top, src))
 }
 
@@ -114,9 +156,10 @@ fn group_lki_row<G: EmitStore + ?Sized>(g: &mut G, group_at: u16, obj: u32) -> O
     None
 }
 
-/// Last-known characteristics of a departed ability source or event-group
-/// member (CR 113.7a, 603.10a, 608.2h), or of a target of the resolving object
-/// (CR 608.2h, 400.7): the resolving frame's LKI tail answers last.
+/// Last-known characteristics of a departed ability source, delayed named
+/// subject, or event-group member (CR 113.7a, 603.10a, 603.10c, 608.2h), or of
+/// a target of the resolving object (CR 608.2h, 400.7): the resolving frame's
+/// LKI tail answers last.
 pub(crate) fn held_lki<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
@@ -127,6 +170,10 @@ pub(crate) fn held_lki<G: EmitStore + ?Sized>(
     }
     held_source_lki(g, obj)
         .or_else(|| {
+            let l = top_subject_lki_row(g, obj)?;
+            Some(chars::from_bytes(&l.chars_copy))
+        })
+        .or_else(|| {
             let l = group_lki_row(g, group?, obj)?;
             Some(chars::from_bytes(&l.chars_copy))
         })
@@ -136,9 +183,9 @@ pub(crate) fn held_lki<G: EmitStore + ?Sized>(
         })
 }
 
-/// Owner of a departed event-group member from its held `Lki` row, or of a
-/// target of the resolving object from the frame's LKI tail (CR 608.2h):
-/// other departed sources return `None`.
+/// Owner of a departed ability source, delayed named subject, or event-group
+/// member from its held `Lki` row, or of a target of the resolving object from
+/// the frame's LKI tail (CR 603.10a, 603.10c, 608.2h).
 pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
@@ -147,6 +194,9 @@ pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
     if obj == 0 {
         return None;
     }
+    if let Some(l) = top_source_lki_row(g, obj).or_else(|| top_subject_lki_row(g, obj)) {
+        return Some(u32::from(l.owner()));
+    }
     if let Some(l) = group.and_then(|at| group_lki_row(g, at, obj)) {
         return Some(u32::from(l.owner()));
     }
@@ -154,8 +204,9 @@ pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
     Some(u32::from(l.owner()))
 }
 
-/// Kick bits (`cast_flags & kick::MASK`) of a departed ability source or
-/// event-group member from its held LKI copy (CR 702.33d, 608.2h).
+/// Kick bits (`cast_flags & kick::MASK`) of a departed ability source, delayed
+/// named subject, or event-group member from its held LKI copy (CR 702.33d,
+/// 608.2h).
 pub(crate) fn held_lki_kicks<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
@@ -164,15 +215,15 @@ pub(crate) fn held_lki_kicks<G: EmitStore + ?Sized>(
     held_lki(g, group, obj).map(|e| e.changed & gx_prog::casting::kick::MASK)
 }
 
-/// Triggered ability's held `Lki` row for departed source `src` on top of the
-/// stack (`cast_flags & LKI_MASK`, D17; CR 113.7a, 608.2h).
+/// Resolving triggered ability's held `Lki` row for departed source `src`
+/// (`cast_flags & LKI_MASK`, D17; CR 113.7a, 608.2g, 608.2h).
 fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki> {
     use push_ability::{ACTIVATED, LKI_MASK};
     if src == 0 {
         return None;
     }
+    let top = resolving_stack_slot(g)?;
     let r = g.regions();
-    let top = usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?);
     let obj = r.slots.get(top)?;
     if obj.stack_source != src || obj.cast_flags & ACTIVATED != 0 {
         return None;
@@ -184,16 +235,16 @@ fn top_source_lki_row<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<Lki>
     r.lki.get(row).copied().filter(|l| l.old == src)
 }
 
-/// Triggered ability's held subject `Lki` row on top of the stack (`cast_x`,
-/// D17; CR 603.10c, 608.2h), used by delayed named `Unattach` triggers where
+/// Resolving triggered ability's held subject `Lki` row (`cast_x`, D17; CR
+/// 603.10a, 603.10c, 608.2g, 608.2h), used by delayed named triggers where
 /// `TriggerPut` copies `p.subject_lki` into `cast_x`.
 fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki> {
     use push_ability::ACTIVATED;
     if obj == 0 {
         return None;
     }
+    let top = resolving_stack_slot(g)?;
     let r = g.regions();
-    let top = usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?);
     let s = r.slots.get(top)?;
     if s.stack_source == 0 || s.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0 {
         return None;
@@ -205,15 +256,15 @@ fn top_subject_lki_row<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<Lki
     r.lki.get(row).copied().filter(|l| l.old == obj)
 }
 
-/// Last-known host word recorded in the top stack ability's source-LKI
+/// Last-known host word recorded in the resolving stack ability's source-LKI
 /// `choices` snapshot (word `WORDS` of a `SNAP_WORDS` or `SNAP_WORDS + 1` run;
-/// CR 113.7a, 608.2h).
+/// CR 113.7a, 608.2g, 608.2h).
 fn top_source_snap_host<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u32> {
     if src == 0 {
         return None;
     }
+    let top = resolving_stack_slot(g)?;
     let r = g.regions();
-    let top = usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?);
     let obj = r.slots.get(top)?;
     if obj.stack_source != src {
         return None;

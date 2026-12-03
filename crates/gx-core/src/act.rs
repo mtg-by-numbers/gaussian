@@ -93,9 +93,7 @@ mod toxic;
 use quiet::{emit_rows, empty_batch, quiet};
 pub mod observe;
 
-pub(crate) use lki::{
-    ability_source_lki, held_lki, held_lki_owner, held_source_lki, lki_card_slot,
-};
+pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, lki_card_slot};
 
 /// One proposed batch: its events, the proposing effect's self-replacements
 /// (CR 614.15), and the Scratch staging that `Shuffle` rows index (phase 3).
