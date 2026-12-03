@@ -57,6 +57,10 @@ pub enum TargetKind {
     Any,
     /// A player or a planeswalker permanent.
     PlayerOrPlaneswalker,
+    /// A card in its owner's graveyard (CR 400.1, 404.1): a target filter's
+    /// type and owner words narrow it, as "target artifact card in your
+    /// graveyard" does.
+    GraveyardCard,
 }
 
 /// One word of a target's `where` filter (02 "Filter form"): a context
@@ -85,6 +89,9 @@ pub enum Where {
     NotAttached,
     /// Is a commander (CR 903.3d, 903.3a): the `COMMANDER` atom, `EQ`.
     Commander,
+    /// Is not the source's card in whatever zone it is now (CR 400.7): the
+    /// `SOURCE_CARD` atom, `NE`, which compares slots and not incarnations.
+    NotSourceCard,
     /// Has that keyword ability (CR 702.1d): signature keyword bitmask.
     HasKeyword(u64),
 }

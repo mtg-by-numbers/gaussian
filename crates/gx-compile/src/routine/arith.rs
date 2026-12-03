@@ -59,6 +59,8 @@ fn of(p: Prop, o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
         ObjRef::Target(i) => format!("r{}", t.copy(i)),
         ObjRef::Source => "ctx.self".into(),
         ObjRef::AttachedToSource => return Err("compile:object property attached".into()),
+        // The source's card is a filter atom, never a property read.
+        ObjRef::SourceCard => return Err("compile:object property source card".into()),
     };
     let code = match p {
         Prop::Power => prop::POWER,

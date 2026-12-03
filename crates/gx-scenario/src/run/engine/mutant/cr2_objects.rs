@@ -60,6 +60,10 @@ group! {
     /// whether the controller holds a legendary creature or planeswalker
     /// (CR 205.4e, 608.2g).
     LegendCheckSkippedBeforeMay,
+    /// "Not the source's card" compares the whole object reference, so the
+    /// card the source became in its new zone (a new incarnation, CR 400.7,
+    /// 603.6e) is not it and can be named as another card.
+    SourceCardComparesIncarnation,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -97,6 +101,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::LegendCheckSkippedBeforeMay,
         &["205.4e", "608.2g"],
         &["a-may-cast-of-a-legendary-spell-asks-nothing-without-a-legend"],
+    ),
+    (
+        M::SourceCardComparesIncarnation,
+        &["400.7"],
+        &["a-dies-trigger-cannot-target-its-own-card"],
     ),
 ];
 
