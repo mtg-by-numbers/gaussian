@@ -41,6 +41,28 @@ fn static_filter(s: Scope) -> Filter {
     }
 }
 
+fn layer_filter(scope: LayerScope) -> Filter {
+    match scope {
+        LayerScope::Static(s) => static_filter(s),
+        LayerScope::YourPermanents => Filter {
+            ctl: Rel::You,
+            ..Filter::default()
+        },
+        LayerScope::OfType(types_any) => Filter {
+            types_any,
+            ..Filter::default()
+        },
+        LayerScope::Effect(e) => Filter {
+            ctl: if e == EffectScope::EachYours {
+                Rel::You
+            } else {
+                Rel::Any
+            },
+            ..Filter::default()
+        },
+    }
+}
+
 /// The part a layer word is, as the mutation reads it; `None` when it is
 /// dropped.
 fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
@@ -86,7 +108,11 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
             };
             (layer::L5, op, u64::from(c), 0, 0)
         }
-        LayerOp::AddTypes(_) if w == Some(M::TypeAddDropped) => return None,
+        LayerOp::AddTypes(_)
+            if w == Some(M::TypeAddDropped) || m == Mutation::SubtypeEffectsDropped =>
+        {
+            return None;
+        }
         LayerOp::AddTypes(ty) => {
             let op = if w == Some(M::TypeAddReplaces) {
                 Op::SetTypes
@@ -95,6 +121,7 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
             };
             (layer::L4, op, u64::from(ty), 0, 0)
         }
+        LayerOp::SetTypes(_) if m == Mutation::SubtypeEffectsDropped => return None,
         LayerOp::SetTypes(ty) => {
             let op = if w == Some(M::TypeSetAdds) {
                 Op::AddTypes
@@ -106,21 +133,6 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         LayerOp::LoseAll if w == Some(M::LoseAllDropped) => return None,
         LayerOp::LoseAll => (layer::L6, Op::RemoveAll, 0, 0, 0),
     };
-    let filter = match l.scope {
-        LayerScope::Static(s) => static_filter(s),
-        LayerScope::YourPermanents => Filter {
-            ctl: Rel::You,
-            ..Filter::default()
-        },
-        LayerScope::Effect(e) => Filter {
-            ctl: if e == EffectScope::EachYours {
-                Rel::You
-            } else {
-                Rel::Any
-            },
-            ..Filter::default()
-        },
-    };
     Some(Part {
         layer: lay,
         op,
@@ -130,7 +142,7 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         from_regs: false,
         cda: (l.cda && w != Some(M::CdaNotFirst))
             || (m == Mutation::SetStaticFirst && l.op == LayerOp::LoseAll),
-        filter,
+        filter: layer_filter(l.scope),
     })
 }
 
@@ -185,7 +197,7 @@ pub(super) fn link(
                         effect_at = effect_at.saturating_add(1);
                     }
                 }
-                LayerScope::Static(_) | LayerScope::YourPermanents => {
+                LayerScope::Static(_) | LayerScope::YourPermanents | LayerScope::OfType(_) => {
                     let Some(x) = made else { continue };
                     let Some(row) = p.rows.get_mut(i) else {
                         continue;

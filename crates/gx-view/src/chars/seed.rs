@@ -40,8 +40,10 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
     let orders: &[u8] = &*r.parts.ce_orders;
     let ents: &[u8] = &*r.parts.ce_entries;
     let special = ce::special(orders);
-    // A live removal of abilities widens R whatever is dirty (613.6).
-    if special & ce::head::special::REMOVE_ALL != 0 {
+    // A live removal of abilities (613.6) or a layer-4 dependency pair (613.8a:
+    // the trial must see every object a provider reaches, not only dirty slots)
+    // widens R whatever is dirty.
+    if special & (ce::head::special::REMOVE_ALL | ce::head::special::TYPES_REACHED) != 0 {
         return true;
     }
     let control_any = special & ce::head::special::CONTROL_ENTRY != 0;

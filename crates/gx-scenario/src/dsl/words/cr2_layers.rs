@@ -42,6 +42,9 @@ pub enum LayerScope {
     Static(Scope),
     /// `your-permanents`: every permanent its controller controls.
     YourPermanents,
+    /// `lands`, `artifacts`, `enchantments`...: every battlefield permanent
+    /// with one of these card-type bits (02-signature order).
+    OfType(u16),
     /// A spell effect's scope, until end of turn.
     Effect(EffectScope),
 }
@@ -84,6 +87,12 @@ fn scope(c: &mut Cur<'_>) -> Result<LayerScope, Problem> {
     }
     if w == "your-permanents" {
         return Ok(LayerScope::YourPermanents);
+    }
+    if let Some(base) = w.strip_suffix('s')
+        && base != "creature"
+        && let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == base)
+    {
+        return Ok(LayerScope::OfType(1 << i));
     }
     Ok(LayerScope::Static(match w {
         "self" | "this" => Scope::This,

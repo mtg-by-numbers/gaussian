@@ -1,0 +1,45 @@
+# An older layer-4 static making every creature also an artifact waits for a
+# newer layer-4 static making every land also a creature (CR 613.8a, 613.1d):
+# applying the newer effect changes what the older effect applies to, so the
+# land becomes a land creature artifact whatever the timestamps.
+scenario an-older-type-filter-effect-waits-for-the-newer-type-changer
+cites 613.8a 613.1d
+source cr-rule 613.8a
+seats 2
+format duel
+tag layer type
+def "Quiet Meadow" land
+def "Lava Spine" enchantment add-type artifact creatures
+def "Awakened Field" enchantment add-type creature lands
+
+[setup]
+card p1 battlefield "Quiet Meadow" as @land
+card p1 battlefield "Lava Spine" as @spine
+card p1 hand "Awakened Field" as @field
+card p1 hand "Lava Spine" as @spine2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Awakened Field enters after Lava Spine (newer timestamp): Lava Spine still
+# waits for it under CR 613.8a, so @land is a land, a creature and an artifact.
+[actions]
+p1 op MOVE @field battlefield
+
+[expect]
+has-type @land land
+has-type @land creature
+has-type @land artifact
+
+# Reverse timestamp order: Lava Spine leaves and a fresh copy enters after
+# Awakened Field (CR 613.7d). Dependency and timestamp order agree: the same
+# three types hold.
+[actions]
+p1 op MOVE @spine graveyard
+p1 op MOVE @spine2 battlefield
+
+[expect]
+has-type @land land
+has-type @land creature
+has-type @land artifact

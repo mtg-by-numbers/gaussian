@@ -371,8 +371,9 @@ flowchart TB
 ```
 
 This is the target CR 613.8 dependency-ordering design (built for layer 2's
-control effects in `chars::dep`; every other layer applies in
-CDA-then-timestamp order — see [Approximations](#approximations)). A pair is a candidate only when both or
+control effects and layer 4's type and subtype effects in `chars::dep`; layers
+6 and 7 still apply in CDA-then-timestamp order — see
+[Approximations](#approximations)). A pair is a candidate only when both or
 neither are CDAs (613.8a) and B's write facets meet A's self, context or board
 reads, or B removes or rewrites A's ability. The trial applies B to the layer
 input of A's scope and asks whether A's members, text, existence or output
@@ -827,14 +828,18 @@ within one store.
 
 ### Approximations
 
-- **Layer 2 is ordered by dependency (built); layers 4, 6 and 7 are not (CR
-  613.8, 613.3, 613.7).** `chars::dep` orders layer 2's control entries when the
-  header's `CONTROL_REACHED` bit is set: a static control entry waits for a
-  control entry that reaches its source and would give it another controller
-  (613.8a), loops fall back to timestamp order (613.8b), and the waits are
-  decided again after each application (613.8c); more than 32 layer-2 entries
-  is a capacity stall. Every other layer still walks in CDA-then-timestamp
-  order; the follow-ups FU-I568b, FU-I568c and FU-I568d build layers 4, 6 and 7.
+- **Layers 2 and 4 are ordered by dependency (built); layers 6 and 7 are not
+  (CR 613.8, 613.3, 613.7).** `chars::dep` orders layer 2's control entries
+  when the header's `CONTROL_REACHED` bit is set (a static control entry waits
+  for a control entry that reaches its source and would give it another
+  controller) and layer 4's type and subtype entries when the header's
+  `TYPES_REACHED` bit is set (a type- or subtype-filtered entry waits for a
+  same-CDA-class entry whose scratch trial application changes its scope
+  membership, CR 613.8a); loops fall back to timestamp order (613.8b), and
+  waits are decided again after each application (613.8c); more than 32 entries
+  in a run or 32 scratch copies in a trial is a capacity stall. Layers 6 and 7
+  still walk in CDA-then-timestamp order; the follow-ups FU-I568c and FU-I568d
+  build them.
 - **Same-layer static filter dependencies refused (CR 613.8, 613.8a).** Static
   filters that depend on same-layer writes — layer-7 P/T compares and layer-6
   keyword filters on keyword grants (see [Static scopes](#static-scopes)) —
