@@ -56,6 +56,16 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     out
 }
 
+/// Runs `f` outside any trigger body: a mode's target filter, or any other
+/// part of an announcement, is lowered while `EventAmount` is refused
+/// (CR 603.2, 700.2c). Exact mirror of [`body`].
+pub(super) fn outside<T>(f: impl FnOnce() -> T) -> T {
+    let was = IN_BODY.with(|c| c.replace(false));
+    let out = f();
+    IN_BODY.with(|c| c.set(was));
+    out
+}
+
 /// `EventAmount`: the damage the triggering event dealt (summed over a
 /// recipient's group, CR 603.2, 120.3) inside a damage trigger's body, or
 /// `None` for today's `Expr::EventAmount` refusal anywhere else.
