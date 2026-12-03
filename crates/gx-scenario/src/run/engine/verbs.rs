@@ -62,7 +62,9 @@ struct Pairs {
     /// "Choosing a face").
     face: u32,
     kicks: Vec<u32>,
-    mode: Option<u32>,
+    /// `mode N` answers, in order; `mode done` ends a several-mode pick
+    /// (CR 700.2, 601.2b).
+    modes: Vec<u32>,
     x: Option<u32>,
     targets: Vec<u32>,
     shares: Vec<u32>,
@@ -110,7 +112,10 @@ impl<G: Layout> Game<G> {
             };
             match w.as_str() {
                 "kick" => p.kicks.push(int_of(it.next(), "kick")?),
-                "mode" => p.mode = Some(int_of(it.next(), "mode")?),
+                "mode" => p.modes.push(match it.next() {
+                    Some(Arg::Word(w)) if w == "done" => code(class::DONE, 0),
+                    m => code(class::CHOOSE, int_of(m, "mode")?),
+                }),
                 "x" => p.x = Some(int_of(it.next(), "x")?),
                 "face" => p.face |= int_of(it.next(), "face")? & 0xf,
                 "as" => {
@@ -172,7 +177,7 @@ impl<G: Layout> Game<G> {
         let cast = gx_core::control::cast::operand(slot as u16, face, mode);
         let mut out = vec![Answer::of(Kind::Verb, code(class::CAST, cast))];
         out.extend(p.kicks.iter().map(|&v| choose(Kind::Announce, v)));
-        out.extend(p.mode.map(|v| choose(Kind::Announce, v)));
+        out.extend(p.modes.iter().map(|&c| Answer::of(Kind::Announce, c)));
         out.extend(p.x.map(|v| choose(Kind::Announce, v)));
         out.extend(p.targets.iter().map(|&v| choose(Kind::Target, v)));
         out.extend(p.shares.iter().map(|&v| choose(Kind::Share, v)));

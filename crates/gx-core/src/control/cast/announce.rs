@@ -33,6 +33,11 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         match announcing(&spell, cx.read(at + PART, 1) as u8) {
             Some(Announce::Mode) => {
+                // 700.2, 700.2d: a spell that chooses several modes.
+                if let Some(pick) = modes::several::of(prog, &spell) {
+                    modes::several::list(cx, f, (&spell, o.slot, seat), pick, sink);
+                    return;
+                }
                 modal = true;
                 (0, u32::from(spell.modes).min(MAX_MODES) - 1)
             }
@@ -71,7 +76,11 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let seat = cx.read(at + SEAT, 1) as u8;
     let v = arg_of(action);
     if class_of(action) != class::CHOOSE {
-        return Err(StepError::OutOfRange);
+        // 601.2b: `DONE` ends the choice of several modes.
+        return match modes::several::of(prog, &spell) {
+            Some(pick) => modes::several::done(cx, f, &spell, pick, action),
+            None => Err(StepError::OutOfRange),
+        };
     }
     let words = choice_words(&spell);
     let (pool, index, count, b) = if f.pc == stage::DIVIDE {
@@ -95,6 +104,10 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             kick::Answer::Declined => return Ok(()),
             kick::Answer::Paid(bits) => (stack_word::FLAGS, 0, 1, u32::from(bits)),
             kick::Answer::NotKick => match announcing(&spell, cx.read(at + PART, 1) as u8) {
+                Some(Announce::Mode) if let Some(pick) = modes::several::of(prog, &spell) => {
+                    let word = modes::several::choose(cx, f, (&spell, o.slot, seat), pick, v)?;
+                    (stack_word::CHOICES, 0, words, word)
+                }
                 Some(Announce::Mode)
                     if v < u32::from(spell.modes).min(MAX_MODES)
                         && modes::feasible_mode(cx, prog, &spell, o.slot, seat, v)? =>
@@ -228,13 +241,15 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let generic = own.get(GENERIC).copied().unwrap_or(0).saturating_add(tax);
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let kick_sum = kick::sum(cx.g, cx.env.derive.prog, o.slot, addl);
+    // 702.120a: the modes are announced before X, so their surcharge is known.
+    let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
     let units = cells.units();
     let pays = |x: u8| {
         let mut b = own;
         if let Some(g) = b.get_mut(GENERIC) {
             *g = generic.saturating_add(x);
         }
-        let t = crate::cost::total(&b, &[spell.additional, kick_sum], &inc, &red);
+        let t = crate::cost::total(&b, &[spell.additional, kick_sum, more], &inc, &red);
         mana::pays(&cells, &t, 0)
     };
     // Reductions let X pass the mana the seat can make: the generic one and

@@ -609,16 +609,20 @@ flowchart LR
 
 #### Modes and their targets
 
-A "choose one" spell lists its modes' targets as one list, mode by mode, and
+A modal spell lists its modes' targets as one list, mode by mode, and
 `Program::mode_targets(routine)` gives the first index of each mode, then one
-past the last (CR 700.2a). Only the chosen mode's targets are chosen (700.2c,
+past the last (CR 700.2a). Only the chosen modes' targets are chosen (700.2c,
 601.2c) and only they decide whether the spell resolves (608.2b), so every site
-that walks a spell's targets walks one range of that list.
+that walks a spell's targets walks the union of the chosen modes' ranges of that
+list (`cast::modes::pick`: a mask over the at most eight targets, built from the
+mode word's set bits in mode order). `Program::mode_pick(routine)` says how many
+modes are chosen: `ModePick::ONE` ("choose one") by default, else `min` to
+`max` and a `surcharge` per mode past the first (CR 700.2, 702.120a).
 
 ```mermaid
 flowchart LR
-  M["stage 1: mode m"]:::key --> R["range: offsets[m] to offsets[m+1]"]
-  R --> C["stage 2: cursor starts at offsets[m]"]
+  M["stage 1: modes, one bit each"]:::key --> R["range: union of offsets[m] to offsets[m+1]"]
+  R --> C["stage 2: cursor walks the chosen targets"]
   C --> K["stage 4: only the range is rechecked"]
   R --> V["resolve: the range is loaded and counted (608.2b)"]
   R --> P["copy: same mode, new targets in the range (707.10c)"]
@@ -628,10 +632,17 @@ flowchart LR
 - **Listing.** A mode is listed at 601.2b only if a legal candidate exists for
   each target of its range (`first_candidate`), so a listed cast reaches stage 8.
   A spell is castable when every target of its list has a candidate (the test a
-  spell that is not modal runs) or, failing that, some mode's range does; a mode
-  with no target of its own is always listed.
-- **Cursor.** Choosing the mode writes the frame's cursor to the mode's first
-  target; the target stage ends at the range's end. Target `i` keeps its index
+  spell that is not modal runs) or, failing that, `ModePick::min` of its modes'
+  ranges do; a mode with no target of its own is always listed.
+- **Several modes.** When `mode_pick` is not `ONE`, the mode stage asks once per
+  mode (`cast::modes::several`): every mode not yet chosen whose targets can be
+  chosen (700.2d: a mode at most once), and `DONE` once `min` are chosen; it ends
+  at `max`. Each choice writes the stack object's mode word with the bits so far.
+  A spell is castable when `min` of its modes can be completed. The one extra
+  cost for every modal spell is the `mode_pick` compare per mode decision.
+- **Cursor.** Choosing the last mode writes the frame's cursor to the first
+  target of the chosen modes; the target stage skips the targets of the modes
+  not chosen and ends past the last chosen one. Target `i` keeps its index
   `i` in the stack object's targets run and in register `ri`, so a routine
   reads its mode's targets from the registers whichever mode ran.
 - **Resolution.** The recheck loads and tests the range only. "Has targets, none
@@ -640,9 +651,13 @@ flowchart LR
 - **Copies.** The copy has the original's choice run, hence its mode; its new
   targets (707.10c) start at the range's first and a copy whose range cannot be
   completed keeps the copied ones.
-- **Routine.** `MODE rM` once, then for each mode `m`: `EQ rT, rM, #(1 << m)`,
-  `JUMP_IF_NOT rT, #next`, the mode's effects, `JUMP #end`. The mode word has
-  bit `m` set.
+- **Routine.** `MODE rM` once, then for each mode `m`: past the first,
+  `DIV rM, rM, #2`; then `DIV rT, rM, #2`, `MUL rT, rT, #2`, `NE rT, rM, rT`
+  (bit `m` of the word: the op set has no bitwise `AND`), `JUMP_IF_NOT rT,
+  #next`, the mode's effects. Every chosen mode runs, in printed order (700.2a);
+  a "choose one" word has one bit, so it runs one mode as before.
+- **Total.** `ModePick::surcharge` times the chosen modes past the first joins
+  the additional costs at stage 5 (601.2f, 702.120a), and the X bound counts it.
 - **Cost.** A spell that is not modal reads `Spell::modes` once. A modal one
   reads its offsets and its mode word.
 

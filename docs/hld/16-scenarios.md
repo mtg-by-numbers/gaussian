@@ -220,7 +220,8 @@ one event batch (`BATCH_OPEN` to `BATCH_CLOSE`, [03](03-events-journal.md)).
 
 `cast @h` answers the priority decision with that cast, then each decision the
 cast poses, in the order the Cast frame poses them whatever the order of the
-pairs: `mode N` and `x N` (601.2b), each `target SEAT|@h` (601.2c), `divide A B
+pairs: each `mode N` (a several-mode spell takes one per mode, and `mode done`
+ends its choice before its most) and `x N` (601.2b), each `target SEAT|@h` (601.2c), `divide A B
 ...` (one share per target, the last included, 601.2d), and `pay @h [N]` for
 each mana ability, ability N of `@h` (default 0), activated in the mana window
 (601.2g, 605.3a). When the window still offers `DONE` after the last `pay`, the
@@ -250,7 +251,8 @@ with no blocker left (509.1h).
 whether its legal list holds casting the card (307.1). `offered OFFER` and
 `not-offered OFFER` do the same for an attack (`attack @h SEAT|@w`), a block
 (`block @b @a`), an activation (`activate @h [N]`, as a mana ability or onto
-the stack), a candidate of the pending target decision (`target @h`, the
+the stack), an entry of the pending mode decision (`mode N` or `mode done`,
+601.2b), a candidate of the pending target decision (`target @h`, the
 card where it is now, a spell on the stack included), a candidate of the
 pending choice (`choose SEAT|@h`) or finishing that choice with the picks made
 so far (`choose done`, as a search that finds nothing, 701.23b), so a scenario proves what
@@ -326,8 +328,9 @@ A def's effect text that names set registers (`s0` to `s5`) gets that many in
 its routine's `regs` high nibble, so its `Resolve` frame carries the set tail
 its set ops write. A spell row may also have `x` (its cost has `{X}`, announced
 at 601.2b and read by `ctx.x` at resolution), `modes N` (one of N modes
-announced first) and `divide N` (N divided among its targets, at least one
-each).
+announced first; with `modes-pick MIN MAX` from MIN to MAX of them, each once,
+and with `surcharge MANA` that cost more for each mode past the first, CR 700.2,
+702.120a) and `divide N` (N divided among its targets, at least one each).
 
 `activated ACOST "ASM"` gives any def an activated ability, in printed order:
 its mana cost, `{T}`, its effect, and one constant `kI` per `adds MANA` (a mana
@@ -335,8 +338,8 @@ word of one type, for `ADD_MANA`). Its mana-ability bit (605.1a) is computed: an
 `ADD_MANA`, no target, and no `DRAW`, `MILL`, `SHUFFLE` or `SEARCH`. A def with
 no `activated` line has no abilities, and `activate` on it is `not-impl`, on the face the
 engine reads (a back face, a copy's card); an index past it is a `fail`. `mode
-@h N` and `share @h I N` read the stack object the handle's card became (the
-mode mask holds bit N; target I's share), and `library SEAT @h...` holds when
+@h N...` and `share @h I N` read the stack object the handle's card became (the
+mode mask is exactly the bits N named; target I's share), and `library SEAT @h...` holds when
 the library's top cards are those cards, top first.
 
 Object counter kinds `+1/+1`, `-1/-1`, `loyalty` and `defense` are the ids the

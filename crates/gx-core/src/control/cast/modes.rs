@@ -1,13 +1,14 @@
 //! `gx-core::control::cast::modes`: a modal spell's modes and their own
-//! targets (CR 700.2, 700.2a, 700.2c, 601.2b, 601.2c, 608.2b).
+//! targets (CR 700.2, 700.2a, 700.2c, 700.2d, 601.2b, 601.2c, 608.2b).
 //!
 //! A modal spell's targets are one list, its modes' in order
 //! (`Program::mode_targets` gives the first index of each mode, then one
-//! past the last). Only the chosen mode's targets are chosen (601.2c) and
+//! past the last). Only the chosen modes' targets are chosen (601.2c) and
 //! only they decide whether the spell resolves (608.2b), so every site that
-//! walks a spell's targets walks [`range`] instead. A mode is listed at
-//! 601.2b only when its targets can be chosen, so a listed cast reaches
-//! stage 8 (the header of `cast.rs`).
+//! walks a spell's targets walks [`range`] instead: the union of the chosen
+//! modes' ranges ([`pick`]). A mode is listed at 601.2b only when its
+//! targets can be chosen, so a listed cast reaches stage 8 (the header of
+//! `cast.rs`). How many modes are chosen is `Program::mode_pick`.
 //!
 //! Cost: a spell with no modes reads `Spell::modes` once and gets the whole
 //! list; a modal one reads its offsets and the mode word.
@@ -23,10 +24,14 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_view::derive::Program;
 
-use super::super::{Ctx, GameStore, StepError};
+use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::candidates::{first_candidate, targets_feasible};
-use super::{controller, mode_of, targets_of};
+use super::{CURSOR, ask, controller, mode_of, stage, targets_of};
 use crate::target;
+
+pub(crate) mod pick;
+pub(super) mod several;
+pub(crate) use pick::Picked;
 
 /// The target indices of mode `mode` among `n` targets (CR 700.2c): all of
 /// them when `offsets` is empty (the spell is not modal), else from the
@@ -42,16 +47,16 @@ pub(crate) fn target_range(offsets: &[u8], n: usize, mode: u32) -> Range<usize> 
     }
 }
 
-/// The target indices of stack object `o`'s chosen mode (CR 601.2b: the
-/// least bit of its mode word), all of a spell's that is not modal.
+/// The target indices of stack object `o`'s chosen modes (CR 601.2b: the
+/// set bits of its mode word), all of a spell's that is not modal.
 pub(crate) fn range<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     spell: &Spell<'_>,
     o: ObjRef,
-) -> Range<usize> {
+) -> Picked {
     if spell.modes == 0 {
-        return 0..spell.targets.len().min(8);
+        return Picked::all(spell.targets.len());
     }
     modal_range(g, prog, spell, o)
 }
@@ -64,15 +69,15 @@ fn modal_range<G: EmitStore + ?Sized>(
     prog: &dyn Program,
     spell: &Spell<'_>,
     o: ObjRef,
-) -> Range<usize> {
-    target_range(
+) -> Picked {
+    Picked::of(pick::Ranges::new(
         prog.mode_targets(spell.routine),
         spell.targets.len().min(8),
-        mode_of(g, o).trailing_zeros(),
-    )
+        mode_of(g, o),
+    ))
 }
 
-/// How many targets stack object `o` has: its chosen mode's (CR 608.2b).
+/// How many targets stack object `o` has: its chosen modes' (CR 608.2b).
 pub(crate) fn count<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
@@ -150,8 +155,9 @@ pub(super) fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(true)
 }
 
-/// [`targets_feasible`] for a modal spell: some mode must have its targets
-/// (a mode with none always does).
+/// [`targets_feasible`] for a modal spell: as many modes as it must choose
+/// (`ModePick::min`, CR 700.2a) must have their targets (a mode with none
+/// always does).
 fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &dyn Program,
@@ -159,16 +165,20 @@ fn feasible_modal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     slot: u16,
     seat: u8,
 ) -> Result<bool, StepError> {
+    let mut need = prog.mode_pick(spell.routine).min.max(1);
     for m in 0..u32::from(spell.modes).min(super::MAX_MODES) {
         if feasible_mode(cx, prog, spell, slot, seat, m)? {
-            return Ok(true);
+            need -= 1;
+            if need == 0 {
+                return Ok(true);
+            }
         }
     }
     Ok(false)
 }
 
-/// [`feasible`] for stack object `o`, a copy that already has its mode
-/// (CR 707.10: it keeps it): only that mode's targets are to be chosen.
+/// [`feasible`] for stack object `o`, a copy that already has its modes
+/// (CR 707.10: it keeps them): only those modes' targets are to be chosen.
 pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     prog: &dyn Program,
@@ -179,8 +189,18 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if spell.modes == 0 {
         return targets_feasible(cx, spell, o.slot, seat);
     }
-    let mode = mode_of(cx.g, o).trailing_zeros();
-    feasible_mode(cx, prog, spell, o.slot, seat, mode)
+    // An unwritten word reads as one mode past any (`pick::Ranges::new`).
+    let mut word = match mode_of(cx.g, o) {
+        0 => 1 << 31,
+        w => w,
+    };
+    while word != 0 {
+        if !feasible_mode(cx, prog, spell, o.slot, seat, word.trailing_zeros())? {
+            return Ok(false);
+        }
+        word &= word - 1;
+    }
+    Ok(true)
 }
 
 /// 601.2e: every target stack object `o` has chosen is still legal (CR
@@ -192,13 +212,75 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let rg = range(cx.g, prog, spell, o);
-    let t = targets_of(cx.g, o, rg.end);
+    let t = targets_of(cx.g, o, rg.end());
     let by = controller(cx.g, o);
     let colours = target::source_colours(cx, o.to_u32())?;
-    for (spec, v) in spell.targets.iter().zip(t).take(rg.end).skip(rg.start) {
+    let each = spell.targets.iter().zip(t).enumerate().take(rg.end());
+    for (_, (spec, v)) in each.filter(|e| rg.has(e.0)) {
         if !target::legal(cx, spec, v, (by, o.to_u32()), colours)? {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+/// Stage 2 of the `Cast` frame (CR 601.2c): the next target of the chosen
+/// modes from the cursor on, skipping the targets of the modes not chosen
+/// (700.2c), else 601.2d when the spell divides, else 601.2e.
+pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    seat: u8,
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    let i = cx.read(at + CURSOR, 1) as usize;
+    let prog = cx.env.derive.prog;
+    let Some(next) = range(cx.g, prog, spell, o).next_from(i) else {
+        // 601.2d follows the targets when the spell divides.
+        if spell.divide > 0 {
+            cx.set(at + CURSOR, 1, 0)?;
+            cx.set_pc(f.at, stage::DIVIDE)?;
+        } else {
+            cx.set_pc(f.at, stage::CHECK)?;
+        }
+        return Ok(Flow::Continue);
+    };
+    if next != i {
+        cx.set(at + CURSOR, 1, next as u64)?;
+    }
+    Ok(ask(seat))
+}
+
+/// The surcharge stack object `o`'s chosen modes add to its total (CR
+/// 702.120a, 601.2f): `ModePick::surcharge` once for each mode past the
+/// first; `None` for a spell that is not modal (one test) or adds nothing.
+pub(super) fn surcharge<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    o: ObjRef,
+) -> Option<gx_prog::spell::Pips> {
+    if spell.modes == 0 {
+        return None;
+    }
+    surcharge_modal(g, prog, spell, o)
+}
+
+/// [`surcharge`] of a modal spell, out of line.
+#[inline(never)]
+fn surcharge_modal<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    spell: &Spell<'_>,
+    o: ObjRef,
+) -> Option<gx_prog::spell::Pips> {
+    let pick = prog.mode_pick(spell.routine);
+    let extra = mode_of(g, o).count_ones().saturating_sub(1);
+    if extra == 0 || pick.surcharge == [0; 8] {
+        return None;
+    }
+    let n = u8::try_from(extra).unwrap_or(u8::MAX);
+    Some(pick.surcharge.map(|p| p.saturating_mul(n)))
 }
