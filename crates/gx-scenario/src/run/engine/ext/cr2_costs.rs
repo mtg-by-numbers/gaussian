@@ -13,7 +13,31 @@ use crate::run::Refusal;
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
     match (f.word, f.args.as_slice()) {
         ("mana-value", [Arg::Handle(h), Arg::Int(want)]) => mana_value(g, h, *want),
+        ("castable-yard" | "not-castable-yard", [Arg::Handle(h)]) => {
+            yard_castable(g, h, f.word == "castable-yard")
+        }
         _ => Observed::Unknown,
+    }
+}
+
+/// Whether the pending decision lists casting the card the handle names from
+/// its owner's graveyard by a permission at its own cost (mode [`YARD`],
+/// CR 601.3).
+fn yard_castable<G: Layout>(g: &mut Game<G>, h: &str, want: bool) -> Observed {
+    let Some(si) = g.follow(h) else {
+        return Observed::Differs("the card is in no zone".into());
+    };
+    let action = code(
+        class::CAST,
+        gx_core::control::cast::operand(si as u16, 0, YARD),
+    );
+    match g.listed(action) {
+        Ok(l) if l == want => Observed::Holds,
+        Ok(l) => Observed::Differs(format!("castable from the graveyard {l}")),
+        Err(e) => Observed::Broken(format!(
+            "{}: the engine failed while observing: {e}",
+            if want { "castable-yard" } else { "not-castable-yard" }
+        )),
     }
 }
 
@@ -43,9 +67,14 @@ pub(in crate::run::engine) fn setup<G: Layout>(_g: &mut Game<G>, f: &ExtFact) ->
 /// graveyard (`gx_core::control::cast::origin::FLASHBACK`, CR 702.34a, 118.9).
 const FLASHBACK: u8 = 8;
 
-/// The answers `costs` gives the verb `a`: `cast @h as flashback [x N]
-/// [target SEAT|@h]... [pay @h [N]]...`, the cast with the card's
-/// alternative cost (CR 118.9, 601.2b); `None` for every other verb.
+/// The cast-as mode of a spell cast from the graveyard by a permission at its
+/// own cost (`gx_core::control::cast::origin::YARD`, CR 601.3).
+const YARD: u8 = 9;
+
+/// The answers `costs` gives the verb `a`: `cast @h as flashback|yard [x N]
+/// [target SEAT|@h]... [pay @h [N]]...`, the cast by the permission the card
+/// has from its owner's graveyard (CR 118.9, 601.2b, 601.3); `None` for every
+/// other verb.
 pub(in crate::run::engine) fn answers<G: Layout>(
     g: &mut Game<G>,
     a: &Action,
@@ -56,15 +85,26 @@ pub(in crate::run::engine) fn answers<G: Layout>(
     let [Arg::Handle(h), Arg::Word(as_), Arg::Word(how), rest @ ..] = a.args.as_slice() else {
         return None;
     };
-    if as_ != "as" || how != "flashback" {
+    if as_ != "as" {
         return None;
     }
-    Some(flashback(g, h, rest))
+    let mode = match how.as_str() {
+        "flashback" => FLASHBACK,
+        "yard" => YARD,
+        _ => return None,
+    };
+    Some(cast_mode(g, h, how, mode, rest))
 }
 
-fn flashback<G: Layout>(g: &mut Game<G>, h: &str, rest: &[Arg]) -> Result<Vec<Answer>, Refusal> {
+fn cast_mode<G: Layout>(
+    g: &mut Game<G>,
+    h: &str,
+    how: &str,
+    mode: u8,
+    rest: &[Arg],
+) -> Result<Vec<Answer>, Refusal> {
     let slot = g.slot_of(h)?;
-    let cast = gx_core::control::cast::operand(slot as u16, 0, FLASHBACK);
+    let cast = gx_core::control::cast::operand(slot as u16, 0, mode);
     let mut out = vec![Answer {
         want: code(class::CAST, cast),
         alt: None,
@@ -73,7 +113,7 @@ fn flashback<G: Layout>(g: &mut Game<G>, h: &str, rest: &[Arg]) -> Result<Vec<An
     let mut it = rest.iter().peekable();
     while let Some(k) = it.next() {
         let Arg::Word(w) = k else {
-            return Err(refused(format!("cast as flashback: a key word, not {k:?}")));
+            return Err(refused(format!("cast as {how}: a key word, not {k:?}")));
         };
         let (kind, want) = match (w.as_str(), it.next()) {
             ("x", Some(Arg::Int(n))) => (Kind::Announce, code(class::CHOOSE, *n as u32)),
@@ -92,7 +132,7 @@ fn flashback<G: Layout>(g: &mut Game<G>, h: &str, rest: &[Arg]) -> Result<Vec<An
                 let o = gx_core::control::activate::operand(g.slot_of(p)? as u16, i);
                 (Kind::Pay, code(class::MANA, o))
             }
-            (w, v) => return Err(refused(format!("cast as flashback {w} {v:?}"))),
+            (w, v) => return Err(refused(format!("cast as {how} {w} {v:?}"))),
         };
         out.push(Answer {
             want,

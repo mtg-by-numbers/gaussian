@@ -78,11 +78,13 @@ impl Book {
                 flags: flag::TAP_PAY,
                 pips: [1, 1, 1, 1, 1, 0, 0, 1],
                 per_types: CREATURE,
+                ..Default::default()
             }],
             improvise_rec: [Casting {
                 flags: flag::TAP_PAY,
                 pips: [0, 0, 0, 0, 0, 0, 0, 1],
                 per_types: ARTIFACT,
+                ..Default::default()
             }],
         }
     }
