@@ -1,481 +1,47 @@
 //! Edge-case tests for target LKI, kicked multi-target spells with illegal
-//! targets, countered stack abilities, self-exiling spells, and reused stack
-//! copy slots (#1425 items 1, 2, 3; CR 608.2b, 608.2h, 701.6a, 113.7, 400.7).
+//! targets, dead-register propagation, damage source guards, countered stack
+//! abilities, self-exiling spells, and reused stack copy slots (#1425 items
+//! 1-3, #1458 item 18, #1460 item 38; CR 120.1, 120.2, 608.2b, 608.2h, 701.6a,
+//! 113.7, 400.7).
 //!
 //! Every engine run is armed: zero allocations.
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::{CREATURE, ENCHANTMENT, INSTANT};
+mod target_lki_support;
+
 use gx_core::act;
-use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
-use gx_core::exec::zone_code;
-use gx_core::legal::{
-    arg_of, class, class_of,
-    operand::{Action, OBJECT_BASE, decode},
-};
-use gx_log::log::FullRing;
-use gx_prog::casting::{self, Casting};
+use gx_core::control::DecisionKind;
+use gx_core::exec::ExecError;
+use gx_core::legal::operand::OBJECT_BASE;
 use gx_prog::filter::prop;
-use gx_prog::op::assemble;
-use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Spell, Target, Timing};
+use gx_prog::op::Opcode;
 use gx_state::event::{EmitStore, Event, EventKind as K};
-use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
-use gx_state::rng::Xoshiro256;
-use gx_state::scratch::n4::Scratch;
+use gx_state::journal::Full;
 use gx_state::store::d01_store_identity_zones::Lki;
-use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::derive::PullCx;
-
-type St = n4::Store;
-type Dv = n4::Derived;
-
-const SPELL_A: u16 = 1;
-const SPELL_B: u16 = 2;
-const BEAR: u16 = 3;
-const ACTIVATOR: u16 = 4;
-
-const RT_A: u16 = 11;
-const RT_B: u16 = 12;
-const RT_ACT: u16 = 13;
-
-const ONE_OBJECT: [Target; 1] = [Target::plain(1 << zone_code::BATTLEFIELD, 0, false)];
-const ONE_STACK: [Target; 1] = [Target::plain(1 << zone_code::STACK, 0, false)];
-const OBJECT_AND_PLAYER: [Target; 2] = [
-    Target::plain(1 << zone_code::BATTLEFIELD, 0, false),
-    Target::plain(0, 0, true),
-];
-
-const DECK: [u16; 20] = [SPELL_A; 20];
-
-struct Book {
-    ops_a: [Op; 32],
-    n_a: usize,
-    targets_a: &'static [Target],
-    kicker_a: bool,
-    ops_b: [Op; 32],
-    n_b: usize,
-    targets_b: &'static [Target],
-    act_ops: [Op; 8],
-    n_act: usize,
-}
-
-impl Book {
-    fn new(text_a: &str, targets_a: &'static [Target], kicker_a: bool) -> Self {
-        let mut ops_a = [Op::ZERO; 32];
-        let n_a = assemble(text_a, &mut ops_a).expect("spell A assembles") + 1;
-        let mut ops_b = [Op::ZERO; 32];
-        let n_b = assemble("RET", &mut ops_b).expect("spell B assembles") + 1;
-        let mut act_ops = [Op::ZERO; 8];
-        let n_act = assemble("GAIN_LIFE ctx.controller, #5\nRET", &mut act_ops)
-            .expect("activator assembles")
-            + 1;
-        Self {
-            ops_a,
-            n_a,
-            targets_a,
-            kicker_a,
-            ops_b,
-            n_b,
-            targets_b: &ONE_OBJECT,
-            act_ops,
-            n_act,
-        }
-    }
-
-    fn with_spell_b(mut self, text_b: &str, targets_b: &'static [Target]) -> Self {
-        let mut ops_b = [Op::ZERO; 32];
-        let n_b = assemble(text_b, &mut ops_b).expect("spell B assembles") + 1;
-        self.ops_b = ops_b;
-        self.n_b = n_b;
-        self.targets_b = targets_b;
-        self
-    }
-
-    fn spell_a(&self) -> Spell<'_> {
-        Spell {
-            cost: [0; 8],
-            targets: self.targets_a,
-            timing: Timing::Instant,
-            ops: &self.ops_a[..self.n_a],
-            regs: 6,
-            routine: RT_A,
-            ..Spell::EMPTY
-        }
-    }
-
-    fn spell_b(&self) -> Spell<'_> {
-        Spell {
-            cost: [0; 8],
-            targets: self.targets_b,
-            timing: Timing::Instant,
-            ops: &self.ops_b[..self.n_b],
-            regs: 6,
-            routine: RT_B,
-            ..Spell::EMPTY
-        }
-    }
-}
-
-const FREE_KICKER: [Casting; 1] = [Casting {
-    flags: casting::flag::KICK,
-    pips: [0; 8],
-    ..Casting::NONE
-}];
-
-impl Program for Book {
-    fn face(&self, card: u16, _: u8) -> Face {
-        match card {
-            SPELL_A | SPELL_B => Face {
-                types: INSTANT,
-                ..Face::default()
-            },
-            BEAR => Face {
-                types: CREATURE,
-                power: 3,
-                toughness: 3,
-                ..Face::default()
-            },
-            ACTIVATOR => Face {
-                types: ENCHANTMENT,
-                ..Face::default()
-            },
-            _ => Face::default(),
-        }
-    }
-
-    fn statics(&self, _: u16, _: u8) -> &[Static] {
-        &[]
-    }
-
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
-    }
-
-    fn has_casting(&self) -> bool {
-        self.kicker_a
-    }
-
-    fn casting(&self, card: u16, _: u8) -> &[Casting] {
-        if card == SPELL_A && self.kicker_a {
-            &FREE_KICKER
-        } else {
-            &[]
-        }
-    }
-
-    fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        match card {
-            SPELL_A => Some(self.spell_a()),
-            SPELL_B => Some(self.spell_b()),
-            _ => None,
-        }
-    }
-
-    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        match r {
-            RT_A => Some(self.spell_a()),
-            RT_B => Some(self.spell_b()),
-            _ => None,
-        }
-    }
-
-    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
-        (card == ACTIVATOR && i == 0).then(|| Ability {
-            cost: [0; 8],
-            tap: false,
-            mana: false,
-            effect: Spell {
-                cost: [0; 8],
-                timing: Timing::Instant,
-                ops: &self.act_ops[..self.n_act],
-                regs: 1,
-                routine: RT_ACT,
-                ..Spell::EMPTY
-            },
-            costs: &[],
-            identity: 0,
-            zone: 0,
-        })
-    }
-
-    fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        (r == RT_ACT)
-            .then(|| self.ability(ACTIVATOR, 0, 0))
-            .flatten()
-    }
-}
-
-#[derive(Default)]
-struct Log {
-    ring: FullRing,
-    pop_counter_count: usize,
-}
-
-impl FullLog for Log {
-    fn append(&mut self, ev: &Event) {
-        if ev.event_kind() == Some(K::PopStack) && ev.cause == Cause::Counter as u8 {
-            self.pop_counter_count += 1;
-        }
-        self.ring.append(ev);
-    }
-    fn mark(&self) -> FullMark {
-        self.ring.mark()
-    }
-    fn check(&self, mark: FullMark) -> Result<(), FullLogError> {
-        self.ring.check(mark)
-    }
-    fn restore(&mut self, mark: FullMark) -> Result<(), FullLogError> {
-        self.ring.restore(mark)
-    }
-}
-
-struct World {
-    g: Box<St>,
-    d: Box<Dv>,
-    x: Box<Scratch>,
-    book: Book,
-    log: Log,
-}
-
-impl World {
-    fn new(book: Book, life: u32) -> Self {
-        let mut w = Self {
-            g: Box::new(St::EMPTY),
-            d: Box::new(Dv::ZERO),
-            x: Box::new(Scratch::ZERO),
-            book,
-            log: Log::default(),
-        };
-        w.g.set_rng(&Xoshiro256::from_seed(7));
-        let decks: [&[u16]; 4] = [&DECK; 4];
-        w.with(|cx| {
-            game::start(
-                cx,
-                &Setup {
-                    decks: &decks,
-                    life,
-                    format: 0,
-                },
-            )
-            .unwrap();
-        });
-        w
-    }
-
-    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, Full, Log, St, StoreRng>) -> R) -> R {
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        let mut cx = Ctx::<Full, Log, St, StoreRng>::new(
-            &mut *self.g,
-            &mut *self.d,
-            &mut self.log,
-            &mut env,
-        );
-        f(&mut cx)
-    }
-
-    fn step(&mut self) -> Outcome {
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        step::<Full, Log, St, StoreRng>(&mut self.g, &mut self.d, &mut self.log, &mut env).unwrap()
-    }
-
-    fn apply(&mut self, d: &Decision, i: u16) -> Outcome {
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
-        apply::<Full, Log, St, StoreRng>(
-            &mut self.g,
-            &mut self.d,
-            &mut self.log,
-            &mut env,
-            d.tag,
-            i,
-        )
-        .unwrap()
-    }
-
-    fn code(&mut self, d: &Decision, i: u16) -> u32 {
-        let posing = d.frame;
-        self.with(|cx| {
-            let f = cx.frame(posing).unwrap();
-            gx_core::legal::nth(cx, f, d.kind, u32::from(i)).unwrap()
-        })
-    }
-
-    fn life(&self, seat: usize) -> i32 {
-        self.g.seats[seat].life
-    }
-
-    fn stack_len(&self) -> usize {
-        self.g.zones[zone::stack(4) as usize].len as usize
-    }
-
-    fn stack_top(&self) -> ObjRef {
-        let seg = zone::segment(
-            &self.g.order,
-            &self.g.zones,
-            &n4::ZONE_HEADER_IDX,
-            zone::stack(4),
-        );
-        let slot = *seg.first().expect("non-empty stack");
-        ObjRef {
-            slot,
-            incarnation: self.g.slots[usize::from(slot)].incarnation,
-        }
-    }
-
-    fn zone_of(&self, o: ObjRef) -> u8 {
-        self.g.slots[usize::from(o.slot)].zone
-    }
-
-    fn put_in(&mut self, card: u16, seat: u8, zn: u8) -> ObjRef {
-        let slot = (0..self.g.slots.len())
-            .find(|&i| zone::bit(&self.g.free, i))
-            .expect("free slot");
-        let o = self.with(|cx| {
-            let b = cx.batch().unwrap();
-            let ev = Event::zone_move(b, slot as u32, pack_dest(zn, Pos::Bottom), Cause::Create)
-                .with_b(u32::from(card) | (u32::from(seat) << 24));
-            cx.emit_with(&ev, &[]).unwrap()
-        });
-        let s = &mut self.g.slots[usize::from(o.slot)];
-        s.set_owner(seat);
-        s.set_controller(seat);
-        o
-    }
-
-    fn put_bf(&mut self, card: u16, seat: u8) -> ObjRef {
-        self.put_in(card, seat, zone::battlefield(4))
-    }
-
-    fn exile_now(&mut self, o: ObjRef) {
-        let owner = self.g.slots[usize::from(o.slot)].owner() as usize;
-        self.with(|cx| {
-            let b = cx.batch().unwrap();
-            let ev = Event::zone_move(
-                b,
-                o.to_u32(),
-                pack_dest(zone::exile(owner), Pos::Top),
-                Cause::Effect,
-            );
-            cx.emit_with(&ev, &[]).unwrap()
-        });
-    }
-
-    fn until_priority(&mut self, seat: u8) -> Decision {
-        let mut o = self.step();
-        for _ in 0..2000 {
-            let d = decision(o);
-            if d.kind == DecisionKind::Priority && d.seat == seat {
-                return d;
-            }
-            o = self.apply(&d, 0);
-        }
-        panic!("priority for seat {seat} never arrived");
-    }
-
-    fn pass_until_priority(&mut self, mut d: Decision, seat: u8) -> Decision {
-        for _ in 0..64 {
-            if d.kind == DecisionKind::Priority && d.seat == seat {
-                return d;
-            }
-            d = decision(self.apply(&d, 0));
-        }
-        panic!("priority for seat {seat} never arrived");
-    }
-
-    fn find_cast(&mut self, d: &Decision, card_obj: ObjRef) -> u16 {
-        for i in 0..d.count {
-            let code = self.code(d, i);
-            if class_of(code) == class::CAST
-                && let Action::Cast { slot, .. } = decode(code)
-                && slot == card_obj.slot
-            {
-                return i;
-            }
-        }
-        panic!("no cast action for slot {}", card_obj.slot);
-    }
-
-    fn find_cast_any(&mut self, d: &Decision) -> u16 {
-        for i in 0..d.count {
-            if class_of(self.code(d, i)) == class::CAST {
-                return i;
-            }
-        }
-        panic!("no cast action");
-    }
-
-    fn find_activate(&mut self, d: &Decision, perm: ObjRef) -> u16 {
-        for i in 0..d.count {
-            let code = self.code(d, i);
-            if class_of(code) == class::ACTIVATE
-                && let Action::Activate { slot, .. } = decode(code)
-                && slot == perm.slot
-            {
-                return i;
-            }
-        }
-        panic!("no activate action for slot {}", perm.slot);
-    }
-
-    fn choose(&mut self, t: &Decision, want: u32) -> u16 {
-        (0..t.count)
-            .find(|&i| arg_of(self.code(t, i)) == want)
-            .unwrap_or_else(|| panic!("no candidate {want}"))
-    }
-
-    fn resolve(&mut self, mut d: Decision) -> Decision {
-        for _ in 0..64 {
-            if d.kind == DecisionKind::Priority && self.stack_len() == 0 {
-                return d;
-            }
-            d = decision(self.apply(&d, 0));
-        }
-        panic!("resolution never ended");
-    }
-}
-
-fn decision(o: Outcome) -> Decision {
-    match o {
-        Outcome::Decision(d) => d,
-        other => panic!("{other:?}"),
-    }
-}
+use target_lki_support::{
+    ACTIVATOR, BEAR, Book, Log, OBJECT_AND_PLAYER, ONE_OBJECT, ONE_STACK, SPELL_A, SPELL_B, St,
+    World, decision,
+};
 
 /// #1425 item 1 (CR 608.2b): a kicked multi-target spell whose target 0 became
 /// illegal before resolution keeps copied register `r2` dead instead of
 /// fabricating `ChEntry::ZERO` (`Seat(0)` / `0`) from free `r.lki[0]`.
 #[test]
 fn kicked_spell_with_illegal_target_keeps_copied_register_dead() {
-    // Part A: GET #CONTROLLER on copied dead register must not hit Seat(0).
     let text_ctl = format!(
         "LOAD r2, r0\nDESTROY r0\nGET r3, r2, #{}\nLOSE_LIFE r3, #3\nGAIN_LIFE r1, #2\nRET",
         prop::CONTROLLER
     );
     let mut w = World::new(Book::new(&text_ctl, &OBJECT_AND_PLAYER, true), 40);
     let armed = gx_alloc::check::arm();
-    let bear = w.put_bf(BEAR, 2);
-    let d = w.until_priority(1);
-    let cast_i = w.find_cast_any(&d);
-    let d_kick = decision(w.apply(&d, cast_i));
-    assert_eq!(d_kick.kind, DecisionKind::Choose);
-    let t0 = decision(w.apply(&d_kick, 1)); // kick!
-    let i0 = w.choose(&t0, OBJECT_BASE + u32::from(bear.slot));
-    let t1 = decision(w.apply(&t0, i0));
-    let i1 = w.choose(&t1, 1); // Seat 1
-    let p = decision(w.apply(&t1, i1));
+    let p = w.cast_kicked_with_exiled_bear();
     let top = w.stack_top();
     assert_eq!(w.g.slots[usize::from(top.slot)].stack_source, 0);
     assert_eq!(w.g.slots[usize::from(top.slot)].cast_flags & 1, 1);
 
-    // Target 0 leaves before resolution so r0 is dead while target 1 stays legal.
-    w.exile_now(bear);
     let _ = w.resolve(p);
     assert_eq!(w.life(1), 42, "Seat 1 gains 2 from legal target 1");
     assert_eq!(
@@ -484,31 +50,131 @@ fn kicked_spell_with_illegal_target_keeps_copied_register_dead() {
         "Seat 0 must not lose 3 life from fabricated ChEntry::ZERO controller"
     );
     assert_eq!(armed.disarm(), 0);
+}
 
-    // Part B: GET #POWER on copied dead register must leave r3 dead, not live 0.
-    let text_pow = format!(
-        "LOAD r2, r0\nDESTROY r0\nGET r3, r2, #{}\nADD r4, r3, #1\nLOSE_LIFE r1, r4\nGAIN_LIFE r1, #2\nRET",
+/// #1458 item 18 (CR 608.2b): deadness from an illegal target propagates
+/// through `MUL`, `ADD`, and comparisons so downstream ops do not see live `0`.
+#[test]
+fn illegal_target_dead_propagates_through_mul_add_and_cmp() {
+    let text = format!(
+        "LOAD r2, r0\nGET r3, r2, #{}\nMUL r4, r3, #2\nADD r5, r4, #1\nLOSE_LIFE r1, r5\nRET",
         prop::POWER
     );
-    let mut w2 = World::new(Book::new(&text_pow, &OBJECT_AND_PLAYER, true), 40);
-    let armed2 = gx_alloc::check::arm();
-    let bear2 = w2.put_bf(BEAR, 2);
-    let d = w2.until_priority(1);
-    let cast_i = w2.find_cast_any(&d);
-    let d_kick = decision(w2.apply(&d, cast_i));
-    let t0 = decision(w2.apply(&d_kick, 1));
-    let i0 = w2.choose(&t0, OBJECT_BASE + u32::from(bear2.slot));
-    let t1 = decision(w2.apply(&t0, i0));
-    let i1 = w2.choose(&t1, 1);
-    let p = decision(w2.apply(&t1, i1));
-    w2.exile_now(bear2);
-    let _ = w2.resolve(p);
+    let mut w = World::new(Book::new(&text, &OBJECT_AND_PLAYER, true), 40);
+    let armed = gx_alloc::check::arm();
+    let p = w.cast_kicked_with_exiled_bear();
+    let _ = w.resolve(p);
     assert_eq!(
-        w2.life(1),
-        42,
-        "Seat 1 gains 2 and loses 0 (GET #POWER on dead r2 stays dead, not live 0)"
+        w.life(1),
+        40,
+        "Seat 1 life must be unchanged (dead r3 -> dead r4 -> dead r5, not live 1)"
+    );
+    let regs = w
+        .exec_direct(&text, [0, 1, 0, 0, 0, 0, 0, 0], 1 << 0)
+        .expect("direct exec succeeds");
+    assert_ne!(
+        regs.dead & (1 << 4),
+        0,
+        "r4 must be dead after MUL on dead r3"
+    );
+    assert_ne!(
+        regs.dead & (1 << 5),
+        0,
+        "r5 must be dead after ADD on dead r4"
+    );
+    assert_eq!(
+        w.life(1),
+        40,
+        "Seat 1 life still unchanged after direct exec"
+    );
+    assert_eq!(armed.disarm(), 0);
+}
+
+/// #1458 item 18 (CR 608.2b): `EQ`, `COUNT_COUNTERS`, and `GET_TALLY` kill
+/// their destination register when given a dead input instead of leaving live `0`.
+#[test]
+fn illegal_target_dead_propagates_through_eq_count_counters_and_get_tally() {
+    // EQ on dead r3 kills r4 so neither a follow-up `EQ r5, r4, #0` nor a prior
+    // live `1` in r4 can make `JUMP_IF` fire.
+    let text_eq = format!(
+        "LOAD r2, r0\nGET r3, r2, #{}\nEQ r4, r3, #0\nEQ r5, r4, #0\nJUMP_IF r5, #6\nRET\nLOSE_LIFE r1, #3\nRET",
+        prop::POWER
+    );
+    let mut w = World::new(Book::new(&text_eq, &OBJECT_AND_PLAYER, true), 40);
+    let armed = gx_alloc::check::arm();
+    let p = w.cast_kicked_with_exiled_bear();
+    let _ = w.resolve(p);
+    assert_eq!(
+        w.life(1),
+        40,
+        "EQ on dead r3 must kill r4 and not trigger JUMP_IF"
+    );
+    let r_eq = w
+        .exec_direct(&text_eq, [0, 1, 0, 0, 1, 0, 0, 0], 1 << 0)
+        .unwrap();
+    assert_ne!(
+        r_eq.dead & (1 << 4),
+        0,
+        "r4 must be dead after EQ on dead r3"
+    );
+    assert_ne!(
+        r_eq.dead & (1 << 5),
+        0,
+        "r5 must be dead after EQ on dead r4"
+    );
+
+    // COUNT_COUNTERS on dead r0 kills r4 so ADD + LOSE_LIFE does nothing.
+    assert_eq!(armed.disarm(), 0);
+    let text_cc = "COUNT_COUNTERS r4, r0, #1\nADD r5, r4, #1\nLOSE_LIFE r1, r5\nRET";
+    let mut w2 = World::new(Book::new(text_cc, &OBJECT_AND_PLAYER, true), 40);
+    let armed2 = gx_alloc::check::arm();
+    let p2 = w2.cast_kicked_with_exiled_bear();
+    let _ = w2.resolve(p2);
+    assert_eq!(w2.life(1), 40, "COUNT_COUNTERS on dead r0 must kill r4");
+    let r_cc = w2
+        .exec_direct(text_cc, [0, 1, 0, 0, 0, 0, 0, 0], 1 << 0)
+        .unwrap();
+    assert_ne!(
+        r_cc.dead & (1 << 4),
+        0,
+        "r4 must be dead after COUNT_COUNTERS"
     );
     assert_eq!(armed2.disarm(), 0);
+
+    // GET_TALLY on dead r0 kills r4 so ADD + LOSE_LIFE does nothing.
+    let text_gt = "GET_TALLY r4, r0, #0\nADD r5, r4, #1\nLOSE_LIFE r1, r5\nRET";
+    let mut w3 = World::new(Book::new(text_gt, &OBJECT_AND_PLAYER, true), 40);
+    let armed3 = gx_alloc::check::arm();
+    let p3 = w3.cast_kicked_with_exiled_bear();
+    let _ = w3.resolve(p3);
+    assert_eq!(w3.life(1), 40, "GET_TALLY on dead r0 must kill r4");
+    let r_gt = w3
+        .exec_direct(text_gt, [0, 1, 0, 0, 0, 0, 0, 0], 1 << 0)
+        .unwrap();
+    assert_ne!(r_gt.dead & (1 << 4), 0, "r4 must be dead after GET_TALLY");
+    assert_eq!(armed3.disarm(), 0);
+}
+
+/// #1460 item 38 (CR 120.1, 120.2): only objects can be the source of damage,
+/// never a player seat; `DEAL_DAMAGE` rejects a seat source with `Operand`.
+#[test]
+fn deal_damage_rejects_seat_as_source() {
+    let mut w = World::new(Book::new("RET", &ONE_OBJECT, false), 40);
+    let armed = gx_alloc::check::arm();
+    let bear = w.put_bf(BEAR, 1);
+    let text = "DEAL_DAMAGE ctx.controller, r0, #2\nRET";
+    for to in [bear.to_u32(), 1u32] {
+        let err = w.exec_direct(text, [to, 0, 0, 0, 0, 0, 0, 0], 0);
+        assert_eq!(
+            err,
+            Err(ExecError::Operand {
+                pc: 0,
+                op: Opcode::DealDamage,
+            }),
+            "seat source must be rejected for recipient {to}"
+        );
+    }
+    assert_eq!(armed.disarm(), 0);
 }
 
 /// #1425 item 2 (CR 608.2h, 701.6a, 113.7): countering a stack ability target

@@ -56,11 +56,10 @@ pub(super) fn row(d: &Def, i: usize, mutation: Mutation, row: &mut Row) -> Resul
         );
         let mut lines: Vec<String> = Vec::new();
         if u.when == UntilWhen::Leaves && !skip_guard {
-            let exit_pc = if skip_link { 6 } else { 7 };
-            lines.push("LOAD r7, #0".into());
             lines.push("GET r6, ctx.self, #5".into());
             lines.push("ADD r7, r6, #1".into());
-            lines.push(format!("JUMP_IF_NOT r7, #{exit_pc}"));
+            lines.push("JUMP_IF r7, #4".into());
+            lines.push("RET".into());
         }
         lines.push(match u.action {
             UntilAction::Exile => "EXILE r0".into(),
