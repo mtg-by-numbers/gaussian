@@ -35,10 +35,15 @@ impl<B: MarkOps> Regions<'_, B> {
             let si = self.live(ev.a)?;
             // An activated ability's object holds no LKI references (D17).
             // One that already holds LKI, or names a player (`SUBJECT_SEAT`,
-            // its `cast_x` a seat, D-M5), was put once.
+            // its `cast_x` a seat, D-M5), or that a first put already filled
+            // from a batch trigger (`choice_at`, CR 603.2c) or an amount-only
+            // one (`counters_1`, "Event words", 08) was put once.
             if self.ability_lki(si) != [NO_LKI; 2]
                 || self.slots.get(si).is_none_or(|x| {
-                    x.stack_source == 0 || x.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0
+                    x.stack_source == 0
+                        || x.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0
+                        || x.choice_at != 0
+                        || x.counters_1 != 0
                 })
             {
                 return Err(bad);
