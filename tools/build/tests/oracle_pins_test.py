@@ -28,15 +28,11 @@ import sys
 import unittest
 
 
-# Crates whose card-data tests are scheduled for brief I479c (part of #479).
+# Crates whose card-data tests are scheduled for a later brief (part of #479).
 # Drop each entry as its crate adds `card_data = [...]` in BUILD.bazel; the
 # guard fails if any crate listed here already declares `card_data`.
 PENDING_CARD_DATA_CRATES = frozenset({
     "gx-client",
-    "gx-encode",
-    "gx-policy",
-    "gx-server",
-    "gx-web",
 })
 
 CARD_DATA_PATTERN = re.compile(r"default_dir\(|real::|Release::open")

@@ -52,6 +52,7 @@ gx_tests(
         "real_attached",
         "real_casting",
         "real_cmdr_mana",
+        "real_combat_tax",
         "real_commander",
         "real_costred",
         "real_cycling",

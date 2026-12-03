@@ -263,9 +263,12 @@ web_client() {
 }
 
 # The card-data tests (census floors, real-card games and sessions) read the pinned release
-# through GX_ORACLE_DIR, the only way a sandboxed test can find it. The gate names it here, so
-# every host runs them the same way; with the release linked a missing or broken file fails
-# the test. Without the link they skip locally (said out loud) and the step fails under CI=true.
+# through the `@oracle_grammar` repository rule (tools/build/oracle.bzl), which finds the release
+# through GX_ORACLE_DIR, else GX_CARD_DATA, else the fetch cache, and fails the build when a
+# pinned file's SHA-256 disagrees; each test then gets a read-only runfiles symlink, so its cache
+# key holds the data. Both variables are read by the rule, not the test, hence --repo_env. With
+# the release linked a missing or broken file fails the step; without it the rule finds the cache
+# itself, or the data tests skip (said out loud), and the step fails under CI=true.
 # Bazel's exit 3 is failed tests; when every one of them timed out (the build events say), the
 # tests go into the timeout list and the step is a timeout, not a failure. TARGETS are the
 # patterns of this shard; GX_JOBS is the runner's core budget.
@@ -274,7 +277,7 @@ TARGETS=()
 bazel_test() {
 	local dir args=(test "--build_event_json_file=$BEP") rc t
 	if dir=$(realpath -e .cards/oracle-grammar 2>/dev/null); then
-		args+=("--test_env=GX_ORACLE_DIR=$dir" --test_env=GX_ORACLE_REQUIRE=1)
+		args+=("--repo_env=GX_ORACLE_DIR=$dir" --repo_env=GX_ORACLE_REQUIRE=1)
 	elif [ "${CI:-}" = true ]; then
 		echo "gate: .cards/oracle-grammar is not linked (tools/cards/fetch.sh links it): the card-data tests would skip"
 		return 1
