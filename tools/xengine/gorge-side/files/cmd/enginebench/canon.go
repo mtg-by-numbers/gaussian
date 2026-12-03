@@ -113,23 +113,24 @@ type canonGame struct {
 	verbose   bool
 	st        *canonStats
 
-	k          uint32
-	canon      uint32
-	native     uint32
-	elided     uint32
-	declCached bool // the bot view of the open declaration is cached
-	stopped    bool
-	ctxAct     uint8
-	ctxSrc     state.ObjID
-	chance0    uint64
-	noted      bool
-	line       []byte
-	pbuf       []byte
-	vbuf       []byte
-	optsBuf    []uint64
-	view       xcanon.BotView
-	proj       canonProjector
-	bfObjs     []bfObj
+	k           uint32
+	canon       uint32
+	native      uint32
+	elided      uint32
+	declCached  bool // the bot view of the open declaration is cached
+	stopped     bool
+	ctxAct      uint8
+	ctxSrc      state.ObjID
+	ctxStackTop state.ObjID
+	chance0     uint64
+	noted       bool
+	line        []byte
+	pbuf        []byte
+	vbuf        []byte
+	optsBuf     []uint64
+	view        xcanon.BotView
+	proj        canonProjector
+	bfObjs      []bfObj
 }
 
 // emit writes the record in c.line to the sink.
@@ -226,6 +227,33 @@ func (c *canonGame) ctx(seat state.PlayerID) xcanon.CanonCtx {
 	return cx
 }
 
+// triggerTopAfterCtx reports whether the triggered ability at topID could
+// have been placed after any recorded cast/activation context rather than
+// already sitting on the stack when the player chose that cast/activation.
+func (c *canonGame) triggerTopAfterCtx(topID state.ObjID) bool {
+	if c.ctxAct == 0 || c.ctxSrc == 0 {
+		return true
+	}
+	if c.ctxStackTop != 0 && topID == c.ctxStackTop {
+		return false
+	}
+	stack := c.e.G.Stack
+	switch c.ctxAct {
+	case xcanon.ActCast:
+		o := c.e.G.Obj(c.ctxSrc)
+		return o != nil && o.Zone == state.ZStack && o.ID != topID
+	case xcanon.ActActivate:
+		for i := len(stack) - 2; i >= 0; i-- {
+			if o := c.e.G.Obj(stack[i]); o != nil && o.Source == c.ctxSrc && state.StackKindOf(c.e.G, o) == state.StackKindActivated {
+				return true
+			}
+		}
+		return false
+	default:
+		return false
+	}
+}
+
 // triggerPlacementSource reports whether d is a target or mode choice made
 // while a triggered ability is being put on the stack, and returns that
 // trigger's source permanent (or 0 if source-less).
@@ -246,12 +274,30 @@ func (c *canonGame) triggerPlacementSource(d *decision.Decision) (state.ObjID, b
 	if d.Kind == decision.KModes && d.ResumeKind == "modes" && len(c.e.G.Stack) > 0 {
 		top := c.e.G.Obj(c.e.G.Stack[len(c.e.G.Stack)-1])
 		if top != nil && state.StackKindOf(c.e.G, top) == state.StackKindTriggered {
-			if d.Source == 0 || d.Source == top.Source {
+			if (d.Source == 0 || d.Source == top.Source) && c.triggerTopAfterCtx(top.ID) {
 				return top.Source, true
 			}
 		}
 	}
 	return 0, false
+}
+
+// isCastChoose reports whether a KChoose decision d belongs to the active
+// cast or activation (c.ctxAct / c.ctxSrc) rather than an interrupting
+// replacement, state-based, or non-cast choice.
+func (c *canonGame) isCastChoose(d *decision.Decision) bool {
+	if d.ResumeKind != "" || len(d.Options) == 0 {
+		return false
+	}
+	if d.Source != 0 && d.Source != c.ctxSrc {
+		return false
+	}
+	switch d.Options[0].Kind {
+	case "x", "discard", "sacrifice", "exile", "tapcost", "type", "yes", "no":
+		return true
+	default:
+		return false
+	}
 }
 
 // purpose is the canonical purpose of decision d (grain rule 10):
@@ -260,23 +306,31 @@ func (c *canonGame) triggerPlacementSource(d *decision.Decision) (state.ObjID, b
 // and mode choices while a triggered ability is put on the stack; 0 otherwise.
 func (c *canonGame) purpose(d *decision.Decision) uint64 {
 	if c.e != nil && (rules.TapePosed(c.e) || c.e.Suspended()) {
-		c.ctxAct, c.ctxSrc = 0, 0
+		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
 		return 0
 	}
 	if src, ok := c.triggerPlacementSource(d); ok {
-		c.ctxAct, c.ctxSrc = 0, 0
+		c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
 		if src == 0 {
 			return 0
 		}
 		return xcanon.Pack(xcanon.ActOrder, c.ref(src), 0, 0, c.ownerFlags(src))
 	}
-	if d.Kind == decision.KCommanderZone || d.Kind == decision.KTriggerOptional {
-		c.ctxAct, c.ctxSrc = 0, 0
+	switch d.Kind {
+	case decision.KCommanderZone, decision.KTriggerOptional:
 		return 0
-	}
-	if d.Kind == decision.KChoose && len(d.Options) > 0 && d.Options[0].Kind == "keep" {
-		c.ctxAct, c.ctxSrc = 0, 0
-		return 0
+	case decision.KModes:
+		if d.ResumeKind == "mana_unless" {
+			return 0
+		}
+	case decision.KChoose:
+		if len(d.Options) > 0 && d.Options[0].Kind == "keep" {
+			c.ctxAct, c.ctxSrc, c.ctxStackTop = 0, 0, 0
+			return 0
+		}
+		if !c.isCastChoose(d) {
+			return 0
+		}
 	}
 	if c.ctxAct == 0 || c.ctxSrc == 0 {
 		return 0
@@ -386,6 +440,13 @@ func (c *canonGame) declaredView(seat state.PlayerID, kind uint8, declared []xca
 func (c *canonGame) submit(d *decision.Decision, in decision.Intent) bool {
 	if c.stopped {
 		return false
+	}
+	if d.Kind == decision.KPriority {
+		if c.ctxAct != 0 && c.e != nil && c.e.G != nil && len(c.e.G.Stack) > 0 {
+			c.ctxStackTop = c.e.G.Stack[len(c.e.G.Stack)-1]
+		} else {
+			c.ctxStackTop = 0
+		}
 	}
 	if err := c.e.Submit(in); err != nil {
 		c.stop(xcanon.ClassUnencodable, fmt.Sprintf("gorge refused the %s answer: %v", d.Kind, err))
