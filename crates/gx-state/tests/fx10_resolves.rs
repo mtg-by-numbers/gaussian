@@ -252,11 +252,11 @@ fn other_rows_name_nothing() {
     }
 }
 
-/// CR 608.2h, 400.7: a `TargetLki` row names the `lki` image at `a`, the
-/// resolving object at `b`, and the tail entry at `c` — exactly the operands
-/// `fold_target_lki` reads. The frame owns `b`, so it may have left the stack
-/// (a self-exiling spell) and still resolve; a missing tail, another object,
-/// an entry past `n`, or an image index past the pool does not.
+/// CR 608.2h, 400.7: a `TargetLki` row names the payload word offset at `a`
+/// (checked by `fold_target_lki` against `payload.len()`, never `self.lki`),
+/// the resolving object at `b`, and the tail entry at `c`. The frame owns `b`,
+/// so it may have left the stack (a self-exiling spell) and still resolve; a
+/// missing tail, another object, or an entry past `n` does not.
 #[test]
 fn a_target_lki_row_names_the_frame_tail_entry_its_fold_writes() {
     let mut bare = World::new();
@@ -276,7 +276,10 @@ fn a_target_lki_row_names_the_frame_tail_entry_its_fold_writes() {
     assert!(!w.ok(&other, None), "another object");
     assert!(!w.ok(&tail(2), None), "c >= t.n");
     let past = tail(0).with_a(w.g.lki.len() as u32);
-    assert!(!w.ok(&past, None), "a past the lki pool");
+    assert!(
+        w.ok(&past, None),
+        "a is a payload word offset, not an lki pool index"
+    );
 }
 
 /// `PushAbility`, `TriggerPend`, `DelayedAdd` and `CeAdd` carry object refs
@@ -362,4 +365,34 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
             .with_cause(Cause::Discard as u8);
         assert_eq!(w.ok(&r, None), !NAMING.contains(&k), "{k:?}");
     }
+}
+
+/// #1456 item 9: `TargetLki`'s `a` operand is a word offset into `payload`,
+/// never an index into `self.lki` (`LKI_ROWS = 96` in `n4::Store`). Offsets
+/// at or past `lki.len()` (e.g., the 4th 32-word snapshot at offset 96 in a
+/// 128-word payload) must resolve true and fold cleanly.
+#[test]
+fn target_lki_accepts_payload_word_offset_at_or_past_lki_pool_len() {
+    use gx_state::event::emit::{bytes_to_words, lki_to_bytes};
+
+    let mut w = World::new();
+    let spell = w.put_stack();
+    w.resolve_frame(spell.to_u32(), 4);
+    let tail = |c: u32| row(K::TargetLki).with_a(0).with_b(spell.to_u32()).with_c(c);
+    assert!(
+        w.ok(&tail(0).with_a(w.g.lki.len() as u32), None),
+        "a == lki.len() is a valid payload word offset"
+    );
+    assert!(
+        w.ok(&tail(3).with_a(96), None),
+        "a == 96 (4th 32-word snapshot) is a valid payload word offset"
+    );
+    let mut payload = [0u16; 128];
+    let img = Lki {
+        old: 0x0102_0304,
+        ..Lki::ZERO
+    };
+    assert!(bytes_to_words(&lki_to_bytes(&img), &mut payload[96..128]));
+    emit::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &tail(3).with_a(96), &payload)
+        .expect("TargetLki at payload word offset 96 folds cleanly");
 }

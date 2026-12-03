@@ -409,10 +409,16 @@ impl<'a> World<'a> {
         }
     }
 
-    /// Marks slot `o`'s card as its seat's commander (CR 903.3).
+    /// Marks slot `o`'s card as its seat's commander (CR 903.3) via `Designate`
+    /// so `Derived` (`facet::DESIGNATION`) refreshes its signature commander bit.
     fn mark_commander(&mut self, o: ObjRef) {
-        let s = &mut self.g.slots[usize::from(o.slot)];
-        s.cmdr = (s.cmdr & !3) | CMDR_MARK;
+        let ev = Event::new(gx_state::event::EventKind::Designate, 0)
+            .with_a(o.to_u32())
+            .with_c(
+                u32::from(gx_state::event::designation::COMMANDER) | (u32::from(CMDR_MARK) << 8),
+            );
+        gx_state::event::emit::<NoJournal, (), St>(&mut *self.g, &mut *self.d, &mut (), &ev, &[])
+            .expect("designate commander");
     }
 
     fn pending_count(&mut self) -> usize {
@@ -590,7 +596,7 @@ fn departed_commander_token_copy_does_not_match_commander_filter() {
     let (s0, s1) = w.main1();
     w.spawn(s0, WATCH_CMDR, false);
     let copy = w.spawn(s1, PLAIN_UNIT, true);
-    w.mark_commander(copy);
+    w.g.slots[usize::from(copy.slot)].cmdr = CMDR_MARK;
     w.g.slots[usize::from(copy.slot)].status |= status::COPY;
     w.destroy(copy).expect("the token copy leaves");
 

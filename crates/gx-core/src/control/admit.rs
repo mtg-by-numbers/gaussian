@@ -7,7 +7,11 @@
 //! in six bits: the spell use in bits 3 to 5, the ability use in bits 0 to 2,
 //! each one of the eight [`group`] codes. For a spell cast, the mask holds
 //! each class whose spell use admits the spell's card types; for an ability
-//! activated, each class whose ability use admits its source's. Classes 64
+//! activated, each class whose ability use admits its source's, except a
+//! cost-only frame (Ward, a `PAY_COST`, a turn-face-up), which pays a cost an
+//! instruction makes and is no activated ability (CR 116.2b, 118.12, 708.7):
+//! its mask is 0, so an ability-only restriction admits no unit for it.
+//! Classes 64
 //! to 127 are one spell subtype each, `64 + k` for the subtype id at index
 //! `k` of the program's `Program::mana_subtypes` list (CR 205.3): the mask
 //! holds such a class for a spell whose printed face has that subtype, and
@@ -36,6 +40,7 @@ use gx_view::derive::{Buffer, Program};
 use super::{Ctx, FrameKind, FrameRef, GameStore};
 
 const OBJ: usize = offset_of!(CastFrame, obj);
+const FLAGS: usize = offset_of!(CastFrame, flags);
 
 /// The card type bits of the signature (02-signature order) a group reads.
 mod ty {
@@ -188,7 +193,9 @@ fn listing_spell_slow(prog: &dyn Program, (card, face): (u16, u8), face_down: Op
 
 /// The `admit` argument for the payment the `Cast` or `Activate` frame `f`
 /// makes or tests: its spell's or its source's card types decide which
-/// restricted units pay (CR 106.6a); any other frame admits none.
+/// restricted units pay (CR 106.6a); a cost-only `Activate` frame (Ward, a
+/// `PAY_COST`, a turn-face-up) is no activated ability and any other frame
+/// admits none (CR 116.2b, 118.12, 708.7).
 #[inline]
 pub(super) fn admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -201,6 +208,13 @@ pub(super) fn admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     match f.kind {
         FrameKind::Cast => cast_mask(cx, o.slot),
         FrameKind::Activate => {
+            // A cost-only frame pays a cost an instruction makes (Ward, a
+            // `PAY_COST`, turning a face-down permanent face up): CR 106.6,
+            // 116.2b, 708.7 and 118.12 make it no activated ability, so
+            // ability-only restrictions never admit a unit for it.
+            if cx.read(f.at as usize + FLAGS, 1) as u8 & super::activate::flag::COST_ONLY != 0 {
+                return 0;
+            }
             let list = cx.env.derive.prog.mana_subtypes();
             source_types(cx, o.slot).map_or(0, |t| mask(None, Some(t), &[], list))
         }

@@ -15,3 +15,9 @@ gx_py_test(
         "//crates/gx-front:src/ogram.rs",
     ],
 )
+
+gx_py_test(
+    name = "oracle_path_test",
+    src = "tests/oracle_path_test.py",
+    data = [":oracle.bzl"],
+)

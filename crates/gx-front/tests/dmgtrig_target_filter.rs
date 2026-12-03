@@ -146,3 +146,33 @@ fn a_damage_triggers_body_still_reads_the_amount() {
         "outside a damage trigger's body it still refuses"
     );
 }
+
+/// CR 603.2: if lowering a damage trigger body panics, `IN_BODY` must be
+/// restored on unwind so subsequent lowerings on the same thread do not
+/// observe `EventAmount` as enabled.
+#[test]
+fn dmgtrig_in_body_restores_after_panic() {
+    use gx_front::lower::dmgtrig;
+    use gx_ir::ability::TriggerEvent;
+    use gx_ir::dmgtrig::{DamageEvent, Per, Recipients, Subject};
+    use gx_ir::filter::{Filter, PlayerSet};
+
+    let ev = TriggerEvent::Damage(Box::new(DamageEvent {
+        sources: Filter::Any,
+        recipients: Recipients::Players(PlayerSet::All),
+        combat_only: false,
+        subject: Subject::Source,
+        per: Per::SourceRecipient,
+    }));
+    let res = std::panic::catch_unwind(|| {
+        dmgtrig::body(&ev, || {
+            panic!("boom");
+        });
+    });
+    assert!(res.is_err());
+    assert_eq!(
+        dmgtrig::amount(),
+        None,
+        "IN_BODY leaked across panic unwind"
+    );
+}

@@ -69,9 +69,9 @@ impl RealLikeBook {
         assemble("GAIN_LIFE ctx.controller, #1\nRET", &mut batch_plain_ops)
             .expect("batch_plain_ops");
 
-        // Non-batch dies trigger reading GET OWNER of its own departed source:
-        // if GET OWNER yields a live value (seat 0..3), ADD +1 and gain life;
-        // if GET OWNER leaves r0 dead (main behaviour), ADD/GAIN_LIFE skip.
+        // Non-batch dies trigger reading GET OWNER of its own departed source
+        // (CR 603.10a, 608.2h; #1458 item 19): yields owner seat (0..3), adds
+        // 1 and gains life.
         let mut non_batch_owner_ops = [Instr::ZERO; 6];
         assemble(
             "GET r0, ctx.self, #5\nADD r0, r0, #1\nGAIN_LIFE ctx.controller, r0\nRET",
@@ -423,14 +423,15 @@ fn group_reading_batch_watcher_caps_at_32_without_stalling() {
     assert_eq!(w.pools_empty(), (true, true, true));
 }
 
-/// Finding 4: `GET OWNER` on a departed source of a non-batch trigger leaves
-/// the destination register dead (unchanged from main), while `GET OWNER` on a
-/// departed event-group member reads its held LKI owner.
+/// `GET OWNER` on a departed triggered-ability source reads its held
+/// `source_lki` row (CR 603.10a, 608.2h; #1458 item 19, superseding #1042's
+/// group-only scoping), and `GET OWNER` on a departed event-group member reads
+/// its held LKI owner.
 #[test]
-fn get_owner_on_departed_object_is_scoped_to_group_members_only() {
+fn get_owner_on_departed_object_reads_source_and_group_lki() {
     let book = RealLikeBook::new();
 
-    // Non-batch trigger whose source died: GET OWNER must leave r0 dead -> skips GAIN_LIFE.
+    // Non-batch trigger whose source died: GET OWNER reads top_source_lki_row.
     let mut w = World::new(104, &book);
     let (s0, _) = w.main1();
     let src = w.spawn(s0, NON_BATCH_OWNER);
@@ -439,8 +440,8 @@ fn get_owner_on_departed_object_is_scoped_to_group_members_only() {
     w.resolve_all();
     assert_eq!(
         w.g.seats[usize::from(s0)].life,
-        20,
-        "non-batch GET OWNER on departed source must stay dead"
+        20 + i32::from(s0) + 1,
+        "non-batch GET OWNER on departed source reads held source_lki owner"
     );
 
     // Batch trigger reading GET OWNER of departed group members: returns owner seat.

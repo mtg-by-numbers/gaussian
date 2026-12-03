@@ -290,11 +290,21 @@ fn awaits_lki(
 /// the batch moves or pops a target of the resolving object (CR 113.7a, 608.2h).
 #[inline]
 pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
-    let has_move = rows.iter().any(is_object_move);
+    let mut has_move = false;
+    let mut has_pop = false;
+    for ev in rows {
+        if is_object_move(ev) {
+            has_move = true;
+            break;
+        }
+        if ev.event_kind() == Some(K::PopStack) && ev.a != 0 {
+            has_pop = true;
+        }
+    }
     if has_move && source_watching(g, rows) {
         return true;
     }
-    if has_move || rows.iter().any(is_target_departure) {
+    if has_move || has_pop {
         return target_watching(g, rows);
     }
     false

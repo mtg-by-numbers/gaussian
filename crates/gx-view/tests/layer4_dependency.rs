@@ -7,360 +7,18 @@
 
 gx_alloc::install!();
 
-use std::sync::RwLock;
+#[path = "layer4_dependency/prog.rs"]
+mod prog;
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE, ENCHANTMENT, LAND};
-use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Atom, SUBTYPE_CELLS, Subtypes, atom, cmp};
-use gx_state::event::emit::{RECORD_WORDS, record_to_words};
-use gx_state::event::{Event, EventKind as K, SEAT_NONE, emit};
-use gx_state::journal::{Journal, NoJournal};
+use gx_prog::filter::SUBTYPE_CELLS;
+use gx_state::event::{Event, EventKind as K, SEAT_NONE};
+use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
-use gx_state::store::ObjRef;
-use gx_state::store::d06_layers::{CeRecord, ChEntry};
-use gx_state::store::n4::{Derived as Dv, N, S, Store as St};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
-use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, attach, layer};
+use gx_state::store::n4::{Derived as Dv, Store as St};
 use gx_view::chars::{self, ch_flag};
-use gx_view::derive::{self, Buffer, DeriveError, ViewId};
-
-/// `ce_orders` offset of `SPECIAL` and the `TYPES_REACHED` bit (06 "Header bits").
-const SPECIAL_AT: usize = 8;
-const SP_TYPES_REACHED: u16 = 128;
-
-/// Subtype ids (non-zero; Forest/Swamp are land subtypes, Zombie/Goblin are creature subtypes).
-const SUB_FOREST: u16 = 1;
-const SUB_SWAMP: u16 = 2;
-const SUB_ZOMBIE: u16 = 3;
-const SUB_GOBLIN: u16 = 4;
-
-/// Card ids (named without card-type words).
-const CARD_MEADOW: u16 = 1;
-const CARD_HOUND: u16 = 2;
-const CARD_RELIC: u16 = 3;
-const CARD_GROVE: u16 = 4; // land with subtype Forest
-const CARD_BOG_BEAST: u16 = 5; // land creature
-const CARD_BOG_GROVE: u16 = 6; // land creature with subtype Forest
-const CARD_SPINE: u16 = 10; // creatures are also artifacts
-const CARD_FIELD: u16 = 11; // lands are also creatures
-const CARD_FORGE_LOOM: u16 = 12; // creatures become artifacts
-const CARD_FLESH_LOOM: u16 = 13; // artifacts become creatures
-const CARD_MOSS_LOOM: u16 = 14; // Forests are also Swamps (program filter)
-const CARD_ROOT_LOOM: u16 = 15; // lands are also Forests
-const CARD_BEAST_LOOM: u16 = 16; // lands become creatures (strips Forest)
-const CARD_GROVE_MARK: u16 = 17; // Forests are also artifacts (program filter)
-const CARD_SELF_A: u16 = 18; // self-only layer-4 AddTypes
-const CARD_SELF_B: u16 = 19; // self-only layer-4 AddTypes
-const CARD_SHIMMER: u16 = 20; // artifacts are also enchantments
-const CARD_CRYPT_BELL: u16 = 21; // unconditional AddSubtypes(ZOMBIE)
-const CARD_CRYPT_CHARM: u16 = 22; // attached Aura AddSubtypes(ZOMBIE)
-const CARD_CRYPT_MOOR: u16 = 23; // land with self-only AddSubtypes(ZOMBIE)
-const CARD_SHIFT_BELL: u16 = 24; // unconditional AddSubtypes(ALL_CREATURE_TYPES)
-const CARD_WARREN_BELL: u16 = 25; // unconditional SetCreatureSubtypes(GOBLIN)
-const CARD_ROT_BELL: u16 = 26; // unconditional RemoveSubtypes(ZOMBIE)
-const CARD_SCOUR_BELL: u16 = 27; // unconditional RemoveTypes(LAND)
-const CARD_FIXED_BELL: u16 = 29; // 2-part static: L2 Control + L4 AddSubtypes(ZOMBIE)
-const CARD_SET_SUB_BELL: u16 = 30; // unconditional SetSubtypes(GOBLIN)
-const ROUTINE_CRYPT_SPELL: u16 = 28; // resolving spell record AddSubtypes(ZOMBIE)
-
-/// Serialises the trial-count test against concurrent tests in this binary.
-static TRIAL_LOCK: RwLock<()> = RwLock::new(());
-
-const fn st(routine: u16) -> [Static; 1] {
-    [Static {
-        routine,
-        parts: 1,
-        zones: 0,
-    }]
-}
-
-const S_SPINE: [Static; 1] = st(10);
-const S_FIELD: [Static; 1] = st(11);
-const S_FORGE: [Static; 1] = st(12);
-const S_FLESH: [Static; 1] = st(13);
-const S_MOSS: [Static; 1] = st(14);
-const S_ROOT: [Static; 1] = st(15);
-const S_BEAST: [Static; 1] = st(16);
-const S_GROVE_MARK: [Static; 1] = st(17);
-const S_SELF_A: [Static; 1] = st(18);
-const S_SELF_B: [Static; 1] = st(19);
-const S_SHIMMER: [Static; 1] = st(20);
-const S_CRYPT_BELL: [Static; 1] = st(21);
-const S_CRYPT_CHARM: [Static; 1] = st(22);
-const S_CRYPT_MOOR: [Static; 1] = st(23);
-const S_SHIFT_BELL: [Static; 1] = st(24);
-const S_WARREN_BELL: [Static; 1] = st(25);
-const S_ROT_BELL: [Static; 1] = st(26);
-const S_SCOUR_BELL: [Static; 1] = st(27);
-const S_FIXED_BELL: [Static; 1] = [Static {
-    routine: 29,
-    parts: 2,
-    zones: 0,
-}];
-const S_SET_SUB_BELL: [Static; 1] = st(30);
-
-const fn of_type(types_any: u16) -> Filter {
-    Filter {
-        self_only: false,
-        types_any,
-        ctl: Rel::Any,
-        other: false,
-        attached: false,
-    }
-}
-
-const fn l4(op: Op, arg: u64, filter: Filter) -> Part {
-    Part {
-        layer: layer::L4,
-        op,
-        arg,
-        p: 0,
-        t: 0,
-        from_regs: false,
-        cda: false,
-        filter,
-    }
-}
-
-fn subtype_filter(id: u16) -> pf::Filter {
-    let mut f = pf::Filter::ANY;
-    f.atoms[0] = Atom {
-        kind: atom::SUBTYPE,
-        cmp: cmp::EQ,
-        value: id as i16,
-        clauses: 0xff,
-    };
-    f.atoms_n = 1;
-    f.with_reads()
-}
-
-struct Prog {
-    forest_filter: pf::Filter,
-}
-
-impl Prog {
-    fn new() -> Self {
-        Self {
-            forest_filter: subtype_filter(SUB_FOREST),
-        }
-    }
-}
-
-impl Program for Prog {
-    fn face(&self, card: u16, _face: u8) -> Face {
-        let name = u32::from(card);
-        match card {
-            CARD_MEADOW | CARD_GROVE | CARD_CRYPT_MOOR => Face {
-                types: LAND,
-                name,
-                ..Face::default()
-            },
-            CARD_HOUND => Face {
-                types: CREATURE,
-                power: 2,
-                toughness: 2,
-                name,
-                ..Face::default()
-            },
-            CARD_RELIC => Face {
-                types: ARTIFACT,
-                name,
-                ..Face::default()
-            },
-            CARD_BOG_BEAST | CARD_BOG_GROVE => Face {
-                types: LAND | CREATURE,
-                power: 2,
-                toughness: 2,
-                name,
-                ..Face::default()
-            },
-            CARD_CRYPT_CHARM => Face {
-                types: ENCHANTMENT,
-                attach: attach::AURA,
-                enchant: LAND,
-                name,
-                ..Face::default()
-            },
-            _ => Face {
-                types: ENCHANTMENT,
-                name,
-                ..Face::default()
-            },
-        }
-    }
-
-    fn subtypes(&self, card: u16, _face: u8) -> Subtypes {
-        let mut s = [0; SUBTYPE_CELLS];
-        if matches!(card, CARD_GROVE | CARD_BOG_GROVE) {
-            s[0] = SUB_FOREST;
-        }
-        s
-    }
-
-    fn subtype_types(&self, id: u16) -> u16 {
-        match id {
-            SUB_FOREST | SUB_SWAMP => LAND,
-            SUB_ZOMBIE | SUB_GOBLIN => CREATURE,
-            _ => 0,
-        }
-    }
-
-    fn statics(&self, card: u16, _face: u8) -> &[Static] {
-        match card {
-            CARD_SPINE => &S_SPINE,
-            CARD_FIELD => &S_FIELD,
-            CARD_FORGE_LOOM => &S_FORGE,
-            CARD_FLESH_LOOM => &S_FLESH,
-            CARD_MOSS_LOOM => &S_MOSS,
-            CARD_ROOT_LOOM => &S_ROOT,
-            CARD_BEAST_LOOM => &S_BEAST,
-            CARD_GROVE_MARK => &S_GROVE_MARK,
-            CARD_SELF_A => &S_SELF_A,
-            CARD_SELF_B => &S_SELF_B,
-            CARD_SHIMMER => &S_SHIMMER,
-            CARD_CRYPT_BELL => &S_CRYPT_BELL,
-            CARD_CRYPT_CHARM => &S_CRYPT_CHARM,
-            CARD_CRYPT_MOOR => &S_CRYPT_MOOR,
-            CARD_SHIFT_BELL => &S_SHIFT_BELL,
-            CARD_WARREN_BELL => &S_WARREN_BELL,
-            CARD_ROT_BELL => &S_ROT_BELL,
-            CARD_SCOUR_BELL => &S_SCOUR_BELL,
-            CARD_FIXED_BELL => &S_FIXED_BELL,
-            CARD_SET_SUB_BELL => &S_SET_SUB_BELL,
-            _ => &[],
-        }
-    }
-
-    fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        if routine == 29 {
-            return Some(match i {
-                0 => Part {
-                    layer: layer::L2,
-                    op: Op::Control,
-                    arg: Part::EFFECT_CONTROLLER,
-                    p: 0,
-                    t: 0,
-                    from_regs: false,
-                    cda: false,
-                    filter: of_type(LAND),
-                },
-                1 => l4(Op::AddSubtypes, u64::from(SUB_ZOMBIE), of_type(LAND)),
-                _ => return None,
-            });
-        }
-        if i != 0 {
-            return None;
-        }
-        Some(match routine {
-            10 => l4(Op::AddTypes, u64::from(ARTIFACT), of_type(CREATURE)),
-            11 => l4(Op::AddTypes, u64::from(CREATURE), of_type(LAND)),
-            12 => l4(Op::SetTypes, u64::from(ARTIFACT), of_type(CREATURE)),
-            13 => l4(Op::SetTypes, u64::from(CREATURE), of_type(ARTIFACT)),
-            14 => l4(Op::AddSubtypes, u64::from(SUB_SWAMP), Filter::default()),
-            15 => l4(Op::AddSubtypes, u64::from(SUB_FOREST), of_type(LAND)),
-            16 => l4(Op::SetTypes, u64::from(CREATURE), of_type(LAND)),
-            17 => l4(Op::AddTypes, u64::from(ARTIFACT), Filter::default()),
-            18 => l4(Op::AddTypes, u64::from(ARTIFACT), Filter::SELF),
-            19 => l4(Op::AddTypes, u64::from(CREATURE), Filter::SELF),
-            20 => l4(Op::AddTypes, u64::from(ENCHANTMENT), of_type(ARTIFACT)),
-            21 => l4(Op::AddSubtypes, u64::from(SUB_ZOMBIE), Filter::default()),
-            22 => l4(Op::AddSubtypes, u64::from(SUB_ZOMBIE), Filter::ATTACHED),
-            23 => l4(Op::AddSubtypes, u64::from(SUB_ZOMBIE), Filter::SELF),
-            24 => l4(Op::AddSubtypes, ALL_CREATURE_TYPES, Filter::default()),
-            25 => l4(
-                Op::SetCreatureSubtypes,
-                u64::from(SUB_GOBLIN),
-                Filter::default(),
-            ),
-            26 => l4(Op::RemoveSubtypes, u64::from(SUB_ZOMBIE), Filter::default()),
-            27 => l4(Op::RemoveTypes, u64::from(LAND), Filter::default()),
-            30 => l4(Op::SetSubtypes, u64::from(SUB_GOBLIN), Filter::default()),
-            ROUTINE_CRYPT_SPELL => l4(Op::AddSubtypes, u64::from(SUB_ZOMBIE), Filter::default()),
-            _ => return None,
-        })
-    }
-
-    fn has_part_filters(&self) -> bool {
-        true
-    }
-
-    fn part_filter(&self, routine: u16, part: u8) -> Option<&pf::Filter> {
-        (part == 0 && matches!(routine, 14 | 17)).then_some(&self.forest_filter)
-    }
-}
-
-const TOP: [ViewId; 3] = [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand];
-
-fn em<J: Journal>(g: &mut St, d: &mut Dv, ev: Event, p: &[u16]) -> ObjRef {
-    match emit::<J, (), St>(g, d, &mut (), &ev, p) {
-        Ok(o) => o,
-        Err(e) => panic!("{ev:?}: {e:?}"),
-    }
-}
-
-fn pull_all(g: &St, d: &mut Dv, prog: &Prog, w: &mut Scratch) {
-    for v in TOP {
-        derive::pull(g, d, prog, w, v).expect("pull");
-    }
-}
-
-fn create(g: &mut St, d: &mut Dv, slot: u32, card: u16, seat: u8) -> u32 {
-    let ev = Event::zone_move(
-        0,
-        slot,
-        pack_dest(zone::battlefield(N), Pos::Bottom),
-        Cause::Create,
-    )
-    .with_b(u32::from(card) | u32::from(seat) << 24);
-    em::<NoJournal>(g, d, ev, &[]).to_u32()
-}
-
-fn attach_to(g: &mut St, d: &mut Dv, a: u32, b: u32) {
-    let ev = Event::new(K::Attach, 0).with_a(a).with_b(b);
-    em::<NoJournal>(g, d, ev, &[]);
-}
-
-fn add_record(g: &mut St, d: &mut Dv, src: u32, scope: u32, routine: u16, ctl: u8) {
-    let mut rec = CeRecord {
-        src,
-        scope,
-        routine,
-        ..CeRecord::ZERO
-    };
-    rec.set_controller(ctl);
-    let mut words = [0u16; RECORD_WORDS];
-    assert!(record_to_words(&rec, &mut words));
-    em::<NoJournal>(g, d, Event::new(K::CeAdd, 0), &words);
-}
-
-fn special(d: &Dv) -> u16 {
-    u16::from_le_bytes([d.ce_orders[SPECIAL_AT], d.ce_orders[SPECIAL_AT + 1]])
-}
-
-fn entry(d: &Dv, si: usize) -> ChEntry {
-    let mut e = chars::get(&d.view(), si).expect("entry");
-    (e.r#gen, e.changed) = (0, 0);
-    e
-}
-
-fn same(d: &Dv, full: &Dv) -> bool {
-    (0..S).all(|s| {
-        let z = ChEntry::ZERO;
-        let (mut x, mut y) = (
-            chars::get(&d.view(), s).unwrap_or(z),
-            chars::get(&full.view(), s).unwrap_or(z),
-        );
-        (x.r#gen, x.changed, y.r#gen, y.changed) = (0, 0, 0, 0);
-        x == y
-    }) && d.ce_entries == full.ce_entries
-        && d.ce_orders == full.ce_orders
-        && d.sba_cand == full.sba_cand
-}
-
-fn rebuilt_same(g: &St, d: &Dv, prog: &Prog, w: &mut Scratch) -> bool {
-    let mut full = Box::new(Dv::ZERO);
-    pull_all(g, &mut full, prog, w);
-    same(d, &full)
-}
+use gx_view::derive::{self, DeriveError, ViewId};
+use prog::*;
 
 /// CR 613.8a, 613.1d: an older "creatures are also artifacts" waits for a
 /// newer "lands are also creatures"; nothing allocates, rebuild matches.
@@ -711,5 +369,189 @@ fn unrelated_type_removal_creates_no_false_subtype_dependency() {
         !chars::has_subtype(&prog, &e, SUB_ZOMBIE),
         "no bogus dependency on RemoveTypes(LAND): Crypt Bell stays before Rot Bell"
     );
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
+}
+
+/// CR 613.8a, 613.7: a multi-part layer-4 effect (`AddTypes(ARTIFACT)` +
+/// `SetSubtypes(CLUE)`) is one atomic dependency node: an older dependent
+/// effect (`of_type(ARTIFACT) -> SetSubtypes(TREASURE)`) waits for BOTH parts,
+/// so `TREASURE` replaces `CLUE` rather than `CLUE` overwriting `TREASURE`.
+#[test]
+fn multipart_layer4_effect_applies_atomically_before_dependent_effect() {
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let prog = Prog::new();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    create(&mut g, &mut d, 0, CARD_MEADOW, 0); // Land
+    create(&mut g, &mut d, 1, CARD_TREASURE_LOOM, 0); // older: artifacts -> SetSubtypes(TREASURE)
+    create(&mut g, &mut d, 2, CARD_CLUE_FORGE, 0); // newer 2-part: lands -> AddTypes(ARTIFACT) + SetSubtypes(CLUE)
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(special(&d) & SP_TYPES_REACHED, SP_TYPES_REACHED);
+    let e = entry(&d, 0);
+    assert_eq!(chars::types(&e), LAND | ARTIFACT);
+    assert!(
+        chars::has_subtype(&prog, &e, SUB_TREASURE),
+        "613.8a: older Treasure Loom runs after both parts of Clue Forge"
+    );
+    assert!(
+        !chars::has_subtype(&prog, &e, SUB_CLUE),
+        "613.8a: Clue Forge part 1 must not run after Treasure Loom and overwrite Treasure"
+    );
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
+}
+
+/// CR 613.8a: a multi-part layer-4 effect (`AddTypes(CREATURE)` +
+/// `AddSubtypes(ELF)`) is trial-applied as one whole effect, so an older
+/// "Elf creatures are also artifacts" static sees both changes together and
+/// waits for it.
+#[test]
+fn joint_layer4_multipart_dependency_applies_provider_first() {
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let prog = Prog::new();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    create(&mut g, &mut d, 0, CARD_MEADOW, 0); // Land
+    create(&mut g, &mut d, 1, CARD_ELF_FORGE, 0); // older: Elf creatures gain ARTIFACT
+    create(&mut g, &mut d, 2, CARD_ELF_AWAKEN, 0); // newer 2-part: lands gain CREATURE + ELF
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(special(&d) & SP_TYPES_REACHED, SP_TYPES_REACHED);
+    let e = entry(&d, 0);
+    assert!(chars::has_subtype(&prog, &e, SUB_ELF));
+    assert_eq!(
+        chars::types(&e),
+        LAND | CREATURE | ARTIFACT,
+        "613.8a: joint trial sees CREATURE + ELF satisfies Elf creature filter"
+    );
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
+}
+
+/// CR 613.8a, 205.3d: a 4-subtype Land Creature with older `RemoveTypes(LAND)`
+/// and newer `AddSubtypes(ZOMBIE)` must not stall with `DeriveError::Capacity`
+/// during speculative dependency probing: `RemoveTypes(LAND)` strips the 4 land
+/// subtypes first, then `AddSubtypes(ZOMBIE)` adds Zombie into an empty set.
+#[test]
+fn four_subtype_land_creature_remove_land_and_add_zombie_does_not_stall() {
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let prog = Prog::new();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    create(&mut g, &mut d, 0, CARD_QUAD_MOOR, 0); // Land Creature with 4 land subtypes
+    create(&mut g, &mut d, 1, CARD_SCOUR_BELL, 0); // older: RemoveTypes(LAND)
+    create(&mut g, &mut d, 2, CARD_CRYPT_BELL, 0); // newer: AddSubtypes(ZOMBIE)
+    let armed = gx_alloc::check::arm();
+    let res = derive::pull(&*g, &mut *d, &prog, &mut *w, ViewId::Chars);
+    assert_eq!(armed.disarm(), 0);
+    assert!(
+        res.is_ok(),
+        "speculative probing must not stall on 4-subtype permanent: {res:?}"
+    );
+    let e = entry(&d, 0);
+    assert_eq!(chars::types(&e), CREATURE);
+    let mut subs = chars::subtypes(&prog, &e);
+    subs.sort_unstable();
+    assert_eq!(subs, [0, 0, 0, SUB_ZOMBIE]);
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
+}
+
+/// CR 613.8a, 205.3d: a 4-subtype Land Creature with older `AddSubtypes(ZOMBIE)`
+/// and newer `SetTypes(ARTIFACT)` must not stall with `DeriveError::Capacity`
+/// during speculative dependency probing: `AddSubtypes(ZOMBIE)` depends on
+/// `SetTypes(ARTIFACT)` (`output_differs`), so `SetTypes(ARTIFACT)` runs first
+/// (stripping the 4 land subtypes) and `AddSubtypes(ZOMBIE)` is then a no-op.
+#[test]
+fn four_subtype_land_creature_older_add_zombie_newer_set_artifact_does_not_stall() {
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let prog = Prog::new();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    create(&mut g, &mut d, 0, CARD_QUAD_MOOR, 0); // Land Creature with 4 land subtypes
+    create(&mut g, &mut d, 1, CARD_CRYPT_BELL, 0); // older: AddSubtypes(ZOMBIE)
+    create(&mut g, &mut d, 2, CARD_FORGE_LOOM, 0); // newer: creatures become artifacts
+    let armed = gx_alloc::check::arm();
+    let res = derive::pull(&*g, &mut *d, &prog, &mut *w, ViewId::Chars);
+    assert_eq!(armed.disarm(), 0);
+    assert!(
+        res.is_ok(),
+        "speculative probing must not stall on 4-subtype permanent: {res:?}"
+    );
+    let e = entry(&d, 0);
+    assert_eq!(chars::types(&e), ARTIFACT);
+    assert_eq!(chars::subtypes(&prog, &e), [0; SUBTYPE_CELLS]);
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
+}
+
+/// CR 613.8a: when a subtype-filtered `RemoveTypes(LAND)` (older) pairs with
+/// `AddSubtypes(ZOMBIE)` (newer) on a 4-subtype Land Creature, speculative
+/// probing of `(y = AddSubtypes(ZOMBIE), x = RemoveTypes(LAND) on Swamps)`
+/// runs `trial::applies_group` on the pre-removal 4-subtype entry and must not
+/// stall; meanwhile a genuine >4-subtype result at apply time still stalls.
+#[test]
+fn four_subtype_swamp_filtered_remove_land_and_add_zombie_does_not_stall() {
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let prog = Prog::new();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    create(&mut g, &mut d, 0, CARD_QUAD_MOOR, 0); // Land Creature with 4 land subtypes (incl. Swamp)
+    create(&mut g, &mut d, 1, CARD_SWAMP_SCOUR, 0); // older: Swamps lose LAND
+    create(&mut g, &mut d, 2, CARD_CRYPT_BELL, 0); // newer: AddSubtypes(ZOMBIE)
+    let armed = gx_alloc::check::arm();
+    let res = derive::pull(&*g, &mut *d, &prog, &mut *w, ViewId::Chars);
+    assert_eq!(armed.disarm(), 0);
+    assert!(
+        res.is_ok(),
+        "speculative AddSubtypes probe must not stall on 4-subtype permanent: {res:?}"
+    );
+    let e = entry(&d, 0);
+    assert_eq!(chars::types(&e), CREATURE);
+    let mut subs = chars::subtypes(&prog, &e);
+    subs.sort_unstable();
+    assert_eq!(subs, [0, 0, 0, SUB_ZOMBIE]);
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
+
+    // Genuine >4-subtype permanent at apply time still reports Capacity.
+    let mut g2 = Box::new(St::EMPTY);
+    let mut d2 = Box::new(Dv::ZERO);
+    create(&mut g2, &mut d2, 0, CARD_QUAD_MOOR, 0);
+    create(&mut g2, &mut d2, 1, CARD_CRYPT_BELL, 0);
+    let r2 = derive::pull(&*g2, &mut *d2, &prog, &mut *w, ViewId::Chars);
+    assert_eq!(r2.err(), Some(DeriveError::Capacity(ViewId::Chars)));
+}
+
+/// CR 613.8a: a 4-subtype speculative overflow on slot 0 during `trial::applies`
+/// of `AddSubtypes(ZOMBIE)` must not hide the dependency `AddSubtypes(ZOMBIE)`
+/// establishes on another slot (slot 1, a 0-subtype Creature).
+#[test]
+fn four_subtype_speculative_overflow_on_one_slot_does_not_hide_dependency_on_other_slot() {
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let prog = Prog::new();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    create(&mut g, &mut d, 0, CARD_QUAD_MOOR, 0); // Land Creature, 4 land subtypes
+    create(&mut g, &mut d, 1, CARD_HOUND, 0); // Creature, 0 subtypes
+    create(&mut g, &mut d, 2, CARD_ZOMBIE_MARK, 0); // oldest: Zombies gain ENCHANTMENT
+    create(&mut g, &mut d, 3, CARD_CREATURE_CRYPT, 0); // middle: Creatures gain ZOMBIE
+    create(&mut g, &mut d, 4, CARD_LAND_FORGE, 0); // newest: Lands become ARTIFACT
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    // Order: Land Forge (slot 0 -> ARTIFACT []) -> Creature Crypt (slot 1 -> ZOMBIE) -> Zombie Mark (slot 1 -> ENCHANTMENT).
+    assert_eq!(chars::types(&entry(&d, 0)), ARTIFACT);
+    assert_eq!(chars::subtypes(&prog, &entry(&d, 0)), [0; SUBTYPE_CELLS]);
+    let hound = entry(&d, 1);
+    assert!(chars::has_subtype(&prog, &hound, SUB_ZOMBIE));
+    assert_eq!(chars::types(&hound), CREATURE | ENCHANTMENT);
     assert!(rebuilt_same(&g, &d, &prog, &mut w));
 }

@@ -23,8 +23,8 @@ use gx_state::event::emit::{
 };
 use gx_state::event::verify::GAME_OVER;
 use gx_state::event::{
-    EmitStore, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, counter, designation,
-    emit, open_mark, rollback,
+    EmitDerived, EmitStore, Event, EventKind as K, FOLDED, Purpose, SEAT_NONE, SourceFlag, counter,
+    designation, emit, open_mark, rollback,
 };
 use gx_state::journal::{Journal, NoJournal, Undo};
 use gx_state::rng::Xoshiro256;
@@ -575,6 +575,60 @@ macro_rules! rollback_oracle {
                     .expect("thread")
                     .join()
                     .expect("game setup");
+            }
+
+            /// #1375 item 15: the forward `GameSetup` dirties every seat the
+            /// prior count covered, not only the new one (rollback already
+            /// unions both `setup_seats`, `marks.rs`), and an incremental pull
+            /// then equals a rebuild from zero (03, F8). Seats 2 and up hold
+            /// poison and a drew-from-empty flag (CR 704.5c, 704.5b) that the
+            /// setup drops.
+            #[test]
+            fn game_setup_forward_dirties_every_prior_seat() {
+                let run = || {
+                    let mut w = Box::new(Scratch::ZERO);
+                    for prev in [0u8, N as u8] {
+                        let (mut g, mut d, _) = board(false, false);
+                        g.header.seat_fields[0] = prev;
+                        pull_all(&g, &mut d, &mut w);
+                        for s in 2..N {
+                            let poison = Event::new(K::AddCounters, 1)
+                                .with_seat(s as u8)
+                                .with_c(counter::POISON as u32 | 10 << 8);
+                            em::<NoJournal>(&mut g, &mut d, poison, &[]).expect("poison");
+                            for k in 0..4 {
+                                let o = g.obj((4 * s + k) as u16).expect("library").to_u32();
+                                let to = pack_dest(zone::graveyard(s), Pos::Top);
+                                let mv = Event::new(K::ZoneMove, 1).with_a(o).with_c(to);
+                                em::<NoJournal>(&mut g, &mut d, mv, &[]).expect("mill");
+                            }
+                            let empty = Event::draw(1, s as u8, 0);
+                            em::<NoJournal>(&mut g, &mut d, empty, &[]).expect("drew empty");
+                        }
+                        pull_all(&g, &mut d, &mut w);
+                        let before = gx_view::sba_cand::recompute(&*g).masks;
+                        assert_ne!(before[1] & 4, 0, "seat 2 drew from an empty library");
+                        assert_ne!(before[2] & 4, 0, "seat 2 has ten poison counters");
+                        let ev = Event::new(K::GameSetup, 1).with_seat(0).with_c(2);
+                        em::<NoJournal>(&mut g, &mut d, ev, &[]).expect("setup");
+                        for s in 2..N {
+                            let at = gx_state::event::facet::GAME;
+                            assert_ne!(d.regions().dirty_seat(s) & at, 0, "seat {s}, prev {prev}");
+                        }
+                        pull_all(&g, &mut d, &mut w);
+                        let mut full = Box::new(Dv::ZERO);
+                        pull_all(&g, &mut full, &mut w);
+                        let df = diff(&d, &full);
+                        assert!(df.is_empty(), "prev {prev}: {df} differs from a rebuild");
+                        assert_eq!(gx_view::sba_cand::recompute(&*g).masks[1] & 4, 0);
+                    }
+                };
+                std::thread::Builder::new()
+                    .stack_size(1 << 28)
+                    .spawn(run)
+                    .expect("thread")
+                    .join()
+                    .expect("game setup forward");
             }
 
             /// Each folded kind on the board with (or without) a control Aura.

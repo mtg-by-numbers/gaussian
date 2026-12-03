@@ -62,7 +62,7 @@ mod afford;
 mod bar;
 mod class;
 mod consts;
-mod cost_only;
+pub(crate) mod cost_only;
 pub(super) mod costs;
 mod hand;
 mod identity;

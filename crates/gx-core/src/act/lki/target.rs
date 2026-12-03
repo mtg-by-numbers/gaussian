@@ -153,9 +153,6 @@ pub(super) fn target_tail<G: EmitStore + ?Sized>(g: &mut G) -> Option<TargetTail
 /// the innermost `Resolve` frame's object whose tail entry is still empty
 /// (CR 608.2h, 701.6a, 113.7): the capture point, before the batch's rows run.
 pub(super) fn target_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
-    if !rows.iter().any(super::is_target_departure) {
-        return false;
-    }
     let Some(t) = target_tail(g) else {
         return false;
     };

@@ -1,7 +1,7 @@
 //! "Return another target artifact card from your graveyard to your hand", on
 //! a trigger whose event is the source's own move to the graveyard: the
 //! target filter's "not the card this became" lowers to `ObjRef::SourceCard`
-//! (CR 400.7, 603.6e) only there, and the same query anywhere else keeps its
+//! (CR 400.7e, 603.6c) only there, and the same query anywhere else keeps its
 //! kind refusal.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
@@ -38,7 +38,7 @@ const BODY: &str = r#"{"instructions":[{"kind":"Effect","args":{"result":4294967
       "objects":{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}},
       "qualifiers":[]}}}}]}"#;
 
-/// The source's own move to the graveyard (CR 603.6e, 603.10a).
+/// The source's own move to the graveyard (CR 603.6c, 603.10a).
 const DIES: &str = r#"{"ZoneChange":{"from":"Battlefield",
     "objects":{"kind":"SameObject","args":{"kind":"Source"}},"to":"Graveyard"}}"#;
 
@@ -66,7 +66,7 @@ fn expected() -> Filter {
     ])
 }
 
-/// CR 400.7, 603.6e: in a trigger on the source's own zone change, "not the
+/// CR 400.7e, 603.6c: in a trigger on the source's own zone change, "not the
 /// card this became" is the source's card, not the object it was.
 #[test]
 fn a_self_zone_change_target_names_the_sources_card() {

@@ -1,0 +1,468 @@
+//! Driver tests for `#1401` items 34 and 35:
+//! - Item 34: `encode_announce` handles `Action::Done` for multi-mode (`min < max`) spells.
+//! - Item 35: `attackers_loop` tracks attack tax cumulatively and excludes committed
+//!   non-vigilance attackers from tap-mana sources (CR 508.1f, 508.1h).
+
+use gx_bench::transition::n4::{Dv, St};
+use gx_compile::layout::types;
+use gx_core::control::{DecisionKind, Outcome, Topic};
+use gx_core::legal::operand::{Action, decode};
+use gx_oracle::canon::{act, kind, pack, seat_ref, unpack};
+use gx_prog::combat::{Check, Kind as CombatCheckKind, Scope as CombatScope};
+use gx_prog::format::FormatId;
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Ability, ModePick, Spell, Timing};
+use gx_state::event::{EmitStore, mana as unit};
+use gx_state::rng::Xoshiro256;
+use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::{Face, Program};
+use gx_view::chars::kw;
+
+use super::super::super::super::{CanonKind, CanonRunCfg, start_engine};
+use super::super::test_session;
+use super::{CARD_PLAIN, advance_to, create_permanent, decisions_of, options_of};
+use crate::canon_state::{CountingRng, SeatDeck, snapshot_deal};
+use crate::self_check::StandInBook;
+
+/// Invented card id of a "choose one or more" (min=1, max=2) modal spell.
+const CARD_MODAL: u16 = 22;
+/// Invented card id of an enchantment taxing attackers {2} each to attack you.
+const CARD_TOLL: u16 = 23;
+/// Invented card id of a non-vigilance 2/2 with `{T}: Add {G}{G}`.
+const CARD_TAPPER: u16 = 24;
+/// Invented card id of an untapped land with `{T}: Add {G}`.
+const CARD_SPRING: u16 = 25;
+/// Invented card id of a vigilance 2/2 with `{T}: Add {G}{G}`.
+const CARD_WATCH_TAPPER: u16 = 26;
+
+const TOLL_CHECK: [Check; 1] = [Check {
+    kind: CombatCheckKind::AttackCost,
+    scope: CombatScope::AttackingYou,
+    flags: 0,
+    pips: [0, 0, 0, 0, 0, 0, 0, 2],
+}];
+const GREEN_1: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 1);
+const GREEN_2: u32 = unit::word(unit::key(0, 4, unit::GENERIC), 2);
+
+struct ModeTaxBook {
+    base: StandInBook,
+    ret_ops: Vec<Op>,
+    add_ops: Vec<Op>,
+    green_1: [u32; 1],
+    green_2: [u32; 1],
+}
+
+impl ModeTaxBook {
+    fn new() -> Self {
+        let mut ret_ops = vec![Op::ZERO; 2];
+        let rn = gx_prog::op::assemble("RET", &mut ret_ops).expect("assemble ret");
+        ret_ops.truncate(rn);
+        let mut add_ops = vec![Op::ZERO; 4];
+        let an = gx_prog::op::assemble("ADD_MANA ctx.controller, k0\nRET", &mut add_ops)
+            .expect("assemble mana");
+        add_ops.truncate(an);
+        Self {
+            base: StandInBook::new(),
+            ret_ops,
+            add_ops,
+            green_1: [GREEN_1],
+            green_2: [GREEN_2],
+        }
+    }
+}
+
+impl Program for ModeTaxBook {
+    fn face(&self, card: u16, face: u8) -> Face {
+        match card {
+            CARD_TAPPER => Face {
+                types: types::CREATURE,
+                power: 2,
+                toughness: 2,
+                mana_value: 9,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            CARD_WATCH_TAPPER => Face {
+                types: types::CREATURE,
+                power: 2,
+                toughness: 2,
+                keywords: kw::VIGILANCE,
+                mana_value: 9,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            CARD_MODAL => Face {
+                types: types::SORCERY,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            CARD_TOLL => Face {
+                types: types::ENCHANTMENT,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            CARD_SPRING => Face {
+                types: types::LAND,
+                name: u32::from(card),
+                ..Face::default()
+            },
+            _ => self.base.face(card, face),
+        }
+    }
+
+    fn has_combat_checks(&self) -> bool {
+        true
+    }
+
+    fn combat_checks(&self, card: u16, _face: u8) -> &[Check] {
+        if card == CARD_TOLL { &TOLL_CHECK } else { &[] }
+    }
+
+    fn mode_pick(&self, routine: u16) -> ModePick {
+        if routine == CARD_MODAL {
+            ModePick {
+                min: 1,
+                max: 2,
+                surcharge: [0; 8],
+            }
+        } else {
+            ModePick::ONE
+        }
+    }
+
+    fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
+        if card == CARD_MODAL {
+            Some(Spell {
+                timing: Timing::Sorcery,
+                modes: 2,
+                ops: &self.ret_ops,
+                routine: CARD_MODAL,
+                ..Spell::EMPTY
+            })
+        } else {
+            self.base.spell(card, face)
+        }
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
+        if routine == CARD_MODAL {
+            self.spell(CARD_MODAL, 0)
+        } else {
+            self.base.spell_by_routine(routine)
+        }
+    }
+
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
+        if i == 0 && matches!(card, CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER) {
+            Some(Ability {
+                tap: true,
+                mana: true,
+                effect: Spell {
+                    ops: &self.add_ops,
+                    consts: if card == CARD_SPRING {
+                        &self.green_1
+                    } else {
+                        &self.green_2
+                    },
+                    routine: 0x5B00 + card,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            })
+        } else {
+            self.base.ability(card, face, i)
+        }
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<Ability<'_>> {
+        if let Some(card) = routine.checked_sub(0x5B00)
+            && matches!(card, CARD_SPRING | CARD_TAPPER | CARD_WATCH_TAPPER)
+        {
+            return self.ability(card, 0, 0);
+        }
+        self.base.ability_by_routine(routine)
+    }
+
+    fn identity(&self, card: u16) -> u8 {
+        self.base.identity(card)
+    }
+}
+
+/// `#1401` item 34: `encode_announce` encodes `Action::Done` as `act::DONE`
+/// alongside remaining modes for a multi-mode (`min < max`) spell, and
+/// applying that candidate advances cleanly past mode announcement.
+#[test]
+fn encode_announce_handles_done_for_multi_mode_spell() {
+    let book = ModeTaxBook::new();
+    let modal_main = vec![CARD_MODAL; 20];
+    let blank_main = vec![CARD_PLAIN; 20];
+    let empty_cmd: Vec<u16> = Vec::new();
+    let names = ["s0.txt", "s1.txt", "s2.txt", "s3.txt"];
+    let seats: Vec<SeatDeck<'_>> = names
+        .iter()
+        .map(|&name| SeatDeck {
+            file_name: name,
+            main: if name == "s0.txt" {
+                &modal_main
+            } else {
+                &blank_main
+            },
+            commanders: &empty_cmd,
+            expanded: if name == "s0.txt" {
+                &modal_main
+            } else {
+                &blank_main
+            },
+        })
+        .collect();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let cfg = CanonRunCfg {
+        game_idx: 0,
+        seed: 42,
+        policy: CanonKind::Fixed,
+        life: 40,
+        format: FormatId::Commander as u8,
+        record_trace: true,
+        verbose: true,
+        max_turns: 4,
+        max_decisions: 1000,
+        seats: &seats,
+        facts: None,
+    };
+    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
+    let mut rng = CountingRng::new(cfg.seed);
+    let o = start_engine(&mut g, &mut d, &mut x, &book, &mut rng, &cfg).expect("start_engine");
+    let (sg, refs) = snapshot_deal(&mut g, 0, cfg.seed, &seats, 40).expect("snapshot");
+    let mut sess = test_session(
+        &mut g,
+        &mut d,
+        &mut x,
+        &book,
+        CanonKind::Fixed,
+        true,
+        None,
+        sg,
+        refs,
+    );
+    let mut o = sess.keep_all_mulligans(o).expect("mulligans");
+
+    let mut buf = [0u32; 1024];
+    let cast_dec = loop {
+        let Outcome::Decision(dec) = o else {
+            panic!("game ended before cast");
+        };
+        let n = sess.list_codes(&dec, &mut buf);
+        if dec.kind == DecisionKind::Priority && dec.seat == 0 {
+            if let Some(ci) = buf[..n]
+                .iter()
+                .position(|&c| matches!(decode(c), Action::Cast { .. }))
+            {
+                break (dec, ci as u16);
+            }
+        }
+        let pass = buf[..n]
+            .iter()
+            .position(|&c| matches!(decode(c), Action::Pass))
+            .unwrap_or(0) as u16;
+        o = sess.apply_native(&dec, pass).expect("advance");
+    };
+    let Outcome::Decision(d1) = sess.apply_native(&cast_dec.0, cast_dec.1).expect("cast") else {
+        panic!("expected first mode decision");
+    };
+    assert_eq!(d1.topic, Topic::Announce);
+    let Outcome::Decision(d2) = sess.handle_decision(d1).expect("first mode") else {
+        panic!("expected second mode decision");
+    };
+    assert!(!sess.stopped, "stopped on first mode: {}", sess.out.trace);
+    assert_eq!(d2.topic, Topic::Announce);
+
+    let n = sess.list_codes(&d2, &mut buf);
+    assert!(
+        buf[..n].iter().any(|&c| matches!(decode(c), Action::Done)),
+        "expected Action::Done in second mode listing"
+    );
+    assert!(
+        sess.encode_choose_options(&d2, &buf[..n]).is_some(),
+        "encode_announce must accept Action::Done, trace:\n{}",
+        sess.out.trace
+    );
+    let done_cand = sess
+        .cands
+        .iter()
+        .copied()
+        .find(|c| c.code == pack(act::DONE, 0, 0, 0, 0))
+        .expect("expected packed act::DONE candidate");
+    let after = sess
+        .apply_native(&d2, done_cand.native_idx)
+        .expect("apply DONE");
+    assert!(
+        !matches!(after, Outcome::Decision(nd) if nd.topic == Topic::Announce),
+        "applying DONE must leave the mode announce stage"
+    );
+}
+
+/// Helper for `#1401` item 35: runs one `DeclareAttackers` step for the active
+/// seat with `taxed_def` controlling `CARD_TOLL` ({2} tax per attacker) and
+/// `attacker_board` permanents created under the active seat in order.
+fn run_taxed_attack(attacker_board: &[u16]) -> (u8, Vec<(u32, u64)>, Vec<Vec<u64>>, bool, String) {
+    let book = ModeTaxBook::new();
+    let blank_main = vec![CARD_PLAIN; 20];
+    let empty_cmd: Vec<u16> = Vec::new();
+    let names = ["s0.txt", "s1.txt", "s2.txt", "s3.txt"];
+    let seats: Vec<SeatDeck<'_>> = names
+        .iter()
+        .map(|&name| SeatDeck {
+            file_name: name,
+            main: &blank_main,
+            commanders: &empty_cmd,
+            expanded: &blank_main,
+        })
+        .collect();
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut x = Box::new(Scratch::ZERO);
+    let cfg = CanonRunCfg {
+        game_idx: 0,
+        seed: 42,
+        policy: CanonKind::Fixed,
+        life: 40,
+        format: FormatId::Commander as u8,
+        record_trace: true,
+        verbose: true,
+        max_turns: 2,
+        max_decisions: 1000,
+        seats: &seats,
+        facts: None,
+    };
+    g.set_rng(&Xoshiro256::from_seed(cfg.seed));
+    let mut rng = CountingRng::new(cfg.seed);
+    let o = start_engine(&mut g, &mut d, &mut x, &book, &mut rng, &cfg).expect("start_engine");
+    let (sg, refs) = snapshot_deal(&mut g, 0, cfg.seed, &seats, 40).expect("snapshot");
+    let mut sess = test_session(
+        &mut g,
+        &mut d,
+        &mut x,
+        &book,
+        CanonKind::Fixed,
+        true,
+        None,
+        sg,
+        refs,
+    );
+    sess.out.verbose = true;
+    let o = sess.keep_all_mulligans(o).expect("mulligans");
+    let first = EmitStore::regions(sess.g).header.seat_fields[1];
+    let taxed_def = if first == 0 { 1 } else { 0 };
+    let mut at = 300u32;
+    create_permanent(&mut sess, CARD_TOLL, taxed_def, at);
+    at += 1;
+    for &card in attacker_board {
+        create_permanent(&mut sess, card, first, at);
+        at += 1;
+    }
+    sess.refs.sync_created(sess.g);
+
+    let dec = advance_to(&mut sess, o, |_, d| {
+        d.kind == DecisionKind::DeclareAttackers && d.answerer == first
+    });
+    let _ = sess.handle_attackers(dec).expect("handle attackers");
+    let posed = decisions_of(&sess.out.trace, kind::ATTACK);
+    let opts: Vec<Vec<u64>> = posed
+        .iter()
+        .map(|&(k, _)| options_of(&sess.out.trace, k))
+        .collect();
+    (taxed_def, posed, opts, sess.stopped, sess.out.trace)
+}
+
+/// `#1401` item 35 (a): with {2} attack tax on the lowest-seat opponent and 2
+/// total mana across 2 lands, after creature 1 commits to attack the taxed
+/// defender, creature 2 must NOT be offered that defender.
+#[test]
+fn attack_tax_cumulative_filters_second_attacker() {
+    let (taxed_def, posed, opts, stopped, trace) =
+        run_taxed_attack(&[CARD_SPRING, CARD_SPRING, CARD_PLAIN, CARD_PLAIN]);
+    assert!(
+        !stopped,
+        "cumulative attack tax must not stop session, trace:\n{trace}"
+    );
+    assert_eq!(
+        posed.len(),
+        2,
+        "expected 2 posed attackers, trace:\n{trace}"
+    );
+    assert_eq!(
+        unpack(posed[0].1).b,
+        seat_ref(taxed_def),
+        "first attacker should attack taxed defender"
+    );
+    let offers_taxed_second = opts[1]
+        .iter()
+        .any(|&c| unpack(c).act == act::ATTACK && unpack(c).b == seat_ref(taxed_def));
+    assert!(
+        !offers_taxed_second,
+        "second attacker must not be offered taxed defender once mana is committed, opts={:016x?}",
+        opts[1]
+    );
+}
+
+/// `#1401` item 35 (b): committing an untapped non-vigilance mana creature to
+/// attack excludes its tap-mana from paying attack tax for a second creature.
+#[test]
+fn attack_tax_excludes_committed_non_vigilance_mana_attacker() {
+    let (taxed_def, posed, opts, stopped, trace) = run_taxed_attack(&[CARD_TAPPER, CARD_PLAIN]);
+    assert!(
+        !stopped,
+        "tapped mana attacker must not stop session, trace:\n{trace}"
+    );
+    assert_eq!(
+        posed.len(),
+        2,
+        "expected 2 posed attackers, trace:\n{trace}"
+    );
+    assert_eq!(
+        unpack(posed[0].1).act,
+        act::ATTACK,
+        "mana creature attacks an untaxed opponent"
+    );
+    let offers_taxed_second = opts[1]
+        .iter()
+        .any(|&c| unpack(c).act == act::ATTACK && unpack(c).b == seat_ref(taxed_def));
+    assert!(
+        !offers_taxed_second,
+        "second attacker must not be offered taxed defender after mana creature attacks, opts={:016x?}",
+        opts[1]
+    );
+}
+
+/// `#1401` item 35 guard: a vigilance mana creature does not tap when attacking
+/// (CR 508.1f, 702.20b), so it can attack the taxed defender AND pay its own {2}
+/// tax, leaving creature 2 unable to pay a second {2}.
+#[test]
+fn vigilance_mana_attacker_keeps_tap_mana_for_first_tax_only() {
+    let (taxed_def, posed, opts, stopped, trace) =
+        run_taxed_attack(&[CARD_WATCH_TAPPER, CARD_PLAIN]);
+    assert!(
+        !stopped,
+        "vigilance mana attacker must not stop session, trace:\n{trace}"
+    );
+    assert_eq!(
+        posed.len(),
+        2,
+        "expected 2 posed attackers, trace:\n{trace}"
+    );
+    assert_eq!(
+        unpack(posed[0].1).b,
+        seat_ref(taxed_def),
+        "vigilance mana creature can attack taxed defender and pay {{2}} itself"
+    );
+    let offers_taxed_second = opts[1]
+        .iter()
+        .any(|&c| unpack(c).act == act::ATTACK && unpack(c).b == seat_ref(taxed_def));
+    assert!(
+        !offers_taxed_second,
+        "second attacker still cannot pay a second {{2}}, opts={:016x?}",
+        opts[1]
+    );
+}

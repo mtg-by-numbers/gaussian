@@ -39,9 +39,56 @@ pub(super) struct Entry {
     pub(super) part: Option<Part>,
 }
 
-/// Provider predicate: whether unapplied entry `y` must apply before `x`
-/// (CR 613.8a).
-pub(super) type Provider = fn(&Walk<'_, '_>, &Entry, &Entry) -> Result<bool, DeriveError>;
+/// Provider predicate: whether unapplied effect group `y_mask` must apply
+/// before unapplied effect group `x_mask` (CR 613.8a).
+pub(super) type Provider = fn(&Walk<'_, '_>, &[Entry], u32, u32) -> Result<bool, DeriveError>;
+
+/// Whether any part in `y_mask` provides any part in `x_mask` under `f`.
+fn any_pair(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    x_mask: u32,
+    f: fn(&Walk<'_, '_>, &Entry, &Entry) -> Result<bool, DeriveError>,
+) -> Result<bool, DeriveError> {
+    let mut ym = y_mask;
+    while ym != 0 {
+        let yi = ym.trailing_zeros() as usize;
+        ym &= ym - 1;
+        let Some(ey) = buf.get(yi) else {
+            continue;
+        };
+        let mut xm = x_mask;
+        while xm != 0 {
+            let xi = xm.trailing_zeros() as usize;
+            xm &= xm - 1;
+            if let Some(ex) = buf.get(xi)
+                && f(w, ey, ex)?
+            {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn control_group(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    x_mask: u32,
+) -> Result<bool, DeriveError> {
+    any_pair(w, buf, y_mask, x_mask, control::provides)
+}
+
+fn abilities_group(
+    w: &Walk<'_, '_>,
+    buf: &[Entry],
+    y_mask: u32,
+    x_mask: u32,
+) -> Result<bool, DeriveError> {
+    any_pair(w, buf, y_mask, x_mask, abilities::provides)
+}
 
 /// Header bits that gate dependency ordering in `walk_layers`.
 pub(super) const MASK: u32 = ce::head::special::CONTROL_REACHED
@@ -81,9 +128,9 @@ pub(super) fn order(
         return Err(DeriveError::Capacity(ID));
     }
     let provider: Provider = match l {
-        layer::L2 => control::provides,
+        layer::L2 => control_group,
         layer::L4 => types::provides,
-        layer::L6 => abilities::provides,
+        layer::L6 => abilities_group,
         layer::L7A..=layer::L7D => pt::provides,
         _ => return Err(DeriveError::NotBuilt(ID)),
     };
@@ -105,9 +152,62 @@ pub(super) fn order(
     Ok(to)
 }
 
+/// Groups entry indices `0..n` by `(effect, layer, flags & CDA)` into atomic
+/// effect bitmasks ordered by each group's earliest entry index (CR 613.7, 613.8a).
+fn build_groups(buf: &[Entry; MAX], n: usize) -> ([u32; MAX], usize) {
+    let mut groups = [0u32; MAX];
+    let mut keys = [(0u16, 0u8, 0u8); MAX];
+    let mut ng = 0;
+    for (i, e) in buf.iter().enumerate().take(n) {
+        let key = (e.ce.effect, e.ce.layer, e.ce.flags & ce::flag::CDA);
+        let g = keys
+            .iter()
+            .take(ng)
+            .position(|&k| k == key)
+            .unwrap_or_else(|| {
+                let idx = ng;
+                if let Some(slot) = keys.get_mut(idx) {
+                    *slot = key;
+                }
+                ng += 1;
+                idx
+            });
+        if let Some(mask) = groups.get_mut(g) {
+            *mask |= 1u32 << i;
+        }
+    }
+    (groups, ng)
+}
+
+/// Applies every part of one effect group `mask` in ascending part order,
+/// updating `kw_from` once for the group's timestamp on layer 6 (CR 613.7c).
+fn apply_group(
+    w: &mut Walk<'_, '_>,
+    buf: &[Entry; MAX],
+    mut mask: u32,
+    kw_from: &mut Option<&mut u32>,
+) -> Result<(), DeriveError> {
+    if let Some(kf) = kw_from.as_deref_mut()
+        && mask != 0
+        && let Some(first) = buf.get(mask.trailing_zeros() as usize)
+    {
+        w.keyword_counters(*kf, first.ce.ts);
+        *kf = (*kf).max(first.ce.ts);
+    }
+    while mask != 0 {
+        let i = mask.trailing_zeros() as usize;
+        mask &= mask - 1;
+        if let Some(ep) = buf.get(i) {
+            w.apply_entry(&ep.ce)?;
+        }
+    }
+    Ok(())
+}
+
 /// Applies `ents[from..to]` in dependency order under `provider` (CR 613.8a,
-/// 613.8b, 613.8c). When `kw_from` is `Some`, advances layer-6 keyword
-/// counters up to each applied entry's timestamp (CR 613.7c).
+/// 613.8b, 613.8c), keeping all parts of one effect in the same layer and CDA
+/// class as a single atomic node. When `kw_from` is `Some`, advances layer-6
+/// keyword counters up to each applied group's timestamp (CR 613.7c).
 pub(super) fn layer(
     w: &mut Walk<'_, '_>,
     ents: &[u8],
@@ -132,37 +232,36 @@ pub(super) fn layer(
         let part = ce::part_of(w.prog, ce.routine, ce.part);
         *slot = Entry { ce, part };
     }
-    let all = if n == MAX { u32::MAX } else { (1u32 << n) - 1 };
+    let (groups, ng) = build_groups(&buf, n);
+    let entries = buf.get(..n).unwrap_or(&[]);
+    let all = if ng == MAX {
+        u32::MAX
+    } else {
+        (1u32 << ng) - 1
+    };
     let mut applied = 0u32;
     while applied != all {
         let mut waits = [0u32; MAX];
-        for x in 0..n {
-            if applied & (1 << x) != 0 {
+        for gx in 0..ng {
+            if applied & (1 << gx) != 0 {
                 continue;
             }
-            let Some(ex) = buf.get(x) else {
-                continue;
-            };
-            for y in 0..n {
-                if y != x
-                    && applied & (1 << y) == 0
-                    && let Some(ey) = buf.get(y)
-                    && provider(w, ey, ex)?
-                    && let Some(wx) = waits.get_mut(x)
+            let x_mask = groups.get(gx).copied().unwrap_or(0);
+            for gy in 0..ng {
+                if gy != gx
+                    && applied & (1 << gy) == 0
+                    && let Some(&y_mask) = groups.get(gy)
+                    && provider(w, entries, y_mask, x_mask)?
+                    && let Some(wx) = waits.get_mut(gx)
                 {
-                    *wx |= 1 << y;
+                    *wx |= 1 << gy;
                 }
             }
         }
-        let pick = pick(&waits, applied, n);
-        if let Some(ep) = buf.get(pick) {
-            if let Some(kf) = kw_from.as_deref_mut() {
-                w.keyword_counters(*kf, ep.ce.ts);
-                *kf = (*kf).max(ep.ce.ts);
-            }
-            w.apply_entry(&ep.ce)?;
-        }
-        applied |= 1 << pick;
+        let chosen = pick(&waits, applied, ng);
+        let mask = groups.get(chosen).copied().unwrap_or(0);
+        apply_group(w, &buf, mask, &mut kw_from)?;
+        applied |= 1 << chosen;
     }
     Ok(())
 }

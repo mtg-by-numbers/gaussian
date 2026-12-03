@@ -171,9 +171,9 @@ fn ward(m: gx_ir::cost::ManaCost, row: &mut Row) -> Result<(), Refusal> {
 
 /// CR 702.21a, 119.4: records a face's printed "ward - pay N life".
 fn ward_life(n: u8, row: &mut Row) -> Result<(), Refusal> {
-    // The ward code holds N in its low byte: at most 15 (the compact form's
-    // generic room).
-    if n > 15 {
+    // The ward code holds N in its low byte: 1..=15 (0 is the "no life ward"
+    // sentinel; 15 is the compact form's generic room).
+    if !(1..=15).contains(&n) {
         return Err("engine:ward life".into());
     }
     // CR 702.21b: each ward triggers; the face holds one cost.

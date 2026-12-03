@@ -140,3 +140,18 @@ fn a_mana_and_a_life_ward_refuse() {
     ]);
     assert_eq!(compile(&card, &st).unwrap_err(), "engine:ward twice");
 }
+
+/// CR 702.21b, 119.4b: `WardLife(0)` collides with the `0` sentinel for no
+/// life ward and must be refused both alone and beside another ward.
+#[test]
+fn ward_life_zero_is_refused_by_compiler() {
+    let st = Subtypes::default();
+    let alone = creature_with(vec![Ability::Keyword(Keyword::WardLife(0))]);
+    assert_eq!(compile(&alone, &st).unwrap_err(), "engine:ward life");
+
+    let beside = creature_with(vec![
+        Ability::Keyword(Keyword::WardLife(0)),
+        Ability::Keyword(Keyword::Ward(generic(2))),
+    ]);
+    assert_eq!(compile(&beside, &st).unwrap_err(), "engine:ward life");
+}

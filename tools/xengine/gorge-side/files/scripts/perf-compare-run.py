@@ -624,6 +624,18 @@ def resolve_cards_dir(explicit=""):
     return ""
 
 
+_REFUSAL_PLACEHOLDERS = frozenset({"", "-", "*"})
+
+
+def _distinct_refused_cards(rows):
+    """Return distinct refused card names (lowercased), excluding placeholder tokens."""
+    return {
+        p[1].strip().lower()
+        for p in rows
+        if len(p) >= 2 and p[1].strip() not in _REFUSAL_PLACEHOLDERS
+    }
+
+
 def _read_refusal_rows(path):
     """Read non-empty, non-header TSV rows from a refusals file."""
     rows = []
@@ -708,12 +720,12 @@ def run_sub_deck_check(decks_dir, sub_files, seats, out, engines, explicit_cards
     for eng in engines_order:
         rpath = os.path.join(refusals_dir, f"{eng}.tsv")
         rows = _read_refusal_rows(rpath)
-        distinct_cards = {p[1].strip().lower() for p in rows if len(p) >= 2 and p[1].strip()}
+        distinct_cards = _distinct_refused_cards(rows)
         rep_total = sum(
             d.get("per_engine", {}).get(eng, {}).get("refused_total", 0)
             for d in rep.get("decks", [])
         )
-        refused_counts[eng] = len(distinct_cards) if distinct_cards else rep_total
+        refused_counts[eng] = len(distinct_cards) if rows else rep_total
         if rows:
             non_empty_refusals.append((eng, rpath))
 
@@ -731,8 +743,8 @@ def run_sub_deck_check(decks_dir, sub_files, seats, out, engines, explicit_cards
             if rows:
                 non_empty_refusals.append((eng, rpath))
                 if eng not in refused_counts:
-                    distinct_cards = {p[1].strip().lower() for p in rows if len(p) >= 2 and p[1].strip()}
-                    refused_counts[eng] = len(distinct_cards) or len(rows)
+                    distinct_cards = _distinct_refused_cards(rows)
+                    refused_counts[eng] = len(distinct_cards)
                     engines_order.append(eng)
 
     any_refusal = (
