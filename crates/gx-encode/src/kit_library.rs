@@ -68,10 +68,19 @@ pub(crate) fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref
             Operand::Object { base } => (n.checked_sub(base).map(|s| Ref::Object(s as u16)), None),
             Operand::Library => (Some(Ref::Object(n as u16)), None),
             Operand::Seat if (n as usize) < k => (Some(Ref::Seat(n as u8)), None),
+            Operand::TapPay => {
+                let (slot, _) = gx_core::control::cast::convoke::decode(n);
+                (Some(Ref::Object(slot)), None)
+            }
             _ => (None, None),
         },
         _ => (None, None),
     }
+}
+
+/// Whether `op` names a listed permanent/card (so `a.subject` must be `Named::Object`).
+pub(crate) fn is_obj(op: Operand) -> bool {
+    matches!(op, Operand::Object { .. } | Operand::TapPay)
 }
 
 /// Checks `a.value` for a decoded `CHOOSE` action against `op` and `names`.
@@ -82,9 +91,21 @@ pub(crate) fn check_value(c: u32, op: Operand, value: i32, names: &[u32]) -> Opt
     match op {
         Operand::Number => None,
         Operand::Name => {
-            let want = names.get(n as usize).map_or(-1, |&id| id as i32);
+            let Some(&id) = names.get(n as usize) else {
+                return Some(format!(
+                    "name choice {c:#x} index {n} is missing from names (len {})",
+                    names.len()
+                ));
+            };
+            let want = id as i32;
             (value != want)
                 .then(|| format!("name choice {c:#x} decoded to value {value}, expected {want}"))
+        }
+        Operand::TapPay => {
+            let (_, pip) = gx_core::control::cast::convoke::decode(n);
+            let want = i32::from(pip);
+            (value != want)
+                .then(|| format!("tap-pay choice {c:#x} decoded to value {value}, expected {want}"))
         }
         _ if value >= 0 => Some(format!(
             "choice {c:#x} ({op:?}) left the view as the number {value}"

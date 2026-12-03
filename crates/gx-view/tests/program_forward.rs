@@ -363,6 +363,9 @@ impl Program for NonDefault {
     fn has_rules(&self) -> bool {
         true
     }
+    fn has_unless_rules(&self) -> bool {
+        true
+    }
     fn has_combat_checks(&self) -> bool {
         true
     }
@@ -462,6 +465,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_restricted_mana());
     assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
     assert!(p.has_rules());
+    assert!(p.has_unless_rules());
     assert!(p.has_combat_checks());
     assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);
     assert!(p.has_class_levels());

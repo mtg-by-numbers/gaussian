@@ -595,6 +595,10 @@ impl Program for ScenarioProgram {
     fn has_rules(&self) -> bool {
         self.has.rules
     }
+    fn has_unless_rules(&self) -> bool {
+        self.has.unless_rules
+            && self.mutation != Mutation::Cr2Combat(mutant::cr2_combat::M::UnlessFlagOff)
+    }
     fn has_combat_checks(&self) -> bool {
         self.has.combat_checks
     }

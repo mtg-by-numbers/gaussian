@@ -103,9 +103,16 @@ pub mod static_cond {
     /// Applies only while the source's controller has at least `n` life
     /// (`Program::static_cond_arg` `(0, n)`, CR 611.3a, 119.1).
     pub const LIFE_AT_LEAST: u8 = 7;
-    // 8 is reserved for M1-11b's `UNLESS_OTHER_POWER`.
+    /// The static's attack and block restrictions are lifted while its
+    /// controller controls another creature with power `n` or greater
+    /// (`Program::static_cond_arg` `(0, n)`, CR 508.1c, 509.1b): checked by
+    /// combat at declaration against the finished characteristics
+    /// (CR 613.4c), never a layer entry, so `ce` never builds the static and
+    /// its `Rule` parts never set `chars` rule bits.
+    pub const UNLESS_OTHER_POWER: u8 = 8;
     /// The first dynamic code: codes at or above it read board state
-    /// (`Program::has_dynamic_static_conds`).
+    /// (`Program::has_dynamic_static_conds`). [`UNLESS_OTHER_POWER`] is above
+    /// it but is not dynamic: its result never changes during a layer build.
     pub const DYNAMIC: u8 = SOURCE_UNTAPPED;
 
     /// Whether a static with condition `code` applies given `monarch` and

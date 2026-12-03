@@ -475,7 +475,7 @@ fn decodes<G: EmitStore + ?Sized>(
                 "action {c:#x} ({op:?}) decoded to {a:?}, the code names {want:?}"
             )));
         }
-        if matches!(op, Operand::Object { .. }) && !matches!(a.subject, Named::Object(_)) {
+        if kit_library::is_obj(op) && !matches!(a.subject, Named::Object(_)) {
             return Err(cx.fail(format!(
                 "object choice {c:#x} ({op:?}) names no listed object"
             )));

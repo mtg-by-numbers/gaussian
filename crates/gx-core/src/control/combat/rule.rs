@@ -4,10 +4,15 @@
 //! layer walk's last sweep (`gx_view::chars::ch_flag`): "can't attack"
 //! (CR 508.1c), "can't block" and "can't be blocked" (CR 509.1b). Each test
 //! reads `Program::has_rules` first, a fact of the program, so a game with
-//! no rule pays one flag per candidate. Attack requirements (CR 508.1d)
-//! are `require`'s; block requirements (509.1c) are not built.
+//! no rule pays one flag per candidate. A restriction with an "unless" is
+//! not a rule bit: the layer walk never builds it and [`unless`] checks its
+//! "unless" here, at declaration, on the finished characteristics
+//! (CR 508.1c, 509.1b, 613.4c), which a game with no such static skips on
+//! `Program::has_unless_rules`. Attack requirements (CR 508.1d) are
+//! `require`'s; block requirements (509.1c) are not built.
 //!
-//! Cost: one flag, then one `chars` entry read per candidate when a rule exists.
+//! Cost: one flag, then one `chars` entry read per candidate when a rule exists;
+//! one more bool per candidate when the program has an "unless" restriction.
 //!
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -18,6 +23,8 @@ use gx_view::derive::Buffer;
 
 use super::Unit;
 use crate::control::{Ctx, GameStore};
+
+mod unless;
 
 /// Whether `u`'s `chars` entry has rule bit `bit` (never, when the program has no rule).
 #[inline]
@@ -41,7 +48,7 @@ pub(super) fn may_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     seat: u8,
 ) -> bool {
     let _ = seat;
-    !has(cx, u, ch_flag::CANT_ATTACK)
+    !has(cx, u, ch_flag::CANT_ATTACK) && !unless_restricts(cx, u, ch_flag::CANT_ATTACK)
 }
 
 /// Whether creature `u`, which `seat` controls, may block (CR 509.1).
@@ -52,7 +59,19 @@ pub(super) fn may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     seat: u8,
 ) -> bool {
     let _ = seat;
-    !has(cx, u, ch_flag::CANT_BLOCK)
+    !has(cx, u, ch_flag::CANT_BLOCK) && !unless_restricts(cx, u, ch_flag::CANT_BLOCK)
+}
+
+/// Whether a "can't ... unless" static on `u` restricts `bit` now (CR 508.1c,
+/// 509.1b): one bool for a program with no such static (`Env` reads the
+/// program fact once, so no dyn call per candidate).
+#[inline]
+fn unless_restricts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    bit: u8,
+) -> bool {
+    cx.env.has_unless_rules && unless::restricted(cx, u, bit)
 }
 
 /// Whether attacker `a` may be blocked by `b` (CR 509.1b, 701.54c).
