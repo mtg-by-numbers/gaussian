@@ -5,6 +5,8 @@
 //!
 //! Design: docs/hld/01-store-identity-zones.md, "Facts word and seat facts".
 
+gx_alloc::install!();
+
 use gx_state::event::designation as des;
 use gx_state::facts::{self, CARRY_MASK, Field, OBJECT, SEAT};
 use gx_state::store::d01_store_identity_zones::{SeatFacts, SlotFacts};

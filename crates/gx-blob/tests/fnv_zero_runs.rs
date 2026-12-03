@@ -4,6 +4,8 @@
 //!
 //! Design: docs/hld/12-state-blob.md, "Hash".
 
+gx_alloc::install!();
+
 use gx_blob::codec::hash;
 
 /// The reference: 128-bit FNV-1a, one byte at a time.
