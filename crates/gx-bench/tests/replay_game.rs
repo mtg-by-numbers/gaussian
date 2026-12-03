@@ -96,6 +96,7 @@ const NEVER_LOGGED: &[&str] = &[
     "DeathtouchSeen",
     "PendingLki",
     "ShieldAdd",
+    "LibraryRandomBottom",
 ];
 
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());

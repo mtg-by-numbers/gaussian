@@ -56,6 +56,14 @@ pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usiz
     staged_len(ev.event_kind()?, ev, staged, St::SET_WORDS)
 }
 
+/// Whether `ev` reads its staged payload at `c` (library reorders) rather than `a`.
+pub(super) fn payload_at_c(ev: &Event) -> bool {
+    matches!(
+        ev.event_kind(),
+        Some(EventKind::LibraryOrder | EventKind::LibraryRandomBottom)
+    )
+}
+
 /// A control-stack row, emitted without `next_batch` (module doc).
 pub(super) fn frame_row(ev: &Event) -> bool {
     matches!(

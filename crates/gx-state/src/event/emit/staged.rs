@@ -35,6 +35,7 @@ macro_rules! staged_kinds {
 staged_kinds!(
     Shuffle,
     LibraryOrder,
+    LibraryRandomBottom,
     FramePush,
     CeAdd,
     TriggerPend,
@@ -79,8 +80,8 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
         shuffle_order(log, r, ev, payload, rng);
         return;
     }
-    // A `LibraryOrder` reads its words at `c`, every other row at `a`.
-    let at = if kind == K::LibraryOrder {
+    // `LibraryOrder` and `LibraryRandomBottom` read their words at `c`, every other row at `a`.
+    let at = if matches!(kind, K::LibraryOrder | K::LibraryRandomBottom) {
         ev.c()
     } else {
         ev.a
@@ -98,12 +99,12 @@ pub(super) fn stage<L: StagedLog + ?Sized, B: ?Sized>(
 
 /// The staged words row `ev` (of kind `kind`) reads at its offset, the one
 /// rule the writer ([`stage`]) and the replay (`gx_log::replay`) both use
-/// (#439): `staged` is the payload from that offset (`c` for a
-/// `LibraryOrder`, `a` for the others) and `set_words` the u32 words of one
+/// (#439): `staged` is the payload from that offset (`c` for `LibraryOrder`
+/// and `LibraryRandomBottom`, `a` for the others) and `set_words` the u32 words of one
 /// locked set. A `FramePush` body; a `CeAdd` record, and its locked set when
 /// its scope names one; a `TriggerPend` record, its LKI images and its event
 /// group; a `PendingLki` image; a `DelayedAdd` or `ShieldAdd` record; a
-/// `LibraryOrder`'s header word and the ids it counts. `None` for a row with
+/// `LibraryOrder`'s header word or `LibraryRandomBottom`'s count word and the ids it counts. `None` for a row with
 /// no staged entry (a `Shuffle`'s order goes to the tape), or whose words
 /// are too short to say.
 pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Option<usize> {
@@ -133,6 +134,7 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
         K::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),
+        K::LibraryRandomBottom => staged.first().map(|&c| 1 + usize::from(c)),
         _ => None,
     }
 }

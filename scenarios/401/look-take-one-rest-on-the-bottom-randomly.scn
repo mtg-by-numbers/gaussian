@@ -74,11 +74,14 @@ p1 choose @art
 decision p1 priority main1
 zone @art hand
 events Reveal 1
+not-known @c1 p1
+not-known @c5 p1
 not-known @c1 p2
 library p1 @c7 @c8 @c5 @c1 @c6 @c4 @c2
 count p1 library 7
 events Chance 4
-events LibraryOrder 1
+events LibraryRandomBottom 1
+events LibraryOrder 0
 events Shuffle 0
 
 [actions]
@@ -90,10 +93,11 @@ p4 pass
 
 [expect]
 decision p1 priority main1
-known @c7 p1
+not-known @c7 p1
 not-known @c7 p2
 count p1 hand 1
 library p1 @c2 @c5 @c4 @c7 @c1 @c6 @c8
 count p1 library 7
 events Chance 9
+events LibraryRandomBottom 2
 tape-empty

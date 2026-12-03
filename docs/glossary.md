@@ -578,7 +578,7 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 79 kinds below 
 
 | Event group | Kinds |
 |---|---|
-| zone | `ZoneMove`, `Draw`, `Shuffle`, `LibraryOrder`, `Reveal`, `LookAt`, `Conceal` |
+| zone | `ZoneMove`, `Draw`, `Shuffle`, `LibraryOrder`, `LibraryRandomBottom`, `Reveal`, `LookAt`, `Conceal` |
 | status | `Tap`, `Untap`, `PhaseOut`, `PhaseIn`, `TurnFaceUp`, `TurnFaceDown`, `SetFace`, `Attach`, `Unattach`, `ControlChange`, `Designate`, `Undesignate` |
 | counter | `AddCounters`, `RemoveCounters` |
 | life | `GainLife`, `LoseLife` |

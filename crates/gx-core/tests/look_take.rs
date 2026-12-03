@@ -3,7 +3,7 @@
 //! emits (`routine::library::look`), run on a library shorter than N. The
 //! look takes what is there: one `LookAt` per card it holds, the choice
 //! offers only its matching cards, and the rest go to the bottom through one
-//! `Chance` per position but the last and one `LibraryOrder` row, never a
+//! `Chance` per position but the last and one `LibraryRandomBottom` row, never a
 //! zone change or a shuffle. An empty library looks at nothing and asks
 //! nothing. Four seats; every engine call runs armed, allocating nothing.
 //! Invented card names only.
@@ -27,7 +27,7 @@ use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Part, Program, Static};
 
 type St = n4::Store;
@@ -41,8 +41,12 @@ const GLANCE: u16 = 421;
 const IDOL: u16 = 422;
 /// Filler: a creature.
 const FILLER: u16 = 423;
+/// "Stub Grand Shuffle": puts up to 400 cards from seat 0 and seat 1's
+/// libraries onto their bottoms in a random order (multi-seat, >255 cards).
+const BIG_BOTTOM: u16 = 424;
 
 const GLANCE_R: u16 = 21;
+const BIG_BOTTOM_R: u16 = 22;
 
 /// The ops `gx-compile` emits for the look (`tests/look_take.rs` there).
 const LOOK: &str = "TAKE_TOP s1, ctx.controller, #6\nBATCH_OPEN\nFOR_EACH_IN r0, s1, #5\n\
@@ -50,8 +54,14 @@ const LOOK: &str = "TAKE_TOP s1, ctx.controller, #6\nBATCH_OPEN\nFOR_EACH_IN r0,
     SEARCH r1, #0, ctx.controller\nSET_OP s1, s0, #3\nBATCH_OPEN\nFOR_EACH_IN r0, s0, #13\n\
     REVEAL r0, #255\nNEXT #10\nBATCH_CLOSE\nMOVE_SET s0, #1, #0\nMOVE_SET s1, #1024, #0\nRET";
 
+/// Collects up to 400 cards from seat 0 and seat 1's libraries and puts them
+/// on the bottom of their libraries in a random order.
+const BIG_BOTTOM_OPS: &str = "LOAD r0, #0\nTAKE_TOP s0, r0, #400\n\
+    LOAD r1, #1\nTAKE_TOP s1, r1, #400\nSET_OP s0, s1, #2\nMOVE_SET s0, #1024, #0\nRET";
+
 struct Book {
     look: Vec<Instr>,
+    big_bottom: Vec<Instr>,
     consts: Vec<u32>,
 }
 
@@ -76,7 +86,14 @@ impl Book {
         let mut look = vec![Instr::ZERO; 32];
         let n = assemble(LOOK, &mut look).expect("the routine assembles");
         look.truncate(n + 1);
-        Book { look, consts }
+        let mut big_bottom = vec![Instr::ZERO; 32];
+        let nb = assemble(BIG_BOTTOM_OPS, &mut big_bottom).expect("big_bottom assembles");
+        big_bottom.truncate(nb + 1);
+        Book {
+            look,
+            big_bottom,
+            consts,
+        }
     }
     fn glance(&self) -> Spell<'_> {
         Spell {
@@ -85,6 +102,16 @@ impl Book {
             consts: &self.consts,
             regs: 2 | 2 << 4,
             routine: GLANCE_R,
+            ..Spell::EMPTY
+        }
+    }
+    fn big_bottom(&self) -> Spell<'_> {
+        Spell {
+            timing: Timing::Instant,
+            ops: &self.big_bottom,
+            consts: &self.consts,
+            regs: 2 | 2 << 4,
+            routine: BIG_BOTTOM_R,
             ..Spell::EMPTY
         }
     }
@@ -107,10 +134,18 @@ impl Program for Book {
         None
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        (card == GLANCE).then(|| self.glance())
+        match card {
+            GLANCE => Some(self.glance()),
+            BIG_BOTTOM => Some(self.big_bottom()),
+            _ => None,
+        }
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        (r == GLANCE_R).then(|| self.glance())
+        match r {
+            GLANCE_R => Some(self.glance()),
+            BIG_BOTTOM_R => Some(self.big_bottom()),
+            _ => None,
+        }
     }
 }
 
@@ -357,6 +392,10 @@ fn a_library_with_fewer_than_n_cards_takes_what_is_there() {
     for &s in &slots {
         assert_eq!(w.g.slots[usize::from(s)].known, 1 << me, "only {me} looked");
     }
+    let before_incs = [
+        w.g.slots[usize::from(slots[0])].incarnation,
+        w.g.slots[usize::from(slots[2])].incarnation,
+    ];
     let pick = list
         .iter()
         .position(|&c| class_of(c) == class::CHOOSE)
@@ -372,8 +411,15 @@ fn a_library_with_fewer_than_n_cards_takes_what_is_there() {
     let mut rest = w.library(me);
     rest.sort_unstable();
     assert_eq!(rest, vec![slots[0], slots[2]], "the two others stay");
+    for (s, prev_inc) in [slots[0], slots[2]].into_iter().zip(before_incs) {
+        let sl = &w.g.slots[usize::from(s)];
+        assert_eq!(sl.known, 0, "remaining card is no longer known");
+        assert_eq!(sl.status & status::REVEALED, 0, "REVEALED cleared");
+        assert_eq!(sl.incarnation, zone::next_incarnation(prev_inc));
+    }
     assert_eq!(w.logged(at, K::Chance), 1, "one draw orders two cards");
-    assert_eq!(w.logged(at, K::LibraryOrder), 1);
+    assert_eq!(w.logged(at, K::LibraryRandomBottom), 1);
+    assert_eq!(w.logged(at, K::LibraryOrder), 0);
     assert_eq!(w.logged(at, K::Shuffle), 0, "a random order is no shuffle");
     assert_eq!(w.logged(at, K::Reveal), 1, "the taken card is revealed");
 }
@@ -386,7 +432,138 @@ fn a_look_at_an_empty_library_does_nothing() {
     let (_, _, o) = cast_look(&mut w, d0, &[]);
     let end = to_choice_or_end(&mut w, o);
     assert_eq!(end.kind, DecisionKind::Priority, "no choice is posed");
-    for k in [K::LookAt, K::Chance, K::LibraryOrder, K::Reveal] {
+    for k in [
+        K::LookAt,
+        K::Chance,
+        K::LibraryOrder,
+        K::LibraryRandomBottom,
+        K::Reveal,
+    ] {
         assert_eq!(w.logged(at, k), 0, "{k:?}");
+    }
+}
+
+/// CR 401.4, 401.5, 400.7 (#1374 item 7): putting looked-at or revealed cards
+/// on the bottom of a library in a random order clears `known` and
+/// `status::REVEALED` and advances `incarnation` for each placed card.
+#[test]
+fn random_bottom_clears_known_revealed_and_bumps_incarnation() {
+    let (mut w, d0) = W::new(13);
+    let mut held = Vec::new();
+    let mut libs = Vec::new();
+    for s in 0..4u8 {
+        held.push(w.put(GLANCE, s, zone::hand(usize::from(s))));
+        libs.push(w.set_library(s, &[FILLER, FILLER, FILLER]));
+    }
+    let d = decision(w.apply(&d0, 0));
+    let me = d.seat;
+    let spell = held[usize::from(me)];
+    let slots = libs[usize::from(me)].clone();
+    // Pre-reveal slot 0 to all players and mark `status::REVEALED` so both
+    // `known` and `status::REVEALED` are set before random-bottom runs; slots
+    // 1..3 will be looked at by `GLANCE`'s `LookAt`.
+    let o0 = w.g.obj(slots[0]).unwrap().to_u32();
+    w.em(Event::new(K::Reveal, 0).with_a(o0).with_b(0b1111));
+    w.g.slots[usize::from(slots[0])].status |= status::REVEALED;
+    assert_eq!(w.g.slots[usize::from(slots[0])].known, 0b1111);
+    assert_ne!(
+        w.g.slots[usize::from(slots[0])].status & status::REVEALED,
+        0
+    );
+    let before_incs: Vec<u16> = slots
+        .iter()
+        .map(|&s| w.g.slots[usize::from(s)].incarnation)
+        .collect();
+
+    let want = |c: u32| {
+        class_of(c) == class::CAST && gx_core::control::cast::split(arg_of(c)).0 == spell.slot
+    };
+    let (posing, kind, count) = (d.frame, d.kind, d.count);
+    let i = w
+        .with(|cx| {
+            let f = cx.frame(posing)?;
+            (0..u32::from(count)).find(|&i| legal::nth(cx, f, kind, i).is_some_and(want))
+        })
+        .expect("castable");
+    let o = w.apply(&d, i as u16);
+    let end = to_choice_or_end(&mut w, o);
+    assert_eq!(end.kind, DecisionKind::Priority);
+    for (&s, &prev_inc) in slots.iter().zip(&before_incs) {
+        let sl = &w.g.slots[usize::from(s)];
+        assert_eq!(sl.known, 0, "slot {s} must no longer be known");
+        assert_eq!(
+            sl.status & status::REVEALED,
+            0,
+            "slot {s} must clear status::REVEALED"
+        );
+        assert_eq!(
+            sl.incarnation,
+            zone::next_incarnation(prev_inc),
+            "slot {s} must advance incarnation"
+        );
+    }
+}
+
+/// CR 401.4 (#1374 item 8): random-bottom handles >255 cards in a library
+/// (up to `MAX_SHUFFLE`) and multi-seat batches that trigger mid-loop `flush()`
+/// without stalling or leaking payload offsets.
+#[test]
+fn random_bottom_handles_more_than_255_cards_and_mid_loop_flush() {
+    let (mut w, d0) = W::new(14);
+    w.next = 100;
+    let mut held = Vec::new();
+    for s in 0..4u8 {
+        held.push(w.put(BIG_BOTTOM, s, zone::hand(usize::from(s))));
+    }
+    // 325 cards in seat 0 (> 255 AND >= staged.len() - 2 = 318 to force a
+    // mid-loop flush) plus 180 cards in seat 1 (multi-seat entry after seat 0).
+    let s0_cards = vec![FILLER; 325];
+    let s1_cards = vec![FILLER; 180];
+    let s0_slots = w.set_library(0, &s0_cards);
+    let s1_slots = w.set_library(1, &s1_cards);
+    let d = decision(w.apply(&d0, 0));
+    let me = d.seat;
+    let spell = held[usize::from(me)];
+    let at = w.log.1;
+    let want = |c: u32| {
+        class_of(c) == class::CAST && gx_core::control::cast::split(arg_of(c)).0 == spell.slot
+    };
+    let (posing, kind, count) = (d.frame, d.kind, d.count);
+    let i = w
+        .with(|cx| {
+            let f = cx.frame(posing)?;
+            (0..u32::from(count)).find(|&i| legal::nth(cx, f, kind, i).is_some_and(want))
+        })
+        .expect("castable");
+    let o = w.apply(&d, i as u16);
+    let end = to_choice_or_end(&mut w, o);
+    assert_eq!(end.kind, DecisionKind::Priority);
+    let mut got0 = w.library(0);
+    let mut want0 = s0_slots;
+    got0.sort_unstable();
+    want0.sort_unstable();
+    assert_eq!(got0, want0, "seat 0 keeps all 325 cards");
+    let mut got1 = w.library(1);
+    let mut want1 = s1_slots;
+    got1.sort_unstable();
+    want1.sort_unstable();
+    assert_eq!(got1, want1, "seat 1 keeps all 180 cards");
+    assert_eq!(
+        w.logged(at, K::Chance),
+        324 + 179,
+        "one Chance draw per card minus one for each seat"
+    );
+    assert_eq!(w.logged(at, K::LibraryRandomBottom), 2);
+    assert_eq!(w.logged(at, K::LibraryOrder), 0);
+    // Every `LibraryRandomBottom` row must stage at payload offset 0 (no
+    // stranded prefix from a mid-loop or prior-seat flush).
+    let rows: Vec<Event> = w.log.0[at.min(w.log.1)..w.log.1.min(w.log.0.len())]
+        .iter()
+        .copied()
+        .filter(|e| e.event_kind() == Some(K::LibraryRandomBottom))
+        .collect();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert_eq!(row.c(), 0, "payload offset must reset to 0 on flush");
     }
 }

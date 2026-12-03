@@ -981,3 +981,7 @@ F 01-slot-facts ref_seat off=24 bits=4 kind=seats
 F 01-slot-facts echo_seat off=28 bits=4 kind=seats
 F 01-slot-facts desig off=32 bits=16 kind=status
 F 01-slot-facts reserve off=48 bits=16 kind=status
+E event_kind MarkOpen 87
+E event_kind MarkClose 88
+E event_kind SaveLine 90
+E event_kind LibraryRandomBottom 91

@@ -391,6 +391,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::Shuffle => self.fold_shuffle(ev, payload),
             K::Designate | K::Undesignate => self.fold_designate(ev, kind == K::Designate),
             K::LibraryOrder => self.fold_library_order(ev, payload),
+            K::LibraryRandomBottom => self.fold_library_random_bottom(ev, payload),
             K::SeatLeaves => self.fold_seat_leaves(ev),
             K::TailOwed => self.fold_tail_owed(ev),
             K::DamageDealt => self.fold_damage_dealt(ev),

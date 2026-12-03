@@ -12,7 +12,7 @@ use gx_state::event::{
 
 /// Every ordinal and name, written out from 03's catalogue. Renumbering,
 /// renaming or inserting a kind fails here (03 "Kind numbering").
-const GOLDEN: [(u8, &str); 87] = [
+const GOLDEN: [(u8, &str); 88] = [
     (0, "ZoneMove"),
     (1, "Draw"),
     (2, "Shuffle"),
@@ -92,6 +92,7 @@ const GOLDEN: [(u8, &str); 87] = [
     (88, "MarkClose"),
     (89, "TargetLki"),
     (90, "SaveLine"),
+    (91, "LibraryRandomBottom"),
     (96, "StickerPut"),
     (97, "StickerRemove"),
     (98, "OwnerChange"),
@@ -128,8 +129,8 @@ fn ordinary_kinds_in_use_each_with_a_write_set() {
         .iter()
         .filter(|k| k.ordinal() < EventKind::RESERVED_FROM)
         .count();
-    assert_eq!(below, 79);
-    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 79);
+    assert_eq!(below, 80);
+    assert_eq!((USED & ((1u128 << 96) - 1)).count_ones(), 80);
     for k in EventKind::ALL {
         assert_ne!(k.writes(), 0, "{} has no write-set", k.name());
         assert_eq!(
@@ -264,7 +265,7 @@ fn reserved_kinds_match_everything_in() {
             (66, 69, false),
             (71, 75, false),
             (77, 79, false),
-            (91, 95, false),
+            (92, 95, false),
             (104, 127, true)
         ]
     );
@@ -278,8 +279,9 @@ fn reserved_kinds_match_everything_in() {
 }
 
 /// ZONE-INCARNATION (03 "Invariants and verify", CR 400.7): for every kind,
-/// `ZONE` in `WRITES[kind]` implies `INCARNATION` in it; `Shuffle` is the one
-/// kind with `INCARNATION` and no `ZONE`; the `ZONE` writers are exactly `K_ZONE`.
+/// `ZONE` in `WRITES[kind]` implies `INCARNATION` in it; `Shuffle` and
+/// `LibraryRandomBottom` are the kinds with `INCARNATION` and no `ZONE`; the
+/// `ZONE` writers are exactly `K_ZONE`.
 #[test]
 fn zone_implies_incarnation() {
     let armed = gx_alloc::check::arm();
@@ -293,7 +295,10 @@ fn zone_implies_incarnation() {
             inc_without_zone |= 1u128 << o;
         }
     }
-    assert_eq!(inc_without_zone, EventKind::Shuffle.mask());
+    assert_eq!(
+        inc_without_zone,
+        EventKind::Shuffle.mask() | EventKind::LibraryRandomBottom.mask()
+    );
     assert_eq!(zone_writers, K_ZONE);
     assert_eq!(armed.disarm(), 0);
 }

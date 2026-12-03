@@ -174,6 +174,40 @@ fn a_library_order_replays() {
     });
 }
 
+/// `LibraryRandomBottom` (CR 401.4, 401.5, 400.7): rotates listed cards to
+/// the bottom, clears `known` and `status::REVEALED`, advances `incarnation`,
+/// and replays to the exact store.
+#[test]
+fn library_random_bottom_replays() {
+    use gx_state::zone::status;
+    big(|| {
+        let mut b = Bench::with(|st| {
+            st.slots[5].known = 0b1111;
+            st.slots[5].status |= status::REVEALED;
+        });
+        let inc5 = b.live.slots[5].incarnation;
+        let inc2 = b.live.slots[2].incarnation;
+        let words = [2u16, 5, 2];
+        let ev = b.emit(
+            |id| Event::new(K::LibraryRandomBottom, id).with_seat(0),
+            &words,
+        );
+        // Past the version word and the entry's header (#439).
+        assert_eq!(
+            &b.rec.bodies()[3..],
+            &words[..],
+            "the record holds the order"
+        );
+        assert_eq!(b.live.slots[5].known, 0);
+        assert_eq!(b.live.slots[5].status & status::REVEALED, 0);
+        assert_eq!(b.live.slots[5].incarnation, zone::next_incarnation(inc5));
+        assert_eq!(b.live.slots[2].incarnation, zone::next_incarnation(inc2));
+        let lib = b.live.zone_slots(zone::library(0));
+        assert_eq!(&lib[lib.len() - 2..], &[5, 2]);
+        b.check(1, ev, &[2, 2, 5], "order");
+    });
+}
+
 /// `Reveal` (CR 701.20) and `LookAt` OR a seat mask into the `known` byte
 /// of a library card (known to no seat before).
 #[test]
@@ -343,6 +377,7 @@ fn an_emptied_pool_replays() {
 /// Folded kinds whose replay this file tests, by name.
 const COVERED_HERE: &[&str] = &[
     "LibraryOrder",
+    "LibraryRandomBottom",
     "Reveal",
     "LookAt",
     "PhaseOut",

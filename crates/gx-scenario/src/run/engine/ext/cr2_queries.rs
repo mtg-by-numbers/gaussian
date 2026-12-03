@@ -11,18 +11,20 @@ use crate::run::Refusal;
 /// `queries`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
     match (f.word, f.args.as_slice()) {
-        ("known" | "not-known", [Arg::Handle(h), Arg::Seat(s)]) => match g.live_slot(h) {
-            None => Observed::Differs("no live object".into()),
-            Some(si) => {
-                let mask = g.g.regions().slots[si].known;
-                let knows = mask & (1 << s.0) != 0;
-                if knows == (f.word == "known") {
-                    Observed::Holds
-                } else {
-                    Observed::Differs(format!("known mask {mask:#06b}"))
+        ("known" | "not-known", [Arg::Handle(h), Arg::Seat(s)]) => {
+            match g.live_slot(h).or_else(|| g.follow(h)) {
+                None => Observed::Differs("no live object".into()),
+                Some(si) => {
+                    let mask = g.g.regions().slots[si].known;
+                    let knows = mask & (1 << s.0) != 0;
+                    if knows == (f.word == "known") {
+                        Observed::Holds
+                    } else {
+                        Observed::Differs(format!("known mask {mask:#06b}"))
+                    }
                 }
             }
-        },
+        }
         _ => Observed::Unknown,
     }
 }

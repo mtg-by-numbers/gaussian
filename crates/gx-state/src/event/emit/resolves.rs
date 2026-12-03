@@ -113,6 +113,7 @@ impl<B: MarkOps> Regions<'_, B> {
             K::Draw
             | K::Shuffle
             | K::LibraryOrder
+            | K::LibraryRandomBottom
             | K::Reveal
             | K::LookAt
             | K::Conceal

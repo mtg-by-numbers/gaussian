@@ -392,6 +392,11 @@ macro_rules! rollback_oracle {
                         pre(g, Event::new(K::AddTurn, 1).with_seat(1), &[]);
                         Event::new(K::DropTurn, 1).with_seat(1)
                     }
+                    K::LibraryRandomBottom => {
+                        pre(g, Event::new(K::Reveal, 1).with_a(objs[3]).with_b(0b1111), &[]);
+                        g.slots[0].status |= zone::status::REVEALED;
+                        Event::new(K::LibraryRandomBottom, 1).with_seat(0).with_c(0)
+                    }
                     // The Equipment that is not its host's chain head moves to
                     // the other creature; the Aura to the host.
                     K::Attach => Event::new(K::Attach, 1)

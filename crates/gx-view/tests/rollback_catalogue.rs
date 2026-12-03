@@ -414,6 +414,18 @@ fn extra(k: K, g: &mut St, d: &mut Dv, objs: &[u32; 8], w: &mut [u16; 64]) -> Op
             pre(g, d, Event::new(K::AddTurn, 1).with_seat(1), &[]);
             Event::new(K::DropTurn, 1).with_seat(1)
         }
+        K::LibraryRandomBottom => {
+            pre(
+                g,
+                d,
+                Event::new(K::Reveal, 1)
+                    .with_a(g.obj(0).unwrap().to_u32())
+                    .with_b(0b1111),
+                &[],
+            );
+            g.slots[0].status |= status::REVEALED;
+            Event::new(K::LibraryRandomBottom, 1).with_seat(0).with_c(0)
+        }
         _ => return None,
     })
 }
