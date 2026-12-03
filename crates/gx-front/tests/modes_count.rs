@@ -1,0 +1,224 @@
+//! Lowering mode counts and modal triggers (`gx_front::lower::modal`,
+//! `gx_front::lower::ability`; CR 700.2, 702.120a, 603.3c).
+//!
+//! All samples are hand-written JSON in the parser's shape: no card text.
+
+gx_alloc::install!();
+
+use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::cost::ManaCost;
+use gx_front::ir::effect::Effect;
+use gx_front::json::{Value, parse};
+use gx_front::lower::{ability, anyof};
+
+fn json(s: &str) -> Value {
+    parse(s.as_bytes()).expect("sample JSON parses")
+}
+
+fn refusal<T>(r: Result<T, String>) -> String {
+    r.err().unwrap_or_default()
+}
+
+const ARTIFACT: &str = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},
+    "distribute":null,"filter":{"args":"Artifact","kind":"CardType"},
+    "kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":SLOT}"#;
+
+const DESTROY_TARGET: &str = r#"{"args":{"operation":{"args":{"objects":{"args":{"args":{"index":0,"slot":0},
+    "kind":"Target"},"kind":"One"},"regeneration":false},"kind":"Destroy"},
+    "result":4294967293},"kind":"Effect"}"#;
+
+const GAIN: &str = r#"{"args":{"operation":{"args":{"amount":{"args":3,"kind":"Constant"},
+    "players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},
+    "result":4294967292},"kind":"Effect"}"#;
+
+const DRAW: &str = r#"{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},
+    "players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},
+    "result":4294967291},"kind":"Effect"}"#;
+
+fn mode(targets: &[&str], instruction: &str) -> String {
+    let specs: Vec<String> = targets
+        .iter()
+        .enumerate()
+        .map(|(i, t)| t.replace("SLOT", &i.to_string()))
+        .collect();
+    format!(
+        r#"{{"announcement":{{"modes":null,"targets":[{}]}},"body":{{"instructions":[{instruction}]}},
+        "requires":null,"weight":1}}"#,
+        specs.join(",")
+    )
+}
+
+fn count(n: u8) -> String {
+    format!(r#"{{"args":{n},"kind":"Constant"}}"#)
+}
+
+fn modes_obj(options: &[String], min: u8, max: u8, surcharge: &str) -> String {
+    format!(
+        r#"{{"budget":null,"count":{{"maximum":{},"minimum":{}}},
+        "mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},
+        "options":[{}],
+        "rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach",
+        "surcharge":{surcharge},"targets":"MayShare"}}}}"#,
+        count(max),
+        count(min),
+        options.join(",")
+    )
+}
+
+fn spell_modes(options: &[String], min: u8, max: u8, surcharge: &str) -> Value {
+    json(&format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{},"targets":[]}},
+        "body":{{"instructions":[]}}}}}}"#,
+        modes_obj(options, min, max, surcharge)
+    ))
+}
+
+/// CR 700.2, 700.2a: a spell choosing two of four modes (`min 2, max 2`) lowers
+/// to `Effect::ModalPick` with zero surcharge.
+#[test]
+fn choose_two_spell_lowers() {
+    let opts = vec![
+        mode(&[], GAIN),
+        mode(&[], DRAW),
+        mode(&[ARTIFACT], DESTROY_TARGET),
+        mode(&[], GAIN),
+    ];
+    let a = spell_modes(&opts, 2, 2, "null");
+    let Ok(Ability::Spell(b)) = ability::ability(&a) else {
+        panic!("choose-two spell should lower");
+    };
+    assert_eq!(b.targets.len(), 1);
+    let [Effect::ModalPick(pick)] = b.effects.as_slice() else {
+        panic!("expected ModalPick, got {:?}", b.effects);
+    };
+    assert_eq!(pick.min, 2);
+    assert_eq!(pick.max, 2);
+    assert_eq!(pick.surcharge, ManaCost::default());
+    let firsts: Vec<u8> = pick.modal.modes.iter().map(|(f, _)| *f).collect();
+    assert_eq!(firsts, [0, 0, 0, 1]);
+}
+
+/// CR 700.2, 702.120a: an escalate spell (`min 1, max 3`, mana surcharge `{G}`)
+/// lowers to `Effect::ModalPick` with `{G}` surcharge.
+#[test]
+fn escalate_surcharge_spell_lowers() {
+    let opts = vec![
+        mode(&[ARTIFACT], DESTROY_TARGET),
+        mode(&[], GAIN),
+        mode(&[], DRAW),
+    ];
+    let surcharge = r#"{"parts":[{"Mana":[{"Color":"Green"}]}]}"#;
+    let a = spell_modes(&opts, 1, 3, surcharge);
+    let Ok(Ability::Spell(b)) = ability::ability(&a) else {
+        panic!("escalate spell should lower");
+    };
+    assert_eq!(b.targets.len(), 1);
+    let [Effect::ModalPick(pick)] = b.effects.as_slice() else {
+        panic!("expected ModalPick, got {:?}", b.effects);
+    };
+    assert_eq!(pick.min, 1);
+    assert_eq!(pick.max, 3);
+    assert_eq!(
+        pick.surcharge,
+        ManaCost {
+            pips: [0, 0, 0, 0, 1, 0],
+            ..ManaCost::default()
+        }
+    );
+    let firsts: Vec<u8> = pick.modal.modes.iter().map(|(f, _)| *f).collect();
+    assert_eq!(firsts, [0, 1, 1]);
+}
+
+/// CR 603.3c, 700.2a: a triggered ability ("whenever this attacks or blocks,
+/// choose one") lowers each branch to `Effect::Modal`.
+#[test]
+fn triggered_choose_one_lowers() {
+    let opts = vec![
+        mode(&[], GAIN),
+        mode(&[], DRAW),
+        mode(&[ARTIFACT], DESTROY_TARGET),
+    ];
+    let m = modes_obj(&opts, 1, 1, "null");
+    let single = json(&format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":{m},"targets":[]}},
+        "body":{{"instructions":[]}},
+        "event":{{"Object":{{"event":"Attacks","objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},
+        "limits":{{}}}}}}"#
+    ));
+    let Ok(Ability::Triggered {
+        event: TriggerEvent::Attacks(_),
+        body,
+    }) = ability::ability(&single)
+    else {
+        panic!("modal trigger should lower");
+    };
+    assert_eq!(body.targets.len(), 1);
+    let [Effect::Modal(modal)] = body.effects.as_slice() else {
+        panic!("expected Effect::Modal, got {:?}", body.effects);
+    };
+    let firsts: Vec<u8> = modal.modes.iter().map(|(f, _)| *f).collect();
+    assert_eq!(firsts, [0, 0, 0]);
+
+    let attacks_or_blocks = json(&format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":{m},"targets":[]}},
+        "body":{{"instructions":[]}},
+        "event":{{"AnyOf":[
+            {{"Object":{{"event":"Attacks","objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},
+            {{"Object":{{"event":"Blocks","objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}}
+        ]}},
+        "limits":{{}}}}}}"#
+    ));
+    let Ok(list) = anyof::abilities(&attacks_or_blocks).expect("AnyOf trigger") else {
+        panic!("modal AnyOf trigger should lower");
+    };
+    assert_eq!(list.len(), 2);
+    for a in &list {
+        let Ability::Triggered { body, .. } = a else {
+            panic!("expected triggered ability");
+        };
+        assert!(matches!(body.effects.as_slice(), [Effect::Modal(m)] if m.modes.len() == 3));
+    }
+}
+
+/// Unsupported surcharges, invalid counts on triggers, and activated modal
+/// abilities refuse cleanly by name.
+#[test]
+fn refusals_match_shape_and_activated_keeps_mode_selection() {
+    let opts = vec![mode(&[], GAIN), mode(&[], DRAW), mode(&[], GAIN)];
+    // Non-mana surcharge refuses `shape:modes surcharge`.
+    let discard = r#"{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]}"#;
+    assert_eq!(
+        refusal(ability::ability(&spell_modes(&opts, 1, 3, discard))),
+        "shape:modes surcharge"
+    );
+    // Multi-part surcharge refuses `shape:modes surcharge`.
+    let two_parts = r#"{"parts":[{"Mana":[{"Generic":1}]},{"Mana":[{"Color":"Green"}]}]}"#;
+    assert_eq!(
+        refusal(ability::ability(&spell_modes(&opts, 1, 3, two_parts))),
+        "shape:modes surcharge"
+    );
+    // Surcharge with `min > 1` refuses `shape:modes surcharge`.
+    let green = r#"{"parts":[{"Mana":[{"Color":"Green"}]}]}"#;
+    assert_eq!(
+        refusal(ability::ability(&spell_modes(&opts, 2, 3, green))),
+        "shape:modes surcharge"
+    );
+    // Triggered ability with count != 1 refuses `shape:modes count`.
+    let m2 = modes_obj(&opts, 1, 2, "null");
+    let trig2 = json(&format!(
+        r#"{{"kind":"Triggered","args":{{"announcement":{{"modes":{m2},"targets":[]}},
+        "body":{{"instructions":[]}},
+        "event":{{"Object":{{"event":"Attacks","objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},
+        "limits":{{}}}}}}"#
+    ));
+    assert_eq!(refusal(ability::ability(&trig2)), "shape:modes count");
+    // Activated modal ability keeps `ModeSelection`.
+    let m1 = modes_obj(&opts, 1, 1, "null");
+    let act = json(&format!(
+        r#"{{"kind":"Activated","args":{{"announcement":{{"modes":{m1},"targets":[]}},
+        "body":{{"instructions":[]}},"cost":{{"parts":["TapSymbol"]}},
+        "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
+        "origin":"Ordinary"}}}}"#
+    ));
+    assert_eq!(refusal(ability::ability(&act)), "ModeSelection");
+}

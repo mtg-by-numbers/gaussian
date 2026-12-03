@@ -315,3 +315,98 @@ fn a_choose_one_instant_is_cast_in_two_modes() {
         words[0].0, words[1].0, words[0].1
     );
 }
+
+/// CR 700.2, 702.120a, 603.3c: `RealBook` serves `mode_pick` and
+/// `mode_targets` for multi-mode/escalate spells and `effect.modes` +
+/// `mode_targets` for modal triggers.
+#[test]
+fn real_book_serves_mode_pick_and_trigger_modes() {
+    use gx_front::ir::ability::TriggerEvent;
+    use gx_front::ir::card::Card;
+    use gx_front::ir::cost::ManaCost;
+    use gx_front::ir::effect::{Body, Players, Target};
+    use gx_front::ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
+    use gx_front::ir::modal::{Modal, ModalPick};
+    use gx_front::ir::value::Value;
+    use gx_prog::spell::ModePick;
+    use gx_view::ce::part::Program;
+
+    let gain = |n| Effect::GainLife(PlayerSet::One(PlayerRef::You), Value::Fixed(n));
+    let target_art = Target {
+        kind: TargetKind::Object(Zone::Battlefield),
+        filter: Filter::Type(CardType::Artifact),
+        players: Players::All,
+    };
+    let escalate_card = Lowered {
+        oracle_id: "standin-escalate".into(),
+        name: "Standin Escalate".into(),
+        card: Card {
+            types: vec![CardType::Instant],
+            cost: Some(ManaCost {
+                generic: 1,
+                pips: [0, 0, 0, 0, 1, 0],
+                ..ManaCost::default()
+            }),
+            abilities: vec![Ability::Spell(Body {
+                targets: vec![target_art.clone()],
+                effects: vec![Effect::ModalPick(Box::new(ModalPick {
+                    modal: Modal {
+                        modes: vec![
+                            (0, vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))]),
+                            (1, vec![gain(3)]),
+                            (1, vec![gain(1)]),
+                        ],
+                    },
+                    min: 1,
+                    max: 3,
+                    surcharge: ManaCost {
+                        pips: [0, 0, 0, 0, 1, 0],
+                        ..ManaCost::default()
+                    },
+                }))],
+            })],
+            ..Card::default()
+        },
+        ..Lowered::default()
+    };
+    let modal_trig_card = Lowered {
+        oracle_id: "standin-modal-trigger".into(),
+        name: "Standin Modal Trigger".into(),
+        card: Card {
+            types: vec![CardType::Creature],
+            pt: Some((5, 5)),
+            abilities: vec![Ability::Triggered {
+                event: TriggerEvent::Attacks(Filter::SameObject(ObjRef::Source)),
+                body: Body {
+                    targets: vec![target_art],
+                    effects: vec![Effect::Modal(Box::new(Modal {
+                        modes: vec![
+                            (0, vec![gain(3)]),
+                            (0, vec![Effect::Destroy(ObjSet::One(ObjRef::Target(0)))]),
+                        ],
+                    }))],
+                },
+            }],
+            ..Card::default()
+        },
+        ..Lowered::default()
+    };
+
+    let book = RealBook::of(&[&escalate_card, &modal_trig_card]).expect("links");
+    let sp = book.spell(1, 0).expect("escalate spell");
+    assert_eq!(sp.modes, 3);
+    assert_eq!(book.mode_targets(sp.routine), &[0, 1, 1, 1]);
+    assert_eq!(
+        book.mode_pick(sp.routine),
+        ModePick {
+            min: 1,
+            max: 3,
+            surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
+        }
+    );
+
+    let trig = book.trigger(2, 0, 0).expect("modal trigger");
+    assert_eq!(trig.effect.modes, 2);
+    assert_eq!(book.mode_targets(trig.effect.routine), &[0, 0, 1]);
+    assert_eq!(book.mode_pick(trig.effect.routine), ModePick::ONE);
+}

@@ -197,6 +197,9 @@ pub enum Effect {
         /// One permanent of their choice when true, else every matching one.
         one: bool,
     },
+    /// A modal spell choosing between `min` and `max` modes, optionally with a
+    /// per-extra-mode mana surcharge (CR 700.2, 702.120a; `crate::modal`).
+    ModalPick(Box<crate::modal::ModalPick>),
 }
 
 /// An ability's announced targets and its effects in order.
