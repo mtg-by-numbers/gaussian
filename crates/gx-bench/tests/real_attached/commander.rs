@@ -5,8 +5,8 @@
 //!   (W, U, B, R) round-robin from the compiled pool with at least one
 //!   non-control Aura and one control Aura (selected by shape: an
 //!   `Ability::Static` with `Scope::Attached`, never by name) alongside
-//!   Equipment, and asserts both Aura casts and `Attach` events occur
-//!   (CR 303.4a, 608.3c, 613.1b, 701.3a).
+//!   Equipment, and asserts Aura casts, Aura attaches and `Attach` events
+//!   occur (CR 303.4a, 608.3c, 613.1b, 701.3a).
 
 use std::collections::BTreeMap;
 
@@ -23,6 +23,9 @@ use gx_front::lower::{self, Lowered};
 use gx_front::ogram;
 use gx_state::event::EventKind;
 use gx_state::journal::Full;
+use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::zone::status;
 
 const FAMILY: &str = "Aura or Equipment";
 const TURNS: u32 = 240;
@@ -31,6 +34,29 @@ fn count_attaches(ring: &gx_log::log::FullRing) -> usize {
     (ring.oldest()..ring.len())
         .filter_map(|i| ring.event(i))
         .filter(|e| e.kind & 0x7f == EventKind::Attach as u8)
+        .count()
+}
+
+/// `Attach` rows whose attaching object (`a`, 701.3a) is a deck Aura, so
+/// Equipment activations (702.6a) never count: `a` is the object that becomes
+/// attached and `b` its host (emit `fold_attach`), and a real card keeps its
+/// slot's `card` for the whole game (physical, D20), so reading that slot at
+/// the end of the seed names the card the row attached. A token has no card id
+/// in the deck and is skipped (111.7).
+fn count_aura_attaches(ring: &gx_log::log::FullRing, ad: &AuraDecks<'_>, slots: &[Slot]) -> usize {
+    (ring.oldest()..ring.len())
+        .filter_map(|i| ring.event(i))
+        .filter(|e| e.kind & 0x7f == EventKind::Attach as u8)
+        .filter(|e| {
+            let Some(s) = slots.get(usize::from(ObjRef::from_u32(e.a).slot)) else {
+                return false;
+            };
+            if s.status & status::TOKEN != 0 {
+                return false;
+            }
+            let card = usize::from(s.card);
+            ad.aura_ids.contains(&card) || ad.ctrl_ids.contains(&card)
+        })
         .count()
 }
 
@@ -248,7 +274,7 @@ fn build_aura_decks<'a>(pool: &'a [PoolCard<'a>]) -> AuraDecks<'a> {
     }
 }
 
-fn play_aura_seed(ad: &AuraDecks<'_>, seed: u64) -> (u32, u32, usize) {
+fn play_aura_seed(ad: &AuraDecks<'_>, seed: u64) -> (u32, u32, usize, usize) {
     let book = RealBook::of(&ad.cards).expect("the cards compile");
     let real = Real {
         lowerable: book.len(),
@@ -292,18 +318,20 @@ fn play_aura_seed(ad: &AuraDecks<'_>, seed: u64) -> (u32, u32, usize) {
     let aura_cast: u32 = ad.aura_ids.iter().map(|&id| reach.counts.cast[id]).sum();
     let ctrl_cast: u32 = ad.ctrl_ids.iter().map(|&id| reach.counts.cast[id]).sum();
     let attaches = count_attaches(&reach.ring);
+    let aura_attaches = count_aura_attaches(&reach.ring, ad, &w.store().slots);
     println!(
-        "real_attached: aura-commander seed {seed} auras={} ctrl_auras={} equipment={} aura_cast={aura_cast} ctrl_cast={ctrl_cast} attach_events={attaches}",
+        "real_attached: aura-commander seed {seed} auras={} ctrl_auras={} equipment={} aura_cast={aura_cast} ctrl_cast={ctrl_cast} attach_events={attaches} aura_attach_events={aura_attaches}",
         ad.aura_ids.len(),
         ad.ctrl_ids.len(),
         ad.equip_ids.len()
     );
-    (aura_cast, ctrl_cast, attaches)
+    (aura_cast, ctrl_cast, attaches, aura_attaches)
 }
 
 /// Four-seat Commander game (W, U, B, R) seating real Auras (including a
 /// control Aura) and Equipment in the round-robin, verifying zero allocations,
-/// Aura casts, and `Attach` events (CR 303.4a, 608.3c, 613.1b, 701.3a).
+/// Aura casts, a real Aura attaching (counted apart from Equipment), and
+/// `Attach` events (CR 303.4a, 608.3c, 613.1b, 701.3a).
 pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
     let Some(dir) = ogram::default_dir() else {
         println!("real_attached: SKIP: {}", ogram::ABSENT);
@@ -325,16 +353,24 @@ pub(crate) fn aura_commander_games(seeds: std::ops::RangeInclusive<u64>) {
         })
         .collect();
     let ad = build_aura_decks(&pool);
-    let (mut aura_casts, mut ctrl_casts, mut attaches) = (0u32, 0u32, 0usize);
+    let (mut aura_casts, mut attaches, mut aura_attaches) = (0u32, 0usize, 0usize);
     for seed in seeds.clone() {
-        let (a, c, t) = play_aura_seed(&ad, seed);
+        let (a, _, t, u) = play_aura_seed(&ad, seed);
         aura_casts += a;
-        ctrl_casts += c;
         attaches += t;
+        aura_attaches += u;
     }
+    // measured, origin/main at 8571e886, seeds 1..=8: `ctrl_cast` is 1 at seed 1
+    // and 0 at seeds 2..=8, so shard b casts no control Aura and a per-shard
+    // `ctrl_casts > 0` cannot hold here; nothing is asserted about `ctrl_casts`,
+    // and the control-Aura assertion is brief I1112b.
     assert!(
-        aura_casts + ctrl_casts > 0,
-        "CR 303.4a, 608.3c: seeds {seeds:?} cast no Aura"
+        aura_casts > 0,
+        "CR 303.4a, 608.3c: seeds {seeds:?} cast no non-control Aura"
+    );
+    assert!(
+        aura_attaches > 0,
+        "CR 608.3c, 701.3a: seeds {seeds:?} resolved no Aura attached to its target"
     );
     assert!(
         attaches > 0,
