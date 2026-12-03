@@ -10386,10 +10386,10 @@ index 79f16e098d..50872d3f6a 100644
  }
 diff --git a/docs/site/performance/perf-compare.md b/docs/site/performance/perf-compare.md
 new file mode 100644
-index 0000000000..3d1c3c8d41
+index 0000000000..1d3a056dc1
 --- /dev/null
 +++ b/docs/site/performance/perf-compare.md
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,212 @@
 +# Cross-engine two-seat benchmark harness
 +
 +> **Warning:** Numbers collected on a loaded machine are not valid benchmark results.
@@ -10522,7 +10522,7 @@ index 0000000000..3d1c3c8d41
 +
 +```sh
 +scripts/perf-compare-decks.sh --out OUT_DIR [--seats 2] [--pair A|B] [--decks SRC_DIR] \
-+    [--cards .cards] [--dpod BIN] [--gaussian BIN] [--third-party BIN] [--refusals ENGINE=FILE]
++    [--cards .cards] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN] [--refusals ENGINE=FILE]
 +```
 +
 +- **Zero stand-ins:** every engine plays the identical, unmodified deck lists. There are no
@@ -10536,6 +10536,11 @@ index 0000000000..3d1c3c8d41
 +- Prints per-engine refused-card counts per deck (`deck 1..K`), the surviving deck count and
 +  the survivors' labels.
 +- Drops any deck where any engine refuses any card (zero stand-ins).
++- `--no-dpod` skips the whole dirac block (no `dpod` build, no `dirac.tsv`), so the check covers
++  only the engines the run seats; the runner passes it when dirac is not an active engine.
++- A failed four-seat `dpod -write` is one dirac refusal row (`deck` `pod`, card `-`) instead of an
++  abort: gaussian and gorge are still checked, `report.json` is written with
++  `pod_check_failed`, and the check exits 3.
 +- Fails unless **at least two decks survive**.
 +- Copies surviving decks unmodified into `OUT_DIR/decks/deck-1.{dck,json,txt}`..`deck-K.*`
 +  and writes `OUT_DIR/report.json`; the first two survivors also go to `OUT_DIR/pair/` (the
@@ -13586,14 +13591,16 @@ index 0000000000..395f8d8194
 +    main()
 diff --git a/scripts/perf-compare-decks-test.sh b/scripts/perf-compare-decks-test.sh
 new file mode 100644
-index 0000000000..5637fa0ef7
+index 0000000000..aa2e5e5a0b
 --- /dev/null
 +++ b/scripts/perf-compare-decks-test.sh
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,280 @@
 +#!/usr/bin/env bash
 +# perf-compare-decks-test.sh: unit tests for scripts/perf-compare-decks.sh
 +# zero-stand-in rules (no basic-land swaps, no 60% threshold, drop any deck
-+# with a refused card, fail unless >= 2 decks survive, print per-engine counts).
++# with a refused card, fail unless >= 2 decks survive, print per-engine counts),
++# plus --no-dpod (dirac's block skipped) and a failed four-seat pod write (one
++# dirac refusal row, report.json written, exit 3).
 +#
 +# IMPORTANT: Numbers collected on a loaded machine are not valid benchmark
 +# results. Writes fixtures strictly under --out (never under /tmp).
@@ -13785,13 +13792,95 @@ index 0000000000..5637fa0ef7
 +assert rep["decks"][1]["per_engine"]["synth"]["refused_total"] == 0, "deck 2 synth count != 0"
 +PY
 +
-+printf 'perf-compare-decks-test: PASS (5/5 checks)\n'
++# 6. --no-dpod skips dirac's block entirely: no Go toolchain is needed, no dirac.tsv is
++# written, and report.json covers only the engine the run actually seats.
++nogo_bin="$out_abs/no-go-bin"
++mkdir -p "$nogo_bin"
++cat > "$nogo_bin/go" <<'SH'
++#!/usr/bin/env bash
++printf 'go must not run with --no-dpod\n' >&2
++exit 1
++SH
++chmod +x "$nogo_bin/go"
++if ! env PATH="$nogo_bin:$PATH" "$SCRIPT" --out "$out_abs/no-dpod" --seats 2 --pair A --no-dpod \
++	>"$out_abs/t6.out" 2>"$out_abs/t6.err"; then
++	die "t6 --no-dpod failed: $(cat "$out_abs/t6.err")"
++fi
++grep -q 'surviving_decks: 2/2' "$out_abs/t6.out" || die "t6 missing surviving_decks: 2/2"
++[[ ! -f "$out_abs/no-dpod/work/refusals/dirac.tsv" ]] || die "t6 wrote a dirac.tsv with --no-dpod"
++python3 -I - "$out_abs/no-dpod/report.json" <<'PY'
++import json, sys
++rep = json.load(open(sys.argv[1]))
++assert rep["passed"] is True, "t6 deck check did not pass"
++assert rep["engines"] == ["gorge"], f"t6 engines: {rep['engines']}"
++assert all("dirac" not in d["per_engine"] for d in rep["decks"]), "t6 counted dirac"
++PY
++
++# 7. A failed four-seat dirac pod write is one refusal row, not an abort: gaussian and gorge
++# are still checked, report.json is written with the dirac refusal, and the check exits 3.
++pool4="$out_abs/pool4-in"
++mkdir -p "$pool4"
++python3 -I - "$pool4" <<'PY'
++import json, os, sys
++
++dst = sys.argv[1]
++for idx, stem in enumerate(("001-sub", "002-sub", "003-sub", "004-sub"), 1):
++    cmd = f"Standin Leader {idx}"
++    cards = [{"count": 1, "name": cmd}] + [
++        {"count": 1, "name": f"Standin Card {idx}-{k:02d}"} for k in range(1, 100)
++    ]
++    txt_lines = ["Commander\n", f"1 {cmd}\n", "\n", "Deck\n"] + [
++        f"1 Standin Card {idx}-{k:02d}\n" for k in range(1, 100)
++    ]
++    with open(os.path.join(dst, f"{stem}.txt"), "w") as fh:
++        fh.writelines(txt_lines)
++    doc = {"name": stem, "format": "commander", "commander": cmd, "cards": cards}
++    with open(os.path.join(dst, f"{stem}.json"), "w") as fh:
++        json.dump(doc, fh, indent=2)
++        fh.write("\n")
++PY
++mock_dpod="$out_abs/mock-dpod"
++cat > "$mock_dpod" <<'SH'
++#!/usr/bin/env python3
++import os, sys
++args = sys.argv[1:]
++opts = {}
++for i in range(0, len(args) - 1, 2):
++    opts[args[i].lstrip("-")] = args[i + 1]
++if "census-out" in opts:
++    os.makedirs(opts["census-out"], exist_ok=True)
++    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
++        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
++    sys.exit(0)
++print("mock dpod: 4-seat pod write refused", file=sys.stderr)
++sys.exit(1)
++SH
++chmod +x "$mock_dpod"
++t7_rc=0
++"$SCRIPT" --out "$out_abs/pod-refusal" --seats 4 --decks "$pool4" --dpod "$mock_dpod" \
++	>"$out_abs/t7.out" 2>"$out_abs/t7.err" || t7_rc=$?
++[[ "$t7_rc" -eq 3 ]] || die "t7 expected exit 3, got $t7_rc: $(cat "$out_abs/t7.err")"
++[[ -f "$out_abs/pod-refusal/report.json" ]] || die "t7 wrote no report.json: $(cat "$out_abs/t7.err")"
++python3 -I - "$out_abs/pod-refusal/report.json" "$out_abs/pod-refusal/work/refusals/dirac.tsv" <<'PY'
++import json, sys
++rep = json.load(open(sys.argv[1]))
++assert rep["pod_check_failed"] is True, "t7 report missing pod_check_failed"
++assert rep["passed"] is False, "t7 report must not pass"
++assert "dirac" in rep["engines"], f"t7 engines: {rep['engines']}"
++rows = [ln for ln in open(sys.argv[2]).read().splitlines() if ln.strip()]
++assert len(rows) == 1, rows
++deck, card, eng, why = rows[0].split("\t")
++assert (deck, card, eng) == ("pod", "-", "dirac"), rows[0]
++assert "pod write refused" in why, why
++PY
++
++printf 'perf-compare-decks-test: PASS (7/7 checks)\n'
 diff --git a/scripts/perf-compare-decks.sh b/scripts/perf-compare-decks.sh
 new file mode 100644
-index 0000000000..192345365c
+index 0000000000..8d510b522c
 --- /dev/null
 +++ b/scripts/perf-compare-decks.sh
-@@ -0,0 +1,730 @@
+@@ -0,0 +1,767 @@
 +#!/usr/bin/env bash
 +# perf-compare-decks.sh: verify and stage unmodified common deck lists across
 +# engines with ZERO stand-ins (no basic-land swaps, no retention threshold).
@@ -13808,12 +13897,15 @@ index 0000000000..192345365c
 +#
 +# Usage:
 +#   perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-+#       [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
++#       [--cards DIR] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN]
 +#       [--refusals ENGINE=FILE]... [--min-decks 2]
 +#
 +# --decks DIR stages up to 16 lists (labelled deck 1..16, in name order).
 +# The first two survivors are also written as OUT/pair/deck-1.txt and
 +# deck-2.txt: the directory the runner (`perf-compare.sh run --decks`) seats.
++# --no-dpod skips dirac's block entirely (no dpod build, no dirac.tsv): pass it
++# when the run's engines do not include dirac, so the check covers only the
++# active engines.
 +
 +set -euo pipefail
 +
@@ -13828,7 +13920,7 @@ index 0000000000..192345365c
 +	cat >&2 <<'EOF'
 +Usage:
 +  perf-compare-decks.sh --out DIR [--seats 2|4] [--pair A|B] [--decks DIR]
-+      [--cards DIR] [--dpod BIN] [--gaussian BIN] [--third-party BIN]
++      [--cards DIR] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN]
 +      [--refusals ENGINE=FILE]... [--min-decks 2]
 +EOF
 +	exit 2
@@ -13850,6 +13942,7 @@ index 0000000000..192345365c
 +	local out_dir="" decks_dir="" cards_dir="$REPO/.cards"
 +	local seats=2 pair="A"
 +	local dpod_bin="" gaussian_bin="" third_party_bin=""
++	local no_dpod=0
 +	local min_decks=2
 +	local -a extra_refusals=()
 +
@@ -13885,6 +13978,10 @@ index 0000000000..192345365c
 +				dpod_bin=$2
 +				shift 2
 +				;;
++			--no-dpod)
++				no_dpod=1
++				shift
++				;;
 +			--gaussian)
 +				[[ $# -ge 2 ]] || die "--gaussian requires a value"
 +				gaussian_bin=$2
@@ -13916,6 +14013,9 @@ index 0000000000..192345365c
 +
 +	[[ "$seats" == "2" || "$seats" == "4" ]] || die "--seats must be 2 or 4 (got $seats)"
 +	[[ "$min_decks" =~ ^[0-9]+$ && "$min_decks" -ge 2 ]] || die "--min-decks must be >= 2 (got $min_decks)"
++	if [[ "$no_dpod" -eq 1 && -n "$dpod_bin" ]]; then
++		die "give one of --dpod or --no-dpod, not both"
++	fi
 +
 +	validate_out_dir "$out_dir"
 +	out_dir=$(realpath -m "$out_dir")
@@ -14109,75 +14209,91 @@ index 0000000000..192345365c
 +
 +	# 1. Build or use dpod to obtain dirac's refusal report (zero stand-ins:
 +	# we only read its refusal report and never write substituted decks).
-+	if [[ -z "$dpod_bin" ]]; then
-+		dpod_bin="$out_dir/work/dpod"
-+		(cd "$REPO" && go build -trimpath -o "$dpod_bin" ./dirac/cmd/dpod)
-+	fi
-+	[[ -x "$dpod_bin" ]] || die "dpod binary is not executable: $dpod_bin"
-+
++	# --no-dpod skips the whole dirac block and writes no dirac.tsv: the check
++	# then covers only the engines the run actually seats.
 +	local dpod_refusals="$out_dir/work/refusals/dirac.tsv"
-+	: > "$dpod_refusals"
-+	local -a staged_decks=()
-+	local f
-+	for f in "$out_dir/work/in"/deck-*.json; do
-+		[[ -f "$f" ]] && staged_decks+=("$f")
-+	done
-+	local num_staged=${#staged_decks[@]}
++	local dpod_failed=0
++	if [[ "$no_dpod" -eq 0 ]]; then
++		if [[ -z "$dpod_bin" ]]; then
++			dpod_bin="$out_dir/work/dpod"
++			(cd "$REPO" && go build -trimpath -o "$dpod_bin" ./dirac/cmd/dpod)
++		fi
++		[[ -x "$dpod_bin" ]] || die "dpod binary is not executable: $dpod_bin"
 +
-+	if [[ "$seats" == "2" ]]; then
-+		if [[ "$num_staged" -eq 2 ]]; then
-+			local dpod_out="$out_dir/work/dpod-out"
-+			if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
-+				if [[ -f "$dpod_out/substitutions.tsv" ]]; then
-+					awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" > "$dpod_refusals"
-+				fi
-+			else
-+				die "dpod check failed: $(cat "$out_dir/work/dpod.stderr")"
-+			fi
-+		else
-+			# Check each staged deck individually in 2-seat mirror mode so
-+			# every deck 1..5 gets its exact dirac refusal list.
-+			local k
-+			for ((k = 1; k <= num_staged; k++)); do
-+				local pair_tmp="$out_dir/work/dpod-in-$k"
-+				local pair_out="$out_dir/work/dpod-out-$k"
-+				mkdir -p "$pair_tmp"
-+				cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-a.json"
-+				cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-b.json"
-+				if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$pair_tmp" -secs 0 -write "$pair_out" >/dev/null 2>"$out_dir/work/dpod-${k}.stderr"; then
-+					if [[ -f "$pair_out/substitutions.tsv" ]]; then
-+						awk -F'\t' -v d="deck-${k}" 'NR > 1 && $1 == "deck-a" { print d "\t" $2 "\tdirac\t" $5 }' "$pair_out/substitutions.tsv" >> "$dpod_refusals"
++		: > "$dpod_refusals"
++		local -a staged_decks=()
++		local f
++		for f in "$out_dir/work/in"/deck-*.json; do
++			[[ -f "$f" ]] && staged_decks+=("$f")
++		done
++		local num_staged=${#staged_decks[@]}
++
++		if [[ "$seats" == "2" ]]; then
++			if [[ "$num_staged" -eq 2 ]]; then
++				local dpod_out="$out_dir/work/dpod-out"
++				if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
++					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
++						awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" > "$dpod_refusals"
 +					fi
 +				else
-+					die "dpod check failed on deck $k: $(cat "$out_dir/work/dpod-${k}.stderr")"
++					die "dpod check failed: $(cat "$out_dir/work/dpod.stderr")"
 +				fi
-+			done
-+		fi
-+	else
-+		local census_out="$out_dir/work/dpod-census"
-+		"$dpod_bin" -cards "$cards_dir" -census "$out_dir/work/in" -census-out "$census_out" >/dev/null
-+		if [[ -f "$census_out/blockers.tsv" ]]; then
-+			awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
-+		fi
-+		if [[ "$num_staged" -ge 4 ]]; then
-+			local dpod_out="$out_dir/work/dpod-out"
-+			if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
-+				if [[ -f "$dpod_out/substitutions.tsv" ]]; then
-+					awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
-+				fi
-+			elif [[ ! -s "$dpod_refusals" ]]; then
-+				die "dpod 4-seat pod check failed: $(cat "$out_dir/work/dpod.stderr")"
++			else
++				# Check each staged deck individually in 2-seat mirror mode so
++				# every deck 1..5 gets its exact dirac refusal list.
++				local k
++				for ((k = 1; k <= num_staged; k++)); do
++					local pair_tmp="$out_dir/work/dpod-in-$k"
++					local pair_out="$out_dir/work/dpod-out-$k"
++					mkdir -p "$pair_tmp"
++					cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-a.json"
++					cp "$out_dir/work/in/deck-${k}.json" "$pair_tmp/deck-b.json"
++					if "$dpod_bin" -cards "$cards_dir" -seats 2 -decks "$pair_tmp" -secs 0 -write "$pair_out" >/dev/null 2>"$out_dir/work/dpod-${k}.stderr"; then
++						if [[ -f "$pair_out/substitutions.tsv" ]]; then
++							awk -F'\t' -v d="deck-${k}" 'NR > 1 && $1 == "deck-a" { print d "\t" $2 "\tdirac\t" $5 }' "$pair_out/substitutions.tsv" >> "$dpod_refusals"
++						fi
++					else
++						die "dpod check failed on deck $k: $(cat "$out_dir/work/dpod-${k}.stderr")"
++					fi
++				done
 +			fi
-+		fi
-+		if [[ -s "$dpod_refusals" ]]; then
-+			awk -F'\t' '!seen[$1 FS $2]++' "$dpod_refusals" > "${dpod_refusals}.tmp"
-+			mv "${dpod_refusals}.tmp" "$dpod_refusals"
++		else
++			local census_out="$out_dir/work/dpod-census"
++			"$dpod_bin" -cards "$cards_dir" -census "$out_dir/work/in" -census-out "$census_out" >/dev/null
++			if [[ -f "$census_out/blockers.tsv" ]]; then
++				awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $8 }' "$census_out/blockers.tsv" > "$dpod_refusals"
++			fi
++			if [[ "$num_staged" -ge 4 ]]; then
++				local dpod_out="$out_dir/work/dpod-out"
++				if "$dpod_bin" -cards "$cards_dir" -seats 4 -decks "$out_dir/work/in" -secs 0 -write "$dpod_out" >/dev/null 2>"$out_dir/work/dpod.stderr"; then
++					if [[ -f "$dpod_out/substitutions.tsv" ]]; then
++						awk -F'\t' 'NR > 1 { print $1 "\t" $2 "\tdirac\t" $5 }' "$dpod_out/substitutions.tsv" >> "$dpod_refusals"
++					fi
++				else
++					# A failed pod write is one refusal row (the report is still written and
++					# the caller ends 3 with per-engine counts), never an abort before
++					# gaussian and gorge are checked.
++					local why
++					why=$(tail -n 1 "$out_dir/work/dpod.stderr" 2>/dev/null | tr '\t\n\r' '   ' | sed 's/[[:space:]]*$//' || true)
++					[[ -n "$why" ]] || why="4-seat pod check failed with no stderr"
++					printf 'pod\t-\tdirac\t%s\n' "$why" >> "$dpod_refusals"
++					dpod_failed=1
++				fi
++			fi
++			if [[ -s "$dpod_refusals" ]]; then
++				awk -F'\t' '!seen[$1 FS $2]++' "$dpod_refusals" > "${dpod_refusals}.tmp"
++				mv "${dpod_refusals}.tmp" "$dpod_refusals"
++			fi
 +		fi
 +	fi
 +
 +	# 2. Optional gaussian refusal report.
-+	local -a checked_engines=("gorge" "dirac")
-+	local -a refusal_specs=("dirac=$dpod_refusals")
++	local -a checked_engines=("gorge")
++	local -a refusal_specs=()
++	if [[ "$no_dpod" -eq 0 ]]; then
++		checked_engines+=("dirac")
++		refusal_specs+=("dirac=$dpod_refusals")
++	fi
 +
 +	if [[ -n "$gaussian_bin" ]]; then
 +		[[ -x "$gaussian_bin" ]] || die "--gaussian binary is not executable: $gaussian_bin"
@@ -14270,9 +14386,10 @@ index 0000000000..192345365c
 +	# 5. Evaluate ZERO-stand-in survival: drop any deck where any engine refuses
 +	# any card (nonland or land; zero stand-ins allowed). Print per-engine
 +	# refused-card counts per deck (deck 1..5 labels only) and surviving count.
++	local rc=0
 +	python3 -I - "$cards_dir/cardsfolder" "$out_dir/work/in" "$out_dir/decks" "$out_dir" \
-+		"$seats" "$min_decks" "$(IFS=,; printf '%s' "${checked_engines[*]}")" \
-+		"${refusal_specs[@]}" <<'PY'
++		"$seats" "$min_decks" "$(IFS=,; printf '%s' "${checked_engines[*]}")" "$dpod_failed" \
++		"${refusal_specs[@]}" <<'PY' || rc=$?
 +import glob, json, os, re, shutil, sys
 +
 +cardsfolder = sys.argv[1]
@@ -14281,11 +14398,12 @@ index 0000000000..192345365c
 +out_dir = sys.argv[4]
 +seats = int(sys.argv[5])
 +min_decks = int(sys.argv[6])
++pod_check_failed = int(sys.argv[8]) != 0
 +engines_order = []
 +for e in sys.argv[7].split(","):
 +    if e and e not in engines_order:
 +        engines_order.append(e)
-+refusal_specs = sys.argv[8:]
++refusal_specs = sys.argv[9:]
 +
 +BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes")
 +
@@ -14443,7 +14561,9 @@ index 0000000000..192345365c
 +                    ld += int(e["count"])
 +                else:
 +                    nl += int(e["count"])
-+        if "*" in ref_cards and nl == 0 and ld == 0:
++        # A `pod` row means the engine's own 4-seat pod write failed, so no deck can be
++        # checked against it: count one refusal and drop every deck (zero stand-ins).
++        if ("*" in ref_cards or "pod" in emap) and nl == 0 and ld == 0:
 +            nl += 1
 +        per_engine[eng] = {
 +            "refused_nonland": nl,
@@ -14480,7 +14600,7 @@ index 0000000000..192345365c
 +with open(os.path.join(out_dir, "work", "refusals", "gorge.tsv"), "w") as fh:
 +    fh.writelines(gorge_refusals_rows)
 +
-+passed = kept_idx >= min_decks
++passed = kept_idx >= min_decks and not pod_check_failed
 +survivors = [rd["label"] for rd in report_decks if rd["status"] == "kept"]
 +if kept_idx >= 2:
 +    pair_dir = os.path.join(out_dir, "pair")
@@ -14498,6 +14618,7 @@ index 0000000000..192345365c
 +    "survivors": survivors,
 +    "engines": engines_order,
 +    "passed": passed,
++    "pod_check_failed": pod_check_failed,
 +    "decks": report_decks,
 +}
 +with open(os.path.join(out_dir, "report.json"), "w") as fh:
@@ -14519,15 +14640,20 @@ index 0000000000..192345365c
 +    sys.exit(1)
 +print(f"perf-compare-decks: PASS (seats={seats}, {kept_idx} unmodified decks written to {decks_out})")
 +PY
++	if [[ "$dpod_failed" -eq 1 ]]; then
++		printf 'perf-compare-decks: REFUSED: dirac 4-seat pod check failed (report.json written)\n' >&2
++		exit 3
++	fi
++	exit "$rc"
 +}
 +
 +main "$@"
 diff --git a/scripts/perf-compare-run.py b/scripts/perf-compare-run.py
 new file mode 100644
-index 0000000000..92cffd45c8
+index 0000000000..2a8a3da4dd
 --- /dev/null
 +++ b/scripts/perf-compare-run.py
-@@ -0,0 +1,1811 @@
+@@ -0,0 +1,1856 @@
 +#!/usr/bin/env python3
 +"""perf-compare-run.py: cross-engine parity and timed throughput runner, one results file.
 +
@@ -14583,6 +14709,8 @@ index 0000000000..92cffd45c8
 +POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random", "canon-heuristic": "heuristic"}
 +THIRD_PARTY_ENGINES = ("third-party", "third-party-lto")
 +THIRD_PARTY_HEURISTIC_SKIP = "two-seat driver, no bot view yet; owner question D-XB2"
++# Seat counts each engine's canonical driver accepts under --parity (unlisted: any).
++CANON_SEATS = {"gorge": (4,), "third-party": (2,), "third-party-lto": (2,)}
 +FNV1A_OFFSET = 0xCBF29CE484222325
 +FNV1A_PRIME = 0x00000100000001B3
 +MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -14595,6 +14723,11 @@ index 0000000000..92cffd45c8
 +def die(msg):
 +    print(f"perf-compare: {msg}", file=sys.stderr)
 +    sys.exit(1)
++
++
++def skips(policy, name):
++    """Whether engine `name` has no canonical driver for `policy` (owner decision D-XB2)."""
++    return policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES
 +
 +
 +def sha256(path):
@@ -14736,6 +14869,21 @@ index 0000000000..92cffd45c8
 +        "trace_hash": stats.get("trace_hash"),
 +        "policy": stats.get("policy"),
 +    }
++
++
++def measure_floor(core, binary, args, out_prefix, use_perf, extra_env=None):
++    """Zero-game floor, measured bare, plus a counters-only pass under perf stat.
++
++    floor_wall_s, the floor's CPU time and floor_rss_kb are compared with the bare sweep and
++    warm runs, so the `perf stat` wrapper must not be part of them; instructions and cycles
++    can only come from perf, so a second zero-game pass supplies just those two fields.
++    """
++    fl = run_once(core, binary, args, out_prefix, False, extra_env=extra_env)
++    if use_perf:
++        counted = run_once(core, binary, args, out_prefix + "-perf", True, extra_env=extra_env)
++        fl["instructions"] = counted["instructions"]
++        fl["cycles"] = counted["cycles"]
++    return fl
 +
 +
 +def digest_lines(path):
@@ -15170,6 +15318,9 @@ index 0000000000..92cffd45c8
 +    ]
 +    if "dirac" in eng_map:
 +        cmd += ["--dpod", eng_map["dirac"]]
++    else:
++        # dirac's block is skipped, not run: the check covers the active engines only.
++        cmd += ["--no-dpod"]
 +    if "gaussian" in eng_map:
 +        cmd += ["--gaussian", eng_map["gaussian"]]
 +    if "third-party" in eng_map:
@@ -15338,7 +15489,7 @@ index 0000000000..92cffd45c8
 +        traces = {}
 +        saw_tp = False
 +        for name, binary in ordered:
-+            if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++            if skips(policy, name):
 +                saw_tp = saw_tp or (name == "third-party")
 +                print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
 +                continue
@@ -15430,7 +15581,7 @@ index 0000000000..92cffd45c8
 +            tag = POLICY_TAG[policy]
 +            pol_skips = {}
 +            for name, binary in ordered:
-+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                if skips(policy, name):
 +                    pol_skips[name] = THIRD_PARTY_HEURISTIC_SKIP
 +                    print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
 +                    continue
@@ -15482,6 +15633,12 @@ index 0000000000..92cffd45c8
 +        if not new_chance:
 +            break
 +        excluded.update(new_chance)
++        if flt_round >= max_rounds:
++            # The decks and start.jsonl traced this round are the ones the timed rounds play;
++            # rewriting them now would leave every timed row on a start that no trace covers.
++            write_excluded_tsv(excluded_path, excluded)
++            cards = ", ".join(sorted({val[1] for val in new_chance.values()}))
++            die(f"chance filter did not converge in {max_rounds} rounds: {cards}")
 +        decks_by_stem, cf_info = apply_chance_filter(orig_decks, excluded, filtered_decks_dir, seats, is_land)
 +        write_excluded_tsv(excluded_path, excluded)
 +        print(f"chance filter round {flt_round}: dropped {len(new_chance)} new card(s), "
@@ -15603,8 +15760,10 @@ index 0000000000..92cffd45c8
 +        name, _, path = spec.partition("=")
 +        if not name or not path:
 +            die(f"bad engine spec: {spec}")
-+        if a.parity and seats != 2 and name in THIRD_PARTY_ENGINES:
-+            reason = f"driver seats 2 only (run uses --seats {seats})"
++        canon_seats = CANON_SEATS.get(name)
++        if a.parity and canon_seats is not None and seats not in canon_seats:
++            reason = (f"canonical driver seats {'/'.join(str(n) for n in canon_seats)} only "
++                      f"(run uses --seats {seats})")
 +            skipped_engines[name] = reason
 +            print(f"parity: skipping {name}: {reason}", flush=True)
 +            continue
@@ -15746,12 +15905,12 @@ index 0000000000..92cffd45c8
 +        if a.parity:
 +            fargs = canon_args(name, seats, active_decks_dir, 0, "canon-fixed",
 +                               warm_seeds, parity_info["start_path"])
-+            floor[name] = run_once(core, binary, fargs, pre, use_perf,
-+                                   extra_env=engine_env(name, manifest, parity_info["start_sha256"]))
++            floor[name] = measure_floor(core, binary, fargs, pre, use_perf,
++                                        extra_env=engine_env(name, manifest, parity_info["start_sha256"]))
 +            w = parity_info["parity_runs"]["canon-fixed"][name]
 +            w_games = parity_info["games"]
 +        else:
-+            floor[name] = run_once(core, binary, fixed_args(0, warm_seeds, pre + ".tsv"), pre, use_perf)
++            floor[name] = measure_floor(core, binary, fixed_args(0, warm_seeds, pre + ".tsv"), pre, use_perf)
 +            pre = os.path.join(work, f"warm-{name}")
 +            w = run_once(core, binary, fixed_args(a.warm_games, warm_seeds, pre + ".tsv"), pre, False)
 +            w_games = a.warm_games
@@ -15799,7 +15958,7 @@ index 0000000000..92cffd45c8
 +            tag = POLICY_TAG[policy]
 +            want_facts = parity_info["facts_path"] if policy == "canon-heuristic" else ""
 +            for name, binary in engines:
-+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                if skips(policy, name):
 +                    continue
 +                need = 3 * games_g[name]
 +                if need <= parity_info["games"]:
@@ -15827,7 +15986,7 @@ index 0000000000..92cffd45c8
 +            quiet = l1 / len(phys) < 0.1
 +            for pos in range(len(engines)):
 +                name, binary = engines[(pos + r) % len(engines)]
-+                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
++                if skips(policy, name):
 +                    continue
 +                g = games_g[name]
 +                res = {}
@@ -15913,6 +16072,7 @@ index 0000000000..92cffd45c8
 +        if 1 <= n <= len(phys) and n not in levels:
 +            levels.append(n)
 +    sweep_policy = perf_policies[0]
++    sweep_skipped = {}
 +
 +    def run_sweep_batch(name, binary, n_cores, n_games, tag):
 +        procs = []
@@ -15948,6 +16108,10 @@ index 0000000000..92cffd45c8
 +        return (t1 - t0) / 1e9, det
 +
 +    for name, binary in engines:
++        if skips(sweep_policy, name):
++            sweep_skipped[name] = THIRD_PARTY_HEURISTIC_SKIP
++            print(f"{name}: sweep ({sweep_policy}) skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
++            continue
 +        g = games_g[name]
 +        for n in sorted(levels):
 +            wall_g, det_g = run_sweep_batch(name, binary, n, g, "g")
@@ -15976,6 +16140,8 @@ index 0000000000..92cffd45c8
 +        for policy in perf_policies:
 +            ps = {}
 +            for name, _ in engines:
++                if skips(policy, name):
++                    continue
 +                rs = [x for x in rounds if x["engine"] == name and x.get("policy") == policy]
 +                sw = [s for s in sweep if s["engine"] == name] if policy == sweep_policy else []
 +                ps[name] = make_summary_row(rs, floor[name]["maxrss_kb"], sw, games_g[name],
@@ -16005,6 +16171,11 @@ index 0000000000..92cffd45c8
 +
 +    startup = build_startup(floor, runs, sweep, games_g, [n for n, _ in engines])
 +    host["load1_after"] = load1()
++    skipped_by_policy = {}
++    if a.parity:
++        skipped_by_policy = {pol: dict(sk) for pol, sk in (parity_info["policy_skipped"] or {}).items()}
++        if sweep_skipped:
++            skipped_by_policy.setdefault(sweep_policy, {}).update(sweep_skipped)
 +    active_files = sorted(f for f in os.listdir(active_decks_dir) if f.endswith(".txt"))
 +    doc = {
 +        "schema": SCHEMA, "warning": WARNING, "host": host,
@@ -16030,7 +16201,7 @@ index 0000000000..92cffd45c8
 +            "chance_filter": parity_info["chance_filter"],
 +            "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
 +            "skipped_engines": skipped_engines,
-+            "skipped_by_policy": parity_info["policy_skipped"],
++            "skipped_by_policy": skipped_by_policy,
 +            "traces": parity_info["traces"],
 +            "trace_hashes": parity_info["parity_hashes"],
 +        }
