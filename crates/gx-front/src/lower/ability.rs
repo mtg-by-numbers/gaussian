@@ -397,19 +397,23 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     })
 }
 
-/// A `Program` of effect instructions.
-pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
-    let ins = b
-        .and_then(|b| b.get("instructions"))
-        .and_then(Value::arr)
-        .unwrap_or(&[]);
-    if ins.is_empty() {
-        return Err(shape("empty body"));
-    }
-    let mut out = Vec::new();
-    for i in ins {
-        if kind(i) == Some("Effect") {
-            let a = args(i);
+/// Lowers a slice of `Instruction` values (shared by [`body`] and
+/// `flow::effects`), matching whole look-take, reveal-until and post-search
+/// reveal chains (`super::library::look`) before single-instruction arms.
+pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
+    let mut out = Vec::with_capacity(ins.len());
+    let mut searched = Vec::new();
+    let mut i = 0;
+    while i < ins.len() {
+        if let Some((used, res)) = super::library::look::lower_at(ins, i, &searched) {
+            out.push(res?);
+            i += used;
+            continue;
+        }
+        let inst = &ins[i];
+        super::library::look::note_search(inst, &mut searched);
+        if kind(inst) == Some("Effect") {
+            let a = args(inst);
             let op = field(a, "operation");
             if kind(op) == Some("BindValue") {
                 out.push(super::arith::bind_value(a)?);
@@ -419,16 +423,29 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
         } else {
             // A conditional or a choice (CR 608.2c, 608.2d): the flow
             // family, else today's refusal by the instruction's kind.
-            let e = match super::flow::instruction(i) {
+            let e = match super::flow::instruction(inst) {
                 Some(r) => r?,
-                None => return Err(format!("Instruction::{}", kind(i).unwrap_or("?"))),
+                None => return Err(format!("Instruction::{}", kind(inst).unwrap_or("?"))),
             };
             out.push(e);
         }
+        i += 1;
+    }
+    Ok(out)
+}
+
+/// A `Program` of effect instructions.
+pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
+    let ins = b
+        .and_then(|b| b.get("instructions"))
+        .and_then(Value::arr)
+        .unwrap_or(&[]);
+    if ins.is_empty() {
+        return Err(shape("empty body"));
     }
     Ok(Body {
         targets,
-        effects: out,
+        effects: instructions(ins)?,
     })
 }
 
