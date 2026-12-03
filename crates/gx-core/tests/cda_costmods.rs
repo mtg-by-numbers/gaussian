@@ -98,11 +98,13 @@ impl Book {
                 flags: cm_flag::YOU,
                 pips: pips(0, 2),
                 filter: creature_power_filter(cmp::GE, 4),
+                ..CostMod::NONE
             }],
             small_mod: [CostMod {
                 flags: cm_flag::YOU,
                 pips: pips(0, 2),
                 filter: creature_power_filter(cmp::LE, 2),
+                ..CostMod::NONE
             }],
         }
     }

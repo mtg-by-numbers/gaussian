@@ -26,12 +26,12 @@
 //! reads it in `run::engine::program::cr2_costs`. Parsing is tooling: it
 //! allocates.
 
-use super::ability::{LegWord, Owner};
+use super::ability::{FilterWords, LegWord, Owner};
 use super::{Def, Problem, Word};
 use crate::dsl::def::TYPES;
 use crate::dsl::{Cur, Tok, err, is_mana};
 
-/// One `cost-reduce` or `cost-increase` word.
+/// One `cost-reduce`, `cost-increase`, or `reduce-per-counter` word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CostModWord {
     /// `cost-increase` (CR 118.7: adds instead of taking).
@@ -43,6 +43,11 @@ pub struct CostModWord {
     pub pips: String,
     /// Card type bits (02-signature order) a spell must all have.
     pub types: u16,
+    /// Optional rich filter (`reduce-per-counter` takes `filter_words`).
+    pub filter: Option<FilterWords>,
+    /// Counter kind id (`gx_view::sba_cand::counter`) scaling `pips` by the
+    /// source permanent's counters, or 0 for a fixed modifier (CR 601.2f).
+    pub per_counter: u8,
 }
 
 /// What the `costs` lane's words fill in a `def`.
@@ -66,6 +71,8 @@ pub struct Cr2CostsWords {
     pub multikicker: Option<String>,
     /// `affinity "TYPE"`: card-type bit masks per affinity instance (CR 702.41a-b).
     pub affinity: Vec<u16>,
+    /// `affinity-subtype NAME`: subtype names per subtype-affinity instance (CR 702.41a, 205.3).
+    pub affinity_subtype: Vec<String>,
     /// `reduce-by-power "TYPE"`: card-type bit masks per total-power reduction
     /// instance (CR 601.2f, 118.7a).
     pub reduce_by_power: Vec<u16>,
@@ -145,6 +152,16 @@ fn affinity(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn affinity_subtype(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let s = c.word("a subtype name")?;
+    if s.is_empty() {
+        return err(line, "affinity-subtype: an empty subtype name");
+    }
+    d.cr2_costs.affinity_subtype.push(s.to_string());
+    Ok(())
+}
+
 fn reduce_by_power(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     let line = c.line;
     let s = c.string("a card type")?;
@@ -187,6 +204,8 @@ fn modifier(c: &mut Cur<'_>, d: &mut Def, increase: bool) -> Result<(), Problem>
         scope,
         pips,
         types,
+        filter: None,
+        per_counter: 0,
     });
     Ok(())
 }
@@ -197,6 +216,41 @@ fn cost_reduce(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn cost_increase(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     modifier(c, d, true)
+}
+
+/// `reduce-per-counter MANA SCOPE ["FILTER"]`: spells cost less for each +1/+1
+/// counter on this permanent (CR 601.2f, 118.7).
+fn reduce_per_counter(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let pips = mana(c, "a mana amount")?;
+    let scope = match c.word("you, opponents or all")? {
+        "you" => 1,
+        "opponents" => 2,
+        "all" => 3,
+        w => {
+            return err(
+                line,
+                format!("cost modifier scope {w:?}: you, opponents or all"),
+            );
+        }
+    };
+    let filter = if matches!(c.toks.get(c.i), Some(Tok::Str(_))) {
+        Some(super::ability::filter_words(line, &c.string("a filter")?)?)
+    } else {
+        None
+    };
+    if d.cr2_costs.mods.len() >= gx_prog::costmod::MAX_PER_FACE {
+        return err(line, "a def has at most 2 cost modifiers");
+    }
+    d.cr2_costs.mods.push(CostModWord {
+        increase: false,
+        scope,
+        pips,
+        types: 0,
+        filter,
+        per_counter: gx_view::sba_cand::counter::PLUS_ONE,
+    });
+    Ok(())
 }
 
 /// `activate-only-if-controls N "FILTER"` after an activated ability.
@@ -325,6 +379,16 @@ pub const WORDS: &[Word] = &[
         help: "affinity \"TYPE\": this spell costs {1} less per permanent of TYPE you control (CR 702.41a)",
     },
     Word {
+        name: "affinity-subtype",
+        parse: affinity_subtype,
+        help: "affinity-subtype NAME: this spell costs {1} less per permanent with subtype NAME you control (CR 702.41a, 205.3)",
+    },
+    Word {
+        name: "reduce-per-counter",
+        parse: reduce_per_counter,
+        help: "reduce-per-counter \"{1}\" you|opponents|all [\"FILTER\"]: spells cost less per +1/+1 counter on this (CR 601.2f, 118.7)",
+    },
+    Word {
         name: "reduce-by-power",
         parse: reduce_by_power,
         help: "reduce-by-power \"TYPE\": this spell costs {1} less per point of total power of TYPE permanents you control (CR 601.2f, 118.7a)",
@@ -382,6 +446,7 @@ pub(crate) fn check(line: u32, d: &Def) -> Result<(), Problem> {
         + w.kickers.len()
         + usize::from(w.multikicker.is_some())
         + w.affinity.len()
+        + w.affinity_subtype.len()
         + w.reduce_by_power.len()
         + usize::from(w.convoke)
         + usize::from(w.improvise);

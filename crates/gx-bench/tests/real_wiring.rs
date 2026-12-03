@@ -35,6 +35,7 @@ const KNOWN_GAPS: &[&str] = &["face_down_cast", "flex_pips"];
 fn table_free(c: &Casting) -> Casting {
     Casting {
         yard_subtype: c.yard_subtype.min(1),
+        subtype: c.subtype.min(1),
         ..*c
     }
 }

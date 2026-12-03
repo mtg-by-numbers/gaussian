@@ -76,6 +76,19 @@ fn tap_pay(rows: &mut Rows, per_types: u16, pips: Pips) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// One `{1}` counted reduction record (`PER_TYPE` or `PER_POWER`, CR 702.41a, 601.2f).
+fn counted(flags: u16, per_types: u16, subtype: u16) -> prog::Casting {
+    let mut pips: Pips = [0; 8];
+    pips[GENERIC] = 1;
+    prog::Casting {
+        flags: flag::REDUCE | flags,
+        pips,
+        per_types,
+        subtype,
+        ..Default::default()
+    }
+}
+
 /// Compiles a way to cast `x` into `rows`.
 pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     let r = match x {
@@ -102,16 +115,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             pips: pips_of(m)?,
             ..Default::default()
         },
-        Casting::Affinity(t) => {
-            let mut pips: Pips = [0; 8];
-            pips[GENERIC] = 1;
-            prog::Casting {
-                flags: flag::REDUCE | flag::PER_TYPE,
-                pips,
-                per_types: 1u16 << crate::filter::type_bit(*t),
-                ..Default::default()
-            }
-        }
+        Casting::Affinity(t) => counted(flag::PER_TYPE, 1u16 << crate::filter::type_bit(*t), 0),
+        Casting::AffinitySubtype(s) => counted(flag::PER_TYPE, 0, st.id(s)?),
         Casting::Kicker(m) => {
             // CR 702.33: at most two kicker costs, never beside a multikicker.
             if rows.records.iter().filter(|r| r.kicker()).count() >= 2
@@ -137,14 +142,7 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             }
         }
         Casting::ReduceByPower(t) => {
-            let mut pips: Pips = [0; 8];
-            pips[GENERIC] = 1;
-            prog::Casting {
-                flags: flag::REDUCE | flag::PER_POWER,
-                pips,
-                per_types: 1u16 << crate::filter::type_bit(*t),
-                ..Default::default()
-            }
+            counted(flag::PER_POWER, 1u16 << crate::filter::type_bit(*t), 0)
         }
         // CR 601.3, 113.6: the record names the subtype id + 1, so 0 keeps
         // naming no permission; an unknown subtype takes its id as a filter's

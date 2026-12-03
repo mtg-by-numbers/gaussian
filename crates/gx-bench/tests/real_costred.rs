@@ -163,7 +163,7 @@ fn a_real_cost_reducer_lowers_a_creature_spell() {
 #[test]
 fn a_modifier_of_the_spell_itself_is_refused() {
     use gx_front::ir::card::Card;
-    use gx_front::ir::costred::CostMod;
+    use gx_front::ir::costred::{CostMod, Scale};
     use gx_front::ir::filter::ObjRef;
     let card = Card {
         types: vec![CardType::Creature],
@@ -176,6 +176,7 @@ fn a_modifier_of_the_spell_itself_is_refused() {
             spells: Filter::SameObject(ObjRef::Source),
             pips: vec![(None, 1)],
             increase: false,
+            scale: Scale::Fixed,
         }))],
     };
     let why = gx_compile::layout::compile(&card, &Default::default()).err();

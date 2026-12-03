@@ -81,11 +81,13 @@ impl Book {
                 flags: mflag::YOU,
                 pips: one,
                 filter: Filter::ANY,
+                ..CostMod::NONE
             }],
             increaser: [CostMod {
                 flags: mflag::YOU | mflag::INCREASE,
                 pips: one,
                 filter: Filter::ANY,
+                ..CostMod::NONE
             }],
             mods,
         }

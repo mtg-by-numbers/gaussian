@@ -109,6 +109,7 @@ impl Book {
                 flags: mflag::YOU,
                 pips: one,
                 filter: Filter::ANY,
+                ..CostMod::NONE
             }],
             mods,
         }

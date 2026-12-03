@@ -39,14 +39,16 @@ pub(super) const MAX_ACTIVE: usize = 16;
 const SPELL_CARD: u64 = 1 << 11 | 1 << pf::status::CARD;
 
 /// Where one active modifier is, and what its filter reads: its permanent's
-/// card, its face and index (`meta`, face in the low nibble) and the
-/// permanent's controller. A row's filter never reads its source (compile
-/// refuses one that does), so the permanent itself is not kept.
+/// card, its face and index (`meta`, face in the low nibble), the permanent's
+/// controller, and its per-counter multiplier (`scale`, 1 when constant). A
+/// row's filter never reads its source (compile refuses one that does), so the
+/// permanent itself is not kept.
 #[derive(Clone, Copy, Default)]
 struct Row {
     card: u16,
     meta: u8,
     ctl: u8,
+    scale: u8,
 }
 
 /// The cost modifiers that apply to one caster's spells.
@@ -68,6 +70,7 @@ impl Active {
             card: 0,
             meta: 0,
             ctl: 0,
+            scale: 0,
         }; MAX_ACTIVE],
         subtypes: false,
         commanders: false,
@@ -129,6 +132,18 @@ impl Active {
                 {
                     continue;
                 }
+                // CR 601.2f, 122.1: a per-counter modifier scales its pips by
+                // the count of that counter kind on its source permanent; zero
+                // counters contribute nothing.
+                let scale = if m.per_counter == 0 {
+                    1
+                } else {
+                    let n = gx_view::sba_cand::counters_in(r.counter_spill, s, m.per_counter);
+                    if n == 0 {
+                        continue;
+                    }
+                    u8::try_from(n).unwrap_or(u8::MAX)
+                };
                 let Some(slot) = a.rows.get_mut(a.n) else {
                     return Err(stall(CapacityExceeded {
                         what: Capacity::Pool,
@@ -140,6 +155,7 @@ impl Active {
                     card,
                     meta: face | (at as u8) << 4,
                     ctl,
+                    scale,
                 };
                 a.n += 1;
                 a.subtypes |= m.filter.reads_subtypes();
@@ -201,8 +217,14 @@ impl Active {
             } else {
                 &mut red
             };
-            for (t, p) in to.iter_mut().zip(m.pips) {
-                *t = t.saturating_add(p);
+            if r.scale == 1 {
+                for (t, p) in to.iter_mut().zip(m.pips) {
+                    *t = t.saturating_add(p);
+                }
+            } else {
+                for (t, p) in to.iter_mut().zip(m.pips) {
+                    *t = t.saturating_add(p.saturating_mul(r.scale));
+                }
             }
         }
         (inc, red)

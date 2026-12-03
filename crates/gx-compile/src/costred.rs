@@ -11,8 +11,9 @@
 //! the battlefield.
 
 use crate::filter::{Refusal, Site, Subtypes, compile};
-use gx_ir::costred::{CostMod, Who};
-use gx_ir::effect::Mana;
+use crate::routine::counter;
+use gx_ir::costred::{CostMod, Scale, Who};
+use gx_ir::effect::{Counter, Mana};
 use gx_prog::costmod::{self, flag};
 use gx_prog::filter::atom;
 use gx_prog::spell::{GENERIC, Pips};
@@ -66,8 +67,14 @@ pub fn row(m: &CostMod, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     {
         return Err("engine:cost modifier of the spell itself".into());
     }
+    let per_counter = match m.scale {
+        Scale::Fixed => 0,
+        Scale::PerSourceCounter(Counter::PlusOne) => counter::PLUS_ONE,
+        Scale::PerSourceCounter(Counter::MinusOne) => counter::MINUS_ONE,
+    };
     rows.mods.push(costmod::CostMod {
         flags: who | if m.increase { flag::INCREASE } else { 0 },
+        per_counter,
         pips,
         filter,
     });

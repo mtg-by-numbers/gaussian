@@ -9,8 +9,8 @@ gx_alloc::install!();
 use gx_front::json::{Value, parse};
 use gx_front::lower::{ability, costred, statics};
 use gx_ir::ability::Ability;
-use gx_ir::costred::{CostMod, Who};
-use gx_ir::effect::Mana;
+use gx_ir::costred::{CostMod, Scale, Who};
+use gx_ir::effect::{Counter, Mana};
 use gx_ir::filter::{CardType, Filter};
 
 fn json(s: &str) -> Value {
@@ -59,10 +59,11 @@ fn costred_registers_its_kinds() {
         "PlayerRule::SpellCost",
         "SpellCostModifier::Reduce",
         "SpellCostModifier::Increase",
+        "Expr::CountCounters",
     ] {
         assert!(costred::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(costred::VERSION, "costred/1");
+    assert_eq!(costred::VERSION, "costred/2");
 }
 
 /// "Creature spells you cast cost {1} less" (CR 601.2f, 118.7).
@@ -76,6 +77,7 @@ fn a_generic_reduction_for_you_lowers() {
             spells: Filter::Type(CardType::Creature),
             pips: vec![(None, 1)],
             increase: false,
+            scale: Scale::Fixed,
         }
     );
 }
@@ -119,6 +121,35 @@ fn a_cost_that_counts_refuses_by_shape() {
     assert_eq!(
         refusal(costred::ability(&json(&x)).unwrap()),
         "shape:cost increase"
+    );
+}
+
+/// "Angel spells and Human spells you cast cost {1} less for each +1/+1 counter
+/// on this" lowers with `Scale::PerSourceCounter(Counter::PlusOne)` (CR 601.2f);
+/// other counter kinds or recipients stay refused by shape.
+#[test]
+fn a_reduction_per_plus_one_counter_on_source_lowers() {
+    let cc = r#"{"args":{"information":"CurrentOrLastKnown","kind":{"PowerToughness":[1,1]},"recipients":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"}},"kind":"CountCounters"}"#;
+    let spells = r#"{"args":[{"args":"Angel","kind":"Subtype"},{"args":"Human","kind":"Subtype"}],"kind":"AnyOf"}"#;
+    let x = cost(YOU, &reduce(cc, "null", true), spells);
+    assert_eq!(
+        lowered(&x),
+        CostMod {
+            who: Who::You,
+            spells: Filter::AnyOf(vec![
+                Filter::Subtype("Angel".to_owned()),
+                Filter::Subtype("Human".to_owned()),
+            ]),
+            pips: vec![(None, 1)],
+            increase: false,
+            scale: Scale::PerSourceCounter(Counter::PlusOne),
+        }
+    );
+    let named = r#"{"args":{"information":"CurrentOrLastKnown","kind":{"Named":"OilCounter"},"recipients":{"args":{"args":{"kind":"Source"},"kind":"One"},"kind":"Objects"}},"kind":"CountCounters"}"#;
+    let bad = cost(YOU, &reduce(named, "null", true), ANY);
+    assert_eq!(
+        refusal(costred::ability(&json(&bad)).unwrap()),
+        "shape:cost amount"
     );
 }
 

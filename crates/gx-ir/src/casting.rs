@@ -57,4 +57,7 @@ pub enum Casting {
     Convoke,
     /// CR 702.126a: each artifact tapped while casting this spell pays for {1}.
     Improvise,
+    /// CR 702.41a, 205.3: this spell costs {1} less to cast for each permanent
+    /// with this subtype its caster controls.
+    AffinitySubtype(String),
 }

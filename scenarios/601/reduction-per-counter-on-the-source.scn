@@ -1,0 +1,151 @@
+# A static cost reduction scaled by +1/+1 counters on its source reduces only
+# matching spells by {1} per counter (0 when the source has no +1/+1 counters),
+# sums across multiple instances, and ignores wrong counter kinds, phased-out
+# or departed sources, and opponents' sources (CR 601.2f, 118.7).
+scenario reduction-per-counter-on-the-source
+cites 601.2f 118.7
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost reduce
+def "Counter Herald" creature 3/3 cost {2}{W} reduce-per-counter "{1}" you "subtype Angel"
+def "Sky Seraph" creature 3/3 subtype Angel cost {3}{W}
+def "Red Raider" creature 2/2 subtype Goblin cost {3}{R}
+def "White Meadow" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W}
+def "Red Ridge" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}
+def "Grow Two" sorcery cost {0} target creature does "ADD_COUNTERS r0, #1, #2; RET"
+def "Grow Three" sorcery cost {0} target creature does "ADD_COUNTERS r0, #1, #3; RET"
+def "Weaken Two" sorcery cost {0} target creature does "ADD_COUNTERS r0, #2, #2; RET"
+def "Tap Bolt" instant cost {0} target permanent does "TAP r0; RET"
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Sky Seraph" as @seraph
+card p1 hand "Red Raider" as @raider
+card p1 hand "Grow Two" as @grow2a
+card p1 hand "Grow Two" as @grow2b
+card p1 hand "Grow Three" as @grow3
+card p1 hand "Weaken Two" as @weaken2
+card p1 hand "Tap Bolt" as @tap1
+card p1 hand "Tap Bolt" as @tap2
+card p1 hand "Phase Bolt" as @phase
+card p1 hand "Break Bolt" as @break1
+card p1 battlefield "Counter Herald" as @herald
+card p1 battlefield "Counter Herald" as @herald2
+card p2 battlefield "Counter Herald" as @p2herald counter +1/+1 2
+card p1 battlefield "White Meadow" as @w1
+card p1 battlefield "Red Ridge" as @r1
+card p1 battlefield "Red Ridge" as @r2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Zero-counter edge: p1's heralds have 0 +1/+1 counters (even though p2's herald
+# has 2 +1/+1 counters). With 3 mana available, Sky Seraph costs full {3}{W} -> not castable.
+[expect]
+not-castable @seraph
+not-castable @raider
+
+# Wrong counter kind edge: -1/-1 counters on @herald do not count as +1/+1 counters ->
+# Sky Seraph still costs full {3}{W}, not castable with 3 mana.
+[actions]
+p1 cast @weaken2 target @herald
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @herald -1/-1 2
+not-castable @seraph
+
+# Core case: put 2 +1/+1 counters on @herald2 and tap @r2 so p1 has 2 mana ({W}{R}).
+# Angel spell ({3}{W} - {2} = {1}{W}) is castable; Goblin spell ({3}{R}) is full price.
+[actions]
+p1 cast @grow2a target @herald2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @tap1 target @r2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @herald2 +1/+1 2
+castable @seraph
+not-castable @raider
+
+# Several-instances edge: add 3 +1/+1 counters to @herald (2 cancel with its -1/-1
+# counters -> 1 left). Together @herald (1) + @herald2 (2) reduce by {3}, taking
+# {3}{W} to {W} -> castable even after tapping @r1 so only @w1 ({W}) is untapped.
+[actions]
+p1 cast @grow3 target @herald
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @tap2 target @r1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @herald +1/+1 1
+castable @seraph
+
+# Phased-out edge (CR 702.26b): phase out @herald2 -> only @herald's {1} remains ->
+# {3}{W} - {1} = {2}{W} -> not castable with {W}.
+[actions]
+p1 cast @phase target @herald2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @herald2
+not-castable @seraph
+
+# Departed edge: phase @herald2 back in and destroy it -> only @herald's {1} remains ->
+# not castable with {W}.
+[actions]
+p1 op PHASE_IN @herald2
+p1 cast @break1 target @herald2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @herald2 graveyard
+not-castable @seraph
+
+# Coloured pip floor + TOTAL stage check (CR 601.2f, 118.7a): add 2 more +1/+1 counters
+# to @herald (3 total) -> {3}{W} - {3} = {W} (never reduces {W}); pay {W} and cast
+# @seraph; pool empties to 0.
+[actions]
+p1 cast @grow2b target @herald
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @herald +1/+1 3
+castable @seraph
+
+[actions]
+p1 activate @w1
+p1 cast @seraph
+
+[expect]
+zone @seraph stack
+pool p1 0

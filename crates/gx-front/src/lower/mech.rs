@@ -373,22 +373,9 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             }
             Ok(Ability::Keyword(Keyword::Disguise(c()?)))
         }
-        // CR 702.41a: affinity for a card type — costs {1} less to cast for
-        // each permanent of that card type its caster controls.
-        "Affinity" => {
-            if !null(x.get("cost")) || !null(x.get("amount")) {
-                return Err(refused());
-            }
-            let t = x
-                .get("filter")
-                .filter(|v| kind(v) == Some("CardType"))
-                .and_then(|v| args(v).str())
-                .and_then(|s| super::filter::card_type(s).ok())
-                .ok_or_else(refused)?;
-            Ok(Ability::Casting(Box::new(
-                gx_ir::casting::Casting::Affinity(t),
-            )))
-        }
+        // CR 702.41a: affinity for a card type or subtype — costs {1} less to
+        // cast for each matching permanent its caster controls.
+        "Affinity" => affinity(x, &refused),
         // CR 702.51a: convoke — tapping an untapped creature pays for {1} or
         // one mana of that creature's colour.
         "Convoke" => unit_casting(x, Casting::Convoke, &refused),
@@ -602,6 +589,32 @@ fn reinforce(
             },
         },
     })))
+}
+
+/// The `Affinity` arm of [`mechanic`] (CR 702.41a): card type or subtype.
+fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    let f = x.get("filter").ok_or_else(refused)?;
+    let c = match kind(f) {
+        Some("CardType") => {
+            let t = args(f)
+                .str()
+                .and_then(|s| super::filter::card_type(s).ok())
+                .ok_or_else(refused)?;
+            Casting::Affinity(t)
+        }
+        Some("Subtype") => {
+            let s = args(f)
+                .str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(refused)?;
+            Casting::AffinitySubtype(s.to_owned())
+        }
+        _ => return Err(refused()),
+    };
+    Ok(Ability::Casting(Box::new(c)))
 }
 
 /// The `Toxic` arm of [`mechanic`] (CR 702.164a): printed `toxic N` with

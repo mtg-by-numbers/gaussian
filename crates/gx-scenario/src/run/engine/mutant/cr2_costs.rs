@@ -91,6 +91,12 @@ group! {
     /// A crew leg stops after one creature whatever the total power (CR
     /// 702.122a broken): it needs 1 power, so `DONE` comes at once.
     CrewCountsOne,
+    /// Affinity for a subtype counts every permanent its caster controls
+    /// regardless of subtype (CR 702.41a, 205.3 broken).
+    AffinitySubtypeCountsAll,
+    /// A per-counter spell cost reduction applies once instead of once per
+    /// counter on its source permanent (CR 601.2f broken).
+    PerCounterOnce,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -180,6 +186,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TapLegSkipsTap,
         &["602.2b"],
         &["tap-three-untapped-permanents-as-a-cost"],
+    ),
+    (
+        M::AffinitySubtypeCountsAll,
+        &["702.41a"],
+        &["affinity-for-a-land-type"],
+    ),
+    (
+        M::PerCounterOnce,
+        &["601.2f"],
+        &["reduction-per-counter-on-the-source"],
     ),
 ];
 
