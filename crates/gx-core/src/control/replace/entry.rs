@@ -122,6 +122,7 @@ fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<Flow, StepError> {
+    let buried = super::buried::before(cx, f)?;
     let mut rows = repl::take_rows(&mut cx.env.derive.work)
         .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
     let out = entry_finish(cx, f, &mut rows);
@@ -129,6 +130,9 @@ fn entry_commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match out {
         Ok(acted) => {
             crate::control::sba::resumed(cx, acted)?;
+            if let (act::Acted::Done { .. }, Some(b)) = (acted, buried) {
+                super::buried::after(cx, b)?;
+            }
             Ok(Flow::Continue)
         }
         Err(e) => Err(e),

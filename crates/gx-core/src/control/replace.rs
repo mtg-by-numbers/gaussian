@@ -34,11 +34,13 @@ use crate::act;
 use crate::legal::{class, class_of, code};
 use crate::replace::{self as repl, Chosen, MAX_ROWS, Phase1, ReplError, Rows};
 
+mod buried;
 mod decode;
 mod entry;
 mod legal;
 mod rebuild;
 mod stage;
+pub(super) use buried::translate_buried;
 use decode::Frame;
 pub use decode::load;
 pub(super) use entry::answer as entry_answer;
@@ -391,8 +393,15 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         entry: (arg & 0xffff) as u16,
         amount: (arg >> 16) as u8,
     };
+    let buried = buried::before(cx, f)?;
     match answer_frame(cx, f, chosen) {
-        Ok(acted) => super::sba::resumed(cx, acted),
+        Ok(acted) => {
+            super::sba::resumed(cx, acted)?;
+            if let (act::Acted::Done { .. }, Some(b)) = (acted, buried) {
+                buried::after(cx, b)?;
+            }
+            Ok(())
+        }
         Err(e) => Err(step_error(e, f)),
     }
 }
@@ -431,6 +440,7 @@ pub fn answer_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(act::ActError::Frame(StepError::BadFrame(f.at)));
     }
     check_entry(&mut cx, f, chosen)?;
+    let buried = buried::before(&mut cx, f).map_err(act::ActError::Frame)?;
     under_mark(&mut cx, |cx| {
         if cx.decision().map_err(act::ActError::Frame)?.is_some() {
             let arg = u32::from(chosen.entry) | u32::from(chosen.amount) << 16;
@@ -439,6 +449,9 @@ pub fn answer_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
         let acted = answer_frame(cx, f, chosen)?;
         super::sba::resumed(cx, acted).map_err(act::ActError::Frame)?;
+        if let (act::Acted::Done { .. }, Some(b)) = (acted, buried) {
+            buried::after(cx, b).map_err(act::ActError::Frame)?;
+        }
         Ok(acted)
     })
 }

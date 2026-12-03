@@ -88,7 +88,7 @@ fn load_before<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Keyed applied entries of the open `Replace` frame, in ascending old-index
 /// order (and therefore monotonic in [`group_of`]).
-struct Entries {
+pub(super) struct Entries {
     old: [u16; repl_index::MAX_E],
     key: [u128; repl_index::MAX_E],
     len: usize,
@@ -118,8 +118,8 @@ impl Entries {
 /// ([`PlaceTracker`]). `Scratch`'s replacement buffer is returned before the
 /// departure batch runs (the departure batch may take phase 1 itself).
 pub(in crate::control) struct Keys {
-    entries: Entries,
-    applied_union: Bits,
+    pub(super) entries: Entries,
+    pub(super) applied_union: Bits,
     /// Bit `i`: row `i` of the frame had every operand live before the
     /// departure (`act::entering::resolves`, [`Regions::operands_resolve`]
     /// but for rows naming the object a move makes), so a row that does not
@@ -173,11 +173,21 @@ impl Keys {
         let Some(f) = entry_replace_frame(cx, top) else {
             return Ok(None);
         };
+        Self::for_frame(cx, f).map(Some)
+    }
+
+    /// Keys `Replace` frame `f`'s applied sets and live-operand mask right
+    /// before a batch commits (a departure, or a `Replace` frame sitting above
+    /// `f`).
+    pub(super) fn for_frame<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        f: FrameRef,
+    ) -> Result<Self, StepError> {
         let mut rows = repl::take_rows(&mut cx.env.derive.work)
             .map_err(|e| step_error(crate::act::ActError::Replace(e), f))?;
         let out = before_with(cx, f, &mut rows);
         cx.env.derive.work.put_repl(rows.into_buf());
-        out.map(Some)
+        out
     }
 }
 
@@ -594,6 +604,35 @@ fn match_live(
     }
 }
 
+/// Builds the old-to-new `repl_index` entry translation table for `entries`
+/// against the index as it stands now (`u16::MAX` means the source left).
+pub(super) fn build_translation<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    entries: &Entries,
+) -> Result<[u16; repl_index::MAX_E], StepError> {
+    let mut to = [u16::MAX; repl_index::MAX_E];
+    if entries.len > 0 {
+        let env = &mut *cx.env;
+        let idx = repl_index::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
+            .map_err(super::super::derive_error)?;
+        match_live(&idx, entries, &mut to);
+    }
+    Ok(to)
+}
+
+/// Remaps one applied set through `to`; entries mapped to `u16::MAX` drop.
+pub(super) fn remap_set(set: Bits, to: &[u16; repl_index::MAX_E]) -> Bits {
+    let mut m = set;
+    let mut out = repl_index::EMPTY;
+    while let Some(i) = repl_index::first(&m) {
+        repl_index::remove(&mut m, i);
+        if let Some(&j) = to.get(i).filter(|&&j| j != u16::MAX) {
+            repl_index::insert(&mut out, usize::from(j));
+        }
+    }
+    out
+}
+
 /// Moves every row's applied set from the numbers `entries` was read in to
 /// the index's numbers now; an entry whose key is gone (its source left) drops.
 fn translate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -605,22 +644,9 @@ fn translate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if repl_index::is_empty(applied_union) {
         return Ok(());
     }
-    let mut to = [u16::MAX; repl_index::MAX_E];
-    if entries.len > 0 {
-        let env = &mut *cx.env;
-        let idx = repl_index::pull(&*cx.g, &mut *cx.d, &env.derive.prog, &mut env.derive.work)
-            .map_err(super::super::derive_error)?;
-        match_live(&idx, entries, &mut to);
-    }
+    let to = build_translation(cx, entries)?;
     for a in rows.applied.iter_mut().take(rows.n) {
-        let mut m = *a;
-        *a = repl_index::EMPTY;
-        while let Some(i) = repl_index::first(&m) {
-            repl_index::remove(&mut m, i);
-            if let Some(&j) = to.get(i).filter(|&&j| j != u16::MAX) {
-                repl_index::insert(a, usize::from(j));
-            }
-        }
+        *a = remap_set(*a, &to);
     }
     Ok(())
 }

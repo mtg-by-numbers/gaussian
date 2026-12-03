@@ -171,7 +171,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// the rest depends on what a leaver owns (#499). Returns whether a batch
 /// waits on a choice: its `Replace` frame poses it, and [`leave_rest`]
 /// finds the rest once it is answered.
-pub(super) fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::control) fn rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<bool, StepError> {
     for _ in 0..=u8::MAX {
