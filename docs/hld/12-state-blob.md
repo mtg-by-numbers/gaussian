@@ -197,11 +197,14 @@ is the ordinal of the ability in the card definition, which the IR numbers in
 Oracle text order, so every engine can name it.
 
 ObjectRec status bits (u16): tapped, flipped, face down, phased out,
-transformed, summoning sick (CR 302.6), attacking, blocking, monstrous,
-renowned, suspected, saddled, token, copy, LKI. The commander marker is not a
-status bit: it is the record's own `cmdr` field, exported from the slot's
-physical marker ([D20](00-decisions.md), [13](13-multiplayer.md)), so an import
-knows which card is a commander in any zone (CR 903.3d).
+transformed, summoning sick (CR 302.6), attacking, blocking, renowned,
+suspected, saddled, token, copy, LKI. Monstrous is not a status bit: it lives in
+the facts word's `desig` bit 32 ([01](01-store-identity-zones.md#facts-word),
+CR 701.37b), and the canonical export does not carry the facts word yet. The
+commander marker is not a status bit: it is the record's own `cmdr` field,
+exported from the slot's physical marker ([D20](00-decisions.md),
+[13](13-multiplayer.md)), so an import knows which card is a commander in any
+zone (CR 903.3d).
 
 ### Algorithms
 
