@@ -36,7 +36,7 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::emit::{COLLECT_NONE, MAX_SETS, set_tail};
+use gx_state::event::emit::set_tail;
 use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -52,7 +52,10 @@ use crate::target;
 pub(crate) mod battle;
 mod levels;
 mod linked;
+mod tail;
 use levels::{apply_case_solve, apply_class_level};
+pub use tail::has_tail;
+use tail::init_tail;
 
 const OBJ: usize = offset_of!(FrameResolve, obj);
 const CTL: usize = offset_of!(FrameResolve, ctl);
@@ -725,26 +728,4 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
     }
     Ok(())
-}
-
-/// First entry: the set tail's head (04-frame-resolve-sets.toml): `k` from
-/// the routine's `regs` high nibble (at most [`MAX_SETS`]) and `collect`
-/// none. The push zeroed the registers (02 "Set registers").
-fn init_tail<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    regs: u8,
-) -> Result<(), StepError> {
-    if !has_tail(f) {
-        return Ok(());
-    }
-    let t = f.at as usize + FrameResolve::SIZE;
-    let k = usize::from(regs >> 4).min(MAX_SETS);
-    cx.set(t + set_tail::K, 1, k as u64)?;
-    cx.set(t + set_tail::COLLECT, 1, u64::from(COLLECT_NONE))
-}
-
-/// Whether the frame holds a set tail (k > 0): its bytes beyond 56.
-pub fn has_tail(f: FrameRef) -> bool {
-    f.size as usize > FrameResolve::SIZE
 }

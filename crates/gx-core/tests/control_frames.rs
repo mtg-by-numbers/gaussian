@@ -5,7 +5,7 @@
 
 gx_alloc::install!();
 
-use gx_core::control::{Ctx, Env, FrameKind, StepError, StoreRng, frame_size};
+use gx_core::control::{Ctx, Env, FrameKind, StepError, StoreRng, frame_size, resolve_size};
 use gx_state::journal::{Capacity, NoJournal};
 use gx_state::store::{n4, n8};
 use gx_view::derive::NoProgram;
@@ -38,6 +38,23 @@ fn frame_sizes_match_the_table() {
     }
     assert_eq!(frame_size(FrameKind::Replace, 640, 80), 64 + 16 * 80);
     assert_eq!(FrameKind::from_u8(16), None);
+}
+
+/// A `Resolve` frame's set tail and target LKI tail (04-frame-resolve-sets.toml,
+/// 04-frame-resolve-lki.toml; CR 400.7, 608.2h): the header alone with neither,
+/// else the 8-byte head, k sets of S/8 bytes and m 64-byte entries.
+#[test]
+fn resolve_frame_sizes_cover_both_tails() {
+    for (s, set) in [(640, 80), (1280, 160)] {
+        assert_eq!(resolve_size(s, 0, 0), 56);
+        assert_eq!(resolve_size(s, 1, 0), 64 + set);
+        assert_eq!(resolve_size(s, 0, 1), 128);
+        assert_eq!(resolve_size(s, 1, 2), 64 + set + 128);
+        assert_eq!(resolve_size(s, 6, 8), 64 + 6 * set + 512);
+        assert_eq!(resolve_size(s, 6, 8) % 8, 0);
+        // An LKI tail alone still carries the set-tail head (k = 0).
+        assert_eq!(resolve_size(s, 0, 8), 64 + 512);
+    }
 }
 
 /// Push every kind with a patterned body, read it back, pop to empty: the
