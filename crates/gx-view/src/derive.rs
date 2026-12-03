@@ -150,7 +150,7 @@ const fn stub(id: ViewId, name: &'static str, deps: u8) -> Spec {
 
 mod specs;
 use specs::takeable_fresh;
-pub use specs::{SPECS, is_fresh, sealed, stamp, takeable};
+pub use specs::{SPECS, is_fresh, sealed, stamp, stamps_fresh, takeable};
 
 /// The views whose refresh exists, as a [`ViewId::bit`] mask.
 pub const BUILT: u8 = {
