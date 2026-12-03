@@ -88,6 +88,7 @@ pub mod sig;
 
 mod base;
 mod cda;
+mod cmdr;
 mod colour;
 mod copy;
 mod dep;
@@ -104,6 +105,7 @@ mod scope;
 mod seed;
 mod subtype;
 use base::base;
+pub use cmdr::{commander_of, is_commander};
 pub use colour::colour_byte;
 pub use keyword::{PROTECTION_ARG, PROTECTION_EVERYTHING, WARD_ARG, has, kw, protection};
 use patch::{diff, patch_status};

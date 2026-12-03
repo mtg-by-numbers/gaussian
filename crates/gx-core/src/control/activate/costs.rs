@@ -109,7 +109,13 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.kind != leg::DISCARD && e.controller() != seat {
         return false;
     }
-    let c = gx_view::chars::candidate(cx.env.derive.prog, &e, obj, &l.filter);
+    let c = gx_view::chars::candidate(
+        cx.env.derive.prog,
+        &e,
+        obj,
+        &l.filter,
+        cx.g.regions().slots.get(si),
+    );
     let fx = FilterCx {
         controller: seat,
         source: src,

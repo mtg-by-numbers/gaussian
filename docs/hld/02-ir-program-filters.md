@@ -297,6 +297,14 @@ compare. Three readings of the design above:
   run in `store.targets` (carried from `Pending.group_at` through `Slot.choice_at`
   to `Exec.group`, [08](08-triggers.md)), yielding exact pre-move `ObjRef`s so
   `GET` reads held LKI even after tokens cease and slots are reused.
+- **A commander** (`ObjSet::Commander`, `atom::COMMANDER`; CR 903.3): reads the
+  slot's `cmdr` marker, which is store state and never a characteristic, so the
+  atom adds no `chars` field or store facet to the read-set. The candidate
+  carries one `commander` bit, filled where the candidate is built and only for
+  a filter that holds the atom (`Filter::reads_commander`); a token or a copy
+  never passes (CR 903.3a, 707.2), and a last-known-information entry (no live
+  slot) reads false. A card's filter text reaches the atom through the compile
+  side ([903](../rules/903-commander.md)).
 
 **Subtypes in faces and filters** (CR 205.3, 613.1d). Three places, one id space:
 

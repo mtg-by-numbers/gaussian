@@ -223,6 +223,7 @@ pub struct ScenarioProgram {
     no_hand_abilities: bool, // `CyclingHandIgnored` (CR 702.29a)
     ward_costs: Vec<Pips>,   // `program::ward`
     choosable: Vec<u32>,     // `program::names`
+    mutation: Mutation,
 }
 
 /// The `Program::has_*` facts of the rows' lane-filled fields
@@ -252,6 +253,7 @@ impl ScenarioProgram {
             no_subtype_kinds: mutation == Mutation::SubtypeKindsUnread,
             no_hand_abilities: mutation
                 == Mutation::Cr2Keywords(mutant::cr2_keywords::M::CyclingHandIgnored),
+            mutation,
             ..Self::default()
         };
         let mut ids = Ids::default();

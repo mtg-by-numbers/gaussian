@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 201.3a | Interchangeable names are the same name for every rule | `gx-prog::table` names compare by alias class id | `table` | not-impl |
 | 201.3b | Interchangeable names are the same for deck construction | `gx-core::control::game` deck check by alias class | `check` | follows: decklist alias lookup |
 | 201.3c | The interchangeable names indicator | none: printed-card detail, no game effect | `definition` | n/a |
-| 201.4 | Choosing a card name: an Oracle card name | `gx-core::control::choose` over the name table | `decision` | follows: universe = registry cards, no tokens |
+| 201.4 | Choosing a card name: an Oracle card name | `gx-core::control::choose` (`choose::kind::NAME`, `CHOOSE_VALUE`, `Program::choosable_names`) | `decision` | partial: choice is restricted to names of cards present in the game (all zones, all seats, plus commanders in the command zone); CR 201.4 allows any card legal in the format |
 | 201.4a | Choosing a name with stated characteristics | `gx-core::control::choose` filtered by face characteristics in the name table | `decision` | follows |
 | 201.4b | Split cards: one half's name | `gx-prog::table` one name entry per half | `table` | follows |
 | 201.4c | Flip cards: the alternative name may be chosen | `gx-prog::table` name entry per face | `table` | follows |

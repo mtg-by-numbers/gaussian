@@ -113,6 +113,12 @@ group! {
     FaceDownFromAnyCard,
     /// A transforming back face reads its own mana value instead of its front face's (CR 202.3b).
     BackCostOwn,
+    /// A split or two-face card adds a combined two-face entry to the choosable
+    /// card-name set (CR 709.4a, 710.5, 712.16, 716.5).
+    NameListsCombinedFaces,
+    /// A split or two-face card contributes only its front/first face name to
+    /// the choosable card-name set (CR 709.4a, 710.5, 712.16, 716.5).
+    NameDropsBackFace,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -159,6 +165,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownResolvesUp, &["708.4"]),
     (M::FaceDownFromAnyCard, &["702.37a"]),
     (M::BackCostOwn, &["202.3b"]),
+    (M::NameListsCombinedFaces, &["709.4a", "710.5", "712.16", "716.5"]),
+    (M::NameDropsBackFace, &["709.4a", "710.5", "712.16", "716.5"]),
 ];
 
 impl super::hooks::Hooks for M {

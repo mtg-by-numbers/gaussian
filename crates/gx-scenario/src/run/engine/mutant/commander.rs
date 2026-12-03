@@ -40,6 +40,9 @@ group! {
     DeckCopiesIgnored,
     /// The deck check reads no colour identity (CR 903.5c).
     DeckIdentityIgnored,
+    /// The commander atom is dropped from a compiled filter, so a target
+    /// filter naming a commander matches every creature (CR 903.3d).
+    CommanderAtomMatchesAnyCreature,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -56,6 +59,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DeckSizeIgnored, &["903.5a"]),
     (M::DeckCopiesIgnored, &["903.5b"]),
     (M::DeckIdentityIgnored, &["903.5c"]),
+    (M::CommanderAtomMatchesAnyCreature, &["903.3d"]),
 ];
 
 const CASTS: usize = offset_of!(SeatCmdr, cmd_casts_0);

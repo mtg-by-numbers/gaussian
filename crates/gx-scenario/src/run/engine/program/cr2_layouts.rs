@@ -116,6 +116,13 @@ pub(super) fn row(
     // gives every card one.
     row.face_down_cast =
         d.cr2_layouts.morph.is_some() || mutation == Mutation::Cr2Layouts(M::FaceDownFromAnyCard);
+    // CR 201.4, 709.4a: `choose-name` poses `CHOOSE_VALUE r0, #0, ctx.controller`
+    // and gains life equal to the chosen name id so scenarios observe the pick.
+    if d.cr2_layouts.choose_name {
+        let src = "CHOOSE_VALUE r0, #0, ctx.controller; GAIN_LIFE ctx.controller, r0; RET";
+        row.ops = super::routine(Some(src))?;
+        row.regs = super::regs_of(Some(src));
+    }
     // A face-change op the wrong engine never runs (CR 701.27, 701.28, 710):
     // `SET_FACE r0, #code, #face` becomes a bare `RET`.
     let (Mutation::Cr2Layouts(m), Some(t)) = (mutation, d.does.as_deref()) else {

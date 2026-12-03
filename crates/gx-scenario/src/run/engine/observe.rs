@@ -197,13 +197,23 @@ impl<G: Layout> Game<G> {
     /// `offered`, `not-offered`, `poison` and `winner` (16 "Grammar").
     fn observe_keyword(&mut self, e: &Expect) -> Observed {
         match e {
-            Expect::Offered(want, verb, args) => match self.offered_codes(*verb, args) {
-                None => Observed::Differs("no live object, or no attacker row".into()),
-                Some([a, b]) => match (self.listed(a), self.listed(b)) {
-                    (Ok(x), Ok(y)) => check((x || y) == *want, format!("offered {}", x || y)),
-                    (Err(e), _) | (_, Err(e)) => broken("offered", e),
-                },
-            },
+            Expect::Offered(want, verb, args) => {
+                if let (crate::dsl::Verb::Choose, [crate::dsl::Arg::Name(name)]) =
+                    (*verb, args.as_slice())
+                {
+                    return match self.name_choice_offered(name) {
+                        Ok(got) => check(got == *want, format!("offered {got}")),
+                        Err(e) => broken("offered", e),
+                    };
+                }
+                match self.offered_codes(*verb, args) {
+                    None => Observed::Differs("no live object, or no attacker row".into()),
+                    Some([a, b]) => match (self.listed(a), self.listed(b)) {
+                        (Ok(x), Ok(y)) => check((x || y) == *want, format!("offered {}", x || y)),
+                        (Err(e), _) | (_, Err(e)) => broken("offered", e),
+                    },
+                }
+            }
             Expect::CmdDamage(s, h, v) => {
                 let Some(si) = self.follow(h) else {
                     return Observed::Differs("no such card".into());

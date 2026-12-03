@@ -358,7 +358,7 @@ fn passes_part_filter(
         incarnation: slot.incarnation,
     }
     .to_u32();
-    let cand = chars::candidate(rd.prog, e, obj, f);
+    let cand = chars::candidate(rd.prog, e, obj, f, Some(slot));
     let attached = if f.reads_attached() {
         store::resolve(rd.slots, ObjRef::from_u32(ce_e.src))
             .and_then(|s| rd.slots.get(usize::from(s)))
