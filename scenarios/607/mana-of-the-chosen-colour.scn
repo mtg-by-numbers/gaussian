@@ -1,0 +1,67 @@
+# "{T}: add one mana of the chosen colour" is a mana ability whose colour is
+# linked to the choice the permanent made as it entered (CR 607.2, 614.1c), so
+# a permanent that chose blue adds {U} (CR 106.1) and that one unit pays a {U}
+# spell.
+scenario mana-of-the-chosen-colour
+cites 607.2 106.1
+source cr-rule 106.1
+seats 2
+format duel
+tag mana
+def "Stand-in Prism" artifact cost {0} enters-choose-colour mana-choice R G mana chosen
+def "Tide Jab" instant cost {U} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+life p1 20
+life p2 20
+card p1 hand "Stand-in Prism" as @prism
+card p1 hand "Tide Jab" as @jab
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+turn p1 main1
+priority p1
+
+# Nothing adds blue yet.
+[expect]
+not-castable @jab
+
+[actions]
+p1 cast @prism
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose W
+offered choose U
+offered choose B
+offered choose R
+offered choose G
+
+[actions]
+p1 choose U
+
+[expect]
+zone @prism battlefield
+chosen-colour @prism U
+
+# The prism's mana ability adds one mana of the chosen colour, blue (CR 106.1):
+# that one unit makes the {U} spell castable, and paying with it empties the
+# pool into the cost.
+[expect]
+castable @jab
+
+[actions]
+p1 cast @jab target p2 pay @prism 2
+
+[expect]
+tapped @prism
+pool p1 0
+zone @jab stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 19

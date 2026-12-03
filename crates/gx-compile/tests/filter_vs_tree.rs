@@ -246,6 +246,7 @@ fn compiled_filters_match_tree_interpreter() {
         source: 1,
         attached: 0,
         source_card: 0,
+        ..FilterCx::default()
     };
     let mut compiled_count = 0usize;
     let mut skipped_count = 0usize;

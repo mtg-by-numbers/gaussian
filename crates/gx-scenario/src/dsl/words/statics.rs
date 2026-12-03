@@ -24,6 +24,9 @@ pub enum SubOp {
     Add,
     Remove,
     Set,
+    /// Layer 4: add the creature type the source itself chose as it entered
+    /// (`add-chosen-type`, no name; CR 613.1d, 607.2).
+    AddChosenType,
     SetPt(i16, i16),
     Pump(i16, i16),
     /// Layer-7c dynamic pump `(p, t)` per battlefield permanent matching `(types_any, rel)`.
@@ -82,22 +85,24 @@ fn set_pt(line: u32, w: &str) -> Result<SubOp, Problem> {
 
 fn sub_static(c: &mut Cur<'_>) -> Result<SubStatic, Problem> {
     let line = c.line;
-    let (op, name) =
-        match c.word("add-subtype, remove-subtype, set-subtype, set-pt, pump or grant")? {
-            "add-subtype" => (SubOp::Add, c.word("a subtype name")?.to_string()),
-            "remove-subtype" => (SubOp::Remove, c.word("a subtype name")?.to_string()),
-            "set-subtype" => (SubOp::Set, c.word("a subtype name")?.to_string()),
-            "set-pt" => (set_pt(line, c.word("P/T")?)?, String::new()),
-            "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
-            "grant" => {
-                let k = c.word("a keyword name (first-strike)")?;
-                let Some(bit) = super::face::keyword(k) else {
-                    return err(line, format!("static grant {k:?}"));
-                };
-                (SubOp::Grant(bit), k.to_string())
-            }
-            w => return err(line, format!("static {w:?}")),
-        };
+    let (op, name) = match c
+        .word("add-subtype, add-chosen-type, remove-subtype, set-subtype, set-pt, pump or grant")?
+    {
+        "add-subtype" => (SubOp::Add, c.word("a subtype name")?.to_string()),
+        "add-chosen-type" => (SubOp::AddChosenType, String::new()),
+        "remove-subtype" => (SubOp::Remove, c.word("a subtype name")?.to_string()),
+        "set-subtype" => (SubOp::Set, c.word("a subtype name")?.to_string()),
+        "set-pt" => (set_pt(line, c.word("P/T")?)?, String::new()),
+        "pump" => (pump(line, c.word("+P/+T")?)?, String::new()),
+        "grant" => {
+            let k = c.word("a keyword name (first-strike)")?;
+            let Some(bit) = super::face::keyword(k) else {
+                return err(line, format!("static grant {k:?}"));
+            };
+            (SubOp::Grant(bit), k.to_string())
+        }
+        w => return err(line, format!("static {w:?}")),
+    };
     let scope =
         match c.word("a static scope (this, attached, yours, others-yours, opponents, all)")? {
             "self" | "this" => Scope::This,

@@ -315,6 +315,21 @@ compare. Three readings of the design above:
   never passes (CR 903.3a, 707.2), and a last-known-information entry (no live
   slot) reads false. A card's filter text reaches the atom through the compile
   side ([903](../rules/903-commander.md)).
+- **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
+  CR 607.2): the choice an entering permanent's controller made for it
+  (614.1c, 614.12) is a linked-ability mark on that object
+  (`gx_core::chosen`), so these atoms read the *source's* mark through
+  `FilterCx::chosen_type` and `FilterCx::chosen_colour`, never the
+  candidate's own. Each builder fills them only for a filter that holds one
+  (`Filter::reads_chosen`), from `gx_core::chosen::fill_cx` (a store read) or
+  from the links pool it already borrowed (`gx_core::chosen::marks_in`, and
+  `gx_view::chars::chosen` in the layer walk). A source with no mark — a
+  permanent that chose nothing, or a departed one — matches nothing: `EQ` is
+  false and `NE` true, which is also `NE`'s meaning for "another". A
+  layer-4 part that adds the source's chosen type is `chars`'
+  `Op::AddChosenType` ([06](06-layers.md)); "add one mana of the chosen
+  colour" is `ADD_MANA` with the reserved `mana::CHOSEN` type nibble
+  ([05](05-cast-resolve.md), [607](../rules/607-linked-abilities.md)).
 
 **Subtypes in faces and filters** (CR 205.3, 613.1d). Three places, one id space:
 

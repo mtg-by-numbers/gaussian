@@ -227,9 +227,9 @@ fn prospective<G: EmitStore + ?Sized>(
 }
 
 /// Whether `ent` passes an entry's optional program filter `f` (CR 613.6, 614.12).
-fn part_filter_ok(
+fn part_filter_ok<B: ?Sized>(
     prog: &dyn Program,
-    slots: &[Slot],
+    r: &Regions<'_, B>,
     (e, src_slot, you): (&CeEntry, Option<&Slot>, u8),
     ent: &Prospective,
     f: &pf::Filter,
@@ -250,14 +250,23 @@ fn part_filter_ok(
     let attached = src_slot
         .filter(|_| f.reads_attached())
         .map(|s| s.attached)
-        .filter(|&a| a != 0 && store::resolve(slots, ObjRef::from_u32(a)).is_some())
+        .filter(|&a| a != 0 && store::resolve(r.slots, ObjRef::from_u32(a)).is_some())
         .unwrap_or(0);
-    let cx = FilterCx {
+    let mut cx = FilterCx {
         controller: you,
         source: e.src,
         attached,
         source_card: 0,
+        ..FilterCx::default()
     };
+    // CR 607.2: the static's own choice, which only a chosen-type or
+    // chosen-colour atom reads.
+    if f.reads_chosen() {
+        crate::chosen::set_cx(
+            &mut cx,
+            crate::chosen::marks_in(r.links, r.links_free, e.src),
+        );
+    }
     pf::test(f, &cand, &cx)
 }
 
@@ -538,7 +547,7 @@ fn scope_matches<B: ?Sized>(
         && (!pfs
             || prog
                 .part_filter(e.routine, e.part)
-                .is_none_or(|f| part_filter_ok(prog, r.slots, (e, src.slot, src.you), ent, f)))
+                .is_none_or(|f| part_filter_ok(prog, r, (e, src.slot, src.you), ent, f)))
 }
 
 /// Projects one live `ce` entry in Layers 2..=6 onto `ent`; returns `true` if

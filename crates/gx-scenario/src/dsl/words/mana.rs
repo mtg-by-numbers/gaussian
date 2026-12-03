@@ -1,5 +1,6 @@
-//! `gx-scenario::dsl::words::mana`: `mana-choice C...` and
-//! `spend-only-subtype "S"` (w7-mana, m1r-8; CR 106.1, 106.6, 605.1a).
+//! `gx-scenario::dsl::words::mana`: `mana-choice C...`, `mana chosen` and
+//! `spend-only-subtype "S"` (w7-mana, m1r-8, m1l-4b; CR 106.1, 106.6, 605.1a,
+//! 607.2).
 
 use super::Word;
 use super::face::colour_words;
@@ -14,10 +15,25 @@ pub struct ManaWords {
     /// `spend-only-subtype "S"`: `{T}`: add `{W}`, spend it only to cast a
     /// spell of subtype `S` (CR 106.6, 205.3). One per def.
     pub subtype: Option<String>,
+    /// `mana chosen`: `{T}`: add one mana of the colour the permanent chose as
+    /// it entered (CR 607.2, 106.1). One per def.
+    pub chosen: bool,
 }
 
 fn choice(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.mana.choice |= colour_words(c, "mana-choice")?;
+    Ok(())
+}
+
+fn chosen(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    if c.word("chosen")? != "chosen" {
+        return err(line, "mana chosen");
+    }
+    if d.mana.chosen {
+        return err(line, "mana chosen: one per def");
+    }
+    d.mana.chosen = true;
     Ok(())
 }
 
@@ -40,6 +56,11 @@ pub const WORDS: &[Word] = &[
         name: "mana-choice",
         parse: choice,
         help: "mana-choice C...: tap for one mana of one colour (CR 106.1)",
+    },
+    Word {
+        name: "mana",
+        parse: chosen,
+        help: "mana chosen: tap for one mana of the chosen colour (CR 607.2)",
     },
     Word {
         name: "spend-only-subtype",

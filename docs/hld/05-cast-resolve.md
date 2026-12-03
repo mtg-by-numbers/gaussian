@@ -376,6 +376,15 @@ A tapped source's `{T}` abilities are skipped on one status read before any deco
   choice of types prints no mana symbol, so it adds nothing to colour
   identity (CR 903.4); named mana and equip and fortify costs do. A face
   holds at most 8 abilities; more is refused `engine:ability count`.
+- **A chosen colour is read where the mana is added.** "Add one mana of the
+  chosen colour" (CR 607.2, 106.1) is one `ADD_MANA` word whose type nibble
+  is the reserved `mana::CHOSEN`, never stored in a pool: the potential
+  resolves it to the colour the source chose as it entered when it builds
+  that source's units, and `ADD_MANA` resolves it when the op runs, so the
+  unit is blue for a permanent that chose blue and pays a `{U}` pip. A
+  source with no mark — the choice never made, or a permanent that left the
+  game (400.7) — resolves to no word and adds nothing (106.5), as mana of no
+  type does.
 - **Flexible units (bucketed).** A source whose two or more cost-free ready mana
   abilities each add one unit of the same restriction key (class and
   attributes) is one flexible unit with a type mask of the types it adds; a

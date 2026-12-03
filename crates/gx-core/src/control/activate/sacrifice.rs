@@ -17,7 +17,7 @@ use gx_state::rng::ChanceSource;
 
 use super::{
     Afford, Bar, Ctx, GameStore, StepError, ability_of, operand,
-    potential::{SlotPot, free, merge_all},
+    potential::{SlotPot, chosen_ty, free, merge_all},
     try_potential_into_without, try_ready, try_ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
@@ -94,7 +94,7 @@ impl SacCache {
             return Ok(true);
         }
         let mut s = self.without(cx, seat, slot, bar)?;
-        merge_all(&mut s.cells, ab);
+        merge_all(&mut s.cells, ab, chosen_ty(cx, slot));
         if mana::pays(&s, total, self.admit) {
             return Ok(true);
         }
@@ -251,7 +251,7 @@ pub(crate) fn try_first_sacrificing<
                 continue;
             }
             let kept = base.cells;
-            merge_all(&mut base.cells, &ab);
+            merge_all(&mut base.cells, &ab, chosen_ty(cx, slot));
             let pays = mana::pays(&base, total, admit);
             base.cells = kept;
             if pays {

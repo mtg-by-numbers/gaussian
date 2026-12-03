@@ -209,6 +209,8 @@ fn where_of(
         ("attached", _) => Where::Attached,
         ("not-attached", _) => Where::NotAttached,
         ("commander", _) => Where::Commander,
+        ("chosen-type", _) => Where::ChosenType,
+        ("chosen-colour", _) => Where::ChosenColour,
         ("not-source-card", _) => Where::NotSourceCard,
         ("subtype", _) => Where::Subtype(next("a subtype name")?),
         ("not-subtype", _) => Where::NotSubtype(next("a subtype name")?),

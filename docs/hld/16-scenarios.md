@@ -319,8 +319,9 @@ def as the card's face 1 (a double-faced card's back, an Adventurer's inset),
 (`split`, `transforming`, `modal`, `adventure`) is the card's 02-card-def
 layout, which says which faces a cast offers. A cast names its face with
 `face N` and its mode with `as half` or `as inset`. A handle whose card was
-cast, or went on an adventure, follows the card to the stack or exile for
-`cast` and `target`. A card no `def` names has a
+cast, went on an adventure, or was put onto the battlefield follows the card
+to the stack, exile or the battlefield for `cast`, `activate`, `pay` and
+`target`; a card in any other zone is gone. A card no `def` names has a
 blank face, as under `NoProgram`. `keywords K...` sets the face's printed
 keyword bits (02 "Keyword bits"), which `chars` copies at layer 0, so combat,
 damage results and `exec` read them.

@@ -50,7 +50,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     ctl: u8,
     source: u32,
 ) -> bool {
-    let cx = FilterCx {
+    let mut cx = FilterCx {
         controller: ctl,
         source,
         attached: if c.filter.reads_attached() {
@@ -59,7 +59,13 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
             0
         },
         source_card: 0,
+        ..FilterCx::default()
     };
+    // CR 607.2: the ability's source's own choice, read only for an atom that
+    // asks for it.
+    if c.filter.reads_chosen() {
+        crate::chosen::fill_cx(g, &mut cx);
+    }
     let v = d.view();
     match c.kind {
         cond::NONE => true,

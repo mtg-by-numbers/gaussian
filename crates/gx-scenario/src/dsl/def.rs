@@ -89,6 +89,12 @@ pub enum Where {
     NotAttached,
     /// Is a commander (CR 903.3d, 903.3a): the `COMMANDER` atom, `EQ`.
     Commander,
+    /// Has the creature type the filter's source chose as it entered
+    /// (CR 607.2, 205.3m): the `CHOSEN_TYPE` atom, `EQ`.
+    ChosenType,
+    /// Is the colour the filter's source chose as it entered (CR 607.2,
+    /// 105.1): the `CHOSEN_COLOUR` atom, `EQ`.
+    ChosenColour,
     /// Is not the source's card in whatever zone it is now (CR 400.7): the
     /// `SOURCE_CARD` atom, `NE`, which compares slots and not incarnations.
     NotSourceCard,

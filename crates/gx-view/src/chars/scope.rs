@@ -134,7 +134,7 @@ impl Walk<'_, '_> {
         }
         .to_u32();
         let c = super::candidate(self.prog, w, obj, f, Some(slot));
-        let cx = FilterCx {
+        let mut cx = FilterCx {
             controller: you,
             source: e.src,
             attached: if f.reads_attached() {
@@ -148,7 +148,15 @@ impl Walk<'_, '_> {
                 0
             },
             source_card: 0,
+            ..FilterCx::default()
         };
+        // CR 607.2: the source's own choice, which only a chosen-type or
+        // chosen-colour atom reads.
+        if f.reads_chosen() {
+            let m = super::chosen::marks(self.f, e.src);
+            cx.chosen_type = m.ty;
+            cx.chosen_colour = m.col.unwrap_or(pf::NO_CHOSEN_COLOUR);
+        }
         pf::test(f, &c, &cx)
     }
 

@@ -38,6 +38,29 @@ pub(crate) fn yield_of(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u3
     }
 }
 
+/// `yield_of` with `chosen` applied (CR 607.2, 106.1): a word of the colour
+/// the source chose resolves to it, and a source that chose none
+/// ([`unit::NO_TYPE`]) adds no such word at all (CR 106.5).
+#[inline]
+fn yield_chosen(
+    op: gx_prog::op::d02_ir_program_filters::Op,
+    consts: &[u32],
+    chosen: u8,
+) -> Option<u32> {
+    let w = yield_of(op, consts)?;
+    mana::resolved(w, (chosen < unit::TYPES as u8).then_some(chosen))
+}
+
+/// The colour index the permanent in `slot` chose as it entered, as the mana
+/// type nibble a `mana::CHOSEN` word resolves to (CR 607.2), or
+/// [`unit::NO_TYPE`] when it chose none (CR 106.5).
+pub(super) fn chosen_ty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> u8 {
+    crate::chosen::chosen_colour(cx.g, usize::from(slot)).unwrap_or(unit::NO_TYPE)
+}
+
 /// Classification of one op for mana-potential scans (single opcode check;
 /// decodes only `ADD_MANA`).
 enum ManaOp {
@@ -47,8 +70,8 @@ enum ManaOp {
 }
 
 #[inline]
-fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> ManaOp {
-    if let Some(w) = yield_of(op, consts) {
+fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32], chosen: u8) -> ManaOp {
+    if let Some(w) = yield_chosen(op, consts, chosen) {
         ManaOp::Add(w)
     } else if is_flow_op(op.opcode) {
         ManaOp::Branch
@@ -72,11 +95,11 @@ pub(super) enum SingleAdd {
 /// Reads an ability as a single unbranched constant `ADD_MANA` word in one
 /// pass over its ops (used by [`alts::Alts::note`] for sources with `>= 2`
 /// ready cost-free mana abilities).
-pub(super) fn single_add(ab: &Ability<'_>) -> SingleAdd {
+pub(super) fn single_add(ab: &Ability<'_>, chosen: u8) -> SingleAdd {
     use gx_prog::op::Opcode;
     let mut out = None;
     for &op in ab.effect.ops {
-        match classify_op(op, ab.effect.consts) {
+        match classify_op(op, ab.effect.consts, chosen) {
             ManaOp::Add(w) => {
                 let k = unit::key_of(w);
                 let n = ((w >> 16) & 0xff) as u8;
@@ -121,21 +144,21 @@ pub(super) fn free(ab: &Ability<'_>) -> bool {
 
 /// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
 /// unbranched routines; minimum across `if / else` branches otherwise).
-pub(super) fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
+pub(super) fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, chosen: u8) {
     let mut first = None;
     for &op in ab.effect.ops {
-        match classify_op(op, ab.effect.consts) {
+        match classify_op(op, ab.effect.consts, chosen) {
             ManaOp::Add(w) => {
                 if let Some(prev) = first.replace(w) {
                     if has_branch(ab.effect.ops) {
-                        merge_branched(cells, ab);
+                        merge_branched(cells, ab, chosen);
                         return;
                     }
                     mana::merge(cells, prev);
                 }
             }
             ManaOp::Branch => {
-                merge_branched(cells, ab);
+                merge_branched(cells, ab, chosen);
                 return;
             }
             ManaOp::Other => {}
@@ -150,24 +173,24 @@ pub(super) fn merge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) {
 /// `false` if any cell is saturated (`0xffff`), all cells are full, or a
 /// matching cell lacks the subtracted units (callers fall back to a fresh
 /// potential walk).
-fn unmerge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>) -> bool {
+fn unmerge_all(cells: &mut [u32; unit::CELLS], ab: &Ability<'_>, chosen: u8) -> bool {
     if cells.iter().any(|&c| unit::count(c) == 0xffff) || cells.iter().all(|&c| unit::count(c) > 0)
     {
         return false;
     }
     let mut next = *cells;
     for &op in ab.effect.ops {
-        match classify_op(op, ab.effect.consts) {
+        match classify_op(op, ab.effect.consts, chosen) {
             ManaOp::Add(w) => {
                 if !unmerge_units(&mut next, unit::key_of(w), ((w >> 16) & 0xff) as u16) {
                     return if has_branch(ab.effect.ops) {
-                        unmerge_branched(cells, ab)
+                        unmerge_branched(cells, ab, chosen)
                     } else {
                         false
                     };
                 }
             }
-            ManaOp::Branch => return unmerge_branched(cells, ab),
+            ManaOp::Branch => return unmerge_branched(cells, ab, chosen),
             ManaOp::Other => {}
         }
     }
@@ -284,7 +307,7 @@ impl SlotPot {
                     }
                     if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
                         self.mark_contributed(slot);
-                        merge_all(&mut self.full.cells, &ab);
+                        merge_all(&mut self.full.cells, &ab, chosen_ty(cx, slot));
                     } else {
                         self.add_source(cx, seat, slot, lost)?;
                     }
@@ -365,7 +388,7 @@ impl SlotPot {
             return Ok(None);
         };
         let mut s = self.full;
-        Ok(unmerge_all(&mut s.cells, &ab).then_some(s))
+        Ok(unmerge_all(&mut s.cells, &ab, chosen_ty(cx, slot)).then_some(s))
     }
 }
 
@@ -373,20 +396,20 @@ impl SlotPot {
 pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
     let mut out = None;
     for &op in ab.effect.ops {
-        match classify_op(op, ab.effect.consts) {
+        match classify_op(op, ab.effect.consts, unit::NO_TYPE) {
             ManaOp::Add(w) => {
                 let k = unit::key_of(w);
                 if out.is_some() || (w >> 16) & 0xff != 1 || usize::from(unit::ty(k)) >= unit::TYPES
                 {
                     return if has_branch(ab.effect.ops) {
-                        one_unit_branched(ab)
+                        one_unit_branched(ab, unit::NO_TYPE)
                     } else {
                         None
                     };
                 }
                 out = Some(k);
             }
-            ManaOp::Branch => return one_unit_branched(ab),
+            ManaOp::Branch => return one_unit_branched(ab, unit::NO_TYPE),
             ManaOp::Other => {}
         }
     }
@@ -510,7 +533,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
                 continue;
             }
             if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                merge_all(cells, &ab);
+                merge_all(cells, &ab, chosen_ty(cx, slot));
                 break;
             }
             ok = false;
@@ -620,7 +643,7 @@ pub(crate) fn try_potential_into_without<
                     continue;
                 }
                 if ab.costs.is_empty() && (want == 0 || !has_legged_free(cx, slot, want)) {
-                    merge_all(&mut s.cells, &ab);
+                    merge_all(&mut s.cells, &ab, chosen_ty(cx, slot));
                 } else {
                     // A sacrifice/restriction leg on this source: the flag may
                     // not count it, so read all alternatives, never just first.

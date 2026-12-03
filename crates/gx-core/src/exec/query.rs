@@ -198,7 +198,7 @@ impl Exec<'_> {
             .get(Ctx::Source as usize)
             .copied()
             .unwrap_or(0);
-        let cx = FilterCx {
+        let mut cx = FilterCx {
             controller: self
                 .ctx
                 .slots
@@ -216,7 +216,13 @@ impl Exec<'_> {
             } else {
                 0
             },
+            ..FilterCx::default()
         };
+        // CR 607.2: the ability's source's own choice, read only for an atom
+        // that asks for it.
+        if f.reads_chosen() {
+            crate::chosen::fill_cx(g, &mut cx);
+        }
         pf::test(
             f,
             &gx_view::chars::candidate(self.work.derive.prog, &e, t, f, g.regions().slots.get(si)),

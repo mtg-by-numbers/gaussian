@@ -13,7 +13,7 @@ use gx_view::derive::Buffer;
 
 use super::alts::Alts;
 use super::branch::unmerge_units;
-use super::{Ctx, GameStore, MAX_ABILITIES, StepError, free, mana_mask, merge_all};
+use super::{Ctx, GameStore, MAX_ABILITIES, StepError, chosen_ty, free, mana_mask, merge_all};
 use crate::control::activate::{SLOT_WORDS, costs, try_ready};
 use crate::mana::{self, Supply};
 
@@ -77,6 +77,9 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Ok(None);
     };
     let (mut first, mut first_idx, mut n) = (None, 0u8, 0u8);
+    // CR 607.2, 106.1: the colour the source chose, which a `CHOSEN` mana
+    // word resolves to; `NO_TYPE` (no choice) makes such a word add nothing.
+    let chosen = chosen_ty(cx, slot);
     let want = mana_mask(cx, slot)?;
     let mut alt = Alts::new();
     // `try_ready` by `{T}` part: untapped-only and not.
@@ -126,10 +129,10 @@ pub(super) fn scan_source<'e, J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 first_idx = i;
             }
             (2, Some(f)) => {
-                alt.note(&f);
-                alt.note(&ab);
+                alt.note(&f, chosen);
+                alt.note(&ab, chosen);
             }
-            _ => alt.note(&ab),
+            _ => alt.note(&ab, chosen),
         }
     }
     Ok(first.map(|f| (f, first_idx, n, alt)))
@@ -165,6 +168,8 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let Some((ab, first_idx, n, alt)) = scan_source(cx, seat, slot, lost)? else {
         return Ok(SourceKind::None);
     };
+    // CR 607.2, 106.1: the colour the source chose, for a `CHOSEN` mana word.
+    let chosen = chosen_ty(cx, slot);
     if n >= 2 {
         let mut bk = [(0u16, 0u8); unit::TYPES];
         let nb = alt.buckets(&mut bk);
@@ -199,7 +204,7 @@ pub(super) fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
     }
-    merge_all(&mut s.cells, &ab);
+    merge_all(&mut s.cells, &ab, chosen);
     Ok(SourceKind::Fixed {
         ab_idx: first_idx,
         single_sac: n == 1 && costs::sacrifices_self(&ab),
@@ -263,7 +268,7 @@ pub(crate) fn slot_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
     }
     let mut cells = [0u32; unit::CELLS];
-    merge_all(&mut cells, &ab);
+    merge_all(&mut cells, &ab, chosen_ty(cx, slot));
     let (mut total, mut single_key) = (0u32, 0u16);
     for &c in &cells {
         let cnt = u32::from(unit::count(c));

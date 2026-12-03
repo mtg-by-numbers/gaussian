@@ -72,10 +72,17 @@ pub(super) fn statics(
     let mut parts = Vec::new();
     let mut filters = Vec::new();
     for (i, s) in d.list.iter().enumerate() {
-        let subtype = matches!(s.op, SubOp::Add | SubOp::Remove | SubOp::Set);
+        let subtype = matches!(
+            s.op,
+            SubOp::Add | SubOp::Remove | SubOp::Set | SubOp::AddChosenType
+        );
         if (subtype && m == Mutation::SubtypeEffectsDropped)
             || (!subtype && m == Mutation::StaticPumpIgnored)
             || (matches!(s.op, SubOp::SetPt(..)) && m == Mutation::StaticSizeIgnored)
+            // CR 613.1d broken: the layer-4 part that adds the source's chosen
+            // creature type adds nothing, as the atom that reads it matches
+            // every object (`ChosenAtomIgnoresMark`).
+            || (s.op == SubOp::AddChosenType && m == Mutation::ChosenAtomIgnoresMark)
         {
             continue;
         }
@@ -88,6 +95,9 @@ pub(super) fn statics(
             .ok_or_else(|| format!("at most 8 static abilities, not {}", k + 1))?;
         let (layer, op, arg, p, t) = match s.op {
             SubOp::Add => (layer::L4, Op::AddSubtypes, u64::from(ids.id(&s.name)), 0, 0),
+            // CR 613.1d, 607.2: the walk reads the source's own mark, so the
+            // part's operand is unused.
+            SubOp::AddChosenType => (layer::L4, Op::AddChosenType, 0, 0, 0),
             SubOp::Remove => (
                 layer::L4,
                 Op::RemoveSubtypes,

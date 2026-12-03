@@ -566,6 +566,21 @@ pub fn add<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// A mana word with its type resolved for the source that adds it (CR 106.1,
+/// 607.2): a word whose type nibble is [`mana::CHOSEN`] takes the colour index
+/// `chosen` the source chose, and is no word at all (`None`) when the source
+/// chose none, so the ability adds nothing (CR 106.5). Any other word is
+/// returned as it is, so a source with no such word pays nothing new.
+pub fn resolved(w: u32, chosen: Option<u8>) -> Option<u32> {
+    let key = mana::key_of(w);
+    if mana::ty(key) != mana::CHOSEN {
+        return Some(w);
+    }
+    let ty = chosen.filter(|&c| usize::from(c) < mana::TYPES)?;
+    let k = mana::key(mana::class(key), ty, mana::attr(key));
+    Some(mana::word(k, ((w >> 16) & 0xff) as u8))
+}
+
 /// Pays `pips` from `seat`'s pool: one `SpendMana` per cell used, in one
 /// batch (CR 601.2h); a cost that spends nothing writes nothing and takes
 /// no batch id. `Ok(false)` and nothing written when it cannot pay.

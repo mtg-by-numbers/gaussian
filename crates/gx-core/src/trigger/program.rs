@@ -139,7 +139,7 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             &t.filter,
             si.and_then(|si| g.regions().slots.get(si)),
         );
-        let cx = FilterCx {
+        let mut cx = FilterCx {
             controller: ctl,
             source: e.source,
             attached: if t.filter.reads_attached() {
@@ -148,7 +148,13 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 0
             },
             source_card: 0,
+            ..FilterCx::default()
         };
+        // CR 607.2: the ability's source's own choice, read only for an atom
+        // that asks for it.
+        if t.filter.reads_chosen() {
+            crate::chosen::fill_cx(g, &mut cx);
+        }
         pf::test(&t.filter, &c, &cx)
     }
 }

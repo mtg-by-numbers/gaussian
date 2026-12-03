@@ -95,15 +95,14 @@ fn obj_of<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u32> {
     })
 }
 
-/// The value of the live link row of `obj` with `link`, if it has one.
-fn mark<G: EmitStore + ?Sized>(g: &mut G, obj: u32, link: u16) -> Option<u16> {
-    let r = g.regions();
-    if crate::control::step::none_used(r.links_free, r.links.len()) {
+/// The value of the live link row of `obj` with `link` in the links pool
+/// slices `links`/`links_free`, if it has one.
+fn mark(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32, link: u16) -> Option<u16> {
+    if crate::control::step::none_used(links_free, links.len()) {
         return None;
     }
-    r.links.iter().enumerate().find_map(|(i, rec)| {
-        let free = r
-            .links_free
+    links.iter().enumerate().find_map(|(i, rec)| {
+        let free = links_free
             .get(i / 32)
             .is_some_and(|w| w & (1 << (i % 32)) != 0);
         (!free && rec.owner == obj && rec.link == link).then_some(rec.value)
@@ -114,17 +113,71 @@ fn mark<G: EmitStore + ?Sized>(g: &mut G, obj: u32, link: u16) -> Option<u16> {
 /// (a subtype id; CR 614.1c, 614.12, 205.3m), or `None` when it chose none.
 pub fn chosen_type<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u16> {
     let obj = obj_of(g, slot)?;
-    mark(g, obj, CHOSEN_TYPE_LINK).filter(|&v| v < MARK_NONE && v != 0)
+    Some(marks(g, obj).ty).filter(|&t| t != 0)
 }
 
 /// The colour the permanent in `slot` had chosen as it entered (a
 /// [`colour`] index; CR 614.1c, 614.12, 105.1), or `None` when it chose none.
 pub fn chosen_colour<G: EmitStore + ?Sized>(g: &mut G, slot: usize) -> Option<u8> {
     let obj = obj_of(g, slot)?;
-    mark(g, obj, CHOSEN_COLOUR_LINK)
+    marks(g, obj).col
+}
+
+/// Both marks of the object `obj` (an `ObjRef::to_u32`; CR 607.2): the
+/// creature type it chose (0 for none) and the colour it chose (`None` for
+/// none). One pass over the live rows, and none when no row is live.
+pub fn marks<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Marks {
+    let r = g.regions();
+    marks_in(r.links, r.links_free, obj)
+}
+
+/// [`marks`] read from the links pool slices, for a caller that borrowed the
+/// regions already (a static's scope filter, a prospective entry).
+pub fn marks_in(links: &[LinkedAbilityRecord], links_free: &[u32], obj: u32) -> Marks {
+    let ty = mark(links, links_free, obj, CHOSEN_TYPE_LINK)
+        .filter(|&v| v < MARK_NONE && v != 0)
+        .unwrap_or(0);
+    let col = mark(links, links_free, obj, CHOSEN_COLOUR_LINK)
         .filter(|&v| v < MARK_NONE)
         .and_then(|v| u8::try_from(v).ok())
-        .filter(|&v| v < colour::COUNT)
+        .filter(|&v| v < colour::COUNT);
+    Marks { ty, col }
+}
+
+/// What a filter context reads of a source's choice (CR 607.2): the creature
+/// type it chose and the colour it chose, with [`Marks::EMPTY`] for a source
+/// that chose none.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Marks {
+    /// The chosen creature type id, 0 for none.
+    pub ty: u16,
+    /// The chosen colour index, `None` for none (0 is white, CR 105.1).
+    pub col: Option<u8>,
+}
+
+impl Marks {
+    /// No choice made: a source that never chose, or that left the game
+    /// before answering (CR 800.4a).
+    pub const EMPTY: Self = Self { ty: 0, col: None };
+}
+
+/// Fills `cx`'s chosen marks from its source's live link rows (CR 607.2), so
+/// a filter with an [`atom::CHOSEN_TYPE`](gx_prog::filter::atom::CHOSEN_TYPE)
+/// or [`atom::CHOSEN_COLOUR`](gx_prog::filter::atom::CHOSEN_COLOUR) atom
+/// answers from the choice the ability is linked to. A builder calls it only
+/// when [`Filter::reads_chosen`](gx_prog::filter::Filter::reads_chosen), so a
+/// filter without those atoms never reaches the store here.
+pub fn fill_cx<G: EmitStore + ?Sized>(g: &mut G, cx: &mut gx_prog::filter::FilterCx) {
+    if cx.source == 0 {
+        return;
+    }
+    set_cx(cx, marks(g, cx.source));
+}
+
+/// [`fill_cx`] from marks already read, for a caller that holds the regions.
+pub fn set_cx(cx: &mut gx_prog::filter::FilterCx, m: Marks) {
+    cx.chosen_type = m.ty;
+    cx.chosen_colour = m.col.unwrap_or(gx_prog::filter::NO_CHOSEN_COLOUR);
 }
 
 /// Whether live link record `rec` is a mark of ours (CR 614.1c).

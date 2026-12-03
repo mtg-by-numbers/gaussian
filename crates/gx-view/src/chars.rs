@@ -88,6 +88,7 @@ pub mod sig;
 
 mod base;
 mod cda;
+pub mod chosen;
 mod cmdr;
 mod colour;
 mod copy;
@@ -418,19 +419,24 @@ impl Walk<'_, '_> {
             .then(|| self.f.ce.get(e.record as usize).map(|r| r.regs))
             .flatten();
         for o in derive::members(mem) {
-            if let Some(x) = self.walk.get_mut(o) {
-                match (p.op, regs) {
-                    (Op::Copy, Some(r)) => copy::apply(self.prog, x, copy_val::from_regs(r)),
-                    (Op::Copy, None) => {}
-                    (Op::SetTypes | Op::RemoveTypes, _) => {
-                        apply(&p, x, (ctl, self.f.left), regs);
-                        subtype::retain_fitting(self.prog, x, types(x));
-                    }
-                    (op, _) if subtype::is_op(op) => {
-                        subtype::apply(self.prog, x, &p)?;
-                    }
-                    _ => apply(&p, x, (ctl, self.f.left), regs),
+            // CR 613.1d, 607.2: a layer-4 "is the chosen type" part adds what
+            // its source chose; a source with no mark adds nothing.
+            let Some((x, resolved)) = self.walk.get_mut(o).zip(chosen::part_of(self.f, e.src, &p))
+            else {
+                continue;
+            };
+            let p = &resolved;
+            match (p.op, regs) {
+                (Op::Copy, Some(r)) => copy::apply(self.prog, x, copy_val::from_regs(r)),
+                (Op::Copy, None) => {}
+                (Op::SetTypes | Op::RemoveTypes, _) => {
+                    apply(p, x, (ctl, self.f.left), regs);
+                    subtype::retain_fitting(self.prog, x, types(x));
                 }
+                (op, _) if subtype::is_op(op) => {
+                    subtype::apply(self.prog, x, p)?;
+                }
+                _ => apply(p, x, (ctl, self.f.left), regs),
             }
         }
         derive::put(self.started, e.effect as usize, true);

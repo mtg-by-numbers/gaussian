@@ -94,6 +94,30 @@ fn subtype_row(k: u8, mutation: Mutation) -> Result<AbilityRow, String> {
     })
 }
 
+/// A `mana chosen` def's ability (CR 607.2, 106.1): `{T}`: add one mana of the
+/// colour the permanent chose as it entered. The word's type nibble is
+/// `mana::CHOSEN`, which `ADD_MANA` resolves when it runs and the mana
+/// potential resolves when it builds the plane; under `ChosenManaColourless`
+/// the unit is `{C}` instead (CR 106.1 broken).
+fn chosen_row(mutation: Mutation) -> Result<AbilityRow, String> {
+    let text = "ADD_MANA ctx.controller, k0; RET";
+    let ops = routine(Some(text))?;
+    // `{C}` is the last of `W U B R G C`.
+    let colourless = (mana::TYPES - 1) as u8;
+    let word = match mutation {
+        Mutation::ChosenManaColourless => mana::word(mana::key(0, colourless, mana::GENERIC), 1),
+        _ => mana::word(mana::key(0, mana::CHOSEN, mana::GENERIC), 1),
+    };
+    Ok(AbilityRow {
+        tap: true,
+        mana: mana_ability(&ops, false, mutation),
+        consts: vec![word],
+        regs: 1,
+        ops,
+        ..AbilityRow::default()
+    })
+}
+
 /// `mana-choice`'s abilities, after `equip`'s; `subtype` is this def's place in
 /// the program's restricted-mana subtypes (`Program::mana_subtypes`).
 pub(super) fn abilities(
@@ -103,6 +127,9 @@ pub(super) fn abilities(
     out: &mut Vec<AbilityRow>,
 ) -> Result<(), String> {
     out.extend(choice_rows(w.choice, m)?);
+    if w.chosen {
+        out.push(chosen_row(m)?);
+    }
     if let Some(k) = subtype {
         out.push(subtype_row(k, m)?);
     }
