@@ -1,0 +1,178 @@
+//! Slice-based decoder for a suspended `Replace` frame (#464).
+//!
+//! Design: [07-replacement.md](../../../../../docs/hld/07-replacement.md)
+//! ("Data", "Replace frame step"),
+//! [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
+//!
+//! Borrows `cx.g.regions().frames` once at `f.at..f.at + f.size` per [`load`]
+//! and decodes every header field, staged row, E-bit applied set, run, and
+//! payload word directly from that slice, returning [`StepError::BadFrame`] on
+//! any out-of-bounds read or malformed layout.
+
+use gx_state::event::Event;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_view::repl_index::{self, Bits};
+
+use super::super::{Ctx, FrameRef, GameStore, StepError, replace_size};
+use super::{MAX_PAY, MAX_RUNS, Off, RUN_LEN, RUN_SET, stall};
+use crate::replace::Rows;
+
+/// One borrowed slice of a `Replace` frame (`f.at..f.at + f.size`).
+pub(super) struct Frame<'a> {
+    at: u16,
+    bytes: &'a [u8],
+}
+
+impl<'a> Frame<'a> {
+    /// Slices `frames` to the span of `f`, failing with [`StepError::BadFrame`]
+    /// if the span does not fit inside `frames`.
+    pub(super) fn new(frames: &'a [u8], f: FrameRef) -> Result<Self, StepError> {
+        let start = usize::from(f.at);
+        let end = start + usize::from(f.size);
+        let bytes = frames.get(start..end).ok_or(StepError::BadFrame(f.at))?;
+        Ok(Self { at: f.at, bytes })
+    }
+
+    pub(super) const fn at(&self) -> u16 {
+        self.at
+    }
+
+    pub(super) const fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    fn slice(&self, off: usize, len: usize) -> Result<&'a [u8], StepError> {
+        let end = off.checked_add(len).ok_or(StepError::BadFrame(self.at))?;
+        self.bytes.get(off..end).ok_or(StepError::BadFrame(self.at))
+    }
+
+    pub(super) fn u8_at(&self, off: usize) -> Result<u8, StepError> {
+        self.bytes
+            .get(off)
+            .copied()
+            .ok_or(StepError::BadFrame(self.at))
+    }
+
+    pub(super) fn u16_at(&self, off: usize) -> Result<u16, StepError> {
+        let b: [u8; 2] = self
+            .slice(off, 2)?
+            .try_into()
+            .map_err(|_| StepError::BadFrame(self.at))?;
+        Ok(u16::from_le_bytes(b))
+    }
+
+    /// `k` consecutive 16-byte staged event rows starting at `off`.
+    pub(super) fn rows(&self, off: usize, k: usize) -> Result<&'a [[u8; 16]], StepError> {
+        let len = k.checked_mul(16).ok_or(StepError::BadFrame(self.at))?;
+        let (chunks, _) = self.slice(off, len)?.as_chunks::<16>();
+        Ok(chunks)
+    }
+
+    /// An E-bit set of `nbytes` little-endian bytes starting at `off`.
+    pub(super) fn set(&self, off: usize, nbytes: usize) -> Result<Bits, StepError> {
+        Ok(repl_index::from_bytes(self.slice(off, nbytes)?))
+    }
+
+    /// `n` consecutive 2-byte little-endian payload words starting at `off`.
+    pub(super) fn words(&self, off: usize, n: usize) -> Result<&'a [[u8; 2]], StepError> {
+        let len = n.checked_mul(2).ok_or(StepError::BadFrame(self.at))?;
+        let (chunks, _) = self.slice(off, len)?.as_chunks::<2>();
+        Ok(chunks)
+    }
+}
+
+/// Copies the frame's `p` payload words at `off` (each `Shuffle` order and
+/// each `ShieldAdd` record) to the front of `Scratch`'s payload staging,
+/// where its `Shuffle` rows' rebased `c` and `ShieldAdd` rows' rebased `a`
+/// find them.
+fn load_payload(
+    frame: &Frame<'_>,
+    off: usize,
+    p: usize,
+    staging: &mut [u16],
+) -> Result<(), StepError> {
+    if p == 0 {
+        return Ok(());
+    }
+    if staging.len() < p {
+        return Err(stall(p, staging.len()));
+    }
+    for (dst, &b) in staging.iter_mut().zip(frame.words(off, p)?) {
+        *dst = u16::from_le_bytes(b);
+    }
+    Ok(())
+}
+
+/// Reads the frame's runs back into `rows`: each must lie after the cursor,
+/// inside the rows, ascending and disjoint, or the frame is bad.
+fn load_runs(
+    frame: &Frame<'_>,
+    o: &Off,
+    rows: &mut Rows<'_>,
+    cursor: usize,
+    staging: &mut [u16],
+) -> Result<(), StepError> {
+    let m = usize::from(frame.u8_at(o.runs())?);
+    let p = usize::from(frame.u16_at(o.pay())?);
+    let k = rows.n;
+    if frame.len() != replace_size(o.s, k, m, p) || m > MAX_RUNS || p > MAX_PAY {
+        return Err(StepError::BadFrame(frame.at()));
+    }
+    load_payload(frame, o.run(k, m), p, staging)?;
+    let mut next = cursor + 1;
+    for j in 0..m {
+        let at = o.run(k, j);
+        let first = usize::from(frame.u16_at(at)?);
+        let len = usize::from(frame.u16_at(at + RUN_LEN)?);
+        if first < next || len == 0 || first + len > k {
+            return Err(StepError::BadFrame(frame.at()));
+        }
+        let set = frame.set(at + RUN_SET, o.sets)?;
+        for i in first..first + len {
+            rows.set_applied(i, set)
+                .map_err(|_| StepError::BadFrame(frame.at()))?;
+        }
+        next = first + len;
+    }
+    Ok(())
+}
+
+fn decode_into(
+    frames: &[u8],
+    slots_len: usize,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+    staging: &mut [u16],
+) -> Result<(u16, usize), StepError> {
+    let o = Off::at(slots_len);
+    let frame = Frame::new(frames, f)?;
+    let k = usize::from(frame.u16_at(o.count())?);
+    let cursor = usize::from(frame.u16_at(o.cursor())?);
+    let batch = frame.u16_at(o.batch())?;
+    if cursor >= k {
+        return Err(StepError::BadFrame(f.at));
+    }
+    for b in frame.rows(o.rows(), k)? {
+        rows.push(Event::from_bytes(b))
+            .map_err(|_| StepError::BadFrame(f.at))?;
+    }
+    let applied = frame.set(o.applied(), o.sets)?;
+    rows.set_applied(cursor, applied)
+        .map_err(|_| StepError::BadFrame(f.at))?;
+    load_runs(&frame, &o, rows, cursor, staging)?;
+    rows.result = frame.u8_at(o.result())?;
+    Ok((batch, cursor))
+}
+
+/// The frame's rows and state, read back into a staged batch: every row,
+/// the cursor row's applied set and the runs after it (CR 614.5, 616.1f).
+pub fn load<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    rows: &mut Rows<'_>,
+) -> Result<(u16, usize), StepError> {
+    let r = cx.g.regions();
+    let slots_len = r.slots.len();
+    decode_into(r.frames, slots_len, f, rows, cx.env.staging)
+}
