@@ -57,6 +57,52 @@ fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> M
     }
 }
 
+/// Result of reading one ability's unbranched constant `ADD_MANA` word.
+pub(super) enum SingleAdd {
+    /// Unbranched single constant `ADD_MANA` word `(key, amount >= 1)` with a
+    /// valid mana type (`< unit::TYPES`).
+    Const(u16, u8),
+    /// Control-flow op encountered: not an unbranched single word, though
+    /// [`branch::one_unit_branched`] may still establish a guaranteed single unit.
+    Branched,
+    /// Zero words, multiple words, non-constant `ADD_MANA`, or invalid type/amount.
+    Other,
+}
+
+/// Reads an ability as a single unbranched constant `ADD_MANA` word in one
+/// pass over its ops (used by [`alts::Alts::note`] for sources with `>= 2`
+/// ready cost-free mana abilities).
+pub(super) fn single_add(ab: &Ability<'_>) -> SingleAdd {
+    use gx_prog::op::Opcode;
+    let mut out = None;
+    for &op in ab.effect.ops {
+        match classify_op(op, ab.effect.consts) {
+            ManaOp::Add(w) => {
+                let k = unit::key_of(w);
+                let n = ((w >> 16) & 0xff) as u8;
+                if out.is_some() || n == 0 || usize::from(unit::ty(k)) >= unit::TYPES {
+                    return if has_branch(ab.effect.ops) {
+                        SingleAdd::Branched
+                    } else {
+                        SingleAdd::Other
+                    };
+                }
+                out = Some((k, n));
+            }
+            ManaOp::Branch => return SingleAdd::Branched,
+            ManaOp::Other => {
+                if op.opcode == Opcode::AddMana as u8 {
+                    return SingleAdd::Other;
+                }
+            }
+        }
+    }
+    match out {
+        Some((k, n)) => SingleAdd::Const(k, n),
+        None => SingleAdd::Other,
+    }
+}
+
 /// Whether `ab` is counted by the potential: no mana cost and no cost part
 /// past `{T}` but sacrificing its own source (CR 605.3a, 601.2g: the window
 /// activates it and the sacrifice is part of its cost, 602.2b). An
@@ -148,9 +194,9 @@ pub(super) struct SlotPot {
     contributed: [u32; super::SLOT_WORDS],
     /// Bitset of slots that contributed a counted flexible unit to `full.flex`.
     flex_contributed: [u32; super::SLOT_WORDS],
-    /// True if any flexible source overflowed `mana::FLEX` distinct buckets or
-    /// a bucket's `u8::MAX` count (or was approximated as multi-unit), forcing
-    /// `without_slot` to fall back to `potential_into_without`.
+    /// True if any source overflowed `mana::FLEX`/`mana::MULTI` buckets or a
+    /// bucket's `u8::MAX` count, was approximated, or went into `full.multi`,
+    /// forcing `without_slot` to fall back to `try_potential_into_without`.
     overflowed: bool,
 }
 
@@ -269,6 +315,10 @@ impl SlotPot {
                 self.mark_contributed(slot);
                 self.mark_flex(slot);
             }
+            SourceKind::Multi => {
+                self.mark_contributed(slot);
+                self.overflowed = true;
+            }
             SourceKind::Fixed { ab_idx, single_sac } => {
                 self.mark_contributed(slot);
                 if single_sac {
@@ -345,20 +395,35 @@ pub(crate) fn one_unit(ab: &Ability<'_>) -> Option<u16> {
 
 /// `seat`'s pool plus what its untapped mana sources could add now (CR
 /// 601.2g, 605.3a). Each source's mana abilities with no cost but `{T}`
-/// are read in index order. One such ability: its constant `ADD_MANA`
-/// amounts are fixed units. Two or more, each adding one unit: one counted
-/// flexible unit per restriction key they add it under, its mask holding the
-/// types that key adds, in `s.flex` (106.1, the choice of a colour is the
-/// choice of an ability; 106.6, one unit carries one class). Anything else,
-/// or a source past [`mana::FLEX`]
-/// distinct buckets (or past 255 in one bucket): the first ability only,
-/// counted in `env.mana_approx` (its mana is truly there, so no listed cast
-/// is unpayable). With `Program::has_flex_mana` false every source has at
-/// most one such ability, and the scan stops at the first as it always
-/// did: no mask, no extra ability read. A source whose first ready
-/// ability has a self-sacrifice leg is read as with flexible sources even
-/// then (the flag counts only cost-free abilities, so it can be false
-/// while a sacrificing source has one ability per colour).
+/// (and optional self-sacrifice or control-restriction legs) are read in index
+/// order.
+///
+/// - **One ready ability:** its constant `ADD_MANA` amounts are fixed units in
+///   `s.cells`.
+/// - **Two or more, each adding one unit of the same restriction key:** one
+///   counted flexible unit `(key, mask)` in `s.flex` (106.1, the choice of a
+///   colour is the choice of an ability; 106.6, one unit carries one class).
+/// - **Two or more constant single-word `ADD_MANA` abilities** with multiple
+///   units, unequal amounts, or distinct restriction keys: duplicate keys keep
+///   the larger amount; a single dominating key merges into `s.cells`, and
+///   `2..=mana::ALTS` keys push into a counted [`mana::Multi`] bucket in
+///   `s.multi` (up to [`mana::MULTI`] distinct buckets, `u8::MAX` identical
+///   sources per bucket).
+/// - **Declared limits** (counted in `env.mana_approx`, falling back to the
+///   first ability in `s.cells` so no listed cast is unpayable): past
+///   [`mana::FLEX`] distinct flex buckets (or 255 in one bucket), past
+///   [`mana::MULTI`] distinct multi buckets (or 255 in one bucket), past
+///   [`mana::ALTS`] distinct keys on a multi source, or any multi alternative
+///   that is not a single unbranched constant `ADD_MANA` word (branched,
+///   multiple `ADD_MANA` ops, or a non-constant register amount). One-unit
+///   mixed-class sources past `mana::ALTS` keys fall back to per-class
+///   `s.flex` buckets.
+///
+/// With `Program::has_flex_mana` false every source has at most one cost-free
+/// ability, and the scan stops at the first as it always did: no mask, no
+/// extra ability read. A source whose first ready ability has a self-sacrifice
+/// or control-restriction leg is read as with flexible sources even then (the
+/// flag counts only cost-free abilities without sacrifice legs).
 pub fn potential<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,

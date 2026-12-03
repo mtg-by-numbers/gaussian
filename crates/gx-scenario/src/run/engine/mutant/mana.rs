@@ -11,6 +11,8 @@ group! {
     Mana;
     /// No flexible source; each counts its first ability (CR 106.1).
     FlexCountsFirstOnly,
+    /// Multi-unit alternative sources count only their first ability (CR 601.2g).
+    MultiAltCountsFirstOnly,
     /// A `mana-choice` source has one ability adding every colour (CR 106.1).
     FlexPaysTwice,
     /// No ability is a mana ability: the 605.1a bit reads clear, so none
@@ -40,11 +42,18 @@ pub const ALL: &[(M, &[&str])] = &[
 /// named is run on the mutation, because the ids it names are also claimed by
 /// scenarios that do not use the word it breaks (the powerstone token's
 /// card-type restriction).
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::SubtypeManaPaysAnything,
-    &["106.6"],
-    &["mana-spent-only-on-a-subtype-spell"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::SubtypeManaPaysAnything,
+        &["106.6"],
+        &["mana-spent-only-on-a-subtype-spell"],
+    ),
+    (
+        M::MultiAltCountsFirstOnly,
+        &["601.2g"],
+        &["multi-unit-alternatives-pay-a-cast"],
+    ),
+];
 
 impl<G: Layout> Game<G> {
     /// Snapshots each seat's `mana_pool` before an action, only under

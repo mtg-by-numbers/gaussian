@@ -255,9 +255,10 @@ fn a_restricted_answer_is_not_read_from_the_unrestricted_cache() {
     );
 }
 
-/// With a third permanent the restriction holds: both abilities count, and
-/// the two sides of each source disagree, so each source keeps its first
-/// ability and the approximation records the choice.
+/// With a third permanent the restriction holds: both abilities count on each
+/// source, and since both add the same key (`{G}`) with unequal amounts (1 vs
+/// 2), each source keeps the larger `{G}{G}` yield (`fixed(&sup, 4) == 4`)
+/// with `mana_approx == 0` (D-AP1, #444).
 #[test]
 fn the_restricted_ability_counts_once_its_condition_holds() {
     let mut w = World::new();
@@ -270,11 +271,13 @@ fn the_restricted_ability_counts_once_its_condition_holds() {
 
     assert_eq!(
         fixed(&sup, 4),
-        3,
-        "GW keeps its {{G}}, WG its restricted {{G}}{{G}}"
+        4,
+        "both GW and WG keep the larger restricted {{G}}{{G}} yield"
     );
+    assert_eq!(sup.multi.len, 0, "single dominating key merges into cells");
+    assert_eq!(sup.units(), 4);
     assert_eq!(
-        approx, 2,
-        "each source had two different answers to choose between"
+        approx, 0,
+        "constant-amount alternatives on one key are exact"
     );
 }

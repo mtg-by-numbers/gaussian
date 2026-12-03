@@ -40,11 +40,13 @@ pub struct Env<'a, C> {
     /// Capacity stalls this environment met (04 "Failure modes", W3-9).
     pub stalls: u32,
     /// Mana sources the potential counted by their first ability only (05
-    /// "Mana potential"): several abilities of unequal or larger yields, or
-    /// a flexible source past `mana::FLEX` distinct buckets (or 255 in one
-    /// bucket). Reported, never a stall: the first ability's mana is truly
-    /// available, so no listed cast is unpayable, but a payable one may go
-    /// unlisted.
+    /// "Mana potential"): past `mana::FLEX` distinct flex buckets (or 255 in
+    /// one bucket), past `mana::MULTI` distinct multi buckets (or 255 in one
+    /// bucket), past `mana::ALTS` distinct keys on a multi-unit source, or a
+    /// multi-ability source whose alternatives are not single unbranched
+    /// constant `ADD_MANA` words. Reported, never a stall: the first ability's
+    /// mana is truly available, so no listed cast is unpayable, but a payable
+    /// one may go unlisted.
     pub mana_approx: u32,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.

@@ -1,8 +1,10 @@
 //! One source, several restriction classes: a land with `{T}: add {C}`
 //! (class 0) and `{T}: add {W}` / `{T}: add {U}` (class 64, the first entry of
-//! `Program::mana_subtypes`) is one unit per class in the potential and in
+//! `Program::mana_subtypes`) is one exact counted bucket in `Supply::multi`
+//! (3 alternatives, 1 unit) in the potential and one unit per class in
 //! automatic payment's flexible step, so a `{W}` spell of that subtype is
-//! listed and paid (#1459 item 34; CR 106.6, 601.2g, 601.2h, 605.3a).
+//! listed and paid while a two-pip `{1}{W}` spell is not falsely listed
+//! (#1459 item 34, #444 D-AP1; CR 106.6, 601.2g, 601.2h, 605.3a).
 //! A source whose abilities share one class stays one unit with a type mask.
 //!
 //! Invented cards only: a `{W}` instant of subtype 1 ("Nest Passage"), a land
@@ -294,39 +296,46 @@ fn fixed_units(s: &gx_core::mana::Supply) -> u32 {
         .sum::<u32>()
 }
 
-/// CR 106.6, 601.2g, 605.3a (#1459 item 34): Mixed Well's `{C}` unit is
-/// unrestricted and its `{W}`/`{U}` unit is class 64, so the source is two
-/// units in the potential (one per class) and automatic payment's plan for a
-/// `{W}` cost taps it with its `{W}` ability. Reading the whole
-/// class-and-attributes part of one key for every ability made the source
-/// uniform-or-nothing: it counted `{C}` alone and the `{W}{U}` spell was not
-/// even listed.
+/// CR 106.6, 601.2g, 605.3a (#1459 item 34, #444 D-AP1): Mixed Well's `{C}`
+/// unit is unrestricted and its `{W}`/`{U}` units are class 64, so the source
+/// lands in `Supply::multi` as one exact counted bucket of three alternatives
+/// (`sup.units() == 1`, `mana_approx == 0`): it pays `{W}` under class 64 and
+/// `{C}` unrestricted, never over-counting its one tap to pay `{1}{W}`, and
+/// automatic payment's plan for `{W}` taps it with its `{W}` ability.
 #[test]
 fn a_mixed_class_source_pays_or_can_pay() {
     let mut w = World::new(true, &[MIXED]);
     let armed = gx_alloc::check::arm();
-    let (sup, _) = w.with(|cx| {
+    let (sup, approx) = w.with(|cx| {
         let s = potential(cx, 0);
         (s, cx.env.mana_approx)
     });
     assert_eq!(
         fixed_units(&sup),
         0,
-        "both units are flexible buckets, none is merged as a fixed unit"
+        "mixed-class source lands in multi, none is merged as a fixed unit"
     );
+    assert_eq!(sup.flex.len, 0, "exact multi bucket, not over-counted flex");
+    assert_eq!(approx, 0);
     assert_eq!(
-        bucket(&sup, 0, 1 << C),
-        Some(1),
-        "the {{C}} unit is unrestricted (class 0)"
+        (sup.multi.len, sup.multi.count[0], sup.multi.n_alts[0]),
+        (1, 1, 3)
     );
-    assert_eq!(
-        bucket(&sup, CLASS_SUB1, 1 << 0 | 1 << U),
-        Some(1),
-        "the {{W}}/{{U}} unit is class 64, one unit choosing either type"
+    assert_eq!(sup.units(), 1, "one tap yields at most one unit");
+    assert!(
+        gx_core::mana::pays(&sup, &COST_W, 1u128 << CLASS_SUB1),
+        "pays {{W}} under class 64"
     );
-    // Two units from one permanent over-counts its one tap; the exact counted
-    // bucket is the queued `FU-I444d` follow-up (05 "Mana potential").
-    assert_eq!(sup.units(), 2, "both units are counted");
+    let cost_c: Pips = [0, 0, 0, 0, 0, 1, 0, 0];
+    assert!(
+        gx_core::mana::pays(&sup, &cost_c, 0),
+        "pays {{C}} unrestricted"
+    );
+    let cost_1w: Pips = [1, 0, 0, 0, 0, 0, 0, 1];
+    assert!(
+        !gx_core::mana::pays(&sup, &cost_1w, 1u128 << CLASS_SUB1),
+        "one tap must not over-count to pay {{1}}{{W}}"
+    );
 
     let got = w.with(|cx| autopay::next_except(cx, 0, &COST_W, Bar::NONE, 1u128 << CLASS_SUB1));
     assert_eq!(

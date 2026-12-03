@@ -13,45 +13,124 @@
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 
-use super::one_unit;
+use super::branch::one_unit_branched;
+use super::{SingleAdd, single_add};
+use crate::mana::ALTS;
 
 /// The class-and-attributes part of a unit key (`k & 0xf0ff`): the type nibble
 /// is what a bucket's mask holds instead.
 const REST: u16 = 0xf0ff;
 
-/// A source's alternatives so far: their type mask, the key of the unit each
-/// type adds, and whether every one of them adds a single unit.
+/// A source's alternatives so far: single-unit flex tracking (`mask`, `keys`,
+/// `units`) and constant single-word multi-unit tracking (`m_keys`, `m_amts`,
+/// `m_n`, `exact`).
 pub(super) struct Alts {
     pub(super) mask: u8,
     keys: [u16; unit::TYPES],
     pub(super) units: bool,
+    m_keys: [u16; ALTS],
+    m_amts: [u8; ALTS],
+    m_n: u8,
+    pub(super) exact: bool,
 }
 
 impl Alts {
-    /// Empty: no type, no key, every alternative a single unit.
+    /// Empty: no type, no key, every alternative a single unit and exact.
     pub(super) const fn new() -> Self {
         Self {
             mask: 0,
             keys: [0; unit::TYPES],
             units: true,
+            m_keys: [0; ALTS],
+            m_amts: [0; ALTS],
+            m_n: 0,
+            exact: true,
         }
     }
 
-    /// Reads one ready mana ability: a single unit adds its type under its
-    /// key (the lowest-index ability adding a type names it); anything else
-    /// leaves the source to its first ability.
-    pub(super) fn note(&mut self, ab: &Ability<'_>) {
-        match one_unit(ab).filter(|_| self.units) {
-            Some(k) => {
-                let t = usize::from(unit::ty(k));
-                if self.mask & (1 << t) == 0
-                    && let Some(key) = self.keys.get_mut(t)
+    fn record_unit(&mut self, k: u16) {
+        let t = usize::from(unit::ty(k));
+        if self.mask & (1 << t) == 0
+            && let Some(key) = self.keys.get_mut(t)
+        {
+            *key = k;
+        }
+        self.mask |= 1 << t;
+    }
+
+    /// Inserts `(key, amt)` into `(m_keys, m_amts)` kept sorted by `key` so
+    /// identical alternative sets bucket together regardless of ability order.
+    /// Two abilities with the same key keep the larger amount; exceeding
+    /// [`ALTS`] distinct keys clears `exact`.
+    fn record_multi(&mut self, key: u16, amt: u8) {
+        let n = usize::from(self.m_n);
+        let mut pos = n;
+        for i in 0..n {
+            let Some(&cur) = self.m_keys.get(i) else {
+                break;
+            };
+            if cur == key {
+                if let Some(a) = self.m_amts.get_mut(i)
+                    && amt > *a
                 {
-                    *key = k;
+                    *a = amt;
                 }
-                self.mask |= 1 << t;
+                return;
             }
-            None => self.units = false,
+            if cur > key {
+                pos = i;
+                break;
+            }
+        }
+        if n >= ALTS {
+            self.exact = false;
+            return;
+        }
+        for i in (pos..n).rev() {
+            if let (Some(&pk), Some(&pa)) = (self.m_keys.get(i), self.m_amts.get(i))
+                && let (Some(dk), Some(da)) =
+                    (self.m_keys.get_mut(i + 1), self.m_amts.get_mut(i + 1))
+            {
+                *dk = pk;
+                *da = pa;
+            }
+        }
+        if let (Some(dk), Some(da)) = (self.m_keys.get_mut(pos), self.m_amts.get_mut(pos)) {
+            *dk = key;
+            *da = amt;
+            self.m_n += 1;
+        } else {
+            self.exact = false;
+        }
+    }
+
+    /// Reads one ready mana ability into both single-unit and multi-unit
+    /// trackers in a single op pass.
+    pub(super) fn note(&mut self, ab: &Ability<'_>) {
+        match single_add(ab) {
+            SingleAdd::Const(k, amt) => {
+                if amt == 1 && self.units {
+                    self.record_unit(k);
+                } else {
+                    self.units = false;
+                }
+                if self.exact {
+                    self.record_multi(k, amt);
+                }
+            }
+            SingleAdd::Branched => {
+                self.exact = false;
+                if self.units {
+                    match one_unit_branched(ab) {
+                        Some(k) => self.record_unit(k),
+                        None => self.units = false,
+                    }
+                }
+            }
+            SingleAdd::Other => {
+                self.units = false;
+                self.exact = false;
+            }
         }
     }
 
@@ -64,6 +143,17 @@ impl Alts {
         } else {
             0
         }
+    }
+
+    /// The recorded `(keys, amounts)` slices when every noted ability was one
+    /// unbranched constant `ADD_MANA` word and at most [`ALTS`] distinct keys
+    /// appeared.
+    pub(super) fn multi_alts(&self) -> Option<(&[u16], &[u8])> {
+        let n = usize::from(self.m_n);
+        if !self.exact || n == 0 || n > ALTS {
+            return None;
+        }
+        Some((self.m_keys.get(..n)?, self.m_amts.get(..n)?))
     }
 }
 
