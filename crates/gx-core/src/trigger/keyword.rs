@@ -401,7 +401,10 @@ fn static_scope(
     let Some(src_ch) = chars::get(rd.v, src) else {
         return ScopeCheck::Miss;
     };
-    if stripped.contains(&(src as u16)) && !started_before_l6(rd, ce_e) {
+    if (stripped.contains(&(src as u16))
+        || (p.op != CeOp::RemoveAll && src_ch.flags & chars::ch_flag::LOST_ALL != 0))
+        && !started_before_l6(rd, ce_e)
+    {
         return ScopeCheck::Miss;
     }
     let fl = &p.filter;

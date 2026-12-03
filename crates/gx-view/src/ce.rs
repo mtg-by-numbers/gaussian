@@ -92,35 +92,39 @@ pub(crate) mod head {
     pub const FLAGS: usize = 2;
     pub const SUM: usize = 4;
     /// Bits ([`special`]), all written at every build: what makes `chars`
-    /// widen or decode entries, so a refresh tests one u16, never the list.
+    /// widen or decode entries, so a refresh tests one u32, never the list.
     pub const SPECIAL: usize = 8;
-    /// [`SPECIAL`] bits.
+    /// [`SPECIAL`] bits (bytes 8..12 of `ce_orders`, before [`DELTA`]).
     pub mod special {
         /// Some entry removes all abilities (CR 613.1f): R is every slot.
-        pub const REMOVE_ALL: u16 = 1;
+        pub const REMOVE_ALL: u32 = 1;
         /// Some entry changes control, or some slot's `ctl_base` is away from
         /// its base (CR 613.1b, [`super::super::controls`]).
-        pub const CONTROLS: u16 = 2;
+        pub const CONTROLS: u32 = 2;
         /// Some entry is a layer-1a copy (`chars::copies`, CR 613.2a).
-        pub const COPY: u16 = 4;
+        pub const COPY: u32 = 4;
         /// Some layer-2 entry changes control.
-        pub const CONTROL_ENTRY: u16 = 8;
+        pub const CONTROL_ENTRY: u32 = 8;
         /// Some static control entry's source can be reached by another
         /// control entry (`chars` then walks every layer-2 source, 613.7).
-        pub const CONTROL_REACHED: u16 = 16;
+        pub const CONTROL_REACHED: u32 = 16;
         /// Some seat is the monarch (recorded when `prog.has_static_conds()`, CR 726.5).
-        pub const MONARCH: u16 = 32;
+        pub const MONARCH: u32 = 32;
         /// The program has a dynamic static condition (recorded when
         /// `prog.has_dynamic_static_conds()`, CR 611.3a): every pull refreshes
         /// `ce` first, and the quiet refresh rebuilds when any slot is dirty.
         /// In the low byte ([`super::super::dynamic`]).
-        pub const DYNAMIC: u16 = 64;
+        pub const DYNAMIC: u32 = 64;
         /// Some layer-4 entry's filter reads types or subtypes that another
         /// layer-4 entry of the same CDA class writes (CR 613.8a: `chars`
         /// orders layer 4 by dependency).
-        pub const TYPES_REACHED: u16 = 128;
+        pub const TYPES_REACHED: u32 = 128;
         /// Shift of the 8-bit city's-blessing seat mask in `SPECIAL` (CR 702.131d).
         pub const BLESSING_SHIFT: u32 = 8;
+        /// Some layer-6 `RemoveAll` entry's scope can reach the source of
+        /// another layer-6 static entry of the same CDA class (CR 613.8a,
+        /// 613.1f: `chars` orders layer 6 by dependency).
+        pub const ABILITY_REACHED: u32 = 1 << 16;
     }
     /// Header flag: the entry set changed since `chars` last consumed it.
     pub const CHANGED: u16 = 1;
@@ -229,6 +233,12 @@ fn u32_at(b: &[u8], at: usize) -> u32 {
         .map_or(0, u32::from_le_bytes)
 }
 
+fn set_u32(b: &mut [u8], at: usize, v: u32) {
+    if let Some(x) = b.get_mut(at..at + 4) {
+        x.copy_from_slice(&v.to_le_bytes());
+    }
+}
+
 // ---------------------------------------------------------------- read
 
 /// Entries in walk order, from a current `derived` (pull first).
@@ -277,8 +287,8 @@ pub(crate) fn take_changed(orders: &mut [u8], s: usize) -> bool {
 }
 
 /// The [`head::special`] bits of a `ce_orders` region.
-pub(crate) fn special(orders: &[u8]) -> u16 {
-    u16_at(orders, head::SPECIAL)
+pub(crate) fn special(orders: &[u8]) -> u32 {
+    u32_at(orders, head::SPECIAL)
 }
 
 /// Whether the last build recorded a dynamic static condition
@@ -287,7 +297,7 @@ pub(crate) fn special(orders: &[u8]) -> u16 {
 pub(crate) fn dynamic(orders: &[u8]) -> bool {
     orders
         .get(head::SPECIAL)
-        .is_some_and(|&b| u16::from(b) & head::special::DYNAMIC != 0)
+        .is_some_and(|&b| u32::from(b) & head::special::DYNAMIC != 0)
 }
 
 /// Whether some entry changes control, or some slot's store controller is
@@ -456,9 +466,9 @@ fn add_statics(
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let conds = prog.has_static_conds();
     let (monarch, blessing) = cond_state(f, conds);
-    b.special |= (u16::from(monarch) * head::special::MONARCH)
-        | (u16::from(blessing) << head::special::BLESSING_SHIFT)
-        | (u16::from(conds && prog.has_dynamic_static_conds()) * head::special::DYNAMIC);
+    b.special |= (u32::from(monarch) * head::special::MONARCH)
+        | (u32::from(blessing) << head::special::BLESSING_SHIFT)
+        | (u32::from(conds && prog.has_dynamic_static_conds()) * head::special::DYNAMIC);
     let mut bases = 0u8;
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
@@ -545,7 +555,7 @@ fn add_statics(
             effect += 1;
         }
     }
-    b.special |= u16::from(bases & 0xF != 0) * head::special::CONTROLS;
+    b.special |= u32::from(bases & 0xF != 0) * head::special::CONTROLS;
     Ok(())
 }
 
@@ -594,7 +604,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 
 /// Builds the sorted entry list from the store and program into the entry
 /// region from entry `at` on; returns its length.
-fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveError> {
+fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32), DeriveError> {
     let effects = 32 * r.work.started.len();
     let out = r
         .parts
@@ -618,6 +628,11 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveE
     }
     if b.l4_types >= 2 && delta::types_reached(r.prog, b.out, b.n) {
         special |= head::special::TYPES_REACHED;
+    }
+    if special & head::special::REMOVE_ALL != 0
+        && delta::ability_reached(r.facts, r.prog, b.out, b.n)
+    {
+        special |= head::special::ABILITY_REACHED;
     }
     Ok((b.n, special))
 }
@@ -677,7 +692,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     }
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
-    set_u16(o, head::SPECIAL, special);
+    set_u32(o, head::SPECIAL, special);
     if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
         x.copy_from_slice(&sum.to_le_bytes());
     }

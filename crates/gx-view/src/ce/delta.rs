@@ -249,7 +249,10 @@ fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) -> bool {
     if p.filter.attached {
         return f.slots.get(src).and_then(|s| f.resolve(s.attached)) == Some(x);
     }
-    !(p.filter.self_only || p.cda) || src == x
+    if p.filter.self_only || p.cda {
+        return src == x;
+    }
+    !(p.filter.other && src == x)
 }
 
 /// Whether some static control entry's source can be reached by another
@@ -310,6 +313,48 @@ pub(super) fn types_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
             if let Some((ey, py)) = decode(j)
                 && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
                 && crate::chars::dep_writes_types(py.op) & r != 0
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether some layer-6 `RemoveAll` entry's scope can reach the source of
+/// another layer-6 static entry of the same CDA class (CR 613.8a, 613.1f):
+/// gates `head::special::ABILITY_REACHED` so games with no such pair stay on
+/// the plain timestamp loop.
+pub(super) fn ability_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let start = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < layer::L6)
+        .count();
+    let end = start
+        + (start..n)
+            .take_while(|&i| super::layer_at(ents, i) == layer::L6)
+            .count();
+    let decode = |i: usize| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let p = super::part_of(prog, e.routine, e.part)?;
+        Some((e, p))
+    };
+    for i in start..end {
+        let Some((ex, _)) = decode(i) else {
+            continue;
+        };
+        if ex.record != NO_RECORD {
+            continue;
+        }
+        let src = ex.src as u16 as usize;
+        for j in start..end {
+            if j == i {
+                continue;
+            }
+            if let Some((ey, py)) = decode(j)
+                && py.op == Op::RemoveAll
+                && ey.effect != ex.effect
+                && (ey.flags & flag::CDA) == (ex.flags & flag::CDA)
+                && reaches(f, prog, &ey, src)
             {
                 return true;
             }
