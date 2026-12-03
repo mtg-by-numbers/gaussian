@@ -1,7 +1,8 @@
 //! Regeneration shield replacement (CR 614.8, 701.19; 07 "Shields"): replaces
 //! destruction (`ZoneMove` cause `Destroy`) of the shield's recipient with
 //! `Tap`, `ClearDamage`, `RemoveFromCombat` (when the object is an attacking
-//! or blocking creature in combat), and `ShieldUse`.
+//! or blocking creature in combat that the batch has not already removed), and
+//! `ShieldUse`.
 
 use super::{Event, K, ReplEntry, ReplError, Rows, result, slot_of};
 use gx_state::event::EmitStore;
@@ -9,9 +10,19 @@ use gx_state::event::emit::combat_role;
 use gx_state::store::ObjRef;
 use gx_view::derive::Source;
 
-/// Whether `obj` is an attacking or blocking combatant in the combat table
-/// (CR 701.19a; `RemoveFromCombat` rejects non-combatants).
-fn in_combat<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
+/// Whether `obj` is an attacking or blocking combatant in the combat table that
+/// this batch has not removed yet (CR 701.19a; `RemoveFromCombat` rejects a
+/// non-combatant, so a second regeneration in one batch stages none).
+fn in_combat<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, obj: u32) -> bool {
+    let staged = rows
+        .ev
+        .get(..rows.n)
+        .unwrap_or(&[])
+        .iter()
+        .any(|e| e.event_kind() == Some(K::RemoveFromCombat) && e.a == obj);
+    if staged {
+        return false;
+    }
     let Some(si) = slot_of(g, obj) else {
         return false;
     };
@@ -29,10 +40,32 @@ fn in_combat<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
     })
 }
 
+/// Whether `obj` is already tapped when its shield applies (CR 701.26a): a
+/// permanent that is tapped cannot become tapped again, so no `Tap` row is
+/// staged for it. True when its slot's status is tapped, or when an earlier row
+/// of this batch tapped it (a first regeneration in the same batch).
+fn tapped<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, at: usize, obj: u32) -> bool {
+    let staged = rows
+        .ev
+        .get(..at)
+        .unwrap_or(&[])
+        .iter()
+        .any(|e| e.event_kind() == Some(K::Tap) && e.a == obj);
+    staged
+        || slot_of(g, obj).is_some_and(|si| {
+            g.regions()
+                .slots
+                .get(si)
+                .is_some_and(|s| s.status & gx_state::zone::status::TAPPED != 0)
+        })
+}
+
 /// Applies regeneration shield entry `e` to destruction row `at` (CR 614.8,
-/// 701.19a): replaces the `ZoneMove` in place with `Tap`, `ClearDamage`
-/// (`b = 0`, all damage), `RemoveFromCombat` (if attacking or blocking), and
-/// `ShieldUse` (`a` = the shield's source, `c` = the shield row, `b = 1`).
+/// 701.19a): replaces the `ZoneMove` in place with `Tap` (or, for an
+/// already-tapped permanent, with `ClearDamage`), `ClearDamage` (`b = 0`, all
+/// damage), `RemoveFromCombat` (if attacking or blocking and not already
+/// removed), and `ShieldUse` (`a` = the shield's source, `c` = the shield row,
+/// `b = 1`).
 #[cold]
 #[inline(never)]
 pub(super) fn apply<G: EmitStore + Source + ?Sized>(
@@ -49,14 +82,21 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
         .shields
         .get(usize::from(e.shield))
         .map_or(0, |s| s.source);
+    let tapped = tapped(g, rows, at, obj);
 
     if let Some(r) = rows.ev.get_mut(at) {
-        *r = Event::tap(batch, obj);
+        *r = if tapped {
+            Event::new(K::ClearDamage, batch).with_a(obj)
+        } else {
+            Event::tap(batch, obj)
+        };
     }
     let mut pos = at;
-    rows.insert_child(pos, Event::new(K::ClearDamage, batch).with_a(obj))?;
-    pos += 1;
-    if in_combat(g, obj) {
+    if !tapped {
+        rows.insert_child(pos, Event::new(K::ClearDamage, batch).with_a(obj))?;
+        pos += 1;
+    }
+    if in_combat(g, rows, obj) {
         rows.insert_child(pos, Event::new(K::RemoveFromCombat, batch).with_a(obj))?;
         pos += 1;
     }
