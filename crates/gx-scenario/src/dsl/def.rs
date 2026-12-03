@@ -19,7 +19,7 @@ use super::words::{
     cr2_pwbattle::Cr2PwbattleWords, cr2_queries::Cr2QueriesWords, cr2_status::Cr2StatusWords,
     cr2_tokens::Cr2TokensWords, cr2_turns::Cr2TurnsWords,
 };
-use super::words::{faces::FaceNames, mana::ManaWords, statics::StaticWords};
+use super::words::{faces::FaceNames, mana::ManaWords, repl::ReplWords, statics::StaticWords};
 use super::{Cur, Problem, err};
 
 /// Card types, in 02-signature bit order (docs/hld/layouts/02-signature.toml).
@@ -171,6 +171,8 @@ pub struct Def {
     pub cr2_keywords: Cr2KeywordsWords,
     /// The `layouts` lane's words (`words::cr2_layouts`).
     pub cr2_layouts: Cr2LayoutsWords,
+    /// `replacement` (CR 614.1, 615.1): its replacement definitions.
+    pub repl: ReplWords,
 }
 
 fn pt(w: &str) -> Option<(i16, i16)> {

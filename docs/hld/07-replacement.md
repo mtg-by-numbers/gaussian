@@ -136,6 +136,19 @@ ops of those that pass, then one more probe per application.
 
 ![Replace frame at four seats, 64 + 16k + pad8(24m + 2p) bytes, drawn with one staged event, one run and four payload words](img/07-replace-frame.svg)
 
+#### Sources
+
+A slot's definitions are the program's for a real card: `Program::repl_defs(card,
+face)` (`gx-view::repl_index::defs`), read only when the program answers
+`has_repl_defs` true, so a program that serves none pays one flag test per slot
+visited and a real card lists no entry. A reserved stub card id
+(`repl_index::stub::FIRST` up) keeps its hand-built definitions in the stub
+table instead, for the scenarios and the test card set. The slot's card and face
+are what the entry is built from; the other tests (zone, phasing, face-down,
+the `chars` layer-6 flag) are the same for both, so a program-served source is a
+source the quiet test and the three refresh forms treat exactly as a stub one
+(`build::lists`, `build::has_entries`, `build::may_hear`).
+
 While phase 1 runs, the staged batch lives in `Scratch` (`repl_ev` and
 `repl_applied`, borrowed through `WorkParts` for one `Rows` scope and returned
 on exit; nothing in `Scratch` survives a decision, [D2](00-decisions.md)).
@@ -232,7 +245,10 @@ zone-move replacement names `ZoneMove` and the zone-move classes it can hit
 ("would die" is `Die`, "would be put into a graveyard from anywhere" is `Die`
 and `ToGraveyard`), and its qualifier row adds the cause mask
 (`Destroy` for "would be destroyed"). Until `gx-prog` carries qualifier rows,
-they live in a `gx-view` table, `repl_index::qual`. A draw replacement names `Draw`, damage
+they live in a `gx-view` table, `repl_index::qual`, and so does the one kind-row
+that is not a cause: `qual::COMBAT`, a `DamageDealt` row whose `flags` bit 0 is
+set (CR 510.2), for "prevent all combat damage" (a zone move never passes it).
+A draw replacement names `Draw`, damage
 names `DamageDealt`, life names `GainLife` or `LoseLife`, counters name
 `AddCounters`, and a skip names `TurnBegin` or `StepBegin`. A key no card
 replaces has an empty bucket and a clear bit in `kinds` or `zq`.

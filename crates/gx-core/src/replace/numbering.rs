@@ -2,9 +2,10 @@
 
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
+use gx_view::ce::part::Program;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::{Buffer, Source};
-use gx_view::repl_index::{self, NIL, ReplIndex, stub};
+use gx_view::repl_index::{self, NIL, ReplIndex, defs};
 
 /// Whether the current `repl_index` in `d` follows 07's pinned entry
 /// numbering ("Entry numbering"): the battlefield's indexed slots in slot
@@ -15,8 +16,13 @@ use gx_view::repl_index::{self, NIL, ReplIndex, stub};
 /// abilities (CR 613.1f; the same test as the refresh, REVIEW-main F2). A
 /// `Replace` frame's sets and a `ChoiceMade` action name entries by this
 /// number, so it must be a function of the store alone (`chars` is one,
-/// D17); the frame checks it before it reads a set back. Pull first.
-pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) -> bool {
+/// D17); the frame checks it before it reads a set back. Pull first. `prog`
+/// names each slot's definitions ([`defs`]).
+pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
+    g: &G,
+    d: &D,
+    prog: &dyn Program,
+) -> bool {
     let Ok(idx) = repl_index::read(d) else {
         return false;
     };
@@ -37,7 +43,7 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(g: &G, d: &D) -> boo
         }
         .to_u32();
         if slot.zone == bf && slot.status & hidden == 0 && !lost(si) {
-            for def in stub::defs(slot.card) {
+            for def in defs(prog, slot.card, slot.face) {
                 if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
                     return false;
                 }
