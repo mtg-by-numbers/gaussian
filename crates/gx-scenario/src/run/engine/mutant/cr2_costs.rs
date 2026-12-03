@@ -79,6 +79,9 @@ group! {
     /// Convoke and improvise tap-pay records are dropped from card tables
     /// (CR 702.51a, 702.126a).
     ConvokeIgnored,
+    /// A life payment for the commanders' colour identity pays 1 whatever
+    /// the identity (CR 903.4f broken).
+    IdentityLifeIsFixed,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -113,6 +116,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ModesRunFirstOnly, &["700.2a"]),
     (M::SurchargeFree, &["702.120a"]),
     (M::ConvokeIgnored, &["702.51a", "702.126a"]),
+    (M::IdentityLifeIsFixed, &["903.4f"]),
 ];
 
 /// Claim-scoped wrong engines of this group, each with its CR ids and the

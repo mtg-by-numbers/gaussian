@@ -38,6 +38,7 @@ use super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError}
 use crate::act;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod identity_life;
 mod loyalty;
 mod requires;
 pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
@@ -279,6 +280,10 @@ fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     for l in ab.costs {
         match l.kind {
             leg::LIFE => life += i64::from(l.n),
+            leg::LIFE_IDENTITY => match identity_life::amount(cx.g, seat) {
+                Some(k) => life += i64::from(k),
+                None => return false,
+            },
             leg::SACRIFICE_SELF => {}
             leg::LOYALTY_ADD => has_loyalty = true,
             leg::LOYALTY_REMOVE => {
@@ -392,22 +397,13 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     let next = |_: u8| u64::from(nx);
     match l.kind {
-        // CR 119.4b: a 0-life cost leg is payable at any life total, even a
-        // negative one, and pays nothing: no life check, no `LoseLife` row.
-        leg::LIFE if l.n == 0 => cx.set(at + PART, 1, next(i))?,
-        leg::LIFE => {
-            let life =
-                cx.g.regions()
-                    .seats
-                    .get(usize::from(seat))
-                    .map_or(0, |s| s.life);
-            if life < i32::from(l.n) {
-                return Ok(Paid::Fail);
-            }
-            cx.set(at + PART, 1, next(i))?;
-            let ev = Event::lose_life(0, seat, u32::from(l.n), src.to_u32());
-            emit(cx, f, &ev)?;
-        }
+        leg::LIFE => return pay_life(cx, f, src, seat, l.n, nx),
+        // CR 903.4, 903.4f: the amount is undefined without a commander, so
+        // the activation cannot be paid at all.
+        leg::LIFE_IDENTITY => match identity_life::amount(cx.g, seat) {
+            Some(n) => return pay_life(cx, f, src, seat, u16::try_from(n).unwrap_or(u16::MAX), nx),
+            None => return Ok(Paid::Fail),
+        },
         leg::SACRIFICE_SELF => {
             cx.set(at + PART, 1, next(i))?;
             sacrifice(cx, f, src)?;
@@ -439,6 +435,35 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 kind: DecisionKind::Choose,
             })));
         }
+    }
+    Ok(Paid::On(Flow::Continue))
+}
+
+/// Pays `n` life (CR 119.4): a `LoseLife` row, or nothing for 0, which is
+/// payable at any life total even a negative one (CR 119.4b).
+fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    src: ObjRef,
+    seat: u8,
+    n: u16,
+    nx: u8,
+) -> Result<Paid, StepError> {
+    let at = f.at as usize;
+    if n > 0 {
+        let life =
+            cx.g.regions()
+                .seats
+                .get(usize::from(seat))
+                .map_or(0, |s| s.life);
+        if life < i32::from(n) {
+            return Ok(Paid::Fail);
+        }
+    }
+    cx.set(at + PART, 1, u64::from(nx))?;
+    if n > 0 {
+        let ev = Event::lose_life(0, seat, u32::from(n), src.to_u32());
+        emit(cx, f, &ev)?;
     }
     Ok(Paid::On(Flow::Continue))
 }

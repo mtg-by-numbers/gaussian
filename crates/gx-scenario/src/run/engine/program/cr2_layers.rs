@@ -68,6 +68,13 @@ fn layer_filter(scope: LayerScope) -> Filter {
 fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
     let w = wrong(m);
     let (lay, op, arg, p, t) = match l.op {
+        LayerOp::SetPt(_, _)
+            if !l.cda
+                && !matches!(l.scope, LayerScope::Effect(_))
+                && w == Some(M::StaticSizeIgnored) =>
+        {
+            return None;
+        }
         LayerOp::SetPt(p, t) => {
             let effect = matches!(l.scope, LayerScope::Effect(_));
             let lay = match (l.cda, w) {

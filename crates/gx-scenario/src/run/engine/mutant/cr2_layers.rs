@@ -62,6 +62,9 @@ group! {
     /// read mask so `PT_REACHED` stays clear and layer 7 falls back to
     /// timestamp order, bypassing CR 613.8a dependency order.
     PtDependencyIgnored,
+    /// A non-CDA static layer-7b part that sets base power and toughness is
+    /// dropped, leaving affected creatures at their printed size (CR 613.4b).
+    StaticSizeIgnored,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -89,6 +92,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ColourlessIsWhite, &["105.2c", "202.2b"]),
     (M::LoseAllDropped, &["113.10", "113.10b", "113.10c"]),
     (M::IndicatorIgnored, &["204.2", "202.2e"]),
+    (M::StaticSizeIgnored, &["613.4b"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the

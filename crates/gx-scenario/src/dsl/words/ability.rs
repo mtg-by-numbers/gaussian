@@ -63,6 +63,10 @@ pub enum LegWord {
     Discard(u16, FilterWords),
     /// `cost pay life N` (CR 119.4).
     Life(u16),
+    /// `cost pay life identity`: life equal to the colours in the activator's
+    /// commanders' colour identity (CR 903.4, 119.4); unpayable without a
+    /// commander (CR 903.4f).
+    LifeIdentity,
     /// `loyalty-ability +N|0`: put `N` loyalty counters on the source (CR 606.2, 606.4).
     LoyaltyAdd(u16),
     /// `loyalty-ability -N`: remove `N` loyalty counters from the source (CR 606.2, 606.4, 606.6).
@@ -281,6 +285,10 @@ fn leg(c: &mut Cur<'_>) -> Result<LegWord, Problem> {
         "pay" => {
             if c.word("life")? != "life" {
                 return err(line, "cost pay life N");
+            }
+            if c.peek_word() == Some("identity") {
+                c.i += 1;
+                return Ok(LegWord::LifeIdentity);
             }
             let n = u16::try_from(c.uint("life to pay")?).map_err(|_| Problem {
                 line,

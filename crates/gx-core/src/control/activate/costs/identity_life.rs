@@ -1,0 +1,39 @@
+//! `gx-core::control::activate::costs::identity_life`: the life a cost part
+//! pays for the number of colours in the activator's commanders' colour
+//! identity (`leg::LIFE_IDENTITY`, CR 903.4, 119.4).
+//!
+//! The seat's `identity` byte is the union of its commanders' identities,
+//! written once at setup by `Designate` (13, CR 903.4). It is 0 both for a
+//! colourless commander (which has one, so pays 0) and for a seat with no
+//! commander at all, whose quantity is undefined (CR 903.4f). Those two
+//! cases are told apart by the commander marker, which stays on the card in
+//! every zone (13 "Commander marker", D20).
+//!
+//! Cost: only an ability that carries the leg reaches this module.
+
+use gx_state::event::emit::commander;
+
+use super::super::super::GameStore;
+
+/// The life `seat`'s `LIFE_IDENTITY` cost part pays: the number of colours
+/// in its commanders' identity (CR 903.4, 119.4), or `None` when it has no
+/// commander and the quantity is undefined (CR 903.4f).
+pub(super) fn amount<G: GameStore>(g: &mut G, seat: u8) -> Option<u32> {
+    let r = g.regions();
+    let identity = r
+        .seats
+        .get(usize::from(seat))
+        .map_or(0, commander::identity);
+    if identity != 0 {
+        return Some(identity.count_ones());
+    }
+    // A colourless commander's identity is 0, the same byte a seat with no
+    // commander reads: a commander marker on a card the seat owns says it
+    // has one, so the cost pays 0 rather than being unpayable.
+    r.slots
+        .iter()
+        .any(|sl| {
+            usize::from(sl.owner()) == usize::from(seat) && commander::index_of(sl.cmdr).is_some()
+        })
+        .then_some(0)
+}

@@ -1,0 +1,61 @@
+# A cost that pays life equal to the number of colours in the activator's
+# commanders' colour identity (CR 903.4, 119.4): a two-colour commander pays
+# 2, a colourless commander pays 0. A seat with no commander cannot pay the
+# undefined quantity at all (CR 903.4f).
+scenario pay-life-equal-to-identity-colours
+cites 903.4 903.4f 119.4
+source cr-rule 903.4f
+seats 4
+format commander
+tag commander activate cost
+
+def "Twin Herald" legendary creature 2/2 colour W U
+def "Grey Warden" legendary creature 2/2
+def "War Tent" land activated {T} "DRAW ctx.controller, #1; RET" cost pay life identity
+def "Wide Field" basic land
+def "Ember Cub" creature 1/1 colour R
+
+[setup]
+commander p1 "Twin Herald"
+commander p2 "Grey Warden"
+commander p3 "Grey Warden"
+commander p4 "Grey Warden"
+card p1 battlefield "War Tent" as @t1
+card p2 battlefield "War Tent" as @t2
+card p1 library "Wide Field" x 97
+card p1 library "Ember Cub"
+card p2 library "Wide Field" x 98
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @t1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 38
+count p1 hand 1
+deck p1 identity
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+decision p2 priority main1
+count p2 hand 1
+
+[actions]
+p2 activate @t2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p2 40
+count p2 hand 2

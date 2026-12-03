@@ -548,4 +548,8 @@ pub mod leg {
     /// checked when the ability is offered; the cost stage passes it by,
     /// as the restriction applies to beginning the activation only.
     pub const REQUIRES_CONTROL: u8 = 10;
+    /// Pay life equal to the number of colours in the activator's commanders'
+    /// colour identity (CR 903.4, 119.4); unpayable when the activator has no
+    /// commander (CR 903.4f). `n` unused.
+    pub const LIFE_IDENTITY: u8 = 11;
 }

@@ -302,6 +302,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::StackXForgotten
         | M::ModesRunFirstOnly
         | M::FlashbackStaysInGraveyard
+        | M::IdentityLifeIsFixed
         | M::YardCastIgnoresCondition => {}
     }
     Ok(())

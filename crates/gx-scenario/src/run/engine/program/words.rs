@@ -382,7 +382,7 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
         .iter()
         .filter(|l| {
             !(matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
-                && matches!(l, LegWord::Life(_)))
+                && matches!(l, LegWord::Life(_) | LegWord::LifeIdentity))
                 && !(matches!(
                     m,
                     Mutation::LoyaltyCostDropped
@@ -415,6 +415,16 @@ pub(super) fn legs(a: &Activated, ids: &mut Ids, m: Mutation) -> Result<Vec<Leg>
             LegWord::Life(n) => Ok(Leg {
                 kind: leg::LIFE,
                 n: *n,
+                filter: Filter::ANY,
+            }),
+            LegWord::LifeIdentity if m == Mutation::IdentityLifeIsFixed => Ok(Leg {
+                kind: leg::LIFE,
+                n: 1,
+                filter: Filter::ANY,
+            }),
+            LegWord::LifeIdentity => Ok(Leg {
+                kind: leg::LIFE_IDENTITY,
+                n: 0,
                 filter: Filter::ANY,
             }),
             LegWord::LoyaltyAdd(n) => Ok(Leg {

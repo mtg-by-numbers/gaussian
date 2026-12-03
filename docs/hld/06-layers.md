@@ -523,11 +523,12 @@ types the counted permanents must have (0 any), bits 16 to 17 the controller rel
 2 an opponent), bits 32 to 47 a subtype id (0 none), and bit 18 (`COUNT_HAND`) counts the
 cards in the controller's hand instead. Phased-out permanents are not counted
 (702.26b). Either op makes its entry take the full walk, because its value
-depends on other objects (`Op::is_pt_count`). The compile side (`gx-compile::cda::part`) lowers
-that one part (`Op::SetPtCount`, the card types, the relation and the subtype packed from the
-counted set, or `COUNT_HAND` for a hand) and refuses the rest by part (`engine:cda types`,
-`engine:cda creature types`, `engine:cda colours`, `engine:cda size`, `engine:cda count` for
-a count of any other shape, `engine:cda abilities`).
+depends on other objects (`Op::is_pt_count`). The compile side (`gx-compile::cda::part`) lowers every non-CDA static change through the same
+mapping as resolved effects (`effect_op`), lowers a counted-size CDA to `Op::SetPtCount` (the card
+types, the relation and the subtype packed from the counted set, or `COUNT_HAND` for a hand), and
+refuses the remaining CDA shapes by part (`engine:cda types`, `engine:cda creature types`,
+`engine:cda colours`, `engine:cda size`, `engine:cda count` for a count of any other shape,
+`engine:cda abilities`).
 
 #### Static conditions (CR 611.3a, 604.1)
 

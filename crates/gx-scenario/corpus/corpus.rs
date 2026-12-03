@@ -284,13 +284,13 @@ shards! {
 /// a fact the rule fixes, not by a refusal the wrong engine happens to
 /// meet: each named scenario fails on its mutation with the message given
 /// (CR 601.2b, 601.2d, 601.2f, 605.1a, 605.3a, 117.3, 117.3a, 117.3b,
-/// 117.3c, 608.2b, 608.2c, 614.5, 616.1f, 800.4, 800.4k).
+/// 117.3c, 608.2b, 608.2c, 614.5, 616.1f, 800.4, 800.4k, 903.4f).
 #[test]
 fn the_cast_mutations_fail_at_the_fact_they_break() {
     use run::engine::Mutation as M;
     let root = ledger::root().expect("repo root");
     let inputs = ledger::inputs(&root).expect("ledger inputs");
-    let cases: [(M, &str, &str); 20] = [
+    let cases: [(M, &str, &str); 21] = [
         (M::AnnounceIgnored, "601/a-mode-is-announced.scn", "Mode"),
         (
             M::AnnounceIgnored,
@@ -382,6 +382,11 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             M::ChoiceStaysWithLeaver,
             "800/a-choice-outlives-its-decider.scn",
             "Decision",
+        ),
+        (
+            M::IdentityLifeIsFixed,
+            "903/pay-life-equal-to-identity-colours.scn",
+            "Life",
         ),
     ];
     for (m, file, want) in cases {

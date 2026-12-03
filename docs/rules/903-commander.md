@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 903.4c | Reminder text is ignored | `gx-compile::layout` | `compile` | follows; gx unproven |
 | 903.4d | Back faces count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
 | 903.4e | Alternative characteristics count | `gx-compile::layout` union over faces | `compile` | follows; gx unproven |
-| 903.4f | Identity is undefined without a commander: such a seat's identity mana abilities add nothing | `gx-core::control::activate::identity` (seat identity 0); `gx-core::exec` identity value op yields undefined | `ready`, `op` | follows; gx unproven |
+| 903.4f | Identity is undefined without a commander: such a seat's identity mana abilities add nothing, and a cost that pays life for the number of colours in its identity is unpayable | `gx-core::control::activate::identity` (seat identity 0); `gx-core::exec` identity value op yields undefined; `gx-prog::spell::leg::LIFE_IDENTITY` paid through `gx-core::control::activate::costs::identity_life` (a colourless commander's marker pays 0, no commander pays nothing) | `ready`, `op` | follows; gx follows (1 scn) |
 | 903.5 | Commander deck construction rules | `gx-prog::format` deck checks | `check` | follows; gx unproven |
 | 903.5a | Exactly 100 cards | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
 | 903.5b | Singleton by English name, basics excepted | `gx-prog::format` deck check | `check` | follows; gx follows (1 scn) |
@@ -116,12 +116,13 @@ xychart-beta
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 7 rows</summary>
+<summary>Full numbers: scenarios, 8 rows</summary>
 
 | Scenario | Proves |
 |---|---|
 | Deck of 99 plus commander with one off-identity card: rejected, card named | 903.5a, 903.5c |
 | Commander with a double-faced back of another colour: identity is the union | 903.4d |
+| Pay life equal to a two-colour commander's identity: 2; a colourless commander's: 0 | 903.4, 903.4f, 119.4 |
 | Commander cast, killed, returned by its owner, cast again: second cast costs 2 more | 903.8, 903.9a |
 | Commander bounced to hand: owner chooses command zone; another replacement on the same move is ordered with it | 903.9b, 616.1 |
 | Merged commander dies: every component goes to the command zone if chosen | 903.3c, 903.9c |
