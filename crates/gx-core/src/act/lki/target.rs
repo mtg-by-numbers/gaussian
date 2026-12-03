@@ -22,6 +22,8 @@ use gx_state::event::{EmitStore, Event, EventKind as K, emit, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::{Lki, Slot};
+use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::zone;
 
 use super::pending::pack_pending_lki;
 use crate::act::ActError;
@@ -91,25 +93,51 @@ impl TargetTail {
     }
 }
 
-/// The innermost `Resolve` frame's LKI tail, with its object's targets run:
-/// `None` when the frame has no tail, or its object no targets run.
+/// The innermost `Resolve` frame's LKI tail, with its object's targets run (or
+/// the frame's own live target registers if the resolving object already left
+/// the stack or its slot was reused; CR 608.2h, 400.7): `None` when the frame
+/// has no tail.
 pub(super) fn target_tail<G: EmitStore + ?Sized>(g: &mut G) -> Option<TargetTail> {
     let r = g.regions();
     let tail = r.target_lki_tail()?;
-    let s = r.slots.get(ObjRef::from_u32(tail.obj).slot as usize)?;
-    let (first, count) = stack_word::run(s.targets_at)?;
-    let words = r.targets.get(first..first + count)?;
-    let n = count.min(MAX_TARGETS).min(tail.n);
     let mut t = TargetTail {
         tail,
         run: [0; MAX_TARGETS],
         olds: [0; MAX_TARGETS],
-        n,
+        n: 0,
     };
-    for (i, w) in t.run.iter_mut().enumerate().take(n) {
-        *w = words.get(i).map_or(0, |x| x.to_u32());
+    let on_stack = gx_state::store::resolve(r.slots, ObjRef::from_u32(tail.obj))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .filter(|s| s.zone == zone::stack(r.n))
+        .and_then(|s| stack_word::run(s.targets_at))
+        .and_then(|(first, count)| r.targets.get(first..first + count));
+    if let Some(words) = on_stack {
+        t.n = words.len().min(MAX_TARGETS).min(tail.n);
+        for (i, w) in t.run.iter_mut().enumerate().take(t.n) {
+            *w = words.get(i).map_or(0, |x| x.to_u32());
+        }
+    } else {
+        let regs_at = tail.frame + core::mem::offset_of!(FrameResolve, regs);
+        let dead = *r
+            .frames
+            .get(tail.frame + core::mem::offset_of!(FrameResolve, dead))?;
+        t.n = tail.n.min(MAX_TARGETS);
+        for (i, w) in t.run.iter_mut().enumerate().take(t.n) {
+            if dead & (1u8 << i) != 0 {
+                continue;
+            }
+            let at = regs_at + 4 * i;
+            let val = r
+                .frames
+                .get(at..at + 4)
+                .and_then(|b| b.try_into().ok())
+                .map_or(0, u32::from_le_bytes);
+            if val >= crate::exec::SEAT_LIMIT {
+                *w = val;
+            }
+        }
     }
-    for (i, old) in t.olds.iter_mut().enumerate().take(n) {
+    for (i, old) in t.olds.iter_mut().enumerate().take(t.n) {
         let at = t.tail.at + Lki::SIZE * i;
         *old = r
             .frames
@@ -121,18 +149,18 @@ pub(super) fn target_tail<G: EmitStore + ?Sized>(g: &mut G) -> Option<TargetTail
     Some(t)
 }
 
-/// Whether a `ZoneMove` row of this batch moves a target of the innermost
-/// `Resolve` frame's object whose tail entry is still empty (CR 608.2h): the
-/// capture point, before the batch's rows run.
+/// Whether a `ZoneMove` or `PopStack` row of this batch removes a target of
+/// the innermost `Resolve` frame's object whose tail entry is still empty
+/// (CR 608.2h, 701.6a, 113.7): the capture point, before the batch's rows run.
 pub(super) fn target_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
-    if !rows.iter().any(super::is_object_move) {
+    if !rows.iter().any(super::is_target_departure) {
         return false;
     }
     let Some(t) = target_tail(g) else {
         return false;
     };
     rows.iter()
-        .any(|ev| super::is_object_move(ev) && t.index_of(ev.a).is_some())
+        .any(|ev| super::is_target_departure(ev) && t.index_of(ev.a).is_some())
 }
 
 /// The pre-batch state of moving object `si` the tail packer reads.

@@ -576,10 +576,10 @@ impl<'w> Exec<'w> {
                 self.unmade_settle(g);
             }
             // ---------------- register and amount arithmetic (CR 107.1)
-            Opcode::Load => {
-                let x = get!(b);
-                self.set(a, x);
-            }
+            Opcode::Load => match v(b)? {
+                Some(x) => self.set(a, x),
+                None => self.kill(a),
+            },
             Opcode::Add
             | Opcode::Sub
             | Opcode::Mul
@@ -885,27 +885,7 @@ impl<'w> Exec<'w> {
             }
             // ---------------- counters (CR 122)
             Opcode::AddCounters | Opcode::RemoveCounters => self.counters(g, routine, ins, pc)?,
-            Opcode::MoveCounters => {
-                // CR 122.5: every counter of the kind moves; one batch.
-                let (from, to) = (get!(a), get!(b));
-                let id = Self::imm(c);
-                if id == 0 || id > 0xff {
-                    return Err(bad);
-                }
-                let (Some(fs), Some(ts)) = (live(g, from), live(g, to)) else {
-                    return Ok(None);
-                };
-                // CR 122.5: counters cannot move from an object onto itself.
-                if fs == ts {
-                    return Ok(None);
-                }
-                let n = counters_on(g, fs, id as u8).min(0xFFFF);
-                if n > 0 {
-                    let cw = id as u32 | n << 8;
-                    self.stage(Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw), pc)?;
-                    self.stage(Event::new(K::AddCounters, 0).with_a(to).with_c(cw), pc)?;
-                }
-            }
+            Opcode::MoveCounters => self.move_counters(g, routine, ins, pc)?,
             // ---------------- life (CR 119)
             Opcode::GainLife | Opcode::LoseLife | Opcode::PayLife => {
                 let s = Self::seat(g, get!(a), pc, op)?;
