@@ -50,6 +50,12 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, ev: &Eve
     }
     src_slot
         .and_then(|s| chars::get(ch, usize::from(s)))
-        .or_else(|| crate::act::held_source_lki(g, ev.a))
+        .or_else(|| {
+            // CR 608.2h, 702.16e: a source that has left reads its last known
+            // information, a departed target's row included (400.7).
+            (ev.a != 0)
+                .then(|| crate::act::held_lki(g, None, ev.a))
+                .flatten()
+        })
         .is_some_and(|e| chars::colours(&e) & p != 0)
 }

@@ -36,6 +36,9 @@ use pending::{
     record_pending,
 };
 
+mod card;
+pub(crate) use card::lki_card_slot;
+
 mod target;
 #[cfg(test)]
 mod tests;

@@ -44,6 +44,9 @@ pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> FieldMask {
 /// 613.4): same sublayer in `L7A..=L7D`, same CDA class, both live, `x` not
 /// already fixed in an earlier layer, `y` writes P/T, `x`'s scope reads P/T,
 /// and trial-applying `y` changes `x`'s membership over some member of `y`.
+/// Two parts of one effect (one `effect` id) never depend on each other: a
+/// multi-part effect fixes its member set once, before its first part applies
+/// (CR 613.6, 613.7).
 pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, DeriveError> {
     let (Some(py), Some(px)) = (y.part, x.part) else {
         return Ok(false);
@@ -51,6 +54,7 @@ pub(super) fn provides(w: &Walk<'_, '_>, y: &Entry, x: &Entry) -> Result<bool, D
     if y.ce.layer != x.ce.layer
         || !(layer::L7A..=layer::L7D).contains(&y.ce.layer)
         || (y.ce.flags & ce::flag::CDA) != (x.ce.flags & ce::flag::CDA)
+        || y.ce.effect == x.ce.effect
         || !w.live(&y.ce)
         || !w.live(&x.ce)
     {

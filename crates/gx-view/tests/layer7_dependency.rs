@@ -49,6 +49,8 @@ const CARD_CHAIN_TOP: u16 = 20; // L7C: creatures with power >= 3 get +2/+0
 const CARD_COUNT_PUMP: u16 = 21; // L7C: ModPtCount +1/+0 per creature you control
 const CARD_SWITCH_ALL: u16 = 22; // L7D: switch P/T of all creatures
 const CARD_SWITCH_BIG: u16 = 23; // L7D: switch P/T of creatures with power >= 3
+const CARD_SET_FIVE_IF_SMALL: u16 = 25; // L7B: two parts, base 5/5 if power and toughness <= 2
+const CARD_SET_PWR_ONE: u16 = 26; // L7B: base power 1
 
 /// Resolution routine id for a layer-7c +2/+0 `CeRecord`.
 const ROUTINE_PUMP_REC: u16 = 100;
@@ -78,7 +80,12 @@ const S_CHAIN_TOP: [Static; 1] = st(20);
 const S_COUNT_PUMP: [Static; 1] = st(21);
 const S_SWITCH_ALL: [Static; 1] = st(22);
 const S_SWITCH_BIG: [Static; 1] = st(23);
-
+const S_SET_FIVE_IF_SMALL: [Static; 1] = [Static {
+    routine: 25,
+    parts: 2,
+    zones: 0,
+}];
+const S_SET_PWR_ONE: [Static; 1] = st(26);
 const ALL_CREATURES: Filter = Filter {
     self_only: false,
     types_any: CREATURE,
@@ -117,15 +124,26 @@ struct Prog {
     p_ge_4: pf::Filter,
     p_ge_5: pf::Filter,
     p_le_2: pf::Filter,
+    p_small: pf::Filter,
 }
 
 impl Prog {
     fn new() -> Self {
+        // Reads both power and toughness: `power <= 2 && toughness <= 2`.
+        let mut p_small = power_filter(cmp::LE, 2);
+        p_small.atoms[1] = Atom {
+            kind: atom::TOUGHNESS,
+            cmp: cmp::LE,
+            value: 2,
+            clauses: 0xff,
+        };
+        p_small.atoms_n = 2;
         Self {
             p_ge_3: power_filter(cmp::GE, 3),
             p_ge_4: power_filter(cmp::GE, 4),
             p_ge_5: power_filter(cmp::GE, 5),
             p_le_2: power_filter(cmp::LE, 2),
+            p_small: p_small.with_reads(),
         }
     }
 }
@@ -186,11 +204,21 @@ impl Program for Prog {
             CARD_COUNT_PUMP => &S_COUNT_PUMP,
             CARD_SWITCH_ALL => &S_SWITCH_ALL,
             CARD_SWITCH_BIG => &S_SWITCH_BIG,
+            CARD_SET_FIVE_IF_SMALL => &S_SET_FIVE_IF_SMALL,
+            CARD_SET_PWR_ONE => &S_SET_PWR_ONE,
             _ => &[],
         }
     }
 
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        // One effect, two layer-7b parts: base power 5 and base toughness 5.
+        if routine == CARD_SET_FIVE_IF_SMALL {
+            return Some(match i {
+                0 => part(layer::L7B, Op::SetPower, 0, 5, 0, ALL_CREATURES),
+                1 => part(layer::L7B, Op::SetToughness, 0, 0, 5, ALL_CREATURES),
+                _ => return None,
+            });
+        }
         if i != 0 {
             return None;
         }
@@ -210,6 +238,7 @@ impl Program for Prog {
             21 => part(layer::L7C, Op::ModPtCount, count_arg, 1, 0, ALL_CREATURES),
             22 => part(layer::L7D, Op::Switch, 0, 0, 0, ALL_CREATURES),
             23 => part(layer::L7D, Op::Switch, 0, 0, 0, ALL_CREATURES),
+            26 => part(layer::L7B, Op::SetPower, 0, 1, 0, ALL_CREATURES),
             ROUTINE_PUMP_REC => part(layer::L7C, Op::ModPt, 0, 2, 0, ALL_CREATURES),
             _ => return None,
         })
@@ -220,6 +249,10 @@ impl Program for Prog {
     }
 
     fn part_filter(&self, routine: u16, part: u8) -> Option<&pf::Filter> {
+        // Both parts of the multi-part effect read power and toughness.
+        if routine == CARD_SET_FIVE_IF_SMALL {
+            return (part <= 1).then_some(&self.p_small);
+        }
         if part != 0 {
             return None;
         }
@@ -642,6 +675,41 @@ fn incremental_refresh_matches_rebuild_across_cluster() {
     pull_all(&g, &mut d, &prog, &mut w);
     assert_eq!(pt(&d, 1), (6, 6));
     assert!(rebuilt_same(&g, &d, &prog, &mut w));
+}
+
+/// CR 613.8a, 613.6, 613.7: parts of one multi-part effect never depend on each
+/// other. An older multi-part 7b static (base 5/5 for a creature with power and
+/// toughness 2 or less) and a newer single-part 7b static (base power 1) apply
+/// in timestamp order: 5/5, then power 1. A spurious cycle between the two parts
+/// lets the newer static jump ahead and ends 5/5.
+#[test]
+fn multi_part_layer7_effect_does_not_depend_on_itself() {
+    let _g = TRIAL_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let prog = Prog::new();
+    let mut w = Box::new(Scratch::ZERO);
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    create(&mut g, &mut d, 0, CARD_BEAR, 0); // 1/1
+    create(&mut g, &mut d, 1, CARD_SET_FIVE_IF_SMALL, 0); // older, two 7b parts
+    create(&mut g, &mut d, 2, CARD_SET_PWR_ONE, 0); // newer 7b: base power 1
+    let armed = gx_alloc::check::arm();
+    pull_all(&g, &mut d, &prog, &mut w);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(
+        pt(&d, 0),
+        (1, 5),
+        "613.6: one multi-part effect (5/5), then base power 1"
+    );
+    assert!(rebuilt_same(&g, &d, &prog, &mut w));
+
+    // A lone multi-part 7b static is no pair: `PT_REACHED` stays clear.
+    let mut g2 = Box::new(St::EMPTY);
+    let mut d2 = Box::new(Dv::ZERO);
+    create(&mut g2, &mut d2, 0, CARD_BEAR, 0);
+    create(&mut g2, &mut d2, 1, CARD_SET_FIVE_IF_SMALL, 0);
+    pull_all(&g2, &mut d2, &prog, &mut w);
+    assert_eq!(special(&d2) & SP_PT_REACHED, 0, "613.6: not a pair");
+    assert_eq!(pt(&d2, 0), (5, 5));
 }
 
 /// More than 32 trial copies returns a counted capacity stall.
