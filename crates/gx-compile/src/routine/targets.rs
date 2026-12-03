@@ -255,6 +255,11 @@ fn effects(list: &[Effect], seen: &mut Seen) {
                 recipient(to, seen);
                 value(amount, seen);
             }
+            Effect::DamageFrom { source, to, amount } => {
+                obj_ref(*source, seen);
+                recipient(to, seen);
+                value(amount, seen);
+            }
             Effect::Destroy(s) | Effect::Counter(s) | Effect::Move(s, _) => {
                 note_moved(s, seen);
                 obj_set(s, seen);

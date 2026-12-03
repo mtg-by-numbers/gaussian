@@ -1,0 +1,40 @@
+//! `gx-compile::routine::damage`: the damage effect arms of [`super::line`].
+//!
+//! | IR | Ops | CR |
+//! |---|---|---|
+//! | `Damage { to, amount }` | `DEAL_DAMAGE ctx.self, o, n`, one op per recipient | 120.2 |
+//! | `DamageFrom { source: Target(s), to, amount }` | `DEAL_DAMAGE rs, o, n` | 120.2, 120.3 |
+
+use gx_ir::effect::{Effect, Recipient};
+use gx_ir::filter::ObjRef;
+
+use super::seats;
+use super::{Compiled, Text, amount, each_obj, each_seat, one_obj, resolve_obj};
+use crate::filter::Refusal;
+
+/// Compiles an `Effect::Damage` or `Effect::DamageFrom` instruction `e` into
+/// `t`: the source operand is the ability itself (`ctx.self`), or the target
+/// object's register, which the `Resolve` frame leaves dead when that target
+/// is illegal, so the op skips and no damage is dealt (CR 120.2, 608.2b).
+pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let alone = t.batched;
+    let (src, to, n) = match e {
+        Effect::Damage { to, amount: n } => ("ctx.self".to_owned(), to, n),
+        Effect::DamageFrom {
+            source: ObjRef::Target(s),
+            to,
+            amount: n,
+        } => (resolve_obj(ObjRef::Target(*s), t)?, to, n),
+        Effect::DamageFrom { .. } => return Err("compile:damage source".into()),
+        _ => return Err("compile:damage op".into()),
+    };
+    let n = amount(n, c, t)?;
+    let op = |o: &str| format!("DEAL_DAMAGE {src}, {o}, {n}");
+    match to {
+        Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
+        Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
+        Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
+        Recipient::Players(p) => each_seat(p, alone, t, op)?,
+    }
+    Ok(())
+}

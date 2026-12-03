@@ -8,6 +8,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | damage to one object or player | `DEAL_DAMAGE ctx.self, o, n` | 120.2 |
+//! | a target object deals the damage | `DEAL_DAMAGE rs, o, n` (target `s`'s register) | 120.2 |
 //! | destroy, tap, untap one object | `DESTROY o`, `TAP o`, `UNTAP o` | 701.8, 701.26 |
 //! | move one object | `MOVE o, zone, #0`; `EXILE o` | 400.3, 701.13 |
 //! | counters on one object | `ADD_COUNTERS o, #k, n` | 122.1 |
@@ -25,7 +26,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Recipient, Target};
+use gx_ir::effect::{Body, Counter, Destination, Effect, Mana, Target};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef};
 use gx_ir::value::Value;
 use gx_prog::filter::prop;
@@ -43,6 +44,7 @@ mod tokens;
 // The lowering families' routine shapes (`gx-front::lower::families`):
 // stubs that refuse by `engine:<family>` until each family fills its own.
 mod arith;
+mod damage;
 mod discard;
 mod flow;
 mod library;
@@ -456,16 +458,7 @@ const fn returns_to_battlefield(d: Destination) -> bool {
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let alone = t.batched;
     match e {
-        Effect::Damage { to, amount: n } => {
-            let n = amount(n, c, t)?;
-            let op = |o: &str| format!("DEAL_DAMAGE ctx.self, {o}, {n}");
-            match to {
-                Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
-                Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
-                Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
-                Recipient::Players(p) => each_seat(p, alone, t, op)?,
-            }
-        }
+        Effect::Damage { .. } | Effect::DamageFrom { .. } => damage::line(e, c, t)?,
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,

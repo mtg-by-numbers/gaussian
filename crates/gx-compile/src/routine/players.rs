@@ -130,6 +130,14 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
             otherwise: all(otherwise),
         },
         Effect::May(v) => Effect::May(all(v)),
+        Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
+            source: *source,
+            to: match to {
+                Recipient::Players(p) => Recipient::Players(set(p, k, r)),
+                other => other.clone(),
+            },
+            amount: number(amount, k, r),
+        },
         Effect::ForEachPlayer(x) if x.binding != k => Effect::ForEachPlayer(Box::new(ForEach {
             body: all(&x.body),
             ..(**x).clone()
