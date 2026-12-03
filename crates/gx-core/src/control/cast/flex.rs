@@ -281,7 +281,8 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         && gx_view::chars::casting_active(prog, card, face).any(|c| c.tap_pay())
     {
         with_convoke = *cells;
-        let g = super::convoke::units(cx, (card, face), seat, &mut with_convoke).unwrap_or(0);
+        let g =
+            super::convoke::units(cx, (card, face), seat, admit, &mut with_convoke).unwrap_or(0);
         (&with_convoke, g)
     } else {
         (cells, 0)

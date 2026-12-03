@@ -17,8 +17,8 @@
 //! uses (03 "Bucket keys": [`bucket::COUNT`] in use).
 
 use super::{
-    Build, Layout, NIL, SLOT_INPUTS, commander, commander_here, defs, entry_from, entry_of,
-    put_u16, regen_def, shield_def, u16_at,
+    Build, Layout, NIL, ReplDef, SLOT_INPUTS, commander, commander_here, defs, entry_from,
+    entry_of, put_u16, regen_def, shield_def, u16_at, unearth,
 };
 use crate::ce::part::Program;
 use crate::derive::{self, DeriveError, Facts, Refresh};
@@ -152,6 +152,8 @@ fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<()
         }
     }
     let ch = &*r.parts.chars;
+    let copies = crate::chars::copies(r.parts.ce_orders);
+    let live_links = unearth::has_live_links(facts.links_free, facts.links.len());
     let mut b = Build {
         buf,
         lay,
@@ -160,7 +162,15 @@ fn full(r: &mut Refresh<'_, '_, '_>, lay: Layout, commanders: bool) -> Result<()
         zq: 0,
     };
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        add_slot(&mut b, r.prog, facts, ch, commanders, si, slot)?;
+        add_slot(
+            &mut b,
+            r.prog,
+            facts,
+            (ch, copies),
+            (commanders, live_links),
+            si,
+            slot,
+        )?;
     }
     finish(b, facts, commanders)
 }
@@ -176,6 +186,8 @@ fn slots(
     let facts = r.facts;
     let prog = r.prog;
     let parts = &mut *r.parts;
+    let copies = crate::chars::copies(parts.ce_orders);
+    let live_links = unearth::has_live_links(facts.links_free, facts.links.len());
     let (dr, buf, ch) = (&parts.dr, &mut *parts.repl_index, &*parts.chars);
     let src = sources_at(&lay);
     let bytes = facts.slots.len() / 8;
@@ -185,10 +197,9 @@ fn slots(
         put_u16(buf, lay.by_object() + 2 * si, NIL);
     }
     derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
-        let on = facts
-            .slots
-            .get(si)
-            .is_some_and(|sl| has_entries(prog, facts, ch, commanders, si, sl));
+        let on = facts.slots.get(si).is_some_and(|sl| {
+            has_entries(prog, facts, (ch, copies), (commanders, live_links), si, sl)
+        });
         put_bit(buf, src, si, on);
         false
     });
@@ -203,7 +214,15 @@ fn slots(
     let mut at = Ones::new(b.buf, src, bytes);
     while let Some(si) = at.next_in(b.buf) {
         if let Some(slot) = facts.slots.get(si) {
-            add_slot(&mut b, prog, facts, ch, commanders, si, slot)?;
+            add_slot(
+                &mut b,
+                prog,
+                facts,
+                (ch, copies),
+                (commanders, live_links),
+                si,
+                slot,
+            )?;
         }
     }
     finish(b, facts, commanders)
@@ -259,16 +278,34 @@ fn shields(
 /// a rebuild would write the bytes the index holds (07 "Data").
 fn slots_moved(r: &Refresh<'_, '_, '_>, lay: &Layout) -> bool {
     let (buf, ch, f) = (&*r.parts.repl_index, &*r.parts.chars, r.facts);
+    let copies = crate::chars::copies(r.parts.ce_orders);
+    let live_links = unearth::has_live_links(f.links_free, f.links.len());
     derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
-        u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(r.prog, f, ch, si)
+        u16_at(buf, lay.by_object() + 2 * si) != NIL
+            || lists(r.prog, f, (ch, copies), live_links, si)
     })
 }
 
-/// Whether slot `si` offers its own entries: on the battlefield, not phased
-/// out or face down, not stripped of its abilities in layer 6 (CR 613.1f,
-/// 614.4; REVIEW-main F8).
-fn visible(facts: &Facts<'_>, ch: &[u8], si: usize, slot: &Slot) -> bool {
-    slot.zone == zone::battlefield(facts.n)
+/// The replacement definitions of slot `si`, resolved through
+/// [`crate::chars::ability_face`] (handles copies, prototypes, and `PROFILE`).
+#[inline]
+fn slot_defs<'p>(
+    prog: &'p dyn Program,
+    copies: bool,
+    slot: &Slot,
+    ch: &[u8],
+    si: usize,
+) -> &'p [ReplDef] {
+    crate::chars::ability_face(prog, copies, slot, ch, si)
+        .map_or(&[], |(card, face)| defs(prog, card, face))
+}
+
+/// Whether slot `si` offers its own entries: functions in its zone (on the
+/// battlefield, or an emblem in the command zone; CR 114.4), not phased out
+/// or face down, not stripped of its abilities in layer 6 (CR 613.1f, 614.4;
+/// REVIEW-main F8).
+fn visible(prog: &dyn Program, facts: &Facts<'_>, ch: &[u8], si: usize, slot: &Slot) -> bool {
+    crate::emblem::functions(slot, prog, facts.n)
         && slot.status & (status::PHASED_OUT | status::FACE_DOWN) == 0
         && crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL == 0
 }
@@ -277,39 +314,43 @@ fn visible(facts: &Facts<'_>, ch: &[u8], si: usize, slot: &Slot) -> bool {
 fn has_entries(
     prog: &dyn Program,
     facts: &Facts<'_>,
-    ch: &[u8],
-    commanders: bool,
+    (ch, copies): (&[u8], bool),
+    (commanders, live_links): (bool, bool),
     si: usize,
     slot: &Slot,
 ) -> bool {
     (commanders && commander_here(slot, facts.n))
-        || !defs(prog, slot.card, slot.face).is_empty() && visible(facts, ch, si, slot)
+        || (live_links && unearth::unearth_here_live(facts, slot, si))
+        || (visible(prog, facts, ch, si, slot) && !slot_defs(prog, copies, slot, ch, si).is_empty())
 }
 
-/// Adds slot `si`'s entries, then its 903.9b rules entry (one byte test per
-/// slot in a game with commanders), and keeps its source bit.
+/// Adds slot `si`'s entries, then its 903.9b and unearth rules entries, and
+/// keeps its source bit.
 fn add_slot(
     b: &mut Build<'_>,
     prog: &dyn Program,
     facts: &Facts<'_>,
-    ch: &[u8],
-    commanders: bool,
+    (ch, copies): (&[u8], bool),
+    (commanders, live_links): (bool, bool),
     si: usize,
     slot: &Slot,
 ) -> Result<(), DeriveError> {
     let first = b.n;
-    if visible(facts, ch, si, slot) {
+    if visible(prog, facts, ch, si, slot) {
         let src = ObjRef {
             slot: si as u16,
             incarnation: slot.incarnation,
         }
         .to_u32();
-        for def in defs(prog, slot.card, slot.face) {
+        for def in slot_defs(prog, copies, slot, ch, si) {
             b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
         }
     }
     if commanders && commander_here(slot, facts.n) {
         commander::add(b, slot, si)?;
+    }
+    if live_links && unearth::unearth_here_live(facts, slot, si) {
+        unearth::add(b, slot, si)?;
     }
     put_bit(b.buf, sources_at(&b.lay), si, b.n > first);
     Ok(())
@@ -449,29 +490,50 @@ impl Ones {
 /// and changes no entry the rebuild writes, so it is not summed.
 const SEEN_FACETS: FacetSet = facet::SHIELDS;
 
-/// Whether slot `si` is a source a rebuild would list: on the battlefield,
-/// not phased out or face down, not stripped of its abilities (layer 6),
-/// with at least one replacement definition; or a commander outside the
-/// command zone, which carries the 903.9b rules entry.
-fn lists(prog: &dyn Program, facts: &Facts<'_>, chars: &[u8], si: usize) -> bool {
-    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+/// Whether slot `si` is a source a rebuild would list: functions in its zone
+/// (battlefield or command-zone emblem), not phased out or face down, not
+/// stripped of its abilities (layer 6), with at least one replacement
+/// definition; or a commander outside the command zone (903.9b); or an
+/// unearthed permanent on the battlefield (702.84a).
+fn lists(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    (chars, copies): (&[u8], bool),
+    live_links: bool,
+    si: usize,
+) -> bool {
     facts.slots.get(si).is_some_and(|slot| {
         commander_here(slot, facts.n)
-            || slot.zone == zone::battlefield(facts.n)
-                && slot.status & hidden == 0
-                && crate::chars::flags_at(chars, si) & crate::chars::ch_flag::LOST_ALL == 0
-                && !defs(prog, slot.card, slot.face).is_empty()
+            || (live_links && unearth::unearth_here_live(facts, slot, si))
+            || (visible(prog, facts, chars, si, slot)
+                && !slot_defs(prog, copies, slot, chars, si).is_empty())
     })
+}
+
+/// Whether face `face` of card `card` has a static ability with a layer-1a
+/// `Op::Copy` part (so a newly entering static cloner invalidates `may_hear`
+/// even when `ce::head::special::COPY` was not yet set).
+#[inline]
+fn has_copy_static(prog: &dyn Program, card: u16, face: u8) -> bool {
+    let statics = prog.statics(card, face);
+    !statics.is_empty()
+        && statics.iter().any(|st| {
+            (0..st.parts).any(|p| {
+                crate::ce::part_of(prog, st.routine, p)
+                    .is_some_and(|part| part.op == crate::ce::part::Op::Copy)
+            })
+        })
 }
 
 /// The kinds a read of the index could show without a refresh (a superset;
 /// 03 "No listener"), or `None` when only a refresh can tell: the index was
-/// built, no shield row moved since, and no slot the dirty summary or the
-/// owed set names is now a source (a commander outside the command zone, or
-/// a battlefield card with a replacement definition; the `chars` tests only
-/// remove sources, so they are skipped). The last build's kind mask then
-/// holds every entry a refresh would write. Costs a walk over the dirty
-/// summary, nothing on a fresh index, and pulls nothing.
+/// built, no shield row or `CeRecord` moved since, no unconsumed `ce` change
+/// or stale `RemoveAll`/`Copy` CE is pending, and no slot the dirty summary or
+/// the owed set names is now a source (a commander outside the command zone,
+/// an unearthed battlefield permanent, or a battlefield card / command-zone
+/// emblem with a replacement definition or static `Op::Copy`). The last
+/// build's kind mask then holds every entry a refresh would write. Costs a
+/// walk over the dirty summary, nothing on a fresh index, and pulls nothing.
 pub fn may_hear<G, D>(g: &G, d: &mut D, prog: &dyn Program) -> Option<u128>
 where
     G: derive::Source + ?Sized,
@@ -480,18 +542,45 @@ where
     if derive::fresh_by_mask(&*d, super::ID) {
         return super::read(&*d).ok().map(|r| r.kinds());
     }
-    let dr = d.parts().dr;
+    let parts = d.parts();
+    let dr = &parts.dr;
+    let special = crate::ce::special(parts.ce_orders);
+    let sensitive = crate::ce::head::special::REMOVE_ALL | crate::ce::head::special::COPY;
     if dr.view_generation(super::ID as usize) == 0
-        || dr.view_generation(derive::REPL_SEEN) != derive::seen_sum(&dr, SEEN_FACETS)
+        || dr.view_generation(derive::REPL_SEEN) != derive::seen_sum(dr, SEEN_FACETS)
+        || dr.view_generation(derive::CE_RECORDS) != dr.view_generation(derive::CE_SEEN)
+        || crate::ce::changed(parts.ce_orders)
+        || (special & sensitive != 0
+            && (!derive::is_fresh(dr, derive::ViewId::Ce)
+                || !derive::is_fresh(dr, derive::ViewId::Chars)))
     {
         return None;
     }
+    let copies = special & crate::ce::head::special::COPY != 0;
     let mut facts = None;
-    let new = derive::owed_within(&dr, SLOT_INPUTS, OWED, |si| {
+    let mut live_links = None;
+    let bf = zone::battlefield(parts.n);
+    let new = derive::owed_within(dr, SLOT_INPUTS, OWED, |si| {
         let f = facts.get_or_insert_with(|| g.facts());
-        let bf = zone::battlefield(f.n);
         f.slots.get(si).is_some_and(|s| {
-            commander_here(s, f.n) || s.zone == bf && !defs(prog, s.card, s.face).is_empty()
+            if commander_here(s, f.n) {
+                return true;
+            }
+            let on_bf = s.zone == bf;
+            if on_bf {
+                let has_links = *live_links
+                    .get_or_insert_with(|| unearth::has_live_links(f.links_free, f.links.len()));
+                if has_links && unearth::unearth_here_live(f, s, si) {
+                    return true;
+                }
+            } else if !crate::emblem::is_emblem(s, prog, f.n) {
+                return false;
+            }
+            crate::chars::ability_face(prog, copies, s, parts.chars, si).is_some_and(
+                |(card, face)| {
+                    !defs(prog, card, face).is_empty() || has_copy_static(prog, card, face)
+                },
+            )
         })
     });
     // Defer `read` (layout validation) until the index is actually usable.

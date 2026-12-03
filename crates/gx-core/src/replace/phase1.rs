@@ -9,7 +9,7 @@
 
 use super::{
     Chosen, DECLINE, Phase1, PullCx, ReplError, Rows, advance, apply_entry, decider, narrow,
-    owner_of, probe, protection, result, shield_answer_ok, unearth,
+    owner_of, probe, protection, result, shield_answer_ok,
 };
 use gx_state::event::{EmitStore, EventKind as K};
 use gx_view::derive::{Buffer, Source, View};
@@ -45,12 +45,6 @@ where
         if protection::prevents(g, &ch, &ev) {
             rows.remove(cursor);
             rows.result |= result::PREVENTED;
-            chosen = None;
-            continue;
-        }
-        // CR 702.84a, 614.1a: an unearthed permanent leaving the battlefield is
-        // exiled instead of putting it anywhere else.
-        if unearth::redirect(g, rows, cursor, &ev) {
             chosen = None;
             continue;
         }

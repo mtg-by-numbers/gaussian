@@ -55,22 +55,26 @@ mod codec;
 use codec::{entry_bytes, entry_from, put_u16, u16_at};
 pub mod commander;
 mod defs;
+pub mod unearth;
 pub use bits::{count, first, from_bytes, has, insert, is_empty, remove, to_bytes};
 pub use commander::{COMMANDER_ZQ, commander_def, commander_here};
 pub use defs::defs;
+pub use unearth::{unearth_def, unearth_here};
 
 /// This view's id in derive's dependency order (D4).
 pub const ID: ViewId = ViewId::ReplIndex;
 
 /// Slot facets an entry's presence reads (07 "Read-sets and write-sets").
 /// `FACE_DOWN` stands in for the abilities `chars` will supply (CR 708.2a).
-/// `DESIGNATION` carries the commander marker the 903.9b entries read.
+/// `DESIGNATION` carries the commander marker the 903.9b entries read, and
+/// `LINK` carries the unearth mark the 702.84a entries read.
 pub const SLOT_INPUTS: FacetSet = facet::ZONE
     | facet::INCARNATION
     | facet::CHARS_BASE
     | facet::PHASING
     | facet::FACE_DOWN
-    | facet::DESIGNATION;
+    | facet::DESIGNATION
+    | facet::LINK;
 
 /// Seat-side inputs: the shield table and the effect set (stamp only).
 pub const SEAT_INPUTS: FacetSet = facet::SHIELDS | facet::CE;
@@ -415,13 +419,16 @@ where
 }
 
 /// Whether `repl_index` in `d` obeys 07's pinned order (D17): live `0..n`,
-/// slot entries ascending by slot in definition order (903.9b last), then shields.
+/// slot entries ascending by slot in definition order (903.9b and unearth
+/// last), then shields.
 pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
     g: &G,
     d: &D,
     prog: &dyn Program,
 ) -> bool {
     let Ok(idx) = read(d) else { return false };
+    let v = d.view();
+    let copies = crate::chars::copies(v.ce_orders);
     let (f, live) = (g.facts(), idx.live());
     let (n, mut i, mut prev, mut prev_sh) = (count(&live) as usize, 0, None::<u16>, None::<u16>);
     if !(0..n).all(|j| has(&live, j)) {
@@ -434,7 +441,11 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
             .slots
             .get(usize::from(r.slot))
             .filter(|s| s.incarnation == r.incarnation && prev.is_none_or(|p| r.slot > p))
-            .and_then(|s| slot_step(prog, &idx, n, i, src, s.card, s.face));
+            .and_then(|s| {
+                let own = crate::chars::ability_face(prog, copies, s, v.chars, usize::from(r.slot))
+                    .map_or(&[][..], |(c, fa)| defs(prog, c, fa));
+                slot_step(own, &idx, n, i, src)
+            });
         let Some(step) = step else { return false };
         (i, prev) = (i + step, Some(r.slot));
     }
@@ -444,23 +455,15 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
     })
 }
 
-fn slot_step(
-    prog: &dyn Program,
-    idx: &ReplIndex<'_>,
-    n: usize,
-    i: usize,
-    src: u32,
-    card: u16,
-    face: u8,
-) -> Option<usize> {
-    let defs = defs(prog, card, face);
-    let eq = |k, d| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
+fn slot_step(defs: &[ReplDef], idx: &ReplIndex<'_>, n: usize, i: usize, src: u32) -> Option<usize> {
+    let eq = |k: usize, d: &ReplDef| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
     let mut step = 0;
     if defs.first().is_some_and(|d0| eq(0, d0)) {
         let all = defs.iter().enumerate().all(|(k, d)| eq(k, d));
         step = all.then_some(defs.len())?;
     }
     step += usize::from(eq(step, &commander_def()));
+    step += usize::from(eq(step, &unearth_def()));
     (step > 0).then_some(step)
 }
 

@@ -256,8 +256,8 @@ impl Pay {
         let (inc, red) = costmods::at_total(cx, o)?;
         cx.pull(gx_view::derive::ViewId::SbaCand)?;
         let mut cells = super::super::activate::potential(cx, seat);
-        let gen_only = super::convoke::frame_units(cx, f, seat, &mut cells)?;
         let admit = super::super::admit::admit(cx, f);
+        let gen_only = super::convoke::frame_units(cx, f, seat, admit, &mut cells)?;
         Ok(Some(Self {
             base,
             additional: spell.additional,

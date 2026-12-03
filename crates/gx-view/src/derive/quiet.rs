@@ -157,3 +157,37 @@ pub(crate) fn any_dirty(
     }
     false
 }
+
+/// Bit `i` of a word set.
+#[inline]
+pub(crate) fn has(words: &[u32], i: usize) -> bool {
+    words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
+}
+
+/// The set bits of a word set, ascending: a walk over R touches its members
+/// only, a word at a time, instead of testing every slot.
+pub(crate) fn members(words: &[u32]) -> impl Iterator<Item = usize> + '_ {
+    words.iter().enumerate().flat_map(|(k, &w)| {
+        let mut m = w;
+        core::iter::from_fn(move || {
+            if m == 0 {
+                return None;
+            }
+            let b = m.trailing_zeros() as usize;
+            m &= m - 1;
+            Some(32 * k + b)
+        })
+    })
+}
+
+/// Sets bit `i` of a word set.
+#[inline]
+pub(crate) fn put(words: &mut [u32], i: usize, on: bool) {
+    if let Some(w) = words.get_mut(i / 32) {
+        if on {
+            *w |= 1 << (i % 32);
+        } else {
+            *w &= !(1 << (i % 32));
+        }
+    }
+}
