@@ -46,6 +46,8 @@ pub mod pay;
 pub mod players;
 pub mod rule;
 pub mod sacrifice;
+// Wave 12.
+pub mod yard_cast;
 
 use crate::census::{Census, Schema};
 use crate::json::Value;

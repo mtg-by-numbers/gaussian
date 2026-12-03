@@ -662,9 +662,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         }
         // Abilities of another zone and ways to cast: the cycling and
         // casting families, else today's refusal by the kind.
-        Some("Scoped") => {
-            super::cycling::ability(x).unwrap_or_else(|| Err("Ability::Scoped".into()))
-        }
+        Some("Scoped") => super::yard_cast::ability(x)
+            .or_else(|| super::cycling::ability(x))
+            .unwrap_or_else(|| Err("Ability::Scoped".into())),
         Some(k @ ("Casting" | "CostBranch")) => {
             super::casting::ability(x).unwrap_or_else(|| Err(format!("Ability::{k}")))
         }

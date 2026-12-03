@@ -2,10 +2,12 @@
 //!
 //! A [`Casting`] is one ability of a card that changes how it is cast: it
 //! may be cast from its owner's graveyard for another cost and exiled
-//! afterwards (flashback, CR 702.34a), it costs less (CR 601.2f, 118.7), or
-//! it costs more mana (an additional cost, CR 601.2b). Amounts are
-//! constants; an amount that counts something, a cost with a part that is
-//! not mana and a condition on the way to cast are refused when lowering.
+//! afterwards (flashback, CR 702.34a), it may be cast from there at its own
+//! cost while its controller controls a permanent with a subtype (CR 601.3,
+//! 113.6), it costs less (CR 601.2f, 118.7), or it costs more mana (an
+//! additional cost, CR 601.2b). Amounts are constants; an amount that counts
+//! something, a cost with a part that is not mana and a condition on the way
+//! to cast are refused when lowering.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -46,4 +48,8 @@ pub enum Casting {
     /// CR 702.33c: optional additional mana cost paid any number of times
     /// (multikicker).
     Multikicker(Pips),
+    /// CR 601.3, 113.6: its owner may cast it from their graveyard for its own
+    /// mana cost while they control a permanent with this subtype, and it is
+    /// not exiled when it leaves the stack.
+    FromGraveyardWhileControl(String),
 }

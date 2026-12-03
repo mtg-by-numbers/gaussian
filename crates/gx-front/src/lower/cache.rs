@@ -69,6 +69,7 @@ pub const LOWER_SOURCES: &[(&str, &str)] = &[
     ("sacrifice.rs", include_str!("sacrifice.rs")),
     ("statics.rs", include_str!("statics.rs")),
     ("tokens.rs", include_str!("tokens.rs")),
+    ("yard_cast.rs", include_str!("yard_cast.rs")),
 ];
 
 /// Every input hashed into [`cache_key`].
