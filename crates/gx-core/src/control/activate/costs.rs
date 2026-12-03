@@ -384,6 +384,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     let next = |_: u8| u64::from(nx);
     match l.kind {
+        // CR 119.4b: a 0-life cost leg is payable at any life total, even a
+        // negative one, and pays nothing: no life check, no `LoseLife` row.
+        leg::LIFE if l.n == 0 => cx.set(at + PART, 1, next(i))?,
         leg::LIFE => {
             let life =
                 cx.g.regions()

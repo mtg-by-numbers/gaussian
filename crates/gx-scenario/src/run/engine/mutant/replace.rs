@@ -56,6 +56,16 @@ group! {
     /// The choices of one batch are asked from the wrong seat first, as if
     /// the active player were another (CR 101.4).
     AskedFromWrongSeat,
+    /// A regeneration shield is ignored: destruction is not replaced (CR 701.19, 701.19a).
+    RegenIgnored,
+    /// A regeneration shield is not consumed on its first use (CR 701.19a).
+    RegenNeverOnce,
+    /// Regenerating a permanent does not tap it (CR 701.19a).
+    RegenStaysUntapped,
+    /// Regenerating a permanent does not remove damage marked on it (CR 701.19a).
+    RegenKeepsDamage,
+    /// Regenerating an attacking or blocking creature does not remove it from combat (CR 701.19a).
+    RegenStaysInCombat,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -74,16 +84,44 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ShieldChoiceIgnored, &["615.7"]),
     (M::ShieldNeverOnce, &["615.8"]),
     (M::AskedFromWrongSeat, &["101.4"]),
+    (M::RegenIgnored, &["701.19", "701.19a"]),
 ];
 
 /// Claim-scoped wrong engines of this group: `ShieldAmountIgnored` targets
 /// only scenarios that pass a non-greedy split amount (the `owner624` "next
-/// time" shield scenarios never pass an amount and must stay unaffected).
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::ShieldAmountIgnored,
-    &["615.7"],
-    &["owner569-a-finite-shield-is-split-by-the-players-amounts"],
-)];
+/// time" shield scenarios never pass an amount and must stay unaffected), and
+/// each per-effect regeneration mutant targets the scenarios exercising its
+/// specific part of CR 701.19a.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ShieldAmountIgnored,
+        &["615.7"],
+        &["owner569-a-finite-shield-is-split-by-the-players-amounts"],
+    ),
+    (
+        M::RegenNeverOnce,
+        &["701.19a"],
+        &["regeneration-shield-is-used-up-by-the-first-destruction"],
+    ),
+    (
+        M::RegenStaysUntapped,
+        &["701.19a"],
+        &[
+            "regeneration-replaces-destruction-with-tap",
+            "regeneration-removes-all-damage",
+        ],
+    ),
+    (
+        M::RegenKeepsDamage,
+        &["701.19a"],
+        &["regeneration-removes-all-damage"],
+    ),
+    (
+        M::RegenStaysInCombat,
+        &["701.19a"],
+        &["regeneration-removes-an-attacker-from-combat"],
+    ),
+];
 
 /// A field's place after the applied-set bytes, as `replace::Off` reads it.
 const fn rel(field: usize) -> usize {
@@ -160,13 +198,66 @@ impl<G: Layout> Game<G> {
         }
     }
 
-    /// After a decision verb, under `AppliedSetsDropped`, the waiting rows
-    /// lose their applied sets.
+    /// After an action, applies the active `replace` group's post-action
+    /// mutation (`AppliedSetsDropped` or one of the regeneration mutants).
     pub(super) fn replace_after(&mut self, b: &Before) -> Result<(), Refusal> {
         if self.mutation == Mutation::AppliedSetsDropped && b.decided {
             self.drop_applied()?;
         }
+        self.regen_after(b);
         Ok(())
+    }
+
+    /// Undoes one of regeneration's three replacement actions on any permanent
+    /// that regenerated during the action (CR 701.19a).
+    fn regen_after(&mut self, b: &Before) {
+        use gx_state::event::EventKind;
+        use gx_state::zone::status;
+        const IN_COMBAT: u16 = status::ATTACKING | status::BLOCKING;
+        if !matches!(
+            self.mutation,
+            Mutation::RegenStaysUntapped
+                | Mutation::RegenKeepsDamage
+                | Mutation::RegenStaysInCombat
+        ) || self.log.of(EventKind::ShieldUse as u8) <= b.shield_uses
+        {
+            return;
+        }
+        let edits: Vec<(usize, u16, u16)> = self
+            .g
+            .regions()
+            .slots
+            .iter()
+            .zip(&b.slots)
+            .enumerate()
+            .filter_map(|(si, (s, o))| {
+                if s.zone != o.zone || s.incarnation != o.incarnation {
+                    return None;
+                }
+                match self.mutation {
+                    Mutation::RegenStaysUntapped
+                        if o.status & status::TAPPED == 0 && s.status & status::TAPPED != 0 =>
+                    {
+                        Some((si, s.status & !status::TAPPED, s.damage))
+                    }
+                    Mutation::RegenKeepsDamage if o.damage > 0 && s.damage == 0 => {
+                        Some((si, s.status, o.damage))
+                    }
+                    Mutation::RegenStaysInCombat
+                        if o.status & IN_COMBAT != 0 && s.status & IN_COMBAT == 0 =>
+                    {
+                        Some((si, s.status | (o.status & IN_COMBAT), s.damage))
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
+        for (si, st, dmg) in edits {
+            self.write_slot(si, |s| {
+                s.status = st;
+                s.damage = dmg;
+            });
+        }
     }
 
     /// Clears every waiting run's applied set in the top `Replace` frame.

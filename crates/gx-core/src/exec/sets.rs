@@ -15,7 +15,7 @@ use gx_state::event::emit::{COLLECT_NONE, frame_set, set_tail};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, position, zone_of};
@@ -385,7 +385,8 @@ impl Exec<'_> {
     /// way"): the tail collects the batch (the sweep sets each moved slot's
     /// bit), and a member a replacement sent elsewhere (614.1a) is dropped.
     /// For `Cause::Destroy`, only permanents on the battlefield that are not
-    /// indestructible are staged (CR 701.8a, 702.12b).
+    /// indestructible are staged (CR 701.8a, 702.12b); a phased-out member is
+    /// staged for no cause at all (CR 702.26b).
     fn move_set<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -421,15 +422,20 @@ impl Exec<'_> {
         while let Some(o) = Self::member_from(g, t, reg, si) {
             let r = ObjRef::from_u32(o);
             si = r.slot as usize + 1;
-            let (zn, owner) = g
+            let (zn, owner, st) = g
                 .regions()
                 .slots
                 .get(r.slot as usize)
-                .map_or((zone::NONE, 0), |s| (s.zone, s.owner()));
+                .map_or((zone::NONE, 0, 0), |s| (s.zone, s.owner(), s.status));
             // CR 701.8a, 702.12b: only a non-indestructible permanent is destroyed.
             if destroy
                 && (zn != zone::battlefield(n) || self.indestructible(g, d, r.slot as usize, pc)?)
             {
+                continue;
+            }
+            // CR 702.26b: a phased-out permanent is treated as though it does
+            // not exist and cannot be affected, whatever the cause.
+            if zn == zone::battlefield(n) && st & status::PHASED_OUT != 0 {
                 continue;
             }
             let to = zone_of(zop as u8, owner as usize, n).ok_or(bad)?;

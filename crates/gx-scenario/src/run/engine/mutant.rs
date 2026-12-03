@@ -332,6 +332,11 @@ impl HookPlan {
             ) => Self::NONE,
 
             // Wave-1 groups with before/after hooks, by snapshot need.
+            Mutation::Replace(
+                replace::M::RegenStaysUntapped
+                | replace::M::RegenKeepsDamage
+                | replace::M::RegenStaysInCombat,
+            ) => Self::w1(true, false, false),
             Mutation::Rules(_)
             | Mutation::Replace(_)
             | Mutation::Leave(_)
@@ -397,6 +402,8 @@ pub(super) struct Before {
     hidden: Hidden,
     /// Turns begun before the action.
     turns: u32,
+    /// `ShieldUse` events logged before the action (CR 701.19a mutants).
+    shield_uses: u32,
     /// The turn's step (`dsl::STEPS` index) before the action.
     cursor: u8,
     /// The turn plan's step counter (`turn_plan.step_no`) before the action.
@@ -467,6 +474,7 @@ impl<G: Layout> Game<G> {
         let mut b = Before {
             decided,
             turns: self.log.of(gx_state::event::EventKind::TurnBegin as u8),
+            shield_uses: self.log.of(gx_state::event::EventKind::ShieldUse as u8),
             ..Before::default()
         };
         let seat = regs[0] as usize;
