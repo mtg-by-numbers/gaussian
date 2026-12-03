@@ -28,9 +28,9 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx, Instr, Opcode, REGS};
 use gx_state::event::{EmitStore, Event, EventKind as K, Purpose, SourceFlag, counter, tally};
 use gx_state::journal::{FullLog, Journal};
-use gx_state::rng::{ChanceError, ChanceSource, MAX_SHUFFLE, Rng, Xoshiro256};
+use gx_state::rng::{ChanceError, ChanceSource, Rng, Xoshiro256};
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, PullCx, Source};
 
 mod arith;
@@ -46,6 +46,7 @@ pub(crate) mod faces;
 mod follow;
 mod library;
 mod mana;
+mod obj_ops;
 mod pay;
 mod route;
 mod seat_ops;
@@ -55,6 +56,7 @@ pub use codes::{position, zone_code};
 use counters::counters_on;
 pub use error::ExecError;
 use error::derive_err;
+use obj_ops::live_existing;
 pub use sets::{cast_flag, set_op};
 
 /// Values below this in an `obj` operand are seats, not ObjRefs.
@@ -478,46 +480,6 @@ impl<'w> Exec<'w> {
         }
     }
 
-    /// Stages a `Shuffle` of `seat`'s library of `len` cards (CR 701.24a).
-    fn shuffle<G: EmitStore + ?Sized, C: ChanceSource>(
-        &mut self,
-        g: &mut G,
-        src: &mut C,
-        seat: u8,
-        pc: u16,
-    ) -> Result<(), ExecError> {
-        let len = {
-            let r = g.regions();
-            zone::segment(r.order, r.zones, r.index, zone::library(seat as usize)).len()
-        };
-        let at = self.payload;
-        if len > MAX_SHUFFLE {
-            return Err(ExecError::Staging(pc));
-        }
-        let store = self.store_draw(g, src, pc)?;
-        if store.is_none() {
-            self.sync(g, src, pc)?;
-        }
-        let order = self
-            .work
-            .payload
-            .get_mut(at..at + len)
-            .ok_or(ExecError::Staging(pc))?;
-        let next = if let Some(mut store) = store {
-            store
-                .shuffle(order)
-                .map_err(|err| ExecError::Chance { pc, err })?;
-            Some(store.state)
-        } else {
-            src.shuffle(order)
-                .map_err(|err| ExecError::Chance { pc, err })?;
-            Self::after(src)
-        };
-        self.stage(Event::shuffle(0, seat, at as u32, C::FLAG), pc)?;
-        self.commit(len, next);
-        Ok(())
-    }
-
     // ------------------------------------------------ ops
 
     /// Runs one op; `Some(result)` when the routine returns.
@@ -644,7 +606,7 @@ impl<'w> Exec<'w> {
             }
             // ---------------- zone moves (CR 400, 701)
             Opcode::Move => {
-                let Some(si) = live(g, get!(a)) else {
+                let Some(si) = self.find_for_action(g, get!(a)) else {
                     return Ok(None);
                 };
                 let zop = Self::imm(b);
@@ -694,15 +656,19 @@ impl<'w> Exec<'w> {
                 self.discard_step(g, d, routine, ins, pc)?
             }
             Opcode::Destroy | Opcode::Sacrifice | Opcode::Exile | Opcode::Discard => {
-                let Some(si) = live(g, get!(a)) else {
+                let Some(si) = (if op == Opcode::Exile {
+                    self.find_for_action(g, get!(a))
+                } else {
+                    live_existing(g, get!(a))
+                }) else {
                     return Ok(None);
                 };
                 let n = g.regions().n;
-                let (inc, zn, owner, st) = {
+                let (inc, zn, owner) = {
                     let Some(s) = g.regions().slots.get(si) else {
                         return Ok(None);
                     };
-                    (s.incarnation, s.zone, s.owner() as usize, s.status)
+                    (s.incarnation, s.zone, s.owner() as usize)
                 };
                 // CR 701.21a: the sacrificing seat must control the permanent,
                 // by layer 2 (`chars`, D12; REVIEW-main F7).
@@ -739,13 +705,10 @@ impl<'w> Exec<'w> {
                     _ => (zn != zone::NONE, zone::exile(n), Cause::Exile), // CR 406.7
                 };
                 // CR 702.12b: an indestructible permanent is not destroyed.
+                // CR 702.26b: phased-out permanents were already excluded by
+                // `live_existing` / `find_for_action`.
                 let from_ok =
                     from_ok && !(op == Opcode::Destroy && self.indestructible(g, d, si, pc)?);
-                // CR 702.26b: a phased-out permanent is treated as though it
-                // does not exist and cannot be affected, so a destroy,
-                // sacrifice or exile skips it (`DISCARD` reads the hand).
-                let from_ok =
-                    from_ok && !(zn == zone::battlefield(n) && st & status::PHASED_OUT != 0);
                 if from_ok {
                     let obj = ObjRef {
                         slot: si as u16,
@@ -824,43 +787,11 @@ impl<'w> Exec<'w> {
                 }
             }
             Opcode::Draw => self.draw::<J, L, G>(g, d, log, routine, ins, pc)?,
-            Opcode::Shuffle => {
-                let s = Self::seat(g, get!(a), pc, op)?;
-                // The order is drawn against the library as it is now; rows
-                // staged before it in an open batch could change its length (F4).
-                self.need_flush(pc)?;
-                self.shuffle(g, chance, s, pc)?;
-            }
+            Opcode::Shuffle => self.shuffle_op(g, chance, routine, ins, pc)?,
             // ---------------- mana (CR 106.4)
             Opcode::AddMana => self.add_mana(g, routine, ins, pc)?,
             // ---------------- status (CR 701.26)
-            Opcode::Tap | Opcode::Untap => {
-                let Some(si) = live(g, get!(a)) else {
-                    return Ok(None);
-                };
-                let (inc, zn, st) = {
-                    let Some(s) = g.regions().slots.get(si) else {
-                        return Ok(None);
-                    };
-                    (s.incarnation, s.zone, s.status)
-                };
-                let n = g.regions().n;
-                let tapped = st & status::TAPPED != 0;
-                // CR 701.26a: only an untapped permanent taps; only a tapped one untaps.
-                if zn == zone::battlefield(n) && tapped == (op == Opcode::Untap) {
-                    let obj = ObjRef {
-                        slot: si as u16,
-                        incarnation: inc,
-                    }
-                    .to_u32();
-                    let ev = if op == Opcode::Tap {
-                        Event::tap(0, obj)
-                    } else {
-                        Event::untap(0, obj)
-                    };
-                    self.stage(ev, pc)?;
-                }
-            }
+            Opcode::Tap | Opcode::Untap => self.tap_untap(g, routine, ins, pc)?,
             // ---------------- counters (CR 122)
             Opcode::AddCounters | Opcode::RemoveCounters => self.counters(g, routine, ins, pc)?,
             Opcode::MoveCounters => self.move_counters(g, routine, ins, pc)?,
@@ -908,21 +839,7 @@ impl<'w> Exec<'w> {
                 }
                 self.deal_damage(g, [src, to, n], pc)?;
             }
-            Opcode::RemoveDamage => {
-                let o = get!(a);
-                let Some(si) = live(g, o) else {
-                    return Ok(None);
-                };
-                let n = amount(get!(b));
-                let have = g.regions().slots.get(si).map_or(0, |s| s.damage as u32);
-                // Removing no damage (or a negative amount, CR 107.1b) is nothing.
-                if have == 0 || n == 0 {
-                    return Ok(None);
-                }
-                // `ClearDamage` b: the amount removed, 0 for all (F18).
-                let b = if n >= have { 0 } else { n };
-                self.stage(Event::new(K::ClearDamage, 0).with_a(o).with_b(b), pc)?;
-            }
+            Opcode::RemoveDamage => self.remove_damage(g, routine, ins, pc)?,
             // ---------------- coins and dice (CR 705, 706)
             Opcode::Flip => {
                 let s = Self::seat(g, get!(b), pc, op)?;

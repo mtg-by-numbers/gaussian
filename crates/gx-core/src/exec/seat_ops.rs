@@ -23,7 +23,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine, SEAT_LIMIT, amount, each, live};
+use super::{Exec, ExecError, Routine, SEAT_LIMIT, amount, each, live_existing};
 
 impl Exec<'_> {
     /// `DRAW`: CR 121.2 draws one card at a time, each in its own batch.
@@ -145,7 +145,7 @@ impl Exec<'_> {
             }
             Event::new(kind, 0).with_seat(s).with_c(cw)
         } else {
-            match live(g, o) {
+            match live_existing(g, o) {
                 Some(si) => {
                     // CR 122.1: a counter is never put on or removed from an ability.
                     if g.regions()

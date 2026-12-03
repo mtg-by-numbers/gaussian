@@ -16,7 +16,7 @@ use gx_prog::op::Instr;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
 
-use super::{Exec, ExecError, Routine, live};
+use super::{Exec, ExecError, Routine, live_existing};
 
 /// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
 pub(super) fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
@@ -68,7 +68,7 @@ impl Exec<'_> {
         if id == 0 || id > 0xff {
             return Err(ExecError::Operand { pc, op });
         }
-        let (Some(fs), Some(ts)) = (live(g, from), live(g, to)) else {
+        let (Some(fs), Some(ts)) = (live_existing(g, from), live_existing(g, to)) else {
             return Ok(());
         };
         // CR 122.5, 122.1: counters cannot move onto the same object or to/from an ability.

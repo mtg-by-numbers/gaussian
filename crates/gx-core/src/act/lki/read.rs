@@ -139,7 +139,11 @@ pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Opt
 
 /// Finds the held `Lki` row of `obj` directly from its stored LKI row index
 /// inside event group `group_at` (CR 603.10a, 608.2h, 400.7).
-fn group_lki_row<G: EmitStore + ?Sized>(g: &mut G, group_at: u16, obj: u32) -> Option<Lki> {
+pub(crate) fn group_lki_row<G: EmitStore + ?Sized>(
+    g: &mut G,
+    group_at: u16,
+    obj: u32,
+) -> Option<Lki> {
     let (first, count) = stack_word::run(group_at)?;
     let r = g.regions();
     for &t in r.targets.get(first..first + count)? {

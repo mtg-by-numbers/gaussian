@@ -35,7 +35,7 @@ use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::face_down;
 use gx_view::derive::{Buffer, Source};
 
-use super::super::{Exec, ExecError, live};
+use super::super::{Exec, ExecError, each, live};
 use super::At;
 use crate::control::choose::kind as choose_kind;
 
@@ -108,6 +108,11 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
+                // CR 800.4a, 101.3: a seat that left the game creates no emblem.
+                if each::left(g, seat) {
+                    self.kill(a);
+                    return Ok(());
+                }
                 let card = Self::imm(a);
                 self.stage_create(g, card, seat, pc)
             }

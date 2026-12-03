@@ -39,7 +39,7 @@ use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone;
 
-use super::{Exec, ExecError, Routine, live};
+use super::{Exec, ExecError, Routine, live_existing};
 
 /// u32 words of the largest locked set (S/32 at eight seats, S = 1,024).
 const LOCKED_WORDS_MAX: usize = 32;
@@ -52,10 +52,10 @@ fn free(words: &[u32], i: usize) -> bool {
     words.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) != 0)
 }
 
-/// Whether `obj` is a live permanent on the battlefield.
+/// Whether `obj` is a live, phased-in permanent on the battlefield (CR 702.26b).
 fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> bool {
     let n = g.regions().n;
-    live(g, obj)
+    live_existing(g, obj)
         .and_then(|si| g.regions().slots.get(si))
         .is_some_and(|s| s.zone == zone::battlefield(n))
 }
@@ -237,7 +237,10 @@ impl Exec<'_> {
             _ => return Err(bad),
         };
         let scope = if set == 0 {
-            let Some(si) = self.val(routine, b, pc, op)?.and_then(|v| live(g, v)) else {
+            let Some(si) = self
+                .val(routine, b, pc, op)?
+                .and_then(|v| live_existing(g, v))
+            else {
                 return Ok(());
             };
             let inc = g.regions().slots.get(si).map_or(0, |s| s.incarnation);

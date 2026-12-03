@@ -39,7 +39,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
-use super::{Exec, ExecError, Routine, live};
+use super::{Exec, ExecError, Routine};
 use crate::control::choose::kind;
 use gx_view::ce::part::{Face, layout};
 
@@ -148,7 +148,10 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         let bad = ExecError::Operand { pc, op };
-        let Some(si) = self.val(routine, a, pc, op)?.and_then(|o| live(g, o)) else {
+        let Some(si) = self
+            .val(routine, a, pc, op)?
+            .and_then(|o| self.find_for_action(g, o))
+        else {
             return Ok(());
         };
         let Some(s) = self.val(routine, b, pc, op)? else {
