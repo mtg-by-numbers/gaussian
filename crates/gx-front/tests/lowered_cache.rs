@@ -128,10 +128,36 @@ fn a_write_into_a_missing_directory_leaves_nothing() {
     assert!(!has_tmp_file(&dir));
 }
 
+#[test]
+fn a_write_into_a_read_only_directory_leaves_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // A shared census lands in read-only runfiles (D-AP12): a reader that
+    // re-derives must read on, never fail on the write.
+    let dir = scratch("cache-write-readonly");
+    let path = dir.join("lowered-readonly.jsonl");
+    let original = std::fs::metadata(&dir).expect("metadata").permissions();
+    let mut readonly = original.clone();
+    readonly.set_mode(0o555);
+    std::fs::set_permissions(&dir, readonly).expect("make the directory read-only");
+
+    write_atomic(&path, &seal(b"a\n"));
+
+    std::fs::set_permissions(&dir, original).expect("restore the directory");
+    assert!(!path.exists());
+    assert!(!has_tmp_file(&dir), "leftover .tmp- file in {dir:?}");
+}
+
 /// Files under `src/` that are not lowering inputs: the module list, the
 /// key's own hash (a change there changes every key already) and the key's
 /// tests.
-const NOT_LOWERING_INPUTS: [&str; 3] = ["lib.rs", "sha256.rs", "lower/key_tests.rs"];
+const NOT_LOWERING_INPUTS: [&str; 4] = [
+    "lib.rs",
+    "sha256.rs",
+    "lower/key_tests.rs",
+    // The shared census binary (D-AP12): a reader of the lowering, not an input.
+    "bin/gx-census.rs",
+];
 
 /// Every `.rs` file under `src/`, named the way [`LOWER_SOURCES`] names it:
 /// relative to `src/lower/`, so a file directly under `src/` is `../<name>.rs`.

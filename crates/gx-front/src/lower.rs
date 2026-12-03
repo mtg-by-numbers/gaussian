@@ -14,6 +14,8 @@
 
 pub mod ability;
 pub mod cache;
+mod census;
+pub mod census_out;
 pub mod class;
 pub mod dedup;
 pub mod effects;
@@ -54,7 +56,9 @@ pub mod yard_cast;
 use crate::census::{Census, Schema};
 use crate::json::Value;
 use crate::ogram::{FaceRec, Release};
-use cache::{cache_path, verdicts_cache_path};
+use cache::verdicts_cache_path;
+use census::{MEMO_INIT, MEMO_LOWERED, MEMO_VERDICTS, census_beside, memo_get, memo_put};
+pub use census_out::census_into;
 pub use class::ClassLevel;
 pub(crate) use dedup::{keyword_redundant, push_ability};
 use gx_ir::ability::{Ability, Limits};
@@ -64,8 +68,7 @@ use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::CardType;
 pub use index::cached_shared;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// The kinds the lowering has a case for (a case may still refuse the
 /// node's arrangement by shape).
@@ -456,104 +459,17 @@ pub struct CensusRun {
     pub token_faces: Vec<(String, Vec<String>)>,
 }
 
-type LoweredMemo = Vec<(PathBuf, Arc<Vec<Lowered>>)>;
-type VerdictsMemo = Vec<(PathBuf, Arc<Verdicts>)>;
-
-static MEMO_LOWERED: Mutex<LoweredMemo> = Mutex::new(Vec::new());
-static MEMO_VERDICTS: Mutex<VerdictsMemo> = Mutex::new(Vec::new());
-static MEMO_INIT: Mutex<()> = Mutex::new(());
-
-fn memo_get<T>(memo: &Mutex<Vec<(PathBuf, Arc<T>)>>, dir: &Path) -> Option<Arc<T>> {
-    memo.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .find(|(d, _)| d == dir)
-        .map(|(_, v)| Arc::clone(v))
-}
-
-fn memo_put<T>(memo: &Mutex<Vec<(PathBuf, Arc<T>)>>, dir: &Path, val: Arc<T>) {
-    let mut m = memo.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, slot)) = m.iter_mut().find(|(d, _)| d == dir) {
-        *slot = val;
-    } else {
-        m.push((dir.to_path_buf(), val));
-    }
-}
-
-fn census_inner(rel: &Release, collect_tokens: bool) -> Result<CensusRun, crate::ogram::Error> {
-    let schema = Schema::new(&rel.schema).ok_or(crate::ogram::Error::Pin("schema types"))?;
-    type Entry = (usize, Result<Lowered, Vec<Refusal>>, Vec<u8>);
-    let mut by_card: BTreeMap<String, Entry> = BTreeMap::new();
-    let mut token_faces = Vec::new();
-    rel.faces(|f, line| {
-        if !f.pool {
-            return;
-        }
-        if collect_tokens {
-            let profs = tokens::face_profiles(&f.card);
-            if !profs.is_empty() {
-                token_faces.push((f.oracle_id.clone(), profs));
-            }
-        }
-        let e = by_card
-            .entry(f.oracle_id.clone())
-            .or_insert((0, Err(Vec::new()), Vec::new()));
-        e.0 += 1;
-        if e.0 > 1 {
-            e.1 = Err(vec![format!("Layout::{}", f.layout)]);
-            return;
-        }
-        e.1 = judge(&schema, f);
-        if e.1.is_ok() {
-            e.2 = line.to_vec();
-        }
-    })?;
-    let mut c = Census::default();
-    let mut cards = Vec::new();
-    let mut verdicts = BTreeMap::new();
-    let mut raw = Vec::new();
-    for (id, (_, r, line)) in by_card {
-        match r {
-            Ok(l) => {
-                c.count(Ok(()));
-                cards.push(l);
-                verdicts.insert(id, Vec::new());
-                raw.extend_from_slice(&line);
-                raw.push(b'\n');
-            }
-            Err(ks) => {
-                verdicts.insert(id, ks.clone());
-                c.count(Err(ks));
-            }
-        }
-    }
-    let sealed = cache::seal(&raw);
-    cache::write_atomic(&cache_path(rel.dir()), &sealed);
-    index::write_sidecar(rel.dir(), &sealed, &cards);
-    if let Some(vraw) = cache::format_verdicts(&verdicts) {
-        cache::write_atomic(&verdicts_cache_path(rel.dir()), &cache::seal(&vraw));
-    }
-    memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(cards.clone()));
-    memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(verdicts.clone()));
-    Ok(CensusRun {
-        census: c,
-        cards,
-        verdicts,
-        token_faces,
-    })
-}
-
 /// Walks every pool face, lowers what it can and counts the rest by kind.
 /// Cards come back in Oracle-id order.
 pub fn census(rel: &Release) -> Result<(Census, Vec<Lowered>), crate::ogram::Error> {
-    let run = census_inner(rel, false)?;
+    let run = census_beside(rel, false)?;
     Ok((run.census, run.cards))
 }
 
 /// Walks every pool face once, returning the census, lowered cards, per-card
 /// verdicts and token-making profiles together.
 pub fn census_with_tokens(rel: &Release) -> Result<CensusRun, crate::ogram::Error> {
-    census_inner(rel, true)
+    census_beside(rel, true)
 }
 
 /// Every pool card's refusal kinds by Oracle id, empty when it lowers: the
@@ -573,7 +489,7 @@ pub fn verdicts(rel: &Release) -> Result<Verdicts, crate::ogram::Error> {
         memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(out.clone()));
         return Ok(out);
     }
-    Ok(census_inner(rel, false)?.verdicts)
+    Ok(census_beside(rel, false)?.verdicts)
 }
 
 /// The lowerable pool cards, from the cache [`census`] writes, else by
@@ -590,7 +506,7 @@ pub fn cached(rel: &Release) -> Result<Vec<Lowered>, crate::ogram::Error> {
         memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(out.clone()));
         return Ok(out);
     }
-    Ok(census_inner(rel, false)?.cards)
+    Ok(census_beside(rel, false)?.cards)
 }
 
 /// Lowered cards and per-card verdicts together: uses the caches when both
@@ -625,12 +541,12 @@ pub fn cached_with_verdicts(
                     memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(c.clone()));
                     c
                 }
-                None => return census_inner(rel, false).map(|r| (r.cards, r.verdicts)),
+                None => return census_beside(rel, false).map(|r| (r.cards, r.verdicts)),
             },
         };
         return Ok((c, v));
     }
-    let run = census_inner(rel, false)?;
+    let run = census_beside(rel, false)?;
     Ok((run.cards, run.verdicts))
 }
 
