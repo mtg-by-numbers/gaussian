@@ -289,8 +289,10 @@ compare. Three readings of the design above:
   `target::legal` and the candidate listing test and the card-type test ignores.
 
 - **Event group** (`ObjSet::EventGroup`, `Filter::EVENT_GROUP`, `atom::EVENT_GROUP`;
-  CR 603.2c, 603.10a): valid only inside a "one or more" batch trigger
-  (`TriggerEvent::Batch`). Rather than scanning slots or using `set[0]`,
+  CR 603.2, 603.2c, 603.10a): valid in a triggered ability whose event names an
+  object, a "one or more" batch trigger (`TriggerEvent::Batch`) or a trigger
+  with no batch word, whose group holds the one member the event names. Rather
+  than scanning slots or using `set[0]`,
   `FOR_EACH_OBJ`, `NEXT` and `COUNT` iterate the resolving ability's event-group
   run in `store.targets` (carried from `Pending.group_at` through `Slot.choice_at`
   to `Exec.group`, [08](08-triggers.md)), yielding exact pre-move `ObjRef`s so
@@ -1796,7 +1798,7 @@ sandbox, only means it is computed in memory.
 | a filter's DNF exceeds 4 clauses | none | shared atoms stay in the signature, the rest goes residual (slower, still correct) |
 | an object carries more than 4 subtypes | 205.3 | a face with more refuses its card at compile (`engine:subtypes past four`); a layer-4 change past four is a capacity stall, counted, until the `chars` spill pool ([06](06-layers.md)) is built |
 | a keyword has no contract row | 702 | refuse the card, kind `keyword` |
-| a batch trigger reads its event group on an event with no object subject (damage, draw, life, step, manifest dread, ring) | none | refuse, `engine:event group without a batch of objects` |
+| a trigger reads its event group on an event with no object subject (damage, draw, life, step, manifest dread, ring) | none | refuse, `engine:event group without a batch of objects` |
 | a keyword grant whose keyword has no signature bit (trample over planeswalkers, equip, fortify, enchant, morph, disguise) | none | refuse, `engine:keyword bit`: the grant would do nothing |
 
 </details>

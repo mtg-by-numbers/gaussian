@@ -83,15 +83,14 @@ fn a_mana_ability_with_priority_adds_at_once() {
 }
 
 /// CR 603.2c: reading `event-group` on a subject-less batch trigger (damage,
-/// draw) or a non-batch trigger is refused as `not-impl` naming 603.2c; an
-/// object-subject batch trigger (`dies batch`) still runs.
+/// draw) is refused as `not-impl` naming 603.2c; an object-subject batch
+/// trigger (`dies batch`) and a single-event trigger (`dies`) run (CR 603.2).
 #[test]
 fn event_group_on_subjectless_batch_trigger_is_not_impl() {
-    let pin = Pin::parse("603.2c\n");
+    let pin = Pin::parse("603.2c\n603.2\n");
     for trig in [
         "triggered combat-damage batch \"COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET\" filter \"event-group\"",
         "triggered draw batch \"COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET\" filter \"event-group\"",
-        "triggered dies \"COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET\" filter \"event-group\"",
     ] {
         let text = format!(
             "scenario t\ncites 603.2c\nsource cr-rule 603.2c\nseats 2\n\
@@ -109,10 +108,17 @@ fn event_group_on_subjectless_batch_trigger_is_not_impl() {
             "{trig}: expected 603.2c in {ps:?}"
         );
     }
-    let ok_text = "scenario t\ncites 603.2c\nsource cr-rule 603.2c\nseats 2\n\
-         def \"Bell\" enchantment triggered dies batch \"COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET\" filter \"event-group\"\n\
-         [setup]\ncard p1 battlefield \"Bell\" as @b\nturn p1 main1\n\
-         [expect]\nlife p1 20\n";
-    let sc = dsl::parse(ok_text).unwrap();
-    assert_eq!(run::run(&sc, &pin, &mut CoreEngine::new()), Outcome::Pass);
+    for trig in [
+        "triggered dies batch \"COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET\" filter \"event-group\"",
+        "triggered dies \"COUNT r0, #0; GAIN_LIFE ctx.controller, r0; RET\" filter \"event-group\"",
+    ] {
+        let text = format!(
+            "scenario t\ncites 603.2\nsource cr-rule 603.2\nseats 2\n\
+             def \"Bell\" enchantment {trig}\n\
+             [setup]\ncard p1 battlefield \"Bell\" as @b\nturn p1 main1\n\
+             [expect]\nlife p1 20\n"
+        );
+        let sc = dsl::parse(&text).unwrap_or_else(|p| panic!("parse {trig}: {p:?}"));
+        assert_eq!(run::run(&sc, &pin, &mut CoreEngine::new()), Outcome::Pass);
+    }
 }
