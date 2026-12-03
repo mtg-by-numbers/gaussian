@@ -20,7 +20,7 @@ pub const SHIELD_WORDS: usize = Shield::SIZE / 2;
 const ALL: u16 = 0xFFFF;
 
 /// The shield row's `flags` bits (07-shield.toml: regeneration, split
-/// asked, once; 07 "Shield lifetime").
+/// asked, once, body; 07 "Shield lifetime").
 pub mod shield_flag {
     /// A regeneration shield (CR 701.19).
     pub const REGENERATION: u8 = 1;
@@ -29,12 +29,16 @@ pub mod shield_flag {
     /// "The next time": the first use ends the shield, an "all" shield
     /// included (CR 615.8; REVIEW-main-c078104 F22).
     pub const ONCE: u8 = 4;
+    /// A replacement a resolution created: `rider` names its routine, the
+    /// program serves its definition (D-M1S-3; CR 614.1).
+    pub const BODY: u8 = 8;
 }
 
 impl<B: MarkOps> Regions<'_, B> {
     /// `ShieldAdd` (CR 615.1a, 615.7; 07 "Shields"): `c` the shield row to
     /// take (must be free), `a` the offset of the staged 8-word `Shield`
-    /// record in `payload` (`remaining` must be non-zero).
+    /// record in `payload` (`remaining` must be non-zero unless
+    /// [`shield_flag::BODY`] is set).
     pub(super) fn fold_shield_add(
         &mut self,
         ev: &Event,
@@ -53,7 +57,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let sh = payload
             .get(ev.a as usize..)
             .and_then(shield_from_words)
-            .filter(|s| s.remaining != 0)
+            .filter(|s| s.remaining != 0 || s.flags & shield_flag::BODY != 0)
             .ok_or(bad)?;
         // Journal, then write (a failed emit changes nothing).
         self.save_word(pool::SHIELD_FREE, k / 32, ev.batch)?;

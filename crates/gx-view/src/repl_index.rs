@@ -12,7 +12,9 @@
 //! Sources: every slot whose definition carries replacement entries (a
 //! visible battlefield card, or a commander outside the command zone, which
 //! carries the 903.9b rules entry), and every used shield row of the store
-//! (CR 615.7). A source's abilities are read through [`defs`]: a reserved
+//! (CR 615.7). A body shield row (`shield_flag::BODY`) takes its definition
+//! from the program by its creating routine (`Program::repl_routine`, D-M1S-3).
+//! A source's abilities are read through [`defs`]: a reserved
 //! stub card id's from [`stub`], a hand-built table of definitions keyed by
 //! the ids from [`stub::FIRST`] up, and any other card's from the program
 //! ([`crate::ce::part::Program::repl_defs`], read only when the program

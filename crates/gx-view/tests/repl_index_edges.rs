@@ -8,11 +8,14 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types::CREATURE;
-use gx_state::event::emit::{CREATE_TOKEN, RECORD_WORDS, ce_flag, dur, record_to_words};
+use gx_state::event::emit::{
+    CREATE_TOKEN, RECORD_WORDS, ce_flag, dur, record_to_words, shield_flag,
+};
 use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d07_replacement::Shield;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Rel, Static, copy_val, layer, layout};
@@ -30,6 +33,7 @@ const EMBLEM: u16 = 6;
 const R_COPY: u16 = 101;
 const R_REMOVE_ALL: u16 = 102;
 const R_STATIC_COPY: u16 = 103;
+const R_BODY_PREVENT: u16 = 7;
 
 const PREVENT: [ReplDef; 1] = [ReplDef {
     kind: K::DamageDealt,
@@ -144,6 +148,21 @@ impl Program for Prog {
             (WARDEN, 0) | (PROTO, 0) | (EMBLEM, 0) => &PREVENT,
             _ => &[],
         }
+    }
+    fn has_repl_routines(&self) -> bool {
+        true
+    }
+    fn repl_routine(&self, routine: u16) -> Option<ReplDef> {
+        (routine == R_BODY_PREVENT).then_some(ReplDef {
+            kind: K::DamageDealt,
+            zq: 0,
+            qualifier: qual::COMBAT,
+            class: class::OTHER,
+            flags: flags::PREVENTION,
+            routine: routine::code(routine::SHIELD, 0),
+            affected: filter::ANY,
+            source: filter::ANY,
+        })
     }
 }
 
@@ -452,6 +471,57 @@ fn command_zone_emblem_repl_defs_indexed_and_heard() {
         "command-zone emblem must be indexed in repl_index (CR 114.4)"
     );
     assert_ne!(idx.kinds() & K::DamageDealt.mask(), 0);
+    assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &Prog));
+    drop(guard);
+}
+
+#[test]
+fn a_body_row_indexes_the_def_its_routine_serves() {
+    let mut w = World::new();
+    w.g.shields[0] = Shield {
+        recipient: 0,
+        source: 0,
+        remaining: u16::MAX,
+        source_filter: 0,
+        rider: R_BODY_PREVENT,
+        bits_controller: 0,
+        flags: shield_flag::BODY,
+    };
+    w.g.shields_free[0] &= !1;
+
+    let guard = gx_alloc::check::arm();
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert_eq!(repl_index::count(&idx.live()), 1);
+    assert_ne!(idx.kinds() & K::DamageDealt.mask(), 0);
+    let e = idx.entry(0);
+    assert_eq!(e.shield, 0);
+    assert_eq!(e.class(), class::OTHER);
+    assert_ne!(e.flags() & flags::PREVENTION, 0);
+    assert_eq!(
+        (e.qualifier, e.affected_filter),
+        (qual::COMBAT, filter::ANY)
+    );
+    assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &Prog));
+    drop(guard);
+}
+
+#[test]
+fn a_body_row_with_no_served_def_writes_no_entry() {
+    let mut w = World::new();
+    w.g.shields[0] = Shield {
+        recipient: 0,
+        source: 0,
+        remaining: u16::MAX,
+        source_filter: 0,
+        rider: 99,
+        bits_controller: 0,
+        flags: shield_flag::BODY,
+    };
+    w.g.shields_free[0] &= !1;
+
+    let guard = gx_alloc::check::arm();
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert_eq!(repl_index::count(&idx.live()), 0);
     assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &Prog));
     drop(guard);
 }

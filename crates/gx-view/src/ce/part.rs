@@ -62,13 +62,9 @@ pub trait Program {
         let _ = card;
         layout::NORMAL
     }
-    /// Whether any card of the program has a layout other than normal
-    /// (split, flip, double-faced, meld, Adventurer) or a card with a
-    /// face-down cast ([`has_face_down_cast`](Self::has_face_down_cast)): a
-    /// fact of the program,
-    /// computed when it is built, never by a scan at play. False lets the
-    /// cast and land listings skip all face work (11 "Built decisions,
-    /// third build"); the default suits a program with no [`layout`] method.
+    /// Whether any card has a non-normal layout (split, flip, double-faced,
+    /// meld, Adventurer) or face-down cast ([`Self::has_face_down_cast`]):
+    /// precomputed when built so false skips face work (11 "Built decisions").
     fn has_faces(&self) -> bool {
         false
     }
@@ -108,11 +104,8 @@ pub trait Program {
     fn has_triggers(&self) -> bool {
         false
     }
-    /// Whether any card of the program has two or more mana abilities with
-    /// no cost but `{T}` (a choice of colours compiles to one ability per
-    /// colour): a fact computed when the program is built, so a game with
-    /// none counts each source's first ability only and pays nothing more
-    /// (05 "Mana potential"). False by default.
+    /// Whether any card has two or more `{T}`-only mana abilities (precomputed
+    /// so false counts only each source's first ability; 05 "Mana potential").
     fn has_flex_mana(&self) -> bool {
         false
     }
@@ -163,10 +156,8 @@ pub trait Program {
     fn has_entries(&self) -> bool {
         false
     }
-    /// How face `face` of card `card` enters the battlefield (CR 614.1c;
-    /// the w10-enter brief fills it). [`Entry::NONE`] by default.
-    ///
-    /// [`Entry::NONE`]: gx_prog::enter::Entry::NONE
+    /// How face `face` of card `card` enters the battlefield (CR 614.1c).
+    /// [`gx_prog::enter::Entry::NONE`] by default.
     fn entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
         let _ = (card, face);
         gx_prog::enter::Entry::NONE
@@ -229,33 +220,20 @@ pub trait Program {
         let _ = (routine, part);
         None
     }
-    /// For the modal spell whose effect routine is `routine`, the first
-    /// target index of each mode and one past the last (CR 700.2a,
-    /// 601.2c); empty for a spell that is not modal. A program fact read
-    /// only by a modal spell's mode and target stages, so `Spell` carries
-    /// no field for it and a spell that is not modal pays nothing (the
-    /// w10-modal brief overrides it). Empty by default.
+    /// Target index bounds per mode of modal spell `routine` (CR 700.2a,
+    /// 601.2c); empty when not modal.
     fn mode_targets(&self, routine: u16) -> &[u8] {
         let _ = routine;
         &[]
     }
-    /// For the modal spell whose effect routine is `routine`, how many modes
-    /// are chosen and the surcharge per mode past the first (CR 700.2,
-    /// 700.2d, 702.120a). Read only by a modal spell's mode stage and its
-    /// total. [`ModePick::ONE`] ("choose one") by default.
-    ///
-    /// [`ModePick::ONE`]: gx_prog::spell::ModePick::ONE
+    /// Modes chosen and per-extra-mode surcharge for modal spell `routine`
+    /// (CR 700.2, 700.2d, 702.120a). [`gx_prog::spell::ModePick::ONE`] by default.
     fn mode_pick(&self, routine: u16) -> gx_prog::spell::ModePick {
         let _ = routine;
         gx_prog::spell::ModePick::ONE
     }
-    /// The intervening "if" of the triggered ability whose effect routine
-    /// is `routine` (the routine of [`trigger`](Self::trigger)'s
-    /// `effect`), tested when its event occurs (CR 603.4). A program fact,
-    /// so `Trigger` carries no copy of it and a trigger without one pays
-    /// nothing (the w7-flow brief overrides it). [`Cond::NONE`] by default.
-    ///
-    /// [`Cond::NONE`]: gx_prog::spell::Cond::NONE
+    /// Intervening "if" condition of triggered ability `routine` (CR 603.4).
+    /// [`gx_prog::spell::Cond::NONE`] by default.
     fn trigger_cond(&self, routine: u16) -> gx_prog::spell::Cond {
         let _ = routine;
         gx_prog::spell::Cond::NONE
@@ -487,15 +465,21 @@ pub trait Program {
     fn has_repl_defs(&self) -> bool {
         false
     }
-    /// The replacement definitions of face `face` of card `card` (CR 614.1,
-    /// 615.1; `gx-view::repl_index` builds its entries from them, a reserved
-    /// stub id's coming from [`stub::defs`]). Read only when
-    /// [`has_repl_defs`](Self::has_repl_defs) is true. Empty by default.
-    ///
-    /// [`stub::defs`]: crate::repl_index::stub::defs
+    /// Replacement definitions of `(card, face)` (CR 614.1, 615.1; read only
+    /// when [`Self::has_repl_defs`] is true; stub ids come from
+    /// [`crate::repl_index::stub::defs`]).
     fn repl_defs(&self, card: u16, face: u8) -> &[crate::repl_index::ReplDef] {
         let _ = (card, face);
         &[]
+    }
+    /// Whether any routine serves a created replacement def (D-M1S-3).
+    fn has_repl_routines(&self) -> bool {
+        false
+    }
+    /// Created replacement definition for `routine` (D-M1S-3; CR 614.1).
+    fn repl_routine(&self, routine: u16) -> Option<crate::repl_index::ReplDef> {
+        let _ = routine;
+        None
     }
 }
 
@@ -736,6 +720,12 @@ macro_rules! forward_program {
         }
         fn repl_defs(&$s, card: u16, face: u8) -> &[$crate::repl_index::ReplDef] {
             $inner.repl_defs(card, face)
+        }
+        fn has_repl_routines(&$s) -> bool {
+            $inner.has_repl_routines()
+        }
+        fn repl_routine(&$s, routine: u16) -> Option<$crate::repl_index::ReplDef> {
+            $inner.repl_routine(routine)
         }
     };
 }

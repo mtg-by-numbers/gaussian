@@ -33,13 +33,17 @@
 //! rows and the stack segment. Nothing runs per event, decision or slot.
 
 use gx_prog::op::{Ctx, Instr, Opcode, REGS};
-use gx_state::event::emit::{ce_flag, ce_scope, dur, record_to_words, set_tail};
+use gx_state::event::emit::{
+    SHIELD_WORDS, ce_flag, ce_scope, dur, record_to_words, set_tail, shield_flag,
+};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeRecord;
+use gx_state::store::d07_replacement::Shield;
 use gx_state::zone;
+use gx_view::derive::Source;
 
-use super::{Exec, ExecError, Routine, live_existing};
+use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
 /// u32 words of the largest locked set (S/32 at eight seats, S = 1,024).
 const LOCKED_WORDS_MAX: usize = 32;
@@ -211,8 +215,71 @@ impl Exec<'_> {
         Ok(())
     }
 
+    /// Runs `ADD_EFFECT` (CR 611.2) or `SHIELD` (D-M1S-3; CR 614.1, 615.1).
+    pub(super) fn effect_step<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        match ins.op {
+            Opcode::Shield => self.shield_step(g, routine, ins, pc),
+            _ => self.add_effect_step(g, routine, ins, pc),
+        }
+    }
+
+    /// Runs `SHIELD` (D-M1S-3; CR 614.1, 615.1): stages a `ShieldAdd` for a
+    /// body row whose creating routine is the resolving stack object's.
+    fn shield_step<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        ins: &Instr,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let op = Opcode::Shield;
+        let bad = ExecError::Operand { pc, op };
+        let [a, b, _] = ins.args;
+        let Some(recipient) = self.val(routine, a, pc, op)? else {
+            return Ok(());
+        };
+        let Some(rem) = self.val(routine, b, pc, op)? else {
+            return Ok(());
+        };
+        let remaining = u16::try_from(rem).map_err(|_| bad)?;
+        // A recipient ObjRef that no longer resolves makes nothing (CR 608.2b, 400.7).
+        if recipient >= SEAT_LIMIT && live(g, recipient).is_none() {
+            return Ok(());
+        }
+        let sh = Shield {
+            recipient,
+            source: self
+                .ctx
+                .slots
+                .get(Ctx::Source as usize)
+                .copied()
+                .unwrap_or(0),
+            remaining,
+            source_filter: 0,
+            rider: self.routine_id(g),
+            bits_controller: self
+                .ctx
+                .slots
+                .get(Ctx::Controller as usize)
+                .map_or(0, |&s| s as u8),
+            flags: shield_flag::BODY,
+        };
+        let at = self.payload;
+        let ev = crate::replace::add_event(&*g, &sh, self.work.payload, at, 0)
+            .ok_or(ExecError::Staging(pc))?;
+        self.stage(ev, pc)?;
+        self.payload += SHIELD_WORDS;
+        Ok(())
+    }
+
     /// Runs `ADD_EFFECT` (CR 611.2).
-    pub(super) fn effect_step<G: EmitStore + ?Sized>(
+    fn add_effect_step<G: EmitStore + ?Sized>(
         &mut self,
         g: &mut G,
         routine: &Routine<'_>,

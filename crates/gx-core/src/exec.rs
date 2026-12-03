@@ -900,8 +900,8 @@ impl<'w> Exec<'w> {
             Opcode::Search | Opcode::Scry | Opcode::Surveil | Opcode::PutOntoBattlefield => {
                 self.library_step::<J, L, G>(g, d, log, routine, ins, pc)?
             }
-            // CR 611.2: a continuous effect from a resolution (`effect`).
-            Opcode::AddEffect => self.effect_step(g, routine, ins, pc)?,
+            // CR 611.2, 614.1: continuous effect or created shield (`effect`).
+            Opcode::AddEffect | Opcode::Shield => self.effect_step(g, routine, ins, pc)?,
             // CR 118.1: a payment an instruction makes (`pay`; the pay family's).
             Opcode::PayCost => self.pay_step(g, d, routine, ins, pc)?,
             // Any op no arm names: its family's (`route`), else `mana`'s.
