@@ -3,17 +3,9 @@
 //! "Algorithms": the order hook), over the copy `canon` writes.
 
 use super::choice_edges::snap_host_at;
-use super::{Parts, W, item, until_is_obj, used};
+use super::{Parts, PartsMut, W, item, until_is_obj, used};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
-use gx_state::store::d01_store_identity_zones::{CounterCell, Header, Lki, Slot};
-use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
-use gx_state::store::d06_layers::CeRecord;
-use gx_state::store::d07_replacement::Shield;
-use gx_state::store::d08_triggers::{Delayed, Pending, TrigMark};
-use gx_state::store::d10_combat::Combatant;
-use gx_state::store::d11_copy_faces::Pile;
-use gx_state::store::d15_everything_in::Sticker;
 use gx_state::zone::{self, END};
 
 /// An ObjRef-form value with its slot replaced by that slot's CIx;
@@ -53,28 +45,6 @@ fn permute_bits(src: &[u32], inv: &[u16], out: &mut [u32]) {
             }
         }
     }
-}
-
-/// The regions of `out` that `canon` rewrites.
-pub(super) struct PartsMut<'a> {
-    pub(super) header: &'a mut Header,
-    pub(super) slots: &'a mut [Slot],
-    pub(super) free: &'a mut [u32],
-    pub(super) order: &'a mut [u16],
-    pub(super) lki: &'a mut [Lki],
-    pub(super) pending: &'a mut [Pending],
-    pub(super) delayed: &'a mut [Delayed],
-    pub(super) trig: &'a mut [TrigMark],
-    pub(super) shields: &'a mut [Shield],
-    pub(super) ce: &'a mut [CeRecord],
-    pub(super) locked: &'a mut [u32],
-    pub(super) combatants: &'a mut [Combatant],
-    pub(super) targets: &'a mut [ObjRef],
-    pub(super) choices: &'a mut [u32],
-    pub(super) counters: &'a mut [CounterCell],
-    pub(super) links: &'a mut [LinkedAbilityRecord],
-    pub(super) piles: &'a mut [Pile],
-    pub(super) stickers: &'a mut [Sticker],
 }
 
 /// Rewrites the slot records' references and timestamps, the free bitmap
@@ -147,10 +117,13 @@ pub(super) fn rewrite_pools(w: &W<'_>, o: &mut PartsMut<'_>) {
     }
 }
 
-/// Rewrites counter cells' owners, locked sets, and every ranked timestamp;
-/// `next_ts` follows the last rank.
+/// Rewrites seat ring-bearer links, counter cells' owners, locked sets, and
+/// every ranked timestamp; `next_ts` follows the last rank.
 pub(super) fn rewrite_rest(p: &Parts<'_>, w: &W<'_>, o: &mut PartsMut<'_>) {
     let inv = &*w.inv;
+    for sf in o.seat_facts.iter_mut() {
+        sf.ring_bearer = re1(sf.ring_bearer, inv);
+    }
     for (i, c) in o.counters.iter_mut().enumerate() {
         if used(p.counters.1, i) {
             c.slot = inv.get(usize::from(c.slot)).copied().unwrap_or(c.slot);
