@@ -11,21 +11,24 @@ gx_alloc::install!();
 use std::sync::LazyLock;
 
 use gx_core::act::{self, Acted};
-use gx_core::chosen::{CHOSEN_TYPE_LINK, chosen_colour, chosen_type, colour};
+use gx_core::chosen::{CHOSEN_TYPE_LINK, MARK_PENDING, chosen_colour, chosen_type, colour};
 use gx_core::control::game::{self, Setup};
 use gx_core::control::step::none_used;
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal;
+use gx_core::replace::{MAX_ROWS, Rows, apnap_order};
 use gx_prog::enter::{Entry, flags};
 use gx_prog::subtype_kinds::ty;
-use gx_state::event::{EmitStore, Event};
+use gx_state::event::emit::CREATE_TOKEN;
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Part, Program};
-use gx_view::derive::PullCx;
+use gx_view::derive::{PullCx, ViewId};
+use gx_view::repl_index::{Bits, EMPTY};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -429,4 +432,161 @@ fn simultaneous_entry_choices_ask_in_apnap_order_without_repl_index_listener() {
     assert_eq!(w.g.slots[usize::from(high.slot)].zone, bf);
     assert_eq!(chosen_type(&mut *w.g, usize::from(high.slot)), Some(GOBLIN));
     assert_eq!(chosen_type(&mut *w.g, usize::from(low.slot)), Some(MERFOLK));
+}
+
+/// #1458 item 24 (CR 101.4, 614.12, 616.1): a follower (`AddCounters` or
+/// `Attach`) of a `CreateToken` in a mixed APNAP batch must bind to its
+/// creator's rank rather than the immediately preceding row's `last` rank, so
+/// it never rotates ahead of the `ZoneMove(Create)` and fails commit with
+/// `EmitError::Stale`.
+#[test]
+fn apnap_order_keeps_made_token_follower_after_its_creator_in_mixed_batch() {
+    for use_attach in [false, true] {
+        let mut w = W::new(13);
+        w.g.turn_plan.active = 0;
+        let bf = zone::battlefield(4);
+        let equip = w.card(CARD, 0, bf);
+        let p0 = w.card(FLAG, 0, zone::library(0));
+        let p0_made = ObjRef {
+            slot: p0.slot,
+            incarnation: zone::next_incarnation(p0.incarnation),
+        }
+        .to_u32();
+        let tok_slot = w.next;
+        w.next += 1;
+        let tok_made = ObjRef {
+            slot: tok_slot,
+            incarnation: zone::next_incarnation(w.g.slots[usize::from(tok_slot)].incarnation),
+        }
+        .to_u32();
+
+        let create_tok = Event::zone_move(
+            1,
+            u32::from(tok_slot) | u32::from(CARD) << 16,
+            pack_dest(bf, Pos::Top),
+            Cause::Create,
+        )
+        .with_b(u32::from(CARD) | 1u32 << 24)
+        .with_flags(CREATE_TOKEN);
+        let enter_p0 = Event::zone_move(1, p0.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+        let mark_p0 = Event::new(K::LinkSet, 1)
+            .with_a(p0_made)
+            .with_b(u32::from(CHOSEN_TYPE_LINK) | u32::from(MARK_PENDING) << 16);
+        let follower = if use_attach {
+            Event::new(K::Attach, 1)
+                .with_a(equip.to_u32())
+                .with_b(tok_made)
+        } else {
+            Event::new(K::AddCounters, 1)
+                .with_a(tok_made)
+                .with_c(1 | (1 << 8))
+        };
+
+        let mut evs = [Event::ZERO; MAX_ROWS];
+        let mut app: [Bits; MAX_ROWS] = [EMPTY; MAX_ROWS];
+        let mut rows = Rows {
+            ev: &mut evs,
+            applied: &mut app,
+            n: 0,
+            result: 0,
+        };
+        for ev in [create_tok, enter_p0, mark_p0, follower] {
+            rows.push(ev).unwrap();
+        }
+
+        {
+            let mut pcx = PullCx::new(&*BOOK, &mut *w.x);
+            pcx.pull(&*w.g, &mut *w.d, ViewId::Chars).unwrap();
+            apnap_order(&mut *w.g, &mut *w.d, &mut pcx, &mut rows).unwrap();
+        }
+
+        let ordered = rows.rows();
+        let pos_create = ordered
+            .iter()
+            .position(|e| e.event_kind() == Some(K::ZoneMove) && e.cause == Cause::Create as u8)
+            .expect("create token row present");
+        let pos_follower = ordered
+            .iter()
+            .position(|e| {
+                if use_attach {
+                    e.event_kind() == Some(K::Attach)
+                } else {
+                    e.event_kind() == Some(K::AddCounters)
+                }
+            })
+            .expect("follower row present");
+        assert!(
+            pos_follower > pos_create,
+            "use_attach={use_attach}: follower (at {pos_follower}) must remain after CreateToken (at {pos_create})"
+        );
+
+        for ev in ordered {
+            let mut ev = *ev;
+            if ev.event_kind() == Some(K::LinkSet) {
+                ev.b = u32::from(CHOSEN_TYPE_LINK) | u32::from(GOBLIN) << 16;
+            }
+            gx_state::event::emit::<Full, _, _>(&mut *w.g, &mut *w.d, &mut w.log, &ev, &[])
+                .expect("ordered batch commits without EmitError::Stale");
+        }
+    }
+}
+
+/// #1458 item 24 (CR 101.4, 616.1): an `AddCounters` row on an existing
+/// permanent controlled by Seat 0 (`SEAT_NONE`) does not reference an
+/// uncommitted made object, so `apnap_order` must rank it by its own decider
+/// (Seat 0 -> rank 0) rather than inheriting the preceding Seat 1 row's rank.
+#[test]
+fn apnap_order_ranks_existing_object_add_counters_by_own_decider() {
+    let mut w = W::new(17);
+    w.g.turn_plan.active = 0;
+    let bf = zone::battlefield(4);
+    let existing0 = w.card(CARD, 0, bf);
+    let c1 = w.card(CARD, 1, zone::library(1));
+    let p0 = w.card(FLAG, 0, zone::library(0));
+    let p0_made = ObjRef {
+        slot: p0.slot,
+        incarnation: zone::next_incarnation(p0.incarnation),
+    }
+    .to_u32();
+
+    let enter_c1 = Event::zone_move(1, c1.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+    let counters_existing0 = Event::new(K::AddCounters, 1)
+        .with_a(existing0.to_u32())
+        .with_c(1 | (1 << 8));
+    let enter_p0 = Event::zone_move(1, p0.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect);
+    let mark_p0 = Event::new(K::LinkSet, 1)
+        .with_a(p0_made)
+        .with_b(u32::from(CHOSEN_TYPE_LINK) | u32::from(MARK_PENDING) << 16);
+
+    let mut evs = [Event::ZERO; MAX_ROWS];
+    let mut app: [Bits; MAX_ROWS] = [EMPTY; MAX_ROWS];
+    let mut rows = Rows {
+        ev: &mut evs,
+        applied: &mut app,
+        n: 0,
+        result: 0,
+    };
+    for ev in [enter_c1, counters_existing0, enter_p0, mark_p0] {
+        rows.push(ev).unwrap();
+    }
+
+    {
+        let mut pcx = PullCx::new(&*BOOK, &mut *w.x);
+        pcx.pull(&*w.g, &mut *w.d, ViewId::Chars).unwrap();
+        apnap_order(&mut *w.g, &mut *w.d, &mut pcx, &mut rows).unwrap();
+    }
+
+    let ordered = rows.rows();
+    let pos_c1 = ordered
+        .iter()
+        .position(|e| e.event_kind() == Some(K::ZoneMove) && e.a == c1.to_u32())
+        .expect("Seat 1 move present");
+    let pos_counters = ordered
+        .iter()
+        .position(|e| e.event_kind() == Some(K::AddCounters) && e.a == existing0.to_u32())
+        .expect("existing Seat 0 AddCounters present");
+    assert!(
+        pos_counters < pos_c1,
+        "existing Seat 0 permanent AddCounters (at {pos_counters}) must get rank 0 and sort ahead of Seat 1 move (at {pos_c1})"
+    );
 }

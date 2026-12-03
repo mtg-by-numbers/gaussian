@@ -7,7 +7,8 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    CREATE_TOKEN, DECISION_PENDING, NO_BODY, frame, frame_bytes, frame_set, set_decision,
+    CREATE_TOKEN, DECISION_PENDING, NO_BODY, enter_face, frame, frame_bytes, frame_set,
+    set_decision,
 };
 use gx_state::event::verify::StoreFacets;
 use gx_state::event::{
@@ -402,6 +403,18 @@ fn create_makes_a_token() {
     );
     let bad = Event::zone_move(1, o, 0, Cause::Effect).with_flags(CREATE_TOKEN);
     assert!(em::<NoJournal>(&mut g, &mut d, bad, &[]).is_err());
+    let live_o = g.obj(400).unwrap().to_u32();
+    let bad_tapped = Event::zone_move(
+        1,
+        live_o,
+        pack_dest(zone::battlefield(4), Pos::Top),
+        Cause::Effect,
+    )
+    .with_flags(enter_face::CREATE_TAPPED);
+    assert_eq!(
+        em::<NoJournal>(&mut g, &mut d, bad_tapped, &[]),
+        Err(EmitError::BadOperand(K::ZoneMove))
+    );
 }
 
 /// F4: a draw for a seat at or above N is refused, never a panic.

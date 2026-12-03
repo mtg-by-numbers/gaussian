@@ -9,13 +9,13 @@ use core::cell::Cell;
 
 use gx_compile::layout::types::{CREATURE, LAND};
 use gx_core::act::{self, Acted};
-use gx_prog::enter::{Entry, Grant};
+use gx_prog::enter::{Entry, Grant, flags};
 use gx_prog::filter::Subtypes;
 use gx_state::event::{EmitStore, Event};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::{ObjRef, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Program};
 use gx_view::derive::{PullCx, Source, Work};
 use gx_view::sba_cand::{counter, counters_in};
@@ -28,6 +28,7 @@ const SUB_ANGEL: u16 = 1;
 const FONT_SERAPH: u16 = 501;
 const DAWN_ANGEL: u16 = 502;
 const MEADOW: u16 = 503;
+const TAPPED_MEADOW: u16 = 504;
 
 const FONT_GRANTS: [Grant; 1] = [Grant {
     types_any: 0,
@@ -38,17 +39,21 @@ const FONT_GRANTS: [Grant; 1] = [Grant {
     per_subtype: SUB_ANGEL,
 }];
 
-/// A program that has grant cards but no own entry, so every staging pass it
-/// takes is a grant pass; `reads` counts the `entry_grants` calls (only the
-/// grant pass makes them).
+/// A program that has grant cards (and optionally own entries); `reads` counts
+/// the `entry_grants` calls.
 #[derive(Default)]
 struct Book {
     reads: Cell<u32>,
+    entries: bool,
 }
 
 impl Program for Book {
     fn face(&self, card: u16, _face: u8) -> Face {
-        let types = if card == MEADOW { LAND } else { CREATURE };
+        let types = if matches!(card, MEADOW | TAPPED_MEADOW) {
+            LAND
+        } else {
+            CREATURE
+        };
         Face {
             types,
             power: 2,
@@ -63,8 +68,18 @@ impl Program for Book {
             _ => [0; 4],
         }
     }
-    fn entry(&self, _card: u16, _face: u8) -> Entry {
-        Entry::NONE
+    fn has_entries(&self) -> bool {
+        self.entries
+    }
+    fn entry(&self, card: u16, _face: u8) -> Entry {
+        if self.entries && card == TAPPED_MEADOW {
+            Entry {
+                flags: flags::TAPPED,
+                ..Entry::NONE
+            }
+        } else {
+            Entry::NONE
+        }
     }
     fn has_entry_grants(&self) -> bool {
         true
@@ -232,4 +247,44 @@ fn five_creatures_entering_read_the_granters_once() {
             "each entering Angel counts the three already on the battlefield"
         );
     }
+}
+
+/// #1458 item 28 (entering.rs hot-path gate): when `has_entry_grants()` is
+/// true (a granter sits in a library) with ZERO granters on the battlefield,
+/// an own-entry permanent (unconditional `flags::TAPPED` land) must skip
+/// `Granters::read` (no second battlefield walk or `Chars` pull inside
+/// `entering::apply`).
+#[test]
+fn own_entry_permanent_with_zero_battlefield_granters_skips_granters_read() {
+    let (mut g, mut d, mut w) = new_world();
+    let book = Book {
+        reads: Cell::new(0),
+        entries: true,
+    };
+    let bf = zone::battlefield(4);
+    let hand0 = zone::hand(0);
+    let lib0 = zone::library(0);
+
+    put(&mut g, &mut d, 0, lib0, FONT_SERAPH);
+    put(&mut g, &mut d, 0, bf, DAWN_ANGEL);
+    put(&mut g, &mut d, 0, bf, DAWN_ANGEL);
+    put(&mut g, &mut d, 0, bf, DAWN_ANGEL);
+    let land = put(&mut g, &mut d, 0, hand0, TAPPED_MEADOW);
+
+    let ev = Event::zone_move(0, land.to_u32(), pack_dest(bf, Pos::Top), Cause::Play);
+    let res = run_batch(&mut g, &mut d, &mut w, &book, &[ev]);
+
+    assert!(
+        matches!(res, Acted::Done { emitted: 1, .. }),
+        "tapped land committed alone: {res:?}"
+    );
+    let sl = &g.regions().slots[usize::from(land.slot)];
+    assert_eq!(sl.zone, bf);
+    assert_ne!(sl.status & status::TAPPED, 0, "own TAPPED still applied");
+    assert_eq!(
+        book.reads.get(),
+        3,
+        "only gate::battlefield_grants walked the three battlefield permanents; \
+         Granters::read did not run (6 before)"
+    );
 }

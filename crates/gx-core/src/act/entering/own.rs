@@ -1,0 +1,175 @@
+//! Own entry modifiers for entering permanents and token copies
+//! (`active_entry`, `entry_for`, `create_entry`, `entering_move`, `tapped`,
+//! `apply_own`; CR 614.1c, 614.1d, 614.12, 107.3m, 707.2, 719.3b).
+
+use gx_prog::enter::{Entry, flags};
+use gx_state::event::emit::enter_face;
+use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, Cause};
+use gx_view::ce::part::{copy_val, level_src};
+use gx_view::chars;
+use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
+
+use super::{chosen, enter_face_of, grant, insert};
+use crate::replace::{ReplError, Rows};
+
+/// The entry of `(card, face)`, if non-empty and active at Class level 1
+/// (CR 717.2a). Normalizes prototyped faces (`face == 1`, `layout::PROTOTYPE`)
+/// via `chars::printed_face` so prototyped permanents and token copies of them
+/// keep printed face `0`'s entry modifiers (CR 719.3b, 707.2).
+#[inline]
+pub(super) fn active_entry(prog: &dyn Program, card: u16, face: u8) -> Option<Entry> {
+    if face & copy_val::PROFILE != 0 {
+        return None;
+    }
+    let face = chars::printed_face(prog, card, face);
+    let e = prog.entry(card, face);
+    if !e.any() {
+        return None;
+    }
+    let active = chars::record_active(
+        prog,
+        chars::level_of(prog, 0),
+        (card, face),
+        level_src::ENTRY,
+        0,
+    );
+    active.then_some(e)
+}
+
+/// The entry of the object in slot `s` moved onto the battlefield by `ev`, if
+/// active at Class level 1 (CR 717.2a).
+#[inline]
+pub(super) fn entry_for(prog: &dyn Program, ev: &Event, s: &Slot, n: usize) -> Option<Entry> {
+    // CR 708.2, 708.4, 614.12: an already face-down object on the stack enters
+    // face down without its hidden front face's own entry modifiers; a
+    // face-down object off the stack enters face up unless turned face down.
+    if s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n) {
+        return None;
+    }
+    active_entry(prog, s.card, enter_face_of(ev, s))
+}
+
+/// The entry of a `Cause::Create` token or copy onto the battlefield
+/// (CR 707.2, 614.1c, 614.12), if face up and active at Class level 1 (CR 717.2a).
+#[cold]
+#[inline(never)]
+pub(super) fn create_entry(prog: &dyn Program, ev: &Event) -> Option<Entry> {
+    let (card, face) = (ev.b as u16, (ev.b >> 16) as u8);
+    (prog.has_entries() && face & copy_val::PROFILE == 0).then(|| active_entry(prog, card, face))?
+}
+
+/// The slot and optional own entry of the object `ev` moves onto the
+/// battlefield (CR 614.1c, 614.12): non-`Create` moves check `entry_for` when
+/// `has_entries` is set; both `Create` and non-`Create` moves pass when
+/// `has_grants` is set.
+pub(super) fn entering_move<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ev: &Event,
+    has_entries: bool,
+    has_grants: bool,
+) -> Option<(usize, Option<Entry>)> {
+    if ev.event_kind() != Some(K::ZoneMove) || ev.cause == Cause::Cease as u8 {
+        return None;
+    }
+    let r = g.regions();
+    if zone::unpack_dest(ev.c()).0 != zone::battlefield(r.n) {
+        return None;
+    }
+    if ev.cause == Cause::Create as u8 {
+        let own = has_entries.then(|| create_entry(prog, ev)).flatten();
+        if own.is_none() && !has_grants {
+            return None;
+        }
+        let si = usize::from(ObjRef::from_u32(ev.a).slot);
+        return (si < r.slots.len()).then_some((si, own));
+    }
+    let si = store::resolve(r.slots, ObjRef::from_u32(ev.a))? as usize;
+    let s = r.slots.get(si)?;
+    let own = has_entries.then(|| entry_for(prog, ev, s, r.n)).flatten();
+    if own.is_none() && !has_grants {
+        return None;
+    }
+    Some((si, own))
+}
+
+/// Whether the entry `e` of the object in slot `si` moved by `ev` enters
+/// tapped (CR 614.1d, 614.1c, 614.12, 707.2): always, or when its condition
+/// holds for the controller it will have, `chars` pulled first. For
+/// `Cause::Create`, the slot is still free so the entering controller comes
+/// from `(ev.b >> 24) as u8`.
+fn tapped<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    (e, si, ev): (&Entry, usize, &Event),
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    if e.flags & flags::TAPPED != 0 {
+        return Ok(true);
+    }
+    if e.flags & flags::TAPPED_IF == 0 {
+        return Ok(false);
+    }
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let create = ev.cause == Cause::Create as u8;
+    let ctl = if create {
+        (ev.b >> 24) as u8
+    } else {
+        g.regions().slots.get(si).map_or(0, |s| s.controller())
+    };
+    let from = if create { 0 } else { ev.a };
+    let mut all = true;
+    for c in &e.conds {
+        all = all && crate::trigger::cond::holds(g, &*d, pcx.prog, c, ctl, from);
+    }
+    Ok(all)
+}
+
+/// Applies an entering permanent's own `Entry` `e` (tapped, choice marks,
+/// own counters) at move index `i`, inserting rows starting at `at`.
+pub(super) fn apply_own<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    acc: &mut grant::Counters,
+    (i, mut at, si, me, ev, e): (usize, usize, usize, u32, &Event, &Entry),
+) -> Result<(usize, bool), ReplError>
+where
+    G::Derived: Buffer,
+{
+    let create = ev.cause == Cause::Create as u8;
+    if tapped(g, d, pcx, (e, si, ev))?
+        && let Some(r) = rows.ev.get_mut(i)
+    {
+        if create {
+            *r = r.with_flags(r.flags() | enter_face::CREATE_TAPPED);
+        } else {
+            r.b |= enter_face::TAPPED;
+        }
+    }
+    let mut chose = false;
+    for link in chosen::links(e) {
+        insert(rows, at, chosen::mark_row(ev.batch, me, link))?;
+        at += 1;
+        chose = true;
+    }
+    // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
+    let x = if create {
+        0
+    } else {
+        u8::try_from(g.regions().slots.get(si).map_or(0, |s| s.cast_x)).unwrap_or(u8::MAX)
+    };
+    for k in 0..2 {
+        if let Some((id, n)) = e.counter(k, x) {
+            grant::add_counter(acc, id, u16::from(n))?;
+        }
+    }
+    Ok((at, chose))
+}

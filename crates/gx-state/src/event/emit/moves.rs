@@ -118,11 +118,21 @@ impl<B: MarkOps> Regions<'_, B> {
     /// CR 712.9, 712.11a: a move onto the battlefield may name the face the
     /// permanent enters with (`b`, [`enter_face`]; 0 from a `Create`, whose
     /// `b` is its card); elsewhere `b` is ignored. With [`enter_face::TAPPED`]
-    /// it enters tapped (CR 614.1d): the status bit, no `Tap` event, so it
-    /// never "becomes tapped" (701.26a). A `b` of that bit alone names no face.
+    /// (or [`enter_face::CREATE_TAPPED`] in `flags` on `Create`) it enters
+    /// tapped (CR 614.1d, 707.2): the status bit, no `Tap` event, so it never
+    /// "becomes tapped" (701.26a). A `b` of that bit alone names no face.
     #[inline]
-    fn enter_face_put(&mut self, si: usize, b: u32, to: u8, create: bool) {
-        if create || b == 0 || to != zone::battlefield(self.n) {
+    fn enter_face_put(&mut self, si: usize, b: u32, flags: u8, to: u8, create: bool) {
+        if create {
+            if flags & enter_face::CREATE_TAPPED != 0
+                && to == zone::battlefield(self.n)
+                && let Some(sl) = self.slots.get_mut(si)
+            {
+                sl.status |= status::TAPPED;
+            }
+            return;
+        }
+        if b == 0 || to != zone::battlefield(self.n) {
             return;
         }
         if let Some(sl) = self.slots.get_mut(si) {
@@ -180,13 +190,8 @@ impl<B: MarkOps> Regions<'_, B> {
             ev.flags() & CREATE_TOKEN != 0,
             ev.flags() & CREATE_COPY != 0,
         );
-        if !create && (made.0 || made.1) {
+        if !create && (made.0 || made.1 || ev.flags() & enter_face::CREATE_TAPPED != 0) {
             return Err(EmitError::BadOperand(k));
-        }
-        if create {
-            self.slots[si].card = card;
-            self.slots[si].face = face;
-            self.slots[si].set_owner(owner);
         }
         let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
         let facts = self.facts_move_save(si, (from, to), ev.batch)?;
@@ -215,6 +220,13 @@ impl<B: MarkOps> Regions<'_, B> {
         // freed with it (08 "Lifetimes", F24).
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
+        // Write physical fields only after every fallible journal save has
+        // succeeded so an error leaves `slots[si]` untouched (all or nothing).
+        if create {
+            self.slots[si].card = card;
+            self.slots[si].face = face;
+            self.slots[si].set_owner(owner);
+        }
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
         self.header.damaged = damaged;
         self.marks_sweep_put(swept);
@@ -234,7 +246,7 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         self.face_carry_put(si, carry);
         self.facts_move_put(si, facts);
-        self.enter_face_put(si, ev.b, to, create);
+        self.enter_face_put(si, ev.b, ev.flags(), to, create);
         self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
         Ok((
@@ -569,4 +581,8 @@ pub mod enter_face {
     pub const TRANSFORMED: u32 = 1 << 8;
     /// It enters tapped (the `TAPPED` status, 614.1d).
     pub const TAPPED: u32 = 1 << 9;
+    /// `ZoneMove` cause `Create`, `flags` bit 3: the created battlefield
+    /// permanent enters tapped (CR 614.1d, 707.2); sets `status::TAPPED`
+    /// without emitting `Tap`.
+    pub const CREATE_TAPPED: u8 = 8;
 }
