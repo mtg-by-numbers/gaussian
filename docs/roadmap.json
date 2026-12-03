@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-02T23:04",
+  "as_of": "2026-12-03T06:46",
   "hours_day": "2026-11-29",
   "end": "2026-12-31",
   "milestones": [
@@ -57,9 +57,9 @@
         {
           "name": "Replay of whole logs: every folded kind",
           "start": "2026-12-02T18:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "every folded kind replays; open undo mark designed"
+          "end": "2026-12-03T05:09",
+          "state": "done",
+          "measure": "every folded kind & open undo marks replay"
         },
         {
           "name": "Subgames: Nest layout (gx-state)",
@@ -73,15 +73,15 @@
           "name": "Facts word and engine link registry (D-ARCH1)",
           "start": "2026-12-03",
           "end": "2026-12-09",
-          "state": "planned",
-          "measure": "design signed; facts word, links pool, seat facts"
+          "state": "active",
+          "measure": "facts word, seat facts, registry in; links pool pending"
         },
         {
           "name": "Runtime target LKI: frame tail, one kind (D-LKI1 A)",
           "start": "2026-12-03",
           "end": "2026-12-09",
-          "state": "planned",
-          "measure": "option A signed; read through the original ref"
+          "state": "active",
+          "measure": "frame tail, TargetLki, capture, compile in; scenarios next"
         }
       ]
     },
@@ -114,7 +114,7 @@
           "start": "2026-11-29T12:02",
           "end": "2026-12-03",
           "state": "active",
-          "measure": "identity, mana, 103.1, format life, legend casts"
+          "measure": "identity, mana, 103.1, legend casts, commander filter"
         },
         {
           "name": "Attachments, control change, protection",
@@ -142,14 +142,14 @@
           "start": "2026-12-02T19:00",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "shield kind, split, regeneration; lowering pending"
+          "measure": "shields, regen & scenarios, prog repls; lowering pending"
         },
         {
           "name": "Copies, faces, the remaining keywords",
           "start": "2026-11-29T13:50",
           "end": "2026-12-31",
           "state": "active",
-          "measure": "phase-in, ward cost, affinity, ascend, toxic, morph",
+          "measure": "morph, ward, convoke, improvise, unearth, exalted, incubate",
           "open": true
         },
         {
@@ -157,7 +157,7 @@
           "start": "2026-11-30",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "prototype and class compiled; case pending"
+          "measure": "prototype & class compiled, copy tests; case pending"
         },
         {
           "name": "Monarch and initiative designations",
@@ -179,6 +179,13 @@
           "end": "2026-12-01T22:06",
           "state": "done",
           "measure": "stored protector, zero-defense SBA, defeat trigger"
+        },
+        {
+          "name": "Layer dependency order (CR 613.8)",
+          "start": "2026-12-02T23:00",
+          "end": "2026-12-03T04:52",
+          "state": "done",
+          "measure": "layers 2, 4, 6 and 7a to 7d in dependency order"
         }
       ]
     },
@@ -261,14 +268,14 @@
           "start": "2026-12-02T07:18",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "tail families, entry grants, kicker, sub tool"
+          "measure": "entry choices, escalate, yard-cast, subtype mana, sub tool"
         },
         {
           "name": "Milestone M1: four precon decks, every card real",
           "start": "2026-12-02T05:54",
           "end": "2026-12-16",
           "state": "active",
-          "measure": "verdict tests; engine and lowering items landing"
+          "measure": "verdict tests; modes, choices, CDA, yard-cast in"
         }
       ]
     },
@@ -294,7 +301,7 @@
           "start": "2026-11-30T20:00",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "lowered; counted size ops in, lowering pending"
+          "measure": "counted P/T CDAs compiled; other CDA parts pending"
         },
         {
           "name": "Optional payments",
@@ -311,18 +318,25 @@
           "measure": "engine, lowering, real-card wiring"
         },
         {
+          "name": "Entry choices: as this enters, choose",
+          "start": "2026-12-03T03:00",
+          "end": "2026-12-09",
+          "state": "active",
+          "measure": "choose type or colour on entry in; lowering pending"
+        },
+        {
           "name": "Conditional statics and activation conditions",
           "start": "2026-12-02T19:00",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "untapped, controls-N statics; lowering queued"
+          "measure": "untapped, controls-N, cmdr, life statics; lowering queued"
         },
         {
           "name": "Library looks: look, take, reveal until",
           "start": "2026-12-02T20:00",
-          "end": "2026-12-09",
-          "state": "active",
-          "measure": "look, take, reveal-until ops; lowering queued"
+          "end": "2026-12-03T01:46",
+          "state": "done",
+          "measure": "look, take, reveal-until ops, lowering & compile"
         },
         {
           "name": "Casting from other zones, flashback",
@@ -378,14 +392,14 @@
           "start": "2026-12-01",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "player event subject in; lowering pending"
+          "measure": "player & object event subject, group sum; amount pending"
         },
         {
           "name": "Object properties",
           "start": "2026-12-01",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "attached-to, host filters, LKI host, last-known reads"
+          "measure": "attached-to, host, LKI host, group sum, target damage"
         },
         {
           "name": "Target opponent",
@@ -400,6 +414,13 @@
           "end": "2026-12-01T19:31",
           "state": "done",
           "measure": "choose one with a target per mode"
+        },
+        {
+          "name": "Several modes, escalate and trigger modes",
+          "start": "2026-12-03T00:00",
+          "end": "2026-12-03T01:58",
+          "state": "done",
+          "measure": "multi-mode cast, escalate surcharge, trigger modes"
         }
       ]
     },
@@ -462,7 +483,7 @@
           "start": "2026-12-02",
           "end": "2026-12-17",
           "state": "active",
-          "measure": "adapters, parity runner, canonical purpose & payment"
+          "measure": "adapters, parity runner, L2 sync & Go canon fixes"
         },
         {
           "name": "Portable heuristic and BotView (xengine)",
@@ -475,7 +496,7 @@
           "name": "Analytics: ledger, reach, speed over time",
           "start": "2026-11-29T14:40",
           "end": "2026-12-02",
-          "state": "active",
+          "state": "done",
           "measure": "tiles per measure, keyed rows, proving & coverage"
         }
       ]
@@ -538,14 +559,14 @@
           "start": "2026-12-02T06:09",
           "end": "2026-12-09",
           "state": "active",
-          "measure": "profilers, lazy card index, real_cmdr_whole@4 row"
+          "measure": "profilers, lazy index, whole & statics_dirty1 rows"
         },
         {
           "name": "Structural speed passes (PF queue)",
-          "start": "2026-12-03",
+          "start": "2026-12-02T23:00",
           "end": "2026-12-09",
-          "state": "planned",
-          "measure": "replacement rows, candidate scans, control follow"
+          "state": "active",
+          "measure": "Scratch replace rows, target scans, CE widen, follow in"
         },
         {
           "name": "Search tree and determinisation (gx-search)",

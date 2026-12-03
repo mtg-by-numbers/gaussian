@@ -56,7 +56,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 14] = [
+pub const MECHANICS: [&str; 16] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -66,6 +66,8 @@ pub const MECHANICS: [&str; 14] = [
     "Morph",
     "Disguise",
     "Affinity",
+    "Convoke",
+    "Improvise",
     "LivingWeapon",
     "Kicker",
     "Toxic",
@@ -387,6 +389,11 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
                 gx_ir::casting::Casting::Affinity(t),
             )))
         }
+        // CR 702.51a: convoke — tapping an untapped creature pays for {1} or
+        // one mana of that creature's colour.
+        "Convoke" => unit_casting(x, Casting::Convoke, &refused),
+        // CR 702.126a: improvise — tapping an untapped artifact pays for {1}.
+        "Improvise" => unit_casting(x, Casting::Improvise, &refused),
         // CR 702.92a: living weapon — when this Equipment enters, create a 0/0
         // black Phyrexian Germ creature token, then attach this Equipment to it.
         "LivingWeapon" => living_weapon(x, &refused),
@@ -411,6 +418,15 @@ fn unit_keyword(x: &Value, k: Keyword, refused: &dyn Fn() -> Refusal) -> Result<
         return Err(refused());
     }
     Ok(Ability::Keyword(k))
+}
+
+/// A parameterless `Ability::Mechanic` that lowers to a [`Casting`] variant
+/// when cost, filter and amount are all null.
+fn unit_casting(x: &Value, c: Casting, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    Ok(Ability::Casting(Box::new(c)))
 }
 
 /// The cost of the `Kicker` and `Multikicker` arms of [`mechanic`] (CR

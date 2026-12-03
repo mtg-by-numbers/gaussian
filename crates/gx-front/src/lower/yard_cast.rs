@@ -35,7 +35,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "yard_cast/1";
+pub const VERSION: &str = "yard_cast/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -144,9 +144,18 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
 /// The graveyard cast permission `x` states, or this family's shape refusal.
 fn lower(x: &Value) -> Result<Ability, Refusal> {
     let st = args(field(x, "ability"));
-    let (Some(name), Some(_)) = (subtype(field(x, "condition")), permission(st)) else {
+    let (Some(name), Some(p)) = (subtype(field(x, "condition")), permission(st)) else {
         return deny();
     };
+    // TC1-I363: a key this family does not read would lower an unconditional
+    // permission, so it refuses by the key's shape instead.
+    super::statics::check_keys(x, &["zones", "condition", "ability"])?;
+    super::statics::check_keys(st, &["kind", "affected", "changes"])?;
+    super::statics::check_keys(
+        args(field(x, "condition")),
+        &["filter", "minimum", "player"],
+    )?;
+    super::statics::check_keys(p, &["action", "cards", "filter", "origins"])?;
     Ok(Ability::Casting(Box::new(
         Casting::FromGraveyardWhileControl(name),
     )))

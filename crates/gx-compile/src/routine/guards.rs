@@ -20,7 +20,17 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
                 .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
             Ok(format!("r{r}"))
         }
+        // The source's card is a filter atom, never an operand: it names the
+        // card the source became, which a routine holds no reference to.
+        ObjRef::SourceCard => Err("compile:source card as an object".into()),
     }
+}
+
+/// Whether an object reference is one a loop can skip as an identity
+/// (`Not(SameObject(o))`, CR 109.2). The source's card is not one: no routine
+/// holds it, so it stays in the filter as an atom (CR 400.7).
+fn skippable(o: &ObjRef) -> bool {
+    matches!(o, ObjRef::Source | ObjRef::Target(_))
 }
 
 pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
@@ -62,6 +72,7 @@ pub(crate) fn emit_skips(
                 lines.push(format!("LOAD r{k}, #0"));
                 format!("r{tmp}")
             }
+            ObjRef::SourceCard => return Err("compile:source card as an object".into()),
         };
         lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
         skips.push((k, lines.len()));
@@ -134,19 +145,18 @@ fn split_clauses(
             }
         }
         Filter::Not(inner) => match inner.as_ref() {
-            Filter::SameObject(o) if *o != ObjRef::AttachedToSource => {
+            Filter::SameObject(o) if skippable(o) => {
                 if !excluded.contains(o) {
                     excluded.push(*o);
                 }
             }
             Filter::AnyOf(v)
-                if v.iter().any(
-                    |x| matches!(x, Filter::SameObject(o) if *o != ObjRef::AttachedToSource),
-                ) =>
+                if v.iter()
+                    .any(|x| matches!(x, Filter::SameObject(o) if skippable(o))) =>
             {
                 for x in v {
                     if let Filter::SameObject(o) = x
-                        && *o != ObjRef::AttachedToSource
+                        && skippable(o)
                     {
                         if !excluded.contains(o) {
                             excluded.push(*o);

@@ -309,8 +309,24 @@ class MissingToolsSkipTests(unittest.TestCase):
 
 
 class ForeignLcovAndMutantsTsvTests(unittest.TestCase):
+    @staticmethod
+    def _populate_fixture_tree(tree):
+        for rel in (
+            "crates/gx-core/src/alpha.rs",
+            "crates/gx-core/src/sub/beta.rs",
+            "crates/gx-state/src/gamma.rs",
+            "crates/gx-view/src/delta.rs",
+            "crates/gx-core/tests/unit.rs",
+            "tools/helper/misc.rs",
+        ):
+            p = tree / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("", encoding="utf-8")
+
     def test_mutants_joins_foreign_prefix_sample_lcov(self):
         with WorkspaceTempDir("foreign-lcov") as tmp:
+            tree = tmp / "tree"
+            self._populate_fixture_tree(tree)
             raw = FIXTURE_LCOV.read_text(encoding="utf-8")
             foreign = raw.replace("SF:/repo/", "SF:/foreign/ci/checkout/")
             lcov_path = tmp / "all.lcov"
@@ -322,7 +338,7 @@ class ForeignLcovAndMutantsTsvTests(unittest.TestCase):
             )
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = cov.cmd_mutants(args, root=cov.ROOT)
+                rc = cov.cmd_mutants(args, root=tree)
             self.assertEqual(rc, 0)
             doc = json.loads((tmp / "mutants-coverage.json").read_text(encoding="utf-8"))
             self.assertGreater(doc["counts"]["unreached"] + doc["counts"]["reached"], 0)
@@ -332,24 +348,31 @@ class ForeignLcovAndMutantsTsvTests(unittest.TestCase):
             )
 
     def test_parse_lcov_normalizes_longest_repo_suffix_and_counts_skipped(self):
-        raw = FIXTURE_LCOV.read_text(encoding="utf-8")
-        foreign = raw.replace("SF:/repo/", "SF:/foreign/ci/checkout/")
-        stats = {}
-        parsed = cov.parse_lcov(foreign, root=cov.ROOT, stats=stats)
-        self.assertIn("crates/gx-core/src/alpha.rs", parsed)
-        # /rustc/deadbeef/library/core/src/option.rs has no top-level repo dir suffix.
-        self.assertEqual(stats.get("skipped"), 1)
+        with WorkspaceTempDir("longest-suffix") as tmp:
+            tree = tmp / "tree"
+            self._populate_fixture_tree(tree)
+            nested_file = tree / "crates" / "gx-core" / "src" / "tools" / "mod.rs"
+            nested_file.parent.mkdir(parents=True, exist_ok=True)
+            nested_file.write_text("", encoding="utf-8")
 
-        # Longest suffix rule: crates/ wins over inner tools/ segment.
-        nested_lcov = (
-            "SF:/other/work/crates/gx-core/src/tools/mod.rs\n"
-            "DA:1,2\n"
-            "end_of_record\n"
-        )
-        nested_stats = {}
-        nested_parsed = cov.parse_lcov(nested_lcov, root=cov.ROOT, stats=nested_stats)
-        self.assertEqual(list(nested_parsed.keys()), ["crates/gx-core/src/tools/mod.rs"])
-        self.assertEqual(nested_stats.get("skipped"), 0)
+            raw = FIXTURE_LCOV.read_text(encoding="utf-8")
+            foreign = raw.replace("SF:/repo/", "SF:/foreign/ci/checkout/")
+            stats = {}
+            parsed = cov.parse_lcov(foreign, root=tree, stats=stats)
+            self.assertIn("crates/gx-core/src/alpha.rs", parsed)
+            # /rustc/deadbeef/library/core/src/option.rs has no top-level repo dir suffix.
+            self.assertEqual(stats.get("skipped"), 1)
+
+            # Longest suffix rule: crates/ wins over inner tools/ segment.
+            nested_lcov = (
+                "SF:/other/work/crates/gx-core/src/tools/mod.rs\n"
+                "DA:1,2\n"
+                "end_of_record\n"
+            )
+            nested_stats = {}
+            nested_parsed = cov.parse_lcov(nested_lcov, root=tree, stats=nested_stats)
+            self.assertEqual(list(nested_parsed.keys()), ["crates/gx-core/src/tools/mod.rs"])
+            self.assertEqual(nested_stats.get("skipped"), 0)
 
     def test_mutants_joins_survivors_tsv_and_skips_header(self):
         with WorkspaceTempDir("survivors-tsv") as tmp:
@@ -368,7 +391,7 @@ class ForeignLcovAndMutantsTsvTests(unittest.TestCase):
             )
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
-                rc = cov.cmd_mutants(args, root=cov.ROOT)
+                rc = cov.cmd_mutants(args, root=SYNTH_ROOT)
             self.assertEqual(rc, 0)
             doc = json.loads((tmp / "mutants-coverage.json").read_text(encoding="utf-8"))
             self.assertEqual(
@@ -464,6 +487,48 @@ class TruncatedEverStateTests(unittest.TestCase):
                 rt_err_lines = [ln for ln in rt_err.getvalue().splitlines() if ln.strip()]
                 self.assertEqual(len(rt_err_lines), 1, rt_err_lines)
                 self.assertIn(str(bad_path), rt_err_lines[0])
+
+
+class NormalizeRepoPathTests(unittest.TestCase):
+    def test_rejects_target_generated_and_foreign_unbacked_paths(self):
+        with WorkspaceTempDir("norm-path") as tmp:
+            real_file = tmp / "crates" / "gx-core" / "src" / "real.rs"
+            real_file.parent.mkdir(parents=True, exist_ok=True)
+            real_file.write_text("pub fn ok() {}\n", encoding="utf-8")
+
+            # Generated file under target/ containing an interior crates/ segment must be None.
+            gen_path = f"{tmp.as_posix()}/target/coverage/build/pkg-abc/out/crates/gen.rs"
+            self.assertIsNone(cov.normalize_repo_path(gen_path, root=tmp))
+
+            # Foreign cargo registry path containing an interior tools/ segment must be None.
+            reg_path = "/cargo/registry/src/pkg/tools/helper.rs"
+            self.assertIsNone(cov.normalize_repo_path(reg_path, root=tmp))
+            dot_reg_path = "/home/ci/.cargo/registry/src/index/tools/foo.rs"
+            self.assertIsNone(cov.normalize_repo_path(dot_reg_path, root=tmp))
+
+            # Both skipped paths increment stats['skipped'] in parse_lcov.
+            lcov = (
+                f"SF:{gen_path}\nDA:1,1\nend_of_record\n"
+                f"SF:{reg_path}\nDA:1,1\nend_of_record\n"
+            )
+            stats = {}
+            parsed = cov.parse_lcov(lcov, root=tmp, stats=stats)
+            self.assertEqual(parsed, {})
+            self.assertEqual(stats.get("skipped"), 2)
+
+            # Legitimate worktree path pointing to a real file under root maps cleanly;
+            # a foreign path whose suffix does not exist under root returns None.
+            self.assertEqual(
+                cov.normalize_repo_path(
+                    "/other/checkout/crates/gx-core/src/real.rs", root=tmp
+                ),
+                "crates/gx-core/src/real.rs",
+            )
+            self.assertIsNone(
+                cov.normalize_repo_path(
+                    "/other/checkout/crates/gx-core/src/missing.rs", root=tmp
+                )
+            )
 
 
 if __name__ == "__main__":

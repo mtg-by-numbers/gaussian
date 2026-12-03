@@ -363,6 +363,9 @@ impl Program for NonDefault {
     fn has_rules(&self) -> bool {
         true
     }
+    fn has_unless_rules(&self) -> bool {
+        true
+    }
     fn has_combat_checks(&self) -> bool {
         true
     }
@@ -420,6 +423,9 @@ impl Program for NonDefault {
     fn choosable_names(&self) -> &[u32] {
         &[3, 7]
     }
+    fn ward_life(&self, _: u16, _: u8) -> u8 {
+        2
+    }
 }
 
 struct Wrap(NonDefault);
@@ -459,6 +465,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_restricted_mana());
     assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
     assert!(p.has_rules());
+    assert!(p.has_unless_rules());
     assert!(p.has_combat_checks());
     assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);
     assert!(p.has_class_levels());
@@ -478,6 +485,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));
     assert!(p.has_ascend());
     assert_eq!(p.choosable_names(), &[3, 7]);
+    assert_eq!(p.ward_life(1, 0), 2);
 }
 
 #[test]

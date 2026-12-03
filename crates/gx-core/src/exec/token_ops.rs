@@ -27,6 +27,7 @@
 use gx_prog::op::{Arg, Opcode};
 use gx_state::event::emit::{act_kind, set_tail};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -141,8 +142,7 @@ impl Exec<'_> {
     ) -> Result<(), ExecError> {
         let (slot, cmd) = {
             let r = g.regions();
-            let slot = (0..r.slots.len())
-                .find(|&i| zone::bit(r.free, i))
+            let slot = free_scan::first_set_from(r.free, 0, r.slots.len())
                 .ok_or(ExecError::Staging(pc))?;
             (slot, zone::command(r.n))
         };
@@ -153,7 +153,11 @@ impl Exec<'_> {
             Cause::Create,
         )
         .with_b(u32::from(card) | u32::from(seat) << 24);
-        self.stage(ev, pc)
+        self.stage(ev, pc)?;
+        if self.open && slot + 1 > self.create_floor {
+            self.create_floor = slot + 1;
+        }
+        Ok(())
     }
 
     /// `MANIFEST` `#0` / `#1` (CR 701.40a, 701.58a): the top card of `seat`'s

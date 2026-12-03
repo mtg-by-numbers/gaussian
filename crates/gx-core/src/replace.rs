@@ -34,7 +34,7 @@ pub use numbering::numbering_ok;
 pub use phase1::phase1;
 use qual::qual_ok;
 pub use shield::add_event;
-pub(crate) use shield::{shield_contested, shield_split_max};
+pub(crate) use shield::{shield_answer_ok, shield_choice, shield_contested};
 use shield::{shield_serves, use_shield};
 
 /// Staged rows a batch may hold in phase 1: the largest `Replace` frame
@@ -645,45 +645,6 @@ pub fn own_first<G: EmitStore + ?Sized>(
         }
     }
     Ok(())
-}
-
-/// The decider's answer `c` for row `at` among candidates `cand`: apply
-/// the entry (with split amount for a contested finite shield), or decline an
-/// optional entry or contested shield (it joins the applied set).
-fn answer_row<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    idx: &ReplIndex<'_>,
-    ch: &View<'_>,
-    rows: &mut Rows<'_>,
-    at: usize,
-    cand: &Bits,
-    c: Chosen,
-) -> Result<(), ReplError> {
-    let (sub, _) = narrow(idx, cand);
-    let i = usize::from(c.entry & !DECLINE);
-    if !repl_index::has(&sub, i) {
-        return Err(ReplError::NotCandidate(c.entry));
-    }
-    if c.entry & DECLINE != 0 {
-        if c.amount != 0
-            || (idx.entry(i).flags() & flags::OPTIONAL == 0
-                && !shield_contested(g, idx, ch, rows, at, i))
-        {
-            return Err(ReplError::NotCandidate(c.entry));
-        }
-        if let Some(a) = rows.applied.get_mut(at) {
-            repl_index::insert(a, i);
-        }
-        return Ok(());
-    }
-    let ok = match shield_split_max(g, idx, ch, rows, at, i) {
-        Some(m) => c.amount != 0 && c.amount <= m,
-        None => c.amount == 0,
-    };
-    if !ok {
-        return Err(ReplError::NotCandidate(c.entry));
-    }
-    apply_entry(g, idx, ch, rows, at, i, c.amount)
 }
 
 /// The cursor past final row `cursor`. A final `DamageDealt` row first

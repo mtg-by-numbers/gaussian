@@ -20,14 +20,10 @@
 
 use core::mem::offset_of;
 
-use gx_state::event::emit::SHIELD_WORDS;
-use gx_state::event::{
-    EmitError, EmitStore, Event, EventKind as K, commit_guard, guard, undo_guard,
-};
+use gx_state::event::{EmitError, EmitStore, commit_guard, guard, undo_guard};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d07_replacement::ReplaceFrame;
-use gx_state::zone;
 use gx_view::repl_index::{self, Bits};
 
 use super::{
@@ -42,6 +38,7 @@ mod decode;
 mod entry;
 mod legal;
 mod rebuild;
+mod stage;
 use decode::Frame;
 pub use decode::load;
 pub(super) use entry::answer as entry_answer;
@@ -49,6 +46,7 @@ use entry::entry_run;
 use legal::check_entry;
 pub use legal::{choices, enumerate};
 pub(super) use rebuild::{Keys, rebuilt};
+use stage::{payload_need, put_rows};
 
 /// The frame's stage: waiting on the decider's choice.
 pub const CHOOSE: u16 = 1;
@@ -141,10 +139,6 @@ pub const MAX_RUNS: usize = 32;
 /// is a counted capacity stall.
 pub const MAX_PAY: usize = 256;
 
-/// The `c` of a `Shuffle` row whose order was not staged (a `Rng` shuffle
-/// folds its own): past any payload, so `emit` finds none.
-const NO_ORDER: u32 = 0x00ff_ffff;
-
 /// The largest frame body: eight seats, [`MAX_ROWS`] rows, [`MAX_RUNS`]
 /// runs, [`MAX_PAY`] payload words.
 const MAX_BODY: usize = replace_size(gx_state::store::n8::S, MAX_ROWS, MAX_RUNS, MAX_PAY);
@@ -209,78 +203,11 @@ fn put_runs(body: &mut [u8], o: &Off, rows: &Rows<'_>, runs: &[(u16, u16)]) {
     }
 }
 
-/// The library size of the seat a `Shuffle` row names: its order's length.
-fn library_len<G: EmitStore>(g: &mut G, ev: &Event) -> usize {
-    let r = g.regions();
-    let seat = ev.seat() as usize;
-    if seat >= r.n {
-        return 0;
-    }
-    zone::header_of(r.index, zone::library(seat))
-        .and_then(|h| r.zones.get(h))
-        .map_or(0, |z| z.len as usize)
-}
-
-/// Writes every row into `body` at `rows_at`, each `Shuffle` order and each
-/// `ShieldAdd` record copied from `payload` to `pay_at` and the row's operand
-/// (`c` of a `Shuffle`, `a` of a `ShieldAdd`) rebased there (D2, D4: nothing
-/// waits in `Scratch`). A `ShieldAdd` whose record is not in `payload` is a
-/// malformed batch. Returns the payload words written.
-fn put_rows<G: EmitStore>(
-    g: &mut G,
-    body: &mut [u8],
-    rows: &Rows<'_>,
-    payload: &[u16],
-    at: (usize, usize),
-) -> Result<usize, StepError> {
-    let (rows_at, pay_at) = at;
-    let mut p = 0;
-    for (i, ev) in rows.rows().iter().enumerate() {
-        let mut ev = *ev;
-        match ev.event_kind() {
-            Some(K::Shuffle) => {
-                let len = library_len(g, &ev);
-                let c = ev.c() as usize;
-                ev = match payload.get(c..c + len) {
-                    Some(order) => {
-                        put_pay(body, pay_at, p, order)?;
-                        let e = ev.with_c(p as u32);
-                        p += len;
-                        e
-                    }
-                    None => ev.with_c(NO_ORDER),
-                };
-            }
-            Some(K::ShieldAdd) => {
-                let a = ev.a as usize;
-                let words = payload.get(a..a + SHIELD_WORDS).ok_or(StepError::Derive)?;
-                put_pay(body, pay_at, p, words)?;
-                ev = ev.with_a(p as u32);
-                p += SHIELD_WORDS;
-            }
-            _ => {}
-        }
-        put(body, rows_at + 16 * i, &ev.to_bytes());
-    }
-    Ok(p)
-}
-
-/// Copies `words` into the frame payload at `pay_at` after the `p` words
-/// already there; past [`MAX_PAY`] is a counted stall.
-fn put_pay(body: &mut [u8], pay_at: usize, p: usize, words: &[u16]) -> Result<(), StepError> {
-    if p + words.len() > MAX_PAY {
-        return Err(stall(p + words.len(), MAX_PAY));
-    }
-    for (j, w) in words.iter().enumerate() {
-        put(body, pay_at + 2 * (p + j), &w.to_le_bytes());
-    }
-    Ok(())
-}
-
 /// Moves the staged batch `rows` into a new `Replace` frame at a choice
 /// (D2, D7) and returns its offset: every row, the cursor row's applied set,
-/// the applied sets of the rows after it (CR 614.5, 616.1f) and the
-/// payload its `Shuffle` and `ShieldAdd` rows index in `payload`. A full stack, or more than
+/// the applied sets of the rows after it (CR 614.5, 616.1f) and the payload
+/// its `Shuffle`, `ShieldAdd`, `LibraryOrder` and `CeAdd` rows index in
+/// `payload`. A full stack, or more than
 /// [`MAX_RUNS`] runs or [`MAX_PAY`] payload words, is a counted stall.
 pub fn suspend<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     g: &mut G,
@@ -331,7 +258,10 @@ fn suspend_step<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
     let mut runs = [(0u16, 0u16); MAX_RUNS];
     let m = runs_of(rows, open.cursor, &mut runs)?;
     let at = (&runs, m);
-    if replace_size(s, rows.n, m, payload.len().min(MAX_PAY)) <= SMALL_BODY {
+    // The frame is sized on the payload it will hold, not on the staging
+    // slice the batch indexes: rows may alias one slice (07 "Data").
+    let need = payload_need(g, rows, payload)?;
+    if replace_size(s, rows.n, m, need.min(MAX_PAY)) <= SMALL_BODY {
         suspend_in::<SMALL_BODY, { SMALL_BODY / 2 }, J, L, G>(
             g,
             d,

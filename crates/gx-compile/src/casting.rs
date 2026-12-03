@@ -57,6 +57,25 @@ fn pips_of(cost: &[(Option<Mana>, u8)]) -> Result<Pips, Refusal> {
     Ok(pips)
 }
 
+/// Appends one `flag::TAP_PAY` record when not already present (CR 702.51d,
+/// 702.126c: multiple instances of convoke or improvise are redundant).
+fn tap_pay(rows: &mut Rows, per_types: u16, pips: Pips) -> Result<(), Refusal> {
+    let r = prog::Casting {
+        flags: flag::TAP_PAY,
+        pips,
+        per_types,
+        ..Default::default()
+    };
+    if rows.records.contains(&r) {
+        return Ok(());
+    }
+    if rows.records.len() >= MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    rows.records.push(r);
+    Ok(())
+}
+
 /// Compiles a way to cast `x` into `rows`.
 pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
     let r = match x {
@@ -136,6 +155,22 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
             yard_subtype: st.id(s)? + 1,
             ..Default::default()
         },
+        // CR 702.51a, 702.51d: convoke pays coloured and generic mana by tapping creatures.
+        Casting::Convoke => {
+            return tap_pay(
+                rows,
+                crate::layout::types::CREATURE,
+                [1, 1, 1, 1, 1, 0, 0, 1],
+            );
+        }
+        // CR 702.126a, 702.126c: improvise pays generic mana by tapping artifacts.
+        Casting::Improvise => {
+            return tap_pay(
+                rows,
+                crate::layout::types::ARTIFACT,
+                [0, 0, 0, 0, 0, 0, 0, 1],
+            );
+        }
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());

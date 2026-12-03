@@ -118,8 +118,8 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 702.125a-702.125b | Undaunted: {1} less per opponent; departed players not counted | `gx-core::cost` total cost (601.2f), reduction over live seats | `op` | follows; gx unbuilt |
 | 702.125c | Undaunted: instances are cumulative | keyword `independent` | `compile` | follows; gx unbuilt |
 | 702.126 | Improvise: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |
-| 702.126a-702.126b | Improvise: tap artifacts for generic after the total is locked; not an alternative or additional cost | `gx-core::control::cast::convoke` (`flag::TAP_PAY` payment actions in `control::pay` and affordability in `cast`) | `op` | follows; gx follows (1 scn) |
-| 702.126c | Improvise: instances are redundant | keyword `redundant` | `compile` | follows; gx unbuilt |
+| 702.126a-702.126b | Improvise: tap artifacts for generic after the total is locked; not an alternative or additional cost | `gx-core::control::cast::convoke` (`flag::TAP_PAY` payment actions in `control::pay` and affordability in `cast`); lowering: `gx-front::lower::mech` (`Improvise` to `Casting::Improvise`), `gx-compile::casting` (`flag::TAP_PAY` record, deduplicated for 702.126c) | `op` | follows; gx follows (1 scn) |
+| 702.126c | Improvise: instances are redundant | `gx-compile::casting` (`flag::TAP_PAY` deduplication) | `compile` | follows; gx follows |
 | 702.132 | Assist: group title | `gx-compile::keyword` keyword row | `compile` | partial: follows with two seats; with more, every other seat is offered in APNAP order instead of; gx unbuilt |
 | 702.132a | Assist: another player may pay generic mana | `gx-core::control::choose` payer choice at 601.2g, then that seat's `mana` payment | `decision` | partial: follows with two seats; with more, every other seat is offered in APNAP order instead of; gx unbuilt |
 | 702.137 | Spectacle: group title | `gx-compile::keyword` keyword row | `compile` | follows; gx unbuilt |

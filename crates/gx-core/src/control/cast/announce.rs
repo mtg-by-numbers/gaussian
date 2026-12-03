@@ -245,6 +245,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // 702.120a: the modes are announced before X, so their surcharge is known.
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o).unwrap_or([0; 8]);
     let units = cells.units().saturating_add(u32::from(gen_only));
+    let admit = super::super::admit::admit(cx, f);
     let pays = |x: u8| {
         let mut b = own;
         if let Some(g) = b.get_mut(GENERIC) {
@@ -254,7 +255,7 @@ pub(super) fn x_max<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         if let Some(g) = t.get_mut(GENERIC) {
             *g = g.saturating_sub(gen_only);
         }
-        mana::pays(&cells, &t, 0)
+        mana::pays(&cells, &t, admit)
     };
     // Reductions let X pass the mana the seat can make: the generic one and
     // each coloured one (118.7c) can remove a unit each. The bound is the

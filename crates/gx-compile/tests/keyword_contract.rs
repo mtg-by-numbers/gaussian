@@ -86,6 +86,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Morph(_) => None,      // 702.37a: the turn-face-up mana cost
         K::Disguise(_) => None,   // 702.168a: the turn-face-up mana cost
         K::Ward(_) => None,       // 702.21a: the ward mana cost
+        K::WardLife(_) => None,   // 702.21a: the N of ward - pay N life
         K::Toxic(_) => None,      // 702.164a: the N of toxic N
     }
 }
@@ -147,6 +148,7 @@ fn a_parameterised_keyword_has_no_front_name_and_no_row() {
         Keyword::Morph(gx_ir::cost::ManaCost::default()),
         Keyword::Disguise(gx_ir::cost::ManaCost::default()),
         Keyword::Ward(gx_ir::cost::ManaCost::default()),
+        Keyword::WardLife(1),
         Keyword::Toxic(1),
     ];
     for k in parameterised {

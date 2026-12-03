@@ -13,7 +13,10 @@
 //! concatenated in mode order into the body's one target list, and each mode's
 //! `Target(i)` is renumbered by the number of targets before it, so the
 //! compiled routine reads a mode's targets from the same registers whichever
-//! modes are chosen.
+//! modes are chosen. A mode's targets are its announcement, not its body, so
+//! they lower outside the trigger's body: `EventAmount` in a mode target filter
+//! refuses by its kind (`Expr::EventAmount`) while a mode body still reads it
+//! (CR 603.2, 700.2c).
 //!
 //! Refused by name: invalid or non-constant counts (`shape:modes count`:
 //! `min < 1`, `min > max`, `max > modes`, conditional count, or triggered
@@ -47,7 +50,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/2";
+pub const VERSION: &str = "modal/3";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -160,7 +163,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         if !null(o.get("requires")) || o.get("weight").and_then(Value::int) != Some(1) {
             return Err(shape("mode requires"));
         }
-        let own = announcement(o.get("announcement"))?;
+        let own = super::dmgtrig::outside(|| announcement(o.get("announcement")))?;
         let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
         if targets.len() + own.len() > MAX_TARGETS {
             return Err("engine:mode targets".into());

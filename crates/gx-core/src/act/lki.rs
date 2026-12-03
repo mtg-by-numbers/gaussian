@@ -36,6 +36,12 @@ use pending::{
     record_pending,
 };
 
+mod card;
+pub(crate) use card::lki_card_slot;
+
+mod read;
+pub(crate) use read::*;
+
 mod target;
 #[cfg(test)]
 mod tests;
@@ -249,6 +255,14 @@ fn is_object_move(ev: &Event) -> bool {
     ev.event_kind() == Some(K::ZoneMove) && ev.cause != zone::Cause::Create as u8 && ev.a != 0
 }
 
+/// Whether `ev` removes an object from its zone as a resolving target
+/// departure: a non-creation `ZoneMove` or a `PopStack` removing a stack
+/// ability (CR 608.2h, 701.6a, 113.7).
+#[inline]
+pub(super) fn is_target_departure(ev: &Event) -> bool {
+    is_object_move(ev) || (ev.event_kind() == Some(K::PopStack) && ev.a != 0)
+}
+
 /// The tagged group word of a 1-word group-only `choices` run, if any.
 fn group_only_word(choices: &[u32], choice_at: u16) -> Option<u32> {
     let (first, count) = stack_word::run(choice_at)?;
@@ -273,13 +287,27 @@ fn awaits_lki(
 
 /// Whether any stack ability or live pending trigger names a source that a
 /// `ZoneMove` in `rows` is about to move and does not yet hold source LKI, or
-/// the batch moves a target of the resolving object (CR 113.7a, 608.2h).
+/// the batch moves or pops a target of the resolving object (CR 113.7a, 608.2h).
 #[inline]
 pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
-    if !rows.iter().any(is_object_move) {
-        return false;
+    let mut has_move = false;
+    let mut has_pop = false;
+    for ev in rows {
+        if is_object_move(ev) {
+            has_move = true;
+            break;
+        }
+        if ev.event_kind() == Some(K::PopStack) && ev.a != 0 {
+            has_pop = true;
+        }
     }
-    source_watching(g, rows) || target_watching(g, rows)
+    if has_move && source_watching(g, rows) {
+        return true;
+    }
+    if has_move || has_pop {
+        return target_watching(g, rows);
+    }
+    false
 }
 
 /// [`watching`]'s source half: a stack ability or live pending trigger whose
@@ -402,7 +430,8 @@ where
         let pending_any = has_pending(r.pending.len(), r.pending_free);
         let capture_ctl = pending_any || tail.is_some();
         for ev in rows {
-            if !is_object_move(ev) {
+            let is_move = is_object_move(ev);
+            if !is_move && !(tail.is_some() && is_target_departure(ev)) {
                 continue;
             }
             let Some(src_si) = gx_state::store::resolve(r.slots, ObjRef::from_u32(ev.a)) else {
@@ -429,7 +458,7 @@ where
             } else {
                 0
             };
-            if !stack.is_empty() {
+            if is_move && !stack.is_empty() {
                 record_for(
                     r.slots,
                     r.choices,
@@ -440,7 +469,7 @@ where
                     &mut n,
                 )?;
             }
-            if pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a) {
+            if is_move && pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a) {
                 let lki_words = pack_pending_lki(ev, src_si, src_slot, raw, host, ctl);
                 record_pending(
                     r.pending,
@@ -519,224 +548,4 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     }
     emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
     target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)
-}
-
-/// The last-known characteristics of departed source `src` held by stack
-/// ability slot `si` (CR 113.7a, 608.2h): first a triggered ability's `Lki`
-/// row (`cast_flags & LKI_MASK`, D17), then a `ChEntry` snapshotted into the
-/// ability's `choices` pool run when `src` left its zone.
-pub(crate) fn ability_source_lki<G: EmitStore + ?Sized>(
-    g: &mut G,
-    si: usize,
-    src: u32,
-) -> Option<ChEntry> {
-    use push_ability::{ACTIVATED, LKI_MASK};
-    let r = g.regions();
-    let obj = r.slots.get(si)?;
-    if obj.stack_source != src {
-        return None;
-    }
-    if obj.cast_flags & ACTIVATED == 0
-        && let Some(row) = (obj.cast_flags & LKI_MASK).checked_sub(1)
-        && let Some(l) = r.lki.get(usize::from(row)).filter(|l| l.old == src)
-    {
-        return Some(chars::from_bytes(&l.chars_copy));
-    }
-    let (first, count) = stack_word::run(obj.choice_at)?;
-    if count != SNAP_WORDS && count != SNAP_WORDS + 1 {
-        return None;
-    }
-    let words = r.choices.get(first..first + WORDS)?;
-    let mut bytes = [0u8; 48];
-    let (chunks, _) = bytes.as_chunks_mut::<4>();
-    for (dst, &w) in chunks.iter_mut().zip(words) {
-        *dst = w.to_le_bytes();
-    }
-    Some(chars::from_bytes(&bytes))
-}
-
-/// Last-known characteristics of departed event-group member `src` held by
-/// stack ability slot `si` (CR 603.10a, 608.2h, 702.15c, 702.2e).
-#[cold]
-#[inline(never)]
-fn top_group_lki<G: EmitStore + ?Sized>(g: &mut G, si: usize, src: u32) -> Option<ChEntry> {
-    let (group_at, has_lki) = {
-        let r = g.regions();
-        gx_state::event::emit::ability_group(r.slots, r.choices, si)?
-    };
-    if !has_lki {
-        return None;
-    }
-    let l = group_lki_row(g, group_at, src)?;
-    Some(chars::from_bytes(&l.chars_copy))
-}
-
-/// The characteristics of departed source `src` as the resolving stack
-/// object holds them (the top of the stack, CR 113.7a, 603.10a, 608.2h,
-/// 702.15c, 702.2e), either as the ability's own source or as a departed
-/// member of its event group. Runs only when `src` no longer resolves: one
-/// stack read and one LKI or choices read, falling back to the resolving
-/// ability's held event group on a miss.
-pub(crate) fn held_source_lki<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<ChEntry> {
-    let top = {
-        let r = g.regions();
-        usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?)
-    };
-    ability_source_lki(g, top, src).or_else(|| top_group_lki(g, top, src))
-}
-
-/// Finds the held `Lki` row of `obj` directly from its stored LKI row index
-/// inside event group `group_at` (CR 603.10a, 608.2h, 400.7).
-fn group_lki_row<G: EmitStore + ?Sized>(
-    g: &mut G,
-    group_at: u16,
-    obj: u32,
-) -> Option<gx_state::store::d01_store_identity_zones::Lki> {
-    let (first, count) = stack_word::run(group_at)?;
-    let r = g.regions();
-    for &t in r.targets.get(first..first + count)? {
-        if t.incarnation != 0 {
-            continue;
-        }
-        let row = usize::from(t.slot);
-        let free = r
-            .lki_free
-            .get(row / 32)
-            .is_none_or(|w| w & (1 << (row % 32)) != 0);
-        if !free && let Some(&l) = r.lki.get(row).filter(|l| l.old == obj) {
-            return Some(l);
-        }
-    }
-    None
-}
-
-/// Last-known characteristics of a departed ability source or event-group
-/// member (CR 113.7a, 603.10a, 608.2h), or of a target of the resolving object
-/// (CR 608.2h, 400.7): the resolving frame's LKI tail answers last.
-pub(crate) fn held_lki<G: EmitStore + ?Sized>(
-    g: &mut G,
-    group: Option<u16>,
-    obj: u32,
-) -> Option<ChEntry> {
-    held_source_lki(g, obj)
-        .or_else(|| {
-            let l = group_lki_row(g, group?, obj)?;
-            Some(chars::from_bytes(&l.chars_copy))
-        })
-        .or_else(|| {
-            let l = target::held_target_lki(g, obj)?;
-            Some(chars::from_bytes(&l.chars_copy))
-        })
-}
-
-/// Owner of a departed event-group member from its held `Lki` row, or of a
-/// target of the resolving object from the frame's LKI tail (CR 608.2h):
-/// other departed sources return `None`.
-pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
-    g: &mut G,
-    group: Option<u16>,
-    obj: u32,
-) -> Option<u32> {
-    if let Some(l) = group.and_then(|at| group_lki_row(g, at, obj)) {
-        return Some(u32::from(l.owner()));
-    }
-    let l = target::held_target_lki(g, obj)?;
-    Some(u32::from(l.owner()))
-}
-
-/// Kick bits (`cast_flags & kick::MASK`) of a departed ability source or
-/// event-group member from its held LKI copy (CR 702.33d, 608.2h).
-pub(crate) fn held_lki_kicks<G: EmitStore + ?Sized>(
-    g: &mut G,
-    group: Option<u16>,
-    obj: u32,
-) -> Option<u16> {
-    held_lki(g, group, obj).map(|e| e.changed & gx_prog::casting::kick::MASK)
-}
-
-/// Triggered ability's held `Lki` row for departed source `src` on top of the
-/// stack (`cast_flags & LKI_MASK`, D17; CR 113.7a, 608.2h).
-fn top_source_lki_row<G: EmitStore + ?Sized>(
-    g: &mut G,
-    src: u32,
-) -> Option<gx_state::store::d01_store_identity_zones::Lki> {
-    use push_ability::{ACTIVATED, LKI_MASK};
-    let r = g.regions();
-    let top = usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?);
-    let obj = r.slots.get(top)?;
-    if obj.stack_source != src || obj.cast_flags & ACTIVATED != 0 {
-        return None;
-    }
-    let row = (obj.cast_flags & LKI_MASK).checked_sub(1)?;
-    r.lki
-        .get(usize::from(row))
-        .copied()
-        .filter(|l| l.old == src)
-}
-
-/// Last-known host word recorded in the top stack ability's source-LKI
-/// `choices` snapshot (word `WORDS` of a `SNAP_WORDS` or `SNAP_WORDS + 1` run;
-/// CR 113.7a, 608.2h).
-fn top_source_snap_host<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> Option<u32> {
-    let r = g.regions();
-    let top = usize::from(*zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?);
-    let obj = r.slots.get(top)?;
-    if obj.stack_source != src {
-        return None;
-    }
-    let (first, count) = stack_word::run(obj.choice_at)?;
-    if count != SNAP_WORDS && count != SNAP_WORDS + 1 {
-        return None;
-    }
-    r.choices.get(first + WORDS).copied()
-}
-
-fn resolve_phased_in_host<G: EmitStore + ?Sized>(g: &mut G, host: u32) -> Option<u32> {
-    let r = g.regions();
-    let ok = host != 0
-        && gx_state::store::resolve(r.slots, ObjRef::from_u32(host))
-            .and_then(|hi| r.slots.get(usize::from(hi)))
-            .is_some_and(|s| s.status & zone::status::PHASED_OUT == 0);
-    ok.then_some(host)
-}
-
-/// Last-known host (`Lki.attached` or source-snapshot host word) of a departed
-/// ability source, event-group member or target of the resolving object
-/// (CR 113.7a, 603.10c, 608.2h), returned
-/// only when that host resolves and is phased in now (CR 400.7, 702.26b).
-#[cold]
-#[inline(never)]
-pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
-    g: &mut G,
-    group: Option<u16>,
-    obj: u32,
-) -> Option<u32> {
-    let host = top_source_lki_row(g, obj)
-        .map(|l| l.attached)
-        .or_else(|| top_source_snap_host(g, obj))
-        .or_else(|| {
-            group
-                .and_then(|at| group_lki_row(g, at, obj))
-                .map(|l| l.attached)
-        })
-        .or_else(|| target::held_target_lki(g, obj).map(|l| l.attached))?;
-    resolve_phased_in_host(g, host)
-}
-
-/// Pre-batch attached host held on the top stack ability's `Lki` row or its
-/// event group's row, for a still-live source or group member `obj` (a
-/// resolving `On::Unattached` trigger from `Unattach` or host-change `Attach`;
-/// CR 603.10c, 608.2h). `None` when no row is held (caller reads live
-/// `attached_of`), `Some(Some(host))` when the captured host still resolves
-/// and is phased in, `Some(None)` when it is gone or phased out, so a
-/// re-attached permanent never falls back to its new host.
-#[cold]
-#[inline(never)]
-pub(crate) fn held_live_lki_host<G: EmitStore + ?Sized>(
-    g: &mut G,
-    group: Option<u16>,
-    obj: u32,
-) -> Option<Option<u32>> {
-    let l = top_source_lki_row(g, obj).or_else(|| group_lki_row(g, group?, obj))?;
-    Some(resolve_phased_in_host(g, l.attached))
 }

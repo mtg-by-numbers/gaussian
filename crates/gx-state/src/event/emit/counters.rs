@@ -69,6 +69,10 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let si = self.live(ev.a)?;
+        // CR 122.1: an ability cannot have counters (`counters_1` carries event amount).
+        if self.slots[si].stack_source != 0 {
+            return Err(EmitError::BadOperand(k));
+        }
         let t = Touched {
             slot: Some(si as u16),
             ..Touched::default()

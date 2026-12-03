@@ -12,6 +12,8 @@ pub use codes::{attach, case_gate, layout, static_cond, zone_bit};
 
 mod face;
 pub use face::{Face, copy_val, face_down};
+mod no_program;
+pub use no_program::NoProgram;
 
 mod op;
 pub use op::{COUNT_HAND, Filter, Op, Part, Rel, Static};
@@ -331,6 +333,12 @@ pub trait Program {
     fn has_rules(&self) -> bool {
         false
     }
+    /// Whether any static carries [`static_cond::UNLESS_OTHER_POWER`]: combat
+    /// reads nothing more for a candidate when false (CR 508.1c, 509.1b).
+    /// False by default.
+    fn has_unless_rules(&self) -> bool {
+        false
+    }
     /// Whether any face carries a combat requirement or cost check
     /// ([`combat_checks`](Self::combat_checks)): a fact of the program, so
     /// combat reads nothing when false (CR 508.1d, 508.1g-508.1j, 509.1c-509.1f).
@@ -416,6 +424,13 @@ pub trait Program {
         let _ = (card, face);
         [0; 8]
     }
+    /// Printed "ward - pay N life" of `(card, face)` (CR 702.21a, 119.4): `N`
+    /// (1 to 15), or `0` when the face has no life ward. The ward code's low
+    /// byte holds it (`WARD_LIFE_BASE`). `0` by default.
+    fn ward_life(&self, card: u16, face: u8) -> u8 {
+        let _ = (card, face);
+        0
+    }
     /// Printed "hexproof from" `(colours, types)` masks of `(card, face)` (CR 702.11d).
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
         let _ = (card, face);
@@ -439,9 +454,10 @@ pub trait Program {
         static_cond::NONE
     }
     /// Whether any face carries a dynamic static condition (a
-    /// [`static_cond`] code at or above [`static_cond::DYNAMIC`], CR 611.3a):
-    /// then `ce` rebuilds whenever any slot is dirty, and is refreshed on
-    /// every pull that refreshes `chars`. Implies [`Self::has_static_conds`].
+    /// [`static_cond`] code at or above [`static_cond::DYNAMIC`] other than
+    /// [`static_cond::UNLESS_OTHER_POWER`], CR 611.3a): then `ce` rebuilds
+    /// whenever any slot is dirty, and is refreshed on every pull that
+    /// refreshes `chars`. Implies [`Self::has_static_conds`].
     fn has_dynamic_static_conds(&self) -> bool {
         false
     }
@@ -637,6 +653,9 @@ macro_rules! forward_program {
         fn has_rules(&$s) -> bool {
             $inner.has_rules()
         }
+        fn has_unless_rules(&$s) -> bool {
+            $inner.has_unless_rules()
+        }
         fn has_combat_checks(&$s) -> bool {
             $inner.has_combat_checks()
         }
@@ -682,6 +701,9 @@ macro_rules! forward_program {
         fn ward_cost(&$s, card: u16, face: u8) -> gx_prog::spell::Pips {
             $inner.ward_cost(card, face)
         }
+        fn ward_life(&$s, card: u16, face: u8) -> u8 {
+            $inner.ward_life(card, face)
+        }
         fn hexproof_from(&$s, card: u16, face: u8) -> (u8, u16) {
             $inner.hexproof_from(card, face)
         }
@@ -719,20 +741,4 @@ macro_rules! forward_program {
 /// `&dyn Program` (`derive::PullCx`).
 impl<T: Program + ?Sized> Program for &T {
     crate::forward_program!(self => (**self));
-}
-
-/// A program with no cards: every face is blank and has no statics. Views
-/// that read no characteristics (`sba_cand` today) are pulled with it.
-pub struct NoProgram;
-
-impl Program for NoProgram {
-    fn face(&self, _: u16, _: u8) -> Face {
-        Face::default()
-    }
-    fn statics(&self, _: u16, _: u8) -> &[Static] {
-        &[]
-    }
-    fn part(&self, _: u16, _: u8) -> Option<Part> {
-        None
-    }
 }

@@ -41,9 +41,9 @@ pub fn choices<G: EmitStore>(g: &mut G, f: FrameRef) -> Bits {
 /// The legal list in canonical (strictly ascending) order:
 /// 1. `CHOOSE | i` for each candidate that applies without an amount split,
 /// 2. `CHOOSE | (DECLINE | i)` for each optional candidate or contested shield
-///    (CR 614.1, 615.7),
-/// 3. `CHOOSE | (i | a << 16)` for `a in 1..=m` for each contested finite
-///    shield whose cap `m = min(left, row_amount)` fits in `1..=255` (CR 615.7;
+///    whose remaining amount can still be absorbed by later rows (CR 614.1, 615.7),
+/// 3. `CHOOSE | (i | a << 16)` for `a in min_a..=max_a` for each contested finite
+///    shield whose cap `max_a = min(left, row_amount)` fits in `1..=255` (CR 615.7;
 ///    above 255 no amount codes are listed and the shield applies greedily).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -117,9 +117,10 @@ fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
-/// Shield-aware listing: contested finite shields with `1 <= m <= 255` omit
-/// the plain apply code and list `DECLINE | i` followed by `i | a << 16` for
-/// `a in 1..=m` so the whole list stays strictly ascending.
+/// Shield-aware listing: contested finite shields with `1 <= max_a <= 255` omit
+/// the plain apply code, list `DECLINE | i` only when later rows can absorb the
+/// remaining shield, and list `i | a << 16` for `a in min_a..=max_a` so the
+/// whole list stays strictly ascending.
 #[cold]
 fn enumerate_shielded<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -160,7 +161,7 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     };
     let ch = dv.view();
     let mut declines = repl_index::EMPTY;
-    let mut splits = [(0u16, 0u8); MAX_SHIELDS];
+    let mut splits = [(0u16, 0u8, 0u8); MAX_SHIELDS];
     let mut n_splits = 0usize;
     let mut max_amount = 0u8;
     let mut m = cand;
@@ -170,11 +171,11 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         if decline {
             repl_index::insert(&mut declines, i);
         }
-        if let Some(cap) = split {
+        if let Some((min_a, max_a)) = split {
             if let Some(slot) = splits.get_mut(n_splits) {
-                *slot = (i as u16, cap);
+                *slot = (i as u16, min_a, max_a);
                 n_splits += 1;
-                max_amount = max_amount.max(cap);
+                max_amount = max_amount.max(max_a);
             }
         } else if !sink.push(code(class::CHOOSE, i as u32)) {
             return;
@@ -193,23 +194,24 @@ fn classify_candidate<G: EmitStore + gx_view::derive::Source + ?Sized>(
     rows: &Rows<'_>,
     at: usize,
     i: usize,
-) -> (Option<u8>, bool) {
+) -> (Option<(u8, u8)>, bool) {
     let e = idx.entry(i);
     let is_shield = e.shield != repl_index::NIL && at < rows.n;
-    let split = if is_shield {
-        repl::shield_split_max(g, idx, ch, rows, at, i)
-    } else {
-        None
-    };
-    let decline = e.flags() & flags::OPTIONAL != 0
-        || (is_shield && (split.is_some() || repl::shield_contested(g, idx, ch, rows, at, i)));
+    let sc = is_shield
+        .then(|| repl::shield_choice(g, idx, ch, rows, at, i))
+        .flatten();
+    let split = sc.and_then(|s| s.split);
+    let decline = e.flags() & flags::OPTIONAL != 0 || sc.is_some_and(|s| s.can_decline);
     (split, decline)
 }
 
-fn push_split_amounts(splits: &[(u16, u8)], max_amount: u8, sink: &mut Sink) {
+fn push_split_amounts(splits: &[(u16, u8, u8)], max_amount: u8, sink: &mut Sink) {
     for a in 1..=max_amount {
-        for &(i, cap) in splits {
-            if a <= cap && !sink.push(code(class::CHOOSE, u32::from(i) | u32::from(a) << 16)) {
+        for &(i, min_a, max_a) in splits {
+            if a >= min_a
+                && a <= max_a
+                && !sink.push(code(class::CHOOSE, u32::from(i) | u32::from(a) << 16))
+            {
                 return;
             }
         }
@@ -218,10 +220,10 @@ fn push_split_amounts(splits: &[(u16, u8)], max_amount: u8, sink: &mut Sink) {
 
 /// Checks `chosen` (an entry, or [`DECLINE`] with one, plus optional split
 /// amount) against the frame's candidates before anything is written: the
-/// entry must be a candidate, only an optional entry or contested shield can
-/// be declined, and an amount is accepted iff the entry is a splittable
-/// contested finite shield with `amount in 1..=m` (07 "Replace frame step",
-/// CR 615.7).
+/// entry must be a candidate, only an optional entry or declinable contested
+/// shield can be declined, and an amount is accepted iff the entry is a
+/// splittable contested finite shield with `amount in min_a..=max_a`
+/// (07 "Replace frame step", CR 615.7).
 pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -292,22 +294,7 @@ fn check_shield_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let dv: &G::Derived = &*cx.d;
     let idx = repl_index::read(dv).map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
     let ch = dv.view();
-    if chosen.entry & DECLINE != 0 {
-        let e = idx.entry(i);
-        if e.flags() & flags::OPTIONAL == 0
-            && !repl::shield_contested(&mut *cx.g, &idx, &ch, rows, at, i)
-        {
-            return Err(act::ActError::Replace(ReplError::NotCandidate(
-                chosen.entry,
-            )));
-        }
-        return Ok(());
-    }
-    let ok = match repl::shield_split_max(&mut *cx.g, &idx, &ch, rows, at, i) {
-        Some(m) => chosen.amount != 0 && chosen.amount <= m,
-        None => chosen.amount == 0,
-    };
-    if !ok {
+    if !repl::shield_answer_ok(&mut *cx.g, &idx, &ch, rows, at, i, chosen) {
         return Err(act::ActError::Replace(ReplError::NotCandidate(
             chosen.entry,
         )));

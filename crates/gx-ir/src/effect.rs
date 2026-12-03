@@ -8,7 +8,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::filter::{Filter, ObjSet, PlayerSet, Zone};
+use crate::filter::{Filter, ObjRef, ObjSet, PlayerSet, Zone};
 use crate::value::Value;
 
 /// What one target may be (CR 115.1).
@@ -200,6 +200,16 @@ pub enum Effect {
     /// A modal spell choosing between `min` and `max` modes, optionally with a
     /// per-extra-mode mana surcharge (CR 700.2, 702.120a; `crate::modal`).
     ModalPick(Box<crate::modal::ModalPick>),
+    /// The object `source` deals damage to `to` (CR 120.2): the source is that
+    /// object, so its colour, its deathtouch and its lifelink apply (CR 120.3).
+    DamageFrom {
+        /// Which object deals the damage.
+        source: ObjRef,
+        /// To what.
+        to: Recipient,
+        /// How much.
+        amount: Value,
+    },
 }
 
 /// An ability's announced targets and its effects in order.

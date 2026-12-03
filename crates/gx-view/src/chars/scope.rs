@@ -19,6 +19,7 @@ use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::event::emit::ce_scope;
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeEntry;
+use gx_state::zone;
 use gx_state::zone::status;
 
 impl Walk<'_, '_> {
@@ -164,29 +165,35 @@ impl Walk<'_, '_> {
     }
 
     /// Counts the objects a counted P/T part (`Op::ModPtCount` or
-    /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], cards in `ctl`'s hand;
-    /// else non-phased battlefield permanents matching `p.arg`'s low-16-bit
-    /// card types (0 any), bits 16..18 controller relation (0 any, 1 you, 2
-    /// opponent), and bits 32..48 subtype id (0 none).
+    /// `Op::SetPtCount`) reads: with [`COUNT_HAND`], the cards in `ctl`'s hand
+    /// (its zone segment's length); else the non-phased battlefield permanents
+    /// of the battlefield segment matching `p.arg`'s low-16-bit card types
+    /// (0 any), bits 16..18 controller relation (0 any, 1 you, 2 opponent),
+    /// and bits 32..48 subtype id (0 none). Only the counted zone is walked,
+    /// not every used slot (06 "Incremental behaviour").
     fn pt_count(&self, p: &Part, ctl: u8) -> i32 {
         let mut n = 0i32;
         if p.arg & COUNT_HAND != 0 {
-            let hand = gx_state::zone::hand(usize::from(ctl));
-            for si in 0..self.f.slot_high {
-                if self.f.slots.get(si).is_some_and(|slot| slot.zone == hand) {
-                    n += 1;
-                }
-            }
-            return n;
+            let hand = zone::hand(usize::from(ctl));
+            return zone::header_of(self.f.index, hand)
+                .and_then(|h| self.f.zones.get(h))
+                .map_or(0, |z| i32::from(z.len));
         }
         let types_any = p.arg as u16;
         let rel = ((p.arg >> 16) & 3) as u8;
         let subtype = (p.arg >> 32) as u16;
-        for si in 0..self.f.slot_high {
+        let bf = zone::segment(
+            self.f.order,
+            self.f.zones,
+            self.f.index,
+            zone::battlefield(self.f.n),
+        );
+        for &si in bf {
+            let si = usize::from(si);
             let Some(slot) = self.f.slots.get(si) else {
                 continue;
             };
-            if slot.zone == gx_state::zone::NONE || slot.status & status::PHASED_OUT != 0 {
+            if slot.status & status::PHASED_OUT != 0 {
                 continue;
             }
             let Some(w) = self.walk.get(si) else {

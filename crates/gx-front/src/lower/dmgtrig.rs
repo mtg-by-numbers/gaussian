@@ -46,14 +46,30 @@ std::thread_local! {
     static IN_BODY: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Restores the previous [`IN_BODY`] flag on drop so a panic inside a trigger
+/// body or announcement cannot leave `EventAmount` enabled on this thread.
+struct InBodyGuard(bool);
+
+impl Drop for InBodyGuard {
+    fn drop(&mut self) {
+        IN_BODY.with(|c| c.set(self.0));
+    }
+}
+
 /// Runs `f`, the lowering of the body of a trigger on `event`, with
 /// `EventAmount` lowered when `event` is damage ([`amount`]).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
     let on = matches!(event, TriggerEvent::Damage(_));
-    let was = IN_BODY.with(|c| c.replace(on));
-    let out = f();
-    IN_BODY.with(|c| c.set(was));
-    out
+    let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
+    f()
+}
+
+/// Runs `f` outside any trigger body: a mode's target filter, or any other
+/// part of an announcement, is lowered while `EventAmount` is refused
+/// (CR 603.2, 700.2c). Exact mirror of [`body`].
+pub(super) fn outside<T>(f: impl FnOnce() -> T) -> T {
+    let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(false)));
+    f()
 }
 
 /// `EventAmount`: the damage the triggering event dealt (summed over a

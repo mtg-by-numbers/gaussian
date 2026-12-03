@@ -27,7 +27,8 @@ use gx_state::zone::{self, status};
 /// owns ([`controls_commander`]). `LIFE_AT_LEAST`: the source's controller
 /// has at least `arg.1` life (CR 119.1). Neither reads a fact the layers
 /// change (control is the store's, which follows layer 2), so both are
-/// exact here.
+/// exact here. `UNLESS_OTHER_POWER`: never holds here; combat reads it at
+/// declaration (CR 508.1c, 509.1b).
 #[cold]
 #[inline(never)]
 pub(super) fn dynamic_holds(
@@ -47,6 +48,10 @@ pub(super) fn dynamic_holds(
             .seats
             .get(usize::from(slot.controller()))
             .is_some_and(|s| s.life >= i32::from(arg.1)),
+        // `UNLESS_OTHER_POWER`: combat checks it when a creature is declared
+        // (CR 508.1c, 509.1b, 613.4c), so the static is never an entry and its
+        // `Rule` parts never set a rule bit.
+        static_cond::UNLESS_OTHER_POWER => false,
         _ => true,
     }
 }

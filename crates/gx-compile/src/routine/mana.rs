@@ -28,6 +28,20 @@ const GENERIC: u16 = 2;
 /// Compiles a restricted production `x` into `t`: one `ADD_MANA` per type,
 /// each naming a raw word of the production's class (CR 106.6).
 pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // One unit carries one restriction class: a hand-built `ManaMore` naming
+    // a spell subtype beside an ability or card-type spell restriction cannot
+    // express both (CR 106.6a), so refuse instead of silently dropping either;
+    // `None`/`None` with no subtype cannot compile to unrestricted class 0.
+    if x.spell_subtype.is_some() {
+        if x.ability != gx_ir::mana::Use::None {
+            return Err("compile:mana subtype with ability".into());
+        }
+        if x.spell != gx_ir::mana::Use::Any {
+            return Err("compile:mana subtype with spell type".into());
+        }
+    } else if x.spell == gx_ir::mana::Use::None && x.ability == gx_ir::mana::Use::None {
+        return Err("compile:mana no use".into());
+    }
     let class = match &x.spell_subtype {
         Some(name) => t.st.mana_class(name)?,
         None => x.class(),

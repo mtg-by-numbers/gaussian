@@ -118,6 +118,8 @@ fn flip_section(base: &[u8], name: &str) -> Vec<u8> {
 const SECTION_FACETS: &[(&str, &str)] = &[
     ("header", "GAME"),
     ("seats", "SEAT_STATUS"),
+    ("seat_facts", "DESIGNATION"),
+    ("facts", "DESIGNATION"),
     ("cmd_damage", "CMDR_DAMAGE"),
     ("lki", "LKI"),
     ("lki_free", "LKI"),

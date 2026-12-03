@@ -22,6 +22,10 @@ pub enum Restriction {
 pub struct Cant {
     pub what: Restriction,
     pub scope: Scope,
+    /// `unless-controls-power N`: the static is lifted while its controller
+    /// controls another creature with power `N` or greater; 0 for none
+    /// (CR 508.1c, 509.1b).
+    pub unless_power: u8,
 }
 
 /// One combat requirement or cost word (`must-block`, `must-be-blocked`,
@@ -71,6 +75,7 @@ fn cant_attack(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_combat.cant.push(Cant {
         what: Restriction::Attack,
         scope,
+        unless_power: 0,
     });
     Ok(())
 }
@@ -80,6 +85,7 @@ fn cant_block(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_combat.cant.push(Cant {
         what: Restriction::Block,
         scope,
+        unless_power: 0,
     });
     Ok(())
 }
@@ -89,7 +95,42 @@ fn must_attack(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_combat.cant.push(Cant {
         what: Restriction::MustAttack,
         scope,
+        unless_power: 0,
     });
+    Ok(())
+}
+
+/// `unless-controls-power N`: the preceding `cant-attack`/`cant-block` on the
+/// source itself is lifted while its controller controls another creature with
+/// power `N` or greater (CR 508.1c, 509.1b, 613.4c).
+fn unless_controls_power(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = c.uint("a power")?;
+    let Ok(n) = u8::try_from(n) else {
+        return err(line, format!("unless-controls-power {n}: at most 255"));
+    };
+    if n == 0 {
+        return err(line, "unless-controls-power 0 lifts nothing (1 to 255)");
+    }
+    let Some(cant) = d.cr2_combat.cant.last_mut() else {
+        return err(
+            line,
+            "unless-controls-power must follow a cant-attack or cant-block word",
+        );
+    };
+    if cant.what == Restriction::MustAttack {
+        return err(
+            line,
+            "unless-controls-power must follow a cant-attack or cant-block word",
+        );
+    }
+    if cant.scope != Scope::This {
+        return err(
+            line,
+            "unless-controls-power applies only to a cant-attack or cant-block on this/self",
+        );
+    }
+    cant.unless_power = n;
     Ok(())
 }
 
@@ -249,6 +290,11 @@ pub const WORDS: &[Word] = &[
         name: "cant-block",
         parse: cant_block,
         help: "cant-block SCOPE: creatures in scope can't block (CR 509.1b, 613.11)",
+    },
+    Word {
+        name: "unless-controls-power",
+        parse: unless_controls_power,
+        help: "unless-controls-power N: the preceding cant-attack/cant-block on this is lifted while you control another creature with power N or greater, checked at declaration (CR 508.1c, 509.1b, 613.4c)",
     },
 ];
 

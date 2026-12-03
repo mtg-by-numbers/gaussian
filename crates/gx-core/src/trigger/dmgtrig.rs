@@ -153,19 +153,20 @@ pub(super) fn matches<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     // CR 113.7a, 608.2h: a source that has left its zone still dealt the damage, and is
     // tested by its last known information: the LKI row the resolving stack object holds.
     let si = slot_of(g, obj);
-    let Some(ch) = si
-        .and_then(|si| chars::get(&v, si))
-        .or_else(|| crate::act::held_source_lki(g, obj))
-    else {
+    let Some(ch) = si.and_then(|si| chars::get(&v, si)).or_else(|| {
+        (obj != 0)
+            .then(|| crate::act::held_lki(g, None, obj))
+            .flatten()
+    }) else {
         return false;
     };
-    let c = chars::candidate(
-        prog,
-        &ch,
-        obj,
-        &t.filter,
-        si.and_then(|si| g.regions().slots.get(si)),
-    );
+    // CR 903.3: a departed commander still answers the marker its card's slot
+    // keeps through the zone change; a live object reads its own slot.
+    let slots = g.regions().slots;
+    let slot = si
+        .and_then(|si| slots.get(si))
+        .or_else(|| crate::act::lki_card_slot(slots, &ch, obj));
+    let c = chars::candidate(prog, &ch, obj, &t.filter, slot);
     let cx = FilterCx {
         controller: ctl,
         source: e.source,

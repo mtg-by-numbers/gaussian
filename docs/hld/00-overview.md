@@ -67,7 +67,7 @@ not listed here does not exist.
 
 <!-- main-table -->
 <details>
-<summary>Full numbers: module map, 94 rows</summary>
+<summary>Full numbers: module map, 95 rows</summary>
 
 | Crate | Module | Owns | Mechanisms |
 |---|---|---|---|
@@ -102,10 +102,12 @@ not listed here does not exist.
 | | `filter` | filter records, clauses and read-sets | `filter` |
 | | `format` | format rows (one per format; Free-for-All and two-player are columns), the legality word, deck checks (a known card, commander count, fit and pairing, deck and sideboard size, copies, legality and bans, colour identity; CR 100.2a, 903.3 to 903.5, 903.12) | `table`, `check` |
 | `gx-state` | `store` | store and `derived` layouts, facets, slots, ObjRef, store records and pools | `table` |
+| | `free_scan` | word-at-a-time free-bitmap scan for slot allocation | `table` |
 | | `zone` | zone membership, segments and order (CR 400) | `event` |
 | | `event` | event kinds, write-sets, `emit`, event batches | `event` |
 | | `journal` | `NoJournal`, `Undo`, `Full`; the undo mark and mark buffer | `event` |
 | | `fork` | the live-bytes fork of every store and `derived` region | `table` |
+| | `facts` | the registry of the facts word and seat facts: fields, carry mask, designation ids ([01](01-store-identity-zones.md#facts-word)) | `table` |
 | | `rng` | `ChanceSource`: `Rng` live, `Tape` scripted, `Search`; `Chance` events | `event`, `op` |
 | | `scratch` | the per-thread `Scratch` layout (walk, solver, staging) | `table` |
 | | `nest` | the `Nest` layout for subgames: one store and one `derived` per depth, the depth (CR 730, [15](15-everything-in.md)) | `table` |

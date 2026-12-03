@@ -401,6 +401,7 @@ macro_rules! touched {
                         }
                     }
                 }
+                cmp!(f, a, b, facet::DESIGNATION, facts, seat_facts);
                 cmp!(f, a, b, facet::CMDR_DAMAGE, cmd_damage);
                 cmp!(f, a, b, facet::ZONE, free);
                 cmp!(f, a, b, facet::ORDER, order, zones);

@@ -347,6 +347,65 @@ mod tests {
         }
     }
 
+    /// The three "can't attack or block unless ..." wrong engines each kill
+    /// the scenario written for them at its `[expect]` fact (CR 508.1c,
+    /// 509.1b): the dropped condition leaves a plain restriction, the raised
+    /// threshold never lifts, and the flag turned off leaves nothing that
+    /// restricts at all.
+    #[test]
+    fn unless_mutants_kill_at_expected_facts() {
+        use run::engine::Mutation as M;
+        let root = ledger::root().expect("repo root");
+        let inputs = ledger::inputs(&root).expect("ledger inputs");
+        let cases: &[(&str, &str, &str)] = &[
+            (
+                "scenarios/508/a-restriction-with-an-unless-lifts-with-a-big-creature.scn",
+                "UnlessDropped",
+                "offered false",
+            ),
+            (
+                "scenarios/508/a-restriction-with-an-unless-lifts-with-a-big-creature.scn",
+                "UnlessThresholdOffByOne",
+                "offered false",
+            ),
+            (
+                "scenarios/508/a-restriction-with-an-unless-reads-current-power.scn",
+                "UnlessThresholdOffByOne",
+                "offered false",
+            ),
+            (
+                "scenarios/508/a-restriction-with-an-unless-holds-without-a-big-creature.scn",
+                "UnlessFlagOff",
+                "offered true",
+            ),
+            (
+                "scenarios/509/a-block-restriction-with-an-unless-reads-current-power.scn",
+                "UnlessFlagOff",
+                "offered true",
+            ),
+        ];
+        for &(rel, name, needle) in cases {
+            let m = M::by_name(name).unwrap_or_else(|| panic!("unknown mutant {name}"));
+            let path = root.join(rel);
+            let good = run::run_file(&root, &path, &inputs.pin, &mut run::CoreEngine::new());
+            assert_eq!(good.outcome, run::Outcome::Pass, "{rel}");
+            let (bad, why) =
+                run::run_file_traced(&root, &path, &inputs.pin, &mut run::CoreEngine::mutant(m));
+            assert_eq!(
+                why,
+                Some(run::Failure::Expectation),
+                "{rel} on {m}: {bad:?}"
+            );
+            let run::Outcome::Fail(fails) = &bad.outcome else {
+                panic!("{rel} on {m}: expected Fail, got {:?}", bad.outcome);
+            };
+            assert!(
+                fails.iter().any(|f| f.msg.contains(needle)),
+                "{rel} on {m}: expected {needle:?} in {fails:?}"
+            );
+        }
+    }
+
     #[test]
     fn incubate_mutants_kill_at_expected_facts() {
         use run::engine::Mutation as M;

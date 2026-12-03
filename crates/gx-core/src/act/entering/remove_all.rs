@@ -1,0 +1,655 @@
+//! Static and dynamic ability removal (`CeOp::RemoveAll`) on entering
+//! permanents (07 "Algorithms", CR 614.12, 613.1, 114.4, 712.6d).
+//!
+//! When a permanent enters the battlefield with its own entry modifiers
+//! (`CHOOSE_TYPE`, `CHOOSE_COLOUR`, `TAPPED`, own entry counters), CR 614.12
+//! checks its characteristics as it would exist on the battlefield under
+//! existing continuous effects (Layers 2, 4, 5, and 6). If an active layer-6
+//! `RemoveAll` effect (from a battlefield permanent, a command-zone emblem, or
+//! a dynamic `CeRecord`) applies to that prospective permanent, it enters
+//! without its own entry modifiers (while entry grants from other permanents
+//! still apply).
+//!
+//! Cost: [`check`] pulls `ViewId::Ce` and tests `ce::has_remove_all`; the
+//! common path with no `RemoveAll` effect never enters the `#[cold]` scan in
+//! [`loses_abilities`].
+
+use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, FilterCx, Subtypes};
+use gx_prog::subtype_kinds::ty as sub_ty;
+use gx_state::event::emit::{CREATE_COPY, CREATE_TOKEN, ce_scope, enter_face};
+use gx_state::event::{EmitStore, Event, Regions, designation};
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d06_layers::CeEntry;
+use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::store::{self, ObjRef};
+use gx_state::zone::{self, Cause, status};
+use gx_view::ce;
+use gx_view::ce::part::{Op, Part, Program, Rel, copy_val, layer, layout, static_cond, zone_bit};
+use gx_view::chars::{self, ch_flag, kw};
+use gx_view::derive::{Buffer, PullCx, Source, View, ViewId};
+use gx_view::emblem;
+
+use crate::replace::ReplError;
+
+/// Prospective battlefield characteristics of an entering face-up permanent
+/// (CR 614.12).
+struct Prospective {
+    types: u16,
+    subtypes: Subtypes,
+    changeling: bool,
+    ctl: u8,
+    commander: bool,
+    sig: u128,
+    power: i16,
+    toughness: i16,
+    mana_value: u8,
+    obj: u32,
+}
+
+/// Source details resolved for one live `ce` entry (static or `CeRecord`).
+struct EntrySource<'a> {
+    slot: Option<&'a Slot>,
+    you: u8,
+    regs: Option<[i16; 3]>,
+}
+
+/// Fixed-member tracking for multi-part continuous effects (`ce::flag::MULTI`)
+/// across layers for a single prospective permanent (CR 613.6).
+struct MultiTrack {
+    ids: [u16; 64],
+    you: [u8; 64],
+    matched: u64,
+    n: usize,
+}
+
+impl MultiTrack {
+    const EMPTY: Self = Self {
+        ids: [0; 64],
+        you: [0; 64],
+        matched: 0,
+        n: 0,
+    };
+
+    fn lookup(&self, effect: u16) -> Option<(bool, u8)> {
+        let slice = self.ids.get(..self.n)?;
+        let k = slice.iter().position(|&id| id == effect)?;
+        let matched = self.matched & (1u64 << k) != 0;
+        let you = self.you.get(k).copied().unwrap_or(0);
+        Some((matched, you))
+    }
+
+    fn record(&mut self, effect: u16, matched: bool, you: u8) {
+        let k = self.n;
+        if let (Some(id_slot), Some(you_slot)) = (self.ids.get_mut(k), self.you.get_mut(k)) {
+            *id_slot = effect;
+            *you_slot = you;
+            if matched {
+                self.matched |= 1u64 << k;
+            }
+            self.n = k + 1;
+        }
+    }
+}
+
+#[inline]
+const fn seat_bit(seat: u8) -> u8 {
+    if seat < 8 { 1u8 << seat } else { 0 }
+}
+
+#[inline]
+fn field(s: u128, at: u32, bits: u32) -> u64 {
+    ((s >> at) & ((1u128 << bits) - 1)) as u64
+}
+
+#[inline]
+fn set_field(s: &mut u128, at: u32, bits: u32, v: u64) {
+    let m = ((1u128 << bits) - 1) << at;
+    *s = (*s & !m) | (((v as u128) << at) & m);
+}
+
+/// Unpacked entering permanent metadata from a `ZoneMove` event.
+struct EnterInfo {
+    card: u16,
+    face: u8,
+    ctl: u8,
+    owner: u8,
+    is_token: bool,
+    is_copy: bool,
+    transformed: bool,
+    tapped: bool,
+    commander: bool,
+    prev_inc: u16,
+}
+
+fn enter_info<B: ?Sized>(r: &Regions<'_, B>, si: usize, ev: &Event) -> Option<EnterInfo> {
+    if ev.cause == Cause::Create as u8 {
+        let (card, face, ctl) = (ev.b as u16, (ev.b >> 16) as u8, (ev.b >> 24) as u8);
+        if face & copy_val::PROFILE != 0 {
+            return None;
+        }
+        return Some(EnterInfo {
+            card,
+            face,
+            ctl,
+            owner: ctl,
+            is_token: ev.flags() & CREATE_TOKEN != 0,
+            is_copy: ev.flags() & CREATE_COPY != 0,
+            transformed: false,
+            tapped: false,
+            commander: false,
+            prev_inc: r.slots.get(si).map_or(0, |s| s.incarnation),
+        });
+    }
+    let slot = r.slots.get(si)?;
+    let owner = slot.owner();
+    let ctl = if slot.zone == zone::stack(r.n) {
+        slot.controller()
+    } else {
+        owner
+    };
+    Some(EnterInfo {
+        card: slot.card,
+        face: super::enter_face_of(ev, slot),
+        ctl,
+        owner,
+        is_token: slot.status & status::TOKEN != 0,
+        is_copy: slot.status & status::COPY != 0,
+        transformed: ev.b & enter_face::TRANSFORMED != 0,
+        tapped: ev.b & enter_face::TAPPED != 0,
+        commander: chars::is_commander(slot),
+        prev_inc: ObjRef::from_u32(ev.a).incarnation,
+    })
+}
+
+/// Builds the entering permanent's prospective battlefield characteristics for
+/// normal moves and `Cause::Create` token copies (CR 614.12, 707.2, 110.2a,
+/// 608.3, 712.6d). Returns `None` for face-down profiles or an out-of-range slot.
+fn prospective<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    si: usize,
+    ev: &Event,
+) -> Option<Prospective> {
+    let r = g.regions();
+    let info = enter_info(&r, si, ev)?;
+    let printed = prog.face(info.card, info.face);
+    let subtypes = prog.subtypes(info.card, info.face);
+    // CR 712.6d, 710.1c: a transformed or flipped back face's mana value comes
+    // from its front face's mana cost.
+    let mana_value = if info.face != 0
+        && matches!(prog.layout(info.card), layout::TRANSFORMING | layout::FLIP)
+    {
+        prog.face(info.card, 0).mana_value
+    } else {
+        printed.mana_value
+    };
+    let mut st = 1u64 << pf::status::PERMANENT;
+    if info.tapped {
+        st |= 1u64 << pf::status::TAPPED;
+    }
+    if info.is_token {
+        st |= 1u64 << pf::status::TOKEN;
+    }
+    if info.is_copy {
+        st |= 1u64 << 5; // 02-signature status bit 5: copy
+    }
+    if info.transformed {
+        st |= 1u64 << 6;
+    }
+    if !info.is_token && !info.is_copy {
+        st |= 1u64 << pf::status::CARD;
+    }
+    let sig = u128::from(printed.types) << pf::sig::TYPES
+        | u128::from(printed.supertypes) << pf::sig::SUPER
+        | u128::from(chars::colour_byte(u64::from(printed.colours))) << pf::sig::COLOURS
+        | u128::from(seat_bit(info.ctl)) << pf::sig::CTL
+        | u128::from(seat_bit(info.owner)) << pf::sig::OWNER
+        | u128::from(zone_bit::BATTLEFIELD) << pf::sig::ZONE
+        | u128::from(st) << pf::sig::STATUS
+        | u128::from(printed.keywords & ((1u64 << 48) - 1)) << pf::sig::KEYWORDS;
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: zone::next_incarnation(info.prev_inc),
+    }
+    .to_u32();
+    Some(Prospective {
+        types: printed.types,
+        subtypes,
+        changeling: printed.keywords & kw::CHANGELING != 0,
+        ctl: info.ctl,
+        commander: info.commander,
+        sig,
+        power: printed.power,
+        toughness: printed.toughness,
+        mana_value,
+        obj,
+    })
+}
+
+/// Whether `ent` passes an entry's optional program filter `f` (CR 613.6, 614.12).
+fn part_filter_ok(
+    prog: &dyn Program,
+    slots: &[Slot],
+    (e, src_slot, you): (&CeEntry, Option<&Slot>, u8),
+    ent: &Prospective,
+    f: &pf::Filter,
+) -> bool {
+    let cand = Candidate {
+        sig: ent.sig,
+        power: ent.power,
+        toughness: ent.toughness,
+        mana_value: ent.mana_value,
+        subtypes: if f.reads_subtypes() {
+            chars::filter_subtypes(prog, ent.subtypes, ent.changeling, f)
+        } else {
+            [0; 4]
+        },
+        obj: ent.obj,
+        commander: f.reads_commander() && ent.commander,
+    };
+    let attached = src_slot
+        .filter(|_| f.reads_attached())
+        .map(|s| s.attached)
+        .filter(|&a| a != 0 && store::resolve(slots, ObjRef::from_u32(a)).is_some())
+        .unwrap_or(0);
+    let cx = FilterCx {
+        controller: you,
+        source: e.src,
+        attached,
+    };
+    pf::test(f, &cand, &cx)
+}
+
+/// Resolves a static `CeEntry`'s source when it is live, functions in its zone
+/// (battlefield permanent or command-zone emblem, CR 114.4, 604.5), is phased
+/// in and face up, is not slot `si`, meets any walk-time condition, and (in
+/// Layer 6) still has its abilities; returns `(src_slot, controller)`.
+fn active_source<'a, B: ?Sized>(
+    prog: &dyn Program,
+    r: &'a Regions<'_, B>,
+    ch: &View<'_>,
+    si: usize,
+    e: &CeEntry,
+) -> Option<(&'a Slot, u8)> {
+    let src_si = usize::from(store::resolve(r.slots, ObjRef::from_u32(e.src))?);
+    if src_si == si {
+        return None;
+    }
+    let src_slot = r.slots.get(src_si)?;
+    if !emblem::functions(src_slot, prog, r.n)
+        || src_slot.status & (status::PHASED_OUT | status::FACE_DOWN) != 0
+    {
+        return None;
+    }
+    if e.zones != 0 && e.zones & ce::zone_bit_of(src_slot.zone, r.n) == 0 {
+        return None;
+    }
+    let src_ch = chars::get(ch, src_si)?;
+    // CR 613.1d-f: Layer 2/4/5 statics apply before Layer 6 ability removal;
+    // Layer 6 statics require the source to still have its abilities.
+    if e.layer >= layer::L6 && src_ch.flags & ch_flag::LOST_ALL != 0 {
+        return None;
+    }
+    let you = src_ch.controller();
+    if e.reserve == u16::from(static_cond::CITYS_BLESSING) {
+        let bit = 1u8 << designation::CITYS_BLESSING;
+        if r.seats
+            .get(usize::from(you))
+            .is_none_or(|s| s.designations & bit == 0)
+        {
+            return None;
+        }
+    }
+    Some((src_slot, you))
+}
+
+/// Resolves liveness, source slot, controller, and record registers for a
+/// static or dynamic `CeRecord` entry.
+fn resolve_source<'a, B: ?Sized>(
+    prog: &dyn Program,
+    r: &'a Regions<'_, B>,
+    ch: &View<'_>,
+    si: usize,
+    e: &CeEntry,
+) -> Option<EntrySource<'a>> {
+    if e.record == ce::NO_RECORD {
+        let (slot, you) = active_source(prog, r, ch, si, e)?;
+        return Some(EntrySource {
+            slot: Some(slot),
+            you,
+            regs: None,
+        });
+    }
+    let rec_i = usize::from(e.record);
+    if zone::bit(r.ce_free, rec_i) {
+        return None;
+    }
+    let rec = r.ce.get(rec_i)?;
+    let slot =
+        store::resolve(r.slots, ObjRef::from_u32(e.src)).and_then(|s| r.slots.get(usize::from(s)));
+    Some(EntrySource {
+        slot,
+        you: rec.controller(),
+        regs: Some(rec.regs),
+    })
+}
+
+/// Strips subtypes that no longer fit `ent.types` and clears changeling once
+/// `ent` is no longer a creature or kindred (CR 205.1a, 205.1b, 205.3d).
+fn retain_fitting(prog: &dyn Program, ent: &mut Prospective) {
+    if ent.types & (sub_ty::CREATURE | sub_ty::KINDRED) == 0 {
+        ent.changeling = false;
+    }
+    for c in ent.subtypes.iter_mut().filter(|c| **c != 0) {
+        let kind = prog.subtype_types(*c);
+        if kind != 0 && kind & ent.types == 0 {
+            *c = 0;
+        }
+    }
+}
+
+/// Clears the subtypes replaced by `Op::SetSubtypes` (mirroring
+/// `gx-view::chars::subtype::clear_for_set`, CR 205.1a, 205.3d).
+fn clear_for_set(prog: &dyn Program, ent: &mut Prospective, ids: [u16; 4], all: bool) {
+    let set_kinds: u16 = if all {
+        sub_ty::CREATURE | sub_ty::KINDRED
+    } else {
+        ids.into_iter()
+            .filter(|&i| i != 0)
+            .fold(0u16, |acc, id| acc | prog.subtype_types(id))
+    };
+    if set_kinds == 0 {
+        ent.subtypes = [0; 4];
+        ent.changeling = false;
+        return;
+    }
+    let replace_kinds = set_kinds & ent.types;
+    for c in ent.subtypes.iter_mut() {
+        if *c != 0 && prog.subtype_types(*c) & replace_kinds != 0 {
+            *c = 0;
+        }
+    }
+    if replace_kinds & (sub_ty::CREATURE | sub_ty::KINDRED) != 0 {
+        ent.changeling = false;
+    }
+}
+
+/// Appends each non-zero id in `ids` whose subtype kind fits `ent.types`.
+fn add_subtype_ids(prog: &dyn Program, ent: &mut Prospective, ids: [u16; 4]) {
+    for id in ids.into_iter().filter(|&i| i != 0) {
+        if ent.subtypes.contains(&id) {
+            continue;
+        }
+        let kind = prog.subtype_types(id);
+        if kind != 0 && kind & ent.types == 0 {
+            continue;
+        }
+        if let Some(free) = ent.subtypes.iter_mut().find(|c| **c == 0) {
+            *free = id;
+        }
+    }
+}
+
+/// Applies a Layer 4 subtype op to `ent` (mirroring `gx-view::chars::subtype::apply`).
+fn apply_subtypes(prog: &dyn Program, ent: &mut Prospective, part: &Part) {
+    let can_all = ent.types & (sub_ty::CREATURE | sub_ty::KINDRED) != 0;
+    let all = part.arg == ALL_CREATURE_TYPES;
+    let ids = if all {
+        [0u16; 4]
+    } else {
+        [
+            part.arg as u16,
+            (part.arg >> 16) as u16,
+            (part.arg >> 32) as u16,
+            (part.arg >> 48) as u16,
+        ]
+    };
+    match part.op {
+        Op::SetSubtypes => {
+            clear_for_set(prog, ent, ids, all);
+            if all && can_all {
+                ent.changeling = true;
+            }
+        }
+        Op::SetCreatureSubtypes if can_all => {
+            for id in ent
+                .subtypes
+                .iter_mut()
+                .filter(|id| prog.subtype_types(**id) & (sub_ty::CREATURE | sub_ty::KINDRED) != 0)
+            {
+                *id = 0;
+            }
+            ent.changeling = all;
+        }
+        Op::AddSubtypes if all && can_all => ent.changeling = true,
+        Op::RemoveSubtypes => {
+            if all {
+                ent.changeling = false;
+            }
+            for c in ent
+                .subtypes
+                .iter_mut()
+                .filter(|c| **c != 0 && ids.contains(c))
+            {
+                *c = 0;
+            }
+            return;
+        }
+        _ => {}
+    }
+    add_subtype_ids(prog, ent, ids);
+}
+
+/// Applies a matched Layer 2/4/5/6 part to `ent`; returns `true` when
+/// `Op::RemoveAll` removes all abilities in Layer 6 (CR 613.1, 614.12).
+fn apply_part(
+    prog: &dyn Program,
+    ent: &mut Prospective,
+    part: &Part,
+    (you, left): (u8, u8),
+    regs: Option<[i16; 3]>,
+) -> bool {
+    match part.op {
+        Op::Control => {
+            let seat = match (part.arg, part.from_regs, regs) {
+                (_, true, Some([s, ..])) => s as u8,
+                (Part::EFFECT_CONTROLLER, _, _) => you,
+                (a, _, _) => a as u8,
+            };
+            if left & seat_bit(seat) == 0 {
+                ent.ctl = seat;
+                set_field(&mut ent.sig, pf::sig::CTL, 8, u64::from(seat_bit(seat)));
+            }
+        }
+        Op::AddTypes => {
+            let t = field(ent.sig, pf::sig::TYPES, 24) | part.arg;
+            set_field(&mut ent.sig, pf::sig::TYPES, 24, t);
+            ent.types = t as u16;
+        }
+        Op::SetTypes => {
+            set_field(&mut ent.sig, pf::sig::TYPES, 16, part.arg);
+            ent.types = part.arg as u16;
+            retain_fitting(prog, ent);
+        }
+        Op::RemoveTypes => {
+            let t = ent.types & !(part.arg as u16);
+            set_field(&mut ent.sig, pf::sig::TYPES, 16, u64::from(t));
+            ent.types = t;
+            retain_fitting(prog, ent);
+        }
+        Op::AddSubtypes | Op::RemoveSubtypes | Op::SetSubtypes | Op::SetCreatureSubtypes => {
+            apply_subtypes(prog, ent, part);
+        }
+        Op::AddColors => {
+            let col = field(ent.sig, pf::sig::COLOURS, 8);
+            set_field(
+                &mut ent.sig,
+                pf::sig::COLOURS,
+                8,
+                chars::colour_byte(col | part.arg),
+            );
+        }
+        Op::SetColors => {
+            set_field(
+                &mut ent.sig,
+                pf::sig::COLOURS,
+                8,
+                chars::colour_byte(part.arg),
+            );
+        }
+        Op::AddKeywords => {
+            let k = field(ent.sig, pf::sig::KEYWORDS, 48);
+            set_field(&mut ent.sig, pf::sig::KEYWORDS, 48, k | part.arg);
+        }
+        Op::RemoveKeywords => {
+            let k = field(ent.sig, pf::sig::KEYWORDS, 48);
+            let drop = if part.arg & kw::HEXPROOF != 0 {
+                part.arg | kw::HEXPROOF_FROM
+            } else {
+                part.arg
+            };
+            set_field(&mut ent.sig, pf::sig::KEYWORDS, 48, k & !drop);
+        }
+        Op::RemoveAll => return true,
+        _ => {}
+    }
+    false
+}
+
+/// Whether `ent` currently matches `e`'s scope filter (types, controller
+/// relation, and optional program filter).
+fn scope_matches<B: ?Sized>(
+    prog: &dyn Program,
+    r: &Regions<'_, B>,
+    pfs: bool,
+    (e, part, src): (&CeEntry, &Part, &EntrySource<'_>),
+    ent: &Prospective,
+) -> bool {
+    if part.filter.types_any != 0 && ent.types & part.filter.types_any == 0 {
+        return false;
+    }
+    let ctl_ok = match part.filter.ctl {
+        Rel::Any => true,
+        Rel::You => ent.ctl == src.you,
+        Rel::Opponent => ent.ctl != src.you,
+    };
+    ctl_ok
+        && (!pfs
+            || prog
+                .part_filter(e.routine, e.part)
+                .is_none_or(|f| part_filter_ok(prog, r.slots, (e, src.slot, src.you), ent, f)))
+}
+
+/// Projects one live `ce` entry in Layers 2..=6 onto `ent`; returns `true` if
+/// Layer-6 `Op::RemoveAll` applies (CR 613.1, 613.6, 614.12).
+fn project_entry<B: ?Sized>(
+    prog: &dyn Program,
+    r: &Regions<'_, B>,
+    ch: &View<'_>,
+    (pfs, left): (bool, u8),
+    (si, ent, multi): (usize, &mut Prospective, &mut MultiTrack),
+    (e, part): (&CeEntry, &Part),
+) -> bool {
+    let is_multi = e.flags & ce::flag::MULTI != 0;
+    if is_multi && let Some((matched, you)) = multi.lookup(e.effect) {
+        if !matched {
+            return false;
+        }
+        let regs = (e.record != ce::NO_RECORD)
+            .then(|| r.ce.get(usize::from(e.record)).map(|rec| rec.regs))
+            .flatten();
+        return apply_part(prog, ent, part, (you, left), regs);
+    }
+    let Some(src) = resolve_source(prog, r, ch, si, e) else {
+        return false;
+    };
+    let matched = scope_matches(prog, r, pfs, (e, part, &src), ent);
+    if is_multi {
+        multi.record(e.effect, matched, src.you);
+    }
+    matched && apply_part(prog, ent, part, (src.you, left), src.regs)
+}
+
+/// Fast gate: pulls `ce` and calls [`loses_abilities`] only when
+/// `head::special::REMOVE_ALL` is set (CR 614.12).
+#[inline]
+pub(super) fn check<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    si: usize,
+    ev: &Event,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    pcx.pull(&*g, d, ViewId::Ce).map_err(ReplError::Derive)?;
+    if ce::has_remove_all(&d.view()) {
+        loses_abilities(g, d, pcx, si, ev)
+    } else {
+        Ok(false)
+    }
+}
+
+/// Whether an active layer-6 `Op::RemoveAll` continuous effect would remove all
+/// abilities from the entering permanent in slot `si` as it enters under
+/// `ZoneMove` `ev`, after projecting existing Layer 2/4/5/6 effects (CR 614.12).
+#[cold]
+#[inline(never)]
+pub(super) fn loses_abilities<G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    pcx: &mut PullCx<'_>,
+    si: usize,
+    ev: &Event,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+    let ch = d.view();
+    if !ce::has_remove_all(&ch) {
+        return Ok(false);
+    }
+    let prog = pcx.prog;
+    let Some(mut ent) = prospective(g, prog, si, ev) else {
+        return Ok(false);
+    };
+    let r = g.regions();
+    let left = r
+        .header
+        .seat_fields
+        .get(core::mem::offset_of!(SeatHeader, left))
+        .copied()
+        .unwrap_or(0);
+    let pfs = prog.has_part_filters();
+    let mut multi = MultiTrack::EMPTY;
+    for i in 0..ce::count(&ch) {
+        let Some(e) = ce::entry(&ch, i) else {
+            continue;
+        };
+        if e.layer > layer::L6 {
+            break;
+        }
+        if e.layer < layer::L2 || e.scope != ce_scope::NONE || e.flags & ce::flag::LOCKED != 0 {
+            continue;
+        }
+        let Some(part) = ce::part_of(prog, e.routine, e.part) else {
+            continue;
+        };
+        if part.filter.self_only || part.filter.attached || part.cda {
+            continue;
+        }
+        if project_entry(
+            prog,
+            &r,
+            &ch,
+            (pfs, left),
+            (si, &mut ent, &mut multi),
+            (&e, &part),
+        ) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}

@@ -250,6 +250,11 @@ pub fn controls(v: &View<'_>) -> bool {
     special(v.ce_orders) & head::special::CONTROLS != 0
 }
 
+/// Whether any live continuous effect removes all abilities (`head::special::REMOVE_ALL`).
+pub fn has_remove_all(v: &View<'_>) -> bool {
+    special(v.ce_orders) & head::special::REMOVE_ALL != 0
+}
+
 /// Whether the change `chars` has not yet consumed is more than static
 /// entries added: `chars` then walks every slot.
 pub(crate) fn wide(orders: &[u8]) -> bool {

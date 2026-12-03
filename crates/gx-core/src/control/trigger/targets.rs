@@ -146,24 +146,26 @@ fn remove<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The target decision's list: every legal candidate for the target at the
-/// frame's cursor.
+/// frame's cursor. A view-pool capacity stall is returned, so `step` and
+/// `apply` count it (D5).
 pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
-) {
+) -> Result<(), StepError> {
     let Some(i) = f.pc.checked_sub(BASE) else {
-        return;
+        return Ok(());
     };
     let Some((o, by, t)) = top(cx) else {
-        return;
+        return Ok(());
     };
     if let Some(spec) = t.effect.targets.get(usize::from(i)) {
-        let _ = candidates(cx, spec, o.slot, by, |c| {
+        candidates(cx, spec, o.slot, by, |c| {
             sink.push(code(class::CHOOSE, c));
             true
-        });
+        })?;
     }
+    Ok(())
 }
 
 /// Answers a target decision: the target is checked against the stack

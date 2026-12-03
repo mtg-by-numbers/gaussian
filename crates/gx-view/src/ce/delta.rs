@@ -366,7 +366,9 @@ pub(super) fn ability_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
 /// Whether some layer-7 entry's filter reads power or toughness and another
 /// entry of the same sublayer (`L7A..=L7D`) and CDA class writes them (CR
 /// 613.8a, 613.4): gates `head::special::PT_REACHED` so games with no such
-/// pair stay on the plain timestamp loop.
+/// pair stay on the plain timestamp loop. Two parts of one effect are no pair:
+/// a multi-part effect fixes its member set once (CR 613.6), so its parts
+/// never depend on each other.
 #[cold]
 #[inline(never)]
 pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
@@ -398,6 +400,7 @@ pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
                 continue;
             }
             if let Some((ey, py)) = decode(j)
+                && ey.effect != ex.effect
                 && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
                 && crate::chars::dep_writes_pt(py.op) & r != 0
             {

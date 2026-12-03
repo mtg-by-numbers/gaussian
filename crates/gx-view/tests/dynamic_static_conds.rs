@@ -4,7 +4,8 @@
 //! entry, untapping brings it back, a permanent entering or leaving
 //! moves a count condition, a commander entering or changing controller
 //! moves a commander condition, and a life change moves a life condition
-//! (CR 119.1).
+//! (CR 119.1). A "can't attack or block unless ..." static (CR 508.1c,
+//! 509.1b) is not one of them: `ce` never builds it.
 
 gx_alloc::install!();
 
@@ -15,6 +16,7 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4::{Derived as Dv, N, Store as St};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Filter, Op, Part, Program, Static, layer, static_cond};
+use gx_view::chars::ch_flag;
 use gx_view::derive::Buffer;
 use gx_view::{ce, chars};
 
@@ -30,9 +32,17 @@ const KEEPER: u16 = 4;
 const WARDEN: u16 = 5;
 /// A plain 1/1, a commander when designated.
 const REGENT: u16 = 6;
+/// A 1/1 with "this creature can't attack unless you control another creature
+/// with power 4 or greater" (CR 508.1c).
+const GATED: u16 = 7;
 
 const STATICS: [Static; 1] = [Static {
     routine: 40,
+    parts: 1,
+    zones: 0,
+}];
+const RULE_STATICS: [Static; 1] = [Static {
+    routine: 41,
     parts: 1,
     zones: 0,
 }];
@@ -54,23 +64,41 @@ impl Program for Prog {
         }
     }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
-        if matches!(card, SENTRY | TINKERER | KEEPER | WARDEN) && face == 0 {
+        if face != 0 {
+            &[]
+        } else if matches!(card, SENTRY | TINKERER | KEEPER | WARDEN) {
             &STATICS
+        } else if card == GATED {
+            &RULE_STATICS
         } else {
             &[]
         }
     }
     fn part(&self, routine: u16, i: u8) -> Option<Part> {
-        (routine == 40 && i == 0).then_some(Part {
-            layer: layer::L7C,
-            op: Op::ModPt,
-            arg: 0,
-            p: 2,
-            t: 2,
+        let (layer, op, arg, p, t) = match (routine, i) {
+            (40, 0) => (layer::L7C, Op::ModPt, 0, 2, 2),
+            (41, 0) => (
+                layer::RULES,
+                Op::Rule,
+                u64::from(ch_flag::CANT_ATTACK >> ch_flag::RULE_SHIFT),
+                0,
+                0,
+            ),
+            _ => return None,
+        };
+        Some(Part {
+            layer,
+            op,
+            arg,
+            p,
+            t,
             from_regs: false,
             cda: false,
             filter: Filter::SELF,
         })
+    }
+    fn has_rules(&self) -> bool {
+        true
     }
     fn has_static_conds(&self) -> bool {
         true
@@ -84,6 +112,7 @@ impl Program for Prog {
             TINKERER => static_cond::CONTROLS_AT_LEAST,
             KEEPER => static_cond::CONTROLS_COMMANDER,
             WARDEN => static_cond::LIFE_AT_LEAST,
+            GATED => static_cond::UNLESS_OTHER_POWER,
             _ => static_cond::NONE,
         }
     }
@@ -91,6 +120,7 @@ impl Program for Prog {
         match card {
             TINKERER => (types::ARTIFACT, 2),
             WARDEN => (0, 25),
+            GATED => (0, 4),
             _ => (0, 0),
         }
     }
@@ -159,6 +189,12 @@ impl World {
     fn turn(&mut self, slot: u16, kind: EventKind) {
         let o = self.g.obj(slot).expect("live").to_u32();
         self.emit(&Event::new(kind, 0).with_a(o));
+    }
+
+    /// Slot `slot`'s `chars` flags after a pull.
+    fn flags(&mut self, slot: usize) -> u8 {
+        chars::pull(&*self.g, &mut *self.d, &Prog, &mut *self.w).expect("chars");
+        chars::get(&self.d.view(), slot).expect("slot").flags
     }
 
     /// Pulls `chars` (and `ce` with it): the entry count and slot `slot`'s P/T.
@@ -242,4 +278,17 @@ fn a_life_gate_follows_life_changes() {
     assert_eq!(w.read(0), (1, (3, 3)), "25 life");
     w.emit(&Event::lose_life(0, 0, 1, 0));
     assert_eq!(w.read(0), (0, (1, 1)), "24 life again");
+}
+
+/// CR 508.1c, 509.1b, 613.4c: a "can't attack unless ..." static is not a
+/// layer condition. `ce` leaves it out of the entry set, so the object gets no
+/// entry of its own and no rule bit: combat reads the static when it is
+/// declared (`gx-core::control::combat::rule::unless`).
+#[test]
+fn an_unless_static_is_never_a_layer_entry() {
+    let mut w = World::new();
+    w.create(0, 0, GATED);
+    w.create(0, 1, REGENT);
+    assert_eq!(w.read(0), (0, (1, 1)), "no entry: the static is not built");
+    assert_eq!(w.flags(0) & ch_flag::CANT_ATTACK, 0, "no rule bit");
 }

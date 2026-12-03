@@ -8,7 +8,7 @@ gx_alloc::install!();
 
 use gx_log::replay::{Record, verify};
 use gx_state::event::emit::{
-    NO_BODY, close_mark_logged, commit_guard, frame_set, guard, open_mark_logged,
+    Guard, NO_BODY, close_mark_logged, commit_guard, frame_set, guard, open_mark_logged,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch, rollback};
 use gx_state::journal::Full;
@@ -131,4 +131,258 @@ fn a_savepoint_line_under_a_mark_replays() {
         .map(|r| r.events)
         .map_err(|e| format!("{e:?}"));
     assert!(r.is_ok(), "the savepoint line replays: {r:?}");
+}
+
+/// #1428 item 24: a batch's own mark is closed through [`commit_guard`],
+/// which ran the unlogged `close_mark`: the record held the `MarkOpen` row
+/// and no `MarkClose` one, so the replay ended with the mark open.
+#[test]
+fn commit_guard_mark_logs_mark_close_and_replays_bit_for_bit() {
+    let mut live = Box::new(start());
+    let mut rec = Box::new(Record::new(*live));
+    let h = open_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    commit_guard::<Full, Record<St>, St>(&mut live, &mut rec, Guard::Mark(h)).unwrap();
+    assert_eq!(live.regions().mb.open_marks(), 0);
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert_eq!(r, Ok(2), "the guard's own mark closed and replays");
+}
+
+/// #1428 item 25: closing the outermost mark while a guard's savepoint is
+/// still open left the savepoint line in the live buffer after the release
+/// put it back, and the close never cleared it replay-side: a replay kept the
+/// stale line, so a later write below it journalled records no live game
+/// wrote.
+#[test]
+fn close_mark_before_commit_guard_clears_save_used_and_replays_bit_for_bit() {
+    let mut live = Box::new(start());
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut rec = Box::new(Record::new(*live));
+    let size = 40u32;
+    let push = Event::new(K::FramePush, 0)
+        .with_a(NO_BODY)
+        .with_b(0)
+        .with_c(1 | (size / 8) << 8);
+    // (1) the mark opens at `used` 0, (2) the frame is pushed above it.
+    let h = open_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &push, &[]).unwrap();
+    // (3) the guard's savepoint puts the line at the frame's end.
+    let g = guard::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    assert_eq!(live.regions().mb.save_used(), size as usize);
+    // (4) the mark closes, then (5) the guard is committed: the release puts
+    // the line back to zero with no row for it.
+    close_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec, h).unwrap();
+    assert_eq!(live.regions().mb.open_marks(), 0);
+    commit_guard::<Full, Record<St>, St>(&mut live, &mut rec, g).unwrap();
+    assert_eq!(live.regions().mb.save_used(), 0, "the release put it back");
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert!(r.is_ok(), "the closed mark cleared the line too: {r:?}");
+    // A second mark opens on a shorter stack: a push above it is journalled
+    // by neither, while a stale replay line would journal it.
+    let pop = Event::new(K::FramePop, 0);
+    emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &pop, &[]).unwrap();
+    assert_eq!(live.regions().control.used, 0, "the frame popped");
+    let h2 = open_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &push, &[]).unwrap();
+    close_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec, h2).unwrap();
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert!(r.is_ok(), "no spurious undo record replays: {r:?}");
+}
+
+/// #1456 item 7: nested savepoints committed after the outermost mark closes
+/// must not resurrect a non-zero `save_used` without logging `SaveLine`.
+#[test]
+fn nested_guards_commit_after_close_mark_matches_full_replay() {
+    let mut live = Box::new(start());
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut rec = Box::new(Record::new(*live));
+    let size = 40u32;
+    let push = Event::new(K::FramePush, 0)
+        .with_a(NO_BODY)
+        .with_b(0)
+        .with_c(1 | (size / 8) << 8);
+
+    let h = open_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &push, &[]).unwrap();
+    assert_eq!(live.regions().control.used, 40);
+    let g1 = guard::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    assert_eq!(live.regions().mb.save_used(), 40);
+    emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &push, &[]).unwrap();
+    assert_eq!(live.regions().control.used, 80);
+    let g2 = guard::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    assert_eq!(live.regions().mb.save_used(), 80);
+
+    close_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec, h).unwrap();
+    commit_guard::<Full, Record<St>, St>(&mut live, &mut rec, g2).unwrap();
+    assert_eq!(
+        live.regions().mb.save_used(),
+        0,
+        "committing inner guard after outermost close must not resurrect save_used"
+    );
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert!(
+        r.is_ok(),
+        "inner guard commit after close must match Full replay: {r:?}"
+    );
+    commit_guard::<Full, Record<St>, St>(&mut live, &mut rec, g1).unwrap();
+
+    assert_eq!(
+        live.regions().mb.save_used(),
+        0,
+        "committing outer guard after outermost close must leave save_used == 0"
+    );
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert!(r.is_ok(), "nested guards after close must replay: {r:?}");
+}
+
+/// #1456 item 8: rolling back the outermost mark after a guard raised
+/// `SAVE_USED_AT` must zero `save_used` so live and `Full` replay agree.
+#[test]
+fn rollback_outer_mark_after_guard_matches_full_replay() {
+    let mut live = Box::new(start());
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut rec = Box::new(Record::new(*live));
+    let size = 40u32;
+    let push = Event::new(K::FramePush, 0)
+        .with_a(NO_BODY)
+        .with_b(0)
+        .with_c(1 | (size / 8) << 8);
+
+    let h0 = open_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &push, &[]).unwrap();
+    let _g = guard::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    assert_eq!(live.regions().mb.save_used(), 40);
+
+    rollback::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, h0, &mut [], &[]).unwrap();
+    assert_eq!(
+        live.regions().mb.save_used(),
+        0,
+        "rolling back outer mark must clear save_used"
+    );
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert!(
+        r.is_ok(),
+        "rollback of outer mark after guard must replay: {r:?}"
+    );
+}
+
+/// #1456 item 8: rolling back an inner nested mark after an inner guard must
+/// restore the outer savepoint's `save_used` so live and `Full` replay agree.
+#[test]
+fn rollback_inner_mark_restores_outer_save_used_and_matches_full_replay() {
+    let mut live = Box::new(start());
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut rec = Box::new(Record::new(*live));
+    let size = 40u32;
+    let push = Event::new(K::FramePush, 0)
+        .with_a(NO_BODY)
+        .with_b(0)
+        .with_c(1 | (size / 8) << 8);
+
+    let _h0 = open_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &push, &[]).unwrap();
+    let used1 = live.regions().control.used as usize;
+    assert_eq!(used1, 40);
+    let _g0 = guard::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    assert_eq!(live.regions().mb.save_used(), used1);
+
+    let h1 = open_mark_logged::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &push, &[]).unwrap();
+    let used2 = live.regions().control.used as usize;
+    assert_eq!(used2, 80);
+    let _g1 = guard::<Full, Record<St>, St>(&mut live, &mut rec).unwrap();
+    assert_eq!(live.regions().mb.save_used(), used2);
+
+    rollback::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, h1, &mut [], &[]).unwrap();
+    assert_eq!(
+        live.regions().mb.save_used(),
+        used1,
+        "rolling back inner mark must restore outer save_used"
+    );
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert!(
+        r.is_ok(),
+        "rollback of inner mark across inner guard must replay: {r:?}"
+    );
+}
+
+/// #1458 item 25: reclaiming dead engine-mark rows past the 160-row `links`
+/// pool under `Full` replays to a byte-equal store.
+#[test]
+fn link_set_reclaim_dead_mark_matches_full_replay() {
+    use gx_state::zone::{self, Cause, Pos, pack_dest};
+
+    let mut live = Box::new(start());
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut rec = Box::new(Record::new(*live));
+
+    let b = next_batch(&mut *live).unwrap();
+    let mut obj = emit::<Full, Record<St>, St>(
+        &mut live,
+        &mut d,
+        &mut rec,
+        &Event::zone_move(
+            b,
+            1,
+            pack_dest(zone::battlefield(n4::N), Pos::Bottom),
+            Cause::Create,
+        )
+        .with_b(10),
+        &[],
+    )
+    .unwrap();
+
+    for i in 0..170u32 {
+        let b = next_batch(&mut *live).unwrap();
+        let ev = Event::new(K::LinkSet, b)
+            .with_a(obj.to_u32())
+            .with_b(0x7F46 | ((i + 1) << 16));
+        emit::<Full, Record<St>, St>(&mut live, &mut d, &mut rec, &ev, &[]).unwrap();
+        let b = next_batch(&mut *live).unwrap();
+        let exiled = emit::<Full, Record<St>, St>(
+            &mut live,
+            &mut d,
+            &mut rec,
+            &Event::zone_move(
+                b,
+                obj.to_u32(),
+                pack_dest(zone::exile(n4::N), Pos::Bottom),
+                Cause::Exile,
+            ),
+            &[],
+        )
+        .unwrap();
+        let b = next_batch(&mut *live).unwrap();
+        obj = emit::<Full, Record<St>, St>(
+            &mut live,
+            &mut d,
+            &mut rec,
+            &Event::zone_move(
+                b,
+                exiled.to_u32(),
+                pack_dest(zone::battlefield(n4::N), Pos::Bottom),
+                Cause::Exile,
+            ),
+            &[],
+        )
+        .unwrap();
+    }
+
+    let r = verify(&rec, &*live)
+        .map(|r| r.events)
+        .map_err(|e| format!("{e:?}"));
+    assert!(r.is_ok(), "reclaimed LinkSet rows must replay: {r:?}");
 }

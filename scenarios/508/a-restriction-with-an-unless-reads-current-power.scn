@@ -1,0 +1,41 @@
+# The "unless" of "can't attack or block unless you control another creature
+# with power 4 or greater" reads the game as it stands when attackers are
+# declared (CR 508.1c), after every layer (CR 613.4c): a 3/3 creature pumped by
+# a +1/+0 static is power 4, so the restriction lifts. Its printed power (3)
+# would say otherwise. A +1/+1 counter on the gated creature and the defender
+# in the attack list show layer 7c's counters and CR 508.1c's other
+# restrictions read the same way.
+scenario a-restriction-with-an-unless-reads-current-power
+cites 508.1c 613.4c
+source cr-rule 508.1c
+seats 4
+format duel
+tag combat multiplayer layer
+def "Gated Bruiser" creature 3/3 cant-attack self unless-controls-power 4 cant-block self unless-controls-power 4
+def "Plain Bear" creature 3/3
+def "Rally Banner" enchantment static pump +1/+0 yours
+def "Idle Sentinel" creature 0/4 keywords defender
+
+[setup]
+card p1 battlefield "Gated Bruiser" as @gated counter +1/+1 1
+card p1 battlefield "Plain Bear" as @bear
+card p1 battlefield "Rally Banner"
+card p1 battlefield "Idle Sentinel" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+power @bear 4
+power @gated 5
+offered attack @gated p2
+not-offered attack @wall p2

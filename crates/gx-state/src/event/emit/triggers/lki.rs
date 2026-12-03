@@ -32,9 +32,9 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: u16,
     ) -> Result<(), EmitError> {
         let prior = self.lki.get(row).map(lki_to_bytes).ok_or(full(1))?;
-        self.save_row(region::LKI, target::LKI, Lki::SIZE * row, &prior, ev)?;
+        self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * row, &prior, ev)?;
         if fresh {
-            self.free_word(region::LKI, target::LKI_FREE, row / 32, ev)?;
+            self.free_word::<{ region::LKI }>(target::LKI_FREE, row / 32, ev)?;
         }
         Ok(())
     }
@@ -75,15 +75,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let Some(prior) = self.lki.get(k).copied() else {
             return Ok(());
         };
-        self.save_row(
-            region::LKI,
-            target::LKI,
-            Lki::SIZE * k,
-            &lki_to_bytes(&prior),
-            ev,
-        )?;
+        self.save_row::<{ region::LKI }>(target::LKI, Lki::SIZE * k, &lki_to_bytes(&prior), ev)?;
         if prior.refs <= n {
-            self.free_word(region::LKI, target::LKI_FREE, k / 32, ev)?;
+            self.free_word::<{ region::LKI }>(target::LKI_FREE, k / 32, ev)?;
         }
         Ok(())
     }
@@ -178,8 +172,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let (lki_row, fresh) = self.lki_find(&img, None).ok_or(full(1))?;
         // Journal everything first (all or nothing, REVIEW-main F4).
         self.lki_save(lki_row, fresh, ev.batch)?;
-        self.save_row(
-            region::PENDING,
+        self.save_row::<{ region::PENDING }>(
             target::PENDING,
             Pending::SIZE * row,
             &pending_to_bytes(&p),

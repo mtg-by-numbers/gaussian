@@ -19,6 +19,7 @@ deterministic summary.json per commit.
 import argparse
 import json
 import os
+import posixpath
 import shutil
 import subprocess
 import sys
@@ -148,26 +149,45 @@ def load_inputs(path=DEFAULT_INPUTS):
 def normalize_repo_path(raw_path, root=ROOT):
     """Normalize a path to repo-relative POSIX form, or None if outside the repo.
 
-    Strips `root/` or `./` when present; otherwise takes the longest suffix
-    starting at a top-level repo directory (`crates/`, `tools/`, `scenarios/`).
-    Returns None when no such repo prefix is found.
+    Paths inside `root` or relative paths are accepted only when their first
+    normalized component is a top-level repo directory (`crates/`, `tools/`,
+    `scenarios/`), so generated files under `target/` are never misattributed.
+    Foreign absolute paths (e.g. from another checkout or worktree) map to the
+    longest suffix starting at a top-level repo directory only when that file
+    actually exists under `root`.
     """
-    norm = raw_path.strip().replace("\\", "/")
-    if not norm:
+    raw = raw_path.strip().replace("\\", "/")
+    if not raw:
         return None
-    root_str = str(root).replace("\\", "/").rstrip("/") + "/"
-    if norm.startswith(root_str):
-        rel = norm[len(root_str) :]
-    elif norm.startswith("./"):
-        rel = norm[2:]
-    else:
-        if norm.startswith("/rustc/") or any(m in norm for m in EXTERNAL_PATH_MARKERS):
-            return None
-        rel = norm
-    parts = [p for p in rel.split("/") if p]
+    norm = posixpath.normpath(raw)
+    if norm in ("", ".", "/"):
+        return None
+    root_path = Path(root)
+    root_norm = posixpath.normpath(str(root_path).replace("\\", "/"))
+    root_prefix = "/" if root_norm == "/" else root_norm + "/"
+
+    if norm.startswith(root_prefix):
+        rel = norm[len(root_prefix) :]
+        parts = [p for p in rel.split("/") if p]
+        if len(parts) >= 2 and parts[0] in REPO_TOP_DIRS:
+            return "/".join(parts)
+        return None
+
+    if not norm.startswith("/"):
+        parts = [p for p in norm.split("/") if p]
+        if len(parts) >= 2 and parts[0] in REPO_TOP_DIRS:
+            return "/".join(parts)
+        return None
+
+    if norm.startswith("/rustc/") or any(m in norm for m in EXTERNAL_PATH_MARKERS):
+        return None
+
+    parts = [p for p in norm.split("/") if p]
     for idx, part in enumerate(parts):
         if part in REPO_TOP_DIRS and idx + 1 < len(parts):
-            return "/".join(parts[idx:])
+            candidate = "/".join(parts[idx:])
+            if (root_path / candidate).is_file():
+                return candidate
     return None
 
 

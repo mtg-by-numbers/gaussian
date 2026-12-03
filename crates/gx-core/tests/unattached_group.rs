@@ -44,6 +44,8 @@ struct Book {
     ops: [Op; 10],
     n: usize,
     consts: [u32; MAX_WORDS],
+    named_ops: [Op; 6],
+    named_n: usize,
 }
 
 impl Book {
@@ -59,7 +61,16 @@ impl Book {
         let n = assemble(&text, &mut ops).expect("warden ops") + 1;
         let mut consts = [0u32; MAX_WORDS];
         let _ = Filter::EVENT_GROUP.encode(&mut consts);
-        Self { ops, n, consts }
+        let named_text = format!("GET r1, ctx.event_a, #{}\nTAP r1\nRET", prop::ATTACHED);
+        let mut named_ops = [Op::ZERO; 6];
+        let named_n = assemble(&named_text, &mut named_ops).expect("named ops") + 1;
+        Self {
+            ops,
+            n,
+            consts,
+            named_ops,
+            named_n,
+        }
     }
 }
 
@@ -119,6 +130,19 @@ impl Program for Book {
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         if routine == RT_WARDEN_UNATTACHED {
             self.trigger(CARD_WARDEN, 0, 0)
+        } else if routine == RT_NAMED_UNATTACHED {
+            Some(Trigger {
+                on: On::Unattached,
+                seat: seat::ANY,
+                this: this::ANY,
+                filter: Filter::ANY,
+                effect: Spell {
+                    ops: &self.named_ops[..self.named_n],
+                    routine: RT_NAMED_UNATTACHED,
+                    regs: 2,
+                    ..Spell::EMPTY
+                },
+            })
         } else {
             None
         }
@@ -472,4 +496,59 @@ fn named_unattached_trigger_keeps_host_lki() {
     assert_ne!(p.subject_lki, NO_LKI, "named live member holds no LKI");
     assert_eq!(w.g.lki[usize::from(p.subject_lki)].attached, h1.to_u32());
     assert_eq!(w.group_members(&p), [a.to_u32()]);
+}
+
+/// #1425 item 6 (CR 603.10c, 608.2h): a delayed named `Unattach` trigger puts
+/// its captured `subject_lki` into `cast_x` on `TriggerPut`; at resolution
+/// `GET #ATTACHED` on `ctx.event_a` resolves the pre-batch host `H1`, even when
+/// the Equipment was unattached or re-attached to a new host `H2` before
+/// resolution.
+#[test]
+fn named_unattached_trigger_resolves_pre_batch_host_lki() {
+    for reattach in [false, true] {
+        let book = Book::new();
+        let mut w = World::<NoJournal, ()>::new(5 + u64::from(reattach), &book, ());
+        let (s0, s1, _) = w.main1();
+        let h1 = w.spawn_bf(s1, CARD_HOUND);
+        let h2 = w.spawn_bf(s1, CARD_HOUND);
+        let eq = w.spawn_bf(s0, CARD_SPUR);
+        let src = w.spawn_bf(s0, CARD_HOUND);
+        w.attach(eq, h1);
+        let rec = Delayed {
+            source: src.to_u32(),
+            named: eq.to_u32(),
+            routine: RT_NAMED_UNATTACHED,
+            subject_filter: 0,
+            named_lki: NO_LKI,
+            expires: u16::MAX,
+            kind: K::Unattach as u8,
+            qualifier: 0,
+            controller: s0,
+            flags: 1,
+            reserve: 0,
+        };
+        trigger::delay::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &rec, 0).expect("delay");
+
+        let armed = gx_alloc::check::arm();
+        w.act_evs(&[unattach_ev(eq)]).expect("unattach");
+        assert_eq!(w.pending_count(), 1);
+        if reattach {
+            w.attach(eq, h2);
+        }
+        let dec = w.step_to_priority();
+        assert_eq!(w.stack_len(), 1);
+        let _ = w.drain_stack(dec);
+        assert_eq!(armed.disarm(), 0);
+
+        assert_ne!(
+            w.g.slots[usize::from(h1.slot)].status & zone::status::TAPPED,
+            0,
+            "reattach={reattach}: pre-batch host H1 must be tapped"
+        );
+        assert_eq!(
+            w.g.slots[usize::from(h2.slot)].status & zone::status::TAPPED,
+            0,
+            "reattach={reattach}: new host H2 must stay untapped"
+        );
+    }
 }

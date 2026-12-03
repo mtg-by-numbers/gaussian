@@ -237,6 +237,11 @@ pub enum Operand {
     /// CR 201.4, 709.4a): each `CHOOSE | idx` resolves through [`Pending::names`]
     /// (`Program::choosable_names`) to its `u32` name id in [`Act::value`].
     Name,
+    /// A convoke or improvise tap-pay choice (`Topic::Mana` of a `Cast` frame,
+    /// `control/cast/convoke.rs`, CR 702.51a, 702.126a): each
+    /// `CHOOSE | ((slot << 3) | pip)` names the permanent in [`Act::subject`]
+    /// and carries its pip index (`0..8`) in [`Act::value`].
+    TapPay,
 }
 
 /// What an action names, as the viewer may know it.
@@ -549,6 +554,7 @@ impl<'a> SeatView<'a> {
             return Operand::Object { base };
         }
         match (p.topic, f.kind) {
+            (Topic::Mana, FrameKind::Cast) => Operand::TapPay,
             (Topic::Library, FrameKind::Choose) => Operand::Library,
             (Topic::StateBased, FrameKind::Sba) => match sba_choice.map(usize::from) {
                 Some(obj::COMMANDER_RETURN) => Operand::Number,
@@ -640,6 +646,11 @@ impl<'a> SeatView<'a> {
                     if let Some(&id) = names.get(n as usize) {
                         a.value = id as i32;
                     }
+                }
+                Operand::TapPay => {
+                    let (slot, pip) = gx_core::control::cast::convoke::decode(n);
+                    a.subject = self.named_slot(slot);
+                    a.value = i32::from(pip);
                 }
                 Operand::Unknown => a.subject = Named::Unlisted,
             },

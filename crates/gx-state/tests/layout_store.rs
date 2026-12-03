@@ -29,9 +29,13 @@ macro_rules! rows {
 const STORE_ROWS: &[(&str, usize, usize)] = &[
     ("header", 64, 64),
     ("seats", 384, 768),
+    // D-ARCH1: 16 B per seat.
+    ("seat_facts", 64, 128),
     ("cmd_damage", 32, 128),
     ("pad_slots", 32, 0),
     ("slots", 40_960, 81_920),
+    // D-ARCH1: the facts word, 8 B per slot.
+    ("facts", 5_120, 10_240),
     ("free", 80, 160),
     ("pad_order", 48, 32),
     ("order", 1_280, 2_560),
@@ -65,7 +69,7 @@ const STORE_ROWS: &[(&str, usize, usize)] = &[
 
 fn store_rows4() -> Vec<(&'static str, usize)> {
     rows!(n4::Store, size_of::<n4::Store>();
-        header, seats, cmd_damage, pad_slots, slots, free, pad_order, order, zones, lki, lki_spill_pool,
+        header, seats, seat_facts, cmd_damage, pad_slots, slots, facts, free, pad_order, order, zones, lki, lki_spill_pool,
         pad_control, control, mark_buffer, pending, delayed, trig_records, shields, ce, locked,
         combat, combatants, block_pairs, targets, counter_spill, choices, links, patches, piles,
         stickers, history, pad_end)
@@ -73,20 +77,21 @@ fn store_rows4() -> Vec<(&'static str, usize)> {
 
 fn store_rows8() -> Vec<(&'static str, usize)> {
     rows!(n8::Store, size_of::<n8::Store>();
-        header, seats, cmd_damage, pad_slots, slots, free, pad_order, order, zones, lki, lki_spill_pool,
+        header, seats, seat_facts, cmd_damage, pad_slots, slots, facts, free, pad_order, order, zones, lki, lki_spill_pool,
         pad_control, control, mark_buffer, pending, delayed, trig_records, shields, ce, locked,
         combat, combatants, block_pairs, targets, counter_spill, choices, links, patches, piles,
         stickers, history, pad_end)
 }
 
-/// Store total: 122,496 B at four seats (8,576 B under the 128 KB ceiling,
-/// D17), 244,032 B at eight (measured, D17). Four seats is one line over
-/// ledger v2 (122,432): the 48-byte turn plan (#225) crossed a line.
+/// Store total: 127,680 B at four seats (3,392 B under the 128 KB ceiling,
+/// D17), 254,400 B at eight (measured, D17). Four seats is 5,184 B over the
+/// 122,496 B before D-ARCH1: the facts word (8 B x S) and the seat facts (16 B
+/// x N); no padding row moved.
 #[test]
 fn store_totals_match_the_ledger() {
-    assert_eq!(size_of::<Store<4, 640>>(), 122_496);
-    assert_eq!(size_of::<Store<8, 1280>>(), 244_032);
-    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 8_576);
+    assert_eq!(size_of::<Store<4, 640>>(), 127_680);
+    assert_eq!(size_of::<Store<8, 1280>>(), 254_400);
+    assert_eq!(131_072 - size_of::<Store<4, 640>>(), 3_392);
     const { assert!(size_of::<Store<4, 640>>() <= 131_072) };
 }
 
@@ -99,8 +104,8 @@ fn store_rows_match_the_ledger_in_order() {
         assert_eq!(r4[i], (name, b4), "row {name} at four seats");
         assert_eq!(r8[i], (name, b8), "row {name} at eight seats");
     }
-    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 122_496);
-    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 244_032);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.1).sum::<usize>(), 127_680);
+    assert_eq!(STORE_ROWS.iter().map(|r| r.2).sum::<usize>(), 254_400);
     // Padding rows: 180 B at four seats, 84 B at eight (re-measured with
     // the 56-byte turn plan, #225, #870).
     let pad = |r: &&(&str, usize, usize)| r.0.starts_with("pad_");
@@ -151,17 +156,17 @@ fn derived_rows_match_the_ledger() {
     assert_eq!(size_of::<Derived<8, 1280>>(), 199_256);
 }
 
-/// A fork copies the store and `derived`: 222,312 B at four seats, 443,288 B at eight
-/// (four seats re-measured with the 48-byte turn plan, #225).
+/// A fork copies the store and `derived`: 227,496 B at four seats, 453,656 B at eight
+/// (D-ARCH1: the facts word and seat facts).
 #[test]
 fn fork_bytes_match_the_ledger() {
     assert_eq!(
         size_of::<Store<4, 640>>() + size_of::<Derived<4, 640>>(),
-        222_312
+        227_496
     );
     assert_eq!(
         size_of::<Store<8, 1280>>() + size_of::<Derived<8, 1280>>(),
-        443_288
+        453_656
     );
 }
 
@@ -224,6 +229,7 @@ fn hot_regions_start_on_lines() {
                 ("header", offset_of!($t, header)),
                 ("seats", offset_of!($t, seats)),
                 ("slots", offset_of!($t, slots)),
+                ("facts", offset_of!($t, facts)),
                 ("order", offset_of!($t, order)),
                 ("zones", offset_of!($t, zones)),
                 ("control", offset_of!($t, control)),
@@ -234,8 +240,8 @@ fn hot_regions_start_on_lines() {
     }
     on_lines!(n4::Store);
     on_lines!(n8::Store);
-    assert_eq!(offset_of!(n4::Store, slots), 512);
-    assert_eq!(offset_of!(n8::Store, slots), 960);
-    assert_eq!(offset_of!(n4::Store, control), 50_560);
-    assert_eq!(offset_of!(n8::Store, control), 100_864);
+    assert_eq!(offset_of!(n4::Store, slots), 576);
+    assert_eq!(offset_of!(n8::Store, slots), 1_088);
+    assert_eq!(offset_of!(n4::Store, control), 55_744);
+    assert_eq!(offset_of!(n8::Store, control), 111_232);
 }

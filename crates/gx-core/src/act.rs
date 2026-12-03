@@ -93,7 +93,7 @@ mod toxic;
 use quiet::{emit_rows, empty_batch, quiet};
 pub mod observe;
 
-pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, held_source_lki};
+pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, lki_card_slot};
 
 /// One proposed batch: its events, the proposing effect's self-replacements
 /// (CR 614.15), and the Scratch staging that `Shuffle` rows index (phase 3).
@@ -149,7 +149,7 @@ where
     O: observe::Observe + ?Sized,
 {
     let batch = g.regions().header.batch_next;
-    let scan = entering::any(g, pcx.prog, p.events); // CR 614.12, 111.8: own entries or stranded tokens stage it
+    let scan = entering::any(g, pcx.prog, p.events); // CR 614.12, 111.8: own entries, grants or stranded tokens stage it
     if p.own.is_empty() && !scan.any() {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
@@ -618,8 +618,9 @@ where
         let ss = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
         let live = ss.and_then(|x| chars::get(&d.view(), x as usize));
         // A source that has left reads its last known information (CR
-        // 608.2h, 113.7a): the LKI row the resolving stack object holds.
-        live.or_else(|| held_source_lki(g, src))
+        // 608.2h, 113.7a, 400.7): the LKI row the resolving stack object holds,
+        // an event-group member's, or a departed target's.
+        live.or_else(|| (src != 0).then(|| held_lki(g, None, src)).flatten())
     };
     let (kw, src_ctl) = src_ch.map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())));
     let life = (kw & chars::kw::LIFELINK != 0)

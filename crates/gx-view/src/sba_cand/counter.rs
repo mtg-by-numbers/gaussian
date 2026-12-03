@@ -19,6 +19,10 @@ pub fn counters_of(f: &Facts<'_>, s: &Slot, id: u8) -> u32 {
 
 /// [`counters_of`] over the counter pool `pool` itself.
 pub fn counters_in(pool: &[CounterCell], s: &Slot, id: u8) -> u32 {
+    // CR 122.1: a stack ability has no counters (`counters_1` carries event amount).
+    if s.stack_source != 0 {
+        return 0;
+    }
     let hit = |c: u32| c != 0 && c & 0xff == u32::from(id);
     if let Some(c) = [s.counters_0, s.counters_1, s.counters_2]
         .into_iter()

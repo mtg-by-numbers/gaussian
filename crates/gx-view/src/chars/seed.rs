@@ -1,6 +1,7 @@
 //! Seeding R, the slots a `chars` refresh walks (06 "Incremental behaviour"):
-//! from the dirty summary, widened to every slot by the effects whose reach
-//! a change can move.
+//! from the dirty summary, widened to every slot by the effects whose reach a
+//! change can move, or to the battlefield and the counting sources by a
+//! counted size (CR 604.3).
 
 use super::patch::STATUS_ONLY;
 use super::{CeEntry, Op, RLIST, SLOT_INPUTS, ce, flag, layer};
@@ -27,12 +28,24 @@ fn scope_dirty(
 }
 
 /// `SPECIAL` header bits that always widen R to every slot: a live removal of
-/// abilities (CR 613.1f), a layer-4 or layer-7 dependency pair (CR 613.8a), or
-/// any full-walk entry (`flag::FULL_WALK`).
-const WIDEN_ALWAYS: u32 = ce::head::special::REMOVE_ALL
+/// abilities (CR 613.1f) or a layer-4 or layer-7 dependency pair (CR 613.8a).
+/// A full-walk entry ([`ce::head::special::FULL_WALK_ANY`]) widens R to the
+/// battlefield and its own source instead ([`Reach::Battlefield`]).
+const WIDEN_ALL: u32 = ce::head::special::REMOVE_ALL
     | ce::head::special::TYPES_REACHED
-    | ce::head::special::PT_REACHED
-    | ce::head::special::FULL_WALK_ANY;
+    | ce::head::special::PT_REACHED;
+
+/// What the entries' reach can add to R, on top of the dirty slots.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// Nothing: R is the dirty slots and the added entries' reach.
+    None,
+    /// The battlefield segment and every full-walk entry's source: what a
+    /// counted size reads (CR 604.3, 613.4a).
+    Battlefield,
+    /// Every slot.
+    All,
+}
 
 /// Slow path of [`widen`] when a layer-2 control entry is live (rare):
 /// checks seat status and walks entries for layer-2 control and dirty reach.
@@ -66,7 +79,9 @@ fn widen_control(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
             }
         }
         if flags & flag::FULL_WALK != 0 {
-            return true;
+            // A counted size reads the battlefield and its own source: R
+            // widens to those, not to every slot (CR 604.3).
+            continue;
         }
         if src_dirty && scope == ce_scope::NONE && flags & flag::CDA == 0 {
             // A new object's entries were never walked: nothing to compare.
@@ -104,27 +119,46 @@ fn widen_reach(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
     false
 }
 
-/// Whether the entries' reach can have moved objects outside the dirty slots
-/// (06 "Incremental behaviour"), so R is every slot.
+/// What the entries' reach can have moved objects outside the dirty slots
+/// (06 "Incremental behaviour"): [`Reach::All`] when R is every slot.
 ///
 /// A removal of abilities, a layer-2 control change near a dirty object and a
-/// full-walk entry always widen it. An entry that reaches other objects by
-/// filter widens it when its source's controller (the "you" of its filter)
-/// may differ from the one `chars` last walked with: the source's committed
-/// controller against the store's, and any control effect in play. A source
-/// that is dirty only because other views have not yet consumed a facet
-/// (`takeable`) keeps its controller, so it widens nothing.
+/// dirty source whose controller moved widen it to every slot. An entry that
+/// reaches other objects by filter widens it when its source's controller
+/// (the "you" of its filter) may differ from the one `chars` last walked
+/// with: the source's committed controller against the store's, and any
+/// control effect in play. A source that is dirty only because other views
+/// have not yet consumed a facet (`takeable`) keeps its controller, so it
+/// widens nothing.
+///
+/// A full-walk entry (a counted size, `Op::SetPtCount` / `Op::ModPtCount`)
+/// means [`Reach::Battlefield`]: the objects it counts are the battlefield's
+/// and the counting object may be in any zone (CR 604.3), so R holds the
+/// battlefield segment and the entry's source, not every used slot.
 #[inline]
-fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> bool {
+fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> Reach {
     let orders: &[u8] = &*r.parts.ce_orders;
-    let special = ce::special(orders);
-    if special & (WIDEN_ALWAYS | ce::head::special::CONTROL_ENTRY) != 0 {
-        return special & WIDEN_ALWAYS != 0 || widen_control(r, s);
-    }
+    // No entry, nothing to widen: the header's bits are clear (06 "Header
+    // bits").
     if ce::count_raw(orders) == 0 {
-        return false;
+        return Reach::None;
     }
-    widen_reach(r, s)
+    let special = ce::special(orders);
+    if special & WIDEN_ALL != 0 {
+        return Reach::All;
+    }
+    let all = if special & ce::head::special::CONTROL_ENTRY != 0 {
+        widen_control(r, s)
+    } else {
+        widen_reach(r, s)
+    };
+    if all {
+        return Reach::All;
+    }
+    if special & ce::head::special::FULL_WALK_ANY != 0 {
+        return Reach::Battlefield;
+    }
+    Reach::None
 }
 
 /// The controller layer 0 seeds for `slot` (CR 110.2, 613.1b): its base,
@@ -204,11 +238,119 @@ fn layer2_sources(
     over
 }
 
+/// Fills R from the dirty summary (03 "Incremental behaviour"): only the
+/// slots it names can hold a dirty input, a word of 64 at a time. A slot
+/// dirty in status facets alone is patched rather than walked, unless an
+/// entry was added (`added` walks every slot its reach names). Returns
+/// whether R's list overflowed.
+#[inline(always)]
+fn dirty_reach(
+    dr: &gx_state::event::DerivedRegions<'_>,
+    facts: &Facts<'_>,
+    set: &mut [u32],
+    out: &mut Seeded,
+    added: bool,
+    lists: bool,
+) -> bool {
+    let mut over = false;
+    for k in 0..dr.slot_words() {
+        let mut m = dr.summary_word(k);
+        while m != 0 {
+            let si = 64 * k + m.trailing_zeros() as usize;
+            m &= m - 1;
+            let dirty = dr.dirty_slot(si) & SLOT_INPUTS;
+            if dirty == 0 {
+                continue;
+            }
+            if dirty & !STATUS_ONLY == 0
+                && !added
+                && facts.slots.get(si).is_some_and(|x| x.zone != zone::NONE)
+                && let Some(at) = out.patch.get_mut(out.patches)
+            {
+                *at = si as u16;
+                out.patches += 1;
+                continue;
+            }
+            derive::put(set, si, true);
+            out.nonempty = true;
+            if lists {
+                match out.list.get_mut(out.listed) {
+                    Some(at) => {
+                        *at = si as u16;
+                        out.listed += 1;
+                    }
+                    None => over = true,
+                }
+            }
+        }
+    }
+    over
+}
+
+/// Drops the battlefield slots from the patch list: a counted size's R holds
+/// the whole battlefield segment, so they are walked, not patched (CR 604.3).
+#[cold]
+fn drop_battlefield_patches(facts: &Facts<'_>, out: &mut Seeded) {
+    let field = gx_state::zone::battlefield(facts.n);
+    let mut kept = 0;
+    for k in 0..out.patches {
+        let si = out.patch.get(k).copied().unwrap_or(0);
+        let on_field = facts
+            .slots
+            .get(usize::from(si))
+            .is_some_and(|x| x.zone == field);
+        if !on_field {
+            if let Some(at) = out.patch.get_mut(kept) {
+                *at = si;
+            }
+            kept += 1;
+        }
+    }
+    out.patches = kept;
+}
+
+/// Adds what a live counted size reads (CR 604.3, 613.4a) to R: the
+/// battlefield segment, whose walked types, controllers and subtypes
+/// `pt_count` reads, and every full-walk entry's source, the counting object,
+/// which may be in any zone. One pass over the segment and one over the
+/// entries, in place of a walk of every used slot.
+#[cold]
+fn counted_reach(facts: &Facts<'_>, orders: &[u8], ents: &[u8], set: &mut [u32], out: &mut Seeded) {
+    let words = set.len();
+    let field = gx_state::zone::battlefield(facts.n);
+    for &si in gx_state::zone::segment(facts.order, facts.zones, facts.index, field) {
+        derive::put(set, usize::from(si), true);
+        out.nonempty = true;
+    }
+    for i in 0..ce::count_raw(orders) {
+        let (scope, flags) = ce::scope_flags_at(ents, i);
+        if flags & flag::FULL_WALK == 0 {
+            continue;
+        }
+        derive::put(set, ce::src_at(ents, i) as u16 as usize, true);
+        // The count is the whole battlefield's, so every member is re-walked
+        // while it may have moved: a locked set's members (611.2c) and an
+        // ObjRef's object keep it in any zone.
+        if let Some(k) = ce_scope::set(scope) {
+            let lock = facts.locked.get(k * words..(k + 1) * words).unwrap_or(&[]);
+            for (w, &m) in set.iter_mut().zip(lock) {
+                *w |= m;
+            }
+        } else if scope != ce_scope::NONE
+            && let Some(o) = facts.resolve(scope)
+        {
+            derive::put(set, o, true);
+        }
+        out.nonempty = true;
+    }
+}
+
 /// Seeds R (set 0 of `sets`) and the status patches.
 pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     let s = r.parts.dr.s;
     let words = s / 32;
-    let view_full = full || widen(r, s);
+    let reach = if full { Reach::All } else { widen(r, s) };
+    let view_full = reach == Reach::All;
     let hi = r.parts.dr.high();
     let mut out = Seeded {
         all: view_full,
@@ -220,8 +362,9 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
     };
     let added = ce::changed(r.parts.ce_orders);
     // Listing R pays back only when many entries test their members against it.
-    // An added seed discards its list, so it is never written.
-    let lists = !added && ce::count_raw(r.parts.ce_orders) > 4;
+    // An added seed discards its list, so it is never written, and a
+    // battlefield-sized R is read from its set.
+    let lists = !added && reach != Reach::Battlefield && ce::count_raw(r.parts.ce_orders) > 4;
     let facts = r.facts;
     let set = r.work.sets.get_mut(..words).unwrap_or(&mut []);
     // A full R is every slot below `derived`'s mark (01 "Slot high-water
@@ -235,42 +378,15 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
         }
     }
     if !view_full {
-        // R from the dirty summary (03 "Incremental behaviour"): only the
-        // slots it names can hold a dirty input, a word of 64 at a time.
-        let dr = &r.parts.dr;
-        let mut over = false;
-        for k in 0..dr.slot_words() {
-            let mut m = dr.summary_word(k);
-            while m != 0 {
-                let si = 64 * k + m.trailing_zeros() as usize;
-                m &= m - 1;
-                let dirty = dr.dirty_slot(si) & SLOT_INPUTS;
-                if dirty == 0 {
-                    continue;
-                }
-                // A status-only change rewrites one field, not a walk (an
-                // added entry's reach, `added`, walks every slot it names).
-                if dirty & !STATUS_ONLY == 0
-                    && !added
-                    && facts.slots.get(si).is_some_and(|x| x.zone != zone::NONE)
-                    && let Some(at) = out.patch.get_mut(out.patches)
-                {
-                    *at = si as u16;
-                    out.patches += 1;
-                    continue;
-                }
-                derive::put(set, si, true);
-                out.nonempty = true;
-                if lists {
-                    match out.list.get_mut(out.listed) {
-                        Some(at) => {
-                            *at = si as u16;
-                            out.listed += 1;
-                        }
-                        None => over = true,
-                    }
-                }
-            }
+        // A full-walk entry's counted objects are the battlefield's: a
+        // status-only change there is walked with the rest of the segment.
+        let counted = reach == Reach::Battlefield;
+        // R from the dirty summary (03 "Incremental behaviour"). A
+        // battlefield slot is walked with the counted size's segment, so its
+        // patch is dropped.
+        let mut over = dirty_reach(&r.parts.dr, facts, set, &mut out, added, lists);
+        if counted {
+            drop_battlefield_patches(facts, &mut out);
         }
         // The slots static entries added since the last walk may reach.
         if added {
@@ -278,6 +394,17 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, full: bool) -> Seeded {
                 derive::put(set, si, true);
                 out.nonempty = true;
             }
+        }
+        // A counted size (CR 604.3, 613.4a) adds the battlefield and the
+        // counting objects to R.
+        if counted {
+            counted_reach(
+                r.facts,
+                r.parts.ce_orders,
+                r.parts.ce_entries,
+                set,
+                &mut out,
+            );
         }
         // Layer 2's sources (CR 613.1b): a control effect's "you" is its
         // source's controller as the layers stand when it applies, which an

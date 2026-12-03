@@ -146,7 +146,10 @@ pub(crate) fn legal_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let Some((si, z, ctl, n)) = resolve_candidate(cx, spec, v) else {
         return Ok(false);
     };
-    debug_assert!(gx_view::derive::is_fresh(&cx.d.regions(), ViewId::Chars));
+    debug_assert!(gx_view::derive::stamps_fresh(
+        &cx.d.regions(),
+        ViewId::Chars
+    ));
     legal_chars(cx, spec, (v, si, z, ctl, n), (by, source, colours, q))
 }
 
@@ -303,7 +306,10 @@ pub(crate) fn source_colours_pulled<
     let Some(si) = store::resolve(cx.g.regions().slots, ObjRef::from_u32(o)) else {
         return 0;
     };
-    debug_assert!(gx_view::derive::is_fresh(&cx.d.regions(), ViewId::Chars));
+    debug_assert!(gx_view::derive::stamps_fresh(
+        &cx.d.regions(),
+        ViewId::Chars
+    ));
     source_colours_entry(cx, si as usize)
 }
 

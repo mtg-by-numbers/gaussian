@@ -180,12 +180,13 @@ fn flashback_castable<
         return Ok(false);
     };
     let printed = prog.face(card, 0);
+    let printed_cost = record.flags & gx_prog::casting::flag::PRINTED != 0;
     // CR 118.6: flashback equal to a no-cost card's mana cost is unpayable.
-    if printed.no_cost && record.flags & gx_prog::casting::flag::PRINTED != 0 {
+    if printed.no_cost && printed_cost {
         return Ok(false);
     }
     spell.cost = record.cost(spell.cost);
-    printed_testable(cx, seat, (slot, card), &spell, memo)
+    printed_testable(cx, seat, (slot, card), &spell, memo, printed_cost)
 }
 
 /// The tests a graveyard cast permission shares with the printed cast, the
@@ -206,10 +207,11 @@ fn printed_testable<
     (slot, card): (u16, u16),
     spell: &Spell<'_>,
     memo: &mut Listing<MODS, FLEX>,
+    printed_cost: bool,
 ) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, 0);
     // CR 205.4e: a legendary instant or sorcery needs a legendary creature or planeswalker.
-    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes) {
+    if !super::legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)? {
         return Ok(false);
     }
     let flash = printed.keywords & gx_view::chars::kw::FLASH != 0;
@@ -225,14 +227,39 @@ fn printed_testable<
         return Ok(false);
     }
     if MODS {
-        return costmods::pays(cx, memo, seat, (slot, card, 0), spell, false);
+        return costmods::pays(
+            cx,
+            memo,
+            seat,
+            (slot, card, 0),
+            spell,
+            costmods::PayOpt {
+                command: false,
+                face_down: None,
+                printed_cost,
+            },
+        );
     }
     if !memo.has_pot {
         super::super::activate::potential_into(cx, seat, &mut memo.pot);
         memo.has_pot = true;
     }
-    let admit = super::super::admit::listing(cx, seat, slot, None);
     let red = own_reduction(cx, seat, card, 0)?;
+    if FLEX
+        && printed_cost
+        && let Some(ok) = super::flex::listing_pays(
+            cx,
+            seat,
+            (slot, card, 0),
+            spell,
+            &memo.pot,
+            (&[0; 8], &red),
+            false,
+        )
+    {
+        return Ok(ok);
+    }
+    let admit = super::super::admit::listing_spell(cx, (card, 0), None);
     super::convoke::pays(
         cx,
         seat,

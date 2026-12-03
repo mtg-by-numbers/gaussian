@@ -6,9 +6,10 @@ tests to one crate never touch the same file (Cargo finds tests/*.rs the same wa
 A slow file is split into targets, one per shard letter (see `shards`).
 """
 
+load("@oracle_grammar//:defs.bzl", _ORACLE_MANIFEST = "MANIFEST", _ORACLE_PRESENT = "PRESENT")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}):
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = []):
     """Declares a rust_test named after each tests/<name>.rs.
 
     Args:
@@ -24,10 +25,21 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             so the split is by libtest name filter.)
         data: {"<test name>": [label, ...]} runtime data files for specific tests.
         extra_srcs: {"<test name>": [src, ...]} shared helper modules for specific tests.
+        card_data: [<test name>, ...] tests that read the pinned oracle-grammar
+            release; each gets `@oracle_grammar//:release` in `data` (when
+            present), the `card-data` tag, and `GX_ORACLE_RUNFILE` pointing at
+            `@oracle_grammar//:manifest.json`.
     """
     alloc = "//crates/gx-alloc:gx_alloc"
     base = [lib] if lib == ":gx_alloc" else [lib, alloc]
-    for src in native.glob(["tests/*.rs"], allow_empty = True):
+    test_srcs = native.glob(["tests/*.rs"], allow_empty = True)
+    known = {src[len("tests/"):-len(".rs")]: True for src in test_srcs}
+    card_data_set = {}
+    for name in card_data:
+        if name not in known:
+            fail("gx_tests: card_data names unknown test '{}'".format(name))
+        card_data_set[name] = True
+    for src in test_srcs:
         name = src[len("tests/"):-len(".rs")]
         letters = shards.get(name, [])
         common = dict(
@@ -38,9 +50,17 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
             compile_data = compile_data,
             deps = base + [d for d in deps if d not in base],
         )
-        extra_data = data.get(name)
-        if extra_data:
-            common["data"] = extra_data
+        test_data = list(data.get(name, []))
+        if name in card_data_set:
+            common["tags"] = ["card-data"]
+            if _ORACLE_PRESENT:
+                test_data.append("@oracle_grammar//:release")
+                test_data.append(_ORACLE_MANIFEST)
+                common["env"] = {
+                    "GX_ORACLE_RUNFILE": "$(rlocationpath " + _ORACLE_MANIFEST + ")",
+                }
+        if test_data:
+            common["data"] = test_data
         skips = []
         for letter in letters:
             skips += ["--skip", "_shard_" + letter]

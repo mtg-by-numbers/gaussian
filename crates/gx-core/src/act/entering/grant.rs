@@ -17,6 +17,14 @@
 //! `gx_state::zone::reset_transient` writes it (CR 110.2a, 608.3). Its own
 //! entry's and the granted counters accumulate per kind ([`Counters`], CR
 //! 122.6).
+//!
+//! Cost: [`Granters::read`] pulls `chars` once and walks the battlefield once
+//! for a whole batch, keeping the granters' grants (read once each) and, per
+//! (granter, grant), a scaling grant's count ([`Granters::per`]) — the
+//! entering objects are not on the battlefield before the batch is written, so
+//! that count does not depend on which of them enters (CR 614.12). A batch of
+//! one entering object therefore reads the same, and a batch of many pays for
+//! the battlefield once instead of once per object.
 
 use gx_prog::enter::Grant;
 use gx_prog::filter::Subtypes;
@@ -149,31 +157,119 @@ pub(super) fn entering_info<G: EmitStore + ?Sized>(
     Some(Entering::face(prog, (slot.card, face), ctl))
 }
 
-/// Counts phased-in battlefield permanents controlled by `ctl` (excluding
-/// `entering_si`) whose layer types meet `gr.per_types` (0: any) and that have
-/// `gr.per_subtype` (0: any).
+/// How many granters one batch keeps ([`Granters`]): a battlefield with more
+/// is a counted capacity stall ([`ReplError::Staging`]), never a dropped
+/// granter.
+pub(super) const GRANTERS: usize = 32;
+
+/// The scaling-grant counts one granter memoizes; a grant past this many is
+/// counted again for each entering object.
+pub(super) const PER_CELLS: usize = 4;
+
+/// A permanent already on the battlefield whose face carries grants
+/// (CR 614.1c, 614.12): the seat that controls it and its grants, read once.
+#[derive(Clone, Copy)]
+struct Granter<'a> {
+    ctl: u8,
+    grants: &'a [Grant],
+}
+
+/// The batch's active granters and their scaling-grant counts, read by
+/// [`Granters::read`] once instead of once per entering object.
+pub(super) struct Granters<'a> {
+    list: [Granter<'a>; GRANTERS],
+    n: usize,
+    /// Counts by granter and index into its grants: the same for every
+    /// entering object of that controller (CR 614.12).
+    per: [[Option<u8>; PER_CELLS]; GRANTERS],
+}
+
+impl<'a> Granters<'a> {
+    /// No granter: the empty list, for a program with no entry grants.
+    const NONE: Self = Self {
+        list: [Granter {
+            ctl: 0,
+            grants: &[],
+        }; GRANTERS],
+        n: 0,
+        per: [[None; PER_CELLS]; GRANTERS],
+    };
+
+    /// Reads the battlefield's granters: phased-in, face-up permanents whose
+    /// face carries grants (CR 614.1c, 614.12), for one `chars` pull and one
+    /// walk of the battlefield.
+    pub(super) fn read<G: EmitStore + Source>(
+        g: &mut G,
+        d: &mut G::Derived,
+        pcx: &mut PullCx<'a>,
+    ) -> Result<Self, ReplError>
+    where
+        G::Derived: Buffer,
+    {
+        let mut out = Self::NONE;
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let prog = pcx.prog;
+        let r = g.regions();
+        let ch = d.view();
+        let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+        for &raw in bf {
+            let si = usize::from(raw);
+            let Some(src) = r.slots.get(si) else {
+                continue;
+            };
+            if src.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 {
+                continue;
+            }
+            let Some(e) = chars::get(&ch, si) else {
+                continue;
+            };
+            if e.flags & ch_flag::LOST_ALL != 0 {
+                continue;
+            }
+            let src_face = copy_val::face(e.copy);
+            if src_face & copy_val::PROFILE != 0 {
+                continue;
+            }
+            let src_card = copy_val::card(e.copy);
+            let grants = prog.entry_grants(src_card, chars::printed_face(prog, src_card, src_face));
+            if grants.is_empty() {
+                continue;
+            }
+            let n = out.n;
+            let Some(cell) = out.list.get_mut(n) else {
+                return Err(ReplError::Staging);
+            };
+            *cell = Granter {
+                ctl: e.controller(),
+                grants,
+            };
+            out.n += 1;
+        }
+        Ok(out)
+    }
+}
+
+/// Counts phased-in battlefield permanents controlled by `ctl` whose layer
+/// types meet `gr.per_types` (0: any) and that have `gr.per_subtype` (0:
+/// any). The entering objects are not on the battlefield before the batch is
+/// written, so the count is the same for every one of them (CR 614.12).
 fn count_per(
     bf: &[u16],
     slots: &[Slot],
     ch: &View<'_>,
     prog: &dyn Program,
-    ctl_and_skip: (u8, usize),
+    ctl: u8,
     gr: &Grant,
 ) -> u8 {
-    let (ctl, entering_si) = ctl_and_skip;
     let mut n = 0u8;
     for &raw in bf {
-        let idx = usize::from(raw);
-        if idx == entering_si {
-            continue;
-        }
-        let Some(s) = slots.get(idx) else {
+        let Some(s) = slots.get(usize::from(raw)) else {
             continue;
         };
         if s.status & status::PHASED_OUT != 0 {
             continue;
         }
-        let Some(e) = chars::get(ch, idx) else {
+        let Some(e) = chars::get(ch, usize::from(raw)) else {
             continue;
         };
         if e.controller() != ctl {
@@ -190,56 +286,40 @@ fn count_per(
     n
 }
 
-/// Adds to `out` the entering counters granted to slot `si`, entering as
-/// `ent` ([`entering_info`]), by phased-in, face-up permanents its controller
-/// already controls on the battlefield (CR 614.1c, 614.12, 122.6), and
-/// returns it.
-pub(super) fn counters<G: EmitStore + Source>(
+/// Adds to `out` the entering counters granted to an object entering as `ent`
+/// (CR 614.1c, 614.12, 122.6) by the batch's `granters`, and returns it.
+pub(super) fn counters<G: EmitStore + ?Sized>(
     g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    (si, ent): (usize, &Entering),
+    d: &G::Derived,
+    granters: &mut Granters<'_>,
+    prog: &dyn Program,
+    ent: &Entering,
     mut out: Counters,
 ) -> Result<Counters, ReplError>
 where
     G::Derived: Buffer,
 {
-    let prog = pcx.prog;
-    let ctl = ent.ctl;
-    pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
     let r = g.regions();
     let ch = d.view();
     let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
-
-    for &raw in bf {
-        let src_si = usize::from(raw);
-        if src_si == si {
-            continue;
-        }
-        let Some(src) = r.slots.get(src_si) else {
+    for gi in 0..granters.n {
+        let Some(&Granter { ctl, grants }) = granters.list.get(gi) else {
             continue;
         };
-        if src.status & (status::PHASED_OUT | status::FACE_DOWN) != 0 {
+        if ctl != ent.ctl {
             continue;
         }
-        let Some(e) = chars::get(&ch, src_si) else {
-            continue;
-        };
-        if e.controller() != ctl || e.flags & ch_flag::LOST_ALL != 0 {
-            continue;
-        }
-        let src_face = copy_val::face(e.copy);
-        if src_face & copy_val::PROFILE != 0 {
-            continue;
-        }
-        let src_card = copy_val::card(e.copy);
-        let grants = prog.entry_grants(src_card, chars::printed_face(prog, src_card, src_face));
-        for gr in grants {
+        for (k, gr) in grants.iter().enumerate() {
             if gr.n == 0 || !matches_entering(ent, prog, gr) {
                 continue;
             }
             let amount = if gr.per() {
-                let c = count_per(bf, r.slots, &ch, prog, (ctl, si), gr);
+                let c = match granters.per.get_mut(gi).and_then(|cells| cells.get_mut(k)) {
+                    Some(cell) => {
+                        *cell.get_or_insert_with(|| count_per(bf, r.slots, &ch, prog, ctl, gr))
+                    }
+                    None => count_per(bf, r.slots, &ch, prog, ctl, gr),
+                };
                 u16::from(gr.n).saturating_mul(u16::from(c))
             } else {
                 u16::from(gr.n)

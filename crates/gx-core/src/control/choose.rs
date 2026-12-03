@@ -673,24 +673,29 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.set(at + PICKED, 1, picked.saturating_add(1) as u64)
 }
 
-/// The choice's legal list in canonical order (see the module docs).
+/// The choice's legal list in canonical order (see the module docs). A
+/// view-pool capacity stall is returned, so `step` and `apply` count it (D5).
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     dk: DecisionKind,
     sink: &mut Sink,
-) {
-    if dk != DecisionKind::Choose || pull_chars(cx).is_err() {
-        return;
+) -> Result<(), StepError> {
+    if dk != DecisionKind::Choose {
+        return Ok(());
     }
+    pull_chars(cx)?;
     if ckind(cx, f) & 0x0f == kind::DAMAGE {
-        return damage::list(cx, f, sink);
+        damage::list(cx, f, sink);
+        return Ok(());
     }
     if ckind(cx, f) & 0x0f == kind::NAME {
-        return name::list(cx, sink);
+        name::list(cx, sink);
+        return Ok(());
     }
     if matches!(ckind(cx, f) & 0x0f, kind::TYPE | kind::COLOUR) {
-        return chosen::list(cx, f, sink);
+        chosen::list(cx, f, sink);
+        return Ok(());
     }
     let v = cx.d.view();
     let g = &mut *cx.g;
@@ -701,7 +706,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         if sink.push(code(class::CHOOSE, 0)) {
             sink.push(code(class::CHOOSE, 1));
         }
-        return;
+        return Ok(());
     }
     let base = slot_base(k);
     if framed(k) {
@@ -709,17 +714,18 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             if open_marked(g, &v, at, k, seat, i)
                 && !sink.push(code(class::CHOOSE, base + i as u32))
             {
-                return;
+                return Ok(());
             }
         }
     } else {
         for i in 0..slots(g) {
             if open(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, base + i as u32)) {
-                return;
+                return Ok(());
             }
         }
     }
     if byte(g, at + PICKED) >= byte(g, at + MIN) {
         sink.push(code(class::DONE, 0));
     }
+    Ok(())
 }

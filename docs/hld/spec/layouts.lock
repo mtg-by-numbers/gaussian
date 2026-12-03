@@ -960,3 +960,24 @@ E signature_bit flashback 127
 R 04-frame-resolve-lki size=64
 F 04-frame-resolve-lki entry off=0 bits=512 kind=chars
 E event_kind TargetLki 89
+R 01-seat-facts size=16
+F 01-seat-facts turns_taken off=0 bits=16 kind=counters
+F 01-seat-facts ring_bearer off=16 bits=16 kind=link
+F 01-seat-facts ring_level off=32 bits=8 kind=counters
+F 01-seat-facts room off=40 bits=8 kind=counters
+F 01-seat-facts dungeon off=48 bits=16 kind=identity
+F 01-seat-facts dungeons_done off=64 bits=8 kind=counters
+F 01-seat-facts reserve0 off=72 bits=8 kind=status
+F 01-seat-facts experience off=80 bits=16 kind=counters
+F 01-seat-facts tickets off=96 bits=16 kind=counters
+F 01-seat-facts reserve off=112 bits=16 kind=status
+R 01-slot-facts size=8
+F 01-slot-facts alt off=0 bits=5 kind=status
+F 01-slot-facts zone off=5 bits=3 kind=status
+F 01-slot-facts opt off=8 bits=8 kind=status
+F 01-slot-facts spent off=16 bits=6 kind=status
+F 01-slot-facts reserve_spent off=22 bits=2 kind=status
+F 01-slot-facts ref_seat off=24 bits=4 kind=seats
+F 01-slot-facts echo_seat off=28 bits=4 kind=seats
+F 01-slot-facts desig off=32 bits=16 kind=status
+F 01-slot-facts reserve off=48 bits=16 kind=status

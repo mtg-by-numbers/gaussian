@@ -274,11 +274,7 @@ pub(super) fn listing_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         0
     };
     let base = total::with_generic(spell.cost, tax);
-    let admit = if command || cx.env.restricted_mana {
-        super::super::admit::listing(cx, seat, slot, None)
-    } else {
-        0
-    };
+    let admit = super::super::admit::listing_spell(cx, (card, face), None);
     let life = seat_life(cx.g, seat);
     let mut with_convoke;
     let (supply, gen_only) = if prog.has_casting()

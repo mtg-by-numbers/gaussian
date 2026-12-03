@@ -35,6 +35,7 @@ mod names;
 mod pips;
 mod repl;
 mod routine;
+mod row;
 mod statics;
 mod tokens;
 mod ward;
@@ -42,16 +43,16 @@ mod words;
 
 use super::mutant::{self, Mutation};
 use crate::dsl::Def;
-use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTINES, TriggerRow};
+use ability::{ABILITIES, ABILITY_ROUTINES, BAND_ROWS, TRIGGER_ROUTINES};
 use facts::Has;
 use gx_prog::casting::Casting;
 use gx_prog::combat::Check as CombatCheck;
 use gx_prog::costmod::CostMod;
 use gx_prog::enter::{Entry, Grant};
-use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
 use gx_view::ce::part::{Face, Part, Program, Static};
 use gx_view::repl_index::ReplDef;
+use row::{Row, TriggerWord};
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
@@ -68,81 +69,6 @@ const SORCERY: u16 = 1 << 13;
 const PLANESWALKER: u16 = 1 << 11;
 const CREATURE: u16 = 1 << 3;
 const LEGENDARY: u8 = 1 << 1;
-
-#[derive(Default)]
-struct Row {
-    face: Face,
-    timing: Timing,
-    cost: Pips,
-    targets: Vec<Target>,
-    ops: Vec<Op>,
-    spell: bool,
-    x: bool,
-    modes: u8,
-    divide: u16,
-    abilities: Vec<AbilityRow>,
-    /// The routine's `regs` byte (02 "Set registers").
-    regs: u8,
-    /// Its other faces' rows, face 1 first (`back`, `half`).
-    faces: Vec<usize>,
-    /// Its layout (gx-view `ce::part::layout`).
-    layout: u8,
-    /// Triggered abilities (CR 603.1).
-    triggers: Vec<TriggerRow>,
-    /// The spell routine's constant pool (`filter` words).
-    consts: Vec<u32>,
-    /// Face subtype ids (CR 205.3a).
-    subtypes: gx_prog::filter::Subtypes,
-    /// Static abilities (CR 604): `control-enchanted`'s first (layer 2),
-    /// then the layer-4 subtype statics (CR 613.1d).
-    statics: Vec<Static>,
-    /// Its additional mana cost (CR 118.8; `Spell::additional`). The base
-    /// row has none; a lane's `row` fills it (cr2-seams2).
-    additional: Pips,
-    /// Its cost modifiers (CR 601.2f; `Program::cost_mods`). A lane's `row` fills them.
-    cost_mods: Vec<CostMod>,
-    /// Its ways to be cast besides the printed one (CR 601.2b, 118.9;
-    /// `Program::casting`). A lane's `row` fills them.
-    casting: Vec<Casting>,
-    /// How it enters (CR 614.1c; `Program::entry`): loyalty or defense
-    /// counters (CR 306.5b, 310.4b). A lane's `row` fills it.
-    entry: Entry,
-    /// Entering-counter grants for other permanents its controller puts onto
-    /// the battlefield (CR 614.1c, 614.12; `Program::entry_grants`).
-    grants: Vec<Grant>,
-    /// Whether its abilities change a rule of the game (CR 613.11;
-    /// `Program::has_rules`). A lane's `row` sets it beside its rule parts.
-    rules: bool,
-    /// Its combat requirement and cost checks (`Program::combat_checks`).
-    combat_checks: Vec<CombatCheck>,
-    /// Printed ward mana cost (CR 702.21a).
-    ward: Pips,
-    /// Printed "hexproof from" `(colours, types)` masks (CR 702.11d).
-    hexproof_from: (u8, u16),
-    /// Class level gates on statics, triggers and abilities (CR 717.2a).
-    class_levels: cr2_layouts::ClassLevels,
-    /// Static condition codes (`gx_view::ce::part::static_cond`, CR 726.5).
-    static_conds: Vec<u8>,
-    /// Static condition arguments `(type_mask, n)` (`Program::static_cond_arg`, CR 611.3a).
-    static_args: Vec<(u16, u8)>,
-    /// May be cast face down for {3} (CR 708.4; `morph`).
-    face_down_cast: bool,
-    /// Def carries `ascend` (CR 702.131b; kept even when a mutant suppresses
-    /// `TEN_PERMANENTS` so mutation fixtures can identify Ascend permanents).
-    ascend: bool,
-    /// Hand-zone activated abilities mask (bit per index; CR 702.29a).
-    hand_abilities: u8,
-    /// How many modes it chooses (`Program::mode_pick`); `cr2_costs` fills it.
-    mode_pick: gx_prog::spell::ModePick,
-    /// Its replacement definitions (`Program::repl_defs`, 07 "Data").
-    repl_defs: Vec<ReplDef>,
-}
-
-/// One `triggered` event word a lane adds: its name and what it maps onto.
-pub(super) struct TriggerWord {
-    pub(super) name: &'static str,
-    pub(super) on: fn(Mutation) -> (gx_prog::spell::On, u8),
-}
 
 /// The wave-2 lanes' card-table compilers, listed once (cr2-seams): each
 /// lane file's `row` runs after the base row, its `link` after the base
@@ -231,6 +157,7 @@ pub struct ScenarioProgram {
     no_siege: bool,
     no_subtype_kinds: bool,  // `SubtypeKindsUnread` (CR 205.3d)
     no_hand_abilities: bool, // `CyclingHandIgnored` (CR 702.29a)
+    no_ward_life: bool,      // `WardLifeFree` (CR 702.21a, 119.4)
     ward_costs: Vec<Pips>,   // `program::ward`
     choosable: Vec<u32>,     // `program::names`
     mutation: Mutation,
@@ -247,6 +174,7 @@ impl ScenarioProgram {
             no_subtype_kinds: mutation == Mutation::SubtypeKindsUnread,
             no_hand_abilities: mutation
                 == Mutation::Cr2Keywords(mutant::cr2_keywords::M::CyclingHandIgnored),
+            no_ward_life: mutation == Mutation::Cr2Keywords(mutant::cr2_keywords::M::WardLifeFree),
             mutation,
             ..Self::default()
         };
@@ -398,6 +326,7 @@ impl ScenarioProgram {
             regs: regs_of(d.does.as_deref()),
             layout: faces::layout(&d.faces, mutation),
             ward: pips(d.face.ward.as_deref().unwrap_or(""), false)?,
+            ward_life: d.face.ward_life,
             hexproof_from: (d.face.hexproof_from_colours, d.face.hexproof_from_types),
             repl_defs: repl::defs(d, mutation),
             ..Row::default()
@@ -622,6 +551,16 @@ impl Program for ScenarioProgram {
             .and_then(|r| self.rows.get(r))
             .map_or([0; 8], |r| r.ward)
     }
+    fn ward_life(&self, card: u16, face: u8) -> u8 {
+        // `LifeFree` drops every life payment the card table holds, a ward's
+        // included (CR 119.4); `WardLifeFree` drops only the ward's.
+        if self.no_ward_life || self.mutation == Mutation::LifeFree {
+            return 0;
+        }
+        self.face_row(card, face)
+            .and_then(|r| self.rows.get(r))
+            .map_or(0, |r| r.ward_life)
+    }
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
         self.face_row(card, face)
             .and_then(|r| self.rows.get(r))
@@ -655,6 +594,10 @@ impl Program for ScenarioProgram {
     }
     fn has_rules(&self) -> bool {
         self.has.rules
+    }
+    fn has_unless_rules(&self) -> bool {
+        self.has.unless_rules
+            && self.mutation != Mutation::Cr2Combat(mutant::cr2_combat::M::UnlessFlagOff)
     }
     fn has_combat_checks(&self) -> bool {
         self.has.combat_checks

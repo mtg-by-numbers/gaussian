@@ -21,17 +21,17 @@ impl Acc {
         by_type: [0; unit::TYPES],
     };
 
-    pub(super) fn of_pool(pool: &[u32; unit::CELLS]) -> Self {
+    pub(super) fn of_pool(pool: &[u32; unit::CELLS], admit: u128) -> Self {
         let mut a = Self::ZERO;
         for &c in pool {
-            a.note_word(unit::key_of(c), unit::count(c));
+            a.note_word(unit::key_of(c), unit::count(c), admit);
         }
         a
     }
 
-    fn note_word(&mut self, k: u16, n: u16) {
+    fn note_word(&mut self, k: u16, n: u16, admit: u128) {
         let t = usize::from(unit::ty(k));
-        if n == 0 || unit::class(k) != 0 || t >= unit::TYPES {
+        if n == 0 || !mana::admits(admit, k) || t >= unit::TYPES {
             return;
         }
         self.units = self.units.saturating_add(n);
@@ -71,7 +71,7 @@ impl Stats {
         mana: Acc::ZERO,
     };
 
-    fn of(cand: &Cand, orig: u8, want_types: u8) -> Self {
+    fn of(cand: &Cand, orig: u8, want_types: u8, admit: u128) -> Self {
         let mut s = Self {
             orig,
             creature: cand.creature,
@@ -83,15 +83,15 @@ impl Stats {
                     let k = unit::key_of(w);
                     let n = ((w >> 16) & 0xff) as u16;
                     let t = usize::from(unit::ty(k));
-                    s.mana.note_word(k, n);
-                    if unit::class(k) == 0 && t < unit::TYPES && want_types & (1 << t) != 0 {
+                    s.mana.note_word(k, n, admit);
+                    if mana::admits(admit, k) && t < unit::TYPES && want_types & (1 << t) != 0 {
                         s.useful = s.useful.saturating_add(n);
                     }
                 }
             }
             Yield::Flex { rest, mask, .. } => {
                 let m = mask & TYPE_BITS;
-                if unit::class(rest) == 0 && m != 0 {
+                if mana::admits(admit, rest) && m != 0 {
                     s.mana.units = 1;
                     s.useful = u16::from(m & want_types != 0);
                     s.mana.snow = u16::from(unit::attr(rest) & unit::SNOW != 0);
@@ -169,6 +169,7 @@ pub(super) struct Search<'a> {
     pool: &'a [u32; unit::CELLS],
     pips: &'a Pips,
     cands: &'a [Cand],
+    admit: u128,
     pub(super) stats: [Stats; MAX_CANDS],
     suf: [[Bounds; 2]; MAX_CANDS + 1],
     total_pips: u16,
@@ -177,7 +178,12 @@ pub(super) struct Search<'a> {
 }
 
 impl<'a> Search<'a> {
-    pub(super) fn new(pool: &'a [u32; unit::CELLS], pips: &'a Pips, cands: &'a [Cand]) -> Self {
+    pub(super) fn new(
+        pool: &'a [u32; unit::CELLS],
+        pips: &'a Pips,
+        cands: &'a [Cand],
+        admit: u128,
+    ) -> Self {
         let n = cands.len();
         let mut order = [0u8; MAX_CANDS];
         for (i, slot) in order.iter_mut().enumerate().take(n) {
@@ -201,7 +207,7 @@ impl<'a> Search<'a> {
         let mut stats = [Stats::ZERO; MAX_CANDS];
         for (dst, &orig) in stats.iter_mut().zip(&order).take(n) {
             if let Some(c) = cands.get(usize::from(orig)) {
-                *dst = Stats::of(c, orig, want_types);
+                *dst = Stats::of(c, orig, want_types, admit);
             }
         }
         let mut suf = [[Bounds::ZERO; 2]; MAX_CANDS + 1];
@@ -220,6 +226,7 @@ impl<'a> Search<'a> {
             pool,
             pips,
             cands,
+            admit,
             stats,
             suf,
             total_pips,
@@ -238,7 +245,7 @@ impl<'a> Search<'a> {
                 exact &= add_cand(&mut s, c);
             }
         }
-        !exact || mana::pays(&s, self.pips, 0)
+        !exact || mana::pays(&s, self.pips, self.admit)
     }
 
     fn feasible(&self, cur: &Acc, idx: usize, rem: [u8; 2]) -> bool {
@@ -292,7 +299,7 @@ impl<'a> Search<'a> {
                 let _ = add_cand(&mut s, c);
             }
         }
-        mana::pays(&s, self.pips, 0)
+        mana::pays(&s, self.pips, self.admit)
     }
 
     fn dfs(&mut self, idx: usize, rem: [u8; 2], mask: u32, cur: Acc) -> Step {

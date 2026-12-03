@@ -351,12 +351,20 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
     let players = || player_set(field(a, "players"));
     Ok(match kind(op) {
         Some("DealDamage") => {
-            if obj_ref(field(a, "source"))? != ObjRef::Source || is_false(a.get("preventable")) {
+            let source = obj_ref(field(a, "source"))?;
+            if is_false(a.get("preventable")) {
                 return Err(shape("damage source"));
             }
-            Effect::Damage {
-                to: recipient(field(a, "recipients"))?,
-                amount: n("amount")?,
+            let to = recipient(field(a, "recipients"))?;
+            let amount = n("amount")?;
+            match source {
+                ObjRef::Source => Effect::Damage { to, amount },
+                // CR 120.2, 120.3: the object itself deals the damage.
+                source @ ObjRef::Target(_) => Effect::DamageFrom { source, to, amount },
+                // Neither is an object a damage instruction can name.
+                ObjRef::AttachedToSource | ObjRef::SourceCard => {
+                    return Err(shape("damage source"));
+                }
             }
         }
         Some("Destroy") => Effect::Destroy(set(field(a, "objects"))?),
@@ -477,6 +485,17 @@ pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
         }
     };
     let event = trigger_event(ev)?;
+    // A trigger on the source's own move holds the zone it moved to while the
+    // announcement and the body lower, so "not the card this became" there
+    // names the source's card (CR 400.7e, 603.6).
+    let _moved_to = super::filter::self_moved_to(match &event {
+        TriggerEvent::ZoneChange {
+            to,
+            objects: Filter::SameObject(ObjRef::Source),
+            ..
+        } => Some(*to),
+        _ => None,
+    });
     // The announcement's targets are not the body's: a target filter that reads
     // the damage amount ("that much") is refused like any other number outside a
     // damage trigger's body (CR 603.2), so it lowers before the flag is set.

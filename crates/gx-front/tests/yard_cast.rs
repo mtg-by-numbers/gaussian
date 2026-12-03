@@ -69,6 +69,35 @@ fn face() -> FaceRec {
     }
 }
 
+/// [`permission_json`] with one extra member inserted at the start of each of
+/// the four objects this family reads (an empty string adds nothing): the
+/// `Scoped` arguments, the `Controls` arguments, the static's arguments and
+/// the `PlayPermission`'s.
+fn annotated(scoped: &str, controls: &str, statics: &str, perm: &str) -> Value {
+    let out = permission_json(r#"["Graveyard"]"#, 1, r#"["Graveyard"]"#)
+        .replacen(
+            r#""zones":["Graveyard"],"#,
+            &format!(r#""zones":["Graveyard"],{scoped}"#),
+            1,
+        )
+        .replacen(
+            r#""args":{"filter":"#,
+            &format!(r#""args":{{{controls}"filter":"#),
+            1,
+        )
+        .replacen(
+            r#""args":{"kind":"Ordinary""#,
+            &format!(r#""args":{{{statics}"kind":"Ordinary""#),
+            1,
+        )
+        .replacen(
+            r#""PlayPermission":{"action":"CastSpell""#,
+            &format!(r#""PlayPermission":{{{perm}"action":"CastSpell""#),
+            1,
+        );
+    json(&out)
+}
+
 fn refusal(v: &Value) -> String {
     ability::ability(v).err().unwrap_or_default()
 }
@@ -99,6 +128,33 @@ fn the_graveyard_permission_lowers_to_a_casting() {
         panic!("not a casting: {:?}", ability::ability(&v));
     };
     assert_eq!(*c, Casting::FromGraveyardWhileControl(SUB.into()));
+}
+
+/// TC1-I363, CR 601.3, 604.1: an unread member on any of the four objects
+/// this family reads refuses by its shape instead of being silently dropped
+/// (an extra condition or cost would otherwise lower as an unconditional
+/// permission).
+#[test]
+fn an_unread_key_on_any_of_the_four_objects_refuses() {
+    let cases = [
+        (r#""extra":true,"#, "", "", "", "extra"),
+        ("", r#""maximum":3,"#, "", "", "maximum"),
+        (
+            "",
+            "",
+            r#""condition":{"kind":"OnceEachTurn"},"#,
+            "",
+            "condition",
+        ),
+        ("", "", "", r#""cost":{"Alternative":[]},"#, "cost"),
+    ];
+    for (scoped, controls, statics, perm, key) in cases {
+        assert_eq!(
+            refusal(&annotated(scoped, controls, statics, perm)),
+            format!("shape:static with an unread key: {key}"),
+            "{key}"
+        );
+    }
 }
 
 /// CR 601.3: the permission is held at one permanent of the subtype, so a

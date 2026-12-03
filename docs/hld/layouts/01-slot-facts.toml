@@ -1,0 +1,16 @@
+[record]
+name = "01-slot-facts"
+title = "Facts word: 8 bytes per slot, little-endian, written by Designate (D-ARCH1)"
+size = 8
+offsets = true
+fields = [
+  { name = "alt", bits = 5, type = "u5", kind = "status", note = "alternative cost id, 0 none; carried from stack to battlefield" },
+  { name = "zone", bits = 3, type = "u3", kind = "status", note = "0 put, else the cast-from zone code + 1; carried" },
+  { name = "opt", bits = 8, type = "u8 bits", kind = "status", note = "bit 8 gift, 9 bargain, 10 evidence, 11 casualty, 12 offspring, 13 buyback, 14 to 15 reserve; carried" },
+  { name = "spent", bits = 6, type = "u6", kind = "status", note = "colours of mana spent (W U B R G) and one adamant bit; carried" },
+  { name = "reserve_spent", bits = 2, type = "u2", kind = "status", note = "reserve; carried with the spell's bits" },
+  { name = "ref_seat", bits = 4, type = "u4", kind = "seats", note = "seat + 1: gifted, triggering or chosen player; carried" },
+  { name = "echo_seat", bits = 4, type = "u4", kind = "seats", note = "echo due for seat + 1; not carried" },
+  { name = "desig", bits = 16, type = "u16 bits", kind = "status", note = "bit 32 monstrous, 33 renowned, 34 suspected (reserved: nothing writes it), 35 unearthed, 36 echo asked, 37 exhausted 0, 38 exhausted 1, 39 tribute paid, 40 door 0, 41 door 1, 42 to 47 reserve; not carried" },
+  { name = "reserve", bits = 16, type = "u16", kind = "status", note = "free, carved field by field by later briefs; not carried" },
+]

@@ -62,7 +62,7 @@ class Layouts(unittest.TestCase):
                 c = layouts.ident(f["name"], [g["name"] for g in rec["fields"]]).upper()
                 self.assertEqual(consts[c], off // 8, f"{p}: {f['name']}")
                 off += f.get("bits", 8 * f.get("bytes", 0))
-        self.assertEqual(n, 3)  # slot, seat and counter cell (gx-state event::bytes)
+        self.assertEqual(n, 5)  # slot, seat, counter cell (gx-state event::bytes), slot facts, seat facts
 
     def test_signature_keyword_bits_follow_the_toml(self):
         # L1 (02 "Keyword bits"): 48 rows, bits 0 to 47 once each, masks inside `keywords`.

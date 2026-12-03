@@ -15,6 +15,7 @@
 pub mod ability;
 pub mod cache;
 pub mod class;
+pub mod dedup;
 pub mod effects;
 pub mod families;
 pub mod filter;
@@ -54,12 +55,12 @@ use crate::json::Value;
 use crate::ogram::{FaceRec, Release};
 use cache::{cache_path, verdicts_cache_path};
 pub use class::ClassLevel;
+pub(crate) use dedup::{keyword_redundant, push_ability};
 use gx_ir::ability::{Ability, Limits};
 use gx_ir::card::{Card, Layout};
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::effect::{Body, Effect, Mana};
 use gx_ir::filter::CardType;
-use gx_ir::keyword::Keyword;
 pub use index::cached_shared;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -163,6 +164,12 @@ pub const LOWERED: &[&str] = &[
     // Lowered only as a set (`ObjectSet::One(EventSubject)` is the one-member
     // event group); `obj_ref` still refuses the bare reference (CR 603.2).
     "ObjectRef::EventSubject",
+    // Lowered only inside the query "the card the source became": the self
+    // zone-change trigger's target filter reads them as its source-card atom
+    // (CR 400.7e, 603.6), and any other arrangement keeps its own refusal.
+    "ObjectRef::Query",
+    "ObjectRef::EventDestination",
+    "ObjectSet::InZone",
     "ObjectSet::One",
     "ObjectSet::Targets",
     "ObjectSet::Zone",
@@ -365,43 +372,6 @@ fn intrinsic(card: &mut Card) {
             },
         });
     }
-}
-
-/// Whether a second equal instance of keyword `k` is redundant and dropped
-/// (CR 702.9b and the like). Not for ward, flanking or exalted, whose every
-/// instance triggers (CR 702.21a, 702.25b, 702.83b, 113.2c), nor toxic, whose
-/// instances add up (CR 702.164b).
-pub(super) fn keyword_redundant(k: &Keyword) -> bool {
-    !matches!(
-        k,
-        Keyword::Ward(_) | Keyword::Toxic(_) | Keyword::Exalted | Keyword::Flanking
-    )
-}
-
-pub(crate) fn push_ability(card: &mut Card, one_shot: bool, a: &Value) -> Result<(), Refusal> {
-    // A family that splits one printed ability into several (CR 603.2).
-    if let Some(abs) = anyof::abilities(a) {
-        card.abilities.extend(abs?);
-        return Ok(());
-    }
-    let ab = mech::ability(a).unwrap_or_else(|| ability::ability(a))?;
-    match &ab {
-        Ability::Spell(_) if !one_shot => return Err(shape("spell ability on a permanent")),
-        Ability::Spell(_)
-            if card
-                .abilities
-                .iter()
-                .any(|a| matches!(a, Ability::Spell(_))) =>
-        {
-            return Err(shape("two spell abilities"));
-        }
-        Ability::Keyword(k) if keyword_redundant(k) && card.abilities.contains(&ab) => {
-            return Ok(());
-        }
-        _ => {}
-    }
-    card.abilities.push(ab);
-    Ok(())
 }
 
 fn lower_face(f: &FaceRec) -> Result<(Card, Layout, Vec<ClassLevel>), Refusal> {

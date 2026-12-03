@@ -204,7 +204,10 @@ impl Exec<'_> {
         let Some(e) = crate::act::held_lki(g, self.group, raw) else {
             return false;
         };
-        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f, None), &cx)
+        // CR 903.3: a departed member that is a physical card still answers the
+        // marker its slot keeps; a token or copy names no slot (903.3a, 707.2).
+        let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
+        pf::test(f, &gx_view::chars::candidate(prog, &e, raw, f, slot), &cx)
     }
 
     /// Resolves one `targets`-pool event-group entry to its member `ObjRef`:

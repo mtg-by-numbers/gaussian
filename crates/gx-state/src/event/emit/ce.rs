@@ -215,7 +215,7 @@ impl<B: MarkOps> Regions<'_, B> {
             Some(r) => record_to_bytes(r),
             None => return Err(EmitError::BadOperand(K::CeAdd)),
         };
-        self.save(region::CE, k as u16, 0, &b, ev)
+        self.save::<{ region::CE }>(k as u16, 0, &b, ev)
     }
 
     fn save_ce_word(&mut self, target: u16, word: usize, ev: u16) -> Result<(), EmitError> {
@@ -228,7 +228,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.locked_free.get(word)
         };
         let w = w.copied().ok_or(EmitError::BadOperand(K::CeEnd))?;
-        self.save(region::CE, target, 4 * word, &w.to_le_bytes(), ev)
+        self.save::<{ region::CE }>(target, 4 * word, &w.to_le_bytes(), ev)
     }
 
     /// The header's `ce_clock` (`clock`) or `ce_watch` (06 "Durations").

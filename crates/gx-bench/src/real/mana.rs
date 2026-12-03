@@ -3,7 +3,7 @@
 //! [`super::RealBook`] read them.
 //!
 //! One flag, built once with the program from each row's routines (an
-//! ability's and the spell's): some `ADD_MANA` whose constant word carries a
+//! ability's, a trigger's, and the spell's): some `ADD_MANA` whose constant word carries a
 //! restriction class (the key's low byte, `gx_state::event::mana::class`). The
 //! card-type classes themselves are structural (`gx_ir::mana::ManaMore::class`,
 //! decoded by `gx-core` `control/admit.rs`), so the program holds no table of
@@ -50,6 +50,9 @@ impl RestrictedMana {
                 || r.abilities
                     .iter()
                     .any(|a| restricted(&a.ops, a.adds.len(), &a.words))
+                || r.triggers
+                    .iter()
+                    .any(|t| restricted(&t.ops, t.adds.len(), &t.words))
         });
         Self { any, subtypes }
     }

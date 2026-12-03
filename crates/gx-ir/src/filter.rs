@@ -109,6 +109,10 @@ pub enum ObjRef {
     /// using the source's last-known attachment when the source has left its
     /// zone (CR 113.7a, 603.10c, 608.2h).
     AttachedToSource,
+    /// The source's card in whatever zone it is now, as the same card even
+    /// after a zone change made it a new object (CR 400.7: "it" in an ability
+    /// that refers to the card the source became).
+    SourceCard,
 }
 
 /// One player the ability names.

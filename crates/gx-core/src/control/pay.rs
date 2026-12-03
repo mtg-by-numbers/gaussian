@@ -64,7 +64,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // 05 "Automatic payment": the option's rule pays when it can.
     if autopay::autopay_on(cx.g) {
         let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-        match autopay::next_except(cx, seat, &t, bar) {
+        let admit = super::admit::admit(cx, f);
+        match autopay::next_except(cx, seat, &t, bar, admit) {
             autopay::Auto::Pay => {
                 return cx.set_pc(f.at, stage::PAY).map(|()| Flow::Continue);
             }
@@ -99,7 +100,8 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let bar = bar(cx, f);
     let t = cx.read(f.at as usize + PLAN, 8).to_le_bytes();
-    activate::list_paying_for(cx, seat, bar, &t, sink);
+    let admit = super::admit::admit(cx, f);
+    activate::list_paying_for(cx, seat, bar, &t, admit, sink);
     super::cast::convoke::list(cx, f, seat, sink)?;
     if pool_pays(cx, f, seat) {
         sink.push(code(class::DONE, 0));

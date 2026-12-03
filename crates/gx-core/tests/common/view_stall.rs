@@ -14,7 +14,7 @@ use gx_core::control::{Outcome, StepError, is_stall};
 use gx_core::exec::zone_code;
 use gx_prog::filter::{Filter, SUBTYPE_CELLS, Subtypes};
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Ability, Leg, Spell, Target, Timing, leg};
+use gx_prog::spell::{Ability, Leg, On, Spell, Target, Timing, Trigger, leg, seat, this};
 use gx_state::event::{Event, Purpose, SourceFlag, emit};
 use gx_state::journal::{Capacity, CapacityExceeded, Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::{ChanceError, ChanceSource};
@@ -33,11 +33,19 @@ pub const TARGET_SPELL_CARD: u16 = 4;
 pub const TARGET_ABILITY_CARD: u16 = 5;
 /// A permanent whose activated ability sacrifices one permanent (602.2b).
 pub const SAC_ABILITY_CARD: u16 = 6;
+/// A legendary creature: two of them open a 704.5j legend choice.
+pub const LEGEND_CARD: u16 = 7;
+/// A legendary sorcery castable for `{0}` (CR 205.4e).
+pub const LEGEND_SORCERY_CARD: u16 = 8;
 
 pub const TAP_ROUTINE: u16 = 41;
 pub const TARGET_SPELL_ROUTINE: u16 = 42;
 pub const TARGET_ABILITY_ROUTINE: u16 = 43;
 pub const SAC_ROUTINE: u16 = 44;
+/// A triggered ability with one target (CR 603.3d, 601.2c).
+pub const TRIGGER_ROUTINE: u16 = 45;
+/// The legendary sorcery's effect routine.
+pub const LEGEND_ROUTINE: u16 = 46;
 
 pub const RET_OPS: [Op; 1] = [Op::ZERO];
 
@@ -111,6 +119,33 @@ fn sac_ability() -> Ability<'static> {
     }
 }
 
+/// A legendary sorcery with no target (601.2e reads its slot).
+fn legend_sorcery() -> Spell<'static> {
+    Spell {
+        cost: [0; 8],
+        timing: Timing::Sorcery,
+        ops: &RET_OPS,
+        routine: LEGEND_ROUTINE,
+        ..Spell::EMPTY
+    }
+}
+
+/// A triggered ability with one target (CR 603.3d).
+fn trigger_one_target() -> Trigger<'static> {
+    Trigger {
+        on: On::Enter,
+        seat: seat::ANY,
+        this: this::ANY,
+        filter: Filter::ANY,
+        effect: Spell {
+            targets: &A_CREATURE,
+            ops: &RET_OPS,
+            routine: TRIGGER_ROUTINE,
+            ..Spell::EMPTY
+        },
+    }
+}
+
 /// An instant with one target (601.2c).
 fn target_spell() -> Spell<'static> {
     Spell {
@@ -129,10 +164,20 @@ pub struct OverflowProgram;
 
 impl Program for OverflowProgram {
     fn face(&self, card: u16, _: u8) -> Face {
+        let (types, supertypes) = match card {
+            LEGEND_CARD => (CREATURE, gx_view::sba_cand::ty::LEGENDARY),
+            LEGEND_SORCERY_CARD => (
+                gx_compile::layout::types::SORCERY,
+                gx_view::sba_cand::ty::LEGENDARY,
+            ),
+            _ => (CREATURE, 0),
+        };
+        let permanent = types & CREATURE != 0;
         Face {
-            types: CREATURE,
-            power: 2,
-            toughness: 2,
+            types,
+            supertypes,
+            power: if permanent { 2 } else { 0 },
+            toughness: if permanent { 2 } else { 0 },
             name: u32::from(card),
             ..Face::default()
         }
@@ -172,7 +217,18 @@ impl Program for OverflowProgram {
     }
 
     fn spell(&self, card: u16, face: u8) -> Option<Spell<'_>> {
-        (card == TARGET_SPELL_CARD && face == 0).then(target_spell)
+        if face != 0 {
+            return None;
+        }
+        match card {
+            TARGET_SPELL_CARD => Some(target_spell()),
+            LEGEND_SORCERY_CARD => Some(legend_sorcery()),
+            _ => None,
+        }
+    }
+
+    fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
+        (routine == TRIGGER_ROUTINE).then(trigger_one_target)
     }
 
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
@@ -233,21 +289,27 @@ pub fn create_on_bf(
     seat: u8,
     sick: bool,
 ) -> ObjRef {
-    let slot = (0..g.slots.len())
-        .find(|&i| zone::bit(&g.free, i))
-        .expect("a free slot") as u32;
-    let to = pack_dest(zone::battlefield(4), Pos::Top);
-    let ev = Event::zone_move(1, slot, to, Cause::Create)
-        .with_b(u32::from(card) | (u32::from(seat) << 24));
-    let mut log = Quiet;
-    let o = emit::<Full, _, _>(g, d, &mut log, &ev, &[]).expect("create emits");
+    let o = create_in(g, d, card, seat, zone::battlefield(4));
     let s = &mut g.slots[o.slot as usize];
-    s.set_controller(seat);
     if sick {
         s.status |= status::SICK;
     } else {
         s.status &= !status::SICK;
     }
+    o
+}
+
+/// Creates `card` in zone `z` for `seat`, controller set, no sickness flag.
+pub fn create_in(g: &mut n4::Store, d: &mut n4::Derived, card: u16, seat: u8, z: u8) -> ObjRef {
+    let slot = (0..g.slots.len())
+        .find(|&i| zone::bit(&g.free, i))
+        .expect("a free slot") as u32;
+    let to = pack_dest(z, Pos::Top);
+    let ev = Event::zone_move(1, slot, to, Cause::Create)
+        .with_b(u32::from(card) | (u32::from(seat) << 24));
+    let mut log = Quiet;
+    let o = emit::<Full, _, _>(g, d, &mut log, &ev, &[]).expect("create emits");
+    g.slots[o.slot as usize].set_controller(seat);
     o
 }
 

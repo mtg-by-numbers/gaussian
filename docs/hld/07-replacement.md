@@ -166,13 +166,18 @@ B at four seats, 44 at eight); a waiting row in no run holds the empty set. One
 run per "instead" is the common case, so a batch with none costs nothing; more
 than 32 runs is a counted capacity stall.
 
-The batch's staged payload (03: the shuffle orders of its `Shuffle` rows and
-the 8-word records of its `ShieldAdd` rows) follows the runs as `p` u16 words,
-each `Shuffle` row's `c` and each `ShieldAdd` row's `a` rebased to its words
-there, so nothing of the batch waits in `Scratch` ([D2](00-decisions.md)); a
-`ShieldAdd` whose record is not staged is a malformed batch, and more than 256
-words is a counted stall. On resume the payload is copied to the front
-of `Scratch`'s payload staging.
+The batch's staged payload (03: the shuffle orders of its `Shuffle` rows, the
+8-word records of its `ShieldAdd` rows, the header word and slot ids of its
+`LibraryOrder` rows, and the records and locked sets of its `CeAdd` rows)
+follows the runs as `p` u16 words, each `Shuffle`/`LibraryOrder` row's `c` and
+each `ShieldAdd`/`CeAdd` row's `a` rebased to its words there, so nothing of
+the batch waits in `Scratch` ([D2](00-decisions.md)); a `ShieldAdd`,
+`LibraryOrder` or `CeAdd` whose words are not staged is a malformed batch. A
+row whose words are staged gets its own copy, so rows that name one staged
+slice hold one copy each, and the frame is sized on that count rather than on
+the staged slice: a batch that aliases is never cut short by the smaller
+staging tier. More than 256 words is a counted stall. On resume the payload is
+copied to the front of `Scratch`'s payload staging.
 
 #### Entry numbering ([D17](00-decisions.md))
 
@@ -319,10 +324,13 @@ An object in a hidden zone has no controller, so its owner decides. The frame
 does not split one event: every staged row is its own sub-event with its own
 decider (CR 616.1 names the affected object's controller, so the literal rule
 is per object), and phase 1 walks the rows in batch order. Before it starts,
-a batch that an entry hears and whose rows are not yet in APNAP order is
+a batch that an entry hears — a `repl_index` entry, or a staged entry choice
+still waiting for its answer (CR 614.12a), which no `repl_index` entry has to
+hear — and whose rows are not yet in APNAP order is
 sorted by decider, the active player's rows first and then each seat in turn
 order (CR 101.4); the sort is stable and keeps a move together with the
-`Attach` and `AddCounters` rows that name the object it makes. So the
+`Attach`, `AddCounters` and entry-choice mark rows that name the object it
+makes. So the
 questions of one batch come in APNAP order, whatever order the proposing
 effect staged its rows. A batch nothing hears is emitted as proposed. A joint
 choice over several entering objects (CR 614.12b) is not a decider question:
@@ -353,19 +361,34 @@ already has, tests each against the printed face the object enters as (a face-do
 entry has no subtypes), and counts a scaling grant before the batch is written,
 so neither the entering object nor anything entering with it is counted
 (CR 614.12). A game whose program has no grant (`has_entry_grants()` false) pays one
-flag test per entering object.
+flag test per entering move. A program that has grant cards pays the pass only
+while a permanent *on the battlefield* carries grants: the gate walks the
+battlefield once per batch, off the slots and their copiable values, with no
+`chars` pull (`act::entering::gate`), and a layer-1a copy effect
+— which gives a permanent another card's face inside `chars` alone (CR 613.2a,
+707.2) — opens the gate, so a copy of a granter still grants. A grant card in a
+library, or a granter that has left, costs nothing. When the pass runs, the
+batch's granters are read once — one `chars` pull, one walk of the battlefield,
+each granter's `Grant` list kept — and a scaling grant's count is kept per
+(granter, grant) and reused for every entering object of that controller, since
+the entering objects are not on the battlefield before the batch is written
+(CR 614.12); a thirty-third granter is a counted capacity stall, never a
+dropped grant.
 
 ```mermaid
 flowchart LR
   P["proposed batch"] --> H{"has_entries()?"}
   H -->|no| C["no-listener test"]
   H -->|yes| M{"a move of a card<br/>with an entry?"}
-  M -->|no| C
+  M -->|no| G{"a granter on<br/>the battlefield?"}
   M -->|yes| S["stage the batch"]
+  G -->|no| C
+  G -->|yes| S
   S --> R["entry rewrite:<br/>tapped bit, counter rows"]:::key
   R --> O["own_first, then phase 1"]
   E[("Program::entry")] -.-> M
   E -.-> R
+  Y[("Program::entry_grants")] -.-> G
 ```
 
 A row that names the object a move makes (an Aura's `Attach`, an entry's
@@ -402,8 +425,12 @@ held, so the answer and the move are one batch: a trigger that looks at the
 entering permanent already finds the mark (607.2). The mark is a
 links-pool row (`gx_core::chosen`: `CHOSEN_TYPE_LINK` holding a subtype id,
 `CHOSEN_COLOUR_LINK` holding a colour index), so it goes with the object: a
-new object is a new permanent with no choice (CR 400.7), and the links sweep
-frees the row when the object leaves.
+new object is a new permanent with no choice (CR 400.7), and the turn sweep
+(`control::activate::costs::clear_turn_marks`, which frees the unearthed and
+echo marks the same way) frees the row once the object it names no longer
+resolves, while a live permanent keeps its mark. One batch making several
+such entries asks its choices in APNAP order (CR 101.4), each move grouped
+with its own mark row.
 
 ```mermaid
 flowchart LR

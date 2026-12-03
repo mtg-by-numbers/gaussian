@@ -15,13 +15,15 @@ gx_alloc::install!();
 
 use gx_core::control::cast;
 use gx_core::control::game::{self, Options, Setup};
-use gx_core::control::{Ctx, Env, StoreRng};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Flow, FrameKind, Outcome, StoreRng, apply, step,
+};
 use gx_core::legal::{Sink, class, code};
 use gx_prog::casting::Casting;
 use gx_prog::filter::{SUBTYPE_CELLS, Subtypes};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Pips, Spell, Timing};
+use gx_prog::spell::{FlexPip, Pips, Spell, Timing};
 use gx_state::event::{Event, EventKind as K, mana};
 use gx_state::journal::Undo;
 use gx_state::rng::Xoshiro256;
@@ -40,7 +42,13 @@ const SHAMBLER: u16 = 2;
 const ZOMBIE: u16 = 3;
 const SOLDIER: u16 = 4;
 const BEAR: u16 = 5;
+const HYBRID_SHAMBLER: u16 = 6;
+const DUAL_SHAMBLER: u16 = 7;
 const SHAMBLER_ROUTINE: u16 = 102;
+const HYBRID_ROUTINE: u16 = 106;
+const DUAL_ROUTINE: u16 = 107;
+
+const FLEX_BG: [FlexPip; 1] = [FlexPip::hybrid(2, 4)];
 
 use gx_compile::layout::types::CREATURE;
 
@@ -58,6 +66,7 @@ const YARD: u8 = 9;
 struct Guide {
     ret: [Op; 2],
     yard: [Casting; 1],
+    dual_yard: [Casting; 2],
 }
 
 impl Guide {
@@ -72,6 +81,16 @@ impl Guide {
                 yard_subtype: ZOMBIE_TYPE + 1,
                 ..Default::default()
             }],
+            dual_yard: [
+                Casting {
+                    yard_subtype: ZOMBIE_TYPE + 1,
+                    ..Default::default()
+                },
+                Casting {
+                    yard_subtype: SOLDIER_TYPE + 1,
+                    ..Default::default()
+                },
+            ],
         }
     }
 
@@ -85,12 +104,34 @@ impl Guide {
             ..Spell::EMPTY
         }
     }
+
+    fn hybrid_shambler(&self) -> Spell<'_> {
+        Spell {
+            cost: [0; 8],
+            timing: Timing::Sorcery,
+            ops: &self.ret,
+            regs: 1,
+            routine: HYBRID_ROUTINE,
+            ..Spell::EMPTY
+        }
+    }
+
+    fn dual_shambler(&self) -> Spell<'_> {
+        Spell {
+            cost: ONE,
+            timing: Timing::Sorcery,
+            ops: &self.ret,
+            regs: 1,
+            routine: DUAL_ROUTINE,
+            ..Spell::EMPTY
+        }
+    }
 }
 
 impl Program for Guide {
     fn face(&self, card: u16, _: u8) -> Face {
         let (types, keywords) = match card {
-            SHAMBLER => (CREATURE, kw::FLASH),
+            SHAMBLER | HYBRID_SHAMBLER | DUAL_SHAMBLER => (CREATURE, kw::FLASH),
             ZOMBIE | SOLDIER | BEAR => (CREATURE, 0),
             _ => (0, 0),
         };
@@ -117,16 +158,40 @@ impl Program for Guide {
         None
     }
     fn spell(&self, card: u16, _: u8) -> Option<Spell<'_>> {
-        (card == SHAMBLER).then(|| self.shambler())
+        match card {
+            SHAMBLER => Some(self.shambler()),
+            HYBRID_SHAMBLER => Some(self.hybrid_shambler()),
+            DUAL_SHAMBLER => Some(self.dual_shambler()),
+            _ => None,
+        }
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
-        (r == SHAMBLER_ROUTINE).then(|| self.shambler())
+        match r {
+            SHAMBLER_ROUTINE => Some(self.shambler()),
+            HYBRID_ROUTINE => Some(self.hybrid_shambler()),
+            DUAL_ROUTINE => Some(self.dual_shambler()),
+            _ => None,
+        }
     }
     fn has_casting(&self) -> bool {
         true
     }
     fn casting(&self, card: u16, _: u8) -> &[Casting] {
-        if card == SHAMBLER { &self.yard } else { &[] }
+        match card {
+            SHAMBLER | HYBRID_SHAMBLER => &self.yard,
+            DUAL_SHAMBLER => &self.dual_yard,
+            _ => &[],
+        }
+    }
+    fn has_flex_pips(&self) -> bool {
+        true
+    }
+    fn flex_pips(&self, card: u16, _: u8) -> &[FlexPip] {
+        if card == HYBRID_SHAMBLER {
+            &FLEX_BG
+        } else {
+            &[]
+        }
     }
 }
 
@@ -216,13 +281,37 @@ impl World {
     }
 
     fn pool(&mut self, seat: u8) {
-        let key = mana::key(0, 5, mana::GENERIC);
+        self.pool_ty(seat, 5);
+    }
+
+    fn pool_ty(&mut self, seat: u8, ty: u8) {
+        let key = mana::key(0, ty, mana::GENERIC);
         let b = self.with(|cx| cx.batch().unwrap());
         self.emit(
             Event::new(K::AddMana, b)
                 .with_seat(seat)
                 .with_c(mana::word(key, 1)),
         );
+    }
+
+    fn priority(&mut self) -> Decision {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.guide, &mut *self.x);
+        let mut o =
+            step::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env).unwrap();
+        for _ in 0..2000 {
+            let Outcome::Decision(d) = o else {
+                panic!("expected decision, got {o:?}");
+            };
+            if d.kind == DecisionKind::Priority {
+                return d;
+            }
+            let mut src = StoreRng;
+            let mut env = Env::new(&mut src, &self.guide, &mut *self.x);
+            o = apply::<J, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, 0)
+                .unwrap();
+        }
+        panic!("no priority");
     }
 
     /// `seat`'s cast codes from the priority listing, armed.
@@ -303,4 +392,54 @@ fn a_phased_out_or_departed_subtype_does_not_hold_the_permission() {
     assert_eq!(w.casts(1), [yard_code(mine)], "phased in again");
     w.moves_to_grave(zombie, 1);
     assert!(w.casts(1).is_empty(), "it left the battlefield");
+}
+
+/// CR 107.4e, 601.2b, 601.3: a graveyard-castable spell whose cost is purely
+/// hybrid (`Spell.cost == [0; 8]`, `flex_pips == [Hybrid(B, G)]`) is not
+/// listed with 0 mana when `has_cost_mods() == false`, and is listed with `{G}`.
+#[test]
+fn yard_cast_hybrid_cost_is_not_listed_without_mana_when_no_cost_mods() {
+    let mut w = World::new();
+    let slot = w.grave(0, 0, HYBRID_SHAMBLER);
+    w.board(0, ZOMBIE);
+    assert!(
+        w.casts(0).is_empty(),
+        "hybrid yard spell must not be listed with 0 mana"
+    );
+    w.pool_ty(0, 4);
+    assert_eq!(
+        w.casts(0),
+        [yard_code(slot)],
+        "hybrid yard spell must be listed with {{G}}"
+    );
+}
+
+/// CR 601.3: when a face carries multiple `yard` casting records, controlling
+/// only the second record's subtype permits listing and casting the spell.
+#[test]
+fn second_yard_cast_record_on_face_permits_cast() {
+    let mut w = World::new();
+    let d = w.priority();
+    let seat = d.seat;
+    let slot = w.grave(seat, 0, DUAL_SHAMBLER);
+    w.board(seat, SOLDIER);
+    w.pool(seat);
+    let want = yard_code(slot);
+    assert_eq!(
+        w.casts(seat),
+        [want],
+        "second yard casting record must permit listing"
+    );
+    let arg = cast::operand(slot as u16, 0, YARD);
+    w.with(|cx| {
+        cast::begin(cx, seat, arg).unwrap();
+        while let Some(top) = cx.top().filter(|f| f.kind == FrameKind::Cast) {
+            assert!(matches!(cast::run(cx, top).unwrap(), Flow::Continue));
+        }
+    });
+    assert_eq!(
+        w.g.zones[zone::stack(4) as usize].len,
+        1,
+        "spell must land on the stack"
+    );
 }
