@@ -119,16 +119,21 @@ pub(crate) struct Text<'s> {
     batch_zone_skip: Vec<ObjRef>,
     /// Single-seat arms already emitted in the current union batch.
     batch_seats: Vec<PlayerRef>,
-    /// Bit mask of target indexes read by `Expr::Of(_, ObjRef::Target(i))`
-    /// anywhere in the body (`targets::read_of`).
-    pub(super) of_mask: u8,
-    /// Target snapshots read before a moving op:
-    /// `(target, [power, toughness, mana_value])` (CR 608.2h).
-    pub(super) lki: Vec<(u8, [u8; 3])>,
+    /// The register holding target `i`'s original reference, taken before the
+    /// first effect so a read after it moves uses the stale reference the
+    /// `Resolve` frame holds (CR 608.2h); [`NO_COPY`] for a target the body
+    /// reads no information about or never moves.
+    pub(super) copies: [u8; 8],
+    /// The lines emitted before the body's first effect (the target copies):
+    /// an `Intervening` is first only at this pc (CR 603.4).
+    prologue: usize,
     /// The one register every `CREATE_TOKEN` of `tokens::line` writes its
     /// new token to (no compiled routine reads it), taken on first use.
     pub(super) token_dest: Option<u8>,
 }
+
+/// [`Text::copies`] entry for a target whose original reference is not kept.
+pub(super) const NO_COPY: u8 = 0xFF;
 
 impl Text<'_> {
     pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
@@ -141,6 +146,15 @@ impl Text<'_> {
     }
     fn pc(&self) -> usize {
         self.lines.len()
+    }
+
+    /// The register holding target `i`'s original reference, or `i` when the
+    /// body reads no information about it (CR 608.2h).
+    pub(super) fn copy(&self, i: u8) -> u8 {
+        match self.copies.get(usize::from(i)) {
+            Some(&k) if k != NO_COPY => k,
+            _ => i,
+        }
     }
 }
 
@@ -191,6 +205,10 @@ pub(super) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
                         .push(format!("GET r{r}, ctx.self, #{}", prop::ATTACHED));
                     (format!("r{r}"), r)
                 }
+                // CR 608.2h: the controller or owner of a target read after
+                // it moves is the original reference's, so it goes through
+                // the copy register when the body reads it.
+                ObjRef::Target(i) => (format!("r{}", t.copy(i)), t.reg()?),
                 other => (resolve_obj(other, t)?, t.reg()?),
             };
             t.lines.push(format!("GET r{r}, {src}, #{k}"));
@@ -421,17 +439,21 @@ fn move_op(d: Destination, c: &mut Compiled) -> &'static str {
     }
 }
 
-fn maybe_snapshot(e: &Effect, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if let Effect::Destroy(s) | Effect::Move(s, _) | Effect::Counter(s) = e
-        && let ObjSet::One(ObjRef::Target(i)) = *s
-    {
-        arith::snapshot(i, t)?;
+/// Whether a `Move` destination returns its object to the battlefield: none
+/// does today. A read after such a return must follow the object, which the
+/// copy cannot do (CR 608.2h), so `line` refuses it. The match is exhaustive,
+/// no wildcard: a new `Destination` cannot compile without choosing.
+const fn returns_to_battlefield(d: Destination) -> bool {
+    match d {
+        Destination::Exile
+        | Destination::Hand
+        | Destination::Graveyard
+        | Destination::LibraryTop
+        | Destination::LibraryBottom => false,
     }
-    Ok(())
 }
 
 fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    maybe_snapshot(e, t)?;
     let alone = t.batched;
     match e {
         Effect::Damage { to, amount: n } => {
@@ -447,6 +469,14 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Destroy(s) => each_obj(s, alone, true, t, c, |o| format!("DESTROY {o}"))?,
         Effect::Tap(s) => each_obj(s, alone, false, t, c, |o| format!("TAP {o}"))?,
         Effect::Untap(s) => each_obj(s, alone, false, t, c, |o| format!("UNTAP {o}"))?,
+        // CR 608.2h: a read after the target returns to the battlefield must
+        // follow it, so the copy cannot serve; no destination does that today
+        // ([`returns_to_battlefield`]).
+        Effect::Move(ObjSet::One(ObjRef::Target(i)), d)
+            if returns_to_battlefield(*d) && t.copy(*i) != *i =>
+        {
+            return Err("compile:target read after return".into());
+        }
         Effect::Move(s, d) => {
             let op = move_op(*d, c);
             each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))?;
@@ -604,10 +634,25 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         batch_ones: Vec::new(),
         batch_zone_skip: Vec::new(),
         batch_seats: Vec::new(),
-        of_mask: targets::read_of(b),
-        lki: Vec::new(),
+        copies: [NO_COPY; 8],
+        prologue: 0,
         token_dest: None,
     };
+    // CR 608.2h: take each read target's original reference before the first
+    // effect, so a read after the target moves uses the stale reference (the
+    // `Resolve` frame's target LKI) instead of the followed register. A target
+    // the body never moves keeps its followed register and needs no copy, so a
+    // body without a moving effect gains no register.
+    let info = targets::info_mask(b) & targets::moved_mask(b);
+    for i in 0..8u8 {
+        if info & (1 << i) == 0 {
+            continue;
+        }
+        let k = t.reg()?;
+        t.lines.push(format!("LOAD r{k}, r{i}"));
+        t.copies[usize::from(i)] = k;
+    }
+    t.prologue = t.lines.len();
     for e in &b.effects {
         line(e, &mut c, &mut t)?;
     }
