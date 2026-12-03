@@ -125,8 +125,9 @@ one byte, which holds eight seats.
 | `legend` | `LegendGroup`, 4 B | S/8 | S/8 |
 
 The `Sba` frame's size is 04's frame table row: the 16-byte head, then 24 object bitsets of S
-bits (one per object SBA check), then 6 seat masks of one byte, padded to a
-multiple of 8. A set bit is a pending action on that slot or seat. Arguments
+bits (one per object SBA check), then 6 seat masks of one byte and the 2-byte
+decided commander-return mask, to a multiple of 8. A set bit is a pending
+action on that slot or seat. Arguments
 need no storage: counters to remove (704.5q, 704.5r) and the creature kept by
 a choice are read from the store, which no action of the pass changes before
 phase 3, and a choice clears the bits of what it keeps. When a pass gathers

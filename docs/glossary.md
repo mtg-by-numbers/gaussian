@@ -571,27 +571,27 @@ From the frame table in [04](hld/04-control-stack.md); sizes are there.
 
 ## Event kinds
 
-The catalogue in [03](hld/03-events-journal.md), by event group: 79 kinds below ordinal 96 (measured at 1adaba39), ordinals 66 to 69, 71 to 75, 77 to 79 and 91 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
+The catalogue in [03](hld/03-events-journal.md), by event group: 81 kinds below ordinal 96 (measured at dfcd05e4), ordinals 66 to 69, 71 to 75, 77 to 79 and 93 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
 
 <details>
 <summary>Event kinds by group: 16 rows</summary>
 
 | Event group | Kinds |
 |---|---|
-| zone | `ZoneMove`, `Draw`, `Shuffle`, `LibraryOrder`, `LibraryRandomBottom`, `Reveal`, `LookAt`, `Conceal` |
+| zone | `ZoneMove`, `Draw`, `Shuffle`, `LibraryOrder`, `Reveal`, `LookAt`, `Conceal`, `LibraryRandomBottom` |
 | status | `Tap`, `Untap`, `PhaseOut`, `PhaseIn`, `TurnFaceUp`, `TurnFaceDown`, `SetFace`, `Attach`, `Unattach`, `ControlChange`, `Designate`, `Undesignate` |
 | counter | `AddCounters`, `RemoveCounters` |
 | life | `GainLife`, `LoseLife` |
 | damage | `MarkDamage`, `ClearDamage`, `DamageDealt`, `DeathtouchSeen` |
 | mana | `AddMana`, `SpendMana`, `EmptyPool` |
-| stack | `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted` |
+| stack | `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted`, `StackWord`, `CopyStack` |
 | choice | `ChoiceMade`, `SetDecision` |
-| control | `FramePush`, `FramePop`, `FrameSet`, `MarkOpen`, `MarkClose`, `SaveLine` |
+| control | `FramePush`, `FramePop`, `FrameSet`, `SbaChecked`, `EmptyBatch`, `MarkOpen`, `MarkClose`, `SaveLine` |
 | turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn` |
-| combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat` |
-| effect | `CeAdd`, `CeEnd`, `ShieldAdd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `PendingLki`, `TargetLki`, `GroupLki`, `LinkSet`, `LinkClear` |
+| combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat`, `CombatSnap` |
+| effect | `CeAdd`, `CeEnd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `LinkSet`, `LinkClear`, `ShieldEnd`, `PendingLki`, `ShieldAdd`, `TargetLki`, `GroupLki` |
 | random | `Chance` |
-| game | `SeatLeaves`, `GameOver`, `Restart`, `TailOwed` |
+| game | `SeatLeaves`, `GameOver`, `Restart`, `GameSetup`, `TailOwed` |
 | history | `Tally`, `Act` |
 | deferred (reserved, 96 to 103) | `StickerPut`, `StickerRemove`, `OwnerChange`, `SeatSetup`, `SubgameBegin`, `SubgameEnd`, `MarkerPass`, `MarkerDrop` |
 

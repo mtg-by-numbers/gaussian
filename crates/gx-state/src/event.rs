@@ -213,7 +213,9 @@ pub mod bucket {
         | K::DelayedEnd.mask()
         | K::CeAdd.mask()
         | K::CeEnd.mask()
-        | K::ShieldUse.mask();
+        | K::ShieldUse.mask()
+        | K::ShieldEnd.mask()
+        | K::SbaChecked.mask();
 
     const fn build() -> ([u8; 128], usize) {
         let mut t = [NONE; 128];

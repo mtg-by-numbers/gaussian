@@ -10,7 +10,11 @@ use gx_state::event::{
     self, Event, EventKind, Purpose, SourceFlag, WRITES, bucket, counter, designation, emit,
     emit_batch, facet, next_batch, open_mark, rollback, tally,
 };
-use gx_state::journal::{Full, FullLog, FullLogError, FullMark, NoJournal, Undo};
+use gx_state::journal::{Full, NoJournal, Undo};
+
+#[path = "emit_folds/full_log.rs"]
+mod full_log;
+use full_log::Log;
 use gx_state::rng::{ChanceSource, Rng, Xoshiro256};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, ZoneClass, pack_dest, status};
@@ -528,40 +532,19 @@ fn zone_move_classes_split_buckets() {
     }
 }
 
-/// A test double of gx-log's ring: rows and a rolling hash.
-struct Log {
-    rows: [Event; 64],
-    n: u32,
-    hash: u64,
-}
-impl FullLog for Log {
-    fn append(&mut self, ev: &Event) {
-        self.rows[self.n as usize % 64] = *ev;
-        self.n += 1;
-        for b in ev.to_bytes() {
-            self.hash = (self.hash ^ b as u64).wrapping_mul(0x100_0000_01b3);
-        }
-    }
-    fn mark(&self) -> FullMark {
-        FullMark {
-            ring_tail: self.n as u64,
-            chain_hash: self.hash,
-        }
-    }
-    fn check(&self, m: FullMark) -> Result<(), FullLogError> {
-        if m.ring_tail > self.n as u64 {
-            return Err(FullLogError::Ahead {
-                mark: m.ring_tail,
-                tail: self.n as u64,
-            });
-        }
-        Ok(())
-    }
-    fn restore(&mut self, m: FullMark) -> Result<(), FullLogError> {
-        self.check(m)?;
-        self.n = m.ring_tail as u32;
-        self.hash = m.chain_hash;
-        Ok(())
+/// The `Sba` pass's bookkeeping rows (`ShieldEnd`, `SbaChecked`) are no
+/// listener's event, so no index can name them (03 "Bucket keys", D5):
+/// `UNNAMED` holds them and `bucket::id` is `NONE`.
+#[test]
+fn sba_bookkeeping_kinds_are_unnamed() {
+    for k in [EventKind::ShieldEnd, EventKind::SbaChecked] {
+        assert_ne!(bucket::UNNAMED & k.mask(), 0, "{} in UNNAMED", k.name());
+        assert_eq!(
+            bucket::id(k, ZoneClass::Enter),
+            bucket::NONE,
+            "{} takes no bucket",
+            k.name()
+        );
     }
 }
 

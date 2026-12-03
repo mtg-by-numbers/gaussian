@@ -35,7 +35,7 @@ note = "ordinary growth"
 start = 77
 end = 79
 reserved = false
-note = "ordinary growth"
+note = "free; no kind assigned (the gap between `CopyStack` 76 and `ShieldEnd` 80)"
 
 [[free]]
 start = 93
