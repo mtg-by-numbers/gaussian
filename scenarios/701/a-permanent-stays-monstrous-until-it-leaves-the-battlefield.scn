@@ -1,0 +1,45 @@
+# A permanent that is designated monstrous stays monstrous for as long as it
+# stays on the battlefield; the designation belongs to the object, so a card
+# that changes zones and comes back is a new object that is not monstrous (CR
+# 701.37a, 701.37b; CR 400.7). p1 adds the three +1/+1 counters a monstrosity 3
+# would add and designates the troll monstrous with the raw op; tapping it
+# changes nothing, and a round trip through the hand clears the designation.
+scenario a-permanent-stays-monstrous-until-it-leaves-the-battlefield
+cites 701.37a 701.37b
+source cr-rule 701.37b
+seats 2
+format duel
+tag counters designation
+def "Hill Troll" creature 2/2
+
+[setup]
+card p1 battlefield "Hill Troll" as @troll
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-monstrous @troll
+
+[actions]
+p1 op ADD_COUNTERS @troll +1/+1 3
+p1 op DESIGNATE @troll monstrous 0
+
+[expect]
+monstrous @troll
+power @troll 5
+
+[actions]
+p1 op TAP @troll
+
+[expect]
+tapped @troll
+monstrous @troll
+
+[actions]
+p1 op MOVE @troll hand
+p1 op MOVE @troll battlefield
+
+[expect]
+not-monstrous @troll

@@ -24,6 +24,7 @@ fn designation(w: &str) -> Option<u8> {
         "initiative" => d::INITIATIVE,
         "citys-blessing" => d::CITYS_BLESSING,
         "exerted" => gx_core::control::combat::require::OBJ_EXERT,
+        "monstrous" => gx_core::control::combat::require::OBJ_MONSTROUS,
         _ => return None,
     })
 }

@@ -9,6 +9,7 @@ use crate::run::Refusal;
 use gx_core::control::combat::require::{is_ring_bearer_obj, is_suspect, ring_level};
 use gx_prog::op::Opcode;
 use gx_state::event::{Event, EventKind, designation};
+use gx_state::facts;
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
 use gx_view::ce::part::Program;
@@ -84,6 +85,18 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
             Some(si) => {
                 let has = is_suspected(g, si);
                 check(has == (f.word == "suspected"), format!("suspected {has}"))
+            }
+        },
+        // The monstrous bit of the object that is there now (CR 400.7), as
+        // `tapped` reads its new one.
+        ("monstrous" | "not-monstrous", [Arg::Handle(h)]) => {
+            match g.live_slot(h).or_else(|| g.follow(h)) {
+                None => Observed::Differs("no live object".into()),
+                Some(si) => {
+                    let w = g.g.regions().facts.get(si).copied().unwrap_or(0);
+                    let has = facts::get(w, facts::MONSTROUS) != 0;
+                    check(has == (f.word == "monstrous"), format!("monstrous {has}"))
+                }
             }
         },
         ("ring-bearer" | "not-ring-bearer", [Arg::Handle(h)]) => match g.live_slot(h) {

@@ -77,6 +77,9 @@ group! {
     InitiativeNotHandedOver,
     /// Taking the initiative again emits no event (CR 727.5).
     InitiativeRepeatSilent,
+    /// The monstrous designation survives a zone change: a permanent that
+    /// leaves the battlefield and comes back is still monstrous (CR 701.37b).
+    MonstrousSurvivesLeaving,
     /// Suspecting wears off at cleanup instead of lasting until the permanent
     /// leaves or is unsuspected (CR 701.60, 701.60a).
     SuspectEndsAtEot,
@@ -183,6 +186,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::InitiativeNoCombatSteal, &["727.2"]),
     (M::InitiativeNotHandedOver, &["727.4"]),
     (M::InitiativeRepeatSilent, &["727.5"]),
+    (M::MonstrousSurvivesLeaving, &["701.37b"]),
     (M::SuspectEndsAtEot, &["701.60", "701.60a"]),
     (M::UnsuspectIgnored, &["701.60a"]),
     (M::SuspectCopied, &["701.60b"]),
@@ -253,13 +257,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 /// Saved state from `before`: seat designations, any repeat-suspect spell on
-/// the stack, any live Ring-bearer records, and any CE records on phased-out
-/// permanents before the action.
+/// the stack, any live Ring-bearer records, any CE records on phased-out
+/// permanents before the action, and the monstrous permanents before it.
 struct Held {
     seats: Vec<u8>,
     repeat_suspect: Option<(u32, usize, CeRecord)>,
     ring_bearers: Vec<CeRecord>,
     phased_out_ce: Vec<CeRecord>,
+    monstrous: Vec<usize>,
 }
 
 /// The designation bit hidden during an action to suppress inherent triggers.
@@ -354,6 +359,14 @@ impl super::hooks::Hooks for M {
         } else {
             Vec::new()
         };
+        let monstrous = if self == M::MonstrousSurvivesLeaving {
+            let r = g.g.regions();
+            (0..r.facts.len())
+                .filter(|&i| gx_state::facts::get(r.facts[i], gx_state::facts::MONSTROUS) != 0)
+                .collect()
+        } else {
+            Vec::new()
+        };
         let r = g.g.regions();
         let seats = r.seats.iter().map(|s| s.designations).collect();
         // Suppress inherent triggers: hide the designation while the action runs.
@@ -365,6 +378,7 @@ impl super::hooks::Hooks for M {
             repeat_suspect,
             ring_bearers,
             phased_out_ce,
+            monstrous,
         }))
     }
 
@@ -414,6 +428,10 @@ impl super::hooks::Hooks for M {
             clamp_ring_level(g)?;
             return Ok(());
         }
+        if self == M::MonstrousSurvivesLeaving {
+            monstrous_after(g, b, saved);
+            return Ok(());
+        }
         if self == M::RepeatSuspectReapplies {
             if let Some((spell, k, rec)) = saved
                 .and_then(|s| s.downcast_ref::<Held>())
@@ -424,6 +442,35 @@ impl super::hooks::Hooks for M {
             return Ok(());
         }
         phasing_after(g, self, b)
+    }
+}
+
+/// The monstrous flag of a permanent survives a zone change, so the object
+/// that comes back is monstrous too (CR 701.37b broken): for every slot that
+/// was monstrous before the action and holds a new object now, the bit is put
+/// back in the new incarnation's facts word.
+fn monstrous_after<G: Layout>(g: &mut Game<G>, b: &Before, saved: Option<&dyn Any>) {
+    let Some(held) = saved.and_then(|s| s.downcast_ref::<Held>()) else {
+        return;
+    };
+    let mut marked = Vec::new();
+    {
+        let r = g.g.regions();
+        for &i in &held.monstrous {
+            let (Some(now), Some(was)) = (r.slots.get(i), b.slots.get(i)) else {
+                continue;
+            };
+            if now.incarnation == was.incarnation {
+                continue;
+            }
+            if let Some(w) = r.facts.get_mut(i) {
+                *w = gx_state::facts::put(*w, gx_state::facts::MONSTROUS, 1);
+                marked.push(i);
+            }
+        }
+    }
+    for i in marked {
+        g.touched(Some(i), None, gx_state::event::facet::DESIGNATION);
     }
 }
 

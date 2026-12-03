@@ -62,7 +62,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap`; a replacement stages no `Tap` for a permanent that is already tapped | `event` | follows; gx follows (2 scn) |
 | 701.34-701.34b | Proliferate: one more of each kind already there | `gx-core::exec` `COUNT_COUNTERS`/`ADD_COUNTERS` with `control::choose` | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; per-candidate `CHOOSE_MAY` decisions instead of one mixed any-number pick (`CHOOSE_OBJ` is single-pick controller-only, `CHOOSE_SEAT` and `CHOOSE_OBJS` unbuilt); 701.34b (Two-Headed Giant shared poison) deferred; gx follows (2 scn) |
 | 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl: detain restriction and duration absent; gx unbuilt |
-| 701.37-701.37c | Monstrosity: counters and the monstrous designation | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never designates monstrous; gx unproven |
+| 701.37-701.37c | Monstrosity: counters and the monstrous designation | `gx-state::facts` `MONSTROUS` bit (D-ARCH1), set by `gx-core::exec` `DESIGNATE`/`UNDESIGNATE` (`OBJ_MONSTROUS`); the `monstrosity N` routine is `gx-compile::keyword` and is not lowered | `event` | partial: the designation is stored and set by DESIGNATE (I1200a, I1200b); the monstrosity N routine and "becomes monstrous" are not lowered; gx follows (1 scn: a-permanent-stays-monstrous-until-it-leaves-the-battlefield) |
 | 701.39-701.39a | Bolster: counters on your creature with least toughness | `gx-core::exec` ops (`GET`, `MIN`, `ADD_COUNTERS`, `control::choose`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; tie choice unbuilt (`CHOOSE_OBJ` takes a static filter); gx follows (1 scn) |
 | 701.41-701.41a | Support: counters on other creatures, targeted | `gx-core::exec` ops (`ADD_COUNTERS`, `control::choose`, `target` `where another`) | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; gx follows (1 scn) |
 | 701.43-701.43d | Exert: does not untap during your next untap step | `gx-core::exec` `DESIGNATE` exerted (`OBJ_EXERT` / `LinkSet` `EXERT_LINK`); `gx-core::control::step` untap reads and clears it | `event` | follows; gx follows (1 scn) |
@@ -89,7 +89,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 11 rows</summary>
+<summary>Full numbers: scenarios, 12 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -102,6 +102,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Support targeting a hexproof creature an opponent controls is not allowed | 701.41a |
 | Goaded creature in a four-seat game attacks a player other than the goader | 701.15 |
 | Monstrosity 0 still makes the creature monstrous | 701.37b |
+| A permanent stays monstrous until it leaves the battlefield | 701.37a, 701.37b |
 | Earthbended land dies: returns under the earthbender's control | 701.66a |
 | A regeneration shield on a tapped creature taps it no second time | 701.26a |
 
