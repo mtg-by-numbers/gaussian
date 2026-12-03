@@ -155,12 +155,14 @@ impl Book {
                 flags: cm_flag::YOU,
                 pips: generic_pips(2),
                 filter: filter_commander(),
+                ..CostMod::NONE
             }],
             // Unrelated artifact cost reducer so `MODS == true` is exercised.
             pillar_mod: [CostMod {
                 flags: cm_flag::YOU,
                 pips: generic_pips(1),
                 filter: filter_type(ARTIFACT),
+                ..CostMod::NONE
             }],
         }
     }

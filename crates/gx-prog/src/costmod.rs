@@ -30,6 +30,10 @@ pub const MAX_PER_FACE: usize = 2;
 pub struct CostMod {
     /// [`flag`] bits; 0 changes nothing.
     pub flags: u8,
+    /// Counter kind id (`gx_view::sba_cand::counter`, e.g. `1` for +1/+1) on
+    /// the source permanent multiplying [`Self::pips`], or 0 when the amount
+    /// is constant (CR 601.2f, 122.1).
+    pub per_counter: u8,
     /// The pips it adds or takes, in [`Pips`] order (W, U, B, R, G, C, `{S}`, generic).
     pub pips: Pips,
     /// What a spell must be for the change to apply, tested on the spell's
@@ -41,6 +45,7 @@ impl CostMod {
     /// A modifier that changes nothing.
     pub const NONE: CostMod = CostMod {
         flags: 0,
+        per_counter: 0,
         pips: [0; 8],
         filter: Filter::ANY,
     };

@@ -1,13 +1,14 @@
 //! `gx-core::control::cast::affinity`: a spell's own counted cost reductions:
-//! Affinity for a card type (CR 702.41a, 702.41b) and total power of matching
-//! permanents (CR 601.2f, 118.7a).
+//! Affinity for a card type or subtype (CR 702.41a, 702.41b, 205.3) and total
+//! power of matching permanents (CR 601.2f, 118.7a).
 //!
 //! Walks phased-in permanents on the battlefield whose layer-2 controller is
-//! `seat` and whose card types meet each counted (`flag::PER_TYPE` or
-//! `flag::PER_POWER`) casting record's `per_types` mask: `+1` per matching
-//! permanent for `per_type()` and `+power` (layer-7 power, which may be
-//! negative, and 0 for a noncreature, CR 208.3) for `per_power()`. Clamps each record's total to `0..=255` and
-//! sums `pips * total` (saturating) across active records.
+//! `seat` and that match each counted (`flag::PER_TYPE` or `flag::PER_POWER`)
+//! casting record's `per_types` mask (or layer-4 `subtype` when `per_types` is
+//! 0): `+1` per matching permanent for `per_type()` and `+power` (layer-7
+//! power, which may be negative, and 0 for a noncreature, CR 208.3) for
+//! `per_power()`. Clamps each record's total to `0..=255` and sums
+//! `pips * total` (saturating) across active records.
 //!
 //! Cost: zero reads past one flag test when the face has no `counted()` record;
 //! otherwise one `Chars` pull and one battlefield walk.
@@ -76,7 +77,14 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
         let types = chars::types(&e);
         for (rec, total) in records.iter().zip(totals.iter_mut()).take(n) {
-            if types & rec.per_types != 0 {
+            let matches = if rec.per_types != 0 {
+                types & rec.per_types != 0
+            } else if rec.subtype != 0 {
+                chars::has_subtype(prog, &e, rec.subtype)
+            } else {
+                false
+            };
+            if matches {
                 // A noncreature counts 0: it has no power (CR 208.3).
                 let delta = if rec.per_power() {
                     chars::power(&v, usize::from(si)).map_or(0, i32::from)

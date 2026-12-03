@@ -7,7 +7,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
-use crate::effect::Mana;
+use crate::effect::{Counter, Mana};
 use crate::filter::Filter;
 
 /// Whose spells a [`CostMod`] changes, relative to the ability's controller.
@@ -21,6 +21,17 @@ pub enum Who {
     All,
 }
 
+/// How a [`CostMod`]'s [`CostMod::pips`] are scaled (CR 601.2f).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Scale {
+    /// Applied once (a constant amount).
+    #[default]
+    Fixed,
+    /// Multiplied by the number of counters of this kind on the ability's
+    /// source permanent (CR 601.2f, 122.1).
+    PerSourceCounter(Counter),
+}
+
 /// A static ability's change to the cost of spells (CR 601.2f, 118.7).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CostMod {
@@ -29,8 +40,10 @@ pub struct CostMod {
     /// What each changed spell must be (CR 109.2).
     pub spells: Filter,
     /// The change: `None` is generic mana, `Some` a coloured type; counts
-    /// are constants.
+    /// are constants (multiplied according to [`Self::scale`]).
     pub pips: Vec<(Option<Mana>, u8)>,
     /// Costs more (CR 118.7a to 118.7d apply to a reduction only) rather than less.
     pub increase: bool,
+    /// How [`Self::pips`] are scaled (CR 601.2f).
+    pub scale: Scale,
 }

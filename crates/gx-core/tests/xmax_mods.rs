@@ -60,6 +60,7 @@ fn modifier(flags: u8, pips: Pips) -> CostMod {
         flags,
         pips,
         filter: Filter::ANY,
+        ..CostMod::NONE
     }
 }
 

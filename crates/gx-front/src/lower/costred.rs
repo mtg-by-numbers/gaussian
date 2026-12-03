@@ -19,8 +19,9 @@ use super::filter::{colour, filter, player_set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
-use gx_ir::costred::{CostMod, Who};
-use gx_ir::effect::Mana;
+use gx_ir::casting::Pips;
+use gx_ir::costred::{CostMod, Scale, Who};
+use gx_ir::effect::{Counter, Mana};
 use gx_ir::filter::{Colour, PlayerRef, PlayerSet};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -33,10 +34,11 @@ pub const KINDS: &[&str] = &[
     "CostPart::Mana",
     "ManaSymbol::Generic",
     "ManaSymbol::Color",
+    "Expr::CountCounters",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "costred/1";
+pub const VERSION: &str = "costred/2";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -74,15 +76,40 @@ fn count(v: &Value) -> Result<u8, Refusal> {
         .ok_or_else(|| shape("cost amount"))
 }
 
-/// The reductions of a `Reduce`: constants, generic or one colour.
-fn reductions(m: &Value) -> Result<Vec<(Option<Mana>, u8)>, Refusal> {
+/// Matches `CountCounters { kind: PowerToughness [1, 1], recipients: Objects(One(Source)),
+/// information: CurrentOrLastKnown }` (CR 601.2f, 122.1).
+fn per_source_counter(amount: &Value) -> Option<Counter> {
+    if kind(amount) != Some("CountCounters") {
+        return None;
+    }
+    let a = args(amount);
+    if super::statics::check_keys(a, &["recipients", "kind", "information"]).is_err() {
+        return None;
+    }
+    if a.get("information").and_then(Value::str) != Some("CurrentOrLastKnown") {
+        return None;
+    }
+    let k = a.get("kind")?.get("PowerToughness")?.arr()?;
+    if !matches!(k, [p, t] if p.int() == Some(1) && t.int() == Some(1)) {
+        return None;
+    }
+    let rec = a.get("recipients")?;
+    if kind(rec) != Some("Objects") {
+        return None;
+    }
+    let objs = args(rec);
+    if kind(objs) != Some("One") || kind(args(objs)) != Some("Source") {
+        return None;
+    }
+    Some(Counter::PlusOne)
+}
+
+/// The reductions of a `Reduce`: constants (generic or one colour), or a single
+/// per-source-+1/+1-counter reduction.
+fn reductions(m: &Value) -> Result<(Pips, Scale), Refusal> {
     let spill = m.get("spill_into_generic") == Some(&Value::Bool(true));
-    let mut out = Vec::new();
-    for r in m.get("reductions").and_then(Value::arr).unwrap_or(&[]) {
-        if kind(r.get("amount").unwrap_or(&Value::Null)) != Some("Constant") {
-            return Err(shape("cost amount"));
-        }
-        let n = count(r.get("amount").unwrap_or(&Value::Null))?;
+    let reds = m.get("reductions").and_then(Value::arr).unwrap_or(&[]);
+    let colour_of = |r: &Value| -> Result<Option<Mana>, Refusal> {
         let colour = match r.get("color").and_then(Value::str) {
             None => None,
             Some(c) => Some(mana_of(colour(c).ok_or_else(|| shape("cost colour"))?)),
@@ -92,13 +119,27 @@ fn reductions(m: &Value) -> Result<Vec<(Option<Mana>, u8)>, Refusal> {
         if colour.is_some() && !spill {
             return Err(shape("cost spill"));
         }
-        out.push((colour, n));
+        Ok(colour)
+    };
+    if let [r] = reds
+        && let Some(c) = per_source_counter(r.get("amount").unwrap_or(&Value::Null))
+    {
+        return Ok((vec![(colour_of(r)?, 1)], Scale::PerSourceCounter(c)));
     }
-    Ok(out)
+    let mut out = Vec::new();
+    for r in reds {
+        let amt = r.get("amount").unwrap_or(&Value::Null);
+        if kind(amt) != Some("Constant") {
+            return Err(shape("cost amount"));
+        }
+        let n = count(amt)?;
+        out.push((colour_of(r)?, n));
+    }
+    Ok((out, Scale::Fixed))
 }
 
 /// The mana symbols of an `Increase`: each generic or one colour.
-fn increases(m: &Value) -> Result<Vec<(Option<Mana>, u8)>, Refusal> {
+fn increases(m: &Value) -> Result<Pips, Refusal> {
     let mut out = Vec::new();
     for p in m.get("parts").and_then(Value::arr).unwrap_or(&[]) {
         let Some(("Mana", syms)) = only(p) else {
@@ -141,8 +182,8 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
     let m = rule.get("modifier").unwrap_or(&Value::Null);
     let (mk, body) = only(m).ok_or_else(|| shape("cost modifier"))?;
     let increase = mk == "Increase";
-    let pips = if increase {
-        increases(body)?
+    let (pips, scale) = if increase {
+        (increases(body)?, Scale::Fixed)
     } else {
         reductions(body)?
     };
@@ -151,6 +192,7 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
         spells: filter(rule.get("spells").unwrap_or(&Value::Null))?,
         pips,
         increase,
+        scale,
     })))
 }
 

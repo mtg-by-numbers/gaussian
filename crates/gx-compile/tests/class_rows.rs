@@ -13,7 +13,7 @@ use gx_ir::card::Card;
 use gx_ir::casting::Casting;
 use gx_ir::change::{Amount, Change};
 use gx_ir::cost::{Cost, CostPart, ManaCost};
-use gx_ir::costred::{CostMod, Who};
+use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Body, Effect};
 use gx_ir::enter::Entry;
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -402,6 +402,7 @@ fn compile_class_refuses_ungated_abilities_at_level_2_and_3() {
                 spells: Filter::Type(CardType::Creature),
                 pips: vec![(None, 1)],
                 increase: false,
+                scale: Scale::Fixed,
             })),
             &[],
         ),
@@ -522,6 +523,7 @@ fn compile_class_allows_face_wide_abilities_at_level_1() {
             spells: Filter::Type(CardType::Creature),
             pips: vec![(None, 1)],
             increase: false,
+            scale: Scale::Fixed,
         })),
         Ability::Static(StaticAbility {
             scope: Scope::This,

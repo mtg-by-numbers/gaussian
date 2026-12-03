@@ -42,3 +42,51 @@ fn two_affinity_abilities_compile_to_two_records() {
     assert_eq!(rows.records[0].per_types, types::ARTIFACT);
     assert_eq!(rows.records[1].per_types, types::CREATURE);
 }
+
+#[test]
+fn affinity_subtype_compiles_with_zero_types_and_subtype_id() {
+    let mut rows = Rows::default();
+    let st = Subtypes::default();
+    let island = st.id("Island").unwrap();
+    casting::row(
+        &Casting::AffinitySubtype("Island".to_owned()),
+        &st,
+        &mut rows,
+    )
+    .expect("subtype affinity compiles");
+    assert_eq!(rows.records.len(), 1);
+    let r = rows.records[0];
+    assert_eq!(r.flags, flag::REDUCE | flag::PER_TYPE);
+    assert_eq!(r.per_types, 0);
+    assert_eq!(r.subtype, island);
+    let mut want_pips = [0u8; 8];
+    want_pips[GENERIC] = 1;
+    assert_eq!(r.pips, want_pips);
+}
+
+#[test]
+fn per_counter_cost_mod_compiles_with_counter_id() {
+    use gx_compile::costred::{self, Rows as CostRows};
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::Filter;
+
+    let st = Subtypes::default();
+    let mut rows = CostRows::default();
+    costred::row(
+        &CostMod {
+            who: Who::You,
+            spells: Filter::Subtype("Angel".to_owned()),
+            pips: vec![(None, 1)],
+            increase: false,
+            scale: Scale::PerSourceCounter(Counter::PlusOne),
+        },
+        &st,
+        &mut rows,
+    )
+    .expect("per-counter cost mod compiles");
+    assert_eq!(rows.mods.len(), 1);
+    let m = rows.mods[0];
+    assert_eq!(m.per_counter, gx_compile::routine::counter::PLUS_ONE);
+    assert_eq!(m.pips[GENERIC], 1);
+}

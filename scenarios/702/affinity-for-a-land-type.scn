@@ -1,0 +1,141 @@
+# Affinity for a subtype reduces a spell's cost by {1} for each phased-in
+# permanent with that subtype its caster controls, reading layer-4 subtypes
+# and ignoring permanents without the subtype or controlled by opponents
+# (CR 702.41a, 205.3).
+scenario affinity-for-a-land-type
+cites 702.41a
+source cr-rule 702.41a
+seats 4
+format commander
+tag cast cost keyword
+def "Tide Strider" artifact creature 4/4 cost {5} affinity-subtype Island
+def "Shore Drake" creature 3/3 cost {3}{U} affinity-subtype Island
+def "Blue Lagoon" land subtype Island activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U}
+def "Green Woods" land subtype Forest activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Tide Veil" enchantment aura cost {0} target permanent static add-subtype Island attached
+def "Tap Bolt" instant cost {0} target permanent does "TAP r0; RET"
+def "Untap Bolt" instant cost {0} target permanent does "UNTAP r0; RET"
+def "Phase Bolt" instant cost {0} target permanent does "PHASE_OUT r0; RET"
+def "Break Bolt" instant cost {0} target permanent does "DESTROY r0; RET"
+
+[setup]
+card p1 hand "Tide Strider" as @strider
+card p1 hand "Shore Drake" as @drake
+card p1 hand "Tide Veil" as @veil
+card p1 hand "Untap Bolt" as @untap1
+card p1 hand "Untap Bolt" as @untap2
+card p1 hand "Tap Bolt" as @tap1
+card p1 hand "Phase Bolt" as @phase
+card p1 hand "Break Bolt" as @break1
+card p1 hand "Break Bolt" as @break2
+card p1 battlefield "Blue Lagoon" as @isl1 tapped
+card p1 battlefield "Blue Lagoon" as @isl2 tapped
+card p1 battlefield "Blue Lagoon" as @isl3 tapped
+card p1 battlefield "Green Woods" as @for1
+card p2 battlefield "Blue Lagoon" as @p2isl1
+card p2 battlefield "Blue Lagoon" as @p2isl2
+card p2 battlefield "Blue Lagoon" as @p2isl3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Case 1: three Islands and one Forest -> costs {3} less ({5} -> {2}).
+# Only @for1 is untapped (1 mana available): needs {2}, so not castable
+# (if the Forest were counted too, it would cost {1} and be castable).
+[expect]
+not-castable @strider
+
+# Untap @isl1 -> 2 mana available -> {5} reduced by {3} = {2} is castable.
+[actions]
+p1 cast @untap1 target @isl1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+castable @strider
+
+# Phased-out edge (CR 702.26b): phase out @isl3 -> only 2 phased-in Islands ->
+# costs {3} -> not castable with 2 untapped lands.
+[actions]
+p1 cast @phase target @isl3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+phased-out @isl3
+not-castable @strider
+
+# Departed edge: phase @isl3 back in and destroy it -> only 2 Islands remain ->
+# costs {3} -> not castable with 2 untapped lands.
+[actions]
+p1 op PHASE_IN @isl3
+p1 cast @break1 target @isl3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @isl3 graveyard
+not-castable @strider
+
+# Layer-4 subtype change (CR 205.3, 613.1d): enchanting the Forest with Tide Veil
+# gives it subtype Island -> now p1 controls 3 Islands again -> costs {2} -> castable.
+[actions]
+p1 cast @veil target @for1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @for1 Island
+castable @strider
+
+# Opponent's Islands do not count: destroy @isl2 leaving p1 with 2 Islands (@isl1
+# and enchanted @for1) while p2 controls 3 Islands -> costs {3} -> not castable with 2 mana.
+[actions]
+p1 cast @break2 target @isl2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @isl2 graveyard
+not-castable @strider
+
+# Coloured pip floor (CR 118.7a) + TOTAL stage lock (CR 601.2f): Shore Drake
+# costs {3}{U}, reduced by {2} (from @isl1 and enchanted @for1) to {1}{U}.
+# Tap @for1 so only 1 mana ({U}) is available -> not castable; untap @for1,
+# activate both lands for {U}{G}, and cast @drake -> pool empties to 0.
+[actions]
+p1 cast @tap1 target @for1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-castable @drake
+
+[actions]
+p1 cast @untap2 target @for1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 activate @isl1
+p1 activate @for1
+p1 cast @drake
+
+[expect]
+zone @drake stack
+pool p1 0

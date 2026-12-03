@@ -59,12 +59,14 @@ const MOD_RED_W: [CostMod; 1] = [CostMod {
     flags: cm_flag::YOU,
     pips: [1, 0, 0, 0, 0, 0, 0, 0],
     filter: Filter::ANY,
+    ..CostMod::NONE
 }];
 
 const MOD_RED_2: [CostMod; 1] = [CostMod {
     flags: cm_flag::YOU,
     pips: [0, 0, 0, 0, 0, 0, 0, 2],
     filter: Filter::ANY,
+    ..CostMod::NONE
 }];
 
 struct Book {

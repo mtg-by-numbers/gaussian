@@ -35,12 +35,35 @@ pub(super) fn row(
             } else {
                 0
             };
+        let filter = match &x.filter {
+            Some(fw) => words::words_filter(fw, 0, ids, mutation)?,
+            None => words::filter(x.types, &[], 0, ids, mutation)?,
+        };
         row.cost_mods.push(CostMod {
             flags,
+            per_counter: x.per_counter,
             pips: pips(&x.pips, false)?,
-            filter: words::filter(x.types, &[], 0, ids, mutation)?,
+            filter,
         });
     }
+    push_casting(d, ids, row)?;
+    if let Some((min, max)) = w.modes_pick {
+        row.mode_pick = ModePick {
+            min,
+            max,
+            surcharge: pips(w.surcharge.as_deref().unwrap_or(""), false)?,
+        };
+    }
+    if let Mutation::Cr2Costs(m) = mutation {
+        mutants(m, d, row)?;
+    }
+    Ok(())
+}
+
+/// Appends the `costs` lane's casting records (self-reduction, flashback,
+/// kicker, affinity, total-power reduction, convoke, improvise) to `row`.
+fn push_casting(d: &Def, ids: &mut Ids, row: &mut Row) -> Result<(), String> {
+    let w = &d.cr2_costs;
     if let Some(m) = &w.self_reduce {
         row.casting.push(Casting {
             flags: casting::flag::REDUCE,
@@ -69,22 +92,28 @@ pub(super) fn row(
             ..Default::default()
         });
     }
+    let mut one = [0u8; 8];
+    one[GENERIC] = 1;
     for &per_types in &w.affinity {
-        let mut p = [0u8; 8];
-        p[GENERIC] = 1;
         row.casting.push(Casting {
             flags: casting::flag::REDUCE | casting::flag::PER_TYPE,
-            pips: p,
+            pips: one,
             per_types,
             ..Default::default()
         });
     }
+    for name in &w.affinity_subtype {
+        row.casting.push(Casting {
+            flags: casting::flag::REDUCE | casting::flag::PER_TYPE,
+            pips: one,
+            subtype: ids.id(name),
+            ..Default::default()
+        });
+    }
     for &per_types in &w.reduce_by_power {
-        let mut p = [0u8; 8];
-        p[GENERIC] = 1;
         row.casting.push(Casting {
             flags: casting::flag::REDUCE | casting::flag::PER_POWER,
-            pips: p,
+            pips: one,
             per_types,
             ..Default::default()
         });
@@ -112,16 +141,6 @@ pub(super) fn row(
             per_types,
             ..Default::default()
         });
-    }
-    if let Some((min, max)) = w.modes_pick {
-        row.mode_pick = ModePick {
-            min,
-            max,
-            surcharge: pips(w.surcharge.as_deref().unwrap_or(""), false)?,
-        };
-    }
-    if let Mutation::Cr2Costs(m) = mutation {
-        mutants(m, d, row)?;
     }
     Ok(())
 }
@@ -273,6 +292,25 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         // CR 702.41a broken: affinity reduces the cost by nothing.
         M::AffinityCountsNothing => {
             row.casting.retain(|c| !c.per_type());
+        }
+        // CR 702.41a, 205.3 broken: affinity for a subtype counts every
+        // permanent its caster controls regardless of subtype.
+        M::AffinitySubtypeCountsAll => {
+            for c in row
+                .casting
+                .iter_mut()
+                .filter(|c| c.per_type() && c.subtype != 0)
+            {
+                c.per_types = u16::MAX;
+                c.subtype = 0;
+            }
+        }
+        // CR 601.2f broken: a per-counter cost reduction applies once instead
+        // of once for each matching counter on its source permanent.
+        M::PerCounterOnce => {
+            for c in row.cost_mods.iter_mut().filter(|c| c.per_counter != 0) {
+                c.per_counter = 0;
+            }
         }
         // CR 601.2f broken: a total-power self reduction reduces the cost by nothing.
         M::PowerReductionCountsNothing => {

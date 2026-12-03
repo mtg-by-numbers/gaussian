@@ -32,7 +32,8 @@ pub mod flag {
     /// of times; [`super::Casting::pips`] is added once per payment.
     pub const MULTI: u16 = 32;
     /// [`super::Casting::pips`] is the reduction for each permanent of a type in
-    /// [`super::Casting::per_types`] its caster controls (CR 702.41a).
+    /// [`super::Casting::per_types`] (or subtype [`super::Casting::subtype`] when
+    /// `per_types` is 0) its caster controls (CR 702.41a, 205.3).
     pub const PER_TYPE: u16 = 64;
     /// [`super::Casting::pips`] is the reduction for each point of total power
     /// of the permanents of a type in [`super::Casting::per_types`] its caster
@@ -82,6 +83,9 @@ pub struct Casting {
     /// Card-type bits (in `chars::types` order) matched when [`flag::PER_TYPE`],
     /// [`flag::PER_POWER`], or [`flag::TAP_PAY`] is set.
     pub per_types: u16,
+    /// Subtype id (1-based; 0 for none) matched when [`flag::PER_TYPE`] is set
+    /// and [`Self::per_types`] is 0 (affinity for a subtype, CR 702.41a, 205.3).
+    pub subtype: u16,
     /// A graveyard cast permission at the card's own mana cost, held while
     /// its owner controls a permanent with the program subtype id
     /// `yard_subtype - 1` (CR 601.3, 113.6); 0 for none.
@@ -94,6 +98,7 @@ impl Casting {
         flags: 0,
         pips: [0; 8],
         per_types: 0,
+        subtype: 0,
         yard_subtype: 0,
     };
 

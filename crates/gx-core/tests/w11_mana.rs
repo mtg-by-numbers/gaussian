@@ -134,6 +134,7 @@ impl Book {
             flags: cm_flag::YOU,
             pips: pips(|p| p[GENERIC] = 1),
             filter: f.with_reads(),
+            ..CostMod::NONE
         }];
         Self {
             add,
