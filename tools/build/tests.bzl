@@ -4,12 +4,15 @@ Adding an integration test never edits BUILD.bazel, so two changes that add
 tests to one crate never touch the same file (Cargo finds tests/*.rs the same way).
 
 A slow file is split into targets, one per shard letter (see `shards`).
+
+A crate whose tests read the pinned oracle-grammar release passes `oracle =
+ORACLE` from `//tools/build:card_data.bzl`; that load, not this file's, is what
+puts the release repository in the crate's analysis.
 """
 
-load("@oracle_grammar//:defs.bzl", _ORACLE_MANIFEST = "MANIFEST", _ORACLE_PRESENT = "PRESENT")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 
-def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = []):
+def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = {}, extra_srcs = {}, card_data = [], oracle = None):
     """Declares a rust_test named after each tests/<name>.rs.
 
     Args:
@@ -26,10 +29,15 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         data: {"<test name>": [label, ...]} runtime data files for specific tests.
         extra_srcs: {"<test name>": [src, ...]} shared helper modules for specific tests.
         card_data: [<test name>, ...] tests that read the pinned oracle-grammar
-            release; each gets `@oracle_grammar//:release` in `data` (when
-            present), the `card-data` tag, and `GX_ORACLE_RUNFILE` pointing at
-            `@oracle_grammar//:manifest.json`.
+            release; each gets the release filegroup in `data` (when present),
+            the `card-data` tag, and `GX_ORACLE_RUNFILE` pointing at the
+            release's `manifest.json`.
+        oracle: the `ORACLE` struct from `//tools/build:card_data.bzl`; required
+            when `card_data` is non-empty, since only that load puts the release
+            repository in this crate's analysis.
     """
+    if card_data and oracle == None:
+        fail("gx_tests: card_data needs the oracle struct")
     alloc = "//crates/gx-alloc:gx_alloc"
     base = [lib] if lib == ":gx_alloc" else [lib, alloc]
     test_srcs = native.glob(["tests/*.rs"], allow_empty = True)
@@ -53,11 +61,11 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         test_data = list(data.get(name, []))
         if name in card_data_set:
             common["tags"] = ["card-data"]
-            if _ORACLE_PRESENT:
-                test_data.append("@oracle_grammar//:release")
-                test_data.append(_ORACLE_MANIFEST)
+            if oracle.present:
+                test_data.append(oracle.release)
+                test_data.append(oracle.manifest)
                 common["env"] = {
-                    "GX_ORACLE_RUNFILE": "$(rlocationpath " + _ORACLE_MANIFEST + ")",
+                    "GX_ORACLE_RUNFILE": "$(rlocationpath " + oracle.manifest + ")",
                 }
         if test_data:
             common["data"] = test_data

@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 
 rust_library(
@@ -21,6 +22,7 @@ gx_tests(
         "fx10_layout_pool",
         "support_rows",
     ],
+    oracle = ORACLE,
     compile_data = ["src/lib.rs", "tests/census.counts", "tests/census.ids"],
     data = {
         "compile_sources": glob(["src/**/*.rs"]),

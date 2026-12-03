@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:card_data.bzl", "ORACLE")
 load("//tools/build:tests.bzl", "gx_tests")
 
 exports_files(["src/ogram.rs"])
@@ -30,6 +31,7 @@ gx_tests(
         "w10_costred",
         "yard_cast",
     ],
+    oracle = ORACLE,
     compile_data = ["src/lib.rs", "readings.toml"],
     data = {"lowered_cache": glob(["src/**/*.rs"])},
     deps = ["//crates/gx-ir:gx_ir"],
