@@ -9,7 +9,7 @@ regions = [
   { name = "head", bytes = 16, kind = "procedure" },
   { name = "24 object checks x 640 bits", bytes = 1920, kind = "index" },
   { name = "6 seat masks", bytes = 6, kind = "seatsg" },
-  { name = "pad", bytes = 2, kind = "reserve" },
+  { name = "decided mask", bytes = 2, kind = "seatsg" },
 ]
 
 [[map.bars]]
@@ -18,5 +18,5 @@ regions = [
   { name = "head", bytes = 16, kind = "procedure" },
   { name = "24 object checks x 1,280 bits", bytes = 3840, kind = "index" },
   { name = "6 seat masks", bytes = 6, kind = "seatsg" },
-  { name = "pad", bytes = 2, kind = "reserve" },
+  { name = "decided mask", bytes = 2, kind = "seatsg" },
 ]
