@@ -1,0 +1,53 @@
+# A block restriction with an "unless" is checked when blockers are declared
+# (CR 509.1b) against the game as it stands then (CR 613.4c): an opponent's
+# -2/-0 static leaves this side's 5-power creature at 3, so the "unless" of
+# "can't block unless you control another creature with power 4 or greater"
+# does not hold and the gated creature is not offered as a blocker. Its
+# printed power (5) would say it were. The attacker carries a +1/+1 counter,
+# and an evasive attacker beside it shows the other restrictions of the same
+# declaration.
+scenario a-block-restriction-with-an-unless-reads-current-power
+cites 509.1b 613.4c
+source cr-rule 509.1b
+seats 4
+format duel
+tag combat multiplayer layer
+def "Gated Bruiser" creature 3/3 cant-attack self unless-controls-power 4 cant-block self unless-controls-power 4
+def "Plain Bear" creature 3/3
+def "Huge Ox" creature 5/5
+def "Gloom Pennant" enchantment static pump -2/-0 opponents
+def "Pale Drifter" creature 1/1 keywords flying
+
+[setup]
+card p2 battlefield "Plain Bear" as @attacker counter +1/+1 1
+card p2 battlefield "Pale Drifter" as @wing
+card p1 battlefield "Gated Bruiser" as @gated
+card p1 battlefield "Huge Ox" as @ox
+card p1 battlefield "Pale Drifter" as @glider
+card p2 battlefield "Gloom Pennant"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @attacker p1
+p2 attack @wing p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+power @ox 3
+power @attacker 4
+not-offered block @gated @attacker
+offered block @ox @attacker
+not-offered block @ox @wing
+offered block @glider @wing

@@ -55,6 +55,10 @@ pub struct Env<'a, C> {
     /// `Program::has_casting`, read once with it: cast listings and the payment
     /// window test a bool instead of a dyn call per card or window.
     pub has_casting: bool,
+    /// `Program::has_unless_rules`, read once with it: combat's attack and
+    /// block tests read a bool instead of a dyn call per candidate
+    /// (CR 508.1c, 509.1b).
+    pub has_unless_rules: bool,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -129,6 +133,7 @@ macro_rules! core_scratch {
                     restricted_mana: prog.has_restricted_mana(),
                     flex_pips: prog.has_flex_pips(),
                     has_casting: prog.has_casting(),
+                    has_unless_rules: prog.has_unless_rules(),
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

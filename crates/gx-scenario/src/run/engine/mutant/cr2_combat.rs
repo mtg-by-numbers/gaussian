@@ -60,6 +60,18 @@ group! {
     AttackCostDropped,
     /// Block costs are dropped from the card table (CR 509.1d-509.1f).
     BlockCostDropped,
+    /// "Can't attack or block unless you control another creature with power
+    /// N or greater" reads as a plain restriction: the program serves no
+    /// `UNLESS_OTHER_POWER` condition, so the static is built into the layer
+    /// walk and the "unless" never lifts it (CR 508.1c, 509.1b).
+    UnlessDropped,
+    /// The "unless" reads one power higher than the card says, so a creature
+    /// of exactly the printed power no longer lifts the restriction
+    /// (CR 508.1c, 509.1b).
+    UnlessThresholdOffByOne,
+    /// The program reports no "can't ... unless" static, so neither the layer
+    /// build nor combat restricts (CR 508.1c, 509.1b).
+    UnlessFlagOff,
     /// An ability on the stack drops its source's LKI snapshot when the
     /// source leaves its zone (CR 113.7a, 608.2h).
     AbilitySourceLkiDropped,
@@ -103,11 +115,37 @@ pub const ALL: &[(M, &[&str])] = &[
 /// scenario file stems it must kill on an `[expect]` fact. CR 101.2 is a
 /// golden rule with homes outside combat (a can't-lose effect, #1338), so
 /// its combat face is proven on the combat scenario alone.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::CantYieldsToRequirement,
-    &["101.2"],
-    &["a-cant-beats-a-requirement"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CantYieldsToRequirement,
+        &["101.2"],
+        &["a-cant-beats-a-requirement"],
+    ),
+    // The three "can't ... unless" wrong engines claim only the scenarios
+    // written for them: other scenarios cite 508.1c and 509.1b for plain
+    // restrictions, which these leave alone.
+    (
+        M::UnlessDropped,
+        &["508.1c"],
+        &["a-restriction-with-an-unless-lifts-with-a-big-creature"],
+    ),
+    (
+        M::UnlessThresholdOffByOne,
+        &["508.1c"],
+        &[
+            "a-restriction-with-an-unless-lifts-with-a-big-creature",
+            "a-restriction-with-an-unless-reads-current-power",
+        ],
+    ),
+    (
+        M::UnlessFlagOff,
+        &["508.1c", "509.1b"],
+        &[
+            "a-restriction-with-an-unless-holds-without-a-big-creature",
+            "a-block-restriction-with-an-unless-reads-current-power",
+        ],
+    ),
+];
 
 /// The module each declared wrong engine breaks (`Mutation::homes`).
 pub const HOMES: &[(M, &str)] = &[(M::AbilitySourceLkiDropped, "gx-state::store")];

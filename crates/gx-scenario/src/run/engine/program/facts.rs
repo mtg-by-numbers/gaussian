@@ -6,13 +6,14 @@
 use super::ScenarioProgram;
 use gx_prog::enter::Entry;
 use gx_view::ce::part::layer;
-use gx_view::ce::part::static_cond::DYNAMIC;
+use gx_view::ce::part::static_cond::{DYNAMIC, UNLESS_OTHER_POWER};
 
 /// The facts of the rows' lane-filled fields: with none set the engine
 /// reads nothing (`ScenarioProgram::has_*`).
 #[derive(Clone, Copy, Default)]
 pub(super) struct Has {
     pub(super) rules: bool,
+    pub(super) unless_rules: bool,
     pub(super) combat_checks: bool,
     pub(super) cost_mods: bool,
     pub(super) casting: bool,
@@ -46,7 +47,12 @@ impl ScenarioProgram {
             entry_grants: any(|r| !r.grants.is_empty()),
             class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
             static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
-            dynamic_static_conds: any(|r| r.static_conds.iter().any(|&c| c >= DYNAMIC)),
+            unless_rules: any(|r| r.static_conds.contains(&UNLESS_OTHER_POWER)),
+            dynamic_static_conds: any(|r| {
+                r.static_conds
+                    .iter()
+                    .any(|&c| c >= DYNAMIC && c != UNLESS_OTHER_POWER)
+            }),
             ascend: any(|r| {
                 r.static_conds
                     .contains(&gx_view::ce::part::static_cond::TEN_PERMANENTS)

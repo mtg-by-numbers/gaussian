@@ -1,0 +1,35 @@
+# The "unless" of "can't attack or block unless you control another creature
+# with power 4 or greater" is checked when attackers are declared (CR 508.1c):
+# another creature of exactly power 4 lifts the restriction. The defender
+# beside it is still no attacker.
+scenario a-restriction-with-an-unless-lifts-with-a-big-creature
+cites 508.1c
+source cr-rule 508.1c
+seats 4
+format duel
+tag combat multiplayer
+def "Gated Bruiser" creature 3/3 cant-attack self unless-controls-power 4 cant-block self unless-controls-power 4
+def "Big Ox" creature 4/4
+def "Idle Sentinel" creature 0/4 keywords defender
+
+[setup]
+card p1 battlefield "Gated Bruiser" as @gated
+card p1 battlefield "Big Ox" as @ox
+card p1 battlefield "Idle Sentinel" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+power @ox 4
+offered attack @gated p2
+not-offered attack @wall p2
