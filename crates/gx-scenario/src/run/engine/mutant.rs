@@ -514,6 +514,7 @@ impl<G: Layout> Game<G> {
         b: &mut Before,
     ) -> Option<()> {
         match self.mutation {
+            Mutation::Replace(replace::M::RegenTapsTapped) => self.regen_untap_tapped(),
             Mutation::Replace(_) if decided => {
                 // A refusal here shows as the verb's own refusal.
                 self.skip_restart().ok()?;

@@ -697,9 +697,10 @@ fn protector_is_controller_proves_only_310_12a() {
     );
 }
 
-/// #1086: CR 701.19a regeneration scenarios pass clean and fail at their
-/// `[expect]` facts under `RegenIgnored`, `RegenNeverOnce`,
-/// `RegenStaysUntapped`, `RegenKeepsDamage` and `RegenStaysInCombat`.
+/// #1086, #1374: CR 701.19a/701.26a regeneration scenarios pass clean and fail
+/// at their `[expect]` facts under `RegenIgnored`, `RegenNeverOnce`,
+/// `RegenStaysUntapped`, `RegenKeepsDamage`, `RegenStaysInCombat` and
+/// `RegenTapsTapped`.
 #[test]
 fn regeneration_scenarios_and_mutants_fail_at_expect() {
     use gx_scenario::ledger;
@@ -711,11 +712,12 @@ fn regeneration_scenarios_and_mutants_fail_at_expect() {
     let dmg = "scenarios/701/regeneration-removes-all-damage.scn";
     let atk = "scenarios/701/regeneration-removes-an-attacker-from-combat.scn";
     let once = "scenarios/701/regeneration-shield-is-used-up-by-the-first-destruction.scn";
-    for rel in [tap, dmg, atk, once] {
+    let tapped = "scenarios/701/regenerating-a-tapped-creature-does-not-tap-it-again.scn";
+    for rel in [tap, dmg, atk, once, tapped] {
         let clean = run::run_file(&root, &root.join(rel), &pin, &mut CoreEngine::new());
         assert_eq!(clean.outcome, Outcome::Pass, "{rel} clean");
     }
-    let cases: [(&str, M, &str); 9] = [
+    let cases: [(&str, M, &str); 11] = [
         (tap, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
         (dmg, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
         (atk, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
@@ -725,6 +727,8 @@ fn regeneration_scenarios_and_mutants_fail_at_expect() {
         (dmg, M::RegenKeepsDamage, "Damage(\"bear\", 0)"),
         (atk, M::RegenStaysInCombat, "Combat(\"bear\", OutOfCombat)"),
         (once, M::RegenNeverOnce, "Zone(\"bear\", Graveyard)"),
+        (tapped, M::RegenIgnored, "Zone(\"bear\", Battlefield)"),
+        (tapped, M::RegenTapsTapped, "Life(Seat(0), 20)"),
     ];
     for (rel, m, needle) in cases {
         let (bad, why) =

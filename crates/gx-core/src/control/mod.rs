@@ -85,6 +85,7 @@ pub mod kind;
 pub use kind::{FrameKind, Topic};
 
 pub mod size;
+pub use size::resolve_size;
 pub use size::{SBA_OBJECT_CHECKS, SBA_SEAT_MASKS, frame_size, replace_run, replace_size};
 
 // ---------------------------------------------------------------- stalls

@@ -59,7 +59,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 701.12d-701.12h | Exchange of zones, numeric values, text and abilities | `ZoneMove` pairs for zones, `CeAdd` for values, text (layer 3) and abilities (layer 6) | `event` | not-impl 3, partial 2; gx unbuilt |
 | 701.14-701.14d | Fight: each deals damage equal to its power to the other (701.14b and 701.14d proven by scenario) | `gx-core::exec` two `DEAL_DAMAGE` in one event batch | `op` | follows; gx follows (4 scn) |
 | 701.15-701.15d | Goad: must attack, not the goading player if able | a rule part (`p == GOAD`) in an effect record lasting until the goader's next turn, one per goader; `combat::require` makes the goaded creature attack, and a player other than each goader if able | `event` | follows; gx follows (5 scn) |
-| 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap` | `event` | follows; gx follows (1 scn) |
+| 701.26-701.26b | Tap and untap | `gx-state::event` `Tap`, `Untap`; a replacement stages no `Tap` for a permanent that is already tapped | `event` | follows; gx follows (2 scn) |
 | 701.34-701.34b | Proliferate: one more of each kind already there | `gx-core::exec` `COUNT_COUNTERS`/`ADD_COUNTERS` with `control::choose` | `op` | partial: proven as raw ops by scenario; no gx-compile routine or gx-ir word; per-candidate `CHOOSE_MAY` decisions instead of one mixed any-number pick (`CHOOSE_OBJ` is single-pick controller-only, `CHOOSE_SEAT` and `CHOOSE_OBJS` unbuilt); 701.34b (Two-Headed Giant shared poison) deferred; gx follows (2 scn) |
 | 701.35-701.35a | Detain: cannot attack, block or activate until your next turn | `Designate` detained; `control::combat` and `legal` read it | `event` | not-impl: detain restriction and duration absent; gx unbuilt |
 | 701.37-701.37c | Monstrosity: counters and the monstrous designation | `gx-compile::keyword` routine: `AddCounters`, `Designate` | `compile` | partial: X = 0 never designates monstrous; gx unproven |
@@ -89,7 +89,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 ## Scenarios
 
 <details>
-<summary>Full numbers: scenarios, 10 rows</summary>
+<summary>Full numbers: scenarios, 11 rows</summary>
 
 | Scenario | Proves |
 |---|---|
@@ -103,5 +103,6 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | Goaded creature in a four-seat game attacks a player other than the goader | 701.15 |
 | Monstrosity 0 still makes the creature monstrous | 701.37b |
 | Earthbended land dies: returns under the earthbender's control | 701.66a |
+| A regeneration shield on a tapped creature taps it no second time | 701.26a |
 
 </details>

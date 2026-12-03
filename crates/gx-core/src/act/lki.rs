@@ -1,7 +1,9 @@
 //! `gx-core::act::lki`: last-known-information snapshots for stack abilities
 //! whose source leaves its zone while the ability is on the stack (CR 113.7a,
-//! 608.2h) and for departed members of a resolving batch trigger's event group
-//! (CR 603.10a, 608.2h, 702.15c, 702.2e).
+//! 608.2h), for departed members of a resolving batch trigger's event group
+//! (CR 603.10a, 608.2h, 702.15c, 702.2e), and for a resolving stack object's
+//! targets that leave their zone while it resolves (CR 608.2h, 400.7; the
+//! frame's tail, `act::lki::target`).
 //!
 //! A triggered ability whose source had already left before `TriggerPut` holds
 //! an `Lki` row in `cast_flags & LKI_MASK` (D17). An activated ability—or a
@@ -16,7 +18,9 @@
 //!
 //! Cost: [`watching`] returns `false` on one empty-stack check when the stack
 //! is empty and one `stack_source` compare per stack object when only spells
-//! are on the stack; the snapshot buffer lives only in the cold capture path.
+//! are on the stack; a target's capture is one frame-header read once a batch
+//! moves an object and no source LKI is owed. The snapshot buffer lives only
+//! in the cold capture path.
 
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, push_ability, stack_word};
 use gx_state::journal::{FullLog, Journal};
@@ -31,6 +35,9 @@ use pending::{
     PendingSnap, emit_pending_snaps, has_pending, pack_pending_lki, pending_awaits_lki,
     record_pending,
 };
+
+mod target;
+use target::{MAX_TARGETS, TargetSnap, target_watching};
 
 use super::ActError;
 use crate::replace::ReplError;
@@ -198,22 +205,28 @@ impl Snap {
     };
 }
 
-/// Pre-batch LKI snapshots collected by [`with_snapshots`] for stack abilities
-/// and pending triggers whose sources are moved by the batch.
+/// Pre-batch LKI snapshots collected by [`with_snapshots`] for stack abilities,
+/// pending triggers and the resolving object's targets whose sources are moved
+/// by the batch.
 #[derive(Clone, Copy)]
 pub(super) struct Snaps<'a> {
     pub(super) stack: &'a [Snap],
     pub(super) pending: &'a [PendingSnap],
+    /// The innermost `Resolve` frame's object the targets belong to.
+    pub(super) target_obj: u32,
+    pub(super) targets: &'a [TargetSnap],
 }
 
 impl Snaps<'_> {
     pub(super) const EMPTY: Self = Self {
         stack: &[],
         pending: &[],
+        target_obj: 0,
+        targets: &[],
     };
 
     pub(super) fn is_empty(self) -> bool {
-        self.stack.is_empty() && self.pending.is_empty()
+        self.stack.is_empty() && self.pending.is_empty() && self.targets.is_empty()
     }
 }
 
@@ -246,12 +259,19 @@ fn awaits_lki(
 }
 
 /// Whether any stack ability or live pending trigger names a source that a
-/// `ZoneMove` in `rows` is about to move and does not yet hold source LKI.
+/// `ZoneMove` in `rows` is about to move and does not yet hold source LKI, or
+/// the batch moves a target of the resolving object (CR 113.7a, 608.2h).
 #[inline]
 pub(super) fn watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     if !rows.iter().any(is_object_move) {
         return false;
     }
+    source_watching(g, rows) || target_watching(g, rows)
+}
+
+/// [`watching`]'s source half: a stack ability or live pending trigger whose
+/// source is moved by the batch.
+fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     let r = g.regions();
     let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
     let stack_has_ability = !stack.is_empty()
@@ -361,11 +381,15 @@ where
     let mut n = 0usize;
     let mut pending_snaps = [PendingSnap::ZERO; MAX_SNAPS];
     let mut pn = 0usize;
+    let mut target_snaps = [TargetSnap::ZERO; MAX_TARGETS];
+    let mut tn = 0usize;
+    let tail = target::target_tail(g);
     {
         let v = d.view();
         let r = g.regions();
         let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
         let pending_any = has_pending(r.pending.len(), r.pending_free);
+        let capture_ctl = pending_any || tail.is_some();
         for ev in rows {
             if !is_object_move(ev) {
                 continue;
@@ -388,6 +412,12 @@ where
             let Some(raw) = v.chars.get(at..at + 48) else {
                 continue;
             };
+            let ctl = if capture_ctl {
+                chars::get(&v, usize::from(src_si))
+                    .map_or(src_slot.controller(), |ch| ch.controller())
+            } else {
+                0
+            };
             if !stack.is_empty() {
                 record_for(
                     r.slots,
@@ -400,8 +430,6 @@ where
                 );
             }
             if pending_any && pending_awaits_lki(r.pending, r.pending_free, ev.a) {
-                let ctl = chars::get(&v, usize::from(src_si))
-                    .map_or(src_slot.controller(), |ch| ch.controller());
                 let lki_words = pack_pending_lki(ev, src_si, src_slot, raw, host, ctl);
                 record_pending(
                     r.pending,
@@ -412,17 +440,35 @@ where
                     &mut pn,
                 );
             }
+            if let Some(t) = tail.as_ref() {
+                target::record(
+                    ev,
+                    target::Packed {
+                        si: src_si,
+                        slot: src_slot,
+                        raw,
+                        host,
+                        ctl,
+                    },
+                    t,
+                    &mut target_snaps,
+                    &mut tn,
+                );
+            }
         }
     }
     let collected = Snaps {
         stack: snaps.get(..n).unwrap_or(&[]),
         pending: pending_snaps.get(..pn).unwrap_or(&[]),
+        target_obj: tail.as_ref().map_or(0, |t| t.obj()),
+        targets: target_snaps.get(..tn).unwrap_or(&[]),
     };
     f(g, d, pcx, collected)
 }
 
-/// Emits the `StackWord` (`CHOICES` pool) and `PendingLki` events for `snaps`
-/// inside the batch's undo guard, before the batch's `ZoneMove` rows run.
+/// Emits the `StackWord` (`CHOICES` pool), `PendingLki` and `TargetLki` events
+/// for `snaps` inside the batch's undo guard, before the batch's `ZoneMove`
+/// rows run.
 #[cold]
 #[inline(never)]
 pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
@@ -460,7 +506,8 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
             emit::<J, L, G>(g, d, log, &ev, &[]).map_err(|err| ActError::Emit { row: 0, err })?;
         }
     }
-    emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)
+    emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
+    target::emit_target_snaps::<J, L, G>(g, d, log, snaps.target_obj, snaps.targets, batch)
 }
 
 /// The last-known characteristics of departed source `src` held by stack
@@ -553,27 +600,36 @@ fn group_lki_row<G: EmitStore + ?Sized>(
 }
 
 /// Last-known characteristics of a departed ability source or event-group
-/// member (CR 113.7a, 603.10a, 608.2h).
+/// member (CR 113.7a, 603.10a, 608.2h), or of a target of the resolving object
+/// (CR 608.2h, 400.7): the resolving frame's LKI tail answers last.
 pub(crate) fn held_lki<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
     obj: u32,
 ) -> Option<ChEntry> {
-    held_source_lki(g, obj).or_else(|| {
-        let l = group_lki_row(g, group?, obj)?;
-        Some(chars::from_bytes(&l.chars_copy))
-    })
+    held_source_lki(g, obj)
+        .or_else(|| {
+            let l = group_lki_row(g, group?, obj)?;
+            Some(chars::from_bytes(&l.chars_copy))
+        })
+        .or_else(|| {
+            let l = target::held_target_lki(g, obj)?;
+            Some(chars::from_bytes(&l.chars_copy))
+        })
 }
 
-/// Owner of a departed event-group member from its held `Lki` row.
-/// Scoped strictly to event-group members (non-batch departed sources return
-/// `None`, matching main).
+/// Owner of a departed event-group member from its held `Lki` row, or of a
+/// target of the resolving object from the frame's LKI tail (CR 608.2h):
+/// other departed sources return `None`.
 pub(crate) fn held_lki_owner<G: EmitStore + ?Sized>(
     g: &mut G,
     group: Option<u16>,
     obj: u32,
 ) -> Option<u32> {
-    let l = group_lki_row(g, group?, obj)?;
+    if let Some(l) = group.and_then(|at| group_lki_row(g, at, obj)) {
+        return Some(u32::from(l.owner()));
+    }
+    let l = target::held_target_lki(g, obj)?;
     Some(u32::from(l.owner()))
 }
 
@@ -634,7 +690,8 @@ fn resolve_phased_in_host<G: EmitStore + ?Sized>(g: &mut G, host: u32) -> Option
 }
 
 /// Last-known host (`Lki.attached` or source-snapshot host word) of a departed
-/// ability source or event-group member (CR 113.7a, 603.10c, 608.2h), returned
+/// ability source, event-group member or target of the resolving object
+/// (CR 113.7a, 603.10c, 608.2h), returned
 /// only when that host resolves and is phased in now (CR 400.7, 702.26b).
 #[cold]
 #[inline(never)]
@@ -650,7 +707,8 @@ pub(crate) fn held_lki_host<G: EmitStore + ?Sized>(
             group
                 .and_then(|at| group_lki_row(g, at, obj))
                 .map(|l| l.attached)
-        })?;
+        })
+        .or_else(|| target::held_target_lki(g, obj).map(|l| l.attached))?;
     resolve_phased_in_host(g, host)
 }
 
