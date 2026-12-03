@@ -619,3 +619,56 @@ fn manifest_succeeded_revives_dest_reg() {
         assert_ne!(s.status & status::FACE_DOWN, 0);
     }
 }
+
+/// Review #1313 item 4 (CR 707.10, 608.2b): `COPY_STACK_OBJECT` of a live
+/// object that is not on the stack (here a battlefield permanent) has nothing
+/// to copy: the routine continues, `r0` is dead so `GAIN_LIFE` skips, and no
+/// `CopyStack` row is staged.
+#[test]
+fn copy_stack_object_live_non_stack_src_kills_dest_reg() {
+    let mut g = Game::new();
+    let perm = g.put(7, 0, zone::battlefield(4));
+
+    let mut init = Regs::ZERO;
+    init.r[1] = perm.to_u32();
+    let (res, _, _, _, regs) = g.run_regs(
+        "LOAD r0, #5\nCOPY_STACK_OBJECT r0, r1, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET",
+        init,
+        None,
+    );
+    assert!(res.is_ok(), "unexpected error: {res:?}");
+    assert_ne!(
+        regs.dead & (1 << 0),
+        0,
+        "r0 must be dead after a non-stack COPY_STACK_OBJECT"
+    );
+    assert_eq!(g.log.of(K::CopyStack), 0, "nothing was copied");
+    assert_eq!(
+        g.g.seats[0].life, 20,
+        "controller must gain 0 life when r0 is dead"
+    );
+}
+
+/// Review #1313 item 3 (CR 701.40e, 701.58e, 608.2b): several manifested
+/// cards are manifested one at a time, so `MANIFEST` inside an open batch is
+/// refused with `BatchNested`, as `MANIFEST #2` (dread) is, and stages no
+/// `ZoneMove`.
+#[test]
+fn manifest_in_an_open_batch_is_refused() {
+    for kind in 0..2 {
+        let mut g = Game::new();
+        let card = g.put(7, 0, zone::library(0));
+        let text = format!("BATCH_OPEN\nMANIFEST r0, ctx.controller, #{kind}\nBATCH_CLOSE\nRET");
+        let (res, _, _, _, _) = g.run_regs(&text, Regs::ZERO, None);
+        assert!(
+            matches!(res, Err(ExecError::BatchNested(1))),
+            "kind {kind}: got {res:?}"
+        );
+        assert_eq!(g.log.of(K::ZoneMove), 0, "kind {kind}: no move staged");
+        assert_eq!(
+            g.g.slots[usize::from(card.slot)].zone,
+            zone::library(0),
+            "kind {kind}: card stayed in the library"
+        );
+    }
+}

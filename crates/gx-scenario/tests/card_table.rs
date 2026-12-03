@@ -183,3 +183,54 @@ fn fortification_and_fortify_parse() {
         assert!(dsl::parse(&t).is_err(), "{bad}");
     }
 }
+
+/// A `replacement` word fills one `ReplDef` the way the stub table fills its
+/// own: a named definition (the two the M1 cards carry) or the general form
+/// `KIND ROUTINE ARG affected=WORD [combat]`, and it refuses a zone move
+/// (which names zone-move classes the form does not carry) and `combat` on a
+/// kind that is not damage (CR 614.1, 615.1).
+#[test]
+fn a_replacement_word_parses() {
+    use gx_view::repl_index::{filter, flags, qual, routine};
+    let head = "scenario t\ncites 615.1\nsource cr-rule 615.1\nseats 2\n";
+    let sc = dsl::parse(&format!(
+        "{head}def \"Wall\" creature 3/3 replacement prevent-combat-damage-to-self\n\
+         def \"Cleric\" creature 1/1 replacement gain-life-plus-one\n\
+         def \"Well\" creature 0/4 replacement damage prevent all affected=source combat\n\
+         def \"Pact\" creature 1/1 replacement gain-life add 2 affected=controller\n[setup]\n"
+    ))
+    .expect("replacement words parse");
+    let wall = &sc.defs[0].item.repl.defs;
+    assert_eq!(wall.len(), 1);
+    assert_eq!(wall[0].flags, flags::PREVENTION);
+    assert_eq!(wall[0].qualifier, qual::COMBAT);
+    assert_eq!(wall[0].affected, filter::SELF);
+    assert_eq!(
+        (
+            routine::form(wall[0].routine),
+            routine::arg(wall[0].routine)
+        ),
+        (routine::PREVENT, routine::ALL)
+    );
+    let (cleric, well, pact) = (
+        &sc.defs[1].item.repl.defs,
+        &sc.defs[2].item.repl.defs,
+        &sc.defs[3].item.repl.defs,
+    );
+    assert_eq!(cleric[0].affected, filter::YOU);
+    assert_eq!(routine::form(cleric[0].routine), routine::ADD);
+    assert_eq!(well[0].kind, gx_state::event::EventKind::DamageDealt);
+    assert_eq!(well[0].qualifier, qual::COMBAT);
+    assert_eq!(pact[0].qualifier, qual::ANY);
+    assert_eq!(routine::arg(pact[0].routine), 2);
+    for bad in [
+        "replacement zone-move drop all affected=any",
+        "replacement win-the-game drop all affected=any",
+        "replacement gain-life add 2 controller",
+        "replacement gain-life add 9999 affected=any",
+        "replacement gain-life add 2 affected=any combat",
+    ] {
+        let t = format!("{head}def \"X\" creature 1/1 {bad}\n[setup]\n");
+        assert!(dsl::parse(&t).is_err(), "{bad}");
+    }
+}

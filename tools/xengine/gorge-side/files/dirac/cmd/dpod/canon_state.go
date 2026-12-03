@@ -339,6 +339,15 @@ type refTracker struct {
 	stackRefs   [dirac.MaxStack]uint16
 	stackN      int
 	overflow    bool
+
+	// projection backing store, reused across the game (project)
+	projSeats []xcanon.SeatProjection
+	projDmg   [][]uint16
+	projGrav  []uint16
+	projExile []uint16
+	projCmd   []uint16
+	projBF    []xcanon.BattlefieldEntry
+	projStack []uint16
 }
 
 func (rt *refTracker) init(deal *canonDeal) {
@@ -501,7 +510,8 @@ func boolU8(b bool) uint8 {
 	return 0
 }
 
-// project builds the sync-point xcanon.Projection of s/kp.
+// project builds the sync-point xcanon.Projection of s/kp into the tracker's
+// reusable buffers, so only a game's first projection allocates.
 func (rt *refTracker) project(s *dirac.State, kp *dirac.Projection) xcanon.Projection {
 	n := rt.deal.nSeats
 	// In multiplayer (CR 800.4a), when the penultimate seat loses, dirac ends
@@ -512,19 +522,28 @@ func (rt *refTracker) project(s *dirac.State, kp *dirac.Projection) xcanon.Proje
 	if departLost && s.FeatLost(prio) && kp.Winner >= 0 {
 		prio = uint8(kp.Winner)
 	}
+	if cap(rt.projSeats) < n {
+		rt.projSeats = make([]xcanon.SeatProjection, n)
+	}
+	rt.projSeats = rt.projSeats[:n]
+	if cap(rt.projDmg) < n {
+		rt.projDmg = make([][]uint16, n)
+	}
+	rt.projDmg = rt.projDmg[:n]
 	p := xcanon.Projection{
 		Turn:     kp.Turn,
 		Step:     canonStep(kp.Step),
 		Active:   kp.Active,
 		Priority: prio,
-		Seats:    make([]xcanon.SeatProjection, n),
+		Seats:    rt.projSeats,
 	}
 	for seat := 0; seat < n; seat++ {
 		lost := s.FeatLost(uint8(seat))
-		dmg := make([]uint16, n)
+		dmg := growU16(rt.projDmg[seat], n)
 		for q := 0; q < n; q++ {
 			dmg[q] = uint16(kp.CmdDmg[seat][q])
 		}
+		rt.projDmg[seat] = dmg
 		handN, libN := uint16(kp.HandN[seat]), uint16(kp.LibN[seat])
 		if departLost && lost {
 			handN, libN = 0, 0
@@ -539,6 +558,8 @@ func (rt *refTracker) project(s *dirac.State, kp *dirac.Projection) xcanon.Proje
 			CommanderDamage: dmg,
 		}
 	}
+	rt.projGrav, rt.projExile, rt.projCmd = rt.projGrav[:0], rt.projExile[:0], rt.projCmd[:0]
+	rt.projBF = rt.projBF[:0]
 	nobj := int(kp.NObj)
 	if nobj > dirac.MaxObj {
 		nobj = dirac.MaxObj
@@ -553,19 +574,19 @@ func (rt *refTracker) project(s *dirac.State, kp *dirac.Projection) xcanon.Proje
 		case o.Zone == kop.ZoneGraveyard:
 			if isCard {
 				if r, ok := rt.objRefOf(dirac.Obj(i)); ok {
-					p.Graveyard = append(p.Graveyard, r)
+					rt.projGrav = append(rt.projGrav, r)
 				}
 			}
 		case o.Zone == kop.ZoneExile:
 			if isCard {
 				if r, ok := rt.objRefOf(dirac.Obj(i)); ok {
-					p.Exile = append(p.Exile, r)
+					rt.projExile = append(rt.projExile, r)
 				}
 			}
 		case o.Zone == kop.ZoneCommand:
 			if isCard {
 				if r, ok := rt.objRefOf(dirac.Obj(i)); ok {
-					p.Command = append(p.Command, r)
+					rt.projCmd = append(rt.projCmd, r)
 				}
 			}
 		case o.Zone == kop.ZoneBattlefield || o.Zone.Phased():
@@ -577,7 +598,7 @@ func (rt *refTracker) project(s *dirac.State, kp *dirac.Projection) xcanon.Proje
 			if o.Attached != dirac.NoObj {
 				att, _ = rt.objRefOf(o.Attached)
 			}
-			p.Battlefield = append(p.Battlefield, xcanon.BattlefieldEntry{
+			rt.projBF = append(rt.projBF, xcanon.BattlefieldEntry{
 				ObjRef:     r,
 				Controller: o.Ctrl,
 				Tapped:     boolU8(o.Flags&dirac.ProjTapped != 0),
@@ -589,14 +610,29 @@ func (rt *refTracker) project(s *dirac.State, kp *dirac.Projection) xcanon.Proje
 			})
 		}
 	}
-	sort.Slice(p.Graveyard, func(i, j int) bool { return p.Graveyard[i] < p.Graveyard[j] })
-	sort.Slice(p.Exile, func(i, j int) bool { return p.Exile[i] < p.Exile[j] })
-	sort.Slice(p.Command, func(i, j int) bool { return p.Command[i] < p.Command[j] })
-	sort.Slice(p.Battlefield, func(i, j int) bool { return p.Battlefield[i].ObjRef < p.Battlefield[j].ObjRef })
+	sort.Slice(rt.projGrav, func(i, j int) bool { return rt.projGrav[i] < rt.projGrav[j] })
+	sort.Slice(rt.projExile, func(i, j int) bool { return rt.projExile[i] < rt.projExile[j] })
+	sort.Slice(rt.projCmd, func(i, j int) bool { return rt.projCmd[i] < rt.projCmd[j] })
+	sort.Slice(rt.projBF, func(i, j int) bool { return rt.projBF[i].ObjRef < rt.projBF[j].ObjRef })
+	p.Graveyard, p.Exile, p.Command, p.Battlefield = rt.projGrav, rt.projExile, rt.projCmd, rt.projBF
+	rt.projStack = rt.projStack[:0]
 	for i := rt.stackN - 1; i >= 0; i-- {
 		if r, ok := rt.stackRefAt(i); ok {
-			p.Stack = append(p.Stack, r)
+			rt.projStack = append(rt.projStack, r)
 		}
 	}
+	p.Stack = rt.projStack
 	return p
+}
+
+// growU16 returns a slice of n zeroed entries over buf's capacity.
+func growU16(buf []uint16, n int) []uint16 {
+	if cap(buf) < n {
+		return make([]uint16, n)
+	}
+	buf = buf[:n]
+	for i := range buf {
+		buf[i] = 0
+	}
+	return buf
 }

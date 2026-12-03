@@ -140,19 +140,22 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "keywords" KEYWORD+
            | "aura" | "equipment" | "equip" MANA
            | "colour" COLOUR+ | "protection" COLOUR+ | "mana-choice" COLOUR+
+           | "spend-only-subtype" STR
            | "landwalk" BASIC
            | "subtype" NAME | "static" SUBOP NAME SCOPE
            | "static" ("pump" "+P/+T" | "grant" KEYWORD) SCOPE
            | "token" (N | "x") STR
            | "back" STR | "half" STR | "layout" WORD | "control-enchanted"
            | "loyalty" N | "defense" N
+           | "enters-choose-type" | "enters-choose-colour"
 AWORD     := "cost" ("sacrifice" ("this" | N STR) | "discard" N [STR]
            | "pay" "life" N) | "as-sorcery"
            | "activate-only-if-controls" N STR
 TKIND     := player | creature | permanent | spell | any
-           | player-or-planeswalker
+           | player-or-planeswalker | graveyard-card
 WHERE     := you-control | opponent-controls | you-own | another
            | "power<="N | "power>="N | "subtype" NAME | "not-subtype" NAME
+           | commander | not-source-card
 SUBOP     := add-subtype | remove-subtype | set-subtype
 SCOPE     := this | attached | yours | others-yours | opponents | all
            | self | creatures | your-creatures | other-creatures
@@ -197,9 +200,10 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "winner" (SEAT | "none")
            | "deck" SEAT VERDICT
            | ("subtype" | "not-subtype") @h NAME
+           | "chosen-type" @h NAME | "chosen-colour" @h COLOUR
 VERDICT   := legal | size | copies | identity | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
-           | "target" @h
+           | "target" @h | "choose" (SEAT | @h | "done" | NAME)
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
@@ -220,7 +224,8 @@ one event batch (`BATCH_OPEN` to `BATCH_CLOSE`, [03](03-events-journal.md)).
 
 `cast @h` answers the priority decision with that cast, then each decision the
 cast poses, in the order the Cast frame poses them whatever the order of the
-pairs: `mode N` and `x N` (601.2b), each `target SEAT|@h` (601.2c), `divide A B
+pairs: each `mode N` (a several-mode spell takes one per mode, and `mode done`
+ends its choice before its most) and `x N` (601.2b), each `target SEAT|@h` (601.2c), `divide A B
 ...` (one share per target, the last included, 601.2d), and `pay @h [N]` for
 each mana ability, ability N of `@h` (default 0), activated in the mana window
 (601.2g, 605.3a). When the window still offers `DONE` after the last `pay`, the
@@ -250,8 +255,11 @@ with no blocker left (509.1h).
 whether its legal list holds casting the card (307.1). `offered OFFER` and
 `not-offered OFFER` do the same for an attack (`attack @h SEAT|@w`), a block
 (`block @b @a`), an activation (`activate @h [N]`, as a mana ability or onto
-the stack) or a candidate of the pending target decision (`target @h`, the
-card where it is now, a spell on the stack included), so a scenario proves what
+the stack), an entry of the pending mode decision (`mode N` or `mode done`,
+601.2b), a candidate of the pending target decision (`target @h`, the
+card where it is now, a spell on the stack included), a candidate of the
+pending choice (`choose SEAT|@h`) or finishing that choice with the picks made
+so far (`choose done`, as a search that finds nothing, 701.23b), so a scenario proves what
 a keyword or summoning sickness allows (302.6, 702) and which objects a spell
 may target (115.1, 115.5: `not-offered target @h` of the spell itself).
 
@@ -324,8 +332,9 @@ A def's effect text that names set registers (`s0` to `s5`) gets that many in
 its routine's `regs` high nibble, so its `Resolve` frame carries the set tail
 its set ops write. A spell row may also have `x` (its cost has `{X}`, announced
 at 601.2b and read by `ctx.x` at resolution), `modes N` (one of N modes
-announced first) and `divide N` (N divided among its targets, at least one
-each).
+announced first; with `modes-pick MIN MAX` from MIN to MAX of them, each once,
+and with `surcharge MANA` that cost more for each mode past the first, CR 700.2,
+702.120a) and `divide N` (N divided among its targets, at least one each).
 
 `activated ACOST "ASM"` gives any def an activated ability, in printed order:
 its mana cost, `{T}`, its effect, and one constant `kI` per `adds MANA` (a mana
@@ -333,8 +342,8 @@ word of one type, for `ADD_MANA`). Its mana-ability bit (605.1a) is computed: an
 `ADD_MANA`, no target, and no `DRAW`, `MILL`, `SHUFFLE` or `SEARCH`. A def with
 no `activated` line has no abilities, and `activate` on it is `not-impl`, on the face the
 engine reads (a back face, a copy's card); an index past it is a `fail`. `mode
-@h N` and `share @h I N` read the stack object the handle's card became (the
-mode mask holds bit N; target I's share), and `library SEAT @h...` holds when
+@h N...` and `share @h I N` read the stack object the handle's card became (the
+mode mask is exactly the bits N named; target I's share), and `library SEAT @h...` holds when
 the library's top cards are those cards, top first.
 
 Object counter kinds `+1/+1`, `-1/-1`, `loyalty` and `defense` are the ids the
@@ -357,7 +366,12 @@ face landwalk for that basic land type with the landwalk keyword (702.14a).
 `mana-choice C...` adds, after the `activated` and `equip` abilities, one mana
 ability per colour in W U B R G order, each `{T}`: add one mana of that colour,
 so the player chooses the colour by choosing the ability (106.1, 605.1a; 05
-"Mana potential"). The setup
+"Mana potential"). `spend-only-subtype "S"` adds one mana ability after them,
+`{T}`: add `{W}`, spend it only to cast a spell of subtype `S` (106.6, 205.3):
+its unit carries the subtype's class, `64 + k` for the subtype's place among
+the scenario's `spend-only-subtype` names, which the engine reads through
+`Program::mana_subtypes`, so it pays a spell of that subtype and never an
+ability. The setup
 flag `attached @h` attaches the card to a permanent bound on an earlier line
 through an `Attach` event (701.3a); `attached @a @h` holds when the card `@a` is
 now attached to `@h`'s live object, `unattached @a` when it is attached to
@@ -389,10 +403,15 @@ refuses more at the `def` line. `as-sorcery` gives the ability sorcery timing
 A `target` or `where` word after an `activated` or `triggered` word belongs
 to that ability (CR 115.1c, 115.1d); before any ability word, to the spell.
 `any` is a player, or a creature, planeswalker or battle (115.4);
-`player-or-planeswalker` a player or a planeswalker. `where you-own` is the
+`player-or-planeswalker` a player or a planeswalker; `graveyard-card` a card in
+its owner's graveyard, so a `where` word names whose. `where you-own` is the
 owner patch (108.3), `where another` the source atom (`NE`: not the ability's
-source), `where subtype NAME` and `not-subtype NAME` the subtype atom. `target
-spell` is a spell or ability on the stack, never the one targeting (115.5). One
+source), `where not-source-card` the source-card atom (`NE`: not the card the
+source became, in whatever zone it is now; 400.7e, 603.6c), `where subtype NAME`
+and `not-subtype NAME` the subtype atom, `where commander` the commander atom
+(CR 903.3: the seat's designated card, never a token or a copy of one, 903.3a).
+`target spell` is a spell or ability on the stack, never the one targeting
+(115.5). One
 filter takes one patch word and at most four atoms, three on an ability's
 target (the mutant `SourceNeverTarget` adds one there); the parser refuses more
 at the `def` line.

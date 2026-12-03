@@ -431,7 +431,7 @@ fn enter_wrongly<G: Layout>(g: &mut Game<G>, m: M) -> Result<(), Refusal> {
         let def = if usize::from(ctl) + 1 >= n { 0 } else { ctl + 1 };
         let def = if def == ctl { 1 } else { def };
         // The seat that left is the one aimed at.
-        let left = g.g.regions().seat_fields[4];
+        let left = g.g.regions().header.seat_fields[4];
         let def = (0..n as u8).find(|s| left & (1 << s) != 0).filter(|_| m == M::LeftSeatStillAttacked).unwrap_or(def);
         g.emit(
             Event::new(EventKind::DeclareAttacker, 0)

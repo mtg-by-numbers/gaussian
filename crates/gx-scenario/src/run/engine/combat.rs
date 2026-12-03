@@ -97,9 +97,34 @@ impl<G: Layout> Game<G> {
                 let c = code(class::CHOOSE, base + self.live_slot(h)? as u32);
                 Some([c, c])
             }
+            // Finishing an object choice with the picks made so far (e.g. a
+            // search that finds nothing, CR 701.23b): `DONE`.
+            (Verb::Choose, [Arg::Word(w)]) if w == "done" => {
+                let c = code(class::DONE, 0);
+                Some([c, c])
+            }
+            // A mode decision's entry: mode N, or `DONE` (CR 601.2b, 700.2).
+            (Verb::Choose, [Arg::Int(m)]) => {
+                let c = code(class::CHOOSE, u32::try_from(*m).ok()?);
+                Some([c, c])
+            }
+            (Verb::Choose, [Arg::Word(w)]) if w == "done" => {
+                let c = code(class::DONE, 0);
+                Some([c, c])
+            }
             // A seat choice candidate (e.g. Siege protector, CR 310.12a, 704.5x).
             (Verb::Choose, [Arg::Seat(s)]) => {
                 let c = code(class::CHOOSE, u32::from(s.0));
+                Some([c, c])
+            }
+            // A convoke / improvise tap-pay candidate in the mana window (CR 702.51a, 702.126a).
+            (Verb::Convoke, [Arg::Handle(h), Arg::Word(w)]) => {
+                let slot = self.live_slot(h)? as u16;
+                let pip = super::control::convoke_pip(w)?;
+                let c = code(
+                    class::CHOOSE,
+                    gx_core::control::cast::convoke::encode(slot, pip),
+                );
                 Some([c, c])
             }
             _ => None,

@@ -1,8 +1,8 @@
 //! A real game replays from its own `Full` log at every decision (#438; 03
 //! "Invariants and verify", 12 "Replication"). Four seats of real cards play
 //! `real_game`'s fixed policy (mulligans, lands, casts, combat) with a
-//! `gx_log::replay::Record` as the game's `Full` log, and at every decision
-//! whose store holds no open undo mark the record is replayed from its start
+//! `gx_log::replay::Record` as the game's `Full` log, and at every decision,
+//! an open undo mark included (#437), the record is replayed from its start
 //! blob and compared with the live store: the byte-equal store and the chain
 //! hash (the row and hash checks hold by construction, since replay folds the
 //! rows it is given; the store compare is what can fail).
@@ -12,10 +12,14 @@
 //! logs (no counters, attachments, damage marks, activated abilities,
 //! continuous effects, delayed or pending triggers, shields or extra turns):
 //! the staged branches among them are covered one by one in
-//! `replay_branches.rs`, and the pending triggers by the wipe in `replay.rs`.
+//! `replay_branches.rs`, the pending triggers by the wipe in `replay.rs`,
+//! and every other folded one in `replay_kinds.rs`, whose exactness test
+//! names any folded kind with no replay test.
 //!
-//! A decision posed mid-cast holds an open undo mark, which replay does not
-//! reproduce (#437): the pin test at the end fails today and is ignored.
+//! A decision posed mid-cast holds an open undo mark: under `Full` the mark's
+//! open and close (`MarkOpen`, `MarkClose`) and the guard savepoint's line
+//! (`SaveLine`) are logged (#437), so those decisions are verified too, and
+//! the pin test at the end checks the first of them.
 
 gx_alloc::install!();
 
@@ -314,8 +318,10 @@ struct Checked {
     decisions: u32,
     /// Decisions whose replay was compared with the live store.
     verified: u32,
-    /// Decisions skipped for an open undo mark (#437).
+    /// Decisions skipped for an open undo mark: none since #437.
     marked: u32,
+    /// Verified decisions posed under an open undo mark (#437).
+    under_mark: u32,
     rows: u64,
     /// Distinct kinds in the log, and the folded kinds it lacks, by name.
     kinds: usize,
@@ -346,6 +352,7 @@ fn play_checked() -> Checked {
         decisions: 0,
         verified: 0,
         marked: 0,
+        under_mark: 0,
         rows: 0,
         kinds: 0,
         absent: Vec::new(),
@@ -360,18 +367,18 @@ fn play_checked() -> Checked {
         if d.kind == DecisionKind::Mulligan {
             c.mulligans += 1;
         }
-        if g.open_marks() == 0 {
-            let r = g.verify();
-            assert!(
-                r.is_ok(),
-                "decision {} ({:?}, topic {:?}): the replay differs from the live store: {r:?}",
-                c.decisions,
-                d.kind,
-                d.topic
-            );
-            c.verified += 1;
-        } else {
-            c.marked += 1;
+        let r = g.verify();
+        assert!(
+            r.is_ok(),
+            "decision {} ({:?}, topic {:?}, {} marks open): the replay differs from the live store: {r:?}",
+            c.decisions,
+            d.kind,
+            d.topic,
+            g.open_marks()
+        );
+        c.verified += 1;
+        if g.open_marks() > 0 {
+            c.under_mark += 1;
         }
         let before = g.rec.log.len();
         match g.play(&d) {
@@ -399,8 +406,17 @@ fn play_checked() -> Checked {
 fn a_real_game_replays_at_every_decision() {
     let c = big(play_checked);
     println!(
-        "replay_game: decisions={} verified={} marked={} rows={} kinds={} casts={} mulligans={}",
-        c.decisions, c.verified, c.marked, c.rows, c.kinds, c.casts, c.mulligans
+        "replay_game: decisions={} verified={} marked={} under_mark={} rows={} kinds={} casts={} mulligans={}",
+        c.decisions, c.verified, c.marked, c.under_mark, c.rows, c.kinds, c.casts, c.mulligans
+    );
+    assert_eq!(
+        c.marked, 0,
+        "no decision is skipped for an open mark (#437)"
+    );
+    assert!(
+        c.under_mark > 0 && c.verified == c.decisions,
+        "every decision is verified, {} of them under an open mark",
+        c.under_mark
     );
     println!("replay_game: never logged: {:?}", c.absent);
     assert!(
@@ -420,11 +436,10 @@ fn a_real_game_replays_at_every_decision() {
     assert_eq!(c.absent, NEVER_LOGGED, "the kinds the game never logs");
 }
 
-/// #437: a decision posed mid-cast holds an open undo mark, and the record
-/// has no row for the mark's open or close, so its replay holds none and the
-/// store compare fails. The fix needs a new event kind and a design decision.
+/// #437: a decision posed mid-cast holds an open undo mark. The record logs
+/// the mark's open (`MarkOpen`) under `Full`, so its replay holds the same
+/// mark and the store compare holds; before #437 it held none (`Err(Store)`).
 #[test]
-#[ignore = "#437: an open undo mark is not replayed"]
 fn a_decision_mid_cast_replays() {
     let r = big(|| {
         let (mut g, mut d) = Game::start();

@@ -21,6 +21,7 @@ mod build;
 mod builtin;
 mod cond;
 mod delta;
+pub(crate) mod head;
 pub use builtin::{BUILTIN_CONTROL_ROUTINE, BUILTIN_MOD_PT_ROUTINE, part_of};
 pub mod part;
 mod quiet;
@@ -84,49 +85,6 @@ pub mod flag {
     pub const WALK_MADE: u8 = 32;
     /// One part of an effect with several parts (613.6 fixed members).
     pub const MULTI: u8 = 64;
-}
-
-/// Header bytes of `ce_orders` this view owns.
-pub(crate) mod head {
-    pub const COUNT: usize = 0;
-    pub const FLAGS: usize = 2;
-    pub const SUM: usize = 4;
-    /// Bits ([`special`]), all written at every build: what makes `chars`
-    /// widen or decode entries, so a refresh tests one u16, never the list.
-    pub const SPECIAL: usize = 8;
-    /// [`SPECIAL`] bits.
-    pub mod special {
-        /// Some entry removes all abilities (CR 613.1f): R is every slot.
-        pub const REMOVE_ALL: u16 = 1;
-        /// Some entry changes control, or some slot's `ctl_base` is away from
-        /// its base (CR 613.1b, [`super::super::controls`]).
-        pub const CONTROLS: u16 = 2;
-        /// Some entry is a layer-1a copy (`chars::copies`, CR 613.2a).
-        pub const COPY: u16 = 4;
-        /// Some layer-2 entry changes control.
-        pub const CONTROL_ENTRY: u16 = 8;
-        /// Some static control entry's source can be reached by another
-        /// control entry (`chars` then walks every layer-2 source, 613.7).
-        pub const CONTROL_REACHED: u16 = 16;
-        /// Some seat is the monarch (recorded when `prog.has_static_conds()`, CR 726.5).
-        pub const MONARCH: u16 = 32;
-        /// The program has a dynamic static condition (recorded when
-        /// `prog.has_dynamic_static_conds()`, CR 611.3a): every pull refreshes
-        /// `ce` first, and the quiet refresh rebuilds when any slot is dirty.
-        /// In the low byte ([`super::super::dynamic`]).
-        pub const DYNAMIC: u16 = 64;
-        /// Shift of the 8-bit city's-blessing seat mask in `SPECIAL` (CR 702.131d).
-        pub const BLESSING_SHIFT: u32 = 8;
-    }
-    /// Header flag: the entry set changed since `chars` last consumed it.
-    pub const CHANGED: u16 = 1;
-    /// Header flag: the change is more than static entries added or gone (a
-    /// record or control entry changed, the set was rebuilt from zero), so
-    /// `chars` walks every slot. Cleared with `CHANGED`.
-    pub const WIDE: u16 = 2;
-    /// First byte of the delta set: S bits, the slots the entries added or
-    /// removed since `chars` last consumed may reach.
-    pub const DELTA: usize = 16;
 }
 
 // ---------------------------------------------------------------- codec
@@ -225,6 +183,12 @@ fn u32_at(b: &[u8], at: usize) -> u32 {
         .map_or(0, u32::from_le_bytes)
 }
 
+fn set_u32(b: &mut [u8], at: usize, v: u32) {
+    if let Some(x) = b.get_mut(at..at + 4) {
+        x.copy_from_slice(&v.to_le_bytes());
+    }
+}
+
 // ---------------------------------------------------------------- read
 
 /// Entries in walk order, from a current `derived` (pull first).
@@ -273,17 +237,8 @@ pub(crate) fn take_changed(orders: &mut [u8], s: usize) -> bool {
 }
 
 /// The [`head::special`] bits of a `ce_orders` region.
-pub(crate) fn special(orders: &[u8]) -> u16 {
-    u16_at(orders, head::SPECIAL)
-}
-
-/// Whether the last build recorded a dynamic static condition
-/// ([`head::special::DYNAMIC`], CR 611.3a): one byte read.
-#[inline]
-pub(crate) fn dynamic(orders: &[u8]) -> bool {
-    orders
-        .get(head::SPECIAL)
-        .is_some_and(|&b| u16::from(b) & head::special::DYNAMIC != 0)
+pub(crate) fn special(orders: &[u8]) -> u32 {
+    u32_at(orders, head::SPECIAL)
 }
 
 /// Whether some entry changes control, or some slot's store controller is
@@ -293,6 +248,11 @@ pub(crate) fn dynamic(orders: &[u8]) -> bool {
 /// control change reads a clear bit and walks nothing.
 pub fn controls(v: &View<'_>) -> bool {
     special(v.ce_orders) & head::special::CONTROLS != 0
+}
+
+/// Whether any live continuous effect removes all abilities (`head::special::REMOVE_ALL`).
+pub fn has_remove_all(v: &View<'_>) -> bool {
+    special(v.ce_orders) & head::special::REMOVE_ALL != 0
 }
 
 /// Whether the change `chars` has not yet consumed is more than static
@@ -307,6 +267,33 @@ pub(crate) fn added_src(orders: &[u8], s: usize, si: usize) -> bool {
     orders
         .get(head::DELTA + s / 8 + si / 8)
         .is_some_and(|b| b & (1 << (si % 8)) != 0)
+}
+
+/// The `REACH_SRC` source-slot bitmap as 64-bit little-endian words: bit `si`
+/// is set when some live entry has `scope == NONE` and `flags & flag::CDA == 0`
+/// with source slot `si`.
+#[inline]
+pub(crate) fn reach_src_words(orders: &[u8], s: usize) -> &[[u8; 8]] {
+    let at = head::reach_src_at(s);
+    orders.get(at..at + s / 8).unwrap_or(&[]).as_chunks::<8>().0
+}
+
+/// Rewrites `REACH_SRC` in `orders` from the final `n` entries in `ents`.
+fn write_reach_src(orders: &mut [u8], ents: &[u8], n: usize, s: usize) {
+    let at = head::reach_src_at(s);
+    let Some(dst) = orders.get_mut(at..at + s / 8) else {
+        return;
+    };
+    dst.fill(0);
+    for i in 0..n {
+        let (scope, flags) = scope_flags_at(ents, i);
+        if scope == ce_scope::NONE && flags & flag::CDA == 0 {
+            let si = src_at(ents, i) as u16 as usize;
+            if let Some(b) = dst.get_mut(si / 8) {
+                *b |= 1 << (si % 8);
+            }
+        }
+    }
 }
 
 /// The slots the entries added or removed since `chars` last consumed may
@@ -452,9 +439,9 @@ fn add_statics(
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let conds = prog.has_static_conds();
     let (monarch, blessing) = cond_state(f, conds);
-    b.special |= (u16::from(monarch) * head::special::MONARCH)
-        | (u16::from(blessing) << head::special::BLESSING_SHIFT)
-        | (u16::from(conds && prog.has_dynamic_static_conds()) * head::special::DYNAMIC);
+    b.special |= (u32::from(monarch) * head::special::MONARCH)
+        | (u32::from(blessing) << head::special::BLESSING_SHIFT)
+        | (u32::from(conds && prog.has_dynamic_static_conds()) * head::special::DYNAMIC);
     let mut bases = 0u8;
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
@@ -541,7 +528,7 @@ fn add_statics(
             effect += 1;
         }
     }
-    b.special |= u16::from(bases & 0xF != 0) * head::special::CONTROLS;
+    b.special |= u32::from(bases & 0xF != 0) * head::special::CONTROLS;
     Ok(())
 }
 
@@ -590,7 +577,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 
 /// Builds the sorted entry list from the store and program into the entry
 /// region from entry `at` on; returns its length.
-fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveError> {
+fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32), DeriveError> {
     let effects = 32 * r.work.started.len();
     let out = r
         .parts
@@ -601,6 +588,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveE
         out,
         n: 0,
         special: 0,
+        l4_types: 0,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
     add_statics(r.facts, r.prog, &mut b, first, effects)?;
@@ -610,6 +598,17 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u16), DeriveE
         && delta::control_reached(r.facts, r.prog, b.out, b.n)
     {
         special |= head::special::CONTROL_REACHED;
+    }
+    if b.l4_types >= 2 && delta::types_reached(r.prog, b.out, b.n) {
+        special |= head::special::TYPES_REACHED;
+    }
+    if special & head::special::REMOVE_ALL != 0
+        && delta::ability_reached(r.facts, r.prog, b.out, b.n)
+    {
+        special |= head::special::ABILITY_REACHED;
+    }
+    if b.n >= 2 && r.prog.has_part_filters() && delta::pt_reached(r.prog, b.out, b.n) {
+        special |= head::special::PT_REACHED;
     }
     Ok((b.n, special))
 }
@@ -669,17 +668,21 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     }
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
-    set_u16(o, head::SPECIAL, special);
+    set_u32(o, head::SPECIAL, special);
+    // The fresh mask carries the bit the pull reads with it (gx-state
+    // `set_dyn`): a dynamic condition may read a facet no stamp carries.
+    r.parts.dr.set_dyn(special & head::special::DYNAMIC != 0);
     if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
         x.copy_from_slice(&sum.to_le_bytes());
     }
+    write_reach_src(o, &*r.parts.ce_entries, n, r.parts.dr.s);
     Ok(n as u32)
 }
 
 // ---------------------------------------------------------------- durations
 
 mod durations;
-pub use durations::{Point, Watch, watch};
+pub use durations::{Point, Watch, reads_chars, watch};
 
 /// Whether any entry needs a layer the walk does not build (1b, 3,
 /// player effects; 613.8 dependencies are not built either).

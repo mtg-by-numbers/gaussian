@@ -479,18 +479,22 @@ func (c *canonGame) attackers() {
 }
 
 // blockers decomposes dirac's multi-step blocker declaration into one
-// canonical decision per creature in ascending ref order.
+// canonical decision per creature in ascending ref order. A declaration holds
+// one defending seat's picks: the kernel asks each defending player in turn, so
+// the loop stops at the seat it opened on and the caller's dispatch re-enters
+// here for the next defender with a fresh declared list (grain rule 7).
 func (c *canonGame) blockers() {
 	c.ctxAct, c.ctxSrc = 0, dirac.NoObj
 	var decided [dirac.MaxObj]bool
 	var declared []xcanon.Pick
+	seat := c.d.Player
 	c.declCached = false
 	c.declFactsErr = ""
 	defer func() {
 		c.declCached = false
 		c.declFactsErr = ""
 	}()
-	for !c.stopped && c.d.Kind == dirac.DkBlockers {
+	for !c.stopped && c.d.Kind == dirac.DkBlockers && c.d.Player == seat {
 		crs, doneAct, hasDone := c.undecidedCreatures(dirac.AkBlock, decided[:])
 		if c.stopped {
 			return

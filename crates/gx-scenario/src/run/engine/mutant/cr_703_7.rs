@@ -45,6 +45,9 @@ group! {
     /// A die's result is read wrongly: a life change after a roll goes
     /// the other way (CR 706.2, 706.4).
     DieResultMisread,
+    /// A step-begin watcher resolves at once as the step begins, like a
+    /// turn-based action: no `TriggerPend`, nothing on the stack (CR 703.1a).
+    StepWatcherResolvesAtOnce,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -61,6 +64,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CopyKeptAsCard, &["704.5e", "707.10a"]),
     (M::CoinSidesSwapped, &["705.1"]),
     (M::DieResultMisread, &["706.2", "706.4"]),
+    (M::StepWatcherResolvesAtOnce, &["703.1a"]),
 ];
 
 impl<G: Layout> Game<G> {
@@ -80,6 +84,7 @@ impl<G: Layout> Game<G> {
             Mutation::CoinSidesSwapped | Mutation::DieResultMisread => {
                 self.lives_after_chance(b, true);
             }
+            Mutation::StepWatcherResolvesAtOnce => self.resolve_step_watcher(b)?,
             _ => {}
         }
         Ok(())
@@ -144,5 +149,45 @@ impl<G: Layout> Game<G> {
                 self.set_life(i, to);
             }
         }
+    }
+
+    /// Resolves any trigger put on the stack as a new step began and clears
+    /// `TriggerPend`, as if the step-begin watcher ran as a turn-based action
+    /// (CR 703.1a).
+    fn resolve_step_watcher(&mut self, b: &Before) -> Result<(), Refusal> {
+        if self.g.regions().turn_plan.cursor == b.cursor || self.stack_len() == 0 {
+            return Ok(());
+        }
+        self.pass_until_stack_empty()?;
+        self.log.clear_kind(EventKind::TriggerPend as u8);
+        Ok(())
+    }
+
+    /// Passes priority around the table until the stack is empty (fixture
+    /// helper for mutants where a trigger or spell resolves without the stack).
+    pub(super) fn pass_until_stack_empty(&mut self) -> Result<(), Refusal> {
+        for _ in 0..32 {
+            if self.stack_len() == 0 {
+                return Ok(());
+            }
+            let Some(d) = self.pending()? else {
+                return Ok(());
+            };
+            if d.kind != gx_core::control::DecisionKind::Priority {
+                return Ok(());
+            }
+            let pass = crate::dsl::Action {
+                seat: crate::dsl::Seat(d.answerer),
+                verb: crate::dsl::Verb::Pass,
+                args: Vec::new(),
+            };
+            let ans = super::super::verbs::Answer {
+                want: gx_core::legal::code(gx_core::legal::class::PASS, 0),
+                alt: None,
+                kind: super::super::verbs::Kind::Verb,
+            };
+            self.answer(&pass, ans)?;
+        }
+        Ok(())
     }
 }

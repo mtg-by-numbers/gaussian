@@ -627,10 +627,17 @@ impl DerivedRegions<'_> {
     pub fn bump_ce_records(&mut self) {
         self.bump_view(CE_RECORDS);
     }
-    /// The fresh mask ([`FRESH_WORD`]).
+    /// The whole fresh word ([`FRESH_WORD`]): the eight view bits [`Self::fresh`]
+    /// returns, the rebuild-owed bits and [`Self::DYN`], which `gx-view`'s
+    /// `is_fresh` and `fresh_by_mask` both read.
+    #[inline]
+    pub fn fresh_mask(&self) -> u32 {
+        self.generation(64 + FRESH_WORD)
+    }
+    /// The fresh mask ([`FRESH_WORD`]): one bit per view.
     #[inline]
     pub fn fresh(&self) -> u32 {
-        self.generation(64 + FRESH_WORD) & 0xFF
+        self.fresh_mask() & 0xFF
     }
     /// True if view `v`'s last refresh failed, so its next pull rebuilds it
     /// in full (D4, D11).
@@ -657,11 +664,25 @@ impl DerivedRegions<'_> {
         }
     }
     /// Replaces the fresh mask: `gx-view`'s pull sets the bits of the views
-    /// it found or made fresh and clears their dependents' (D4).
+    /// it found or made fresh and clears their dependents' (D4). The rebuild
+    /// owed bits and [`Self::DYN`] are kept.
     #[inline]
     pub fn set_fresh(&mut self, m: u32) {
-        let owed = self.generation(64 + FRESH_WORD) & 0xFF00;
-        self.set_generation(64 + FRESH_WORD, owed | (m & 0xFF));
+        let keep = self.generation(64 + FRESH_WORD) & 0x1_FF00;
+        self.set_generation(64 + FRESH_WORD, keep | (m & 0xFF));
+    }
+    /// The fresh-mask bit a `ce` build sets when it recorded a dynamic static
+    /// condition (gx-view's `ce::head::special::DYNAMIC`, CR 611.3a): the
+    /// pull reads it with the mask word it already loads, and such a program
+    /// never takes the fast path (a condition may read a facet no stamp
+    /// carries, a seat's `LIFE`).
+    pub const DYN: u32 = 1 << 16;
+    /// Records whether the last `ce` build held a dynamic static condition.
+    #[inline]
+    pub fn set_dyn(&mut self, on: bool) {
+        let w = self.generation(64 + FRESH_WORD);
+        let w = if on { w | Self::DYN } else { w & !Self::DYN };
+        self.set_generation(64 + FRESH_WORD, w);
     }
     /// Clears the fresh bits `views`.
     #[inline]

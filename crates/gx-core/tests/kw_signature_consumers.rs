@@ -495,7 +495,8 @@ fn changeling_all_zones_layers_and_non_creature_exclusion() {
     };
     goblin_filter.atoms_n = 1;
     let e_bf = chars::get(&v, usize::from(bf.slot)).unwrap();
-    let cand = chars::candidate(&prog, &e_bf, bf.to_u32(), &goblin_filter);
+    let slot = w.g.regions().slots.get(usize::from(bf.slot));
+    let cand = chars::candidate(&prog, &e_bf, bf.to_u32(), &goblin_filter, slot);
     assert!(gx_prog::filter::test(
         &goblin_filter,
         &cand,

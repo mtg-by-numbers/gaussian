@@ -10,6 +10,12 @@ use crate::store::d05_cast_resolve::LinkedAbilityRecord as Rec;
 
 const SIZE: usize = 8;
 
+/// Lowest link id reserved for engine marks (chosen type/colour, unearth,
+/// echo, exert, ring level, and per-turn marks `>= 0x8000`). CR 607
+/// card-ability links live below this (`0x0000..=0x00FF`) and may outlive
+/// their owner, so reclamation never touches them.
+const ENGINE_MARK_MIN: u16 = 0x7F00;
+
 fn to_bytes(r: &Rec) -> [u8; SIZE] {
     let mut b = [0u8; SIZE];
     b[0..4].copy_from_slice(&r.owner.to_le_bytes());
@@ -41,7 +47,7 @@ impl<B: MarkOps> Regions<'_, B> {
             .get(row)
             .map(to_bytes)
             .ok_or(EmitError::BadOperand(K::LinkSet))?;
-        self.save(region::POOLS, pool::LINKS, SIZE * row, &prior, batch)
+        self.save::<{ region::POOLS }>(pool::LINKS, SIZE * row, &prior, batch)
     }
 
     fn save_link_free(&mut self, row: usize, batch: u16) -> Result<(), EmitError> {
@@ -49,13 +55,21 @@ impl<B: MarkOps> Regions<'_, B> {
             return Ok(());
         }
         let w = self.links_free.get(row / 32).copied().unwrap_or(0);
-        self.save(
-            region::POOLS,
-            pool::LINKS_FREE,
-            4 * (row / 32),
-            &w.to_le_bytes(),
-            batch,
-        )
+        self.save::<{ region::POOLS }>(pool::LINKS_FREE, 4 * (row / 32), &w.to_le_bytes(), batch)
+    }
+
+    /// Cold fallback when `links_free` has no free row: reclaims the lowest
+    /// row holding a dead engine-mark record (`link >= ENGINE_MARK_MIN`) whose
+    /// owner `ObjRef` no longer resolves (CR 400.7), preserving CR 607
+    /// card-ability links (`0x0000..=0x00FF`).
+    #[cold]
+    #[inline(never)]
+    fn reclaim_dead_mark(&self) -> Option<usize> {
+        (0..self.links.len()).find(|&i| {
+            self.links
+                .get(i)
+                .is_some_and(|r| r.link >= ENGINE_MARK_MIN && self.live(r.owner).is_err())
+        })
     }
 
     /// `LinkSet`: the owner must be live (CR 400.7).
@@ -70,12 +84,12 @@ impl<B: MarkOps> Regions<'_, B> {
             need: 1,
             free: 0,
         });
-        let fresh = found.is_none();
-        let row = match found {
-            Some(i) => i,
-            None => (0..self.links.len())
-                .find(|&i| !used(self.links_free, i))
-                .ok_or(full)?,
+        let (row, fresh) = match found {
+            Some(i) => (i, false),
+            None => match (0..self.links.len()).find(|&i| !used(self.links_free, i)) {
+                Some(i) => (i, true),
+                None => (self.reclaim_dead_mark().ok_or(full)?, false),
+            },
         };
         self.save_link(row, ev.batch)?;
         if fresh {

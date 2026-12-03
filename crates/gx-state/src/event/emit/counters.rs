@@ -9,7 +9,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if restamp {
             self.save_header(header_at::NEXT_TS, 4, ev)?;
         }
-        let ts = *self.next_ts;
+        let ts = self.header.next_ts;
         if let Some(x) = self.counter_spill.get_mut(ci) {
             x.cell = v;
             if restamp {
@@ -17,7 +17,7 @@ impl<B: MarkOps> Regions<'_, B> {
             }
         }
         if restamp {
-            *self.next_ts = ts.wrapping_add(1);
+            self.header.next_ts = ts.wrapping_add(1);
         }
         Ok(())
     }
@@ -69,6 +69,10 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let si = self.live(ev.a)?;
+        // CR 122.1: an ability cannot have counters (`counters_1` carries event amount).
+        if self.slots[si].stack_source != 0 {
+            return Err(EmitError::BadOperand(k));
+        }
         let t = Touched {
             slot: Some(si as u16),
             ..Touched::default()
@@ -183,8 +187,8 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         // A keyword counter takes the next CR 613.7c timestamp (06).
         let stamp = if keyword {
-            let ts = *self.next_ts;
-            *self.next_ts = ts.wrapping_add(1);
+            let ts = self.header.next_ts;
+            self.header.next_ts = ts.wrapping_add(1);
             ts
         } else {
             0

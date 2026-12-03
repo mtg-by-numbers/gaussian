@@ -94,6 +94,9 @@ pub struct TriggerRow {
     pub filter: gx_prog::filter::Filter,
     /// Its routine.
     pub ops: Vec<Op>,
+    /// One `ADD_MANA` constant per entry: (mana type WUBRG C as 0 to 5, amount);
+    /// the program puts their words before `words`, as for an activated ability.
+    pub adds: Vec<(u8, u8)>,
     /// Its routine's constant words (encoded filters).
     pub words: Vec<u32>,
     /// Target specifications, chosen as it is put on the stack (CR 603.3d).
@@ -104,6 +107,12 @@ pub struct TriggerRow {
     pub cond: spell::Cond,
     /// "One or more" batch trigger (CR 603.2c); `this` also carries `BATCH`/`GROUP`.
     pub batch: bool,
+    /// How many modes this trigger chooses one of (CR 603.3c, 700.2a); 0 when
+    /// it is not modal.
+    pub modes: u8,
+    /// A modal trigger's first target index of each mode, then the total
+    /// (CR 603.3c, 700.2c); empty when it is not modal.
+    pub mode_targets: Vec<u8>,
 }
 
 impl Default for TriggerRow {
@@ -116,11 +125,14 @@ impl Default for TriggerRow {
             this: this::ANY,
             filter: gx_prog::filter::Filter::ANY,
             ops: Vec::new(),
+            adds: Vec::new(),
             words: Vec::new(),
             targets: Vec::new(),
             regs: 0,
             cond: spell::Cond::NONE,
             batch: false,
+            modes: 0,
+            mode_targets: Vec::new(),
         }
     }
 }
@@ -192,6 +204,9 @@ pub struct Row {
     /// A modal spell's first target index of each mode, then the total
     /// (CR 700.2c, 601.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
+    /// How many modes its spell chooses and its per-extra-mode surcharge
+    /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
+    pub mode_pick: spell::ModePick,
     /// Prototype inset characteristics (CR 719.2, 719.5; [`crate::proto`]).
     pub proto: Option<crate::proto::Proto>,
     /// Class enchantment per-ability minimum levels and level-up bars (CR 717.2a, 717.3; [`crate::class`]).
@@ -246,6 +261,9 @@ fn ability_row(
     }
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
+    }
+    if parts::has_modal_pick(&body.effects) {
+        return Err("engine:modes pick".into());
     }
     let targets = body
         .targets
@@ -360,7 +378,9 @@ fn zone_change(from: Option<Zone>, to: Zone) -> Result<On, Refusal> {
 }
 
 /// Compiles one triggered ability (CR 603.1): event, relations, filter and
-/// routine. Refuses mana abilities (CR 605.1b) and stray event-group reads.
+/// routine. A trigger never reaches here from a mana-ability event (the front
+/// lowers none), so a routine that adds mana is an ordinary triggered ability
+/// (CR 605.1b, 605.5); stray event-group reads are refused.
 pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<TriggerRow, Refusal> {
     use TriggerEvent as T;
     let batch = matches!(ev, T::Batch(_));
@@ -384,6 +404,9 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
     }
+    if parts::has_modal_pick(&body.effects) {
+        return Err("engine:modes pick".into());
+    }
     let targets = body
         .targets
         .iter()
@@ -391,6 +414,7 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         .collect::<Result<Vec<_>, _>>()?;
     let (mut this, rest) = this_of(objects);
     let filter = filter::compile(&rest, Site::Other, st)?;
+    let (modes, mode_targets) = parts::trigger_modes(body, targets.len())?;
     let c = routine::compile(body, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
@@ -398,11 +422,8 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
     if c.x {
         return Err("compile:X in a trigger".into());
     }
-    if c.reads_group && !(batch && routine::carries_group(&on)) {
+    if c.reads_group && !routine::carries_group(&on) {
         return Err("engine:event group without a batch of objects".into());
-    }
-    if !c.adds.is_empty() {
-        return Err("engine:triggered mana ability".into());
     }
     this |= (u8::from(batch) * this::BATCH) | (u8::from(c.reads_group) * this::GROUP);
     if let T::Damage(x) = ev {
@@ -414,11 +435,14 @@ pub fn trigger_row(ev: &TriggerEvent, body: &Body, st: &Subtypes) -> Result<Trig
         this,
         filter,
         ops: c.ops,
+        adds: c.adds,
         words: c.words,
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         cond: routine::trigger_cond_on(body, on, st)?,
         batch,
+        modes,
+        mode_targets,
     })
 }
 
@@ -446,11 +470,7 @@ fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<(), Refusal> 
     row.adds = r.adds;
     row.words = r.words;
     row.regs = r.regs.max(row.targets.len() as u8).max(1);
-    if let [gx_ir::effect::Effect::Modal(m)] = b.effects.as_slice() {
-        row.modes = u8::try_from(m.modes.len()).map_err(|_| "engine:modes")?;
-        row.mode_targets = m.modes.iter().map(|(first, _)| *first).collect();
-        row.mode_targets.push(row.targets.len() as u8);
-    }
+    parts::spell_modes(row, b)?;
     Ok(())
 }
 
@@ -658,6 +678,10 @@ fn produced(c: &Card, choices: bool) -> u8 {
                     Effect::AddManaChoice { colours, .. } if choices || colours.len() < 5 => {
                         colours.clone()
                     }
+                    // A restricted production still prints its symbol (CR
+                    // 106.6, 903.4): "{T}: add {W}, spend only on Angel
+                    // spells" puts W in its commander's identity.
+                    Effect::AddManaMore(x) => x.mana.iter().map(|(m, _)| *m).collect(),
                     _ => continue,
                 };
                 out |= types

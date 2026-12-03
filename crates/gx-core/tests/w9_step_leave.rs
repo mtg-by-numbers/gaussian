@@ -553,9 +553,9 @@ fn a_leaver_that_only_controls_the_aura_exiles_nothing() {
     let bf = zone::battlefield(n4::N);
     let bear = w.put(CARD, 0, bf);
     let clasp = w.put(CLASP, 2, bf);
-    // Seized first, then attached (a new timestamp, CR 613.7e), so the
-    // Aura's effect applies after the seizure: CR 613.8's dependency order
-    // is not built, timestamp order stands in.
+    // Seized first, then attached (a new timestamp, CR 613.7e): the seizure
+    // is a provider of the Aura's effect (CR 613.8a), so dependency order
+    // and timestamp order agree here.
     w.seize(0, clasp, 1);
     w.attach(clasp, bear);
     w.settled(&[(clasp, 1), (bear, 1)]);

@@ -125,7 +125,7 @@ impl super::hooks::Hooks for M {
                 let now = gx_state::zone::header_of(p.index, z).map_or(0, |h| p.zones[h].len as usize);
                 if was == Some(0) && now > 0 {
                     p.turn_plan.active = (p.turn_plan.active + 1) % seats;
-                    if let Some(a) = p.seat_fields.get_mut(offset_of!(SeatHeader, active)) {
+                    if let Some(a) = p.header.seat_fields.get_mut(offset_of!(SeatHeader, active)) {
                         *a = (*a + 1) % seats;
                     }
                 }

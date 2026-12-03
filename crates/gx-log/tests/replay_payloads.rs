@@ -411,3 +411,96 @@ fn shield_add_replays_body() {
     drop(rec);
     assert_eq!(armed.disarm(), 0);
 }
+
+/// `TargetLki` (CR 608.2h, 400.7) stages its 32-word `lki.toml` image
+/// through the `Full` log at a non-zero offset and replays to the same
+/// store and chain hash.
+#[test]
+fn target_lki_replays() {
+    big(target_lki_replays_body);
+}
+
+fn target_lki_replays_body() {
+    use gx_state::event::emit::{
+        RESOLVE_KIND, RESOLVE_OBJ, TRIG_LKI_WORDS, bytes_to_words, frame_bytes, frame_set,
+        lki_to_bytes, set_tail,
+    };
+    use gx_state::journal::Full;
+    use gx_state::store::d01_store_identity_zones::Lki;
+    use gx_state::store::d04_control_stack::FrameResolve;
+    use gx_state::zone::Cause;
+
+    let mut live = n4::Store::EMPTY;
+    let mut d = Box::new(n4::Derived::ZERO);
+    // A hand card pushed as a spell, and a `Resolve` frame naming it with
+    // lki_n = 1 (k = 0), as target_lki.rs builds.
+    let set = |g: &mut n4::Store, d: &mut n4::Derived, at: usize, width: usize, v: u64| {
+        let ev = Event::new(EventKind::FrameSet, 0)
+            .with_b(v as u32)
+            .with_a((v >> 32) as u32)
+            .with_c(frame_set(at as u16, width));
+        emit::<NoJournal, (), n4::Store>(g, d, &mut (), &ev, &[]).unwrap();
+    };
+    let mk = Event::zone_move(
+        0,
+        16,
+        zone::pack_dest(zone::hand(0), Pos::Bottom),
+        Cause::Create,
+    )
+    .with_b(200);
+    let hand = emit::<NoJournal, (), n4::Store>(&mut live, &mut d, &mut (), &mk, &[]).unwrap();
+    let spell = Event::new(EventKind::PushSpell, 1)
+        .with_a(hand.to_u32())
+        .with_seat(0);
+    let spell = emit::<NoJournal, (), n4::Store>(&mut live, &mut d, &mut (), &spell, &[])
+        .unwrap()
+        .to_u32();
+    let push = |size: usize, kind: u8| {
+        Event::new(EventKind::FramePush, 0)
+            .with_a(NO_BODY)
+            .with_c(frame_bytes(kind, size, 0))
+    };
+    emit::<NoJournal, (), n4::Store>(&mut live, &mut d, &mut (), &push(16, 0), &[]).unwrap();
+    emit::<NoJournal, (), n4::Store>(
+        &mut live,
+        &mut d,
+        &mut (),
+        &push(FrameResolve::SIZE + 8 + Lki::SIZE, RESOLVE_KIND),
+        &[],
+    )
+    .unwrap();
+    let t = 16 + FrameResolve::SIZE;
+    set(&mut live, &mut d, 16 + RESOLVE_OBJ, 4, u64::from(spell));
+    set(&mut live, &mut d, t + set_tail::K, 1, 0);
+    set(&mut live, &mut d, t + set_tail::LKI_N, 1, 1);
+    let entry = t + 8;
+
+    let armed = check::arm();
+    let mut rec = Record::new(live);
+    let mut l = Lki {
+        old: 0x0102_0304,
+        ..Lki::ZERO
+    };
+    l.refs = 2;
+    l.chars_copy.fill(0xCD);
+    let img = lki_to_bytes(&l);
+    let mut words = [0u16; TRIG_LKI_WORDS + 3];
+    assert!(bytes_to_words(&img, &mut words[3..]));
+    let id = next_batch(&mut live).unwrap();
+    let ev = Event::new(EventKind::TargetLki, id)
+        .with_a(3)
+        .with_b(spell)
+        .with_c(0);
+    emit::<Full, Record<n4::Store>, n4::Store>(&mut live, &mut d, &mut rec, &ev, &words).unwrap();
+    assert_eq!(rec.bodies().len(), 1 + 2 + TRIG_LKI_WORDS);
+    // The entry is written with `refs` forced to 0.
+    let mut want = img;
+    want[core::mem::offset_of!(Lki, refs)] = 0;
+    assert_eq!(&live.frames[entry..entry + Lki::SIZE], &want[..]);
+
+    let r = verify(&rec, &live).expect("replay");
+    assert_eq!(r.events, 1);
+    assert_eq!(&r.store.frames[entry..entry + Lki::SIZE], &want[..]);
+    drop(rec);
+    assert_eq!(armed.disarm(), 0);
+}

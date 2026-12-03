@@ -4,6 +4,7 @@
 """
 
 import contextlib
+import gzip
 import io
 import json
 import os
@@ -16,8 +17,10 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import coverage as cov  # noqa: E402
+import ever as cov_ever  # noqa: E402
 
 FIXTURE_LCOV = HERE / "fixtures" / "sample.lcov"
+FIXTURE_MISSED = HERE / "fixtures" / "sample.missed.txt"
 SYNTH_ROOT = Path("/repo")
 
 
@@ -303,6 +306,229 @@ class MissingToolsSkipTests(unittest.TestCase):
             self.assertEqual(env["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"], "16")
             self.assertEqual(env["CARGO_TARGET_DIR"], str(target_dir))
             self.assertTrue(env["LLVM_PROFILE_FILE"].startswith(str(target_dir)))
+
+
+class ForeignLcovAndMutantsTsvTests(unittest.TestCase):
+    @staticmethod
+    def _populate_fixture_tree(tree):
+        for rel in (
+            "crates/gx-core/src/alpha.rs",
+            "crates/gx-core/src/sub/beta.rs",
+            "crates/gx-state/src/gamma.rs",
+            "crates/gx-view/src/delta.rs",
+            "crates/gx-core/tests/unit.rs",
+            "tools/helper/misc.rs",
+        ):
+            p = tree / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("", encoding="utf-8")
+
+    def test_mutants_joins_foreign_prefix_sample_lcov(self):
+        with WorkspaceTempDir("foreign-lcov") as tmp:
+            tree = tmp / "tree"
+            self._populate_fixture_tree(tree)
+            raw = FIXTURE_LCOV.read_text(encoding="utf-8")
+            foreign = raw.replace("SF:/repo/", "SF:/foreign/ci/checkout/")
+            lcov_path = tmp / "all.lcov"
+            lcov_path.write_text(foreign, encoding="utf-8")
+
+            parser = cov.build_parser()
+            args = parser.parse_args(
+                ["mutants", "--missed", str(FIXTURE_MISSED), "--lcov", str(lcov_path)]
+            )
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cov.cmd_mutants(args, root=tree)
+            self.assertEqual(rc, 0)
+            doc = json.loads((tmp / "mutants-coverage.json").read_text(encoding="utf-8"))
+            self.assertGreater(doc["counts"]["unreached"] + doc["counts"]["reached"], 0)
+            self.assertEqual(
+                doc["counts"],
+                {"unreached": 2, "reached": 2, "unknown": 2, "total": 6},
+            )
+
+    def test_parse_lcov_normalizes_longest_repo_suffix_and_counts_skipped(self):
+        with WorkspaceTempDir("longest-suffix") as tmp:
+            tree = tmp / "tree"
+            self._populate_fixture_tree(tree)
+            nested_file = tree / "crates" / "gx-core" / "src" / "tools" / "mod.rs"
+            nested_file.parent.mkdir(parents=True, exist_ok=True)
+            nested_file.write_text("", encoding="utf-8")
+
+            raw = FIXTURE_LCOV.read_text(encoding="utf-8")
+            foreign = raw.replace("SF:/repo/", "SF:/foreign/ci/checkout/")
+            stats = {}
+            parsed = cov.parse_lcov(foreign, root=tree, stats=stats)
+            self.assertIn("crates/gx-core/src/alpha.rs", parsed)
+            # /rustc/deadbeef/library/core/src/option.rs has no top-level repo dir suffix.
+            self.assertEqual(stats.get("skipped"), 1)
+
+            # Longest suffix rule: crates/ wins over inner tools/ segment.
+            nested_lcov = (
+                "SF:/other/work/crates/gx-core/src/tools/mod.rs\n"
+                "DA:1,2\n"
+                "end_of_record\n"
+            )
+            nested_stats = {}
+            nested_parsed = cov.parse_lcov(nested_lcov, root=tree, stats=nested_stats)
+            self.assertEqual(list(nested_parsed.keys()), ["crates/gx-core/src/tools/mod.rs"])
+            self.assertEqual(nested_stats.get("skipped"), 0)
+
+    def test_mutants_joins_survivors_tsv_and_skips_header(self):
+        with WorkspaceTempDir("survivors-tsv") as tmp:
+            lcov_path = tmp / "all.lcov"
+            lcov_path.write_text(FIXTURE_LCOV.read_text(encoding="utf-8"), encoding="utf-8")
+            tsv_path = tmp / "mutants-survivors.tsv"
+            tsv_path.write_text(
+                "file\tline\toperator\tshard\n"
+                "crates/gx-core/src/alpha.rs\t84\treplace == with != in alpha_branch\t1/4\n"
+                "crates/gx-core/src/alpha.rs\t10\treplace + with - in alpha_entry\t1/4\n",
+                encoding="utf-8",
+            )
+            parser = cov.build_parser()
+            args = parser.parse_args(
+                ["mutants", "--missed", str(tsv_path), "--lcov", str(lcov_path)]
+            )
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cov.cmd_mutants(args, root=SYNTH_ROOT)
+            self.assertEqual(rc, 0)
+            doc = json.loads((tmp / "mutants-coverage.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                doc["counts"],
+                {"unreached": 1, "reached": 1, "unknown": 0, "total": 2},
+            )
+            self.assertEqual(doc["unreached"][0]["line"], 84)
+            self.assertEqual(doc["reached"][0]["line"], 10)
+
+
+class TruncatedEverStateTests(unittest.TestCase):
+    def _make_tree_and_out(self, tmp):
+        tree = tmp / "tree"
+        src = tree / "crates" / "gx-core" / "src" / "a.rs"
+        src.parent.mkdir(parents=True, exist_ok=True)
+        src.write_text("fn a() {\n    let x = 1;\n}\n", encoding="utf-8")
+        out_dir = tmp / "out"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        lcov_text = f"SF:{src.as_posix()}\nDA:2,1\nend_of_record\n"
+        (out_dir / "all.lcov").write_text(lcov_text, encoding="utf-8")
+        summary = cov.build_summary(
+            "a" * 40,
+            "2026-12-02T00:00:00Z",
+            {"scenarios": {"status": "ok", "crates": {"gx-core": [1, 1]}}},
+            {"gx-core": [1, 1]},
+            {"crates/gx-core/src/a.rs": [1, 1]},
+        )
+        (out_dir / "summary.json").write_text(cov.dump_summary(summary), encoding="utf-8")
+        return tree, out_dir
+
+    def test_truncated_and_corrupt_ever_gz_warns_and_handles_missing_behavior(self):
+        with WorkspaceTempDir("truncated-ever") as tmp:
+            tree, out_dir = self._make_tree_and_out(tmp)
+            valid_gz = gzip.compress(
+                b'{"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","keys":{},"schema":1}\n',
+                mtime=0,
+            )
+            cases = [
+                ("truncated.json.gz", valid_gz[: len(valid_gz) // 2]),
+                ("corrupt.json.gz", valid_gz[:10] + b"\xff\xff\xff\xff" + valid_gz[14:]),
+            ]
+            parser = cov.build_parser()
+            for fname, bad_bytes in cases:
+                bad_path = tmp / fname
+                bad_path.write_bytes(bad_bytes)
+
+                # coverage.py ever: behave as for a missing state file (restart, rc=0) + warning naming file
+                ever_out_cov = tmp / f"out-cov-{fname}"
+                cov_out, cov_err = io.StringIO(), io.StringIO()
+                args = parser.parse_args(
+                    ["ever", "--out", str(out_dir), "--ever", str(bad_path), "--ever-out", str(ever_out_cov)]
+                )
+                with contextlib.redirect_stdout(cov_out), contextlib.redirect_stderr(cov_err):
+                    rc = cov.cmd_ever(args, root=tree)
+                self.assertEqual(rc, 0, fname)
+                self.assertIn("(restarted)", cov_out.getvalue(), fname)
+                err_lines = [ln for ln in cov_err.getvalue().splitlines() if ln.strip()]
+                self.assertEqual(len(err_lines), 1, err_lines)
+                self.assertIn(str(bad_path), err_lines[0])
+
+                # ever.py main: behave as for a missing state file (restart, rc=0) + warning naming file
+                ever_out_cli = tmp / f"out-cli-{fname}"
+                ev_out, ev_err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(ev_out), contextlib.redirect_stderr(ev_err):
+                    rc = cov_ever.main(
+                        [
+                            "--lcov",
+                            str(out_dir / "all.lcov"),
+                            "--commit",
+                            "a" * 40,
+                            "--ever",
+                            str(bad_path),
+                            "--ever-out",
+                            str(ever_out_cli),
+                            "--root",
+                            str(tree),
+                        ]
+                    )
+                self.assertEqual(rc, 0, fname)
+                self.assertIn("(restarted)", ev_out.getvalue(), fname)
+                ev_err_lines = [ln for ln in ev_err.getvalue().splitlines() if ln.strip()]
+                self.assertEqual(len(ev_err_lines), 1, ev_err_lines)
+                self.assertIn(str(bad_path), ev_err_lines[0])
+
+                # coverage.py ratchet: behave as for a missing base ever file (rc=1) + warning naming file
+                rt_out, rt_err = io.StringIO(), io.StringIO()
+                rt_args = parser.parse_args(
+                    ["ratchet", "--out", str(out_dir), "--base-ever", str(bad_path)]
+                )
+                with contextlib.redirect_stdout(rt_out), contextlib.redirect_stderr(rt_err):
+                    rc = cov.cmd_ratchet(rt_args, root=tree, env={})
+                self.assertEqual(rc, 1, fname)
+                rt_err_lines = [ln for ln in rt_err.getvalue().splitlines() if ln.strip()]
+                self.assertEqual(len(rt_err_lines), 1, rt_err_lines)
+                self.assertIn(str(bad_path), rt_err_lines[0])
+
+
+class NormalizeRepoPathTests(unittest.TestCase):
+    def test_rejects_target_generated_and_foreign_unbacked_paths(self):
+        with WorkspaceTempDir("norm-path") as tmp:
+            real_file = tmp / "crates" / "gx-core" / "src" / "real.rs"
+            real_file.parent.mkdir(parents=True, exist_ok=True)
+            real_file.write_text("pub fn ok() {}\n", encoding="utf-8")
+
+            # Generated file under target/ containing an interior crates/ segment must be None.
+            gen_path = f"{tmp.as_posix()}/target/coverage/build/pkg-abc/out/crates/gen.rs"
+            self.assertIsNone(cov.normalize_repo_path(gen_path, root=tmp))
+
+            # Foreign cargo registry path containing an interior tools/ segment must be None.
+            reg_path = "/cargo/registry/src/pkg/tools/helper.rs"
+            self.assertIsNone(cov.normalize_repo_path(reg_path, root=tmp))
+            dot_reg_path = "/home/ci/.cargo/registry/src/index/tools/foo.rs"
+            self.assertIsNone(cov.normalize_repo_path(dot_reg_path, root=tmp))
+
+            # Both skipped paths increment stats['skipped'] in parse_lcov.
+            lcov = (
+                f"SF:{gen_path}\nDA:1,1\nend_of_record\n"
+                f"SF:{reg_path}\nDA:1,1\nend_of_record\n"
+            )
+            stats = {}
+            parsed = cov.parse_lcov(lcov, root=tmp, stats=stats)
+            self.assertEqual(parsed, {})
+            self.assertEqual(stats.get("skipped"), 2)
+
+            # Legitimate worktree path pointing to a real file under root maps cleanly;
+            # a foreign path whose suffix does not exist under root returns None.
+            self.assertEqual(
+                cov.normalize_repo_path(
+                    "/other/checkout/crates/gx-core/src/real.rs", root=tmp
+                ),
+                "crates/gx-core/src/real.rs",
+            )
+            self.assertIsNone(
+                cov.normalize_repo_path(
+                    "/other/checkout/crates/gx-core/src/missing.rs", root=tmp
+                )
+            )
 
 
 if __name__ == "__main__":

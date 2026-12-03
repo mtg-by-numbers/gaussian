@@ -5,20 +5,23 @@
 //!
 //! The log bytes must not change: a recording log takes exactly the rows and
 //! staged words it took before the mask. `a_mixed_stream_records_the_same_bytes`
-//! pins a checksum of a 220-row stream's rows and staged words, measured on
-//! origin/main before the change.
+//! pins a checksum of the stream's rows and staged words, measured on
+//! origin/main before the change; it moves only where main adds a kind to the
+//! stream (`TargetLki`, which main stages), the pin re-measured with it.
 
 gx_alloc::install!();
 
 use gx_state::event::emit::library_order::order_head;
 use gx_state::event::emit::{
-    NO_BODY, NO_LKI, RECORD_WORDS, SHIELD_WORDS, STAGED_KINDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS,
-    bytes_to_words, delayed_to_bytes, frame_bytes, mana, pend, pending_to_bytes, record_to_words,
-    shield_to_words,
+    NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS, STAGED_KINDS,
+    TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set,
+    lki_to_bytes, mana, pend, pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::{Event, EventKind as K, FOLDED, SourceFlag, emit};
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark, StagedLog};
 use gx_state::rng::Xoshiro256;
+use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::d08_triggers::{Delayed, Pending};
@@ -157,10 +160,11 @@ fn pending() -> Vec<u16> {
     v
 }
 
-/// Ten rounds of 22 rows, every staged kind among them (`Shuffle` from the
+/// Ten rounds of 27 rows, every staged kind among them (`Shuffle` from the
 /// generator and from a payload, `LibraryOrder`, `FramePush` with and
 /// without a body, `CeAdd`, `ShieldAdd`, `DelayedAdd`, `TriggerPend`,
-/// `PendingLki`) and thirteen rows of eleven kinds that stage nothing.
+/// `PendingLki`, `TargetLki`) and thirteen rows of eleven kinds that stage
+/// nothing.
 fn stream(g: &mut St, d: &mut Dv, log: &mut Rec) {
     let mut put = |g: &mut St, d: &mut Dv, ev: Event, p: &[u16]| {
         emit::<Full, Rec, St>(g, d, log, &ev, p).expect("emit");
@@ -219,6 +223,49 @@ fn stream(g: &mut St, d: &mut Dv, log: &mut Rec) {
             Event::new(K::PendingLki, b).with_a(0).with_c(0),
             &image,
         );
+        // A `Resolve` frame naming a target (`b`), so a `TargetLki` row has an
+        // entry to write: the frame carries no body, and two `FrameSet` rows
+        // name the resolving object and its one target LKI entry.
+        let size = FrameResolve::SIZE + 8 + Lki::SIZE;
+        put(
+            g,
+            d,
+            Event::new(K::FramePush, 0)
+                .with_a(NO_BODY)
+                .with_c(frame_bytes(RESOLVE_KIND, size, 0)),
+            &[],
+        );
+        let at = g.control.top as usize;
+        put(
+            g,
+            d,
+            Event::new(K::FrameSet, 0)
+                .with_b(perm)
+                .with_c(frame_set((at + RESOLVE_OBJ) as u16, 4)),
+            &[],
+        );
+        let lki_n = (at + FrameResolve::SIZE + set_tail::LKI_N) as u16;
+        put(
+            g,
+            d,
+            Event::new(K::FrameSet, 0)
+                .with_b(1)
+                .with_c(frame_set(lki_n, 1)),
+            &[],
+        );
+        let mut img = [0u16; TRIG_LKI_WORDS];
+        let lki = Lki {
+            old: 0x0102_0304,
+            ..Lki::ZERO
+        };
+        assert!(bytes_to_words(&lki_to_bytes(&lki), &mut img));
+        put(
+            g,
+            d,
+            Event::new(K::TargetLki, b).with_a(0).with_b(perm).with_c(0),
+            &img,
+        );
+        put(g, d, Event::new(K::FramePop, 0), &[]);
         put(g, d, Event::new(K::TriggerPut, b).with_c(0), &[]);
         let two = mana::word(mana::key(0, 1, mana::GENERIC), 2);
         put(
@@ -245,7 +292,7 @@ fn stage_runs_for_exactly_the_staged_kinds() {
     let (mut g, mut d) = board();
     let mut log = Rec::default();
     stream(&mut g, &mut d, &mut log);
-    assert_eq!(log.rows.len(), 220);
+    assert_eq!(log.rows.len(), 270);
     let mut seen = 0u128;
     for (ev, &staged) in log.rows.iter().zip(&log.staged_row) {
         assert_eq!(staged, stages(ev), "{ev:?}");
@@ -261,16 +308,19 @@ fn stage_runs_for_exactly_the_staged_kinds() {
     assert!(unstaged >= 11, "{unstaged} kinds that stage nothing");
 }
 
-/// The rows and staged words of the stream, as a checksum measured on
-/// origin/main before the mask: the change keeps the log byte for byte.
+/// The rows and staged words of the stream, as a checksum: the change keeps
+/// the log byte for byte, so the pin moves only when the stream gains a row
+/// (`TargetLki`, which main stages; re-measured with it on the merge).
 #[test]
 fn a_mixed_stream_records_the_same_bytes() {
     let (mut g, mut d) = board();
     let mut log = Rec::default();
     stream(&mut g, &mut d, &mut log);
-    assert_eq!(log.staged.len(), 90, "nine staged rows a round");
+    assert_eq!(log.staged.len(), 100, "ten staged rows a round");
     assert_eq!(checksum(&log), STREAM_SUM);
 }
 
-/// [`checksum`] of the stream on origin/main.
-const STREAM_SUM: u64 = 0x8a6f_c4a3_420e_de9c;
+/// [`checksum`] of the stream: on origin/main before the mask it was
+/// `0x8a6f_c4a3_420e_de9c` over 220 rows, and the mask left it there; the
+/// merge adds main's `TargetLki` rows, so it is re-measured here.
+const STREAM_SUM: u64 = 0xd255_e833_02d0_1f01;

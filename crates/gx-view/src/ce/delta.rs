@@ -249,7 +249,10 @@ fn reaches(f: &Facts<'_>, prog: &dyn Program, y: &CeEntry, x: usize) -> bool {
     if p.filter.attached {
         return f.slots.get(src).and_then(|s| f.resolve(s.attached)) == Some(x);
     }
-    !(p.filter.self_only || p.cda) || src == x
+    if p.filter.self_only || p.cda {
+        return src == x;
+    }
+    !(p.filter.other && src == x)
 }
 
 /// Whether some static control entry's source can be reached by another
@@ -276,4 +279,134 @@ pub(super) fn control_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n:
                         && control(j).is_some_and(|y| reaches(f, prog, &y, x.src as u16 as usize))
                 })
         })
+}
+
+/// Whether some layer-4 entry's filter reads card types or subtypes that
+/// another layer-4 entry of the same CDA class writes (CR 613.8a): gates
+/// `head::special::TYPES_REACHED` so games with no such pair stay on the plain
+/// timestamp loop.
+pub(super) fn types_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let start = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < layer::L4)
+        .count();
+    let end = start
+        + (start..n)
+            .take_while(|&i| super::layer_at(ents, i) == layer::L4)
+            .count();
+    let decode = |i: usize| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let p = super::part_of(prog, e.routine, e.part)?;
+        Some((e, p))
+    };
+    for i in start..end {
+        let Some((ex, px)) = decode(i) else {
+            continue;
+        };
+        let r = crate::chars::dep_reads_types(prog, &ex, &px);
+        if r == 0 {
+            continue;
+        }
+        for j in start..end {
+            if j == i {
+                continue;
+            }
+            if let Some((ey, py)) = decode(j)
+                && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
+                && crate::chars::dep_writes_types(py.op) & r != 0
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether some layer-6 `RemoveAll` entry's scope can reach the source of
+/// another layer-6 static entry of the same CDA class (CR 613.8a, 613.1f):
+/// gates `head::special::ABILITY_REACHED` so games with no such pair stay on
+/// the plain timestamp loop.
+pub(super) fn ability_reached(f: &Facts<'_>, prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let start = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < layer::L6)
+        .count();
+    let end = start
+        + (start..n)
+            .take_while(|&i| super::layer_at(ents, i) == layer::L6)
+            .count();
+    let decode = |i: usize| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let p = super::part_of(prog, e.routine, e.part)?;
+        Some((e, p))
+    };
+    for i in start..end {
+        let Some((ex, _)) = decode(i) else {
+            continue;
+        };
+        if ex.record != NO_RECORD {
+            continue;
+        }
+        let src = ex.src as u16 as usize;
+        for j in start..end {
+            if j == i {
+                continue;
+            }
+            if let Some((ey, py)) = decode(j)
+                && py.op == Op::RemoveAll
+                && ey.effect != ex.effect
+                && (ey.flags & flag::CDA) == (ex.flags & flag::CDA)
+                && reaches(f, prog, &ey, src)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether some layer-7 entry's filter reads power or toughness and another
+/// entry of the same sublayer (`L7A..=L7D`) and CDA class writes them (CR
+/// 613.8a, 613.4): gates `head::special::PT_REACHED` so games with no such
+/// pair stay on the plain timestamp loop. Two parts of one effect are no pair:
+/// a multi-part effect fixes its member set once (CR 613.6), so its parts
+/// never depend on each other.
+#[cold]
+#[inline(never)]
+pub(super) fn pt_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    let start = (0..n)
+        .take_while(|&i| super::layer_at(ents, i) < layer::L7A)
+        .count();
+    let end = start
+        + (start..n)
+            .take_while(|&i| super::layer_at(ents, i) <= layer::L7D)
+            .count();
+    if end - start < 2 {
+        return false;
+    }
+    let decode = |i: usize| {
+        let e = entry_from_bytes(entry_at_bytes(ents, i));
+        let p = super::part_of(prog, e.routine, e.part)?;
+        Some((e, p))
+    };
+    for i in start..end {
+        let Some((ex, px)) = decode(i) else {
+            continue;
+        };
+        let r = crate::chars::dep_reads_pt(prog, &ex, &px);
+        if r == 0 {
+            continue;
+        }
+        for j in start..end {
+            if j == i || super::layer_at(ents, j) != ex.layer {
+                continue;
+            }
+            if let Some((ey, py)) = decode(j)
+                && ey.effect != ex.effect
+                && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
+                && crate::chars::dep_writes_pt(py.op) & r != 0
+            {
+                return true;
+            }
+        }
+    }
+    false
 }

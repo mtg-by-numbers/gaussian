@@ -1,5 +1,6 @@
 //! `gx-core::control::size`: frame sizes (04 frame table, D7).
 
+use gx_state::store::d01_store_identity_zones::Lki;
 use gx_state::store::d03_events_journal::Event as EventRow;
 use gx_state::store::d04_control_stack::{
     FrameChoose, FrameGame, FrameHeader, FramePriority, FrameResolve, FrameStep, FrameTurn,
@@ -33,10 +34,11 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         FrameKind::Step => FrameStep::SIZE,
         FrameKind::Priority => FramePriority::SIZE,
         FrameKind::Cast | FrameKind::Activate => CastFrame::SIZE,
-        // With k set registers, the set tail: 8 bytes of head and k sets of
-        // s/8 bytes (04-frame-resolve-sets.toml; 02 "Set registers").
-        FrameKind::Resolve if k == 0 => FrameResolve::SIZE,
-        FrameKind::Resolve => FrameResolve::SIZE + 8 + k * (s / 8),
+        // The set tail's head and k sets of s/8 bytes, then the target LKI
+        // tail's entries (04-frame-resolve-sets.toml, 04-frame-resolve-lki.toml;
+        // 02 "Set registers", CR 608.2h). `resolve_size` sizes a frame with
+        // object-capable targets.
+        FrameKind::Resolve => resolve_size(s, k, 0),
         FrameKind::Choose => FrameChoose::SIZE,
         // The header only: the placing seat and its rows are read from the
         // pending area each time, never kept (04 frame table, D1; W4B-10).
@@ -55,6 +57,18 @@ pub const fn frame_size(kind: FrameKind, s: usize, k: usize) -> usize {
         // Reserved (15): a header only until its group lands.
         FrameKind::Melee => FrameHeader::SIZE,
     }
+}
+
+/// Bytes of a `Resolve` frame at slot count `s` with `k` set registers and
+/// `m` target LKI entries (04-frame-resolve-sets.toml,
+/// 04-frame-resolve-lki.toml; 02 "Set registers"; CR 608.2h): the header,
+/// the 8-byte set-tail head, k sets of `s / 8` bytes and m entries of
+/// [`Lki::SIZE`]. A frame with neither tail is the header alone.
+pub const fn resolve_size(s: usize, k: usize, m: usize) -> usize {
+    if k == 0 && m == 0 {
+        return FrameResolve::SIZE;
+    }
+    FrameResolve::SIZE + 8 + k * (s / 8) + Lki::SIZE * m
 }
 
 /// Bytes of one applied-set run of a `Replace` frame at slot count `s`: its

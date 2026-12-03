@@ -39,6 +39,7 @@ staged_kinds!(
     CeAdd,
     TriggerPend,
     PendingLki,
+    TargetLki,
     DelayedAdd,
     ShieldAdd,
 );
@@ -59,7 +60,7 @@ pub(super) const fn stages(kind: K, ev: &Event) -> bool {
 #[inline]
 pub(super) fn rng_before<B: ?Sized>(r: &Regions<'_, B>, kind: K, ev: &Event) -> Option<Xoshiro256> {
     (kind == K::Shuffle && ev.flags() == SourceFlag::Rng as u8)
-        .then(|| Xoshiro256::from_bytes(r.rng))
+        .then(|| Xoshiro256::from_bytes(&r.header.rng))
         .flatten()
 }
 
@@ -128,6 +129,7 @@ pub fn staged_len(kind: K, ev: &Event, staged: &[u16], set_words: usize) -> Opti
             Some(n)
         }
         K::PendingLki => Some(TRIG_LKI_WORDS),
+        K::TargetLki => Some(TRIG_LKI_WORDS),
         K::DelayedAdd => Some(TRIG_RECORD_WORDS),
         K::ShieldAdd => Some(super::shields::SHIELD_WORDS),
         K::LibraryOrder => staged.first().map(|h| 1 + usize::from(h & 0xff)),

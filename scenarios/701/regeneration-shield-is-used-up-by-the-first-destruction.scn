@@ -1,0 +1,36 @@
+# A regeneration shield replaces only the next destruction this turn: the first
+# destroy taps the creature and uses up the shield, and a second destroy puts
+# it into its owner's graveyard (CR 701.19a).
+scenario regeneration-shield-is-used-up-by-the-first-destruction
+cites 701.19 701.19a
+source cr-rule 701.19a
+seats 2
+format duel
+tag replace zone
+def "Moss Cub" creature 2/2
+
+[setup]
+card p1 battlefield "Moss Cub" as @bear
+regen @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DESTROY @bear
+
+[expect]
+zone @bear battlefield
+live @bear
+tapped @bear
+events ShieldUse 1
+
+[actions]
+p2 op DESTROY @bear
+
+[expect]
+zone @bear graveyard
+stale @bear
+events ShieldUse 1
+events ZoneMove 1

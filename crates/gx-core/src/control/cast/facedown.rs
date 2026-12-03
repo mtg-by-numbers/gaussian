@@ -68,15 +68,28 @@ pub(super) fn castable<
     }
     spell.cost = COST;
     spell.additional = [0; 8];
+    let profile = gx_view::ce::part::face_down::PLAIN;
     let saved = memo.paid;
     let ok = if MODS {
-        costmods::pays(cx, memo, seat, (slot, card, 0), &spell, false).unwrap_or(false)
+        costmods::pays(
+            cx,
+            memo,
+            seat,
+            (slot, card, 0),
+            &spell,
+            costmods::PayOpt {
+                command: false,
+                face_down: Some(profile),
+                printed_cost: false,
+            },
+        )
+        .unwrap_or(false)
     } else {
         if !memo.has_pot {
             super::super::activate::potential_into(cx, seat, &mut memo.pot);
             memo.has_pot = true;
         }
-        let admit = super::super::admit::listing(cx, seat, slot, None);
+        let admit = super::super::admit::listing_spell(cx, (card, 0), Some(profile));
         let red: Pips = [0; 8];
         mana::pays(&memo.pot, &locked_total(&spell, &red), admit)
     };

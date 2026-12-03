@@ -305,7 +305,7 @@ fn sba_simultaneous_actions_share_one_batch() {
         0,
         "704.5q"
     );
-    let left = w.g.regions().seat_fields[4];
+    let left = w.g.regions().header.seat_fields[4];
     assert_eq!(left & 1 << 3, 1 << 3, "704.5a");
     // One batch: the first pass's moves, removals and the seat loss; seat
     // 3's twelve cards cease to exist as it leaves (800.4a) in the next

@@ -88,7 +88,7 @@ impl<B: MarkOps> Regions<'_, B> {
                     pt[0],
                     pt[1],
                 ];
-                self.save(region::ORDER, slot, 0, &rec, ev.batch)?;
+                self.save::<{ region::ORDER }>(slot, 0, &rec, ev.batch)?;
             }
             if bottom {
                 if let Some(t) = seg.get_mut(q..) {

@@ -195,10 +195,21 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
 }
 
 /// The filter candidate of entry `e`, the object `obj` (an `ObjRef` as
-/// u32): its subtype cells are filled only when `f` tests a subtype.
-pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> Candidate {
+/// u32): its subtype cells are filled only when `f` tests a subtype, and its
+/// commander flag only when `f` tests it (CR 903.3). A live object passes
+/// `Some(slot)` to read `is_commander(slot)`; a last-known-information entry
+/// passes `None` and reads the snapshotted commander bit in `e.signature`
+/// (`status` bit 15, signature bit 79; CR 608.2h, 800.4a).
+pub fn candidate(
+    prog: &dyn Program,
+    e: &ChEntry,
+    obj: u32,
+    f: &pf::Filter,
+    slot: Option<&gx_state::store::d01_store_identity_zones::Slot>,
+) -> Candidate {
+    let sig = u128::from_le_bytes(e.signature);
     Candidate {
-        sig: u128::from_le_bytes(e.signature),
+        sig,
         power: e.power,
         toughness: e.toughness,
         mana_value: e.mana_value,
@@ -213,6 +224,11 @@ pub fn candidate(prog: &dyn Program, e: &ChEntry, obj: u32, f: &pf::Filter) -> C
             NONE
         },
         obj,
+        commander: f.reads_commander()
+            && match slot {
+                Some(s) => super::is_commander(s),
+                None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
+            },
     }
 }
 

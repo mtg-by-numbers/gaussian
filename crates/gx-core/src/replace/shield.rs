@@ -3,8 +3,8 @@
 //! for one shield that its affected player decides.
 
 use super::{
-    Event, K, NIL, ReplEntry, ReplError, ReplIndex, Rows, SHIELD_ALL, View, amount, probe,
-    repl_index, result, source, with_amount,
+    Chosen, DECLINE, Event, K, NIL, ReplEntry, ReplError, ReplIndex, Rows, SHIELD_ALL, View,
+    amount, flags, probe, repl_index, result, source, with_amount,
 };
 use gx_state::event::EmitStore;
 use gx_state::event::emit::{SHIELD_WORDS, shield_flag, shield_to_words};
@@ -80,7 +80,7 @@ pub(super) fn shield_serves<G: Source + ?Sized>(
 /// by then.
 pub(super) fn use_shield<G: Source + ?Sized>(
     g: &G,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: usize,
     e: &ReplEntry,
     chosen_amount: u8,
@@ -130,78 +130,104 @@ pub(super) fn use_shield<G: Source + ?Sized>(
     Ok(result::PREVENTED)
 }
 
+/// Split and decline bounds for a contested prevention shield on row `at` (CR 615.7).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct ShieldChoice {
+    /// Whether `DECLINE` (0 prevented on row `at`) is legal: always true for a
+    /// contested `ONCE` shield; for a finite non-`ONCE` shield, true only when
+    /// later applicable damage can absorb the entire remaining shield (`later_total >= left`).
+    pub(crate) can_decline: bool,
+    /// Mandatory inclusive split bounds `(min_a, max_a)` (`1 <= min_a <= max_a <= 255`)
+    /// when the shield is a finite non-`ONCE` shield whose `max_a` fits in `u8`.
+    /// `None` for `ONCE` shields or when `max_a == 0 || max_a > u8::MAX` (greedy fallback).
+    pub(crate) split: Option<(u8, u8)>,
+}
+
+/// Contested-shield split and decline bounds for entry `i` on row `at`
+/// (CR 615.7; 07 "Shields"). Returns `None` when entry `i` is not a
+/// contested prevention shield on row `at`.
+pub(crate) fn shield_choice<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    idx: &ReplIndex<'_>,
+    ch: &View<'_>,
+    rows: &Rows<'_>,
+    at: usize,
+    i: usize,
+) -> Option<ShieldChoice> {
+    let e = idx.entry(i);
+    let left = shield_left(g, &e, rows.rows())?;
+    let once = shield_once(g, &e);
+    if left == 0 || (left == SHIELD_ALL && !once) {
+        return None;
+    }
+    let ev = rows.rows().get(at)?;
+    let (src, here) = (source(ev), amount(ev));
+    let mut other_source = false;
+    let mut later_total = 0u32;
+    for (j, r) in rows.rows().iter().enumerate().skip(at + 1) {
+        if r.event_kind() != Some(K::DamageDealt) || (once && source(r) == src) {
+            continue;
+        }
+        let c = probe(g, idx, ch, r, &rows.applied_of(j), rows.rows());
+        if !repl_index::has(&c, i) {
+            continue;
+        }
+        if once {
+            return Some(ShieldChoice {
+                can_decline: true,
+                split: None,
+            });
+        }
+        other_source |= source(r) != src;
+        later_total = later_total.saturating_add(amount(r));
+    }
+    if !other_source || here.saturating_add(later_total) <= u32::from(left) {
+        return None;
+    }
+    let min_floor = u32::from(left).saturating_sub(later_total);
+    let max_a = here.min(u32::from(left));
+    let split =
+        (max_a > 0 && max_a <= u32::from(u8::MAX)).then_some((min_floor.max(1) as u8, max_a as u8));
+    Some(ShieldChoice {
+        can_decline: min_floor == 0,
+        split,
+    })
+}
+
 /// Whether shield entry `i`, a candidate of row `at`, is contested by a row
 /// of another source later in the batch (CR 615.7): the shield's affected
-/// player then chooses which source it serves first. A "prevent all" shield
-/// that is not "next time" serves every row, and a shield with enough left
-/// for both rows has nothing to choose. An answer that declines the entry
-/// leaves it to the later row.
+/// player then chooses how the shield applies.
 pub(crate) fn shield_contested<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
-    rows: &Rows,
+    rows: &Rows<'_>,
     at: usize,
     i: usize,
 ) -> bool {
-    let e = idx.entry(i);
-    let Some(left) = shield_left(g, &e, rows.rows()) else {
-        return false;
-    };
-    let once = shield_once(g, &e);
-    if left == SHIELD_ALL && !once {
-        return false;
-    }
-    let Some(ev) = rows.ev.get(at).copied() else {
-        return false;
-    };
-    let (src, here) = (source(&ev), amount(&ev));
-    for j in at + 1..rows.n {
-        let Some(r) = rows.ev.get(j).copied() else {
-            break;
-        };
-        if r.event_kind() != Some(K::DamageDealt) || source(&r) == src {
-            continue;
-        }
-        if !once && u32::from(left) >= here.saturating_add(amount(&r)) {
-            continue;
-        }
-        let c = probe(g, idx, ch, &r, &rows.applied_of(j), rows.rows());
-        if repl_index::has(&c, i) {
-            return true;
-        }
-    }
-    false
+    shield_choice(g, idx, ch, rows, at, i).is_some()
 }
 
-/// For a contested finite (non-"next time", non-`SHIELD_ALL`) shield entry `i`
-/// on row `at`, returns `Some(m)` where `m = min(left, row_amount)` when
-/// `1 <= m <= 255` (the amount codes `1..=m` fit in bits 16..23 of a `CHOOSE`
-/// operand, CR 615.7). Returns `None` for non-shields, "all" shields, "next
-/// time" (`ONCE`) shields, uncontested shields, or when `m == 0` or `m > 255`
-/// (the 8-bit limit: greedy fallback).
-pub(crate) fn shield_split_max<G: EmitStore + Source + ?Sized>(
+/// Whether decider answer `c` for candidate entry `i` on row `at` satisfies
+/// optional-decline and contested-shield split/floor rules (CR 614.1, 615.7).
+pub(crate) fn shield_answer_ok<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     idx: &ReplIndex<'_>,
     ch: &View<'_>,
-    rows: &Rows,
+    rows: &Rows<'_>,
     at: usize,
     i: usize,
-) -> Option<u8> {
-    let e = idx.entry(i);
-    let left = shield_left(g, &e, rows.rows())?;
-    if left == SHIELD_ALL || shield_once(g, &e) {
-        return None;
+    c: Chosen,
+) -> bool {
+    if c.entry & DECLINE != 0 {
+        return c.amount == 0
+            && (idx.entry(i).flags() & flags::OPTIONAL != 0
+                || shield_choice(g, idx, ch, rows, at, i).is_some_and(|s| s.can_decline));
     }
-    if !shield_contested(g, idx, ch, rows, at, i) {
-        return None;
+    match shield_choice(g, idx, ch, rows, at, i).and_then(|s| s.split) {
+        Some((lo, hi)) => c.amount >= lo && c.amount <= hi,
+        None => c.amount == 0,
     }
-    let ev = rows.ev.get(at)?;
-    let m = amount(ev).min(u32::from(left));
-    if m == 0 || m > u32::from(u8::MAX) {
-        return None;
-    }
-    Some(m as u8)
 }
 
 /// Builds a `ShieldAdd` event for `shield` in the lowest free row of `g`'s

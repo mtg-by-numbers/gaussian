@@ -167,4 +167,16 @@ pub const CONTRACT: &[Contract] = &[
         bit: 0,
         proof: Some("trample-over-planeswalkers-excess-goes-to-its-controller.scn"),
     },
+    Contract {
+        kind: "Exalted",
+        cr: "702.83",
+        bit: kw::EXALTED,
+        proof: Some("exalted-pumps-a-lone-attacker.scn"),
+    },
+    Contract {
+        kind: "Flanking",
+        cr: "702.25",
+        bit: kw::FLANKING,
+        proof: Some("flanking-weakens-non-flanking-blocker.scn"),
+    },
 ];

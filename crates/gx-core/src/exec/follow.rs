@@ -4,7 +4,7 @@
 //! and [03-events-journal.md](../../../docs/hld/03-events-journal.md) (D4).
 
 use gx_prog::op::Arg;
-use gx_state::event::{EmitStore, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause};
@@ -22,6 +22,66 @@ const UNMADE_SHIFT: u32 = 16;
 const UNMADE_MASK: u32 = UNMADE_TAG | (0xFF << UNMADE_SHIFT);
 
 impl Exec<'_> {
+    pub(super) fn stage(&mut self, ev: Event, pc: u16) -> Result<(), ExecError> {
+        let row = self
+            .work
+            .staged
+            .get_mut(self.staged)
+            .ok_or(ExecError::Staging(pc))?;
+        *row = ev;
+        self.staged += 1;
+        Ok(())
+    }
+
+    /// Emits the staged rows as one event batch (D4 phase 3) and clears them.
+    pub(super) fn flush<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        log: &mut L,
+        pc: u16,
+    ) -> Result<(), ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        self.create_floor = 0;
+        if self.staged == 0 {
+            return Ok(());
+        }
+        let n = self.staged;
+        self.staged = 0;
+        // This batch is the op's next one, emitted or suspended: either way
+        // a restart must not stage it again (W4-7).
+        self.iter = self.iter.saturating_add(1);
+        let payload = self.work.payload.get(..self.payload).unwrap_or(&[]);
+        self.payload = 0;
+        // The batch's draws are folded into the header generator now, or the
+        // batch failed and they never happened: either way the store's
+        // generator is the one to draw from next (F2).
+        self.rng = None;
+        let rows = self.work.staged.get(..n).unwrap_or(&[]);
+        match crate::act::act::<J, L, G>(g, d, log, &mut self.work.derive, rows, &[], payload) {
+            Ok(crate::act::Acted::Done { .. }) => {}
+            Ok(crate::act::Acted::Suspended { frame, .. }) => {
+                return Err(ExecError::Suspended { pc, frame });
+            }
+            Err(crate::act::ActError::Emit { row, err }) => {
+                return Err(ExecError::Emit { pc, row, err });
+            }
+            Err(err) => return Err(ExecError::Act { pc, err }),
+        }
+        self.batches += 1;
+        Ok(())
+    }
+
+    pub(super) fn need_flush(&self, pc: u16) -> Result<(), ExecError> {
+        if self.open {
+            Err(ExecError::NeedsFlush(pc))
+        } else {
+            Ok(())
+        }
+    }
+
     /// Points register `a`, holding `v`, at its slot's object now: a zone
     /// move the `Replace` frame finished left a new incarnation (CR 400.7).
     pub(super) fn follow<G: EmitStore + ?Sized>(&mut self, g: &mut G, a: Arg, v: u32) {

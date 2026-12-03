@@ -173,7 +173,7 @@ store header's `batch_next` counter.
 
 | Field | Codes |
 |---|---|
-| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6 (target 1 turn plan, 2 frame bytes), ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows), keep data 13 (a kept shuffle's order) |
+| `UndoRec.region` | slot 0, seat 1, header 2, order 3, lki 4, pools 5, control 6 (target 1 turn plan, 2 frame bytes), ce 7, pending 8, combat 9, history 10, keep 11, full 12 (a `Full` journal mark follows), keep data 13 (a kept shuffle's order), facts 14 (a slot's facts word, or with `target` bit 15 a seat's facts record) |
 | `ZoneMove.c` | destination zone in the low byte, position in the high 16 bits: 0 the top, k with k objects above it, `0xFFFF` the bottom; the from-zone is the slot's zone |
 | `Chance` source (`flags`) | `Rng` 0, `Tape` 1, `Search` 2 |
 | `Chance` purpose (`cause`) | coin 0, die 1, pick 2, planar 3, seating 4, reroll 5 (CR 706.8b) |
@@ -233,7 +233,7 @@ effect, type loss (the combat check), phasing and regeneration.
 | 14 | status | `Attach` | a obj, b host | `ATTACH`, `TIMESTAMP` | attach (701.3) |
 | 15 | status | `Unattach` | a obj | `ATTACH` | unattach (701.3) |
 | 16 | status | `ControlChange` | a obj, seat, b ce record | `CONTROLLER`, `CONTROL_SINCE`, `TIMESTAMP`, `COMBAT` | exchange control (701.12); `ChangeControl` |
-| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it) |
+| 17 | status | `Designate` | a obj or seat, c designation id and value | `DESIGNATION` | goad (701.15), suspect, monarch (726), initiative (727), speed, commander (903.3), the venture marker's room (309.4, 309.4c triggers on it); ids 12 to 40 are the facts registry's (`gx-state::facts`: object designations in the facts word, seat facts, [01](01-store-identity-zones.md#facts-word)) |
 | 18 | status | `Undesignate` | a obj or seat, c designation id | `DESIGNATION` | the same designations ending |
 | 19 | counter | `AddCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS`, `TIMESTAMP` | proliferate (701.34), the counter part of many |
 | 20 | counter | `RemoveCounters` | a obj or seat, c counter id and n | `COUNTERS` or `SEAT_COUNTERS` | remove counters |
@@ -294,7 +294,11 @@ effect, type loss (the combat check), phasing and regeneration.
 | 84 | damage | `DeathtouchSeen` | a obj | `DEATHTOUCHED` | 704.5h, 702.2b: the state-based check read the object's deathtouch mark; it clears the mark, whether or not the destroy happens, so a later check never destroys on a mark it already read; the marked damage stays |
 | 85 | effect | `PendingLki` | c pending record | `PENDING`, `LKI` | 603.3, 608.2h, 702.33d: captures a source LKI image (32-word staged payload) onto a live pending trigger whose `source_lki` is `NO_LKI` when its source leaves its zone before `TriggerPut` |
 | 86 | effect | `ShieldAdd` | c shield record, a payload offset of the staged record | `SHIELDS` | 615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record |
-| 87 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 87 | control | `MarkOpen` | a marks open after it opens | `CONTROL` | 734.1, 601.2a, 602.2a: an undo mark opens (cast, activation, combat payment); logged under Full only, so a replay holds the same open mark |
+| 88 | control | `MarkClose` | a marks open before it closes | `CONTROL` | 734.1, 601.2a, 602.2a: the newest undo mark closes (the cast or activation commits, a combat payment ends); logged under Full only, so a replay closes the same mark |
+| 89 | effect | `TargetLki` | a payload offset of the staged image, b the resolving object, c target index i | `CONTROL` | 608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (32-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail |
+| 90 | control | `SaveLine` | a the savepoint's frame line after it | `CONTROL` | 734.1: a guard opens or releases a savepoint under an open undo mark, which moves the line below which frame writes are journalled; logged under Full only, so a replay journals the same bytes and holds the same line |
+| 91 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |
@@ -577,6 +581,14 @@ dirty bits for the restored facets and bumps their generations again.
 Frame events (`FramePush`, `FramePop`, `FrameSet`) are recorded in the `Full`
 journal (D17); an open mark saves prior bytes for them only below its `used`.
 
+A mark's open and close are canonical state (`docs/hld/12-state-blob.md`
+"Replication"), so under `Full` they are logged too: `MarkOpen` when the mark
+opens and `MarkClose` when it closes, one bare row each, with no batch id. A
+replay opens the same mark with the `Full` journal mark the live log handed it
+and closes it at the same row, so a decision posed mid-cast replays from its
+own log. The rows are written only when the journal records events, so
+`NoJournal` and `Undo` (search) pay nothing for them.
+
 #### Undo record walk and dirty marking (P10)
 
 - Rollback is linear in the records: one forward walk validates every record (so a
@@ -630,6 +642,13 @@ A savepoint holds, on the caller's stack, the buffer head, the control header an
 Releasing it keeps its records for the newest mark and puts the enclosing frame line back. Undoing back to it restores its records newest first, truncates the buffer to its head, zeroes frame bytes above its `used`, restores the control header and decision record and, under `Full`, the log; keep records pushed since it are dropped, since the batch they came with is undone whole.
 
 A savepoint lives within one batch and never across a decision, so `save_used` is zero at every decision and the blob and hash see the same bytes.
+
+Under `Full`, while a mark is open, each change of `save_used` is logged as a
+`SaveLine` row carrying the line after it (`a`): the line a guard's savepoint
+set when it opened, and the enclosing line it puts back when it is released.
+A replay holds the same line and so journals the same frame bytes as the live
+game, which is what makes the records of a batch under a savepoint match
+record for record.
 
 #### Bare savepoints
 
@@ -692,6 +711,13 @@ view's inputs clears the whole mask. A pull whose closure's bits are all set
 is one load and a test; otherwise it runs the stamp compare below, refreshes,
 sets the closure's bits and clears the bits of every view that depends on a
 view it refreshed.
+
+A program whose `ce` build recorded a dynamic static condition (CR 611.3a)
+never takes the fast path: such a condition reads a facet no stamp carries (a
+seat's `LIFE`), so a life change clears no bit it would see. The build records
+that in the fresh-mask word's spare bit 16 (gx-state `DYN`, gx-view
+`ce::rebuild`), which the pull reads with the mask word it already loads
+(`derive::DYN`), and `set_fresh` keeps it.
 
 A zeroed `derived` (a new epoch, a blob import) has no bit
 set, so every view is re-checked; a fork copies the mask with the rest. The
@@ -820,6 +846,7 @@ such a change is detected with high probability, not with certainty.
 - A `Record` (`gx_log::replay`) records each row on one path: `Record::record` is its `FullLog::append`, and a `Chance` row's result reaches the tape from the row; `Record::record_with` stages what `StagedLog::stage` stages (a shuffle's order to the tape, any other payload to the body words); a `LibraryOrder`'s words are read at its `c`, the others' at `a`, and replay hands them back at `c` and never reads the tape for it). A buffer too small for a push marks the record lost (`Record::is_lost`), and replay refuses it. `replay_into` and `verify_into` fold into caller-owned buffers; `replay_with` and `verify` wrap them. An action is pushed at its commit, after `apply` returns, so a rollback to a mark taken after it keeps it and one taken before its rows drops it (#487). Replay refuses a `Chance` or `Shuffle` row whose source nibble is no `SourceFlag` before it rewrites the nibble (#488). The staged words are framed (#439): the stream opens with a version word (`STAGED_VERSION`), and each row's entry is a two-word header (the row's kind in bits 0 to 7, its word count in bits 8 to 31) and its words; one rule, `gx_state::event::emit::staged_len`, gives the count to both the writer (`staged::stage`) and the replay, which refuses another version (`StagedVersion`), a header naming another kind (`StagedKind`) and a count the rule does not give (`StagedLength`). The record keeps one rollback stamp per entry (its tail and its first word), not per word, and a restore cuts whole entries after one binary search (#476 item 2). `Record::checkpoint` moves a record's start to its replayed store (#439): the rows, actions, tape and staged entries before it are dropped, and the ring resumes at the same tail and chain hash (`FullRing::resume`), so the record replays from the checkpoint to the same store and hash as the whole log, and a game longer than the ring replays in checkpointed parts; a `Full` mark taken before the checkpoint is refused afterward, as one the ring has wrapped past is.
 - The store is never pinned by a number: `gx-bench`'s `stream_hash` test checks that two runs of one stream end at one store hash, that a rollback of each chunk of a seeded walk restores the store byte for byte, so a store write outside `emit` is caught, and that a probe undone under its mark leaves the whole store (every field, including the padding rows the blob omits) equal to the start. Its pins are in `tests/stream_hash.pins`, regenerated with `GX_STREAM_PIN=1`; a layout or schema change never edits it. `walk4` and `walk8` pin `(rows, row_hash)`, `search4` and `search8` pin `(200, decision_hash)`, and `wipe4` and `wipe8` pack `log.n ^ (asked << 32)` in the row column beside `row_hash`.
 - `tests/replay.rs` replays the seeded walk, and a wipe's placed triggers, from their own log at four and eight seats: a `FullLog` whose `staged()` returns its `StagedLog` side (`gx_state::journal::StagedLog: FullLog`, so `FullLog` stays dyn-compatible, #488) takes each row's staged payload through `StagedLog::stage` just before `append` (a frame body, a `CeAdd` record and its locked set, a trigger or delayed record and its LKI images, a `LibraryOrder`'s header word and slot ids, a shuffle order, an `Rng` one redrawn from the generator the fold started from), so `gx_log::replay::Record`, fed by the game alone, rebuilds from its starting blob a store byte-equal to the live one, with the same rows and chain hash. `verify` compares the final store excluding `header.rng`. A store write that undo reverses but no row explains fails it. A log whose `staged()` is `None` (the default) costs nothing: the seam is behind a constant and a default that inlines to `None`.
+- Every folded kind that is not deferred has a replay test. `gx-bench`'s `replay_game` replays a real four-seat game from its record at every decision and pins, in `NEVER_LOGGED`, the kinds that game never logs; `replay_kinds` replays each of those from a minimal batch emitted under `Full` into a `Record`, and a second record of the same start with one operand of the row changed must fail `verify` with `ReplayError::Store`. An exactness test walks every folded, non-deferred kind and fails on one with no test, in either file's lists or in another test named in `COVERED_ELSEWHERE`. A decision posed mid-cast holds an open undo mark, which replay does not yet reproduce: `replay_game` checks only decisions with no mark open, and an ignored pin test names the gap (#437).
 - No `HashMap`, no float, no wall clock, no address-dependent order anywhere in `gx-state`, `gx-core` or `gx-view`; padding bytes of the store are zero, so two equal games have equal bytes.
 - Iteration that can reach an event is in slot order, seat order from the active player (CR 101.4), or timestamp order.
 

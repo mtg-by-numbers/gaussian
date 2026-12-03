@@ -541,7 +541,11 @@ fn another_seats_open_activation_never_undoes_a_concession() {
     let from = w.log.n;
     w.concede(1 << 2);
     let o = w.step();
-    assert_ne!(w.g.regions().seat_fields[4] & 1 << 2, 0, "seat 2 stays out");
+    assert_ne!(
+        w.g.regions().header.seat_fields[4] & 1 << 2,
+        0,
+        "seat 2 stays out"
+    );
     assert!(
         w.log_from(from)
             .iter()

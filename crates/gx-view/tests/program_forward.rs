@@ -229,6 +229,8 @@ const SAMPLE_STATICS: [Static; 1] = [Static {
     zones: 0,
 }];
 
+const SAMPLE_MANA_SUBTYPES: [u16; 2] = [5, 6];
+
 const SAMPLE_CHECKS: [gx_prog::combat::Check; 1] = [gx_prog::combat::Check {
     kind: gx_prog::combat::Kind::BlockRequire,
     scope: gx_prog::combat::Scope::SelfOnly,
@@ -245,6 +247,11 @@ const SAMPLE_GRANTS: [gx_prog::enter::Grant; 1] = [gx_prog::enter::Grant {
     per_subtype: 7,
 }];
 
+const SAMPLE_PICK: gx_prog::spell::ModePick = gx_prog::spell::ModePick {
+    min: 1,
+    max: 3,
+    surcharge: [0, 0, 0, 0, 1, 0, 0, 0],
+};
 const SAMPLE_PART: Part = Part {
     layer: layer::L7C,
     op: Op::ModPt,
@@ -332,6 +339,9 @@ impl Program for NonDefault {
     fn mode_targets(&self, _: u16) -> &[u8] {
         &[0, 1]
     }
+    fn mode_pick(&self, _: u16) -> gx_prog::spell::ModePick {
+        SAMPLE_PICK
+    }
     fn has_hand_abilities(&self) -> bool {
         true
     }
@@ -347,7 +357,13 @@ impl Program for NonDefault {
     fn has_restricted_mana(&self) -> bool {
         true
     }
+    fn mana_subtypes(&self) -> &[u16] {
+        &SAMPLE_MANA_SUBTYPES
+    }
     fn has_rules(&self) -> bool {
+        true
+    }
+    fn has_unless_rules(&self) -> bool {
         true
     }
     fn has_combat_checks(&self) -> bool {
@@ -407,6 +423,9 @@ impl Program for NonDefault {
     fn choosable_names(&self) -> &[u32] {
         &[3, 7]
     }
+    fn ward_life(&self, _: u16, _: u8) -> u8 {
+        2
+    }
 }
 
 struct Wrap(NonDefault);
@@ -438,12 +457,15 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert!(p.has_cost_mods());
     assert!(p.has_part_filters());
     assert_eq!(p.mode_targets(1), &[0, 1]);
+    assert_eq!(p.mode_pick(1), SAMPLE_PICK);
     assert!(p.has_hand_abilities());
     assert_eq!(p.hand_abilities(1, 0), 0b11);
     assert!(p.has_cda());
     assert!(p.has_casting());
     assert!(p.has_restricted_mana());
+    assert_eq!(p.mana_subtypes(), &SAMPLE_MANA_SUBTYPES);
     assert!(p.has_rules());
+    assert!(p.has_unless_rules());
     assert!(p.has_combat_checks());
     assert_eq!(p.combat_checks(1, 0), &SAMPLE_CHECKS);
     assert!(p.has_class_levels());
@@ -463,6 +485,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));
     assert!(p.has_ascend());
     assert_eq!(p.choosable_names(), &[3, 7]);
+    assert_eq!(p.ward_life(1, 0), 2);
 }
 
 #[test]

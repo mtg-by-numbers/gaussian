@@ -8,6 +8,7 @@
 
 use super::super::{Game, Layout};
 use super::Mutation;
+use crate::run::Refusal;
 use core::mem::offset_of;
 use gx_state::event::emit::commander as cmdr;
 use gx_state::event::facet;
@@ -40,6 +41,9 @@ group! {
     DeckCopiesIgnored,
     /// The deck check reads no colour identity (CR 903.5c).
     DeckIdentityIgnored,
+    /// The commander atom is dropped from a compiled filter, so a target
+    /// filter naming a commander matches every creature (CR 903.3d).
+    CommanderAtomMatchesAnyCreature,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -56,6 +60,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DeckSizeIgnored, &["903.5a"]),
     (M::DeckCopiesIgnored, &["903.5b"]),
     (M::DeckIdentityIgnored, &["903.5c"]),
+    (M::CommanderAtomMatchesAnyCreature, &["903.3d"]),
 ];
 
 const CASTS: usize = offset_of!(SeatCmdr, cmd_casts_0);
@@ -119,7 +124,7 @@ impl<G: Layout> Game<G> {
 
     /// CR 903.7 and 903.6 broken at the start: life 20, and each commander
     /// is put into its owner's library.
-    pub(in crate::run::engine) fn commander_start_mutation(&mut self) {
+    pub(in crate::run::engine) fn commander_start_mutation(&mut self) -> Result<(), Refusal> {
         match self.mutation {
             Mutation::CommanderLifeTwenty => {
                 for s in 0..self.seats as usize {
@@ -136,18 +141,18 @@ impl<G: Layout> Game<G> {
                         .collect()
                 };
                 for (slot, owner) in moves {
-                    let mut r = self.g.regions();
-                    let _ = r.parts().move_slot(
-                        slot,
+                    let to = zone::library(owner);
+                    self.move_slot_dirty(
+                        slot as usize,
                         zone::command(n),
-                        zone::library(owner),
+                        to,
                         zone::Pos::Bottom,
-                    );
-                    self.touched(Some(slot as usize), None, facet::ZONE);
+                    )?;
                 }
             }
             _ => {}
         }
+        Ok(())
     }
 
     /// CR 903.9a broken into a pure zone test: every commander in a

@@ -51,19 +51,19 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 122.1 | A counter is a marker on an object or player | `gx-state::store` slot counter cells, seat counters | `table` | follows |
 | 122.1a | +X/+Y counters change P/T | `gx-view::chars` layer 7c | `view` | follows |
 | 122.1b | Keyword counters grant their keyword | `gx-view::chars` layer 6 | `view` | follows |
-| 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield-counter entry (not built) | `index` | not-impl: no shield-counter replacement entry in `gx-view::repl_index` (only CR 615.7 prevention-shield rows exist) |
-| 122.1d | Stun counters: one replacement for untapping | `gx-view::repl_index` rule-defined stun-counter entry (not built) | `index` | not-impl: no stun-counter replacement entry in `gx-view::repl_index` |
+| 122.1c | Shield counters: one replacement for destruction and damage | `gx-view::repl_index` rule-defined shield-counter entry (not built: no shield-counter replacement entry exists, only the CR 615.7 prevention-shield rows) | `index` | follows; gx unbuilt |
+| 122.1d | Stun counters: one replacement for untapping | `gx-view::repl_index` rule-defined stun-counter entry (not built: no stun-counter replacement entry exists) | `index` | follows; gx unbuilt |
 | 122.1e | Loyalty counters | `gx-state::store` counter cell, kind loyalty | `table` | follows |
 | 122.1f | Ten poison counters lose the game | `gx-core::control::sba` | `check` | follows |
 | 122.1g | Defense counters; a Siege battle and, since the 2026-11-06 pin, any other battle with 0 defense goes to the graveyard (704.5v, 704.5w) | `gx-state::store` counter cell, kind defense | `table` | follows |
-| 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality-counter entry (not built) | `index` | not-impl: no finality-counter replacement entry in `gx-view::repl_index` |
-| 122.1i | Rad counters trigger at the precombat main phase | `gx-state::event::counter::RAD` (seat counter storage); `gx-view::trig_index` rule-defined rad trigger (not built) | `index` | partial: seat rad counter stored (`gx-state::event::counter::RAD`, read in `gx-core::exec`), precombat main-phase rad trigger absent; gx unproven |
+| 122.1h | Finality counters: exile instead of the graveyard | `gx-view::repl_index` rule-defined finality-counter entry (not built: no finality-counter replacement entry exists) | `index` | follows; gx unbuilt |
+| 122.1i | Rad counters trigger at the precombat main phase | `gx-state::event::counter::RAD` (seat counter storage, read in `gx-core::exec`); `gx-view::trig_index` rule-defined rad trigger (not built: no precombat main-phase rad trigger) | `index` | follows; gx unproven |
 | 122.1j | Hone counters on an Equipment pump the equipped creature | `gx-view::chars` layer 7c via `attached` | `view` | follows |
 | 122.2 | Counters are not kept across zone moves | `gx-state::zone` `ZoneMove` resets the cells | `event` | follows: `scenarios/122/counters-are-not-kept-through-a-move.scn` |
 | 122.3 | +1/+1 and -1/-1 counters cancel in pairs | `gx-core::control::sba` (704.5q) | `check` | follows |
 | 122.4 | "Can't have more than N" counters: the excess is removed | `gx-core::control::sba` (704.5r) | `check` | not-impl |
 | 122.5 | Moving a counter | `gx-core::exec` `MOVE_COUNTERS` op (remove then put, one event each) | `op` | partial: exotic shapes |
-| 122.6 | Counters "put on" include entering with counters | `gx-core::act::entering`: an entry's counters (`enters-with KIND N\|x`) are `AddCounters` rows in the entering batch, naming the object the move makes | `event` | follows |
+| 122.6 | Counters "put on" include entering with counters | `gx-core::act::entering`: an entry's counters (`enters-with KIND N\|x`) and the counters permanents' grants add are `AddCounters` rows in the entering batch, one per counter kind, naming the object the move makes | `event` | follows |
 | 122.6a | Entering with counters, by the replacement's own text | `gx-core::act::entering`, as 122.6 | `event` | follows |
 | 122.7 | "When the Nth counter is put on" triggers | `gx-core::trigger` threshold match on the before and after counts | `index` | unknown: not reached |
 | 122.8 | A trigger puts a departed object's counters on another: uses LKI | `gx-core::exec` counter read from the LKI record | `op` | unknown: not reached |

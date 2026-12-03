@@ -61,12 +61,26 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
     }
 }
 
+/// Whether some live record's duration reads the `chars` view: only
+/// [`dur::WHILE_CONTROLLED`] does (the layer-2 controller, CR 611.2b, D12).
+/// Every other kind reads the record and the store alone, so a caller of
+/// [`watch`] pulls `chars` first only when this holds; otherwise the view it
+/// passes may be stale and [`watch`] never reads it (#392). One pass over
+/// the record table; nothing allocates.
+pub fn reads_chars<G: Source + ?Sized>(g: &G) -> bool {
+    let f = g.facts();
+    f.ce.iter()
+        .enumerate()
+        .any(|(k, rec)| rec.dur_kind == dur::WHILE_CONTROLLED && !derive::has(f.ce_free, k))
+}
+
 /// The duration watch (06 "Durations"; D4 puts the call in `act`'s observe
 /// step and in the turn and step frames): writes into `out` the indices of
 /// the records whose duration ends at `at`, in record order, and says how
 /// many end (F11: never silent when `out` is short). `v` is a current
-/// `derived` (pull `chars` first): "for as long as you control" reads the
-/// layer-2 controller (D12). The caller emits one `CeEnd` for each, as one
+/// `derived` (pull `chars` first when [`reads_chars`] holds): "for as long
+/// as you control" reads the layer-2 controller (D12), and no other kind
+/// reads `v`. The caller emits one `CeEnd` for each, as one
 /// event batch. Every duration of CR 611.2 ends here; [`dur::INDEFINITE`]
 /// ends only when its object no longer exists (CR 400.7).
 pub fn watch<G: Source + ?Sized>(g: &G, v: &View<'_>, at: Point, out: &mut [u16]) -> Watch {

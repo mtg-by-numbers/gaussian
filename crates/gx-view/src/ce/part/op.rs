@@ -70,6 +70,34 @@ impl Op {
     pub const fn is_pt_count(self) -> bool {
         matches!(self, Self::ModPtCount | Self::SetPtCount)
     }
+
+    /// Whether this op writes card types or subtypes in layer 4 (CR 613.1d).
+    pub const fn is_type_op(self) -> bool {
+        matches!(
+            self,
+            Self::AddTypes
+                | Self::SetTypes
+                | Self::RemoveTypes
+                | Self::AddSubtypes
+                | Self::RemoveSubtypes
+                | Self::SetSubtypes
+                | Self::SetCreatureSubtypes
+        )
+    }
+
+    /// Whether this op writes power or toughness in layer 7 (CR 613.4).
+    pub const fn is_pt_op(self) -> bool {
+        matches!(
+            self,
+            Self::SetPt
+                | Self::SetPower
+                | Self::SetToughness
+                | Self::ModPt
+                | Self::ModPtCount
+                | Self::SetPtCount
+                | Self::Switch
+        )
+    }
 }
 
 /// Whom a part affects (02's filter, cut down to what the walk tests).

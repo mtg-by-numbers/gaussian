@@ -124,14 +124,21 @@ fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return true;
     }
     let v = d.view();
-    let Some(ch) = slot_of(g, at.subject).and_then(|si| chars::get(&v, si)) else {
+    let si = slot_of(g, at.subject);
+    let Some(ch) = si.and_then(|si| chars::get(&v, si)) else {
         return false;
     };
     if !seat_ok(t.seat, ch.controller(), ctl) {
         return false;
     }
     t.filter.is_any() || {
-        let c = chars::candidate(prog, &ch, at.subject, &t.filter);
+        let c = chars::candidate(
+            prog,
+            &ch,
+            at.subject,
+            &t.filter,
+            si.and_then(|si| g.regions().slots.get(si)),
+        );
         let cx = FilterCx {
             controller: ctl,
             source: e.source,

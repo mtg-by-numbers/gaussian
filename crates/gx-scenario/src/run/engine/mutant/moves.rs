@@ -3,7 +3,7 @@
 //! after an action by moving cards back or on, outside `emit`. Moved out
 //! of `mutant` unchanged, to keep that file under the line ratchet.
 
-use super::super::{Game, Layout, refused};
+use super::super::{Game, Layout};
 use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_state::zone::{self, Pos, ZoneKind, status};
@@ -156,8 +156,7 @@ impl<G: Layout> Game<G> {
     pub(super) fn move_to_controller(&mut self, b: &Before) -> Result<(), Refusal> {
         let seats = self.seats as usize;
         for (i, old) in b.slots.iter().enumerate() {
-            let mut r = self.g.regions();
-            let Some(now) = r.slots.get(i).copied() else {
+            let Some(now) = self.g.regions().slots.get(i).copied() else {
                 continue;
             };
             let (ctl, own) = (usize::from(old.controller()), usize::from(now.owner()));
@@ -165,9 +164,7 @@ impl<G: Layout> Game<G> {
                 continue;
             }
             if let Some((k, _)) = owned(now.zone, seats) {
-                r.parts()
-                    .move_slot(i as u16, now.zone, owned_zone(k, ctl), Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
+                self.move_slot_dirty(i, now.zone, owned_zone(k, ctl), Pos::Top)?;
             }
         }
         Ok(())
@@ -182,17 +179,14 @@ impl<G: Layout> Game<G> {
     ) -> Result<(), Refusal> {
         let seats = self.seats as usize;
         for (i, old) in b.slots.iter().enumerate() {
-            let mut r = self.g.regions();
-            let Some(z) = r.slots.get(i).map(|s| s.zone) else {
+            let Some(z) = self.g.regions().slots.get(i).map(|s| s.zone) else {
                 continue;
             };
             let (Some((fk, _)), Some((tk, _))) = (owned(old.zone, seats), owned(z, seats)) else {
                 continue;
             };
             if fk == from && tk == to {
-                r.parts()
-                    .move_slot(i as u16, z, old.zone, Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
+                self.move_slot_dirty(i, z, old.zone, Pos::Top)?;
             }
         }
         Ok(())
@@ -202,8 +196,7 @@ impl<G: Layout> Game<G> {
     pub(super) fn exile_resolved(&mut self, b: &Before) -> Result<(), Refusal> {
         let n = self.n();
         for (i, old) in b.slots.iter().enumerate() {
-            let mut r = self.g.regions();
-            let Some(z) = r.slots.get(i).map(|s| s.zone) else {
+            let Some(z) = self.g.regions().slots.get(i).map(|s| s.zone) else {
                 continue;
             };
             let to_gy = matches!(
@@ -211,9 +204,7 @@ impl<G: Layout> Game<G> {
                 Some((ZoneKind::Graveyard, _))
             );
             if old.zone == zone::stack(n) && to_gy {
-                r.parts()
-                    .move_slot(i as u16, z, zone::exile(n), Pos::Top)
-                    .map_err(|e| refused(format!("{e:?}")))?;
+                self.move_slot_dirty(i, z, zone::exile(n), Pos::Top)?;
             }
         }
         Ok(())

@@ -5,8 +5,10 @@
 //!   blocking creature without flanking.
 //! - Ward (CR 702.21, 702.21a; Cloak CR 701.58a): counter an opponent's
 //!   targeting spell or ability unless that player pays the ward cost. The
-//!   code carries the whole cost: a compact form, else an index into the
-//!   program's ward table (`Program::ward_costs`).
+//!   code carries the whole cost: a compact mana form, else an index into the
+//!   program's ward table (`Program::ward_costs`); a life cost ("ward - pay N
+//!   life", CR 119.4) is its own base code with N in the low byte, paid by
+//!   the life legs [`ward_life::legs`] serves.
 //!
 //! Design: [08-triggers.md](../../../../docs/hld/08-triggers.md),
 //! [06-layers.md](../../../../docs/hld/06-layers.md).
@@ -16,8 +18,7 @@ use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx as OpCtx, Mode, Opcode};
 use gx_prog::spell::{Ability, GENERIC, Pips, Spell, Timing};
 use gx_state::event::emit::{
-    NO_LKI, RECORD_WORDS, TRIG_RECORD_WORDS, bytes_to_words, ce_flag, ce_scope, dur,
-    pending_to_bytes, record_to_words, stack_word,
+    NO_LKI, TRIG_RECORD_WORDS, bytes_to_words, ce_scope, pending_to_bytes, stack_word,
 };
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, next_batch};
 use gx_state::journal::{FullLog, Journal};
@@ -35,6 +36,10 @@ use gx_view::derive::{Buffer, Program, Source, ViewId};
 use super::TrigError;
 use crate::control::{Ctx, GameStore, StepError};
 
+mod pt_mod;
+pub(crate) use pt_mod::resolve as resolve_pt_mod;
+mod ward_life;
+
 /// Exalted trigger ability code (CR 702.83a): `stack_source` holds the lone
 /// attacking creature's `ObjRef`.
 pub const EXALTED_PUMP: u16 = 0x7F34;
@@ -51,13 +56,27 @@ pub const FLANKING_DEBUFF: u16 = 0x7F35;
 /// `stack_source` holds the targeting spell or ability's `ObjRef`.
 pub const WARD_BASE: u16 = 0x7E00;
 
-/// Mask matching [`WARD_BASE`].
+/// Base ability code for a Ward trigger whose cost is N life (`0x7D00..=0x7DFF`,
+/// CR 702.21a, 119.4): the low byte holds N (1..=15). `stack_source` holds the
+/// targeting spell or ability's `ObjRef`, as for [`WARD_BASE`].
+pub const WARD_LIFE_BASE: u16 = 0x7D00;
+
+/// Mask matching a Ward base code, [`WARD_BASE`] or [`WARD_LIFE_BASE`].
 pub const WARD_MASK: u16 = 0xFF00;
 
 /// Whether `ability` is a built-in Ward trigger code (CR 702.21a).
 #[inline]
 pub const fn is_ward(ability: u16) -> bool {
-    ability & WARD_MASK == WARD_BASE
+    matches!(ability & WARD_MASK, WARD_BASE | WARD_LIFE_BASE)
+}
+
+/// The N of a [`WARD_LIFE_BASE`] code (0 for any other code).
+#[inline]
+pub const fn ward_life_n(ability: u16) -> u8 {
+    if ability & WARD_MASK == WARD_LIFE_BASE {
+        return (ability & 0xFF) as u8;
+    }
+    0
 }
 
 /// Whether `ability` is one of this module's keyword triggered ability codes.
@@ -95,6 +114,10 @@ pub fn encode_ward(prog: &dyn Program, pips: Pips) -> Option<u16> {
 
 /// Unpacks a [`WARD_BASE`] ability code back into its [`Pips`] cost.
 pub fn ward_pips(prog: &dyn Program, ability: u16) -> Pips {
+    // A life ward pays no mana: its cost is `ward_life::legs`, not pips.
+    if ability & WARD_MASK == WARD_LIFE_BASE {
+        return [0; 8];
+    }
     if ability & WARD_TABLE != 0 {
         return prog
             .ward_costs()
@@ -186,10 +209,13 @@ pub fn ward_spell(ability: u16) -> Spell<'static> {
 }
 
 /// Synthetic cost-only `Ability` for paying Ward cost `key` (CR 702.21a).
+/// A life ward's cost is one `leg::LIFE` leg of N life (CR 119.4); a mana
+/// ward's is its [`Pips`].
 pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'static>> {
     if !is_ward(key) {
         return None;
     }
+    let n = ward_life_n(key);
     Some(Ability {
         cost: ward_pips(prog, key),
         tap: false,
@@ -207,7 +233,7 @@ pub fn ward_cost_ability(prog: &dyn Program, key: u16) -> Option<Ability<'static
             x: false,
             divide: 0,
         },
-        costs: &[],
+        costs: ward_life::legs(n),
         identity: 0,
         zone: 0,
     })
@@ -318,6 +344,11 @@ fn initial_ward(prog: &dyn Program, e: &ChEntry) -> Result<Option<u16>, StepErro
     if prog.face(card, face).keywords & kw::WARD == 0 {
         return Ok(None);
     }
+    // CR 702.21a, 119.4: "ward - pay N life" carries N, not a mana cost.
+    let n = prog.ward_life(card, face);
+    if (1..=15).contains(&n) {
+        return Ok(Some(WARD_LIFE_BASE | u16::from(n)));
+    }
     let Some(ab) = encode_ward(prog, prog.ward_cost(card, face)) else {
         return Err(super::step_error(TrigError::Full));
     };
@@ -358,7 +389,7 @@ fn passes_part_filter(
         incarnation: slot.incarnation,
     }
     .to_u32();
-    let cand = chars::candidate(rd.prog, e, obj, f);
+    let cand = chars::candidate(rd.prog, e, obj, f, Some(slot));
     let attached = if f.reads_attached() {
         store::resolve(rd.slots, ObjRef::from_u32(ce_e.src))
             .and_then(|s| rd.slots.get(usize::from(s)))
@@ -401,7 +432,10 @@ fn static_scope(
     let Some(src_ch) = chars::get(rd.v, src) else {
         return ScopeCheck::Miss;
     };
-    if stripped.contains(&(src as u16)) && !started_before_l6(rd, ce_e) {
+    if (stripped.contains(&(src as u16))
+        || (p.op != CeOp::RemoveAll && src_ch.flags & chars::ch_flag::LOST_ALL != 0))
+        && !started_before_l6(rd, ce_e)
+    {
         return ScopeCheck::Miss;
     }
     let fl = &p.filter;
@@ -676,68 +710,5 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         pend::<J, L, G>(cx.g, cx.d, cx.log, ctl, stack_obj.to_u32(), ab, batch)
             .map_err(super::step_error)?;
     }
-    Ok(())
-}
-
-/// Resolves an [`EXALTED_PUMP`] (`+1/+1`) or [`FLANKING_DEBUFF`] (`-1/-1`)
-/// trigger by emitting one `CeAdd` with [`gx_view::ce::BUILTIN_MOD_PT_ROUTINE`]
-/// (`layer::L7C`, `dur::EOT`) scoped to `obj.stack_source` if still on the
-/// battlefield.
-pub(super) fn resolve_pt_mod<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    log: &mut L,
-    si: usize,
-    dp: i16,
-    dt: i16,
-) -> Result<(), TrigError> {
-    let (target, ctl) = match g.regions().slots.get(si) {
-        Some(s) => (s.stack_source, s.controller()),
-        None => return Ok(()),
-    };
-    let on_bf = {
-        let r = g.regions();
-        let bf = zone::battlefield(r.n);
-        store::resolve(r.slots, ObjRef::from_u32(target))
-            .and_then(|ti| r.slots.get(usize::from(ti)))
-            .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
-    };
-    if !on_bf {
-        return Ok(());
-    }
-    let k = {
-        let r = g.regions();
-        (0..r.ce.len()).find(|&k| {
-            r.ce_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0)
-        })
-    };
-    let Some(k) = k else {
-        return Err(TrigError::Full);
-    };
-    let mut rec = CeRecord {
-        src: target,
-        until: 0,
-        scope: target,
-        routine: gx_view::ce::BUILTIN_MOD_PT_ROUTINE,
-        part: 0,
-        layer: layer::L7C,
-        dur_kind: dur::END_OF_TURN,
-        regs: [dp, dt, 0],
-        ..CeRecord::ZERO
-    };
-    rec.set_controller(ctl);
-    rec.set_flags(ce_flag::LOCKED);
-    let mut words = [0u16; RECORD_WORDS];
-    record_to_words(&rec, &mut words);
-    let batch = next_batch(g)?;
-    emit::<J, L, G>(
-        g,
-        d,
-        log,
-        &Event::new(K::CeAdd, batch).with_c(k as u32),
-        &words,
-    )?;
     Ok(())
 }

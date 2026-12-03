@@ -8,7 +8,7 @@ use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d10_combat::{FlowArc, FlowNode};
-use gx_view::derive::{Program, PullCx, WorkParts};
+use gx_view::derive::{Program, PullCx, ReplBuf, WorkParts};
 
 use super::{FrameKind, MAX_FLAGS, StepError};
 
@@ -41,9 +41,10 @@ pub struct Env<'a, C> {
     pub stalls: u32,
     /// Mana sources the potential counted by their first ability only (05
     /// "Mana potential"): several abilities of unequal or larger yields, or
-    /// a flexible source past `mana::FLEX`. Reported, never a stall: the
-    /// first ability's mana is truly available, so no listed cast is
-    /// unpayable, but a payable one may go unlisted.
+    /// a flexible source past `mana::FLEX` distinct buckets (or 255 in one
+    /// bucket). Reported, never a stall: the first ability's mana is truly
+    /// available, so no listed cast is unpayable, but a payable one may go
+    /// unlisted.
     pub mana_approx: u32,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
@@ -51,6 +52,13 @@ pub struct Env<'a, C> {
     /// `Program::has_flex_pips`, read once with it: a listing and the cast
     /// frame test a bool, so an ordinary program pays no dyn call per card.
     pub flex_pips: bool,
+    /// `Program::has_casting`, read once with it: cast listings and the payment
+    /// window test a bool instead of a dyn call per card or window.
+    pub has_casting: bool,
+    /// `Program::has_unless_rules`, read once with it: combat's attack and
+    /// block tests read a bool instead of a dyn call per candidate
+    /// (CR 508.1c, 509.1b).
+    pub has_unless_rules: bool,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -114,12 +122,18 @@ macro_rules! core_scratch {
                             walk: &mut self.walk,
                             started: &mut self.walk_started,
                             sets: self.walk_members.as_flattened_mut(),
+                            repl: Some(ReplBuf {
+                                ev: &mut self.repl_ev,
+                                applied: &mut self.repl_applied,
+                            }),
                         },
                     },
                     stalls: 0,
                     mana_approx: 0,
                     restricted_mana: prog.has_restricted_mana(),
                     flex_pips: prog.has_flex_pips(),
+                    has_casting: prog.has_casting(),
+                    has_unless_rules: prog.has_unless_rules(),
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

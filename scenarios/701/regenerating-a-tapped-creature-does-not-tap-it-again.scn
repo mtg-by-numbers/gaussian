@@ -1,0 +1,39 @@
+# A regeneration shield on an already-tapped permanent does not tap it again:
+# only an untapped permanent can become tapped (CR 701.26a), so no "whenever
+# this becomes tapped" trigger fires for it. A shield on an untapped permanent
+# still taps it once. Both stay on the battlefield, tapped, with no damage and
+# both shields are spent (CR 701.19a).
+scenario regenerating-a-tapped-creature-does-not-tap-it-again
+cites 701.19 701.19a 701.26a
+source cr-rule 701.26a
+seats 2
+format duel
+tag replace status
+def "Moss Cub" creature 2/2 triggered taps this "GAIN_LIFE ctx.controller, #1; RET"
+def "Stone Ox" creature 3/3
+
+[setup]
+card p1 battlefield "Moss Cub" tapped as @bear
+card p1 battlefield "Stone Ox" as @ox
+regen @bear
+regen @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DESTROY @bear @ox
+p1 pass
+p2 pass
+
+[expect]
+zone @bear battlefield
+live @bear
+tapped @bear
+damage @bear 0
+zone @ox battlefield
+tapped @ox
+damage @ox 0
+life p1 20
+events ShieldUse 2

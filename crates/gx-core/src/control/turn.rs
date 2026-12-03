@@ -411,7 +411,12 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     // CR 103.8a: the format row says whether the starting seat draws
     // (REVIEW-main F21).
-    let format = r.seat_fields.get(HEADER_FORMAT).copied().unwrap_or(0);
+    let format = r
+        .header
+        .seat_fields
+        .get(HEADER_FORMAT)
+        .copied()
+        .unwrap_or(0);
     let draws = gx_prog::format::format(format).is_none_or(|x| x.starting_player_draws(n));
     let t = &*r.turn_plan;
     Plan {
@@ -608,7 +613,7 @@ pub fn enter<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .ok_or(StepError::BadSetup)?;
     let (turn_no, active, header_active, holder) = {
         let r = cx.g.regions();
-        let at = |o: usize| r.seat_fields.get(o).copied().unwrap_or(0);
+        let at = |o: usize| r.header.seat_fields.get(o).copied().unwrap_or(0);
         (
             r.turn_plan.turn_no,
             r.turn_plan.active,

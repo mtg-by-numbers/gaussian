@@ -99,6 +99,30 @@ func TestFixedStartAndSeedListLoaders(t *testing.T) {
 	}
 }
 
+// TestCanonStartFileLeadingComment checks that a canonical start file whose
+// first line is a '#' comment (gaussian writes "# generated canonical start
+// file") loads: blank and '#' lines are skipped before the start-line test,
+// exactly as gorge's cmd/enginebench/loadStartFile does (cmd/enginebench's
+// TestCanonStartFileLoadsWithLeadingComment pins the gorge side).
+func TestCanonStartFileLeadingComment(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "commented-start.jsonl")
+	lines := "# generated canonical start file\n\n" +
+		`{"schema":1,"game":0,"seed":7,"first":0,"life":40,"seats":[` +
+		`{"deck":"a.json","commanders":[0],"hand":[1,2],"library":[3]},` +
+		`{"deck":"b.json","commanders":[0],"hand":[2,1],"library":[3]}]}` + "\n"
+	if err := os.WriteFile(path, []byte(lines), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sf, err := loadStartFile(path)
+	if err != nil {
+		t.Fatalf("loadStartFile with a leading comment: %v", err)
+	}
+	if sf.canon == nil || len(sf.canon.games) != 1 || len(sf.entries) != 1 {
+		t.Fatalf("commented canonical start file: canon=%v entries=%d", sf.canon, len(sf.entries))
+	}
+}
+
 func TestFixedPodDigestAndFlags(t *testing.T) {
 	_, p := testPod(t)
 	cardsDir, err := cardset.CorpusDir()

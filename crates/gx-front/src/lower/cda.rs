@@ -6,22 +6,27 @@
 //! `Set` or `Add`, a listed set or all types), `Colors` (layer 5),
 //! `SetBasePowerToughness` and `SetPower` and `SetToughness` of constants
 //! (layer 7b), and `RemoveAllAbilities` (layer 6) to a [`Cda`] with `cda`
-//! false. The change of a characteristic-defining static
-//! (`StaticKind::CharacteristicDefining`, CR 604.3) and `Keyword::Changeling`
-//! (702.73a) are asked for by other seams, not this hook: see the handoff.
+//! false. [`size_count`] is asked for a `CharacteristicDefining` static
+//! (CR 604.3) whose size is a count: base power and toughness each become
+//! that count in layer 7a (CR 604.3a, 613.4a). `Keyword::Changeling`
+//! (702.73a) is asked for by another seam, not this hook: see the handoff.
 //!
 //! Refused by name: a size that is not a constant (`shape:variable cda`: it
-//! needs a value part), a colour or card type the tables lack (`CardType::*`),
-//! a colour list of another shape (`shape:colours`) and a creature-type set
-//! of another shape (`shape:creature types`).
+//! needs a value part) or is a count the front end cannot carry, a colour or
+//! card type the tables lack (`CardType::*`), a colour list of another shape
+//! (`shape:colours`) and a creature-type set of another shape
+//! (`shape:creature types`).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{card_type, colour};
-use super::{Refusal, args, kind, shape};
+use super::filter::{card_type, colour, number};
+use super::{Refusal, args, kind, shape, statics};
 use crate::json::Value;
+use crate::ogram::FaceRec;
+use gx_ir::ability::Ability;
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
+use gx_ir::statics::{Scope, StaticAbility};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -38,10 +43,11 @@ pub const KINDS: &[&str] = &[
     "ChangeMode::Add",
     "CreatureTypeSet::Listed",
     "CreatureTypeSet::All",
+    "StaticKind::CharacteristicDefining",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/2";
+pub const VERSION: &str = "cda/4";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -125,4 +131,81 @@ fn lower(c: &Value) -> Option<Result<CdaChange, Refusal>> {
 /// The change a static's `Change` `c` that no other arm takes lowers to, or `None` for today's `Change::` refusal (`super::statics`, `super::effects`).
 pub fn change(c: &Value) -> Option<Result<Change, Refusal>> {
     Some(lower(c)?.map(|change| Change::Cda(Box::new(Cda { change, cda: false }))))
+}
+
+/// The ability of a counted-size characteristic-defining static (CR 604.3,
+/// 604.3a, 613.4a): its base power and toughness are each the count of a set.
+/// `None` for every other static, which keeps its own refusal.
+pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
+    if statics::variant(x) != "CharacteristicDefining" {
+        return None;
+    }
+    let size = size_value(x)?;
+    // TC1-I363: an unread key would lower as an unconditional all-zone count.
+    Some(statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| counted(size)))
+}
+
+/// The size value of a `CharacteristicDefining` static whose subject is its
+/// own source and whose only change is a base size with equal, counted sides
+/// (CR 604.3a); `None` for a CDA of any other shape.
+fn size_value(x: &Value) -> Option<&Value> {
+    let affected = x.get("affected").unwrap_or(&Value::Null);
+    if statics::scope(affected).ok()? != Scope::This {
+        return None;
+    }
+    let [c] = x.get("changes").and_then(Value::arr)? else {
+        return None;
+    };
+    if kind(c) != Some("SetBasePowerToughness") {
+        return None;
+    }
+    let a = args(c);
+    let (p, t) = (a.get("power")?, a.get("toughness")?);
+    (p == t && kind(p) == Some("CountObjects")).then_some(p)
+}
+
+/// One counted size as the CDA's ability: `Value::Count` for a set, or
+/// `Value::Expr` for a sum the compiler narrows (CR 107.1a). A count the front
+/// end cannot carry refuses `shape:variable cda`.
+fn counted(v: &Value) -> Result<Ability, Refusal> {
+    let n = number(v).map_err(|_| variable())?;
+    Ok(Ability::Static(StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::Cda(Box::new(Cda {
+            change: CdaChange::SetBasePtCount(n),
+            cda: true,
+        }))],
+        cond: None,
+    }))
+}
+
+/// A printed `*` with no offset and nothing subtracted (CR 208.2a): the
+/// parser's `{"Star":{"offset":0,"subtract":false}}`.
+pub(super) fn star(v: &Value) -> bool {
+    let Some(s) = v.get("Star") else {
+        return false;
+    };
+    s.get("offset").and_then(Value::int).unwrap_or(0) == 0
+        && !matches!(s.get("subtract"), Some(Value::Bool(true)))
+}
+
+/// Whether one of the face's abilities is a characteristic-defining static
+/// (CR 604.3) that sets a base size, so a printed `*` is a counted base
+/// (CR 208.2a, 604.3a): the shape [`size_count`] takes.
+pub(super) fn cda_size(f: &FaceRec) -> bool {
+    f.card
+        .get("abilities")
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|a| kind(a) == Some("Static"))
+        .any(|a| {
+            let s = args(a);
+            statics::variant(s) == "CharacteristicDefining"
+                && s.get("changes")
+                    .and_then(Value::arr)
+                    .unwrap_or(&[])
+                    .iter()
+                    .any(|c| kind(c) == Some("SetBasePowerToughness"))
+        })
 }

@@ -1211,3 +1211,61 @@ func TestCanonPurpose(t *testing.T) {
 		t.Fatalf("expected SBA commander YES/NO CHOOSE decision in trace:\n%s", trace)
 	})
 }
+
+// canonHeuristicAllocSeeds is the one 4-seat game the perf-mode allocation
+// guard measures: a dirac-supported pod playing to completion under
+// canon-heuristic (no X records).
+var canonHeuristicAllocSeeds = []uint64{11, 13}
+
+// TestCanonHeuristicPerfModeAllocs pins the allocation count of a
+// canon-heuristic game in perf mode (no trace sink). A B record never enters
+// the perf-mode digest, so the bot-view bytes, their hash and the second
+// projection of a priority decision are all skipped (XP-1314 #32).
+func TestCanonHeuristicPerfModeAllocs(t *testing.T) {
+	_, reg, deckDir, names, lens, cmds := canonTestDecks(t)
+	dir := t.TempDir()
+	startPath := filepath.Join(dir, "start.jsonl")
+	writeCanonStarts(t, startPath, canonTestStarts(names, lens, cmds, canonHeuristicAllocSeeds))
+	factsPath := filepath.Join(dir, "facts.tsv")
+	writeCanonTestFacts(t, factsPath, reg, deckDir, names)
+	sf, err := loadStartFile(startPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, err := loadCanonFacts(factsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d1, d2 int64
+	run := func(games int) {
+		var sum summary
+		if err := runCanon(&sum, reg, deckDir, canonRunOpts{
+			policy: policyCanonHeuristic, start: sf.canon, facts: facts, games: games,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if games == 1 {
+			d1 = sum.Decisions
+		} else {
+			d2 = sum.Decisions
+		}
+	}
+	// Two start lines: the first call measures the run's setup and one game,
+	// the second two games, so the difference is one game's loop alone.
+	oneGame := testing.AllocsPerRun(5, func() { run(1) })
+	twoGames := testing.AllocsPerRun(5, func() { run(2) })
+	got := twoGames - oneGame
+	decisions := d2 - d1
+	if decisions == 0 {
+		t.Fatal("the measured game posed no canonical decisions")
+	}
+	per := got / float64(decisions)
+	t.Logf("canon-heuristic perf mode: %.0f allocs per game loop, %.2f per canonical decision (%d decisions)", got, per, decisions)
+	if per > canonHeuristicAllocPerDecision {
+		t.Fatalf("canon-heuristic perf mode allocates %.2f times per canonical decision, budget %.2f: perf mode must not build the bot-view bytes or project a priority decision twice", per, canonHeuristicAllocPerDecision)
+	}
+}
+
+// canonHeuristicAllocPerDecision is the per-decision allocation budget of a
+// canon-heuristic game in perf mode.
+const canonHeuristicAllocPerDecision = 35.0

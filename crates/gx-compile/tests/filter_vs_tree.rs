@@ -143,8 +143,8 @@ impl Obj {
             power: self.power,
             toughness: self.toughness,
             mana_value: self.mana_value,
-            subtypes: [0; 4],
             obj,
+            ..Candidate::default()
         }
     }
 }

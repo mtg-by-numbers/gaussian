@@ -64,6 +64,14 @@ pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -
                 )),
             }
         }
+        ("name-choices", [Arg::Int(want)]) => match g.name_choice_pending() {
+            Ok(Some(dec)) if i64::from(dec.count) == *want => Observed::Holds,
+            Ok(Some(dec)) => Observed::Differs(format!("{} name choices", dec.count)),
+            Ok(None) => Observed::Differs("not a name choice".into()),
+            Err(e) => Observed::Broken(format!(
+                "name-choices: the engine failed while observing: {e}"
+            )),
+        },
         _ => Observed::Unknown,
     }
 }

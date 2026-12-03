@@ -182,6 +182,8 @@ flowchart LR
 | **commander index** | 0 or 1: which of a seat's commanders; indexes the damage matrix and the tax. | | [13](hld/13-multiplayer.md) |
 
 | **team field** | The seat record's reserved `team` byte for Two-Headed Giant (CR 810), not yet used ([D23](hld/00-decisions.md), [D24](hld/00-decisions.md)). | | [13](hld/13-multiplayer.md) |
+| **facts word** | The 8-byte word each slot has beside its slot record (`facts[slot]`): alternative cost, cast-from zone, spell options, mana spent, a seat and permanent designations, written only by `Designate` and `Undesignate`; bits 0 to 27 carry from the stack to the battlefield, any other move clears it. The registry is `gx-state::facts`. | a spare slot field; a designation in `status` | [01](hld/01-store-identity-zones.md#facts-word) |
+| **seat facts record** | The 16-byte record each seat has beside its seat record (`seat_facts[seat]`): turns taken, ring-bearer and level, dungeon and room, experience, tickets; written by `Designate` with a seat. | a field of the seat record | [01](hld/01-store-identity-zones.md#facts-word) |
 | **pending-return bit** | One bit per commander in the seat's `cmdr_flags`, the CR 903.9a edge: set when the commander is put into a graveyard or exile, cleared by `Undesignate` (designation `CMDR_RETURN`) when the `Sba` pass offers the return. | | [13](hld/13-multiplayer.md) |
 </details>
 
@@ -569,7 +571,7 @@ From the frame table in [04](hld/04-control-stack.md); sizes are there.
 
 ## Event kinds
 
-The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 62), 63 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
+The catalogue in [03](hld/03-events-journal.md), by event group: 79 kinds below ordinal 96 (measured at 1adaba39), ordinals 66 to 69, 71 to 75, 77 to 79 and 91 to 95 free, 96 to 103 reserved for deferred groups, 104 to 127 free.
 
 <details>
 <summary>Event kinds by group: 16 rows</summary>
@@ -584,10 +586,10 @@ The catalogue in [03](hld/03-events-journal.md), by event group: 63 kinds (0 to 
 | mana | `AddMana`, `SpendMana`, `EmptyPool` |
 | stack | `PushSpell`, `PushAbility`, `PopStack`, `CastCommitted` |
 | choice | `ChoiceMade`, `SetDecision` |
-| control | `FramePush`, `FramePop`, `FrameSet` |
+| control | `FramePush`, `FramePop`, `FrameSet`, `MarkOpen`, `MarkClose`, `SaveLine` |
 | turn | `TurnBegin`, `StepBegin`, `StepEnd`, `PriorityTo`, `AddTurn`, `AddStep`, `SkipNext`, `DropTurn` |
 | combat | `DeclareAttacker`, `DeclareBlocker`, `RemoveFromCombat` |
-| effect | `CeAdd`, `CeEnd`, `ShieldAdd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `PendingLki`, `LinkSet`, `LinkClear` |
+| effect | `CeAdd`, `CeEnd`, `ShieldAdd`, `ShieldUse`, `DelayedAdd`, `DelayedEnd`, `TriggerPend`, `TriggerPut`, `PendingLki`, `TargetLki`, `LinkSet`, `LinkClear` |
 | random | `Chance` |
 | game | `SeatLeaves`, `GameOver`, `Restart`, `TailOwed` |
 | history | `Tally`, `Act` |

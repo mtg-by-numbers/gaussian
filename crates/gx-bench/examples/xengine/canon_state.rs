@@ -244,7 +244,7 @@ pub fn snapshot_deal(
 ) -> Result<(StartGame, RefTable), String> {
     let (n_slots, first) = {
         let r = EmitStore::regions(g);
-        (r.slots.len(), r.seat_fields[1])
+        (r.slots.len(), r.header.seat_fields[1])
     };
     let mut refs = RefTable::new(n_slots);
     let mut sg = StartGame {
@@ -380,7 +380,7 @@ impl ProjBuffers {
 
     fn read_raw(&mut self, g: &mut St, n_seats: usize, priority_override: Option<u8>) {
         let r = EmitStore::regions(g);
-        let left = r.seat_fields[4];
+        let left = r.header.seat_fields[4];
         self.seat_meta.clear();
         self.cmd_dmg.clear();
         self.gy_slots.clear();
@@ -441,8 +441,8 @@ impl ProjBuffers {
             .extend_from_slice(zone::segment(r.order, r.zones, r.index, zone::stack(r.n)));
         self.turn = r.turn_plan.turn_no.min(u32::from(u16::MAX)) as u16;
         self.step = canon_step(r.turn_plan.cursor);
-        self.active = r.seat_fields[2];
-        self.priority = priority_override.unwrap_or(r.seat_fields[3]);
+        self.active = r.header.seat_fields[2];
+        self.priority = priority_override.unwrap_or(r.header.seat_fields[3]);
     }
 
     /// Populates `seats` with `SeatProjection` slices borrowing from `self` and
@@ -532,7 +532,6 @@ pub struct TraceOut {
     pub trace: String,
     line: String,
     pbuf: Vec<u8>,
-    proj: ProjBuffers,
 }
 
 impl TraceOut {
@@ -545,7 +544,6 @@ impl TraceOut {
             trace: String::new(),
             line: String::with_capacity(256),
             pbuf: Vec::with_capacity(512),
-            proj: ProjBuffers::default(),
         }
     }
 
@@ -590,12 +588,6 @@ impl TraceOut {
             .write(&mut self.line);
             self.emit_line();
         }
-    }
-
-    pub fn sync(&mut self, k: u32, g: &mut St, refs: &mut RefTable, n_seats: usize) {
-        self.proj.capture(g, refs, n_seats, None);
-        let hash = self.proj.hash_with(self.verbose, &mut self.pbuf);
-        self.emit_sync_hash(k, hash);
     }
 
     pub fn sync_from(&mut self, k: u32, pb: &ProjBuffers) {

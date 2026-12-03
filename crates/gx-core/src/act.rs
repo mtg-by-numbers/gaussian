@@ -84,6 +84,7 @@ impl From<ReplError> for ActError {
     }
 }
 
+mod combat_skip;
 pub(crate) mod entering;
 mod listen;
 pub(crate) mod lki;
@@ -92,7 +93,7 @@ mod toxic;
 use quiet::{emit_rows, empty_batch, quiet};
 pub mod observe;
 
-pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, held_source_lki};
+pub(crate) use lki::{ability_source_lki, held_lki, held_lki_owner, lki_card_slot};
 
 /// One proposed batch: its events, the proposing effect's self-replacements
 /// (CR 614.15), and the Scratch staging that `Shuffle` rows index (phase 3).
@@ -147,13 +148,13 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let batch = *g.regions().batch_next;
-    let scan = entering::any(g, pcx.prog, p.events); // CR 614.12, 111.8: own entries or stranded tokens stage it
+    let batch = g.regions().header.batch_next;
+    let scan = entering::any(g, pcx.prog, p.events); // CR 614.12, 111.8: own entries, grants or stranded tokens stage it
     if p.own.is_empty() && !scan.any() {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
         // hear needs no refresh (03 "No listener"; P6).
-        let clear = listen::unlistened(&*g, &mut *d, p.events) || {
+        let clear = listen::unlistened(&*g, &mut *d, &pcx.prog, p.events) || {
             let idx = gx_view::repl_index::pull(g, d, &pcx.prog, &mut pcx.work)
                 .map_err(|e| ActError::Replace(e.into()))?;
             let (kinds, zq) = (idx.kinds(), idx.zq());
@@ -184,14 +185,42 @@ where
             });
         }
     }
-    let mut rows = Rows::EMPTY;
-    entering::stage(g, d, pcx, &mut rows, (p.events, batch), scan)?;
+    let mut rows = replace::take_rows(&mut pcx.work)?;
+    let out = phase1_with::<J, L, G, O>(g, d, log, pcx, &mut rows, (p, batch, scan), obs);
+    pcx.work.put_repl(rows.into_buf());
+    out
+}
+
+fn phase1_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    rows: &mut Rows<'_>,
+    (p, batch, scan): (Proposal<'_>, u16, entering::Scan),
+    obs: &mut O,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
+    let choosing = entering::stage(g, d, pcx, rows, (p.events, batch), scan)?;
     if !p.own.is_empty() {
         pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        replace::own_first(g, &d.view(), &mut rows, p.own)?;
+        replace::own_first(g, &d.view(), rows, p.own)?;
     }
     // CR 101.4: the choices of one batch are asked in APNAP order.
-    replace::apnap_order(g, d, pcx, &mut rows)?;
+    replace::apnap_order(g, d, pcx, rows)?;
+    // CR 614.1c, 614.12, 607.2: "as this enters, choose ..." is answered
+    // before the batch is written, so the choice exists from the moment the
+    // permanent is on the battlefield. The batch waits in the frame's entry
+    // stage, which asks each one and then runs phase 1.
+    if choosing {
+        take_batch(g, batch)?;
+        let frame = control::replace::suspend_entry::<J, L, G>(g, d, log, rows, batch, p.payload)
+            .map_err(ActError::Frame)?;
+        return Ok(Acted::Suspended { frame, batch });
+    }
     let at = At {
         batch,
         cursor: 0,
@@ -202,13 +231,13 @@ where
         obs,
         phase1: true,
     };
-    finish_observed::<J, L, G, O>(g, d, log, pcx, &mut rows, at, run)
+    finish_observed::<J, L, G, O>(g, d, log, pcx, rows, at, run)
 }
 
 /// Takes batch id `batch` from the header if it is still the next one (it
 /// was peeked, not taken); a batch resumed from its frame took it already.
 fn take_batch<G: EmitStore + ?Sized>(g: &mut G, batch: u16) -> Result<(), ActError> {
-    if *g.regions().batch_next == batch {
+    if g.regions().header.batch_next == batch {
         next_batch(g).map_err(ActError::Batch)?;
     }
     Ok(())
@@ -240,7 +269,7 @@ pub(crate) fn finish<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: At,
     payload: &[u16],
 ) -> Result<Acted, ActError>
@@ -260,7 +289,7 @@ fn finish_observed<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     d: &mut G::Derived,
     log: &mut L,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     at: At,
     run: Run<'_, O>,
 ) -> Result<Acted, ActError>
@@ -355,7 +384,8 @@ const COMBAT_INPUTS: gx_state::event::facet::FacetSet = gx_state::event::facet::
 /// [`COMBAT_INPUTS`] pulls `chars` and emits a `RemoveFromCombat` per
 /// combatant that left, in the same batch and under its guard, so a stall
 /// rolls the whole batch back. Outside combat, or for a batch that changes
-/// no type, control or attachment, it costs one compare.
+/// no type, control or attachment, it costs one compare; a batch of moves
+/// outside play skips it too ([`combat_skip`], #394).
 fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
@@ -370,7 +400,8 @@ where
     O: observe::Observe + ?Sized,
 {
     let combat = crate::control::combat::rows(&*g.regions().combat) != 0
-        && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0);
+        && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
+        && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
     commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat))
 }
 
@@ -542,7 +573,7 @@ where
         undo_guard::<J, L, G>(g, d, log, m).map_err(ActError::Batch)?;
         return Err(err);
     }
-    commit_guard(g, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))
+    commit_guard::<J, L, G>(g, log, m).map_err(|e| ActError::Batch(EmitError::Mark(e)))
 }
 
 /// The most results one damage row stages (CR 120.3): counters, a
@@ -587,8 +618,9 @@ where
         let ss = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
         let live = ss.and_then(|x| chars::get(&d.view(), x as usize));
         // A source that has left reads its last known information (CR
-        // 608.2h, 113.7a): the LKI row the resolving stack object holds.
-        live.or_else(|| held_source_lki(g, src))
+        // 608.2h, 113.7a, 400.7): the LKI row the resolving stack object holds,
+        // an event-group member's, or a departed target's.
+        live.or_else(|| (src != 0).then(|| held_lki(g, None, src)).flatten())
     };
     let (kw, src_ctl) = src_ch.map_or((0, None), |e| (chars::keywords(&e), Some(e.controller())));
     let life = (kw & chars::kw::LIFELINK != 0)

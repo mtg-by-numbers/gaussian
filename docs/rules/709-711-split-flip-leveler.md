@@ -18,9 +18,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 709.3 | Choose the half before casting | `gx-core::control::cast` 601.2a half choice | `frame` | follows |
 | 709.3a | Only the chosen half is checked for castability and goes on the stack | `gx-view::cast_cand` per-half candidates | `view` | follows |
 | 709.3b | On the stack only the cast half exists | `gx-view::chars` `CHARS_BASE` read reads `cast_as` half | `view` | follows |
-| 709.3c | A cast copy of a split card keeps both halves separately | `gx-core::exec` copy keeps the card | `op` | follows; gx unproven (untested) |
+| 709.3c | A cast copy of a split card keeps both halves separately | `gx-core::exec` copy keeps the card | `op` | follows; gx unbuilt |
 | 709.4 | Outside the stack, both halves combined | `gx-view::chars` `CHARS_BASE` read combined row | `view` | follows |
-| 709.4a | A split card has two names; either can be chosen | `gx-core::control::choose` name choice lists both (`Program::choosable_names`) | `decision` | partial: the name set a choice is drawn from is `Program::choosable_names`: names of cards present in the game (all zones, all seats, plus commanders in the command zone); CR 201.4 allows any card legal in the format |
+| 709.4a | A split card has two names; either can be chosen | `gx-core::control::choose` name choice lists both (`choose::kind::NAME`, `Program::choosable_names`) | `decision` | partial: choice is restricted to names of cards present in the game (all zones, all seats, plus commanders in the command zone); CR 201.4 allows any card legal in the format |
 | 709.4b | Combined mana cost; colours and mana value from it | `gx-compile::layout` combined row cost | `compile` | partial: off-stack abilities unverified |
 | 709.4c | Every card type and ability of both halves | `gx-compile::layout` combined row | `compile` | partial |
 | 709.4d | A fused split spell has both halves combined | `gx-view::chars` `CHARS_BASE` read, `cast_as` fused | `view` | follows |
@@ -40,7 +40,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 710.2 | Elsewhere, and before flipping, only the normal half | `gx-view::chars` `CHARS_BASE` read | `view` | follows |
 | 710.3 | Physical clarity of flipped status | `gx-view::seat_view` flipped bit shown | `view` | n/a: physical |
 | 710.4 | Flipping is one way; a flipped permanent stays the same object | `gx-core::exec` `Flip` check; flag never clears | `op` | follows |
-| 710.5 | Choosing the alternative name | `gx-core::control::choose` name choice | `decision` | follows |
+| 710.5 | Choosing the alternative name | `gx-core::control::choose` name choice (`choose::kind::NAME`, `Program::choosable_names`) | `decision` | partial: choice is restricted to names of cards present in the game (all zones, all seats, plus commanders in the command zone); CR 201.4 allows any card legal in the format |
 | 711 | Group title | none | `definition` | none |
 | 711.1 | Leveler frame: striated text box, three P/T boxes | `gx-compile::keyword` level-up expansion | `compile` | follows |
 | 711.2, 711.2a, 711.2b | Level symbols are statics: band abilities and base P/T while the count is in range | `gx-compile::keyword` statics conditioned on `COUNTERS` level | `compile` | follows |

@@ -27,3 +27,59 @@ pub mod rule;
 pub mod statics;
 pub mod tokens;
 pub mod walk;
+
+/// Every compiler source file under `src/` (except this module list), hashed
+/// into derived caches that depend on `gx-compile`'s acceptance and census
+/// family classification (e.g. `gx-bench::real_cmdr::lists_cache_path`).
+/// Kept in sync with `src/` by `tests/compile_sources.rs`.
+pub const COMPILE_SOURCES: &[(&str, &str)] = &[
+    ("casting.rs", include_str!("casting.rs")),
+    ("cda.rs", include_str!("cda.rs")),
+    ("class.rs", include_str!("class.rs")),
+    ("cmdr.rs", include_str!("cmdr.rs")),
+    ("costred.rs", include_str!("costred.rs")),
+    ("cycling.rs", include_str!("cycling.rs")),
+    ("discard.rs", include_str!("discard.rs")),
+    ("dmgtrig.rs", include_str!("dmgtrig.rs")),
+    ("effects.rs", include_str!("effects.rs")),
+    ("enter.rs", include_str!("enter.rs")),
+    ("family.rs", include_str!("family.rs")),
+    ("filter.rs", include_str!("filter.rs")),
+    ("keyword.rs", include_str!("keyword.rs")),
+    ("layout.rs", include_str!("layout.rs")),
+    ("layout/colours.rs", include_str!("layout/colours.rs")),
+    ("layout/keyword.rs", include_str!("layout/keyword.rs")),
+    ("layout/parts.rs", include_str!("layout/parts.rs")),
+    ("layout/types.rs", include_str!("layout/types.rs")),
+    ("link.rs", include_str!("link.rs")),
+    ("mech.rs", include_str!("mech.rs")),
+    ("pay.rs", include_str!("pay.rs")),
+    ("proto.rs", include_str!("proto.rs")),
+    ("routine.rs", include_str!("routine.rs")),
+    ("routine/arith.rs", include_str!("routine/arith.rs")),
+    ("routine/damage.rs", include_str!("routine/damage.rs")),
+    ("routine/discard.rs", include_str!("routine/discard.rs")),
+    ("routine/flow.rs", include_str!("routine/flow.rs")),
+    ("routine/guards.rs", include_str!("routine/guards.rs")),
+    ("routine/library.rs", include_str!("routine/library.rs")),
+    (
+        "routine/library/look.rs",
+        include_str!("routine/library/look.rs"),
+    ),
+    ("routine/mana.rs", include_str!("routine/mana.rs")),
+    (
+        "routine/mana_choices.rs",
+        include_str!("routine/mana_choices.rs"),
+    ),
+    ("routine/modal.rs", include_str!("routine/modal.rs")),
+    ("routine/pay.rs", include_str!("routine/pay.rs")),
+    ("routine/players.rs", include_str!("routine/players.rs")),
+    ("routine/sacrifice.rs", include_str!("routine/sacrifice.rs")),
+    ("routine/seats.rs", include_str!("routine/seats.rs")),
+    ("routine/targets.rs", include_str!("routine/targets.rs")),
+    ("routine/tokens.rs", include_str!("routine/tokens.rs")),
+    ("rule.rs", include_str!("rule.rs")),
+    ("statics.rs", include_str!("statics.rs")),
+    ("tokens.rs", include_str!("tokens.rs")),
+    ("walk.rs", include_str!("walk.rs")),
+];

@@ -213,21 +213,23 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 }
 
 /// Legal list for a 704.5x / 704.5y protector choice: `CHOOSE | seat` for each
-/// legal seat in `legal_mask`.
+/// legal seat in `legal_mask`. A view-pool capacity stall is returned, so
+/// `step` and `apply` count it (D5).
 pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     sink: &mut Sink,
-) {
-    let Ok(Some(o)) = open(cx, f) else {
-        return;
+) -> Result<(), StepError> {
+    let Some(o) = open(cx, f)? else {
+        return Ok(());
     };
     let n = cx.seats().min(8) as u8;
     for s in 0..n {
         if o.mask & (1u8 << s) != 0 && !sink.push(code(class::CHOOSE, u32::from(s))) {
-            return;
+            return Ok(());
         }
     }
+    Ok(())
 }
 
 /// Answers a 704.5x / 704.5y protector choice: writes `seat + 1` into the

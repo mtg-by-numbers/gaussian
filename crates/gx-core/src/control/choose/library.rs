@@ -106,7 +106,7 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 };
                 sl.zone == lib
                     && chars::get(&v, i).is_some_and(|e| {
-                        pf::test(f, &chars::candidate(prog, &e, o.to_u32(), f), fcx)
+                        pf::test(f, &chars::candidate(prog, &e, o.to_u32(), f, Some(sl)), fcx)
                     })
             })
         };

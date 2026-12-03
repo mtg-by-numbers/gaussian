@@ -1,0 +1,35 @@
+# Paying 0 life as an activation cost pays nothing at all (CR 119.4b): the
+# activation goes through and no LoseLife event is emitted, so no "whenever a
+# player loses life" trigger or life-loss replacement looks at it.
+scenario paying-zero-life-emits-no-lose-life
+cites 119.4b
+source cr-rule 119.4b
+seats 2
+format duel
+tag activate cost life
+def "Pale Lantern" artifact activated {T} "RET" cost pay life 0
+
+[setup]
+life p1 3
+card p1 battlefield "Pale Lantern" as @lantern
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @lantern
+
+[actions]
+p1 activate @lantern
+
+[expect]
+tapped @lantern
+life p1 3
+events LoseLife 0
+
+[actions]
+p1 op PAY_LIFE p1 0
+
+[expect]
+life p1 3

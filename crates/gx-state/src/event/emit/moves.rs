@@ -1,6 +1,7 @@
 //! Zone folds: `ZoneMove`, `Draw`, `PushSpell`, `PushAbility`, `PopStack`.
 
 use super::*;
+use crate::event::verify::is_damaged;
 
 impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ zone moves
@@ -82,7 +83,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 pt[0],
                 pt[1],
             ];
-            self.save(region::ORDER, p.slot, 0, &rec, ev)?;
+            self.save::<{ region::ORDER }>(p.slot, 0, &rec, ev)?;
         }
         if p.from == zone::NONE || p.to == zone::NONE {
             self.save_word(pool::FREE, si / 32, ev)?;
@@ -90,7 +91,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if p.to != zone::NONE {
             self.save_header(header_at::NEXT_TS, 4, ev)?;
         }
-        if p.from == zone::NONE && p.to != zone::NONE && p.slot >= *self.slot_high {
+        if p.from == zone::NONE && p.to != zone::NONE && p.slot >= self.header.slot_high {
             self.save_header(header_at::SLOT_HIGH, 2, ev)?;
         }
         let mut cell = self.slots[si].spill;
@@ -167,6 +168,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let was = self.slots.get(si).map_or(0, |s| s.attached);
         let plan = self.plan_move(si as u16, from, to, pos)?;
         self.journal_move(&plan, ev.batch)?;
+        let damaged = self.leave_damaged(si, create, K::ZoneMove, ev.batch)?;
         // A spell leaving the stack frees its targets run: saved here with
         // the move, written after the move itself (all or nothing).
         let release = if from == zone::stack(self.n) {
@@ -187,6 +189,7 @@ impl<B: MarkOps> Regions<'_, B> {
             self.slots[si].set_owner(owner);
         }
         let carry = self.face_carry(si, (from, to, cause), ev.batch)?;
+        let facts = self.facts_move_save(si, (from, to), ev.batch)?;
         // CR 506.4: a combatant that moves leaves combat in this fold (10).
         let combat = if create {
             None
@@ -213,6 +216,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let stale = (!create).then_some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        self.header.damaged = damaged;
         self.marks_sweep_put(swept);
         self.links_put(links);
         if let Some(s) = played {
@@ -229,14 +233,9 @@ impl<B: MarkOps> Regions<'_, B> {
             self.slots[si].status |= status::SICK;
         }
         self.face_carry_put(si, carry);
+        self.facts_move_put(si, facts);
         self.enter_face_put(si, ev.b, to, create);
-        if made.0 || made.1 {
-            // D20, CR 111.4, 707.10: what the object is; a zone move carries both.
-            let sl = &mut self.slots[si];
-            sl.status |=
-                if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
-            sl.base = (ev.a >> 16) | (face as u32) << 16;
-        }
+        self.made_put(si, made, (ev.a >> 16) | (face as u32) << 16);
         let seats = owner_seat | played.map_or(0, |s| 1 << s);
         Ok((
             r,
@@ -250,6 +249,28 @@ impl<B: MarkOps> Regions<'_, B> {
                 ..Touched::default()
             },
         ))
+    }
+
+    /// D20, CR 111.4, 707.10: what a made object is (`made`: token, copy),
+    /// with its `base`; a zone move carries both.
+    fn made_put(&mut self, si: usize, made: (bool, bool), base: u32) {
+        if let Some(sl) = self.slots.get_mut(si)
+            && (made.0 || made.1)
+        {
+            sl.status |=
+                if made.0 { status::TOKEN } else { 0 } | if made.1 { status::COPY } else { 0 };
+            sl.base = base;
+        }
+    }
+
+    /// The header's `damaged` after slot `si` moves: the new object has no
+    /// damage and no mark (CR 400.7, 514.2), so a damaged permanent leaving
+    /// takes one off, journalled first ([`Self::damaged_after`]) under the
+    /// moving fold `k` (`ZoneMove`, or `PushSpell` for a battlefield card
+    /// cast as a spell).
+    fn leave_damaged(&mut self, si: usize, create: bool, k: K, ev: u16) -> Result<u16, EmitError> {
+        let hurt = !create && self.slots.get(si).is_some_and(|s| is_damaged(s, self.n));
+        self.damaged_after(hurt, false, k, ev)
     }
 
     /// CR 305.2: the seat a land played counts toward (`lands_played`,
@@ -340,9 +361,11 @@ impl<B: MarkOps> Regions<'_, B> {
     ///
     /// As every zone move (CR 400.7), the move carries the card's faces (a
     /// card cast from its adventure in exile leaves it, 716.3d: its owner's
-    /// `adventures` count drops) and frees the trigger records naming the
-    /// card (B-F24). The face carry returns at once off the stack, the
-    /// battlefield and exile; the sweep is the one a `ZoneMove` pays.
+    /// `adventures` count drops), frees the trigger records naming the
+    /// card (B-F24) and drops the header's damaged-permanent count when the
+    /// card leaves the battlefield damaged. The face carry returns at once
+    /// off the stack, the battlefield and exile; the sweep and the count are
+    /// the ones a `ZoneMove` pays.
     pub(super) fn fold_push_spell(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::PushSpell;
         let si = self.live(ev.a)?;
@@ -355,14 +378,18 @@ impl<B: MarkOps> Regions<'_, B> {
         let stack = zone::stack(self.n);
         let plan = self.plan_move(si as u16, from, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
+        let damaged = self.leave_damaged(si, false, K::PushSpell, ev.batch)?;
         // Not a resolution: `face_carry_of` reads only `Resolve` (there is
         // no cast cause), so `Effect` stands for the cast.
         let carry = self.face_carry(si, (from, stack, Cause::Effect), ev.batch)?;
+        let facts = self.facts_move_save(si, (from, stack), ev.batch)?;
         let stale = Some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
         let r = self.parts().push_spell(si as u16)?;
+        self.header.damaged = damaged;
         self.marks_sweep_put(swept);
         self.face_carry_put(si, carry);
+        self.facts_move_put(si, facts);
         let sl = &mut self.slots[si];
         sl.stack_ability = routine;
         // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.

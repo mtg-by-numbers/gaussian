@@ -1,0 +1,124 @@
+# An unearthed permanent is exiled instead of leaving the battlefield to any
+# other zone, and is exiled at the beginning of the next end step (CR 702.84a,
+# 603.7, 614.1a). Moving the card back from exile creates a new object that is
+# no longer unearthed (CR 400.7).
+scenario an-unearthed-creature-is-exiled
+cites 702.84a
+source cr-rule 702.84a
+seats 4
+format commander
+tag zone delayed replacement
+def "Grave Brute" creature 3/3
+def "Doom Bolt" instant cost {0} target creature does "DESTROY r0; RET"
+def "Recall Gust" instant cost {0} target creature does "MOVE r0, #1, #0; RET"
+
+[setup]
+card p1 graveyard "Grave Brute" as @brute
+card p1 graveyard "Grave Brute" as @brute_b
+card p1 graveyard "Grave Brute" as @brute_c
+card p2 hand "Doom Bolt" as @bolt_a
+card p2 hand "Recall Gust" as @gust_b
+card p2 hand "Doom Bolt" as @bolt_d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+# Case A: unearthed creature destroyed goes to exile instead of graveyard.
+[actions]
+p1 op MOVE @brute battlefield
+
+[expect]
+new-object @brute
+
+[actions]
+p1 op UNEARTH @brute
+p1 pass
+p2 cast @bolt_a target @brute
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @brute exile
+
+# Case B: unearthed creature returned to hand goes to exile instead of hand.
+[actions]
+p1 op MOVE @brute_b battlefield
+
+[expect]
+new-object @brute_b
+
+[actions]
+p1 op UNEARTH @brute_b
+p1 pass
+p2 cast @gust_b target @brute_b
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @brute_b exile
+
+# Case C: unearthed creature still on the battlefield is exiled at the next end step.
+[actions]
+p1 op MOVE @brute_c battlefield
+
+[expect]
+new-object @brute_c
+
+[actions]
+p1 op UNEARTH @brute_c
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 order 0
+p1 order 1
+
+[expect]
+zone @brute_c battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @brute_c exile
+
+# Case D: returning the card from exile creates a new object (CR 400.7), so
+# destroying it sends it to the graveyard.
+[expect]
+new-object @brute_c
+
+[actions]
+p1 op MOVE @brute_c battlefield
+
+[expect]
+new-object @brute_c
+
+[actions]
+p1 pass
+p2 cast @bolt_d target @brute_c
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @brute_c graveyard

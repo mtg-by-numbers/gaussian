@@ -53,6 +53,8 @@ PARITY_POLICIES = ("canon-fixed", "canon-random", "canon-heuristic")
 POLICY_TAG = {"canon-fixed": "fixed", "canon-random": "random", "canon-heuristic": "heuristic"}
 THIRD_PARTY_ENGINES = ("third-party", "third-party-lto")
 THIRD_PARTY_HEURISTIC_SKIP = "two-seat driver, no bot view yet; owner question D-XB2"
+# Seat counts each engine's canonical driver accepts under --parity (unlisted: any).
+CANON_SEATS = {"gorge": (4,), "third-party": (2,), "third-party-lto": (2,)}
 FNV1A_OFFSET = 0xCBF29CE484222325
 FNV1A_PRIME = 0x00000100000001B3
 MASK64 = 0xFFFFFFFFFFFFFFFF
@@ -65,6 +67,11 @@ MAX_CHANCE_ROUNDS = 3
 def die(msg):
     print(f"perf-compare: {msg}", file=sys.stderr)
     sys.exit(1)
+
+
+def skips(policy, name):
+    """Whether engine `name` has no canonical driver for `policy` (owner decision D-XB2)."""
+    return policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES
 
 
 def sha256(path):
@@ -206,6 +213,21 @@ def run_once(core, binary, args, out_prefix, use_perf, extra_env=None):
         "trace_hash": stats.get("trace_hash"),
         "policy": stats.get("policy"),
     }
+
+
+def measure_floor(core, binary, args, out_prefix, use_perf, extra_env=None):
+    """Zero-game floor, measured bare, plus a counters-only pass under perf stat.
+
+    floor_wall_s, the floor's CPU time and floor_rss_kb are compared with the bare sweep and
+    warm runs, so the `perf stat` wrapper must not be part of them; instructions and cycles
+    can only come from perf, so a second zero-game pass supplies just those two fields.
+    """
+    fl = run_once(core, binary, args, out_prefix, False, extra_env=extra_env)
+    if use_perf:
+        counted = run_once(core, binary, args, out_prefix + "-perf", True, extra_env=extra_env)
+        fl["instructions"] = counted["instructions"]
+        fl["cycles"] = counted["cycles"]
+    return fl
 
 
 def digest_lines(path):
@@ -602,6 +624,18 @@ def resolve_cards_dir(explicit=""):
     return ""
 
 
+_REFUSAL_PLACEHOLDERS = frozenset({"", "-", "*"})
+
+
+def _distinct_refused_cards(rows):
+    """Return distinct refused card names (lowercased), excluding placeholder tokens."""
+    return {
+        p[1].strip().lower()
+        for p in rows
+        if len(p) >= 2 and p[1].strip() not in _REFUSAL_PLACEHOLDERS
+    }
+
+
 def _read_refusal_rows(path):
     """Read non-empty, non-header TSV rows from a refusals file."""
     rows = []
@@ -640,6 +674,9 @@ def run_sub_deck_check(decks_dir, sub_files, seats, out, engines, explicit_cards
     ]
     if "dirac" in eng_map:
         cmd += ["--dpod", eng_map["dirac"]]
+    else:
+        # dirac's block is skipped, not run: the check covers the active engines only.
+        cmd += ["--no-dpod"]
     if "gaussian" in eng_map:
         cmd += ["--gaussian", eng_map["gaussian"]]
     if "third-party" in eng_map:
@@ -683,12 +720,12 @@ def run_sub_deck_check(decks_dir, sub_files, seats, out, engines, explicit_cards
     for eng in engines_order:
         rpath = os.path.join(refusals_dir, f"{eng}.tsv")
         rows = _read_refusal_rows(rpath)
-        distinct_cards = {p[1].strip().lower() for p in rows if len(p) >= 2 and p[1].strip()}
+        distinct_cards = _distinct_refused_cards(rows)
         rep_total = sum(
             d.get("per_engine", {}).get(eng, {}).get("refused_total", 0)
             for d in rep.get("decks", [])
         )
-        refused_counts[eng] = len(distinct_cards) if distinct_cards else rep_total
+        refused_counts[eng] = len(distinct_cards) if rows else rep_total
         if rows:
             non_empty_refusals.append((eng, rpath))
 
@@ -706,8 +743,8 @@ def run_sub_deck_check(decks_dir, sub_files, seats, out, engines, explicit_cards
             if rows:
                 non_empty_refusals.append((eng, rpath))
                 if eng not in refused_counts:
-                    distinct_cards = {p[1].strip().lower() for p in rows if len(p) >= 2 and p[1].strip()}
-                    refused_counts[eng] = len(distinct_cards) or len(rows)
+                    distinct_cards = _distinct_refused_cards(rows)
+                    refused_counts[eng] = len(distinct_cards)
                     engines_order.append(eng)
 
     any_refusal = (
@@ -808,7 +845,7 @@ def print_parity_dry_run(a, out, decks_dir, engines, seats, parity_py, seeds_pat
         traces = {}
         saw_tp = False
         for name, binary in ordered:
-            if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
+            if skips(policy, name):
                 saw_tp = saw_tp or (name == "third-party")
                 print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
                 continue
@@ -900,7 +937,7 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
             tag = POLICY_TAG[policy]
             pol_skips = {}
             for name, binary in ordered:
-                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
+                if skips(policy, name):
                     pol_skips[name] = THIRD_PARTY_HEURISTIC_SKIP
                     print(f"{name}: canon-heuristic skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
                     continue
@@ -952,6 +989,12 @@ def run_parity_phase(a, out, work, core, engines, orig_decks, seats, parity_py, 
         if not new_chance:
             break
         excluded.update(new_chance)
+        if flt_round >= max_rounds:
+            # The decks and start.jsonl traced this round are the ones the timed rounds play;
+            # rewriting them now would leave every timed row on a start that no trace covers.
+            write_excluded_tsv(excluded_path, excluded)
+            cards = ", ".join(sorted({val[1] for val in new_chance.values()}))
+            die(f"chance filter did not converge in {max_rounds} rounds: {cards}")
         decks_by_stem, cf_info = apply_chance_filter(orig_decks, excluded, filtered_decks_dir, seats, is_land)
         write_excluded_tsv(excluded_path, excluded)
         print(f"chance filter round {flt_round}: dropped {len(new_chance)} new card(s), "
@@ -1073,8 +1116,10 @@ def cmd_run(argv):
         name, _, path = spec.partition("=")
         if not name or not path:
             die(f"bad engine spec: {spec}")
-        if a.parity and seats != 2 and name in THIRD_PARTY_ENGINES:
-            reason = f"driver seats 2 only (run uses --seats {seats})"
+        canon_seats = CANON_SEATS.get(name)
+        if a.parity and canon_seats is not None and seats not in canon_seats:
+            reason = (f"canonical driver seats {'/'.join(str(n) for n in canon_seats)} only "
+                      f"(run uses --seats {seats})")
             skipped_engines[name] = reason
             print(f"parity: skipping {name}: {reason}", flush=True)
             continue
@@ -1216,12 +1261,12 @@ def cmd_run(argv):
         if a.parity:
             fargs = canon_args(name, seats, active_decks_dir, 0, "canon-fixed",
                                warm_seeds, parity_info["start_path"])
-            floor[name] = run_once(core, binary, fargs, pre, use_perf,
-                                   extra_env=engine_env(name, manifest, parity_info["start_sha256"]))
+            floor[name] = measure_floor(core, binary, fargs, pre, use_perf,
+                                        extra_env=engine_env(name, manifest, parity_info["start_sha256"]))
             w = parity_info["parity_runs"]["canon-fixed"][name]
             w_games = parity_info["games"]
         else:
-            floor[name] = run_once(core, binary, fixed_args(0, warm_seeds, pre + ".tsv"), pre, use_perf)
+            floor[name] = measure_floor(core, binary, fixed_args(0, warm_seeds, pre + ".tsv"), pre, use_perf)
             pre = os.path.join(work, f"warm-{name}")
             w = run_once(core, binary, fixed_args(a.warm_games, warm_seeds, pre + ".tsv"), pre, False)
             w_games = a.warm_games
@@ -1269,7 +1314,7 @@ def cmd_run(argv):
             tag = POLICY_TAG[policy]
             want_facts = parity_info["facts_path"] if policy == "canon-heuristic" else ""
             for name, binary in engines:
-                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
+                if skips(policy, name):
                     continue
                 need = 3 * games_g[name]
                 if need <= parity_info["games"]:
@@ -1297,7 +1342,7 @@ def cmd_run(argv):
             quiet = l1 / len(phys) < 0.1
             for pos in range(len(engines)):
                 name, binary = engines[(pos + r) % len(engines)]
-                if policy == "canon-heuristic" and name in THIRD_PARTY_ENGINES:
+                if skips(policy, name):
                     continue
                 g = games_g[name]
                 res = {}
@@ -1383,6 +1428,7 @@ def cmd_run(argv):
         if 1 <= n <= len(phys) and n not in levels:
             levels.append(n)
     sweep_policy = perf_policies[0]
+    sweep_skipped = {}
 
     def run_sweep_batch(name, binary, n_cores, n_games, tag):
         procs = []
@@ -1418,6 +1464,10 @@ def cmd_run(argv):
         return (t1 - t0) / 1e9, det
 
     for name, binary in engines:
+        if skips(sweep_policy, name):
+            sweep_skipped[name] = THIRD_PARTY_HEURISTIC_SKIP
+            print(f"{name}: sweep ({sweep_policy}) skipped ({THIRD_PARTY_HEURISTIC_SKIP})", flush=True)
+            continue
         g = games_g[name]
         for n in sorted(levels):
             wall_g, det_g = run_sweep_batch(name, binary, n, g, "g")
@@ -1446,6 +1496,8 @@ def cmd_run(argv):
         for policy in perf_policies:
             ps = {}
             for name, _ in engines:
+                if skips(policy, name):
+                    continue
                 rs = [x for x in rounds if x["engine"] == name and x.get("policy") == policy]
                 sw = [s for s in sweep if s["engine"] == name] if policy == sweep_policy else []
                 ps[name] = make_summary_row(rs, floor[name]["maxrss_kb"], sw, games_g[name],
@@ -1475,6 +1527,11 @@ def cmd_run(argv):
 
     startup = build_startup(floor, runs, sweep, games_g, [n for n, _ in engines])
     host["load1_after"] = load1()
+    skipped_by_policy = {}
+    if a.parity:
+        skipped_by_policy = {pol: dict(sk) for pol, sk in (parity_info["policy_skipped"] or {}).items()}
+        if sweep_skipped:
+            skipped_by_policy.setdefault(sweep_policy, {}).update(sweep_skipped)
     active_files = sorted(f for f in os.listdir(active_decks_dir) if f.endswith(".txt"))
     doc = {
         "schema": SCHEMA, "warning": WARNING, "host": host,
@@ -1500,7 +1557,7 @@ def cmd_run(argv):
             "chance_filter": parity_info["chance_filter"],
             "chance_excluded_by_engine": parity_info["chance_excluded_by_engine"],
             "skipped_engines": skipped_engines,
-            "skipped_by_policy": parity_info["policy_skipped"],
+            "skipped_by_policy": skipped_by_policy,
             "traces": parity_info["traces"],
             "trace_hashes": parity_info["parity_hashes"],
         }

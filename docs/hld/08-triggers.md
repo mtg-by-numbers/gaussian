@@ -222,20 +222,29 @@ controller and the compiled filter on its `chars`. The stack object names
 the routine, so the `Resolve` frame runs it like an activated ability's.
 `Program::has_triggers` is a flag the program keeps: a game whose program
 has no triggered ability never asks for a row in the rebuild or the quiet
-test. Not yet compiled: triggers with targets (placement poses no target
-choice yet, CR 603.3d), intervening "if" conditions the trigger row
-cannot fold (below), "only once each turn" limits, triggered mana
-abilities, and the event's object or amount as a value in the effect.
+test. Not yet compiled: intervening "if" conditions the trigger row
+cannot fold (below), limits on a trigger ("only once each turn"),
+triggered mana abilities, and the event's object or amount as a value in
+the effect (a damage event's amount, "that much", is the exception:
+`gx-front::lower::dmgtrig`).
 
 **The trigger-time condition** (CR 603.4, 603.2; w7-flow).
 `Program::trigger_cond(routine)` gives a compiled trigger's intervening
 "if", or its event's own condition, as a `gx_prog::spell::Cond`:
+
+<details>
+<summary>Full numbers: condition kinds, 6 rows</summary>
 
 | kind | holds when |
 |---|---|
 | `NONE` | always |
 | `COUNT` | the objects passing its filter (on `chars`, phased-out left out) compare with its value |
 | `SOURCE` | the source passes its filter |
+| `RING_BEARER` | the source is on the battlefield under the ability's controller and is the Ring-bearer (CR 701.54e) |
+| `ATTACHED` | the object the source is attached to now passes the filter (CR 301.5, 303.4) |
+| `KICKED` | the source's spell was kicked at least once (CR 702.33d); with a non-zero value, kicked with a kicker whose kick bit is in that mask (CR 702.33f), read from the live slot's kick bits |
+
+</details>
 
 The program entry's subject test calls `trigger::cond::holds` last, with
 the ability's controller and source; false, the ability does not trigger.
@@ -255,13 +264,19 @@ subject passed; a count reads every slot once.
 | `TriggerPut` copies them, beside the LKI rows | ability object `counters[0]` | `counters[1]` bits 16 to 23 | `counters[1]` bits 0 to 15 |
 | the `Resolve` entry reads them | `ctx.event_a` | `ctx.event_b` | `ctx.event_n` |
 
-No byte is added to the pending row or the store.
+No byte is added to the pending row or the store. These cells are not
+counters (CR 122.1): an ability holds no counter, so `COUNT_COUNTERS` and
+`MOVE_COUNTERS` read none of them (`gx-core::exec::counters`).
 
-**Event group** (CR 603.2c, 603.10a, 608.2h; #597): a "one or more" batch
+**Event group** (CR 603.2, 603.2c, 603.10a, 608.2h; #597): a "one or more" batch
 trigger (`TriggerEvent::Batch`) carries `this::BATCH` (and `this::GROUP` only
 when its routine reads `ObjSet::EventGroup`) on `Trigger.this`, which
 `trig_index::program_entry` translates into `flags::BATCH` and `flags::GROUP`
-on `TrigEntry`. A batch trigger that never reads its event group (`flags::GROUP`
+on `TrigEntry`. A trigger with no batch word whose routine reads
+`ObjSet::EventGroup` carries `this::GROUP` alone (CR 603.2, 608.2c): the group
+holds the one object the event names, staged by the same `pend` path, so a
+single-event trigger reads its object without a "one or more" word. A batch
+trigger that never reads its event group (`flags::GROUP`
 clear) fires once per batch without collecting members or allocating pool words.
 A group-reading batch trigger (`flags::GROUP` set) collects distinct matching
 objects in the batch up to `stack_word::MAX_RUN` (32); past 32 distinct objects

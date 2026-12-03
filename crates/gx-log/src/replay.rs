@@ -36,15 +36,21 @@
 //! row, or replay ends behind it and `verify` refuses the store. Frame rows
 //! (`FramePush`, `FramePop`, `FrameSet`, `SetDecision`, `ChoiceMade`) are the
 //! control stack's bookkeeping, which `gx-core` emits at batch 0 without
-//! `next_batch`: they open no batch whatever `batch_next` is. The chain hash is
-//! refolded over the rows `emit` accepted and logged under `Full`, with the
-//! fields replay rewrites (a random row's source, a shuffle's and a body's
-//! payload offset) put back to their recorded values.
+//! `next_batch`: they open no batch whatever `batch_next` is. Mark rows
+//! (`MarkOpen`, `MarkClose`, `SaveLine`; also batch 0) are the undo mark's
+//! own state and `emit` refuses them under every journal: [`marks`] applies
+//! them to the replay store instead, so a record whose rows sit under an open
+//! mark replays to a store holding the same mark and savepoint line (#437).
+//! The chain hash is refolded over the rows `emit` accepted and logged under
+//! `Full`, with the fields replay rewrites (a random row's source, a shuffle's
+//! and a body's payload offset) put back to their recorded values.
 
 mod checkpoint;
+mod marks;
 mod stamps;
 mod words;
 
+use marks::{is_mark_row, mark_row};
 use stamps::{BODY_ENTRIES, EntryStamp, TAPE_ENTRIES};
 
 pub use words::payload_words;
@@ -552,7 +558,12 @@ pub fn replay_into<St: ReplayStore>(
     let mut hash = rec.base_hash;
     let mut index = 0u32;
     for r in rec.log.rows() {
-        let logged = apply(st, d, &mut cx, index, &Event::from_bytes(r))?;
+        let ev = Event::from_bytes(r);
+        let logged = if is_mark_row(&ev) {
+            mark_row(st, index, u64::from(index), hash, &ev)?
+        } else {
+            apply(st, d, &mut cx, index, &ev)?
+        };
         row(&logged);
         hash = log::step(hash, &logged.to_bytes());
         index += 1;
@@ -605,10 +616,10 @@ pub fn verify_into<St: ReplayStore>(
             replayed: f.hash,
         });
     }
-    let replayed = *st.regions().rng;
-    *st.regions().rng = expected.generator();
+    let replayed = st.regions().header.rng;
+    st.regions().header.rng = expected.generator();
     let same = *st == *expected;
-    *st.regions().rng = replayed;
+    st.regions().header.rng = replayed;
     if !same {
         return Err(ReplayError::Store);
     }
@@ -645,7 +656,7 @@ fn apply<St: ReplayStore>(
     let bad = ReplayError::BadRow { index };
     let tape_err = |err| ReplayError::Chance { index, err };
     // The row names the id it opens; replay takes exactly that one (#486).
-    if !frame_row(row) && row.batch == *st.regions().batch_next {
+    if !frame_row(row) && row.batch == st.regions().header.batch_next {
         next_batch(st).map_err(|err| ReplayError::Emit { index, err })?;
     }
     // A random row's source flag is rewritten below: check the logged one
@@ -693,6 +704,7 @@ fn apply<St: ReplayStore>(
             | EventKind::CeAdd
             | EventKind::TriggerPend
             | EventKind::PendingLki
+            | EventKind::TargetLki
             | EventKind::DelayedAdd
             | EventKind::ShieldAdd
             | EventKind::LibraryOrder,

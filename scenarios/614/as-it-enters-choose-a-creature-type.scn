@@ -1,0 +1,81 @@
+# "As this enters, choose a creature type" is a replacement effect (CR 614.1c)
+# applied before the permanent enters, so the choice exists from the moment it
+# is on the battlefield (CR 614.12) and the abilities that read the chosen
+# type find it (CR 607.2). A creature type is one of the creature-type
+# subtypes (CR 205.3m), so the offer is one action per creature type the
+# program names, ascending. A permanent that leaves and comes back is a new
+# object with no choice (CR 400.7): the choice is posed again.
+scenario as-it-enters-choose-a-creature-type
+cites 614.1c 614.12
+source cr-rule 614.1c
+seats 4
+format commander
+tag entry choice
+def "Stand-in Type Flag" artifact cost {0} enters-choose-type
+def "Stand-in Recall" sorcery cost {0} target permanent does "MOVE r0, #3, #0; MOVE r0, #2, #0; RET"
+def "Cinder Recruit" creature 1/1 subtype Goblin
+def "Tide Recruit" creature 1/1 subtype Merfolk
+def "Marsh Recruit" creature 1/1 subtype Zombie
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 library "Chalk Flat" x 20
+card p2 library "Chalk Flat" x 20
+card p3 library "Chalk Flat" x 20
+card p4 library "Chalk Flat" x 20
+card p1 hand "Stand-in Type Flag" as @flag
+card p1 hand "Stand-in Recall" as @recall
+turn p1 main1
+priority p1
+
+# A spell that resolves into the permanent asks its controller for the type as
+# it enters, before it is on the battlefield (CR 614.1c, 614.12): one action
+# per creature type, and the type it picks is among them.
+[actions]
+p1 cast @flag
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose Goblin
+offered choose Merfolk
+not-offered choose done
+
+[actions]
+p1 choose Goblin
+
+[expect]
+zone @flag battlefield
+chosen-type @flag Goblin
+new-object @flag
+
+# It leaves the battlefield (into the graveyard) and comes back: a new object,
+# so a new choice is posed (CR 400.7), and the first choice is not kept.
+[actions]
+p1 cast @recall target @flag
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose Zombie
+not-offered choose done
+
+[actions]
+p1 choose Zombie
+
+[expect]
+zone @flag battlefield
+chosen-type @flag Zombie

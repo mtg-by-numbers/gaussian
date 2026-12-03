@@ -1,0 +1,42 @@
+# A prototype card may be cast prototyped (CR 702.160a, 719.3); the permanent
+# it becomes has only the prototype's power, toughness, mana cost and colour
+# (719.3b); in the graveyard the card has its normal characteristics (719.4).
+scenario a-prototyped-permanent-has-the-alternative-characteristics
+cites 719.3 719.3b 719.4 702.160a
+source cr-rule 719.3b
+seats 2
+format duel
+tag faces cast
+def "Hulking Drake" creature 6/6 cost {4}{U}{U} colour U back "Hulking Drake Proto" layout prototype
+def "Hulking Drake Proto" creature 3/3 cost {2}{R} colour R
+
+[setup]
+card p1 hand "Hulking Drake" as @d
+mana p1 {2}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-face @d 1 prototype
+not-castable-face @d 0
+
+[actions]
+p1 cast @d face 1 as prototype
+p1 pass
+p2 pass
+
+[expect]
+zone @d battlefield
+new-object @d
+stats @d 3 3
+mana-value @d 3
+colour @d R
+
+[actions]
+p1 op DESTROY @d
+
+[expect]
+zone @d graveyard
+card-stats @d 6 6

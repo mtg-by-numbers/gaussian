@@ -91,8 +91,14 @@ pub enum Keyword {
     Disguise(ManaCost),
     /// 702.21a: ward with a mana cost.
     Ward(ManaCost),
+    /// 702.21a: ward - pay N life.
+    WardLife(u8),
     /// 702.164a: toxic N; instances add (702.164b).
     Toxic(u8),
+    /// 702.83a: exalted.
+    Exalted,
+    /// 702.25a: flanking.
+    Flanking,
 }
 
 impl Keyword {
@@ -124,6 +130,8 @@ impl Keyword {
             "Shroud" => K::Shroud,
             "Devoid" => K::Devoid,
             "TrampleOverPlaneswalkers" => K::TrampleOverPlaneswalkers,
+            "Exalted" => K::Exalted,
+            "Flanking" => K::Flanking,
             _ => return None,
         })
     }

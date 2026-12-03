@@ -322,9 +322,16 @@ impl Client {
             Some(t) => {
                 let _ = write!(s, " -> {}", self.label(t));
             }
-            None if act == "choose" => {
-                let _ = write!(s, " #{}", int(o, "n"));
-            }
+            None if act == "choose" => match o.get("pip").and_then(Value::int) {
+                // A convoke/improvise tap-pay option (CR 702.51a, 702.126a):
+                // the wire sends its pip and no `"n"`.
+                Some(pip) => {
+                    let _ = write!(s, " for {}", wire::pip_text(pip));
+                }
+                None => {
+                    let _ = write!(s, " #{}", int(o, "n"));
+                }
+            },
             None => {}
         }
         s

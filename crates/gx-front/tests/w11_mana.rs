@@ -54,6 +54,18 @@ fn more(mana: &[(Mana, u8)], spell: Use, ability: Use) -> Effect {
         mana: mana.to_vec(),
         spell,
         ability,
+        spell_subtype: None,
+    }))
+}
+
+/// A lone spell subtype's restriction: any spell of it (`Use::Any`), the
+/// subtype carried for the compile (CR 205.3, 106.6).
+fn more_sub(mana: &[(Mana, u8)], subtype: &str) -> Effect {
+    Effect::AddManaMore(Box::new(ManaMore {
+        mana: mana.to_vec(),
+        spell: Use::Any,
+        ability: Use::None,
+        spell_subtype: Some(subtype.to_owned()),
     }))
 }
 
@@ -81,13 +93,13 @@ fn mana_registers_its_kinds() {
             "ManaUse::Either",
         ]
     );
-    assert_eq!(mana::VERSION, "mana/2");
+    assert_eq!(mana::VERSION, "mana/3");
     let f = families::ALL
         .iter()
         .find(|f| f.name == "mana")
         .expect("the family is registered");
     assert_eq!(f.kinds, mana::KINDS);
-    assert_eq!(f.version, "mana/2");
+    assert_eq!(f.version, "mana/3");
     assert!(families::lowered("ManaUse::Either"));
     assert!(!families::lowered("ManaProduction::CouldProduce"));
     assert!(!families::lowered("SpendAs::AnyColor"));
@@ -172,12 +184,53 @@ fn a_restriction_of_the_set_lowers() {
     );
 }
 
+/// CR 106.6, 205.3: "spend this mana only to cast an Angel spell" is any
+/// spell of that subtype, whichever card types it has; the subtype travels to
+/// the compile, which numbers its class. A fixed colour is allowed with it
+/// (the identity reads the production, CR 903.4).
 #[test]
-fn a_restriction_outside_the_set_refuses_by_name() {
+fn a_lone_spell_subtype_lowers() {
     let two = amount("Colorless", 2);
     let dragon = r#"{"kind":"Subtype","args":"Dragon"}"#;
     assert_eq!(
         lower(&two, &cast(dragon)),
+        Ok(more_sub(&[(Mana::C, 2)], "Dragon"))
+    );
+    let angel = r#"{"kind":"Subtype","args":"Angel"}"#;
+    assert_eq!(
+        lower(&amount("White", 1), &cast(angel)),
+        Ok(more_sub(&[(Mana::W, 1)], "Angel"))
+    );
+}
+
+#[test]
+fn a_subtype_either_an_ability_refuses_by_shape() {
+    // CR 106.6a: a subtype class and an ability class are two restrictions,
+    // and the compiled unit's one class word cannot carry both.
+    let soldier = r#"{"kind":"Subtype","args":"Soldier"}"#;
+    let two = amount("Colorless", 2);
+    let subtype_first = format!(r#"{{"Either":[{},{}]}}"#, cast(soldier), activate(CREATURE));
+    let ability_first = format!(r#"{{"Either":[{},{}]}}"#, activate(CREATURE), cast(soldier));
+    assert_eq!(
+        lower(&two, &subtype_first),
+        Err("shape:mana restriction".into())
+    );
+    assert_eq!(
+        lower(&two, &ability_first),
+        Err("shape:mana restriction".into())
+    );
+}
+
+#[test]
+fn a_restriction_outside_the_set_refuses_by_name() {
+    let two = amount("Colorless", 2);
+    // A subtype inside a union is not one subtype the compile can class.
+    let mixed = format!(
+        r#"{{"kind":"AnyOf","args":[{CREATURE},{}]}}"#,
+        r#"{"kind":"Subtype","args":"Dragon"}"#
+    );
+    assert_eq!(
+        lower(&two, &cast(&mixed)),
         Err("shape:mana restriction filter".into())
     );
     // Two clauses on one side are a union the set has no member for.

@@ -250,7 +250,7 @@ pub fn bytes_to_words(b: &[u8], out: &mut [u16]) -> bool {
     true
 }
 
-fn words_to_bytes<const K: usize>(w: &[u16]) -> Option<[u8; K]> {
+pub(super) fn words_to_bytes<const K: usize>(w: &[u16]) -> Option<[u8; K]> {
     let mut b = [0u8; K];
     let src = w.get(..K / 2)?;
     for (pair, x) in b.as_chunks_mut::<2>().0.iter_mut().zip(src) {
@@ -342,16 +342,15 @@ pub(super) use sweep::Sweep;
 // ---------------------------------------------------------------- folds
 
 impl<B: MarkOps> Regions<'_, B> {
-    fn save_row(
+    fn save_row<const REG: u8>(
         &mut self,
-        reg: u8,
         t: u16,
         off: usize,
         b: &[u8],
         ev: u16,
     ) -> Result<(), EmitError> {
         if self.mb.is_open() {
-            self.save(reg, t, off, b, ev)?;
+            self.save::<REG>(t, off, b, ev)?;
         }
         Ok(())
     }
@@ -359,8 +358,8 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Journals free word `word` of table `t` in region `reg`. The targets
     /// are numbered per region (`LKI_FREE` and `PENDING_FREE` are both 1),
     /// so the region picks the table first, as [`restore`] does.
-    fn free_word(&mut self, reg: u8, t: u16, word: usize, ev: u16) -> Result<(), EmitError> {
-        let w = match (reg, t) {
+    fn free_word<const REG: u8>(&mut self, t: u16, word: usize, ev: u16) -> Result<(), EmitError> {
+        let w = match (REG, t) {
             (region::LKI, _) => self.lki_free.get(word),
             (_, target::PENDING_FREE) => self.pending_free.get(word),
             (_, target::DELAYED_FREE) => self.delayed_free.get(word),
@@ -371,7 +370,7 @@ impl<B: MarkOps> Regions<'_, B> {
             need: 1,
             free: 0,
         }))?;
-        self.save_row(reg, t, 4 * word, &w.to_le_bytes(), ev)
+        self.save_row::<REG>(t, 4 * word, &w.to_le_bytes(), ev)
     }
 
     /// Sets free bit `i` of table `t` in region `reg` (see [`Self::free_word`]).
@@ -452,10 +451,9 @@ impl<B: MarkOps> Regions<'_, B> {
         let prior = self.trig_records.get(row).copied().ok_or(full(1))?;
         let take = take || (!on && prior.last_turn() == 0);
         if take {
-            self.free_word(region::PENDING, target::MARKS_FREE, row / 32, ev)?;
+            self.free_word::<{ region::PENDING }>(target::MARKS_FREE, row / 32, ev)?;
         }
-        self.save_row(
-            region::PENDING,
+        self.save_row::<{ region::PENDING }>(
             target::MARKS,
             TrigMark::SIZE * row,
             &mark_to_bytes(&prior),
@@ -546,14 +544,13 @@ impl<B: MarkOps> Regions<'_, B> {
             self.lki_save(r, fresh, ev.batch)?;
         }
         let prior = self.pending.get(row).map(pending_to_bytes).ok_or(full(1))?;
-        self.save_row(
-            region::PENDING,
+        self.save_row::<{ region::PENDING }>(
             target::PENDING,
             Pending::SIZE * row,
             &prior,
             ev.batch,
         )?;
-        self.free_word(region::PENDING, target::PENDING_FREE, row / 32, ev.batch)?;
+        self.free_word::<{ region::PENDING }>(target::PENDING_FREE, row / 32, ev.batch)?;
         let state = p.flags & pflag::STATE != 0;
         let mark = if state {
             self.mark_save(p.source, p.ability, true, ev.batch)?
@@ -611,17 +608,15 @@ impl<B: MarkOps> Regions<'_, B> {
                 Some((k, l))
             }
         };
-        self.save_row(
-            region::PENDING,
+        self.save_row::<{ region::PENDING }>(
             target::DELAYED,
             Delayed::SIZE * row,
             &prior,
             ev.batch,
         )?;
-        self.free_word(region::PENDING, target::DELAYED_FREE, row / 32, ev.batch)?;
+        self.free_word::<{ region::PENDING }>(target::DELAYED_FREE, row / 32, ev.batch)?;
         if let Some((k, l)) = named {
-            self.save_row(
-                region::LKI,
+            self.save_row::<{ region::LKI }>(
                 target::LKI,
                 Lki::SIZE * k,
                 &lki_to_bytes(&l),
@@ -646,14 +641,13 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(bad);
         }
         let rec = self.delayed.get(row).copied().ok_or(bad)?;
-        self.save_row(
-            region::PENDING,
+        self.save_row::<{ region::PENDING }>(
             target::DELAYED,
             Delayed::SIZE * row,
             &delayed_to_bytes(&rec),
             ev.batch,
         )?;
-        self.free_word(region::PENDING, target::DELAYED_FREE, row / 32, ev.batch)?;
+        self.free_word::<{ region::PENDING }>(target::DELAYED_FREE, row / 32, ev.batch)?;
         self.lki_release_save(rec.named_lki, 1, ev.batch)?;
         self.lki_release_put(rec.named_lki, 1);
         self.set_bit(region::PENDING, target::DELAYED_FREE, row, true);

@@ -72,7 +72,7 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         cx.answer(dec.frame, code)?;
         return ready.open(cx);
     }
-    let m = guard::<J, L, G>(cx.g, &*cx.log).map_err(stall)?;
+    let m = guard::<J, L, G>(cx.g, cx.log).map_err(stall)?;
     let r = cx
         .answer(dec.frame, code)
         .and_then(|()| resume(cx, posing, dec, code));
@@ -93,7 +93,7 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         cx.answer(dec.frame, code)?;
         return resume(cx, posing, dec, code).map(|_| ());
     }
-    commit_guard(cx.g, m).map_err(|e| StepError::from(EmitError::Mark(e)))
+    commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))
 }
 
 /// Whether `code`, answering `posing`, is a priority cast or activation

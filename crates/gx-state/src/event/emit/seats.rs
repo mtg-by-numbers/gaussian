@@ -62,12 +62,16 @@ impl<B: MarkOps> Regions<'_, B> {
             return match (ev.c() & 0xff) as u8 {
                 designation::COMMANDER => self.commander_mark(ev, on, k),
                 designation::PROTECTOR => self.protector_mark(ev, on, k),
+                id if crate::facts::object_entry(id).is_some() => self.facts_mark(ev, on, k),
                 _ => Err(EmitError::Unsupported(k)),
             };
         }
         let s = self.seat(ev, k)?;
         let id = (ev.c() & 0xff) as u8;
         let value = (ev.c() >> 8) as u8;
+        if crate::facts::seat_entry(id).is_some() {
+            return self.seat_fact(s, ev, on, k);
+        }
         match id {
             0..8 => {
                 self.save_seat(s, seat_at::DESIGNATIONS, 1, ev.batch)?;
@@ -136,7 +140,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if ev.cause > leave_cause::CONCEDE
             || ev.b & !all != 0
             || ev.b == 0
-            || ev.b & u32::from(self.seat_fields[header_at::LEFT]) != 0
+            || ev.b & u32::from(self.header.seat_fields[header_at::LEFT]) != 0
         {
             return Err(EmitError::BadOperand(k));
         }
@@ -159,7 +163,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 seat.flags &= !zone::DREW_EMPTY;
             }
         }
-        self.seat_fields[header_at::LEFT] |= ev.b as u8;
+        self.header.seat_fields[header_at::LEFT] |= ev.b as u8;
         Ok((
             ObjRef::NONE,
             Touched {
@@ -175,13 +179,13 @@ impl<B: MarkOps> Regions<'_, B> {
     /// clearing a clear one is refused, so each split pairs one of each.
     pub(super) fn fold_tail_owed(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::TailOwed;
-        let flags = self.seat_fields.get(header_at::FLAGS).copied();
+        let flags = self.header.seat_fields.get(header_at::FLAGS).copied();
         let owed = flags.ok_or(EmitError::BadOperand(k))? & verify::TAIL_OWED != 0;
         if ev.b > 1 || (ev.b == 1) == owed {
             return Err(EmitError::BadOperand(k));
         }
         self.save_header(header_at::FLAGS, 1, ev.batch)?;
-        if let Some(fl) = self.seat_fields.get_mut(header_at::FLAGS) {
+        if let Some(fl) = self.header.seat_fields.get_mut(header_at::FLAGS) {
             *fl ^= verify::TAIL_OWED;
         }
         Ok((ObjRef::NONE, Touched::default()))
@@ -263,6 +267,15 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let life = i32::try_from(ev.b).map_err(|_| EmitError::BadOperand(k))?;
+        // The seat count the header held before this write: every seat it
+        // covered loses the game fields below, so each is dirty (rollback
+        // unions both counts, `marks.rs`).
+        let prev = self
+            .header
+            .seat_fields
+            .get(header_at::N_SEATS)
+            .copied()
+            .unwrap_or(0);
         self.save_header(header_at::N_SEATS, 2, ev.batch)?;
         self.save_header(header_at::FORMAT, 2, ev.batch)?;
         if life != 0 {
@@ -275,7 +288,7 @@ impl<B: MarkOps> Regions<'_, B> {
             (header_at::STARTING, start as u8),
             (header_at::FORMAT, (ev.c() >> 8) as u8),
         ] {
-            if let Some(b) = self.seat_fields.get_mut(at) {
+            if let Some(b) = self.header.seat_fields.get_mut(at) {
                 *b = v;
             }
         }
@@ -284,13 +297,15 @@ impl<B: MarkOps> Regions<'_, B> {
         } else {
             0
         };
-        if let Some(fl) = self.seat_fields.get_mut(header_at::FLAGS) {
+        if let Some(fl) = self.header.seat_fields.get_mut(header_at::FLAGS) {
             *fl = *fl & !verify::AUTOPAY | autopay;
         }
         // Every seat in the game is dirty: the format (`GAME`) is a seat
-        // input of 704.6c even when no life is set (09; REVIEW-main F15).
+        // input of 704.6c even when no life is set (09; REVIEW-main F15), and
+        // so is every seat the prior count covered, which this setup drops
+        // (`setup_seats` reads 0 as all N, CR 103.1).
         let touched = Touched {
-            seats: setup_seats(seats as u8, self.n),
+            seats: setup_seats(prev, self.n) | setup_seats(seats as u8, self.n),
             ..Touched::default()
         };
         if life != 0 {

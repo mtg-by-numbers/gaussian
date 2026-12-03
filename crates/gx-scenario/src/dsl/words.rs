@@ -30,6 +30,7 @@ pub mod face;
 pub mod faces;
 pub mod flow;
 pub mod mana;
+pub mod repl;
 pub mod spell;
 pub mod statics;
 pub mod tokens;
@@ -203,6 +204,12 @@ pub const WORD_GROUPS: &[WordGroup] = &[
         triggers: cr2_layouts::TRIGGERS,
         words: cr2_layouts::WORDS,
         check: cr2_layouts::check,
+    },
+    WordGroup {
+        name: "repl",
+        triggers: &[],
+        words: repl::WORDS,
+        check: no_check,
     },
 ];
 

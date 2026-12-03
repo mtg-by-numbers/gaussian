@@ -394,7 +394,9 @@ fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                     })?
                 }
                 EntryMatch::GroupMember(ctl) => {
-                    group::append_continuation(out, i as u16, ri as u16, from, ctl, at.subject)?;
+                    group::append_continuation(
+                        &idx, out, i as u16, ri as u16, from, ctl, at.subject,
+                    )?;
                 }
                 EntryMatch::None => {}
             }
@@ -545,6 +547,13 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match) -> Pending {
     }
 }
 
+/// Whether look-back entry `e` matched `ev` on an object that stays on the
+/// battlefield: an `Unattach` or host-change `Attach` (CR 603.10c), whose
+/// pending row holds the object's LKI with its pre-batch host (608.2h).
+fn live_unattach(e: &TrigEntry, ev: &Event) -> bool {
+    e.flags & flags::LOOK_BACK != 0 && matches!(ev.event_kind(), Some(K::Unattach | K::Attach))
+}
+
 /// Phase 3's tail (and phase 4's emit): one `TriggerPend` per match, in
 /// match order, then `DelayedEnd` for a once-only delayed trigger (CR 603.7b).
 pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
@@ -566,8 +575,7 @@ where
             let idx = trig_index::read(&*d).map_err(TrigError::Derive)?;
             let e = idx.entry(x.entry as usize);
             let ev = rows.get(x.row as usize).copied().unwrap_or(Event::ZERO);
-            let live_unattach = e.flags & flags::LOOK_BACK != 0
-                && matches!(ev.event_kind(), Some(K::Unattach | K::Attach));
+            let live_unattach = live_unattach(&e, &ev);
             let mut p = record(&e, &ev, batch, x);
             // CR 120.3: a per-recipient damage trigger's amount is the group's sum.
             if ev.kind == K::DamageDealt as u8 {
@@ -583,7 +591,7 @@ where
                 d,
                 log,
                 (&p, named, batch),
-                (x.from, x.subject, (m, rows, hosts)),
+                (x.from, x.subject, live_unattach, (m, rows, hosts)),
             )?;
         } else if e.flags & flags::GROUP != 0 && x.subject != 0 {
             group::emit_grouped::<J, L, G>(g, d, log, (rows, hosts, batch), (m, mi), &p)?;

@@ -130,7 +130,7 @@ Strictly one tab-separated line per game (no header line), with 7 fields:
 
 ```sh
 scripts/perf-compare-decks.sh --out OUT_DIR [--seats 2] [--pair A|B] [--decks SRC_DIR] \
-    [--cards .cards] [--dpod BIN] [--gaussian BIN] [--third-party BIN] [--refusals ENGINE=FILE]
+    [--cards .cards] [--dpod BIN] [--no-dpod] [--gaussian BIN] [--third-party BIN] [--refusals ENGINE=FILE]
 ```
 
 - **Zero stand-ins:** every engine plays the identical, unmodified deck lists. There are no
@@ -144,6 +144,11 @@ scripts/perf-compare-decks.sh --out OUT_DIR [--seats 2] [--pair A|B] [--decks SR
 - Prints per-engine refused-card counts per deck (`deck 1..K`), the surviving deck count and
   the survivors' labels.
 - Drops any deck where any engine refuses any card (zero stand-ins).
+- `--no-dpod` skips the whole dirac block (no `dpod` build, no `dirac.tsv`), so the check covers
+  only the engines the run seats; the runner passes it when dirac is not an active engine.
+- A failed four-seat `dpod -write` is one dirac refusal row (`deck` `pod`, card `-`) instead of an
+  abort: gaussian and gorge are still checked, `report.json` is written with
+  `pod_check_failed`, and the check exits 3.
 - Fails unless **at least two decks survive**.
 - Copies surviving decks unmodified into `OUT_DIR/decks/deck-1.{dck,json,txt}`..`deck-K.*`
   and writes `OUT_DIR/report.json`; the first two survivors also go to `OUT_DIR/pair/` (the

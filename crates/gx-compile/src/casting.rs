@@ -6,7 +6,11 @@
 //! graveyard at the permission's cost, which stage `TOTAL` locks through
 //! `origin::base`), a spell's own "costs {N} less" (`origin::self_reduction`,
 //! joined to the battlefield's reductions at the listing and at `TOTAL`) and
-//! a required additional cost of mana (the program's `Spell.additional`).
+//! a required additional cost of mana (the program's `Spell.additional`), a
+//! graveyard cast held on a permanent subtype (CR 601.3, 113.6: the record's
+//! `yard_subtype` is the program's id for it, one past the id so 0 names no
+//! permission, and `origin::yard` holds it while a permanent of that subtype
+//! is on the battlefield).
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md#total-cost-6012f); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -53,9 +57,27 @@ fn pips_of(cost: &[(Option<Mana>, u8)]) -> Result<Pips, Refusal> {
     Ok(pips)
 }
 
+/// Appends one `flag::TAP_PAY` record when not already present (CR 702.51d,
+/// 702.126c: multiple instances of convoke or improvise are redundant).
+fn tap_pay(rows: &mut Rows, per_types: u16, pips: Pips) -> Result<(), Refusal> {
+    let r = prog::Casting {
+        flags: flag::TAP_PAY,
+        pips,
+        per_types,
+        ..Default::default()
+    };
+    if rows.records.contains(&r) {
+        return Ok(());
+    }
+    if rows.records.len() >= MAX_PER_FACE {
+        return Err("engine:casting records".into());
+    }
+    rows.records.push(r);
+    Ok(())
+}
+
 /// Compiles a way to cast `x` into `rows`.
 pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
-    let _ = st;
     let r = match x {
         Casting::Flashback(FlashCost::Printed) => prog::Casting {
             flags: flag::FLASHBACK | flag::PRINTED,
@@ -87,14 +109,29 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 flags: flag::REDUCE | flag::PER_TYPE,
                 pips,
                 per_types: 1u16 << crate::filter::type_bit(*t),
+                ..Default::default()
             }
         }
         Casting::Kicker(m) => {
-            if rows.records.iter().filter(|r| r.kicker()).count() >= 2 {
+            // CR 702.33: at most two kicker costs, never beside a multikicker.
+            if rows.records.iter().filter(|r| r.kicker()).count() >= 2
+                || rows.records.iter().any(prog::Casting::multikicker)
+            {
                 return Err("engine:kicker count".into());
             }
             prog::Casting {
                 flags: flag::KICK,
+                pips: pips_of(m)?,
+                ..Default::default()
+            }
+        }
+        // CR 702.33c: one multikicker record a face, never beside a kicker.
+        Casting::Multikicker(m) => {
+            if rows.records.iter().any(prog::Casting::is_kick) {
+                return Err("engine:kicker count".into());
+            }
+            prog::Casting {
+                flags: flag::MULTI,
                 pips: pips_of(m)?,
                 ..Default::default()
             }
@@ -106,7 +143,33 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
                 flags: flag::REDUCE | flag::PER_POWER,
                 pips,
                 per_types: 1u16 << crate::filter::type_bit(*t),
+                ..Default::default()
             }
+        }
+        // CR 601.3, 113.6: the record names the subtype id + 1, so 0 keeps
+        // naming no permission; an unknown subtype takes its id as a filter's
+        // does (a `compile:` refusal only past the id limit).
+        Casting::FromGraveyardWhileControl(s) => prog::Casting {
+            flags: 0,
+            pips: [0; 8],
+            yard_subtype: st.id(s)? + 1,
+            ..Default::default()
+        },
+        // CR 702.51a, 702.51d: convoke pays coloured and generic mana by tapping creatures.
+        Casting::Convoke => {
+            return tap_pay(
+                rows,
+                crate::layout::types::CREATURE,
+                [1, 1, 1, 1, 1, 0, 0, 1],
+            );
+        }
+        // CR 702.126a, 702.126c: improvise pays generic mana by tapping artifacts.
+        Casting::Improvise => {
+            return tap_pay(
+                rows,
+                crate::layout::types::ARTIFACT,
+                [0, 0, 0, 0, 0, 0, 0, 1],
+            );
         }
     };
     if rows.records.len() >= MAX_PER_FACE {

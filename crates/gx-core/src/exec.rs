@@ -36,6 +36,7 @@ use gx_view::derive::{Buffer, PullCx, Source};
 mod attach;
 pub(crate) mod choice;
 mod codes;
+mod counters;
 mod discard;
 pub(crate) mod each;
 mod effect;
@@ -46,9 +47,11 @@ mod library;
 mod mana;
 mod pay;
 mod route;
+mod seat_ops;
 mod sets;
 use codes::zone_of;
 pub use codes::{position, zone_code};
+use counters::counters_on;
 pub use error::ExecError;
 use error::derive_err;
 pub use sets::{cast_flag, set_op};
@@ -187,6 +190,7 @@ pub struct Exec<'w> {
     work: Work<'w>,
     staged: usize,
     payload: usize,
+    create_floor: usize,
     open: bool,
     rng: Option<Xoshiro256>,
     batches: u32,
@@ -198,7 +202,7 @@ type Val = Option<u32>;
 /// The game's seat count: the header's `n_seats` when set, else the layout's N.
 fn seats<G: EmitStore + ?Sized>(g: &mut G) -> usize {
     let r = g.regions();
-    let n = r.seat_fields[0] as usize;
+    let n = r.header.seat_fields[0] as usize;
     if (1..=r.n).contains(&n) { n } else { r.n }
 }
 
@@ -208,31 +212,6 @@ fn live<G: EmitStore + ?Sized>(g: &mut G, v: u32) -> Option<usize> {
         return None;
     }
     store::resolve(g.regions().slots, ObjRef::from_u32(v)).map(|s| s as usize)
-}
-
-/// Counters of kind `id` on slot `si`: the inline cells, then the spill chain (01).
-fn counters_on<G: EmitStore + ?Sized>(g: &mut G, si: usize, id: u8) -> u32 {
-    let r = g.regions();
-    let Some(s) = r.slots.get(si) else {
-        return 0;
-    };
-    for c in [s.counters_0, s.counters_1, s.counters_2] {
-        if c != 0 && c & 0xff == id as u32 {
-            return c >> 8;
-        }
-    }
-    let (mut cell, mut steps) = (s.spill, 0);
-    while cell != zone::END && steps < r.counter_spill.len() {
-        let Some(&c) = r.counter_spill.get(cell as usize) else {
-            break;
-        };
-        if c.cell != 0 && c.cell & 0xff == id as u32 {
-            return c.cell >> 8;
-        }
-        cell = c.next;
-        steps += 1;
-    }
-    0
 }
 
 impl<'w> Exec<'w> {
@@ -250,6 +229,7 @@ impl<'w> Exec<'w> {
             work,
             staged: 0,
             payload: 0,
+            create_floor: 0,
             open: false,
             rng: None,
             batches: 0,
@@ -399,66 +379,7 @@ impl<'w> Exec<'w> {
         }
     }
 
-    // ------------------------------------------------ staging
-
-    fn stage(&mut self, ev: Event, pc: u16) -> Result<(), ExecError> {
-        let row = self
-            .work
-            .staged
-            .get_mut(self.staged)
-            .ok_or(ExecError::Staging(pc))?;
-        *row = ev;
-        self.staged += 1;
-        Ok(())
-    }
-
-    /// Emits the staged rows as one event batch (D4 phase 3) and clears them.
-    fn flush<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        log: &mut L,
-        pc: u16,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        if self.staged == 0 {
-            return Ok(());
-        }
-        let n = self.staged;
-        self.staged = 0;
-        // This batch is the op's next one, emitted or suspended: either way
-        // a restart must not stage it again (W4-7).
-        self.iter = self.iter.saturating_add(1);
-        let payload = self.work.payload.get(..self.payload).unwrap_or(&[]);
-        self.payload = 0;
-        // The batch's draws are folded into the header generator now, or the
-        // batch failed and they never happened: either way the store's
-        // generator is the one to draw from next (F2).
-        self.rng = None;
-        let rows = self.work.staged.get(..n).unwrap_or(&[]);
-        match crate::act::act::<J, L, G>(g, d, log, &mut self.work.derive, rows, &[], payload) {
-            Ok(crate::act::Acted::Done { .. }) => {}
-            Ok(crate::act::Acted::Suspended { frame, .. }) => {
-                return Err(ExecError::Suspended { pc, frame });
-            }
-            Err(crate::act::ActError::Emit { row, err }) => {
-                return Err(ExecError::Emit { pc, row, err });
-            }
-            Err(err) => return Err(ExecError::Act { pc, err }),
-        }
-        self.batches += 1;
-        Ok(())
-    }
-
-    fn need_flush(&self, pc: u16) -> Result<(), ExecError> {
-        if self.open {
-            Err(ExecError::NeedsFlush(pc))
-        } else {
-            Ok(())
-        }
-    }
+    // Staging and flushing (`stage`, `flush`, `need_flush`) live in `follow.rs`.
 
     // ------------------------------------------------ randomness
 
@@ -552,7 +473,7 @@ impl<'w> Exec<'w> {
     ) -> Result<Xoshiro256, ExecError> {
         match self.rng {
             Some(s) => Ok(s),
-            None => Xoshiro256::from_bytes(g.regions().rng).ok_or(ExecError::Unseeded(pc)),
+            None => Xoshiro256::from_bytes(&g.regions().header.rng).ok_or(ExecError::Unseeded(pc)),
         }
     }
 
@@ -643,6 +564,7 @@ impl<'w> Exec<'w> {
                     return Err(ExecError::BatchNested(pc));
                 }
                 self.open = true;
+                self.create_floor = 0;
             }
             Opcode::BatchClose => {
                 if !self.open {
@@ -654,10 +576,10 @@ impl<'w> Exec<'w> {
                 self.unmade_settle(g);
             }
             // ---------------- register and amount arithmetic (CR 107.1)
-            Opcode::Load => {
-                let x = get!(b);
-                self.set(a, x);
-            }
+            Opcode::Load => match v(b)? {
+                Some(x) => self.set(a, x),
+                None => self.kill(a),
+            },
             Opcode::Add
             | Opcode::Sub
             | Opcode::Mul
@@ -798,11 +720,11 @@ impl<'w> Exec<'w> {
                     return Ok(None);
                 };
                 let n = g.regions().n;
-                let (inc, zn, owner) = {
+                let (inc, zn, owner, st) = {
                     let Some(s) = g.regions().slots.get(si) else {
                         return Ok(None);
                     };
-                    (s.incarnation, s.zone, s.owner() as usize)
+                    (s.incarnation, s.zone, s.owner() as usize, s.status)
                 };
                 // CR 701.21a: the sacrificing seat must control the permanent,
                 // by layer 2 (`chars`, D12; REVIEW-main F7).
@@ -841,6 +763,11 @@ impl<'w> Exec<'w> {
                 // CR 702.12b: an indestructible permanent is not destroyed.
                 let from_ok =
                     from_ok && !(op == Opcode::Destroy && self.indestructible(g, d, si, pc)?);
+                // CR 702.26b: a phased-out permanent is treated as though it
+                // does not exist and cannot be affected, so a destroy,
+                // sacrifice or exile skips it (`DISCARD` reads the hand).
+                let from_ok =
+                    from_ok && !(zn == zone::battlefield(n) && st & status::PHASED_OUT != 0);
                 if from_ok {
                     let obj = ObjRef {
                         slot: si as u16,
@@ -918,34 +845,7 @@ impl<'w> Exec<'w> {
                     i += 1;
                 }
             }
-            Opcode::Draw => {
-                // CR 121.2: one at a time, each its own batch; from an empty
-                // library a `Draw` with no card sets the seat's flag (121.4, 704.5b).
-                let s = Self::seat(g, get!(a), pc, op)?;
-                // A count past every slot only repeats drawing from an empty
-                // library; capped so a draw loop stays inside the op budget.
-                let count = amount(get!(b)).min(g.regions().slots.len() as u32 + 1);
-                if count > 0 {
-                    self.need_flush(pc)?;
-                }
-                // One batch per draw, so `iter` counts the draws done; a
-                // restart continues from there (W4-7).
-                while u32::from(self.iter) < count {
-                    let top = {
-                        let r = g.regions();
-                        zone::segment(r.order, r.zones, r.index, zone::library(s as usize))
-                            .first()
-                            .and_then(|&slot| {
-                                r.slots.get(slot as usize).map(|sl| ObjRef {
-                                    slot,
-                                    incarnation: sl.incarnation,
-                                })
-                            })
-                    };
-                    self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
-                    self.flush::<J, L, G>(g, d, log, pc)?;
-                }
-            }
+            Opcode::Draw => self.draw::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Shuffle => {
                 let s = Self::seat(g, get!(a), pc, op)?;
                 // The order is drawn against the library as it is now; rows
@@ -954,16 +854,7 @@ impl<'w> Exec<'w> {
                 self.shuffle(g, chance, s, pc)?;
             }
             // ---------------- mana (CR 106.4)
-            Opcode::AddMana => {
-                // `b` is a mana word (gx-state `event::mana::word`): a key
-                // and a count; no count adds nothing (106.5).
-                let s = Self::seat(g, get!(a), pc, op)?;
-                let w = get!(b);
-                if (w >> 16) & 0xff == 0 {
-                    return Ok(None);
-                }
-                self.stage(Event::new(K::AddMana, 0).with_seat(s).with_c(w), pc)?;
-            }
+            Opcode::AddMana => self.add_mana(g, routine, ins, pc)?,
             // ---------------- status (CR 701.26)
             Opcode::Tap | Opcode::Untap => {
                 let Some(si) = live(g, get!(a)) else {
@@ -993,55 +884,8 @@ impl<'w> Exec<'w> {
                 }
             }
             // ---------------- counters (CR 122)
-            Opcode::AddCounters | Opcode::RemoveCounters => {
-                let o = get!(a);
-                let id = Self::imm(b);
-                // CR 107.1b: a negative count does nothing (REVIEW-main F18).
-                let count = amount(get!(c));
-                if id == 0 || id > 0xff || count > 0xFFFF {
-                    return Err(bad);
-                }
-                if count == 0 {
-                    return Ok(None);
-                }
-                let kind = if op == Opcode::AddCounters {
-                    K::AddCounters
-                } else {
-                    K::RemoveCounters
-                };
-                let cw = id as u32 | count << 8;
-                let ev = if o < SEAT_LIMIT {
-                    let s = Self::seat(g, o, pc, op)?;
-                    Event::new(kind, 0).with_seat(s).with_c(cw)
-                } else {
-                    match live(g, o) {
-                        Some(_) => Event::new(kind, 0).with_a(o).with_c(cw),
-                        None => return Ok(None),
-                    }
-                };
-                self.stage(ev, pc)?;
-            }
-            Opcode::MoveCounters => {
-                // CR 122.5: every counter of the kind moves; one batch.
-                let (from, to) = (get!(a), get!(b));
-                let id = Self::imm(c);
-                if id == 0 || id > 0xff {
-                    return Err(bad);
-                }
-                let (Some(fs), Some(ts)) = (live(g, from), live(g, to)) else {
-                    return Ok(None);
-                };
-                // CR 122.5: counters cannot move from an object onto itself.
-                if fs == ts {
-                    return Ok(None);
-                }
-                let n = counters_on(g, fs, id as u8).min(0xFFFF);
-                if n > 0 {
-                    let cw = id as u32 | n << 8;
-                    self.stage(Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw), pc)?;
-                    self.stage(Event::new(K::AddCounters, 0).with_a(to).with_c(cw), pc)?;
-                }
-            }
+            Opcode::AddCounters | Opcode::RemoveCounters => self.counters(g, routine, ins, pc)?,
+            Opcode::MoveCounters => self.move_counters(g, routine, ins, pc)?,
             // ---------------- life (CR 119)
             Opcode::GainLife | Opcode::LoseLife | Opcode::PayLife => {
                 let s = Self::seat(g, get!(a), pc, op)?;
@@ -1065,19 +909,9 @@ impl<'w> Exec<'w> {
                 self.stage(ev, pc)?;
             }
             Opcode::SetLife => {
-                // CR 119.5: one loss or one gain of the difference, never a "set" event.
+                // CR 119.5, 800.4i (`exec/game_end.rs`).
                 let s = Self::seat(g, get!(a), pc, op)?;
-                // A life total is signed (CR 107.1b allows a negative total);
-                // the difference is taken wide, so it never wraps.
-                let total = i64::from(get!(b) as i32);
-                let life = i64::from(g.regions().seats.get(s as usize).ok_or(bad)?.life);
-                let diff = total - life;
-                let n = u32::try_from(diff.unsigned_abs()).unwrap_or(u32::MAX);
-                if diff > 0 {
-                    self.stage(Event::gain_life(0, s, n, source), pc)?;
-                } else if diff < 0 {
-                    self.stage(Event::lose_life(0, s, n, source), pc)?;
-                }
+                self.set_life(g, s, get!(b), source, pc)?;
             }
             Opcode::ExchangeLife => {
                 // CR 701.12a with 119.5, 119.7, 119.8 (`exec/game_end.rs`).

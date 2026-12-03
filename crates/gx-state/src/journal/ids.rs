@@ -34,6 +34,20 @@ pub mod region {
     /// records", CR 734.1); `target` is the event's index in its keep
     /// record, `offset` the first word's index in the order.
     pub const KEEP_DATA: u8 = 13;
+    /// The facts word of slot `target` (offset 0, 8 bytes), or, with
+    /// `target = SEAT_FACTS | seat`, bytes of that seat's facts record
+    /// (D-ARCH1). A data region, coded after the keep records.
+    pub const FACTS: u8 = 14;
+    /// `target` bit that names a seat's facts record under [`FACTS`].
+    pub const SEAT_FACTS: u16 = 0x8000;
+    /// The highest region code.
+    pub const LAST: u8 = FACTS;
+
+    /// Whether rollback restores records of region `r` as bytes: every code
+    /// but the keep and `Full` records (one subtract and one compare).
+    pub const fn is_data(r: u8) -> bool {
+        r.wrapping_sub(KEEP) > KEEP_DATA - KEEP
+    }
 }
 
 /// Pool ids: an `UndoRec`'s `target` under region [`region::POOLS`]; its

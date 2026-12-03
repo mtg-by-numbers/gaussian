@@ -8,6 +8,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::zone;
+use gx_view::derive::ViewId;
 
 use super::super::{Ctx, GameStore, StepError};
 use super::SLOT_BASE;
@@ -25,18 +26,19 @@ fn single_shared_zone(zones: u8, layout: usize) -> Option<u8> {
     }
 }
 
-/// Resolves `(source, colours, q)` once for target legality checks: `source`
-/// is the spell's or ability's source ObjRef (fed to `FilterCx.source` for
-/// "another" and attachment atoms); when `me != u16::MAX` and slot `me`
-/// holds a stack ability (`stack_source != 0`), `q` is `me`'s ObjRef and
-/// `colours` comes from [`target::stack_colours`] (following the ability's
-/// source live or via LKI, CR 702.11d, 702.16b, 113.7a); otherwise `q` is
-/// `source` and `colours` comes from [`target::source_colours`].
-fn resolve_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Resolves `(source, colours, q)` once for target legality checks after
+/// `ViewId::Chars` has been pulled: `source` is the spell's or ability's
+/// source ObjRef (fed to `FilterCx.source` for "another" and attachment
+/// atoms); when `me != u16::MAX` and slot `me` holds a stack ability
+/// (`stack_source != 0`), `q` is `me`'s ObjRef and `colours` comes from
+/// [`target::stack_colours_pulled`] (following the ability's source live or
+/// via LKI, CR 702.11d, 702.16b, 113.7a); otherwise `q` is `source` and
+/// `colours` comes from [`target::source_colours_pulled`].
+fn resolve_source_pulled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     me: u16,
     source: u32,
-) -> Result<(u32, u8, u32), StepError> {
+) -> (u32, u8, u32) {
     let me_slot = (me != u16::MAX)
         .then(|| {
             cx.g.regions()
@@ -54,8 +56,8 @@ fn resolve_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         }
         .to_u32();
         let source = if source != 0 { source } else { stack_source };
-        let colours = target::stack_colours(cx, q)?;
-        return Ok((source, colours, q));
+        let colours = target::stack_colours_pulled(cx, q);
+        return (source, colours, q);
     }
     let source = if source != 0 {
         source
@@ -70,9 +72,9 @@ fn resolve_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     let colours = match source {
         0 => 0,
-        o => target::source_colours(cx, o)?,
+        o => target::source_colours_pulled(cx, o),
     };
-    Ok((source, colours, source))
+    (source, colours, source)
 }
 
 /// Candidate target codes for `spec` in ascending order (seats, then slots),
@@ -82,7 +84,7 @@ fn resolve_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 /// excludes the source too (CR 115.1 family), while protection (CR 702.16b)
 /// and hexproof-from (CR 702.11d) read the stack object's qualities when
 /// `me` holds an ability already on the stack.
-pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     me: u16,
@@ -109,7 +111,7 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     // Slots at or past `slot_high` are never-used free slots (zone::NONE).
     let slots = cx.g.facts().slot_high;
     let only_zone = single_shared_zone(spec.zones, layout);
-    let (source, colours, q) = resolve_source(cx, me, source)?;
+    let mut resolved: Option<(u32, u8, u32)> = None;
     for i in 0..slots {
         let Some((z, inc)) = cx.g.regions().slots.get(i).map(|s| (s.zone, s.incarnation)) else {
             break;
@@ -120,15 +122,23 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             Some(want) => z == want,
             None => target::code_of(z, layout).is_some_and(|c| spec.zones & (1 << c) != 0),
         };
-        if !named {
+        if !named || i as u16 == me {
             continue;
         }
+        let (src, colours, q) = match resolved {
+            Some(v) => v,
+            None => {
+                cx.pull(ViewId::Chars)?;
+                let v = resolve_source_pulled(cx, me, source);
+                resolved = Some(v);
+                v
+            }
+        };
         let r = ObjRef {
             slot: i as u16,
             incarnation: inc,
         };
-        if i as u16 != me
-            && target::legal_from(cx, spec, r.to_u32(), (by, source), colours, q)?
+        if target::legal_pulled(cx, spec, r.to_u32(), (by, src), colours, q)?
             && !each(SLOT_BASE + i as u32)
         {
             return Ok(());
@@ -137,7 +147,9 @@ pub(crate) fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     Ok(())
 }
 
-pub(crate) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// First legal target candidate code for `spec`, or `None` when no legal
+/// candidate exists (CR 115.1, 115.5, 601.2c).
+pub fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spec: &Target,
     me: u16,
@@ -165,7 +177,8 @@ pub(crate) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         if len == 0 {
             return Ok(None);
         }
-        let (source, colours, q) = resolve_source(cx, me, source)?;
+        cx.pull(ViewId::Chars)?;
+        let (source, colours, q) = resolve_source_pulled(cx, me, source);
         for k in 0..len {
             let slot_inc = {
                 let r = cx.g.regions();
@@ -184,7 +197,7 @@ pub(crate) fn first_candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 slot: si,
                 incarnation: inc,
             };
-            if target::legal_from(cx, spec, r.to_u32(), (by, source), colours, q)? {
+            if target::legal_pulled(cx, spec, r.to_u32(), (by, source), colours, q)? {
                 return Ok(Some(SLOT_BASE + u32::from(si)));
             }
         }

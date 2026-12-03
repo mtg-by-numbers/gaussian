@@ -62,12 +62,14 @@ impl Game {
     fn pull(&mut self) {
         let mut cx = PullCx::new(&NoProgram, &mut *self.x);
         cx.pull(&*self.g, &mut *self.d, ViewId::ReplIndex).unwrap();
-        assert!(gx_core::replace::numbering_ok(&*self.g, &*self.d));
+        assert!(gx_core::replace::numbering_ok(
+            &*self.g, &*self.d, &NoProgram
+        ));
         cx.pull(&*self.g, &mut *self.d, ViewId::TrigIndex).unwrap();
     }
 
     fn repl(&mut self) -> Option<u128> {
-        repl_index::may_hear(&*self.g, &mut *self.d)
+        repl_index::may_hear(&*self.g, &mut *self.d, &NoProgram)
     }
 
     fn trig(&mut self) -> Option<u128> {

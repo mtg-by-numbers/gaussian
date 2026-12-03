@@ -237,7 +237,11 @@ fn assert_once(w: &mut W, from: usize) {
         .count();
     assert_eq!(cease, 12, "800.4a: the departure tail ran once");
     assert_eq!(w.rows(from, K::GameOver).len(), 0, "104.3a: three remain");
-    assert_ne!(w.g.regions().seat_fields[4] & 1 << 3, 0, "seat 3 stays out");
+    assert_ne!(
+        w.g.regions().header.seat_fields[4] & 1 << 3,
+        0,
+        "seat 3 stays out"
+    );
 }
 
 /// CR 704.5a, 800.4a, 104.3a: seat 3 concedes while the Sba batch that

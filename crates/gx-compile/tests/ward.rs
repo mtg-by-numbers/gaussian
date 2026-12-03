@@ -1,9 +1,11 @@
 //! Printed `Keyword::Ward(cost)` compiles into `kw::WARD` and the face's ward
 //! cost in `row.mech.ward` (CR 702.21a), the cost the engine's ward trigger
 //! reads through `Program::ward_cost`; its coloured symbols count towards
-//! the colour identity (CR 903.4). A face with two wards refuses
-//! `engine:ward twice` (CR 702.21b: each would trigger; the face holds one
-//! cost); a flex pip refuses `engine:flex pip in ability cost`.
+//! the colour identity (CR 903.4). `Keyword::WardLife(n)` compiles into
+//! `kw::WARD` and `row.mech.ward_life` (CR 119.4), read through
+//! `Program::ward_life`, and refuses `engine:ward life` past 15. A face with
+//! two wards refuses `engine:ward twice` (CR 702.21b: each would trigger; the
+//! face holds one cost); a flex pip refuses `engine:flex pip in ability cost`.
 
 gx_alloc::install!();
 
@@ -101,4 +103,55 @@ fn flex_ward_refuses() {
         compile(&card, &st).unwrap_err(),
         "engine:flex pip in ability cost"
     );
+}
+
+/// CR 702.21a, 119.4: "ward - pay N life" sets the ward bit and the life
+/// amount, and holds no mana cost.
+#[test]
+fn printed_life_ward_sets_bit_and_n() {
+    let st = Subtypes::default();
+    let row = compile(
+        &creature_with(vec![Ability::Keyword(Keyword::WardLife(2))]),
+        &st,
+    )
+    .expect("life ward creature compiles");
+    assert_ne!(row.keywords & kw::WARD, 0);
+    assert_eq!(row.mech.ward_life, 2);
+    assert_eq!(row.mech.ward, None, "a life ward holds no mana");
+    assert!(row.abilities.is_empty(), "ward adds no activated ability");
+}
+
+/// The ward code's low byte holds N, so past 15 the compile refuses.
+#[test]
+fn a_life_ward_over_15_refuses() {
+    let st = Subtypes::default();
+    let card = creature_with(vec![Ability::Keyword(Keyword::WardLife(16))]);
+    assert_eq!(compile(&card, &st).unwrap_err(), "engine:ward life");
+}
+
+/// CR 702.21b: a mana ward and a life ward on one face is two wards, and the
+/// face holds one cost.
+#[test]
+fn a_mana_and_a_life_ward_refuse() {
+    let st = Subtypes::default();
+    let card = creature_with(vec![
+        Ability::Keyword(Keyword::WardLife(2)),
+        Ability::Keyword(Keyword::Ward(generic(2))),
+    ]);
+    assert_eq!(compile(&card, &st).unwrap_err(), "engine:ward twice");
+}
+
+/// CR 702.21b, 119.4b: `WardLife(0)` collides with the `0` sentinel for no
+/// life ward and must be refused both alone and beside another ward.
+#[test]
+fn ward_life_zero_is_refused_by_compiler() {
+    let st = Subtypes::default();
+    let alone = creature_with(vec![Ability::Keyword(Keyword::WardLife(0))]);
+    assert_eq!(compile(&alone, &st).unwrap_err(), "engine:ward life");
+
+    let beside = creature_with(vec![
+        Ability::Keyword(Keyword::WardLife(0)),
+        Ability::Keyword(Keyword::Ward(generic(2))),
+    ]);
+    assert_eq!(compile(&beside, &st).unwrap_err(), "engine:ward life");
 }

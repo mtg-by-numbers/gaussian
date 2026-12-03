@@ -12,7 +12,7 @@ use crate::run::engine::mutant::cr2_combat::M;
 use gx_core::control::combat::require::GOAD;
 use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind};
 use gx_prog::spell::{On, seat, this};
-use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer};
+use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond};
 use gx_view::chars::ch_flag;
 
 /// Card type bit of a creature.
@@ -238,6 +238,44 @@ fn unblockable_part(
     );
 }
 
+/// Sets the "unless" condition of the static at index `k` of `row` (CR 508.1c,
+/// 509.1b): `ce` never builds the static; combat checks the "unless" at
+/// declaration. A plain restriction sets nothing.
+fn set_unless(row: &mut Row, k: usize, n: u8, mutation: Mutation) {
+    let Some((code, arg)) = unless_cond(n, mutation) else {
+        return;
+    };
+    if row.static_conds.len() <= k {
+        row.static_conds.resize(k + 1, static_cond::NONE);
+    }
+    if let Some(cell) = row.static_conds.get_mut(k) {
+        *cell = code;
+    }
+    if row.static_args.len() <= k {
+        row.static_args.resize(k + 1, (0, 0));
+    }
+    if let Some(cell) = row.static_args.get_mut(k) {
+        *cell = arg;
+    }
+}
+
+/// The static condition and argument of a `cant-attack`/`cant-block` word
+/// with `unless-controls-power n` (CR 508.1c, 509.1b): `UNLESS_OTHER_POWER`
+/// with `(0, n)`. None for a plain restriction: either the word has no
+/// "unless", or `UnlessDropped` serves none and the static stays a plain
+/// restriction. `UnlessThresholdOffByOne` reads one power higher.
+fn unless_cond(n: u8, mutation: Mutation) -> Option<(u8, (u16, u8))> {
+    if n == 0 || mutation == Mutation::Cr2Combat(M::UnlessDropped) {
+        return None;
+    }
+    let n = if mutation == Mutation::Cr2Combat(M::UnlessThresholdOffByOne) {
+        n.saturating_add(1)
+    } else {
+        n
+    };
+    Some((static_cond::UNLESS_OTHER_POWER, (0, n)))
+}
+
 /// The `combat` lane's links between rows, after every row is built.
 pub(super) fn link(
     p: &mut ScenarioProgram,
@@ -272,6 +310,7 @@ pub(super) fn link(
                 parts: 1,
                 ..Static::default()
             });
+            set_unless(row, k, c.unless_power, mutation);
             let bit = match c.what {
                 Restriction::Attack => ch_flag::CANT_ATTACK,
                 Restriction::Block => ch_flag::CANT_BLOCK,

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # perf-compare-decks-test.sh: unit tests for scripts/perf-compare-decks.sh
 # zero-stand-in rules (no basic-land swaps, no 60% threshold, drop any deck
-# with a refused card, fail unless >= 2 decks survive, print per-engine counts).
+# with a refused card, fail unless >= 2 decks survive, print per-engine counts),
+# plus --no-dpod (dirac's block skipped) and a failed four-seat pod write (one
+# dirac refusal row, report.json written, exit 3).
 #
 # IMPORTANT: Numbers collected on a loaded machine are not valid benchmark
 # results. Writes fixtures strictly under --out (never under /tmp).
@@ -193,4 +195,179 @@ assert rep["decks"][0]["per_engine"]["synth"]["refused_total"] == 1, "deck 1 syn
 assert rep["decks"][1]["per_engine"]["synth"]["refused_total"] == 0, "deck 2 synth count != 0"
 PY
 
-printf 'perf-compare-decks-test: PASS (5/5 checks)\n'
+# 6. --no-dpod skips dirac's block entirely: no Go toolchain is needed, no dirac.tsv is
+# written, and report.json covers only the engine the run actually seats.
+nogo_bin="$out_abs/no-go-bin"
+mkdir -p "$nogo_bin"
+cat > "$nogo_bin/go" <<'SH'
+#!/usr/bin/env bash
+printf 'go must not run with --no-dpod\n' >&2
+exit 1
+SH
+chmod +x "$nogo_bin/go"
+if ! env PATH="$nogo_bin:$PATH" "$SCRIPT" --out "$out_abs/no-dpod" --seats 2 --pair A --no-dpod \
+	>"$out_abs/t6.out" 2>"$out_abs/t6.err"; then
+	die "t6 --no-dpod failed: $(cat "$out_abs/t6.err")"
+fi
+grep -q 'surviving_decks: 2/2' "$out_abs/t6.out" || die "t6 missing surviving_decks: 2/2"
+[[ ! -f "$out_abs/no-dpod/work/refusals/dirac.tsv" ]] || die "t6 wrote a dirac.tsv with --no-dpod"
+python3 -I - "$out_abs/no-dpod/report.json" <<'PY'
+import json, sys
+rep = json.load(open(sys.argv[1]))
+assert rep["passed"] is True, "t6 deck check did not pass"
+assert rep["engines"] == ["gorge"], f"t6 engines: {rep['engines']}"
+assert all("dirac" not in d["per_engine"] for d in rep["decks"]), "t6 counted dirac"
+PY
+
+# 7. A failed four-seat dirac pod write is one refusal row, not an abort: gaussian and gorge
+# are still checked, report.json is written with the dirac refusal, and the check exits 3.
+pool4="$out_abs/pool4-in"
+mkdir -p "$pool4"
+python3 -I - "$pool4" <<'PY'
+import json, os, sys
+
+dst = sys.argv[1]
+for idx, stem in enumerate(("001-sub", "002-sub", "003-sub", "004-sub"), 1):
+    cmd = f"Standin Leader {idx}"
+    cards = [{"count": 1, "name": cmd}] + [
+        {"count": 1, "name": f"Standin Card {idx}-{k:02d}"} for k in range(1, 100)
+    ]
+    txt_lines = ["Commander\n", f"1 {cmd}\n", "\n", "Deck\n"] + [
+        f"1 Standin Card {idx}-{k:02d}\n" for k in range(1, 100)
+    ]
+    with open(os.path.join(dst, f"{stem}.txt"), "w") as fh:
+        fh.writelines(txt_lines)
+    doc = {"name": stem, "format": "commander", "commander": cmd, "cards": cards}
+    with open(os.path.join(dst, f"{stem}.json"), "w") as fh:
+        json.dump(doc, fh, indent=2)
+        fh.write("\n")
+PY
+mock_dpod="$out_abs/mock-dpod"
+cat > "$mock_dpod" <<'SH'
+#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+opts = {}
+for i in range(0, len(args) - 1, 2):
+    opts[args[i].lstrip("-")] = args[i + 1]
+if "census-out" in opts:
+    os.makedirs(opts["census-out"], exist_ok=True)
+    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
+        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
+    sys.exit(0)
+print("mock dpod: 4-seat pod write refused", file=sys.stderr)
+sys.exit(1)
+SH
+chmod +x "$mock_dpod"
+t7_rc=0
+"$SCRIPT" --out "$out_abs/pod-refusal" --seats 4 --decks "$pool4" --dpod "$mock_dpod" \
+	>"$out_abs/t7.out" 2>"$out_abs/t7.err" || t7_rc=$?
+[[ "$t7_rc" -eq 3 ]] || die "t7 expected exit 3, got $t7_rc: $(cat "$out_abs/t7.err")"
+[[ -f "$out_abs/pod-refusal/report.json" ]] || die "t7 wrote no report.json: $(cat "$out_abs/t7.err")"
+python3 -I - "$out_abs/pod-refusal/report.json" "$out_abs/pod-refusal/work/refusals/dirac.tsv" <<'PY'
+import json, sys
+rep = json.load(open(sys.argv[1]))
+assert rep["pod_check_failed"] is True, "t7 report missing pod_check_failed"
+assert rep["passed"] is False, "t7 report must not pass"
+assert "dirac" in rep["engines"], f"t7 engines: {rep['engines']}"
+rows = [ln for ln in open(sys.argv[2]).read().splitlines() if ln.strip()]
+assert len(rows) == 1, rows
+deck, card, eng, why = rows[0].split("\t")
+assert (deck, card, eng) == ("pod", "-", "dirac"), rows[0]
+assert "pod write refused" in why, why
+PY
+
+# 8. When census blockers leave fewer than 4 clean decks, 4-seat dpod -write is skipped:
+# no synthetic pod/- refusal row is emitted and pod_check_failed stays false.
+mock_dpod_census_drop="$out_abs/mock-dpod-census-drop"
+cat > "$mock_dpod_census_drop" <<'SH'
+#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+opts = {}
+for i in range(0, len(args) - 1, 2):
+    opts[args[i].lstrip("-")] = args[i + 1]
+if "census-out" in opts:
+    os.makedirs(opts["census-out"], exist_ok=True)
+    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
+        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
+        fh.write("deck-1\tStandin Card 1-01\t1\t0\tnot_lowered\tmock\tmock\tmock census blocker\n")
+    sys.exit(0)
+print("mock dpod: -write must not run when fewer than 4 census-clean decks remain", file=sys.stderr)
+sys.exit(1)
+SH
+chmod +x "$mock_dpod_census_drop"
+t8_rc=0
+"$SCRIPT" --out "$out_abs/census-skip-write" --seats 4 --decks "$pool4" --dpod "$mock_dpod_census_drop" \
+	>"$out_abs/t8.out" 2>"$out_abs/t8.err" || t8_rc=$?
+[[ "$t8_rc" -ne 3 ]] || die "t8 must not exit 3 (dpod_failed=1) when <4 clean decks remain: $(cat "$out_abs/t8.err")"
+[[ -f "$out_abs/census-skip-write/report.json" ]] || die "t8 wrote no report.json: $(cat "$out_abs/t8.err")"
+python3 -I - "$out_abs/census-skip-write/report.json" "$out_abs/census-skip-write/work/refusals/dirac.tsv" <<'PY'
+import json, sys
+rep = json.load(open(sys.argv[1]))
+assert rep["pod_check_failed"] is False, f"t8 pod_check_failed must be False: {rep}"
+rows = [ln.split("\t") for ln in open(sys.argv[2]).read().splitlines() if ln.strip()]
+assert len(rows) == 1, f"t8 unexpected dirac.tsv rows: {rows}"
+assert rows[0][0] == "deck-1" and rows[0][1] == "Standin Card 1-01", rows[0]
+assert not any(r[0] == "pod" and r[1] == "-" for r in rows), f"t8 emitted synthetic pod/- row: {rows}"
+PY
+
+# 9. When >= 4 census-clean decks remain in a 5-deck pool, only the clean decks are handed
+# to 4-seat dpod -write (census-blocked decks are excluded).
+pool5="$out_abs/pool5-in"
+mkdir -p "$pool5"
+python3 -I - "$pool5" <<'PY'
+import json, os, sys
+
+dst = sys.argv[1]
+for idx, stem in enumerate(("001-sub", "002-sub", "003-sub", "004-sub", "005-sub"), 1):
+    cmd = f"Standin Leader {idx}"
+    cards = [{"count": 1, "name": cmd}] + [
+        {"count": 1, "name": f"Standin Card {idx}-{k:02d}"} for k in range(1, 100)
+    ]
+    txt_lines = ["Commander\n", f"1 {cmd}\n", "\n", "Deck\n"] + [
+        f"1 Standin Card {idx}-{k:02d}\n" for k in range(1, 100)
+    ]
+    with open(os.path.join(dst, f"{stem}.txt"), "w") as fh:
+        fh.writelines(txt_lines)
+    doc = {"name": stem, "format": "commander", "commander": cmd, "cards": cards}
+    with open(os.path.join(dst, f"{stem}.json"), "w") as fh:
+        json.dump(doc, fh, indent=2)
+        fh.write("\n")
+PY
+t9_seen="$out_abs/t9-write-decks.txt"
+mock_dpod_clean_only="$out_abs/mock-dpod-clean-only"
+cat > "$mock_dpod_clean_only" <<'SH'
+#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+opts = {}
+for i in range(0, len(args) - 1, 2):
+    opts[args[i].lstrip("-")] = args[i + 1]
+if "census-out" in opts:
+    os.makedirs(opts["census-out"], exist_ok=True)
+    with open(os.path.join(opts["census-out"], "blockers.tsv"), "w") as fh:
+        fh.write("deck_id\tcard\tcopies\tcommander\tstatus\tclass\tclasses\treason\n")
+        fh.write("deck-1\tStandin Card 1-01\t1\t0\tnot_lowered\tmock\tmock\tmock census blocker\n")
+    sys.exit(0)
+seen = sorted(f for f in os.listdir(opts["decks"]) if f.endswith(".json"))
+with open(os.environ["T9_SEEN"], "w") as fh:
+    fh.write("\n".join(seen) + "\n")
+os.makedirs(opts["write"], exist_ok=True)
+with open(os.path.join(opts["write"], "substitutions.tsv"), "w") as fh:
+    fh.write("deck\tcard\tcopies\treplacement\twhy\n")
+sys.exit(0)
+SH
+chmod +x "$mock_dpod_clean_only"
+T9_SEEN="$t9_seen" "$SCRIPT" --out "$out_abs/census-clean-write" --seats 4 --decks "$pool5" --dpod "$mock_dpod_clean_only" \
+	>"$out_abs/t9.out" 2>"$out_abs/t9.err" || true
+[[ -f "$t9_seen" ]] || die "t9 dpod -write did not run on 4 clean decks: $(cat "$out_abs/t9.err")"
+python3 -I - "$t9_seen" "$out_abs/census-clean-write/report.json" <<'PY'
+import json, sys
+seen = [ln for ln in open(sys.argv[1]).read().splitlines() if ln.strip()]
+assert seen == ["deck-2.json", "deck-3.json", "deck-4.json", "deck-5.json"], f"t9 handed wrong decks: {seen}"
+rep = json.load(open(sys.argv[2]))
+assert rep["pod_check_failed"] is False, f"t9 pod_check_failed must be False: {rep}"
+PY
+
+printf 'perf-compare-decks-test: PASS (9/9 checks)\n'

@@ -426,3 +426,59 @@ fn a_stall_in_turns_look_is_counted() {
     });
     check_view_stall(res, 0, "ENTER_ATTACKING");
 }
+
+/// Site `attach.rs` (`attach_step`): `ATTACH_TO` surfaces a view capacity
+/// stall instead of reading stale `chars` entries (#1338 item 8).
+#[test]
+fn a_stall_in_attach_is_counted() {
+    let (mut g, mut d, mut x, host) = world();
+    let gear = create_on_zone(&mut g, &mut d, PLAIN_CARD, 0, zone::battlefield(4));
+    let ops = [Instr::new(
+        Opcode::AttachTo,
+        Arg::Reg(0),
+        Arg::Reg(1),
+        Arg::None,
+    )];
+    let res = run_ops(&mut g, &mut d, &mut x, &ops, &[], |ex| {
+        ex.regs.r[0] = gear.to_u32();
+        ex.regs.r[1] = host.to_u32();
+    });
+    check_view_stall(res, 0, "ATTACH_TO");
+}
+
+/// Site `game_end.rs` (`exchange_life`): the replacement index's refresh
+/// surfaces a view capacity stall, not a staging one (#1338 item 9).
+#[test]
+fn a_stall_in_exchange_life_is_counted() {
+    let (mut g, mut d, mut x, _) = world();
+    g.seats[0].life = 20;
+    g.seats[1].life = 7;
+    let ops = [Instr::new(
+        Opcode::ExchangeLife,
+        Arg::Reg(0),
+        Arg::Reg(1),
+        Arg::None,
+    )];
+    let res = run_ops(&mut g, &mut d, &mut x, &ops, &[], |ex| {
+        ex.regs.r[0] = 0;
+        ex.regs.r[1] = 1;
+    });
+    check_view_stall(res, 0, "EXCHANGE_LIFE");
+}
+
+/// Site `game_end.rs` (`lose_game`): a live seat's loss surfaces a view
+/// capacity stall, not a staging one (#1338 item 9).
+#[test]
+fn a_stall_in_lose_game_is_counted() {
+    let (mut g, mut d, mut x, _) = world();
+    let ops = [Instr::new(
+        Opcode::LoseGame,
+        Arg::Reg(0),
+        Arg::None,
+        Arg::None,
+    )];
+    let res = run_ops(&mut g, &mut d, &mut x, &ops, &[], |ex| {
+        ex.regs.r[0] = 1;
+    });
+    check_view_stall(res, 0, "LOSE_GAME");
+}

@@ -63,7 +63,7 @@ use gx_encode::{Board, Pending, SeatView};
 use gx_state::event::EmitStore;
 use gx_view::derive::View;
 
-pub use clairvoyant::{ClairvoyantPolicy, answer_clairvoyant};
+pub use clairvoyant::{ClairvoyantPolicy, answer_clairvoyant, answer_clairvoyant_with_names};
 pub use draw::draw;
 pub use first::First;
 pub use fixed::Fixed;
@@ -153,8 +153,24 @@ pub fn answer<P: Policy + ?Sized, G: EmitStore + ?Sized>(
     codes: &[u32],
     cx: &Ctx,
 ) -> u16 {
+    answer_with_names(p, g, chars, d, codes, cx, &[])
+}
+
+/// [`answer`] with `names` (`Program::choosable_names`) attached to the
+/// [`Pending`] decision so `Choose` (`kind::NAME`) options decode to their
+/// stable `u32` name ids (CR 201.4, 709.4a). Allocates nothing.
+#[inline]
+pub fn answer_with_names<P: Policy + ?Sized, G: EmitStore + ?Sized>(
+    p: &mut P,
+    g: &mut G,
+    chars: Option<View<'_>>,
+    d: &Decision,
+    codes: &[u32],
+    cx: &Ctx,
+    names: &[u32],
+) -> u16 {
     let v = SeatView::new(Board::new(g, chars), d.answerer);
-    let pending = Pending::of(d, codes);
+    let pending = Pending::of(d, codes).with_names(names);
     clamp(p.choose(&v, &pending, cx), d, codes)
 }
 

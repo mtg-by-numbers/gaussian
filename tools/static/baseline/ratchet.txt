@@ -65,19 +65,14 @@ panic:indexing_slicing	gx-state	crates/gx-state/src/event/emit/seats.rs	Regions:
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/verify.rs	<Store as StoreFacets>::touched
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/verify.rs	seat_facets
 panic:indexing_slicing	gx-state	crates/gx-state/src/event/verify.rs	status_facets
-panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::close
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::full_mark
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::mark
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::newest
-panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::open
-panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_full
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_keep
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::push_keep_data
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::read_header
-panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::resolve
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::rollback_kept
-panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::truncate
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	MarkBuffer::write_header
 panic:indexing_slicing	gx-state	crates/gx-state/src/journal.rs	full_from_bytes
 panic:indexing_slicing	gx-state	crates/gx-state/src/store.rs	Store::EMPTY

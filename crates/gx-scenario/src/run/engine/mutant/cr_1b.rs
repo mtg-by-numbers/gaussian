@@ -7,6 +7,7 @@
 
 use super::super::{Game, Layout};
 use super::{Before, Mutation};
+use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::event::facet;
 use gx_state::store::{self, ObjRef};
@@ -129,7 +130,7 @@ impl<G: Layout> Game<G> {
         }
         Saved {
             op: code,
-            left: r.seat_fields[LEFT],
+            left: r.header.seat_fields[LEFT],
             poison,
         }
     }
@@ -162,7 +163,7 @@ impl<G: Layout> Game<G> {
     }
 
     /// Breaks the store after an action under a `cr_1b` mutation.
-    pub(super) fn cr_1b_after(&mut self, b: &Before) {
+    pub(super) fn cr_1b_after(&mut self, b: &Before) -> Result<(), Refusal> {
         let m = self.mutation;
         match m {
             Mutation::LifeKeptOnDamage if b.cr.op == Some(Opcode::DealDamage) => {
@@ -181,7 +182,7 @@ impl<G: Layout> Game<G> {
             Mutation::TappedStatusLost if b.decided => {
                 self.clear_all(b, |s| s.status &= !status::TAPPED);
             }
-            Mutation::SpellStaysInHand if b.decided => self.recall_spells(b),
+            Mutation::SpellStaysInHand if b.decided => self.recall_spells(b)?,
             Mutation::PlusCountersIgnored => self.drop_counters(counter::PLUS_ONE),
             Mutation::CountersStay if b.decided => self.restore_counters(b, false),
             Mutation::MovedCountersCopied if b.cr.op == Some(Opcode::MoveCounters) => {
@@ -190,6 +191,7 @@ impl<G: Layout> Game<G> {
             Mutation::CopyKeepsStatus => self.copy_keeps_status(b),
             _ => {}
         }
+        Ok(())
     }
 
     /// Every seat's life goes back to its value before the action.
@@ -225,7 +227,7 @@ impl<G: Layout> Game<G> {
     }
 
     /// A card that went from its owner's hand to the stack goes back.
-    fn recall_spells(&mut self, b: &Before) {
+    fn recall_spells(&mut self, b: &Before) -> Result<(), Refusal> {
         let stack = zone::stack(self.n());
         for (i, old) in b.slots.iter().enumerate() {
             let Some(now) = self.g.regions().slots.get(i).copied() else {
@@ -233,10 +235,10 @@ impl<G: Layout> Game<G> {
             };
             let hand = zone::hand(usize::from(now.owner()));
             if old.zone == hand && now.zone == stack {
-                let mut r = self.g.regions();
-                let _ = r.parts().move_slot(i as u16, stack, hand, Pos::Top);
+                self.move_slot_dirty(i, stack, hand, Pos::Top)?;
             }
         }
+        Ok(())
     }
 
     /// One damage on every battlefield permanent that is neither a creature,
@@ -254,7 +256,7 @@ impl<G: Layout> Game<G> {
 
     /// The seats that left the game are the ones that had left before.
     fn restore_left(&mut self, b: &Before) {
-        self.g.regions().seat_fields[LEFT] = b.cr.left;
+        self.g.regions().header.seat_fields[LEFT] = b.cr.left;
         self.touched(None, None, facet::SEAT_STATUS);
     }
 

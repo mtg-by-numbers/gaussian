@@ -393,6 +393,14 @@ fn flashback_cast_encodes_face_as_x_and_preserves_modes_1_to_7() {
     assert_eq!(u1.act, act::CAST);
     assert_eq!(u1.x, 1, "flashback back face must encode x == 1");
 
+    let yard0 = code(class::CAST, cast::operand(slot, 0, 9));
+    let uy0 = unpack(sess.encode_priority_code(yard0).expect("ok").expect("some"));
+    assert_eq!(uy0.act, act::CAST);
+    assert_eq!(
+        uy0.x, 0,
+        "yard cast (mode 9) front face must encode x == 0, matching flashback"
+    );
+
     for m in 1u8..=7 {
         let c0 = code(class::CAST, cast::operand(slot, 0, m));
         let um0 = unpack(sess.encode_priority_code(c0).expect("ok").expect("some"));
@@ -481,11 +489,11 @@ fn bounced_commander_replacement_poses_yes_and_no() {
             if dec.kind == DecisionKind::Choose && dec.topic == Topic::Replacement {
                 let mut buf = [0u32; 1024];
                 let n = sess.list_codes(&dec, &mut buf);
-                let cands = sess
-                    .encode_choose_options(&dec, &buf[..n])
+                sess.encode_choose_options(&dec, &buf[..n])
                     .expect("encode commander replacement");
-                assert_eq!(cands.len(), 2);
-                let pick = cands
+                assert_eq!(sess.cands.len(), 2);
+                let pick = sess
+                    .cands
                     .iter()
                     .find(|c| unpack(c.code).act == want_act)
                     .expect("expected YES/NO candidate");

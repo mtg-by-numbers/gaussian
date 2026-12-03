@@ -4,7 +4,8 @@
 //!
 //! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md).
 
-use gx_state::event::{open_mark, rollback};
+use gx_state::event::emit::open_mark_logged;
+use gx_state::event::rollback;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -80,7 +81,7 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     r: Ready,
 ) -> Result<(), StepError> {
-    let h = open_mark::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
+    let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     let mut body = [0u8; CastFrame::SIZE - H];
     put(&mut body, OBJ - H, &r.obj.to_u32().to_le_bytes());
     put(&mut body, SEAT - H, &[r.seat]);

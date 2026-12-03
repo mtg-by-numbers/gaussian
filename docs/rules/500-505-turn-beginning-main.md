@@ -98,7 +98,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached |
 | 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows |
 | 505.3 | Archenemy scheme set in motion | `gx-core::control::step` precombat main: scheme set in motion; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
-| 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step` precombat main `actions` (`id::MAIN1` unhandled; not built) | `frame` | not-impl: no precombat main-phase Saga lore-counter turn-based action in `gx-core::control::step::actions` |
+| 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step` precombat main `actions` (not built: `id::MAIN1` is unhandled, so no Saga lore-counter turn-based action) | `frame` | follows; gx unbuilt |
 | 505.5 | Attractions roll to visit | `gx-core::control::step` precombat main: attraction roll, `ROLL` op; plan: [15](../hld/15-everything-in.md) | `deferred` | not-impl |
 | 505.6 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows |
 | 505.6a | Main phase is when sorcery-speed spells are cast | `gx-view::cast_cand` timing column | `view` | follows |
