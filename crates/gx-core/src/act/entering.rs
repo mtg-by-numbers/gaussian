@@ -42,6 +42,17 @@
 //! one definition phase 1 (`replace::entering`) and the departure rebuild
 //! (`control::replace::rebuild`) read.
 //!
+//! "As this enters, choose a creature type or a colour" ([`flags::CHOOSE_TYPE`],
+//! [`flags::CHOOSE_COLOUR`]; CR 614.1c, 614.12, 607.2, 205.3m, 105.1) is a
+//! choice of the entering permanent's controller-to-be, posed before the
+//! batch is written: staging inserts one staged mark row after the move
+//! ([`chosen`]), and [`stage`] reports it, so `act` holds the batch in a
+//! `Replace` frame's entry stage until every one is answered
+//! (`control::replace`). A token or a copy that enters with such an entry
+//! chooses too (CR 707.2 copies the ability), but a `Create` move carries no
+//! own entry at all yet (its tapped and counter rows are pending, engine
+//! limitation).
+//!
 //! Staging also drops impossible moves (setting `replace::result::SKIPPED`):
 //! a move of a token that has already left the battlefield (CR 111.8), and a
 //! non-`Create`, non-`Cease` move of an instant or sorcery card onto the
@@ -68,6 +79,7 @@ use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
 
 use crate::replace::{ReplError, Rows};
 
+pub(crate) mod chosen;
 mod grant;
 
 /// What [`any`] saw in a single pass over a proposed batch.
@@ -416,7 +428,9 @@ fn insert(rows: &mut Rows<'_>, at: usize, ev: Event) -> Result<(), ReplError> {
 /// impossible move (stranded token, CR 111.8; face-up instant or sorcery card
 /// entering the battlefield, CR 400.4a) when `scan` saw one, then rewrites
 /// every move whose card has an entry ([`apply`]) when `scan` saw one; `scan`
-/// is [`any`]'s answer.
+/// is [`any`]'s answer. Returns whether an entering move poses an "as this
+/// enters" choice (CR 614.1c, 614.12), which the caller must answer before
+/// the batch runs.
 pub(crate) fn stage<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
@@ -424,7 +438,7 @@ pub(crate) fn stage<G: EmitStore + Source>(
     rows: &mut Rows<'_>,
     (events, batch): (&[Event], u16),
     scan: Scan,
-) -> Result<(), ReplError>
+) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
@@ -436,9 +450,9 @@ where
         rows.push(Event { batch, ..*ev })?;
     }
     if scan.has_entries() {
-        apply(g, d, pcx, rows)?;
+        return apply(g, d, pcx, rows);
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Whether the entry `e` of the object in slot `si` (named `from` before
@@ -486,18 +500,21 @@ fn insert_counter(
 
 /// Rewrites every staged move of `rows` whose card has an own entry or that
 /// receives entering counters from a permanent's grant (CR 614.1c, 614.1d,
-/// 614.12, 122.6), before `replace::own_first` and any probe.
+/// 614.12, 122.6), before `replace::own_first` and any probe. Returns whether
+/// some entering move poses an "as this enters" choice, which the caller
+/// must have answered before the batch runs (CR 614.12, 607.2).
 fn apply<G: EmitStore + Source>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-) -> Result<(), ReplError>
+) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
     let has_entries = pcx.prog.has_entries();
     let has_grants = pcx.prog.has_entry_grants();
+    let mut choosing = false;
     let mut i = 0;
     while i < rows.n {
         let ev = *rows.ev.get(i).ok_or(ReplError::Staging)?;
@@ -533,6 +550,14 @@ where
             {
                 r.b |= enter_face::TAPPED;
             }
+            // CR 614.1c, 614.12, 607.2: one staged mark row per "as this
+            // enters, choose ...", right after the move, the controller's
+            // answer written into it before the batch runs.
+            for link in chosen::links(&e) {
+                insert(rows, at, chosen::mark_row(ev.batch, me, link))?;
+                at += 1;
+                choosing = true;
+            }
             // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
             let x = g.regions().slots.get(si).map_or(0, |s| s.cast_x);
             let x = u8::try_from(x).unwrap_or(u8::MAX);
@@ -554,7 +579,7 @@ where
         }
         i = at;
     }
-    Ok(())
+    Ok(choosing)
 }
 
 /// Whether object `v` is the one the nearest `ZoneMove` of its slot before
@@ -572,6 +597,18 @@ pub(crate) fn made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usize, 
     mv.is_some() && g.regions().makes(mv, v)
 }
 
+/// Whether `ev` names the object a move before it makes: an `Attach`, an
+/// entering `TurnFaceDown`, or an object row of the move (`AddCounters`,
+/// `Designate`, and the chosen-type/colour marks of [`chosen`]).
+pub(crate) fn names_moved(ev: &Event) -> bool {
+    match ev.event_kind() {
+        Some(K::Attach | K::TurnFaceDown) => true,
+        Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
+        Some(K::LinkSet) => chosen::is_mark(ev),
+        _ => false,
+    }
+}
+
 /// Whether row `at` of `rows` has every operand live now
 /// (`Regions::operands_resolve`), an `Attach` or object `AddCounters` row
 /// reading the object the nearest move of its slot makes ([`made`]).
@@ -586,6 +623,7 @@ pub(crate) fn resolves<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: usi
         Some(K::AddCounters | K::Designate) if ev.seat() == SEAT_NONE => {
             live(g, ev.a) || made(g, rows, at, ev.a)
         }
+        Some(K::LinkSet) if chosen::is_mark(ev) => live(g, ev.a) || made(g, rows, at, ev.a),
         _ => {
             let prev = at.checked_sub(1).and_then(|p| rows.get(p));
             g.regions().operands_resolve(ev, prev)
@@ -603,5 +641,6 @@ pub(crate) fn names_made<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event], at: u
             || (matches!(ev.event_kind(), Some(K::AddCounters | K::Designate))
                 && ev.seat() == SEAT_NONE
                 && made(g, rows, at, ev.a))
+            || (chosen::is_mark(ev) && made(g, rows, at, ev.a))
     })
 }

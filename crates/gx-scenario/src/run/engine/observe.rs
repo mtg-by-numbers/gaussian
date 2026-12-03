@@ -129,6 +129,52 @@ impl<G: Layout> Game<G> {
             Expect::AttachedTo(..) | Expect::Unattached(_) | Expect::Controller(..) => {
                 self.link_fact(e)
             }
+            Expect::ChosenType(..) | Expect::ChosenColour(..) => self.entry_choice(e),
+        }
+    }
+
+    /// Whether the pending entry choice offers the word `w`: a subtype id a
+    /// `kind::TYPE` frame lists, or a colour a `kind::COLOUR` frame lists
+    /// (CR 614.1c, 614.12, 205.3m, 105.1).
+    fn entry_choice_offered(&mut self, w: &str) -> Result<bool, crate::run::Refusal> {
+        let Some(kind) = self.entry_choice_pending()? else {
+            return Ok(false);
+        };
+        if kind == gx_core::control::choose::kind::COLOUR {
+            let Some(i) = gx_core::chosen::colour::index(w) else {
+                return Ok(false);
+            };
+            return self.listed(code(class::CHOOSE, u32::from(i)));
+        }
+        let Some(id) = self.prog.subtype_id(w) else {
+            return Ok(false);
+        };
+        self.listed(code(class::CHOOSE, u32::from(id)))
+    }
+
+    /// `chosen-type` and `chosen-colour`: the creature type or colour the
+    /// permanent chose as it entered (CR 614.1c, 614.12, 205.3m, 105.1),
+    /// read from the mark on the object that is there now (CR 400.7).
+    fn entry_choice(&mut self, e: &Expect) -> Observed {
+        let (h, want, is_type) = match e {
+            Expect::ChosenType(h, w) => (h, w, true),
+            Expect::ChosenColour(h, w) => (h, w, false),
+            _ => return Observed::Unknown,
+        };
+        let Some(si) = self.live_slot(h).or_else(|| self.follow(h)) else {
+            return Observed::Differs("no live object".into());
+        };
+        if is_type {
+            let got = gx_core::chosen::chosen_type(&mut *self.g, si);
+            let name = got.and_then(|id| self.prog.subtype_name(id));
+            check(name == Some(want.as_str()), format!("chosen type {name:?}"))
+        } else {
+            let got = gx_core::chosen::chosen_colour(&mut *self.g, si);
+            let word = got.and_then(gx_core::chosen::colour::word);
+            check(
+                word.is_some_and(|c| want.len() == 1 && want.starts_with(c)),
+                format!("chosen colour {word:?}"),
+            )
         }
     }
 
@@ -205,6 +251,24 @@ impl<G: Layout> Game<G> {
                         Ok(got) => check(got == *want, format!("offered {got}")),
                         Err(e) => broken("offered", e),
                     };
+                }
+                // `offered choose Goblin` / `offered choose U` in an entry
+                // choice (CR 614.1c, 205.3m, 105.1); `choose done` is the
+                // library search's and names no subtype.
+                if let (crate::dsl::Verb::Choose, [crate::dsl::Arg::Word(w)]) =
+                    (*verb, args.as_slice())
+                    && w != "done"
+                {
+                    match self.entry_choice_pending() {
+                        Ok(Some(_)) => {
+                            return match self.entry_choice_offered(w) {
+                                Ok(got) => check(got == *want, format!("offered {got}")),
+                                Err(e) => broken("offered", e),
+                            };
+                        }
+                        Ok(None) => {}
+                        Err(e) => return broken("offered", e),
+                    }
                 }
                 match self.offered_codes(*verb, args) {
                     None => Observed::Differs("no live object, or no attacker row".into()),

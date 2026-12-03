@@ -703,12 +703,9 @@ where
     let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
     // An `Attach`, object `AddCounters`, or entering `TurnFaceDown` row
     // names the object a move makes; one whose move was dropped or went
-    // elsewhere is dropped (CR 614.12, 122.6, 701.40f).
-    let names_made = match ev.event_kind() {
-        Some(K::Attach | K::TurnFaceDown) => true,
-        Some(K::AddCounters | K::Designate) => ev.seat() == SEAT_NONE,
-        _ => false,
-    };
+    // elsewhere is dropped (CR 614.12, 122.6, 701.40f, and the chosen-type
+    // and chosen-colour marks of `act::entering::chosen`, CR 614.1c).
+    let names_made = crate::act::entering::names_moved(&ev);
     if names_made && !entering::attach_holds(g, rows, cursor, &ev) {
         rows.remove(cursor);
         return Ok(cursor);

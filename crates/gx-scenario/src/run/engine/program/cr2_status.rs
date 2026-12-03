@@ -34,6 +34,22 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
 ];
 
 /// The `status` lane's part of def `i`'s row.
+/// The entry flags the `status` lane's words set: "as this enters, choose a
+/// creature type or a colour" (CR 614.1c, 614.12, 607.2). The flag alone
+/// makes `act::entering` stage the mark and the `Replace` frame's entry
+/// stage pose the choice.
+fn entry_flags(d: &Def, mutation: Mutation, row: &mut Row) {
+    if mutation == Mutation::Cr2Status(M::EntryChoiceSkipped) {
+        return;
+    }
+    if d.cr2_status.enters_choose_type {
+        row.entry.flags |= gx_prog::enter::flags::CHOOSE_TYPE;
+    }
+    if d.cr2_status.enters_choose_colour {
+        row.entry.flags |= gx_prog::enter::flags::CHOOSE_COLOUR;
+    }
+}
+
 pub(super) fn row(
     d: &Def,
     _i: usize,
@@ -42,6 +58,7 @@ pub(super) fn row(
     row: &mut Row,
 ) -> Result<(), String> {
     row.rules |= d.cr2_status.suspect || d.cr2_status.ring_tempts;
+    entry_flags(d, mutation, row);
     row.ascend = d.cr2_status.ascend;
     if !d.cr2_status.monarch_statics.is_empty()
         && mutation != Mutation::Cr2Status(M::MonarchStaticIgnored)

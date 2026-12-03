@@ -41,6 +41,7 @@ rust_test(
     name = "corpus",
     srcs = [
         "corpus/corpus.rs",
+        "corpus/entry_choice.rs",
         "corpus/scoped.rs",
     ],
     crate_root = "corpus/corpus.rs",

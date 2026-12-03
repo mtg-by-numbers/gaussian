@@ -35,6 +35,22 @@ pub struct Cr2StatusWords {
     /// `ascend`: permanent static ability granting the city's blessing at ten
     /// or more permanents (CR 702.131b).
     pub ascend: bool,
+    /// `enters-choose-type`: as it enters, its controller chooses a creature
+    /// type (CR 614.1c, 614.12, 205.3m, 607.2).
+    pub enters_choose_type: bool,
+    /// `enters-choose-colour`: as it enters, its controller chooses a colour
+    /// (CR 614.1c, 614.12, 105.1, 607.2).
+    pub enters_choose_colour: bool,
+}
+
+fn enters_choose_type(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.enters_choose_type = true;
+    Ok(())
+}
+
+fn enters_choose_colour(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.enters_choose_colour = true;
+    Ok(())
 }
 
 fn suspect(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
@@ -107,6 +123,16 @@ fn ascend(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 /// The `status` lane's card-table words.
 pub const WORDS: &[Word] = &[
+    Word {
+        name: "enters-choose-type",
+        parse: enters_choose_type,
+        help: "enters-choose-type: as it enters, its controller chooses a creature type (CR 614.1c, 614.12, 205.3m)",
+    },
+    Word {
+        name: "enters-choose-colour",
+        parse: enters_choose_colour,
+        help: "enters-choose-colour: as it enters, its controller chooses a colour (CR 614.1c, 614.12, 105.1)",
+    },
     Word {
         name: "suspect",
         parse: suspect,

@@ -181,6 +181,9 @@ impl Program for RealBook {
     fn subtype_types(&self, id: u16) -> u16 {
         self.mech.subtype_types(id)
     }
+    fn subtype_id_end(&self) -> u16 {
+        self.mech.subtype_id_end()
+    }
     fn statics(&self, card: u16, _: u8) -> &[Static] {
         self.statics.of_card(card)
     }

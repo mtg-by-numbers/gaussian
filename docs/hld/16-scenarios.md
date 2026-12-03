@@ -146,6 +146,7 @@ DEFWORD   := TYPE | SUPERTYPE | P "/" T | "ability" STR | "cost" MANA
            | "token" (N | "x") STR
            | "back" STR | "half" STR | "layout" WORD | "control-enchanted"
            | "loyalty" N | "defense" N
+           | "enters-choose-type" | "enters-choose-colour"
 AWORD     := "cost" ("sacrifice" ("this" | N STR) | "discard" N [STR]
            | "pay" "life" N) | "as-sorcery"
            | "activate-only-if-controls" N STR
@@ -198,9 +199,10 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | "winner" (SEAT | "none")
            | "deck" SEAT VERDICT
            | ("subtype" | "not-subtype") @h NAME
+           | "chosen-type" @h NAME | "chosen-colour" @h COLOUR
 VERDICT   := legal | size | copies | identity | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
-           | "target" @h | "choose" (SEAT | @h | "done")
+           | "target" @h | "choose" (SEAT | @h | "done" | NAME)
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers

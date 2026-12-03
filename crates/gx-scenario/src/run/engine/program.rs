@@ -388,6 +388,12 @@ impl ScenarioProgram {
         self.ids.get(name)
     }
 
+    /// The name of subtype `id`, if the scenario numbered one (`[expect]
+    /// subtype`, `[expect] chosen-type`).
+    pub fn subtype_name(&self, id: u16) -> Option<&str> {
+        self.ids.name_of(id)
+    }
+
     /// The row a card name names, if the table defines it.
     pub fn def_of(&self, name: &str) -> Option<usize> {
         self.names.get(name).copied()
@@ -515,6 +521,9 @@ impl Program for ScenarioProgram {
             .name_of(id)
             .filter(|_| !self.no_subtype_kinds)
             .map_or(0, gx_prog::subtype_kinds::kind_of)
+    }
+    fn subtype_id_end(&self) -> u16 {
+        self.ids.end()
     }
     fn statics(&self, card: u16, face: u8) -> &[Static] {
         self.face_row(card, face)
