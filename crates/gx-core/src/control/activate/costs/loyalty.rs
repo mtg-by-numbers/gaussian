@@ -30,6 +30,19 @@ use super::{PART, Paid};
 /// disjoint from card `LINK` ops (`0..=255`).
 pub const ACT_LIMIT_BIT: u16 = 0x8000;
 
+/// Link id on an unearthed permanent (CR 702.84a): exiled instead of leaving
+/// the battlefield to any other zone. Below [`ACT_LIMIT_BIT`] so the per-turn
+/// sweep keeps it while the object is live, and above 255 so card `LINK` ops
+/// and `DELAY`'s finder never see it.
+pub const UNEARTHED_LINK: u16 = 0x7F44;
+
+/// Link id on a permanent with an echo payment mark (CR 702.30a; CEN-5a).
+pub const ECHO_LINK: u16 = 0x7F45;
+
+/// Object-lifetime link marks cleared by the turn sweep once their owner
+/// `ObjRef` no longer resolves to a live object (CR 400.7).
+pub const OBJECT_MARKS: [u16; 2] = [UNEARTHED_LINK, ECHO_LINK];
+
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3).
 pub const LOYALTY_LINK: u16 = 0xFFFF;
 
@@ -160,8 +173,10 @@ pub(super) fn pay_once<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 }
 
 /// Frees stale per-turn activation marks (`link >= ACT_LIMIT_BIT`) left from
-/// earlier turns via `LinkClear`. Fast path checks `links_free` only, so turns
-/// with no live link records emit nothing and scan no rows.
+/// earlier turns and [`OBJECT_MARKS`] rows whose owner `ObjRef` no longer
+/// resolves to a live object (CR 400.7) via `LinkClear`. Fast path checks
+/// `links_free` only, so turns with no live link records emit nothing and scan
+/// no rows.
 #[inline]
 pub fn clear_turn_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -209,10 +224,12 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                     if i >= len {
                         break;
                     }
-                    if r.links
-                        .get(i)
-                        .is_some_and(|rec| rec.link >= ACT_LIMIT_BIT && rec.value != turn)
-                    {
+                    if r.links.get(i).is_some_and(|rec| {
+                        (rec.link >= ACT_LIMIT_BIT && rec.value != turn)
+                            || (OBJECT_MARKS.contains(&rec.link)
+                                && gx_state::store::resolve(r.slots, ObjRef::from_u32(rec.owner))
+                                    .is_none())
+                    }) {
                         found = Some(i);
                         break;
                     }

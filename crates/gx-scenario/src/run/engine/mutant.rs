@@ -298,6 +298,10 @@ impl HookPlan {
     /// declare its snapshot needs.
     pub(super) const fn of(m: Mutation) -> Self {
         match m {
+            Mutation::Cr60(cr_60::M::SpellIsManaAbility)
+            | Mutation::TrigFaces(trig_faces::M::AdventureCopyUsesCreature) => {
+                Self::w1(false, false, false)
+            }
             // Program-, setup-, op- or choice-only groups: no before/after hooks.
             Mutation::None
             | Mutation::Start(_)
@@ -577,6 +581,8 @@ impl<G: Layout> Game<G> {
             Mutation::Cr1a(_) => self.cr_1a_after(b)?,
             Mutation::Cr1b(_) => self.cr_1b_after(b),
             Mutation::Cr45(_) => self.cr45_after(b),
+            Mutation::Cr60(_) => self.cr_60_after()?,
+            Mutation::TrigFaces(_) => self.trig_faces_after(),
             Mutation::Cr701(_) => self.cr_701_after(b)?,
             Mutation::Cr702a(_) => self.cr_702a_after(b)?,
             Mutation::Cr702b(_) => self.cr_702b_after(b)?,

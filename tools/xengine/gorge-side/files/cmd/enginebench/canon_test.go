@@ -215,7 +215,7 @@ func checkCanonTrace(t *testing.T, policy, trace string, games int) {
 			t.Fatalf("%s: %s", policy, l)
 		}
 	}
-	if !strings.HasPrefix(lines[1], "S\t0\t0\t") || e != games || d < 20 || s < 2 {
+	if !strings.HasPrefix(lines[1], "S\t0\t0\t") || e != games || d < 20 || s < 2*games {
 		t.Fatalf("%s: trace has %d D, %d S and %d E records (want %d games):\n%s", policy, d, s, e, games, trace)
 	}
 	t.Logf("%s: %d D, %d S, %d E records", policy, d, s, e)
@@ -249,9 +249,11 @@ func newTestCanonGame(nDealt int) (*canonGame, *bytes.Buffer) {
 	return c, &buf
 }
 
-// TestCanonSingleOpeningSync checks that a game trace emits exactly one S g 0
-// record (and one P g 0 in verbose mode), never a duplicate opening sync.
-func TestCanonSingleOpeningSync(t *testing.T) {
+// TestCanonSyncAtFirstPriority checks the S-record contract the other drivers
+// and parity.py follow: one opening S after the starting player is chosen, one
+// S before every Priority D (k = 0 included), so two S at one k are expected
+// and the first priority decision is preceded by both of them.
+func TestCanonSyncAtFirstPriority(t *testing.T) {
 	w, pod := canonTestPod(t)
 	dir := t.TempDir()
 	startPath := filepath.Join(dir, "start.jsonl")
@@ -260,7 +262,7 @@ func TestCanonSingleOpeningSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tracePath := filepath.Join(dir, "single-s0.trace")
+	tracePath := filepath.Join(dir, "sync-at-first-priority.trace")
 	var r result
 	if err := runCanon(&r, w, canonRunOpts{
 		pair: "fdc-common", policy: "canon-fixed", start: sf.canon,
@@ -272,17 +274,106 @@ func TestCanonSingleOpeningSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
 	var s0, p0 int
-	for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+	firstD := -1
+	sinceD := false // an S was written since the last D
+	for i, line := range lines[1:] {
 		if strings.HasPrefix(line, "S\t0\t0\t") {
 			s0++
+		}
+		if strings.HasPrefix(line, "S\t") {
+			sinceD = true
 		}
 		if strings.HasPrefix(line, "P\t0\t0\t") {
 			p0++
 		}
+		if strings.HasPrefix(line, "D\t") {
+			f := strings.Split(line, "\t")
+			if len(f) != 10 {
+				t.Fatalf("malformed D record %q", line)
+			}
+			if firstD < 0 {
+				firstD = i + 1
+			}
+			if f[4] == strconv.Itoa(int(xcanon.KindPriority)) && !sinceD {
+				t.Fatalf("priority D at k=%s with no S since the previous D (an S must precede every Priority D):\n%s", f[2], string(raw))
+			}
+			sinceD = false
+		}
 	}
-	if s0 != 1 || p0 != 1 {
-		t.Fatalf("opening sync at k=0: got %d S and %d P records, want 1 and 1", s0, p0)
+	if s0 != 2 || p0 != 2 {
+		t.Fatalf("opening sync at k=0: got %d S and %d P records, want 2 and 2 (the opening sync and the pre-priority one)", s0, p0)
+	}
+	if firstD < 0 || !strings.HasPrefix(lines[firstD], "D\t0\t0\t0\t") {
+		t.Fatalf("first posed decision is not a priority D at k=0: %q", lines[firstD])
+	}
+	if !strings.HasPrefix(lines[1], "S\t0\t0\t") {
+		t.Fatalf("first record after the header is not the opening S: %q", lines[1])
+	}
+}
+
+// TestCanonHeuristicPriorityAllocs pins the allocation count of one
+// canon-heuristic priority decision in perf mode (no trace sink). A B record
+// never enters the perf-mode digest, so the bot-view bytes, their hash and the
+// second projection of the same state are all skipped: origin/main's drivers
+// allocate 19 times here, this one 16 (the remaining allocations are the sorts
+// of the projection and of the bot view). k = 5 keeps the S record in the
+// measurement, as it is on every priority decision but the first (XP-1314 #32).
+func TestCanonHeuristicPriorityAllocs(t *testing.T) {
+	c, _ := newTestCanonGame(2)
+	c.heuristic = true
+	c.sink = &canonSink{} // perf mode: no trace is written
+	c.verbose = false
+	d := &decision.Decision{
+		Seq:     1,
+		Player:  0,
+		Kind:    decision.KPriority,
+		Min:     1,
+		Max:     1,
+		Options: []decision.Option{{Index: 0, Kind: "pass"}, {Index: 1, Kind: "play_land", Obj: 1}},
+	}
+	// One decision's worth of state, reset so every iteration measures the same
+	// work (the fake engine answers nothing, so a stop would end the run).
+	run := func() {
+		c.stopped = false
+		c.k, c.canon, c.elided, c.native = 5, 0, 0, 0
+		c.priority(d)
+	}
+	got := testing.AllocsPerRun(100, run)
+	t.Logf("allocs per canon-heuristic priority decision (sink off): %.0f (origin/main: 19)", got)
+	if got >= canonHeuristicPriorityAllocBudget {
+		t.Fatalf("canon-heuristic priority decision allocates %.0f times, budget below %d: perf mode must not build the bot-view bytes or project the state twice", got, canonHeuristicPriorityAllocBudget)
+	}
+}
+
+// canonHeuristicPriorityAllocBudget bounds one canon-heuristic priority
+// decision in perf mode: below origin/main's 19 (two projections and the
+// bot-view bytes) and above this driver's 16.
+const canonHeuristicPriorityAllocBudget = 18
+
+// TestCanonPerfModeBuildsNoViewBytes checks the exact half of the perf-mode
+// contract an allocation count only implies: with no trace sink the driver
+// never builds the bot-view bytes, so the reused view buffer stays empty.
+func TestCanonPerfModeBuildsNoViewBytes(t *testing.T) {
+	c, _ := newTestCanonGame(2)
+	c.heuristic = true
+	c.sink = &canonSink{} // perf mode: no trace is written
+	c.verbose = false
+	d := &decision.Decision{
+		Seq:     1,
+		Player:  0,
+		Kind:    decision.KPriority,
+		Min:     1,
+		Max:     1,
+		Options: []decision.Option{{Index: 0, Kind: "pass"}, {Index: 1, Kind: "play_land", Obj: 1}},
+	}
+	c.priority(d)
+	if len(c.vbuf) != 0 {
+		t.Fatalf("perf mode built %d bot-view bytes, want none (B never enters the digest)", len(c.vbuf))
+	}
+	if c.canon != 1 {
+		t.Fatalf("posed %d canonical decisions, want 1", c.canon)
 	}
 }
 
@@ -347,6 +438,63 @@ func TestCanonPriorityUncoveredZeroCostCast(t *testing.T) {
 	_ = c2.sink.w.Flush()
 	if c2.canon != 1 {
 		t.Fatalf("covered cast: posed %d canonical decisions, want 1; trace:\n%s", c2.canon, buf2.String())
+	}
+}
+
+// TestCanonPrioritySkipsUnpayableCast checks that a "cast" option covered by
+// a PaymentAction that offers no plan is not offered a second time as a direct
+// ActCast: the payment action would refuse the answer, so the unpayable spell
+// must not appear among the canonical options at all (XP-1314 #23).
+func TestCanonPrioritySkipsUnpayableCast(t *testing.T) {
+	c, buf := newTestCanonGame(4)
+	baseIdx := 2
+	d := &decision.Decision{
+		Seq:    1,
+		Player: 0,
+		Kind:   decision.KPriority,
+		Min:    1,
+		Max:    1,
+		Options: []decision.Option{
+			{Index: 0, Kind: "pass"},
+			{Index: 1, Kind: "play_land", Obj: 1},
+			{Index: 2, Kind: "cast", Obj: 2, AltCostIndex: 0},
+		},
+		PaymentActions: []decision.PaymentAction{
+			{
+				ID:              "pa-1",
+				Cast:            decision.PlannedCast{Object: 2, Origin: "hand"},
+				BaseOptionIndex: &baseIdx,
+				Plans:           nil, // no way to pay: the spell is unpayable
+			},
+		},
+	}
+	c.priority(d)
+	_ = c.sink.w.Flush()
+	trace := buf.String()
+	if c.canon != 1 || c.elided != 0 {
+		t.Fatalf("unpayable cast: posed %d decisions (elided=%d), want 1 posed and none elided; trace:\n%s", c.canon, c.elided, trace)
+	}
+	var opts []uint64
+	for _, line := range strings.Split(trace, "\n") {
+		f := strings.Split(line, "\t")
+		if f[0] != "O" || len(f) < 4 {
+			continue
+		}
+		for _, p := range strings.Split(f[3], ",") {
+			v, err := strconv.ParseUint(p, 16, 64)
+			if err != nil {
+				t.Fatalf("O option %q: %v", p, err)
+			}
+			opts = append(opts, v)
+		}
+	}
+	if len(opts) != 2 {
+		t.Fatalf("unpayable cast: %d canonical options, want 2 (pass and play_land); trace:\n%s", len(opts), trace)
+	}
+	for _, o := range opts {
+		if xcanon.Unpack(o).Act == xcanon.ActCast {
+			t.Fatalf("unpayable cast: canonical options offer ActCast %016x; trace:\n%s", o, trace)
+		}
 	}
 }
 
@@ -819,14 +967,13 @@ func runStandinCanonTraceCmd(t *testing.T, reg *cards.Registry, s0Names []string
 		pol[s].Reset(sg.Seed, uint8(s))
 	}
 	c := &canonGame{
-		deal:      deal,
-		game:      sg.Game,
-		seed:      sg.Seed,
-		pol:       pol,
-		sink:      &canonSink{w: bufio.NewWriter(&buf)},
-		verbose:   true,
-		st:        &canonStats{},
-		lastSyncK: -1,
+		deal:    deal,
+		game:    sg.Game,
+		seed:    sg.Seed,
+		pol:     pol,
+		sink:    &canonSink{w: bufio.NewWriter(&buf)},
+		verbose: true,
+		st:      &canonStats{},
 	}
 	c.play(nil)
 	_ = c.sink.w.Flush()

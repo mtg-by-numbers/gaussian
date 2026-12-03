@@ -1070,7 +1070,7 @@ stages one `DamageDealt` row, in its own batch or the open one; `act` stages its
 results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms)).
 
 <details>
-<summary>Every op with its operands, reads and events: 122 rows</summary>
+<summary>Every op with its operands, reads and events: 123 rows</summary>
 
 | Op | Code | a | b | c | Reads | Emits | Owner | Named |
 |---|---|---|---|---|---|---|---|---|
@@ -1182,6 +1182,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `NOTE` | 0x84 | `index` action id | `obj` | `obj` | none | `Act` | [03](03-events-journal.md) | new |
 | `FLIP` | 0x85 | `dst` | `obj` seat | - | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
 | `ROLL` | 0x86 | `dst` | `val` sides | `obj` seat | `RNG` | `Chance` | [705](../rules/705-706-coins-and-dice.md) | [glossary](../glossary.md) |
+| `UNEARTH` | 0x87 | `obj` | - | - | `LINK`, `DELAYED` | `LinkSet`, `DelayedAdd` | [702](../rules/702-a-zone-permissions.md) | new |
 | `ADD_TURN` | 0x90 | `obj` seat | - | - | `TURN_PLAN` | `AddTurn` | [500](../rules/500-505-turn-beginning-main.md) | new |
 | `ADD_STEP` | 0x91 | `step` | `obj` seat | - | `TURN`, `TURN_PLAN` | `AddStep` | [500](../rules/500-505-turn-beginning-main.md) | [500](../rules/500-505-turn-beginning-main.md) |
 | `SKIP_NEXT` | 0x92 | `obj` seat | `step` | - | `TURN_PLAN` | `SkipNext` | [500](../rules/500-505-turn-beginning-main.md) | new |
@@ -1204,10 +1205,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 24
-  bar [13, 16, 15, 8, 24, 12, 13, 7, 12, 2]
+  bar [13, 16, 15, 8, 24, 12, 13, 8, 12, 2]
 ```
 
-122 ops, against the 120 target of the vocabulary chart below. Every op that
+123 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

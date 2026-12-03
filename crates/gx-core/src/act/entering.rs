@@ -78,6 +78,9 @@ impl Scan {
     /// already left the battlefield (CR 111.8), or an instant or sorcery card
     /// entering the battlefield face up (CR 400.4a, 304.4, 307.4).
     const STRANDED: u8 = 2;
+    /// Some row moves a live unearthed permanent off the battlefield to a
+    /// non-exile zone and must enter phase 1 for redirect (CR 702.84a).
+    const UNEARTH: u8 = 4;
 
     /// Whether the batch must be staged by `entering`.
     #[inline]
@@ -322,7 +325,16 @@ fn scan_move<G: EmitStore + ?Sized>(
     if is_stranded_slot(ev, s, bf) {
         return Scan::STRANDED;
     }
-    if zone::unpack_dest(ev.c()).0 != bf {
+    let dest = zone::unpack_dest(ev.c()).0;
+    if dest != bf {
+        if seen & Scan::UNEARTH == 0
+            && s.zone == bf
+            && dest != zone::exile(r.n)
+            && crate::replace::unearth::has_live_links(r.links_free, r.links.len())
+            && crate::replace::unearth::is_unearthed(r.links, r.links_free, ev.a)
+        {
+            return Scan::UNEARTH;
+        }
         return 0;
     }
     if is_spell_entry(prog, events, ev, s, r.n) {
@@ -377,7 +389,7 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
             continue;
         }
         flags |= scan_move(g, prog, events, ev, flags);
-        if flags == (Scan::ENTRIES | Scan::STRANDED) {
+        if flags == (Scan::ENTRIES | Scan::STRANDED | Scan::UNEARTH) {
             break;
         }
     }

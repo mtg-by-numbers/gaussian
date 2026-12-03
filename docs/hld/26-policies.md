@@ -237,6 +237,10 @@ Three adapter obligations (grain rules 7 to 9) extend the canonical contract:
 - **Grain rule 8 (`B` and `U` trace records):** emit one `B` record (`view-hash`) before each `D` answered by `canon-heuristic`, after any `S` at that `k`, plus a verbose `U` record with the raw hex bytes; neither enters the perf-mode `rolling` digest (letters are clear of `gx-policy::obs` records `A V Q K W R H T`).
 - **Grain rule 9 (missing facts):** a dealt ref with no row in `facts.tsv` stops the game with `X ... unencodable facts`.
 
+One sync-point rule completes them, so every driver's stream indexes the same way:
+
+- **`S` records:** one after the starting player is chosen, one before every Priority `D` (`k = 0` included), one at game end; two `S` at one `k` are expected (the opening one and the first priority one), and `parity.py` indexes a `P` by stream position, so the repeat is harmless.
+
 ### Decision rules
 
 `canon_heuristic(view, options, kind, purpose, seed) -> u16` is stateless, integer-only, allocation-free, never panics, and breaks ties by lowest canonical option index. Combat checks define `pw` as power, `rt` as toughness minus damage, `survives(x, y)` as `pw(y) <= 0` or (`y` lacks deathtouch and `pw(y) < rt(x)`), and `kills(x, y)` as `pw(x) > 0` and (`x` has deathtouch or `pw(x) >= rt(y)`).

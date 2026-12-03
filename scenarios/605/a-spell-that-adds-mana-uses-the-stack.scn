@@ -1,0 +1,36 @@
+# A spell can never be a mana ability, even if it could put mana into a
+# player's mana pool when it resolves: it is cast, uses the stack, and adds
+# mana only once both seats pass and it resolves (CR 605.5b).
+scenario a-spell-that-adds-mana-uses-the-stack
+cites 605.5b
+source cr-rule 605.5b
+seats 2
+format duel
+tag cast mana stack
+def "Ember Draft" instant cost {0} does "MUL r0, #256, #256; ADD_MANA ctx.controller, r0; RET"
+
+[setup]
+card p1 hand "Ember Draft" as @ritual
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ritual
+
+[expect]
+count p1 stack 1
+zone @ritual stack
+pool p1 0
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+pool p1 1
+count p1 stack 0
+zone @ritual graveyard
+decision p1 priority main1

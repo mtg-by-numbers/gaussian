@@ -1,0 +1,43 @@
+# Abilities that watch for a specified step or phase to begin are triggered
+# abilities, not turn-based actions (CR 703.1a): entering the beginning of
+# combat step puts the watcher on the stack before priority, and its effect
+# happens only once all four seats pass.
+scenario a-step-begin-ability-is-a-trigger-not-a-turn-based-action
+cites 703.1a
+source cr-rule 703.1a
+seats 4
+format commander
+tag turn trigger multiplayer
+def "Cinder Gong" enchantment triggered begin-combat "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 battlefield "Cinder Gong"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+life p1 40
+count p1 stack 1
+decision p1 priority begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 42
+count p1 stack 0
+decision p1 priority begin-combat
