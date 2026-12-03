@@ -53,6 +53,7 @@
     {"absent": 0, "commit": "30aab83fbc38ebdeed4008f50c2a54ca015124b8", "date": "2026-12-03T07:55:12+00:00", "pr": 1445, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
     {"absent": 0, "commit": "37d22e866e99d0cee8d44b334a32cea2601542dc", "date": "2026-12-03T08:15:25+00:00", "pr": 1449, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
     {"absent": 0, "commit": "24c407c5e151f5841af348e5cc87938367cbf835", "date": "2026-12-03T08:24:26+00:00", "pr": 1451, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
-    {"absent": 0, "commit": "8a086bac451b668d5d0a8236e072dfe36b6ccc11", "date": "2026-12-03T17:21:50+00:00", "pr": 1455, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"}
+    {"absent": 0, "commit": "8a086bac451b668d5d0a8236e072dfe36b6ccc11", "date": "2026-12-03T17:21:50+00:00", "pr": 1455, "red": 0, "unrevertable": 0, "vacuous": 0, "verdict": "skip"},
+    {"absent": 0, "commit": "6936ac86f9a451d64163e040d73221cffec7355f", "date": "2026-12-03T17:39:48+00:00", "pr": 1422, "red": 0, "unrevertable": 2, "vacuous": 0, "verdict": "unrevertable"}
   ]
 }
