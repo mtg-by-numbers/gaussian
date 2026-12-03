@@ -209,6 +209,12 @@ fn tests_source(e: &Effect) -> bool {
         } => cond(c) || then.iter().chain(otherwise).any(tests_source),
         Effect::May(v) => v.iter().any(tests_source),
         Effect::Intervening(c) => cond(c),
+        Effect::Modal(m) => m.modes.iter().any(|(_, v)| v.iter().any(tests_source)),
+        Effect::ModalPick(p) => p
+            .modal
+            .modes
+            .iter()
+            .any(|(_, v)| v.iter().any(tests_source)),
         _ => false,
     }
 }

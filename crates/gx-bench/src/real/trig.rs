@@ -23,6 +23,7 @@ impl RealBook {
                 regs: t.regs,
                 targets: &t.targets,
                 routine,
+                modes: t.modes,
                 ..Spell::EMPTY
             },
         })

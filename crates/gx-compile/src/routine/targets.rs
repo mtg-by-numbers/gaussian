@@ -268,7 +268,16 @@ fn effects(list: &[Effect], seen: &mut Seen) {
             Effect::May(v) => effects(v, seen),
             Effect::Intervening(c) => cond(c, seen),
             Effect::Library(l) => library(l, seen),
-            Effect::Modal(_) => {}
+            Effect::Modal(m) => {
+                for (_, v) in &m.modes {
+                    effects(v, seen);
+                }
+            }
+            Effect::ModalPick(p) => {
+                for (_, v) in &p.modal.modes {
+                    effects(v, seen);
+                }
+            }
             Effect::Pay(p) => cost(&p.cost, seen),
             Effect::ForEachPlayer(x) => effects(&x.body, seen),
             Effect::Discard(d) => match &**d {

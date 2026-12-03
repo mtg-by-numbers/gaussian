@@ -114,7 +114,7 @@ fn modal_registers_its_kinds() {
         assert!(modal::KINDS.contains(&k), "{k}");
     }
     assert!(!modal::KINDS.contains(&"ModeRepetition::MayRepeat"));
-    assert_eq!(modal::VERSION, "modal/1");
+    assert_eq!(modal::VERSION, "modal/2");
 }
 
 #[test]
@@ -182,11 +182,11 @@ fn a_mode_without_targets_shares_its_offset() {
     ));
 }
 
-/// CR 700.2: "choose two", "one or more" and a count that is not a
-/// constant are not "choose one".
+/// CR 700.2: zero minimum, inverted bounds, a maximum past the mode count,
+/// and a non-constant count refuse.
 #[test]
 fn another_count_refuses() {
-    for (min, max) in [(2, 2), (1, 3), (0, 1)] {
+    for (min, max) in [(0, 1), (2, 1), (1, 4)] {
         let a = spell_with(&fork_charm(), min, max, RULES, "");
         assert_eq!(
             refusal(ability::ability(&a)),
