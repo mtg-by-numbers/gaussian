@@ -6,7 +6,7 @@
 mod branch;
 
 use branch::{
-    has_branch, is_branch_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
+    has_branch, is_flow_op, merge_branched, one_unit_branched, unmerge_branched, unmerge_units,
 };
 use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
@@ -45,7 +45,7 @@ enum ManaOp {
 fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> ManaOp {
     if let Some(w) = yield_of(op, consts) {
         ManaOp::Add(w)
-    } else if is_branch_op(op.opcode) {
+    } else if is_flow_op(op.opcode) {
         ManaOp::Branch
     } else {
         ManaOp::Other

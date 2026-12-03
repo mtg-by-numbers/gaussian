@@ -118,7 +118,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
 
 fn value(v: &Value, seen: &mut Seen) {
     match v {
-        Value::Fixed(_) | Value::X | Value::Bound(_) => {}
+        Value::Fixed(_) | Value::X | Value::Bound(_) | Value::Kicks => {}
         Value::Count(s) => obj_set(s, seen),
         Value::Expr(e) => match &**e {
             Expr::Mul(a, b) | Expr::Add(a, b) | Expr::Sub(a, b) | Expr::Div(a, b, _) => {
@@ -157,7 +157,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
                 cond(x, seen);
             }
         }
-        Cond::Paid(_) | Cond::Kicked => {}
+        Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) => {}
     }
 }
 

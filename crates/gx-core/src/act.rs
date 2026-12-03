@@ -84,6 +84,7 @@ impl From<ReplError> for ActError {
     }
 }
 
+mod combat_skip;
 pub(crate) mod entering;
 mod listen;
 pub(crate) mod lki;
@@ -355,7 +356,8 @@ const COMBAT_INPUTS: gx_state::event::facet::FacetSet = gx_state::event::facet::
 /// [`COMBAT_INPUTS`] pulls `chars` and emits a `RemoveFromCombat` per
 /// combatant that left, in the same batch and under its guard, so a stall
 /// rolls the whole batch back. Outside combat, or for a batch that changes
-/// no type, control or attachment, it costs one compare.
+/// no type, control or attachment, it costs one compare; a batch of moves
+/// outside play skips it too ([`combat_skip`], #394).
 fn commit<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     g: &mut G,
     d: &mut G::Derived,
@@ -370,7 +372,8 @@ where
     O: observe::Observe + ?Sized,
 {
     let combat = crate::control::combat::rows(&*g.regions().combat) != 0
-        && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0);
+        && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
+        && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
     commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat))
 }
 

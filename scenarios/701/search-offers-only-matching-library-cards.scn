@@ -1,6 +1,6 @@
-# Searching a library lets the searching player look through that zone and
-# find a card matching the stated quality; only matching cards are offered
-# (CR 701.23, 701.23a).
+# Searching a library lets the searching player look at every card in that
+# zone and find a card matching the stated quality; only matching cards are
+# offered, but the searcher has looked at the others too (CR 701.23, 701.23a).
 scenario search-offers-only-matching-library-cards
 cites 701.23 701.23a
 source cr-rule 701.23a
@@ -32,6 +32,8 @@ offered choose @hound
 not-offered choose @idol
 known @hound p1
 not-known @hound p2
+known @idol p1
+not-known @idol p2
 
 [actions]
 p1 choose @hound

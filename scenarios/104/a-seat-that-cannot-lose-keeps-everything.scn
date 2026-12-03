@@ -1,0 +1,38 @@
+# Two seats: p1 controls a permanent that says "you can't lose the game",
+# and an effect states that p1 loses. The loss does not happen, so p1 does
+# not leave: its permanents stay, no SeatLeaves is written and the game goes
+# on (CR 104.3e, 101.2). The same effect on p2, whom nothing protects,
+# makes p2 lose and ends the game with p1 the winner.
+scenario a-seat-that-cannot-lose-keeps-everything
+cites 104.3e 101.2
+source cr-rule 101.2
+seats 2
+format duel
+tag game replace
+def "Plain Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Stub Self Cant Lose" as @guard
+card p1 battlefield "Plain Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_GAME p1
+
+[expect]
+alive p1
+alive p2
+events SeatLeaves 0
+zone @guard battlefield
+zone @bear battlefield
+decision p1 priority main1
+
+[actions]
+p1 op LOSE_GAME p2
+
+[expect]
+lost p2
+winner p1

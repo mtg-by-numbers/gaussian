@@ -196,10 +196,17 @@ pub(super) fn link(
                         .filter(|_| k < 8)
                         .and_then(|r| STATIC_ROUTINES.checked_add(r))
                         .ok_or_else(|| (i, "at most 8 static abilities".to_string()))?;
+                    // CR 604.3: a characteristic-defining ability functions in
+                    // every zone; `CdaBattlefieldOnly` keeps it on the battlefield.
+                    let zones = match (l.cda, wrong(mutation)) {
+                        (true, Some(M::CdaBattlefieldOnly)) => zone_bit::BATTLEFIELD,
+                        (true, _) => zone_bit::ALL,
+                        (false, _) => 0,
+                    };
                     row.statics.push(Static {
                         routine: r,
                         parts: 1,
-                        zones: if l.cda { zone_bit::ALL } else { 0 },
+                        zones,
                     });
                     p.parts.insert(r, x);
                 }

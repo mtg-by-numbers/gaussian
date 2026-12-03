@@ -61,6 +61,10 @@ pub struct Cr2CostsWords {
     /// `if-kicked`: gates the def's triggered abilities on the source's spell
     /// having been kicked (CR 702.33d, 603.4).
     pub if_kicked: bool,
+    /// `if-kicked-with N`: gates the def's triggered abilities on the source's
+    /// spell having been kicked with its `N`th kicker cost, 0 or 1 (CR 702.33f,
+    /// 603.4).
+    pub if_kicked_with: Option<u8>,
 }
 
 /// A quoted mana string, checked.
@@ -194,6 +198,17 @@ fn if_kicked(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     Ok(())
 }
 
+fn if_kicked_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let n = match c.word("a kicker index, 0 or 1")? {
+        "0" => 0,
+        "1" => 1,
+        w => return err(line, format!("if-kicked-with index {w:?}: 0 or 1")),
+    };
+    d.cr2_costs.if_kicked_with = Some(n);
+    Ok(())
+}
+
 /// The `costs` lane's card-table words.
 pub const WORDS: &[Word] = &[
     Word {
@@ -250,6 +265,11 @@ pub const WORDS: &[Word] = &[
         name: "if-kicked",
         parse: if_kicked,
         help: "if-kicked: gates the def's triggered abilities on the source's spell having been kicked (CR 702.33d, 603.4)",
+    },
+    Word {
+        name: "if-kicked-with",
+        parse: if_kicked_with,
+        help: "if-kicked-with 0|1: gates the def's triggered abilities on the source's spell having been kicked with its first or second kicker cost (CR 702.33f, 603.4)",
     },
 ];
 

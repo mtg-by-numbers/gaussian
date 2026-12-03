@@ -12,7 +12,9 @@
 //! logs (no counters, attachments, damage marks, activated abilities,
 //! continuous effects, delayed or pending triggers, shields or extra turns):
 //! the staged branches among them are covered one by one in
-//! `replay_branches.rs`, and the pending triggers by the wipe in `replay.rs`.
+//! `replay_branches.rs`, the pending triggers by the wipe in `replay.rs`,
+//! and every other folded one in `replay_kinds.rs`, whose exactness test
+//! names any folded kind with no replay test.
 //!
 //! A decision posed mid-cast holds an open undo mark, which replay does not
 //! reproduce (#437): the pin test at the end fails today and is ignored.

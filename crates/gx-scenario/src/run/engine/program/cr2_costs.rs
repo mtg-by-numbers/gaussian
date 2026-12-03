@@ -101,18 +101,28 @@ pub(super) fn link(
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     for (i, d) in defs.iter().enumerate() {
-        if d.cr2_costs.if_kicked
+        let w = &d.cr2_costs;
+        if (w.if_kicked || w.if_kicked_with.is_some())
             && !matches!(
                 mutation,
                 Mutation::Cr2Costs(M::KickedCondIgnored) | Mutation::InterveningOnResolveOnly
             )
         {
+            // CR 702.33f: a kicker index masks the test to its kick bit; the
+            // mutant tests any kick instead.
+            let value = match w.if_kicked_with {
+                Some(n) if mutation != Mutation::Cr2Costs(M::KickedWithAnyKick) => {
+                    gx_prog::casting::kick::bit(usize::from(n)) as i16
+                }
+                _ => 0,
+            };
             for k in 0..d.triggered.len() {
                 let trig_rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
                 p.conds.insert(
                     trig_rid,
                     Cond {
                         kind: cond::KICKED,
+                        value,
                         ..Cond::NONE
                     },
                 );
@@ -200,6 +210,7 @@ fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::NoCostValueOne
         | M::KickerFlagLost
         | M::KickedCondIgnored
+        | M::KickedWithAnyKick
         | M::PendingLkiDropped
         | M::StackXForgotten
         | M::FlashbackStaysInGraveyard => {}

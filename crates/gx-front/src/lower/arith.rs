@@ -8,6 +8,7 @@
 //! | `CountPlayers` of all players or the opponents of you | `Expr::Players` | 102.1 |
 //! | `PlayerNumber` `Life` of a player the lowering names | `Expr::Life` | 119.1 |
 //! | `ObjectProperty` `CurrentOrLastKnown` of `Power`, `Toughness` or `ManaValue` of `Source` or `Target` | `Expr::Of` | 608.2h, 208.1, 202.3 |
+//! | `TimesKicked` of `Source` | `Value::Kicks` | 702.33d |
 //!
 //! Operands lower through `super::filter::number`, so a number nests; a
 //! tree deeper than [`DEPTH`] refuses `shape:expression depth`. Any other
@@ -42,10 +43,11 @@ pub const KINDS: &[&str] = &[
     "Expr::BoundValue",
     "Expr::ObjectProperty",
     "Information::CurrentOrLastKnown",
+    "Expr::TimesKicked",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "arith/4";
+pub const VERSION: &str = "arith/5";
 
 /// The deepest nesting of computed numbers a card may use.
 pub const DEPTH: usize = 4;
@@ -76,6 +78,13 @@ pub fn number(v: &Value) -> Option<Result<Num, Refusal>> {
                 .map(Num::Bound)
                 .ok_or_else(|| shape("bound value id")),
         );
+    }
+    // CR 702.33d: the number of times this object was kicked.
+    if kind(v) == Some("TimesKicked") {
+        return Some(match kind(args(v)) {
+            Some("Source") => Ok(Num::Kicks),
+            _ => Err("Expr::TimesKicked".to_owned()),
+        });
     }
     let e = match kind(v)? {
         k @ ("Multiply" | "Add" | "Subtract") => pair(k, args(v)),

@@ -199,7 +199,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
            | ("subtype" | "not-subtype") @h NAME
 VERDICT   := legal | size | copies | identity | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
-           | "target" @h
+           | "target" @h | "choose" (SEAT | @h | "done")
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
@@ -250,8 +250,10 @@ with no blocker left (509.1h).
 whether its legal list holds casting the card (307.1). `offered OFFER` and
 `not-offered OFFER` do the same for an attack (`attack @h SEAT|@w`), a block
 (`block @b @a`), an activation (`activate @h [N]`, as a mana ability or onto
-the stack) or a candidate of the pending target decision (`target @h`, the
-card where it is now, a spell on the stack included), so a scenario proves what
+the stack), a candidate of the pending target decision (`target @h`, the
+card where it is now, a spell on the stack included), a candidate of the
+pending choice (`choose SEAT|@h`) or finishing that choice with the picks made
+so far (`choose done`, as a search that finds nothing, 701.23b), so a scenario proves what
 a keyword or summoning sickness allows (302.6, 702) and which objects a spell
 may target (115.1, 115.5: `not-offered target @h` of the spell itself).
 

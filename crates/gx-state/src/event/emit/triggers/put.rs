@@ -35,11 +35,12 @@ impl<B: MarkOps> Regions<'_, B> {
         let held = if ev.cause == PUT && ev.a != 0 {
             let si = self.live(ev.a)?;
             // An activated ability's object holds no LKI references (D17).
+            // One that already holds LKI, or names a player (`SUBJECT_SEAT`,
+            // its `cast_x` a seat, D-M5), was put once.
             if self.ability_lki(si) != [NO_LKI; 2]
-                || self
-                    .slots
-                    .get(si)
-                    .is_none_or(|x| x.stack_source == 0 || x.cast_flags & ACTIVATED != 0)
+                || self.slots.get(si).is_none_or(|x| {
+                    x.stack_source == 0 || x.cast_flags & (ACTIVATED | SUBJECT_SEAT) != 0
+                })
             {
                 return Err(bad);
             }
@@ -74,7 +75,8 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         if let Some(x) = held.and_then(|si| self.slots.get_mut(si)) {
             x.cast_x = lki_ref(p.subject_lki);
-            x.cast_flags = (x.cast_flags & !LKI_MASK) | (lki_ref(p.source_lki) & LKI_MASK);
+            x.cast_flags =
+                (x.cast_flags & !(LKI_MASK | SUBJECT_SEAT)) | (lki_ref(p.source_lki) & LKI_MASK);
             if p.subject_lki == NO_LKI && p.reserve & 0xFF != 0 {
                 x.cast_x = (p.reserve & 0xFF) - 1;
                 x.cast_flags |= SUBJECT_SEAT;

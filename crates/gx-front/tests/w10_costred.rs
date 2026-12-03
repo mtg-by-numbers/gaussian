@@ -219,3 +219,39 @@ fn costred_takes_nothing_that_lowers_today() {
     .expect("the faces decode");
     assert!(seen > 0, "no static ability checked");
 }
+
+/// TC1-I363 (no silent drops, review #1339 item 11): a spell-cost static
+/// with a key the costred family does not read refuses by shape through the
+/// `Static` dispatch (CR 601.2f, 604.1), naming the key, where it used to
+/// lower to an unconditional `CostMod`. Inert extras still lower.
+#[test]
+fn a_cost_static_with_an_unread_key_is_refused() {
+    let base = cost(YOU, &reduce(&constant(1), "null", true), CREATURE);
+    let with = |extra: &str| {
+        let x = format!("{},{extra}}}", base.strip_suffix('}').expect("an object"));
+        json(&format!(r#"{{"kind":"Static","args":{x}}}"#))
+    };
+    for (key, val) in [
+        ("condition", r#"{"kind":"SomeCondition"}"#),
+        ("zone", r#""Graveyard""#),
+    ] {
+        let a = with(&format!(r#""{key}":{val}"#));
+        let e = refusal(ability::ability(&a));
+        assert!(
+            e.starts_with("shape:") && e.contains(key),
+            "{key}: expected a shape refusal naming the key, got {:?}",
+            ability::ability(&a)
+        );
+    }
+    let want = ability::ability(&json(&format!(r#"{{"kind":"Static","args":{base}}}"#)));
+    assert!(matches!(want, Ok(Ability::CostMod(_))));
+    for extra in [
+        r#""condition":null"#,
+        r#""condition":{}"#,
+        r#""zones":[]"#,
+        r#""flag":false"#,
+        r#""count":0"#,
+    ] {
+        assert_eq!(ability::ability(&with(extra)), want, "extra={extra}");
+    }
+}

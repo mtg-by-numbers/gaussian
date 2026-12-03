@@ -125,6 +125,9 @@ pub(crate) struct Text<'s> {
     /// Target snapshots read before a moving op:
     /// `(target, [power, toughness, mana_value])` (CR 608.2h).
     pub(super) lki: Vec<(u8, [u8; 3])>,
+    /// The one register every `CREATE_TOKEN` of `tokens::line` writes its
+    /// new token to (no compiled routine reads it), taken on first use.
+    pub(super) token_dest: Option<u8>,
 }
 
 impl Text<'_> {
@@ -261,6 +264,15 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             Some(&(_, r)) => Ok(format!("r{r}")),
             None => Err("compile:unbound value".into()),
         },
+        // CR 702.33d: the source's kick total (its last-known kicks once gone).
+        Value::Kicks => {
+            let d = t.reg()?;
+            t.lines.push(format!(
+                "GET r{d}, ctx.self, #{}",
+                gx_prog::filter::prop::KICKS
+            ));
+            Ok(format!("r{d}"))
+        }
     }
 }
 
@@ -426,6 +438,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
             let n = amount(n, c, t)?;
             let op = |o: &str| format!("DEAL_DAMAGE ctx.self, {o}, {n}");
             match to {
+                Recipient::Target(i) if alone => seats::target_arm(*i, t, op)?,
                 Recipient::Target(i) => one_obj(ObjRef::Target(*i), alone, false, t, op)?,
                 Recipient::Objects(s) => each_obj(s, alone, false, t, c, op)?,
                 Recipient::Players(p) => each_seat(p, alone, t, op)?,
@@ -591,6 +604,7 @@ pub fn compile(b: &Body, st: &Subtypes) -> Result<Compiled, Refusal> {
         batch_seats: Vec::new(),
         of_mask: targets::read_of(b),
         lki: Vec::new(),
+        token_dest: None,
     };
     for e in &b.effects {
         line(e, &mut c, &mut t)?;

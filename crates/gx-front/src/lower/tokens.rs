@@ -113,9 +113,11 @@ fn face(d: &Value) -> Result<TokenFace, Refusal> {
     }
     for a in field(d, "abilities").arr().unwrap_or(&[]) {
         let ab = super::mech::ability(a).unwrap_or_else(|| super::ability::ability(a))?;
-        // CR 702.9b and the like: a second keyword instance is redundant,
-        // while multiple triggered instances (e.g. prowess, CR 702.108b) stay.
-        if !matches!(ab, gx_ir::ability::Ability::Keyword(_)) || !f.abilities.contains(&ab) {
+        // A second equal keyword instance is dropped only when redundant
+        // (`keyword_redundant`); triggered instances (e.g. prowess,
+        // CR 702.108b) stay.
+        let redundant = matches!(&ab, Ability::Keyword(k) if super::keyword_redundant(k));
+        if !redundant || !f.abilities.contains(&ab) {
             f.abilities.push(ab);
         }
     }

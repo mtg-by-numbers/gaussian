@@ -553,6 +553,12 @@ and `announce::x_max` both read it. A spell's own "costs {N} less" is a
 casting record too (`origin::self_reduction`): it joins the battlefield's
 reductions at the listing (`cast.rs`, `costmods::pays`) and at stage 5
 (`costmods::at_total`), and a required additional cost of mana is the program's `Spell.additional`.
+A counted reduction (Affinity for a card type, CR 702.41a, or "costs {1} less for each
+point of total power among creatures you control", CR 601.2f, 118.7a) is a casting record
+with `flag::PER_TYPE` or `flag::PER_POWER`: `cast::affinity` walks the phased-in permanents
+the caster controls that meet its type mask, adds one per match (or the layer-7 power, which
+may be negative), clamps each record to 0 to 255 and multiplies by its pips. A face with no
+counted record pays one flag test.
 Optional additional costs (kicker and multikicker, CR 702.33a to 702.33f,
 118.8b) are `Program::casting` records with `flag::KICK` (at most two, in card
 order) or `flag::MULTI`. Stage 1 (`cast::kick`, ahead of modes and X, 601.2b)
@@ -719,18 +725,6 @@ answering the window with those abilities in slot order, less the
 
 - **Mechanical source.** A mana ability (605.1a) with a `{T}` cost and no
   other cost, no target, and an effect of constant `ADD_MANA` ops only.
-- **Flexible sources first.** When the program has flexible sources, the
-  pool, every other mechanical source's first ability (fixed) and every
-  flexible mechanical source (a unit) go into one `plan_flex`. If the seat
-  controls no flexible source, the rule below runs unchanged over all
-  mechanical sources. When `plan_flex` pays and assigns a unit, the
-  lowest-slot such source is activated with the ability adding its assigned
-  type; its mana is in the pool at the next opening, so the matching still
-  pays and no source is tapped for a type the plan did not assign. When it
-  cannot pay, the rule below runs over all sources if an untried
-  multi-ability source exists, and otherwise the window is posed. Once no
-  unit is assigned on a matching that pays, the rule below runs over the
-  other sources.
 - **The rule.** Among all subsets of ready mechanical sources whose mana,
   together with the pool, pays the locked total, `autopay::plan::best` chooses
   the subset smallest by, in order: fewest creature sources (reading
@@ -742,9 +736,24 @@ answering the window with those abilities in slot order, less the
   source. Each source is chosen at most once, and the rule reads only the
   store and `chars`, so one state gives one plan. When the search's candidate
   cap (`MAX_CANDS`), node budget (`MAX_NODES`), or a non-uniform multi-ability
-  source makes `plan::best` return `None`, the engine falls back to the greedy
-  loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R, G, C
-  order before generic and `{S}`).
+  source makes `plan::best` return `None`, the engine falls back to the
+  flexible step below (when the program has flexible sources) and then to the
+  greedy loop (fewest types, ties by lowest slot, coloured pips in W, U, B, R,
+  G, C order before generic and `{S}`). The search covers flexible sources, so
+  it runs first whether or not the program has any (D-XPAR1).
+- **Flexible fallback.** When `plan::best` returns `None` and the program
+  has flexible sources, the pool, every other mechanical source's first
+  ability (fixed) and every flexible mechanical source (a unit) go into one
+  `plan_flex`. If the seat
+  controls no flexible source, the greedy loop runs unchanged over all
+  mechanical sources. When `plan_flex` pays and assigns a unit, the
+  lowest-slot such source is activated with the ability adding its assigned
+  type; its mana is in the pool at the next opening, so the matching still
+  pays and no source is tapped for a type the plan did not assign. When it
+  cannot pay, the greedy loop runs over all sources if an untried
+  multi-ability source exists, and otherwise the window is posed. Once no
+  unit is assigned on a matching that pays, the greedy loop runs over the
+  other sources.
 - **Still asked.** The window is posed as without the option when the rule
   runs out of sources: a cost only a mana ability with a mana cost, a side
   effect or a register amount can pay; restricted mana the cost does not

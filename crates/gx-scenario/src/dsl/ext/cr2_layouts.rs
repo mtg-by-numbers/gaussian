@@ -63,7 +63,7 @@ pub(super) const EXPECTS: &[ExtWord] = &[
     ExtWord {
         name: "castable-face",
         parse: face_cast,
-        help: "castable-face @h N [half|inset|prototype]: the pending decision lists casting the card as face N in that mode (CR 601.2a, 709.3, 712.8b, 716.3, 718.3)",
+        help: "castable-face @h N [half|inset|prototype]: the pending decision lists casting the card as face N in that mode (CR 601.2a, 709.3, 712.8b, 716.3, 719.3)",
     },
     ExtWord {
         name: "not-castable-face",
