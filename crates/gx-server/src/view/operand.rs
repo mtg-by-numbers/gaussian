@@ -19,13 +19,24 @@ use crate::session::St;
 /// `CHOICE`).
 const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
 
-/// A `CHOOSE` option: its operand `n`, and for a target (topic `Target`,
-/// CR 601.2c) the seat or object it names. `own` is the owner of the
-/// object the option names, which every seat knows: a target's object
-/// (`legal_operand::target`), or for a hand, permanent, or legend choice
-/// (CR 701.9, 701.21, 704.5j) the slot `n - OBJECT_BASE`. An option that
-/// names no object (a seat, an amount, a mode, an answer) has no `own`.
+/// A `CHOOSE` option: for a convoke/improvise payment (`Topic::Mana`,
+/// CR 702.51a, 702.126a), decodes `(slot, pip)` into the tapped permanent's
+/// `"own"` seat, wire object reference `"src"`, and `"pip"` index without
+/// emitting raw packed `"n"`. For other topics, emits operand `"n"`, `"own"`
+/// for an object choice (targets, hand, permanent, or legend choices:
+/// CR 601.2c, 701.9, 701.21, 704.5j), and `"target"` for `Topic::Target`.
 pub(super) fn choose(o: &mut Out, f: &mut For<'_>, n: u32, topic: Topic) {
+    if topic == Topic::Mana {
+        let (slot, pip) = gx_core::control::cast::convoke::decode(n);
+        let own = EmitStore::regions(f.g)
+            .slots
+            .get(usize::from(slot))
+            .map_or(u8::MAX, |s| s.owner());
+        o.int("own", i64::from(own));
+        ref_of(o, f, "src", Ref::Object(slot));
+        o.int("pip", i64::from(pip));
+        return;
+    }
     o.int("n", i64::from(n));
     let slot = match topic {
         Topic::Target => match legal_operand::target(n) {

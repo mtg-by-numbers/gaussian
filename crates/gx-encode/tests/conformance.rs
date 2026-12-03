@@ -15,7 +15,6 @@ use gx_core::control::commander;
 use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
 use gx_core::legal::{self, class, class_of};
-use gx_encode::encoder::check_options;
 use gx_encode::kit::{self, Report};
 use gx_encode::schema::{Block, Col, Elem, Rows, Schema};
 use gx_encode::view::{Board, Named, Pending, SeatView};
@@ -26,6 +25,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone;
+use gx_view::ce::part::Program;
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -110,7 +110,7 @@ impl SeatEncoder for Counts {
         out: &mut [i32],
     ) -> Result<usize, EncodeError> {
         let o = v.options(p)?;
-        check_options(&COUNTS, o.len(), out)?;
+        gx_encode::encoder::check_options(&COUNTS, o.len(), out)?;
         for (a, row) in o.iter().zip(out.as_chunks_mut::<2>().0) {
             let subject = match a.subject {
                 Named::Object(i) => i32::from(i),
@@ -182,7 +182,7 @@ impl HiddenEncoder for Omniscient {
         p: &Pending<'_>,
         out: &mut [i32],
     ) -> Result<usize, EncodeError> {
-        check_options(&OMNI, p.codes.len(), out)?;
+        gx_encode::encoder::check_options(&OMNI, p.codes.len(), out)?;
         for (&c, o) in p.codes.iter().zip(out.iter_mut()) {
             *o = i32::from(class_of(c));
         }
@@ -515,7 +515,7 @@ fn play(c: &RealCmdr, reg: &Registry) -> ([Report; 3], Seen, u64) {
             let new_topic = !topics[d.topic as usize];
             if w.turn() >= 2 && (decisions.is_multiple_of(EVERY) || other || new_topic) {
                 topics[d.topic as usize] = true;
-                let p = Pending::of(&d, &codes);
+                let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
                 let k = seed ^ decisions;
                 for (r, e) in reports.iter_mut().zip(reg.list()) {
                     let got = kc.check(&mut w, e, &p, k);
@@ -706,7 +706,7 @@ fn the_kit_permutes_hidden_objects_in_listed_zones() {
     let s = &mut r.slots[slot];
     s.known = 1 << s.owner();
     let codes = w.codes(&d);
-    let p = Pending::of(&d, &codes);
+    let p = Pending::of(&d, &codes).with_names(c.book.choosable_names());
     let reg = Registry::builtin();
     let mut kc = KitChars::new();
     let rep = kc
