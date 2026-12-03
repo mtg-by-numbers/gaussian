@@ -441,11 +441,19 @@ pub(crate) fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32)
     }
 }
 
+/// The fresh-mask bit a `ce` build sets when it recorded a dynamic static
+/// condition (gx-state `set_dyn`, CR 611.3a): such a program never takes the
+/// fresh-mask fast path, since a condition may read a facet no stamp carries.
+pub const DYN: u32 = 1 << 16;
+
 /// Whether a pull of `v` would do nothing by the fresh mask alone: one word
-/// load and a test (the first test of [`pull`]).
+/// load and a test (the first test of [`pull`], [`DYN`] included).
 pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
     let need = closure(v);
-    need & !BUILT == 0 && d.fresh_mask() & u32::from(need) == u32::from(need)
+    let mask = d.fresh_mask();
+    need & !BUILT == 0
+        && mask & u32::from(need) == u32::from(need)
+        && !(need & ViewId::Ce.bit() != 0 && mask & DYN != 0)
 }
 
 /// The owed-set index of view `v` (gx-state `OWED_VIEWS`), if it has one:
@@ -553,8 +561,11 @@ where
 {
     let need = closure(v);
     // The fresh mask (03 "Incremental behaviour"): one load and a test when
-    // nothing `v` needs was bumped since its last pull.
-    if need & !BUILT == 0 && d.fresh_mask() & u32::from(need) == u32::from(need) {
+    // nothing `v` needs was bumped since its last pull; never for a dynamic
+    // static condition, which reads a facet no stamp carries ([`DYN`]).
+    let mask = d.fresh_mask();
+    let dyn_ce = need & ViewId::Ce.bit() != 0 && mask & DYN != 0;
+    if !dyn_ce && need & !BUILT == 0 && mask & u32::from(need) == u32::from(need) {
         return Ok(Pull::Fresh);
     }
     let facts = g.facts();
@@ -574,7 +585,7 @@ where
     // A dynamic static condition (CR 611.3a) reads a facet `ce`'s stamp does
     // not (`TAPPED`): once `ce`'s build recorded one, every pull refreshes
     // `ce` first (one header byte read; `dynamic`).
-    let res = if need & ViewId::Ce.bit() != 0 && crate::ce::dynamic(parts.ce_orders) {
+    let res = if dyn_ce {
         dynamic::refresh(
             &facts,
             &mut parts,
@@ -584,7 +595,15 @@ where
             (&mut views, &mut moved),
         )
     } else {
-        refresh_closure(&facts, &mut parts, prog, work, need, &mut views, &mut moved)
+        refresh_closure(
+            &facts,
+            &mut parts,
+            prog,
+            work,
+            need,
+            false,
+            (&mut views, &mut moved),
+        )
     };
     // A view whose output moved makes its dependents stale (F1); `need` is
     // fresh only when every view in it refreshed or was fresh.
@@ -602,15 +621,17 @@ where
 }
 
 /// Refreshes the stale views of `need` in dependency order, recording each
-/// refreshed view in `views`; returns the entries re-tested.
+/// refreshed view in `views`; returns the entries re-tested. `ce_moved`: `ce`'s
+/// entries changed though `chars`' stamp did not (a dynamic condition on a
+/// seat's life, CR 611.3a), so `chars` is not skipped.
 fn refresh_closure(
     facts: &Facts<'_>,
     parts: &mut Parts<'_>,
     prog: &dyn Program,
     work: WalkParts<'_>,
     need: u8,
-    views: &mut u8,
-    moved: &mut u8,
+    ce_moved: bool,
+    (views, moved): (&mut u8, &mut u8),
 ) -> Result<u32, DeriveError> {
     let mut entries = 0u32;
     let mut fresh = parts.dr.fresh() as u8;
@@ -624,7 +645,7 @@ fn refresh_closure(
         let x = spec.id;
         let now = stamp(&parts.dr, spec);
         let cur = parts.dr.view_generation(i);
-        if cur != 0 && cur == sealed(now) {
+        if !(ce_moved && x == ViewId::Chars) && cur != 0 && cur == sealed(now) {
             fresh |= x.bit();
             continue;
         }

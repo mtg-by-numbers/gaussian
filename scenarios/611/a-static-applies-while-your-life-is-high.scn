@@ -1,0 +1,44 @@
+# A static ability that applies "as long as you have 25 or more life" is
+# checked against the board all the time (CR 611.3a): at 24 life it does
+# nothing (another player's 30 life does not count); gaining one life raises
+# the total to exactly 25 (CR 119.3) and it applies; losing that one life
+# turns it off again.
+scenario a-static-applies-while-your-life-is-high
+cites 611.3a 119.3
+source cr-rule 611.3a
+seats 4
+format duel
+tag layers
+def "Hale Warden" creature 2/2 static pump +2/+2 self while-life-at-least 25
+
+[setup]
+card p1 battlefield "Hale Warden" as @warden
+life p1 24
+life p2 30
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+life p1 24
+power @warden 2
+toughness @warden 2
+
+[actions]
+p1 op GAIN_LIFE p1 1
+
+[expect]
+life p1 25
+power @warden 4
+toughness @warden 4
+
+[actions]
+p1 op LOSE_LIFE p1 1
+
+[expect]
+life p1 24
+power @warden 2
+toughness @warden 2

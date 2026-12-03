@@ -657,11 +657,25 @@ impl DerivedRegions<'_> {
         }
     }
     /// Replaces the fresh mask: `gx-view`'s pull sets the bits of the views
-    /// it found or made fresh and clears their dependents' (D4).
+    /// it found or made fresh and clears their dependents' (D4). The rebuild
+    /// owed bits and [`Self::DYN`] are kept.
     #[inline]
     pub fn set_fresh(&mut self, m: u32) {
-        let owed = self.generation(64 + FRESH_WORD) & 0xFF00;
-        self.set_generation(64 + FRESH_WORD, owed | (m & 0xFF));
+        let keep = self.generation(64 + FRESH_WORD) & 0x1_FF00;
+        self.set_generation(64 + FRESH_WORD, keep | (m & 0xFF));
+    }
+    /// The fresh-mask bit a `ce` build sets when it recorded a dynamic static
+    /// condition (gx-view's `ce::head::special::DYNAMIC`, CR 611.3a): the
+    /// pull reads it with the mask word it already loads, and such a program
+    /// never takes the fast path (a condition may read a facet no stamp
+    /// carries, a seat's `LIFE`).
+    pub const DYN: u32 = 1 << 16;
+    /// Records whether the last `ce` build held a dynamic static condition.
+    #[inline]
+    pub fn set_dyn(&mut self, on: bool) {
+        let w = self.generation(64 + FRESH_WORD);
+        let w = if on { w | Self::DYN } else { w & !Self::DYN };
+        self.set_generation(64 + FRESH_WORD, w);
     }
     /// Clears the fresh bits `views`.
     #[inline]

@@ -712,6 +712,13 @@ is one load and a test; otherwise it runs the stamp compare below, refreshes,
 sets the closure's bits and clears the bits of every view that depends on a
 view it refreshed.
 
+A program whose `ce` build recorded a dynamic static condition (CR 611.3a)
+never takes the fast path: such a condition reads a facet no stamp carries (a
+seat's `LIFE`), so a life change clears no bit it would see. The build records
+that in the fresh-mask word's spare bit 16 (gx-state `DYN`, gx-view
+`ce::rebuild`), which the pull reads with the mask word it already loads
+(`derive::DYN`), and `set_fresh` keeps it.
+
 A zeroed `derived` (a new epoch, a blob import) has no bit
 set, so every view is re-checked; a fork copies the mask with the rest. The
 mask is a cache of "nothing to do" and never a generation: stamps and the

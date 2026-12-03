@@ -1,12 +1,15 @@
 //! `derive`'s pull for a program with a dynamic static condition (CR 611.3a,
 //! `Program::has_dynamic_static_conds`, recorded in `ce`'s header by its
 //! build, `ce::head::special::DYNAMIC`): such a condition reads a store facet
-//! `ce`'s stamp does not (`TAPPED`, the source's tapped status), so a tap
-//! leaves `ce` fresh by its stamp while its entries are out of date. The pull
-//! refreshes `ce` first, whatever its stamp says; `ce`'s quiet test rebuilds
-//! when any slot is dirty in what a dynamic condition reads, before `chars`
-//! (refreshed after `ce`) takes those dirty bits. A program with no dynamic
-//! condition never comes here.
+//! `ce`'s stamp does not (`TAPPED`, the source's tapped status; a seat's
+//! `LIFE`), so a tap or a life change leaves `ce` fresh by its stamp while its
+//! entries are out of date. The pull never takes the fast path for it
+//! ([`super::DYN`]) and refreshes `ce` first, whatever its stamp says; `ce`'s quiet test rebuilds when any slot or seat is dirty in
+//! what a dynamic condition reads, before `chars` (refreshed after `ce`)
+//! takes those dirty bits, and `refresh_closure` does not skip `chars`
+//! while `ce`'s entries changed (a `LIFE` change moves no stamp, so the
+//! entries' reach is what tells `chars` to re-walk). A program with no
+//! dynamic condition never comes here.
 
 use super::{
     DeriveError, Facts, Parts, Program, Refresh, ViewId, WalkParts, dependents, refresh_closure,
@@ -63,6 +66,7 @@ pub(super) fn refresh(
     *moved |= x.bit();
     let fresh = (fresh | x.bit()) & !dependents(i);
     parts.dr.set_fresh(u32::from(fresh));
-    let rest = refresh_closure(facts, parts, prog, work, need, views, moved)?;
+    let ce_moved = need & ViewId::Chars.bit() != 0 && crate::ce::changed(parts.ce_orders);
+    let rest = refresh_closure(facts, parts, prog, work, need, ce_moved, (views, moved))?;
     Ok(n + rest)
 }
