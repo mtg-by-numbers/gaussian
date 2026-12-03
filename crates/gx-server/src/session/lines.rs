@@ -105,7 +105,7 @@ impl<P: Program> Session<P> {
                 seat,
                 defs: &mut defs,
             };
-            view::write_ask(&mut o, &mut f, &self.prog, p);
+            view::write_ask(&mut o, &mut f, pulled.then_some(&ch), &self.prog, p);
             o.arr_at("options");
             for &c in &p.codes {
                 view::write_option(&mut o, &mut f, &self.prog, c, p.topic);

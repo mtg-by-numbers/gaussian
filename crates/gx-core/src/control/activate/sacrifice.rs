@@ -30,14 +30,16 @@ struct SacCache {
     pot: SlotPot,
     built: bool,
     cached: Option<(u16, Supply)>,
+    admit: u128,
 }
 
 impl SacCache {
-    const fn new() -> Self {
+    const fn new(admit: u128) -> Self {
         Self {
             pot: SlotPot::empty(),
             built: false,
             cached: None,
+            admit,
         }
     }
 
@@ -91,7 +93,7 @@ impl SacCache {
         }
         let mut s = self.without(cx, seat, slot, bar);
         merge_all(&mut s.cells, ab);
-        mana::pays(&s, total, 0)
+        mana::pays(&s, total, self.admit)
     }
 }
 
@@ -103,11 +105,12 @@ pub fn list_paying_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     bar: Bar,
     total: &[u8; 8],
+    admit: u128,
     sink: &mut Sink,
 ) {
-    let pooled = mana::plan(&mana::pool(cx.g, seat), total, 0).is_some();
+    let pooled = mana::plan(&mana::pool(cx.g, seat), total, admit).is_some();
     let mut af = Afford::new();
-    let mut cache = SacCache::new();
+    let mut cache = SacCache::new(admit);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
             return true;
@@ -144,12 +147,13 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     seat: u8,
     bar: Bar,
     total: &[u8; 8],
+    admit: u128,
 ) -> Option<(u16, u8)> {
     let pool = mana::pool(cx.g, seat);
     let all = [u32::MAX; super::SLOT_WORDS];
     let mut base = Supply::of([0; gx_state::event::mana::CELLS]);
     potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base);
-    let mut cache = SacCache::new();
+    let mut cache = SacCache::new(admit);
     let (mut closes, mut needed) = (None, None);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
@@ -162,7 +166,7 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
-            let mask = crate::control::cast::autopay::pure_ops(&ab);
+            let mask = crate::control::cast::autopay::pure_ops_admit(&ab, admit);
             if !(ab.mana
                 && !ab.costs.is_empty()
                 && free(&ab)
@@ -174,14 +178,14 @@ pub fn first_sacrificing<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             }
             let kept = base.cells;
             merge_all(&mut base.cells, &ab);
-            let pays = mana::pays(&base, total, 0);
+            let pays = mana::pays(&base, total, admit);
             base.cells = kept;
             if pays {
                 closes = Some((slot, i));
                 return false;
             }
             if needed.is_none()
-                && crate::control::cast::autopay::useful(&pool, total, mask)
+                && crate::control::cast::autopay::useful(&pool, total, mask, admit)
                 && cache.keeps_payable(cx, seat, slot, &bar, &ab, total)
             {
                 needed = Some((slot, i));

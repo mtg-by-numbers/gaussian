@@ -726,7 +726,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 use super::pay;
 pub use super::pay::ABANDON;
 mod asked;
-pub use asked::{Asked, asked};
+pub use asked::{Asked, asked, asked_admit};
 
 /// A `Choose`-class decision for the caster, posed by this frame.
 fn ask(seat: u8) -> Flow {
