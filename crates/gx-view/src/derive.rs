@@ -150,8 +150,8 @@ const fn stub(id: ViewId, name: &'static str, deps: u8) -> Spec {
 }
 
 mod specs;
-use specs::takeable_fresh;
-pub use specs::{SPECS, is_fresh, sealed, stamp, stamps_fresh, takeable};
+pub use specs::{SPECS, dependents, is_fresh, sealed, stamp, stamps_fresh, takeable};
+use specs::{dependents_of, takeable_fresh};
 
 /// The views whose refresh exists, as a [`ViewId::bit`] mask.
 pub const BUILT: u8 = {
@@ -165,33 +165,6 @@ pub const BUILT: u8 = {
     }
     m
 };
-
-/// The views that read view `v`'s output, directly or through others: what
-/// a refresh of `v` makes stale (F1).
-pub const fn dependents(v: usize) -> u8 {
-    let mut m = 0u8;
-    let mut rest: &[Spec] = &SPECS;
-    while let [s, tail @ ..] = rest {
-        if s.id as usize != v && closure(s.id) & (1 << v) != 0 {
-            m |= s.id.bit();
-        }
-        rest = tail;
-    }
-    m
-}
-
-/// The dependents of every view in mask `views`.
-const fn dependents_of(views: u8) -> u8 {
-    let mut m = 0u8;
-    let mut i = 0;
-    while i < COUNT {
-        if views & (1 << i) != 0 {
-            m |= dependents(i);
-        }
-        i += 1;
-    }
-    m
-}
 
 /// Why a pull did nothing.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -432,6 +405,7 @@ impl<'a> PullCx<'a> {
 mod dynamic;
 mod layouts;
 mod quiet;
+pub use dynamic::{DYN, fresh_by_mask};
 pub use quiet::{CE_RECORDS, CE_SEEN, REPL_SEEN, TRIG_SEEN};
 pub(crate) use quiet::{any_dirty, any_owed, has, members, owed_within, put, seen_sum};
 
@@ -444,21 +418,6 @@ pub(crate) fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32)
     {
         b.copy_from_slice(&g.to_le_bytes());
     }
-}
-
-/// The fresh-mask bit a `ce` build sets when it recorded a dynamic static
-/// condition (gx-state `set_dyn`, CR 611.3a): such a program never takes the
-/// fresh-mask fast path, since a condition may read a facet no stamp carries.
-pub const DYN: u32 = 1 << 16;
-
-/// Whether a pull of `v` would do nothing by the fresh mask alone: one word
-/// load and a test (the first test of [`pull`], [`DYN`] included).
-pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
-    let need = closure(v);
-    let mask = d.fresh_mask();
-    need & !BUILT == 0
-        && mask & u32::from(need) == u32::from(need)
-        && !(need & ViewId::Ce.bit() != 0 && mask & DYN != 0)
 }
 
 /// The owed-set index of view `v` (gx-state `OWED_VIEWS`), if it has one:
@@ -565,11 +524,8 @@ where
     W: Work + ?Sized,
 {
     let need = closure(v);
-    // The fresh mask (03 "Incremental behaviour"): one load and a test when
-    // nothing `v` needs was bumped since its last pull; never for a dynamic
-    // static condition, which reads a facet no stamp carries ([`DYN`]).
     let mask = d.fresh_mask();
-    let dyn_ce = need & ViewId::Ce.bit() != 0 && mask & DYN != 0;
+    let dyn_ce = dynamic::is_active(need, mask);
     if !dyn_ce && need & !BUILT == 0 && mask & u32::from(need) == u32::from(need) {
         return Ok(Pull::Fresh);
     }
@@ -577,8 +533,6 @@ where
     let mut parts = d.parts();
     let work = w.walk_parts();
     check(&facts, &parts, &work)?;
-    // `derived`'s mark covers the store's (a zeroed `derived` after a load
-    // starts at 0): one compare (01 "Slot high-water mark").
     parts.dr.raise_high(facts.slot_high);
     for x in ViewId::ALL {
         if need & x.bit() != 0 && !x.spec().built {
@@ -587,9 +541,6 @@ where
     }
     let mut views = 0u8;
     let mut moved = 0u8;
-    // A dynamic static condition (CR 611.3a) reads a facet `ce`'s stamp does
-    // not (`TAPPED`): once `ce`'s build recorded one, every pull refreshes
-    // `ce` first (one header byte read; `dynamic`).
     let res = if dyn_ce {
         dynamic::refresh(
             &facts,
@@ -597,6 +548,7 @@ where
             prog,
             work,
             need,
+            mask,
             (&mut views, &mut moved),
         )
     } else {

@@ -419,3 +419,217 @@ fn controller_at_matches_get_controller_on_randomised_table() {
         );
     }
 }
+
+/// #1457 item 10 (CR 613.1b): `follow::sync` must iterate to a fixed point
+/// even when the first `ControlChange` batch has fewer than `ROWS` (32) rows.
+/// Three Layer-2 control statics form a chain (`A` controls artifacts (`B`),
+/// `B` controls lands (`C`), a control Aura gives `A` to seat 1, and a newer
+/// static gives summoning-sick creatures to seat 2): batch 1 moves `A`/`B`/`C`
+/// to seat 1 and marks `A` summoning-sick (CR 302.6), which activates the
+/// seat-2 static in batch 2 so `A`, `B` and `C` all settle at seat 2 in one
+/// `follow::sync` call.
+#[test]
+fn sync_reaches_a_fixed_point_on_a_chained_control_change() {
+    use gx_compile::layout::types::{ARTIFACT, ENCHANTMENT, LAND};
+    use gx_prog::filter::{Clause, Filter as ProgFilter, patch, sig as pf_sig};
+    use gx_state::zone::status;
+    use gx_view::ce::part::{Rel, attach};
+
+    const CARD_A: u16 = 20;
+    const CARD_B: u16 = 21;
+    const CARD_C: u16 = 22;
+    const CARD_STEAL_AURA: u16 = 23;
+    const CARD_STEAL_SICK: u16 = 24;
+
+    const S_A: [Static; 1] = [Static {
+        routine: 20,
+        parts: 1,
+        zones: 0,
+    }];
+    const S_B: [Static; 1] = [Static {
+        routine: 21,
+        parts: 1,
+        zones: 0,
+    }];
+    const S_STEAL_AURA: [Static; 1] = [Static {
+        routine: 23,
+        parts: 1,
+        zones: 0,
+    }];
+    const S_STEAL_SICK: [Static; 1] = [Static {
+        routine: 24,
+        parts: 1,
+        zones: 0,
+    }];
+
+    // `emblem::status_bits` maps `status::SICK` (`1 << 6`) to bit 10 of `sig::STATUS`.
+    const SICK_BIT: u128 = ((status::SICK as u128) << 4) << pf_sig::STATUS;
+    const PF_SICK: ProgFilter = ProgFilter {
+        clauses: [
+            Clause {
+                mask: SICK_BIT,
+                want: SICK_BIT,
+                patch: patch::NONE,
+            },
+            Clause {
+                mask: 0,
+                want: 0,
+                patch: patch::NONE,
+            },
+            Clause {
+                mask: 0,
+                want: 0,
+                patch: patch::NONE,
+            },
+            Clause {
+                mask: 0,
+                want: 0,
+                patch: patch::NONE,
+            },
+        ],
+        n: 1,
+        ..ProgFilter::ANY
+    };
+
+    struct ChainBook;
+    impl Program for ChainBook {
+        fn face(&self, card: u16, _face: u8) -> Face {
+            let name = u32::from(card);
+            match card {
+                CARD_A => Face {
+                    types: CREATURE,
+                    power: 2,
+                    toughness: 2,
+                    name,
+                    ..Face::default()
+                },
+                CARD_B => Face {
+                    types: ARTIFACT,
+                    name,
+                    ..Face::default()
+                },
+                CARD_C => Face {
+                    types: LAND,
+                    name,
+                    ..Face::default()
+                },
+                CARD_STEAL_AURA => Face {
+                    types: ENCHANTMENT,
+                    attach: attach::AURA,
+                    enchant: CREATURE,
+                    name,
+                    ..Face::default()
+                },
+                CARD_STEAL_SICK => Face {
+                    types: ENCHANTMENT,
+                    name,
+                    ..Face::default()
+                },
+                _ => Face::default(),
+            }
+        }
+        fn statics(&self, card: u16, face: u8) -> &[Static] {
+            if face != 0 {
+                return &[];
+            }
+            match card {
+                CARD_A => &S_A,
+                CARD_B => &S_B,
+                CARD_STEAL_AURA => &S_STEAL_AURA,
+                CARD_STEAL_SICK => &S_STEAL_SICK,
+                _ => &[],
+            }
+        }
+        fn part(&self, routine: u16, part: u8) -> Option<Part> {
+            if part != 0 {
+                return None;
+            }
+            let ctl_part = |filter: Filter| Part {
+                layer: layer::L2,
+                op: Op::Control,
+                arg: Part::EFFECT_CONTROLLER,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter,
+            };
+            match routine {
+                20 => Some(ctl_part(Filter {
+                    self_only: false,
+                    types_any: ARTIFACT,
+                    ctl: Rel::Any,
+                    other: false,
+                    attached: false,
+                })),
+                21 => Some(ctl_part(Filter {
+                    self_only: false,
+                    types_any: LAND,
+                    ctl: Rel::Any,
+                    other: false,
+                    attached: false,
+                })),
+                23 => Some(ctl_part(Filter::ATTACHED)),
+                24 => Some(ctl_part(Filter {
+                    self_only: false,
+                    types_any: CREATURE,
+                    ctl: Rel::Any,
+                    other: false,
+                    attached: false,
+                })),
+                _ => None,
+            }
+        }
+        fn has_part_filters(&self) -> bool {
+            true
+        }
+        fn part_filter(&self, routine: u16, part: u8) -> Option<&ProgFilter> {
+            (routine == 24 && part == 0).then_some(&PF_SICK)
+        }
+    }
+
+    static CHAIN_BOOK: ChainBook = ChainBook;
+
+    let mut w = World::new();
+    let bf = zone::battlefield(n4::N);
+    let a = w.put(CARD_A, 0, bf, Pos::Bottom);
+    // Start `b` owned by seat 3 so `a` (seat 0) already changes `b`'s
+    // controller, putting `b` behind `a` in CR 613.8a dependency order.
+    let b = w.put(CARD_B, 3, bf, Pos::Bottom);
+    let c = w.put(CARD_C, 0, bf, Pos::Bottom);
+    let aura = w.put(CARD_STEAL_AURA, 1, bf, Pos::Bottom);
+    let att = Event::new(K::Attach, 0)
+        .with_a(aura.to_u32())
+        .with_b(a.to_u32());
+    emit::<Full, CaptureLog, St>(&mut w.g, &mut w.d, &mut w.log, &att, &[]).expect("attach");
+    // Put `sick_stealer` after `Attach` so its timestamp is newer than `aura` (CR 613.7e).
+    let _sick_stealer = w.put(CARD_STEAL_SICK, 2, bf, Pos::Bottom);
+    // Turn 1: `ControlChange` marks the moved creature summoning-sick (CR 302.6).
+    w.g.turn_plan.turn_no = 1;
+
+    let armed = gx_alloc::check::arm();
+    {
+        let mut rng = StoreRng;
+        let mut env = Env::new(&mut rng, &CHAIN_BOOK, &mut *w.x);
+        let mut cx =
+            Ctx::<Full, CaptureLog, St, StoreRng>::new(&mut w.g, &mut w.d, &mut w.log, &mut env);
+        follow::sync(&mut cx).expect("follow sync");
+    }
+    assert_eq!(armed.disarm(), 0, "chained follow::sync allocated");
+
+    // Re-pull `chars` and verify every slot's store controller matches its
+    // layer-2 controller after the single `sync` call.
+    gx_view::derive::pull(&*w.g, &mut *w.d, &CHAIN_BOOK, &mut *w.x, ViewId::Chars)
+        .expect("chars pull");
+    let view = w.d.view();
+    for (name, obj) in [("A", a), ("B", b), ("C", c)] {
+        let si = usize::from(obj.slot);
+        let store_ctl = w.g.slots[si].controller();
+        let l2_ctl = gx_view::chars::controller_at(&view, si).expect("chars controller");
+        assert_eq!(
+            store_ctl, l2_ctl,
+            "CR 613.1b: slot {name} store controller must equal layer-2 controller after one sync"
+        );
+        assert_eq!(store_ctl, 2, "slot {name} must settle at seat 2");
+    }
+}

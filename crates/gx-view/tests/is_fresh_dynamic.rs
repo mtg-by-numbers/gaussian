@@ -144,6 +144,10 @@ impl<P: Program> World<P> {
     fn pull_ce(&mut self) -> Pull {
         derive::pull(&*self.g, &mut *self.d, &self.p, &mut *self.w, ViewId::Ce).expect("pull")
     }
+
+    fn pull_chars(&mut self) -> Pull {
+        derive::pull(&*self.g, &mut *self.d, &self.p, &mut *self.w, ViewId::Chars).expect("pull")
+    }
 }
 
 /// CR 611.3a: the pull of `ce` after a tap of a `SOURCE_UNTAPPED` source
@@ -173,4 +177,58 @@ fn a_tap_leaves_a_program_without_dynamic_statics_fresh() {
     assert!(w.fresh_bit(u32::from(ViewId::Ce.bit())));
     assert!(w.is_fresh(ViewId::Ce));
     assert_eq!(w.pull_ce(), Pull::Fresh);
+}
+
+/// #1457 item 12 (CR 611.3a): a `GainLife`/`LoseLife` on a board with no
+/// `LIFE_AT_LEAST` static (even while a `SOURCE_UNTAPPED` static is on the
+/// battlefield) must not defeat the fast path for `Chars`.
+#[test]
+fn a_life_change_does_not_defeat_the_fast_path() {
+    let mut w = World::new(Gated);
+    let _ = w.pull_chars();
+    let gain = Event::gain_life(0, 0, 5, 0);
+    emit::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &gain, &[]).expect("gain life");
+    let armed = gx_alloc::check::arm();
+    let after_gain = w.pull_chars();
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!(
+        after_gain,
+        Pull::Fresh,
+        "CR 611.3a: GainLife with no LIFE_AT_LEAST static must stay Pull::Fresh"
+    );
+
+    let lose = Event::lose_life(0, 0, 2, 0);
+    emit::<NoJournal, (), St>(&mut w.g, &mut w.d, &mut (), &lose, &[]).expect("lose life");
+    assert_eq!(
+        w.pull_chars(),
+        Pull::Fresh,
+        "CR 611.3a: LoseLife with no LIFE_AT_LEAST static must stay Pull::Fresh"
+    );
+}
+
+/// #1457 item 12 (CR 611.3a): `DYN` reflects the dynamic static conditions
+/// actually active on the board, not the program's card pool. A dynamic card
+/// sitting in a library never sets `DYN`.
+#[test]
+fn a_dynamic_card_off_board_never_sets_dyn() {
+    let mut g = Box::new(St::EMPTY);
+    let mut d = Box::new(Dv::ZERO);
+    let mut w = Box::new(Scratch::ZERO);
+    let ev = Event::zone_move(0, 0, pack_dest(zone::library(0), Pos::Top), Cause::Create)
+        .with_b(u32::from(SENTRY));
+    emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &[]).expect("create in library");
+    let armed = gx_alloc::check::arm();
+    let r = derive::pull(&*g, &mut *d, &Gated, &mut *w, ViewId::Ce);
+    assert_eq!(armed.disarm(), 0);
+    assert!(matches!(r, Ok(Pull::Refreshed { .. })), "{r:?}");
+    assert_eq!(
+        d.fresh_mask() & derive::DYN,
+        0,
+        "CR 611.3a: a dynamic card in a library must leave DYN clear"
+    );
+    assert!(derive::is_fresh(&d.parts().dr, ViewId::Ce));
+    assert_eq!(
+        derive::pull(&*g, &mut *d, &Gated, &mut *w, ViewId::Ce).expect("second pull"),
+        Pull::Fresh
+    );
 }

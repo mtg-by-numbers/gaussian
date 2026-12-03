@@ -241,6 +241,11 @@ pub(crate) fn special(orders: &[u8]) -> u32 {
     u32_at(orders, head::SPECIAL)
 }
 
+/// The per-build [`head::dyn_code`] byte of a `ce_orders` region.
+pub(crate) fn dyn_codes(orders: &[u8]) -> u8 {
+    orders.get(head::DYN_CODES).copied().unwrap_or(0)
+}
+
 /// Whether some entry changes control, or some slot's store controller is
 /// still away from its base (CR 613.1b), from a current `ce` (pull first):
 /// the one header read that gates the store's follow of layer 2
@@ -440,8 +445,7 @@ fn add_statics(
     let conds = prog.has_static_conds();
     let (monarch, blessing) = cond_state(f, conds);
     b.special |= (u32::from(monarch) * head::special::MONARCH)
-        | (u32::from(blessing) << head::special::BLESSING_SHIFT)
-        | (u32::from(conds && prog.has_dynamic_static_conds()) * head::special::DYNAMIC);
+        | (u32::from(blessing) << head::special::BLESSING_SHIFT);
     let mut bases = 0u8;
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
@@ -481,54 +485,85 @@ fn add_statics(
             if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
                 continue;
             }
-            let Some(reserve) = (!conds)
-                .then_some(0)
-                .or_else(|| cond_reserve(f, prog, (si, slot), (face, idx as u8), monarch))
-            else {
-                continue;
-            };
             let zones = crate::emblem::static_zones(st.zones, slot, prog, f.n);
             if zones & here == 0 {
                 continue;
             }
+            let Some(reserve) = (!conds).then_some(0).or_else(|| {
+                cond_reserve(
+                    f,
+                    prog,
+                    (si, slot),
+                    (face, idx as u8),
+                    monarch,
+                    &mut b.dyn_codes,
+                )
+            }) else {
+                continue;
+            };
             if effect >= effects {
                 return Err(DeriveError::Capacity(ID));
             }
-            for i in 0..st.parts {
-                let Some(p) = part_of(prog, st.routine, i) else {
-                    continue;
-                };
-                let mut flags = if p.cda { flag::CDA } else { 0 };
-                if st.parts > 1 {
-                    flags |= flag::MULTI;
-                }
-                if p.op.is_pt_count() || reserve as u8 == part::static_cond::CONTROLS_AT_LEAST {
-                    flags |= flag::FULL_WALK;
-                }
-                b.mark(Some(p.op), p.layer);
-                b.push(CeEntry {
-                    src: src.to_u32(),
-                    ts: slot.timestamp,
-                    scope: ce_scope::NONE,
-                    routine: st.routine,
-                    part: i,
-                    layer: p.layer,
-                    record: NO_RECORD,
-                    filter: 0,
-                    order: 0,
-                    value: 0,
-                    flags,
-                    zones,
-                    text_map: 0,
-                    cluster: 0,
-                    effect: effect as u16,
-                    reserve,
-                })?;
-            }
+            push_static_parts(
+                prog,
+                b,
+                st,
+                (src.to_u32(), slot.timestamp, zones),
+                (effect as u16, reserve),
+            )?;
             effect += 1;
         }
     }
-    b.special |= u32::from(bases & 0xF != 0) * head::special::CONTROLS;
+    b.special |= (u32::from(bases & 0xF != 0) * head::special::CONTROLS)
+        | (u32::from(b.dyn_codes != 0) * head::special::DYNAMIC);
+    Ok(())
+}
+
+/// Pushes each layer part of one functioning static ability `st` into `b`.
+fn push_static_parts(
+    prog: &dyn Program,
+    b: &mut Builder<'_>,
+    st: &part::Static,
+    (src, ts, zones): (u32, u32, u8),
+    (effect, reserve): (u16, u16),
+) -> Result<(), DeriveError> {
+    let walk_full = matches!(
+        reserve as u8,
+        part::static_cond::CONTROLS_AT_LEAST
+            | part::static_cond::CONTROLS_COMMANDER
+            | part::static_cond::LIFE_AT_LEAST
+    );
+    for i in 0..st.parts {
+        let Some(p) = part_of(prog, st.routine, i) else {
+            continue;
+        };
+        let mut flags = if p.cda { flag::CDA } else { 0 };
+        if st.parts > 1 {
+            flags |= flag::MULTI;
+        }
+        if p.op.is_pt_count() || walk_full {
+            flags |= flag::FULL_WALK;
+        }
+        b.mark(Some(p.op), p.layer);
+        b.push(CeEntry {
+            src,
+            ts,
+            scope: ce_scope::NONE,
+            routine: st.routine,
+            part: i,
+            layer: p.layer,
+            record: NO_RECORD,
+            filter: 0,
+            order: 0,
+            value: 0,
+            flags,
+            zones,
+            text_map: 0,
+            cluster: 0,
+            effect,
+            reserve,
+        })?;
+    }
     Ok(())
 }
 
@@ -577,7 +612,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 
 /// Builds the sorted entry list from the store and program into the entry
 /// region from entry `at` on; returns its length.
-fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32), DeriveError> {
+fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u8), DeriveError> {
     let effects = 32 * r.work.started.len();
     let out = r
         .parts
@@ -588,6 +623,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32), DeriveE
         out,
         n: 0,
         special: 0,
+        dyn_codes: 0,
         l4_types: 0,
     };
     let first = add_records(r.facts, r.prog, &mut b)?;
@@ -610,7 +646,7 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32), DeriveE
     if b.n >= 2 && r.prog.has_part_filters() && delta::pt_reached(r.prog, b.out, b.n) {
         special |= head::special::PT_REACHED;
     }
-    Ok((b.n, special))
+    Ok((b.n, special, b.dyn_codes))
 }
 
 /// Rebuilds the entries from the store and program (06 "`ce` refresh"),
@@ -626,7 +662,7 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let old_blessing = (special(r.parts.ce_orders) >> head::special::BLESSING_SHIFT) as u8;
     let side = !r.full && old_n.saturating_mul(2) <= r.parts.ce_entries.len() / CeEntry::SIZE;
     // The new list beside the old; when it does not fit there, over it.
-    let ((n, special), side, spilled) = match side.then(|| build(r, old_n)) {
+    let ((n, special, dyn_codes), side, spilled) = match side.then(|| build(r, old_n)) {
         Some(Ok(b)) => (b, true, false),
         Some(Err(DeriveError::Capacity(_))) => (build(r, 0)?, false, true),
         None => (build(r, 0)?, false, false),
@@ -669,9 +705,10 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     set_u16(o, head::COUNT, n as u16);
     set_u16(o, head::FLAGS, flags);
     set_u32(o, head::SPECIAL, special);
+    set_u32(o, head::DYN_CODES, u32::from(dyn_codes));
     // The fresh mask carries the bit the pull reads with it (gx-state
-    // `set_dyn`): a dynamic condition may read a facet no stamp carries.
-    r.parts.dr.set_dyn(special & head::special::DYNAMIC != 0);
+    // `set_dyn`): set only when the last build saw a live-zone dynamic static.
+    r.parts.dr.set_dyn(dyn_codes != 0);
     if let Some(x) = o.get_mut(head::SUM..head::SUM + 4) {
         x.copy_from_slice(&sum.to_le_bytes());
     }

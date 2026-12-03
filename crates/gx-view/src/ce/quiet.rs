@@ -58,12 +58,17 @@ pub(crate) fn seat_blessed(f: &Facts<'_>, ctl: u8) -> bool {
 }
 
 /// Static-condition decision for `ce` (CR 726.5, 702.131b, 702.131c, 611.3a):
-/// `None` when the static is suppressed, `Some(reserve)` when kept.
-/// Walk-time conditions (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`) are kept with
-/// their packed `reserve` ([`cond::walk_reserve`]) so `chars` evaluates them
-/// against the walk's Layer-2 controller and Layer-4 types (CR 613.1b,
-/// 613.1d); every other kept code carries `0`. Other dynamic codes read the
-/// board through [`cond::dynamic_holds`].
+/// `None` when the static is suppressed, `Some(reserve)` when kept. Records
+/// any dynamic condition code (`head::dyn_code`) in `dyn_codes` regardless of
+/// whether it currently holds, so a currently-false dynamic static on the
+/// board (such as a tapped `SOURCE_UNTAPPED` source) still triggers refresh
+/// when its facet changes.
+/// Walk-time conditions (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`,
+/// `CONTROLS_COMMANDER`, `LIFE_AT_LEAST`) are kept with their packed `reserve`
+/// ([`cond::walk_reserve`]) so `chars` evaluates them against the walk's
+/// Layer-2 controller and Layer-4 types (CR 613.1b, 613.1d); every other kept
+/// code carries `0`. Other dynamic codes read the board through
+/// [`cond::dynamic_holds`].
 #[cold]
 #[inline(never)]
 pub(super) fn cond_reserve(
@@ -72,8 +77,10 @@ pub(super) fn cond_reserve(
     (si, slot): (usize, &Slot),
     (face, idx): (u8, u8),
     monarch: bool,
+    dyn_codes: &mut u8,
 ) -> Option<u16> {
     let code = prog.static_cond(slot.card, face, idx);
+    *dyn_codes |= head::dyn_code::bit(code);
     let walk = cond::walk_reserve(code, idx);
     if walk != 0 {
         return Some(walk);
@@ -94,25 +101,28 @@ fn cond_changed(f: &Facts<'_>, sp: u32) -> bool {
         || ((sp >> head::special::BLESSING_SHIFT) as u8) != blessing_mask(f)
 }
 
-/// Store facets a dynamic static condition reads per slot (CR 611.3a): `ce`'s
-/// [`SLOT_INPUTS`] (the board: zone, controller, phasing, face) and `TAPPED`
-/// (`SOURCE_UNTAPPED`).
-const DYNAMIC_INPUTS: facet::FacetSet = SLOT_INPUTS | facet::TAPPED;
-
-/// Whether some slot is dirty in what a dynamic static condition reads
-/// ([`DYNAMIC_INPUTS`]), or some seat in `LIFE` (`LIFE_AT_LEAST`, CR 119.1),
-/// so the build reruns (CR 611.3a); asked only when the last build recorded
-/// one ([`head::special::DYNAMIC`]). `TAPPED` bits are taken only by
-/// `chars`, and seat `LIFE` bits only by `sba_cand`, which `derive`
-/// refreshes after `ce` (`derive`'s pull refreshes `ce` on every pull while
-/// the bit is set; a `LIFE` write leaves `ce`'s fresh bit clear, gx-state's
-/// `CE_FRESH_ALSO`, so the next pull comes here).
+/// Whether some slot or seat is dirty in a facet that can change `ce`'s
+/// entries or recorded `DYN_CODES` (CR 611.3a); asked only when the last
+/// build recorded a dynamic condition ([`head::special::DYNAMIC`]).
 #[cold]
 #[inline(never)]
 fn dynamic_dirty(r: &Refresh<'_, '_, '_>) -> bool {
+    use head::dyn_code;
+    let codes = super::dyn_codes(r.parts.ce_orders);
+    if codes == 0 {
+        return false;
+    }
+    if codes & dyn_code::OTHER != 0 {
+        return true;
+    }
     let dr = &r.parts.dr;
-    derive::any_dirty(dr, DYNAMIC_INPUTS, |_| true)
-        || (0..r.facts.n).any(|seat| dr.dirty_seat(seat) & facet::LIFE != 0)
+    let slot_f = SLOT_INPUTS
+        | if codes & dyn_code::SOURCE_UNTAPPED != 0 {
+            facet::TAPPED
+        } else {
+            0
+        };
+    derive::any_dirty(dr, slot_f, |_| true)
 }
 
 /// Whether a rebuild would write the entries and header `ce` holds (06
@@ -222,9 +232,19 @@ fn functions(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
         if cases && !solved && prog.static_requires_solved(slot.card, face, idx as u8) {
             return false;
         }
-        if conds && cond_reserve(f, prog, (si, slot), (face, idx as u8), monarch).is_none() {
+        if crate::emblem::static_zones(st.zones, slot, prog, f.n) & here == 0 {
             return false;
         }
-        crate::emblem::static_zones(st.zones, slot, prog, f.n) & here != 0
+        if conds {
+            let mut dc = 0u8;
+            let kept = cond_reserve(f, prog, (si, slot), (face, idx as u8), monarch, &mut dc);
+            // A live-zone dynamic static (even if currently false, e.g. a
+            // tapped `SOURCE_UNTAPPED` source) must rebuild `ce` so
+            // `DYN_CODES` and `DYN` stay accurate.
+            if kept.is_none() && dc == 0 {
+                return false;
+            }
+        }
+        true
     })
 }

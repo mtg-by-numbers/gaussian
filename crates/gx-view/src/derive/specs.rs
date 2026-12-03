@@ -67,6 +67,35 @@ pub const SPECS: [Spec; COUNT] = [
     stub(ViewId::SeatView, "seat_view", ViewId::Chars.bit()),
 ];
 
+/// The views that read view `v`'s output, directly or through others: what
+/// a refresh of `v` makes stale (F1).
+#[inline]
+pub const fn dependents(v: usize) -> u8 {
+    let mut m = 0u8;
+    let mut rest: &[Spec] = &SPECS;
+    while let [s, tail @ ..] = rest {
+        if s.id as usize != v && closure(s.id) & (1 << v) != 0 {
+            m |= s.id.bit();
+        }
+        rest = tail;
+    }
+    m
+}
+
+/// The dependents of every view in mask `views`.
+#[inline]
+pub(super) const fn dependents_of(views: u8) -> u8 {
+    let mut m = 0u8;
+    let mut i = 0;
+    while i < COUNT {
+        if views & (1 << i) != 0 {
+            m |= dependents(i);
+        }
+        i += 1;
+    }
+    m
+}
+
 /// Built views that hold back slot dirty bits (no owed set, non-empty slot inputs).
 pub(super) const SLOT_HOLDERS: u8 = {
     let mut m = 0u8;

@@ -3,7 +3,7 @@
 //! reach), and whether anything else moved (06 "Incremental behaviour").
 
 use super::{CeEntry, NO_RECORD, entry_from_bytes, flag, head, layer, u16_at, u32_at};
-use crate::ce::part::{Op, Part, Program, Rel, static_cond};
+use crate::ce::part::{Op, Part, Program, Rel};
 use crate::derive::{self, Facts, Refresh};
 use gx_prog::filter::{Filter as ProgFilter, patch, sig as pf_sig};
 use gx_state::event::emit::ce_scope;
@@ -283,7 +283,7 @@ fn reads_source_controller(e: &CeEntry, p: &Part, pf: Option<&ProgFilter>) -> bo
     e.record == NO_RECORD
         && (p.arg == Part::EFFECT_CONTROLLER
             || p.filter.ctl != Rel::Any
-            || e.reserve == u16::from(static_cond::CITYS_BLESSING)
+            || e.reserve != 0
             || pf_reads_you(pf))
 }
 
@@ -375,6 +375,7 @@ pub(super) fn types_reached(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
                 continue;
             }
             if let Some((ey, py)) = decode(j)
+                && ex.effect != ey.effect
                 && (ex.flags & flag::CDA) == (ey.flags & flag::CDA)
                 && crate::chars::dep_writes_types(py.op) & r != 0
             {
