@@ -103,6 +103,11 @@ pub(crate) use dep::{
 mod keyword;
 mod level;
 pub use level::{casting_active, cda_active, level_of, record_active};
+mod members;
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub use members::words_visited;
+use members::{counter_pt_pass, seed_walk};
 mod patch;
 mod scope;
 mod seed;
@@ -110,6 +115,7 @@ mod subtype;
 use base::base;
 pub use cmdr::{commander_of, is_commander};
 pub use colour::colour_byte;
+use keyword::keyword_counters_pass;
 pub use keyword::{PROTECTION_ARG, PROTECTION_EVERYTHING, WARD_ARG, has, kw, protection};
 use patch::{diff, patch_status};
 use seed::seed;
@@ -325,7 +331,11 @@ struct Walk<'w, 'f> {
     walk: &'w mut [ChEntry],
     started: &'w mut [u32],
     sets: &'w mut [u32],
+    /// Slot-set words below `derived`'s slot high-water mark
+    /// (`stride.min(high().div_ceil(32))`), bounding every member scan.
     words: usize,
+    /// Full `S/32` stride of fixed sets in `sets` and locked sets in `f.locked`.
+    stride: usize,
     /// R's slots, unordered, when there are at most [`RLIST`] of them: what
     /// each entry's members are tested against, listed once so an entry
     /// costs |R| and not S/32 words twice. Empty when R is larger (the walk
@@ -368,7 +378,7 @@ impl Walk<'_, '_> {
 
     /// Applies `e` to its members in R. More than 63 started multi-part
     /// effects is a capacity stall (06 "Cost and allocation", F7).
-    fn apply_entry(&mut self, e: &CeEntry) -> Result<(), DeriveError> {
+    fn apply_entry(&mut self, e: &CeEntry, mem_buf: &mut [u32]) -> Result<(), DeriveError> {
         let Some(p) = ce::part_of(self.prog, e.routine, e.part) else {
             return Ok(());
         };
@@ -382,14 +392,15 @@ impl Walk<'_, '_> {
             return Err(DeriveError::Capacity(ID));
         }
         let w = self.words;
-        let mut buf = [0u32; MAX_WORDS];
-        let mem = buf.get_mut(..w).ok_or(DeriveError::Mismatch)?;
+        let mem = mem_buf.get_mut(..w).ok_or(DeriveError::Mismatch)?;
+        mem.fill(0);
         self.members(e, &p, fixed, mem);
         if record_new {
             let k = self.nfixed + 1;
+            let stride = self.stride;
             let dst = self
                 .sets
-                .get_mut(k * w..(k + 1) * w)
+                .get_mut(k * stride..k * stride + w)
                 .ok_or(DeriveError::Mismatch)?;
             dst.copy_from_slice(mem);
             if let Some(slot) = self.fixed.get_mut(self.nfixed) {
@@ -567,31 +578,33 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         patch_status(r, usize::from(si));
         count += 1;
     }
+    let mut moved = r.full;
     // R empty: a status-only change, or an entry added with nothing to reach.
     if seeded.nonempty {
-        count += seed_walk(r, n_entries, words);
+        let hi = r.parts.dr.high();
+        let r_words = words.min(hi.div_ceil(32));
+        count += seed_walk(r, n_entries, r_words, hi);
         if n_entries != 0 {
             r.work.started.fill(0);
         }
         let list = seeded.list.get(..seeded.listed).unwrap_or(&[]);
-        walk_layers(r, n_entries, words, list)?;
-    }
-    if changed {
-        ce::take_changed(r.parts.ce_orders, r.parts.dr.s);
-    }
-    let mut moved = r.full;
-    // R's members are below `derived`'s mark, and R is empty after a
-    // status-only patch: the commit walks what R can hold (REVIEW F23).
-    let filled = words.min(r.parts.dr.high().div_ceil(32)) * usize::from(seeded.nonempty);
-    for k in 0..filled {
-        let word = r.work.sets.get(k).copied().unwrap_or(0);
-        for si in derive::members(&[word]).map(|b| 32 * k + b) {
-            let w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
-            moved |= commit(r, si, &w);
-            if !all {
-                r.parts.dr.take_slot(si, r.take_slot);
+        walk_layers(r, n_entries, words, r_words, list)?;
+        if changed {
+            ce::take_changed(r.parts.ce_orders, s);
+        }
+        // R's members are below `derived`'s mark (REVIEW F23).
+        for k in 0..r_words {
+            let word = r.work.sets.get(k).copied().unwrap_or(0);
+            for si in derive::members(&[word]).map(|b| 32 * k + b) {
+                let w = r.work.walk.get(si).copied().unwrap_or(ChEntry::ZERO);
+                moved |= commit(r, si, &w);
+                if !all {
+                    r.parts.dr.take_slot(si, r.take_slot);
+                }
             }
         }
+    } else if changed {
+        ce::take_changed(r.parts.ce_orders, s);
     }
     if all {
         // R was every slot: take over the dirty summary in one pass.
@@ -605,63 +618,78 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     Ok(count)
 }
 
-/// Fills the walk before layer 1: layer 0 ([`base`]) for every slot in R,
-/// and the committed entry for each `ce` entry's source outside R. The walk
-/// reads a slot outside R only as a source (`live`, `effect_controller`):
-/// `scoped`, `apply` and `commit` touch members of R alone. So a one-slot R
-/// costs one slot plus the sources, not S (06 "Incremental behaviour").
-/// Returns |R|.
-fn seed_walk(r: &mut Refresh<'_, '_, '_>, n_entries: usize, words: usize) -> u32 {
-    let mut count = 0;
-    let set = r.work.sets.get(..words).unwrap_or(&[]);
-    for si in derive::members(set) {
-        count += 1;
-        if let Some(x) = r.work.walk.get_mut(si) {
-            *x = base(r.facts, r.prog, si);
-        }
-    }
-    for i in 0..n_entries {
-        let src = ce::src_at(r.parts.ce_entries, i) as u16 as usize;
-        if src < r.parts.dr.s
-            && !derive::has(r.work.sets.get(..words).unwrap_or(&[]), src)
-            && let Some(x) = r.work.walk.get_mut(src)
-        {
-            *x = entry_at(r.parts.chars, src);
-        }
-    }
-    count
-}
+/// Small per-walk member buffer cap (up to 256 live slots) to avoid zeroing
+/// all `MAX_WORDS` (160 bytes) when `r_words` is small.
+const SMALL_WORDS: usize = 8;
 
 fn walk_layers(
     r: &mut Refresh<'_, '_, '_>,
     n_entries: usize,
-    words: usize,
+    stride: usize,
+    r_words: usize,
     rlist: &[u16],
 ) -> Result<(), DeriveError> {
+    // No `ce` entries: only layer 6's keyword counters and layer 7c's P/T
+    // counters can apply, without zeroing `Walk.fixed` or a member buffer.
+    if n_entries == 0 {
+        let set = r.work.sets.get(..r_words).unwrap_or(&[]);
+        keyword_counters_pass(r.facts, r.work.walk, set, 0, u32::MAX);
+        counter_pt_pass(r.facts, r.work.walk, set);
+        return Ok(());
+    }
     let mut w = Walk {
         f: r.facts,
         prog: r.prog,
         walk: &mut *r.work.walk,
         started: &mut *r.work.started,
         sets: &mut *r.work.sets,
-        words,
+        words: r_words,
+        stride,
         rlist,
         fixed: [0; 63],
         nfixed: 0,
         pfs: r.prog.has_part_filters(),
     };
+    if r_words <= SMALL_WORDS {
+        let mut small = [0u32; SMALL_WORDS];
+        walk_entries(
+            &mut w,
+            r.parts.ce_orders,
+            r.parts.ce_entries,
+            n_entries,
+            &mut small,
+        )
+    } else {
+        let mut big = [0u32; MAX_WORDS];
+        walk_entries(
+            &mut w,
+            r.parts.ce_orders,
+            r.parts.ce_entries,
+            n_entries,
+            &mut big,
+        )
+    }
+}
+
+fn walk_entries(
+    w: &mut Walk<'_, '_>,
+    ce_orders: &[u8],
+    ce_entries: &[u8],
+    n_entries: usize,
+    mem: &mut [u32],
+) -> Result<(), DeriveError> {
     // Entries are in walk order, layer first (`ce` sorts them), so each
     // layer's entries are one run and one sweep decodes each entry once.
     // Sublayer 1a (CR 613.2a): copy entries sort first, in timestamp order
     // (613.7); that pass stops at the first entry of a later layer.
     let mut next = 0;
-    while next < n_entries && ce::layer_at(r.parts.ce_entries, next) == layer::L1A {
+    while next < n_entries && ce::layer_at(ce_entries, next) == layer::L1A {
         let at = CeEntry::SIZE * next;
-        let e = ce::entry_from_bytes(r.parts.ce_entries.get(at..).unwrap_or(&[]));
+        let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));
         next += 1;
-        w.apply_entry(&e)?;
+        w.apply_entry(&e, mem)?;
     }
-    let dep_mask = ce::special(r.parts.ce_orders) & dep::MASK;
+    let dep_mask = ce::special(ce_orders) & dep::MASK;
     let dep_layers = if dep_mask == 0 {
         0
     } else {
@@ -674,15 +702,15 @@ fn walk_layers(
         // Characteristic-defining abilities of layers 4, 5 and 7a go first
         // within their layer (CR 613.3).
         if matches!(l, layer::L4 | layer::L5 | layer::L7A) {
-            cda::apply(&mut w, l);
+            cda::apply(w, l);
         }
         // CR 613.8a: layer dependency order when `ce`'s header flags a pair.
         if dep_layers != 0 && dep_layers & (1u16 << l) != 0 {
-            next = dep::order(&mut w, l, r.parts.ce_entries, next, n_entries, &mut kw_from)?;
+            next = dep::order(w, l, ce_entries, (next, n_entries), &mut kw_from, mem)?;
         }
-        while next < n_entries && ce::layer_at(r.parts.ce_entries, next) <= l {
+        while next < n_entries && ce::layer_at(ce_entries, next) <= l {
             let at = CeEntry::SIZE * next;
-            let e = ce::entry_from_bytes(r.parts.ce_entries.get(at..).unwrap_or(&[]));
+            let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));
             next += 1;
             // CDAs apply first whatever their timestamps (CR 613.3), so
             // only a non-CDA entry moves the counters' window (F14).
@@ -690,7 +718,7 @@ fn walk_layers(
                 w.keyword_counters(kw_from, e.ts);
                 kw_from = kw_from.max(e.ts);
             }
-            w.apply_entry(&e)?;
+            w.apply_entry(&e, mem)?;
         }
         if l == layer::L6 {
             w.keyword_counters(kw_from, u32::MAX);
@@ -704,39 +732,10 @@ fn walk_layers(
     if w.prog.has_rules() {
         while next < n_entries {
             let at = CeEntry::SIZE * next;
-            let e = ce::entry_from_bytes(r.parts.ce_entries.get(at..).unwrap_or(&[]));
+            let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));
             next += 1;
-            w.apply_entry(&e)?;
+            w.apply_entry(&e, mem)?;
         }
     }
     Ok(())
-}
-
-impl Walk<'_, '_> {
-    /// Layer 7c's counters (CR 613.4c, 122.1a; F16): each +1/+1 counter
-    /// adds 1 to power and toughness and each -1/-1 counter subtracts 1,
-    /// for every member of R, before 7d switches.
-    fn counter_pt(&mut self) {
-        use crate::sba_cand::{counter, counters_of};
-        let set = self.sets.get(..self.words).unwrap_or(&[]);
-        for si in derive::members(set) {
-            let (Some(s), Some(x)) = (self.f.slots.get(si), self.walk.get_mut(si)) else {
-                continue;
-            };
-            // No inline cell and no spill chain: no counter at all, so no
-            // lookup (`counters_of` would find 0 for both kinds).
-            if s.counters_0 | s.counters_1 | s.counters_2 == 0 && s.spill == gx_state::zone::END {
-                continue;
-            }
-            let d = i64::from(counters_of(self.f, s, counter::PLUS_ONE))
-                - i64::from(counters_of(self.f, s, counter::MINUS_ONE));
-            if d == 0 {
-                continue;
-            }
-            let add =
-                |v: i16| (i64::from(v) + d).clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
-            x.power = add(x.power);
-            x.toughness = add(x.toughness);
-        }
-    }
 }

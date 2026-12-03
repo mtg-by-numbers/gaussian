@@ -208,6 +208,7 @@ pub(super) fn applies_group(
     counter::bump();
     let mut n = 0;
     let mut fixed_buf = [0u32; MAX_WORDS];
+    let mut part_buf = [0u32; MAX_WORDS];
     let mut has_local_fixed = false;
     let mut local_started = false;
     let mut ym = y_mask;
@@ -229,8 +230,8 @@ pub(super) fn applies_group(
         } else {
             let started = local_started || derive::has(w.started, y.ce.effect as usize);
             let fixed = started.then(|| w.fixed_set(y.ce.effect)).flatten();
-            let mut part_buf = [0u32; MAX_WORDS];
             let mem = part_buf.get_mut(..w.words).ok_or(DeriveError::Mismatch)?;
+            mem.fill(0);
             w.members(&y.ce, &py, fixed, mem);
             if !started && y.ce.flags & ce::flag::MULTI != 0 {
                 if let Some(dst) = fixed_buf.get_mut(..w.words) {
@@ -275,7 +276,7 @@ pub(super) fn member_in(w: &Walk<'_, '_>, x: &Entry, c: &ChEntry, si: usize) -> 
     let fixed = derive::has(w.started, x.ce.effect as usize)
         .then(|| w.fixed_set(x.ce.effect))
         .flatten();
-    if let Some(set) = fixed.and_then(|k| w.sets.get(k * w.words..(k + 1) * w.words)) {
+    if let Some(set) = fixed.and_then(|k| w.sets.get(k * w.stride..k * w.stride + w.words)) {
         return derive::has(set, si);
     }
     let you = effect_controller(w.f, w.walk, &x.ce);

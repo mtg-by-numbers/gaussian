@@ -116,9 +116,9 @@ pub(super) fn order(
     w: &mut Walk<'_, '_>,
     l: u8,
     ents: &[u8],
-    from: usize,
-    n_entries: usize,
+    (from, n_entries): (usize, usize),
     kw_from: &mut u32,
+    mem: &mut [u32],
 ) -> Result<usize, DeriveError> {
     let mut to = from;
     while to < n_entries && ce::layer_at(ents, to) <= l {
@@ -140,14 +140,14 @@ pub(super) fn order(
     while cda_end < to && ce::scope_flags_at(ents, cda_end).1 & ce::flag::CDA != 0 {
         cda_end += 1;
     }
-    layer(w, ents, from, cda_end, provider, None)?;
+    layer(w, ents, (from, cda_end), provider, None, mem)?;
     layer(
         w,
         ents,
-        cda_end,
-        to,
+        (cda_end, to),
         provider,
         (l == layer::L6).then_some(kw_from),
+        mem,
     )?;
     Ok(to)
 }
@@ -186,6 +186,7 @@ fn apply_group(
     buf: &[Entry; MAX],
     mut mask: u32,
     kw_from: &mut Option<&mut u32>,
+    mem: &mut [u32],
 ) -> Result<(), DeriveError> {
     if let Some(kf) = kw_from.as_deref_mut()
         && mask != 0
@@ -198,7 +199,7 @@ fn apply_group(
         let i = mask.trailing_zeros() as usize;
         mask &= mask - 1;
         if let Some(ep) = buf.get(i) {
-            w.apply_entry(&ep.ce)?;
+            w.apply_entry(&ep.ce, mem)?;
         }
     }
     Ok(())
@@ -211,10 +212,10 @@ fn apply_group(
 pub(super) fn layer(
     w: &mut Walk<'_, '_>,
     ents: &[u8],
-    from: usize,
-    to: usize,
+    (from, to): (usize, usize),
     provider: Provider,
     mut kw_from: Option<&mut u32>,
+    mem: &mut [u32],
 ) -> Result<(), DeriveError> {
     let n = to - from;
     if n == 0 {
@@ -260,7 +261,7 @@ pub(super) fn layer(
         }
         let chosen = pick(&waits, applied, ng);
         let mask = groups.get(chosen).copied().unwrap_or(0);
-        apply_group(w, &buf, mask, &mut kw_from)?;
+        apply_group(w, &buf, mask, &mut kw_from, mem)?;
         applied |= 1 << chosen;
     }
     Ok(())

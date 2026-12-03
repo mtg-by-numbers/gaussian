@@ -39,8 +39,14 @@ impl Walk<'_, '_> {
         o: usize,
     ) -> bool {
         if let Some(set) = ce_scope::set(e.scope) {
-            let w = self.words;
-            return derive::has(self.f.locked.get(set * w..(set + 1) * w).unwrap_or(&[]), o);
+            let stride = self.stride;
+            return derive::has(
+                self.f
+                    .locked
+                    .get(set * stride..set * stride + self.words)
+                    .unwrap_or(&[]),
+                o,
+            );
         }
         if e.scope != ce_scope::NONE {
             return self.f.resolve(e.scope) == Some(o);
@@ -149,8 +155,9 @@ impl Walk<'_, '_> {
     /// (613.6, F3): its fixed set once started, else its scope now.
     pub(super) fn members(&self, e: &CeEntry, p: &Part, fixed: Option<usize>, out: &mut [u32]) {
         let w = self.words;
+        let stride = self.stride;
         let you = effect_controller(self.f, self.walk, e);
-        let set = fixed.and_then(|k| self.sets.get(k * w..(k + 1) * w));
+        let set = fixed.and_then(|k| self.sets.get(k * stride..k * stride + w));
         // One lookup per entry, and only when some static has a filter.
         let pf = (self.pfs && e.record == crate::ce::NO_RECORD)
             .then(|| self.prog.part_filter(e.routine, e.part))
