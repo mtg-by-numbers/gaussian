@@ -56,6 +56,9 @@ pub(super) struct Active {
     rows: [Row; MAX_ACTIVE],
     /// Some kept filter tests a subtype, so candidates fill them.
     subtypes: bool,
+    /// Some kept filter tests the commander marker (CR 903.3), so candidates
+    /// read it.
+    commanders: bool,
 }
 
 impl Active {
@@ -68,6 +71,7 @@ impl Active {
             ctl: 0,
         }; MAX_ACTIVE],
         subtypes: false,
+        commanders: false,
     };
 
     /// The modifiers that change what `caster` pays (CR 601.2f): those of
@@ -140,6 +144,7 @@ impl Active {
                 };
                 a.n += 1;
                 a.subtypes |= m.filter.reads_subtypes();
+                a.commanders |= m.filter.reads_commander();
             }
         }
         Ok(())
@@ -205,7 +210,8 @@ impl Active {
     /// The candidate of a spell not yet cast: face `face` of card `card`
     /// as `caster` would cast it, with the printed characteristics of the
     /// face (a card in hand has no others, CR 601.2f) and the signature of
-    /// a card spell on the stack under `caster`'s control.
+    /// a card spell on the stack under `caster`'s control. A printed face is
+    /// no object, so it carries no commander marker (CR 903.3).
     pub(super) fn face_candidate(
         &self,
         prog: &dyn Program,
@@ -234,6 +240,7 @@ impl Active {
                 [0; gx_prog::filter::SUBTYPE_CELLS]
             },
             obj: 0,
+            commander: false,
         }
     }
 
@@ -266,6 +273,14 @@ impl Active {
                 [0; gx_prog::filter::SUBTYPE_CELLS]
             },
             obj: o.to_u32(),
+            // CR 903.3: the spell's slot keeps the marker on the stack.
+            commander: self.commanders
+                && cx
+                    .g
+                    .regions()
+                    .slots
+                    .get(usize::from(o.slot))
+                    .is_some_and(chars::is_commander),
         };
         Ok((cand, Some(e)))
     }

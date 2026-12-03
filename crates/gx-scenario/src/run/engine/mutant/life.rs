@@ -1,5 +1,6 @@
-//! `gx-scenario::run::engine::mutant::life`: the mutations of life totals (CR 119.3, 119.5, 800.4i)
-//! and of a prevented loss (CR 101.2).
+//! `gx-scenario::run::engine::mutant::life`: the mutations of life totals (CR 119.3, 119.5, 800.4i),
+//! of a prevented loss (CR 101.2), of a departed seat's draw and counters
+//! (CR 800.4a, 101.3) and of a phased-out permanent being moved (CR 702.26b).
 //! A fixture, never a game.
 
 use super::super::{Game, Layout};
@@ -8,6 +9,8 @@ use core::mem::offset_of;
 use gx_prog::op::Opcode;
 use gx_state::event::{Event, EventKind as K};
 use gx_state::store::d13_multiplayer::SeatHeader;
+use gx_state::store::ObjRef;
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 
 group! {
     Life;
@@ -23,6 +26,13 @@ group! {
     /// game, every other live seat winning: the half-departure the op once
     /// committed (CR 101.2).
     PreventedLossStillEnds,
+    /// `DRAW`, `ADD_COUNTERS` and `ADD_MANA` on a departed seat act on it
+    /// anyway: the seat draws (from an empty library), takes the counters and
+    /// gets the mana (CR 800.4a, 101.3).
+    DepartedSeatActs,
+    /// A `DESTROY` or `EXILE` of a phased-out permanent moves it anyway, as
+    /// though the phased-out permanent existed (CR 702.26b).
+    PhasedOutMoved,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -49,6 +59,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PreventedLossStillEnds,
         &["101.2"],
         &["a-seat-that-cannot-lose-keeps-everything"],
+    ),
+    (
+        M::DepartedSeatActs,
+        &["101.3"],
+        &["a-departed-seat-draws-nothing-and-gets-no-counters-or-mana"],
+    ),
+    (
+        M::PhasedOutMoved,
+        &["702.26b"],
+        &["a-phased-out-permanent-is-not-destroyed-or-exiled"],
     ),
 ];
 
@@ -119,8 +139,73 @@ impl<G: Layout> Game<G> {
                     .ok()?;
                 Some(1)
             }
+            // CR 800.4a broken: a departed seat still draws a card (its
+            // library is empty, so the row names no object).
+            (Mutation::DepartedSeatActs, Opcode::Draw) => {
+                let s = self.seat_operand(regs[0])?;
+                if !self.departed(s) {
+                    return None;
+                }
+                self.emit(Event::draw(0, s, 0)).ok()?;
+                Some(1)
+            }
+            // CR 800.4a broken: a departed seat still takes counters.
+            (Mutation::DepartedSeatActs, Opcode::AddCounters) => {
+                let s = self.seat_operand(regs[0])?;
+                if !self.departed(s) {
+                    return None;
+                }
+                let c = regs[1] | regs[2] << 8;
+                self.emit(Event::new(K::AddCounters, 0).with_seat(s).with_c(c))
+                    .ok()?;
+                Some(1)
+            }
+            // CR 702.26b broken: a phased-out permanent is destroyed or
+            // exiled as though it existed, its own move row and all.
+            (Mutation::PhasedOutMoved, Opcode::Destroy | Opcode::Exile) => {
+                let o = ObjRef::from_u32(regs[0]);
+                let n = self.g.regions().n;
+                let owner = {
+                    let r = self.g.regions();
+                    let s = r.slots.get(usize::from(o.slot))?;
+                    if s.incarnation != o.incarnation
+                        || s.zone != zone::battlefield(n)
+                        || s.status & status::PHASED_OUT == 0
+                    {
+                        return None;
+                    }
+                    s.owner()
+                };
+                let (to, cause) = if code == Opcode::Destroy {
+                    (zone::graveyard(usize::from(owner)), Cause::Destroy)
+                } else {
+                    (zone::exile(n), Cause::Exile)
+                };
+                self.emit(Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Top), cause))
+                    .ok()?;
+                Some(1)
+            }
             _ => None,
         }
+    }
+
+    /// `regs[0]` as the departed-seat mutations read it: a seat operand of
+    /// this game, or `None` for an object or a seat past the table.
+    fn seat_operand(&self, v: u32) -> Option<u8> {
+        let s = u8::try_from(v).ok().filter(|_| v < 0x1_0000)?;
+        (s < self.seats && s < 8).then_some(s)
+    }
+
+    /// Whether seat `s` has left the game (`13-seat-header.toml`, CR 800.4a).
+    fn departed(&mut self, s: u8) -> bool {
+        let mask = self
+            .g
+            .regions()
+            .header.seat_fields
+            .get(offset_of!(SeatHeader, left))
+            .copied()
+            .unwrap_or(0);
+        mask & (1u8 << s) != 0
     }
 
     /// After an `op`, under `LifeUnchanged`, every life total is put back.

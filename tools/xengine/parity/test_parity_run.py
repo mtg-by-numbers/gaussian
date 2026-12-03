@@ -2,6 +2,7 @@
 
     python3 -I -m unittest tools/xengine/parity/test_parity_run.py
 """
+import hashlib
 import json
 import os
 import stat
@@ -46,6 +47,20 @@ def parse_deck(p):
 name = os.environ["MOCK_NAME"]
 cfg = json.loads(os.environ.get("MOCK_CFG", "{}"))
 
+def bump(path):
+    n = 0
+    if path:
+        if os.path.exists(path):
+            try:
+                n = int(open(path).read().strip() or "0")
+            except ValueError:
+                n = 0
+        with open(path, "w") as fh:
+            fh.write(str(n + 1))
+    return n
+
+invocation = bump(cfg.get("state"))
+
 args = sys.argv[1:]
 if cfg.get("argv_log"):
     with open(cfg["argv_log"], "a") as fh:
@@ -67,6 +82,15 @@ while i < len(args):
 seats = int(opts.get("seats", "4"))
 decks_dir = opts.get("decks", "")
 deck_files = sorted(f for f in os.listdir(decks_dir) if f.endswith(".txt")) if decks_dir and os.path.isdir(decks_dir) else []
+
+if cfg.get("deck_log"):
+    h = hashlib.sha256()
+    for fn in deck_files:
+        h.update(fn.encode("utf-8"))
+        with open(os.path.join(decks_dir, fn), "rb") as fh:
+            h.update(fh.read())
+    with open(cfg["deck_log"], "a") as fh:
+        fh.write(h.hexdigest() + "\n")
 
 if opts.get("census"):
     c_out = opts["census-out"]
@@ -114,16 +138,23 @@ if opts.get("check"):
 
 games = int(opts.get("games", "0"))
 policy = opts.get("policy", "canon-fixed")
+
+if seats in cfg.get("exit2_seats", []):
+    print(f"mock {name}: canonical driver does not take {seats} seats", file=sys.stderr)
+    sys.exit(2)
+
 trace_path = opts.get("trace", "")
 start_out = opts.get("start-out", "")
 facts_out = opts.get("facts-out", "")
 facts_in = opts.get("facts", "")
 start_in = opts.get("start", "")
 
-if policy == "canon-heuristic" and name in ("third-party", "third-party-lto"):
+has_heuristic = policy == "canon-heuristic"
+skip_heuristic = has_heuristic and name in ("third-party", "third-party-lto")
+if skip_heuristic and not cfg.get("accept_heuristic"):
     print(f"mock {name}: canon-heuristic unsupported", file=sys.stderr)
     sys.exit(2)
-if policy == "canon-heuristic":
+if has_heuristic:
     if not facts_in or not os.path.isfile(facts_in):
         print(f"mock {name}: canon-heuristic needs facts file", file=sys.stderr)
         sys.exit(2)
@@ -189,8 +220,10 @@ for g in range(games):
         out_lines.append(f"B\t{g}\t0\t{vh:016x}")
         if opts.get("trace-verbose"):
             out_lines.append(f"U\t{g}\t0\t{vb.hex()}")
-    # Cast dealt card at seat 0 pos 1 (first card in hand) if present.
-    ref = 16 + 1
+    # Cast the card at this invocation's deck position: a test that wants a new chance card
+    # on every parity round gives a fresh position per invocation.
+    positions = cfg.get("cast_positions") or [1]
+    ref = 16 + int(positions[invocation % len(positions)])
     act = (0x30 << 56) | (ref << 40) | 1
     chosen = 1 if (cfg.get("diverge_policy") and policy == "canon-random" and g == 0) else 0
     if cfg.get("corrupt_perf") and not trace_path and policy == cfg["corrupt_perf"]:
@@ -204,7 +237,7 @@ for g in range(games):
         order = sd["commanders"] + sd["hand"] + sd["library"]
         stem = os.path.splitext(os.path.basename(sd["deck"]))[0]
         cast_card = decks_map[stem][order[1]]
-        if cast_card in cfg.get("runtime_chance", []):
+        if cast_card in cfg.get("runtime_chance", []) or cfg.get("chance_always"):
             out_lines.append(f"X\t{g}\t1\tchance\trandom result after the deal")
     e0 = f"E\t{g}\t0\t5\t1\t2\t0"
     roll = roll_line(roll, e0)
@@ -225,6 +258,52 @@ print(json.dumps({
     "trace_hash": f"{fold:016x}",
 }))
 '''
+
+
+MOCK_PERF = r'''#!/usr/bin/env bash
+# Minimal `perf stat` stand-in: sleeps (so a wrapper inside a timed window shows up), runs
+# the command, then reports fixed instruction and cycle counts.
+out=""
+cmd=()
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		-o) out=$2; shift 2 ;;
+		--) shift; cmd=("$@"); break ;;
+		*) shift ;;
+	esac
+done
+sleep "${MOCK_PERF_SLEEP:-0.5}"
+rc=0
+if [[ ${#cmd[@]} -gt 0 ]]; then
+	"${cmd[@]}" || rc=$?
+fi
+line_i="${MOCK_PERF_INSTRUCTIONS:-123456789}"
+line_c="${MOCK_PERF_CYCLES:-987654321}"
+if [[ -n "$out" ]]; then
+	printf '%s,,instructions:u,0,100.00,\n%s,,cycles:u,0,100.00,\n' "$line_i" "$line_c" >"$out"
+else
+	printf '%s,,instructions:u,0,100.00,\n%s,,cycles:u,0,100.00,\n' "$line_i" "$line_c" >&2
+fi
+exit "$rc"
+'''
+
+
+def dir_digest(path):
+    """Digest of a deck directory, hashed the way the mock engine's `deck_log` hashes it."""
+    h = hashlib.sha256()
+    for fn in sorted(f for f in os.listdir(path) if f.endswith(".txt")):
+        h.update(fn.encode("utf-8"))
+        with open(os.path.join(path, fn), "rb") as fh:
+            h.update(fh.read())
+    return h.hexdigest()
+
+
+def write_mock_perf(dirpath):
+    path = os.path.join(dirpath, "perf")
+    with open(path, "w") as fh:
+        fh.write(MOCK_PERF)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return path
 
 
 def make_wrapper(dirpath, name, cfg):
@@ -308,10 +387,10 @@ class ParityRunTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_pcr(self, *args):
+    def run_pcr(self, *args, env=None):
         return subprocess.run(
             [sys.executable, "-I", RUN_PY, *args],
-            capture_output=True, text=True,
+            capture_output=True, text=True, env=env,
         )
 
     def test_parity_and_perf_valid_rows(self):
@@ -649,6 +728,133 @@ class ParityRunTests(unittest.TestCase):
         self.assertIn(f"--trace dirac={os.path.join(out, 'parity', 'dirac.heuristic.trace')}", txt)
         self.assertIn(f"--out {os.path.join(out, 'parity-heuristic.json')}", txt)
         self.assertFalse(os.path.exists(os.path.join(out, "start.jsonl")))
+
+    def test_heuristic_timed_rows_omit_third_party(self):
+        decks = os.path.join(self.root, "decks2")
+        out = os.path.join(self.root, "out-heur-3p")
+        write_standin_decks(decks, seats=2)
+        gx = make_wrapper(self.root, "gaussian", {})
+        # A driver that takes the canon-heuristic flag but has no row for it: the timed sweep
+        # must skip it exactly as the parity phase does.
+        tp = make_wrapper(self.root, "third-party", {"accept_heuristic": True})
+
+        r = self.run_pcr(
+            "--parity", "--seats", "2", "--out", out, "--decks", decks,
+            "--parity-py", PARITY_PY, "--games", "2", "--parity-games", "4",
+            "--rounds", "1", "--sweep", "1", "--instructions", "none",
+            "--perf-policies", "canon-heuristic canon-fixed",
+            f"gaussian={gx}", f"third-party={tp}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        # The third-party driver has no canon-heuristic: no timed row, no sweep row, and the
+        # skip is recorded the way the parity phase records it.
+        self.assertNotIn("third-party", doc["summary_by_policy"]["canon-heuristic"])
+        self.assertIn("gaussian", doc["summary_by_policy"]["canon-heuristic"])
+        self.assertIn("third-party", doc["summary_by_policy"]["canon-fixed"])
+        self.assertTrue(doc["summary_by_policy"]["canon-fixed"]["third-party"]["valid"])
+        self.assertEqual(
+            doc["parity"]["skipped_by_policy"]["canon-heuristic"]["third-party"],
+            "two-seat driver, no bot view yet; owner question D-XB2",
+        )
+        self.assertFalse([s for s in doc["sweep"] if s["engine"] == "third-party"])
+        self.assertIn("third-party: sweep (canon-heuristic) skipped", r.stdout)
+
+    def test_chance_filter_that_never_converges_stops_the_run(self):
+        decks = os.path.join(self.root, "decks-chance")
+        out = os.path.join(self.root, "out-chance-loop")
+        relics = [f"Standin Relic {k:02d}" for k in range(1, 19)]
+        write_standin_decks(decks, extra_cards=relics, seats=4)
+        state = os.path.join(self.root, "mock-state")
+        deck_log = os.path.join(self.root, "deck-digests.txt")
+        gx = make_wrapper(self.root, "gaussian", {
+            "state": state,
+            "chance_always": True,
+            "cast_positions": list(range(1, 19)),
+            "deck_log": deck_log,
+        })
+
+        r = self.run_pcr(
+            "--parity", "--seats", "4", "--out", out, "--decks", decks,
+            "--parity-py", PARITY_PY, "--parity-games", "6", "--games", "1",
+            "--rounds", "1", "--sweep", "1", "--instructions", "none",
+            f"gaussian={gx}",
+        )
+        self.assertNotEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        self.assertIn("chance filter did not converge in 3 rounds:", r.stderr)
+        # The run stops before the timed rounds and before the last round's filter rewrites decks.
+        self.assertFalse(os.path.exists(os.path.join(out, "results.json")))
+        self.assertNotIn("round 1/1", r.stdout)
+        with open(os.path.join(out, "excluded.tsv"), encoding="utf-8") as fh:
+            rows = [ln.split("\t") for ln in fh.read().splitlines() if ln.strip()][1:]
+        # A new chance card in every one of the three rounds (four decks per round), and the last
+        # round's card is listed in excluded.tsv without being filtered out of the traced decks.
+        self.assertEqual(len(rows), 12, rows)
+        with open(os.path.join(out, "parity", "decks", "deck-1.txt"), encoding="utf-8") as fh:
+            deck_txt = fh.read()
+        flagged = [r[1] for r in rows if r[0] == "deck-1"]
+        self.assertEqual(len(flagged), 3, flagged)
+        # Two rounds were applied; the third round's rewrite never happened.
+        self.assertEqual(len([c for c in flagged if f"1 {c}\n" in deck_txt]), 1, flagged)
+        with open(deck_log, encoding="utf-8") as fh:
+            last_traced = [ln for ln in fh.read().splitlines() if ln.strip()][-1]
+        self.assertEqual(dir_digest(os.path.join(out, "parity", "decks")), last_traced)
+
+    def test_two_seat_parity_skips_four_seat_only_gorge(self):
+        decks = os.path.join(self.root, "decks2")
+        out = os.path.join(self.root, "out-gorge2")
+        write_standin_decks(decks, seats=2)
+        gx = make_wrapper(self.root, "gaussian", {})
+        go = make_wrapper(self.root, "gorge", {"exit2_seats": [2]})
+
+        r = self.run_pcr(
+            "--parity-only", "--seats", "2", "--out", out, "--decks", decks,
+            "--parity-py", PARITY_PY, "--parity-games", "2",
+            f"gaussian={gx}", f"gorge={go}",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        self.assertNotIn("exited 2", r.stderr)
+        self.assertIn("parity: skipping gorge", r.stdout)
+        with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertEqual(
+            doc["parity"]["skipped_engines"]["gorge"],
+            "canonical driver seats 4 only (run uses --seats 2)",
+        )
+        self.assertNotIn("gorge", doc["parity"]["canon-fixed"]["engines"])
+        self.assertFalse(os.path.exists(os.path.join(out, "parity", "gorge.fixed.trace")))
+
+    def test_zero_game_floor_excludes_perf_wrapper(self):
+        decks = os.path.join(self.root, "decks2")
+        out = os.path.join(self.root, "out-floor")
+        write_standin_decks(decks, seats=2)
+        perf_bin = os.path.join(self.root, "perfbin")
+        os.makedirs(perf_bin, exist_ok=True)
+        write_mock_perf(perf_bin)
+        env = dict(os.environ, **{
+            "PATH": perf_bin + os.pathsep + os.environ.get("PATH", ""),
+            "MOCK_PERF_SLEEP": "0.5",
+            "MOCK_PERF_INSTRUCTIONS": "123456789",
+            "MOCK_PERF_CYCLES": "987654321",
+        })
+        gx = make_wrapper(self.root, "gaussian", {})
+
+        r = self.run_pcr(
+            "--out", out, "--decks", decks, "--games", "2", "--rounds", "1",
+            "--sweep", "1", "--instructions", "perf", "--min-games", "2",
+            "--max-games", "2", f"gaussian={gx}", env=env,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr + "\n" + r.stdout)
+        with open(os.path.join(out, "results.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertTrue(doc["host"]["instructions"])
+        # The floor's wall clock must be the engine's, not the sleeping perf wrapper's; its
+        # counters still come from perf's second zero-game pass.
+        self.assertLess(doc["startup"]["gaussian"]["floor_wall_s"], 0.25)
+        self.assertEqual(doc["floor"]["gaussian"]["instructions"], 123456789)
+        self.assertEqual(doc["floor"]["gaussian"]["cycles"], 987654321)
+        self.assertEqual(doc["startup"]["gaussian"]["floor_instructions"], 123456789)
 
     def test_self_check_aborts_on_self_divergence(self):
         decks = os.path.join(self.root, "decks")

@@ -191,6 +191,7 @@ fn where_of(
         ("another", _) => Where::Another,
         ("attached", _) => Where::Attached,
         ("not-attached", _) => Where::NotAttached,
+        ("commander", _) => Where::Commander,
         ("subtype", _) => Where::Subtype(next("a subtype name")?),
         ("not-subtype", _) => Where::NotSubtype(next("a subtype name")?),
         ("with", _) => {

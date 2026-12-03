@@ -1,0 +1,30 @@
+# A regeneration shield replaces destruction of an attacking creature: it is
+# removed from combat, stays tapped, and remains on the battlefield (CR 701.19a).
+scenario regeneration-removes-an-attacker-from-combat
+cites 701.19 701.19a
+source cr-rule 701.19a
+seats 2
+format duel
+tag replace combat
+def "Moss Cub" creature 2/2
+
+[setup]
+card p1 battlefield "Moss Cub" as @bear
+regen @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @bear p2
+p2 op DESTROY @bear
+
+[expect]
+out-of-combat @bear
+tapped @bear
+zone @bear battlefield
+live @bear
+events ShieldUse 1

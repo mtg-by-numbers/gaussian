@@ -98,7 +98,7 @@ Every object operand uses one convention — slot + 16 (`gx_core::legal::operand
 resolved through `gx_core::legal::operand::object_base`, shared with `gx-server`):
 
 <details>
-<summary>Full numbers: the CHOOSE operands, 6 rows</summary>
+<summary>Full numbers: the CHOOSE operands, 7 rows</summary>
 
 | Operand | Posed by (gx-core `control/`) | Decoded as |
 |---|---|---|
@@ -107,6 +107,7 @@ resolved through `gx_core::legal::operand::object_base`, shared with `gx-server`
 | library | `choose/library.rs` (`Topic::Library`): a search's finds, a scry's or surveil's cards | the card the seat knows (its `LookAt` mark) as its card id and its place among its known copies, never a slot; `Unlisted` if unknown |
 | seat | the starting-seat choice in `game.rs`, `Topic::Plain` in `resolve`, and battle-protector choices in `sba.rs` | an absolute seat, made relative |
 | number | modes, X, shares; combat damage amounts (`Choose` kind `DAMAGE` in `combat/assign.rs`); yes or no; the 903.9a offer in `commander.rs`; a replacement entry in `replace.rs` | a value |
+| name | `choose/name.rs` (`Choose` kind `NAME`, CR 201.4, 709.4a, 710.5, 712.16, 716.5) | the `u32` card-name id at index `n` of `Pending::names` (`Program::choosable_names`) as `value` (-1 if out of range) |
 | unknown | any other frame | names nothing listed (`Unlisted`), no value |
 
 </details>
@@ -292,7 +293,8 @@ Forge, XMage and phase.rs: absent; none defines a pluggable encoder contract.
 None: no rule is designed here. The tests are `gx-encode` `tests/schema.rs` (the
 byte order and test vector), `tests/registry.rs` (refusals, order, resolve),
 `tests/view_fixes.rs` (a reused buffer, another seat's decision, operands by frame, on
-hand-built stores), `tests/conformance.rs` (the kit on real games, the plug-in path,
+hand-built stores), `tests/choose_name.rs` (`Choose` kind `NAME`, one option row per
+name with its name id as `value`), `tests/conformance.rs` (the kit on real games, the plug-in path,
 a hidden object in a listed zone) and `gx-infer`
 `tests/net_header.rs` (each header refusal).
 

@@ -294,7 +294,9 @@ effect, type loss (the combat check), phasing and regeneration.
 | 84 | damage | `DeathtouchSeen` | a obj | `DEATHTOUCHED` | 704.5h, 702.2b: the state-based check read the object's deathtouch mark; it clears the mark, whether or not the destroy happens, so a later check never destroys on a mark it already read; the marked damage stays |
 | 85 | effect | `PendingLki` | c pending record | `PENDING`, `LKI` | 603.3, 608.2h, 702.33d: captures a source LKI image (32-word staged payload) onto a live pending trigger whose `source_lki` is `NO_LKI` when its source leaves its zone before `TriggerPut` |
 | 86 | effect | `ShieldAdd` | c shield record, a payload offset of the staged record | `SHIELDS` | 615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record |
-| 87 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
+| 87 to 88 | none | free | | | ordinary growth; claimed by queued brief I437 (`MarkOpen`, `MarkClose`) |
+| 89 | effect | `TargetLki` | a payload offset of the staged image, b the resolving object, c target index i | `CONTROL` | 608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (32-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail |
+| 90 to 95 | none | free | | | ordinary growth; the ordinal test fails a 97th kind |
 | 96 | deferred | `StickerPut` | a obj, c sticker record | `STICKERS` | reserved for Stickers (123.3, 123.3d), [15](15-everything-in.md) |
 | 97 | deferred | `StickerRemove` | c sticker record | `STICKERS` | reserved for Stickers (123.5) |
 | 98 | deferred | `OwnerChange` | a obj, seat | `OWNER`, `CHARS_BASE` | reserved for Ante (407.4, 800.4n) |

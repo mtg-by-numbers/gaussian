@@ -12,16 +12,19 @@
 use super::{BF, Bench, big};
 use gx_log::replay::{Record, verify};
 use gx_state::event::emit::{
-    NO_LKI, RECORD_WORDS, SHIELD_WORDS, TRIG_LKI_WORDS, TRIG_RECORD_WORDS, bytes_to_words,
-    delayed_to_bytes, pend, pending_to_bytes, record_to_words, shield_to_words,
+    NO_BODY, NO_LKI, RECORD_WORDS, RESOLVE_KIND, RESOLVE_OBJ, SHIELD_WORDS, TRIG_LKI_WORDS,
+    TRIG_RECORD_WORDS, bytes_to_words, delayed_to_bytes, frame_bytes, frame_set, pend,
+    pending_to_bytes, record_to_words, set_tail, shield_to_words,
 };
 use gx_state::event::{Event, EventKind as K, emit, next_batch, open_mark, rollback, tally};
-use gx_state::journal::Full;
+use gx_state::journal::{Full, NoJournal};
+use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::d07_replacement::Shield;
 use gx_state::store::d08_triggers::{Delayed, Pending};
 use gx_state::store::n4;
-use gx_state::zone::{Cause, DREW_EMPTY};
+use gx_state::zone::{self, Cause, DREW_EMPTY, Pos};
 
 type St = n4::Store;
 type Rec = Record<St>;
@@ -252,6 +255,57 @@ fn a_pend_with_two_distinct_images_replays() {
             &pending_words(&[7, 9]),
         );
         b.check(1, ev, &pending_words(&[9, 7]), "image order");
+    });
+}
+
+/// Prepares a spell on the stack and an innermost `Resolve` frame with a
+/// two-entry target LKI tail so `TargetLki` can write either entry.
+fn prep_resolve_lki(st: &mut St) {
+    st.create(FREE as u16, 3000, 0, 0, zone::hand(0), Pos::Bottom)
+        .expect("hand");
+    let hand = st.obj(FREE as u16).expect("obj").to_u32();
+    let mut d = Box::new(n4::Derived::ZERO);
+    let mut run =
+        |ev: Event| emit::<NoJournal, (), St>(st, &mut d, &mut (), &ev, &[]).expect("prep");
+    let spell = run(Event::new(K::PushSpell, 1).with_a(hand).with_seat(0)).to_u32();
+    let push = |size: usize, kind: u8| {
+        Event::new(K::FramePush, 0)
+            .with_a(NO_BODY)
+            .with_c(frame_bytes(kind, size, 0))
+    };
+    run(push(16, 0));
+    run(push(FrameResolve::SIZE + 8 + 2 * Lki::SIZE, RESOLVE_KIND));
+    let t = 16 + FrameResolve::SIZE;
+    let mut set = |at: usize, width: usize, v: u64| {
+        run(Event::new(K::FrameSet, 0)
+            .with_b(v as u32)
+            .with_a((v >> 32) as u32)
+            .with_c(frame_set(at as u16, width)));
+    };
+    set(16 + RESOLVE_OBJ, 4, u64::from(spell));
+    set(t + set_tail::K, 1, 0);
+    set(t + set_tail::LKI_N, 1, 2);
+}
+
+/// `TargetLki` (CR 608.2h, 400.7): a target's LKI image written into the
+/// innermost `Resolve` frame's target LKI tail.
+#[test]
+fn target_lki_replays() {
+    big(|| {
+        let mut b = Bench::with(prep_resolve_lki);
+        let spell = b.obj(b.live.zone_slots(zone::stack(4))[0]);
+        let image = vec![7u16; TRIG_LKI_WORDS];
+        let ev = b.emit(
+            |id| {
+                Event::new(K::TargetLki, id)
+                    .with_a(0)
+                    .with_b(spell)
+                    .with_c(0)
+            },
+            &image,
+        );
+        b.check(1, ev, &[8u16; TRIG_LKI_WORDS], "LKI image");
+        b.check(1, ev.with_c(1), &image, "target index");
     });
 }
 

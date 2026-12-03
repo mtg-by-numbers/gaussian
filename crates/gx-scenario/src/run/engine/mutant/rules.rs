@@ -14,6 +14,9 @@ group! {
     Rules;
     /// A "one or more" trigger triggers once per object (CR 603.2c).
     BatchTriggerPerObject,
+    /// A single-event trigger reads an event group of no members, as if the
+    /// group needed a batch word (CR 603.2).
+    SingleEventGroupDropped,
     /// An op over several objects emits one batch per object, so a leaving
     /// watcher no longer looks back at the others (CR 603.10a).
     BatchSplit,
@@ -49,9 +52,9 @@ group! {
     /// A compiled trigger's "this" test is dropped: "when this creature
     /// enters" triggers on any object's move (CR 603.6a).
     TriggerSourceIgnored,
-    /// A trigger matches the wrong event: a dies trigger reads as an
-    /// enters trigger, a per-recipient damage word as a blocks trigger
-    /// (CR 603.2).
+    /// A trigger matches the wrong event: an enters trigger reads as a dies
+    /// trigger and the other way round, and a per-recipient damage word as a
+    /// blocks trigger (CR 603.2).
     TriggerEventMisread,
     /// A leaves-the-battlefield trigger does not trigger; other triggers do (CR 603.6c).
     LeaveTriggersIgnored,
@@ -104,15 +107,29 @@ pub const ALL: &[(M, &[&str])] = &[
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact: other scenarios
-/// citing 603.2 have no per-recipient damage trigger to break.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::PerRecipientPerSource,
-    &["603.2"],
-    &[
-        "dealt-damage-by-two-sources-triggers-once",
-        "a-creature-dealt-lethal-damage-by-two-blockers-triggers-once",
-    ],
-)];
+/// citing 603.2 have neither a per-recipient damage trigger to break nor a
+/// group read that has no batch word.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PerRecipientPerSource,
+        &["603.2"],
+        &[
+            "dealt-damage-by-two-sources-triggers-once",
+            "a-creature-dealt-lethal-damage-by-two-blockers-triggers-once",
+        ],
+    ),
+    // Only a scenario whose trigger reads a single-event group reads the
+    // empty one, so the row names its two guards rather than every 603.2
+    // scenario (16-scenarios.md, "A mutant").
+    (
+        M::SingleEventGroupDropped,
+        &["603.2"],
+        &[
+            "a-single-enters-trigger-acts-on-that-creature",
+            "a-single-dies-trigger-reads-its-held-image",
+        ],
+    ),
+];
 
 /// The upkeep, untap, draw and cleanup indexes of `dsl::STEPS`.
 const UNTAP: u8 = 0;

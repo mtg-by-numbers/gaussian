@@ -26,8 +26,12 @@ use gx_state::scratch::n4::Scratch;
 use gx_state::zone;
 use gx_view::ce::part::Program;
 
-use crate::canon_state::{CountingRng, RefTable, SeatDeck, TraceOut, canon_step, snapshot_deal};
-use crate::canon_view::{FactsTable, ViewAtArgs, ViewBuffers, ViewError, view_at};
+use crate::canon_state::{
+    CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, canon_step, snapshot_deal,
+};
+use crate::canon_view::{
+    FactsTable, ViewAtArgs, ViewBuffers, ViewError, overlay_controllers, view_at,
+};
 
 /// Which canonical policy a parity game runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,6 +137,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     facts: Option<&'a FactsTable>,
     mulligans: [u8; MAX_SEATS],
     pub(super) views: ViewBuffers,
+    /// Reusable capture behind every `S` record (no per-sync allocation).
+    sync_proj: ProjBuffers,
     commanders: [u8; MAX_SEATS],
     k: u32,
     canon: u32,
@@ -148,6 +154,18 @@ pub(super) struct CanonSession<'a, P: Program> {
     pub(super) used_mana: Vec<u32>,
     mana_plan: ManaPlan,
     opts: Vec<u64>,
+    /// The candidate list of the decision being posed, reused across calls.
+    pub(super) cands: Vec<Cand>,
+    /// Scratch `(ref, slot, native index, native code, target)` attacker rows.
+    atk_rows: Vec<(u16, u16, u16, u32, gx_core::legal::operand::Ref)>,
+    /// The attacks the policy chose, in ascending slot.
+    atk_chosen: Vec<(u16, u32)>,
+    /// Scratch `(ref, slot, native index, native code, attacker row)` blocker rows.
+    blk_rows: Vec<(u16, u16, u16, u32, u32)>,
+    /// The blockers already posed in this declaration.
+    asked: Vec<u16>,
+    /// Per-source trigger counts over the posed listing.
+    src_occ: Vec<(u16, u16)>,
     out: TraceOut,
     kinds: Option<&'a mut crate::Kinds>,
 }
@@ -203,6 +221,7 @@ pub fn play_canon<P: Program>(
         facts,
         mulligans: [0; MAX_SEATS],
         views: ViewBuffers::default(),
+        sync_proj: ProjBuffers::default(),
         commanders,
         k: 0,
         canon: 0,
@@ -218,6 +237,12 @@ pub fn play_canon<P: Program>(
         used_mana: Vec::new(),
         mana_plan: ManaPlan::empty(),
         opts: Vec::new(),
+        cands: Vec::new(),
+        atk_rows: Vec::new(),
+        atk_chosen: Vec::new(),
+        blk_rows: Vec::new(),
+        asked: Vec::new(),
+        src_occ: Vec::new(),
         out: TraceOut::new(cfg.game_idx, cfg.record_trace, cfg.verbose),
         kinds,
     };
@@ -333,8 +358,18 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
+    /// Emits one `S` record: the store's canonical projection with every
+    /// battlefield entry's controller replaced by its layer-2 `chars`
+    /// controller (CR 613.1b), the same overlay the bot view applies.
     fn emit_sync(&mut self) {
-        self.out.sync(self.k, self.g, &mut self.refs, self.seats);
+        let mut proj = std::mem::take(&mut self.sync_proj);
+        proj.capture(self.g, &mut self.refs, self.seats, None);
+        let res = overlay_controllers(self.g, self.d, self.x, self.book, &mut proj);
+        self.sync_proj = proj;
+        match res {
+            Ok(()) => self.out.sync_from(self.k, &self.sync_proj),
+            Err(err) => self.stop_view_err(err),
+        }
     }
 
     fn canon_ctx(&mut self, seat: u8) -> CanonCtx {
@@ -396,12 +431,21 @@ impl<P: Program> CanonSession<'_, P> {
         )
     }
 
-    pub(super) fn pose_canon(
+    /// Poses the candidates the caller just encoded into `self.cands`; the
+    /// list keeps its capacity for the next decision.
+    pub(super) fn pose_canon(&mut self, seat: u8, dec_kind: u8, purpose: u64) -> Option<Cand> {
+        let mut cands = std::mem::take(&mut self.cands);
+        let res = self.pose_cands(seat, dec_kind, purpose, &mut cands);
+        self.cands = cands;
+        res
+    }
+
+    fn pose_cands(
         &mut self,
         seat: u8,
         dec_kind: u8,
         purpose: u64,
-        mut cands: Vec<Cand>,
+        cands: &mut [Cand],
     ) -> Option<Cand> {
         if self.stopped {
             return None;
@@ -426,7 +470,7 @@ impl<P: Program> CanonSession<'_, P> {
         let mut opts = std::mem::take(&mut self.opts);
         opts.clear();
         opts.extend(cands.iter().map(|c| c.code));
-        let res = self.pose_canon_opts(seat, dec_kind, purpose, &cands, &opts);
+        let res = self.pose_canon_opts(seat, dec_kind, purpose, cands, &opts);
         self.opts = opts;
         res
     }
@@ -601,10 +645,10 @@ impl<P: Program> CanonSession<'_, P> {
     fn handle_priority(&mut self, d: Decision) -> Result<Outcome, StepError> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
-        let mut cands = Vec::with_capacity(n);
+        self.cands.clear();
         for (i, &c) in buf[..n].iter().enumerate() {
             match self.encode_priority_code(c) {
-                Ok(Some(code)) => cands.push(Cand {
+                Ok(Some(code)) => self.cands.push(Cand {
                     code,
                     native_idx: i as u16,
                     native_code: c,
@@ -616,7 +660,7 @@ impl<P: Program> CanonSession<'_, P> {
                 }
             }
         }
-        let Some(ch) = self.pose_canon(d.answerer, kind::PRIORITY, 0, cands) else {
+        let Some(ch) = self.pose_canon(d.answerer, kind::PRIORITY, 0) else {
             return Ok(Outcome::Decision(d));
         };
         match unpack(ch.code).act {
@@ -630,7 +674,7 @@ impl<P: Program> CanonSession<'_, P> {
     fn handle_mulligan(&mut self, d: Decision) -> Result<Outcome, StepError> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
-        let mut cands = Vec::with_capacity(n);
+        self.cands.clear();
         for (i, &c) in buf[..n].iter().enumerate() {
             let code = match decode(c) {
                 Action::Keep => pack(act::KEEP, 0, 0, 0, 0),
@@ -640,13 +684,13 @@ impl<P: Program> CanonSession<'_, P> {
                     return Ok(Outcome::Decision(d));
                 }
             };
-            cands.push(Cand {
+            self.cands.push(Cand {
                 code,
                 native_idx: i as u16,
                 native_code: c,
             });
         }
-        let Some(ch) = self.pose_canon(d.answerer, kind::MULLIGAN, 0, cands) else {
+        let Some(ch) = self.pose_canon(d.answerer, kind::MULLIGAN, 0) else {
             return Ok(Outcome::Decision(d));
         };
         if unpack(ch.code).act == act::MULLIGAN {

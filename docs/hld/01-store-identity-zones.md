@@ -230,7 +230,7 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 **Scratch** (per thread, sized at the largest seat count the thread runs)
 
 <details>
-<summary>Full numbers: byte ledger, 15 rows</summary>
+<summary>Full numbers: byte ledger, 16 rows</summary>
 
 | Record | Holds | Owner | Size | 4 seats | 8 seats | Why |
 |---|---|---|---|---:|---:|---|
@@ -248,7 +248,8 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | LKI copies | batch phase 2: pre-batch `ChEntry` of each departing member | [03](03-events-journal.md), [08](08-triggers.md) | 48 B x S/8 | 3,840 | 7,680 | worst case: 20 a seat, the wipe's 10 departures twice over (CR 603.10a) |
 | look-back matches | batch phase 2: entry, member and LKI index per match | [08](08-triggers.md) | 8 B x S/4 | 1,280 | 2,560 | worst case: one per pending row, 40 a seat |
 | zeta tables | Hall test over 64 subsets: four attribute bins and the demand table | [05](05-cast-resolve.md) | 5 x 64 x 2 B | 640 | 640 | 6 cost attributes, 64 subsets |
-| **total** | | | | **137,720** | **268,640** | |
+| replacement batch rows | the staged rows and applied sets of one replacement batch | [07](07-replacement.md) | 16 B x 184 + 40 B x 184 | 10,304 | 10,304 | `MAX_ROWS` |
+| **total** | | | | **148,024** | **278,944** | |
 
 </details>
 
@@ -257,7 +258,7 @@ Inside `mana_potential`, the activation sets take 2,976 of the region's 8,832 by
 | store | 127,680 | 254,400 | 131,072 at four seats (97.4%, 3,392 B left); eight seats measured ([D17](00-decisions.md)) |
 | `derived` | 99,816 | 199,256 | no target; copied by every fork |
 | fork (store + `derived`) | 227,496 | 453,656 | one store-slab block ([14](14-speed-alloc.md)) |
-| `Scratch` | 137,720 | 268,640 | one per thread, never forked |
+| `Scratch` | 148,024 | 278,944 | one per thread, never forked |
 
 <a id="bookkeeping-worst-cases"></a>**Bookkeeping worst cases.** The design case is a
 Commander table: each seat has a 99-card deck and a commander, 39 cards in the

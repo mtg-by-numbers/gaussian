@@ -39,6 +39,12 @@ note = "ordinary growth"
 
 [[free]]
 start = 87
+end = 88
+reserved = false
+note = "ordinary growth; claimed by queued brief I437 (MarkOpen, MarkClose)"
+
+[[free]]
+start = 90
 end = 95
 reserved = false
 note = "ordinary growth; the ordinal test fails a 97th kind"
@@ -730,3 +736,11 @@ group = "effect"
 writes = ["SHIELDS"]
 payload = [{ operand = "c", width = 24, means = "shield record" }, { operand = "a", width = 32, means = "payload offset of the staged record" }]
 names = "615.1a, 615.7: a prevention effect creates a shield: takes a free row of the shield pool and writes the staged record"
+
+[[kind]]
+ordinal = 89
+name = "TargetLki"
+group = "effect"
+writes = ["CONTROL"]
+payload = [{ operand = "a", width = 32, means = "payload offset of the staged image" }, { operand = "b", width = 32, means = "the resolving object" }, { operand = "c", width = 24, means = "target index i" }]
+names = "608.2h, 400.7: a target of the resolving object leaves its zone during resolution: its last known information (32-word staged `lki.toml` image) goes into entry i of the innermost `Resolve` frame's LKI tail"

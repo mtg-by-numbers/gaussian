@@ -240,7 +240,7 @@ fn a_row_naming_a_source_by_record_resolves_after_the_source_ceased() {
 /// `operands_resolve` move together.
 #[test]
 fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
-    const NAMING: [K; 34] = [
+    const NAMING: [K; 35] = [
         K::ZoneMove,
         K::Tap,
         K::Untap,
@@ -275,6 +275,7 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
         K::DelayedEnd,
         K::TriggerPut,
         K::PendingLki,
+        K::TargetLki,
     ];
     const LKI_RECORD: [K; 4] = [K::PushAbility, K::TriggerPend, K::DelayedAdd, K::CeAdd];
     let mut w = World::new();

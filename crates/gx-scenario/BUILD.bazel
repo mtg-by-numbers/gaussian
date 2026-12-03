@@ -106,6 +106,7 @@ gx_tests(
         "//:cr_ids",
     ],
     data = {
+        "choosable_names": LEDGER_DATA,
         "engine_core": LEDGER_DATA,
         "ledger": LEDGER_DATA,
         "modes_mutants": LEDGER_DATA,

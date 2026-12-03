@@ -544,11 +544,12 @@ pub(crate) fn trigger_cond_on(
     flow::cond(b, Some(on), st)
 }
 
-/// Whether a batch trigger on `on` carries an event group of objects: mirrors
-/// `gx-core::trigger::subject_of`, which returns an object only for `ZoneMove`,
-/// `Tap`, `DeclareAttacker`, `DeclareBlocker`, `CastCommitted`, `SetFace` and
-/// `TurnFaceUp` rows. Limitation, not a rule: a trigger that reads the group on
-/// any other event is refused, `engine:event group without a batch of objects`.
+/// Whether a trigger on `on` carries an event group of objects, from a batch or
+/// from a single-event trigger: mirrors `gx-core::trigger::subject_of`, which
+/// returns an object only for `ZoneMove`, `Tap`, `DeclareAttacker`,
+/// `DeclareBlocker`, `CastCommitted`, `SetFace` and `TurnFaceUp` rows.
+/// Limitation, not a rule: a trigger that reads the group on any other event is
+/// refused, `engine:event group without a batch of objects`.
 pub fn carries_group(on: &On) -> bool {
     match on {
         On::Enter

@@ -57,6 +57,7 @@ pub use seats::{leave_cause, protector_of, with_protector};
 mod sets;
 mod shields;
 mod staged;
+mod target_lki;
 mod triggers;
 pub use attach::{attached_to, chain_of};
 pub use cast::{mana, stack_word};
@@ -82,7 +83,7 @@ pub use marks::{
 };
 pub use moves::{CREATE_COPY, CREATE_TOKEN, CYCLED, SOURCELESS, enter_face};
 pub use objects::DEALT_COMBAT;
-pub use sets::{COLLECT_NONE, MAX_SETS, RESOLVE_KIND, tail as set_tail};
+pub use sets::{COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, tail as set_tail};
 pub use shields::{SHIELD_WORDS, shield_flag, shield_from_words, shield_to_words};
 pub use triggers::{
     GROUP_LKI_BIT, GROUP_TAG, GROUP_TAG_MASK, LKI_WORDS as TRIG_LKI_WORDS, NO_LKI,
@@ -423,6 +424,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TriggerPend => self.fold_trigger_pend(ev, payload),
             K::TriggerPut => self.fold_trigger_put(ev),
             K::PendingLki => self.fold_pending_lki(ev, payload),
+            K::TargetLki => self.fold_target_lki(ev, payload),
             K::DelayedAdd => self.fold_delayed_add(ev, payload),
             K::DelayedEnd => self.fold_delayed_end(ev),
             K::DeclareAttacker => self.fold_declare_attacker(ev),
@@ -514,6 +516,7 @@ pub const FOLDED: u128 = K::ZoneMove.mask()
     | K::TriggerPend.mask()
     | K::TriggerPut.mask()
     | K::PendingLki.mask()
+    | K::TargetLki.mask()
     | K::DelayedAdd.mask()
     | K::DelayedEnd.mask()
     | K::DeclareAttacker.mask()

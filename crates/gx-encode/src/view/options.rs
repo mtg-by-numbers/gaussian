@@ -7,6 +7,7 @@ use super::{Act, Operand, SeatView};
 pub struct Options<'v, 'a> {
     pub(super) v: &'v SeatView<'a>,
     pub(super) codes: &'v [u32],
+    pub(super) names: &'v [u32],
     pub(super) operand: Operand,
 }
 
@@ -28,11 +29,15 @@ impl Options<'_, '_> {
 
     /// Action `i`, decoded.
     pub fn get(&self, i: usize) -> Option<Act> {
-        self.codes.get(i).map(|&c| self.v.act(c, self.operand))
+        self.codes
+            .get(i)
+            .map(|&c| self.v.act(c, self.operand, self.names))
     }
 
     /// Every action, decoded, in list order.
     pub fn iter(&self) -> impl Iterator<Item = Act> + '_ {
-        self.codes.iter().map(move |&c| self.v.act(c, self.operand))
+        self.codes
+            .iter()
+            .map(move |&c| self.v.act(c, self.operand, self.names))
     }
 }

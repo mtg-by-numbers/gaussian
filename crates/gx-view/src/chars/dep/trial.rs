@@ -114,6 +114,27 @@ pub(super) fn applies(
     Ok(n)
 }
 
+/// Applies `y`'s part to a stack copy of one working entry `base`, returning
+/// the trial result (CR 613.8a single-slot trial, e.g. layer-6 existence).
+pub(super) fn apply_slot(
+    w: &Walk<'_, '_>,
+    y: &Entry,
+    base: &ChEntry,
+) -> Result<ChEntry, DeriveError> {
+    #[cfg(debug_assertions)]
+    counter::bump();
+    let Some(py) = y.part else {
+        return Ok(*base);
+    };
+    let ctl = effect_controller(w.f, w.walk, &y.ce);
+    let regs = (y.ce.record != NO_RECORD)
+        .then(|| w.f.ce.get(y.ce.record as usize).map(|r| r.regs))
+        .flatten();
+    let mut after = *base;
+    apply_one(w, &py, &mut after, ctl, regs)?;
+    Ok(after)
+}
+
 /// Whether slot `si` with working characteristics `c` would be a member of `x`
 /// in `w` (the single-slot form of `Walk::members`).
 pub(super) fn member_in(w: &Walk<'_, '_>, x: &Entry, c: &ChEntry, si: usize) -> bool {

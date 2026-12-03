@@ -365,6 +365,8 @@ pub trait Buffer {
     }
 }
 
+pub use layouts::{ReplBuf, WalkParts};
+
 /// The `Scratch` regions the walk uses (D2), borrowed from the caller's buffer.
 pub struct WorkParts<'a> {
     /// Working `ChEntry` per slot.
@@ -374,22 +376,22 @@ pub struct WorkParts<'a> {
     /// 64 slot sets of S/32 words, flattened: set 0 is R; the rest hold the
     /// fixed members of started multi-part effects.
     pub sets: &'a mut [u32],
+    /// Replacement batch backing, taken for one `Rows` scope and returned on exit.
+    pub repl: Option<ReplBuf<'a>>,
 }
 
 /// A `Scratch` the walk works in (D2).
 pub trait Work {
     /// Its walk regions.
     fn work(&mut self) -> WorkParts<'_>;
-}
-
-/// A caller that has split its `Scratch` (exec's staging beside the walk)
-/// hands the walk regions on as they are.
-impl Work for WorkParts<'_> {
-    fn work(&mut self) -> WorkParts<'_> {
-        WorkParts {
-            walk: &mut *self.walk,
-            started: &mut *self.started,
-            sets: &mut *self.sets,
+    /// Walk-only regions for a derive pull (omits `repl`, never read by views).
+    #[inline]
+    fn walk_parts(&mut self) -> WalkParts<'_> {
+        let w = self.work();
+        WalkParts {
+            walk: w.walk,
+            started: w.started,
+            sets: w.sets,
         }
     }
 }
@@ -494,8 +496,8 @@ pub struct Refresh<'p, 'a, 'f> {
     pub parts: &'p mut Parts<'a>,
     /// The program.
     pub prog: &'p dyn Program,
-    /// The caller's `Scratch` regions.
-    pub work: &'p mut WorkParts<'p>,
+    /// The caller's `Scratch` walk regions.
+    pub work: &'p mut WalkParts<'p>,
     /// True when the view was never built in this epoch: every entry is
     /// rebuilt from zero (F5).
     pub full: bool,
@@ -509,7 +511,7 @@ pub struct Refresh<'p, 'a, 'f> {
 /// every region has its ledger length (F4). Inlined into `pull` so fixed-size
 /// store/derived/scratch layouts constant-fold their length checks.
 #[inline(always)]
-fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WorkParts<'_>) -> Result<(), DeriveError> {
+fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WalkParts<'_>) -> Result<(), DeriveError> {
     let s = parts.dr.s;
     let ok = facts.n == parts.n
         && facts.slots.len() == s
@@ -557,7 +559,7 @@ where
     }
     let facts = g.facts();
     let mut parts = d.parts();
-    let work = w.work();
+    let work = w.walk_parts();
     check(&facts, &parts, &work)?;
     // `derived`'s mark covers the store's (a zeroed `derived` after a load
     // starts at 0): one compare (01 "Slot high-water mark").
@@ -605,7 +607,7 @@ fn refresh_closure(
     facts: &Facts<'_>,
     parts: &mut Parts<'_>,
     prog: &dyn Program,
-    work: WorkParts<'_>,
+    work: WalkParts<'_>,
     need: u8,
     views: &mut u8,
     moved: &mut u8,
@@ -629,7 +631,7 @@ fn refresh_closure(
         let full = cur == 0 || parts.dr.rebuild_owed(i);
         let take_seat = takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true);
         let take_slot = takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false);
-        let mut wp = WorkParts {
+        let mut wp = WalkParts {
             walk: &mut *work.walk,
             started: &mut *work.started,
             sets: &mut *work.sets,

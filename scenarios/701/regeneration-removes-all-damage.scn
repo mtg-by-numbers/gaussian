@@ -1,0 +1,31 @@
+# A regeneration shield replaces destruction from lethal damage (SBA 704.5g):
+# all damage marked on the creature is removed, it is tapped, and it stays on
+# the battlefield (CR 701.19a).
+scenario regeneration-removes-all-damage
+cites 701.19 701.19a
+source cr-rule 701.19a
+seats 2
+format duel
+tag replace damage sba
+def "Stone Ox" creature 3/3
+def "Field Hound" creature 1/1
+
+[setup]
+card p1 battlefield "Stone Ox" as @bear damage 2
+card p2 battlefield "Field Hound" as @hound
+regen @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 op DEAL_DAMAGE @hound @bear 1
+p1 pass
+
+[expect]
+damage @bear 0
+zone @bear battlefield
+live @bear
+tapped @bear
+events ShieldUse 1

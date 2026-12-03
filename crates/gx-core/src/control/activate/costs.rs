@@ -109,7 +109,13 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.kind != leg::DISCARD && e.controller() != seat {
         return false;
     }
-    let c = gx_view::chars::candidate(cx.env.derive.prog, &e, obj, &l.filter);
+    let c = gx_view::chars::candidate(
+        cx.env.derive.prog,
+        &e,
+        obj,
+        &l.filter,
+        cx.g.regions().slots.get(si),
+    );
     let fx = FilterCx {
         controller: seat,
         source: src,
@@ -384,6 +390,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     };
     let next = |_: u8| u64::from(nx);
     match l.kind {
+        // CR 119.4b: a 0-life cost leg is payable at any life total, even a
+        // negative one, and pays nothing: no life check, no `LoseLife` row.
+        leg::LIFE if l.n == 0 => cx.set(at + PART, 1, next(i))?,
         leg::LIFE => {
             let life =
                 cx.g.regions()

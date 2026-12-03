@@ -1,0 +1,55 @@
+# Four seats, Commander: the second seat concedes, then the first seat acts on
+# that departed seat directly (fixed seat operand #1). A player who has left
+# the game is treated as though it does not exist (CR 800.4a, 101.3): it draws
+# no card, receives no counter and gets no mana, and no Draw, AddCounters or
+# AddMana event is emitted for it, while the same op on a live seat still
+# draws.
+scenario a-departed-seat-draws-nothing-and-gets-no-counters-or-mana
+cites 101.3
+source cr-rule 800.4a
+seats 4
+format commander
+tag multiplayer leave
+
+def "Gift Spring" artifact activated {T} "LOAD r0, #1; ADD_MANA r0, k0; RET" adds {G}
+
+[setup]
+card p1 battlefield "Gift Spring" as @spring
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p2 concede
+
+[expect]
+lost p2
+decision p1 priority main1
+
+[actions]
+p1 op DRAW p2 1
+
+[expect]
+events Draw 0
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 1
+
+[expect]
+events AddCounters 0
+
+[actions]
+p1 activate @spring
+
+[expect]
+events AddMana 0
+decision p1 priority main1
+
+[actions]
+p1 op DRAW p1 1
+
+[expect]
+events Draw 1

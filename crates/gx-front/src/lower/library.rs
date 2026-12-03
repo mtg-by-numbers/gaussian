@@ -7,6 +7,13 @@
 //! | `Scry` or `Surveil` of a constant 0 to 6 for you | `Library::Scry`, `Library::Surveil` |
 //! | `Move` of `Selected(0)` onto the battlefield (tapped or not, under your control), or to your hand or graveyard | `Library::Put` |
 //! | `Move` of an object set onto the battlefield (tapped or not, plain arrival) | `Library::Put { from: Chosen::Set(..), to: Dest::Battlefield, .. }` |
+//! | `LookAt` + optional (`ChooseObjects` + optional `Reveal` + `Move`) + `ReorderLibrary` Random Bottom (`look`) | `Library::LookTake` |
+//! | `RevealUntil` + `Move` + `ReorderLibrary` Random Bottom (`look`) | `Library::RevealUntil` |
+//! | `Reveal` of `Selected(i)` after a `Search` (`look`) | `Library::RevealFound(i)` |
+//!
+//! Look-take, reveal-until and post-search reveal chains are matched as whole
+//! chains by [`look`]; their 16 kinds stay out of [`KINDS`] so any other
+//! arrangement keeps its refusal kinds.
 //!
 //! A `Scry` or `Surveil` of anything but a constant amount of 0 to 6 (the most
 //! the engine's state word holds, `gx-core::exec::library`) for the ability's
@@ -26,6 +33,8 @@
 //! "Reveal it" is its own operation (`Operation::Reveal`) and keeps its refusal.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
+
+pub(crate) mod look;
 
 use super::filter::{filter, player_ref, player_set, set as object_set};
 use super::{Refusal, args, empty, kind, null, shape};
@@ -51,7 +60,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "library/2";
+pub const VERSION: &str = "library/3";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)

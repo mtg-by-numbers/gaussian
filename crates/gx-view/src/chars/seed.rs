@@ -273,7 +273,7 @@ mod tests {
         let mut x = Scratch::ZERO;
         let facts = g.facts();
         let mut parts = d.parts();
-        let mut work = x.work();
+        let mut work = x.walk_parts();
         setup(&mut *parts.ce_orders, &mut *parts.ce_entries);
         let mut r = Refresh {
             facts: &facts,
@@ -306,7 +306,7 @@ mod tests {
         orders[ce::head::COUNT..ce::head::COUNT + 2].copy_from_slice(&(n as u16).to_le_bytes());
         orders[ce::head::FLAGS..ce::head::FLAGS + 2]
             .copy_from_slice(&ce::head::CHANGED.to_le_bytes());
-        orders[ce::head::SPECIAL..ce::head::SPECIAL + 2]
+        orders[ce::head::SPECIAL..ce::head::SPECIAL + 4]
             .copy_from_slice(&ce::head::special::CONTROL_REACHED.to_le_bytes());
         orders[ce::head::DELTA] = 1 << 3;
         for i in 0..n {

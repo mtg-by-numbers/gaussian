@@ -358,7 +358,7 @@ fn passes_part_filter(
         incarnation: slot.incarnation,
     }
     .to_u32();
-    let cand = chars::candidate(rd.prog, e, obj, f);
+    let cand = chars::candidate(rd.prog, e, obj, f, Some(slot));
     let attached = if f.reads_attached() {
         store::resolve(rd.slots, ObjRef::from_u32(ce_e.src))
             .and_then(|s| rd.slots.get(usize::from(s)))
@@ -401,7 +401,10 @@ fn static_scope(
     let Some(src_ch) = chars::get(rd.v, src) else {
         return ScopeCheck::Miss;
     };
-    if stripped.contains(&(src as u16)) && !started_before_l6(rd, ce_e) {
+    if (stripped.contains(&(src as u16))
+        || (p.op != CeOp::RemoveAll && src_ch.flags & chars::ch_flag::LOST_ALL != 0))
+        && !started_before_l6(rd, ce_e)
+    {
         return ScopeCheck::Miss;
     }
     let fl = &p.filter;

@@ -1,6 +1,9 @@
 //! The kit's own reading of a library pick (CR 701.23a, 401.2), straight
 //! from the slots and not through the view: [`named`].
 
+use std::format;
+use std::string::String;
+
 use gx_core::legal::operand::{self, Action, Ref};
 use gx_state::event::EmitStore;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -68,5 +71,24 @@ pub(crate) fn refs_of(c: u32, op: Operand, k: usize) -> (Option<Ref>, Option<Ref
             _ => (None, None),
         },
         _ => (None, None),
+    }
+}
+
+/// Checks `a.value` for a decoded `CHOOSE` action against `op` and `names`.
+pub(crate) fn check_value(c: u32, op: Operand, value: i32, names: &[u32]) -> Option<String> {
+    let Action::Choose { n } = operand::decode(c) else {
+        return None;
+    };
+    match op {
+        Operand::Number => None,
+        Operand::Name => {
+            let want = names.get(n as usize).map_or(-1, |&id| id as i32);
+            (value != want)
+                .then(|| format!("name choice {c:#x} decoded to value {value}, expected {want}"))
+        }
+        _ if value >= 0 => Some(format!(
+            "choice {c:#x} ({op:?}) left the view as the number {value}"
+        )),
+        _ => None,
     }
 }

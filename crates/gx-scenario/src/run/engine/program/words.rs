@@ -187,6 +187,10 @@ fn apply_where(
             let id = i16::try_from(ids.id(s)).unwrap_or(i16::MAX);
             push_atom(f, atom::SUBTYPE, op, id)?;
         }
+        // CR 903.3: the object's commander marker, which the tester reads from
+        // the slot (`CommanderAtomMatchesAnyCreature` drops the atom instead).
+        Where::Commander if m == Mutation::CommanderAtomMatchesAnyCreature => {}
+        Where::Commander => push_atom(f, atom::COMMANDER, cmp::EQ, 1)?,
     }
     Ok(())
 }

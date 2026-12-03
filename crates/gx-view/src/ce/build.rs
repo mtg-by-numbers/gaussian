@@ -20,7 +20,7 @@ pub(super) struct Builder<'b> {
     pub(super) out: &'b mut [u8],
     pub(super) n: usize,
     /// The [`head::special`] bits of the parts pushed (see `chars::seed`).
-    pub(super) special: u16,
+    pub(super) special: u32,
     /// Number of layer-4 type/subtype entries pushed (gates `types_reached`).
     pub(super) l4_types: u16,
 }

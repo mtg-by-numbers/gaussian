@@ -2,7 +2,62 @@
 //! (01 "Byte ledger"): one macro body per seat count.
 
 use super::{Buffer, Facts, Parts, Source, View, Work, WorkParts};
-use gx_state::event::DerivedRegions;
+use gx_state::event::{DerivedRegions, Event};
+use gx_state::scratch::REPL_SET_WORDS;
+use gx_state::store::d06_layers::ChEntry;
+
+/// Walk-only `Scratch` regions passed into view refresh (no `repl` slot).
+pub struct WalkParts<'a> {
+    /// Working `ChEntry` per slot.
+    pub walk: &'a mut [ChEntry],
+    /// Started bits per effect id (CR 613.6): S/2 bits.
+    pub started: &'a mut [u32],
+    /// 64 slot sets of S/32 words, flattened.
+    pub sets: &'a mut [u32],
+}
+
+/// Scratch backing for one replacement batch (07): rows and applied sets.
+pub struct ReplBuf<'a> {
+    /// Staged rows (`REPL_ROWS` entries).
+    pub ev: &'a mut [Event],
+    /// Per-row applied sets (`REPL_ROWS` entries of `REPL_SET_WORDS` words).
+    pub applied: &'a mut [[u64; REPL_SET_WORDS]],
+}
+
+impl<'a> WorkParts<'a> {
+    /// Takes the replacement batch backing for one `Rows` scope.
+    pub fn take_repl(&mut self) -> Option<ReplBuf<'a>> {
+        self.repl.take()
+    }
+    /// Returns the replacement batch backing when a `Rows` scope ends.
+    pub fn put_repl(&mut self, buf: ReplBuf<'a>) {
+        self.repl = Some(buf);
+    }
+}
+
+/// A caller that has split its `Scratch` (exec's staging beside the walk)
+/// hands the walk regions on as they are.
+impl Work for WorkParts<'_> {
+    fn work(&mut self) -> WorkParts<'_> {
+        WorkParts {
+            walk: &mut *self.walk,
+            started: &mut *self.started,
+            sets: &mut *self.sets,
+            repl: self.repl.as_mut().map(|b| ReplBuf {
+                ev: &mut *b.ev,
+                applied: &mut *b.applied,
+            }),
+        }
+    }
+    #[inline]
+    fn walk_parts(&mut self) -> WalkParts<'_> {
+        WalkParts {
+            walk: &mut *self.walk,
+            started: &mut *self.started,
+            sets: &mut *self.sets,
+        }
+    }
+}
 
 /// Header byte of the seat count (13-seat-header.toml: `n_seats` at byte 0).
 const N_SEATS_AT: usize = 0;
@@ -88,6 +143,18 @@ macro_rules! layout {
         impl Work for gx_state::scratch::$sc::Scratch {
             fn work(&mut self) -> WorkParts<'_> {
                 WorkParts {
+                    walk: &mut self.walk,
+                    started: &mut self.walk_started,
+                    sets: self.walk_members.as_flattened_mut(),
+                    repl: Some(ReplBuf {
+                        ev: &mut self.repl_ev,
+                        applied: &mut self.repl_applied,
+                    }),
+                }
+            }
+            #[inline]
+            fn walk_parts(&mut self) -> WalkParts<'_> {
+                WalkParts {
                     walk: &mut self.walk,
                     started: &mut self.walk_started,
                     sets: self.walk_members.as_flattened_mut(),

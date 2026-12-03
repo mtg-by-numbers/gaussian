@@ -23,7 +23,7 @@ pub fn phase1<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
-    rows: &mut Rows,
+    rows: &mut Rows<'_>,
     mut cursor: usize,
     mut chosen: Option<Chosen>,
 ) -> Result<Phase1, ReplError>

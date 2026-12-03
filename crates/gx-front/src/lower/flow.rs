@@ -113,30 +113,11 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 }
 
 /// The effects of a nested `Program` (`{"instructions": [...]}`): each an
-/// `Effect` instruction through `super::ability::effect`, or a flow
+/// `Effect` instruction through `super::ability::instructions`, or a flow
 /// instruction through [`instruction`]. Empty is allowed: "if X, Y" has no
 /// `otherwise`.
 fn effects(b: &Value) -> Result<Vec<Effect>, Refusal> {
-    let ins = field(b, "instructions").arr().unwrap_or(&[]);
-    let mut out = Vec::with_capacity(ins.len());
-    for i in ins {
-        if kind(i) == Some("Effect") {
-            let a = args(i);
-            let op = field(a, "operation");
-            if kind(op) == Some("BindValue") {
-                out.push(super::arith::bind_value(a)?);
-            } else {
-                out.extend(super::ability::effects_of(op)?);
-            }
-        } else {
-            let e = match instruction(i) {
-                Some(r) => r?,
-                None => return Err(format!("Instruction::{}", kind(i).unwrap_or("?"))),
-            };
-            out.push(e);
-        }
-    }
-    Ok(out)
+    super::ability::instructions(field(b, "instructions").arr().unwrap_or(&[]))
 }
 
 /// The effect a body instruction `i` that is not an `Effect` lowers to (an

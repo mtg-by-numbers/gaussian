@@ -153,6 +153,7 @@ TKIND     := player | creature | permanent | spell | any
            | player-or-planeswalker
 WHERE     := you-control | opponent-controls | you-own | another
            | "power<="N | "power>="N | "subtype" NAME | "not-subtype" NAME
+           | commander
 SUBOP     := add-subtype | remove-subtype | set-subtype
 SCOPE     := this | attached | yours | others-yours | opponents | all
            | self | creatures | your-creatures | other-creatures
@@ -396,7 +397,9 @@ to that ability (CR 115.1c, 115.1d); before any ability word, to the spell.
 `any` is a player, or a creature, planeswalker or battle (115.4);
 `player-or-planeswalker` a player or a planeswalker. `where you-own` is the
 owner patch (108.3), `where another` the source atom (`NE`: not the ability's
-source), `where subtype NAME` and `not-subtype NAME` the subtype atom. `target
+source), `where subtype NAME` and `not-subtype NAME` the subtype atom, `where
+commander` the commander atom (CR 903.3: the seat's designated card, never a
+token or a copy of one, 903.3a). `target
 spell` is a spell or ability on the stack, never the one targeting (115.5). One
 filter takes one patch word and at most four atoms, three on an ability's
 target (the mutant `SourceNeverTarget` adds one there); the parser refuses more

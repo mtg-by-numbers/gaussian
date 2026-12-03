@@ -207,8 +207,9 @@ fn legal_chars<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(true);
     }
     let prog = cx.env.derive.prog;
+    let slot = cx.g.regions().slots.get(si);
     let c = e.map_or(Candidate::default(), |e| {
-        chars::candidate(prog, &e, v, &spec.filter)
+        chars::candidate(prog, &e, v, &spec.filter, slot)
     });
     let fx = FilterCx {
         controller: by,

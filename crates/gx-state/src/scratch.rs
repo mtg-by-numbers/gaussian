@@ -13,10 +13,17 @@ use crate::store::{Dims, Layout};
 /// `Scratch` at N seats and S slots: `Scratch<4, 640>` or `Scratch<8, 1280>`.
 pub type Scratch<const N: usize, const S: usize> = <Dims<N, S> as Layout>::Scratch;
 
+/// Staged rows a replacement batch holds in phase 1 (`gx-core::replace::MAX_ROWS`, 07).
+pub const REPL_ROWS: usize = 184;
+
+/// Words in one replacement applied set (`gx-view::repl_index::MAX_E / 64`, 07).
+pub const REPL_SET_WORDS: usize = 5;
+
 macro_rules! scratch {
     ($m:ident, $s:literal) => {
         #[doc = concat!("`Scratch` at S=", stringify!($s), " (01 ledger, \"Scratch\").")]
         pub mod $m {
+            use super::{REPL_ROWS, REPL_SET_WORDS};
             use crate::store::d03_events_journal::Event;
             use crate::store::d06_layers::{CeEntry, ChEntry};
             use crate::store::d10_combat::{FlowArc, FlowNode};
@@ -66,6 +73,10 @@ macro_rules! scratch {
                 pub matches: [[u16; 4]; S / 4],
                 /// Hall-test zeta tables: four attribute bins and demand (05): 5 x 64 x 2 B.
                 pub zeta: [[u16; 64]; 5],
+                /// Replacement batch rows and their applied sets (07): 16 B + 40 B x 184 = 10,304 B.
+                pub repl_ev: [Event; REPL_ROWS],
+                /// Replacement batch applied sets (07): 40 B x 184 = 7,360 B.
+                pub repl_applied: [[u64; REPL_SET_WORDS]; REPL_ROWS],
             }
 
             impl Scratch {
@@ -87,6 +98,8 @@ macro_rules! scratch {
                     lki_copies: [ChEntry::ZERO; S / 8],
                     matches: [[0; 4]; S / 4],
                     zeta: [[0; 64]; 5],
+                    repl_ev: [Event::ZERO; REPL_ROWS],
+                    repl_applied: [[0; REPL_SET_WORDS]; REPL_ROWS],
                 };
             }
         }

@@ -54,15 +54,18 @@ fn classify_op(op: gx_prog::op::d02_ir_program_filters::Op, consts: &[u32]) -> M
 
 /// Whether `ab` is counted by the potential: no mana cost and no cost part
 /// past `{T}` but sacrificing its own source (CR 605.3a, 601.2g: the window
-/// activates it and the sacrifice is part of its cost, 602.2b). Any other
-/// part (a mana cost, life, a chosen sacrifice or discard) makes a coupled
-/// source or needs a choice inside payment, and is left out.
+/// activates it and the sacrifice is part of its cost, 602.2b). An
+/// "activate only if ..." leg is a restriction, not a payment, so it does
+/// not make a mana ability non-free (CR 605.1a); `ready` still checks it.
+/// Any other part (a mana cost, life, a chosen sacrifice or discard) makes
+/// a coupled source or needs a choice inside payment, and is left out.
 pub(super) fn free(ab: &Ability<'_>) -> bool {
+    use gx_prog::spell::leg;
     ab.cost == [0; 8]
         && ab
             .costs
             .iter()
-            .all(|l| l.kind == gx_prog::spell::leg::SACRIFICE_SELF)
+            .all(|l| matches!(l.kind, leg::SACRIFICE_SELF | leg::REQUIRES_CONTROL))
 }
 
 /// Adds every guaranteed constant `ADD_MANA` of `ab` to `cells` (exact sum for
@@ -530,10 +533,16 @@ fn source_tracked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let k = usize::from(ab.tap);
         // The cache holds the answer for an instant-speed, targetless
         // ability only; any other ability neither reads nor writes it.
-        // An identity ability's answer is its own (CR 903.4).
+        // An identity ability's answer is its own (CR 903.4), and a
+        // restriction reads the board, so it is asked on its own too
+        // (CR 602.5: a restricted mana ability is still a mana ability).
         let plain = ab.effect.targets.is_empty()
             && ab.effect.timing == gx_prog::spell::Timing::Instant
-            && ab.identity == 0;
+            && ab.identity == 0
+            && !ab
+                .costs
+                .iter()
+                .any(|l| l.kind == gx_prog::spell::leg::REQUIRES_CONTROL);
         let r = match ok.get(k).copied().flatten().filter(|_| plain) {
             Some(r) => r,
             None => {

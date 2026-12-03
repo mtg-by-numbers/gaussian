@@ -217,7 +217,8 @@ F 04-frame-priority reserve2 off=112 bits=16 kind=reserve
 R 04-frame-resolve-sets size=88
 F 04-frame-resolve-sets k off=0 bits=8 kind=stack
 F 04-frame-resolve-sets collect off=8 bits=8 kind=control
-F 04-frame-resolve-sets pad off=16 bits=16 kind=reserve
+F 04-frame-resolve-sets lki_n off=16 bits=8 kind=stack
+F 04-frame-resolve-sets pad off=24 bits=8 kind=reserve
 F 04-frame-resolve-sets batch off=32 bits=32 kind=control
 F 04-frame-resolve-sets set[0] off=64 bits=640 kind=link
 R 04-frame-resolve size=56
@@ -956,6 +957,9 @@ E signature_bit madness 124
 E signature_bit foretell 125
 E signature_bit cascade 126
 E signature_bit flashback 127
+R 04-frame-resolve-lki size=64
+F 04-frame-resolve-lki entry off=0 bits=512 kind=chars
+E event_kind TargetLki 89
 R 01-seat-facts size=16
 F 01-seat-facts turns_taken off=0 bits=16 kind=counters
 F 01-seat-facts ring_bearer off=16 bits=16 kind=link

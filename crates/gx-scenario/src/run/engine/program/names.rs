@@ -11,6 +11,8 @@
 
 use super::ScenarioProgram;
 use crate::dsl::{Flag, Lined, Setup};
+use crate::run::engine::Mutation;
+use crate::run::engine::mutant::cr2_layouts::M;
 use gx_view::ce::part::layout;
 
 impl ScenarioProgram {
@@ -46,9 +48,19 @@ impl ScenarioProgram {
         let Some(row) = self.def_of(name).and_then(|i| self.rows.get(i)) else {
             return;
         };
+        let combined = self.mutation == Mutation::Cr2Layouts(M::NameListsCombinedFaces);
+        let drop_back = self.mutation == Mutation::Cr2Layouts(M::NameDropsBackFace);
         match row.layout {
             layout::SPLIT | layout::ROOM => {
-                for &f in &row.faces {
+                if combined && row.face.name != 0 {
+                    out.push(row.face.name);
+                }
+                let faces = if drop_back {
+                    row.faces.get(..1).unwrap_or(&[])
+                } else {
+                    row.faces.as_slice()
+                };
+                for &f in faces {
                     if let Some(id) = self.rows.get(f).map(|r| r.face.name).filter(|&id| id != 0) {
                         out.push(id);
                     }
@@ -63,9 +75,17 @@ impl ScenarioProgram {
                 if row.face.name != 0 {
                     out.push(row.face.name);
                 }
-                for &f in &row.faces {
-                    if let Some(id) = self.rows.get(f).map(|r| r.face.name).filter(|&id| id != 0) {
-                        out.push(id);
+                if !drop_back {
+                    for &f in &row.faces {
+                        if let Some(id) =
+                            self.rows.get(f).map(|r| r.face.name).filter(|&id| id != 0)
+                        {
+                            out.push(id);
+                            if combined && row.face.name != 0 {
+                                // Synthetic combined two-face entry distinct from any real def id.
+                                out.push((row.face.name << 16) | (id & 0xffff));
+                            }
+                        }
                     }
                 }
             }

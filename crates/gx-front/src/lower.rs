@@ -663,7 +663,19 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
-        for k in &akinds {
+        let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
+            && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
+        {
+            let mut sk = BTreeSet::new();
+            schema.ability(&scrubbed, &mut sk);
+            for flt in filters {
+                schema.filter(flt, &mut sk);
+            }
+            Some(sk)
+        } else {
+            None
+        };
+        for k in scrubbed_kinds.as_ref().unwrap_or(&akinds) {
             if !lowered(k)
                 && !schema.is_vocabulary(k)
                 && !(grant_ok

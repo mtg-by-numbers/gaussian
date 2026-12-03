@@ -596,6 +596,7 @@ pub fn payload_words<St: ReplayStore>(ev: &Event, staged: &[u16]) -> Option<usiz
             Some(n)
         }
         EventKind::PendingLki => Some(TRIG_LKI_WORDS),
+        EventKind::TargetLki => Some(TRIG_LKI_WORDS),
         EventKind::DelayedAdd => Some(TRIG_RECORD_WORDS),
         EventKind::ShieldAdd => Some(SHIELD_WORDS),
         // The header word and the slot ids it counts (`staged` starts at it).
@@ -696,6 +697,7 @@ fn apply<St: ReplayStore>(
             | EventKind::CeAdd
             | EventKind::TriggerPend
             | EventKind::PendingLki
+            | EventKind::TargetLki
             | EventKind::DelayedAdd
             | EventKind::ShieldAdd
             | EventKind::LibraryOrder,

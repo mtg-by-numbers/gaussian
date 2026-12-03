@@ -16,7 +16,7 @@ use gx_view::ce::part::{Face, Program};
 
 use super::super::{CanonKind, CanonRunCfg, CanonSession, SeatPolicy};
 use super::ManaPlan;
-use crate::canon_state::{CountingRng, RefTable, SeatDeck, TraceOut, snapshot_deal};
+use crate::canon_state::{CountingRng, ProjBuffers, RefTable, SeatDeck, TraceOut, snapshot_deal};
 use crate::canon_view::ViewBuffers;
 
 const CARD_G_BOLT: u16 = 1;
@@ -216,6 +216,13 @@ fn build_session<'a>(
         facts: None,
         mulligans: [0; MAX_SEATS],
         views: ViewBuffers::default(),
+        sync_proj: ProjBuffers::default(),
+        cands: Vec::new(),
+        atk_rows: Vec::new(),
+        atk_chosen: Vec::new(),
+        blk_rows: Vec::new(),
+        asked: Vec::new(),
+        src_occ: Vec::new(),
         commanders: [0; MAX_SEATS],
         k: 0,
         canon: 0,

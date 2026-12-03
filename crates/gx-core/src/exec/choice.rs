@@ -193,8 +193,13 @@ impl Exec<'_> {
         };
         let prog = self.work.derive.prog;
         let v = d.view();
-        Ok(gx_view::chars::get(&v, si)
-            .is_some_and(|e| pf::test(f, &gx_view::chars::candidate(prog, &e, o, f), &cx)))
+        Ok(gx_view::chars::get(&v, si).is_some_and(|e| {
+            pf::test(
+                f,
+                &gx_view::chars::candidate(prog, &e, o, f, g.regions().slots.get(si)),
+                &cx,
+            )
+        }))
     }
 
     /// `MODE` (CR 601.2b: the mode word, a bit per chosen mode) or

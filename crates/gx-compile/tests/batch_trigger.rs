@@ -119,22 +119,13 @@ fn batch_trigger_compiles_counters_and_continuous_over_event_group() {
     assert!(decoded.is_event_group());
 }
 
+/// Limitation `engine:event group without a batch of objects`: reading
+/// `ObjSet::EventGroup` outside a triggered ability is refused. A
+/// single-event trigger reads a group of one member (CR 603.2,
+/// `tests/event_subject.rs`).
 #[test]
-fn refuses_event_group_outside_batch_trigger() {
+fn refuses_event_group_outside_a_trigger() {
     let st = Subtypes::default();
-
-    // Non-batch trigger
-    let non_batch = card_with(vec![Ability::Triggered {
-        event: dies_creature(),
-        body: Body {
-            targets: Vec::new(),
-            effects: vec![Effect::GainLife(
-                you(),
-                Value::Count(Box::new(ObjSet::EventGroup)),
-            )],
-        },
-    }]);
-    assert!(layout::compile(&non_batch, &st).is_err());
 
     // Spell
     let spell = card_with(vec![Ability::Spell(Body {
