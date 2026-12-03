@@ -27,6 +27,7 @@ mod phase1;
 mod protection;
 mod regen;
 mod shield;
+pub(crate) mod unearth;
 pub use apnap::apnap_order;
 pub use numbering::numbering_ok;
 pub use phase1::phase1;

@@ -40,7 +40,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 
 mod loyalty;
 mod requires;
-pub use loyalty::clear_turn_marks;
+pub use loyalty::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 
 const PART: usize = offset_of!(CastFrame, part);
 const SEAT: usize = offset_of!(CastFrame, seat);

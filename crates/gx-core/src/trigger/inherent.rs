@@ -53,6 +53,10 @@ pub const RING_BLOCKED_SAC: u16 = 0x7F32;
 /// (CR 701.54c). `stack_source` carries the blocker's exact `ObjRef`.
 pub const RING_EOC_SAC: u16 = 0x7F33;
 
+/// Delayed end-step exile trigger created by `UNEARTH` (CR 702.84a, 603.7).
+/// `stack_source` carries the unearthed permanent's exact `ObjRef`.
+pub const UNEARTH_EXILE: u16 = 0x7F36;
+
 /// Whether `ability` is one of this module's inherent ability codes.
 #[inline]
 pub const fn is_inherent(ability: u16) -> bool {
@@ -63,6 +67,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | RING_DAMAGE_LOSE3
             | RING_BLOCKED_SAC
             | RING_EOC_SAC
+            | UNEARTH_EXILE
             | super::siege::SIEGE_DEFEAT
     ) || matches!(
         ability & STEAL_MASK,
@@ -386,6 +391,21 @@ pub(super) fn resolve_effect(
                 source,
                 zone::pack_dest(gy, zone::Pos::Top),
                 Cause::Sacrifice,
+            ));
+        }
+        return k;
+    }
+    if ability == UNEARTH_EXILE {
+        if let Some(si) = gx_state::store::resolve(slots, ObjRef::from_u32(source))
+            && let Some(s) = slots.get(usize::from(si))
+            && s.zone == zone::battlefield(seats.len())
+            && s.status & zone::status::PHASED_OUT == 0
+        {
+            put(Event::zone_move(
+                0,
+                source,
+                zone::pack_dest(zone::exile(seats.len()), zone::Pos::Top),
+                Cause::Effect,
             ));
         }
         return k;

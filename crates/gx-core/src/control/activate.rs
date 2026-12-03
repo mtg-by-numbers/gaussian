@@ -74,6 +74,7 @@ mod walk;
 use afford::Afford;
 pub use bar::{Bar, barred, frame_bar};
 pub use consts::{flag, stage};
+pub use costs::{ECHO_LINK, OBJECT_MARKS, UNEARTHED_LINK, clear_turn_marks};
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use potential::{one_unit, yield_of};
 pub use potential::{
