@@ -362,6 +362,31 @@ stubs! {
     SKIP_OPPONENT_STEP_GAIN = 0xF801, "Stub Skip Opponent Step Gain" => [
         def(K::StepBegin, routine::code(routine::GAIN_INSTEAD, 1), filter::OPPONENT),
     ];
+    /// "If a permanent would be exiled from the battlefield, you may return it
+    /// to its owner's hand instead" (optional `ZoneMove` redirect on
+    /// `ZoneClass::LeaveExile`, CR 614.1a, 616.1, 800.4a; test card set only).
+    MAY_EXILE_TO_HAND = 0xF802, "Stub May Exile To Hand" => [ReplDef {
+        zq: 1 << ZoneClass::LeaveExile as u16,
+        flags: flags::OPTIONAL,
+        // Exec zone code 1: owner's hand.
+        ..def(
+            K::ZoneMove,
+            routine::code(routine::REDIRECT, 1),
+            filter::ANY,
+        )
+    }];
+    /// "If a permanent would be exiled from the battlefield, put it into its
+    /// owner's graveyard instead" (`ZoneMove` redirect on
+    /// `ZoneClass::LeaveExile`, CR 614.1a, 616.1, 800.4a; test card set only).
+    EXILE_TO_GRAVEYARD = 0xF803, "Stub Exile To Graveyard" => [ReplDef {
+        zq: 1 << ZoneClass::LeaveExile as u16,
+        // Exec zone code 3: owner's graveyard.
+        ..def(
+            K::ZoneMove,
+            routine::code(routine::REDIRECT, 3),
+            filter::ANY,
+        )
+    }];
     /// "You can't lose the game" (a `SeatLeaves` drop on loss only, affecting
     /// YOU, CR 104.3a, 104.3b, 704.3; test card set only).
     SELF_CANT_LOSE = 0xF100, "Stub Self Cant Lose" => [ReplDef {

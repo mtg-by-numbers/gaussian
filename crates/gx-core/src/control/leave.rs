@@ -69,7 +69,8 @@ mod shields;
 mod walk;
 mod withdraw;
 
-use batch::{Batch, header_flags, push_leaves, rest, tail_state};
+pub(super) use batch::rest;
+use batch::{Batch, header_flags, push_leaves, tail_state};
 pub use batch::{leave_rest, owed, tail_batch};
 use grantees::grantees;
 pub use shields::{shield_ends, stage_shield_ends};

@@ -70,7 +70,9 @@ pub const WITHDRAWN: u32 = u32::MAX;
 /// here: the frame was the leaver's and rolled back first, or another
 /// seat's and the departure waited ([`abandon_casts`]). A `Replace`
 /// frame that is not the top one (a departure batch that waits on a choice
-/// of its own) is left for its turn, never popped from under another.
+/// of its own) is never popped from under another: its applied sets are
+/// translated in-place ([`super::super::replace::translate_buried`]), and
+/// it is rebuilt once the frame above it commits and pops (#374).
 pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     keys: Option<&super::super::replace::Keys>,
@@ -93,6 +95,10 @@ pub(super) fn withdraw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 }
                 super::super::replace::rebuilt(cx, r, keys)
             }
+            _ => Ok(()),
+        },
+        Some(f) => match (super::super::replace::entry_replace_frame(cx, f), keys) {
+            (Some(r), Some(keys)) => super::super::replace::translate_buried(cx, r, keys),
             _ => Ok(()),
         },
         _ => Ok(()),

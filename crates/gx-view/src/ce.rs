@@ -165,6 +165,12 @@ pub(crate) fn src_at(entries: &[u8], i: usize) -> u32 {
     u32_at(entries, CeEntry::SIZE * i)
 }
 
+/// Entry `i`'s store record id, read in place (the codec's offset 16):
+/// [`NO_RECORD`] for a static ability's entry, else a `CeRecord` index.
+pub(crate) fn record_at(entries: &[u8], i: usize) -> u16 {
+    u16_at(entries, CeEntry::SIZE * i + 16)
+}
+
 fn u16_at(b: &[u8], at: usize) -> u16 {
     b.get(at..at + 2)
         .and_then(|x| <[u8; 2]>::try_from(x).ok())

@@ -5,7 +5,7 @@
 //! and [06-layers.md](../../../../docs/hld/06-layers.md).
 
 use super::{Walk, field, set_field, sig, sig_of};
-use crate::derive;
+use crate::derive::{self, Facts};
 use gx_state::store::d06_layers::ChEntry;
 
 /// The 48 keyword masks of the signature's `keywords` field (02 "Keyword
@@ -40,36 +40,49 @@ pub fn protection(e: &ChEntry) -> u8 {
     }
 }
 
-impl Walk<'_, '_> {
-    /// Layer 6's keyword counters (CR 122.1b, 613.1f) stamped in `lo..hi`:
-    /// counter id `KEYWORD_FROM + k` grants keyword bit `k` to every member
-    /// of R that has one. Keyword counters always live in the spill pool.
-    pub(super) fn keyword_counters(&mut self, lo: u32, hi: u32) {
-        use gx_state::event::counter::KEYWORD_FROM;
-        let pool = self.f.counter_spill;
-        let set = self.sets.get(..self.words).unwrap_or(&[]);
-        for si in derive::members(set) {
-            let (Some(s), Some(x)) = (self.f.slots.get(si), self.walk.get_mut(si)) else {
-                continue;
-            };
-            let mut add = 0u64;
-            let mut cell = usize::from(s.spill);
-            for _ in 0..pool.len() {
-                let Some(c) = pool.get(cell) else { break };
-                let id = (c.cell & 0xff) as u8;
-                // `hi == u32::MAX` is the last window: it holds `u32::MAX` too (F14).
-                let within = (lo..hi).contains(&c.stamp) || (hi == u32::MAX && c.stamp == hi);
-                if c.cell >> 8 != 0 && id >= KEYWORD_FROM && within {
-                    add |= 1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0);
-                }
-                cell = usize::from(c.next);
+/// Layer 6's keyword counters (CR 122.1b, 613.1f) stamped in `lo..hi`:
+/// counter id `KEYWORD_FROM + k` grants keyword bit `k` to every member
+/// of `set` (bounded by `high().div_ceil(32)`) that has one. Keyword counters
+/// always live in the spill pool.
+pub(super) fn keyword_counters_pass(
+    f: &Facts<'_>,
+    walk: &mut [ChEntry],
+    set: &[u32],
+    lo: u32,
+    hi: u32,
+) {
+    use gx_state::event::counter::KEYWORD_FROM;
+    let pool = f.counter_spill;
+    #[cfg(debug_assertions)]
+    super::members::bump_words_visited(set.len());
+    for si in derive::members(set) {
+        let (Some(s), Some(x)) = (f.slots.get(si), walk.get_mut(si)) else {
+            continue;
+        };
+        let mut add = 0u64;
+        let mut cell = usize::from(s.spill);
+        for _ in 0..pool.len() {
+            let Some(c) = pool.get(cell) else { break };
+            let id = (c.cell & 0xff) as u8;
+            // `hi == u32::MAX` is the last window: it holds `u32::MAX` too (F14).
+            let within = (lo..hi).contains(&c.stamp) || (hi == u32::MAX && c.stamp == hi);
+            if c.cell >> 8 != 0 && id >= KEYWORD_FROM && within {
+                add |= 1u64.checked_shl(u32::from(id - KEYWORD_FROM)).unwrap_or(0);
             }
-            if add != 0 {
-                let mut sg = sig_of(x);
-                let kw = field(sg, sig::KEYWORDS, 48);
-                set_field(&mut sg, sig::KEYWORDS, 48, kw | add);
-                x.signature = sg.to_le_bytes();
-            }
+            cell = usize::from(c.next);
         }
+        if add != 0 {
+            let mut sg = sig_of(x);
+            let kw = field(sg, sig::KEYWORDS, 48);
+            set_field(&mut sg, sig::KEYWORDS, 48, kw | add);
+            x.signature = sg.to_le_bytes();
+        }
+    }
+}
+
+impl Walk<'_, '_> {
+    pub(super) fn keyword_counters(&mut self, lo: u32, hi: u32) {
+        let set = self.sets.get(..self.words).unwrap_or(&[]);
+        keyword_counters_pass(self.f, self.walk, set, lo, hi);
     }
 }
