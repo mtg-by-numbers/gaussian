@@ -162,7 +162,7 @@ fn ward(m: gx_ir::cost::ManaCost, row: &mut Row) -> Result<(), Refusal> {
         return Err("engine:ward cost".into());
     }
     // CR 702.21b: each ward triggers; the face holds one cost.
-    if row.mech.ward.is_some() {
+    if row.mech.ward.is_some() || row.mech.ward_life != 0 {
         return Err("engine:ward twice".into());
     }
     row.mech.ward = Some(pips(&m));
