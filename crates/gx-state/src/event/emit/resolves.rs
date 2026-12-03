@@ -88,7 +88,15 @@ impl<B: MarkOps> Regions<'_, B> {
                     && (ev.cause != put::PUT || ev.a == 0 || live(ev.a))
             }
             K::PendingLki => used_row(self.pending.len(), self.pending_free, ev),
-            K::TargetLki => live(ev.b),
+            // The `Resolve` frame owns `b` (a self-exiling spell may have left
+            // the stack), so a row names the `lki` row `a` and the tail entry
+            // `c`, exactly what `fold_target_lki` reads (CR 608.2h, 400.7).
+            K::TargetLki => {
+                (ev.a as usize) < self.lki.len()
+                    && self
+                        .target_lki_tail()
+                        .is_some_and(|t| t.obj == ev.b && (ev.c() as usize) < t.n)
+            }
             // Object refs inside these rows are read as last-known information
             // on purpose, so a ceased source or subject is harmless:
             // - `PushAbility`: `b` is the source read as LKI (sourceless keeps

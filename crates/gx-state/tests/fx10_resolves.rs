@@ -4,8 +4,11 @@
 
 gx_alloc::install!();
 
+use gx_state::event::emit::{NO_BODY, RESOLVE_KIND, RESOLVE_OBJ, frame_bytes, frame_set, set_tail};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
+use gx_state::store::d01_store_identity_zones::Lki;
+use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
@@ -41,6 +44,42 @@ impl World {
     fn cease(&mut self, o: ObjRef) {
         let to = pack_dest(zone::graveyard(0), Pos::Top);
         self.em(Event::zone_move(0, o.to_u32(), to, Cause::Discard));
+    }
+
+    /// `o` on the stack: the object a resolving spell's `Resolve` frame
+    /// names, which may leave the stack before the frame ends.
+    fn put_stack(&mut self) -> ObjRef {
+        self.next += 1;
+        let to = pack_dest(zone::stack(n4::N), Pos::Top);
+        self.em(Event::zone_move(0, self.next, to, Cause::Create).with_b(7))
+    }
+
+    /// Writes 8 frame bytes at `at` by `FrameSet`.
+    fn set(&mut self, at: usize, width: usize, v: u64) {
+        let ev = Event::new(K::FrameSet, 0)
+            .with_b(v as u32)
+            .with_a((v >> 32) as u32)
+            .with_c(frame_set(at as u16, width));
+        self.em(ev);
+    }
+
+    /// Pushes a base frame and a `Resolve` frame naming `obj` with `n` target
+    /// LKI entries; returns the entry-0 byte offset.
+    fn resolve_frame(&mut self, obj: u32, n: usize) -> usize {
+        let push = |size: usize, kind: u8| {
+            Event::new(K::FramePush, 1)
+                .with_a(NO_BODY)
+                .with_c(frame_bytes(kind, size, 0))
+        };
+        self.em(push(16, 0));
+        let at = 16;
+        let size = FrameResolve::SIZE + 8 + Lki::SIZE * n;
+        self.em(push(size, RESOLVE_KIND));
+        let t = at + FrameResolve::SIZE;
+        self.set(at + RESOLVE_OBJ, 4, u64::from(obj));
+        self.set(t + set_tail::K, 1, 0);
+        self.set(t + set_tail::LKI_N, 1, n as u64);
+        t + 8
     }
 
     fn ok(&mut self, ev: &Event, prev: Option<&Event>) -> bool {
@@ -211,6 +250,33 @@ fn other_rows_name_nothing() {
             "{k:?}"
         );
     }
+}
+
+/// CR 608.2h, 400.7: a `TargetLki` row names the `lki` image at `a`, the
+/// resolving object at `b`, and the tail entry at `c` — exactly the operands
+/// `fold_target_lki` reads. The frame owns `b`, so it may have left the stack
+/// (a self-exiling spell) and still resolve; a missing tail, another object,
+/// an entry past `n`, or an image index past the pool does not.
+#[test]
+fn a_target_lki_row_names_the_frame_tail_entry_its_fold_writes() {
+    let mut bare = World::new();
+    let stack = bare.put_stack();
+    let no_tail = row(K::TargetLki).with_a(0).with_b(stack.to_u32()).with_c(0);
+    assert!(!bare.ok(&no_tail, None), "no Resolve frame");
+
+    let mut w = World::new();
+    let spell = w.put_stack();
+    w.resolve_frame(spell.to_u32(), 2);
+    let tail = |c: u32| row(K::TargetLki).with_a(0).with_b(spell.to_u32()).with_c(c);
+    assert!(w.ok(&tail(0), None), "a matching open tail");
+    assert!(w.ok(&tail(1), None), "inside t.n");
+    w.cease(spell);
+    assert!(w.ok(&tail(0), None), "the frame owns the object");
+    let other = tail(0).with_b(spell.to_u32() ^ 1);
+    assert!(!w.ok(&other, None), "another object");
+    assert!(!w.ok(&tail(2), None), "c >= t.n");
+    let past = tail(0).with_a(w.g.lki.len() as u32);
+    assert!(!w.ok(&past, None), "a past the lki pool");
 }
 
 /// `PushAbility`, `TriggerPend`, `DelayedAdd` and `CeAdd` carry object refs

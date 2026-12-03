@@ -213,3 +213,31 @@ fn the_entry_sits_after_the_set_register_and_the_sweep_still_works() {
     assert_eq!(armed.disarm(), 0);
     assert!(*g == snap, "byte-equal after rollback");
 }
+
+/// (e) A staged image whose `old` is zero names no object: a capture is the
+/// move of an object, so the row is refused and nothing changes.
+#[test]
+fn an_image_with_a_zero_old_ref_is_a_bad_operand() {
+    let (mut g, mut d, at, spell) = game(0, 1);
+    let mut l = Lki {
+        old: 0,
+        ..Lki::ZERO
+    };
+    l.new_ref = 0x0506_0708;
+    let mut words = [0u16; 32];
+    assert!(bytes_to_words(&lki_to_bytes(&l), &mut words));
+    let before = *g;
+    let armed = gx_alloc::check::arm();
+    let ev = Event::new(K::TargetLki, 1)
+        .with_a(0)
+        .with_b(spell)
+        .with_c(0);
+    assert_eq!(
+        emit::<NoJournal, (), St>(&mut g, &mut d, &mut (), &ev, &words),
+        Err(EmitError::BadOperand(K::TargetLki)),
+        "a zero old is not a capture"
+    );
+    assert!(*g == before, "a zero old changed nothing");
+    assert!(g.frames[at..at + Lki::SIZE].iter().all(|&b| b == 0));
+    assert_eq!(armed.disarm(), 0);
+}

@@ -623,14 +623,10 @@ impl Exec<'_> {
             .copied()
             .unwrap_or(0);
         let seat = Self::seat(g, ctl, pc, op)?;
-        if self
-            .work
+        self.work
             .derive
             .pull(&*g, d, gx_view::derive::ViewId::Chars)
-            .is_err()
-        {
-            return Ok(false);
-        }
+            .map_err(super::derive_err(pc))?;
         let v = d.view();
         Ok(crate::control::cast::legend::holds_legend(g, &v, seat))
     }
