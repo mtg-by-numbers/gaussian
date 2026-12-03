@@ -4,6 +4,7 @@
 use super::{Parts, W};
 use crate::schema::mix;
 use gx_state::event::emit::stack_word;
+use gx_state::facts as fw;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, END};
 
@@ -72,6 +73,9 @@ pub(super) fn key0(p: &Parts<'_>, s: &Slot, facts: u64, pos: u16) -> u64 {
         u64::from(s.base) | u64::from(s.origin) << 32 | u64::from(pos) << 48,
     ];
     let mut h = w.iter().fold(0x6b65_7930, |h, x| mix(h, *x));
+    // The trigger-record sweep's hint is engine bookkeeping, not game state:
+    // game-equal stores give one blob (08 "Lifetimes").
+    let facts = facts & !fw::MARK_SRC.mask();
     if facts != 0 {
         h = mix(h, facts);
     }

@@ -510,6 +510,9 @@ impl<B: MarkOps> Regions<'_, B> {
         };
         let prior = self.trig_records.get(row).copied().ok_or(full(1))?;
         let take = take || (!on && prior.last_turn() == 0);
+        if on {
+            self.mark_src_save(source, ev)?;
+        }
         if take {
             self.free_word::<{ region::PENDING }>(target::MARKS_FREE, row / 32, ev)?;
         }
@@ -543,6 +546,9 @@ impl<B: MarkOps> Regions<'_, B> {
             m.source = source;
             m.ability = ability;
             m.set_on_stack(u8::from(on));
+        }
+        if on {
+            self.mark_src_put(source);
         }
     }
 
