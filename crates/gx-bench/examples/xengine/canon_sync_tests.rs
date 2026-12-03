@@ -561,3 +561,6 @@ fn decision_handlers_allocate_nothing_after_warmup() {
         "handle_attackers performed {allocs} heap allocation(s) after warm-up"
     );
 }
+
+#[path = "canon_attackers_tests.rs"]
+mod attackers_tests;

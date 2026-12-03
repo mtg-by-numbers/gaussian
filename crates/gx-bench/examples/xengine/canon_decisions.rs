@@ -1,21 +1,22 @@
-//! Non-priority decision handlers for `CanonSession`: attackers, blockers,
-//! trigger order, and `Choose` topics (mana windows live in `canon_mana.rs`).
+//! Non-priority decision handlers for `CanonSession`: attackers (in
+//! `canon_attackers.rs`), blockers, trigger order, and `Choose` topics (mana
+//! windows live in `canon_mana.rs`).
+
+#[path = "canon_attackers.rs"]
+mod canon_attackers;
 
 use std::mem::offset_of;
 
-use gx_bench::transition::n4::St;
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, FrameRef, Outcome, StepError, Topic, cast, choose,
-    combat, frame_at, replace,
+    Decision, DecisionKind, FrameKind, FrameRef, Outcome, StepError, Topic, cast, choose, combat,
+    frame_at, replace,
 };
-use gx_core::legal;
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, object_base, target};
 use gx_core::replace::DECLINE;
 use gx_oracle::canon::{Pick, act, kind, owner_flag, pack, seat_ref, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
-use gx_state::journal::NoJournal;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d09_sba::SbaFrame;
@@ -26,197 +27,11 @@ use gx_view::repl_index;
 use gx_view::sba_cand::obj as sba_obj;
 
 use super::{Cand, CanonKind, CanonSession};
-use crate::canon_state::CountingRng;
 
-/// One posed attacker: `(ref, slot, native index, native code, target)`.
-type AttackerRow = (u16, u16, u16, u32, Ref);
 /// One posed blocker: `(ref, slot, native index, native code, attacker row)`.
 type BlockerRow = (u16, u16, u16, u32, u32);
 
 impl<P: Program> CanonSession<'_, P> {
-    pub(super) fn handle_attackers(&mut self, d: Decision) -> Result<Outcome, StepError> {
-        let mut rows = std::mem::take(&mut self.atk_rows);
-        let mut chosen = std::mem::take(&mut self.atk_chosen);
-        chosen.clear();
-        let res = self.attackers_loop(d, &mut rows, &mut chosen);
-        self.atk_rows = rows;
-        self.atk_chosen = chosen;
-        res
-    }
-
-    /// Poses every eligible attacker in ascending ref (grain rule 7, CR 508.1a)
-    /// and applies the chosen attacks in ascending slot, then `DONE`. `rows`
-    /// and `chosen` are the session's scratch lists, so a warm session
-    /// allocates nothing here.
-    fn attackers_loop(
-        &mut self,
-        d: Decision,
-        rows: &mut Vec<AttackerRow>,
-        chosen: &mut Vec<(u16, u32)>,
-    ) -> Result<Outcome, StepError> {
-        let mut buf = [0u32; 1024];
-        let mut owed: combat::SlotSet = [0; _];
-        let Some(n) = self.list_every_attacker(&d, &mut buf, &mut owed) else {
-            return Ok(Outcome::Decision(d));
-        };
-        rows.clear();
-        for (i, &c) in buf[..n].iter().enumerate() {
-            if let Action::Attack { slot, target } = decode(c) {
-                let Some(r) = self.refs.ref_of(self.g, slot) else {
-                    self.stop_with(ExceptionClass::Unencodable, "attacker has no ref");
-                    return Ok(Outcome::Decision(d));
-                };
-                rows.push((r, slot, i as u16, c, target));
-            }
-        }
-        rows.sort_unstable_by_key(|&(r, slot, ..)| (r, slot));
-        self.views.begin_declaration();
-        let mut i = 0;
-        while i < rows.len() {
-            let (cr_ref, slot) = (rows[i].0, rows[i].1);
-            let mut j = i + 1;
-            while j < rows.len() && rows[j].0 == cr_ref && rows[j].1 == slot {
-                j += 1;
-            }
-            let must = owed
-                .get(slot as usize / 32)
-                .is_some_and(|w| w & (1 << (slot % 32)) != 0);
-            if self.attacker_cands(cr_ref, &rows[i..j], must).is_none() {
-                self.views.end_declaration();
-                return Ok(Outcome::Decision(d));
-            }
-            let Some(ch) = self.pose_canon(d.answerer, kind::ATTACK, 0) else {
-                self.views.end_declaration();
-                return Ok(Outcome::Decision(d));
-            };
-            let u = unpack(ch.code);
-            if u.act == act::ATTACK {
-                self.views.push_declared(Pick {
-                    creature: u.a,
-                    other: u.b,
-                });
-            }
-            if ch.native_idx != u16::MAX {
-                chosen.push((slot, ch.native_code));
-            }
-            i = j;
-        }
-        self.views.end_declaration();
-        chosen.sort_unstable_by_key(|&(sl, _)| sl);
-        self.apply_chosen_attacks(d, chosen, &mut buf)
-    }
-
-    /// Every `ATTACK` code from the frame cursor (CR 508.1d's ordering cut is
-    /// the engine's list, not the driver's) and the slots that must attack.
-    fn list_every_attacker(
-        &mut self,
-        d: &Decision,
-        out: &mut [u32; 1024],
-        owed: &mut combat::SlotSet,
-    ) -> Option<usize> {
-        let mut fail: Option<(ExceptionClass, &'static str)> = None;
-        let mut count = 0usize;
-        {
-            let mut env = Env::new(&mut self.rng, self.book, &mut *self.x);
-            let mut log = ();
-            let mut cx =
-                Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
-            if let Some(f) = cx.frame(d.frame) {
-                if combat::pull(&mut cx).is_err() {
-                    fail = Some((ExceptionClass::Stall, "chars derive"));
-                } else {
-                    let mut sink = legal::Sink::all(&mut out[..]);
-                    combat::attack::every_candidate(&mut cx, f, &mut sink, owed);
-                    count = sink.count() as usize;
-                    if count > out.len() {
-                        fail = Some((
-                            ExceptionClass::Unencodable,
-                            "attackers exceed the code buffer",
-                        ));
-                    }
-                }
-            }
-        }
-        if let Some((class, detail)) = fail {
-            self.stop_with(class, detail);
-            return None;
-        }
-        Some(count)
-    }
-
-    fn apply_chosen_attacks(
-        &mut self,
-        mut d: Decision,
-        chosen: &[(u16, u32)],
-        buf: &mut [u32; 1024],
-    ) -> Result<Outcome, StepError> {
-        let mut o = Outcome::Decision(d);
-        for &(_, nc) in chosen {
-            let Outcome::Decision(cur) = o else {
-                return Ok(o);
-            };
-            if cur.kind != DecisionKind::DeclareAttackers {
-                return Ok(o);
-            }
-            d = cur;
-            let m = self.list_codes(&d, buf);
-            let Some(idx) = buf[..m].iter().position(|&c| c == nc) else {
-                self.stop_with(ExceptionClass::Error, "chosen attack not offered");
-                return Ok(Outcome::Decision(d));
-            };
-            self.attackers += 1;
-            o = self.apply_native(&d, idx as u16)?;
-        }
-        if let Outcome::Decision(cur) = o
-            && cur.kind == DecisionKind::DeclareAttackers
-        {
-            let m = self.list_codes(&cur, buf);
-            match buf[..m]
-                .iter()
-                .position(|&c| matches!(decode(c), Action::Done))
-            {
-                Some(done_idx) => return self.apply_native(&cur, done_idx as u16),
-                None => {
-                    self.stop_with(
-                        ExceptionClass::Error,
-                        "attack declaration cannot end: a required attacker was not chosen",
-                    );
-                    return Ok(Outcome::Decision(cur));
-                }
-            }
-        }
-        Ok(o)
-    }
-
-    fn attacker_cands(&mut self, cr_ref: u16, rows: &[AttackerRow], must: bool) -> Option<()> {
-        self.cands.clear();
-        for &(_, _, ni, nc, tgt) in rows {
-            let (def_ref, flags) = match tgt {
-                Ref::Seat(s) => (seat_ref(s), 0u8),
-                Ref::Object(os) => {
-                    let Some(or) = self.refs.ref_of(self.g, os) else {
-                        self.stop_with(ExceptionClass::Unencodable, "defender has no ref");
-                        return None;
-                    };
-                    (or, owner_flag(self.owner_of(os)))
-                }
-            };
-            self.cands.push(Cand {
-                code: pack(act::ATTACK, cr_ref, def_ref, 0, flags),
-                native_idx: ni,
-                native_code: nc,
-            });
-        }
-        if !must {
-            self.cands.push(Cand {
-                code: pack(act::NO_ATTACK, cr_ref, 0, 0, 0),
-                native_idx: u16::MAX,
-                native_code: 0,
-            });
-        }
-        Some(())
-    }
-
     fn attacker_slot_of_row(&mut self, row: u32) -> Option<u16> {
         let r = EmitStore::regions(self.g);
         let rows = combat::rows(&*r.combat);
@@ -607,6 +422,32 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    fn encode_modes(&mut self, codes: &[u32]) -> Option<()> {
+        self.cands.clear();
+        for (i, &c) in codes.iter().enumerate() {
+            let code = match decode(c) {
+                Action::Done => pack(act::DONE, 0, 0, 0, 0),
+                Action::Choose { n } => {
+                    let Ok(v) = u16::try_from(n) else {
+                        self.stop_with(ExceptionClass::Unencodable, "number/mode exceeds u16");
+                        return None;
+                    };
+                    pack(act::MODE, 0, 0, v, 0)
+                }
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "non-choose in number/mode");
+                    return None;
+                }
+            };
+            self.cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        Some(())
+    }
+
     fn encode_announce(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         let Some(f) = self.frame_ref(d.frame) else {
             self.stop_with(ExceptionClass::Unencodable, "missing announce frame");
@@ -640,7 +481,7 @@ impl<P: Program> CanonSession<'_, P> {
         }
         if let Some(sp) = self.book.spell(card, face) {
             if sp.modes > 0 && part < 2 {
-                return self.encode_numbers(codes, act::MODE);
+                return self.encode_modes(codes);
             }
             if sp.x && part < 3 {
                 return self.encode_numbers(codes, act::NUMBER);
