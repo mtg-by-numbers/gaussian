@@ -448,7 +448,13 @@ impl Exec<'_> {
         // The batch `act` takes next is the header's `batch_next` (peeked).
         let batch = u64::from(g.regions().header.batch_next);
         let i = Self::imm(a) as u64;
-        let head = t.k as u64 | i << (8 * set_tail::COLLECT) | batch << (8 * set_tail::BATCH);
+        // Only `collect` and `batch` change: the head's `k`, `lki_n` and
+        // reserve byte stay as the first entry wrote them
+        // (04-frame-resolve-sets.toml; CR 400.7, 608.2h).
+        let sh = 8 * set_tail::COLLECT;
+        let bb = 8 * set_tail::BATCH;
+        let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb));
+        let head = (Self::word(g, t.at) & keep) | i << sh | batch << bb;
         Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)?;
         // A suspension leaves the collect set; the restart ends it.
         self.flush::<J, L, G>(g, d, log, pc)?;

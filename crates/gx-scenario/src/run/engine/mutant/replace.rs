@@ -66,6 +66,8 @@ group! {
     RegenKeepsDamage,
     /// Regenerating an attacking or blocking creature does not remove it from combat (CR 701.19a).
     RegenStaysInCombat,
+    /// Regenerating a permanent taps it even when it is already tapped (CR 701.26a).
+    RegenTapsTapped,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -120,6 +122,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::RegenStaysInCombat,
         &["701.19a"],
         &["regeneration-removes-an-attacker-from-combat"],
+    ),
+    (
+        M::RegenTapsTapped,
+        &["701.26a"],
+        &["regenerating-a-tapped-creature-does-not-tap-it-again"],
     ),
 ];
 
@@ -257,6 +264,28 @@ impl<G: Layout> Game<G> {
                 s.status = st;
                 s.damage = dmg;
             });
+        }
+    }
+
+    /// The wrong engine stages regeneration's `Tap` for a permanent that is
+    /// already tapped: it reads the permanent as untapped first, so the shield
+    /// taps it again and "whenever this becomes tapped" triggers fire for a
+    /// permanent that never becomes tapped (CR 701.26a).
+    pub(in crate::run::engine) fn regen_untap_tapped(&mut self) {
+        use gx_state::zone::status;
+        let bf = zone::battlefield(self.g.regions().n);
+        let live: Vec<usize> = {
+            let r = self.g.regions();
+            (0..r.slots.len())
+                .filter(|&i| {
+                    !zone::bit(r.free, i)
+                        && r.slots[i].zone == bf
+                        && r.slots[i].status & status::TAPPED != 0
+                })
+                .collect()
+        };
+        for si in live {
+            self.write_slot(si, |s| s.status &= !status::TAPPED);
         }
     }
 

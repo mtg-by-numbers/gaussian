@@ -21,10 +21,17 @@ use gx_view::sba_cand::ty;
 const CREATURE: u16 = 1 << 3;
 
 /// The `status` lane's `triggered` event words.
-pub(super) const TRIGGERS: &[TriggerWord] = &[TriggerWord {
-    name: "ring-tempts",
-    on: |_| (On::RingTempts, seat::YOU),
-}];
+pub(super) const TRIGGERS: &[TriggerWord] = &[
+    TriggerWord {
+        name: "ring-tempts",
+        on: |_| (On::RingTempts, seat::YOU),
+    },
+    // "Whenever this permanent becomes tapped" (CR 701.26a, 603.2).
+    TriggerWord {
+        name: "taps",
+        on: |_| (On::Tapped, seat::ANY),
+    },
+];
 
 /// The `status` lane's part of def `i`'s row.
 pub(super) fn row(

@@ -256,15 +256,22 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     cx.set(at + PASSES, 1, 0)?;
     cx.set(at + FLAGS, 1, 0)?;
-    let k = {
+    let (k, m) = {
         let prog = cx.env.derive.prog;
         // The routine the `Resolve` frame runs, found the same way
         // (REVIEW-main-1b83484 F16, REVIEW-main-c078104 F2).
-        cx.g.regions()
-            .slots
-            .get(top.slot as usize)
-            .and_then(|s| super::resolve::effect_of(prog, s))
-            .map_or(0, |s| usize::from(s.regs >> 4))
+        let spell =
+            cx.g.regions()
+                .slots
+                .get(top.slot as usize)
+                .and_then(|s| super::resolve::effect_of(prog, s));
+        match spell {
+            Some(sp) => (
+                usize::from(sp.regs >> 4),
+                object_targets(cx, prog, &sp, top),
+            ),
+            None => (0, 0),
+        }
     };
     let mut body = [0u8; FrameResolve::SIZE - H];
     let o = offset_of!(FrameResolve, obj) - H;
@@ -274,16 +281,50 @@ fn resolve_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(b) = body.get_mut(offset_of!(FrameResolve, ctl) - H) {
         *b = ctl;
     }
-    // The set tail is zeroed by the push (body shorter than the frame).
+    // The set tail and the target LKI tail are zeroed by the push (body
+    // shorter than the frame).
     let s = cx.g.regions().slots.len();
     cx.push_sized(
         FrameKind::Resolve,
-        super::frame_size(FrameKind::Resolve, s, k),
+        super::resolve_size(s, k, m),
         0,
         0,
         &body,
     )?;
     Ok(())
+}
+
+/// The target LKI entries `o`'s `Resolve` frame carries: one past the last
+/// object-capable target (a spec with `zones != 0`) among its chosen targets,
+/// at most 8, and 0 when it has none (04-frame-resolve-lki.toml; CR 608.2h).
+/// Target `i` keeps its index in the object's targets run and its own
+/// register whichever mode ran (05 "Modes and their targets"), so run word
+/// `i` is spec `i`.
+fn object_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &dyn gx_view::derive::Program,
+    spell: &gx_prog::spell::Spell<'_>,
+    o: ObjRef,
+) -> usize {
+    let run = {
+        let r = cx.g.regions();
+        r.slots
+            .get(o.slot as usize)
+            .and_then(|s| gx_state::event::stack_word::run(s.targets_at))
+            .map_or(0, |(_, n)| n)
+    };
+    let n = run.min(8).min(spell.targets.len());
+    if n == 0 {
+        return 0;
+    }
+    let picked = super::cast::modes::range(cx.g, prog, spell, o);
+    let mut m = 0;
+    for (i, spec) in spell.targets.iter().enumerate().take(n) {
+        if spec.zones != 0 && picked.has(i) {
+            m = i + 1;
+        }
+    }
+    m
 }
 
 /// Whether `seat` is in `mask` (no shift past the width, REVIEW-224 F8).
