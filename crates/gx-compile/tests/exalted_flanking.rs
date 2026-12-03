@@ -1,0 +1,83 @@
+//! Compilation of `Keyword::Exalted` (CR 702.83a) and `Keyword::Flanking`
+//! (CR 702.25a) into signature bits, and refusal when a face has multiple
+//! instances of either (CR 702.83b, 702.25b).
+
+gx_alloc::install!();
+
+use gx_compile::filter::Subtypes;
+use gx_compile::layout::{compile, keyword_bit};
+use gx_ir::ability::Ability;
+use gx_ir::card::Card;
+use gx_ir::filter::CardType;
+use gx_ir::keyword::Keyword;
+use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
+
+fn creature_with(abilities: Vec<Ability>) -> Card {
+    Card {
+        types: vec![CardType::Creature],
+        pt: Some((2, 2)),
+        abilities,
+        ..Card::default()
+    }
+}
+
+#[test]
+fn exalted_compiles_to_signature_bit() {
+    let st = Subtypes::default();
+    assert_eq!(keyword_bit(Keyword::Exalted), kw::EXALTED);
+    let row = compile(
+        &creature_with(vec![Ability::Keyword(Keyword::Exalted)]),
+        &st,
+    )
+    .expect("exalted creature compiles");
+    assert_ne!(row.keywords & kw::EXALTED, 0);
+    assert_eq!(row.keywords & kw::FLANKING, 0);
+}
+
+#[test]
+fn flanking_compiles_to_signature_bit() {
+    let st = Subtypes::default();
+    assert_eq!(keyword_bit(Keyword::Flanking), kw::FLANKING);
+    let row = compile(
+        &creature_with(vec![Ability::Keyword(Keyword::Flanking)]),
+        &st,
+    )
+    .expect("flanking creature compiles");
+    assert_ne!(row.keywords & kw::FLANKING, 0);
+    assert_eq!(row.keywords & kw::EXALTED, 0);
+}
+
+#[test]
+fn exalted_and_flanking_together_set_both_bits() {
+    let st = Subtypes::default();
+    let row = compile(
+        &creature_with(vec![
+            Ability::Keyword(Keyword::Exalted),
+            Ability::Keyword(Keyword::Flanking),
+        ]),
+        &st,
+    )
+    .expect("creature with both exalted and flanking compiles");
+    assert_ne!(row.keywords & kw::EXALTED, 0);
+    assert_ne!(row.keywords & kw::FLANKING, 0);
+}
+
+#[test]
+fn two_exalted_instances_refuse() {
+    let st = Subtypes::default();
+    let card = creature_with(vec![
+        Ability::Keyword(Keyword::Exalted),
+        Ability::Keyword(Keyword::Exalted),
+    ]);
+    assert_eq!(compile(&card, &st).unwrap_err(), "engine:keyword instances");
+}
+
+#[test]
+fn two_flanking_instances_refuse() {
+    let st = Subtypes::default();
+    let card = creature_with(vec![
+        Ability::Keyword(Keyword::Flanking),
+        Ability::Keyword(Keyword::Flanking),
+    ]);
+    assert_eq!(compile(&card, &st).unwrap_err(), "engine:keyword instances");
+}

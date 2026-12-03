@@ -10,7 +10,7 @@ use gx_compile::keyword::CONTRACT;
 use gx_compile::layout::keyword_bit;
 use gx_ir::keyword::Keyword;
 
-const FRONT_END_KEYWORDS: [&str; 24] = [
+const FRONT_END_KEYWORDS: [&str; 26] = [
     "Flying",
     "Reach",
     "FirstStrike",
@@ -35,6 +35,8 @@ const FRONT_END_KEYWORDS: [&str; 24] = [
     "Shroud",
     "Devoid",
     "TrampleOverPlaneswalkers",
+    "Exalted",
+    "Flanking",
 ];
 
 fn scenarios_702() -> PathBuf {

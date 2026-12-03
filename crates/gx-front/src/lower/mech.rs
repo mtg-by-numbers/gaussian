@@ -56,7 +56,7 @@ pub const LOWERED: &[&str] = &[
 ];
 
 /// The `Ability::Mechanic` names that lower.
-pub const MECHANICS: [&str; 13] = [
+pub const MECHANICS: [&str; 14] = [
     "Outlast",
     "Fortify",
     "Soulshift",
@@ -70,6 +70,7 @@ pub const MECHANICS: [&str; 13] = [
     "Kicker",
     "Toxic",
     "Multikicker",
+    "Exalted",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -353,12 +354,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // with flying."
         "Afterlife" => afterlife(x, &refused),
         // CR 702.19c: trample over planeswalkers.
-        "TrampleOverPlaneswalkers" => {
-            if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
-                return Err(refused());
-            }
-            Ok(Ability::Keyword(Keyword::TrampleOverPlaneswalkers))
-        }
+        "TrampleOverPlaneswalkers" => unit_keyword(x, Keyword::TrampleOverPlaneswalkers, &refused),
         // CR 702.37a, 708.4: morph — cast face down for {3}, turn face up
         // for its morph cost.
         "Morph" => {
@@ -402,8 +398,19 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed toxic N (granted toxic stays refused).
         "Toxic" => toxic(x, &refused),
+        // CR 702.83a: exalted.
+        "Exalted" => unit_keyword(x, Keyword::Exalted, &refused),
         _ => Err(refused()),
     }
+}
+
+/// A parameterless `Ability::Mechanic` that lowers to a bare [`Keyword`]
+/// when cost, filter and amount are all null.
+fn unit_keyword(x: &Value, k: Keyword, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {
+    if !null(x.get("cost")) || !null(x.get("filter")) || !null(x.get("amount")) {
+        return Err(refused());
+    }
+    Ok(Ability::Keyword(k))
 }
 
 /// The cost of the `Kicker` and `Multikicker` arms of [`mechanic`] (CR
