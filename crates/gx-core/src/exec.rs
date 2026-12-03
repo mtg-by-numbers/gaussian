@@ -190,6 +190,7 @@ pub struct Exec<'w> {
     work: Work<'w>,
     staged: usize,
     payload: usize,
+    create_floor: usize,
     open: bool,
     rng: Option<Xoshiro256>,
     batches: u32,
@@ -228,6 +229,7 @@ impl<'w> Exec<'w> {
             work,
             staged: 0,
             payload: 0,
+            create_floor: 0,
             open: false,
             rng: None,
             batches: 0,
@@ -377,66 +379,7 @@ impl<'w> Exec<'w> {
         }
     }
 
-    // ------------------------------------------------ staging
-
-    fn stage(&mut self, ev: Event, pc: u16) -> Result<(), ExecError> {
-        let row = self
-            .work
-            .staged
-            .get_mut(self.staged)
-            .ok_or(ExecError::Staging(pc))?;
-        *row = ev;
-        self.staged += 1;
-        Ok(())
-    }
-
-    /// Emits the staged rows as one event batch (D4 phase 3) and clears them.
-    fn flush<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        log: &mut L,
-        pc: u16,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        if self.staged == 0 {
-            return Ok(());
-        }
-        let n = self.staged;
-        self.staged = 0;
-        // This batch is the op's next one, emitted or suspended: either way
-        // a restart must not stage it again (W4-7).
-        self.iter = self.iter.saturating_add(1);
-        let payload = self.work.payload.get(..self.payload).unwrap_or(&[]);
-        self.payload = 0;
-        // The batch's draws are folded into the header generator now, or the
-        // batch failed and they never happened: either way the store's
-        // generator is the one to draw from next (F2).
-        self.rng = None;
-        let rows = self.work.staged.get(..n).unwrap_or(&[]);
-        match crate::act::act::<J, L, G>(g, d, log, &mut self.work.derive, rows, &[], payload) {
-            Ok(crate::act::Acted::Done { .. }) => {}
-            Ok(crate::act::Acted::Suspended { frame, .. }) => {
-                return Err(ExecError::Suspended { pc, frame });
-            }
-            Err(crate::act::ActError::Emit { row, err }) => {
-                return Err(ExecError::Emit { pc, row, err });
-            }
-            Err(err) => return Err(ExecError::Act { pc, err }),
-        }
-        self.batches += 1;
-        Ok(())
-    }
-
-    fn need_flush(&self, pc: u16) -> Result<(), ExecError> {
-        if self.open {
-            Err(ExecError::NeedsFlush(pc))
-        } else {
-            Ok(())
-        }
-    }
+    // Staging and flushing (`stage`, `flush`, `need_flush`) live in `follow.rs`.
 
     // ------------------------------------------------ randomness
 
@@ -621,6 +564,7 @@ impl<'w> Exec<'w> {
                     return Err(ExecError::BatchNested(pc));
                 }
                 self.open = true;
+                self.create_floor = 0;
             }
             Opcode::BatchClose => {
                 if !self.open {

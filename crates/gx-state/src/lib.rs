@@ -10,6 +10,7 @@
 pub mod event;
 pub mod facts;
 pub mod fork;
+pub mod free_scan;
 pub mod journal;
 pub mod nest;
 pub mod rng;
