@@ -227,10 +227,14 @@ fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
 /// The scope of a battlefield set whose filter has an atom past the walk's
 /// five tests: the whole filter as a program filter, tested on each member
 /// the walk considers (CR 611.3a). An atom whose data changes without a walk
-/// refuses: tapped and attacking (`chars/patch.rs` patches those without
-/// one) and a power or toughness compare (a layer-7 dependency, CR 613.8).
+/// refuses: commander (CR 903.3), tapped and attacking (`chars/patch.rs`
+/// patches those without one), and a power or toughness compare (a layer-7
+/// dependency, CR 613.8).
 fn program_scope(filter: &Filter, st: &Subtypes) -> Result<Scope, Refusal> {
     let pf = crate::filter::compile(filter, Site::Other, st)?;
+    if pf.reads_commander() {
+        return Err(atom("commander"));
+    }
     if pf.self_reads & f::TAPPED != 0 {
         return Err(atom("tapped"));
     }

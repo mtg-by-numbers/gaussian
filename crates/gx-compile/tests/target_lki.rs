@@ -16,6 +16,7 @@ use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Destination, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Zone};
 use gx_ir::flow::Cond;
+use gx_ir::library::{Chosen, Dest, Library};
 use gx_ir::modal::Modal;
 use gx_ir::value::{Cmp, Value};
 use gx_prog::filter::prop;
@@ -195,5 +196,74 @@ fn intervening_read_uses_the_copy_and_stays_first() {
             "LOAD r1, r0\nGET r2, r1, #{}\nLT r2, #0, r2\nJUMP_IF r2, #5\nRET\nEXILE r0",
             prop::POWER
         ),
+    );
+}
+
+/// Issue #1429 item 31 (CR 400.7, 608.2h): exile-and-return via `Library::Put`
+/// followed by reading the returned target's power refuses instead of reading
+/// stale pre-exile `TargetLki`.
+#[test]
+fn exile_and_return_then_read_power_refuses() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+            Effect::Library(Box::new(Library::Put {
+                from: Chosen::Set(ObjSet::One(ObjRef::Target(0))),
+                to: Dest::Battlefield,
+                tapped: false,
+                controller: PlayerRef::OwnerOf(ObjRef::Target(0)),
+            })),
+            Effect::GainLife(PlayerSet::One(PlayerRef::You), power_of(0)),
+        ],
+    };
+    assert_eq!(
+        compile(&b, &Subtypes::default()).err().as_deref(),
+        Some("compile:target read after return")
+    );
+}
+
+/// Issue #1429 item 31 guard (CR 400.7, 608.2h): a plain flicker that reads
+/// `OwnerOf(Target(0))` only for the `Put` itself (no read after the return)
+/// still compiles.
+#[test]
+fn plain_flicker_with_owner_of_still_compiles() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::Move(ObjSet::One(ObjRef::Target(0)), Destination::Exile),
+            Effect::Library(Box::new(Library::Put {
+                from: Chosen::Set(ObjSet::One(ObjRef::Target(0))),
+                to: Dest::Battlefield,
+                tapped: false,
+                controller: PlayerRef::OwnerOf(ObjRef::Target(0)),
+            })),
+        ],
+    };
+    assert!(compile(&b, &Subtypes::default()).is_ok());
+}
+
+/// Issue #1429 item 32 (CR 608.2h): `Cond::Is(Target(0), Filter::Tapped)`
+/// after `Destroy(Target(0))` takes a prologue `LOAD r1, r0` copy and emits
+/// `TEST` against `r1`, not the followed register `r0`.
+#[test]
+fn cond_is_after_destroy_reads_saved_target_copy() {
+    let b = Body {
+        targets: vec![creature()],
+        effects: vec![
+            Effect::Destroy(ObjSet::One(ObjRef::Target(0))),
+            Effect::If {
+                cond: Cond::Is(ObjRef::Target(0), Filter::Tapped),
+                then: vec![Effect::GainLife(
+                    PlayerSet::One(PlayerRef::You),
+                    Value::Fixed(3),
+                )],
+                otherwise: Vec::new(),
+            },
+        ],
+    };
+    assert_ops(
+        &b,
+        "LOAD r1, r0\nDESTROY r0\nTEST r2, #0, r1\nJUMP_IF_NOT r2, #5\nGAIN_LIFE ctx.controller, #3",
     );
 }

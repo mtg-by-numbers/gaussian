@@ -178,6 +178,9 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
+        if self.open {
+            return Err(ExecError::BatchNested(pc));
+        }
         // Resuming after a replacement suspension: follow the entered object
         // into `a` (CR 400.7) without manifesting a second card.
         if self.iter > 0 {
@@ -192,22 +195,13 @@ impl Exec<'_> {
         let top = {
             let r = g.regions();
             let lib = zone::segment(r.order, r.zones, r.index, zone::library(seat as usize));
-            if self.open {
-                let rows = self.work.staged.get(..self.staged).unwrap_or(&[]);
-                lib.iter().copied().find(|&si| {
-                    !rows.iter().any(|e| {
-                        e.event_kind() == Some(K::ZoneMove) && ObjRef::from_u32(e.a).slot == si
-                    })
-                })
-            } else {
-                lib.first().copied()
-            }
+            lib.first().copied()
         };
         let Some(slot) = top else {
             self.kill(a);
             return Ok(());
         };
-        let prev = if !self.open && matches!(a, Arg::Reg(_)) {
+        let prev = if matches!(a, Arg::Reg(_)) {
             g.regions().slots.get(usize::from(slot)).map_or(0, |s| {
                 ObjRef {
                     slot,

@@ -672,3 +672,38 @@ fn manifest_in_an_open_batch_is_refused() {
         );
     }
 }
+
+/// Issue #1425 item 7 (CR 701.40e, 701.58e): `MANIFEST #0/#1` inside an open
+/// batch must refuse with `BatchNested` even when the library is empty or every
+/// library card is already staged as a `ZoneMove` in the open batch.
+#[test]
+fn manifest_in_open_batch_with_empty_library_is_refused() {
+    for kind in 0..2 {
+        // Case A: empty library.
+        let mut g = Game::new();
+        let text = format!("BATCH_OPEN\nMANIFEST r0, ctx.controller, #{kind}\nBATCH_CLOSE\nRET");
+        let (res, _, _, _, _) = g.run_regs(&text, Regs::ZERO, None);
+        assert!(
+            matches!(res, Err(ExecError::BatchNested(1))),
+            "empty library kind {kind}: got {res:?}"
+        );
+
+        // Case B: sole library card already staged as a ZoneMove in the open batch.
+        let mut g = Game::new();
+        let card = g.put(7, 0, zone::library(0));
+        let mut init = Regs::ZERO;
+        init.r[1] = card.to_u32();
+        let text =
+            format!("BATCH_OPEN\nEXILE r1\nMANIFEST r0, ctx.controller, #{kind}\nBATCH_CLOSE\nRET");
+        let (res, _, _, _, _) = g.run_regs(&text, init, None);
+        assert!(
+            matches!(res, Err(ExecError::BatchNested(2))),
+            "all-staged library kind {kind}: got {res:?}"
+        );
+        assert_eq!(
+            g.g.slots[usize::from(card.slot)].zone,
+            zone::library(0),
+            "all-staged kind {kind}: card stayed in library"
+        );
+    }
+}

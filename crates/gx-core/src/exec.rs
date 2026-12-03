@@ -1001,60 +1001,6 @@ impl<'w> Exec<'w> {
         Ok(None)
     }
 
-    /// Restarts the op at `pc` after a suspension, past the `self.iter`
-    /// batches it already emitted (D4, audit W4-7, REVIEW-main F3; `DRAW`
-    /// restarts through `step`, which continues its draws): a shuffle-in
-    /// shuffles, a zone op leaves the
-    /// new object in its register (the `Replace` frame's result, 400.7), and
-    /// every other op, a single batch, is done.
-    fn restart<G: EmitStore + ?Sized, C: ChanceSource>(
-        &mut self,
-        g: &mut G,
-        chance: &mut C,
-        routine: &Routine<'_>,
-        ins: &Instr,
-        pc: u16,
-    ) -> Result<Option<u32>, ExecError> {
-        let [a, b, _] = ins.args;
-        match ins.op {
-            Opcode::Move
-            | Opcode::Destroy
-            | Opcode::Sacrifice
-            | Opcode::Exile
-            | Opcode::Discard
-            | Opcode::Counter => {
-                if let (Arg::Reg(_), Some(v)) = (a, self.val(routine, a, pc, ins.op)?) {
-                    self.follow(g, a, v);
-                }
-                let zop = Self::imm(b);
-                let shuffle_in = ins.op == Opcode::Move
-                    && zop as u8 == zone_code::LIBRARY
-                    && (zop >> 8) as u8 == position::SHUFFLED_IN;
-                if shuffle_in && self.iter == 1 {
-                    // The move is done; its library is shuffled next (401.3).
-                    let v = self
-                        .val(routine, a, pc, ins.op)?
-                        .filter(|&v| v >= SEAT_LIMIT);
-                    let slot = v.map(|v| ObjRef::from_u32(v).slot as usize);
-                    let owner = slot.and_then(|si| g.regions().slots.get(si).map(|s| s.owner()));
-                    if let Some(seat) = owner {
-                        self.shuffle(g, chance, seat, pc)?;
-                    }
-                }
-            }
-            // A token creation or stack copy the `Replace` frame finished
-            // (CR 111.1, 400.7, 707.10, 707.10c, 616.1; `faces::restart_copy`).
-            Opcode::CreateToken | Opcode::CreateTokenCopy | Opcode::CopyStackObject
-                if self.aux != 0 =>
-            {
-                return self.restart_copy(g, a, pc);
-            }
-            Opcode::BatchClose => self.unmade_settle(g),
-            _ => {}
-        }
-        Ok(None)
-    }
-
     // ------------------------------------------------ op helpers
 
     /// `DEAL_DAMAGE` of `n` (after CR 120.8) from `src` to `to`: one
