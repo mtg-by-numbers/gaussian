@@ -27,11 +27,13 @@ mod cr2_turns;
 mod effects;
 mod face;
 mod faces;
+mod facts;
 mod flow;
 mod keyword_counters;
 mod mana;
 mod names;
 mod pips;
+mod repl;
 mod routine;
 mod statics;
 mod tokens;
@@ -41,14 +43,15 @@ mod words;
 use super::mutant::{self, Mutation};
 use crate::dsl::Def;
 use ability::{ABILITIES, ABILITY_ROUTINES, AbilityRow, BAND_ROWS, TRIGGER_ROUTINES, TriggerRow};
+use facts::Has;
 use gx_prog::casting::Casting;
 use gx_prog::combat::Check as CombatCheck;
 use gx_prog::costmod::CostMod;
 use gx_prog::enter::{Entry, Grant};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Pips, Spell, Target, Timing, Trigger};
-use gx_view::ce::part::static_cond::DYNAMIC;
-use gx_view::ce::part::{Face, Part, Program, Static, layer};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::repl_index::ReplDef;
 use statics::STATIC_ROUTINES;
 use std::collections::BTreeMap;
 use words::Ids;
@@ -131,6 +134,8 @@ struct Row {
     hand_abilities: u8,
     /// How many modes it chooses (`Program::mode_pick`); `cr2_costs` fills it.
     mode_pick: gx_prog::spell::ModePick,
+    /// Its replacement definitions (`Program::repl_defs`, 07 "Data").
+    repl_defs: Vec<ReplDef>,
 }
 
 /// One `triggered` event word a lane adds: its name and what it maps onto.
@@ -224,23 +229,7 @@ pub struct ScenarioProgram {
     ward_costs: Vec<Pips>,   // `program::ward`
     choosable: Vec<u32>,     // `program::names`
     mutation: Mutation,
-}
-
-/// The `Program::has_*` facts of the rows' lane-filled fields
-/// ([`ScenarioProgram::facts`]): with none set the engine reads nothing.
-#[derive(Clone, Copy, Default)]
-struct Has {
-    rules: bool,
-    combat_checks: bool,
-    cost_mods: bool,
-    casting: bool,
-    entries: bool,
-    entry_grants: bool,
-    class_levels: bool,
-    static_conds: bool,
-    dynamic_static_conds: bool,
-    ascend: bool,
-    hand_abilities: bool,
+    repl_defs: bool, // `program::repl`
 }
 
 impl ScenarioProgram {
@@ -297,40 +286,6 @@ impl ScenarioProgram {
         p.ids = ids;
         p.facts();
         Ok(p)
-    }
-
-    /// Sets the `Program::has_*` facts from the rows, once the rows and
-    /// every lane's links are built: a rule part on any static or effect
-    /// (layer [`layer::RULES`]) also sets `has_rules`.
-    fn facts(&mut self) {
-        let rows = &self.rows;
-        let any = |f: fn(&Row) -> bool| rows.iter().any(f);
-        let rule_part = self
-            .parts
-            .values()
-            .chain(self.effects.values())
-            .any(|p| p.layer == layer::RULES);
-        self.has = Has {
-            rules: rule_part || any(|r| r.rules),
-            combat_checks: any(|r| !r.combat_checks.is_empty()),
-            cost_mods: any(|r| !r.cost_mods.is_empty()),
-            casting: any(|r| !r.casting.is_empty()),
-            entries: any(|r| r.entry != Entry::NONE),
-            entry_grants: any(|r| !r.grants.is_empty()),
-            class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
-            static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
-            dynamic_static_conds: any(|r| r.static_conds.iter().any(|&c| c >= DYNAMIC)),
-            ascend: any(|r| {
-                r.static_conds
-                    .contains(&gx_view::ce::part::static_cond::TEN_PERMANENTS)
-            }),
-            hand_abilities: any(|r| r.hand_abilities != 0),
-        };
-        self.faced |= any(|r| r.face_down_cast);
-        self.triggers = any(|r| !r.triggers.is_empty());
-        self.landwalk = any(|r| r.face.landwalk != 0);
-        self.basic_lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
-            .map(|n| self.ids.get(n).unwrap_or(0));
     }
 
     fn row(d: &Def, i: usize, ids: &mut Ids, mutation: Mutation) -> Result<Row, String> {
@@ -423,6 +378,7 @@ impl ScenarioProgram {
             layout: faces::layout(&d.faces, mutation),
             ward: pips(d.face.ward.as_deref().unwrap_or(""), false)?,
             hexproof_from: (d.face.hexproof_from_colours, d.face.hexproof_from_types),
+            repl_defs: repl::defs(d, mutation),
             ..Row::default()
         })
     }
@@ -739,6 +695,12 @@ impl Program for ScenarioProgram {
     }
     fn choosable_names(&self) -> &[u32] {
         &self.choosable
+    }
+    fn has_repl_defs(&self) -> bool {
+        self.repl_defs
+    }
+    fn repl_defs(&self, card: u16, face: u8) -> &[ReplDef] {
+        repl::serve(self, card, face)
     }
 }
 

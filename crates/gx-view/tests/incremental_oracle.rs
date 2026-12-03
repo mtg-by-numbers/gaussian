@@ -262,7 +262,7 @@ macro_rules! oracle {
                         Pull::Refreshed { views: m, .. } => views |= m,
                     }
                 }
-                assert!(repl_index::numbering_in_order(g, d));
+                assert!(repl_index::numbering_in_order(g, d, &Prog));
                 views
             }
 

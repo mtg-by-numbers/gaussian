@@ -1,0 +1,63 @@
+//! `gx-scenario::run::engine::program::facts`: the `Program::has_*` facts of
+//! a built card table ([`ScenarioProgram::facts`]), set once after the rows
+//! and every lane's links are built so the engine reads nothing a table does
+//! not serve.
+
+use super::ScenarioProgram;
+use gx_prog::enter::Entry;
+use gx_view::ce::part::layer;
+use gx_view::ce::part::static_cond::DYNAMIC;
+
+/// The facts of the rows' lane-filled fields: with none set the engine
+/// reads nothing (`ScenarioProgram::has_*`).
+#[derive(Clone, Copy, Default)]
+pub(super) struct Has {
+    pub(super) rules: bool,
+    pub(super) combat_checks: bool,
+    pub(super) cost_mods: bool,
+    pub(super) casting: bool,
+    pub(super) entries: bool,
+    pub(super) entry_grants: bool,
+    pub(super) class_levels: bool,
+    pub(super) static_conds: bool,
+    pub(super) dynamic_static_conds: bool,
+    pub(super) ascend: bool,
+    pub(super) hand_abilities: bool,
+}
+
+impl ScenarioProgram {
+    /// Sets the `Program::has_*` facts from the rows, once the rows and
+    /// every lane's links are built: a rule part on any static or effect
+    /// (layer [`layer::RULES`]) also sets `has_rules`.
+    pub(super) fn facts(&mut self) {
+        let rows = &self.rows;
+        let any = |f: fn(&super::Row) -> bool| rows.iter().any(f);
+        let rule_part = self
+            .parts
+            .values()
+            .chain(self.effects.values())
+            .any(|p| p.layer == layer::RULES);
+        self.has = Has {
+            rules: rule_part || any(|r| r.rules),
+            combat_checks: any(|r| !r.combat_checks.is_empty()),
+            cost_mods: any(|r| !r.cost_mods.is_empty()),
+            casting: any(|r| !r.casting.is_empty()),
+            entries: any(|r| r.entry != Entry::NONE),
+            entry_grants: any(|r| !r.grants.is_empty()),
+            class_levels: any(|r| r.layout == gx_view::ce::part::layout::CLASS),
+            static_conds: any(|r| r.static_conds.iter().any(|&c| c != 0)),
+            dynamic_static_conds: any(|r| r.static_conds.iter().any(|&c| c >= DYNAMIC)),
+            ascend: any(|r| {
+                r.static_conds
+                    .contains(&gx_view::ce::part::static_cond::TEN_PERMANENTS)
+            }),
+            hand_abilities: any(|r| r.hand_abilities != 0),
+        };
+        self.faced |= any(|r| r.face_down_cast);
+        self.triggers = any(|r| !r.triggers.is_empty());
+        self.landwalk = any(|r| r.face.landwalk != 0);
+        self.repl_defs = any(|r| !r.repl_defs.is_empty());
+        self.basic_lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .map(|n| self.ids.get(n).unwrap_or(0));
+    }
+}

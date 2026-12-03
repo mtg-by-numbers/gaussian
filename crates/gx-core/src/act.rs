@@ -154,7 +154,7 @@ where
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
         // hear needs no refresh (03 "No listener"; P6).
-        let clear = listen::unlistened(&*g, &mut *d, p.events) || {
+        let clear = listen::unlistened(&*g, &mut *d, &pcx.prog, p.events) || {
             let idx = gx_view::repl_index::pull(g, d, &pcx.prog, &mut pcx.work)
                 .map_err(|e| ActError::Replace(e.into()))?;
             let (kinds, zq) = (idx.kinds(), idx.zq());

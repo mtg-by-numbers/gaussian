@@ -650,7 +650,7 @@ fn check_numbering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     )
     .map_err(|e| act::ActError::Replace(ReplError::Derive(e)))?;
     debug_assert!(
-        repl::numbering_ok(&*cx.g, &*cx.d),
+        repl::numbering_ok(&*cx.g, &*cx.d, &cx.env.derive.prog),
         "repl_index entry numbering violated (D17)"
     );
     Ok(())

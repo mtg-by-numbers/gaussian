@@ -14,12 +14,13 @@ use gx_view::derive::{Buffer, Source, ViewId};
 pub(super) fn unlistened<G: Source + ?Sized, D: Buffer + ?Sized>(
     g: &G,
     d: &mut D,
+    prog: &dyn gx_view::derive::Program,
     rows: &[Event],
 ) -> bool {
     if rows.iter().any(|e| e.may_write() != 0) {
         return false;
     }
-    gx_view::repl_index::may_hear(g, d).is_some_and(|k| {
+    gx_view::repl_index::may_hear(g, d, prog).is_some_and(|k| {
         rows.iter()
             .all(|e| e.event_kind().is_none_or(|e| k & e.mask() == 0))
     })

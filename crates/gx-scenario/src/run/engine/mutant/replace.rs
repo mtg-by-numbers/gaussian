@@ -16,7 +16,7 @@ use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::zone;
-use gx_view::repl_index::stub;
+use gx_view::repl_index::{self, stub};
 
 group! {
     Replace;
@@ -353,9 +353,9 @@ impl<G: Layout> Game<G> {
                 let r = self.g.regions();
                 !(0..r.slots.len()).any(|i| {
                     !zone::bit(r.free, i)
-                        && r.slots
-                            .get(i)
-                            .is_some_and(|s| !stub::defs(s.card).is_empty())
+                        && r.slots.get(i).is_some_and(|s| {
+                            !repl_index::defs(&self.prog, s.card, s.face).is_empty()
+                        })
                 })
             }
             _ => true,
