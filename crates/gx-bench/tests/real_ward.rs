@@ -1,3 +1,4 @@
+// card-data: none (hand-written ability JSON; uses gx_bench::real::RealBook)
 //! Ward on real-card data (CR 702.21a): the release's ward node, lowered by
 //! the front end and compiled, reaches the engine through `RealBook`: the
 //! face carries `kw::WARD`, `Program::ward_cost` answers the printed cost,

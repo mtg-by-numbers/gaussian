@@ -10,10 +10,10 @@ gx_alloc::install!();
 use gx_state::event::{EmitError, Event, EventKind as K, designation as des, emit};
 use gx_state::event::{open_mark, rollback};
 use gx_state::facts::{self, At, CARRY_MASK, OBJECT};
-use gx_state::journal::NoJournal;
+use gx_state::journal::{Capacity, NoJournal, UndoRec, region};
 use gx_state::rng::Xoshiro256;
 use gx_state::store::{ObjRef, n4};
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone::{self, Cause, FREE_SLOT, Pos, pack_dest};
 
 type St = n4::Store;
 type Dv = n4::Derived;
@@ -279,4 +279,70 @@ fn every_object_entry_sets_exactly_its_field() {
             );
         }
     }
+}
+
+/// #1456 item 1 (atomicity half): when `ZoneMove(Cause::Create)` fails in
+/// `facts_move_save` due to mark-buffer capacity exhaustion, `slots[si]`
+/// (`card`, `face`, `owner`) must remain completely untouched (`FREE_SLOT`).
+#[test]
+fn zone_move_create_is_atomic_when_facts_save_hits_capacity() {
+    let (mut g, mut d) = game();
+    let si: usize = 5;
+    assert_eq!(g.slots[si], FREE_SLOT);
+    let create_ev = Event::zone_move(
+        1,
+        si as u32,
+        pack_dest(zone::battlefield(4), Pos::Bottom),
+        Cause::Create,
+    )
+    .with_b(777u32 | (1u32 << 16) | (2u32 << 24));
+
+    // Measure exact mark-buffer bytes consumed by `journal_move` alone (facts == 0).
+    let m0 = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    let h0 = g.mark_buffer.head();
+    em(&mut g, &mut d, create_ev).unwrap();
+    let move_bytes = g.mark_buffer.head() - h0;
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m0, &mut [], &[]).unwrap();
+    assert_eq!(g.slots[si], FREE_SLOT);
+
+    // Fill mark buffer under a fresh mark so `journal_move` fits exactly, leaving
+    // 0 bytes free when `facts_move_save` tries to push its 16-byte FACTS record.
+    let _m1 = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    let rec = UndoRec {
+        region: region::FACTS,
+        target: 0,
+        offset: 0,
+        len: 0,
+        event: 0,
+    };
+    let big = [0u8; 248];
+    let small = [0u8; 8];
+    while g.mark_buffer.free() > move_bytes {
+        let rem = g.mark_buffer.free() - move_bytes;
+        if rem >= 256 {
+            g.mark_buffer.push(rec, &big).unwrap();
+        } else if rem >= 16 {
+            g.mark_buffer.push(rec, &small).unwrap();
+        } else {
+            assert_eq!(rem, 8);
+            g.mark_buffer.push(rec, &[]).unwrap();
+        }
+    }
+    assert_eq!(g.mark_buffer.free(), move_bytes);
+
+    // Non-zero facts word on free slot `si` forces `facts_move_save` -> `save_facts`.
+    g.facts[si] = 1;
+    let err = em(&mut g, &mut d, create_ev).unwrap_err();
+    assert!(
+        matches!(err, EmitError::Capacity(c) if c.what == Capacity::Undo),
+        "expected Undo capacity error, got {err:?}"
+    );
+    assert_eq!(
+        g.slots[si],
+        FREE_SLOT,
+        "failed ZoneMove(Create) must leave slots[si] untouched (got card={}, face={}, owner={})",
+        g.slots[si].card,
+        g.slots[si].face,
+        g.slots[si].owner()
+    );
 }

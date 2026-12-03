@@ -479,6 +479,64 @@ fields = [
         self.write_toml(root, "03-mid.toml", swapped)
         self.assertIn("03-mid.mid", "\n".join(fc.problems(root)))
 
+    def test_carve_two_same_named_reserves_in_one_edit(self):
+        rec = """\
+[record]
+name = "03-mid"
+title = "Mid: two same-named reserves"
+size = 8
+fields = [
+  { name = "id", bytes = 4, type = "u32", kind = "identity" },
+  { name = "reserve", bits = 8, kind = "reserve" },
+  { name = "mid", bits = 16, type = "u16", kind = "status" },
+  { name = "reserve", bits = 8, kind = "reserve" },
+]
+"""
+        root = self.make_tree({"03-mid.toml": rec})
+        fc.write(root)
+        lock = self.read_lock(root)
+        self.assertIn("F 03-mid reserve off=32 bits=8 kind=reserve", lock)
+        self.assertIn("F 03-mid mid off=40 bits=16 kind=status", lock)
+        self.assertIn("F 03-mid reserve off=56 bits=8 kind=reserve", lock)
+
+        # One edit carves BOTH locked reserves: each pair of new fields stays
+        # inside one locked reserve span of the same name.
+        carved = rec.replace(
+            '  { name = "reserve", bits = 8, kind = "reserve" },\n'
+            '  { name = "mid", bits = 16, type = "u16", kind = "status" },\n'
+            '  { name = "reserve", bits = 8, kind = "reserve" },\n',
+            '  { name = "low", bits = 4, type = "u4", kind = "status" },\n'
+            '  { name = "reserve", bits = 4, kind = "reserve" },\n'
+            '  { name = "mid", bits = 16, type = "u16", kind = "status" },\n'
+            '  { name = "hi", bits = 4, type = "u4", kind = "status" },\n'
+            '  { name = "reserve", bits = 4, kind = "reserve" },\n',
+        )
+        self.write_toml(root, "03-mid.toml", carved)
+        self.assertEqual(fc.problems(root), [])
+        fc.write(root)
+        lock = self.read_lock(root)
+        self.assertIn("F 03-mid low off=32 bits=4 kind=status", lock)
+        self.assertIn("F 03-mid reserve off=36 bits=4 kind=reserve", lock)
+        self.assertIn("F 03-mid hi off=56 bits=4 kind=status", lock)
+        self.assertIn("F 03-mid reserve off=60 bits=4 kind=reserve", lock)
+        self.assertNotIn("F 03-mid reserve off=32 bits=8 kind=reserve", lock)
+        self.assertEqual(fc.problems(root), [])
+
+        # A same-named reserve that lands outside every locked reserve span of
+        # that name is still a move, not a carve: park it inside `mid`'s bits.
+        moved = rec.replace(
+            '  { name = "mid", bits = 16, type = "u16", kind = "status" },\n',
+            '  { name = "reserve", bits = 4, kind = "reserve" },\n'
+            '  { name = "mid", bits = 16, type = "u16", kind = "status" },\n',
+        )
+        self.write_toml(root, "03-mid.toml", moved)
+        joined = "\n".join(fc.problems(root))
+        self.assertIn("03-mid", joined)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = fc.main(["--root", root, "--write"])
+        self.assertEqual(rc, 1)
+
     def test_renumbered_event_kind_fails_and_names_it(self):
         root = self.make_tree(specs={"events.toml": EVENTS_BASE})
         fc.write(root)
@@ -675,6 +733,37 @@ fields = [
             '\n[[kind]]\nordinal = -1\nname = "NewDelta"\ngroup = "zone"\n', "NewDelta"
         )
         self.assertIn("-1", joined)
+
+    def test_fresh_write_rejects_bad_enums(self):
+        # A tree with no lock at all still refuses to freeze a corrupt enum:
+        # --write must run the enum checks before it creates layouts.lock.
+        bad = {
+            "negative ordinal": '\n[[kind]]\nordinal = -1\nname = "NewDelta"\ngroup = "zone"\n',
+            "duplicate name": '\n[[kind]]\nordinal = 66\nname = "Draw"\ngroup = "zone"\n',
+            "duplicate ordinal": '\n[[kind]]\nordinal = 1\nname = "NewEpsilon"\ngroup = "zone"\n',
+        }
+        want = {
+            "negative ordinal": "NewDelta",
+            "duplicate name": "Draw",
+            "duplicate ordinal": "NewEpsilon",
+        }
+        for label, extra in bad.items():
+            with self.subTest(label):
+                root = self.make_tree(specs={"events.toml": EVENTS_BASE + extra})
+                self.assertFalse(os.path.exists(os.path.join(root, fc.LOCK_PATH)))
+                with self.assertRaises(ValueError) as raised:
+                    fc.write(root)
+                self.assertIn(want[label], str(raised.exception))
+                self.assertFalse(
+                    os.path.exists(os.path.join(root, fc.LOCK_PATH)),
+                    f"{label}: write created a corrupt layouts.lock",
+                )
+                # And the command line reports it instead of writing.
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    rc = fc.main(["--root", root, "--write"])
+                self.assertEqual(rc, 1)
+                self.assertFalse(os.path.exists(os.path.join(root, fc.LOCK_PATH)))
 
     def test_write_is_idempotent_on_the_committed_lock(self):
         tmp = tempfile.TemporaryDirectory(dir=spike_dir())

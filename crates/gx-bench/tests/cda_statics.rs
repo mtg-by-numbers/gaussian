@@ -1,3 +1,4 @@
+// card-data: none (hand-built rows only; uses gx_bench::real::statics::Statics)
 //! The real-card program's counted-size characteristic-defining statics
 //! (D-M2, CR 604.3, 604.3a, 613.4a): a compiled `Op::SetPtCount` part is a
 //! layer-7a `ce::part::Op::SetPtCount` with `cda` set and its `(p, t)` pair

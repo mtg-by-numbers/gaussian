@@ -1052,8 +1052,11 @@ func TestCanonPurpose(t *testing.T) {
 		choiceSrc = "Name:Standin Choice\nManaCost:0\nTypes:Creature\nPT:1/1\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigCharm | TriggerDescription$ When this enters, choose one.\nSVar:TrigCharm:DB$ Charm | Choices$ DBGain,DBDraw\nSVar:DBGain:DB$ GainLife | LifeAmount$ 1 | SpellDescription$ You gain 1 life.\nSVar:DBDraw:DB$ Draw | NumCards$ 1 | SpellDescription$ Draw a card.\n"
 		prodSrc   = "Name:Standin Prod\nManaCost:0\nTypes:Artifact\nA:AB$ Pump | Cost$ T | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature\n"
 		chiefSrc  = "Name:Standin Chief\nManaCost:0\nTypes:Legendary Creature\nPT:1/1\nA:AB$ GainLife | Cost$ Sac<1/CARDNAME> | LifeAmount$ 1\n"
+		prismSrc  = "Name:Standin Prism\nManaCost:0\nTypes:Artifact\nT:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigGain | TriggerDescription$ When this enters, you gain 1 life.\nSVar:TrigGain:DB$ GainLife | LifeAmount$ 1\nA:AB$ Charm | Cost$ T | Choices$ DBPump,DBDraw\nSVar:DBPump:DB$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature | SpellDescription$ Target creature gets +1/+1 until end of turn.\nSVar:DBDraw:DB$ Draw | NumCards$ 1 | SpellDescription$ Draw a card.\n"
+		flashSrc  = "Name:Standin Flash\nManaCost:0\nTypes:Instant\nA:SP$ Charm | Choices$ DBPump,DBGain\nSVar:DBPump:DB$ Pump | ValidTgts$ Creature | NumAtt$ +1 | NumDef$ +1 | TgtPrompt$ Select target creature | SpellDescription$ Target creature gets +1/+1 until end of turn.\nSVar:DBGain:DB$ GainLife | LifeAmount$ 1 | SpellDescription$ You gain 1 life.\n"
+		bellSrc   = "Name:Standin Bell\nManaCost:0\nTypes:Creature\nPT:1/1\nT:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigCharm | TriggerDescription$ Whenever you cast a spell, choose one.\nSVar:TrigCharm:DB$ Charm | Choices$ DBGain,DBDraw\nSVar:DBGain:DB$ GainLife | LifeAmount$ 1 | SpellDescription$ You gain 1 life.\nSVar:DBDraw:DB$ Draw | NumCards$ 1 | SpellDescription$ Draw a card.\n"
 	)
-	reg := parseStandinRegistry(t, pebbleSrc, siftSrc, watchSrc, beaconSrc, cubSrc, pingSrc, choiceSrc, prodSrc, chiefSrc)
+	reg := parseStandinRegistry(t, pebbleSrc, siftSrc, watchSrc, beaconSrc, cubSrc, pingSrc, choiceSrc, prodSrc, chiefSrc, prismSrc, flashSrc, bellSrc)
 	fill := func(head ...string) []string {
 		out := append([]string{}, head...)
 		for len(out) < 16 {
@@ -1172,5 +1175,242 @@ func TestCanonPurpose(t *testing.T) {
 			}
 		}
 		t.Fatalf("expected SBA commander YES/NO CHOOSE decision in trace:\n%s", trace)
+	})
+
+	t.Run("modal_activation_responding_to_same_source_trigger", func(t *testing.T) {
+		// End-to-end: Standin Prism at pos 2 (ref 0x0012) enters with an ETB trigger
+		// on the stack, then activates its modal ability in response while its own
+		// trigger is on the stack (with two Standin Cubs for targets).
+		trace := runStandinCanonTrace(t, reg, fill("Standin Cub", "Standin Cub", "Standin Prism"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActActivate, xcanon.DealtRef(0, 2), 0, 0, xcanon.OwnerFlag(0)))
+		sawMode, sawTarget := false, false
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActMode) {
+				if d.purpose != want {
+					t.Fatalf("modal activation mode purpose = %s, want %s", d.purpose, want)
+				}
+				sawMode = true
+			}
+			if sawMode && d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActTarget) {
+				if d.purpose != want {
+					t.Fatalf("modal activation follow-up target purpose = %s, want %s", d.purpose, want)
+				}
+				sawTarget = true
+				break
+			}
+		}
+		if !sawMode || !sawTarget {
+			t.Fatalf("expected modal activation mode+target CHOOSE decisions in trace (mode=%v target=%v):\n%s", sawMode, sawTarget, trace)
+		}
+
+		// Direct unit test: a triggered ability of permanent P sits on Stack[top],
+		// and player is activating a modal ability of P with ResumeKind == "modes"
+		// before the activated ability is pushed. triggerPlacementSource must not
+		// misclassify it as ActOrder or wipe ctxAct/ctxSrc.
+		c, _ := newTestCanonGame(2)
+		perm := c.e.G.AddObject(nil, 0)
+		perm.Zone = state.ZBattlefield
+		trig := c.e.G.AddObject(nil, 0)
+		trig.Zone = state.ZStack
+		trig.Source = perm.ID
+		trig.StackKindKnown = true
+		trig.StackKind = state.StackKindTriggered
+		c.e.G.Stack = append(c.e.G.Stack, trig.ID)
+		c.ctxAct, c.ctxSrc = xcanon.ActActivate, perm.ID
+
+		wantAct := xcanon.Pack(xcanon.ActActivate, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0))
+		modeD := &decision.Decision{Player: 0, Kind: decision.KModes, ResumeKind: "modes", Source: perm.ID}
+		if got := c.purpose(modeD); got != wantAct {
+			t.Fatalf("modal activation responding to same-source trigger: purpose = %016x, want %016x", got, wantAct)
+		}
+		tgtD := &decision.Decision{Player: 0, Kind: decision.KTarget, Source: 0}
+		if got := c.purpose(tgtD); got != wantAct {
+			t.Fatalf("follow-up target after modal activation: purpose = %016x, want %016x", got, wantAct)
+		}
+	})
+
+	t.Run("modal_instant_responding_to_trigger", func(t *testing.T) {
+		// End-to-end: Standin Watcher at pos 2 triggers on ETB, then Standin Flash
+		// (pos 3, ref 0x0013) is cast in response while the trigger sits on the stack.
+		trace := runStandinCanonTrace(t, reg, fill("Standin Cub", "Standin Cub", "Standin Watcher", "Standin Flash"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 3), 0, 0, xcanon.OwnerFlag(0)))
+		sawMode := false
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActMode) {
+				if d.purpose != want {
+					t.Fatalf("modal instant mode purpose = %s, want %s", d.purpose, want)
+				}
+				sawMode = true
+				break
+			}
+		}
+		if !sawMode {
+			t.Fatalf("expected modal instant mode CHOOSE decision in trace:\n%s", trace)
+		}
+
+		// Direct unit test: a triggered ability sits on Stack[top] while a modal
+		// instant cast is in progress (still in hand, Source == 0, ResumeKind == "modes").
+		c, _ := newTestCanonGame(2)
+		perm := c.e.G.AddObject(nil, 0)
+		perm.Zone = state.ZBattlefield
+		inst := c.e.G.AddObject(nil, 0)
+		inst.Zone = state.ZHand
+		trig := c.e.G.AddObject(nil, 0)
+		trig.Zone = state.ZStack
+		trig.Source = perm.ID
+		trig.StackKindKnown = true
+		trig.StackKind = state.StackKindTriggered
+		c.e.G.Stack = append(c.e.G.Stack, trig.ID)
+		c.ctxAct, c.ctxSrc = xcanon.ActCast, inst.ID
+
+		wantCast := xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 1), 0, 0, xcanon.OwnerFlag(0))
+		modeD := &decision.Decision{Player: 0, Kind: decision.KModes, ResumeKind: "modes", Source: 0}
+		if got := c.purpose(modeD); got != wantCast {
+			t.Fatalf("modal instant responding to trigger: purpose = %016x, want %016x", got, wantCast)
+		}
+		tgtD := &decision.Decision{Player: 0, Kind: decision.KTarget, Source: inst.ID}
+		if got := c.purpose(tgtD); got != wantCast {
+			t.Fatalf("follow-up target after modal instant: purpose = %016x, want %016x", got, wantCast)
+		}
+	})
+
+	t.Run("modal_cast_trigger_after_cast", func(t *testing.T) {
+		// Standin Bell at pos 0 (ref 0x0010) triggers modally when casting Standin Cub.
+		// Even though ctxAct is still ActCast from priority, the spell is already on
+		// the stack beneath the trigger so trigger placement emits ActOrder.
+		trace := runStandinCanonTrace(t, reg, fill("Standin Bell", "Standin Cub"), fill())
+		decs := parseCanonDecisionsWithOpts(t, trace)
+		want := fmt.Sprintf("%016x", xcanon.Pack(xcanon.ActOrder, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0)))
+		for _, d := range decs {
+			if d.kind == xcanon.KindChoose && allOptsHaveAct(d.opts, xcanon.ActMode) {
+				if d.purpose != want {
+					t.Fatalf("modal SpellCast trigger purpose = %s, want %s", d.purpose, want)
+				}
+				return
+			}
+		}
+		t.Fatalf("expected modal SpellCast trigger CHOOSE decision in trace:\n%s", trace)
+	})
+
+	t.Run("mid_cost_commander_zone_keeps_activation_purpose", func(t *testing.T) {
+		// Interrupting KCommanderZone (CR 903.9b) or KTriggerOptional during a
+		// multi-part activation or cast must carry purpose 0 without clearing
+		// ctxAct/ctxSrc for the next cost or target choice of that action.
+		c, _ := newTestCanonGame(2)
+		chief := c.e.G.AddObject(nil, 0)
+		chief.Zone = state.ZBattlefield
+		handCard := c.e.G.AddObject(nil, 0)
+		handCard.Zone = state.ZHand
+		c.ctxAct, c.ctxSrc = xcanon.ActActivate, chief.ID
+
+		cmdD := &decision.Decision{
+			Player: 0,
+			Kind:   decision.KCommanderZone,
+			Source: chief.ID,
+			Options: []decision.Option{
+				{Index: 0, Kind: "command_zone", Obj: chief.ID},
+				{Index: 1, Kind: "leave", Obj: chief.ID},
+			},
+		}
+		if got := c.purpose(cmdD); got != 0 {
+			t.Fatalf("mid-cost KCommanderZone purpose = %016x, want 0", got)
+		}
+
+		wantAct := xcanon.Pack(xcanon.ActActivate, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0))
+		costD := &decision.Decision{
+			Player:  0,
+			Kind:    decision.KChoose,
+			Source:  chief.ID,
+			Options: []decision.Option{{Index: 0, Kind: "discard", Obj: handCard.ID}},
+		}
+		if got := c.purpose(costD); got != wantAct {
+			t.Fatalf("cost choice after KCommanderZone: purpose = %016x, want %016x", got, wantAct)
+		}
+
+		optD := &decision.Decision{
+			Player: 0,
+			Kind:   decision.KTriggerOptional,
+			Source: chief.ID,
+			Options: []decision.Option{
+				{Index: 0, Kind: "yes"},
+				{Index: 1, Kind: "no"},
+			},
+		}
+		if got := c.purpose(optD); got != 0 {
+			t.Fatalf("interrupting KTriggerOptional purpose = %016x, want 0", got)
+		}
+		tgtD := &decision.Decision{Player: 0, Kind: decision.KTarget, Source: 0}
+		if got := c.purpose(tgtD); got != wantAct {
+			t.Fatalf("target choice after KTriggerOptional: purpose = %016x, want %016x", got, wantAct)
+		}
+	})
+
+	t.Run("replacement_choose_during_cost_is_purpose_zero", func(t *testing.T) {
+		// An interrupting replacement KChoose during cast/activation must emit
+		// purpose 0 without clearing ctxAct/ctxSrc for subsequent cast choices.
+		c, _ := newTestCanonGame(3)
+		spell := c.e.G.AddObject(nil, 0)
+		spell.Zone = state.ZStack
+		replPerm := c.e.G.AddObject(nil, 0)
+		replPerm.Zone = state.ZBattlefield
+		handCard := c.e.G.AddObject(nil, 0)
+		handCard.Zone = state.ZHand
+		c.ctxAct, c.ctxSrc = xcanon.ActCast, spell.ID
+
+		replYesNo := &decision.Decision{
+			Player:     0,
+			Kind:       decision.KChoose,
+			ResumeKind: "replacement",
+			Source:     replPerm.ID,
+			Options:    []decision.Option{{Index: 0, Kind: "yes"}, {Index: 1, Kind: "no"}},
+		}
+		if got := c.purpose(replYesNo); got != 0 {
+			t.Fatalf("replacement yes/no KChoose purpose = %016x, want 0", got)
+		}
+
+		replDiscard := &decision.Decision{
+			Player:     0,
+			Kind:       decision.KChoose,
+			ResumeKind: "replacement",
+			Source:     spell.ID,
+			Options:    []decision.Option{{Index: 0, Kind: "discard", Obj: handCard.ID}},
+		}
+		if got := c.purpose(replDiscard); got != 0 {
+			t.Fatalf("replacement discard KChoose purpose = %016x, want 0", got)
+		}
+
+		foreignSource := &decision.Decision{
+			Player:  0,
+			Kind:    decision.KChoose,
+			Source:  replPerm.ID,
+			Options: []decision.Option{{Index: 0, Kind: "yes"}, {Index: 1, Kind: "no"}},
+		}
+		if got := c.purpose(foreignSource); got != 0 {
+			t.Fatalf("foreign-source KChoose purpose = %016x, want 0", got)
+		}
+
+		etbColor := &decision.Decision{
+			Player:     0,
+			Kind:       decision.KChoose,
+			ResumeKind: "etb",
+			Source:     replPerm.ID,
+			Options:    []decision.Option{{Index: 0, Kind: "color"}},
+		}
+		if got := c.purpose(etbColor); got != 0 {
+			t.Fatalf("ETB color replacement KChoose purpose = %016x, want 0", got)
+		}
+
+		wantCast := xcanon.Pack(xcanon.ActCast, xcanon.DealtRef(0, 0), 0, 0, xcanon.OwnerFlag(0))
+		castCost := &decision.Decision{
+			Player:  0,
+			Kind:    decision.KChoose,
+			Source:  spell.ID,
+			Options: []decision.Option{{Index: 0, Kind: "discard", Obj: handCard.ID}},
+		}
+		if got := c.purpose(castCost); got != wantCast {
+			t.Fatalf("cast discard cost after replacement: purpose = %016x, want %016x", got, wantCast)
+		}
 	})
 }
