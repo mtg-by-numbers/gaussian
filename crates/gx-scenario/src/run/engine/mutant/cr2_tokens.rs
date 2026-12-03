@@ -134,6 +134,15 @@ group! {
     /// A Map token's explore puts a +1/+1 counter on the creature even when a
     /// land is revealed, as well as putting the land into hand (CR 111.10s).
     ExploreCounterOnLand,
+    /// Incubate creates the Incubator token with no +1/+1 counters, so
+    /// transforming it leaves a 0/0 creature that dies (CR 701.53, 701.53a).
+    IncubateNoCounters,
+    /// An Incubator token's transform ability does nothing (CR 111.10i,
+    /// 701.53, 701.53b).
+    IncubatorTransformLost,
+    /// An Incubator token's transform ability is activated only as a sorcery
+    /// (CR 111.10i, 701.53b give it no such restriction).
+    IncubatorAtSorcerySpeed,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -142,17 +151,18 @@ pub const ALL: &[(M, &[&str])] = &[
     (
         M::KindEffectsLost,
         &[
-            "111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10j",
+            "111.10a", "111.10b", "111.10c", "111.10f", "111.10e", "111.10g", "111.10i", "111.10j",
             "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r", "111.10s",
-            "111.10u", "111.10v", "111.10x",
+            "111.10u", "111.10v", "111.10x", "701.53b",
         ],
     ),
     (
         M::KindTypesLost,
         &[
             "111.10", "111.10a", "111.10b", "111.10c", "111.10d", "111.10e", "111.10f", "111.10g",
-            "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r",
-            "111.10s", "111.10u", "111.10v", "111.10x", "701.16", "701.16a", "701.7",
+            "111.10i", "111.10j", "111.10k", "111.10m", "111.10n", "111.10p", "111.10q", "111.10r",
+            "111.10s", "111.10u", "111.10v", "111.10x", "701.16", "701.16a", "701.53", "701.53a",
+            "701.53b", "701.7",
         ],
     ),
     (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
@@ -195,6 +205,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::LanderEntersUntapped, &["111.10u"]),
     (M::LanderAtSorcerySpeed, &["111.10u"]),
     (M::ExploreCounterOnLand, &["111.10s"]),
+    (M::IncubateNoCounters, &["701.53", "701.53a"]),
+    (M::IncubatorTransformLost, &["111.10i", "701.53", "701.53b"]),
+    (M::IncubatorAtSorcerySpeed, &["111.10i", "701.53b"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
