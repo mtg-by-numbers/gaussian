@@ -706,25 +706,38 @@ flowchart TD
 
 A **narrow** diff covers statics that were added, or removed statics (no record) that change
 no control, remove no abilities, copy nothing and carry no `full_walk`
-(`narrow_gone`). For each, the **delta set** (S bits in the header) gains the
-slots the entry reaches: the host of an attached part, the source of a self or
-characteristic-defining part, else every battlefield slot. A second set
-records sources whose every entry is new, which `chars` has never walked with:
-the seed skips its controller comparison for them (CR 613.1b). The seed adds
-the delta set to R as extra members. A change in the checksum of the live
-records' bytes also makes the diff wide, and a full refresh is always wide.
-`chars` clears the flags and both sets when it consumes them.
+(`narrow_gone`). For each, the **delta set** (S bits in `ce_orders` at byte
+offset 16) gains the slots the entry reaches: the host of an attached part, the
+source of a self or characteristic-defining part, else every battlefield slot. A
+second set (**added**, S bits at offset `16 + S / 8`) records sources whose
+every entry is new, which `chars` has never walked with: the seed skips its
+controller comparison for them (CR 613.1b). The seed adds the delta set to R as
+extra members. A change in the checksum of the live records' bytes also makes
+the diff wide, and a full refresh is always wide. `chars` clears the flags and
+both sets (`16..16 + S / 4`) when it consumes them. A third S-bit set,
+**`REACH_SRC`** (at offset `16 + S / 4`), is rewritten from the final entry list
+at every build and preserved by `take_changed`: bit `si` is set when some live
+entry has `scope == NONE` and is not a CDA with source slot `si`. When no
+layer-2 control entry is live, the seed's widening test intersects the dirty
+summary with `REACH_SRC` a 64-bit word at a time instead of scanning every entry.
 
-<a id="header-bits"></a>**Header bits.** The `SPECIAL` word is written at every
-build, so a refresh tests one u16 and never decodes the list.
+<a id="header-bits"></a>**Header bits.** The `SPECIAL` word (u32 at byte offset
+8 of `ce_orders`) is written at every build, so a refresh tests one word and
+never decodes the list.
+
+<details>
+<summary>Full numbers: header bits, 6 rows</summary>
 
 | Bit | Value | Set when | Read by |
 |---|---|---|---|
 | `REMOVE_ALL` | 1 | some entry removes all abilities (CR 613.1f) | the seed's widening test: R is every slot, whatever is dirty |
 | `CONTROLS` | 2 | some entry changes control, or a slot's `ctl_base` is away from its base | control follow (`ce::controls`), and the quiet test of `ce` (a dirty slot whose `ctl_base` flips it) |
 | `COPY` | 4 | some entry is a layer-1a copy (CR 613.2a) | `chars::copies`, which `act_sets` and `trig_index` call to decide whether a slot's abilities come from a copied face |
-| `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (it decodes only layer-2 entries when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
+| `CONTROL_ENTRY` | 8 | some layer-2 `Control` part is live (only layer-2 `Control` parts set this bit; any `Control` part sets `CONTROLS`) | the seed's widening test (runs the entry loop only when set), the quiet test, and the build, which sets `CONTROL_REACHED` only when this bit is set |
 | `CONTROL_REACHED` | 16 | a static control entry's source can be reached by another control entry | the seed: when R is not empty, every layer-2 source joins R; and the quiet test of `ce`, which rebuilds to re-decide the bit when an attachment moves while it is set |
+| `FULL_WALK_ANY` | `1 << 17` | some live entry carries `flag::FULL_WALK` | the seed's widening test: R is every slot without scanning the entry list |
+
+</details>
 
 An effect whose filter or value reads a field that its own layer or a later
 layer writes, outside a candidate pair, carries `full_walk`: when it is live,
