@@ -3,9 +3,9 @@
 //! 734.1): every pending decision is withdrawn and posed again from the
 //! store, an open `Replace` frame is rebuilt (rows of ceased objects and of
 //! left seats dropped, every other row kept with its applied set in the new
-//! entry numbers), and an open cast of any seat is rolled back before the
-//! departure, so no later rollback undoes it. Every engine call around a
-//! departure runs armed with zero allocations.
+//! entry numbers). A concession during an open cast is in
+//! `concession_defers.rs` (#433). Every engine call around a departure
+//! runs armed with zero allocations.
 
 gx_alloc::install!();
 
@@ -13,10 +13,10 @@ use std::sync::LazyLock;
 
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{
-    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, cast,
-    frame_at, step,
+    Ctx, Decision, DecisionKind, Env, FrameKind, Outcome, StepError, StoreRng, apply, frame_at,
+    step,
 };
-use gx_core::legal::{self, arg_of, class, class_of, code};
+use gx_core::legal::{self, arg_of, class, class_of};
 use gx_core::replace::DECLINE;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op as Instr;
@@ -349,13 +349,6 @@ impl W {
         self.em(Event::new(K::MarkDamage, 0).with_a(o.to_u32()).with_c(n));
     }
 
-    fn add_mana(&mut self, seat: u8, n: u8) {
-        let key = mana::key(0, 5, mana::GENERIC);
-        self.em(Event::new(K::AddMana, 0)
-            .with_seat(seat)
-            .with_c(mana::word(key, n)));
-    }
-
     /// A resolved "gain control of `o`" effect controlled by `ctl` (613.1b).
     fn steal(&mut self, o: ObjRef, ctl: u8) {
         let mut r = CeRecord {
@@ -371,10 +364,6 @@ impl W {
         assert!(record_to_words(&r, &mut p));
         let ev = Event::new(K::CeAdd, 0).with_c(0);
         emit::<Full, Log, St>(&mut self.g, &mut self.d, &mut *self.log, &ev, &p).unwrap();
-    }
-
-    fn left(&mut self) -> u8 {
-        self.g.regions().header.seat_fields[4]
     }
 
     /// Seats `mask` concede through `control::game::leave`, armed.
@@ -641,112 +630,6 @@ fn an_applied_entry_never_applies_twice_after_a_departure() {
     w.play_on(o, 1 << b, 200);
 }
 
-// ------------------------------------------------------------------ item 4
-
-/// From the first priority, seat `c` gets priority with `n` colourless mana
-/// and its stone untapped; returns that decision.
-fn priority_with_mana(w: &mut W, c: u8, n: u8) -> Decision {
-    let pool = |w: &W| -> u32 {
-        (0..mana::CELLS)
-            .map(|i| u32::from(mana::count(mana::cell(&w.g.seats[c as usize].mana_pool, i))))
-            .sum()
-    };
-    // The pool is filled at one decision and the list read at the next
-    // one in the same step, so the cast is listed (500.4 empties it).
-    let mut filled = false;
-    w.to(|w, d| {
-        let have = pool(w);
-        if d.kind == DecisionKind::Priority && d.seat == c && filled && have == u32::from(n) {
-            return true;
-        }
-        w.add_mana(c, n.saturating_sub(have as u8));
-        filled = true;
-        false
-    })
-}
-
-/// Seat `c` casts the card in `card` at `d`, targets `target` if it is
-/// asked to, and stops at its payment window (601.2g, 601.2h).
-fn to_payment(w: &mut W, d: &Decision, card: ObjRef, target: Option<ObjRef>) -> Decision {
-    let cast = code(class::CAST, cast::operand(card.slot, 0, 0));
-    let i = w.index_where(d, |c| c == cast).expect("the cast is listed");
-    let mut x = decision(w.apply(d, i));
-    if let Some(t) = target {
-        let want = u32::from(t.slot) + 16;
-        let i = w
-            .index_where(&x, |c| arg_of(c) == want)
-            .expect("the target is listed");
-        x = decision(w.apply(&x, i));
-    }
-    assert_eq!(w.posing(&x), Some(FrameKind::Cast), "the payment window");
-    x
-}
-
-/// Seat 2 concedes at seat 0's payment window; the open cast is rolled
-/// back before the departure. Seat 2 stays out, `SeatLeaves` is logged,
-/// none of `seat2` is back and seat 0 holds priority.
-fn concede_at_payment(w: &mut W, x: &Decision, seat2: &[ObjRef]) {
-    let from = w.log.n;
-    assert_eq!(w.concede(1 << 2), Ok(true));
-    let o = w.step();
-    if let Outcome::Decision(d) = o {
-        assert_ne!(
-            w.posing(&d),
-            Some(FrameKind::Cast),
-            "the cast was rolled back by the departure"
-        );
-    }
-    assert_ne!(w.left() & 1 << 2, 0, "seat 2 stays out (104.3a)");
-    assert!(
-        w.log_from(from)
-            .iter()
-            .any(|e| e.event_kind() == Some(K::SeatLeaves)),
-        "the departure is logged"
-    );
-    let r = w.g.regions();
-    for o in seat2 {
-        assert!(
-            gx_state::store::resolve(r.slots, *o).is_none(),
-            "seat 2's object stays gone"
-        );
-    }
-    let d = decision(o);
-    assert_eq!((d.kind, d.seat), (DecisionKind::Priority, x.seat));
-    w.play_on(Outcome::Decision(d), 1 << 2, 200);
-}
-
-/// CR 104.3a, 800.4a, 601.2h, 734.1 (F1): seat 0 pays for a spell with
-/// seat 2's mana stone, which it controls; seat 2 concedes in the payment
-/// window, so the payment can no longer be made. Abandoning it rolls the
-/// cast back, and that rollback must not undo the departure.
-#[test]
-fn another_seats_open_cast_never_undoes_a_concession() {
-    let (mut w, _) = W::new(41);
-    let bolt = w.put(BOLT, 0, zone::hand(0));
-    let stone = w.bf(STONE, 2);
-    w.steal(stone, 0);
-    let t = w.bf(CARD, 1);
-    let d = priority_with_mana(&mut w, 0, 0);
-    let x = to_payment(&mut w, &d, bolt, Some(t));
-    concede_at_payment(&mut w, &x, &[stone]);
-    assert_eq!(w.zone(bolt), zone::hand(0), "the card is back in hand");
-}
-
-/// CR 800.4a, 601.2, 734.1 (F1): a cast that needs nothing of the leaver's
-/// is rolled back too when another seat concedes during it: the price of
-/// rolling back every open cast, so that no departure is inside a mark.
-#[test]
-fn a_cast_with_no_target_is_rolled_back_by_another_seats_concession() {
-    let (mut w, _) = W::new(43);
-    let card = w.put(CARD, 0, zone::hand(0));
-    w.bf(STONE, 0);
-    let t = w.bf(CARD, 2);
-    let d = priority_with_mana(&mut w, 0, 2);
-    let x = to_payment(&mut w, &d, card, None);
-    concede_at_payment(&mut w, &x, &[t]);
-    assert_eq!(w.zone(card), zone::hand(0), "the card is back in hand");
-}
-
 // ------------------------------------------------------------------ item 5
 
 /// CR 117.5, 704.5f, 800.4a (F2 (a)): seat 2's static keeps another seat's
@@ -774,27 +657,4 @@ fn a_concession_runs_the_sba_check_before_the_holder_acts() {
         "dead before anyone acts"
     );
     w.play_on(Outcome::Decision(next), 1 << v, 200);
-}
-
-/// CR 601.2c, 800.4a (F2 (b)): seat 0 is choosing a target among which is
-/// seat 2's creature when seat 2 concedes; the old list's answer is
-/// refused (the decision is stale), so no ceased object is ever chosen.
-#[test]
-fn a_concession_retires_a_target_list_naming_the_leavers_objects() {
-    let (mut w, _) = W::new(45);
-    let bolt = w.put(BOLT, 0, zone::hand(0));
-    let t = w.bf(CARD, 2);
-    let d = priority_with_mana(&mut w, 0, 1);
-    let cast_bolt = code(class::CAST, cast::operand(bolt.slot, 0, 0));
-    let i = w.index_where(&d, |c| c == cast_bolt).unwrap();
-    let x = decision(w.apply(&d, i));
-    let want = u32::from(t.slot) + 16;
-    let k = w
-        .index_where(&x, |c| arg_of(c) == want)
-        .expect("seat 2's creature is listed");
-    assert_eq!(w.concede(1 << 2), Ok(true));
-    assert!(w.try_apply(&x, k).is_err(), "the old list is retired");
-    let next = decision(w.step());
-    assert_eq!((next.kind, next.seat), (DecisionKind::Priority, 0));
-    assert!(gx_state::store::resolve(w.g.regions().slots, t).is_none());
 }

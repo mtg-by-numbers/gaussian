@@ -369,4 +369,12 @@ stubs! {
         qualifier: qual::LOST,
         ..def(K::SeatLeaves, routine::code(routine::DROP, 0), filter::YOU)
     }];
+    /// "Players can't leave the game" (a `SeatLeaves` drop whatever its
+    /// cause, a concession's included: no real card; the shape of a
+    /// replacement that drops the row, so a departure that follows a dropped
+    /// `SeatLeaves` is seen to cease nothing, CR 800.4a; test card set only).
+    DROPS_ALL_LEAVES = 0xF101, "Stub Drops All Leaves" => [ReplDef {
+        class: class::CANT,
+        ..def(K::SeatLeaves, routine::code(routine::DROP, 0), filter::ANY)
+    }];
 }

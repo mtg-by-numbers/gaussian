@@ -75,13 +75,19 @@ const PAY_LAYOUT: PayLayout = PayLayout {
 };
 
 /// Returns the open undo mark handle of the `DeclareBlockers` frame at
-/// `base`, if any (CR 509.1a, 800.4a).
+/// `base` and the frame's declaring (defending) seat, if a mark is open (CR 509.1a,
+/// 800.4a; a concession rolls back only a leaver's, #433).
 pub fn open_mark_handle<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     base: usize,
-) -> Option<u32> {
+) -> Option<(u32, u8)> {
     let fl = cx.read(base + FLAGS, 1) as u8;
-    (fl & flag::MARKED != 0).then(|| cx.read(base + MARK, 4) as u32)
+    (fl & flag::MARKED != 0).then(|| {
+        (
+            cx.read(base + MARK, 4) as u32,
+            cx.read(base + SEAT, 1) as u8,
+        )
+    })
 }
 
 /// The next defending seat after `done`, in APNAP order from the active seat.

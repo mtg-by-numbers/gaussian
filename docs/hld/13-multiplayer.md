@@ -85,9 +85,9 @@ CR 704.6c and offers the 903.9a return.
 
 ```mermaid
 flowchart TB
-  IN["sba or concede"] --> OPEN["batch_open"]
-  OPEN --> SL["SeatLeaves"]
-  SL --> CE1["Cease<br/>owned objects"]
+  IN["sba, concede<br/>or LOSE_GAME"] --> SL["SeatLeaves<br/>(own batch)"]
+  SL --> OPEN["batch_open<br/>seats whose left flag is set"]
+  OPEN --> CE1["Cease<br/>owned objects"]
   CE1 --> CE2["CeEnd<br/>control effects"]
   CE2 --> EX["Leave<br/>controlled objects"]
   EX --> DR["TriggerPut drop<br/>leavers' triggers"]
@@ -97,9 +97,15 @@ flowchart TB
   END -->|no| RES["resume"]
 ```
 
-The CR 800.4a steps run in rule order inside one event batch when the rows fit
-(a split departure is the exception, below), so triggers and state-based
-actions see the departure once. Each leaving seat gets its own `SeatLeaves` row
+Every departure is `SeatLeaves` first, then the steps (#423): a concession,
+the lose-the-game op and a loss the `Sba` pass finds put only the leavers'
+`SeatLeaves` (a concession and the op also `TailOwed` 1) in their batch, and
+the departure follows in the next batch for the seats whose left flag is
+then set. A `SeatLeaves` a replacement drops (a "can't lose" entry on a
+loss) therefore ceases nothing: the seat plays on, and the next batch only
+clears the tail-owed bit. The CR 800.4a steps run in rule order inside one
+event batch when the rows fit (a split departure is the exception, below),
+so triggers and state-based actions see the departure once. Each leaving seat gets its own `SeatLeaves` row
 in ascending seat order (`b = 1 << seat`), carrying `cause` `0` (`LOSE`, game
 loss: replaceable by "can't lose" entries under `qual::LOST`) or `1` (`CONCEDE`,
 CR 104.3a: cannot be prevented); the fold still accepts a multi-seat mask from
@@ -168,10 +174,21 @@ apnap(start, left, N) -> u8 iterator:
 
 ```text
 leave(mask):
-  if any seat's cast or activation is open: rollback to its mark   # 601.2, 602.2
+  if another seat's cast, activation or combat payment is open:  # #433
+      return false                               # nothing written; asked again once it closed
+  if a leaver's own is open: rollback to its mark   # 601.2, 602.2
+  batch_open()                                   # SeatLeaves alone (#423)
+  emit SeatLeaves{1 << s, cause} per s in mask, ascending # SEAT_STATUS (0 lose, 1 concede)
+  emit TailOwed{1} if the bit is clear           # SEAT_STATUS
+  batch_close()                                  # a dropped SeatLeaves: the seat stays
+  mask = seats whose left flag is set
   loop over batches until none is owed:          # the rest runs at once
+    if at most one seat remains:                 # the game ends (#468)
+        emit TailOwed{0} if the bit is set; emit GameOver; stop   # nothing ceases
     batch_open()
-    first batch only: emit SeatLeaves{1 << s, cause} per s in mask, ascending # SEAT_STATUS (0 lose, 1 concede)
+    first batch only:
+      for s in shields tied to mask:             # read before any object ceases (#427)
+        emit ShieldEnd{s}                        # SHIELDS (615.1)
     for o in objects where owner in mask, outside the owner's library, hand, graveyard:
         emit ZoneMove{o, cause Cease}            # MOVE: slot freed, incarnation bump
     then = (a CeEnd or such a cease is staged) and a leaver controls another's object
@@ -194,10 +211,7 @@ leave(mask):
         emit TriggerPut{p, cause drop}           # PENDING (800.4d)
     for d in delayed where controller in mask:
         emit DelayedEnd{d}                       # DELAYED, LKI
-    for s in shields tied to mask:
-        emit ShieldEnd{s}                        # SHIELDS (615.1)
     if no other seat's tail is still owed and the bit is set: emit TailOwed{0}
-    if at most one seat remains: emit GameOver   # last batch only
     batch_close()
   if a decision is pending:
       emit ChoiceMade{code WITHDRAWN}            # CONTROL: the frame runs again
@@ -219,11 +233,25 @@ departure every pending decision is withdrawn, whoever answers it (`ChoiceMade` 
 runs again, reading who is still in the game. No frame takes a default
 answer for the left seat: each re-reads the store, where the departure has
 already removed what the seat owned or controlled (800.4a, 800.4d). A cast or
-an activation is the one exception: it is rolled back to its mark before the
-departure batch, so no later rollback can undo the departure, and the card
-then ceases from the zone it came from. That holds for any seat's open cast
-or activation, not only the leaver's: the departure can make another seat's
-payment or target check fail. A mana ability with no cost part past mana
+an activation is the one exception (#433): the leaver's own open cast,
+activation or attack or block payment is rolled back to its mark before
+the departure batch, so no later rollback can undo the departure, and the
+card then ceases from the zone it came from (`control::leave::abandon_casts`).
+Another seat's open one is not touched: it goes on, and the departure
+waits until its mark closes (`leave` writes nothing and returns false;
+`control::leave::blocked` tells a waiting concession from one with nothing
+to do, and the host asks again). The reason is the undo mark: it keeps the
+prior bytes of everything written since it opened, so a departure written
+inside a bystander's open mark would be undone by that cast's own later
+rollback (a cancelled or illegal cast, CR 601.2, 734.1). A target that
+ceased with the leaver is caught when the spell resolves (608.2b). A
+frame whose posed decision only a leaver answers counts as the leaver's:
+the departure cannot wait on it. The server's session holds such a
+concession (accepted, nothing written or recorded, the seat still seated)
+and applies it after the first settled answer at which no other seat's
+mark is open, each pending seat in seat order; the recorded leave names
+that answer index, so a replay applies it where it took effect. A pending
+concession is not durable across a server restart before it is applied. A mana ability with no cost part past mana
 and `{T}` pays under no mark (CR 605.3b), so it cannot be rolled back: once
 the departure and the withdrawal ran, such an `Activate` frame of a left
 seat on top of the stack is popped, and one that waits under another
@@ -278,15 +306,24 @@ four-seat game). When one batch's staged rows (S/2, 320 at four seats) cannot
 hold a departure (a leaver's 100-card deck and its tokens: about 400 rows),
 it is split across batches in the same fixed order:
 
-- The first batch holds `SeatLeaves`, every owned object outside the
-  leavers' own libraries, hands and graveyards, and as many own-zone cards
-  as fit with one row kept for `GameOver`.
+- `SeatLeaves` is a batch of its own before the departure (#423, above).
+- The first batch holds the `ShieldEnd` of every shield
+  tied to a leaver (staged before any object ceases, so a recipient on the
+  battlefield still resolves to its owner; #427), every owned object
+  outside the leavers' own libraries, hands and graveyards, and as many
+  own-zone cards as fit with one row kept for `GameOver`.
 - Each next batch (`control::leave::rest`) holds more of those cards; the
   batch that ceases the last of them also holds the control ends, the
   exiles and the dropped triggers.
-- `GameOver` (CR 104.2a, 104.4a) follows the last batch of the departure,
-  never an earlier one, so a game-ending departure finishes before the game
-  ends and the final store holds nothing of the leaver's.
+- A departure that ends the game (at most one seat is left once its
+  `SeatLeaves` folded) stages none of the 800.4a steps: the batch after
+  the `SeatLeaves` batch is `GameOver` (CR 104.2a, 104.4a) alone, with
+  `TailOwed` 0 when the bit is set, and the final store keeps the leavers'
+  objects (#468; owner decision D-TC2-468). The steps would make a state
+  nothing reads again, once per game and once per search rollout that
+  reaches the end. A rest an earlier departure still owed is dropped with
+  them. A departure that does not end the game is unchanged: `GameOver`
+  never comes before its last batch.
 - The first batch of a split departure sets the seat header's tail-owed
   bit (`flags` bit 3, `TailOwed` 1), and the batch that ends the last owed
   departure clears it (`TailOwed` 0). A middle batch writes neither, and a
@@ -302,11 +339,16 @@ it is split across batches in the same fixed order:
   tail is owed. The game-over check waits for an owed rest too: its
   live-seat clause does not hold while the bit is set, so a rest batch
   waiting on a replacement choice still poses it (to a seat still in the
-  game, CR 616.1, 800.4h) before the game ends (#682); a game-ending departure finishes its batches before
-  `GameOver`; and the departure lands in one transition under the caller's
-  one undo mark.
-- The lose-the-game op stages the first batch inside its op's batch and
-  stages `GameOver` there only when that batch holds the whole departure.
+  game, CR 616.1, 800.4h) before the game ends (#682); and the departure
+  (or, when it ends the game, its `GameOver`) lands in one transition under
+  the caller's one undo mark.
+- The lose-the-game op stages `SeatLeaves` and `TailOwed` 1 inside its
+  op's batch and nothing of the departure; `control::step` lands the
+  departure once the op's batch is done (or, when it ends the game,
+  `GameOver` alone). A host that runs the op outside a frame while a decision is
+  pending (the scenario runner's `op`) lands it with
+  `control::game::settle`, which withdraws that decision as a concession
+  does.
 - A departure whose tail cannot fit a batch beside its `TailOwed` and
   `GameOver` rows, or whose control ends cannot fit the first batch beside
   its other rows and its `TailOwed`, is a counted capacity stall.
@@ -322,9 +364,9 @@ rest():
     if not tail_owed or game over: return      # one header byte
     stage own-zone cards of every left seat, as many as fit (one row kept)
     if a "then" is owed: stage CeEnd only
+    if at most one seat is left: stage TailOwed 0, GameOver; act; return  # #468
     else if all fitted: stage CeEnd, Leave exiles, PopStack, TriggerPut
-        drops, DelayedEnd, ShieldEnd, TailOwed 0,
-        then GameOver if at most one seat is left
+        drops, DelayedEnd, TailOwed 0
     act(batch); if it waits on a choice: return   # leave_rest finds the rest
 ```
 

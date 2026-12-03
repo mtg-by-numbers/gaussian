@@ -710,7 +710,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 // ---------------------------------------------------------------- leaving
 
-pub use super::leave::{game_over_row, leave, stage_leave};
+pub use super::leave::{
+    Abandon, abandon_casts, blocked, game_over_row, leave, settle, stage_leave, stage_whole,
+};
 
 /// `act`'s error as a step error (as the `Sba` pass maps it).
 pub(super) fn act_error(e: crate::act::ActError) -> StepError {

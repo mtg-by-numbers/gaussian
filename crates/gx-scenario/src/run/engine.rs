@@ -157,6 +157,9 @@ pub struct Game<G: Layout> {
     whole: Box<[u8]>,
     redacted: Box<[u8]>,
     viewed: Box<[u8]>,
+    /// Seats whose concession waits for another seat's open cast or
+    /// activation (CR 104.3a, #433): asked again after every action.
+    deferred: u8,
 }
 
 /// A refusal: the scenario fails at that line.
@@ -526,7 +529,18 @@ impl<G: Layout> Game<G> {
         if allocs != 0 {
             return Err(refused(format!("exec allocated {allocs} times")));
         }
-        Ok((r.map(|_| ()), ex.regs.r))
+        let regs = ex.regs.r;
+        // A `LOSE_GAME` run here, outside a frame, leaves its departure owed
+        // under the pending decision: it lands now, as `control::step` lands
+        // it after a resolution (CR 800.4a; #423).
+        if r.is_ok() {
+            self.control(|g, d, log, env| {
+                let mut cx =
+                    gx_core::control::Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
+                gx_core::control::game::settle(&mut cx)
+            })?;
+        }
+        Ok((r.map(|_| ()), regs))
     }
 
     fn tape(&mut self, t: &TapeEntry) -> Result<(), Refusal> {
@@ -652,6 +666,8 @@ impl Engine for CoreEngine {
             each!(self, g => { g.g.recount_ce(); g.g.recount_damaged(); }, ());
         }
         let n = r?;
+        // A concession that waited for a cast to close is asked again.
+        each!(self, g => g.leave_deferred(), Ok(()))?;
         if n > 0 && self.mutation == Mutation::None {
             each!(self, g => seatview::check(g).map_err(refused), Ok(()))?;
         }

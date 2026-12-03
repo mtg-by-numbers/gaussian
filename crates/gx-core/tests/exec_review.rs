@@ -411,22 +411,28 @@ fn damage_to_a_land_is_not_dealt() {
     assert_eq!((t.log.of(K::MarkDamage), t.log.of(K::DamageDealt)), (0, 0));
 }
 
-/// LOSE_GAME (CR 104.3, 800.4a): the seat leaves; with one seat left the
-/// game is over and it wins (CR 104.2a, 13-seat-header `winners`). A
-/// second loss is nothing.
+/// LOSE_GAME (CR 104.3, 800.4a; #423): the op stages the seat's
+/// `SeatLeaves` and the tail-owed bit only; the departure and, with one
+/// seat left, `GameOver` (CR 104.2a) follow from `control::step` once the
+/// op's batch is done (`leave_rest`), so this bare run ends with the bit
+/// set and no `GameOver`. A second loss of a seat that left is nothing.
 #[test]
-fn lose_game_leaves_and_ends_the_game() {
+fn lose_game_leaves_and_owes_the_departure() {
     let mut t = Game::new();
     t.run("LOSE_GAME ctx.controller\nRET", &[]).unwrap();
     assert_eq!(t.g.header.seat_fields[4], 0b01, "seat 0 has left");
-    assert_eq!(t.g.header.seat_fields[5], 0b10, "seat 1 wins");
-    assert_ne!(
-        t.g.header.seat_fields[7] & gx_state::event::verify::GAME_OVER,
-        0
+    assert_eq!(
+        t.g.header.seat_fields[7] & gx_state::event::verify::TAIL_OWED,
+        gx_state::event::verify::TAIL_OWED,
+        "the departure is owed"
     );
-    assert_eq!((t.log.of(K::SeatLeaves), t.log.of(K::GameOver)), (1, 1));
-    t.run("LOSE_GAME r0\nRET", &[1]).unwrap();
-    assert_eq!((t.log.of(K::SeatLeaves), t.log.of(K::GameOver)), (1, 1));
+    let rows = (t.log.of(K::SeatLeaves), t.log.of(K::TailOwed));
+    assert_eq!(
+        (rows, t.log.of(K::GameOver), t.log.of(K::ZoneMove)),
+        ((1, 1), 0, 0)
+    );
+    t.run("LOSE_GAME r0\nRET", &[0]).unwrap();
+    assert_eq!((t.log.of(K::SeatLeaves), t.log.of(K::TailOwed)), (1, 1));
 }
 
 /// Four seats: one loss leaves three playing, so the game goes on (CR 800.4a).

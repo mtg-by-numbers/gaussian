@@ -1,0 +1,88 @@
+# Four seats: p1 begins a cast and, while it chooses the spell's target,
+# p3 concedes. p1's cast needs nothing of p3's, so it is not undone: the
+# concession waits until the cast closes (its undo mark), and then p3
+# leaves (CR 104.3a, 800.4a). Then p1 casts a spell at p4's creature and
+# p4 concedes at the target decision: p1 still targets it, p4 leaves once
+# the cast closes, and on resolution that spell's only target is gone, so
+# it does nothing (CR 608.2b).
+scenario a-concession-waits-for-another-seats-open-cast
+cites 104.3a
+source cr-rule 104.3a
+seats 4
+format commander
+tag multiplayer leave cast
+
+def "Bog Snare" instant cost {B} target creature does "DESTROY r0; GAIN_LIFE ctx.controller, #3; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 hand "Bog Snare" as @first
+card p1 hand "Bog Snare" as @second
+card p2 battlefield "Marsh Vole" as @bear
+card p4 battlefield "Marsh Vole" as @vole
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {B}{B}
+
+[actions]
+p1 cast @first
+
+[expect]
+decision p1 choose
+
+[actions]
+p3 concede
+
+[expect]
+alive p3
+decision p1 choose
+
+[actions]
+p1 choose target @bear
+
+[expect]
+lost p3
+zone @first stack
+decision p1 priority main1
+
+[actions]
+p1 cast @second
+
+[expect]
+decision p1 choose
+
+[actions]
+p4 concede
+
+[expect]
+alive p4
+decision p1 choose
+
+[actions]
+p1 choose target @vole
+
+[expect]
+lost p4
+zone @second stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @second graveyard
+life p1 40
+zone @first stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @first graveyard
+zone @bear graveyard
+life p1 43
