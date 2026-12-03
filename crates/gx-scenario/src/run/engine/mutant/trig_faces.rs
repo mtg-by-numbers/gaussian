@@ -15,7 +15,8 @@ group! {
     /// flag writes nothing (CR 708.2, 708.2a).
     FaceDownShown,
     /// Cards have one face: every layout reads normal and no `back` or
-    /// `half` face exists (CR 709.3, 709.3b, 712.6d, 716.3, 716.3d).
+    /// `half` face exists, so no prototype face either (CR 709.3, 709.3b,
+    /// 712.6d, 716.3, 716.3d, 702.160a, 719.3b).
     FacesIgnored,
 }
 
@@ -24,7 +25,7 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::FaceDownShown, &["708.2", "708.2a"]),
     (M::FacesIgnored, &["709.3", "709.3b", "712.6d", "716.3", "716.3d"]),
-    (M::FacesIgnored, &["702.160a", "718.3", "718.4"]),
+    (M::FacesIgnored, &["702.160a", "719.3b"]),
     (M::CastTriggerIgnored, &["601.2i"]),
 ];
 

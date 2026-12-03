@@ -14,7 +14,8 @@ by a middle carve).
 Every machine-readable enum under docs/hld/spec/ and docs/hld/layouts/ (`event_kind`, `facet_bit`,
 `chars_field`, `signature_bit`) is locked by `(name, ordinal)` in `E` lines and reserved ordinal
 ranges in `X` lines. Renumbering or removing a locked entry, or placing a used ordinal inside a
-locked reserved range, fails. check.py calls problems(ROOT); this module is also runnable alone.
+locked reserved range, fails. Every current entry, locked or new, needs an ordinal >= 0, one
+ordinal per name and one name per ordinal; --write refuses while any check fails. check.py calls problems(ROOT); this module is also runnable alone.
 Standard library only.
 """
 import argparse
@@ -282,13 +283,27 @@ def _check_enums(enums, reserved, cur_enums, ignore_reserved_ranges=False):
         cur_by_ord[ename] = omap
         cur_used[ename] = used
 
+    # Every current entry, locked or new: ordinals are >= 0, and names and ordinals pair one to one.
+    for ename, nmap in cur_by_name.items():
+        omap = cur_by_ord[ename]
+        for ordinal in sorted(omap):
+            if ordinal < 0:
+                fails.append(f"enum {ename} {', '.join(sorted(omap[ordinal]))} has negative ordinal {ordinal}")
+        for name in sorted(nmap):
+            if len(nmap[name]) != 1:
+                ords = ", ".join(str(o) for o in sorted(nmap[name]))
+                fails.append(f"enum {ename} {name} is on {len(nmap[name])} ordinals: {ords}")
+        for ordinal in sorted(omap):
+            if len(omap[ordinal]) != 1:
+                fails.append(f"enum {ename} ordinal {ordinal} is used by {', '.join(sorted(omap[ordinal]))}")
+
     for lineno, ename, name, lord in enums:
         nmap = cur_by_name.get(ename)
         if nmap is None or name not in nmap:
             fails.append(f"{LOCK_PATH}:{lineno}: enum {ename} {name} is missing (locked ordinal={lord})")
             continue
         cords = nmap[name]
-        if lord not in cords:
+        if cords != [lord]:
             now_str = str(cords[0]) if len(cords) == 1 else str(cords)
             fails.append(f"{LOCK_PATH}:{lineno}: enum {ename} {name} renumbered: locked {lord}, now {now_str}")
             continue
@@ -472,6 +487,7 @@ def write(root=ROOT, carve=False):
         for name, ordinal in entries:
             if (ename, name) not in emitted_enums:
                 out.append(f"E {ename} {name} {ordinal}")
+                emitted_enums.add((ename, name))
         if carve:
             if ename not in emitted_x_enums:
                 for start, end in rsv_ranges:

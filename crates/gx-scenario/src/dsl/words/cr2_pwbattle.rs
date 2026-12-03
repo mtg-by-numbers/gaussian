@@ -5,10 +5,11 @@
 //! - `defense N`: printed defense, entering with N defense counters (CR 210.1, 310.4b).
 //! - `enters-with KIND N|x`: it enters with N counters of KIND, or X of them
 //!   (CR 614.1c, 122.6, 107.3m).
-//! - `grant-entry "SUBTYPE" N [per "SUBTYPE"]`: other permanents of that
-//!   subtype entering under its controller's control enter with N +1/+1
-//!   counters, or N per phased-in permanent of the second subtype they already
-//!   control (CR 614.1c, 614.12, 122.6).
+//! - `grant-entry "SUBTYPE"|TYPE|any N [per "SUBTYPE"]`: other permanents of
+//!   that subtype (a quoted name), of that card type (a bare card-type word),
+//!   or any other permanent (`any`) entering under its controller's control
+//!   enter with N +1/+1 counters, or N per phased-in permanent of the second
+//!   subtype they already control (CR 614.1c, 614.12, 122.6).
 //!
 //! `Def::cr2_pwbattle` ([`Cr2PwbattleWords`]) holds what they fill; the engine
 //! reads it in `run::engine::program::cr2_pwbattle`. Parsing is tooling: it
@@ -29,9 +30,20 @@ pub struct Cr2PwbattleWords {
     pub enters_with: Vec<(String, Option<u8>)>,
     /// `enters-tapped`: it enters tapped, no `Tap` event (CR 614.1d).
     pub enters_tapped: bool,
-    /// `grant-entry "SUBTYPE" N [per "SUBTYPE"]`: (entering subtype, count,
-    /// optional counted subtype), always +1/+1 counters (CR 614.1c, 614.12).
-    pub grant_entries: Vec<(String, u8, Option<String>)>,
+    /// `grant-entry "SUBTYPE"|TYPE|any N [per "SUBTYPE"]`: (what the entering
+    /// object must be, count, optional counted subtype), always +1/+1
+    /// counters (CR 614.1c, 614.12).
+    pub grant_entries: Vec<(GrantOn, u8, Option<String>)>,
+}
+
+/// What a `grant-entry` def's entering object must be (CR 614.1c).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GrantOn {
+    /// It has this subtype (a quoted name).
+    Subtype(String),
+    /// Its card types meet this 02-signature mask (a bare card-type word);
+    /// 0 (`any`) is any permanent.
+    Types(u16),
 }
 
 /// A non-negative counter count fitting in `u8` (`Entry::counters`).
@@ -72,7 +84,23 @@ fn enters_tapped(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 }
 
 fn grant_entry(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
-    let subtype = c.string("a granted subtype")?;
+    let on = match c.peek_word() {
+        Some("any") => {
+            c.i += 1;
+            GrantOn::Types(0)
+        }
+        Some(w) => {
+            let Some(i) = crate::dsl::TYPES.iter().position(|t| *t == w) else {
+                return Err(Problem {
+                    line: c.line,
+                    msg: format!("grant-entry {w:?}: a quoted subtype, a card type or any"),
+                });
+            };
+            c.i += 1;
+            GrantOn::Types(1 << i)
+        }
+        None => GrantOn::Subtype(c.string("a granted subtype")?),
+    };
     let n = count(c, "a grant-entry count")?;
     let per = if c.peek_word() == Some("per") {
         c.i += 1;
@@ -80,7 +108,7 @@ fn grant_entry(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     } else {
         None
     };
-    d.cr2_pwbattle.grant_entries.push((subtype, n, per));
+    d.cr2_pwbattle.grant_entries.push((on, n, per));
     Ok(())
 }
 
@@ -109,7 +137,7 @@ pub const WORDS: &[Word] = &[
     Word {
         name: "grant-entry",
         parse: grant_entry,
-        help: "grant-entry \"SUBTYPE\" N [per \"SUBTYPE\"]: other permanents of SUBTYPE enter with +1/+1 counters (CR 614.1c, 614.12, 122.6)",
+        help: "grant-entry \"SUBTYPE\"|TYPE|any N [per \"SUBTYPE\"]: other permanents of SUBTYPE (or card TYPE, or any) enter with +1/+1 counters (CR 614.1c, 614.12, 122.6)",
     },
 ];
 

@@ -1,8 +1,9 @@
 # A characteristic-defining ability can set a creature's power and toughness in
 # layer 7a to a dynamic count of permanents or cards in hand (CR 604.3,
-# 613.4a): a layer-7c pump modifies what the ability set, drawing a card raises
-# a hand-count creature's size, and emptying the hand leaves it 0/0 so
-# state-based actions put it into the graveyard.
+# 613.4a): a layer-7c pump modifies what the ability set, the count applies
+# while the card is in exile as well as on the battlefield (604.3), drawing a
+# card raises a hand-count creature's size, and emptying the hand leaves it 0/0
+# so state-based actions put it into the graveyard.
 scenario a-cda-sets-size-to-a-count
 cites 604.3 613.4a
 source cr-rule 613.4a
@@ -40,9 +41,15 @@ p2 pass
 p3 pass
 p4 pass
 
+# A characteristic-defining ability functions in every zone (CR 604.3): the
+# exiled Mind Crawler already counts the three cards in p1's hand.
 [expect]
 power @golem 4
 toughness @golem 4
+zone @crawler exile
+count p1 hand 3
+power @crawler 3
+toughness @crawler 3
 
 [actions]
 p1 op MOVE @crawler battlefield

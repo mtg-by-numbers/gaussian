@@ -128,6 +128,9 @@ group! {
     /// A Lander token puts the found basic land onto the battlefield untapped
     /// instead of tapped (CR 111.10u).
     LanderEntersUntapped,
+    /// A Lander token's ability is activated only as a sorcery (CR 111.10u
+    /// gives it no such restriction).
+    LanderAtSorcerySpeed,
     /// A Map token's explore puts a +1/+1 counter on the creature even when a
     /// land is revealed, as well as putting the land into hand (CR 111.10s).
     ExploreCounterOnLand,
@@ -190,6 +193,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::YoungHeroNoCounter, &["111.10r"]),
     (M::MutagenCounterLost, &["111.10v"]),
     (M::LanderEntersUntapped, &["111.10u"]),
+    (M::LanderAtSorcerySpeed, &["111.10u"]),
     (M::ExploreCounterOnLand, &["111.10s"]),
 ];
 
@@ -217,6 +221,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::YoungHeroNoCounter, "gx-prog::table"),
     (M::MutagenCounterLost, "gx-prog::table"),
     (M::LanderEntersUntapped, "gx-prog::table"),
+    (M::LanderAtSorcerySpeed, "gx-prog::table"),
 ];
 
 /// Emits a token onto the battlefield for a wrong-engine mutant.

@@ -8,6 +8,7 @@
 
 use super::{Ids, PLANESWALKER, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
+use crate::dsl::GrantOn;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_pwbattle::M;
 use gx_prog::enter::{Entry, Grant, flags};
@@ -97,13 +98,17 @@ pub(super) fn row(
     if w.enters_tapped && mutation != Mutation::Cr2Pwbattle(M::EnterTappedIgnored) {
         row.entry.flags |= flags::TAPPED;
     }
-    for (sub, n, per) in &w.grant_entries {
+    for (on, n, per) in &w.grant_entries {
         if mutation == Mutation::Cr2Pwbattle(M::EntryGrantsIgnored) {
             continue;
         }
+        let (types_any, subtype) = match on {
+            GrantOn::Subtype(sub) => (0, ids.id(sub)),
+            GrantOn::Types(t) => (*t, 0),
+        };
         row.grants.push(Grant {
-            types_any: 0,
-            subtype: ids.id(sub),
+            types_any,
+            subtype,
             counter: obj::PLUS_ONE,
             n: *n,
             per_types: 0,

@@ -128,8 +128,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::EntryGrantsIgnored,
-        &["614.1c"],
-        &["other-angels-enter-with-a-counter-per-angel"],
+        &["614.1c", "708.2a"],
+        &[
+            "other-angels-enter-with-a-counter-per-angel",
+            "a-face-down-creature-gets-a-creature-entry-grant",
+        ],
     ),
 ];
 

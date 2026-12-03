@@ -1,0 +1,35 @@
+# CR 301.5f: an ability of a permanent that refers to the "equipped creature"
+# refers to whatever creature that permanent is attached to, even if the
+# permanent with the ability isn't an Equipment.
+scenario a-static-attached-to-follows-a-non-equipment
+cites 301.5f
+source cr-rule 301.5f
+seats 2
+format duel
+tag static layers attach
+def "Iron Relic" artifact static pump +2/+0 attached
+def "Field Hound" creature 2/2
+
+[setup]
+card p1 battlefield "Field Hound" as @first
+card p1 battlefield "Field Hound" as @second
+card p1 battlefield "Iron Relic" attached @first as @relic
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+attached @relic @first
+power @first 4
+toughness @first 2
+power @second 2
+
+[actions]
+p1 op MOVE @relic graveyard
+
+[expect]
+stale @relic
+zone @relic graveyard
+power @first 2
+toughness @first 2

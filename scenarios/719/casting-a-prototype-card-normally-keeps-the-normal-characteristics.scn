@@ -1,8 +1,9 @@
-# A prototype card may be cast normally (CR 718.3): it then has its normal
-# power, toughness, mana value and colour (718.4).
+# A prototype card cast normally has its normal power, toughness, mana value
+# and colour on the stack and the battlefield (CR 719.4); a second card of the
+# same name cast prototyped has the prototype's (719.3b).
 scenario casting-a-prototype-card-normally-keeps-the-normal-characteristics
-cites 718.3 718.4
-source cr-rule 718.3
+cites 719.4 719.3b
+source cr-rule 719.4
 seats 2
 format duel
 tag faces cast
@@ -35,8 +36,7 @@ stats @d 6 6
 mana-value @d 6
 colour @d U
 
-# The same card cast prototyped beside it is smaller (718.3): the choice is
-# made per cast.
+# The same card cast prototyped beside it is smaller (719.3b).
 [actions]
 p1 cast @e face 1 as prototype
 p1 pass
