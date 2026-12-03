@@ -12,7 +12,8 @@ Every size below is computed from docs/hld/layouts/*.toml, never typed here:
 
 The TOML totals must equal the size test (crates/gx-state/tests/layout_store.rs), and
 04-stack-map.toml's target must be 6 x S. Then every statement a RULES pattern matches in
-docs/ (reports and blog posts excepted: they are dated records) must name the computed
+docs/ (reports and blog posts excepted: they are dated records; docs/bench/ is generated from
+the bench JSON and checked by bench-pages) must name the computed
 value. A line naming an earlier ledger (v1, "was", "from X to Y") is history and skipped.
 
   python3 tools/spike/numbers_check.py     # exit 1 on any mismatch; check.py runs it too
@@ -143,7 +144,9 @@ def problems(root=ROOT):
     out = size_test(root, v) + ledger_totals(root, v)
     rs = [(re.compile(p), ok, what) for p, ok, what in rules(v, fr)]
     files = sorted(glob.glob(os.path.join(root, "docs/**/*.md"), recursive=True))
-    files = [f for f in files if "/reports/" not in f and "/blog/" not in f]
+    # docs/bench/ is written by tools/bench/page.py from the committed bench JSON, which only
+    # the pins bot moves (after merge); bench-pages checks it against that JSON instead.
+    files = [f for f in files if "/reports/" not in f and "/blog/" not in f and "/docs/bench/" not in f]
     files += sorted(glob.glob(os.path.join(root, LAY, "*.toml")))
     for path in files:
         rel = os.path.relpath(path, root)
